@@ -11,7 +11,9 @@
   "outputDirectory": "src/nbatools/ui/dist",
   "env": {
     "DATA_SOURCE": "r2",
-    "R2_BUCKET_NAME": "nbatools-data"
+    "R2_BUCKET_NAME": "nbatools-data",
+    "NBATOOLS_DATA_GENERATION": "availability-bos-team-2025-v1-20261128",
+    "NBATOOLS_PREVIEW_CANDIDATE_MANIFEST": "e075b2b7969ed2e068952f2c307b0b39f015b7fc2118e9fb002afc5d2f5a343b"
   },
   "functions": {
     "api/index.py": {
