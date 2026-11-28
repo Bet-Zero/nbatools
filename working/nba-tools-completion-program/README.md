@@ -46,17 +46,38 @@ reports only `new_season_not_loaded`.
 [Production monitor](https://github.com/Bet-Zero/nbatools/actions/runs/46129690500) ·
 [Original query proof](source-evidence/lakers-team-season-2025-26/original-33-production.json)
 
-**Next action for W8.** Run protected read-only preparation for the
-[Boston 82-game candidate](source-evidence/boston-team-season-2025-26/README.md).
+**Boston's shared candidate is uploaded and independently verified.** The
+[82-game candidate](source-evidence/boston-team-season-2025-26/README.md) is
+`availability-bos-team-2025-v1-20261128`, manifest
+`e075b2b7969ed2e068952f2c307b0b39f015b7fc2118e9fb002afc5d2f5a343b`.
+The verified plan used 43 candidate PUTs totaling 2,734,714 bytes with zero
+active-pointer writes. The read-only verifier checked all 1,583 files,
+including 1,541 reused Lakers objects. The conservative bucket projection
+was 4,477,026,899 bytes against the 10,000,000,000-byte cap.
+[Upload receipt](https://github.com/Bet-Zero/nbatools/releases/tag/data-publication-46137075263)
+
 The [acquisition](https://github.com/Bet-Zero/nbatools/pull/673),
 [shared storage](https://github.com/Bet-Zero/nbatools/pull/674), and
 [grouped preparation](https://github.com/Bet-Zero/nbatools/pull/676) changes
-are integrated. The shared-object reader preserved exact 82-game Lakers
-scoring in production and the [monitor passed](https://github.com/Bet-Zero/nbatools/actions/runs/46130934701).
-Boston's exact local shared manifest plans 43 PUTs, reusing 1,541 files.
-Confirm the live storage inventory, then seek the exact isolated upload
-decision. Hosted candidate qualification and separate activation, backup,
-restore, and monitoring still follow.
+are integrated. [Shared-manifest readiness](https://github.com/Bet-Zero/nbatools/pull/682)
+passed the exact Boston R2 check. The production monitor confirmed health,
+scoring and the active Lakers manifest, with only the strict Live blocker
+`new_season_not_loaded`.
+[Authenticated Boston check](https://github.com/Bet-Zero/nbatools/actions/runs/46141764164) ·
+[Production monitor](https://github.com/Bet-Zero/nbatools/actions/runs/46142227643)
+
+**Next action for W8.** Use the protected activation preparation for Boston.
+The [hosted qualification](source-evidence/boston-team-season-2025-26/hosted-qualification.json)
+passed all seven checks. The first cold response took 5.746 seconds and
+returned Boston 12–4 in 16 games with Vučević. The follow-ups verified
+the 66-game complement, the opponent and selected-team Mitchell scopes,
+the written-date filter, and the previous Lakers scoring and reported-rest
+controls. The single 10-minute preview link was revoked after the checks.
+Boston remains inactive pending the separate protected pointer decision.
+After activation, verify the registered production answers, full backup,
+separate-runner restore and scheduled monitoring. Then integrate the
+[reviewed source packing](https://github.com/Bet-Zero/nbatools/pull/681)
+and qualify the grouped Lakers–Rockets playoff publication.
 
 W8 still needs a second meaningful shared-object release and a grouped
 expansion within the measured operating envelope. The 3,000-file limit
