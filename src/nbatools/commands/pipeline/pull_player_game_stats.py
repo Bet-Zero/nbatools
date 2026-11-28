@@ -5,6 +5,7 @@ import pandas as pd
 from nba_api.stats.endpoints import LeagueGameFinder
 
 from nbatools.commands.pipeline.game_identity import apply_canonical_home_away_flags
+from nbatools.commands.source_invariants import admit_source_rows
 
 REQUEST_TIMEOUT = 30
 MAX_RETRIES = 5
@@ -89,7 +90,12 @@ def normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
     if "comment" not in df.columns:
         df["comment"] = ""
 
-    return apply_canonical_home_away_flags(df)
+    admitted = admit_source_rows(
+        df[[*required, "start_position", "comment"]],
+        ("game_id", "player_id"),
+        dataset="player_game_stats",
+    )
+    return apply_canonical_home_away_flags(admitted)
 
 
 def add_opponent_info(df: pd.DataFrame) -> pd.DataFrame:

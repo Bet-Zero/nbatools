@@ -115,6 +115,17 @@ def _id_key(value: object) -> str:
     return _game_key(value)
 
 
+def admit_source_rows(rows: pd.DataFrame, keys: tuple[str, ...], *, dataset: str) -> pd.DataFrame:
+    """Collapse identical rows and reject competing values for a source key."""
+    unique = rows.drop_duplicates()
+    identities = unique.loc[:, list(keys)].apply(lambda column: column.map(_id_key))
+    conflicts = identities.loc[identities.duplicated(keep=False)].drop_duplicates()
+    if not conflicts.empty:
+        sample = conflicts.head(5).to_dict("records")
+        raise ValueError(f"{dataset} has conflicting source rows for {keys}: {sample}")
+    return unique
+
+
 def _paired_team_rows(df: pd.DataFrame) -> pd.DataFrame:
     _require_columns(df, TEAM_PAIR_REQUIRED_COLUMNS, "team_game_stats")
     work = df.copy().reset_index(drop=True)
