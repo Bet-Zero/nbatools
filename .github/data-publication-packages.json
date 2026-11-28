@@ -3419,8 +3419,28 @@
       "generation_id": "availability-bos-team-2025-v1-20261128",
       "operations": [
         "validate",
-        "upload_candidate"
+        "upload_candidate",
+        "activate_candidate"
       ],
+      "activation": {
+        "upload_run_id": 46137075263,
+        "upload_receipt_asset_id": 804376125,
+        "upload_receipt_sha256": "a021d636fc5831d03e803127d4329019efccbe0cb32aa4ace5e841d4861171b4",
+        "manifest_sha256": "e075b2b7969ed2e068952f2c307b0b39f015b7fc2118e9fb002afc5d2f5a343b",
+        "hosted": {
+          "pr": 682,
+          "runtime_sha": "8fbfb5a9b10967b0574251ca5d94eab5fa41b9ed",
+          "deployment_id": "dpl_4MmPrYwPRuFySbqz4gehQSgbTgpW",
+          "preview_sha": "145f46fc0dcd101ddaa43705c23ee24a21f717ae",
+          "generation_id": "availability-bos-team-2025-v1-20261128",
+          "manifest_sha256": "e075b2b7969ed2e068952f2c307b0b39f015b7fc2118e9fb002afc5d2f5a343b",
+          "request_id": "sfo1::iad1::5gffl-1795867303605-739a791e80a0",
+          "response_sha256": "08886e28dc427ce607efcb23c3b443bc57dddd6db5b716c571dab1d32dacd964",
+          "elapsed_seconds": 5.746329830995819,
+          "first_query_passed": true,
+          "followup_checks_passed": 6
+        }
+      },
       "reuse_unchanged": true,
       "deployed_checks": [
         {
