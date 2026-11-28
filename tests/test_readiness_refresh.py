@@ -3,6 +3,7 @@
 import hashlib
 import json
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -105,6 +106,35 @@ def test_archive_blob_reuse_survives_changed_revision_and_detects_corruption(tmp
     (cache.objects / hashlib.sha256(raw).hexdigest()).write_bytes(b"corrupt")
     with pytest.raises(ValueError, match="changed"):
         SourceCache(tmp_path)
+
+
+def test_interrupted_retained_body_write_can_reimport_same_capture(tmp_path, monkeypatch):
+    raw = b'{"retained":true}'
+    _, path = inventory(raw)
+    cache = SourceCache(tmp_path)
+    final = cache.objects / hashlib.sha256(raw).hexdigest()
+    real_open = Path.open
+
+    def interrupt_body_write(file, mode="r", *args, **kwargs):
+        if mode in {"xb", "wb"} and (
+            file == final or file.parent.name.startswith(".retained-source-")
+        ):
+            with real_open(file, mode, *args, **kwargs) as output:
+                output.write(raw[:1])
+            raise OSError("injected interruption during source write")
+        return real_open(file, mode, *args, **kwargs)
+
+    capture = dict(path=path, blob=git_blob(raw), revision="a" * 40, provenance={})
+    with monkeypatch.context() as failure:
+        failure.setattr(Path, "open", interrupt_body_write)
+        with pytest.raises(OSError, match="injected interruption"):
+            cache.import_mirror(raw, **capture)
+
+    assert not final.exists() and not cache.path.exists()
+    cache = SourceCache(tmp_path)
+    cache.import_mirror(raw, **capture)
+    restored = SourceCache(tmp_path)
+    assert restored.read(restored.data["mirror"][path + ":" + git_blob(raw)]) == raw
 
 
 def test_staging_fails_fast_preserves_original_and_never_retries(tmp_path, monkeypatch):

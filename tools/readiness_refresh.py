@@ -132,15 +132,26 @@ def _run_members(payload):
         return {item.filename: z.read(item) for item in items}, total, len(items)
 
 
+def _install_immutable(path, raw):
+    """Install complete bytes without replacing an existing retained original."""
+    if path.exists() or path.is_symlink():
+        return
+    with tempfile.TemporaryDirectory(dir=path.parent, prefix=".retained-source-") as staging:
+        complete = Path(staging) / "original"
+        complete.write_bytes(raw)
+        try:
+            path.hardlink_to(complete)
+        except FileExistsError:
+            # The caller authenticates whichever complete original is retained.
+            pass
+
+
 def _preserve_zip(path, raw):
+    _install_immutable(path, raw)
     if path.is_symlink():
         raise ValueError("Preserved ZIP must not be a symlink")
-    if path.exists():
-        if path.read_bytes() != raw:
-            raise ValueError("Preserved immutable ZIP differs")
-    else:
-        with path.open("xb") as handle:
-            handle.write(raw)
+    if path.read_bytes() != raw:
+        raise ValueError("Preserved immutable ZIP differs")
 
 
 def _run_request_from_jobs(jobs):
@@ -332,9 +343,7 @@ class SourceCache:
     def _body(self, raw):
         digest = _sha(raw)
         path = self.objects / digest
-        if not path.exists():
-            with path.open("xb") as handle:
-                handle.write(raw)
+        _install_immutable(path, raw)
         record = {"sha256": digest, "bytes": len(raw)}
         self.read(record)
         return record
