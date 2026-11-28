@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "reviewed_sha": "2d92581a329c06379cbe5ff82d858073330854dc",
+  "generation": "availability-bos-team-2025-v1-20261128",
+  "manifest_sha256": "e075b2b7969ed2e068952f2c307b0b39f015b7fc2118e9fb002afc5d2f5a343b",
+  "tests": [
+    "tests/cloud_operations_real_data.py::test_pinned_snapshot_has_only_the_actual_live_readiness_gap"
+  ],
+  "raw_qa_cases": []
+}
