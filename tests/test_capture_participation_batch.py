@@ -1,5 +1,6 @@
 """Exercise the exact planner-to-capture-to-stage handoff without network access."""
 
+import gzip
 import hashlib
 import io
 import json
@@ -259,6 +260,98 @@ def test_adapter_reads_only_direct_200_bodies(draft, tmp_path, monkeypatch, stat
         assert raw.tell() == 0 and summary["measured_body_bytes"] == 0
         assert not summary["complete"] and summary["remaining_originals"] == [MISSING]
         assert attempt["status"] == "failed" and attempt["http_status"] == status
+
+
+@pytest.mark.parametrize("body_case", ["exact", "oversize", "compressed"])
+def test_independently_pinned_tree_size_bounds_real_capture(
+    draft, tmp_path, monkeypatch, body_case
+):
+    _, capture_trees, archive_index, (root, manifest, held, trees, _, _) = draft
+    index = json.loads(archive_index.read_bytes())
+    for endpoint, path in capture_trees.items():
+        sample = next(
+            item for item in index["endpoints"][endpoint]["samples"] if item["season"] == "2025-26"
+        )
+        sample["document_sha256"] = _sha(path.read_bytes())
+    reviewed = tmp_path / "reviewed-archive-sizes.json"
+    index_sha = _write(reviewed, index)
+    expected_body = _exact_summary()
+    limit = len(expected_body)
+    ceiling = 2 * limit + 1
+    planned = tmp_path / "pinned-sizes-plan"
+    report = plan_collection(
+        root,
+        planned,
+        manifest_sha256=manifest,
+        scopes=[("2025-26", "Regular Season", 1), ("2025-26", "Regular Season", 2)],
+        held_captures=[held],
+        archive_trees={key: path for key, path in trees.items() if key[0] == "2026"},
+        archive_index_receipt=reviewed,
+        archive_index_receipt_sha256=index_sha,
+        max_games=2,
+        max_remote_calls=1,
+        max_remote_bytes=ceiling,
+    )
+    assert report["metrics"]["planned_remote_body_byte_ceiling"] == ceiling
+    plan = planned / "plan.json"
+    plan_sha = _sha(plan.read_bytes())
+    request = json.loads((planned / BATCH / "request.json").read_bytes())
+    assert request["source_files"][MISSING]["expected_size_bytes"] == limit
+
+    body = expected_body
+    headers = {}
+    if body_case == "oversize":
+        body += b"x" * (ceiling + 1024)
+    elif body_case == "compressed":
+        body = gzip.compress(expected_body) + gzip.compress(b"") * 4_000
+        headers["Content-Encoding"] = "gzip"
+    headers["Content-Length"] = str(len(body))
+    raw = HTTPResponse(
+        body=io.BytesIO(body),
+        preload_content=False,
+        headers=headers,
+        status=200,
+    )
+
+    def send(adapter, request, **kwargs):
+        assert request.url == _source_url(2026, "boxscoresummaryv3", GAME)
+        assert request.headers["Accept-Encoding"] == "identity"
+        response = Response()
+        response.request = request
+        response.url = request.url
+        response.status_code = 200
+        response.headers.update(headers)
+        response.raw = raw
+        return response
+
+    monkeypatch.setattr(HTTPAdapter, "send", send)
+    captured = tmp_path / "capture"
+    report = capture_batch(
+        plan, plan_sha, BATCH, captured, trees=capture_trees, archive_receipt=reviewed
+    )
+    assert report["complete"] is (body_case == "exact")
+    assert report["body_requests"] == 1
+    assert report["planned_body_byte_ceiling"] == ceiling
+    assert raw.tell() == {"exact": limit, "oversize": limit + 1, "compressed": 0}[body_case]
+    if body_case != "exact":
+        assert report["remaining_originals"] == [MISSING]
+        assert not (captured / "sources" / MISSING).exists()
+    else:
+        assert (captured / "sources" / MISSING).read_bytes() == expected_body
+
+    leaf_doc = capture_trees["boxscoresummaryv3"]
+    leaves = json.loads(leaf_doc.read_bytes())
+    next(item for item in leaves["tree"] if item["path"] == f"{GAME}.json")["size"] = 1
+    _write(leaf_doc, leaves)
+    with pytest.raises(ValueError, match="reviewed tree document"):
+        capture_batch(
+            plan,
+            plan_sha,
+            BATCH,
+            tmp_path / "changed",
+            trees=capture_trees,
+            archive_receipt=reviewed,
+        )
 
 
 @pytest.mark.parametrize("fault", ["plan_sha", "request", "cap", "scope", "blob"])
