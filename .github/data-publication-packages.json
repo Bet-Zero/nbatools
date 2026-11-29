@@ -3552,6 +3552,118 @@
           }
         }
       ]
+    },
+    "lakers-rockets-playoffs-2025-v1": {
+      "publisher_sha": "4932d63d6a19d7f773aa01440f14f307cc90d884",
+      "script": "tools/prepare_team_appearance_package.py",
+      "script_sha256": "7b57735ef26039690e4c0d324fc6271724f67dc75312c70d458c710210a33be4",
+      "inventory": "working/nba-tools-completion-program/source-evidence/lakers-rockets-playoffs-2025-26/publication-inventory.json",
+      "inventory_sha256": "ef10223945e93447ef5a546c30bb3ab26b5199a4080653a7b6705f957c4c557e",
+      "generation_id": "availability-lal-hou-playoffs-2025-v1-20261128",
+      "operations": [
+        "validate",
+        "upload_candidate"
+      ],
+      "reuse_unchanged": true,
+      "deployed_checks": [
+        {
+          "query": "Lakers record with Austin Reaves in the 2025-26 playoffs",
+          "expected_route": "team_record",
+          "summary": {
+            "team_name": "Los Angeles Lakers",
+            "season_start": "2025-26",
+            "season_end": "2025-26",
+            "season_type": "Playoffs",
+            "games": 6,
+            "wins": 1,
+            "losses": 5,
+            "pts_avg": 101.0
+          }
+        },
+        {
+          "query": "Lakers record without Austin Reaves in the 2025-26 playoffs",
+          "expected_route": "team_record",
+          "summary": {
+            "team_name": "Los Angeles Lakers",
+            "season_start": "2025-26",
+            "season_end": "2025-26",
+            "season_type": "Playoffs",
+            "games": 4,
+            "wins": 3,
+            "losses": 1,
+            "pts_avg": 104.0
+          }
+        },
+        {
+          "query": "Rockets record with Kevin Durant in the 2025-26 playoffs",
+          "expected_route": "team_record",
+          "summary": {
+            "team_name": "Houston Rockets",
+            "season_start": "2025-26",
+            "season_end": "2025-26",
+            "season_type": "Playoffs",
+            "games": 1,
+            "wins": 0,
+            "losses": 1,
+            "pts_avg": 94.0
+          }
+        },
+        {
+          "query": "Rockets record without Kevin Durant in the 2025-26 playoffs",
+          "expected_route": "team_record",
+          "summary": {
+            "team_name": "Houston Rockets",
+            "season_start": "2025-26",
+            "season_end": "2025-26",
+            "season_type": "Playoffs",
+            "games": 5,
+            "wins": 2,
+            "losses": 3,
+            "pts_avg": 99.6
+          }
+        },
+        {
+          "query": "Lakers record vs Rockets when opponent Kevin Durant plays in the 2025-26 playoffs",
+          "expected_route": "team_record",
+          "summary": {
+            "team_name": "Los Angeles Lakers",
+            "season_start": "2025-26",
+            "season_end": "2025-26",
+            "season_type": "Playoffs",
+            "games": 1,
+            "wins": 1,
+            "losses": 0,
+            "pts_avg": 101.0
+          }
+        },
+        {
+          "expected_route": "team_record",
+          "query": "Celtics record without Nikola Vučević in 2025-26",
+          "summary": {
+            "games": 66,
+            "losses": 22,
+            "pts_avg": 115.712,
+            "season_end": "2025-26",
+            "season_start": "2025-26",
+            "season_type": "Regular Season",
+            "team_name": "Boston Celtics",
+            "wins": 44
+          }
+        },
+        {
+          "query": "Lakers record without Davis",
+          "expected_route": "team_record",
+          "summary": {
+            "team_name": "Los Angeles Lakers",
+            "season_start": "2025-26",
+            "season_end": "2025-26",
+            "season_type": "Regular Season",
+            "games": 82,
+            "wins": 53,
+            "losses": 29
+          }
+        }
+      ]
     }
   }
 }
