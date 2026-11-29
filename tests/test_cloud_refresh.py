@@ -74,6 +74,79 @@ def test_corrupt_backup_writes_failure_receipt_before_any_acquisition(tmp_path):
     assert not (tmp_path / "attempt/pipeline-result.json").exists()
 
 
+@pytest.mark.parametrize("data_changes", [False, True])
+def test_preparation_only_emits_a_bound_shared_plan_for_data_changes(
+    tmp_path, monkeypatch, data_changes
+):
+    from nbatools.generation_manifest import MANIFEST_PATH, parse_generation_files
+    from tests.test_cloud_backup import make_backup
+
+    backup, base, _ = make_backup(tmp_path)
+    work = tmp_path / "refresh"
+    new_path = "raw/next_sample.csv"
+    new_body = b"value\n43\n"
+    stages = plan("2025-26")["stages"]
+
+    def pipeline(args, *, cwd, **kwargs):
+        assert cwd == work
+        data = work / "data"
+        (data / "metadata/last_refresh.json").write_text('{"success": true}')
+        if data_changes:
+            (data / new_path).write_bytes(new_body)
+            receipt = data / "metadata/dataset_manifests/test_regular_season.json"
+            document = json.loads(receipt.read_bytes())
+            document["datasets"].append(
+                {
+                    **document["datasets"][0],
+                    "name": "next_sample",
+                    "path": "data/" + new_path,
+                    "file_sha256": sha256(new_body).hexdigest(),
+                }
+            )
+            receipt.write_text(json.dumps(document))
+        (cwd / "pipeline-result.json").write_text(
+            json.dumps(
+                {
+                    "stages": [{"name": name, "status": "success"} for name in stages],
+                    "current_through": "2026-04-12",
+                }
+            )
+        )
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr("tools.cloud_refresh.subprocess.run", pipeline)
+    result = prepare(
+        backup / "generation.zip", backup / "backup-receipt.json", work, season="2025-26"
+    )
+    assert result["base_manifest_sha256"] == base["manifest_sha256"]
+    assert result["current_through"] == "2026-04-12" and result["production_writes"] == 0
+    if not data_changes:
+        assert result["state"] == "unchanged_no_writes" and result["candidate"] is None
+        assert result["changed_data_files"] == []
+        assert not any(work.glob("candidate*"))
+        assert not (work / "reuse-manifest.json").exists()
+        return
+
+    assert result["state"] == "prepared_no_writes"
+    assert result["changed_data_files"] == [new_path]
+    with (work / "candidate" / MANIFEST_PATH).open() as handle:
+        standalone = json.load(handle)
+    assert standalone["schema_version"] == 1
+    raw = (work / "reuse-manifest.json").read_bytes()
+    reuse = result["object_reuse"]
+    assert reuse["reuse_manifest_sha256"] == sha256(raw).hexdigest()
+    assert (
+        reuse["standalone_manifest_sha256"]
+        == sha256((work / "candidate" / MANIFEST_PATH).read_bytes()).hexdigest()
+    )
+    entries = parse_generation_files(json.loads(raw), result["candidate"])
+    assert entries["raw/sample.csv"].storage_generation == "backup-test"
+    assert entries[new_path].storage_generation is None
+    own = [item for item in entries.values() if item.storage_generation is None]
+    assert reuse["planned_candidate_puts"] == len(own) + 1
+    assert reuse["planned_candidate_write_bytes"] == sum(item.size_bytes for item in own) + len(raw)
+
+
 @pytest.mark.parametrize("empty_pin", [None, "revision", "blob"])
 def test_cli_distinguishes_omitted_schedule_from_empty_pins(tmp_path, empty_pin):
     root = Path(__file__).resolve().parents[1]

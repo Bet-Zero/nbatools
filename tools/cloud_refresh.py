@@ -15,14 +15,17 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from hashlib import sha256
 from pathlib import Path
 
 from nbatools.commands.pipeline.generation_publication import (
     _build_staged_generation,
     validate_staged_generation,
 )
+from nbatools.commands.pipeline.generation_refresh import changed_data_files
 from nbatools.commands.pipeline.official_schedule import normalize_official_schedule
 from nbatools.commands.pipeline.orchestrator import current_refresh_season, refresh_season
+from nbatools.generation_manifest import MANIFEST_PATH, plan_object_reuse
 from tools.cloud_backup import restore_backup
 from tools.readiness_refresh import SourceCache, git_blob
 
@@ -135,7 +138,9 @@ Path('pipeline-result.json').write_text(json.dumps(asdict(result), default=str))
             base_generation=backup_receipt["generation_id"],
             base_manifest_sha256=backup_receipt["manifest_sha256"],
         )
-        restore_backup(archive, backup_receipt, work / "data")
+        data = work / "data"
+        restore_backup(archive, backup_receipt, data)
+        base_manifest = json.loads((data / MANIFEST_PATH).read_bytes())
         result = subprocess.run(
             args,
             cwd=work,
@@ -167,16 +172,27 @@ Path('pipeline-result.json').write_text(json.dumps(asdict(result), default=str))
                     "Acquisition/build/receipt stages incomplete; no candidate prepared"
                 )
             else:
-                candidate = "manual-refresh-" + datetime.now(UTC).strftime("%Y%m%d%H%M%S")
-                _build_staged_generation(work / "data", work / "candidate-unvalidated", candidate)
-                manifest = validate_staged_generation(work / "candidate-unvalidated", candidate)
-                (work / "candidate-unvalidated").rename(work / "candidate")
                 outcome.update(
-                    state="prepared_no_writes",
-                    candidate=candidate,
                     current_through=pipeline.get("current_through"),
-                    files=len(manifest["files"]),
+                    changed_data_files=changed_data_files(data, base_manifest),
                 )
+                if not outcome["changed_data_files"]:
+                    outcome["state"] = "unchanged_no_writes"
+                else:
+                    candidate = "manual-refresh-" + datetime.now(UTC).strftime("%Y%m%d%H%M%S")
+                    staging = work / "candidate-unvalidated"
+                    _build_staged_generation(data, staging, candidate)
+                    manifest = validate_staged_generation(staging, candidate)
+                    reuse_manifest, footprint = plan_object_reuse(manifest, base_manifest)
+                    standalone_digest = sha256((staging / MANIFEST_PATH).read_bytes()).hexdigest()
+                    (work / "reuse-manifest.json").write_bytes(reuse_manifest)
+                    staging.rename(work / "candidate")
+                    outcome.update(
+                        state="prepared_no_writes",
+                        candidate=candidate,
+                        files=len(manifest["files"]),
+                        object_reuse={"standalone_manifest_sha256": standalone_digest, **footprint},
+                    )
     except subprocess.TimeoutExpired:
         outcome["failure"] = (
             "Manual acquisition exceeded its bounded timeout; no candidate prepared"
@@ -229,7 +245,7 @@ def main():
         schedule=schedule,
     )
     print(json.dumps(outcome, sort_keys=True))
-    if outcome["state"] != "prepared_no_writes":
+    if outcome["state"] not in {"prepared_no_writes", "unchanged_no_writes"}:
         raise SystemExit(1)
 
 
