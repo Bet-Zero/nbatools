@@ -444,6 +444,52 @@ def test_optional_game_catalog_metadata_is_not_an_unknown_statistic(tmp_path):
 
 
 @pytest.mark.parametrize(
+    "overrides,allowed",
+    [
+        ({}, True),
+        ({"site_type": "standard"}, False),
+        ({"neutral_site": 0}, False),
+        ({"home_away_designation_trusted": 1}, False),
+        ({"home_team_id": 1610612743}, False),
+        ({"away_team_id": 1610612754}, False),
+        ({"team_b_id": 1610612743}, False),
+        ({"team_b_id": None}, False),
+        ({"team_b_id": 999}, False),
+        ({"team_b_id": 1610612754.5}, False),
+    ],
+)
+def test_games_only_allow_missing_roles_for_an_explicit_neutral_pair(tmp_path, overrides, allowed):
+    from nbatools.development_data import DevelopmentDataUnavailable
+
+    rows = [
+        dict(
+            game_id=22600189,
+            team_a_id=1610612743,
+            team_b_id=1610612754,
+            home_team_id=None,
+            away_team_id=None,
+            site_type="neutral",
+            neutral_site=1,
+            home_away_designation_trusted=0,
+        )
+    ]
+    rows[0].update(overrides)
+    root, digest, relative, raw = _small_guard_snapshot(tmp_path, "games", rows)
+    with development_snapshot(root, digest):
+        if allowed:
+            assert data_path(relative).read_bytes() == raw
+            assert (
+                pd.read_csv(data_path(relative))[["home_team_id", "away_team_id"]]
+                .isna()
+                .all()
+                .all()
+            )
+        else:
+            with pytest.raises(DevelopmentDataUnavailable, match="(?:home|away)_team_id"):
+                data_path(relative)
+
+
+@pytest.mark.parametrize(
     "state,minutes,allowed",
     [
         ("did_not_play", None, True),
