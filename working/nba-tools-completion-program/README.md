@@ -60,25 +60,31 @@ readiness reported only `new_season_not_loaded`.
 [Backup and restore](https://github.com/Bet-Zero/nbatools/releases/tag/cloud-backup-46143883973) ·
 [Monitor](https://github.com/Bet-Zero/nbatools/actions/runs/46242065933)
 
-**Next action for W8.** Source packing is integrated through
-[PR #681](https://github.com/Bet-Zero/nbatools/pull/681). Run protected read-only
-preparation of the [packed Lakers–Rockets playoff package](source-evidence/lakers-rockets-playoffs-2025-26/README.md)
-against exact active Boston. The local rehearsal preserved all ten unique
-games and 16 requested team sides, with 868 original sources and receipts
-retained in four archives. It qualified shared serving and a complete clean
-restore. Separate upload and activation decisions follow live preparation.
-W8 still needs the resulting second shared release, then a meaningful grouped
-expansion with measured acquisition, publication and recovery. W6B applies
-when retained evidence paths move.
+**Next action for W8.** The owner authorized nine candidate writes and
+3,059,769 bytes for the [packed Lakers–Rockets playoff package](source-evidence/lakers-rockets-playoffs-2025-26/README.md).
+[Protected run 46245855303](https://github.com/Bet-Zero/nbatools/actions/runs/46245855303)
+rebuilt that exact write set against Boston and is awaiting the GitHub owner
+review in `r2-publication`. The read-only prep verified 745 reused objects,
+zero pointer writes, and projected 4,480,086,667 bytes against the 10 GB cap.
+After the owner review, verify the upload independently, qualify the protected
+preview within the approved seven-query limit, and prepare a separate activation
+decision. Following verified production recovery, qualify the held Golden
+State–Phoenix expansion. W6B applies when retained evidence paths move.
 
-**W9 is in technical qualification.** The held replay preserved the 24-hour
-due-game boundary and verified source conflict rejection and interrupted
-capture recovery. The reviewed schedule path preserves the official schedule
-population through manual preparation. A bounded Philadelphia and Lakers
-regular-season beta is the next Live scope to qualify after the applicable W8
-gates. Fresh trusted source coverage, repeatable manual updates, and deployed
-positive acceptance still need evidence. Unattended operation requires
-separate authority after those checks.
+**W9 is in technical qualification.** The owner selected Philadelphia
+missed-game counts and Lakers participation records as the first Live scope.
+At the November 29 cutoff, a pinned official schedule, team Finder and
+PlayerGameLogs reproduced the provisional core for all 281 due finals and
+6,266 player rows. Exact-game evidence and offline native answers agree that
+LeBron missed four Philadelphia games, two at home, and the Lakers went 2–0
+without Luka, scoring 224 points. Strict readiness remains false and freshness
+unknown. The local manual path reused cached originals and passed controlled
+changed and unchanged preparation tests. Source capture, staging and review
+receipts are retained under `/workspace/work/w9-schedule-availability-20261129`
+and `/workspace/work/hosted-w9-current-beta-engine`. Full trusted current
+data, successive manual update qualification and deployed positive readiness,
+freshness and recovery remain open. Unattended operation requires separate
+authority after those checks.
 
 **Original product ledger.** K08 is 17 PASS / 25 MISSING DATA / 4 LIVE.
 Requirement #33, “Lakers record without Davis,” returns 53–29 across the 82
