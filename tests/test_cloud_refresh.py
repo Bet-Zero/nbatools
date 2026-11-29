@@ -1,6 +1,7 @@
 """Freshness failure containment, separate from real NBA source acceptance."""
 
 import json
+import os
 import subprocess
 import sys
 from hashlib import sha256
@@ -71,6 +72,54 @@ def test_corrupt_backup_writes_failure_receipt_before_any_acquisition(tmp_path):
     assert result["error_type"] == "ValueError"
     assert (tmp_path / "attempt/refresh-attempt.json").exists()
     assert not (tmp_path / "attempt/pipeline-result.json").exists()
+
+
+@pytest.mark.parametrize("empty_pin", [None, "revision", "blob"])
+def test_cli_distinguishes_omitted_schedule_from_empty_pins(tmp_path, empty_pin):
+    root = Path(__file__).resolve().parents[1]
+    work = tmp_path / "attempt"
+    command = [
+        sys.executable,
+        "-m",
+        "tools.cloud_refresh",
+        "run",
+        str(tmp_path / "generation.zip"),
+        str(tmp_path / "backup-receipt.json"),
+        "--work",
+        str(work),
+        "--season",
+        "2026-27",
+    ]
+    if empty_pin is not None:
+        command.extend(
+            (
+                "--schedule-cache",
+                str(tmp_path / "source-cache"),
+                "--schedule-revision",
+                "" if empty_pin == "revision" else "a" * 40,
+                "--schedule-blob",
+                "" if empty_pin == "blob" else "b" * 40,
+            )
+        )
+    # The missing backup receipt prevents source access even if the CLI falls back.
+    result = subprocess.run(
+        command,
+        cwd=root,
+        env={**os.environ, "PYTHONPATH": str(root / "src")},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 1, result.stderr
+    report = json.loads(result.stdout)
+    assert report == json.loads((work / "refresh-attempt.json").read_text())
+    assert report["candidate"] is None
+    assert report["failure"] == (
+        "Restore or preparation failed; no validated candidate prepared"
+        if empty_pin is None
+        else "Retained schedule verification failed before acquisition"
+    )
+    assert not (work / "pipeline-result.json").exists()
 
 
 def test_manual_refresh_uses_exact_retained_official_schedule_revision(tmp_path, monkeypatch):

@@ -219,7 +219,7 @@ def main():
     schedule_pins = (args.schedule_cache, args.schedule_revision, args.schedule_blob)
     if any(pin is not None for pin in schedule_pins) and None in schedule_pins:
         parser.error("Supply the schedule cache, revision, and blob together")
-    schedule = RetainedSchedule(*schedule_pins) if all(schedule_pins) else None
+    schedule = RetainedSchedule(*schedule_pins) if None not in schedule_pins else None
     outcome = prepare(
         args.archive,
         args.receipt,
