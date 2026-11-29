@@ -41,6 +41,7 @@ PATH = re.compile(
     r"nba_stats/json/(?:scheduleleaguev2/2027\.json|"
     r"(?:playergamelogs|leaguegamefinder|leaguedashplayerstats|leaguedashteamstats|"
     r"leaguestandingsv3)/2027/[a-z_-]+\.json|"
+    r"commonteamroster/2027/[0-9]{10}\.json|"
     r"(?:boxscoretraditionalv3|boxscoresummaryv3|playbyplayv3)/2027/00226\d{5}\.json)"
 )
 

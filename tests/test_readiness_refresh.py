@@ -108,6 +108,51 @@ def test_archive_blob_reuse_survives_changed_revision_and_detects_corruption(tmp
         SourceCache(tmp_path)
 
 
+def test_current_roster_archive_leaves_share_the_bounded_intake(tmp_path, monkeypatch):
+    cache = SourceCache(tmp_path / "cache")
+    raw = b'{"resultSets":[]}'
+    revision = "a" * 40
+    blob = git_blob(raw)
+    path = "nba_stats/json/commonteamroster/2027/1610612737.json"
+    paths = [
+        path,
+        path.replace("2027", "2026"),
+        path.replace("1610612737", "not-a-team"),
+    ]
+    index = {
+        "revision": revision,
+        "entries": {
+            "rosters": [{"path": value, "sha": blob, "size": len(raw)} for value in paths]
+        },
+    }
+    assert mirror_delta(cache, index, [])["jobs"] == [
+        {"path": path, "blob": blob, "bytes": len(raw), "revision": revision}
+    ]
+    sources = tmp_path / "sources"
+    sources.mkdir()
+    (sources / "roster.json").write_bytes(raw)
+    source = {
+        "file": "roster.json",
+        "bytes": len(raw),
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "path": path,
+        "sha": blob,
+    }
+    manifest = tmp_path / "sources.json"
+    manifest.write_text(json.dumps({"revision": revision, "files": [source]}))
+    plan = mirror_delta(cache, index, [])
+    assert cache.import_mirror_manifest(manifest, sources)["reused_originals"] == 1
+    cache = SourceCache(cache.root)
+    assert cache.read(cache.mirror_record(path=path, blob=blob, revision=revision)) == raw
+    assert mirror_delta(cache, index, [])["jobs"] == []
+
+    def fail_fetch(*args):
+        pytest.fail("Retained roster should not be fetched again")
+
+    monkeypatch.setattr("tools.readiness_refresh.fetch_capture", fail_fetch)
+    assert stage_mirror(cache, plan)["completed"] == 0
+
+
 def test_mirror_retains_verified_revisions_without_copying_or_selecting_other_blobs(tmp_path):
     raw = b'{"retained":true}'
     changed = b'{"retained":false}'
