@@ -146,6 +146,7 @@ def _raw_pull_stages(
     season_type: str,
     *,
     allow_no_data_skip: bool = False,
+    official_schedule_original: bytes | None = None,
 ) -> list[StageResult]:
     """Run all raw pull stages in the correct order.
 
@@ -189,7 +190,14 @@ def _raw_pull_stages(
     results.append(games_result)
 
     # 2. pull-schedule
-    results.append(_run_stage("pull_schedule", pull_schedule, season, season_type))
+    schedule_source = (
+        {"official_original": official_schedule_original}
+        if official_schedule_original is not None
+        else {}
+    )
+    results.append(
+        _run_stage("pull_schedule", pull_schedule, season, season_type, **schedule_source)
+    )
 
     # 3. pull-rosters
     results.append(_run_stage("pull_rosters", pull_rosters, season))
@@ -306,6 +314,7 @@ def refresh_season(
     skip_existing: bool = False,
     allow_no_data_skip: bool = False,
     dry_run: bool = False,
+    official_schedule_original: bytes | None = None,
 ) -> SeasonResult:
     """Full refresh of one season/season_type: raw pulls → validate → build → manifest.
 
@@ -323,6 +332,8 @@ def refresh_season(
         (useful for upcoming playoffs).
     dry_run : bool
         If True, return the planned stages without executing them.
+    official_schedule_original : bytes or None
+        A retained official Regular Season schedule to use for the schedule stage.
     """
     result = SeasonResult(
         season=season,
@@ -374,7 +385,12 @@ def refresh_season(
         return result
 
     # --- 1. Raw pulls ---
-    raw_results = _raw_pull_stages(season, season_type, allow_no_data_skip=allow_no_data_skip)
+    raw_results = _raw_pull_stages(
+        season,
+        season_type,
+        allow_no_data_skip=allow_no_data_skip,
+        official_schedule_original=official_schedule_original,
+    )
     result.stages.extend(raw_results)
 
     # If games were skipped (no data), we're done

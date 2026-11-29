@@ -2,10 +2,15 @@
 
 import json
 import subprocess
+import sys
+from hashlib import sha256
+from pathlib import Path
+from zipfile import ZipFile
 
 import pytest
 
-from tools.cloud_refresh import plan, prepare
+from tools.cloud_refresh import RetainedSchedule, plan, prepare
+from tools.readiness_refresh import SourceCache, git_blob
 
 
 def test_plan_is_offline_and_contains_canonical_stages():
@@ -66,3 +71,150 @@ def test_corrupt_backup_writes_failure_receipt_before_any_acquisition(tmp_path):
     assert result["error_type"] == "ValueError"
     assert (tmp_path / "attempt/refresh-attempt.json").exists()
     assert not (tmp_path / "attempt/pipeline-result.json").exists()
+
+
+def test_manual_refresh_uses_exact_retained_official_schedule_revision(tmp_path, monkeypatch):
+    from nbatools.commands.pipeline import (
+        orchestrator,
+        pull_game_period_stats,
+        pull_games,
+        pull_player_game_starter_roles,
+        pull_player_game_stats,
+        pull_player_season_advanced,
+        pull_rosters,
+        pull_schedule,
+        pull_standings_snapshots,
+        pull_team_game_stats,
+        pull_team_season_advanced,
+    )
+    from tests.test_cloud_backup import make_backup
+
+    evidence = (
+        Path(__file__).resolve().parents[1] / "working/nba-tools-completion-program/source-evidence"
+    )
+    current = evidence / "core-live-current-20261107/current-originals.zip"
+    earlier = evidence / ("rollover-2026-27/count-credit-20261104/freshness-timing-originals.zip")
+    previous_receipt = json.loads(
+        earlier.with_name("freshness-timing-acquisition.json").read_bytes()
+    )
+    assert sha256(current.read_bytes()).hexdigest() == (
+        "411435a52ba299441e06cc0af50bfd4e31da7e853d0dc2cd03fe197e13a695dd"
+    )
+    assert sha256(earlier.read_bytes()).hexdigest() == previous_receipt["archive_sha256"]
+    with ZipFile(current) as archive:
+        raw = archive.read("schedule-current.json")
+        receipt = json.loads(archive.read("schedule-current-receipt.json"))
+    with ZipFile(earlier) as archive:
+        older_raw = archive.read("fresh-schedule.json")
+    assert sha256(raw).hexdigest() == receipt["source"]["sha256"]
+    assert git_blob(raw) == receipt["git_blob_sha"]
+    older_pin = next(
+        item for item in previous_receipt["files"] if item["file"] == "fresh-schedule.json"
+    )
+    assert git_blob(older_raw) == older_pin["git_blob"]
+
+    cache = SourceCache(tmp_path / "sources")
+    archive_path = "nba_stats/json/scheduleleaguev2/2027.json"
+    cache.import_mirror(
+        raw,
+        path=archive_path,
+        blob=receipt["git_blob_sha"],
+        revision=receipt["revision"],
+        provenance=receipt["source"],
+    )
+    cache.import_mirror(
+        older_raw,
+        path=archive_path,
+        blob=older_pin["git_blob"],
+        revision=previous_receipt["revision"],
+        provenance=older_pin,
+    )
+    ledger_before = cache.path.read_bytes()
+
+    backup, _, _ = make_backup(tmp_path)
+    archive, backup_receipt = backup / "generation.zip", backup / "backup-receipt.json"
+    fetched = []
+
+    def forbidden_fetch(*args, **kwargs):
+        fetched.append((args, kwargs))
+        raise AssertionError("Retained schedule must use no schedule transport")
+
+    monkeypatch.setattr(pull_schedule, "fetch_schedule", forbidden_fetch)
+    for module in (
+        pull_games,
+        pull_rosters,
+        pull_team_game_stats,
+        pull_player_game_stats,
+        pull_player_game_starter_roles,
+        pull_game_period_stats,
+        pull_standings_snapshots,
+        pull_team_season_advanced,
+        pull_player_season_advanced,
+    ):
+        monkeypatch.setattr(module, "run", lambda *args: None)
+    monkeypatch.setattr(
+        orchestrator,
+        "_validate_stage",
+        lambda *args: orchestrator.StageResult(
+            name="validate_raw",
+            status=orchestrator.StageStatus.FAILED,
+            error="Held isolated schedule has no complete current stats",
+            duration_ms=1,
+        ),
+    )
+    process_calls = []
+
+    def run_pipeline(args, *, cwd, env, **kwargs):
+        process_calls.append(args)
+        assert env["DATA_SOURCE"] == "local" and len(args) == 6
+        with monkeypatch.context() as child:
+            child.chdir(cwd)
+            child.setattr(sys, "argv", ["-c", *args[3:]])
+            if cwd.name == "altered":
+                Path(args[4]).write_bytes(b"changed after schedule verification")
+                with pytest.raises(ValueError, match="Retained schedule body changed"):
+                    exec(args[2], {})
+                return subprocess.CompletedProcess(args, 1)
+            exec(args[2], {})
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr("tools.cloud_refresh.subprocess.run", run_pipeline)
+    bad = prepare(
+        archive,
+        backup_receipt,
+        tmp_path / "mixed",
+        season="2026-27",
+        schedule=RetainedSchedule(cache.root, receipt["revision"], older_pin["git_blob"]),
+    )
+    assert bad["failure"] == "Retained schedule verification failed before acquisition"
+    assert not (tmp_path / "mixed/data").exists() and not process_calls
+
+    work = tmp_path / "selected"
+    good = prepare(
+        archive,
+        backup_receipt,
+        work,
+        season="2026-27",
+        schedule=RetainedSchedule(cache.root, receipt["revision"], receipt["git_blob_sha"]),
+    )
+    selected = good["retained_schedule"]
+    assert selected["revision"] == receipt["revision"]
+    assert selected["blob"] == receipt["git_blob_sha"]
+    assert selected["scheduled_rows"] == 1206 and selected["reported_finals"] == 123
+    assert selected["source_as_of"] == "2026-11-06T08:00:09.090000+00:00"
+    assert (work / "retained-schedule-original.json").read_bytes() == raw
+    schedule_csv = work / "data/raw/schedule/2026-27_regular_season.csv"
+    assert len(schedule_csv.read_text().splitlines()) == 1207
+    assert selected["sha256"].encode() in schedule_csv.read_bytes()
+    assert good["candidate"] is None and good["state"] == "failed"
+    altered = prepare(
+        archive,
+        backup_receipt,
+        tmp_path / "altered",
+        season="2026-27",
+        schedule=RetainedSchedule(cache.root, receipt["revision"], receipt["git_blob_sha"]),
+    )
+    assert altered["state"] == "failed" and altered["candidate"] is None
+    assert not (tmp_path / "altered/pipeline-result.json").exists()
+    assert len(process_calls) == 2 and not fetched
+    assert cache.path.read_bytes() == ledger_before
