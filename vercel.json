@@ -11,7 +11,9 @@
   "outputDirectory": "src/nbatools/ui/dist",
   "env": {
     "DATA_SOURCE": "r2",
-    "R2_BUCKET_NAME": "nbatools-data"
+    "R2_BUCKET_NAME": "nbatools-data",
+    "NBATOOLS_DATA_GENERATION": "availability-lal-hou-playoffs-2025-v1-20261128",
+    "NBATOOLS_PREVIEW_CANDIDATE_MANIFEST": "7c2fd2984a3a16418f4dccd1a65df405dd5aadb486e06847b1eadf7ee587f815"
   },
   "functions": {
     "api/index.py": {
