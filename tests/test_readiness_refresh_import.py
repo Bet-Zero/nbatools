@@ -7,6 +7,7 @@ import stat
 import struct
 import warnings
 import zipfile
+from pathlib import Path
 
 import pytest
 
@@ -511,3 +512,50 @@ def test_completed_git_verified_archive_is_reused_separately_from_failed_blocks(
     }
     assert stage_mirror(restored, plan)["completed"] == 0
     assert result["classification"] == "authenticated_run_transport_not_statistical_acceptance"
+
+
+def test_replay_repairs_only_lost_revision_from_a_pre_retention_run(tmp_path, monkeypatch):
+    archive = (
+        Path(__file__).resolve().parents[1]
+        / "working/nba-tools-completion-program/source-evidence/rollover-2026-27"
+        / "incremental-return-20261104/current-run.zip"
+    )
+    archive_sha = "8db6864968d2f6060959310517d6ef0d4838ded54b6100873ec8a8163264afc8"
+    seed_sha = "105a4e1536693d010cce534c45fdd5300632b0c1b499c1647a3f2ee07c7e79a0"
+    cache = SourceCache(tmp_path / "cache")
+    original = cache.import_run(archive, archive_sha, seed_sha)
+    assert original["successful_sources"] == 416
+    (key,) = original["completed_archive_blobs"]
+    path, blob = key.rsplit(":", 1)
+    revision = original["archive_attempts"][key]["revision"]
+    assert revision == "97d4ff2ed169fbde64b7db5db32eaf390eb11236"
+    record = cache.mirror_record(path=path, blob=blob, revision=revision)
+    raw = cache.read(record)
+    # Reproduce the old cache's same-blob overwrite with a controlled later binding.
+    later_revision = "b" * 40
+    cache.data["mirror"][key] = {
+        **record,
+        "revision": later_revision,
+        "provenance": {"classification": "controlled later binding"},
+    }
+    cache.save()
+    cache = SourceCache(cache.root)
+    assert cache.mirror_record(path=path, blob=blob, revision=revision) is None
+    before = json.loads(cache.path.read_bytes())
+    assert cache.import_run(archive, archive_sha, seed_sha) == original
+    recovered = cache.mirror_record(path=path, blob=blob, revision=revision)
+    assert recovered is not None and cache.read(recovered) == raw
+    assert cache.read(cache.mirror_record(path=path, blob=blob, revision=later_revision)) == raw
+    after = json.loads(cache.path.read_bytes())
+    assert after.pop("mirror") != before.pop("mirror")
+    assert before == after
+
+    cache = SourceCache(cache.root)
+    ledger = cache.path.read_bytes()
+    with monkeypatch.context() as control:
+        control.setattr(
+            "tools.readiness_refresh._run_members",
+            lambda *args: pytest.fail("Complete indexed return must retain its fast path"),
+        )
+        assert cache.import_run(archive, archive_sha, seed_sha) == original
+    assert cache.path.read_bytes() == ledger

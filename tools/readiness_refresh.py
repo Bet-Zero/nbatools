@@ -490,12 +490,21 @@ class SourceCache:
         if _sha(payload) != expected_sha256:
             raise ValueError("Returned ZIP differs from expected SHA256")
         previous = self.data.get("runs", {}).get(expected_sha256)
+        missing_archive_bindings = {}
         if previous:
             if previous["seed_sha256"] != seed_sha256:
                 raise ValueError("Returned ZIP belongs to another reviewed seed")
             self._check_run_original(previous)
             if previous.get("direct_attempt_tracking") == 3:
-                return previous
+                for key in previous["completed_archive_blobs"]:
+                    attempt = previous["archive_attempts"][key]
+                    retained = self.mirror_record(
+                        path=attempt["path"], blob=attempt["blob"], revision=attempt["revision"]
+                    )
+                    if retained is None:
+                        missing_archive_bindings[key] = attempt["revision"]
+                if not missing_archive_bindings:
+                    return previous
         members, expanded, entries = _run_members(payload)
         receipts = [name for name in members if re.fullmatch(_RUN + r"/receipt\.json", name)]
         if len(receipts) != 1 or "state.json" not in members:
@@ -660,6 +669,20 @@ class SourceCache:
                             "member": original["member"],
                         },
                     }
+            if missing_archive_bindings:
+                # Earlier ledgers could replace a same-body binding. Restore only
+                # the missing revisions from the now revalidated immutable capture.
+                mirror = json.loads(json.dumps(self.data["mirror"]))
+                for key, revision in missing_archive_bindings.items():
+                    record = completed_archives.get(key)
+                    if record is None or record["revision"] != revision:
+                        raise ValueError("Preserved returned run archive binding differs")
+                    self.read(record)
+                    _retain_mirror_revision(mirror, record)
+                next_data = {**self.data, "mirror": mirror}
+                _write(self.path, next_data)
+                self.data = next_data
+                return previous
             for key, record in scratch.data["direct"].items():
                 previous_source = self.data["direct"].get(key)
                 if previous_source and previous_source["sha256"] != record["sha256"]:
