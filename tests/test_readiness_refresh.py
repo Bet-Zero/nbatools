@@ -121,9 +121,7 @@ def test_current_roster_archive_leaves_share_the_bounded_intake(tmp_path, monkey
     ]
     index = {
         "revision": revision,
-        "entries": {
-            "rosters": [{"path": value, "sha": blob, "size": len(raw)} for value in paths]
-        },
+        "entries": {"rosters": [{"path": value, "sha": blob, "size": len(raw)} for value in paths]},
     }
     assert mirror_delta(cache, index, [])["jobs"] == [
         {"path": path, "blob": blob, "bytes": len(raw), "revision": revision}
