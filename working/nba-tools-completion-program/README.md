@@ -60,25 +60,34 @@ readiness reported only `new_season_not_loaded`.
 [Backup and restore](https://github.com/Bet-Zero/nbatools/releases/tag/cloud-backup-46143883973) ·
 [Monitor](https://github.com/Bet-Zero/nbatools/actions/runs/46242065933)
 
-**Next action for W8.** Source packing is integrated through
-[PR #681](https://github.com/Bet-Zero/nbatools/pull/681). Run protected read-only
-preparation of the [packed Lakers–Rockets playoff package](source-evidence/lakers-rockets-playoffs-2025-26/README.md)
-against exact active Boston. The local rehearsal preserved all ten unique
-games and 16 requested team sides, with 868 original sources and receipts
-retained in four archives. It qualified shared serving and a complete clean
-restore. Separate upload and activation decisions follow live preparation.
-W8 still needs the resulting second shared release, then a meaningful grouped
-expansion with measured acquisition, publication and recovery. W6B applies
-when retained evidence paths move.
+**Next action for W8.** The packed Lakers–Rockets playoff candidate
+`availability-lal-hou-playoffs-2025-v1-20261128`, manifest
+`7c2fd2984a3a16418f4dccd1a65df405dd5aadb486e06847b1eadf7ee587f815`,
+was independently verified after the approved nine writes and 3,059,769 bytes.
+The candidate references 745 unchanged objects and retains all 868 packed
+originals and receipts. Boston remains active. All seven protected preview
+queries passed on the exact candidate, including the cold first query in
+3.86 seconds. The temporary share was revoked. Prepare the separate protected
+activation against exact Boston, then verify deployed queries, backup, independent
+restore and monitoring before beginning the held Golden State–Phoenix expansion.
+[Upload receipt](https://github.com/Bet-Zero/nbatools/releases/tag/data-publication-46245855303) ·
+[Hosted qualification](source-evidence/lakers-rockets-playoffs-2025-26/hosted-qualification.json)
+W6B still applies before any retained evidence paths move.
 
-**W9 is in technical qualification.** The held replay preserved the 24-hour
-due-game boundary and verified source conflict rejection and interrupted
-capture recovery. The reviewed schedule path preserves the official schedule
-population through manual preparation. A bounded Philadelphia and Lakers
-regular-season beta is the next Live scope to qualify after the applicable W8
-gates. Fresh trusted source coverage, repeatable manual updates, and deployed
-positive acceptance still need evidence. Unattended operation requires
-separate authority after those checks.
+**W9 is in technical qualification.** The owner selected Philadelphia missed-game
+counts and Lakers participation records for the first Live scope. At the measured
+November 29 cutoff, the retained sources reproduced the provisional core for all
+281 due finals. Offline native answer checks matched four LeBron misses, two
+at home, and a 2–0 Lakers record with 224 points without Luka. Strict readiness
+remains false. The grouped auxiliary check verified 23 new originals and reused
+10 held originals for league standings, Advanced, and all 30 roster snapshots.
+Starter roles still need qualified inputs for 155 games, and period validation
+still needs qualified windows for 158. Snapshot rosters do not establish dated
+membership. After verified grouped activation and recovery, integrate the
+[manual refresh changes](https://github.com/Bet-Zero/nbatools/pull/685) and
+reviewed source intake changes. Successive measured manual updates, deployed
+positive freshness, and recovery still need evidence before any authorization
+for unattended operation.
 
 **Original product ledger.** K08 is 17 PASS / 25 MISSING DATA / 4 LIVE.
 Requirement #33, “Lakers record without Davis,” returns 53–29 across the 82
