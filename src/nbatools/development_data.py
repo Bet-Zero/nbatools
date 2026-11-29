@@ -155,6 +155,29 @@ class DevelopmentSnapshot:
                 nonmetrics.add("role_validation_reason")
             numeric = numeric.drop(columns=list(nonmetrics & set(numeric.columns)))
             missing = numeric.isna()
+            if Path(self._relative(path)).parent.as_posix() == "data/raw/games":
+                roles = ["home_team_id", "away_team_id"]
+                participants = ["team_a_id", "team_b_id"]
+                required = {
+                    *participants,
+                    "site_type",
+                    "neutral_site",
+                    "home_away_designation_trusted",
+                }
+                if set(roles).issubset(missing) and required.issubset(frame):
+                    from nbatools.commands._nba_alignment import ATL, CHA
+
+                    ids = frame[participants].apply(pd.to_numeric, errors="coerce")
+                    neutral = (
+                        missing[roles].all(axis=1)
+                        & frame["site_type"].eq("neutral")
+                        & frame["neutral_site"].eq(1)
+                        & frame["home_away_designation_trusted"].eq(0)
+                        & ids.isin(range(ATL, CHA + 1)).all(axis=1)
+                        & ids["team_a_id"].ne(ids["team_b_id"])
+                    )
+                    # An explicit neutral pair has participants without home/away roles.
+                    missing.loc[neutral, roles] = False
             if family == "player_game_availability" and "source_minutes" in missing:
                 # Explicit nonparticipation has no played clock. Leave the null
                 # intact; played/unknown rows still cannot lose a numeric input.

@@ -41,6 +41,7 @@ PATH = re.compile(
     r"nba_stats/json/(?:scheduleleaguev2/2027\.json|"
     r"(?:playergamelogs|leaguegamefinder|leaguedashplayerstats|leaguedashteamstats|"
     r"leaguestandingsv3)/2027/[a-z_-]+\.json|"
+    r"commonteamroster/2027/[0-9]{10}\.json|"
     r"(?:boxscoretraditionalv3|boxscoresummaryv3|playbyplayv3)/2027/00226\d{5}\.json)"
 )
 
@@ -99,6 +100,17 @@ def _merge_direct_failures(target, incoming):
             current["resolution"] = record["resolution"]
 
 
+def _retain_mirror_revision(target, record):
+    """Keep one original body and the first proof for each imported revision."""
+    key = record["path"] + ":" + record["blob"]
+    original = target.setdefault(key, record)
+    if (original["sha256"], original["bytes"]) != (record["sha256"], record["bytes"]):
+        raise ValueError("Retained archive blob has conflicting original bytes")
+    revision = record["revision"]
+    if revision != original["revision"]:
+        original.setdefault("revision_provenance", {}).setdefault(revision, record["provenance"])
+
+
 _RUN = r"runs/[0-9]{8}T[0-9]{12}Z"
 
 
@@ -132,15 +144,26 @@ def _run_members(payload):
         return {item.filename: z.read(item) for item in items}, total, len(items)
 
 
+def _install_immutable(path, raw):
+    """Install complete bytes without replacing an existing retained original."""
+    if path.exists() or path.is_symlink():
+        return
+    with tempfile.TemporaryDirectory(dir=path.parent, prefix=".retained-source-") as staging:
+        complete = Path(staging) / "original"
+        complete.write_bytes(raw)
+        try:
+            path.hardlink_to(complete)
+        except FileExistsError:
+            # The caller authenticates whichever complete original is retained.
+            pass
+
+
 def _preserve_zip(path, raw):
+    _install_immutable(path, raw)
     if path.is_symlink():
         raise ValueError("Preserved ZIP must not be a symlink")
-    if path.exists():
-        if path.read_bytes() != raw:
-            raise ValueError("Preserved immutable ZIP differs")
-    else:
-        with path.open("xb") as handle:
-            handle.write(raw)
+    if path.read_bytes() != raw:
+        raise ValueError("Preserved immutable ZIP differs")
 
 
 def _run_request_from_jobs(jobs):
@@ -259,11 +282,18 @@ class SourceCache:
             _merge_direct_failures(normalized_attempts, {canonical: record})
         self.data["direct_attempts"] = normalized_attempts
         for key, record in self.data["mirror"].items():
+            revisions = record.get("revision_provenance", {})
             if (
                 key != record["path"] + ":" + record["blob"]
                 or git_blob(self.read(record)) != record["blob"]
+                or not isinstance(revisions, dict)
+                or any(
+                    not isinstance(revision, str) or not re.fullmatch(r"[a-f0-9]{40}", revision)
+                    for revision in (record["revision"], *revisions)
+                )
+                or record["revision"] in revisions
             ):
-                raise ValueError("Archive blob identity differs")
+                raise ValueError("Archive blob or retained revision identity differs")
 
         for record in self.data.get("runs", {}).values():
             self._check_run_original(record)
@@ -314,6 +344,16 @@ class SourceCache:
         if any(identity(job) in blocked for job in jobs):
             raise ValueError("Failed/interrupted direct request requires explicit cloud diagnosis")
 
+    def mirror_record(self, *, path, blob, revision):
+        """Return one reviewed revision binding for a content-addressed body."""
+        record = self.data["mirror"].get(path + ":" + blob)
+        if record is None or record["revision"] == revision:
+            return record
+        provenance = record.get("revision_provenance", {})
+        if revision in provenance:
+            return {**record, "revision": revision, "provenance": provenance[revision]}
+        return None
+
     def read(self, record):
         digest = record["sha256"]
         if not re.fullmatch(r"[0-9a-f]{64}", digest):
@@ -332,9 +372,7 @@ class SourceCache:
     def _body(self, raw):
         digest = _sha(raw)
         path = self.objects / digest
-        if not path.exists():
-            with path.open("xb") as handle:
-                handle.write(raw)
+        _install_immutable(path, raw)
         record = {"sha256": digest, "bytes": len(raw)}
         self.read(record)
         return record
@@ -453,12 +491,21 @@ class SourceCache:
         if _sha(payload) != expected_sha256:
             raise ValueError("Returned ZIP differs from expected SHA256")
         previous = self.data.get("runs", {}).get(expected_sha256)
+        missing_archive_bindings = {}
         if previous:
             if previous["seed_sha256"] != seed_sha256:
                 raise ValueError("Returned ZIP belongs to another reviewed seed")
             self._check_run_original(previous)
             if previous.get("direct_attempt_tracking") == 3:
-                return previous
+                for key in previous["completed_archive_blobs"]:
+                    attempt = previous["archive_attempts"][key]
+                    retained = self.mirror_record(
+                        path=attempt["path"], blob=attempt["blob"], revision=attempt["revision"]
+                    )
+                    if retained is None:
+                        missing_archive_bindings[key] = attempt["revision"]
+                if not missing_archive_bindings:
+                    return previous
         members, expanded, entries = _run_members(payload)
         receipts = [name for name in members if re.fullmatch(_RUN + r"/receipt\.json", name)]
         if len(receipts) != 1 or "state.json" not in members:
@@ -623,6 +670,20 @@ class SourceCache:
                             "member": original["member"],
                         },
                     }
+            if missing_archive_bindings:
+                # Earlier ledgers could replace a same-body binding. Restore only
+                # the missing revisions from the now revalidated immutable capture.
+                mirror = json.loads(json.dumps(self.data["mirror"]))
+                for key, revision in missing_archive_bindings.items():
+                    record = completed_archives.get(key)
+                    if record is None or record["revision"] != revision:
+                        raise ValueError("Preserved returned run archive binding differs")
+                    self.read(record)
+                    _retain_mirror_revision(mirror, record)
+                next_data = {**self.data, "mirror": mirror}
+                _write(self.path, next_data)
+                self.data = next_data
+                return previous
             for key, record in scratch.data["direct"].items():
                 previous_source = self.data["direct"].get(key)
                 if previous_source and previous_source["sha256"] != record["sha256"]:
@@ -639,7 +700,8 @@ class SourceCache:
             next_data = json.loads(json.dumps(self.data))
             _merge_direct_failures(next_data["direct_attempts"], scratch.data["direct_attempts"])
             next_data["attempts"].update(archive_attempts)
-            next_data["mirror"].update(completed_archives)
+            for record in completed_archives.values():
+                _retain_mirror_revision(next_data["mirror"], record)
             for item in nested:
                 path = import_root / (item["sha256"] + ".collection.zip")
                 _preserve_zip(path, members[item["member"]])
@@ -744,13 +806,16 @@ class SourceCache:
             or git_blob(raw) != blob
         ):
             raise ValueError("Pinned current-season archive identity differs")
-        self.data["mirror"][path + ":" + blob] = {
-            **self._body(raw),
-            "path": path,
-            "blob": blob,
-            "revision": revision,
-            "provenance": provenance,
-        }
+        _retain_mirror_revision(
+            self.data["mirror"],
+            {
+                **self._body(raw),
+                "path": path,
+                "blob": blob,
+                "revision": revision,
+                "provenance": provenance,
+            },
+        )
         self.save()
 
 

@@ -5,7 +5,7 @@ import pandas as pd
 from nba_api.stats.endpoints import LeagueGameFinder
 
 from nbatools.commands.pipeline.game_identity import apply_canonical_home_away_flags
-from nbatools.commands.source_invariants import canonicalize_team_game_pairs
+from nbatools.commands.source_invariants import admit_source_rows, canonicalize_team_game_pairs
 
 REQUEST_TIMEOUT = 30
 MAX_RETRIES = 3
@@ -79,13 +79,11 @@ def normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
     if missing:
         raise ValueError(f"Missing required columns after rename: {missing}")
 
-    return apply_canonical_home_away_flags(df)
+    admitted = admit_source_rows(df[required], ("game_id", "team_id"), dataset="team_game_stats")
+    return apply_canonical_home_away_flags(admitted)
 
 
 def add_opponent_info(df: pd.DataFrame) -> pd.DataFrame:
-    # Keep only one row per team/game before self-merge
-    df = df.drop_duplicates(subset=["game_id", "team_id"]).copy()
-
     opponent_lookup = df[["game_id", "team_id", "team_abbr", "team_name"]].rename(
         columns={
             "team_id": "opponent_team_id",
@@ -98,9 +96,6 @@ def add_opponent_info(df: pd.DataFrame) -> pd.DataFrame:
 
     # Remove self-matches so only the opponent remains
     merged = merged[merged["team_id"] != merged["opponent_team_id"]].copy()
-
-    # After this, each (game_id, team_id) should appear once
-    merged = merged.drop_duplicates(subset=["game_id", "team_id"]).copy()
 
     return merged
 

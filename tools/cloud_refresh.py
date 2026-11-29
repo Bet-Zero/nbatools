@@ -13,17 +13,97 @@ import os
 import re
 import subprocess
 import sys
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from hashlib import sha256
 from pathlib import Path
 
 from nbatools.commands.pipeline.generation_publication import (
     _build_staged_generation,
     validate_staged_generation,
 )
+from nbatools.commands.pipeline.generation_refresh import changed_data_files
+from nbatools.commands.pipeline.official_schedule import normalize_official_schedule
 from nbatools.commands.pipeline.orchestrator import current_refresh_season, refresh_season
+from nbatools.generation_manifest import MANIFEST_PATH, plan_object_reuse
 from tools.cloud_backup import restore_backup
+from tools.readiness_refresh import SourceCache, git_blob
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+@dataclass(frozen=True)
+class RetainedSchedule:
+    cache: Path
+    revision: str
+    blob: str
+    finder_blob: str | None = None
+    player_logs_blob: str | None = None
+
+
+def _retained_cache(selection):
+    if not (selection.cache / "ledger.json").is_file():
+        raise ValueError("Retained schedule cache ledger is missing")
+    cache = SourceCache(selection.cache)
+    cache.require_transport_unblocked()
+    return cache
+
+
+def _read_retained_original(cache, revision, blob, path):
+    if not all(re.fullmatch(r"[a-f0-9]{40}", pin) for pin in (revision, blob)):
+        raise ValueError("Retained source needs the exact reviewed archive revision and blob")
+    record = cache.mirror_record(path=path, blob=blob, revision=revision)
+    if record is None:
+        raise ValueError("Retained source does not bind the selected archive revision and path")
+    raw = cache.read(record)
+    if git_blob(raw) != blob:
+        raise ValueError("Retained original differs from the selected archive blob")
+    return raw, {"path": path, "revision": revision, "blob": blob, "sha256": record["sha256"]}
+
+
+def _read_retained_schedule(selection, season, *, cache=None):
+    if cache is None:
+        cache = _retained_cache(selection)
+    path = f"nba_stats/json/scheduleleaguev2/{int(season[:4]) + 1}.json"
+    raw, evidence = _read_retained_original(cache, selection.revision, selection.blob, path)
+    source_time = datetime.fromisoformat(json.loads(raw)["meta"]["time"])
+    checked_at = datetime.now(UTC)
+    if source_time.tzinfo is None or source_time > checked_at:
+        raise ValueError("Retained schedule source as-of time is invalid")
+    schedule = normalize_official_schedule(raw, season)
+    return raw, {
+        **evidence,
+        "source_as_of": source_time.astimezone(UTC).isoformat(),
+        "checked_at": checked_at.isoformat(),
+        "scheduled_rows": len(schedule),
+        "reported_finals": int(schedule["status"].eq("Final").sum()),
+    }
+
+
+def _retained_core_frames(season, finder, player_logs):
+    from tools.season_rollover_source_stats import _scoped, _table
+
+    finder, player_logs = json.loads(finder), json.loads(player_logs)
+    unfiltered = dict(LeagueID="00", SeasonType="Regular Season", DateFrom="", DateTo="")
+    _scoped(
+        finder,
+        dict(**unfiltered, Season=season, PlayerOrTeam="T", TeamID="0", GameID="0000000000"),
+    )
+    _scoped(
+        player_logs,
+        dict(
+            **unfiltered,
+            SeasonYear=season,
+            TeamID=0,
+            PlayerID=0,
+            MeasureType="Base",
+            PerMode="Totals",
+        ),
+    )
+    return (
+        _table(finder, "LeagueGameFinderResults"),
+        _table(player_logs, "PlayerGameLogs"),
+    )
 
 
 def plan(season=None):
@@ -45,7 +125,7 @@ def plan(season=None):
     }
 
 
-def prepare(archive, receipt, work, *, season=None, timeout=150):
+def prepare(archive, receipt, work, *, season=None, timeout=150, schedule=None):
     configuration = plan(season)
     if not 1 <= timeout <= 600:
         raise ValueError("Manual acquisition timeout must be between 1 and 600 seconds")
@@ -67,24 +147,84 @@ def prepare(archive, receipt, work, *, season=None, timeout=150):
         if not key.startswith("R2_")
         and key not in {"NBATOOLS_DATA_GENERATION", "GH_TOKEN", "GITHUB_TOKEN"}
     }
-    env.update(DATA_SOURCE="local", NBATOOLS_DATA_ROOT=str(work), PYTHONPATH=str(ROOT / "src"))
+    env.update(
+        DATA_SOURCE="local",
+        NBATOOLS_DATA_ROOT=str(work),
+        PYTHONPATH=os.pathsep.join((str(ROOT / "src"), str(ROOT))),
+    )
     # Fresh interpreter/CWD: old modules must not retain a production data root.
     script = """import json, sys
 from dataclasses import asdict
+from hashlib import sha256
 from pathlib import Path
 from nbatools.commands.pipeline.orchestrator import refresh_season
-result = refresh_season(sys.argv[1], 'Regular Season', allow_no_data_skip=False)
+from tools.cloud_refresh import _retained_core_frames
+def retained(offset, label):
+    raw = Path(sys.argv[offset]).read_bytes()
+    if sha256(raw).hexdigest() != sys.argv[offset + 1]:
+        raise ValueError(f'Retained {label} body changed before the refresh process')
+    return raw
+sources = {}
+if len(sys.argv) > 2:
+    sources['official_schedule_original'] = retained(2, 'schedule')
+if len(sys.argv) > 4:
+    sources['retained_core_frames'] = _retained_core_frames(
+        sys.argv[1], retained(4, 'team Finder'), retained(6, 'player logs')
+    )
+result = refresh_season(sys.argv[1], 'Regular Season', allow_no_data_skip=False, **sources)
 Path('pipeline-result.json').write_text(json.dumps(asdict(result), default=str))
 """
+    failure_stage = "Restore or preparation failed; no validated candidate prepared"
     try:
+        args = [sys.executable, "-c", script, configuration["season"]]
+        if schedule is not None:
+            failure_stage = "Retained schedule verification failed before acquisition"
+            cache = _retained_cache(schedule)
+            raw, schedule_evidence = _read_retained_schedule(
+                schedule, configuration["season"], cache=cache
+            )
+            original = work / "retained-schedule-original.json"
+            original.write_bytes(raw)
+            outcome["retained_schedule"] = schedule_evidence
+            args.extend((str(original), schedule_evidence["sha256"]))
+            core_pins = (schedule.finder_blob, schedule.player_logs_blob)
+            if any(pin is not None for pin in core_pins):
+                failure_stage = "Retained core verification failed before acquisition"
+                if None in core_pins:
+                    raise ValueError("Both team Finder and player logs must have exact pins")
+                year = int(configuration["season"][:4]) + 1
+                retained_core = {}
+                for label, path, blob in (
+                    (
+                        "finder",
+                        f"leaguegamefinder/{year}/regular-season.json",
+                        schedule.finder_blob,
+                    ),
+                    (
+                        "player_logs",
+                        f"playergamelogs/{year}/regular-season_base_totals.json",
+                        schedule.player_logs_blob,
+                    ),
+                ):
+                    raw, source = _read_retained_original(
+                        cache, schedule.revision, blob, "nba_stats/json/" + path
+                    )
+                    original = work / f"retained-{label}-original.json"
+                    original.write_bytes(raw)
+                    args.extend((str(original), source["sha256"]))
+                    retained_core[label] = source
+                outcome["retained_core"] = retained_core
+            failure_stage = "Restore or preparation failed; no validated candidate prepared"
         backup_receipt = json.loads(Path(receipt).read_text())
         outcome.update(
             base_generation=backup_receipt["generation_id"],
             base_manifest_sha256=backup_receipt["manifest_sha256"],
         )
-        restore_backup(archive, backup_receipt, work / "data")
+        data = work / "data"
+        restore_backup(archive, backup_receipt, data)
+        base_manifest = json.loads((data / MANIFEST_PATH).read_bytes())
         result = subprocess.run(
-            [sys.executable, "-c", script, configuration["season"]],
+            args,
             cwd=work,
             env=env,
             timeout=timeout,
@@ -114,16 +254,27 @@ Path('pipeline-result.json').write_text(json.dumps(asdict(result), default=str))
                     "Acquisition/build/receipt stages incomplete; no candidate prepared"
                 )
             else:
-                candidate = "manual-refresh-" + datetime.now(UTC).strftime("%Y%m%d%H%M%S")
-                _build_staged_generation(work / "data", work / "candidate-unvalidated", candidate)
-                manifest = validate_staged_generation(work / "candidate-unvalidated", candidate)
-                (work / "candidate-unvalidated").rename(work / "candidate")
                 outcome.update(
-                    state="prepared_no_writes",
-                    candidate=candidate,
                     current_through=pipeline.get("current_through"),
-                    files=len(manifest["files"]),
+                    changed_data_files=changed_data_files(data, base_manifest),
                 )
+                if not outcome["changed_data_files"]:
+                    outcome["state"] = "unchanged_no_writes"
+                else:
+                    candidate = "manual-refresh-" + datetime.now(UTC).strftime("%Y%m%d%H%M%S")
+                    staging = work / "candidate-unvalidated"
+                    _build_staged_generation(data, staging, candidate)
+                    manifest = validate_staged_generation(staging, candidate)
+                    reuse_manifest, footprint = plan_object_reuse(manifest, base_manifest)
+                    standalone_digest = sha256((staging / MANIFEST_PATH).read_bytes()).hexdigest()
+                    (work / "reuse-manifest.json").write_bytes(reuse_manifest)
+                    staging.rename(work / "candidate")
+                    outcome.update(
+                        state="prepared_no_writes",
+                        candidate=candidate,
+                        files=len(manifest["files"]),
+                        object_reuse={"standalone_manifest_sha256": standalone_digest, **footprint},
+                    )
     except subprocess.TimeoutExpired:
         outcome["failure"] = (
             "Manual acquisition exceeded its bounded timeout; no candidate prepared"
@@ -131,7 +282,7 @@ Path('pipeline-result.json').write_text(json.dumps(asdict(result), default=str))
     except Exception as exc:
         # Preserve a public, credential-free failure classification even when
         # input restore or final validation fails before acquisition can finish.
-        outcome["failure"] = "Restore or preparation failed; no validated candidate prepared"
+        outcome["failure"] = failure_stage
         outcome["error_type"] = type(exc).__name__
     finally:
         (work / "refresh-attempt.json").write_text(json.dumps(outcome, indent=2) + "\n")
@@ -150,15 +301,34 @@ def main():
     run.add_argument("--work", type=Path, required=True)
     run.add_argument("--season")
     run.add_argument("--timeout", type=int, default=150)
+    run.add_argument("--schedule-cache", type=Path, help="Existing verified mirror cache")
+    run.add_argument(
+        "--schedule-revision", help="Reviewed archive commit for the retained schedule"
+    )
+    run.add_argument("--schedule-blob", help="Reviewed Git blob for the official schedule")
+    run.add_argument("--finder-blob", help="Reviewed whole-league team Finder Git blob")
+    run.add_argument("--player-logs-blob", help="Reviewed whole-league PlayerGameLogs Git blob")
     args = parser.parse_args()
     if args.command == "plan":
         args.output.write_text(json.dumps(plan(args.season), indent=2) + "\n")
         return
+    schedule_pins = (args.schedule_cache, args.schedule_revision, args.schedule_blob)
+    if any(pin is not None for pin in schedule_pins) and None in schedule_pins:
+        parser.error("Supply the schedule cache, revision, and blob together")
+    core_pins = (args.finder_blob, args.player_logs_blob)
+    if any(pin is not None for pin in core_pins) and None in (*schedule_pins, *core_pins):
+        parser.error("Supply both core blobs and all schedule pins together")
+    schedule = RetainedSchedule(*schedule_pins, *core_pins) if None not in schedule_pins else None
     outcome = prepare(
-        args.archive, args.receipt, args.work, season=args.season, timeout=args.timeout
+        args.archive,
+        args.receipt,
+        args.work,
+        season=args.season,
+        timeout=args.timeout,
+        schedule=schedule,
     )
     print(json.dumps(outcome, sort_keys=True))
-    if outcome["state"] != "prepared_no_writes":
+    if outcome["state"] not in {"prepared_no_writes", "unchanged_no_writes"}:
         raise SystemExit(1)
 
 

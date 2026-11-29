@@ -3,6 +3,7 @@
 import hashlib
 import json
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -105,6 +106,136 @@ def test_archive_blob_reuse_survives_changed_revision_and_detects_corruption(tmp
     (cache.objects / hashlib.sha256(raw).hexdigest()).write_bytes(b"corrupt")
     with pytest.raises(ValueError, match="changed"):
         SourceCache(tmp_path)
+
+
+def test_current_roster_archive_leaves_share_the_bounded_intake(tmp_path, monkeypatch):
+    cache = SourceCache(tmp_path / "cache")
+    raw = b'{"resultSets":[]}'
+    revision = "a" * 40
+    blob = git_blob(raw)
+    path = "nba_stats/json/commonteamroster/2027/1610612737.json"
+    paths = [
+        path,
+        path.replace("2027", "2026"),
+        path.replace("1610612737", "not-a-team"),
+    ]
+    index = {
+        "revision": revision,
+        "entries": {"rosters": [{"path": value, "sha": blob, "size": len(raw)} for value in paths]},
+    }
+    assert mirror_delta(cache, index, [])["jobs"] == [
+        {"path": path, "blob": blob, "bytes": len(raw), "revision": revision}
+    ]
+    sources = tmp_path / "sources"
+    sources.mkdir()
+    (sources / "roster.json").write_bytes(raw)
+    source = {
+        "file": "roster.json",
+        "bytes": len(raw),
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "path": path,
+        "sha": blob,
+    }
+    manifest = tmp_path / "sources.json"
+    manifest.write_text(json.dumps({"revision": revision, "files": [source]}))
+    plan = mirror_delta(cache, index, [])
+    assert cache.import_mirror_manifest(manifest, sources)["reused_originals"] == 1
+    cache = SourceCache(cache.root)
+    assert cache.read(cache.mirror_record(path=path, blob=blob, revision=revision)) == raw
+    assert mirror_delta(cache, index, [])["jobs"] == []
+
+    def fail_fetch(*args):
+        pytest.fail("Retained roster should not be fetched again")
+
+    monkeypatch.setattr("tools.readiness_refresh.fetch_capture", fail_fetch)
+    assert stage_mirror(cache, plan)["completed"] == 0
+
+
+def test_mirror_retains_verified_revisions_without_copying_or_selecting_other_blobs(tmp_path):
+    raw = b'{"retained":true}'
+    changed = b'{"retained":false}'
+    _, path = inventory(raw)
+    blob, changed_blob = git_blob(raw), git_blob(changed)
+    old_revision, new_revision, correction_revision = "a" * 40, "b" * 40, "c" * 40
+    older_proof = {"capture": "original"}
+    cache = SourceCache(tmp_path / "cache")
+    cache.import_mirror(raw, path=path, blob=blob, revision=old_revision, provenance=older_proof)
+    # This ledger starts with the original one-record schema for a path/blob.
+    assert "revision_provenance" not in cache.data["mirror"][f"{path}:{blob}"]
+    cache = SourceCache(cache.root)
+    assert (
+        cache.mirror_record(path=path, blob=blob, revision=old_revision)["provenance"]
+        == older_proof
+    )
+    assert cache.mirror_record(path=path, blob=blob, revision=new_revision) is None
+
+    sources = tmp_path / "sources"
+    sources.mkdir()
+    (sources / "original.json").write_bytes(raw)
+    new_proof = {
+        "file": "original.json",
+        "bytes": len(raw),
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "path": path,
+        "sha": blob,
+    }
+    manifest = tmp_path / "sources.json"
+    manifest.write_text(json.dumps({"revision": new_revision, "files": [new_proof]}))
+    assert cache.import_mirror_manifest(manifest, sources)["reused_originals"] == 1
+    cache.import_mirror(
+        changed,
+        path=path,
+        blob=changed_blob,
+        revision=correction_revision,
+        provenance={"capture": "correction"},
+    )
+    ledger_after = cache.path.read_bytes()
+    # Replaying an older receipt cannot replace any existing capture provenance.
+    cache.import_mirror(
+        raw, path=path, blob=blob, revision=old_revision, provenance={"capture": "old replay"}
+    )
+    assert cache.path.read_bytes() == ledger_after
+    cache = SourceCache(cache.root)
+    for revision, proof in ((old_revision, older_proof), (new_revision, new_proof)):
+        result = cache.mirror_record(path=path, blob=blob, revision=revision)
+        assert result["revision"] == revision and result["provenance"] == proof
+        assert cache.read(result) == raw
+    assert (
+        cache.read(cache.mirror_record(path=path, blob=changed_blob, revision=correction_revision))
+        == changed
+    )
+    assert cache.mirror_record(path=path, blob=blob, revision=correction_revision) is None
+    assert cache.mirror_record(path=path, blob=changed_blob, revision=new_revision) is None
+    assert len(list(cache.objects.iterdir())) == 2
+
+
+def test_interrupted_retained_body_write_can_reimport_same_capture(tmp_path, monkeypatch):
+    raw = b'{"retained":true}'
+    _, path = inventory(raw)
+    cache = SourceCache(tmp_path)
+    final = cache.objects / hashlib.sha256(raw).hexdigest()
+    real_open = Path.open
+
+    def interrupt_body_write(file, mode="r", *args, **kwargs):
+        if mode in {"xb", "wb"} and (
+            file == final or file.parent.name.startswith(".retained-source-")
+        ):
+            with real_open(file, mode, *args, **kwargs) as output:
+                output.write(raw[:1])
+            raise OSError("injected interruption during source write")
+        return real_open(file, mode, *args, **kwargs)
+
+    capture = dict(path=path, blob=git_blob(raw), revision="a" * 40, provenance={})
+    with monkeypatch.context() as failure:
+        failure.setattr(Path, "open", interrupt_body_write)
+        with pytest.raises(OSError, match="injected interruption"):
+            cache.import_mirror(raw, **capture)
+
+    assert not final.exists() and not cache.path.exists()
+    cache = SourceCache(tmp_path)
+    cache.import_mirror(raw, **capture)
+    restored = SourceCache(tmp_path)
+    assert restored.read(restored.data["mirror"][path + ":" + git_blob(raw)]) == raw
 
 
 def test_staging_fails_fast_preserves_original_and_never_retries(tmp_path, monkeypatch):

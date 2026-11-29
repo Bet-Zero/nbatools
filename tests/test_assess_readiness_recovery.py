@@ -123,6 +123,7 @@ def test_all_sixteen_obligations_remain_when_period_sources_are_missing(tmp_path
     }.isdisjoint({1629656, 1643544})
     assert len(minutes["conflicts"]) == 9
     assert not minutes["passed"]
+
     assert len(result["exact_due_population"]["due_game_ids"]) == 107
     assert result["exact_due_population"]["missing_due_game_ids"] == [
         f"0022600{n}" for n in range(158, 173)
@@ -251,3 +252,39 @@ def test_unrequested_summary_overtime_is_not_hidden_by_standard_manifest(tmp_pat
             summary_sha256="6f65b8de95676d782f1e774d92227478eae00defe68980882277483198dce5e0",
         )
     ]
+
+
+def test_native_core_import_preserves_exact_duplicates_and_rejects_conflicting_revisions(
+    tmp_path, monkeypatch
+):
+    from nbatools.commands.pipeline import pull_player_game_stats, pull_team_game_stats
+    from tools.qualify_readiness_recovery import (
+        RECOVERY,
+        SUPPLEMENT_SHA,
+        checked_archive,
+        recovery_context,
+    )
+
+    with checked_archive(RECOVERY / "supplementary-sources.zip", SUPPLEMENT_SHA) as archive:
+        schedule = json.loads(archive.read("schedule-current.json"))
+    players, teams, _, _ = recovery_context(schedule)
+    monkeypatch.chdir(tmp_path)
+
+    for importer, rows, dataset in (
+        (pull_team_game_stats, teams, "team_game_stats"),
+        (pull_player_game_stats, players, "player_game_stats"),
+    ):
+        importer.run("2026-27", "Regular Season", raw_frame=rows)
+        output = tmp_path / "data" / "raw" / dataset / SUFFIX
+        reference = output.read_bytes()
+        duplicate = pd.concat([rows.iloc[:1], rows], ignore_index=True).iloc[::-1]
+        importer.run("2026-27", "Regular Season", raw_frame=duplicate)
+        assert output.read_bytes() == reference
+
+        correction = rows.iloc[:1].copy()
+        correction["AST"] += 1
+        for attempt in ((correction, rows), (rows, correction)):
+            ambiguous = pd.concat(attempt, ignore_index=True)
+            with pytest.raises(ValueError, match=f"{dataset} has conflicting source rows"):
+                importer.run("2026-27", "Regular Season", raw_frame=ambiguous)
+            assert output.read_bytes() == reference
