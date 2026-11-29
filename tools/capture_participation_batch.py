@@ -30,6 +30,7 @@ from tools.plan_participation_collection import (
     _reviewed_archive_trees,
     _source_url,
     _write,
+    remote_body_bound,
 )
 from tools.stage_participation_collection import _document, _unique
 
@@ -147,12 +148,15 @@ def _draft(plan_path, plan_sha256, batch_name, trees, archive_receipt):
             }
             planned = dict(slated[game_id]["originals"][name])
             status = planned.pop("status")
+            if status == "indexed_body_missing" and "size" in leaves[f"{game_id}.json"]:
+                expected["expected_size_bytes"] = leaves[f"{game_id}.json"]["size"]
             fields = expected.keys() | ({"size_bytes"} if status == "retained_body" else set())
             if (
                 source != request["source_files"][name]
                 or source != planned
                 or source.keys() != fields
                 or any(source.get(key) != value for key, value in expected.items())
+                or source.get("expected_size_bytes", 0) > MAX_ORIGINAL_BYTES
                 or status not in {"indexed_body_missing", "retained_body"}
             ):
                 raise ValueError(
@@ -163,7 +167,16 @@ def _draft(plan_path, plan_sha256, batch_name, trees, archive_receipt):
     seed = _pinned_document(retained / "sources.json", batch["capture_manifest_sha256"])["files"]
     missing = sorted(jobs.keys() - seed.keys())
     budget = plan["budget"]
+    batch_missing = {name for entry in batches for name in entry["missing_originals"]}
     all_missing = sum(len(entry["missing_originals"]) for entry in batches)
+    planned_bounds = {
+        name: remote_body_bound(source)
+        for game in plan["games"]
+        if game.get("batch_status") == "awaiting_originals"
+        for name, source in game["originals"].items()
+        if source["status"] == "indexed_body_missing"
+    }
+    planned_total_bytes = sum(planned_bounds.values())
     if (
         not missing
         or missing != batch["missing_originals"]
@@ -178,7 +191,10 @@ def _draft(plan_path, plan_sha256, batch_name, trees, archive_receipt):
         )
         or sum(entry["games"] for entry in batches) > budget["games"]
         or all_missing > budget["remote_calls"]
-        or all_missing * REMOTE_BODY_BOUND_BYTES > budget["remote_body_bytes"]
+        or len(planned_bounds) != all_missing
+        or planned_bounds.keys() != batch_missing
+        or planned_total_bytes > budget["remote_body_bytes"]
+        or planned_total_bytes != plan["metrics"]["planned_remote_body_byte_ceiling"]
         or budget["per_call_body_bound_bytes"] != REMOTE_BODY_BOUND_BYTES
         or any(("size_bytes" in job) != (name in seed) for name, job in jobs.items())
     ):
@@ -259,11 +275,15 @@ def capture_batch(
         received_path = sources / name
         try:
             path = f"nba_stats/json/{job['endpoint']}/{year}/{job['game_id']}.json"
-            witness = fetch(path, target, PIN, direct_200=True)
+            expected = job.get("expected_size_bytes")
+            options = {"max_body_bytes": expected} if expected is not None else {}
+            witness = fetch(path, target, PIN, direct_200=True, **options)
             raw = target.read_bytes()
             attempt.update(size_bytes=len(raw), sha256=_digest(raw))
             if (
                 not 0 < len(raw) <= MAX_ORIGINAL_BYTES
+                or expected is not None
+                and len(raw) != expected
                 or _git_digest("blob", raw) != job["git_blob_sha"]
                 or (witness["url"], witness["bytes"], witness["sha256"])
                 != (job["url"], len(raw), attempt["sha256"])
@@ -316,7 +336,9 @@ def capture_batch(
         requested_originals=len(jobs),
         held_originals=len(recorded),
         body_requests=len(attempts),
-        planned_body_byte_ceiling=len(batch["missing_originals"]) * REMOTE_BODY_BOUND_BYTES,
+        planned_body_byte_ceiling=sum(
+            remote_body_bound(jobs[name]) for name in batch["missing_originals"]
+        ),
         measured_body_bytes=sum(attempt.get("size_bytes", 0) for attempt in attempts),
         unmeasured_body_attempts=[
             attempt["file"] for attempt in attempts if "size_bytes" not in attempt

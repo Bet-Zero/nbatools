@@ -22,14 +22,14 @@ import pandas as pd
 
 from nbatools.commands.pipeline.structured_participation import ARCHIVE, stage_structured_game
 from nbatools.commands.pipeline.team_appearance_coverage import qualify_retained_appearances
-from tools.cloud_nba_archive import MIRROR, PIN
+from tools.cloud_nba_archive import CAPTURE_CHUNK_BYTES, MAX_CAPTURE_BYTES, MIRROR, PIN
 from tools.participation_coverage import _observed_team_games
 from tools.stage_participation_collection import _document, _unique
 
 ENDPOINTS = ("boxscoretraditionalv3", "boxscoresummaryv3")
 MAX_ORIGINAL_BYTES = 2_000_000
 # fetch_capture stops when its 8 MB payload cap is crossed by a 64 KiB chunk.
-REMOTE_BODY_BOUND_BYTES = 8_000_000 + 65_536
+REMOTE_BODY_BOUND_BYTES = MAX_CAPTURE_BYTES + CAPTURE_CHUNK_BYTES
 DATASET = "raw/player_game_availability"
 REVIEWED_ARCHIVE_INDEX = (
     Path(__file__).resolve().parents[1]
@@ -51,8 +51,21 @@ def _source_url(year, endpoint, game_id):
     return f"{ARCHIVE}/{PIN}/nba_stats/json/{endpoint}/{year}/{game_id}.json"
 
 
-def _archive_tree(path, expected_tree_sha):
-    tree = _document(path)
+def remote_body_bound(source):
+    """Allow one read chunk beyond the enforced response limit."""
+    limit = source.get("expected_size_bytes", MAX_CAPTURE_BYTES)
+    if type(limit) is not int or not 0 < limit <= MAX_CAPTURE_BYTES:
+        raise ValueError("Invalid reviewed archive body limit")
+    return limit + min(CAPTURE_CHUNK_BYTES, limit + 1)
+
+
+def _archive_tree(path, expected_tree_sha, document_sha256=None):
+    if path.is_symlink():
+        raise ValueError("Retained archive tree must not be a symlink")
+    raw = path.read_bytes()
+    if document_sha256 is not None and _digest(raw) != document_sha256:
+        raise ValueError("Archive sizes differ from the reviewed tree document")
+    tree = json.loads(raw, object_pairs_hook=_unique)
     entries = {item["path"]: item for item in tree["tree"]}
     if (
         tree["truncated"] is not False
@@ -74,6 +87,13 @@ def _archive_tree(path, expected_tree_sha):
         raise ValueError(f"Archive year tree identity differs from entries: {path}")
     if tree["sha"] != expected_tree_sha:
         raise ValueError(f"Archive year tree differs from reviewed endpoint/year ancestry: {path}")
+    if document_sha256 is not None:
+        if any(type(item.get("size")) is not int or item["size"] <= 0 for item in entries.values()):
+            raise ValueError("Invalid original size in the reviewed tree document")
+    else:
+        # Git tree bytes authenticate each blob digest, but not the API's sizes.
+        for item in entries.values():
+            item.pop("size", None)
     return tree["sha"], entries
 
 
@@ -103,7 +123,10 @@ def _reviewed_archive_trees(tree_files, receipt_path, receipt_sha256):
             or not re.fullmatch(r"[a-f0-9]{40}", matched[0].get("season_tree_sha", ""))
         ):
             raise ValueError(f"Archive index has no reviewed ancestry for {endpoint}/{year}")
-        trees[(year, endpoint)] = _archive_tree(path, matched[0]["season_tree_sha"])
+        sample = matched[0]
+        trees[(year, endpoint)] = _archive_tree(
+            path, sample["season_tree_sha"], sample.get("document_sha256")
+        )
     return trees
 
 
@@ -491,8 +514,14 @@ def _select_batch(
                 source["previous_failure"] = failures[source["url"]]
                 status = "known_capture_failure"
             elif indexed:
+                if "size" in indexed and indexed["size"] > MAX_ORIGINAL_BYTES:
+                    missing.append(name)
+                    sources[name] = dict(**source, status="indexed_body_exceeds_original_limit")
+                    continue
+                if "size" in indexed:
+                    source["expected_size_bytes"] = indexed["size"]
                 pending_calls += 1
-                pending_bytes += REMOTE_BODY_BOUND_BYTES
+                pending_bytes += remote_body_bound(source)
                 status = "indexed_body_missing"
             elif tree_sha:
                 status = "not_in_held_archive_tree"

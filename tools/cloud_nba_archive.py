@@ -39,6 +39,8 @@ from nbatools.commands.source_invariants import (
 MIRROR = "sportsdataverse/hoopR-nba-stats-raw"
 PIN = "2e44b7c039f104bc6b41a1de494411e83a03714e"
 SUFFIX = "2025-26_regular_season.csv"
+MAX_CAPTURE_BYTES = 8_000_000
+CAPTURE_CHUNK_BYTES = 65_536
 
 
 class _DirectArchiveSession(requests.Session):
@@ -48,19 +50,37 @@ class _DirectArchiveSession(requests.Session):
         return None
 
 
-def fetch_capture(path: str, destination: Path, revision: str, *, direct_200: bool = False) -> dict:
+def fetch_capture(
+    path: str,
+    destination: Path,
+    revision: str,
+    *,
+    direct_200: bool = False,
+    max_body_bytes: int = MAX_CAPTURE_BYTES,
+) -> dict:
+    if type(max_body_bytes) is not int or not 0 < max_body_bytes <= MAX_CAPTURE_BYTES:
+        raise ValueError("Invalid archive capture limit")
     url = f"https://raw.githubusercontent.com/{MIRROR}/{revision}/{path}"
     options = {"allow_redirects": False} if direct_200 else {}
+    require_identity = direct_200 or max_body_bytes < MAX_CAPTURE_BYTES
+    if require_identity:
+        options["headers"] = {"Accept-Encoding": "identity"}
     with _DirectArchiveSession() if direct_200 else nullcontext(requests) as client:
         with client.get(url, timeout=30, stream=True, **options) as response:
             response.raise_for_status()
             if direct_200 and response.status_code != 200:
                 raise requests.HTTPError("Archive must return a direct HTTP 200", response=response)
+            if (
+                require_identity
+                and response.headers.get("Content-Encoding", "identity").strip().lower()
+                != "identity"
+            ):
+                raise ValueError("Bounded archive capture requires an identity response encoding")
             payload = bytearray()
-            for chunk in response.iter_content(65536):
+            for chunk in response.iter_content(min(CAPTURE_CHUNK_BYTES, max_body_bytes + 1)):
                 payload.extend(chunk)
-                if len(payload) > 8_000_000:
-                    raise ValueError("Capture exceeds bounded 8MB limit")
+                if len(payload) > max_body_bytes:
+                    raise ValueError(f"Capture exceeds bounded {max_body_bytes}-byte limit")
     destination.write_bytes(payload)
     return {"url": url, "bytes": len(payload), "sha256": hashlib.sha256(payload).hexdigest()}
 
