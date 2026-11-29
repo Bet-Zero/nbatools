@@ -3562,8 +3562,28 @@
       "generation_id": "availability-lal-hou-playoffs-2025-v1-20261128",
       "operations": [
         "validate",
-        "upload_candidate"
+        "upload_candidate",
+        "activate_candidate"
       ],
+      "activation": {
+        "upload_run_id": 46245855303,
+        "upload_receipt_asset_id": 807925167,
+        "upload_receipt_sha256": "ba018bfccd179868c72eae740d62e6e9aa00adcefeed23bd7f660916ef09fecc",
+        "manifest_sha256": "7c2fd2984a3a16418f4dccd1a65df405dd5aadb486e06847b1eadf7ee587f815",
+        "hosted": {
+          "pr": 681,
+          "runtime_sha": "ec49b5050b1edda2833ca7de34683d8d586726ca",
+          "deployment_id": "dpl_5WhK1LCvxvHdyRVovrhvDDkPXU1t",
+          "preview_sha": "2ac20586481a140d1e54cb57d6a453fcccbdbfde",
+          "generation_id": "availability-lal-hou-playoffs-2025-v1-20261128",
+          "manifest_sha256": "7c2fd2984a3a16418f4dccd1a65df405dd5aadb486e06847b1eadf7ee587f815",
+          "request_id": "sfo1::iad1::4cknd-1795947148128-77ae017ef990",
+          "response_sha256": "f56809e4c0ebb498885dff107ffe8d963ee7648bc9e350e289c1ee1ce7af20f5",
+          "elapsed_seconds": 3.8624308019989257,
+          "first_query_passed": true,
+          "followup_checks_passed": 6
+        }
+      },
       "reuse_unchanged": true,
       "deployed_checks": [
         {
