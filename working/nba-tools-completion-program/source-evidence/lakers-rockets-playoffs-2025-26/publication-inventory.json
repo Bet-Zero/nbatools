@@ -1,0 +1,86 @@
+{
+  "base_generation": "availability-bos-team-2025-v1-20261128",
+  "base_manifest_sha256": "e075b2b7969ed2e068952f2c307b0b39f015b7fc2118e9fb002afc5d2f5a343b",
+  "generation_id": "availability-lal-hou-playoffs-2025-v1-20261128",
+  "schema_version": 1,
+  "code_files": [
+    {
+      "path": "tools/prepare_team_appearance_package.py",
+      "sha256": "7b57735ef26039690e4c0d324fc6271724f67dc75312c70d458c710210a33be4"
+    },
+    {
+      "path": "tools/compose_participation_overlays.py",
+      "sha256": "59831d54d408143d8c586db0f01afdad40f7bab6f3bc4ba458a931a27ac274d5"
+    },
+    {
+      "path": "tools/cloud_backup.py",
+      "sha256": "3da92d411b5ee0463b4cffe6fc5103a9dd17b5ce44b96d75bfeef34997bcd09d"
+    },
+    {
+      "path": "src/nbatools/participation_source_packs.py",
+      "sha256": "10c7f6df4613f08026f90c489fcc7c219afbd7bec64eac5e91b01362f1298289"
+    },
+    {
+      "path": "src/nbatools/generation_manifest.py",
+      "sha256": "1ecafed06624e01d654db63a400d377e19dbf234969db6762c3ed9fd25236247"
+    },
+    {
+      "path": "src/nbatools/commands/pipeline/generation_publication.py",
+      "sha256": "61bf74b3826c3d8a26bb3ea55d8d5eec72d99dafa51f1e81d936a2d708141341"
+    },
+    {
+      "path": "src/nbatools/commands/pipeline/generation_refresh.py",
+      "sha256": "9b12a3f17a2165418ee2b86d9050e594e3e1da191bb748f0ec5db01443048ad2"
+    },
+    {
+      "path": "src/nbatools/commands/pipeline/player_game_availability_report.py",
+      "sha256": "4c34adfe9ad5f97772f9be5f6015121a49afbe518d5eac0d69cf293dc8a7a400"
+    },
+    {
+      "path": "src/nbatools/commands/pipeline/pull_player_game_availability.py",
+      "sha256": "e21e936692c5deea9677314e5769b57c8577f6b9a047a44c058bf364cef85683"
+    },
+    {
+      "path": "src/nbatools/commands/pipeline/team_appearance_coverage.py",
+      "sha256": "986b1a197c3ba7b0df8772ada3e008d33e6057202dbc104e9bfa48e43db86a85"
+    },
+    {
+      "path": "pyproject.toml",
+      "sha256": "0b72c72977f474538b6b7bf4cfc390fd6bded62f8fd9041e58a2a92c57c7e8f7"
+    },
+    {
+      "path": "uv.lock",
+      "sha256": "9e37abdc3e4c0cf95670157638ff9e8d936470cd9376c3ca26c3005899b223f3"
+    }
+  ],
+  "retained_files": [
+    {
+      "path": "working/nba-tools-completion-program/source-evidence/lakers-rockets-playoffs-2025-26/qualified/2025-26_playoffs-1610612745.json",
+      "sha256": "699a892c4d2e91bcbfaff91e013c6f3f63e282adecb77a1eba7ce05b7998a103"
+    },
+    {
+      "path": "working/nba-tools-completion-program/source-evidence/lakers-rockets-playoffs-2025-26/qualified/2025-26_playoffs-1610612747.json",
+      "sha256": "fc0c19d66e1baae423bfba816d47b0aa8469fbbd9b651511f168ef8a34def205"
+    },
+    {
+      "path": "working/nba-tools-completion-program/source-evidence/lakers-rockets-playoffs-2025-26/qualified/package.json",
+      "sha256": "be23ce8c37a2b418802b397348ac2ea9fafaecfaa97ed69d3c44d8d88a691056"
+    },
+    {
+      "path": "working/nba-tools-completion-program/source-evidence/lakers-rockets-playoffs-2025-26/qualified/qualified-overlay.zip",
+      "sha256": "0589f283fe37c0b056ae7ee375f8cd62feccc10daa4a735088e07ae129a9b1ef"
+    }
+  ],
+  "source_qualification": {
+    "scope": "complete_selected_lakers_and_rockets_playoff_sides",
+    "lakers_games": 10,
+    "rockets_games": 6,
+    "overlapping_games": 6,
+    "unique_games": 10,
+    "original_game_bodies": 20,
+    "archive_capture_provenance_sha256": "4aa0f8cbd9cf26891c4a0d720ca3c057a217421e73cc3ebe4e87e184e7286c27",
+    "independent_game_controls_sha256": "7f45afa68cb7908f0d517a2940963284c0ec96bcb1c2c636d33361998de9ac4a",
+    "independent_query_controls_sha256": "c57d04366a583e1af8f32402877c7788e94555ef1c0653ee817b9e1452f06b1c",
+    "packed_rehearsal_sha256": "f54467bc65fcaf6e33d1d52dbac8d51963f9e1154a6ede99cdabad748dde0169"
+  }
+}
