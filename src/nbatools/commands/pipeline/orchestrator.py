@@ -26,6 +26,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from nbatools.commands import _seasons
 from nbatools.commands._seasons import (
@@ -35,6 +36,9 @@ from nbatools.commands._seasons import (
     season_to_int,
 )
 from nbatools.commands.freshness import compute_current_through, manifest_entry
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 # ---------------------------------------------------------------------------
 # Result types
@@ -147,6 +151,7 @@ def _raw_pull_stages(
     *,
     allow_no_data_skip: bool = False,
     official_schedule_original: bytes | None = None,
+    retained_core_frames: tuple[pd.DataFrame, pd.DataFrame] | None = None,
 ) -> list[StageResult]:
     """Run all raw pull stages in the correct order.
 
@@ -174,7 +179,12 @@ def _raw_pull_stages(
     results: list[StageResult] = []
 
     # 1. pull-games (gate — if no data, skip rest)
-    games_result = _run_stage("pull_games", pull_games, season, season_type)
+    team_source, player_source = (
+        ({"raw_frame": retained_core_frames[0]}, {"raw_frame": retained_core_frames[1]})
+        if retained_core_frames is not None
+        else ({}, {})
+    )
+    games_result = _run_stage("pull_games", pull_games, season, season_type, **team_source)
     if games_result.status == StageStatus.FAILED:
         if allow_no_data_skip and games_result.error and "No data returned" in games_result.error:
             games_result = StageResult(
@@ -203,11 +213,15 @@ def _raw_pull_stages(
     results.append(_run_stage("pull_rosters", pull_rosters, season))
 
     # 4. pull-team-game-stats
-    results.append(_run_stage("pull_team_game_stats", pull_team_game_stats, season, season_type))
+    results.append(
+        _run_stage("pull_team_game_stats", pull_team_game_stats, season, season_type, **team_source)
+    )
 
     # 5. pull-player-game-stats
     results.append(
-        _run_stage("pull_player_game_stats", pull_player_game_stats, season, season_type)
+        _run_stage(
+            "pull_player_game_stats", pull_player_game_stats, season, season_type, **player_source
+        )
     )
 
     # 6. pull-player-game-starter-roles
@@ -315,6 +329,7 @@ def refresh_season(
     allow_no_data_skip: bool = False,
     dry_run: bool = False,
     official_schedule_original: bytes | None = None,
+    retained_core_frames: tuple[pd.DataFrame, pd.DataFrame] | None = None,
 ) -> SeasonResult:
     """Full refresh of one season/season_type: raw pulls → validate → build → manifest.
 
@@ -334,6 +349,8 @@ def refresh_season(
         If True, return the planned stages without executing them.
     official_schedule_original : bytes or None
         A retained official Regular Season schedule to use for the schedule stage.
+    retained_core_frames : tuple or None
+        Reviewed team Finder and PlayerGameLogs frames for the core pull stages.
     """
     result = SeasonResult(
         season=season,
@@ -390,6 +407,7 @@ def refresh_season(
         season_type,
         allow_no_data_skip=allow_no_data_skip,
         official_schedule_original=official_schedule_original,
+        retained_core_frames=retained_core_frames,
     )
     result.stages.extend(raw_results)
 
