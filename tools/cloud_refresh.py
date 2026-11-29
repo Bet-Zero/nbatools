@@ -44,8 +44,8 @@ def _read_retained_schedule(selection, season):
     cache = SourceCache(selection.cache)
     cache.require_transport_unblocked()
     path = f"nba_stats/json/scheduleleaguev2/{int(season[:4]) + 1}.json"
-    record = cache.data["mirror"].get(f"{path}:{selection.blob}")
-    if record is None or record["revision"] != selection.revision:
+    record = cache.mirror_record(path=path, blob=selection.blob, revision=selection.revision)
+    if record is None:
         raise ValueError("Retained schedule does not bind the selected archive revision and path")
     raw = cache.read(record)
     if git_blob(raw) != selection.blob:

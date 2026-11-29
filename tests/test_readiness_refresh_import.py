@@ -485,10 +485,20 @@ def test_completed_git_verified_archive_is_reused_separately_from_failed_blocks(
     files[-1] = ("state.json", json.dumps(state).encode())
     files.append((f"archive/{blob}.json", raw))
     cache = SourceCache(tmp_path / "cache")
+    older_revision, older_proof = "d" * 40, {"capture": "earlier reviewed mirror receipt"}
+    cache.import_mirror(raw, path=path, blob=blob, revision=older_revision, provenance=older_proof)
     result = import_files(cache, tmp_path, files)
     restored = SourceCache(tmp_path / "cache")
     assert result["completed_archive_blobs"] == [key]
     assert restored.read(restored.data["mirror"][key]) == raw
+    previous = restored.mirror_record(path=path, blob=blob, revision=older_revision)
+    returned = restored.mirror_record(path=path, blob=blob, revision=revision)
+    assert previous["provenance"] == older_proof
+    assert returned["provenance"] == {
+        "outer_zip_sha256": result["outer_sha256"],
+        "member": f"archive/{blob}.json",
+    }
+    assert restored.read(previous) == restored.read(returned) == raw
     assert restored.unresolved_transport_blocks() == {}
     inventory = {
         "revision": revision,

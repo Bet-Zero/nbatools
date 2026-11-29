@@ -108,6 +108,64 @@ def test_archive_blob_reuse_survives_changed_revision_and_detects_corruption(tmp
         SourceCache(tmp_path)
 
 
+def test_mirror_retains_verified_revisions_without_copying_or_selecting_other_blobs(tmp_path):
+    raw = b'{"retained":true}'
+    changed = b'{"retained":false}'
+    _, path = inventory(raw)
+    blob, changed_blob = git_blob(raw), git_blob(changed)
+    old_revision, new_revision, correction_revision = "a" * 40, "b" * 40, "c" * 40
+    older_proof = {"capture": "original"}
+    cache = SourceCache(tmp_path / "cache")
+    cache.import_mirror(raw, path=path, blob=blob, revision=old_revision, provenance=older_proof)
+    # This ledger starts with the original one-record schema for a path/blob.
+    assert "revision_provenance" not in cache.data["mirror"][f"{path}:{blob}"]
+    cache = SourceCache(cache.root)
+    assert (
+        cache.mirror_record(path=path, blob=blob, revision=old_revision)["provenance"]
+        == older_proof
+    )
+    assert cache.mirror_record(path=path, blob=blob, revision=new_revision) is None
+
+    sources = tmp_path / "sources"
+    sources.mkdir()
+    (sources / "original.json").write_bytes(raw)
+    new_proof = {
+        "file": "original.json",
+        "bytes": len(raw),
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "path": path,
+        "sha": blob,
+    }
+    manifest = tmp_path / "sources.json"
+    manifest.write_text(json.dumps({"revision": new_revision, "files": [new_proof]}))
+    assert cache.import_mirror_manifest(manifest, sources)["reused_originals"] == 1
+    cache.import_mirror(
+        changed,
+        path=path,
+        blob=changed_blob,
+        revision=correction_revision,
+        provenance={"capture": "correction"},
+    )
+    ledger_after = cache.path.read_bytes()
+    # Replaying an older receipt cannot replace any existing capture provenance.
+    cache.import_mirror(
+        raw, path=path, blob=blob, revision=old_revision, provenance={"capture": "old replay"}
+    )
+    assert cache.path.read_bytes() == ledger_after
+    cache = SourceCache(cache.root)
+    for revision, proof in ((old_revision, older_proof), (new_revision, new_proof)):
+        result = cache.mirror_record(path=path, blob=blob, revision=revision)
+        assert result["revision"] == revision and result["provenance"] == proof
+        assert cache.read(result) == raw
+    assert (
+        cache.read(cache.mirror_record(path=path, blob=changed_blob, revision=correction_revision))
+        == changed
+    )
+    assert cache.mirror_record(path=path, blob=blob, revision=correction_revision) is None
+    assert cache.mirror_record(path=path, blob=changed_blob, revision=new_revision) is None
+    assert len(list(cache.objects.iterdir())) == 2
+
+
 def test_interrupted_retained_body_write_can_reimport_same_capture(tmp_path, monkeypatch):
     raw = b'{"retained":true}'
     _, path = inventory(raw)

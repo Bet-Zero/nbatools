@@ -99,6 +99,17 @@ def _merge_direct_failures(target, incoming):
             current["resolution"] = record["resolution"]
 
 
+def _retain_mirror_revision(target, record):
+    """Keep one original body and the first proof for each imported revision."""
+    key = record["path"] + ":" + record["blob"]
+    original = target.setdefault(key, record)
+    if (original["sha256"], original["bytes"]) != (record["sha256"], record["bytes"]):
+        raise ValueError("Retained archive blob has conflicting original bytes")
+    revision = record["revision"]
+    if revision != original["revision"]:
+        original.setdefault("revision_provenance", {}).setdefault(revision, record["provenance"])
+
+
 _RUN = r"runs/[0-9]{8}T[0-9]{12}Z"
 
 
@@ -270,11 +281,18 @@ class SourceCache:
             _merge_direct_failures(normalized_attempts, {canonical: record})
         self.data["direct_attempts"] = normalized_attempts
         for key, record in self.data["mirror"].items():
+            revisions = record.get("revision_provenance", {})
             if (
                 key != record["path"] + ":" + record["blob"]
                 or git_blob(self.read(record)) != record["blob"]
+                or not isinstance(revisions, dict)
+                or any(
+                    not isinstance(revision, str) or not re.fullmatch(r"[a-f0-9]{40}", revision)
+                    for revision in (record["revision"], *revisions)
+                )
+                or record["revision"] in revisions
             ):
-                raise ValueError("Archive blob identity differs")
+                raise ValueError("Archive blob or retained revision identity differs")
 
         for record in self.data.get("runs", {}).values():
             self._check_run_original(record)
@@ -324,6 +342,16 @@ class SourceCache:
         blocked = self.unresolved_direct_attempts()
         if any(identity(job) in blocked for job in jobs):
             raise ValueError("Failed/interrupted direct request requires explicit cloud diagnosis")
+
+    def mirror_record(self, *, path, blob, revision):
+        """Return one reviewed revision binding for a content-addressed body."""
+        record = self.data["mirror"].get(path + ":" + blob)
+        if record is None or record["revision"] == revision:
+            return record
+        provenance = record.get("revision_provenance", {})
+        if revision in provenance:
+            return {**record, "revision": revision, "provenance": provenance[revision]}
+        return None
 
     def read(self, record):
         digest = record["sha256"]
@@ -648,7 +676,8 @@ class SourceCache:
             next_data = json.loads(json.dumps(self.data))
             _merge_direct_failures(next_data["direct_attempts"], scratch.data["direct_attempts"])
             next_data["attempts"].update(archive_attempts)
-            next_data["mirror"].update(completed_archives)
+            for record in completed_archives.values():
+                _retain_mirror_revision(next_data["mirror"], record)
             for item in nested:
                 path = import_root / (item["sha256"] + ".collection.zip")
                 _preserve_zip(path, members[item["member"]])
@@ -753,13 +782,16 @@ class SourceCache:
             or git_blob(raw) != blob
         ):
             raise ValueError("Pinned current-season archive identity differs")
-        self.data["mirror"][path + ":" + blob] = {
-            **self._body(raw),
-            "path": path,
-            "blob": blob,
-            "revision": revision,
-            "provenance": provenance,
-        }
+        _retain_mirror_revision(
+            self.data["mirror"],
+            {
+                **self._body(raw),
+                "path": path,
+                "blob": blob,
+                "revision": revision,
+                "provenance": provenance,
+            },
+        )
         self.save()
 
 

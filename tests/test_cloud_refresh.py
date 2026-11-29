@@ -119,6 +119,13 @@ def test_manual_refresh_uses_exact_retained_official_schedule_revision(tmp_path,
         raw,
         path=archive_path,
         blob=receipt["git_blob_sha"],
+        revision="a" * 40,
+        provenance={"classification": "controlled first binding for the same original"},
+    )
+    cache.import_mirror(
+        raw,
+        path=archive_path,
+        blob=receipt["git_blob_sha"],
         revision=receipt["revision"],
         provenance=receipt["source"],
     )
