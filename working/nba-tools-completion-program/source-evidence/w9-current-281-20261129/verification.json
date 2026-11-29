@@ -1,0 +1,277 @@
+{
+  "availability_replayed_rows": 212,
+  "availability_source_expectations": {
+    "as_of": "2026-11-29T09:09:49.954466+00:00",
+    "deployed": false,
+    "direct_records": {
+      "LAL": {
+        "explicit_nonparticipations": [
+          {
+            "date": "2026-10-28",
+            "designated_home": false,
+            "game_id": "0022600143",
+            "neutral_site": false,
+            "opp_points": 87,
+            "opponent": "LAC",
+            "source_sha256": "cff86b0a69af8da9c80cb541dcf95a5b1ea7b99ea4dff5b6b62961135de9f6c9",
+            "team_points": 103
+          },
+          {
+            "date": "2026-11-08",
+            "designated_home": false,
+            "game_id": "0022600197",
+            "neutral_site": false,
+            "opp_points": 116,
+            "opponent": "DET",
+            "source_sha256": "bedefff1f54e3afd794c7aa96f8ddcfa73c6f911997a3f9c1baa802869a60a1a",
+            "team_points": 121
+          }
+        ],
+        "player_id": 1629029,
+        "positive_appearances": 17,
+        "scope_games": 19
+      },
+      "PHI": {
+        "explicit_nonparticipations": [
+          {
+            "date": "2026-10-24",
+            "designated_home": true,
+            "game_id": "0022600106",
+            "neutral_site": false,
+            "opp_points": 116,
+            "opponent": "MIL",
+            "source_sha256": "14234b50152427412e2378d27388c8b24a9511009fe4d178884998fd1f8c3cd2",
+            "team_points": 127
+          },
+          {
+            "date": "2026-10-31",
+            "designated_home": false,
+            "game_id": "0022600148",
+            "neutral_site": false,
+            "opp_points": 104,
+            "opponent": "CHA",
+            "source_sha256": "0749974560267d435bdd9eb8f02f842a2decd7a0e599271b14e1d031fd171e47",
+            "team_points": 109
+          },
+          {
+            "date": "2026-11-12",
+            "designated_home": true,
+            "game_id": "0022600227",
+            "neutral_site": false,
+            "opp_points": 112,
+            "opponent": "TOR",
+            "source_sha256": "4ac66b9f2de4bb835e72e4f77d222e8d4339019d4255eed4d7d6ea04d8daf927",
+            "team_points": 123
+          },
+          {
+            "date": "2026-11-16",
+            "designated_home": false,
+            "game_id": "0022600248",
+            "neutral_site": false,
+            "opp_points": 123,
+            "opponent": "BKN",
+            "source_sha256": "b667271754c58c2376c8dffe1b0e8ffc01c8fb34b128fd4d7fc4db03bf5d0052",
+            "team_points": 135
+          }
+        ],
+        "player_id": 2544,
+        "positive_appearances": 16,
+        "scope_games": 20
+      }
+    },
+    "full_live_slice_accepted": false,
+    "lakers_without_luka": {
+      "losses": 0,
+      "team_points": 224,
+      "wins": 2
+    },
+    "philadelphia_missed": 4,
+    "philadelphia_missed_at_home": 2,
+    "scope": "source-derived provisional beta expectations"
+  },
+  "cutoff": "2026-11-29T09:09:49.954466Z",
+  "elapsed_seconds": 13.283027,
+  "external_calls": 0,
+  "family_counts": {
+    "auxiliary": 33,
+    "availability": 6,
+    "core": 3,
+    "roles": 158
+  },
+  "historical_processed_comparison": {
+    "dependency_lock_sha256": "9e37abdc3e4c0cf95670157638ff9e8d936470cd9376c3ca26c3005899b223f3",
+    "historical_dependencies": {
+      "nba_api": "1.11.4",
+      "numpy": "2.5.4",
+      "pandas": "3.0.6",
+      "python": "3.12.14"
+    },
+    "historical_receipt_sha256": "28fc829cbabb72467cd255098c4038cf838e158387f14a0a47a206b6ff583807",
+    "locked_dependencies": {
+      "nba_api": "1.12.0",
+      "numpy": "2.5.5",
+      "pandas": "3.1.1",
+      "python": "3.12.14"
+    },
+    "non_rolling_cells_differ": false,
+    "other_required_processed_hashes_identical": true,
+    "processed_changed_hashes": {
+      "game_features": {
+        "fields": {
+          "away_fg3_pct_last_5": {
+            "different_cells": 82,
+            "max_absolute_difference": "7E-17"
+          },
+          "away_pts_last_5": {
+            "different_cells": 8,
+            "max_absolute_difference": "2E-14"
+          },
+          "away_reb_last_5": {
+            "different_cells": 4,
+            "max_absolute_difference": "4E-15"
+          },
+          "away_tov_last_5": {
+            "different_cells": 1,
+            "max_absolute_difference": "2E-15"
+          },
+          "fg3_pct_last_5_diff": {
+            "different_cells": 110,
+            "max_absolute_difference": "6E-17"
+          },
+          "home_fg3_pct_last_5": {
+            "different_cells": 84,
+            "max_absolute_difference": "7E-17"
+          },
+          "home_pts_last_5": {
+            "different_cells": 8,
+            "max_absolute_difference": "2E-14"
+          },
+          "home_reb_last_5": {
+            "different_cells": 3,
+            "max_absolute_difference": "4E-15"
+          },
+          "home_tov_last_5": {
+            "different_cells": 1,
+            "max_absolute_difference": "2E-15"
+          },
+          "pts_last_5_diff": {
+            "different_cells": 13,
+            "max_absolute_difference": "2.7E-14"
+          },
+          "reb_last_5_diff": {
+            "different_cells": 5,
+            "max_absolute_difference": "7.3E-15"
+          },
+          "tov_last_5_diff": {
+            "different_cells": 2,
+            "max_absolute_difference": "3.5E-15"
+          }
+        },
+        "locked_sha256": "904094fcf9b25d333bfcdff757d893db1de3b9e49c7c16f0c651ccd74ae184e9",
+        "original_sha256": "cb03f0e77aba871f2175efce5dc42ec3f1d5c9e7161917ff0881f9b2be7b0bf6"
+      },
+      "player_game_features": {
+        "fields": {
+          "minutes_last_10": {
+            "different_cells": 882,
+            "max_absolute_difference": "1E-14"
+          },
+          "minutes_last_5": {
+            "different_cells": 1060,
+            "max_absolute_difference": "1E-14"
+          }
+        },
+        "locked_sha256": "2c006a3175018f74c44e0f340433581cf93a0b6b2e09abed5272e92e4250ff34",
+        "original_sha256": "8d6e7559082fbebdad1aaab7f978b7ae1147e91a232691994862f55400f09d28"
+      }
+    }
+  },
+  "live_ready": false,
+  "native_full_raw_error": "Cross-dataset coverage validation failed: player_game_period_stats: coverage missing 20910 requested keys; team_game_period_stats: coverage missing 1896 requested keys",
+  "native_processed": {
+    "game_features": {
+      "errors": [],
+      "file_sha256": "904094fcf9b25d333bfcdff757d893db1de3b9e49c7c16f0c651ccd74ae184e9",
+      "rows": 281,
+      "state": "passed"
+    },
+    "league_season_stats": {
+      "errors": [],
+      "file_sha256": "07610910b167969813bd2f366e0167958040392de49c3e97b477e4a6145830cd",
+      "rows": 1,
+      "state": "passed"
+    },
+    "player_game_features": {
+      "errors": [],
+      "file_sha256": "2c006a3175018f74c44e0f340433581cf93a0b6b2e09abed5272e92e4250ff34",
+      "rows": 6266,
+      "state": "passed"
+    },
+    "schedule_context_features": {
+      "errors": [],
+      "file_sha256": "bd302f944ac35ef4062d50f2573d309123a5734a563ee1da4d31db2622a74684",
+      "rows": 562,
+      "state": "passed"
+    },
+    "team_game_features": {
+      "errors": [],
+      "file_sha256": "e629d73665f91c078aeb7414a5df8af440361aff8f3320d9ec9d84193d5733b9",
+      "rows": 562,
+      "state": "passed"
+    }
+  },
+  "native_raw": {
+    "games": {
+      "errors": [],
+      "state": "passed"
+    },
+    "player_game_period_stats": {
+      "errors": [
+        "coverage missing 20910 requested keys"
+      ],
+      "state": "failed"
+    },
+    "player_game_starter_roles": {
+      "errors": [],
+      "state": "passed"
+    },
+    "player_game_stats": {
+      "errors": [],
+      "state": "passed"
+    },
+    "player_season_advanced": {
+      "errors": [],
+      "state": "passed"
+    },
+    "rosters": {
+      "errors": [],
+      "state": "passed"
+    },
+    "schedule": {
+      "errors": [],
+      "state": "passed"
+    },
+    "standings_snapshots": {
+      "errors": [],
+      "state": "passed"
+    },
+    "team_game_period_stats": {
+      "errors": [
+        "coverage missing 1896 requested keys"
+      ],
+      "state": "failed"
+    },
+    "team_game_stats": {
+      "errors": [],
+      "state": "passed"
+    },
+    "team_season_advanced": {
+      "errors": [],
+      "state": "passed"
+    }
+  },
+  "originals_zip_sha256": "0ef43a75c63f17d0f36c753873da44bd39dc04f335efea990915aa88cf295a61",
+  "protected_writes": 0,
+  "revision": "65f69838140f233138095df08c51121e26290e05",
+  "source_cache_verified": 197
+}
