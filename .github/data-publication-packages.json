@@ -3684,6 +3684,188 @@
           }
         }
       ]
+    },
+    "golden-state-phoenix-2025-v1": {
+      "publisher_sha": "a0359970c2ad2dd96390ec3e91f4f4456897007c",
+      "script": "tools/prepare_team_appearance_package.py",
+      "script_sha256": "7b57735ef26039690e4c0d324fc6271724f67dc75312c70d458c710210a33be4",
+      "inventory": "working/nba-tools-completion-program/source-evidence/k08-structured/research/archive-2026-byte-index/golden-state-phoenix/publication-inventory.json",
+      "inventory_sha256": "98dcd04d3e817b3a1b86a572b7aef9067e9a44c4a8fab30008f410f4bd37165b",
+      "generation_id": "availability-gsw-phx-team-2025-v1-20261130",
+      "operations": [
+        "validate",
+        "upload_candidate"
+      ],
+      "reuse_unchanged": true,
+      "deployed_checks": [
+        {
+          "query": "Warriors record with Stephen Curry in 2025-26",
+          "expected_route": "team_record",
+          "summary": {
+            "team_name": "Golden State Warriors",
+            "season_start": "2025-26",
+            "season_end": "2025-26",
+            "season_type": "Regular Season",
+            "games": 43,
+            "wins": 24,
+            "losses": 19,
+            "pts_avg": 119.628
+          }
+        },
+        {
+          "query": "Warriors record without Stephen Curry in 2025-26",
+          "expected_route": "team_record",
+          "summary": {
+            "team_name": "Golden State Warriors",
+            "season_start": "2025-26",
+            "season_end": "2025-26",
+            "season_type": "Regular Season",
+            "games": 39,
+            "wins": 13,
+            "losses": 26,
+            "pts_avg": 109.077
+          }
+        },
+        {
+          "query": "Suns record with Devin Booker in 2025-26",
+          "expected_route": "team_record",
+          "summary": {
+            "team_name": "Phoenix Suns",
+            "season_start": "2025-26",
+            "season_end": "2025-26",
+            "season_type": "Regular Season",
+            "games": 64,
+            "wins": 37,
+            "losses": 27,
+            "pts_avg": 115.047
+          }
+        },
+        {
+          "query": "Suns record without Devin Booker in 2025-26",
+          "expected_route": "team_record",
+          "summary": {
+            "team_name": "Phoenix Suns",
+            "season_start": "2025-26",
+            "season_end": "2025-26",
+            "season_type": "Regular Season",
+            "games": 18,
+            "wins": 8,
+            "losses": 10,
+            "pts_avg": 103.833
+          }
+        },
+        {
+          "query": "Suns record with Nick Richards on January 13 2026",
+          "expected_route": "team_record",
+          "summary": {
+            "team_name": "Phoenix Suns",
+            "season_start": "2025-26",
+            "season_end": "2025-26",
+            "season_type": "Regular Season",
+            "games": 1,
+            "wins": 0,
+            "losses": 1,
+            "pts_avg": 121.0
+          }
+        },
+        {
+          "query": "Lakers record with Austin Reaves in the 2025-26 playoffs",
+          "expected_route": "team_record",
+          "summary": {
+            "team_name": "Los Angeles Lakers",
+            "season_start": "2025-26",
+            "season_end": "2025-26",
+            "season_type": "Playoffs",
+            "games": 6,
+            "wins": 1,
+            "losses": 5,
+            "pts_avg": 101.0
+          }
+        },
+        {
+          "query": "Lakers record without Austin Reaves in the 2025-26 playoffs",
+          "expected_route": "team_record",
+          "summary": {
+            "team_name": "Los Angeles Lakers",
+            "season_start": "2025-26",
+            "season_end": "2025-26",
+            "season_type": "Playoffs",
+            "games": 4,
+            "wins": 3,
+            "losses": 1,
+            "pts_avg": 104.0
+          }
+        },
+        {
+          "query": "Rockets record with Kevin Durant in the 2025-26 playoffs",
+          "expected_route": "team_record",
+          "summary": {
+            "team_name": "Houston Rockets",
+            "season_start": "2025-26",
+            "season_end": "2025-26",
+            "season_type": "Playoffs",
+            "games": 1,
+            "wins": 0,
+            "losses": 1,
+            "pts_avg": 94.0
+          }
+        },
+        {
+          "query": "Rockets record without Kevin Durant in the 2025-26 playoffs",
+          "expected_route": "team_record",
+          "summary": {
+            "team_name": "Houston Rockets",
+            "season_start": "2025-26",
+            "season_end": "2025-26",
+            "season_type": "Playoffs",
+            "games": 5,
+            "wins": 2,
+            "losses": 3,
+            "pts_avg": 99.6
+          }
+        },
+        {
+          "query": "Lakers record vs Rockets when opponent Kevin Durant plays in the 2025-26 playoffs",
+          "expected_route": "team_record",
+          "summary": {
+            "team_name": "Los Angeles Lakers",
+            "season_start": "2025-26",
+            "season_end": "2025-26",
+            "season_type": "Playoffs",
+            "games": 1,
+            "wins": 1,
+            "losses": 0,
+            "pts_avg": 101.0
+          }
+        },
+        {
+          "expected_route": "team_record",
+          "query": "Celtics record without Nikola Vučević in 2025-26",
+          "summary": {
+            "games": 66,
+            "losses": 22,
+            "pts_avg": 115.712,
+            "season_end": "2025-26",
+            "season_start": "2025-26",
+            "season_type": "Regular Season",
+            "team_name": "Boston Celtics",
+            "wins": 44
+          }
+        },
+        {
+          "query": "Lakers record without Davis",
+          "expected_route": "team_record",
+          "summary": {
+            "team_name": "Los Angeles Lakers",
+            "season_start": "2025-26",
+            "season_end": "2025-26",
+            "season_type": "Regular Season",
+            "games": 82,
+            "wins": 53,
+            "losses": 29
+          }
+        }
+      ]
     }
   }
 }

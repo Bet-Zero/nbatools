@@ -1,0 +1,17 @@
+{
+  "manifest_sha256": "7c2fd2984a3a16418f4dccd1a65df405dd5aadb486e06847b1eadf7ee587f815",
+  "pointer": {
+    "generation_id": "availability-lal-hou-playoffs-2025-v1-20261128",
+    "manifest_sha256": "7c2fd2984a3a16418f4dccd1a65df405dd5aadb486e06847b1eadf7ee587f815",
+    "previous_generation_id": "availability-bos-team-2025-v1-20261128",
+    "published_at": "2026-11-29T22:54:19+00:00",
+    "schema_version": 1
+  },
+  "production_writes": 0,
+  "storage": {
+    "conservative_projected_bytes": 4480086675,
+    "current_bytes": 4470086675,
+    "inventory_list_requests": 12,
+    "limit_bytes": 10000000000
+  }
+}

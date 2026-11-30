@@ -1,0 +1,2019 @@
+{
+  "dependencies": {
+    "raw/games/2025-26_regular_season.csv": "44ca1ea9181ac7c825d01d0fc35b00c71bc1ee9a02b0618b9c2d4347bf618620",
+    "raw/player_game_stats/2024-25_regular_season.csv": "3a259df8b93029e0d809ce38b8123d98a3f0f009017ec6d43e0b285906cf6591",
+    "raw/player_game_stats/2025-26_regular_season.csv": "55faa6727b74baa189867e421a0c4b88a987d5ac33c707272061ca0a19b0902b",
+    "raw/rosters/2024-25.csv": "545834d18a20a1035d70a46a47c68a90ef9b3da1ea7d50c7340d9e727d9c8358",
+    "raw/rosters/2025-26.csv": "31e9a1e1660e5177df7c9f8daca12d85989149930ac83485456d19e220c54930",
+    "raw/team_game_stats/2025-26_regular_season.csv": "9ddc7ef841db557648e88881c9919d84133a91666975cbd4e8bbaa292328ad37"
+  },
+  "schema_version": 1,
+  "scope": "complete_team_appearance_lists",
+  "season": "2025-26",
+  "season_type": "Regular Season",
+  "sides": [
+    {
+      "game_date": "2025-10-21",
+      "game_id": 22500002,
+      "observation_sha256": "c2f6c5c60a023d7aac55734cf65d28b06b5a2482b313cd8cf154390006801fac",
+      "played_ids": [
+        201143,
+        201939,
+        202710,
+        203110,
+        1627741,
+        1627780,
+        1630228,
+        1630611,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/20251021_GSWLAL.json": "abdff18f62b628aa701cc21baf4654b763908836f84749fec6de5bda331ff47b",
+        "raw/player_game_availability_sources/d23a0c6c0cdf78ad1ef0b49a0d731608b0ddd8cc648ff46b3fe3760811dba6cf.pdf": "d23a0c6c0cdf78ad1ef0b49a0d731608b0ddd8cc648ff46b3fe3760811dba6cf",
+        "raw/player_game_availability_sources/e941a81eeac7f4a1189cb0e78dba68516989ea4026e51db9b69348928c06bb59.identity.json": "e941a81eeac7f4a1189cb0e78dba68516989ea4026e51db9b69348928c06bb59",
+        "raw/player_game_availability_sources/e941a81eeac7f4a1189cb0e78dba68516989ea4026e51db9b69348928c06bb59.receipt.json": "7a9ca50e1d195be87ad979b75211b0a19ca8aa2a3419fc7be6755d37a1816eea",
+        "raw/player_game_availability_sources/fceb92126f773aa44f30c4204dd035c390051ad18e85447a801430408714389a.profile.html": "fceb92126f773aa44f30c4204dd035c390051ad18e85447a801430408714389a",
+        "raw/player_game_availability_sources/fceb92126f773aa44f30c4204dd035c390051ad18e85447a801430408714389a.receipt.json": "3638d89a47c60e8886d0aaafd535465b94b595dff5976079f2fd463ea583db39"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-10-23",
+      "game_id": 22500006,
+      "observation_sha256": "4460c1101341f4c622ef61c98fbd147650dbf0c2fef1c00613b8438074626787",
+      "played_ids": [
+        201143,
+        201939,
+        202710,
+        203110,
+        1627741,
+        1627780,
+        1630228,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/20251023_DENGSW.json": "34aab54a1715537020f7169840edee05f9247a8bbdd8304fb6eb803a35eecf5d",
+        "raw/player_game_availability_sources/e941a81eeac7f4a1189cb0e78dba68516989ea4026e51db9b69348928c06bb59.identity.json": "e941a81eeac7f4a1189cb0e78dba68516989ea4026e51db9b69348928c06bb59",
+        "raw/player_game_availability_sources/e941a81eeac7f4a1189cb0e78dba68516989ea4026e51db9b69348928c06bb59.receipt.json": "7a9ca50e1d195be87ad979b75211b0a19ca8aa2a3419fc7be6755d37a1816eea",
+        "raw/player_game_availability_sources/fceb92126f773aa44f30c4204dd035c390051ad18e85447a801430408714389a.profile.html": "fceb92126f773aa44f30c4204dd035c390051ad18e85447a801430408714389a",
+        "raw/player_game_availability_sources/fceb92126f773aa44f30c4204dd035c390051ad18e85447a801430408714389a.receipt.json": "3638d89a47c60e8886d0aaafd535465b94b595dff5976079f2fd463ea583db39",
+        "raw/player_game_availability_sources/fe3187ac90c4f642d88649c2ac18d476ee264d0c405fce3dbe5adbb60d8c5c07.pdf": "fe3187ac90c4f642d88649c2ac18d476ee264d0c405fce3dbe5adbb60d8c5c07"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-12-25",
+      "game_id": 22500011,
+      "observation_sha256": "4a0a6a9db632c3e4801f359725c5d553e69a796c971306915ba915e75d842f00",
+      "played_ids": [
+        201143,
+        201939,
+        202710,
+        203110,
+        1627780,
+        1629001,
+        1630541,
+        1631218,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/19f2de083c80e82eb6bfe04af19fa99e4df18998062b4fc208e6b690477e0c55.structured.json": "19f2de083c80e82eb6bfe04af19fa99e4df18998062b4fc208e6b690477e0c55",
+        "raw/player_game_availability_sources/58e19d8663d0d0ac05c73c827d313fe7a8781a1b8924fca84b1bdb51dd8a1a9c.json": "58e19d8663d0d0ac05c73c827d313fe7a8781a1b8924fca84b1bdb51dd8a1a9c",
+        "raw/player_game_availability_sources/f582a992d9ffa27bff15914a853ea860b3c703c21c1cf2c4af1840afc630c5b0.json": "f582a992d9ffa27bff15914a853ea860b3c703c21c1cf2c4af1840afc630c5b0"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-11-07",
+      "game_id": 22500037,
+      "observation_sha256": "222108ce290617fe08438ec0bc549b6a1b110fefbb8e34c195b78a6a5c317e78",
+      "played_ids": [
+        202710,
+        203110,
+        1627741,
+        1627780,
+        1630228,
+        1630311,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/82cd2ae6c1af3491c40735f40fb2f9e58bd58b39eecd7e0fa3956b2d0a16fdd2.json": "82cd2ae6c1af3491c40735f40fb2f9e58bd58b39eecd7e0fa3956b2d0a16fdd2",
+        "raw/player_game_availability_sources/b402a453b0d8413e31cabacfa6f8bda7205b89d38e5af3718b8e5185456981b1.structured.json": "b402a453b0d8413e31cabacfa6f8bda7205b89d38e5af3718b8e5185456981b1",
+        "raw/player_game_availability_sources/d74a372038071803bede9a31061cb58b43ac62631b06d7ed8f77b463c3fb3539.json": "d74a372038071803bede9a31061cb58b43ac62631b06d7ed8f77b463c3fb3539"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-11-14",
+      "game_id": 22500047,
+      "observation_sha256": "1518272fedd9bc4366d3adb77e918877594ca424c3d5ff867f037b26c1fae206",
+      "played_ids": [
+        201143,
+        201939,
+        202710,
+        203110,
+        1627741,
+        1627780,
+        1630541,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/2d9b34fd8e616316b5fce62e4cb6dee582b89fc2d7d86faafe97c659c0fbdff7.json": "2d9b34fd8e616316b5fce62e4cb6dee582b89fc2d7d86faafe97c659c0fbdff7",
+        "raw/player_game_availability_sources/9f13d189f3b3390d27cfc7301e776c3f2351e9058b442b5cc8ec3dcac209f57d.json": "9f13d189f3b3390d27cfc7301e776c3f2351e9058b442b5cc8ec3dcac209f57d",
+        "raw/player_game_availability_sources/cd4351543d154a6db048cfaa433f82b5d049de5b6e2aa53fedda46d07875d5d7.structured.json": "cd4351543d154a6db048cfaa433f82b5d049de5b6e2aa53fedda46d07875d5d7"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-11-21",
+      "game_id": 22500056,
+      "observation_sha256": "6fe9aee2e86e4710dcdcff2e4b5dcf3b18a49e7a76d64145cdb2524b7b81844b",
+      "played_ids": [
+        201143,
+        201939,
+        202710,
+        203110,
+        1627741,
+        1627780,
+        1630541,
+        1631218,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/0dd28b92f8e82809bfa75cf961f65b5d74ef54625f050a1b72378ffaa7bfd135.structured.json": "0dd28b92f8e82809bfa75cf961f65b5d74ef54625f050a1b72378ffaa7bfd135",
+        "raw/player_game_availability_sources/2d1ad0bae76cdcd53a575b3c74830e4667626f2c273f42e5630a4208023b1476.json": "2d1ad0bae76cdcd53a575b3c74830e4667626f2c273f42e5630a4208023b1476",
+        "raw/player_game_availability_sources/f89aa7322167756442cda336e92a1ae6148ef252a1966f4ab4e5f2dbe586c74f.json": "f89aa7322167756442cda336e92a1ae6148ef252a1966f4ab4e5f2dbe586c74f"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-11-26",
+      "game_id": 22500066,
+      "observation_sha256": "e8042db9da9531e61f7b551c2f26221398c36b28cb6415011d15cc6b6d379373",
+      "played_ids": [
+        201939,
+        202710,
+        203110,
+        1627741,
+        1627780,
+        1630311,
+        1630541,
+        1630611,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/5ac0dbc90d0e5be6d3bb5ccbc886c1031311ccba513f7e8b7874b1db40eaa804.structured.json": "5ac0dbc90d0e5be6d3bb5ccbc886c1031311ccba513f7e8b7874b1db40eaa804",
+        "raw/player_game_availability_sources/82a6e0edb41f22defd1fac1598790b3f118e671ebab51f23148d9e13b33743ca.json": "82a6e0edb41f22defd1fac1598790b3f118e671ebab51f23148d9e13b33743ca",
+        "raw/player_game_availability_sources/cd43bbb7df94757860a6d7c40364bd77ca79c1a4675f4634f139edcf767eca5a.json": "cd43bbb7df94757860a6d7c40364bd77ca79c1a4675f4634f139edcf767eca5a"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-10-24",
+      "game_id": 22500097,
+      "observation_sha256": "059b4d1bad9fc1243bc63f71762fd82a701b18f376f8ab8c7b5de9cbcc184d07",
+      "played_ids": [
+        201939,
+        202710,
+        203110,
+        1627741,
+        1627780,
+        1630228,
+        1630311,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/465c726a25736d0336bffbf86044dd7f73a2186edb6010927bf76ee392c40b0f.json": "465c726a25736d0336bffbf86044dd7f73a2186edb6010927bf76ee392c40b0f",
+        "raw/player_game_availability_sources/76bd5cfb7063432f0207c579e28972ae144c73ccca09665fff71a6cf5e0191ea.json": "76bd5cfb7063432f0207c579e28972ae144c73ccca09665fff71a6cf5e0191ea",
+        "raw/player_game_availability_sources/eb67e48f91eab23f0fb8a65412bbf1d5fb5a1ca95e46d3399148ef011e721e2f.structured.json": "eb67e48f91eab23f0fb8a65412bbf1d5fb5a1ca95e46d3399148ef011e721e2f"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-10-27",
+      "game_id": 22500121,
+      "observation_sha256": "9eaca8f42f1398eb5684e2094406b631b1cb72c4293e7cbe9dc6508d7d5b6aba",
+      "played_ids": [
+        201939,
+        202710,
+        203110,
+        1627741,
+        1627780,
+        1630228,
+        1630311,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/406e25a634260b30379011edfaa8b7524d9854b0e91a539644c6a9289dda1945.json": "406e25a634260b30379011edfaa8b7524d9854b0e91a539644c6a9289dda1945",
+        "raw/player_game_availability_sources/5f51051781a622b1551edae6cb462b2e9979a85ebdb297d9c2cac8f40f52726f.json": "5f51051781a622b1551edae6cb462b2e9979a85ebdb297d9c2cac8f40f52726f",
+        "raw/player_game_availability_sources/d35474bb48c9ff7c53275c5d6b6aa49bedb48f8cac1f5541dc53d40a8aa5f375.structured.json": "d35474bb48c9ff7c53275c5d6b6aa49bedb48f8cac1f5541dc53d40a8aa5f375"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-10-28",
+      "game_id": 22500127,
+      "observation_sha256": "80b1864920097392922b081cf14dcfee3dcf6cf86f93ceef4a8d0ca6d035b6d3",
+      "played_ids": [
+        201143,
+        201939,
+        202710,
+        203110,
+        1627741,
+        1627780,
+        1630228,
+        1630311,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/0714b8b9e440e40de5b8a2f5746a145d8a016c1eb2c7ba29d96751c658dcda1c.structured.json": "0714b8b9e440e40de5b8a2f5746a145d8a016c1eb2c7ba29d96751c658dcda1c",
+        "raw/player_game_availability_sources/1100b4a9377a580ea314a1475253482ce34431fa74740c0f12db5ddb84a435c0.json": "1100b4a9377a580ea314a1475253482ce34431fa74740c0f12db5ddb84a435c0",
+        "raw/player_game_availability_sources/cc0b400d55987f4a0b7d89784221d1792193ee29c191c218c2e8654d5231f2f4.json": "cc0b400d55987f4a0b7d89784221d1792193ee29c191c218c2e8654d5231f2f4"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-10-30",
+      "game_id": 22500139,
+      "observation_sha256": "b88c07ca384b4530064e7bf483eb9ed90fbda5e477a21fba5b399fdeb2ad4493",
+      "played_ids": [
+        201143,
+        201939,
+        202710,
+        203110,
+        1627741,
+        1627780,
+        1630228,
+        1630541,
+        1630611,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/b987eef8f1c139b1fb67891906a1f1b98048f969040e0db2907fddc3d4709924.json": "b987eef8f1c139b1fb67891906a1f1b98048f969040e0db2907fddc3d4709924",
+        "raw/player_game_availability_sources/cdd1f735543b31799df34041e994faffb3bc576fa45aedcf058fe24e0d3ce682.json": "cdd1f735543b31799df34041e994faffb3bc576fa45aedcf058fe24e0d3ce682",
+        "raw/player_game_availability_sources/da81d4060cadf95ee6abba88683241d4c5769a5eb24e69054d07a97caee61315.structured.json": "da81d4060cadf95ee6abba88683241d4c5769a5eb24e69054d07a97caee61315"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-11-01",
+      "game_id": 22500144,
+      "observation_sha256": "2c88eea2be5d9eee8cbf95cded13487608a50d42d6f2f0ac2608126812bb8fef",
+      "played_ids": [
+        201143,
+        201939,
+        202710,
+        203110,
+        1627741,
+        1627780,
+        1630228,
+        1630541,
+        1630611,
+        1641764,
+        1642366
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/25abe1d7cfa42f3fccc1919f6fb39b24070c6a20e93e3aac0e34c656ad99c669.json": "25abe1d7cfa42f3fccc1919f6fb39b24070c6a20e93e3aac0e34c656ad99c669",
+        "raw/player_game_availability_sources/6e8b946f505d3d4da6b2ce91c7915c19b5c7f35ae0f787b434dbe809bb774299.structured.json": "6e8b946f505d3d4da6b2ce91c7915c19b5c7f35ae0f787b434dbe809bb774299",
+        "raw/player_game_availability_sources/ecb239e8158029ef89ec8753797214d7f4ba1d9e0a33c231cb5bd7ae089cd94e.json": "ecb239e8158029ef89ec8753797214d7f4ba1d9e0a33c231cb5bd7ae089cd94e"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-11-04",
+      "game_id": 22500169,
+      "observation_sha256": "523db68d7823efdb117e739c5e41050326c332e32bba2adb0c677aef939b0169",
+      "played_ids": [
+        201939,
+        202710,
+        203110,
+        1627741,
+        1630228,
+        1630311,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/20251104_PHXGSW.json": "0a144dbb24481c8d3c41eadd9b180c3f070d5d6932b84edede45496b9625d68a",
+        "raw/player_game_availability_sources/838216e3a660994b4a1f5896716894d667611ff3829baefdbc10c09884f4fd1d.pdf": "838216e3a660994b4a1f5896716894d667611ff3829baefdbc10c09884f4fd1d",
+        "raw/player_game_availability_sources/e941a81eeac7f4a1189cb0e78dba68516989ea4026e51db9b69348928c06bb59.identity.json": "e941a81eeac7f4a1189cb0e78dba68516989ea4026e51db9b69348928c06bb59",
+        "raw/player_game_availability_sources/e941a81eeac7f4a1189cb0e78dba68516989ea4026e51db9b69348928c06bb59.receipt.json": "7a9ca50e1d195be87ad979b75211b0a19ca8aa2a3419fc7be6755d37a1816eea",
+        "raw/player_game_availability_sources/fceb92126f773aa44f30c4204dd035c390051ad18e85447a801430408714389a.profile.html": "fceb92126f773aa44f30c4204dd035c390051ad18e85447a801430408714389a",
+        "raw/player_game_availability_sources/fceb92126f773aa44f30c4204dd035c390051ad18e85447a801430408714389a.receipt.json": "3638d89a47c60e8886d0aaafd535465b94b595dff5976079f2fd463ea583db39"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-11-05",
+      "game_id": 22500181,
+      "observation_sha256": "f155b2f60a4dceb420c567aac9cd30a6f0370cf715a03cb46a9493628075986d",
+      "played_ids": [
+        201143,
+        1627741,
+        1627780,
+        1630228,
+        1630311,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/1d7070ff8cc24125bb380842afbd17a3e6915a03d28e42653706f468d813e533.json": "1d7070ff8cc24125bb380842afbd17a3e6915a03d28e42653706f468d813e533",
+        "raw/player_game_availability_sources/e8615174f00dfaaa461ed55f2d2e7a132bd4b2d8b6db66c3ee2563d28f715302.structured.json": "e8615174f00dfaaa461ed55f2d2e7a132bd4b2d8b6db66c3ee2563d28f715302",
+        "raw/player_game_availability_sources/ed4edc886133a205faf4f9e82d85b943a7c9339a1697526ac81175bbb6cfdd75.json": "ed4edc886133a205faf4f9e82d85b943a7c9339a1697526ac81175bbb6cfdd75"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-11-09",
+      "game_id": 22500196,
+      "observation_sha256": "2da5a7d9a58165678752728c2a2c39495a9ec08ffe4dab8464fce8d1a086d9fc",
+      "played_ids": [
+        201143,
+        202710,
+        203110,
+        1627741,
+        1627780,
+        1630228,
+        1630311,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/0000165d78e0bbfd05a1aefa0b22b484ee3aa7d5af862dd3655667adf3f0d059.json": "0000165d78e0bbfd05a1aefa0b22b484ee3aa7d5af862dd3655667adf3f0d059",
+        "raw/player_game_availability_sources/93a39de7f33f3c35ab39f016056c647e9e1ccb551d5701c6258a22cf62f816a7.json": "93a39de7f33f3c35ab39f016056c647e9e1ccb551d5701c6258a22cf62f816a7",
+        "raw/player_game_availability_sources/f86116dce8cdc500295335129730b80761f1376a4a88f7bee1c8eb55324944a0.structured.json": "f86116dce8cdc500295335129730b80761f1376a4a88f7bee1c8eb55324944a0"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-11-11",
+      "game_id": 22500210,
+      "observation_sha256": "82bfb50e929c4cf45f8fe63759fa32e67cad3c8164eb56bf407b326e3e3990b6",
+      "played_ids": [
+        201939,
+        202710,
+        203110,
+        1627741,
+        1627780,
+        1630228,
+        1630311,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/0d043af7cac6af33c25013ebf6534eb325099aa54e9c45fb3f0bc19a0a0bcb55.json": "0d043af7cac6af33c25013ebf6534eb325099aa54e9c45fb3f0bc19a0a0bcb55",
+        "raw/player_game_availability_sources/4be98e647a0e81daf6e39a705d07770e702731d300cb7c83b454398651be4897.structured.json": "4be98e647a0e81daf6e39a705d07770e702731d300cb7c83b454398651be4897",
+        "raw/player_game_availability_sources/b462397ff5c10e187eb3ed6368d7048a7d9a1d3853d55376b7767a029280e0b2.json": "b462397ff5c10e187eb3ed6368d7048a7d9a1d3853d55376b7767a029280e0b2"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-11-12",
+      "game_id": 22500220,
+      "observation_sha256": "9839cc8815475814eeafe61132b7898adb8ee551ec841a029431e83f06a92a1e",
+      "played_ids": [
+        201143,
+        201939,
+        202710,
+        203110,
+        1627741,
+        1627780,
+        1630228,
+        1630541,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/15f11ca01904e7fbf0a9852f108ca5b106e82fc42973d977e136da21beabe1d2.json": "15f11ca01904e7fbf0a9852f108ca5b106e82fc42973d977e136da21beabe1d2",
+        "raw/player_game_availability_sources/62e5c1177651a60bc36c2cee3671976363756a49ac071a65de41c5825b6be03f.json": "62e5c1177651a60bc36c2cee3671976363756a49ac071a65de41c5825b6be03f",
+        "raw/player_game_availability_sources/e7b90d822bfb0ba8e7cd6fdda3624acdbc16e101cd1ad5af943933264bcf9a8b.structured.json": "e7b90d822bfb0ba8e7cd6fdda3624acdbc16e101cd1ad5af943933264bcf9a8b"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-11-16",
+      "game_id": 22500237,
+      "observation_sha256": "738d7c8ff8e33dabb86263673d8ef44106fe7971fd4d386531aa87722a3125fe",
+      "played_ids": [
+        201143,
+        201939,
+        202710,
+        203110,
+        1627741,
+        1627780,
+        1630311,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/43a2cee383d3ba8513bc93786cf7c75c44d83d45b954d51ea032d21fac189aaa.structured.json": "43a2cee383d3ba8513bc93786cf7c75c44d83d45b954d51ea032d21fac189aaa",
+        "raw/player_game_availability_sources/4b69a3e7a388328602c81806546d86e85f7d15c91ff5adf768994d6239fe7657.json": "4b69a3e7a388328602c81806546d86e85f7d15c91ff5adf768994d6239fe7657",
+        "raw/player_game_availability_sources/56a0bc91df4e7096c21183993a8f5ec1b428115021b7e24ca433d9a2635f5b82.json": "56a0bc91df4e7096c21183993a8f5ec1b428115021b7e24ca433d9a2635f5b82"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-11-18",
+      "game_id": 22500249,
+      "observation_sha256": "8247862034e12c2b7a3ceb0b272f056ba99af87ecca8177e6aca53577c648ac3",
+      "played_ids": [
+        201143,
+        201939,
+        202710,
+        203110,
+        1627741,
+        1627780,
+        1630541,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/18ac8f8dc91f366f0d129c5ba85f3186a96b79ad75c94bbfec0f2844785fbc9e.json": "18ac8f8dc91f366f0d129c5ba85f3186a96b79ad75c94bbfec0f2844785fbc9e",
+        "raw/player_game_availability_sources/6e8bdf3d8851a040681dcaa8dc32fa82e2c7a0421e771c3eb1c0744b7023f45d.structured.json": "6e8bdf3d8851a040681dcaa8dc32fa82e2c7a0421e771c3eb1c0744b7023f45d",
+        "raw/player_game_availability_sources/82cd8603eaa60c8b89f69ab27a108f83db6cdc285673c51410b0ce86d2907c16.json": "82cd8603eaa60c8b89f69ab27a108f83db6cdc285673c51410b0ce86d2907c16"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-11-19",
+      "game_id": 22500257,
+      "observation_sha256": "883aeb517124c2e04867e08544680252383089c8e08648016b1627044d716625",
+      "played_ids": [
+        1627741,
+        1627780,
+        1630311,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/5bfe1db638113c11ed8dffd85c4a0c7a96c95781023d81b772896c749a735d3d.structured.json": "5bfe1db638113c11ed8dffd85c4a0c7a96c95781023d81b772896c749a735d3d",
+        "raw/player_game_availability_sources/6cb7c11f35edd9e85c1b08a8897fbd25a74d4024bc0ed31072bd5cbd10f99a1a.json": "6cb7c11f35edd9e85c1b08a8897fbd25a74d4024bc0ed31072bd5cbd10f99a1a",
+        "raw/player_game_availability_sources/f57f5b364ce75bc566f5c6d8a89807cc1b5894ad69f196870d8b9aa44468ffc1.json": "f57f5b364ce75bc566f5c6d8a89807cc1b5894ad69f196870d8b9aa44468ffc1"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-11-24",
+      "game_id": 22500291,
+      "observation_sha256": "49a38430546c887b4222a64ec241986563dd997a32814ade35592096c04d9fc2",
+      "played_ids": [
+        201939,
+        202710,
+        1627741,
+        1627780,
+        1630311,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/484f1f7ff1a37303fc6891d7a3260e504f05a697f33e74b9e7d47bf5597209eb.json": "484f1f7ff1a37303fc6891d7a3260e504f05a697f33e74b9e7d47bf5597209eb",
+        "raw/player_game_availability_sources/8757f22e26f56c1c4b1ccc28feff6165c82408b0d56b5abe5886b1b49848a566.structured.json": "8757f22e26f56c1c4b1ccc28feff6165c82408b0d56b5abe5886b1b49848a566",
+        "raw/player_game_availability_sources/adda44ba682e98c90f7d2140a89fef359172d12c9a7404589dcbe7219b9dae91.json": "adda44ba682e98c90f7d2140a89fef359172d12c9a7404589dcbe7219b9dae91"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-11-29",
+      "game_id": 22500298,
+      "observation_sha256": "5d8a5741597054bd86fe335161cd9cff42bdd07e89643edf52d2dd020fe767b1",
+      "played_ids": [
+        202710,
+        203110,
+        1627741,
+        1627780,
+        1630228,
+        1630311,
+        1630541,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/63a05361a64fca7c1b747c757080bff957452327d2617d3748f71ce9bf82f9be.structured.json": "63a05361a64fca7c1b747c757080bff957452327d2617d3748f71ce9bf82f9be",
+        "raw/player_game_availability_sources/882f42a4a04907e7f6077c4bbf800a425958f9f144e3269a58d2123771dde9d6.json": "882f42a4a04907e7f6077c4bbf800a425958f9f144e3269a58d2123771dde9d6",
+        "raw/player_game_availability_sources/d3ac21abc291cf7a706177cafba6a97955607cc9eac16b73f1ddee649e6173b3.json": "d3ac21abc291cf7a706177cafba6a97955607cc9eac16b73f1ddee649e6173b3"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-12-02",
+      "game_id": 22500323,
+      "observation_sha256": "48b598b870822e43737245b7b54eca9c3dbfebc4af3be27052a1ae1261efb806",
+      "played_ids": [
+        202710,
+        203110,
+        203552,
+        1627741,
+        1627780,
+        1630228,
+        1630311,
+        1630541,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/6b4a64cf17d435d154c2b6c44bafcd2ce5741b8467fb8f476910c22e7e962eef.json": "6b4a64cf17d435d154c2b6c44bafcd2ce5741b8467fb8f476910c22e7e962eef",
+        "raw/player_game_availability_sources/cc8cf52de5d472e4ade2be5740764a7686fe0ae473463aedf17fa8ece712aa78.structured.json": "cc8cf52de5d472e4ade2be5740764a7686fe0ae473463aedf17fa8ece712aa78",
+        "raw/player_game_availability_sources/f70887d51451f93a4bc48dc10f012b9dfd3918601fb18c1c1d40ea912d04871e.json": "f70887d51451f93a4bc48dc10f012b9dfd3918601fb18c1c1d40ea912d04871e"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-12-04",
+      "game_id": 22500333,
+      "observation_sha256": "7c908b749045b91ef25560f13a80203ebc57a6d54f352a9e02e543a6370a5576",
+      "played_ids": [
+        201143,
+        203110,
+        203552,
+        1627741,
+        1627780,
+        1629001,
+        1630228,
+        1630311,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/80b5eb9e22531f31e765e5ffcf043cd9f8c2183101fe1a6d27c708d8d979b175.json": "80b5eb9e22531f31e765e5ffcf043cd9f8c2183101fe1a6d27c708d8d979b175",
+        "raw/player_game_availability_sources/971634f7cfbc3cf110be7313081a70e71d997a795b16ab48031abb6a3fc2a900.structured.json": "971634f7cfbc3cf110be7313081a70e71d997a795b16ab48031abb6a3fc2a900",
+        "raw/player_game_availability_sources/e989701fea39585d89311f257b3a80861fce38dce30e58087e5b3b469b505321.json": "e989701fea39585d89311f257b3a80861fce38dce30e58087e5b3b469b505321"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-12-06",
+      "game_id": 22500352,
+      "observation_sha256": "f28e9a954be2828eaed7ead42f51a5b2cf247dd85168913fe1449e2b627d8dbe",
+      "played_ids": [
+        1627741,
+        1627780,
+        1630228,
+        1630311,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/943d4f776f1ac0c49c61c9a32251113b4db6a0df6ea25c150d008fa206a6725f.json": "943d4f776f1ac0c49c61c9a32251113b4db6a0df6ea25c150d008fa206a6725f",
+        "raw/player_game_availability_sources/bfe16740f94f022065b18e2cbca8ec8572febd9a6e38b31102f8370e31ce4bfd.json": "bfe16740f94f022065b18e2cbca8ec8572febd9a6e38b31102f8370e31ce4bfd",
+        "raw/player_game_availability_sources/e35599e0d3fac68246b13679d2bebe155e9bcdad38592252548594ae1c42357f.structured.json": "e35599e0d3fac68246b13679d2bebe155e9bcdad38592252548594ae1c42357f"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-12-07",
+      "game_id": 22500361,
+      "observation_sha256": "b000ab6348029397edb112b384b01b0289befc6abeb9d35b5fb982359d780e46",
+      "played_ids": [
+        202710,
+        1627741,
+        1627780,
+        1629001,
+        1630311,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/20251207_GSWCHI.json": "9ede6783546a870a9d84c7e55f103068f91c5c9996d1cd86a53ff1b08dcd2611",
+        "raw/player_game_availability_sources/802035da5c4b0cf32a8df3d20a039c823e32e9491e422ef64c48360107764d60.pdf": "802035da5c4b0cf32a8df3d20a039c823e32e9491e422ef64c48360107764d60",
+        "raw/player_game_availability_sources/e941a81eeac7f4a1189cb0e78dba68516989ea4026e51db9b69348928c06bb59.identity.json": "e941a81eeac7f4a1189cb0e78dba68516989ea4026e51db9b69348928c06bb59",
+        "raw/player_game_availability_sources/e941a81eeac7f4a1189cb0e78dba68516989ea4026e51db9b69348928c06bb59.receipt.json": "7a9ca50e1d195be87ad979b75211b0a19ca8aa2a3419fc7be6755d37a1816eea",
+        "raw/player_game_availability_sources/fceb92126f773aa44f30c4204dd035c390051ad18e85447a801430408714389a.profile.html": "fceb92126f773aa44f30c4204dd035c390051ad18e85447a801430408714389a",
+        "raw/player_game_availability_sources/fceb92126f773aa44f30c4204dd035c390051ad18e85447a801430408714389a.receipt.json": "3638d89a47c60e8886d0aaafd535465b94b595dff5976079f2fd463ea583db39"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-12-18",
+      "game_id": 22500378,
+      "observation_sha256": "2ade0fab36b27782770c2e66ff1d17d9c1abf42cfd61d9723cfe3786b813fef1",
+      "played_ids": [
+        201939,
+        202710,
+        203110,
+        1627741,
+        1627780,
+        1629001,
+        1630228,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/013440ed40432e1aeb97adf8e59d8ad030fe881ad39a4eaa4f3678fe254998a1.structured.json": "013440ed40432e1aeb97adf8e59d8ad030fe881ad39a4eaa4f3678fe254998a1",
+        "raw/player_game_availability_sources/27c259e263c110fceeab51f7a5a83d067e03b642cf8349da82ac38de12613ccd.json": "27c259e263c110fceeab51f7a5a83d067e03b642cf8349da82ac38de12613ccd",
+        "raw/player_game_availability_sources/4b7029e94bce6b841bfca68d4b0e3b40c891bdf4ff4ff1c809c7b5a4e3d32abf.json": "4b7029e94bce6b841bfca68d4b0e3b40c891bdf4ff4ff1c809c7b5a4e3d32abf"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-12-20",
+      "game_id": 22500392,
+      "observation_sha256": "f32d901b63f3ae44ea88be80ec5a429d0409a56f06650a68a67ce89b6065a247",
+      "played_ids": [
+        201939,
+        202710,
+        203110,
+        1627780,
+        1629001,
+        1630311,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/8e98503dde8b8254f542e8d459d2537ace1b83dd4d769f17857120d59d859a47.json": "8e98503dde8b8254f542e8d459d2537ace1b83dd4d769f17857120d59d859a47",
+        "raw/player_game_availability_sources/b58ba5a002a8edad0f631bdfcf6ca3101e52af47c8e262613a80966766d1a8ac.json": "b58ba5a002a8edad0f631bdfcf6ca3101e52af47c8e262613a80966766d1a8ac",
+        "raw/player_game_availability_sources/d5411527ad92f4c060d352e5c72998bc6bb9d8d7ab5e60beb38d498b99241408.structured.json": "d5411527ad92f4c060d352e5c72998bc6bb9d8d7ab5e60beb38d498b99241408"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-12-22",
+      "game_id": 22500407,
+      "observation_sha256": "ae23bf751bbba2370ea3acdd8d407651a30fba7cf80870074907dd0a947bf377",
+      "played_ids": [
+        201939,
+        202710,
+        203110,
+        1627741,
+        1627780,
+        1629001,
+        1630311,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/1c73a4b9d33986dfd2bc184886df679d87e45e5bfba1d3937b5aea58679230c4.json": "1c73a4b9d33986dfd2bc184886df679d87e45e5bfba1d3937b5aea58679230c4",
+        "raw/player_game_availability_sources/b39f0e86bb9351a77705542fc160bbd29fff6830bb70069a22c9d1712a6ad73f.json": "b39f0e86bb9351a77705542fc160bbd29fff6830bb70069a22c9d1712a6ad73f",
+        "raw/player_game_availability_sources/deb03af1c020e28e12b0ce053d84849aa747ac130907dfe33f16a2b5a7bee60e.structured.json": "deb03af1c020e28e12b0ce053d84849aa747ac130907dfe33f16a2b5a7bee60e"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-12-28",
+      "game_id": 22500441,
+      "observation_sha256": "a55b2ce55d07f52631cfa980a55467fd79a15dcf3a27d26beaa297e005016718",
+      "played_ids": [
+        201143,
+        201939,
+        202710,
+        203110,
+        1627741,
+        1627780,
+        1630541,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/4a5464720b3179c3ac40b5a4945431cd64f192e4b2c6984d4ddc8f8b14a1f472.json": "4a5464720b3179c3ac40b5a4945431cd64f192e4b2c6984d4ddc8f8b14a1f472",
+        "raw/player_game_availability_sources/4d2d184084883102d26e679cdb3ee68c2ddd2f06436aee9af8badf1daea6b7bd.json": "4d2d184084883102d26e679cdb3ee68c2ddd2f06436aee9af8badf1daea6b7bd",
+        "raw/player_game_availability_sources/e07ecfdf5576f7f9bfc576b4385ff3e76be53d3e571c851e10def60043c9ba52.structured.json": "e07ecfdf5576f7f9bfc576b4385ff3e76be53d3e571c851e10def60043c9ba52"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-12-29",
+      "game_id": 22500449,
+      "observation_sha256": "2bc241da1c8488be69a28618f1926a947d537cb1dc5d6b442b86cd350f78d496",
+      "played_ids": [
+        201939,
+        202710,
+        203110,
+        1627741,
+        1627780,
+        1629001,
+        1630311,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/00c31f8f46e52f253e1b0f03dd8c9b1b4102461e2feddd58e1c0cc2f4ba5e2c1.structured.json": "00c31f8f46e52f253e1b0f03dd8c9b1b4102461e2feddd58e1c0cc2f4ba5e2c1",
+        "raw/player_game_availability_sources/26da5735231a362db47d98f80890c153e4d1c9cd765b8074e3834e6613876922.json": "26da5735231a362db47d98f80890c153e4d1c9cd765b8074e3834e6613876922",
+        "raw/player_game_availability_sources/751180dce502dbe6c60ec0a1ef1abef8278579de68d3146f327f718957db3cd7.json": "751180dce502dbe6c60ec0a1ef1abef8278579de68d3146f327f718957db3cd7"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-12-31",
+      "game_id": 22500462,
+      "observation_sha256": "ae32312ea2710d2f16f2d3abfce6698d065b5dda7f227c14fc3aa59883051c61",
+      "played_ids": [
+        201143,
+        201939,
+        202710,
+        203110,
+        1627780,
+        1629001,
+        1630311,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/80e47ab9ba687205427b267ac4e221af79db8b0aba7b13fe9ae515ce0aa612f6.structured.json": "80e47ab9ba687205427b267ac4e221af79db8b0aba7b13fe9ae515ce0aa612f6",
+        "raw/player_game_availability_sources/933e90eded55d206d9de7d8d9ec1b288ebdebd45d71c35a4842f94b59df9a234.json": "933e90eded55d206d9de7d8d9ec1b288ebdebd45d71c35a4842f94b59df9a234",
+        "raw/player_game_availability_sources/d2d254c83b3049895eab18f642152d6addd0877fecf9cbf0324812f7573232e9.json": "d2d254c83b3049895eab18f642152d6addd0877fecf9cbf0324812f7573232e9"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-01-02",
+      "game_id": 22500484,
+      "observation_sha256": "f7b1ff2f8d8317b66d70aeefa6f8c7b2066c84257106b607c3843d7e5cd9a1c5",
+      "played_ids": [
+        201143,
+        1627741,
+        1627780,
+        1630311,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/0f85a3a89aecdd39eb8440d84319ec201a4bd86412d3cfff6c9ce0c1b9b18195.json": "0f85a3a89aecdd39eb8440d84319ec201a4bd86412d3cfff6c9ce0c1b9b18195",
+        "raw/player_game_availability_sources/3f2befe09c94db374d4d134ca4643bf283805dc2fa59c0a04c42cfc8fdf8dae6.json": "3f2befe09c94db374d4d134ca4643bf283805dc2fa59c0a04c42cfc8fdf8dae6",
+        "raw/player_game_availability_sources/c96c8580766d1dc022fd6b94ca41ed43f7e4cbd374418127b3b98390f891cfc5.structured.json": "c96c8580766d1dc022fd6b94ca41ed43f7e4cbd374418127b3b98390f891cfc5"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-01-03",
+      "game_id": 22500492,
+      "observation_sha256": "4bab668e70c6c638c61e13f71308c20c6146569434f4ea17e1002c2d310ef096",
+      "played_ids": [
+        201939,
+        202710,
+        203110,
+        1627780,
+        1629001,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/20260103_UTAGSW.json": "3382a54c215d914401b57d58f0981cfab1e1b589278ae67692469ed00efa1300",
+        "raw/player_game_availability_sources/c72ae890308193f245f0c436344e8222940eb1d3b47a14ee7b477ebef5373344.pdf": "c72ae890308193f245f0c436344e8222940eb1d3b47a14ee7b477ebef5373344"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-01-05",
+      "game_id": 22500508,
+      "observation_sha256": "2ea4559593e9683dbc19bceb351110bdcd37a9722f9ce574fb00903163cc57ad",
+      "played_ids": [
+        201143,
+        201939,
+        202710,
+        203110,
+        1627780,
+        1629001,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/31f25c34364034097d3491d928873829742d650a465d39ac7ed24c74fce1a2d5.json": "31f25c34364034097d3491d928873829742d650a465d39ac7ed24c74fce1a2d5",
+        "raw/player_game_availability_sources/36bb6f28246c61dc5744b25a295b78c4bfe64c2b6090b191bc97208ac7d859d5.json": "36bb6f28246c61dc5744b25a295b78c4bfe64c2b6090b191bc97208ac7d859d5",
+        "raw/player_game_availability_sources/6e1e96910bf32f3d5deac42b32e6ac808deadeb65096e2b7f153f841438e882f.structured.json": "6e1e96910bf32f3d5deac42b32e6ac808deadeb65096e2b7f153f841438e882f"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-01-07",
+      "game_id": 22500526,
+      "observation_sha256": "f4da17c5bef33696d658e005d1d5ee1f0870fa216a5f80240f08d8e327b6053c",
+      "played_ids": [
+        201143,
+        201939,
+        202710,
+        203110,
+        1629001,
+        1630541,
+        1630611,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/4beaab606c5dfd3b6c380087e91ec90cec5cd830547606455fa37e7f30c50368.json": "4beaab606c5dfd3b6c380087e91ec90cec5cd830547606455fa37e7f30c50368",
+        "raw/player_game_availability_sources/73f57139bef15a41ffd32684f1e2622aecf176ca0aa384820344d136cac86202.structured.json": "73f57139bef15a41ffd32684f1e2622aecf176ca0aa384820344d136cac86202",
+        "raw/player_game_availability_sources/949f76539d965a41f3cb72762e74d5283fc377c481f23f1e4e862141d88d6420.json": "949f76539d965a41f3cb72762e74d5283fc377c481f23f1e4e862141d88d6420"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-01-09",
+      "game_id": 22500539,
+      "observation_sha256": "c0b0ab50c72f3755c9d5fec8bce32de462904365db088d8dd35d7e5559c054a6",
+      "played_ids": [
+        201143,
+        201939,
+        202710,
+        203110,
+        1627741,
+        1627780,
+        1629001,
+        1630311,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/3f86e2f8b0ac956786dcdc87a5c0893b7354bc92fbe180a4cdbcd9efea5f4112.structured.json": "3f86e2f8b0ac956786dcdc87a5c0893b7354bc92fbe180a4cdbcd9efea5f4112",
+        "raw/player_game_availability_sources/80401adca8e28a13c4dddb9d7811065c8f865b3879dfa2fbd67703dfa178fa2c.json": "80401adca8e28a13c4dddb9d7811065c8f865b3879dfa2fbd67703dfa178fa2c",
+        "raw/player_game_availability_sources/8d8ea684e2973a4c8291f8e23abf2eff9dd73a103d93269d45052eeb380726f8.json": "8d8ea684e2973a4c8291f8e23abf2eff9dd73a103d93269d45052eeb380726f8"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-01-11",
+      "game_id": 22500556,
+      "observation_sha256": "d9e2df76c7446b7170dba0bdc148679ef3998978e41de794694bc31a7620fe2e",
+      "played_ids": [
+        201143,
+        201939,
+        202710,
+        203110,
+        1627741,
+        1627780,
+        1629001,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/27fa7a39c1f434aaaa83798749b21bf1b9df76000eae92368c41e928579c8ce7.json": "27fa7a39c1f434aaaa83798749b21bf1b9df76000eae92368c41e928579c8ce7",
+        "raw/player_game_availability_sources/6fcadf36ec4d6638b5f8894d6f9cdf90b2de88af2ffaa896642b6ef164b82a69.json": "6fcadf36ec4d6638b5f8894d6f9cdf90b2de88af2ffaa896642b6ef164b82a69",
+        "raw/player_game_availability_sources/7d9887594f3352fbc58ad0417bf066a90be95845ed95bf140400c766c4efc7d5.structured.json": "7d9887594f3352fbc58ad0417bf066a90be95845ed95bf140400c766c4efc7d5"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-01-13",
+      "game_id": 22500570,
+      "observation_sha256": "9da58b83996335c68cc75e0cd89a92c0e2b1b00a77a271cd55fcd6867f4defdf",
+      "played_ids": [
+        201143,
+        201939,
+        202710,
+        203110,
+        1627741,
+        1627780,
+        1629001,
+        1630311,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/170e3b532c5531e9302c6e4ca4efc370f544dab84b48404f0d795c788ea7c50d.json": "170e3b532c5531e9302c6e4ca4efc370f544dab84b48404f0d795c788ea7c50d",
+        "raw/player_game_availability_sources/7abc52b6dbfece8fbba01531381d4f3e748d1f6a0a4d2ae0e061bdcd034ccf6f.structured.json": "7abc52b6dbfece8fbba01531381d4f3e748d1f6a0a4d2ae0e061bdcd034ccf6f",
+        "raw/player_game_availability_sources/f501bc0cc31150fd02b6186a7d7d24a643d67bb574d8585b7696dda7b15af608.json": "f501bc0cc31150fd02b6186a7d7d24a643d67bb574d8585b7696dda7b15af608"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-01-15",
+      "game_id": 22500584,
+      "observation_sha256": "d9481a8405ac5550c3e9647bb1ac04a491de6eafa3d4301fcf3b234147d609ba",
+      "played_ids": [
+        201143,
+        201939,
+        202710,
+        203110,
+        1627780,
+        1629001,
+        1630311,
+        1630541,
+        1630611,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/8fce2cf095f13740894fb42f4a850e4aaa48a5026b45148e730d78eb76bf2688.json": "8fce2cf095f13740894fb42f4a850e4aaa48a5026b45148e730d78eb76bf2688",
+        "raw/player_game_availability_sources/d88debb0ffbe96948c8cccadfddf61d21c8ed6bc3c34325fa80ba95309647d98.structured.json": "d88debb0ffbe96948c8cccadfddf61d21c8ed6bc3c34325fa80ba95309647d98",
+        "raw/player_game_availability_sources/f997904aaeb77a31b7e051a4bd3fc860d9eddc73bde9425f9d9bcde6d30f6e11.json": "f997904aaeb77a31b7e051a4bd3fc860d9eddc73bde9425f9d9bcde6d30f6e11"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-01-17",
+      "game_id": 22500599,
+      "observation_sha256": "2e36fa2bfc996091fda7bff72db111d6e41e5715fd79ee1e780520f9bd170d8c",
+      "played_ids": [
+        201143,
+        201939,
+        203110,
+        1627741,
+        1627780,
+        1629001,
+        1630311,
+        1630541,
+        1631218,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/3b9929666ab799afc418147f82a10af0c1b719bead132f3746dc96aa2ca02eb4.json": "3b9929666ab799afc418147f82a10af0c1b719bead132f3746dc96aa2ca02eb4",
+        "raw/player_game_availability_sources/b0fba9cbe38bb7443a49be2b56508de348551142b979308761e1d904000e9f14.json": "b0fba9cbe38bb7443a49be2b56508de348551142b979308761e1d904000e9f14",
+        "raw/player_game_availability_sources/c522e8d20a65e735861e8e99518e6083e1acbcc4049768b55fa161a69576741c.structured.json": "c522e8d20a65e735861e8e99518e6083e1acbcc4049768b55fa161a69576741c"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-01-19",
+      "game_id": 22500612,
+      "observation_sha256": "a6933ce171deb2143d7b701e382c7c7721920178ad18d6633bf6352dc8ee00ad",
+      "played_ids": [
+        201143,
+        201939,
+        202710,
+        1627741,
+        1627780,
+        1630311,
+        1630541,
+        1631218,
+        1641764,
+        1642366,
+        1642502,
+        1642954,
+        1643018
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/0ff9eb9373262f1b2f2e7e90f3aee9e576a0e1b9d9d7b02feb3370adb64e5cca.json": "0ff9eb9373262f1b2f2e7e90f3aee9e576a0e1b9d9d7b02feb3370adb64e5cca",
+        "raw/player_game_availability_sources/d40d886551b050e3579854daf8b24f209f21d0d2787050a76345023f1f7d43a1.json": "d40d886551b050e3579854daf8b24f209f21d0d2787050a76345023f1f7d43a1",
+        "raw/player_game_availability_sources/e126683b0e0ad37bc625f0884c023754211ad2f4a8cf312ae4936283fa9561d5.structured.json": "e126683b0e0ad37bc625f0884c023754211ad2f4a8cf312ae4936283fa9561d5"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-01-20",
+      "game_id": 22500618,
+      "observation_sha256": "85dc52dd84c1e63c7f89fb57b2b15d903af7cc54e456a7a74b0bedeeb4237c8f",
+      "played_ids": [
+        201939,
+        203110,
+        1627741,
+        1627780,
+        1629001,
+        1630228,
+        1630311,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366,
+        1642502,
+        1642954,
+        1643018
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/278e28ca1796a765cd06007428647cc261d148fe11e62730c67aaf836777ecce.json": "278e28ca1796a765cd06007428647cc261d148fe11e62730c67aaf836777ecce",
+        "raw/player_game_availability_sources/5cfb36d1eaeecfbab0f3e50943e7aea3aa6730fca62cabc55cad9cd6a40981c4.structured.json": "5cfb36d1eaeecfbab0f3e50943e7aea3aa6730fca62cabc55cad9cd6a40981c4",
+        "raw/player_game_availability_sources/780ad38fbf8e7212ce6e2b53795c61f639679a9a413d4e935c3b026e4749e072.json": "780ad38fbf8e7212ce6e2b53795c61f639679a9a413d4e935c3b026e4749e072"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-01-22",
+      "game_id": 22500630,
+      "observation_sha256": "dbd229e7a29e890116c21ef4dbb9483477c7948ab00d76b5555e0ba58371b163",
+      "played_ids": [
+        201143,
+        201939,
+        203110,
+        1627741,
+        1627780,
+        1629001,
+        1630228,
+        1630541,
+        1630611,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/73ce1750da57b8cfa591d38e407d7913d71e446ef1ae3e41c3f3a2006542f2eb.json": "73ce1750da57b8cfa591d38e407d7913d71e446ef1ae3e41c3f3a2006542f2eb",
+        "raw/player_game_availability_sources/d1d20218b8bb8ac24cafeb92955e9896ce22657f1dcc0f4a7d071ba564dda150.structured.json": "d1d20218b8bb8ac24cafeb92955e9896ce22657f1dcc0f4a7d071ba564dda150",
+        "raw/player_game_availability_sources/f17cd6bf2f6a3894631130c57b6904e60d551e03cfec70158b45505560ae4f49.json": "f17cd6bf2f6a3894631130c57b6904e60d551e03cfec70158b45505560ae4f49"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-01-25",
+      "game_id": 22500644,
+      "observation_sha256": "8abd86363156d2e8f9a05305c5714bd6aa16669d04e494b0cc528978c05ade62",
+      "played_ids": [
+        201143,
+        201939,
+        203110,
+        1627741,
+        1627780,
+        1629001,
+        1630311,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366,
+        1642954,
+        1643018
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/9bda7a73471594f4e963262899896295be1bced22a69f2c1f10784ad4089294a.structured.json": "9bda7a73471594f4e963262899896295be1bced22a69f2c1f10784ad4089294a",
+        "raw/player_game_availability_sources/b09d4a65769322682ab5d45d8359f58147d49c6291812b2d1e1b949f7aafe08f.json": "b09d4a65769322682ab5d45d8359f58147d49c6291812b2d1e1b949f7aafe08f",
+        "raw/player_game_availability_sources/df55c7a8346c667e23bf3ed32e9649f3d48656e16c4823d7cd13e6e18e479151.json": "df55c7a8346c667e23bf3ed32e9649f3d48656e16c4823d7cd13e6e18e479151"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-01-26",
+      "game_id": 22500663,
+      "observation_sha256": "15861f8c89de72d081cbcbec14648f6084997d5f56ee297f06c239c13d6e7953",
+      "played_ids": [
+        1627741,
+        1627780,
+        1630311,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366,
+        1642502,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/14602bdc68fb43028d53169ade854937e334f314388975c425db48923de092a5.structured.json": "14602bdc68fb43028d53169ade854937e334f314388975c425db48923de092a5",
+        "raw/player_game_availability_sources/8ba95d27052b9ef32e8ef9ffee09545f9d7843c081d77df63ea58f157a761343.json": "8ba95d27052b9ef32e8ef9ffee09545f9d7843c081d77df63ea58f157a761343",
+        "raw/player_game_availability_sources/f3b12008c00754ea61337ddf5f9454f0fea127fff64831cd6a00c5db4b8b896f.json": "f3b12008c00754ea61337ddf5f9454f0fea127fff64831cd6a00c5db4b8b896f"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-01-28",
+      "game_id": 22500678,
+      "observation_sha256": "703170c8a4b122a06883784d1400b4f8a036002023e741e58e45a5f3aa543756",
+      "played_ids": [
+        201143,
+        201939,
+        203110,
+        1627741,
+        1629001,
+        1630311,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366,
+        1642502,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/8463e1d4835fcc559cfe7759570f4a15a84502ab6b1a2edeeedd78e33cfe07fc.json": "8463e1d4835fcc559cfe7759570f4a15a84502ab6b1a2edeeedd78e33cfe07fc",
+        "raw/player_game_availability_sources/8d4dfc96f5e41940c706a294d101b67d14ce3da6af645b8a20218c120c7cf78e.json": "8d4dfc96f5e41940c706a294d101b67d14ce3da6af645b8a20218c120c7cf78e",
+        "raw/player_game_availability_sources/f4586a6b393143fad687c3b5cbee73bce50cfb2c28ae08fdda21cbef520523c1.structured.json": "f4586a6b393143fad687c3b5cbee73bce50cfb2c28ae08fdda21cbef520523c1"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-01-30",
+      "game_id": 22500696,
+      "observation_sha256": "79a188ef5e71f0ef5583e16ca23565b4f2fd5961e6c99f357faa1e96769dae65",
+      "played_ids": [
+        201143,
+        201939,
+        203110,
+        1627741,
+        1629001,
+        1630311,
+        1630541,
+        1630611,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/1ab59cdd54768c00dea92652236357916b93fbc09ed9a89b5293ae6c0f9c03c9.json": "1ab59cdd54768c00dea92652236357916b93fbc09ed9a89b5293ae6c0f9c03c9",
+        "raw/player_game_availability_sources/4dd4550853fe0231e347647e7c4c86a524fc4e14805322ea2d9c1055051b6224.json": "4dd4550853fe0231e347647e7c4c86a524fc4e14805322ea2d9c1055051b6224",
+        "raw/player_game_availability_sources/be7afcdb320a240f94029badbaa101f61f7d1403e5e5f267e84df59d43a3e339.structured.json": "be7afcdb320a240f94029badbaa101f61f7d1403e5e5f267e84df59d43a3e339"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-02-03",
+      "game_id": 22500724,
+      "observation_sha256": "92f9028cf77ea7e96b79c42fee09d4c113ce1da01f2592776ae1c7e6eee59f45",
+      "played_ids": [
+        201143,
+        203110,
+        1627741,
+        1627780,
+        1629001,
+        1630311,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366,
+        1642502,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/725c47635a1270964f47c2d020942368bc4d23a378cc49e443a3f7d9fe946042.json": "725c47635a1270964f47c2d020942368bc4d23a378cc49e443a3f7d9fe946042",
+        "raw/player_game_availability_sources/aa21ea32e9ac04420e8901ddf36dafb987b12676d9a969681c8f0c31a57bd915.json": "aa21ea32e9ac04420e8901ddf36dafb987b12676d9a969681c8f0c31a57bd915",
+        "raw/player_game_availability_sources/fc8215a3b4ce471830b49023c2490637d5ceafc2474723e03df395e8e84dae99.structured.json": "fc8215a3b4ce471830b49023c2490637d5ceafc2474723e03df395e8e84dae99"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-02-05",
+      "game_id": 22500739,
+      "observation_sha256": "0e231bb41077badad4dc8e6bf361e44e26dffdeaeb3ff0aadede37a80864938f",
+      "played_ids": [
+        201143,
+        203110,
+        1627780,
+        1629001,
+        1630311,
+        1630541,
+        1630611,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/513b7b3341fda55860717f751a98bdfcfa687f08689b727e00757d5309f4f683.json": "513b7b3341fda55860717f751a98bdfcfa687f08689b727e00757d5309f4f683",
+        "raw/player_game_availability_sources/537b78d81cda74a6329b3985bd1ee3cc8e4816e171d8dbcc7f2b4e71461d96aa.structured.json": "537b78d81cda74a6329b3985bd1ee3cc8e4816e171d8dbcc7f2b4e71461d96aa",
+        "raw/player_game_availability_sources/9ea0c9377bba54af1eb7c3c81537b09db665c5bc74ff1840561052672721e0d3.json": "9ea0c9377bba54af1eb7c3c81537b09db665c5bc74ff1840561052672721e0d3"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-02-07",
+      "game_id": 22500753,
+      "observation_sha256": "0d9b8b04d61d89c1abb190b5d87c7865337bc57b91ab0ad99cbf7a755bdb3790",
+      "played_ids": [
+        201143,
+        203110,
+        1627780,
+        1629001,
+        1630311,
+        1630541,
+        1630611,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/0b4577bfdafdb21e6e032ceb173577c648c987c3f700f879a08eb5f908428334.json": "0b4577bfdafdb21e6e032ceb173577c648c987c3f700f879a08eb5f908428334",
+        "raw/player_game_availability_sources/9ee8e330eed9af3aaeb0bc31b831b5d8201bad08377e77135e1643b1ebc03674.structured.json": "9ee8e330eed9af3aaeb0bc31b831b5d8201bad08377e77135e1643b1ebc03674",
+        "raw/player_game_availability_sources/c4d05bccae21ed88c234fd06239cb9a5f1f0754b80f20385c92698f0e884cc93.json": "c4d05bccae21ed88c234fd06239cb9a5f1f0754b80f20385c92698f0e884cc93"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-02-09",
+      "game_id": 22500768,
+      "observation_sha256": "a4d057a5263d6e9eb2d6643c8e90ff068e22a187abed6ee12487241a4d57fc73",
+      "played_ids": [
+        201143,
+        203110,
+        1627780,
+        1629001,
+        1630311,
+        1630541,
+        1630611,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/4ebf1185d7be5d5d38dec971928e129e798a06c543e778290c79d6669803f00c.structured.json": "4ebf1185d7be5d5d38dec971928e129e798a06c543e778290c79d6669803f00c",
+        "raw/player_game_availability_sources/6b98af72969a553bc9f6da97d2fe9721e6942d7d347461d2bfc2772bb11ee191.json": "6b98af72969a553bc9f6da97d2fe9721e6942d7d347461d2bfc2772bb11ee191",
+        "raw/player_game_availability_sources/cce5dd686739a9be4b99568e6609edae1d4a6e3733ac5d45ac56a8b49ba39af7.json": "cce5dd686739a9be4b99568e6609edae1d4a6e3733ac5d45ac56a8b49ba39af7"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-02-11",
+      "game_id": 22500788,
+      "observation_sha256": "87532ab3ab3cdf4f8d8fdb446be9dc49b87b228ce07082c20b0db6cb59f27eba",
+      "played_ids": [
+        201143,
+        203110,
+        1627780,
+        1629001,
+        1630311,
+        1630541,
+        1630611,
+        1641764,
+        1642366
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/5db331de391517ca845ac9ab8d3ba613529547cdd7e25b69008f353a0ab91b80.json": "5db331de391517ca845ac9ab8d3ba613529547cdd7e25b69008f353a0ab91b80",
+        "raw/player_game_availability_sources/7e8065ccd32c4980b6fd44fbb0028171c7d708fddfdab3a088d0c896ee441cd3.json": "7e8065ccd32c4980b6fd44fbb0028171c7d708fddfdab3a088d0c896ee441cd3",
+        "raw/player_game_availability_sources/b0272e7de6fcaf57b2114affc6793a613b7a418e2ca7aae0154fbe4cadbfa562.structured.json": "b0272e7de6fcaf57b2114affc6793a613b7a418e2ca7aae0154fbe4cadbfa562"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-02-19",
+      "game_id": 22500799,
+      "observation_sha256": "1c36face81f8189cfd573a96e6bbae8e91fdf67e35d26f959294ba4f889a303a",
+      "played_ids": [
+        201143,
+        203110,
+        204001,
+        1627780,
+        1629001,
+        1630311,
+        1630541,
+        1630611,
+        1641764,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/1fabdbc6f8bed9c338b88269ceb8d3e042aece2ffd2d9ee328699e869c24b930.structured.json": "1fabdbc6f8bed9c338b88269ceb8d3e042aece2ffd2d9ee328699e869c24b930",
+        "raw/player_game_availability_sources/864f23d77045e3ec12c5ce8bc441776f958ed448f77abdc465cc7532f1523630.json": "864f23d77045e3ec12c5ce8bc441776f958ed448f77abdc465cc7532f1523630",
+        "raw/player_game_availability_sources/a45328c1b8f3574e4656a642a1c6586085aafb32a36ad34eb202ae34fd41e9fd.json": "a45328c1b8f3574e4656a642a1c6586085aafb32a36ad34eb202ae34fd41e9fd"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-02-22",
+      "game_id": 22500820,
+      "observation_sha256": "729624ff63ffbaee132deba85f25fa356c5ccd0e2d62853ade7b9f08d27e5cf9",
+      "played_ids": [
+        201143,
+        1627780,
+        1629001,
+        1630311,
+        1630541,
+        1630611,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/5b364d17e18916bf2f3edf67760e30e8ea59b676078e9496e34cd58034b47d3b.structured.json": "5b364d17e18916bf2f3edf67760e30e8ea59b676078e9496e34cd58034b47d3b",
+        "raw/player_game_availability_sources/8d781e01aebd0bb5056fee84314c0f3d15a2a8e4cc23c19ec3eee50f74002e99.json": "8d781e01aebd0bb5056fee84314c0f3d15a2a8e4cc23c19ec3eee50f74002e99",
+        "raw/player_game_availability_sources/9214bcf21d21941c254d2b24bcc3052ed4ba5346eedc04c2cce38441604872a1.json": "9214bcf21d21941c254d2b24bcc3052ed4ba5346eedc04c2cce38441604872a1"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-02-24",
+      "game_id": 22500838,
+      "observation_sha256": "30979f260e8a49e3c9984daa07d7e2a7ca59fee2a3787c524b7a0f4944f2982f",
+      "played_ids": [
+        203110,
+        1627780,
+        1629001,
+        1630311,
+        1630541,
+        1630611,
+        1641764,
+        1642366,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/516a95f5f28a97b9c1b8aa0ac66ebf2a9b0d31539b088fd6a599c6a407280de0.json": "516a95f5f28a97b9c1b8aa0ac66ebf2a9b0d31539b088fd6a599c6a407280de0",
+        "raw/player_game_availability_sources/ca00865d68c223ff1b18d9b44b5baa9f6c7b239e34808052b83c41494c377f2c.structured.json": "ca00865d68c223ff1b18d9b44b5baa9f6c7b239e34808052b83c41494c377f2c",
+        "raw/player_game_availability_sources/ea4131a14997a754c03311c61d16aa53e2cc2ae4c3ab1a7e714500eecc2626e6.json": "ea4131a14997a754c03311c61d16aa53e2cc2ae4c3ab1a7e714500eecc2626e6"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-02-25",
+      "game_id": 22500844,
+      "observation_sha256": "d5d8ae1128932773a29bbf4776f633aac969471a04068051a584bc664cfca7b0",
+      "played_ids": [
+        201143,
+        1627780,
+        1630311,
+        1630541,
+        1630611,
+        1641764,
+        1642366,
+        1642502,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/c6024af559128ee9d236ee4ce83ef5c15fe45f995797047e3c47e4f8dbed8bb3.json": "c6024af559128ee9d236ee4ce83ef5c15fe45f995797047e3c47e4f8dbed8bb3",
+        "raw/player_game_availability_sources/e67c334d0afa8efff1d50b680ba3191179c5186f6f95a488e1ebbeb967b76d49.structured.json": "e67c334d0afa8efff1d50b680ba3191179c5186f6f95a488e1ebbeb967b76d49",
+        "raw/player_game_availability_sources/fc19d0f923466cc8118ee749f03931186bbdc608a93d9a6dd57775f45c4a9b2d.json": "fc19d0f923466cc8118ee749f03931186bbdc608a93d9a6dd57775f45c4a9b2d"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-02-28",
+      "game_id": 22500866,
+      "observation_sha256": "65a917fd5505284991cf1eccb1297985f5eb62d25764aee401cac82822eda799",
+      "played_ids": [
+        201143,
+        203110,
+        1627780,
+        1629001,
+        1630311,
+        1630541,
+        1630611,
+        1631466,
+        1641764,
+        1642366,
+        1642502,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/6efdba5f48d5251f621be159199efc12b80b8f947d39c8da35fe10a03598e807.json": "6efdba5f48d5251f621be159199efc12b80b8f947d39c8da35fe10a03598e807",
+        "raw/player_game_availability_sources/97fd15b2deb25c8747af2e519171f757be8f4887f3524ca796a2c7813d389c13.structured.json": "97fd15b2deb25c8747af2e519171f757be8f4887f3524ca796a2c7813d389c13",
+        "raw/player_game_availability_sources/c68ea91ed4950ce4a3cf019489997b77fcfaa6146c10509f977cc94f2c75b2e5.json": "c68ea91ed4950ce4a3cf019489997b77fcfaa6146c10509f977cc94f2c75b2e5"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-03-02",
+      "game_id": 22500882,
+      "observation_sha256": "fd5dae7fb09f8a6778d056029a2bc9871779accbbae91c011820614305debbca",
+      "played_ids": [
+        201143,
+        203110,
+        1629001,
+        1630311,
+        1630541,
+        1630611,
+        1631466,
+        1641764,
+        1642366,
+        1642502
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/255fe12f02b603ec6729d246f9b8239fba2db4afa13106fbe8eeb74f29827977.json": "255fe12f02b603ec6729d246f9b8239fba2db4afa13106fbe8eeb74f29827977",
+        "raw/player_game_availability_sources/2d905391f487e18d1706cef9999c9492af12671670bfc3a1250a49a6a09aa816.json": "2d905391f487e18d1706cef9999c9492af12671670bfc3a1250a49a6a09aa816",
+        "raw/player_game_availability_sources/6ed0433c4d7a2bb154dca42e91b6d4332ea158e384d72324d90f0a315ff2f39c.structured.json": "6ed0433c4d7a2bb154dca42e91b6d4332ea158e384d72324d90f0a315ff2f39c"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-03-05",
+      "game_id": 22500902,
+      "observation_sha256": "70ac2f476a0f28716566f7144dc110125a886781dac3e1436ff91f8666f59ff4",
+      "played_ids": [
+        201143,
+        203110,
+        1629001,
+        1630311,
+        1630611,
+        1631466,
+        1641764,
+        1642366,
+        1642502,
+        1643018
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/764b2d9be6c2a7d34bd22a1d23fd1199b5a6f2038a88c5d55fa44bc87a9bada0.json": "764b2d9be6c2a7d34bd22a1d23fd1199b5a6f2038a88c5d55fa44bc87a9bada0",
+        "raw/player_game_availability_sources/bd5b4c1e315b1374660db55ee56ed2162f21724d1e8989da1d914b73ecd5a726.structured.json": "bd5b4c1e315b1374660db55ee56ed2162f21724d1e8989da1d914b73ecd5a726",
+        "raw/player_game_availability_sources/fa9481ff5fa7016d762da805c19c773095135e0d2ba4bfb553c0b267a8e10ec8.json": "fa9481ff5fa7016d762da805c19c773095135e0d2ba4bfb553c0b267a8e10ec8"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-03-07",
+      "game_id": 22500920,
+      "observation_sha256": "266ded16f40a816ac55abec6865550f4a99a2717c642c4e89010d05e0dbdf915",
+      "played_ids": [
+        201143,
+        203110,
+        204001,
+        1627780,
+        1630311,
+        1630611,
+        1631466,
+        1641764,
+        1642502,
+        1643018
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/24007386132c6a516e436e363babc5fb6dfb1a42e5aa3b02b273f36caa5051cd.json": "24007386132c6a516e436e363babc5fb6dfb1a42e5aa3b02b273f36caa5051cd",
+        "raw/player_game_availability_sources/bd1259a1da17d318dc799308983128a5aa031e3a145b92d4e98e7e3caa446f71.structured.json": "bd1259a1da17d318dc799308983128a5aa031e3a145b92d4e98e7e3caa446f71",
+        "raw/player_game_availability_sources/e0a576767c2cdd560f289eef5cd2ace06ae13d2455b02ff17eccfbfcfea7358c.json": "e0a576767c2cdd560f289eef5cd2ace06ae13d2455b02ff17eccfbfcfea7358c"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-03-09",
+      "game_id": 22500934,
+      "observation_sha256": "d8982e8ee14055f8b53a5911d1d8897ba260ea414d12ef3790e8903cd0eeaeb2",
+      "played_ids": [
+        203110,
+        203552,
+        1627780,
+        1629001,
+        1630311,
+        1630611,
+        1631466,
+        1641764,
+        1642366,
+        1642502,
+        1643018
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/362f4a6b98ab7e34d115387f162048069d36e14ccb8bc3dd0e6d569f83be1bde.structured.json": "362f4a6b98ab7e34d115387f162048069d36e14ccb8bc3dd0e6d569f83be1bde",
+        "raw/player_game_availability_sources/3bbeea467f2806b19504ba873ab315dcc0b5e6630ded5b373f91c20550b8a489.json": "3bbeea467f2806b19504ba873ab315dcc0b5e6630ded5b373f91c20550b8a489",
+        "raw/player_game_availability_sources/af68adb4c1ba2ece3c829c52eac6bcc9576f0a90f953112b06e4ab4234b84c4e.json": "af68adb4c1ba2ece3c829c52eac6bcc9576f0a90f953112b06e4ab4234b84c4e"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-03-10",
+      "game_id": 22500943,
+      "observation_sha256": "24088d8542668bd5c412d3a05b8dcf2ed280c5a8234d29a5bf7942e73f3b4b40",
+      "played_ids": [
+        201143,
+        203110,
+        204001,
+        1627780,
+        1630311,
+        1630611,
+        1631466,
+        1641764,
+        1642502,
+        1642954,
+        1643018
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/0d82198b1047bb1c69b5af47f80768bf4ffea02a2fc39bdd0ec0af2b37fe70e4.structured.json": "0d82198b1047bb1c69b5af47f80768bf4ffea02a2fc39bdd0ec0af2b37fe70e4",
+        "raw/player_game_availability_sources/c5e44b2da1fea353811a89fa188aaeb7626138ffc3b6cd1ac223def75042ee64.json": "c5e44b2da1fea353811a89fa188aaeb7626138ffc3b6cd1ac223def75042ee64",
+        "raw/player_game_availability_sources/d2e221cc35c41c3f1d8b12f9edfa845823dd1513788536ebc5fb87235e9d6379.json": "d2e221cc35c41c3f1d8b12f9edfa845823dd1513788536ebc5fb87235e9d6379"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-03-13",
+      "game_id": 22500966,
+      "observation_sha256": "4f53d12395b5d99f98a4def2ce45ae685c98e92ab9badf90ee4be14477d716ee",
+      "played_ids": [
+        201143,
+        203552,
+        204001,
+        1627780,
+        1629001,
+        1630311,
+        1630611,
+        1641764,
+        1642366,
+        1642502,
+        1642954,
+        1643018
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/89d3fea1ac109cfc7bfa55bd62e04afe2d8d2926e2e629d8421f077338cba156.json": "89d3fea1ac109cfc7bfa55bd62e04afe2d8d2926e2e629d8421f077338cba156",
+        "raw/player_game_availability_sources/faeb182cea9bcc007c0b59539ec181dd1616f1b6bbbe1cbd5e8d219e92b8823e.json": "faeb182cea9bcc007c0b59539ec181dd1616f1b6bbbe1cbd5e8d219e92b8823e",
+        "raw/player_game_availability_sources/fc5f87f7edb74689f57a901477c572058e919a9ff8c5bb565760ab0fb28e6a3c.structured.json": "fc5f87f7edb74689f57a901477c572058e919a9ff8c5bb565760ab0fb28e6a3c"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-03-15",
+      "game_id": 22500981,
+      "observation_sha256": "87d8270bff6adc995cd90c5d1d31ab3a4c5e33d1ee029245ab389063ec5e0ca9",
+      "played_ids": [
+        1627780,
+        1630209,
+        1630311,
+        1630611,
+        1631466,
+        1641764,
+        1642366,
+        1642502,
+        1642954,
+        1643018
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/848eafd74b7a672ced85293ab2a69ae952fcb970973e92a920ec4cd7894063e3.json": "848eafd74b7a672ced85293ab2a69ae952fcb970973e92a920ec4cd7894063e3",
+        "raw/player_game_availability_sources/8bad82a0e880a5f6e3b04c9044cab8fa9529416dc620055d5f8394bccc82b377.structured.json": "8bad82a0e880a5f6e3b04c9044cab8fa9529416dc620055d5f8394bccc82b377",
+        "raw/player_game_availability_sources/e8089b48e978685b0c663256d22f1b34a6517da5c26ce3b318b2c0b8aeb9e62e.json": "e8089b48e978685b0c663256d22f1b34a6517da5c26ce3b318b2c0b8aeb9e62e"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-03-16",
+      "game_id": 22500984,
+      "observation_sha256": "912d9ea3491dbfb12f5946de9e82ceee102107668c3e641895b1841c3b1de124",
+      "played_ids": [
+        203110,
+        204001,
+        1627780,
+        1629001,
+        1630209,
+        1630311,
+        1630611,
+        1631466,
+        1641764,
+        1642502,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/243459135a0e8e7435330bfc49e28702e0c494d3ff58a98661c7f19f0d8073cb.structured.json": "243459135a0e8e7435330bfc49e28702e0c494d3ff58a98661c7f19f0d8073cb",
+        "raw/player_game_availability_sources/6630ee7f15478fec56620ede51e626363e363ff47150faa11647cbaa8760888d.json": "6630ee7f15478fec56620ede51e626363e363ff47150faa11647cbaa8760888d",
+        "raw/player_game_availability_sources/e3369cba3ed83651993125e01ab7cc50fa0289d9382e3f44eedcc026d88288c6.json": "e3369cba3ed83651993125e01ab7cc50fa0289d9382e3f44eedcc026d88288c6"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-03-18",
+      "game_id": 22500999,
+      "observation_sha256": "5fc7f301d17425b8127ce1b7573cd2196f308b9f8ee67f1e7d50cf959dc7e40b",
+      "played_ids": [
+        203110,
+        204001,
+        1627780,
+        1629001,
+        1630209,
+        1630311,
+        1630611,
+        1631466,
+        1641764,
+        1642366,
+        1642502,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/1637e815618de95a7b17229a48c72bd84b5b40db6ee5c9b4e1c4f8dd386cf868.json": "1637e815618de95a7b17229a48c72bd84b5b40db6ee5c9b4e1c4f8dd386cf868",
+        "raw/player_game_availability_sources/e1a430f025cf55d5df030cdf085106b92b088da4eb79c28caa51417ae4f3edc0.structured.json": "e1a430f025cf55d5df030cdf085106b92b088da4eb79c28caa51417ae4f3edc0",
+        "raw/player_game_availability_sources/e96452a34928dd90e782dbbf2bf8e0226a64d5e22c0f39e4e0a5ece5e6fd60d8.json": "e96452a34928dd90e782dbbf2bf8e0226a64d5e22c0f39e4e0a5ece5e6fd60d8"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-03-20",
+      "game_id": 22501017,
+      "observation_sha256": "dd2bbceeb602f134aa038bf2dbe09c0aa38373bc89bd9c3d95f7d909731b7e9a",
+      "played_ids": [
+        203110,
+        204001,
+        1627780,
+        1629001,
+        1630209,
+        1630311,
+        1630611,
+        1641764,
+        1642502,
+        1642954,
+        1643018
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/20d1c6951f7ed49255b3124f6b6bf8084b6e6a3a8293fee9621fbe4759f287a3.json": "20d1c6951f7ed49255b3124f6b6bf8084b6e6a3a8293fee9621fbe4759f287a3",
+        "raw/player_game_availability_sources/d05ccbc52742d2ba70917fb890babb75ab23d1aecae6593532d5a9df72f91b0a.json": "d05ccbc52742d2ba70917fb890babb75ab23d1aecae6593532d5a9df72f91b0a",
+        "raw/player_game_availability_sources/e960023b1789ac69e1af00a562826b72380c1c9ca99509cfc55c46d3988879ee.structured.json": "e960023b1789ac69e1af00a562826b72380c1c9ca99509cfc55c46d3988879ee"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-03-21",
+      "game_id": 22501026,
+      "observation_sha256": "4466a332728a8d841185d9b90e14bcc626f218905ca23ddedccf264e52130aa8",
+      "played_ids": [
+        203110,
+        1629001,
+        1630209,
+        1630311,
+        1630611,
+        1631466,
+        1641764,
+        1642366,
+        1642502,
+        1642954,
+        1643018
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/179b4d756ea802129babe946f46bdea9bbc9382fd2972b9c62a7812d111ea540.identity.json": "179b4d756ea802129babe946f46bdea9bbc9382fd2972b9c62a7812d111ea540",
+        "raw/player_game_availability_sources/179b4d756ea802129babe946f46bdea9bbc9382fd2972b9c62a7812d111ea540.receipt.json": "6042cd513db03b448c367314e75a4cd812b0f8ffb51cc16e7994ff2edaa0e6d9",
+        "raw/player_game_availability_sources/20260321_GSWATL.json": "a350257c0a5075ad733a58e0642d96426e5d8b6028189d950befdb7516a358a3",
+        "raw/player_game_availability_sources/4f91a488b88b48f31d88c1bedf8550ff7700b253449da8a191b4f1a1d8731ac9.pdf": "4f91a488b88b48f31d88c1bedf8550ff7700b253449da8a191b4f1a1d8731ac9"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-03-23",
+      "game_id": 22501044,
+      "observation_sha256": "afa02ee2e7e6f179f2a55e9ba3882d78be1a9e6109cb10413830728779ff2331",
+      "played_ids": [
+        203110,
+        204001,
+        1627780,
+        1629001,
+        1630311,
+        1630541,
+        1630611,
+        1641764,
+        1642954,
+        1643018
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/ad2cf4147a3c5e4cb8d5036bb5f6656bc3c23c055c837cb98093c9819270afba.structured.json": "ad2cf4147a3c5e4cb8d5036bb5f6656bc3c23c055c837cb98093c9819270afba",
+        "raw/player_game_availability_sources/c4fad2257109b170febd769f6dbdf10414e78539071c64409136d58f9d3c02b4.json": "c4fad2257109b170febd769f6dbdf10414e78539071c64409136d58f9d3c02b4",
+        "raw/player_game_availability_sources/f245ce0600b2dd07ae4a22b6e0d59b1a327cc532572d4d630c3c8839f735d896.json": "f245ce0600b2dd07ae4a22b6e0d59b1a327cc532572d4d630c3c8839f735d896"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-03-25",
+      "game_id": 22501060,
+      "observation_sha256": "b0783453fc5b8a7b0cf3a54507ec2d44eeb80f166f35c3710a103d3bcbc40f29",
+      "played_ids": [
+        203110,
+        204001,
+        1627780,
+        1629001,
+        1630209,
+        1630311,
+        1630611,
+        1641764,
+        1642954,
+        1643018
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/27c3c796b6e545bd258ac04a8fff2d52953a22e715945a7bcb89b19f8ea0cffc.json": "27c3c796b6e545bd258ac04a8fff2d52953a22e715945a7bcb89b19f8ea0cffc",
+        "raw/player_game_availability_sources/bfdd07b1c096b1d2e9b3e9349b699a28cf763c3322e928c9a62fdc6c8812b547.json": "bfdd07b1c096b1d2e9b3e9349b699a28cf763c3322e928c9a62fdc6c8812b547",
+        "raw/player_game_availability_sources/d740acb1d265ff4e6e7995363075a11ea817b55a657afa198823e034372c8f50.structured.json": "d740acb1d265ff4e6e7995363075a11ea817b55a657afa198823e034372c8f50"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-03-27",
+      "game_id": 22501073,
+      "observation_sha256": "5396b446edc4be15a8ce4d485fcd821784c8ea743a7cde941a486449e8bfacb6",
+      "played_ids": [
+        203110,
+        204001,
+        1627780,
+        1630209,
+        1630311,
+        1630611,
+        1641764,
+        1642502,
+        1642954,
+        1643018
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/3d9ccc04289d593366a6c6eba705dd9966c470945e75ce3d970227b995cdb359.json": "3d9ccc04289d593366a6c6eba705dd9966c470945e75ce3d970227b995cdb359",
+        "raw/player_game_availability_sources/585ad58029ab9a66b737c03a65dab7c561b098d10b42e7bd1e84e5a34004ceac.json": "585ad58029ab9a66b737c03a65dab7c561b098d10b42e7bd1e84e5a34004ceac",
+        "raw/player_game_availability_sources/5b79e1c8eab8f0957c193cc663542a060f12b40e2f2f78a7f83c372ed67a9718.structured.json": "5b79e1c8eab8f0957c193cc663542a060f12b40e2f2f78a7f83c372ed67a9718"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-03-29",
+      "game_id": 22501090,
+      "observation_sha256": "2bd71c86e0edf8c0d74803ba99e0a0dbc2984d2d0c3babe8bae830d20d94f494",
+      "played_ids": [
+        203110,
+        203552,
+        204001,
+        1627780,
+        1629001,
+        1630209,
+        1630311,
+        1630611,
+        1631466,
+        1641764,
+        1642366,
+        1642502,
+        1643018
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/2b83fe51fadb7e06743866d5437483e848b3adf78f87ba24a75e6df7670353cc.structured.json": "2b83fe51fadb7e06743866d5437483e848b3adf78f87ba24a75e6df7670353cc",
+        "raw/player_game_availability_sources/53cfc176eef61578690cfb2b52c4760ad1f27a56626d850713cc971c9bad5f14.json": "53cfc176eef61578690cfb2b52c4760ad1f27a56626d850713cc971c9bad5f14",
+        "raw/player_game_availability_sources/ade4be8ef4762a3daee7625f0c7bbd5ccdcc65130caaab86c6d520707e55328f.json": "ade4be8ef4762a3daee7625f0c7bbd5ccdcc65130caaab86c6d520707e55328f"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-04-01",
+      "game_id": 22501113,
+      "observation_sha256": "7325059ca6c41b973e03b2652d6ee3a53a52cbe551e4e5a0bccdd075f2c58db6",
+      "played_ids": [
+        203110,
+        203552,
+        1630209,
+        1630311,
+        1631466,
+        1641764,
+        1642502,
+        1642954,
+        1643018
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/2e037769ec610a7f07f92989857fcded8fc6a987365121eedada0db3f32608f1.json": "2e037769ec610a7f07f92989857fcded8fc6a987365121eedada0db3f32608f1",
+        "raw/player_game_availability_sources/c998950c990c9ef2a7a1c256e68f6cdc37fb36a3cb4086726d268e885c766e8a.json": "c998950c990c9ef2a7a1c256e68f6cdc37fb36a3cb4086726d268e885c766e8a",
+        "raw/player_game_availability_sources/ebdb06ddc8af275a6fcf03cc0a45ffced6478ac9637ffcceb62db98b15617c49.structured.json": "ebdb06ddc8af275a6fcf03cc0a45ffced6478ac9637ffcceb62db98b15617c49"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-04-02",
+      "game_id": 22501117,
+      "observation_sha256": "b039bf5d8bd4ea937d43a79fdd859fb583a7c638b40d87867d0db511ed48da2c",
+      "played_ids": [
+        203110,
+        204001,
+        1627780,
+        1629001,
+        1630311,
+        1630611,
+        1641764,
+        1642954,
+        1643018
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/05c6e96e28be6fb633259dc7c28f54cdead2cd0f7ff9638fee6c7dfa8b433373.json": "05c6e96e28be6fb633259dc7c28f54cdead2cd0f7ff9638fee6c7dfa8b433373",
+        "raw/player_game_availability_sources/3c44cfbacc50696dbd8da467d051ad6aed9510bf690f82a2355330eb03c8e374.json": "3c44cfbacc50696dbd8da467d051ad6aed9510bf690f82a2355330eb03c8e374",
+        "raw/player_game_availability_sources/cbd35cd723fb315c9e50f62e521d9e5a50e00878e79585a01b6529a7c428a26f.structured.json": "cbd35cd723fb315c9e50f62e521d9e5a50e00878e79585a01b6529a7c428a26f"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-04-05",
+      "game_id": 22501142,
+      "observation_sha256": "cc721f9bf317da31317815eeb0c44735672c281dbb5631ce568aeb0ea208f13c",
+      "played_ids": [
+        201939,
+        203110,
+        203552,
+        204001,
+        1627780,
+        1629001,
+        1629646,
+        1630311,
+        1630611,
+        1641764,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/6518060b3d942d968cfecf189cebe90848aeee08705d8e795ab603bf562f3963.json": "6518060b3d942d968cfecf189cebe90848aeee08705d8e795ab603bf562f3963",
+        "raw/player_game_availability_sources/c3e8b77accc9cbbf28a2dda4fbbc4b69f1b752a1c8686cdb5d90c0a2520deef1.structured.json": "c3e8b77accc9cbbf28a2dda4fbbc4b69f1b752a1c8686cdb5d90c0a2520deef1",
+        "raw/player_game_availability_sources/e82e5f0502b9bf59d7d9b3356e42b334e24e5cb1144a85667dbefe3090770d4f.json": "e82e5f0502b9bf59d7d9b3356e42b334e24e5cb1144a85667dbefe3090770d4f"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-04-07",
+      "game_id": 22501154,
+      "observation_sha256": "e0c100209ea4c923619fbba4494dee6fdaa1832155882b9ccfa64dc5a99dbd50",
+      "played_ids": [
+        201939,
+        203110,
+        203552,
+        1627780,
+        1629001,
+        1629646,
+        1630311,
+        1641764,
+        1642502
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/20260407_SACGSW.json": "7f20f6750442e11b18497abcf6f3f7901d697e035b2e3253052a5b9e76ad89ab",
+        "raw/player_game_availability_sources/5d264d27a6ff60ac72377040cb99dd47e1a064b92ff8bfe80909efee8f3576b2.pdf": "5d264d27a6ff60ac72377040cb99dd47e1a064b92ff8bfe80909efee8f3576b2"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-04-09",
+      "game_id": 22501170,
+      "observation_sha256": "0218023d8e190c02a9269f2e08e0dc190dd952b799d5c244d92640c3ddfaf60e",
+      "played_ids": [
+        203110,
+        203552,
+        1627780,
+        1629001,
+        1629646,
+        1630311,
+        1631466,
+        1641764,
+        1642502,
+        1643018
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/040f76a0ab273eeeb8e4ebb8b80bc69c89bc37ec86dc33f520154f6f5e351c80.json": "040f76a0ab273eeeb8e4ebb8b80bc69c89bc37ec86dc33f520154f6f5e351c80",
+        "raw/player_game_availability_sources/98c53a8005899b601790c8c8862307cb4b4b9f2db69ff91352d3acaee84a2722.json": "98c53a8005899b601790c8c8862307cb4b4b9f2db69ff91352d3acaee84a2722",
+        "raw/player_game_availability_sources/e7d5b0465cecb577a855ef99cc8bc3e5505d987bd30478aded85e45f698c62b5.structured.json": "e7d5b0465cecb577a855ef99cc8bc3e5505d987bd30478aded85e45f698c62b5"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-04-10",
+      "game_id": 22501184,
+      "observation_sha256": "f8be2506b7fba55568ad44444b34146c3ce3ed658051135285abc5aed8bb83d3",
+      "played_ids": [
+        201143,
+        201939,
+        203110,
+        204001,
+        1627780,
+        1629001,
+        1629646,
+        1630311,
+        1630611,
+        1641764,
+        1642502,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/16a70bda2a4ffdee3470a38daf8ec2eaf40768d4e7ec9dec5e5939ed12a4023d.json": "16a70bda2a4ffdee3470a38daf8ec2eaf40768d4e7ec9dec5e5939ed12a4023d",
+        "raw/player_game_availability_sources/2c03638f81fb283ab0e568b94798511a5e05f00d0ba0f9c27fafbe94cf2850af.structured.json": "2c03638f81fb283ab0e568b94798511a5e05f00d0ba0f9c27fafbe94cf2850af",
+        "raw/player_game_availability_sources/f9065ffe7d88141d80192bf5cb4f0af6b3e238f73d323786432a01c4ab6c1e02.json": "f9065ffe7d88141d80192bf5cb4f0af6b3e238f73d323786432a01c4ab6c1e02"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2026-04-12",
+      "game_id": 22501199,
+      "observation_sha256": "477c7bb87675dc488f1c075d9d53b95d231f42f0beb133977ddcf0a11fbed090",
+      "played_ids": [
+        201143,
+        201939,
+        203552,
+        204001,
+        1627780,
+        1629001,
+        1629646,
+        1630311,
+        1630611,
+        1631466,
+        1641764,
+        1642502,
+        1642954
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/265378df8c6fbe7b892cc28ee7837e5f2360d86eca6ee5adeeeb711b65b608df.json": "265378df8c6fbe7b892cc28ee7837e5f2360d86eca6ee5adeeeb711b65b608df",
+        "raw/player_game_availability_sources/7ac837cc7915cf308178ff961d7ec0aa27ff6c16eae841a1a0187dba20d41054.structured.json": "7ac837cc7915cf308178ff961d7ec0aa27ff6c16eae841a1a0187dba20d41054",
+        "raw/player_game_availability_sources/9a3cd34329262f2a6069daa8cc04c1246d998765aa07536c06b2bd156aa572d1.json": "9a3cd34329262f2a6069daa8cc04c1246d998765aa07536c06b2bd156aa572d1"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-12-12",
+      "game_id": 22501215,
+      "observation_sha256": "3ab13ae4d84e0f1b341d80ce7719d22982188d082b000988d7899201e1608993",
+      "played_ids": [
+        201939,
+        202710,
+        1627741,
+        1627780,
+        1629001,
+        1630311,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/0646b5f31c850f87529c54b868ceb008cabb92e7d710f47b14dba0da91d4154c.json": "0646b5f31c850f87529c54b868ceb008cabb92e7d710f47b14dba0da91d4154c",
+        "raw/player_game_availability_sources/22d0b8e7d5cd7a0a5135e1e00acc05338cf25b0dffdcc4f13e0614e5f6c468da.json": "22d0b8e7d5cd7a0a5135e1e00acc05338cf25b0dffdcc4f13e0614e5f6c468da",
+        "raw/player_game_availability_sources/6803396f87b3a6e90e5597a609cd9b73bc608273371bf7be100b0beb8ecda3d4.structured.json": "6803396f87b3a6e90e5597a609cd9b73bc608273371bf7be100b0beb8ecda3d4"
+      },
+      "team_id": 1610612744
+    },
+    {
+      "game_date": "2025-12-14",
+      "game_id": 22501221,
+      "observation_sha256": "3d792f25cae20baef63f3fc05490b966d1c9420cd2fc76b3f14239f759960278",
+      "played_ids": [
+        201939,
+        202710,
+        203110,
+        1627741,
+        1629001,
+        1630311,
+        1630541,
+        1630611,
+        1631218,
+        1641764,
+        1642366
+      ],
+      "source_files": {
+        "raw/player_game_availability_sources/1c6b0296cfcd07d227fff2689db80799498acde37f527276d7f165e86e3f3a9f.json": "1c6b0296cfcd07d227fff2689db80799498acde37f527276d7f165e86e3f3a9f",
+        "raw/player_game_availability_sources/1f043869dba2f36e663ea4cac47ddf7a25365d307813c43d8eb3f92a731a61f6.structured.json": "1f043869dba2f36e663ea4cac47ddf7a25365d307813c43d8eb3f92a731a61f6",
+        "raw/player_game_availability_sources/e1912fb18dda38fd3f7d87b5f90aa4c822bb8a25965b8ebc6cb23dad86eb35ec.json": "e1912fb18dda38fd3f7d87b5f90aa4c822bb8a25965b8ebc6cb23dad86eb35ec"
+      },
+      "team_id": 1610612744
+    }
+  ],
+  "source_requests": 0,
+  "unqualified": []
+}

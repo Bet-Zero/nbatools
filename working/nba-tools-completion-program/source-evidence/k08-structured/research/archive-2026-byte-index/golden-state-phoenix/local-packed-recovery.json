@@ -1,0 +1,77 @@
+{
+  "plan": {
+    "candidate_generation": "availability-gsw-phx-team-2025-v1-20261130",
+    "reuse_manifest_sha256": "eabe82506ed6aec0eabd349ca4a358f9ff388129571164b941f5f980ed296a7d",
+    "logical_files": 755,
+    "logical_data_bytes": 420788207,
+    "reused_files": 749,
+    "reused_data_bytes": 415684552,
+    "required_origin_generations": [
+      "availability-lal-hou-playoffs-2025-v1-20261128",
+      "availability-lal-team-2025-v1-20261127"
+    ],
+    "planned_candidate_puts": 7,
+    "planned_candidate_write_bytes": 5300190,
+    "manifest_bytes": 196535
+  },
+  "rollback": {
+    "target": "r2",
+    "generation_id": "availability-lal-hou-playoffs-2025-v1-20261128",
+    "previous_generation_id": "availability-gsw-phx-team-2025-v1-20261130",
+    "file_count": 753,
+    "total_bytes": 417708022,
+    "manifest_sha256": "7c2fd2984a3a16418f4dccd1a65df405dd5aadb486e06847b1eadf7ee587f815",
+    "pointer": "metadata/active_generation.json",
+    "action": "rollback_preflight"
+  },
+  "changed_base_rejected": true,
+  "backup": {
+    "schema_version": 1,
+    "generation_id": "availability-gsw-phx-team-2025-v1-20261130",
+    "manifest_sha256": "eabe82506ed6aec0eabd349ca4a358f9ff388129571164b941f5f980ed296a7d",
+    "archive_sha256": "00814018be3a74e165b9b5a6805dfc42dc47e3ae20f61ffb4792291a1f2bfd4c",
+    "archive_bytes": 68569454,
+    "files": 755,
+    "data_bytes": 420788207,
+    "captured_at": "2026-11-30T05:34:27.417840+00:00",
+    "workflow_run_id": null,
+    "workflow_sha": null,
+    "r2_writes": 0,
+    "production_pointer_unchanged": true,
+    "source_qualification_reused": false
+  },
+  "restore": {
+    "generation_id": "availability-gsw-phx-team-2025-v1-20261130",
+    "files": 755,
+    "data_bytes": 420788207,
+    "manifest_sha256": "eabe82506ed6aec0eabd349ca4a358f9ff388129571164b941f5f980ed296a7d",
+    "archive_sha256": "00814018be3a74e165b9b5a6805dfc42dc47e3ae20f61ffb4792291a1f2bfd4c",
+    "restored_at": "2026-11-30T05:35:37.682776+00:00",
+    "r2_credentials_used": false,
+    "production_writes": 0,
+    "source_qualification_reused": false
+  },
+  "rollback_seconds": 0.42868155600035607,
+  "backup_seconds": 84.2287038239997,
+  "restore_seconds": 70.23492151400023,
+  "classifier": "offline backed by exact authenticated base and staged delta",
+  "bucket_inventory": {
+    "manifest_sha256": "7c2fd2984a3a16418f4dccd1a65df405dd5aadb486e06847b1eadf7ee587f815",
+    "pointer": {
+      "generation_id": "availability-lal-hou-playoffs-2025-v1-20261128",
+      "manifest_sha256": "7c2fd2984a3a16418f4dccd1a65df405dd5aadb486e06847b1eadf7ee587f815",
+      "previous_generation_id": "availability-bos-team-2025-v1-20261128",
+      "published_at": "2026-11-29T22:54:19+00:00",
+      "schema_version": 1
+    },
+    "production_writes": 0,
+    "storage": {
+      "conservative_projected_bytes": 4480086675,
+      "current_bytes": 4470086675,
+      "inventory_list_requests": 12,
+      "limit_bytes": 10000000000
+    }
+  },
+  "reads": 1517,
+  "production_writes": 0
+}

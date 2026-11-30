@@ -465,6 +465,15 @@ OR consumers remain unfinished and may retain their existing unsupported reason.
   The report adapter reads played names/minutes directly from scorer-report
   lines and requires their player IDs to match the canonical game's participant
   IDs; it never fills a missing PDF participant from local statistics. Original
+  inactive lists can name a player without giving a reason. A retained same-game
+  Summary V3 can resolve those identities, including repeated surnames when
+  it enumerates the same number of distinct inactive players on that side.
+  Unmatched individual reasons remain unknown. A retained same-game GameRotation
+  can supply precise positive minutes for a player already listed with a displayed
+  zero clock in the Final Box. The two rotation tables must cover the same complete
+  game clock with five distinct players on each side. Only an exact positive
+  sub-second total can fill that displayed zero, and the supplementary original
+  and receipt remain bound to the observation. The literal PDF is preserved.
   PDF bytes are retained under `data/raw/player_game_availability_sources/`
   by SHA256, with a report-reference JSON receipt recording URL, retrieval time,
   byte count and raw filename. Report rows carry `source_sha256` to bind them

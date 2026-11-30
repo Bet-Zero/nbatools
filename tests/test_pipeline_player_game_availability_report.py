@@ -716,3 +716,27 @@ def test_explicit_inactive_with_unreported_reason_is_not_dropped():
     assert report._split_inactives("Stevens ()") == [("Stevens", "INACTIVE - ")]
     with pytest.raises(ValueError):
         report._split_inactives("Stevens (")
+
+
+def test_final_box_bare_inactive_name_supplies_disposition_without_a_reason(nba_rows, monkeypatch):
+    text = PDF_TEXT
+    line = next(row for row in text.splitlines() if "Inactive: Lakers" in row)
+    bare_line = line.split(" (", 1)[0]
+    assert bare_line.endswith("James")
+    monkeypatch.setattr(
+        report, "_fetch_report_text", lambda *a, **kw: text.replace(line, bare_line)
+    )
+    raw, _ = _get(nba_rows)
+    assert raw.loc[raw.personId.eq(23), "comment"].item() == "INACTIVE"
+    qualified = normalize_boxscore_availability(
+        raw,
+        game_id=22500002,
+        game_date="2025-10-21",
+        season="2025-26",
+        season_type="Regular Season",
+        expected_team_ids={1, 2},
+        source="nba_official_finalbox:20251021_GSWLAL",
+    )
+    assert qualified.loc[qualified.player_id.eq(23), "participation_state"].item() == "did_not_play"
+    with pytest.raises(ValueError, match="Unrecognized official inactive row"):
+        report._inactives(text.replace(line, bare_line).splitlines(), team_name="Lakers")
