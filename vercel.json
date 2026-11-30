@@ -11,6 +11,8 @@
   "outputDirectory": "src/nbatools/ui/dist",
   "env": {
     "DATA_SOURCE": "r2",
+    "NBATOOLS_DATA_GENERATION": "availability-gsw-phx-team-2025-v1-20261130",
+    "NBATOOLS_PREVIEW_CANDIDATE_MANIFEST": "eabe82506ed6aec0eabd349ca4a358f9ff388129571164b941f5f980ed296a7d",
     "R2_BUCKET_NAME": "nbatools-data"
   },
   "functions": {
