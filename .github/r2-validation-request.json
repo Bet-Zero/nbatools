@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "reviewed_sha": "182b299e9bc10df4c65f3f0afef5c8e0e6002e4a",
+  "generation": "availability-lal-hou-playoffs-2025-v1-20261128",
+  "manifest_sha256": "7c2fd2984a3a16418f4dccd1a65df405dd5aadb486e06847b1eadf7ee587f815",
+  "tests": ["tests/cloud_participation_final_boxes_real_data.py::test_retain_w8_final_boxes_and_read_current_bucket_budget"],
+  "raw_qa_cases": []
+}
