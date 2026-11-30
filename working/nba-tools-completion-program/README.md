@@ -2,7 +2,7 @@
 
 ## Resume checkpoint
 
-**November 29, 2026. Integration lead Codex.** Start from current `main`
+**Integration lead Codex.** Start from current `main`
 and use this checkpoint as the active queue. Consult the original scope and
 standing authority before changing either. [AGENTS.md](../../AGENTS.md) ·
 [Adopted execution plan](execution-plan.md) ·
@@ -52,22 +52,18 @@ traffic/admission/abuse validation retain their triggers in Section 6.
 objects and wrote 43. The packed Lakers–Rockets release reused 745 and wrote
 nine. Both passed independent production checks and clean recovery.
 
-**Next execution for W8.** Reuse the active group's independent recovery as
-the base for the [prepared Golden State–Phoenix expansion](source-evidence/k08-structured/research/archive-2026-byte-index/README.md).
-The archive holds the exact plan and request. Both pinned source trees are
-tracked alongside it. The capture preflight passed offline. The pending capture covers
-147 new game pairs and 294 originals within 11,199,772 response bytes.
-Start from that package and keep every attempted original and receipt.
-Qualify the grouped answers and compare preparation, source calls, serving,
-storage headroom and full recovery to the Boston and packed releases.
-Exercise same-base, last-good and clean-restore controls before separate
-upload and activation decisions. Refresh the bucket inventory before sizing a
-release. The prior grouped upload projected 4,480,086,667 bytes against the
-10 GB cap at its checked inventory. Then finish W8's recurring cadence,
-retention/operator-effort measurements and league-wide recommendation.
-The indexed league model is prospective and records unresolved venue or
-occupied-side evidence. [Bounded intake](https://github.com/Bet-Zero/nbatools/pull/687) ·
-[Restore procedure](../../docs/operations/recovery.md#immutable-data-rollback-and-restore)
+**W8 next.** [PR 689](https://github.com/Bet-Zero/nbatools/pull/689) holds the
+Golden State–Phoenix work. The capture retained all 294 planned originals,
+5,599,739 response bytes. A bounded read-only run captured all 13 fallback
+Final Boxes. Reuse of qualified identities and an exact rotation clock for
+Phoenix–Miami qualified all 164 sides in the locally prepared packed generation.
+Complete the packed answer and clean recovery proof, independent review and
+exact read-only gates before separate protected upload and activation packets.
+The read-only inventory measured 4,470,086,675 bytes of the 10 GB cap. The
+cadence, operator effort, retention and league-wide progression still require
+measured qualification. The larger index remains prospective.
+[Final Boxes](https://github.com/Bet-Zero/nbatools/actions/runs/46357698995) ·
+[Custody and inventory](https://github.com/Bet-Zero/nbatools/actions/runs/46358415413)
 
 **W9.** The authorized first qualification scope is Philadelphia missed-game
 counts and Lakers participation records. The integrated manual path accepts
@@ -83,11 +79,16 @@ dated membership. [W9 integration](https://github.com/Bet-Zero/nbatools/pull/685
 [Source proof and clean replay](source-evidence/w9-current-281-20261129/README.md) ·
 [Lint toolchain](https://github.com/Bet-Zero/nbatools/pull/688)
 
-**W9 next.** Review the exact grouped TeamGameLogs and PlayerGameLogs Q1
-requests and narrowly admit them to the existing collector before the held
-manual experiment. Use the documented oracle before selecting a scalable
-period route. Recheck the 24-hour due population at the next real
-cutoff. Complete source trust and full native validation, then measure
+**W9 next.** [PR 690](https://github.com/Bet-Zero/nbatools/pull/690) binds the
+reviewed [grouped Q1 laptop package](source-evidence/w9-current-281-20261129/grouped-q1-acquisition.zip).
+The acquisition-laptop handoff is pending its returned `collection.zip`.
+The next cutoff observed 286 due games, 572 team rows and 6,373 player/starter
+keys. Five new games retained all 6,266 earlier player count/clock rows. The
+new Philadelphia source pair lists LeBron inactive at Houston, bringing the
+provisional count to five including two at home. The Lakers scope had no added
+game. Both period families still need coverage for 163 games at this cutoff.
+Qualify the returned probe and use it to select a scalable period route.
+Complete source trust and full native validation, then measure
 successive real manual refreshes with duplicates, reordering, late corrections,
 partial failure/retry, unchanged reuse and stale detection. Preserve measured
 request quotas, exact source trust, conflict checks and atomic rollback. Bind each cycle
@@ -104,7 +105,7 @@ games. Live #5 still needs deployed acceptance. #4, #19 and #38 require
 dated club evidence. Use a concrete owner laptop handoff only if the reviewed
 collector needs the existing laptop transport. Carry forward the remaining product and data-quality
 requirements at their documented triggers. Agent 2, DQ-005, and further K12
-cold-start work stay parked. No owner action is pending at handoff. The next
+cold-start work stay parked. The only current owner step is the bounded W9 laptop capture. The next
 reserved decisions are exact protected upload and activation, any substantial
 bulk backfill, a cost or protected-setting change, retention deletion, and
 unattended operation when its proof exists.
