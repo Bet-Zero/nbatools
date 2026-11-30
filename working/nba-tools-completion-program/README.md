@@ -67,15 +67,25 @@ against the existing 10 GB cap, with zero production writes.
 [Targeted R2](https://github.com/Bet-Zero/nbatools/actions/runs/46360964985) ·
 [Registered validate](https://github.com/Bet-Zero/nbatools/actions/runs/46362511950)
 
-**W8 next.** Await explicit owner approval for candidate-only upload of
-`golden-state-phoenix-2025-v1` on the verified Lakers–Rockets base, followed by
-the existing protected environment approval. The upload permits zero active
-pointer writes. Hosted verification, separate activation and independent
-production recovery follow. Group
+**W8 next.** The owner approved the exact candidate-only upload of
+`golden-state-phoenix-2025-v1` on the verified Lakers–Rockets base. The new
+read-only preparation at `e452a2c9` matched the registered manifest and
+confirmed seven object PUTs totaling 5,300,190 bytes and zero active-pointer
+PUTs. The run is waiting for the owner review in GitHub's `r2-publication`
+environment. Keep main at this revision through the writer and its separate
+read-only verification. After the durable receipt verifies 755 objects and
+the unchanged active pointer, qualify the locally prepared two-value preview
+pin `c536bc6e` on one cold and seven follow-up checks. Current Vercel
+preview SSO protection is enabled. Temporary access for this deployment needs
+the owner grant if no existing authenticated test access is available. After
+hosted proof passes, register separate activation and measure the exact backup
+for the one conditional pointer PUT decision. Independent production
+verification and clean restore follow approved activation. Group
 future league scopes by overlapping games and resolve venue or occupied-side
 gaps before collection. The indexed league model remains prospective. Finish
 measuring recurring cadence, storage, retention and operator effort before
 routine Live publication.
+[Pending protected upload](https://github.com/Bet-Zero/nbatools/actions/runs/46366248661)
 
 **W9 scope.** The authorized first qualification scope is Philadelphia
 missed-game counts and Lakers participation records. Cached source and immutable
@@ -95,6 +105,17 @@ per game. [Reviewed provisional API proof](https://github.com/Bet-Zero/nbatools/
 is held during the W8 release gates. The public readiness endpoint remains on
 the historical generation.
 Qualify the returned probe and use it to select a scalable period route.
+The [cloud discovery PR](https://github.com/Bet-Zero/nbatools/pull/693) pins Git metadata and computes deltas without
+manually assembling the mirror inventory. It reused 199 retained originals
+for the 286 due finals. One newly staged 25,500-byte role original matched ten
+accepted starters and the repeat fetched zero bodies. The initial all-source
+plan also exposed 123 role originals without comparable cache custody and
+correctly refused to stage them together. Core planning can proceed on its own.
+The independent checker approved head `81ee3cfe` with 86 focused tests.
+The prior season's 12.2 MB player log confirms the eventual need for a bounded
+large-blob path. The mirror returned a correct 1 KiB HTTP range for that exact
+immutable blob. These rehearsals leave native period qualification and actual
+Live refresh cadence open.
 Complete source trust and full native validation, then measure
 successive real manual refreshes with duplicates, reordering, late corrections,
 partial failure/retry, unchanged reuse and stale detection. Preserve measured
@@ -112,8 +133,9 @@ games. Live #5 still needs deployed acceptance. #4, #19 and #38 require
 dated club evidence. Use a concrete owner laptop handoff only if the reviewed
 collector needs the existing laptop transport. Carry forward the remaining product and data-quality
 requirements at their documented triggers. Agent 2, DQ-005, and further K12
-cold-start work stay parked. The current owner actions are approval of the
-exact W8 candidate-only upload and return of the bounded W9 laptop capture.
+cold-start work stay parked. The current owner actions are the GitHub
+protected review for the already approved upload and return of the bounded
+W9 laptop capture.
 Activation follows its own verification and approval. Substantial bulk backfills, cost
 or protected-setting changes, retention deletion, and unattended operation
 remain reserved.
