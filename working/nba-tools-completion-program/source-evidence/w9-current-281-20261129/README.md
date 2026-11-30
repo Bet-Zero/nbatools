@@ -58,6 +58,11 @@ counts before Player Advanced can run. The original collector stop and both
 official originals are retained. This team's result supplies no missing
 period rows.
 
+The cloud proxy blocked Player Base before an HTTP response. Player Advanced
+stayed unattempted. The [two-request acquisition package](grouped-q1-team-basis/player-followup-acquisition.zip)
+uses the working acquisition-laptop launcher for this one source diagnostic.
+The grouped team request is already resolved. [Cloud result](grouped-q1-team-basis/cloud-player-followup-result.json)
+
 The [286-game core observation](current-core-286.json) used the new pinned
 schedule, Finder and PlayerGameLogs originals. All 286 games due at the
 24-hour cutoff had both team and player sides. The previous 562 team and 6,266
