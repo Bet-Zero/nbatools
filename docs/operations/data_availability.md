@@ -229,6 +229,29 @@ coverage at eventual snapshot acceptance rather than reusing88 as a permanent co
 
 ## Cloud: validate, prepare and request protected publication
 
+For the 2026–27 regular-season mirror, discover source revisions in the cloud
+before planning downloads. On a repeat cycle, use the same verified source
+cache. Pass `--revision <full-commit>` to replay a retained inventory or
+`--include-summaries` when the job needs official period-count metadata.
+
+```bash
+python -m tools.readiness_refresh --cache work/source-cache discover-mirror \
+  --output work/mirror-inventory.json
+python -m tools.readiness_refresh --cache work/source-cache plan \
+  --schedule normalized-schedule.csv --games normalized-games.csv \
+  --inventory work/mirror-inventory.json --mirror-only core \
+  --output work/mirror-plan.json
+python -m tools.readiness_refresh --cache work/source-cache stage work/mirror-plan.json
+```
+
+The core plan selects the schedule and the two core logs. Normalize the staged
+schedule and games with the existing pipeline, then use `--mirror-only all`
+with those inputs for the auxiliary and due-game role deltas. Coalesced
+revisions reuse matching bodies. Review the planned request count and bytes
+before staging. An oversized plan or unresolved transport failure stops
+staging. Source freshness comes from the captured schedule's as-of and due
+finals, and period stats still require separate qualified inputs.
+
 ```bash
 python -m tools.collection_bundle unpack collection.zip \
   --request collection-request.json --output work/new-collection
