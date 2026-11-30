@@ -303,8 +303,10 @@ def _check_grouped_response(document, job, oracle):
         seen.add(key)
         seconds, *counts = expected[key]
         minutes = row["MIN"]
+        # TeamGameLogs reports elapsed game time. The team oracle sums player time.
+        players_on_court = 1 if player else 5
         if type(minutes) not in {int, float} or not math.isclose(
-            minutes * 60, seconds, rel_tol=0, abs_tol=0.01
+            minutes * 60 * players_on_court, seconds, rel_tol=0, abs_tol=0.01
         ):
             raise ValueError("Grouped source clock differs from held Q1 evidence")
         if advanced:

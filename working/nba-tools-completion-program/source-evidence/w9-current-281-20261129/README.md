@@ -50,3 +50,9 @@ all three were reused when rerunning the check. The archive retains the core
 bodies, cache ledger and the two whole-game source schema examples used for
 the diagnostic. This is a bounded core acquisition and coverage observation.
 It does not close native readiness or qualify a refresh publication.
+
+Five additional pinned Traditional V3 originals cover the 107 new player keys.
+The [role receipt and originals](current-286-additional-roles.zip) record five
+explicit source starters per game side and matching final game and team scores.
+This extends the retained role evidence to 286 games. It leaves the period,
+aggregate freshness and publication gates open.

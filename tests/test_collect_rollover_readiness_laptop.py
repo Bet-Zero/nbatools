@@ -577,7 +577,7 @@ def grouped_responses(plan):
                         rowSet=[
                             [
                                 *values[: len(ids)],
-                                values[len(ids)] / 60,
+                                values[len(ids)] / (60 if player else 300),
                                 *([0.125] * len(fields) if advanced else values[len(ids) + 1 :]),
                                 "2026-10-22T00:00:00",
                                 "2026-27",
@@ -604,7 +604,9 @@ def test_only_exact_grouped_requests_use_the_native_sdk():
         collector.validate_request(plan)
 
 
-@pytest.mark.parametrize("failure", [None, "team_basis", "player_key", "advanced_rate"])
+@pytest.mark.parametrize(
+    "failure", [None, "team_basis", "team_clock", "player_key", "advanced_rate"]
+)
 def test_grouped_probe_stops_at_first_failed_oracle_and_retains_body(
     tmp_path, monkeypatch, failure
 ):
@@ -612,6 +614,9 @@ def test_grouped_probe_stops_at_first_failed_oracle_and_retains_body(
     documents = grouped_responses(plan)
     if failure == "team_basis":
         documents[0]["parameters"]["Period"] = 0
+    elif failure == "team_clock":
+        table = documents[0]["resultSets"][0]
+        table["rowSet"][0][table["headers"].index("MIN")] = 60
     elif failure == "player_key":
         documents[1]["resultSets"][0]["rowSet"].pop()
     elif failure == "advanced_rate":
@@ -621,7 +626,13 @@ def test_grouped_probe_stops_at_first_failed_oracle_and_retains_body(
     calls, _ = fake_client(monkeypatch, payloads)
     out = tmp_path / "capture"
     report = collector.collect(out, plan)
-    expected_attempts = {None: 3, "team_basis": 1, "player_key": 2, "advanced_rate": 3}[failure]
+    expected_attempts = {
+        None: 3,
+        "team_basis": 1,
+        "team_clock": 1,
+        "player_key": 2,
+        "advanced_rate": 3,
+    }[failure]
     assert len(calls) == expected_attempts
     assert report["transport_finished"] == (failure is None)
     assert report["attempts"][-1]["grouped_q1_check"]["passed"] == (failure is None)
