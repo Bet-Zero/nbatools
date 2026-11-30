@@ -12,6 +12,7 @@ import base64
 import hashlib
 import io
 import json
+import math
 import re
 import time
 import zipfile
@@ -61,6 +62,12 @@ ENDPOINTS = {
     "leaguedashplayerstats",
     "leaguedashteamstats",
 }
+# The held two-game Q1 diagnostic is the only admitted GameLogs request sequence.
+GROUPED_ENDPOINTS = {"teamgamelogs": "TeamGameLogs", "playergamelogs": "PlayerGameLogs"}
+GROUPED_JOBS_SHA256 = "d9552b259adf5f2fcaf4187f4bf97a6d8caad8c3911f62d27e160d2f1a36fd19"
+GROUPED_ORACLE_SHA256 = "f77ea5c00fd48054acaafa15d65228bb667cbf2a5370b7051fb8b461c1c6a481"
+BASE_COUNTS = "PTS FGM FGA FG3M FG3A FTM FTA OREB DREB REB AST STL BLK TOV PF PLUS_MINUS".split()
+RATE_FIELDS = ("AST_PCT", "REB_PCT", "TM_TOV_PCT", "USG_PCT")
 
 
 def _json(value):
@@ -92,12 +99,20 @@ def validate_request(request):
         or not 1 <= request["maximum_elapsed_seconds"] <= 43_200
     ):
         raise ValueError("Collection bounds differ from reviewed finite protocol")
+    grouped = any(job["endpoint"] in GROUPED_ENDPOINTS for job in jobs)
+    if grouped and (
+        _sha(_json(jobs)) != GROUPED_JOBS_SHA256
+        or _sha(_json(request.get("grouped_q1_oracle"))) != GROUPED_ORACLE_SHA256
+        or request["maximum_elapsed_seconds"] > 100
+    ):
+        raise ValueError("Grouped period jobs or oracle differ from the held diagnostic")
     names = set()
     requests_seen = set()
     for job in jobs:
         name = job["source_file"]
         if (
             job["endpoint"] not in ENDPOINTS
+            and job["endpoint"] not in GROUPED_ENDPOINTS
             or not re.fullmatch(r"sources/[a-zA-Z0-9_-]+\.json", name)
             or name in names
             or not isinstance(job["parameters"], dict)
@@ -109,7 +124,9 @@ def validate_request(request):
         if identity in requests_seen:
             raise ValueError("Duplicate source request")
         requests_seen.add(identity)
-        if job["endpoint"] == "boxscoresummaryv3":
+        if job["endpoint"] in GROUPED_ENDPOINTS:
+            _client(job)
+        elif job["endpoint"] == "boxscoresummaryv3":
             if set(params) != {"GameID"} or not re.fullmatch(r"00226\d{5}", params["GameID"]):
                 raise ValueError("Summary source must use its exact game identity only")
         elif job["endpoint"].startswith("boxscore"):
@@ -175,11 +192,25 @@ def _client(job):
         BoxScoreTraditionalV3,
         LeagueDashPlayerStats,
         LeagueDashTeamStats,
+        PlayerGameLogs,
+        TeamGameLogs,
     )
     from nba_api.stats.library.http import NBAStatsHTTP
 
     name, params = job["endpoint"], job["parameters"]
-    if name == "boxscoresummaryv3":
+    if name in GROUPED_ENDPOINTS:
+        cls = TeamGameLogs if name == "teamgamelogs" else PlayerGameLogs
+        endpoint = cls(
+            date_from_nullable=params["DateFrom"],
+            date_to_nullable=params["DateTo"],
+            measure_type_player_game_logs_nullable=params["MeasureType"],
+            per_mode_simple_nullable=params["PerMode"],
+            period_nullable=params["Period"],
+            season_nullable=params["Season"],
+            season_type_nullable=params["SeasonType"],
+            get_request=False,
+        )
+    elif name == "boxscoresummaryv3":
         endpoint = BoxScoreSummaryV3(game_id=params["GameID"], get_request=False)
     elif name.startswith("boxscore"):
         cls = BoxScoreTraditionalV3 if name == "boxscoretraditionalv3" else BoxScoreAdvancedV3
@@ -220,6 +251,79 @@ def _client(job):
     if url != f"https://stats.nba.com/stats/{name}":
         raise ValueError("Unexpected source transport host")
     return http, url
+
+
+def _check_grouped_response(document, job, oracle):
+    """Gate the next diagnostic request on exact Q1 source facts."""
+    params = document["parameters"].copy()
+    if "Season" in params and "SeasonYear" in params and params["Season"] != params["SeasonYear"]:
+        raise ValueError("Grouped source echoed conflicting seasons")
+    params["Season"] = params.pop("SeasonYear", params.get("Season"))
+    planned = job["parameters"]
+    expected_params = {name: value for name, value in planned.items() if value not in ("", None)}
+    for name, value in expected_params.items():
+        actual = params.pop(name)
+        # The native API can echo dates in ISO format and the period as a number.
+        if name in {"DateFrom", "DateTo"} and actual == "2026-10-22":
+            actual = "10/22/2026"
+        if str(actual) != value:
+            raise ValueError(f"Grouped source echoed a different {name}")
+    if any(value not in (None, "", 0, "0") for value in params.values()):
+        raise ValueError("Grouped source echoed an extra filter")
+    table_name = GROUPED_ENDPOINTS[job["endpoint"]]
+    (table,) = [item for item in document["resultSets"] if item["name"] == table_name]
+    player = table_name == "PlayerGameLogs"
+    advanced = planned["MeasureType"] == "Advanced"
+    identity = ["GAME_ID", "TEAM_ID", "PLAYER_ID"] if player else ["GAME_ID", "TEAM_ID"]
+    fields = RATE_FIELDS if advanced else BASE_COUNTS
+    headers = table["headers"]
+    if len(set(headers)) != len(headers) or not {
+        *identity,
+        *fields,
+        "MIN",
+        "GAME_DATE",
+        "SEASON_YEAR",
+    } <= set(headers):
+        raise ValueError("Grouped source lacks the exact Q1 identity, clock or statistic columns")
+    expected = {
+        tuple(row[: len(identity)]): row[len(identity) :]
+        for row in oracle["player" if player else "team"]
+    }
+    seen = set()
+    for values in table["rowSet"]:
+        row = dict(zip(headers, values, strict=True))
+        key = tuple(row[name] for name in identity)
+        if (
+            key in seen
+            or key not in expected
+            or row["GAME_DATE"] not in {"2026-10-22", "2026-10-22T00:00:00"}
+            or row["SEASON_YEAR"] != planned["Season"]
+        ):
+            raise ValueError("Grouped source has a duplicate, unexpected or wrong-date Q1 row")
+        seen.add(key)
+        seconds, *counts = expected[key]
+        minutes = row["MIN"]
+        # TeamGameLogs reports elapsed game time. The team oracle sums player time.
+        players_on_court = 1 if player else 5
+        if type(minutes) not in {int, float} or not math.isclose(
+            minutes * 60 * players_on_court, seconds, rel_tol=0, abs_tol=0.01
+        ):
+            raise ValueError("Grouped source clock differs from held Q1 evidence")
+        if advanced:
+            if seconds and any(
+                type(row[field]) not in {int, float}
+                or not math.isfinite(row[field])
+                or row[field] < 0
+                for field in fields
+            ):
+                raise ValueError("Grouped Advanced source omitted a finite rate")
+        elif any(
+            type(row[field]) not in {int, float} or row[field] != value
+            for field, value in zip(fields, counts, strict=True)
+        ):
+            raise ValueError("Grouped Base counts differ from held Q1 evidence")
+    if {key for key, values in expected.items() if values[0] > 0} - seen:
+        raise ValueError("Grouped source omitted a required positive Q1 row")
 
 
 def _checkpoint(output, report):
@@ -380,6 +484,13 @@ def collect(output: Path, request: dict):
                 document = json.loads(raw)
                 if not isinstance(document, dict):
                     raise ValueError("Expected JSON source object")
+                if job["endpoint"] in GROUPED_ENDPOINTS:
+                    try:
+                        _check_grouped_response(document, job, request["grouped_q1_oracle"])
+                    except (KeyError, ValueError, TypeError) as exc:
+                        attempt["grouped_q1_check"] = {"passed": False, "detail": str(exc)}
+                        raise
+                    attempt["grouped_q1_check"] = {"passed": True}
                 attempt["transport_complete"] = True
             except BaseException as exc:
                 attempt["error_type"] = type(exc).__name__
