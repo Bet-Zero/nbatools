@@ -141,8 +141,14 @@ separate authority after cadence is proven.
 
 **Original ledger and decisions.** K08 remains 17 PASS / 25 MISSING DATA /
 4 LIVE. Requirement #33 still returns Lakers 53–29 over 82 selected-team
-games. Live #5 still needs deployed acceptance. #4, #19 and #38 require
-dated club evidence. Use a concrete owner laptop handoff only if the reviewed
+games. Live #5 still needs deployed acceptance. #4, #19 and #38 still require
+complete dated club evidence. Official releases now anchor Davis's trades from
+Los Angeles to Dallas on February 2, 2025 and from Dallas to Washington on
+February 5, 2026. Verify transaction coverage through the relevant game dates
+before using these anchors to resolve a game-day state.
+[Dallas release](https://www.nba.com/mavs/mavs-get-ad) ·
+[Washington release](https://www.nba.com/wizards/news/wizards-acquire-10-time-all-star-anthony-davis)
+Use a concrete owner laptop handoff only if the reviewed
 collector needs the existing laptop transport. Carry forward the remaining product and data-quality
 requirements at their documented triggers. Agent 2, DQ-005, and further K12
 cold-start work stay parked. The current owner actions are the GitHub
