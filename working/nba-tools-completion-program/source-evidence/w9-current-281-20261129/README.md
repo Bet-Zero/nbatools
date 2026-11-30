@@ -56,3 +56,13 @@ The [role receipt and originals](current-286-additional-roles.zip) record five
 explicit source starters per game side and matching final game and team scores.
 This extends the retained role evidence to 286 games. It leaves the period,
 aggregate freshness and publication gates open.
+
+The [286-game auxiliary and beta delta](current-286-auxiliary-and-beta.zip)
+reused 29 auxiliary originals and acquired the three changed league aggregates
+and one changed roster. A second cache check needed no new requests. The 30
+team Advanced and standings records agree with the new game counts and records.
+The source supplies no literal snapshot timestamp. An original Summary lists
+LeBron inactive for Philadelphia's added game at Houston. The retained cutoff
+therefore supports five provisional misses, including two at home. The Lakers
+have no added game in this cutoff. Native readiness and the deployed checks
+remain separate gates.
