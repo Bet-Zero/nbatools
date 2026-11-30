@@ -12,6 +12,7 @@ import requests
 
 from tools.readiness_refresh import (
     MIRROR_FILES,
+    MIRROR_RANGE_PATH,
     SourceCache,
     _mirror_metadata,
     direct_delta,
@@ -404,6 +405,79 @@ def test_staging_invalid_sizes_never_start_an_attempt(tmp_path, monkeypatch, mal
     with pytest.raises(ValueError, match="Invalid bounded archive inventory"):
         mirror_delta(cache, index, ["0022600001"])
     assert not cache.path.exists() and not cache.unresolved_transport_blocks()
+
+
+def test_large_player_log_uses_two_bounded_reads_and_reopens_exactly(tmp_path, monkeypatch):
+    raw = b"first---last"
+    revision = "a" * 40
+    blob = git_blob(raw)
+    cache = SourceCache(tmp_path)
+    inventory = {
+        "revision": revision,
+        "entries": {"playerlog": {"path": MIRROR_RANGE_PATH, "sha": blob, "size": len(raw)}},
+    }
+    calls = []
+
+    def fetch(path, destination, revision, *, max_body_bytes, byte_range):
+        start, end, total = byte_range
+        assert path == MIRROR_RANGE_PATH and total == len(raw)
+        piece = raw[start : end + 1]
+        assert len(piece) == max_body_bytes <= 8
+        calls.append(byte_range)
+        destination.write_bytes(piece)
+        return {"sha256": hashlib.sha256(piece).hexdigest(), "bytes": len(piece)}
+
+    monkeypatch.setattr("tools.readiness_refresh.MAX_CAPTURE_BYTES", 8)
+    monkeypatch.setattr("tools.readiness_refresh.fetch_capture", fetch)
+    plan = mirror_delta(cache, inventory, [])
+    assert plan["planned_requests"] == 2 and plan["planned_response_bytes"] == len(raw)
+    with pytest.raises(ValueError, match="finite run bounds"):
+        stage_mirror(cache, plan, max_requests=1)
+    assert stage_mirror(cache, plan, max_seconds=50)["state"] == "elapsed_limit"
+    assert not calls and not cache.path.exists()
+    assert stage_mirror(cache, plan)["completed"] == 1
+    assert calls == [(0, 7, 12), (8, 11, 12)]
+    assert [path.stat().st_size for path in sorted(cache.objects.iterdir())] in ([8, 4], [4, 8])
+    reopened = SourceCache(cache.root)
+    record = reopened.mirror_record(path=MIRROR_RANGE_PATH, blob=blob, revision=revision)
+    assert reopened.read(record) == raw
+    assert mirror_delta(reopened, inventory, [])["planned_requests"] == 0
+    assert stage_mirror(reopened, plan)["completed"] == 0
+    (cache.objects / record["parts"][1]["sha256"]).write_bytes(b"bad!")
+    with pytest.raises(ValueError, match="Retained original changed"):
+        SourceCache(cache.root)
+
+
+def test_large_player_log_quarantines_first_part_after_second_request_fails(tmp_path, monkeypatch):
+    raw = b"first---last"
+    cache = SourceCache(tmp_path)
+    archive = {
+        "revision": "a" * 40,
+        "entries": {
+            "playerlog": {"path": MIRROR_RANGE_PATH, "sha": git_blob(raw), "size": len(raw)}
+        },
+    }
+    calls = []
+
+    def fetch(path, destination, revision, *, max_body_bytes, byte_range):
+        start, end, _ = byte_range
+        calls.append(start)
+        if start:
+            raise ValueError("Archive returned a different content range")
+        destination.write_bytes(raw[start : end + 1])
+        return {}
+
+    monkeypatch.setattr("tools.readiness_refresh.MAX_CAPTURE_BYTES", 8)
+    monkeypatch.setattr("tools.readiness_refresh.fetch_capture", fetch)
+    plan = mirror_delta(cache, archive, [])
+    with pytest.raises(ValueError, match="different content range"):
+        stage_mirror(cache, plan)
+    assert calls == [0, 8]
+    assert next(tmp_path.glob("*.original.0")).read_bytes() == raw[:8]
+    assert not list(cache.objects.iterdir())
+    with pytest.raises(ValueError, match="explicit cloud diagnosis"):
+        stage_mirror(SourceCache(cache.root), plan)
+    assert calls == [0, 8]
 
 
 def portable_schedule(ids=("0022600001",), *, period=4):
