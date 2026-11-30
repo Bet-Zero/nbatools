@@ -1,16 +1,19 @@
 """Incremental transport planning is distinct from statistical acceptance."""
 
 import hashlib
+import io
 import json
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pandas as pd
 import pytest
+import requests
 
 from tools.readiness_refresh import (
     MIRROR_FILES,
     SourceCache,
+    _mirror_metadata,
     direct_delta,
     discover_mirror,
     due_population,
@@ -161,6 +164,24 @@ def test_mirror_discovery_pins_tree_reuses_blobs_and_excludes_other_leaves(tmp_p
     responses[f"git/trees/{root['sha']}"]["truncated"] = True
     with pytest.raises(ValueError, match="completeness"):
         discover_mirror(revision)
+
+
+def test_mirror_metadata_rejects_redirect_without_reading_the_body(monkeypatch):
+    def unexpected_read(*args, **kwargs):
+        pytest.fail("Redirect body must not be read")
+
+    def send(adapter, request, *args, **kwargs):
+        response = requests.Response()
+        response.status_code = 302
+        response.url = request.url
+        response.headers["Location"] = "/redirected"
+        response.raw = io.BytesIO(b"untrusted redirect body")
+        response.iter_content = unexpected_read
+        return response
+
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", send)
+    with pytest.raises(ValueError, match="direct HTTP 200"):
+        _mirror_metadata("commits?per_page=1")
 
 
 def test_archive_blob_reuse_survives_changed_revision_and_detects_corruption(tmp_path):
@@ -364,6 +385,25 @@ def test_staging_budget_and_pinned_blob_are_checked_before_acceptance(tmp_path, 
     assert not list(tmp_path.glob("*.original"))
     assert stage_mirror(SourceCache(tmp_path), plan)["completed"] == 0
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize("malformed_size", [True, 1.5, "17"])
+def test_staging_invalid_sizes_never_start_an_attempt(tmp_path, monkeypatch, malformed_size):
+    cache = SourceCache(tmp_path)
+    index, _ = inventory()
+    plan = mirror_delta(cache, index, ["0022600001"])
+    plan["jobs"][0]["bytes"] = malformed_size
+
+    def unexpected_fetch(*args, **kwargs):
+        pytest.fail("Invalid plan started a request")
+
+    monkeypatch.setattr("tools.readiness_refresh.fetch_capture", unexpected_fetch)
+    with pytest.raises(ValueError, match="Invalid pinned archive job"):
+        stage_mirror(cache, plan)
+    index["entries"]["summaries"][0]["size"] = malformed_size
+    with pytest.raises(ValueError, match="Invalid bounded archive inventory"):
+        mirror_delta(cache, index, ["0022600001"])
+    assert not cache.path.exists() and not cache.unresolved_transport_blocks()
 
 
 def portable_schedule(ids=("0022600001",), *, period=4):

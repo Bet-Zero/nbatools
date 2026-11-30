@@ -20,10 +20,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pandas as pd
-import requests
 
 from nbatools.readiness import _missing_due_game_ids
-from tools.cloud_nba_archive import MIRROR, fetch_capture
+from tools.cloud_nba_archive import MAX_CAPTURE_BYTES, MIRROR, _DirectArchiveSession, fetch_capture
 from tools.collect_rollover_readiness_laptop import build_owner_bundle, validate_request
 from tools.collection_bundle import unpack
 
@@ -910,16 +909,21 @@ def direct_delta(cache, due_ids, *, period_counts=None):
 
 
 def _mirror_metadata(resource):
-    with requests.get(
-        f"{MIRROR_API}/{resource}",
-        headers={"Accept": "application/vnd.github+json"},
-        allow_redirects=False,
-        stream=True,
-        timeout=(5, 15),
-    ) as response:
+    with (
+        _DirectArchiveSession() as session,
+        session.get(
+            f"{MIRROR_API}/{resource}",
+            headers={"Accept": "application/vnd.github+json", "Accept-Encoding": "identity"},
+            allow_redirects=False,
+            stream=True,
+            timeout=(5, 15),
+        ) as response,
+    ):
         response.raise_for_status()
         if response.status_code != 200:
             raise ValueError("Mirror metadata requires a direct HTTP 200")
+        if response.headers.get("Content-Encoding", "identity").strip().lower() != "identity":
+            raise ValueError("Mirror metadata requires identity response encoding")
         body = bytearray()
         deadline = time.monotonic() + 20
         for chunk in response.iter_content(65_536):
@@ -939,6 +943,10 @@ def _mirror_tree(sha):
     if len(entries) != len(tree["tree"]):
         raise ValueError("Mirror tree has duplicate names")
     return entries
+
+
+def _valid_mirror_size(size):
+    return type(size) is int and 0 < size <= MAX_CAPTURE_BYTES
 
 
 def discover_mirror(revision=None, *, include_summaries=False, cache=None):
@@ -982,7 +990,7 @@ def discover_mirror(revision=None, *, include_summaries=False, cache=None):
                 continue
             if row["type"] != "blob" or row["mode"] != "100644":
                 raise ValueError("Mirror capture is not a regular Git blob")
-            if not re.fullmatch(r"[0-9a-f]{40}", row["sha"]) or not 0 < row["size"] <= 8_000_000:
+            if not re.fullmatch(r"[0-9a-f]{40}", row["sha"]) or not _valid_mirror_size(row["size"]):
                 raise ValueError("Invalid bounded archive inventory")
             records.append({"path": member, "sha": row["sha"], "size": row["size"]})
         if not records:
@@ -1038,7 +1046,7 @@ def mirror_delta(cache, inventory, due_ids, *, core_only=False):
             if game and game[1] not in due_ids:
                 continue
             blob, size = item["sha"], item["size"]
-            if not re.fullmatch(r"[0-9a-f]{40}", blob) or not 0 < size <= 8_000_000:
+            if not re.fullmatch(r"[0-9a-f]{40}", blob) or not _valid_mirror_size(size):
                 raise ValueError("Invalid bounded archive inventory")
             row = {"path": path, "blob": blob, "bytes": size, "revision": revision}
             if selected.setdefault(path, row) != row:
@@ -1071,11 +1079,7 @@ def stage_mirror(
     ):
         raise ValueError("Archive run bounds exceed reviewed protocol")
     jobs = plan["jobs"]
-    if (
-        len(jobs) > max_requests
-        or sum(j["bytes"] for j in jobs) > max_bytes
-        or len({j["path"] for j in jobs}) != len(jobs)
-    ):
+    if len(jobs) > max_requests or len({j["path"] for j in jobs}) != len(jobs):
         raise ValueError("Archive delta exceeds finite run bounds")
     for job in jobs:
         if (
@@ -1083,9 +1087,11 @@ def stage_mirror(
             or not re.fullmatch(r"[0-9a-f]{40}", job["blob"])
             or job["revision"] != plan["revision"]
             or not re.fullmatch(r"[0-9a-f]{40}", job["revision"])
-            or not 0 < job["bytes"] <= 8_000_000
+            or not _valid_mirror_size(job["bytes"])
         ):
             raise ValueError("Invalid pinned archive job")
+    if sum(job["bytes"] for job in jobs) > max_bytes:
+        raise ValueError("Archive delta exceeds finite run bounds")
     started, completed = time.monotonic(), 0
     for job in jobs:
         key = job["path"] + ":" + job["blob"]
