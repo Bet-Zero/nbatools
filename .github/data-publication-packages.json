@@ -3445,7 +3445,7 @@
       "deployed_checks": [
         {
           "expected_route": "team_record",
-          "query": "Celtics record with Nikola Vu\u010devi\u0107 in 2025-26",
+          "query": "Celtics record with Nikola Vučević in 2025-26",
           "summary": {
             "games": 16,
             "losses": 4,
@@ -3459,7 +3459,7 @@
         },
         {
           "expected_route": "team_record",
-          "query": "Celtics record without Nikola Vu\u010devi\u0107 in 2025-26",
+          "query": "Celtics record without Nikola Vučević in 2025-26",
           "summary": {
             "games": 66,
             "losses": 22,
@@ -3514,7 +3514,7 @@
           }
         },
         {
-          "query": "Celtics record when Luka Garza played but Nikola Vu\u010devi\u0107 did not play from March 6, 2026 to March 8, 2026",
+          "query": "Celtics record when Luka Garza played but Nikola Vučević did not play from March 6, 2026 to March 8, 2026",
           "expected_route": "team_record",
           "sections": {
             "summary": [
@@ -3658,7 +3658,7 @@
         },
         {
           "expected_route": "team_record",
-          "query": "Celtics record without Nikola Vu\u010devi\u0107 in 2025-26",
+          "query": "Celtics record without Nikola Vučević in 2025-26",
           "summary": {
             "games": 66,
             "losses": 22,
@@ -3840,7 +3840,7 @@
         },
         {
           "expected_route": "team_record",
-          "query": "Celtics record without Nikola Vu\u010devi\u0107 in 2025-26",
+          "query": "Celtics record without Nikola Vučević in 2025-26",
           "summary": {
             "games": 66,
             "losses": 22,
