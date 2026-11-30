@@ -41,6 +41,23 @@ retries them implicitly. The Advanced check establishes literal field presence
 and clocks for diagnostic review. Rate semantics and other windows still need
 source qualification.
 
+The returned TeamGameLogs Base response covered all four sides, and 63 of 64
+checked counts matched. Philadelphia's eight turnovers in Traditional equal
+the turnovers charged to players. NBA play-by-play action 43 at 7:03 in Q1
+charges a five-second violation to Philadelphia, taking its team-inclusive
+turnovers to nine. The held Advanced response corroborates nine turnovers
+over 27 possessions, with an assist-to-turnover ratio of 0.44. Retain the
+source distinction when comparing counts. Leave the existing player-attributed
+period values intact.
+[Source and verification](grouped-q1-team-basis/verification.json)
+
+The [exact continuation](grouped-q1-team-basis/player-followup-request.json)
+holds the two unattempted PlayerGameLogs requests. It binds the qualified
+team evidence and still requires the exact Player Base population, clocks and
+counts before Player Advanced can run. The original collector stop and both
+official originals are retained. This team's result supplies no missing
+period rows.
+
 The [286-game core observation](current-core-286.json) used the new pinned
 schedule, Finder and PlayerGameLogs originals. All 286 games due at the
 24-hour cutoff had both team and player sides. The previous 562 team and 6,266

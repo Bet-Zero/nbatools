@@ -62,10 +62,11 @@ ENDPOINTS = {
     "leaguedashplayerstats",
     "leaguedashteamstats",
 }
-# The held two-game Q1 diagnostic is the only admitted GameLogs request sequence.
+# Admit the exact held Q1 diagnostic and its reviewed two-player-request continuation.
 GROUPED_ENDPOINTS = {"teamgamelogs": "TeamGameLogs", "playergamelogs": "PlayerGameLogs"}
 GROUPED_JOBS_SHA256 = "d9552b259adf5f2fcaf4187f4bf97a6d8caad8c3911f62d27e160d2f1a36fd19"
 GROUPED_ORACLE_SHA256 = "f77ea5c00fd48054acaafa15d65228bb667cbf2a5370b7051fb8b461c1c6a481"
+GROUPED_FOLLOWUP_SHA256 = "7dbef5170b5f96772483d503a5b9131a3b32fef5f1f3d39f558a54cc4d3e1426"
 BASE_COUNTS = "PTS FGM FGA FG3M FG3A FTM FTA OREB DREB REB AST STL BLK TOV PF PLUS_MINUS".split()
 RATE_FIELDS = ("AST_PCT", "REB_PCT", "TM_TOV_PCT", "USG_PCT")
 
@@ -79,6 +80,7 @@ def _sha(raw):
 
 
 def validate_request(request):
+    request_sha = _sha(_json(request))
     if (
         request.get("status") != "collection_requirement_not_publication_approval"
         or request.get("season") != "2026-27"
@@ -100,12 +102,14 @@ def validate_request(request):
     ):
         raise ValueError("Collection bounds differ from reviewed finite protocol")
     grouped = any(job["endpoint"] in GROUPED_ENDPOINTS for job in jobs)
-    if grouped and (
-        _sha(_json(jobs)) != GROUPED_JOBS_SHA256
-        or _sha(_json(request.get("grouped_q1_oracle"))) != GROUPED_ORACLE_SHA256
-        or request["maximum_elapsed_seconds"] > 100
-    ):
-        raise ValueError("Grouped period jobs or oracle differ from the held diagnostic")
+    if grouped and request_sha != GROUPED_FOLLOWUP_SHA256:
+        if (
+            "verified_grouped_team_basis_sha256" in request
+            or _sha(_json(jobs)) != GROUPED_JOBS_SHA256
+            or _sha(_json(request.get("grouped_q1_oracle"))) != GROUPED_ORACLE_SHA256
+            or request["maximum_elapsed_seconds"] > 100
+        ):
+            raise ValueError("Grouped period jobs or oracle differ from the held diagnostic")
     names = set()
     requests_seen = set()
     for job in jobs:
@@ -182,7 +186,7 @@ def validate_request(request):
             # Exact installed SDK defaults: no opponent, period, team or other filter.
             # The existing optional unset ISTRound transport equivalence is preserved.
             _client(job)
-    return _sha(_json(request))
+    return request_sha
 
 
 def _client(job):
