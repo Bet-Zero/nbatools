@@ -14,8 +14,10 @@ import json
 import re
 import urllib.error
 import urllib.request
+from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -82,11 +84,33 @@ def retained_identity_rows(directory: Path, identity_hash: str, **scope):
     retrieved = datetime.fromisoformat(receipt["retrieved_at"])
     payload = json.loads(raw)
     profiles = payload.get("source_kind") == "official_player_profiles"
+    archive_endpoint = {
+        "structured_summary_inactives": "boxscoresummaryv3",
+        "structured_rotation_clock": "gamerotation",
+    }.get(receipt.get("source_kind"))
     expected_url = (
         "derived:official_profile_identities_v1"
         if profiles
         else f"{IDENTITY_ROOT}/boxscore_{scope['game_id']:010d}.json"
     )
+    if archive_endpoint:
+        from nbatools.commands.pipeline.structured_participation import ARCHIVE
+
+        revision = receipt["archive_revision"]
+        year = receipt["archive_year"]
+        game = f"{scope['game_id']:010d}"
+        game_year = int(scope["game_date"][:4])
+        if (
+            not re.fullmatch(r"[a-f0-9]{40}", revision)
+            or type(year) is not int
+            or year not in {game_year, game_year + 1}
+            or year % 100 != (int(game[3:5]) + 1) % 100
+            or len(raw) > 2_000_000
+            or hashlib.sha1(f"blob {len(raw)}\0".encode() + raw).hexdigest()
+            != receipt["git_blob_sha"]
+        ):
+            raise ValueError("Retained identity archive source differs")
+        expected_url = f"{ARCHIVE}/{revision}/nba_stats/json/{archive_endpoint}/{year}/{game}.json"
     if (
         receipt.get("source_url") != expected_url
         or receipt.get("sha256") != identity_hash
@@ -100,6 +124,10 @@ def retained_identity_rows(directory: Path, identity_hash: str, **scope):
         receipt_path.name: hashlib.sha256(receipt_raw).hexdigest(),
         raw_path.name: identity_hash,
     }
+    if archive_endpoint == "boxscoresummaryv3":
+        return _retained_summary_inactives(payload, receipt["team_ids"], scope), True, files
+    if archive_endpoint == "gamerotation":
+        return _retained_rotation_clocks(payload, receipt["player_ids"], scope), True, files
     if not profiles:
         return live_identity_rows(payload, **scope), profiles, files
 
@@ -112,6 +140,113 @@ def retained_identity_rows(directory: Path, identity_hash: str, **scope):
         files[receipt] = hashlib.sha256((directory / receipt).read_bytes()).hexdigest()
         files[f"{digest}.profile.html"] = digest
     return identities, profiles, files
+
+
+def _retained_summary_inactives(payload, team_ids, scope):
+    from nbatools.commands.pipeline.structured_participation import _summary
+
+    if (
+        not isinstance(team_ids, list)
+        or not team_ids
+        or any(type(team_id) is not int for team_id in team_ids)
+        or len(set(team_ids)) != len(team_ids)
+        or not set(team_ids) <= set(scope["by_id"])
+    ):
+        raise ValueError("Invalid retained Summary team scope")
+    game = SimpleNamespace(
+        **{name: scope[name] for name in ("game_id", "game_date", "home_team_id", "away_team_id")}
+    )
+    teams = pd.DataFrame.from_dict(scope["by_id"], orient="index", columns=["team_abbr", "pts"])
+    inactive = [row for row in _summary(payload, 3, game, teams) if row["teamId"] in team_ids]
+    if any(
+        not isinstance(row[name], str) or not row[name].strip()
+        for row in inactive
+        for name in ("firstName", "familyName")
+    ):
+        raise ValueError("Retained Summary has a blank or invalid inactive name")
+    rows = [
+        {
+            "team_id": row["teamId"],
+            "player_id": row["personId"],
+            "player_name": f"{row['firstName']} {row['familyName']}",
+        }
+        for row in inactive
+    ]
+    identities = pd.DataFrame(rows)
+    if identities.empty or identities.player_id.duplicated().any():
+        raise ValueError("Missing or duplicate retained Summary inactive identities")
+    identities["normalized"] = identities.player_name.map(_name)
+    identities.attrs["same_game_inactives"] = True
+    return identities
+
+
+def _rotation_side(frame, game, team_id):
+    if not (not frame.empty and frame.GAME_ID.eq(game).all() and frame.TEAM_ID.eq(team_id).all()):
+        raise ValueError("Retained rotation game or team differs")
+    ticks = frame[["IN_TIME_REAL", "OUT_TIME_REAL"]].apply(pd.to_numeric, errors="raise")
+    start, end = ticks.IN_TIME_REAL, ticks.OUT_TIME_REAL
+    if not (
+        start.ge(0) & end.le(58_800) & start.le(end) & start.mod(1).eq(0) & end.mod(1).eq(0)
+    ).all():
+        raise ValueError("Invalid retained rotation interval")
+    actors = pd.to_numeric(frame.PERSON_ID, errors="raise")
+    if not (actors.gt(0) & actors.mod(1).eq(0)).all():
+        raise ValueError("Invalid retained rotation player identity")
+    frame = frame.assign(PERSON_ID=actors.astype("int64"), start=start, end=end)
+    positive = frame.loc[start.lt(end)].sort_values(["PERSON_ID", "start"])
+    if positive.start.lt(positive.groupby("PERSON_ID").end.shift()).any():
+        raise ValueError("Overlapping retained rotation intervals for one player")
+    timeline = Counter(start)
+    timeline.subtract(end)
+    last = max(timeline)
+    if min(timeline) != 0 or last < 28_800 or (last - 28_800) % 3_000:
+        raise ValueError("Retained rotation lacks the regulation or overtime clock")
+    on_court = 0
+    for tick in sorted(timeline):
+        on_court += timeline[tick]
+        if on_court != (0 if tick == last else 5):
+            raise ValueError("Retained rotation does not track five players per team")
+    return frame, last
+
+
+def _retained_rotation_clocks(payload, player_ids, scope):
+    from nbatools.commands.pipeline.structured_participation import _table
+
+    game = f"{scope['game_id']:010d}"
+    if (
+        payload.get("resource") != "gamerotation"
+        or payload.get("parameters") != {"GameID": game, "LeagueID": "00"}
+        or not isinstance(player_ids, list)
+        or not player_ids
+        or any(type(player_id) is not int or player_id <= 0 for player_id in player_ids)
+        or len(set(player_ids)) != len(player_ids)
+    ):
+        raise ValueError("Invalid retained rotation request or player scope")
+    away, away_end = _rotation_side(_table(payload, "AwayTeam"), game, scope["away_team_id"])
+    home, home_end = _rotation_side(_table(payload, "HomeTeam"), game, scope["home_team_id"])
+    if away_end != home_end:
+        raise ValueError("Retained rotation sides disagree on game duration")
+    rotations = pd.concat([away, home], ignore_index=True)
+    rows, minutes = [], {}
+    for ident, person in rotations[rotations.PERSON_ID.isin(player_ids)].groupby("PERSON_ID"):
+        keys = person[["TEAM_ID", "PLAYER_FIRST", "PLAYER_LAST"]].drop_duplicates()
+        ((team_id, first, last),) = keys.itertuples(index=False, name=None)
+        if any(not isinstance(name, str) or not name.strip() for name in (first, last)):
+            raise ValueError("Invalid retained rotation player name")
+        # The source reports deciseconds. The Final Box rounds its clock to seconds.
+        duration = float((person.end - person.start).sum())
+        if not 0 < duration < 10:
+            raise ValueError("Retained rotation is outside the sub-second Final Box clock scope")
+        minutes[int(ident)] = duration / 600
+        name = f"{first} {last}"
+        rows.append(
+            dict(team_id=team_id, player_id=int(ident), player_name=name, normalized=_name(name))
+        )
+    if set(minutes) != set(player_ids):
+        raise ValueError("Retained rotation omitted a requested player")
+    identities = pd.DataFrame(rows)
+    identities.attrs["precise_minutes"] = minutes
+    return identities
 
 
 def _fetch_live_identities(directory: Path, **scope):
@@ -271,7 +406,10 @@ def _score(lines: list[str]) -> int:
 
 
 def _split_inactives(
-    record: str, *, reason_target_names: set[str] | None = None
+    record: str,
+    *,
+    reason_target_names: set[str] | None = None,
+    allow_unreasoned_names: bool = False,
 ) -> list[tuple[str, str]]:
     if record.strip().upper() in {"NONE", "N/A"}:
         return []
@@ -295,12 +433,16 @@ def _split_inactives(
     for entry in tokens:
         match = re.fullmatch(r"(.+?)\s+\((.*)\)", entry)
         if match is None:
+            bare_name = re.fullmatch(r"[^\W\d_][^\d(),;]*", entry)
+            if bare_name and allow_unreasoned_names and reason_target_names is None:
+                # The team footer supplies the disposition. It supplies no reason.
+                result.append((entry, "INACTIVE"))
+                continue
             # A reason companion qualifies one already identified nonparticipant.
             # Bare unrelated inactive names do not supply any reason evidence.
-            # Whole-game import and a bare selected target remain strict.
             if (
                 reason_target_names is not None
-                and re.fullmatch(r"[^\W\d_][^\d(),;]*", entry)
+                and bare_name
                 and _name(entry) not in reason_target_names
             ):
                 continue
@@ -314,6 +456,7 @@ def _inactives(
     *,
     team_name: str | None = None,
     reason_target_names: set[str] | None = None,
+    allow_unreasoned_names: bool = False,
 ) -> list[tuple[str, list[tuple[str, str]]]]:
     groups = []
     for index, line in enumerate(lines):
@@ -336,9 +479,12 @@ def _inactives(
             ):
                 break
             joined.append(part)
-        groups.append(
-            (team, _split_inactives(" ".join(joined), reason_target_names=reason_target_names))
+        entries = _split_inactives(
+            " ".join(joined),
+            reason_target_names=reason_target_names,
+            allow_unreasoned_names=allow_unreasoned_names,
         )
+        groups.append((team, entries))
     if len(groups) != (1 if team_name is not None else 2):
         raise ValueError(
             "Final Box must contain unique selected inactive lists"
@@ -451,7 +597,7 @@ def official_report_as_v3(
             raise ValueError(f"Final Box team heading mismatch: {name}")
         if _score(section) != by_id[ident][1]:
             raise ValueError("Final Box score differs from canonical NBA game points")
-    inactives = _inactives(all_lines)
+    inactives = _inactives(all_lines, allow_unreasoned_names=True)
     for ident, (label, _) in zip(team_ids, inactives):
         if not _name(expected_names[ident]).endswith(_name(label)):
             raise ValueError("Final Box inactive list assigned to wrong team")
@@ -463,6 +609,8 @@ def official_report_as_v3(
     cdn_unavailable = False
     profile_records = []
     identity_files = {}
+    same_game_inactives = None
+    exact_minutes = {}
 
     def merge_identities(extra):
         for row in extra.itertuples(index=False):
@@ -483,6 +631,9 @@ def official_report_as_v3(
             away_team_id=away_team_id,
             by_id=by_id,
         )
+        if extra.attrs.get("same_game_inactives"):
+            same_game_inactives = extra
+        exact_minutes = extra.attrs.get("precise_minutes", {}).copy()
         people = merge_identities(extra)
         identity_digest = cached_identity_sha256
 
@@ -536,7 +687,13 @@ def official_report_as_v3(
             nba_id, full_name = identify(ident, name, used, surname=False)
             used.add(nba_id)
             report_ids.add(nba_id)
-            rows.append(_record(game_id, ident, abbr, nba_id, full_name, minutes, ""))
+            comment = ""
+            if nba_id in exact_minutes:
+                if any(int(part) for part in minutes.split(":")):
+                    raise ValueError("Retained rotation cannot replace a positive Final Box clock")
+                minutes = exact_minutes.pop(nba_id)
+                comment = "PLAYED - NBA GameRotation precise clock"
+            rows.append(_record(game_id, ident, abbr, nba_id, full_name, minutes, comment))
         expected = played[played.team_id.eq(ident)].player_id.astype(int)
         if expected.duplicated().any() or not report_ids or report_ids != set(expected):
             raise ValueError("Final Box played identities differ from canonical NBA game rows")
@@ -564,10 +721,42 @@ def official_report_as_v3(
     for ident, (label, absent) in zip(team_ids, inactives):
         if ident not in selected:
             continue
+        handled = set()
+        repeated = Counter(_name(name) for name, _ in absent)
         for name, reason in absent:
+            normalized = _name(name)
+            if normalized in handled:
+                continue
+            if repeated[normalized] > 1 and same_game_inactives is not None:
+                matches = same_game_inactives.loc[
+                    same_game_inactives.team_id.eq(ident)
+                    & same_game_inactives.player_name.map(_surname).eq(normalized)
+                ]
+                if len(matches) != repeated[normalized] or set(matches.player_id) & used:
+                    raise ValueError("Repeated report surname lacks distinct same-game identities")
+                # Both sources establish who was inactive. The report does not map the reasons.
+                for item in matches.itertuples():
+                    rows.append(
+                        _record(
+                            game_id,
+                            ident,
+                            by_id[ident][0],
+                            item.player_id,
+                            item.player_name,
+                            None,
+                            "INACTIVE",
+                        )
+                    )
+                    used.add(item.player_id)
+                handled.add(normalized)
+                continue
             nba_id, full_name = identify(ident, name, used, surname=True)
             used.add(nba_id)
             rows.append(_record(game_id, ident, by_id[ident][0], nba_id, full_name, None, reason))
+    if exact_minutes:
+        raise ValueError(
+            "Retained rotation player is absent from the selected Final Box clock rows"
+        )
     if not rows or {row["teamId"] for row in rows} != selected:
         raise ValueError("No trustworthy game-day NBA report rows for requested teams")
     frame = pd.DataFrame(rows)

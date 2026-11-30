@@ -168,3 +168,102 @@ def test_retain_w8_final_boxes_and_read_current_bucket_budget(capfd):
     (output / "storage-inventory.json").write_text(json.dumps(inventory, indent=2) + "\n")
     with capfd.disabled():
         print("W8_BUCKET_INVENTORY=" + json.dumps(inventory, sort_keys=True), flush=True)
+
+
+def verify_grouped_answers(data_root, monkeypatch):
+    import pandas as pd
+    from fastapi.testclient import TestClient
+
+    from nbatools.api import app
+    from nbatools.data_source import reset_data_source_cache
+    from nbatools.query_service import execute_natural_query, execute_structured_query
+    from tests.test_lal_participation_stage_real_data import _assert_record
+
+    generation = "availability-gsw-phx-team-2025-v1-20261130"
+    base = data_root / "data/generations" / generation / "raw"
+    suffix = "2025-26_regular_season.csv"
+    teams = pd.read_csv(base / "team_game_stats" / suffix)
+    players = pd.read_csv(base / "player_game_stats" / suffix)
+    with monkeypatch.context() as local:
+        local.setenv("DATA_SOURCE", "local")
+        local.setenv("NBATOOLS_DATA_ROOT", str(data_root))
+        local.delenv("NBATOOLS_DATA_GENERATION", raising=False)
+        local.delenv("NBATOOLS_DATA_GENERATION_MANIFEST_SHA256", raising=False)
+        reset_data_source_cache()
+        client = TestClient(app)
+        checks = []
+        specs = [
+            ("Warriors", 1610612744, "Stephen Curry", 201939, (24, 19, 5144), (13, 26, 4254)),
+            ("Suns", 1610612756, "Devin Booker", 1626164, (37, 27, 7363), (8, 10, 1869)),
+        ]
+        for team, tid, name, pid, with_stats, without_stats in specs:
+            matches = teams[teams.team_id.eq(tid)]
+            assert len(matches) == 82
+            seen = set(
+                players.loc[
+                    players.player_id.eq(pid) & players.team_id.eq(tid) & players.minutes.gt(0),
+                    "game_id",
+                ]
+            )
+            for condition, values in [("with", with_stats), ("without", without_stats)]:
+                present = matches.game_id.isin(seen)
+                expected = matches.loc[present if condition == "with" else ~present]
+                assert (
+                    expected.wl.eq("W").sum(),
+                    expected.wl.eq("L").sum(),
+                    expected.pts.sum(),
+                ) == values
+                query = f"{team} record {condition} {name} in 2025-26"
+                natural = execute_natural_query(query)
+                structured = execute_structured_query(
+                    "team_record",
+                    team=matches.team_abbr.unique().item(),
+                    season="2025-26",
+                    **{condition + "_player": name},
+                )
+                for result in (natural, structured):
+                    assert result.route == "team_record" and result.result_status == "ok", (
+                        result.metadata
+                    )
+                    answer = _assert_record(result.result.to_dict(), expected)
+                    assert answer["season_start"] == answer["season_end"] == "2025-26"
+                    assert answer["season_type"] == "Regular Season"
+                response = client.post("/query", json={"query": query})
+                assert response.status_code == 200 and response.json()["result_status"] == "ok"
+                _assert_record(response.json()["result"], expected)
+                checks.append(
+                    dict(
+                        query=query,
+                        result=answer,
+                        points=int(expected.pts.sum()),
+                        game_ids=sorted(expected.game_id.tolist()),
+                    )
+                )
+        richards = execute_natural_query("Suns record with Nick Richards on January 13 2026")
+        assert richards.route == "team_record" and richards.result_status == "ok", richards.metadata
+        expected = teams[teams.team_id.eq(1610612756) & teams.game_id.eq(22500564)]
+        checks.append(
+            dict(query=richards.query, result=_assert_record(richards.result.to_dict(), expected))
+        )
+    reset_data_source_cache()
+    return checks
+
+
+@pytest.mark.needs_data
+@pytest.mark.engine
+def test_qualified_grouped_golden_state_phoenix_against_exact_base(tmp_path, monkeypatch):
+    from tools.prepare_team_appearance_package import prepare as prepare_package
+
+    package = REQUEST.parent / "qualified"
+    generation = "availability-gsw-phx-team-2025-v1-20261130"
+    work = tmp_path / "packed"
+    prepare_package(package, ROOT, work, generation)
+    viewer = tmp_path / "viewer"
+    viewer.mkdir()
+    (viewer / "data").symlink_to(work / "validation", target_is_directory=True)
+    checks = verify_grouped_answers(viewer, monkeypatch)
+    output = Path(os.environ["NBATOOLS_ACQUISITION_OUTPUT"]) / "gsw-phx-approved-scope"
+    output.mkdir(parents=True, exist_ok=False)
+    (output / "answers.json").write_text(json.dumps(checks, indent=2) + "\n")
+    for name in ("local-validation.json", "preparation-metrics.json"):
+        (output / name).write_bytes((work / name).read_bytes())

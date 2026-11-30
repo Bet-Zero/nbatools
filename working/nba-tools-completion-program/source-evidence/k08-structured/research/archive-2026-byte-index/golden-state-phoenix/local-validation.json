@@ -1,0 +1,10 @@
+{
+  "target": "local",
+  "generation_id": "availability-gsw-phx-team-2025-v1-20261130",
+  "previous_generation_id": "legacy",
+  "file_count": 755,
+  "total_bytes": 420788207,
+  "manifest_sha256": "d7365ec47b3bdac49956f929465ee735c027637e7445608f0d085bcb79d032d2",
+  "pointer": "/workspace/work/nbatools-completion/w8/packed-ready/validation/metadata/active_generation.json",
+  "action": "publish"
+}

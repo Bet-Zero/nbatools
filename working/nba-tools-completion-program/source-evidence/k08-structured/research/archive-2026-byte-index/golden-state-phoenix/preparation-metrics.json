@@ -1,0 +1,20 @@
+{
+  "base_seconds": 0.5885064449998936,
+  "compose_seconds": 1.6737355570001,
+  "full_validation_seconds": 74.16124829199998,
+  "base_files": 753,
+  "base_bytes": 417708022,
+  "changed_paths": [
+    "raw/player_game_availability/2025-26_regular_season.csv",
+    "raw/player_game_availability/2025-26_regular_season.imports.json",
+    "raw/player_game_availability_source_packs/0bc99e11ed166dd3995a05e6f7922ef2fb466df8530f7789f13de2983776e578.zip",
+    "raw/player_game_availability_source_packs/80b6224eb3e75e1b1c397111484b0977c1b6903de68a517ac36b10010bdd6360.zip",
+    "raw/player_game_availability_source_packs/index.json",
+    "raw/team_game_appearances/2025-26_regular_season.json"
+  ],
+  "changed_object_bytes": 5103655,
+  "new_objects": 2,
+  "manifest_bytes": 144049,
+  "qualified_side_count": 164,
+  "production_writes": 0
+}
