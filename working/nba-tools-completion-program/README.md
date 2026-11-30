@@ -95,7 +95,16 @@ proved cutoff. [W9 integration](https://github.com/Bet-Zero/nbatools/pull/685) Â
 
 **W9 next.** [PR 690](https://github.com/Bet-Zero/nbatools/pull/690) binds the
 reviewed [grouped Q1 laptop package](source-evidence/w9-current-281-20261129/grouped-q1-acquisition.zip).
-The acquisition-laptop handoff is pending its returned `collection.zip`.
+The laptop returned the first TeamGameLogs Base body. Its sole count
+difference was Philadelphia Q1 turnovers. The official play-by-play records
+eight player turnovers and a team-only five-second violation at 7:03.
+Grouped TeamGameLogs and held Advanced use the inclusive nine. The existing
+player-attributed period value remains eight. The independently checked
+continuation in [PR 695](https://github.com/Bet-Zero/nbatools/pull/695)
+skips Team Base and keeps Player Advanced conditional on exact Player Base.
+The bounded cloud attempt failed at the proxy with zero response bytes.
+The [verified two-request laptop package](https://raw.githubusercontent.com/Bet-Zero/nbatools/5602ed87e9b328a1d58192ff2728d09379981193/working/nba-tools-completion-program/source-evidence/w9-current-281-20261129/grouped-q1-team-basis/player-followup-acquisition.zip)
+is the remaining one-time source diagnosis.
 The 286-game refresh acquired 13 changed originals (7,756,503 response bytes)
 and reused 29 auxiliary bodies. Nine required raw and all five processed
 families passed. Both period families still need coverage for 163 games, with
@@ -112,10 +121,10 @@ accepted starters and the repeat fetched zero bodies. The initial all-source
 plan also exposed 123 role originals without comparable cache custody and
 correctly refused to stage them together. Core planning can proceed on its own.
 The independent checker approved head `81ee3cfe` with 86 focused tests.
-The prior season's 12.2 MB player log confirms the eventual need for a bounded
-large-blob path. The mirror returned a correct 1 KiB HTTP range for that exact
-immutable blob. These rehearsals leave native period qualification and actual
-Live refresh cadence open.
+The prior season's 12,173,517-byte player log rehearsed the full two-range
+path. The cloud reassembled the pinned Git blob and read all 26,651 rows
+within the existing request and byte budgets. These rehearsals leave native
+period qualification and actual Live refresh cadence open.
 Complete source trust and full native validation, then measure
 successive real manual refreshes with duplicates, reordering, late corrections,
 partial failure/retry, unchanged reuse and stale detection. Preserve measured
@@ -134,8 +143,8 @@ dated club evidence. Use a concrete owner laptop handoff only if the reviewed
 collector needs the existing laptop transport. Carry forward the remaining product and data-quality
 requirements at their documented triggers. Agent 2, DQ-005, and further K12
 cold-start work stay parked. The current owner actions are the GitHub
-protected review for the already approved upload and return of the bounded
-W9 laptop capture.
+protected review for the already approved upload, the deployment-only
+preview access decision, and return of the two-request W9 follow-up capture.
 Activation follows its own verification and approval. Substantial bulk backfills, cost
 or protected-setting changes, retention deletion, and unattended operation
 remain reserved.
