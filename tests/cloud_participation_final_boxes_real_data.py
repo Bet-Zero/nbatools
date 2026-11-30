@@ -88,3 +88,83 @@ def test_capture_only_missing_golden_state_phoenix_final_boxes(monkeypatch):
         + "\n"
     )
     assert all(result["captured"] for result in results), results
+
+
+@pytest.mark.needs_data
+@pytest.mark.engine
+def test_retain_w8_final_boxes_and_read_current_bucket_budget(capfd):
+    """Transfer only the immutable public-evidence artifact, with no source retry."""
+    import base64
+    import io
+    from zipfile import ZipFile
+
+    import requests
+
+    from nbatools.commands.pipeline.generation_publication import _resolve_r2_target
+    from tools.r2_publication import bucket_budget, verify_pointer_manifest
+
+    expected = "2586278e5ad767cbf7c9748b7c67a6c4bd4d9a4b66483b940a2981881a33cf35"
+    url = "https://api.github.com/repos/Bet-Zero/nbatools/actions/artifacts/15349555469/zip"
+    with requests.get(
+        url,
+        headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"]},
+        timeout=30,
+        stream=True,
+    ) as response:
+        response.raise_for_status()
+        data = bytearray()
+        for chunk in response.iter_content(8192):
+            data.extend(chunk)
+            assert len(data) <= 400_000
+    raw = bytes(data)
+    assert len(raw) == 361_033 and hashlib.sha256(raw).hexdigest() == expected
+    request = json.loads(REQUEST.read_bytes())
+    with ZipFile(io.BytesIO(raw)) as archive:
+        files = archive.infolist()
+        names = {entry.filename for entry in files}
+        assert len(names) == len(files) <= 110
+        assert sum(entry.file_size for entry in files) <= 3_000_000
+        assert all(not Path(name).is_absolute() and ".." not in Path(name).parts for name in names)
+        assert all(
+            name in {"summary.json", "junit.xml"}
+            or name.startswith("acquired_data/gsw-phx-final-boxes/")
+            for name in names
+        )
+        assert archive.testzip() is None
+        summary = json.loads(archive.read("summary.json"))
+        assert [
+            summary[key] for key in ("selected", "executed", "passed", "failed", "skipped")
+        ] == [1, 1, 1, 0, 0]
+        assert summary["candidate_sha"] == "4a5fe726bb420d0978cec9d19487d98407727f0f"
+        report_path = "acquired_data/gsw-phx-final-boxes/capture-summary.json"
+        report = json.loads(archive.read(report_path))
+        assert report["request_sha256"] == REQUEST_SHA and report["production_writes"] == 0
+        assert all(row["captured"] for row in report["results"])
+        assert {row["game_id"] for row in report["results"]} == {
+            case["game_id"] for case in request["sources"]
+        }
+    output = Path(os.environ["NBATOOLS_ACQUISITION_OUTPUT"]) / "gsw-phx-custody"
+    output.mkdir(parents=True, exist_ok=False)
+    (output / "official-final-boxes-actions.zip").write_bytes(raw)
+    encoded = base64.b64encode(raw).decode()
+    with capfd.disabled():
+        for index, offset in enumerate(range(0, len(encoded), 16_000)):
+            print(f"W8_FINAL_BOX_CHUNK_{index:03d}={encoded[offset : offset + 16_000]}", flush=True)
+        print(f"W8_FINAL_BOX_SHA256={expected}", flush=True)
+
+    client, bucket = _resolve_r2_target(client=None, bucket_name=None, env=None, env_file=None)
+    base = request["base_generation"]
+    before, manifest, checksum = verify_pointer_manifest(client, bucket, base)
+    assert checksum == request["base_manifest_sha256"]
+    local = dict(
+        file_count=len(manifest["files"]),
+        total_bytes=sum(row["size_bytes"] for row in manifest["files"]),
+    )
+    policy = json.loads((ROOT / ".github/data-publication-packages.json").read_bytes())
+    budget = bucket_budget(client, bucket, policy, local, candidate_write_bytes=0)
+    after, _, after_checksum = verify_pointer_manifest(client, bucket, base)
+    assert before == after and checksum == after_checksum
+    inventory = dict(pointer=before, manifest_sha256=checksum, storage=budget, production_writes=0)
+    (output / "storage-inventory.json").write_text(json.dumps(inventory, indent=2) + "\n")
+    with capfd.disabled():
+        print("W8_BUCKET_INVENTORY=" + json.dumps(inventory, sort_keys=True), flush=True)
