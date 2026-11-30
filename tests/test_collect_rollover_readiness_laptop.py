@@ -545,3 +545,88 @@ def test_evolving_snapshots_retain_only_approved_default_source_basis(key, value
     plan["jobs"][0]["parameters"][key] = value
     with pytest.raises(ValueError):
         collector.validate_request(plan)
+
+
+def grouped_q1_request():
+    path = (
+        ROOT
+        / "working/nba-tools-completion-program/source-evidence"
+        / "w9-current-281-20261129/grouped-q1-request.json"
+    )
+    return json.loads(path.read_bytes())
+
+
+def grouped_responses(plan):
+    payloads = []
+    for job in plan["jobs"]:
+        table = collector.GROUPED_ENDPOINTS[job["endpoint"]]
+        player = table == "PlayerGameLogs"
+        advanced = job["parameters"]["MeasureType"] == "Advanced"
+        ids = ["GAME_ID", "TEAM_ID"] + (["PLAYER_ID"] if player else [])
+        fields = list(collector.RATE_FIELDS if advanced else collector.BASE_COUNTS)
+        params = dict(job["parameters"])
+        params["SeasonYear"] = params.pop("Season")
+        params["Period"] = int(params["Period"])
+        payloads.append(
+            dict(
+                parameters=params,
+                resultSets=[
+                    dict(
+                        name=table,
+                        headers=[*ids, "MIN", *fields, "GAME_DATE", "SEASON_YEAR"],
+                        rowSet=[
+                            [
+                                *values[: len(ids)],
+                                values[len(ids)] / 60,
+                                *([0.125] * len(fields) if advanced else values[len(ids) + 1 :]),
+                                "2026-10-22T00:00:00",
+                                "2026-27",
+                            ]
+                            for values in plan["grouped_q1_oracle"]["player" if player else "team"]
+                            if values[len(ids)] > 0
+                        ],
+                    )
+                ],
+            )
+        )
+    return payloads
+
+
+def test_only_exact_grouped_requests_use_the_native_sdk():
+    plan = grouped_q1_request()
+    collector.validate_request(plan)
+    plan["jobs"][0]["parameters"]["Period"] = "0"
+    with pytest.raises(ValueError, match="held diagnostic"):
+        collector.validate_request(plan)
+    plan = grouped_q1_request()
+    plan["grouped_q1_oracle"]["team"].pop()
+    with pytest.raises(ValueError, match="held diagnostic"):
+        collector.validate_request(plan)
+
+
+@pytest.mark.parametrize("failure", [None, "team_basis", "player_key", "advanced_rate"])
+def test_grouped_probe_stops_at_first_failed_oracle_and_retains_body(
+    tmp_path, monkeypatch, failure
+):
+    plan = grouped_q1_request()
+    documents = grouped_responses(plan)
+    if failure == "team_basis":
+        documents[0]["parameters"]["Period"] = 0
+    elif failure == "player_key":
+        documents[1]["resultSets"][0]["rowSet"].pop()
+    elif failure == "advanced_rate":
+        table = documents[2]["resultSets"][0]
+        table["rowSet"][0][table["headers"].index("TM_TOV_PCT")] = None
+    payloads = [json.dumps(document).encode() for document in documents]
+    calls, _ = fake_client(monkeypatch, payloads)
+    out = tmp_path / "capture"
+    report = collector.collect(out, plan)
+    expected_attempts = {None: 3, "team_basis": 1, "player_key": 2, "advanced_rate": 3}[failure]
+    assert len(calls) == expected_attempts
+    assert report["transport_finished"] == (failure is None)
+    assert report["attempts"][-1]["grouped_q1_check"]["passed"] == (failure is None)
+    assert report["canonical_period_accepted"] is False
+    source = plan["jobs"][expected_attempts - 1]["source_file"]
+    assert (out / source).read_bytes() == payloads[expected_attempts - 1]
+    assert collector.collect(out, plan)["transport_finished"] == (failure is None)
+    assert len(calls) == expected_attempts

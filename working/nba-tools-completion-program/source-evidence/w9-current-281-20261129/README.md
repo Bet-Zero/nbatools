@@ -32,3 +32,21 @@ The portable `sources.json` also seeds a separate source cache using the existin
 The exact proposal is `receipts/period/grouped-source-test.json` in the ZIP. It binds the existing independently qualified October 22 two-game Q1 oracle and full SDK request parameters. At the next appropriate manual acquisition window, qualify these two endpoint identities for the existing laptop transport. The current readiness collector's allowlist does not admit the grouped GameLogs endpoints. Test TeamGameLogs and PlayerGameLogs Q1 Base once each. Confirm both exact games, Q1 scores 18/35 and 24/27, 60 team-minutes per side, 34 exact positive player keys, and qualified counts. Only if those match, use the conditional PlayerGameLogs Advanced request once to test exact same-window clocks and explicit AST, REB, TOV and USG rate fields. Each request retains the existing 30-second and 2 MB limits. Stop on the first unexpected response, missing field or timeout. The earlier cloud filtered-endpoint timeout remains diagnosed. The existing mirror index has no period or half GameLogs original, and the held latest whole PlayerGameLogs body explicitly uses Period 0. Full quarters, halves, overtime, the unresolved period-rate work and actual Live freshness retain their current acceptance standards. [Existing period metadata](../rollover-2026-27/period-log-metadata.json) · [Data contracts](../../../../docs/reference/data_contracts.md)
 
 The tracked-location replay report is in [verification.json](verification.json).
+
+The [fixed grouped Q1 request](grouped-q1-request.json) carries the exact held
+parameters and 4 team plus 45 listed player oracle rows. The existing standalone
+collector checks each Base response before the next request. It only requests
+Player Advanced after both Base checks pass. It retains failed bodies and never
+retries them implicitly. The Advanced check establishes literal field presence
+and clocks for diagnostic review. Rate semantics and other windows still need
+source qualification.
+
+The [286-game core observation](current-core-286.json) used the new pinned
+schedule, Finder and PlayerGameLogs originals. All 286 games due at the
+24-hour cutoff had both team and player sides. The previous 562 team and 6,266
+player keys retained their selected counts and clocks. The five new games
+added ten team rows and 107 player rows. Three source bodies were fetched and
+all three were reused when rerunning the check. The archive retains the core
+bodies, cache ledger and the two whole-game source schema examples used for
+the diagnostic. This is a bounded core acquisition and coverage observation.
+It does not close native readiness or qualify a refresh publication.
