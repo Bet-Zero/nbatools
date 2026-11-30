@@ -52,41 +52,48 @@ traffic/admission/abuse validation retain their triggers in Section 6.
 objects and wrote 43. The packed Lakers–Rockets release reused 745 and wrote
 nine. Both passed independent production checks and clean recovery.
 
-**W8 next.** [PR 689](https://github.com/Bet-Zero/nbatools/pull/689) holds the
-Golden State–Phoenix work. The capture retained all 294 planned originals,
-5,599,739 response bytes. A bounded read-only run captured all 13 fallback
-Final Boxes. Reuse of qualified identities and an exact rotation clock for
-Phoenix–Miami qualified all 164 sides in the locally prepared packed generation.
-Complete the packed answer and clean recovery proof, independent review and
-exact read-only gates before separate protected upload and activation packets.
-The read-only inventory measured 4,470,086,675 bytes of the 10 GB cap. The
-cadence, operator effort, retention and league-wide progression still require
-measured qualification. The larger index remains prospective.
-[Final Boxes](https://github.com/Bet-Zero/nbatools/actions/runs/46357698995) ·
-[Custody and inventory](https://github.com/Bet-Zero/nbatools/actions/runs/46358415413)
+**W8 Golden State–Phoenix.** [PR 689](https://github.com/Bet-Zero/nbatools/pull/689)
+merged at `12e60b49` and post-merge CI passed. The grouped stage qualifies all
+164 requested sides. The packed `availability-gsw-phx-team-2025-v1-20261130`
+candidate with manifest
+`eabe82506ed6aec0eabd349ca4a358f9ff388129571164b941f5f980ed296a7d`
+reuses 749 objects and plans seven PUTs totaling 5,300,190 bytes. The 68.6 MB
+local backup restored all 755 files and verified the last-good rollback target.
+Independent source and query checks passed. The targeted R2 run passed one
+required test with zero skips. Registered read-only validation also passed at
+`12e60b49`. It rechecked the active base and projected 4,485,386,865 bytes
+against the existing 10 GB cap, with zero production writes.
+[Candidate evidence](source-evidence/k08-structured/research/archive-2026-byte-index/golden-state-phoenix/README.md) ·
+[Targeted R2](https://github.com/Bet-Zero/nbatools/actions/runs/46360964985) ·
+[Registered validate](https://github.com/Bet-Zero/nbatools/actions/runs/46362511950)
 
-**W9.** The authorized first qualification scope is Philadelphia missed-game
-counts and Lakers participation records. The integrated manual path accepts
-pinned schedule and league core sources, reuses exact cached originals and
-prepares storage deltas only after native validation. The neutral provisional
-reader and roster intake fixes are included. At the frozen November 29,
-4:09:49 a.m. Detroit cutoff, 281 due finals and 6,266 player-game/starter rows
-qualified. Nine of eleven raw and all five processed datasets passed native
-checks. The two period gates still need windows for 158 games. Offline
-provisional answers were four LeBron misses, two at home, and Lakers 2–0
-with 224 points without Luka. Snapshot rosters and absent rows do not establish
-dated membership. [W9 integration](https://github.com/Bet-Zero/nbatools/pull/685) ·
-[Source proof and clean replay](source-evidence/w9-current-281-20261129/README.md) ·
-[Lint toolchain](https://github.com/Bet-Zero/nbatools/pull/688)
+**W8 next.** Await explicit owner approval for candidate-only upload of
+`golden-state-phoenix-2025-v1` on the verified Lakers–Rockets base, followed by
+the existing protected environment approval. The upload permits zero active
+pointer writes. Hosted verification, separate activation and independent
+production recovery follow. Group
+future league scopes by overlapping games and resolve venue or occupied-side
+gaps before collection. The indexed league model remains prospective. Finish
+measuring recurring cadence, storage, retention and operator effort before
+routine Live publication.
+
+**W9 scope.** The authorized first qualification scope is Philadelphia
+missed-game counts and Lakers participation records. Cached source and immutable
+preparation mechanics are integrated. The retained 281-game result is the prior
+proved cutoff. [W9 integration](https://github.com/Bet-Zero/nbatools/pull/685) ·
+[Source proof and clean replay](source-evidence/w9-current-281-20261129/README.md)
 
 **W9 next.** [PR 690](https://github.com/Bet-Zero/nbatools/pull/690) binds the
 reviewed [grouped Q1 laptop package](source-evidence/w9-current-281-20261129/grouped-q1-acquisition.zip).
 The acquisition-laptop handoff is pending its returned `collection.zip`.
-The next cutoff observed 286 due games, 572 team rows and 6,373 player/starter
-keys. Five new games retained all 6,266 earlier player count/clock rows. The
-new Philadelphia source pair lists LeBron inactive at Houston, bringing the
-provisional count to five including two at home. The Lakers scope had no added
-game. Both period families still need coverage for 163 games at this cutoff.
+The 286-game refresh acquired 13 changed originals (7,756,503 response bytes)
+and reused 29 auxiliary bodies. Nine required raw and all five processed
+families passed. Both period families still need coverage for 163 games, with
+21,552 player keys and 1,956 team keys missing. The isolated API verified five
+LeBron misses, two at home, and a 2–0 Lakers record without Luka at 112 points
+per game. [Reviewed provisional API proof](https://github.com/Bet-Zero/nbatools/pull/691)
+is held during the W8 release gates. The public readiness endpoint remains on
+the historical generation.
 Qualify the returned probe and use it to select a scalable period route.
 Complete source trust and full native validation, then measure
 successive real manual refreshes with duplicates, reordering, late corrections,
@@ -105,10 +112,11 @@ games. Live #5 still needs deployed acceptance. #4, #19 and #38 require
 dated club evidence. Use a concrete owner laptop handoff only if the reviewed
 collector needs the existing laptop transport. Carry forward the remaining product and data-quality
 requirements at their documented triggers. Agent 2, DQ-005, and further K12
-cold-start work stay parked. The only current owner step is the bounded W9 laptop capture. The next
-reserved decisions are exact protected upload and activation, any substantial
-bulk backfill, a cost or protected-setting change, retention deletion, and
-unattended operation when its proof exists.
+cold-start work stay parked. The current owner actions are approval of the
+exact W8 candidate-only upload and return of the bounded W9 laptop capture.
+Activation follows its own verification and approval. Substantial bulk backfills, cost
+or protected-setting changes, retention deletion, and unattended operation
+remain reserved.
 [Original acceptance](acceptance-baseline-pr582.md) ·
 [Dated coverage](data-quality/DQ-006.json) ·
 [Carry-forward](checkpoint-history-20261112.md)
