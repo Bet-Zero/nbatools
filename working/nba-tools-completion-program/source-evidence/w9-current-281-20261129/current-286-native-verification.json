@@ -1,0 +1,201 @@
+{
+  "exact_source_inputs": {
+    "current-286-additional-roles.zip": "bc877b19961a76e92decbb26d295a5429db942d9a2586189278144a27ba96d3b",
+    "current-286-auxiliary-and-beta.zip": "8f10f4b564d3910313cddc081fcfbcc858dc0ee7591626284c03e1ec56b59141"
+  },
+  "live_readiness_claimed": false,
+  "native": {
+    "execution_seconds": 2.65099325600022,
+    "native_raw_error": "Cross-dataset coverage validation failed: player_game_period_stats: coverage missing 21552 requested keys; team_game_period_stats: coverage missing 1956 requested keys",
+    "native_validation": {
+      "processed": {
+        "game_features": {
+          "errors": [],
+          "state": "passed"
+        },
+        "league_season_stats": {
+          "errors": [],
+          "state": "passed"
+        },
+        "player_game_features": {
+          "errors": [],
+          "state": "passed"
+        },
+        "schedule_context_features": {
+          "errors": [],
+          "state": "passed"
+        },
+        "team_game_features": {
+          "errors": [],
+          "state": "passed"
+        }
+      },
+      "raw": {
+        "games": {
+          "errors": [],
+          "state": "passed"
+        },
+        "player_game_period_stats": {
+          "errors": [
+            "coverage missing 21552 requested keys"
+          ],
+          "state": "failed"
+        },
+        "player_game_starter_roles": {
+          "errors": [],
+          "state": "passed"
+        },
+        "player_game_stats": {
+          "errors": [],
+          "state": "passed"
+        },
+        "player_season_advanced": {
+          "errors": [],
+          "state": "passed"
+        },
+        "rosters": {
+          "errors": [],
+          "state": "passed"
+        },
+        "schedule": {
+          "errors": [],
+          "state": "passed"
+        },
+        "standings_snapshots": {
+          "errors": [],
+          "state": "passed"
+        },
+        "team_game_period_stats": {
+          "errors": [
+            "coverage missing 1956 requested keys"
+          ],
+          "state": "failed"
+        },
+        "team_game_stats": {
+          "errors": [],
+          "state": "passed"
+        },
+        "team_season_advanced": {
+          "errors": [],
+          "state": "passed"
+        }
+      }
+    },
+    "production_writes": 0,
+    "release_qualified": false,
+    "source_bodies_added": 13
+  },
+  "neutral_game": {
+    "game_id": "0022600189",
+    "home_away_roles_qualified": false,
+    "team_ids": [
+      1610612743,
+      1610612754
+    ]
+  },
+  "provisional_checks": [
+    {
+      "quality": {
+        "exceptions": [
+          "DQ-auto-0641d7f43f08bb47d0e60e98311f69da983e578e15e5dc6143600bb1967b59c4",
+          "DQ-auto-5cbdac8a6259dde0056537ddf466a166075bae9f3fd3e86f1b70e5051edd6024"
+        ],
+        "fixture": false,
+        "manifest_sha256": "886602834dd1d056c7c100f330c0040ebe1317c1b50cc974788553cab1b1dda0",
+        "numerical_acceptance": false,
+        "production_accepted": false,
+        "scope": "Pinned 286-game cutoff, Philadelphia and Lakers availability sample",
+        "snapshot": "current286-provisional",
+        "source_evidence": {
+          "reference": "pinned 286-game core, source roles, auxiliary and beta deltas",
+          "sha256": "176bd14b2ebcf85743559c41c3c75b467204d5530f3e2cbe9c50ed2d0a649e55"
+        },
+        "state": "provisional",
+        "validation_reports": [
+          {
+            "path": "data/metadata/initial-validation.json",
+            "sha256": "0b607e5eba83c9b394bc275d71832e523c96114c13ad7691f4ee0afe779f95e8",
+            "state": "failed"
+          }
+        ]
+      },
+      "query": "how many games has LeBron missed this season",
+      "route": "game_finder",
+      "season": "2026-27",
+      "values": {
+        "answer": "LeBron James missed 5 Philadelphia 76ers games this season.",
+        "count": 5
+      }
+    },
+    {
+      "quality": {
+        "exceptions": [
+          "DQ-auto-0641d7f43f08bb47d0e60e98311f69da983e578e15e5dc6143600bb1967b59c4",
+          "DQ-auto-5cbdac8a6259dde0056537ddf466a166075bae9f3fd3e86f1b70e5051edd6024"
+        ],
+        "fixture": false,
+        "manifest_sha256": "886602834dd1d056c7c100f330c0040ebe1317c1b50cc974788553cab1b1dda0",
+        "numerical_acceptance": false,
+        "production_accepted": false,
+        "scope": "Pinned 286-game cutoff, Philadelphia and Lakers availability sample",
+        "snapshot": "current286-provisional",
+        "source_evidence": {
+          "reference": "pinned 286-game core, source roles, auxiliary and beta deltas",
+          "sha256": "176bd14b2ebcf85743559c41c3c75b467204d5530f3e2cbe9c50ed2d0a649e55"
+        },
+        "state": "provisional",
+        "validation_reports": [
+          {
+            "path": "data/metadata/initial-validation.json",
+            "sha256": "0b607e5eba83c9b394bc275d71832e523c96114c13ad7691f4ee0afe779f95e8",
+            "state": "failed"
+          }
+        ]
+      },
+      "query": "How many home games has LeBron James missed this season?",
+      "route": "game_finder",
+      "season": "2026-27",
+      "values": {
+        "answer": "LeBron James missed 2 Philadelphia 76ers home games this season.",
+        "count": 2
+      }
+    },
+    {
+      "quality": {
+        "exceptions": [
+          "DQ-auto-0641d7f43f08bb47d0e60e98311f69da983e578e15e5dc6143600bb1967b59c4",
+          "DQ-auto-5cbdac8a6259dde0056537ddf466a166075bae9f3fd3e86f1b70e5051edd6024"
+        ],
+        "fixture": false,
+        "manifest_sha256": "886602834dd1d056c7c100f330c0040ebe1317c1b50cc974788553cab1b1dda0",
+        "numerical_acceptance": false,
+        "production_accepted": false,
+        "scope": "Pinned 286-game cutoff, Philadelphia and Lakers availability sample",
+        "snapshot": "current286-provisional",
+        "source_evidence": {
+          "reference": "pinned 286-game core, source roles, auxiliary and beta deltas",
+          "sha256": "176bd14b2ebcf85743559c41c3c75b467204d5530f3e2cbe9c50ed2d0a649e55"
+        },
+        "state": "provisional",
+        "validation_reports": [
+          {
+            "path": "data/metadata/initial-validation.json",
+            "sha256": "0b607e5eba83c9b394bc275d71832e523c96114c13ad7691f4ee0afe779f95e8",
+            "state": "failed"
+          }
+        ]
+      },
+      "query": "Lakers win-loss record when Luka Doncic did not play this season",
+      "route": "team_record",
+      "season": "2026-27",
+      "values": {
+        "games": 2,
+        "losses": 0,
+        "pts_avg": 112.0,
+        "team_name": "Los Angeles Lakers",
+        "wins": 2
+      }
+    }
+  ],
+  "provisional_manifest_sha256": "886602834dd1d056c7c100f330c0040ebe1317c1b50cc974788553cab1b1dda0"
+}

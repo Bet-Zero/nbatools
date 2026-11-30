@@ -66,3 +66,13 @@ LeBron inactive for Philadelphia's added game at Houston. The retained cutoff
 therefore supports five provisional misses, including two at home. The Lakers
 have no added game in this cutoff. Native readiness and the deployed checks
 remain separate gates.
+
+The [286-game native verification](current-286-native-verification.json)
+rebuilt all five processed families and passed nine required raw families.
+The existing period validators still reject 21,552 missing player keys and
+1,956 missing team keys. All three approved questions executed through the
+isolated API with visible provisional status. It returned five Philadelphia
+misses for LeBron, two at home, and a 2–0 Lakers record without Luka at 112
+points per game. The setup and reader now apply the same explicit neutral-site
+identity check. The held neutral game retains two participants and no assigned
+home or away side.

@@ -18,7 +18,13 @@ from pathlib import Path
 import pandas as pd
 
 from nbatools.commands.validation_control import DATASET_SPECS, build_slice_manifest
-from nbatools.development_data import MANIFEST, DevelopmentSnapshot, safe_file, sha256
+from nbatools.development_data import (
+    MANIFEST,
+    DevelopmentSnapshot,
+    explicit_neutral_games,
+    safe_file,
+    sha256,
+)
 
 BUILDERS = (
     "build_game_features",
@@ -163,9 +169,14 @@ def _safe_contracts(root: Path, season: str, season_type: str) -> None:
         )
         if not set(teams.game_id) <= set(games.game_id):
             raise ValueError("Unsafe team-game identity outside catalog")
+        neutral_games = set(games.loc[explicit_neutral_games(games), "game_id"])
         for game in games.itertuples():
             rows = teams.loc[teams.game_id.eq(game.game_id)]
-            sides = {game.home_team_id, game.away_team_id}
+            sides = (
+                {int(game.team_a_id), int(game.team_b_id)}
+                if game.game_id in neutral_games
+                else {game.home_team_id, game.away_team_id}
+            )
             if len(rows) != 2 or set(rows.team_id) != sides:
                 raise ValueError("Unsafe team sides or missing game/team identity catalog")
             if any(r.opponent_team_id not in sides - {r.team_id} for r in rows.itertuples()):
