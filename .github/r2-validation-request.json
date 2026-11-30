@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "reviewed_sha": "9ee4e13a6e0a0ff89e8740af1b3b5446695f03cf",
+  "generation": "availability-lal-hou-playoffs-2025-v1-20261128",
+  "manifest_sha256": "7c2fd2984a3a16418f4dccd1a65df405dd5aadb486e06847b1eadf7ee587f815",
+  "tests": ["tests/cloud_participation_final_boxes_real_data.py::test_capture_only_missing_golden_state_phoenix_final_boxes"],
+  "raw_qa_cases": []
+}
