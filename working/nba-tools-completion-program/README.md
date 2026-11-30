@@ -74,9 +74,10 @@ confirmed seven object PUTs totaling 5,300,190 bytes and zero active-pointer
 PUTs. The run is waiting for the owner review in GitHub's `r2-publication`
 environment. Keep main at this revision through the writer and its separate
 read-only verification. After the durable receipt verifies 755 objects and
-the unchanged active pointer, qualify the locally prepared two-value preview
-pin `c536bc6e` on one cold and seven follow-up checks. Current Vercel
-preview SSO protection is enabled. Temporary access for this deployment needs
+the unchanged active pointer, qualify the two-value preview pin `c536bc6e`
+on one cold and seven follow-up checks. The [retained pin](https://github.com/Bet-Zero/nbatools/commit/c536bc6ef7f4459a8e3061cb8508100dc4a4d7cf)
+is on a deployment-disabled branch. Vercel returned zero deployments for
+that commit. Preview SSO protection is enabled. Temporary access needs
 the owner grant if no existing authenticated test access is available. After
 hosted proof passes, register separate activation and measure the exact backup
 for the one conditional pointer PUT decision. Independent production
@@ -121,9 +122,11 @@ accepted starters and the repeat fetched zero bodies. The initial all-source
 plan also exposed 123 role originals without comparable cache custody and
 correctly refused to stage them together. Core planning can proceed on its own.
 The independent checker approved head `81ee3cfe` with 86 focused tests.
-The prior season's 12,173,517-byte player log rehearsed the full two-range
+The [bounded range PR](https://github.com/Bet-Zero/nbatools/pull/696) rehearsed
+the prior season's 12,173,517-byte player log on the full two-range
 path. The cloud reassembled the pinned Git blob and read all 26,651 rows
-within the existing request and byte budgets. These rehearsals leave native
+within the existing request and byte budgets. Independent review passed on
+`8544681e` with 88 focused tests. These rehearsals leave native
 period qualification and actual Live refresh cadence open.
 Complete source trust and full native validation, then measure
 successive real manual refreshes with duplicates, reordering, late corrections,
