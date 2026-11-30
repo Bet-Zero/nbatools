@@ -30,3 +30,18 @@ without him. Phoenix went 37–27 with Devin Booker and 8–10 without him. The
 January 13 Richards control returns Phoenix's 121–127 loss. This preparation
 performed zero production writes. [Capture](https://github.com/Bet-Zero/nbatools/actions/runs/46357698995) ·
 [Fresh inventory and custody](https://github.com/Bet-Zero/nbatools/actions/runs/46358415413)
+
+The offline recovery rehearsal verified the previous manifest and rejected a
+changed base. It exported a 68,569,454-byte backup using the measured shared
+manifest, including each referenced origin. A new credential-free destination
+restored and validated all 755 files. Backup took 84.2 seconds and restoration
+70.2 seconds. This covers the local staged candidate. Post-activation backup
+and independent recovery remain part of the production acceptance.
+
+For the next league wave, group overlapping exact scopes from the retained
+index and resolve venue and occupied-side gaps before opening collection.
+Reuse deterministic packs, qualified older sources and exact game-side
+checks. The observed Final Box and identity exceptions need to be included in
+request and operator budgets. The bucket measurements support this bounded
+candidate. Daily Live publication and retention economics still require
+successive real current-data cycles.
