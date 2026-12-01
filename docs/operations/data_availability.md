@@ -238,13 +238,16 @@ python -m tools.cloud_refresh mirror-core --cache work/source-cache --work work/
 python -m tools.cloud_refresh mirror-supplement-plan --cache work/source-cache \
   --core-work work/mirror-cycle --previous-inventory work/prior/inventory.json \
   --retained-roles work/prior/qualified-current-starter-roles.csv \
+  --role-evidence work/prior/starter-role-qualification.json \
   --output work/mirror-cycle/remaining-plan.json
 ```
 
 The core command retains the pinned inventory, plan, normalized schedule and
 game identities, and a receipt with due finals, side coverage and elapsed age
 from the source schedule. The remaining plan selects auxiliary and due-game
-role deltas. Previously qualified roles remain eligible for validation when
+role deltas. Supply the prior verified receipt that binds the role CSV and
+mirror-inventory checksums to the approved game IDs. Previously qualified
+roles remain eligible for validation when
 the exact source Git blob and the complete current player keys agree. Missing
 archive identities stay visible in the plan. With no qualified role baseline,
 use the existing mirror-only planner for bounded staging. Use
@@ -253,6 +256,12 @@ the job needs official period counts. Matching Git blobs reuse retained bodies
 across revisions. Review the planned request count and bytes before staging.
 An oversized plan or unresolved transport failure stops staging. Full
 readiness still requires separate validation and qualified period stats.
+
+The verified 286-game setup includes the prior inventory and native role CSV.
+Extract the baseline into the prior work directory and use the accompanying
+qualification receipt as `--role-evidence`.
+[Starter-role baseline](../../working/nba-tools-completion-program/source-evidence/w9-current-281-20261129/starter-role-baseline-286.zip) ·
+[Qualification receipt](../../working/nba-tools-completion-program/source-evidence/w9-current-281-20261129/starter-role-qualification-286.json)
 When the season's player log exceeds one 8 MB response, the same plan
 counts both exact HTTP ranges. Its original qualifies for cache reuse only
 after the ordered parts reconstruct the pinned Git blob. Both ranges count

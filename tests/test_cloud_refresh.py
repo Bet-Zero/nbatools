@@ -154,23 +154,27 @@ def test_supplement_plan_keeps_new_keys_changed_roles_and_unindexed_games_visibl
         for player in range(team * 10, team * 10 + 5)
     ]
     players = pd.DataFrame(rows, columns=["GAME_ID", "TEAM_ID", "PLAYER_ID"])
-    monkeypatch.setattr("tools.cloud_refresh._retained_core_frames", lambda *args: (None, players))
     old_roles = players.rename(columns=str.lower).copy()
     old_roles = old_roles.drop(index=10)  # One current player key in game two was not retained.
     roles = tmp_path / "roles.csv"
     old_roles.assign(
         starter_flag=1, role_source_trusted=1, season="2026-27", season_type="Regular Season"
     ).to_csv(roles, index=False)
-    (core / "core-observation.json").write_text(
-        json.dumps(
-            {
-                "state": "core_observed",
-                "mirror_revision": revision,
-                "sources": pins,
-                "games_due": {"due_game_ids": due, "missing_due_game_ids": []},
-                "missing_team_or_player_sides": [],
-            }
-        )
+    core_receipt = core / "core-observation.json"
+    observed = {
+        "state": "core_observed",
+        "mirror_revision": revision,
+        "sources": pins,
+        "games_due": {
+            "checked_at": "2026-11-28T12:00:00+00:00",
+            "due_game_ids": due,
+            "missing_due_game_ids": [],
+        },
+        "missing_team_or_player_sides": [],
+    }
+    monkeypatch.setattr(
+        "tools.cloud_refresh._inspect_mirror_core",
+        lambda *args, **kwargs: (observed, None, None, players),
     )
     paths = [f"nba_stats/json/boxscoretraditionalv3/2027/{gid}.json" for gid in due]
     entries = {
@@ -186,10 +190,13 @@ def test_supplement_plan_keeps_new_keys_changed_roles_and_unindexed_games_visibl
         {"path": path, "sha": digest * 40, "size": 31}
         for path, digest in zip(paths[:3], ["c", "c", "d"], strict=True)
     ]
-    for name, pin in pins.items():
+    for pin in pins.values():
         endpoint = pin["path"].split("/")[2]
         entries[endpoint] = [{"path": pin["path"], "sha": pin["blob"], "size": 2}]
-    (core / "inventory.json").write_text(json.dumps({"revision": revision, "entries": entries}))
+    inventory = core / "inventory.json"
+    inventory.write_text(json.dumps({"revision": revision, "entries": entries}))
+    observed["inventory_sha256"] = sha256(inventory.read_bytes()).hexdigest()
+    core_receipt.write_text(json.dumps(observed))
     prior = tmp_path / "prior.json"
     prior.write_text(
         json.dumps(
@@ -203,11 +210,38 @@ def test_supplement_plan_keeps_new_keys_changed_roles_and_unindexed_games_visibl
             }
         )
     )
-    receipt = mirror_supplement_plan(cache.root, core, prior, roles)
+    evidence = tmp_path / "role-evidence.json"
+    evidence.write_text(
+        json.dumps(
+            {
+                "qualification": "verified_player_starter_roles",
+                "season": "2026-27",
+                "season_type": "Regular Season",
+                "mirror_revision": "b" * 40,
+                "mirror_inventory_sha256": sha256(prior.read_bytes()).hexdigest(),
+                "starter_roles_sha256": sha256(roles.read_bytes()).hexdigest(),
+                "verified_game_ids": due[:3],
+            }
+        )
+    )
+    receipt = mirror_supplement_plan(cache.root, core, prior, roles, evidence)
     assert receipt["role_rows_reusable_pending_validation"] == [due[0]]
     assert [job["path"] for job in receipt["mirror"]["jobs"]] == paths[1:3]
     assert receipt["role_inputs_missing_from_mirror"] == [due[3]]
     assert receipt["production_writes"] == 0
+    core_receipt.write_text(
+        json.dumps(observed | {"games_due": observed["games_due"] | {"due_game_ids": due[:-1]}})
+    )
+    with pytest.raises(ValueError, match="exact retained source replay"):
+        mirror_supplement_plan(cache.root, core, prior, roles, evidence)
+    core_receipt.write_text(json.dumps(observed))
+    with inventory.open("a") as output:
+        output.write("\n")
+    with pytest.raises(ValueError, match="complete pinned core"):
+        mirror_supplement_plan(cache.root, core, prior, roles, evidence)
+    roles.write_text(roles.read_text() + "\n")
+    with pytest.raises(ValueError, match="differ from verified evidence"):
+        mirror_supplement_plan(cache.root, core, prior, roles, evidence)
 
 
 @pytest.mark.parametrize("failure", ["timeout", "failed", "skipped", "partial"])

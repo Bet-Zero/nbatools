@@ -79,14 +79,14 @@ def _read_retained_original(cache, revision, blob, path):
     return raw, {"path": path, "revision": revision, "blob": blob, "sha256": record["sha256"]}
 
 
-def _read_retained_schedule(selection, season, *, cache=None):
+def _read_retained_schedule(selection, season, *, cache=None, checked_at=None):
     if cache is None:
         cache = _retained_cache(selection)
     path = f"nba_stats/json/scheduleleaguev2/{int(season[:4]) + 1}.json"
     raw, evidence = _read_retained_original(cache, selection.revision, selection.blob, path)
     source_time = datetime.fromisoformat(json.loads(raw)["meta"]["time"])
-    checked_at = datetime.now(UTC)
-    if source_time.tzinfo is None or source_time > checked_at:
+    checked_at = checked_at or datetime.now(UTC)
+    if checked_at.tzinfo is None or source_time.tzinfo is None or source_time > checked_at:
         raise ValueError("Retained schedule source as-of time is invalid")
     schedule = normalize_official_schedule(raw, season)
     return raw, {
@@ -124,6 +124,82 @@ def _retained_core_frames(season, finder, player_logs):
     )
 
 
+def _inspect_mirror_core(cache, inventory, *, checked_at=None):
+    selected_revision = inventory["revision"]
+    (schedule,) = inventory["entries"]["scheduleleaguev2"]
+    (finder,) = inventory["entries"]["leaguegamefinder"]
+    (player_logs,) = inventory["entries"]["playergamelogs"]
+    selection = RetainedSchedule(
+        cache.root, selected_revision, schedule["sha"], finder["sha"], player_logs["sha"]
+    )
+    schedule_raw, schedule_proof = _read_retained_schedule(
+        selection, SEASON, cache=cache, checked_at=checked_at
+    )
+    finder_raw, finder_proof = _read_retained_original(
+        cache, selected_revision, finder["sha"], finder["path"]
+    )
+    player_raw, player_proof = _read_retained_original(
+        cache, selected_revision, player_logs["sha"], player_logs["path"]
+    )
+    teams, players = _retained_core_frames(SEASON, finder_raw, player_raw)
+    if (
+        teams.empty
+        or players.empty
+        or teams.duplicated(["GAME_ID", "TEAM_ID"]).any()
+        or players.duplicated(["GAME_ID", "TEAM_ID", "PLAYER_ID"]).any()
+    ):
+        raise ValueError("Empty or duplicate core source identities")
+    canonical = build_canonical_game_identity(
+        teams.rename(
+            columns={
+                "GAME_ID": "game_id",
+                "GAME_DATE": "game_date",
+                "TEAM_ID": "team_id",
+                "TEAM_ABBREVIATION": "team_abbr",
+                "TEAM_NAME": "team_name",
+                "MATCHUP": "matchup",
+                "WL": "wl",
+            }
+        )
+    ).assign(is_final=1)
+    normalized_schedule = normalize_official_schedule(schedule_raw, SEASON)
+    checked = datetime.fromisoformat(schedule_proof["checked_at"])
+    observed = due_population(normalized_schedule, canonical, checked)
+    final = official_final_rows(normalized_schedule)
+    scheduled_sides = {
+        str(row.game_id).zfill(10): {row.source_home_team_id, row.source_away_team_id}
+        for row in final.itertuples(index=False)
+    }
+    team_sides = teams.groupby("GAME_ID")["TEAM_ID"].agg(set).to_dict()
+    player_sides = players.groupby("GAME_ID")["TEAM_ID"].agg(set).to_dict()
+    missing_sides = [
+        game
+        for game in observed["due_game_ids"]
+        if game not in scheduled_sides
+        or scheduled_sides[game] != team_sides.get(game)
+        or scheduled_sides[game] != player_sides.get(game)
+    ]
+    source_age_seconds = (
+        checked - datetime.fromisoformat(schedule_proof["source_as_of"])
+    ).total_seconds()
+    report = dict(
+        state="core_observed",
+        selection=asdict(selection) | {"cache": str(selection.cache)},
+        sources={
+            "schedule": schedule_proof,
+            "finder": finder_proof,
+            "player_logs": player_proof,
+        },
+        games_due=observed,
+        missing_team_or_player_sides=missing_sides,
+        team_rows=len(teams),
+        player_rows=len(players),
+        schedule_age_seconds=source_age_seconds,
+        schedule_within_freshness_target=source_age_seconds <= MAX_ACTIVE_LAG_HOURS * 3600,
+    )
+    return report, normalized_schedule, canonical, players
+
+
 def acquire_mirror_core(cache_dir, work, *, revision=None):
     """Stage exactly the scheduled core sources and record their independent freshness."""
     work = Path(work).resolve()
@@ -138,7 +214,9 @@ def acquire_mirror_core(cache_dir, work, *, revision=None):
         cache = SourceCache(cache_dir)
         cache.require_transport_unblocked()
         inventory = discover_mirror(revision, cache=cache)
-        _write(work / "inventory.json", inventory)
+        inventory_path = work / "inventory.json"
+        _write(inventory_path, inventory)
+        result["inventory_sha256"] = sha256(inventory_path.read_bytes()).hexdigest()
         selected_revision = inventory["revision"]
         delta = mirror_delta(cache, inventory, [], core_only=True)
         _write(work / "core-plan.json", delta)
@@ -148,77 +226,10 @@ def acquire_mirror_core(cache_dir, work, *, revision=None):
         if acquisition["state"] != "transport_staged_not_qualified":
             raise ValueError("Core transport ended before every planned source was staged")
 
-        (schedule,) = inventory["entries"]["scheduleleaguev2"]
-        (finder,) = inventory["entries"]["leaguegamefinder"]
-        (player_logs,) = inventory["entries"]["playergamelogs"]
-        selection = RetainedSchedule(
-            cache.root, selected_revision, schedule["sha"], finder["sha"], player_logs["sha"]
-        )
-        schedule_raw, schedule_proof = _read_retained_schedule(selection, SEASON, cache=cache)
-        finder_raw, finder_proof = _read_retained_original(
-            cache, selected_revision, finder["sha"], finder["path"]
-        )
-        player_raw, player_proof = _read_retained_original(
-            cache, selected_revision, player_logs["sha"], player_logs["path"]
-        )
-        teams, players = _retained_core_frames(SEASON, finder_raw, player_raw)
-        if (
-            teams.empty
-            or players.empty
-            or teams.duplicated(["GAME_ID", "TEAM_ID"]).any()
-            or players.duplicated(["GAME_ID", "TEAM_ID", "PLAYER_ID"]).any()
-        ):
-            raise ValueError("Empty or duplicate core source identities")
-        canonical = build_canonical_game_identity(
-            teams.rename(
-                columns={
-                    "GAME_ID": "game_id",
-                    "GAME_DATE": "game_date",
-                    "TEAM_ID": "team_id",
-                    "TEAM_ABBREVIATION": "team_abbr",
-                    "TEAM_NAME": "team_name",
-                    "MATCHUP": "matchup",
-                    "WL": "wl",
-                }
-            )
-        ).assign(is_final=1)
-        normalized_schedule = normalize_official_schedule(schedule_raw, SEASON)
-        checked = datetime.fromisoformat(schedule_proof["checked_at"])
-        observed = due_population(normalized_schedule, canonical, checked)
-        final = official_final_rows(normalized_schedule)
-        scheduled_sides = {
-            str(row.game_id).zfill(10): {row.source_home_team_id, row.source_away_team_id}
-            for row in final.itertuples(index=False)
-        }
-        team_sides = teams.groupby("GAME_ID")["TEAM_ID"].agg(set).to_dict()
-        player_sides = players.groupby("GAME_ID")["TEAM_ID"].agg(set).to_dict()
-        missing_sides = [
-            game
-            for game in observed["due_game_ids"]
-            if game not in scheduled_sides
-            or scheduled_sides[game] != team_sides.get(game)
-            or scheduled_sides[game] != player_sides.get(game)
-        ]
-        source_age_seconds = (
-            checked - datetime.fromisoformat(schedule_proof["source_as_of"])
-        ).total_seconds()
-        normalized_schedule.to_csv(work / "schedule.csv", index=False)
-        canonical.to_csv(work / "games.csv", index=False)
-        result.update(
-            state="core_observed",
-            selection=asdict(selection) | {"cache": str(selection.cache)},
-            sources={
-                "schedule": schedule_proof,
-                "finder": finder_proof,
-                "player_logs": player_proof,
-            },
-            games_due=observed,
-            missing_team_or_player_sides=missing_sides,
-            team_rows=len(teams),
-            player_rows=len(players),
-            schedule_age_seconds=source_age_seconds,
-            schedule_within_freshness_target=source_age_seconds <= MAX_ACTIVE_LAG_HOURS * 3600,
-        )
+        inspection, schedule, games, _ = _inspect_mirror_core(cache, inventory)
+        schedule.to_csv(work / "schedule.csv", index=False)
+        games.to_csv(work / "games.csv", index=False)
+        result.update(inspection)
     except Exception as error:
         result["error_type"] = type(error).__name__
     finally:
@@ -226,17 +237,36 @@ def acquire_mirror_core(cache_dir, work, *, revision=None):
     return result
 
 
-def mirror_supplement_plan(cache_dir, core_work, previous_inventory, retained_roles):
+def mirror_supplement_plan(cache_dir, core_work, previous_inventory, retained_roles, role_evidence):
     """Plan ancillary inputs and identify role rows with unchanged source and player keys."""
     work = Path(core_work)
-    inventory = json.loads((work / "inventory.json").read_bytes())
+    inventory_raw = (work / "inventory.json").read_bytes()
+    inventory = json.loads(inventory_raw)
     previous_raw = Path(previous_inventory).read_bytes()
     previous = json.loads(previous_raw)
+    evidence_raw = Path(role_evidence).read_bytes()
+    evidence = json.loads(evidence_raw)
+    role_raw = Path(retained_roles).read_bytes()
+    if (
+        evidence.get("qualification") != "verified_player_starter_roles"
+        or evidence.get("season") != SEASON
+        or evidence.get("season_type") != KIND
+        or evidence.get("mirror_revision") != previous["revision"]
+        or evidence.get("mirror_inventory_sha256") != sha256(previous_raw).hexdigest()
+        or evidence.get("starter_roles_sha256") != sha256(role_raw).hexdigest()
+    ):
+        raise ValueError("Prior inventory and role inputs differ from verified evidence")
+    verified_game_ids = evidence["verified_game_ids"]
+    if len(verified_game_ids) != len(set(verified_game_ids)) or not all(
+        re.fullmatch(r"00226\d{5}", game) for game in verified_game_ids
+    ):
+        raise ValueError("Verified starter-role game identities are invalid")
     result = json.loads((work / "core-observation.json").read_bytes())
     revision = inventory["revision"]
     if (
         result["state"] != "core_observed"
         or result["mirror_revision"] != revision
+        or result["inventory_sha256"] != sha256(inventory_raw).hexdigest()
         or result["missing_team_or_player_sides"]
         or result["games_due"]["missing_due_game_ids"]
         or not re.fullmatch(r"[0-9a-f]{40}", previous["revision"])
@@ -245,18 +275,14 @@ def mirror_supplement_plan(cache_dir, core_work, previous_inventory, retained_ro
 
     cache = SourceCache(cache_dir)
     cache.require_transport_unblocked()
-    captures = []
-    for name, endpoint in (("finder", "leaguegamefinder"), ("player_logs", "playergamelogs")):
-        proof = result["sources"][name]
-        (pin,) = inventory["entries"][endpoint]
-        if (pin["path"], pin["sha"]) != (proof["path"], proof["blob"]):
-            raise ValueError("Core observation and mirror source inventory differ")
-        raw, actual = _read_retained_original(cache, revision, pin["sha"], pin["path"])
-        if actual != proof:
-            raise ValueError("Core observation and retained original differ")
-        captures.append(raw)
-    _, players = _retained_core_frames(SEASON, *captures)
-    due = set(result["games_due"]["due_game_ids"])
+    recorded_at = datetime.fromisoformat(result["games_due"]["checked_at"])
+    if recorded_at.tzinfo is None or recorded_at > datetime.now(UTC):
+        raise ValueError("Invalid core observation cutoff")
+    inspected, _, _, players = _inspect_mirror_core(cache, inventory, checked_at=recorded_at)
+    for name in ("sources", "games_due", "missing_team_or_player_sides"):
+        if inspected[name] != result[name]:
+            raise ValueError("Core observation differs from exact retained source replay")
+    due = set(inspected["games_due"]["due_game_ids"])
     current_players = {
         game: set(rows[["TEAM_ID", "PLAYER_ID"]].itertuples(index=False, name=None))
         for game, rows in players.loc[players["GAME_ID"].isin(due)].groupby("GAME_ID")
@@ -264,17 +290,17 @@ def mirror_supplement_plan(cache_dir, core_work, previous_inventory, retained_ro
     if set(current_players) != due:
         raise ValueError("Retained player log does not cover the observed due population")
 
-    role_raw = Path(retained_roles).read_bytes()
     roles = pd.read_csv(BytesIO(role_raw), dtype={"game_id": str})
     if not roles["season"].eq(SEASON).all() or not roles["season_type"].eq(KIND).all():
         raise ValueError("Retained starter roles belong to a different season or population")
     roles["game_id"] = roles["game_id"].str.zfill(10)
     prior_roles = {}
-    for game, rows in roles.loc[roles["game_id"].isin(due)].groupby("game_id"):
+    candidates = due.intersection(verified_game_ids)
+    for game, rows in roles.loc[roles["game_id"].isin(candidates)].groupby("game_id"):
         if (
             rows["role_source_trusted"].eq(1).all()
             and rows["starter_flag"].isin([0, 1]).all()
-            and not rows.duplicated(["team_id", "player_id"]).any()
+            and not rows.duplicated("player_id").any()
             and len(rows.groupby("team_id")) == 2
             and rows.groupby("team_id")["starter_flag"].sum().eq(5).all()
         ):
@@ -319,6 +345,7 @@ def mirror_supplement_plan(cache_dir, core_work, previous_inventory, retained_ro
         "role_inputs_missing_from_mirror": sorted(due - indexed_due),
         "previous_inventory_sha256": sha256(previous_raw).hexdigest(),
         "retained_role_input_sha256": sha256(role_raw).hexdigest(),
+        "retained_role_evidence_sha256": sha256(evidence_raw).hexdigest(),
         "production_writes": 0,
     }
 
@@ -521,6 +548,7 @@ def main():
     supplement.add_argument("--core-work", type=Path, required=True)
     supplement.add_argument("--previous-inventory", type=Path, required=True)
     supplement.add_argument("--retained-roles", type=Path, required=True)
+    supplement.add_argument("--role-evidence", type=Path, required=True)
     supplement.add_argument("--output", type=Path, required=True)
     run = sub.add_parser("run")
     run.add_argument("archive", type=Path)
@@ -547,7 +575,11 @@ def main():
         return
     if args.command == "mirror-supplement-plan":
         outcome = mirror_supplement_plan(
-            args.cache, args.core_work, args.previous_inventory, args.retained_roles
+            args.cache,
+            args.core_work,
+            args.previous_inventory,
+            args.retained_roles,
+            args.role_evidence,
         )
         _write(args.output, outcome)
         return
