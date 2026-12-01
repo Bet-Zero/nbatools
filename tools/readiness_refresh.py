@@ -42,7 +42,8 @@ PATH = re.compile(
     r"(?:playergamelogs|leaguegamefinder|leaguedashplayerstats|leaguedashteamstats|"
     r"leaguestandingsv3)/2027/[a-z_-]+\.json|"
     r"commonteamroster/2027/[0-9]{10}\.json|"
-    r"(?:boxscoretraditionalv3|boxscoresummaryv3|playbyplayv3)/2027/00226\d{5}\.json)"
+    r"(?:boxscoretraditionalv3|boxscoresummaryv3|playbyplayv3|gamerotation)"
+    r"/2027/00226\d{5}\.json)"
 )
 MIRROR_SEASON = "2027"
 MIRROR_API = f"https://api.github.com/repos/{MIRROR}"
@@ -60,6 +61,12 @@ MIRROR_CORE_PATHS = {
     f"nba_stats/json/leaguegamefinder/{MIRROR_SEASON}/{MIRROR_FILES['leaguegamefinder']}",
     f"nba_stats/json/playergamelogs/{MIRROR_SEASON}/{MIRROR_FILES['playergamelogs']}",
 }
+PERIOD_EVIDENCE_ENDPOINTS = (
+    "boxscoretraditionalv3",
+    "boxscoresummaryv3",
+    "playbyplayv3",
+    "gamerotation",
+)
 MIRROR_RANGE_PATH = (
     f"nba_stats/json/playergamelogs/{MIRROR_SEASON}/{MIRROR_FILES['playergamelogs']}"
 )
@@ -991,7 +998,9 @@ def _mirror_request_count(job):
     return 1 + int(job["bytes"] > MAX_CAPTURE_BYTES)
 
 
-def discover_mirror(revision=None, *, include_summaries=False, cache=None):
+def discover_mirror(
+    revision=None, *, include_summaries=False, include_period_evidence=False, cache=None
+):
     """Inventory the existing core, auxiliary and role sources without body reads."""
     if revision is None:
         (commit,) = _mirror_metadata("commits?per_page=1")
@@ -1015,7 +1024,9 @@ def discover_mirror(revision=None, *, include_summaries=False, cache=None):
     source = subtree(subtree(root, "nba_stats"), "json")
     entries = {}
     endpoints = [*MIRROR_FILES, "commonteamroster", "boxscoretraditionalv3"]
-    if include_summaries:
+    if include_period_evidence:
+        endpoints.extend(PERIOD_EVIDENCE_ENDPOINTS[1:])
+    elif include_summaries:
         endpoints.append("boxscoresummaryv3")
     for endpoint in endpoints:
         tree = subtree(source, endpoint)
@@ -1107,6 +1118,55 @@ def mirror_delta(cache, inventory, due_ids, *, core_only=False):
         "planned_response_bytes": sum(row["bytes"] for row in jobs),
         "reused_originals": len(selected) - len(jobs),
         "classification": "transport_staging_only",
+        "production_writes": 0,
+    }
+
+
+def period_evidence_plan(cache, inventory, game_ids):
+    """Select the exact archived originals needed for a bounded clock and score proof."""
+    if (
+        not game_ids
+        or len(game_ids) != len(set(game_ids))
+        or not all(re.fullmatch(r"00226\d{5}", game) for game in game_ids)
+    ):
+        raise ValueError("Exact unique current-season game IDs required")
+    entries = {}
+    wanted = set(game_ids)
+    for endpoint in PERIOD_EVIDENCE_ENDPOINTS:
+        prefix = f"nba_stats/json/{endpoint}/{MIRROR_SEASON}"
+        eligible = {f"{prefix}/{gid}.json" for gid in wanted}
+        rows = [row for row in inventory["entries"].get(endpoint, []) if row["path"] in eligible]
+        if len(rows) != len(eligible) or {row["path"] for row in rows} != eligible:
+            raise ValueError(f"The pinned inventory lacks an exact {endpoint} source set")
+        entries[endpoint] = rows
+    return {
+        "mirror": mirror_delta(cache, {**inventory, "entries": entries}, wanted),
+        "game_ids": sorted(wanted),
+        "production_writes": 0,
+        "canonical_period_rows_accepted": 0,
+    }
+
+
+def period_clock_proof(cache, inventory, game_id):
+    from tools.period_event_evidence import rotation_clock_facts
+
+    selection = period_evidence_plan(cache, inventory, [game_id])
+    if selection["mirror"]["jobs"]:
+        raise ValueError("The exact archived period inputs must be staged first")
+    sources = {}
+    revision = inventory["revision"]
+    for endpoint in ("gamerotation", "boxscoretraditionalv3", "boxscoresummaryv3"):
+        path = f"nba_stats/json/{endpoint}/{MIRROR_SEASON}/{game_id}.json"
+        (entry,) = [item for item in inventory["entries"][endpoint] if item["path"] == path]
+        record = cache.mirror_record(path=path, blob=entry["sha"], revision=revision)
+        if record is None:
+            raise ValueError("Cached period input has no binding to the selected revision")
+        sources[endpoint] = cache.read(record)
+    return {
+        **rotation_clock_facts(
+            sources["gamerotation"], sources["boxscoretraditionalv3"], sources["boxscoresummaryv3"]
+        ),
+        "mirror_revision": revision,
         "production_writes": 0,
     }
 
@@ -1415,6 +1475,7 @@ def main():
     discovery = sub.add_parser("discover-mirror")
     discovery.add_argument("--revision")
     discovery.add_argument("--include-summaries", action="store_true")
+    discovery.add_argument("--include-period-evidence", action="store_true")
     discovery.add_argument("--output", required=True, type=Path)
     planning = sub.add_parser("plan")
     planning.add_argument("--schedule", required=True, type=Path)
@@ -1424,6 +1485,14 @@ def main():
     planning.add_argument("--checked-at")
     planning.add_argument("--mirror-only", nargs="?", const="all", choices=("core", "all"))
     planning.add_argument("--output", required=True, type=Path)
+    periods = sub.add_parser("period-evidence-plan")
+    periods.add_argument("--inventory", required=True, type=Path)
+    periods.add_argument("--game-id", required=True, action="append")
+    periods.add_argument("--output", required=True, type=Path)
+    clocks = sub.add_parser("period-clock-proof")
+    clocks.add_argument("--inventory", required=True, type=Path)
+    clocks.add_argument("--game-id", required=True)
+    clocks.add_argument("--output", required=True, type=Path)
     staging = sub.add_parser("stage")
     staging.add_argument("plan", type=Path)
     package = sub.add_parser("package")
@@ -1435,7 +1504,10 @@ def main():
     if args.command == "discover-mirror":
         cache = SourceCache(args.cache) if args.cache is not None else None
         result = discover_mirror(
-            args.revision, include_summaries=args.include_summaries, cache=cache
+            args.revision,
+            include_summaries=args.include_summaries,
+            include_period_evidence=args.include_period_evidence,
+            cache=cache,
         )
         _write(args.output, result)
         summary = {key: value for key, value in result.items() if key != "entries"}
@@ -1447,6 +1519,14 @@ def main():
     if args.command == "plan" and args.mirror_only and args.period_counts is not None:
         parser.error("--period-counts applies to direct-source planning")
     cache = SourceCache(args.cache)
+    if args.command == "period-evidence-plan":
+        result = period_evidence_plan(cache, json.loads(args.inventory.read_bytes()), args.game_id)
+        _write(args.output, result)
+        return
+    if args.command == "period-clock-proof":
+        result = period_clock_proof(cache, json.loads(args.inventory.read_bytes()), args.game_id)
+        _write(args.output, result)
+        return
     if args.command == "seed":
         result = cache.import_collection(args.archive, args.sha256)
     elif args.command == "import-run":

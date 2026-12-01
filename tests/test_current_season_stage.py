@@ -11,7 +11,7 @@ from fractions import Fraction
 import pandas as pd
 import pytest
 
-from tools.period_event_evidence import clock_facts, period_facts
+from tools.period_event_evidence import clock_facts, period_facts, rotation_clock_facts
 from tools.stage_current_season import (
     PARTIAL,
     _whole_original,
@@ -36,6 +36,91 @@ def facts_for(gid):
         },
     )
     return raw, whole, facts
+
+
+def rotation_sources():
+    from pathlib import Path
+
+    proof = (
+        Path(__file__).resolve().parents[1]
+        / "working/nba-tools-completion-program/source-evidence"
+        / "w9-current-281-20261129/period-0302-20261201"
+    )
+    evidence = json.loads((proof / "qualification.json").read_bytes())
+    with zipfile.ZipFile(proof / evidence["archive"]["path"]) as archive:
+        bodies = {
+            name: archive.read(f"{name}.json")
+            for name in (
+                "gamerotation",
+                "boxscoretraditionalv3",
+                "boxscoresummaryv3",
+                "playbyplayv3",
+            )
+        }
+    return bodies, evidence
+
+
+def test_rotation_proves_elapsed_clocks_without_reassigning_an_event():
+    bodies, evidence = rotation_sources()
+    result = rotation_clock_facts(
+        bodies["gamerotation"], bodies["boxscoretraditionalv3"], bodies["boxscoresummaryv3"]
+    )
+    assert json.loads(json.dumps(result)) == evidence["scorer_clock_proof"]
+    assert result["canonical_period_rows_accepted"] == 0
+    assert (
+        sum(
+            len(players)
+            for sides in result["period_deciseconds"].values()
+            for players in sides.values()
+        )
+        == 76
+    )
+    assert all(
+        sum(players.values()) == 36_000
+        for sides in result["period_deciseconds"].values()
+        for players in sides.values()
+    )
+    game = json.loads(bodies["boxscoretraditionalv3"])["boxScoreTraditional"]
+    scores = {
+        game[side]["teamId"]: game[side]["statistics"]["points"]
+        for side in ("homeTeam", "awayTeam")
+    }
+    events = period_facts(bodies["playbyplayv3"], game_id=game["gameId"], final_teams=scores)
+    with pytest.raises(ValueError, match="Event actor absent from lineup"):
+        clock_facts(
+            bodies["playbyplayv3"],
+            bodies["boxscoretraditionalv3"],
+            period_report=events,
+            only_periods={2},
+        )
+
+
+@pytest.mark.parametrize(
+    "failure,message",
+    [
+        ("game", "Rotation request differs"),
+        ("interval", "does not track five"),
+        ("box_clock", "whole-game player clocks disagree"),
+        ("summary_side", "Rotation team scope differs"),
+    ],
+)
+def test_rotation_rejects_unreconciled_source_scope(failure, message):
+    bodies, _ = rotation_sources()
+    rotation, whole, summary = (
+        json.loads(bodies[name])
+        for name in ("gamerotation", "boxscoretraditionalv3", "boxscoresummaryv3")
+    )
+    if failure == "game":
+        rotation["parameters"]["GameID"] = "0022600001"
+    elif failure == "interval":
+        table = rotation["resultSets"][0]
+        table["rowSet"][0][table["headers"].index("OUT_TIME_REAL")] -= 1
+    elif failure == "box_clock":
+        whole["boxScoreTraditional"]["homeTeam"]["players"][0]["statistics"]["minutes"] = "01:00"
+    else:
+        summary["boxScoreSummary"]["homeTeam"]["teamId"] = 1610612747
+    with pytest.raises(ValueError, match=message):
+        rotation_clock_facts(*(json.dumps(body).encode() for body in (rotation, whole, summary)))
 
 
 def test111_metadata_resolves_from_all_events_without_removing_duplicate():

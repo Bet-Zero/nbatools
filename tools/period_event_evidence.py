@@ -40,6 +40,76 @@ def event_clock(value):
     return _literal_clock_seconds(value)
 
 
+def rotation_clock_facts(rotation_raw, whole_raw, summary_raw):
+    """Prove elapsed player clocks from the scorer's own stints, with no event credits."""
+    from nbatools.commands.pipeline.player_game_availability_report import _rotation_side
+    from nbatools.commands.pipeline.structured_participation import _table
+    from tools.readiness_refresh import period_count
+
+    rotation = json.loads(rotation_raw)
+    whole = json.loads(whole_raw)["boxScoreTraditional"]
+    summary = json.loads(summary_raw)
+    gid = whole["gameId"]
+    require(
+        rotation.get("resource") == "gamerotation"
+        and rotation.get("parameters") == {"GameID": gid, "LeagueID": "00"},
+        "Rotation request differs from the retained whole game",
+    )
+    count = period_count(summary, gid)
+    boundaries = [0, 7_200, 14_400, 21_600, *[28_800 + n * 3_000 for n in range(count - 3)]]
+    periods = {window: {} for window in range(1, count + 1)}
+    rounding = {}
+    source_team_ids = set()
+    for side, table in (("homeTeam", "HomeTeam"), ("awayTeam", "AwayTeam")):
+        team = whole[side]
+        tid = team["teamId"]
+        require(tid == summary["boxScoreSummary"][side]["teamId"], "Rotation team scope differs")
+        source_team_ids.add(tid)
+        players = {item["personId"]: item for item in team["players"]}
+        require(len(players) == len(team["players"]), "Duplicate whole-game rotation identity")
+        frame, end = _rotation_side(_table(rotation, table), gid, tid)
+        require(end == boundaries[-1], "Rotation and Summary game durations disagree")
+        require(set(frame.PERSON_ID) <= set(players), "Rotation includes an unlisted player")
+        stints = defaultdict(list)
+        for row in frame.itertuples(index=False):
+            stints[int(row.PERSON_ID)].append((int(row.start), int(row.end)))
+
+        for pid, player in players.items():
+            total = sum(stop - start for start, stop in stints[pid])
+            whole_seconds = _literal_clock_seconds(player["statistics"]["minutes"])
+            difference = Fraction(total, 10) - whole_seconds
+            require(
+                abs(difference) <= Fraction(1, 2), "Rotation and whole-game player clocks disagree"
+            )
+            if difference:
+                rounding[pid] = str(difference)
+
+        for window, (begin, finish) in enumerate(zip(boundaries, boundaries[1:]), start=1):
+            deciseconds = {
+                pid: sum(max(0, min(stop, finish) - max(start, begin)) for start, stop in cells)
+                for pid, cells in sorted(stints.items())
+            }
+            require(
+                sum(deciseconds.values()) == 5 * (finish - begin),
+                "Rotation period denominator differs",
+            )
+            periods[window][tid] = {pid: ticks for pid, ticks in deciseconds.items() if ticks > 0}
+
+    require(len(source_team_ids) == 2, "Rotation needs two distinct official sides")
+    return {
+        "game_id": gid,
+        "period_count": count,
+        "period_deciseconds": periods,
+        "whole_clock_rounding_seconds": rounding,
+        "source_sha256": {
+            "gamerotation": hashlib.sha256(rotation_raw).hexdigest(),
+            "traditional": hashlib.sha256(whole_raw).hexdigest(),
+            "summary": hashlib.sha256(summary_raw).hexdigest(),
+        },
+        "canonical_period_rows_accepted": 0,
+    }
+
+
 def same_clock_score_evidence(raw, *, game_id, final_teams):
     """Qualify replay scoreboard snapshots without moving an event or its clock.
 

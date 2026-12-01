@@ -1,0 +1,318 @@
+{
+  "advanced_requests": 0,
+  "archive": {
+    "bytes": 23394,
+    "path": "official-source-originals.zip",
+    "sha256": "54396d15add55d2388f643e007a2e70fd274f7a9f219081197df5c11913ea572"
+  },
+  "body_requests": 3,
+  "bytes": 281165,
+  "clock_error": "Event actor absent from lineup",
+  "compared_whole_game_credit_cells": 364,
+  "final_scores": {
+    "1610612747": 103,
+    "1610612763": 95
+  },
+  "freshness_observation": {
+    "alternative_discovery": {
+      "archive_host": "basketball-data.billmill.org",
+      "archive_response_bytes": 0,
+      "official_website_control": {
+        "host": "www.nba.com",
+        "qualification": "no_payload_proxy_connect_403",
+        "response_bytes": 0
+      },
+      "qualification": "no_payload_proxy_connect_403",
+      "repository": "https://github.com/llimllib/nba_data/blob/main/docs/v2.md"
+    },
+    "archive": "https://github.com/sportsdataverse/hoopR-nba-stats-raw",
+    "freshness_target_seconds": 86400,
+    "production_freshness_qualified": false,
+    "schedule_age_seconds": 96237.235894,
+    "schedule_observation": {
+      "blob": "260242d50f7913e6b2832383f31b4a575211c48d",
+      "checked_at": "2026-12-01T10:44:20.258894+00:00",
+      "path": "nba_stats/json/scheduleleaguev2/2027.json",
+      "reported_finals": 296,
+      "revision": "269b169b6a38e02eecd92cf1c8b5b9e5a6660f9d",
+      "scheduled_rows": 1228,
+      "sha256": "52cebbb830376f01f2b6571027575a4c65152322cb9ff93412296c7fac4a77af",
+      "source_as_of": "2026-11-30T08:00:23.023000+00:00"
+    },
+    "schedule_revision_history": [
+      {
+        "committed_at": "2026-11-30T13:13:28Z",
+        "revision": "d67b4f6c72eab24a6295ecd8eb0b6dc86adca4e0"
+      },
+      {
+        "committed_at": "2026-11-29T13:13:01Z",
+        "revision": "ed26ce2a58801a89bc0ecaeb8a9724f5c0efcdd1"
+      },
+      {
+        "committed_at": "2026-11-28T13:13:14Z",
+        "revision": "65f69838140f233138095df08c51121e26290e05"
+      },
+      {
+        "committed_at": "2026-11-27T13:11:13Z",
+        "revision": "f45e61330a560ebe9a3ee3d55a2bd1ed00cdc084"
+      },
+      {
+        "committed_at": "2026-11-26T13:13:41Z",
+        "revision": "cd0148a371dc7b347079f5d1c0445d9cc2d8ccda"
+      },
+      {
+        "committed_at": "2026-11-25T13:11:54Z",
+        "revision": "871dfd35536677743481d5bf55bf15e100ee33eb"
+      },
+      {
+        "committed_at": "2026-11-24T13:13:23Z",
+        "revision": "6ea2d3c86197fb1dccbae7ce85bc3cfcc63321cb"
+      },
+      {
+        "committed_at": "2026-11-23T13:12:50Z",
+        "revision": "43725c5c49104f56acea33d98b3f589fbdca265b"
+      }
+    ],
+    "schedule_revision_history_url": "https://api.github.com/repos/sportsdataverse/hoopR-nba-stats-raw/commits?path=nba_stats%2Fjson%2Fscheduleleaguev2%2F2027.json&per_page=8",
+    "source_to_schedule_commit_seconds": 18784.977
+  },
+  "full_game_credit_differences": [],
+  "game_id": "0022600302",
+  "independent_scores_match": true,
+  "lineup_credit_conflict": {
+    "period": 2,
+    "player_id": 1629660,
+    "rotation_confirms_actor_off_floor": true,
+    "substituted_out_action_id": 169,
+    "substitution_deciseconds_elapsed": 9740,
+    "substitution_q_clock": "PT07M46.00S",
+    "team_id": 1610612763,
+    "turnover_action_id": 171,
+    "turnover_deciseconds_elapsed": 9770,
+    "turnover_q_clock": "PT07M43.00S"
+  },
+  "official_period_scores": {
+    "1": {
+      "1610612747": 33,
+      "1610612763": 16
+    },
+    "2": {
+      "1610612747": 25,
+      "1610612763": 24
+    },
+    "3": {
+      "1610612747": 19,
+      "1610612763": 24
+    },
+    "4": {
+      "1610612747": 26,
+      "1610612763": 31
+    }
+  },
+  "operator_replay": {
+    "new_originals": 0,
+    "new_response_bytes": 0,
+    "production_writes": 0,
+    "same_verified_clock_proof": true
+  },
+  "period_count": 4,
+  "pinned_period_file_inventory": {
+    "all_four_files_indexed": 295,
+    "checked_at": "2026-12-01T10:44:20.258894+00:00",
+    "due_games": 296,
+    "indexed_counts": {
+      "boxscoresummaryv3": 296,
+      "boxscoretraditionalv3": 296,
+      "gamerotation": 296,
+      "playbyplayv3": 295
+    },
+    "missing": {
+      "playbyplayv3": [
+        "0022600311"
+      ]
+    },
+    "qualification_scope": "file_inventory_only"
+  },
+  "production_writes": 0,
+  "qualification": "official_period_score_and_elapsed_clock_fields_only",
+  "qualified_period_rows": 0,
+  "rate_basis_errors": {
+    "1": {},
+    "2": {
+      "ast_pct": "Event actor absent from lineup",
+      "reb_pct": "Event actor absent from lineup",
+      "usg_pct": "Event actor absent from lineup"
+    },
+    "3": {},
+    "4": {}
+  },
+  "receipts": {
+    "boxscoresummaryv3": {
+      "blob": "a9fa17bd08d64f7c35eb87761498c9b16f85afc1",
+      "bytes": 18229,
+      "path": "nba_stats/json/boxscoresummaryv3/2027/0022600302.json",
+      "provenance": {
+        "bytes": 18229,
+        "sha256": "653dffeff7364322070ddd6e56612bec6bfa8e2080a3e73178200bc25d0e11e6",
+        "url": "https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-stats-raw/269b169b6a38e02eecd92cf1c8b5b9e5a6660f9d/nba_stats/json/boxscoresummaryv3/2027/0022600302.json"
+      },
+      "revision": "269b169b6a38e02eecd92cf1c8b5b9e5a6660f9d",
+      "sha256": "653dffeff7364322070ddd6e56612bec6bfa8e2080a3e73178200bc25d0e11e6"
+    },
+    "boxscoretraditionalv3": {
+      "blob": "48523fae190ab8ac7accbc49a35390ec1caa343e",
+      "bytes": 19745,
+      "path": "nba_stats/json/boxscoretraditionalv3/2027/0022600302.json",
+      "provenance": {
+        "bytes": 19745,
+        "sha256": "08ec4b717127912d544270fa0ff6bb66ba94c485865a80fdccc65b49fef97945",
+        "url": "https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-stats-raw/269b169b6a38e02eecd92cf1c8b5b9e5a6660f9d/nba_stats/json/boxscoretraditionalv3/2027/0022600302.json"
+      },
+      "revision": "269b169b6a38e02eecd92cf1c8b5b9e5a6660f9d",
+      "sha256": "08ec4b717127912d544270fa0ff6bb66ba94c485865a80fdccc65b49fef97945"
+    },
+    "gamerotation": {
+      "blob": "2a53c4228e4a3da8d4e1c06ebc2db1b122075960",
+      "bytes": 9878,
+      "production_writes": 0,
+      "revision": "269b169b6a38e02eecd92cf1c8b5b9e5a6660f9d",
+      "sha256": "bc520401dbcdd94b688dd296af0ef864a0dede42a30c1cacfe576ed07202a8eb",
+      "url": "https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-stats-raw/269b169b6a38e02eecd92cf1c8b5b9e5a6660f9d/nba_stats/json/gamerotation/2027/0022600302.json"
+    },
+    "playbyplayv3": {
+      "blob": "a3c65a4d7028e1b17b8c7cd34aa64bcfb35436ff",
+      "bytes": 253058,
+      "path": "nba_stats/json/playbyplayv3/2027/0022600302.json",
+      "provenance": {
+        "bytes": 253058,
+        "sha256": "78d79cfd0d08cc5c7a951adb1c9afde51c1253ed0aff90dd06ee62e5bf1576e6",
+        "url": "https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-stats-raw/269b169b6a38e02eecd92cf1c8b5b9e5a6660f9d/nba_stats/json/playbyplayv3/2027/0022600302.json"
+      },
+      "revision": "269b169b6a38e02eecd92cf1c8b5b9e5a6660f9d",
+      "sha256": "78d79cfd0d08cc5c7a951adb1c9afde51c1253ed0aff90dd06ee62e5bf1576e6"
+    }
+  },
+  "retained_credit_actions": 406,
+  "revision": "269b169b6a38e02eecd92cf1c8b5b9e5a6660f9d",
+  "score_metadata_used": false,
+  "scorer_clock_proof": {
+    "canonical_period_rows_accepted": 0,
+    "game_id": "0022600302",
+    "period_count": 4,
+    "period_deciseconds": {
+      "1": {
+        "1610612747": {
+          "1629020": 2217,
+          "1629029": 7200,
+          "1629656": 3870,
+          "1629680": 3330,
+          "1630533": 2260,
+          "1630559": 4983,
+          "1630572": 3350,
+          "1631117": 4940,
+          "1631222": 3850
+        },
+        "1610612763": {
+          "1629660": 3850,
+          "1630191": 2650,
+          "1631200": 4525,
+          "1641707": 3350,
+          "1641765": 2840,
+          "1642285": 3332,
+          "1642377": 3893,
+          "1642907": 5260,
+          "1642914": 3300,
+          "1643133": 3000
+        }
+      },
+      "2": {
+        "1610612747": {
+          "1629012": 5250,
+          "1629029": 3530,
+          "1629656": 3030,
+          "1629680": 3670,
+          "1630533": 4350,
+          "1630559": 6120,
+          "1630572": 1580,
+          "1631117": 5620,
+          "1631222": 2850
+        },
+        "1610612763": {
+          "1629660": 3760,
+          "1630191": 3220,
+          "1631200": 4490,
+          "1641707": 3230,
+          "1641765": 1410,
+          "1642285": 3440,
+          "1642377": 4660,
+          "1642907": 3530,
+          "1642914": 3670,
+          "1642942": 2560,
+          "1643133": 2030
+        }
+      },
+      "3": {
+        "1610612747": {
+          "1629020": 3060,
+          "1629029": 7200,
+          "1629656": 4130,
+          "1629680": 3070,
+          "1630533": 2340,
+          "1630559": 4860,
+          "1630572": 3570,
+          "1631117": 4140,
+          "1631222": 3630
+        },
+        "1610612763": {
+          "1629660": 3630,
+          "1630191": 2530,
+          "1631200": 5400,
+          "1641707": 3570,
+          "1642285": 3570,
+          "1642377": 3630,
+          "1642907": 5400,
+          "1642914": 1800,
+          "1642942": 4400,
+          "1643133": 2070
+        }
+      },
+      "4": {
+        "1610612747": {
+          "1629012": 3580,
+          "1629029": 3620,
+          "1629656": 3620,
+          "1629680": 3580,
+          "1630533": 3310,
+          "1630559": 6020,
+          "1630572": 1180,
+          "1631117": 6020,
+          "1631222": 5070
+        },
+        "1610612763": {
+          "1629660": 5150,
+          "1630191": 3270,
+          "1631200": 5150,
+          "1641707": 3930,
+          "1642285": 5291,
+          "1642377": 3959,
+          "1642907": 4490,
+          "1642942": 4280,
+          "1643133": 480
+        }
+      }
+    },
+    "source_sha256": {
+      "gamerotation": "bc520401dbcdd94b688dd296af0ef864a0dede42a30c1cacfe576ed07202a8eb",
+      "summary": "653dffeff7364322070ddd6e56612bec6bfa8e2080a3e73178200bc25d0e11e6",
+      "traditional": "08ec4b717127912d544270fa0ff6bb66ba94c485865a80fdccc65b49fef97945"
+    },
+    "whole_clock_rounding_seconds": {
+      "1629020": "-3/10",
+      "1630559": "3/10",
+      "1631200": "-1/2",
+      "1642285": "3/10",
+      "1642377": "1/5"
+    }
+  },
+  "source_events": 515
+}

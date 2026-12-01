@@ -260,6 +260,24 @@ readiness still requires separate validation and qualified period stats.
 Place the prior inventory and native role CSV from the verified source
 baseline in the prior work directory. Pass its qualification receipt as
 `--role-evidence`.
+
+When a current-season game's period clocks need an independent source, use
+the exact mirror revision and game identity. The existing staging limits
+apply to all four archived originals.
+
+```bash
+python -m tools.readiness_refresh --cache work/source-cache discover-mirror \
+  --include-period-evidence --revision "$MIRROR_REVISION" --output work/period-inventory.json
+python -m tools.readiness_refresh --cache work/source-cache period-evidence-plan \
+  --inventory work/period-inventory.json --game-id "$GAME_ID" --output work/period-plan.json
+python -m tools.readiness_refresh --cache work/source-cache stage work/period-plan.json
+python -m tools.readiness_refresh --cache work/source-cache period-clock-proof \
+  --inventory work/period-inventory.json --game-id "$GAME_ID" --output work/period-clocks.json
+```
+
+The proof checks scorer rotation intervals against the official game duration,
+both teams and the retained whole-game player clocks. It establishes elapsed
+time. Event credits and period rate fields still need their source checks.
 When the season's player log exceeds one 8 MB response, the same plan
 counts both exact HTTP ranges. Its original qualifies for cache reuse only
 after the ordered parts reconstruct the pinned Git blob. Both ranges count
