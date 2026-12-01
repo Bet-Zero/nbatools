@@ -80,10 +80,14 @@ Lakers compatibility check. The first invocation took 5.2633 seconds end to
 end and completed one appearance-data load with empty disk and frame caches.
 The first link was revoked after the original page check stopped before any
 query. The approved replacement link was revoked immediately after all eight
-checks. The registered activation operation requires a fresh read-only
-preflight against the exact Lakers–Rockets base, including the compressed
-backup measurement. Then obtain separate owner approval for one conditional
-active-pointer PUT and zero snapshot PUTs. Independent production
+checks. Read-only activation preparation on exact main `07843399` passed.
+It reverified the Lakers–Rockets base, all 755 candidate files and the
+68,569,454-byte compressed backup with zero R2 writes. The protected writer in
+[run 46638975958](https://github.com/Bet-Zero/nbatools/actions/runs/46638975958)
+awaits owner approval for one conditional active-pointer PUT and zero snapshot
+PUTs. Keep `main` at the prepared SHA until the writer finishes. The exact
+[approval tuple](source-evidence/k08-structured/research/archive-2026-byte-index/golden-state-phoenix/activation-prepared-46638975958.json)
+was independently rehashed from the read-only job log. Independent production
 verification and clean restore follow approved activation. Group
 future league scopes by overlapping games and resolve venue or occupied-side
 gaps before collection. The indexed league model remains prospective. Finish
@@ -119,7 +123,7 @@ LeBron misses, two at home, and a 2–0 Lakers record without Luka at 112 points
 per game. [Reviewed provisional API proof](https://github.com/Bet-Zero/nbatools/pull/691)
 is held during the W8 release gates. The public readiness endpoint remains on
 the historical generation.
-Qualify the returned probe and use it to select a scalable period route.
+Qualify the returned probe when available. It is a one-time source diagnosis.
 The [cloud discovery PR](https://github.com/Bet-Zero/nbatools/pull/693) pins Git metadata and computes deltas without
 manually assembling the mirror inventory. It reused 199 retained originals
 for the 286 due finals. One newly staged 25,500-byte role original matched ten
@@ -142,6 +146,14 @@ source was 26.2 hours old, outside the 24-hour target, despite complete due
 coverage. The checker approved exact `94c8165a` after checking scheduled
 sides, scores, sources and coverage. Verified file contents remain pinned
 independently of future mirror revisions.
+The [cloud period proof](https://github.com/Bet-Zero/nbatools/pull/702)
+reproduced all four Lakers–Memphis period scores and 76 player-quarter clocks
+from the public archive. The official rotation corroborated one play-by-play
+credit conflict. The pinned index supplied all four prerequisite file types
+for 295 of 296 due games, and no complete canonical period rows were accepted.
+The newest sampled schedule original was about five hours old when the archive
+committed it. It was 26 hours 43 minutes old at the later check. Continue
+qualifying a cloud source for current cadence and Advanced period fields.
 Complete source trust and full native validation, then measure
 successive real manual refreshes with duplicates, reordering, late corrections,
 partial failure/retry, unchanged reuse and stale detection. Preserve measured
@@ -166,7 +178,7 @@ Use a concrete owner laptop handoff only if the reviewed
 collector needs the existing laptop transport. Carry forward the remaining product and data-quality
 requirements at their documented triggers. Agent 2, DQ-005, and further K12
 cold-start work stay parked. The two-request W9 follow-up capture is pending.
-The next owner decision is the exact W8 activation after read-only preflight.
+The next owner decision is the exact W8 activation in the waiting protected run.
 Substantial bulk backfills, cost
 or protected-setting changes, retention deletion, and unattended operation
 remain reserved.
