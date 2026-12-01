@@ -12,6 +12,7 @@ import pandas as pd
 import pytest
 
 from tools.period_event_evidence import clock_facts, period_facts, rotation_clock_facts
+from tools.readiness_refresh import SourceCache, git_blob, period_clock_proof
 from tools.stage_current_season import (
     PARTIAL,
     _whole_original,
@@ -96,12 +97,49 @@ def test_rotation_proves_elapsed_clocks_without_reassigning_an_event():
 
 
 @pytest.mark.parametrize(
+    "game_id,pbp_revision,error",
+    [
+        ("0022600302", "a", None),
+        ("0022600303", "a", "does not match the requested archive game"),
+        ("0022600302", "b", "no binding to the selected revision"),
+    ],
+)
+def test_archive_clock_proof_binds_requested_game_and_originals(
+    tmp_path, game_id, pbp_revision, error
+):
+    bodies, evidence = rotation_sources()
+    cache = SourceCache(tmp_path)
+    revision = "a" * 40
+    inventory = {"revision": revision, "entries": {}}
+    for endpoint, raw in bodies.items():
+        path = f"nba_stats/json/{endpoint}/2027/{game_id}.json"
+        blob = git_blob(raw)
+        cache.import_mirror(
+            raw,
+            path=path,
+            blob=blob,
+            revision=pbp_revision * 40 if endpoint == "playbyplayv3" else revision,
+            provenance={},
+        )
+        inventory["entries"][endpoint] = [{"path": path, "sha": blob, "size": len(raw)}]
+    if error:
+        with pytest.raises(ValueError, match=error):
+            period_clock_proof(cache, inventory, game_id)
+    else:
+        result = period_clock_proof(cache, inventory, game_id)
+        assert result.pop("mirror_revision") == revision
+        assert result.pop("production_writes") == 0
+        assert json.loads(json.dumps(result)) == evidence["scorer_clock_proof"]
+
+
+@pytest.mark.parametrize(
     "failure,message",
     [
         ("game", "Rotation request differs"),
         ("interval", "does not track five"),
         ("box_clock", "whole-game player clocks disagree"),
         ("summary_side", "Rotation team scope differs"),
+        ("duplicate_player", "Rotation player appears on both sides"),
     ],
 )
 def test_rotation_rejects_unreconciled_source_scope(failure, message):
@@ -117,8 +155,19 @@ def test_rotation_rejects_unreconciled_source_scope(failure, message):
         table["rowSet"][0][table["headers"].index("OUT_TIME_REAL")] -= 1
     elif failure == "box_clock":
         whole["boxScoreTraditional"]["homeTeam"]["players"][0]["statistics"]["minutes"] = "01:00"
-    else:
+    elif failure == "summary_side":
         summary["boxScoreSummary"]["homeTeam"]["teamId"] = 1610612747
+    else:
+        home, away = (
+            whole["boxScoreTraditional"][side]["players"][0] for side in ("homeTeam", "awayTeam")
+        )
+        original = away["personId"]
+        away["personId"] = home["personId"]
+        table = next(item for item in rotation["resultSets"] if item["name"] == "AwayTeam")
+        player_column = table["headers"].index("PERSON_ID")
+        for row in table["rowSet"]:
+            if row[player_column] == original:
+                row[player_column] = away["personId"]
     with pytest.raises(ValueError, match=message):
         rotation_clock_facts(*(json.dumps(body).encode() for body in (rotation, whole, summary)))
 

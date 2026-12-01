@@ -1153,19 +1153,24 @@ def period_clock_proof(cache, inventory, game_id):
     selection = period_evidence_plan(cache, inventory, [game_id])
     if selection["mirror"]["jobs"]:
         raise ValueError("The exact archived period inputs must be staged first")
-    sources = {}
+    records = {}
     revision = inventory["revision"]
-    for endpoint in ("gamerotation", "boxscoretraditionalv3", "boxscoresummaryv3"):
+    for endpoint in PERIOD_EVIDENCE_ENDPOINTS:
         path = f"nba_stats/json/{endpoint}/{MIRROR_SEASON}/{game_id}.json"
         (entry,) = [item for item in inventory["entries"][endpoint] if item["path"] == path]
         record = cache.mirror_record(path=path, blob=entry["sha"], revision=revision)
         if record is None:
             raise ValueError("Cached period input has no binding to the selected revision")
-        sources[endpoint] = cache.read(record)
+        records[endpoint] = record
+    proof = rotation_clock_facts(
+        cache.read(records["gamerotation"]),
+        cache.read(records["boxscoretraditionalv3"]),
+        cache.read(records["boxscoresummaryv3"]),
+    )
+    if proof["game_id"] != game_id:
+        raise ValueError("Verified rotation game does not match the requested archive game")
     return {
-        **rotation_clock_facts(
-            sources["gamerotation"], sources["boxscoretraditionalv3"], sources["boxscoresummaryv3"]
-        ),
+        **proof,
         "mirror_revision": revision,
         "production_writes": 0,
     }

@@ -60,6 +60,7 @@ def rotation_clock_facts(rotation_raw, whole_raw, summary_raw):
     periods = {window: {} for window in range(1, count + 1)}
     rounding = {}
     source_team_ids = set()
+    source_player_ids = set()
     for side, table in (("homeTeam", "HomeTeam"), ("awayTeam", "AwayTeam")):
         team = whole[side]
         tid = team["teamId"]
@@ -67,6 +68,8 @@ def rotation_clock_facts(rotation_raw, whole_raw, summary_raw):
         source_team_ids.add(tid)
         players = {item["personId"]: item for item in team["players"]}
         require(len(players) == len(team["players"]), "Duplicate whole-game rotation identity")
+        require(source_player_ids.isdisjoint(players), "Rotation player appears on both sides")
+        source_player_ids.update(players)
         frame, end = _rotation_side(_table(rotation, table), gid, tid)
         require(end == boundaries[-1], "Rotation and Summary game durations disagree")
         require(set(frame.PERSON_ID) <= set(players), "Rotation includes an unlisted player")
