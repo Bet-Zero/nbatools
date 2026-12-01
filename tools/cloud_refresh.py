@@ -13,11 +13,12 @@ import os
 import re
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 
+from nbatools.commands.pipeline.game_identity import build_canonical_game_identity
 from nbatools.commands.pipeline.generation_publication import (
     _build_staged_generation,
     validate_staged_generation,
@@ -26,8 +27,19 @@ from nbatools.commands.pipeline.generation_refresh import changed_data_files
 from nbatools.commands.pipeline.official_schedule import normalize_official_schedule
 from nbatools.commands.pipeline.orchestrator import current_refresh_season, refresh_season
 from nbatools.generation_manifest import MANIFEST_PATH, plan_object_reuse
+from nbatools.readiness import MAX_ACTIVE_LAG_HOURS
 from tools.cloud_backup import restore_backup
-from tools.readiness_refresh import SourceCache, git_blob
+from tools.readiness_refresh import (
+    KIND,
+    SEASON,
+    SourceCache,
+    _write,
+    discover_mirror,
+    due_population,
+    git_blob,
+    mirror_delta,
+    stage_mirror,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -104,6 +116,101 @@ def _retained_core_frames(season, finder, player_logs):
         _table(finder, "LeagueGameFinderResults"),
         _table(player_logs, "PlayerGameLogs"),
     )
+
+
+def acquire_mirror_core(cache_dir, work, *, revision=None):
+    """Stage exactly the scheduled core sources and record their independent freshness."""
+    work = Path(work).resolve()
+    work.mkdir(parents=True, exist_ok=False)
+    result = {
+        "state": "failed",
+        "season": SEASON,
+        "season_type": KIND,
+        "production_writes": 0,
+    }
+    try:
+        cache = SourceCache(cache_dir)
+        cache.require_transport_unblocked()
+        inventory = discover_mirror(revision, cache=cache)
+        _write(work / "inventory.json", inventory)
+        selected_revision = inventory["revision"]
+        delta = mirror_delta(cache, inventory, [], core_only=True)
+        _write(work / "core-plan.json", delta)
+        acquisition = stage_mirror(cache, delta)
+        result["acquisition"] = acquisition
+        result["mirror_revision"] = selected_revision
+        if acquisition["state"] != "transport_staged_not_qualified":
+            raise ValueError("Core transport ended before every planned source was staged")
+
+        (schedule,) = inventory["entries"]["scheduleleaguev2"]
+        (finder,) = inventory["entries"]["leaguegamefinder"]
+        (player_logs,) = inventory["entries"]["playergamelogs"]
+        selection = RetainedSchedule(
+            cache.root, selected_revision, schedule["sha"], finder["sha"], player_logs["sha"]
+        )
+        schedule_raw, schedule_proof = _read_retained_schedule(selection, SEASON, cache=cache)
+        finder_raw, finder_proof = _read_retained_original(
+            cache, selected_revision, finder["sha"], finder["path"]
+        )
+        player_raw, player_proof = _read_retained_original(
+            cache, selected_revision, player_logs["sha"], player_logs["path"]
+        )
+        teams, players = _retained_core_frames(SEASON, finder_raw, player_raw)
+        if (
+            teams.empty
+            or players.empty
+            or teams.duplicated(["GAME_ID", "TEAM_ID"]).any()
+            or players.duplicated(["GAME_ID", "TEAM_ID", "PLAYER_ID"]).any()
+        ):
+            raise ValueError("Empty or duplicate core source identities")
+        canonical = build_canonical_game_identity(
+            teams.rename(
+                columns={
+                    "GAME_ID": "game_id",
+                    "GAME_DATE": "game_date",
+                    "TEAM_ID": "team_id",
+                    "TEAM_ABBREVIATION": "team_abbr",
+                    "TEAM_NAME": "team_name",
+                    "MATCHUP": "matchup",
+                    "WL": "wl",
+                }
+            )
+        ).assign(is_final=1)
+        normalized_schedule = normalize_official_schedule(schedule_raw, SEASON)
+        checked = datetime.fromisoformat(schedule_proof["checked_at"])
+        observed = due_population(normalized_schedule, canonical, checked)
+        team_sides = teams.groupby("GAME_ID")["TEAM_ID"].agg(set).to_dict()
+        player_sides = players.groupby("GAME_ID")["TEAM_ID"].agg(set).to_dict()
+        missing_sides = [
+            game
+            for game in observed["due_game_ids"]
+            if len(team_sides.get(game, ())) != 2 or team_sides[game] != player_sides.get(game)
+        ]
+        source_age_seconds = (
+            checked - datetime.fromisoformat(schedule_proof["source_as_of"])
+        ).total_seconds()
+        normalized_schedule.to_csv(work / "schedule.csv", index=False)
+        canonical.to_csv(work / "games.csv", index=False)
+        result.update(
+            state="core_observed",
+            selection=asdict(selection) | {"cache": str(selection.cache)},
+            sources={
+                "schedule": schedule_proof,
+                "finder": finder_proof,
+                "player_logs": player_proof,
+            },
+            games_due=observed,
+            missing_team_or_player_sides=missing_sides,
+            team_rows=len(teams),
+            player_rows=len(players),
+            schedule_age_seconds=source_age_seconds,
+            schedule_within_freshness_target=source_age_seconds <= MAX_ACTIVE_LAG_HOURS * 3600,
+        )
+    except Exception as error:
+        result["error_type"] = type(error).__name__
+    finally:
+        _write(work / "core-observation.json", result)
+    return result
 
 
 def plan(season=None):
@@ -295,6 +402,10 @@ def main():
     planning = sub.add_parser("plan")
     planning.add_argument("--output", type=Path, required=True)
     planning.add_argument("--season")
+    mirror = sub.add_parser("mirror-core")
+    mirror.add_argument("--cache", type=Path, required=True)
+    mirror.add_argument("--work", type=Path, required=True)
+    mirror.add_argument("--revision")
     run = sub.add_parser("run")
     run.add_argument("archive", type=Path)
     run.add_argument("receipt", type=Path)
@@ -311,6 +422,12 @@ def main():
     args = parser.parse_args()
     if args.command == "plan":
         args.output.write_text(json.dumps(plan(args.season), indent=2) + "\n")
+        return
+    if args.command == "mirror-core":
+        outcome = acquire_mirror_core(args.cache, args.work, revision=args.revision)
+        print(json.dumps(outcome, sort_keys=True))
+        if outcome["state"] != "core_observed":
+            raise SystemExit(1)
         return
     schedule_pins = (args.schedule_cache, args.schedule_revision, args.schedule_blob)
     if any(pin is not None for pin in schedule_pins) and None in schedule_pins:

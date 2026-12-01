@@ -4,13 +4,14 @@ import json
 import os
 import subprocess
 import sys
+from datetime import datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
 from zipfile import ZipFile
 
 import pytest
 
-from tools.cloud_refresh import RetainedSchedule, plan, prepare
+from tools.cloud_refresh import RetainedSchedule, acquire_mirror_core, plan, prepare
 from tools.readiness_refresh import SourceCache, git_blob
 
 
@@ -26,6 +27,75 @@ def test_plan_is_offline_and_contains_canonical_stages():
     assert result["automatic_refresh"] is False and result["production_publication"] is False
     with pytest.raises(ValueError):
         plan("2025-27")
+
+
+@pytest.mark.parametrize("age_hours", [24, 26])
+def test_mirror_core_reuses_inputs_and_measures_schedule_age(tmp_path, monkeypatch, age_hours):
+    archive_path = (
+        Path(__file__).resolve().parents[1]
+        / "working/nba-tools-completion-program/source-evidence/w9-current-281-20261129"
+        / "current-core-286-originals.zip"
+    )
+    cache = SourceCache(tmp_path / "cache")
+    revision = "a" * 40
+    paths = {
+        "scheduleleaguev2": "scheduleleaguev2/2027.json",
+        "leaguegamefinder": "leaguegamefinder/2027/regular-season.json",
+        "playergamelogs": "playergamelogs/2027/regular-season_base_totals.json",
+    }
+    entries = {}
+    with ZipFile(archive_path) as archive:
+        for family, suffix in paths.items():
+            path = "nba_stats/json/" + suffix
+            raw = archive.read(family + ".json")
+            blob = git_blob(raw)
+            cache.import_mirror(raw, path=path, blob=blob, revision=revision, provenance={})
+            entries[family] = [{"path": path, "sha": blob, "size": len(raw)}]
+        source_time = datetime.fromisoformat(
+            json.loads(archive.read("scheduleleaguev2.json"))["meta"]["time"]
+        )
+
+    class FrozenClock(datetime):
+        @classmethod
+        def now(cls, tz):
+            return (source_time + timedelta(hours=age_hours)).astimezone(tz)
+
+    monkeypatch.setattr("tools.cloud_refresh.datetime", FrozenClock)
+    monkeypatch.setattr(
+        "tools.cloud_refresh.discover_mirror",
+        lambda revision, cache: {"revision": revision, "entries": entries},
+    )
+
+    def forbidden_fetch(*args, **kwargs):
+        pytest.fail("Unchanged pin requested another source body")
+
+    monkeypatch.setattr("tools.readiness_refresh.fetch_capture", forbidden_fetch)
+    work = tmp_path / "run"
+    observed = acquire_mirror_core(cache.root, work, revision=revision)
+    assert observed["state"] == "core_observed"
+    assert observed["acquisition"]["completed"] == 0
+    assert observed["schedule_age_seconds"] == age_hours * 3600
+    assert observed["schedule_within_freshness_target"] is (age_hours == 24)
+    assert observed["production_writes"] == 0
+    assert observed == json.loads((work / "core-observation.json").read_bytes())
+    assert (work / "schedule.csv").is_file() and (work / "games.csv").is_file()
+
+
+def test_interrupted_mirror_core_stops_before_discovery(tmp_path, monkeypatch):
+    cache = SourceCache(tmp_path / "cache")
+    cache.data["attempts"]["interrupted-body"] = {"state": "started"}
+    cache.save()
+
+    def unexpected_discovery(*args, **kwargs):
+        pytest.fail("Unresolved interrupted transfer must stop before new network requests")
+
+    monkeypatch.setattr("tools.cloud_refresh.discover_mirror", unexpected_discovery)
+    work = tmp_path / "run"
+    observed = acquire_mirror_core(cache.root, work)
+    assert observed["state"] == "failed" and observed["error_type"] == "ValueError"
+    assert observed["production_writes"] == 0
+    assert observed == json.loads((work / "core-observation.json").read_bytes())
+    assert {path.name for path in work.iterdir()} == {"core-observation.json"}
 
 
 @pytest.mark.parametrize("failure", ["timeout", "failed", "skipped", "partial"])
