@@ -257,11 +257,9 @@ across revisions. Review the planned request count and bytes before staging.
 An oversized plan or unresolved transport failure stops staging. Full
 readiness still requires separate validation and qualified period stats.
 
-The verified 286-game setup includes the prior inventory and native role CSV.
-Extract the baseline into the prior work directory and use the accompanying
-qualification receipt as `--role-evidence`.
-[Starter-role baseline](../../working/nba-tools-completion-program/source-evidence/w9-current-281-20261129/starter-role-baseline-286.zip) ·
-[Qualification receipt](../../working/nba-tools-completion-program/source-evidence/w9-current-281-20261129/starter-role-qualification-286.json)
+Place the prior inventory and native role CSV from the verified source
+baseline in the prior work directory. Pass its qualification receipt as
+`--role-evidence`.
 When the season's player log exceeds one 8 MB response, the same plan
 counts both exact HTTP ranges. Its original qualifies for cache reuse only
 after the ordered parts reconstruct the pinned Git blob. Both ranges count
