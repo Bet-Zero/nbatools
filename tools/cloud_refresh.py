@@ -24,7 +24,10 @@ from nbatools.commands.pipeline.generation_publication import (
     validate_staged_generation,
 )
 from nbatools.commands.pipeline.generation_refresh import changed_data_files
-from nbatools.commands.pipeline.official_schedule import normalize_official_schedule
+from nbatools.commands.pipeline.official_schedule import (
+    normalize_official_schedule,
+    official_final_rows,
+)
 from nbatools.commands.pipeline.orchestrator import current_refresh_season, refresh_season
 from nbatools.generation_manifest import MANIFEST_PATH, plan_object_reuse
 from nbatools.readiness import MAX_ACTIVE_LAG_HOURS
@@ -179,12 +182,19 @@ def acquire_mirror_core(cache_dir, work, *, revision=None):
         normalized_schedule = normalize_official_schedule(schedule_raw, SEASON)
         checked = datetime.fromisoformat(schedule_proof["checked_at"])
         observed = due_population(normalized_schedule, canonical, checked)
+        final = official_final_rows(normalized_schedule)
+        scheduled_sides = {
+            str(row.game_id).zfill(10): {row.source_home_team_id, row.source_away_team_id}
+            for row in final.itertuples(index=False)
+        }
         team_sides = teams.groupby("GAME_ID")["TEAM_ID"].agg(set).to_dict()
         player_sides = players.groupby("GAME_ID")["TEAM_ID"].agg(set).to_dict()
         missing_sides = [
             game
             for game in observed["due_game_ids"]
-            if len(team_sides.get(game, ())) != 2 or team_sides[game] != player_sides.get(game)
+            if game not in scheduled_sides
+            or scheduled_sides[game] != team_sides.get(game)
+            or scheduled_sides[game] != player_sides.get(game)
         ]
         source_age_seconds = (
             checked - datetime.fromisoformat(schedule_proof["source_as_of"])

@@ -29,8 +29,12 @@ def test_plan_is_offline_and_contains_canonical_stages():
         plan("2025-27")
 
 
-@pytest.mark.parametrize("age_hours", [24, 26])
-def test_mirror_core_reuses_inputs_and_measures_schedule_age(tmp_path, monkeypatch, age_hours):
+@pytest.mark.parametrize("age_hours,wrong_side", [(24, False), (26, False), (24, True)])
+def test_mirror_core_checks_exact_sides_and_schedule_age(
+    tmp_path, monkeypatch, age_hours, wrong_side
+):
+    from nbatools.commands.pipeline.official_schedule import normalize_official_schedule
+
     archive_path = (
         Path(__file__).resolve().parents[1]
         / "working/nba-tools-completion-program/source-evidence/w9-current-281-20261129"
@@ -65,6 +69,20 @@ def test_mirror_core_reuses_inputs_and_measures_schedule_age(tmp_path, monkeypat
         "tools.cloud_refresh.discover_mirror",
         lambda revision, cache: {"revision": revision, "entries": entries},
     )
+    if wrong_side:
+
+        def other_confirmed_matchup(raw, season):
+            schedule = normalize_official_schedule(raw, season)
+            game = schedule.game_id.eq(22600001)
+            prior = schedule.loc[game, "source_away_team_id"].item()
+            schedule.loc[game, "source_away_team_id"] = 1610612747
+            for field in ("team_a_id", "team_b_id"):
+                schedule.loc[game & schedule[field].eq(prior), field] = 1610612747
+            return schedule
+
+        monkeypatch.setattr(
+            "tools.cloud_refresh.normalize_official_schedule", other_confirmed_matchup
+        )
 
     def forbidden_fetch(*args, **kwargs):
         pytest.fail("Unchanged pin requested another source body")
@@ -76,6 +94,7 @@ def test_mirror_core_reuses_inputs_and_measures_schedule_age(tmp_path, monkeypat
     assert observed["acquisition"]["completed"] == 0
     assert observed["schedule_age_seconds"] == age_hours * 3600
     assert observed["schedule_within_freshness_target"] is (age_hours == 24)
+    assert ("0022600001" in observed["missing_team_or_player_sides"]) is wrong_side
     assert observed["production_writes"] == 0
     assert observed == json.loads((work / "core-observation.json").read_bytes())
     assert (work / "schedule.csv").is_file() and (work / "games.csv").is_file()
