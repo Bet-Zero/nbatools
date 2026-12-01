@@ -161,7 +161,7 @@ before using these anchors to resolve a game-day state.
 Use a concrete owner laptop handoff only if the reviewed
 collector needs the existing laptop transport. Carry forward the remaining product and data-quality
 requirements at their documented triggers. Agent 2, DQ-005, and further K12
-cold-start work stay parked. The current owner actions are the GitHub
+cold-start work stay parked. The current owner actions are the
 replacement deployment-only preview access decision and return of the
 two-request W9 follow-up capture.
 Activation follows its own verification and approval. Substantial bulk backfills, cost
