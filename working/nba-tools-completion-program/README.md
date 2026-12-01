@@ -67,15 +67,27 @@ against the existing 10 GB cap, with zero production writes.
 [Targeted R2](https://github.com/Bet-Zero/nbatools/actions/runs/46360964985) ·
 [Registered validate](https://github.com/Bet-Zero/nbatools/actions/runs/46362511950)
 
-**W8 next.** Await explicit owner approval for candidate-only upload of
-`golden-state-phoenix-2025-v1` on the verified Lakers–Rockets base, followed by
-the existing protected environment approval. The upload permits zero active
-pointer writes. Hosted verification, separate activation and independent
-production recovery follow. Group
+**W8 next.** The protected candidate upload and its separate read-only
+verification passed at `e452a2c9`. The independently rehashed durable receipt
+is asset 816875220 with SHA-256
+`729fcfa56f7117c0904b125ce8c0329ae28076b019faa598ca9e4ad2fbd23412`.
+It binds 755 complete files, 749 reused, and the approved seven-object
+write set of 5,300,190 bytes. The verifier confirmed the active pointer stayed
+on the exact Lakers–Rockets base with zero pointer PUTs.
+The protected preview `dpl_5E1PqzWZpVnUarF1j5P4zrbdCX1y` is READY on pin
+`c536bc6e`. The approved timed-link session failed the authenticated static
+page check, before any query. Revocation was confirmed at 10:30:09 UTC on
+December 1. A fresh session with recorded access exchange is prepared for a
+replacement link on the same deployment if approved. After hosted proof
+passes, register separate activation and measure the exact backup
+for the one conditional pointer PUT decision. Independent production
+verification and clean restore follow approved activation. Group
 future league scopes by overlapping games and resolve venue or occupied-side
 gaps before collection. The indexed league model remains prospective. Finish
 measuring recurring cadence, storage, retention and operator effort before
 routine Live publication.
+[Verified upload](https://github.com/Bet-Zero/nbatools/releases/tag/data-publication-46366248661) ·
+[Isolated preview branch](https://github.com/Bet-Zero/nbatools/pull/697)
 
 **W9 scope.** The authorized first qualification scope is Philadelphia
 missed-game counts and Lakers participation records. Cached source and immutable
@@ -85,7 +97,16 @@ proved cutoff. [W9 integration](https://github.com/Bet-Zero/nbatools/pull/685) �
 
 **W9 next.** [PR 690](https://github.com/Bet-Zero/nbatools/pull/690) binds the
 reviewed [grouped Q1 laptop package](source-evidence/w9-current-281-20261129/grouped-q1-acquisition.zip).
-The acquisition-laptop handoff is pending its returned `collection.zip`.
+The laptop returned the first TeamGameLogs Base body. Its sole count
+difference was Philadelphia Q1 turnovers. The official play-by-play records
+eight player turnovers and a team-only five-second violation at 7:03.
+Grouped TeamGameLogs and held Advanced use the inclusive nine. The existing
+player-attributed period value remains eight. The independently checked
+continuation in [PR 695](https://github.com/Bet-Zero/nbatools/pull/695)
+skips Team Base and keeps Player Advanced conditional on exact Player Base.
+The bounded cloud attempt failed at the proxy with zero response bytes.
+The [verified two-request laptop package](https://raw.githubusercontent.com/Bet-Zero/nbatools/5602ed87e9b328a1d58192ff2728d09379981193/working/nba-tools-completion-program/source-evidence/w9-current-281-20261129/grouped-q1-team-basis/player-followup-acquisition.zip)
+is the remaining one-time source diagnosis.
 The 286-game refresh acquired 13 changed originals (7,756,503 response bytes)
 and reused 29 auxiliary bodies. Nine required raw and all five processed
 families passed. Both period families still need coverage for 163 games, with
@@ -95,6 +116,28 @@ per game. [Reviewed provisional API proof](https://github.com/Bet-Zero/nbatools/
 is held during the W8 release gates. The public readiness endpoint remains on
 the historical generation.
 Qualify the returned probe and use it to select a scalable period route.
+The [cloud discovery PR](https://github.com/Bet-Zero/nbatools/pull/693) pins Git metadata and computes deltas without
+manually assembling the mirror inventory. It reused 199 retained originals
+for the 286 due finals. One newly staged 25,500-byte role original matched ten
+accepted starters and the repeat fetched zero bodies. The initial all-source
+plan also exposed 123 role originals without comparable cache custody and
+correctly refused to stage them together. Core planning can proceed on its own.
+The independent checker approved head `81ee3cfe` with 86 focused tests.
+The [bounded range PR](https://github.com/Bet-Zero/nbatools/pull/696) rehearsed
+the prior season's 12,173,517-byte player log on the full two-range
+path. The cloud reassembled the pinned Git blob and read all 26,651 rows
+within the existing request and byte budgets. Independent review passed on
+`8544681e` with 88 focused tests. These rehearsals leave native
+period qualification and actual Live refresh cadence open.
+
+The later [one-command cloud cycle](https://github.com/Bet-Zero/nbatools/pull/698)
+verified 296 due finals, both official sides, and 208 added player/starter
+rows. It read 19 changed originals totaling 7,942,993 bytes across the core,
+auxiliary and role stages. Repeat body requests were zero. The schedule
+source was 26.2 hours old, outside the 24-hour target, despite complete due
+coverage. The checker approved exact `94c8165a` after checking scheduled
+sides, scores, sources and coverage. Verified file contents remain pinned
+independently of future mirror revisions.
 Complete source trust and full native validation, then measure
 successive real manual refreshes with duplicates, reordering, late corrections,
 partial failure/retry, unchanged reuse and stale detection. Preserve measured
@@ -108,12 +151,19 @@ separate authority after cadence is proven.
 
 **Original ledger and decisions.** K08 remains 17 PASS / 25 MISSING DATA /
 4 LIVE. Requirement #33 still returns Lakers 53–29 over 82 selected-team
-games. Live #5 still needs deployed acceptance. #4, #19 and #38 require
-dated club evidence. Use a concrete owner laptop handoff only if the reviewed
+games. Live #5 still needs deployed acceptance. #4, #19 and #38 still require
+complete dated club evidence. Official releases now anchor Davis's trades from
+Los Angeles to Dallas on February 2, 2025 and from Dallas to Washington on
+February 5, 2026. Verify transaction coverage through the relevant game dates
+before using these anchors to resolve a game-day state.
+[Dallas release](https://www.nba.com/mavs/mavs-get-ad) ·
+[Washington release](https://www.nba.com/wizards/news/wizards-acquire-10-time-all-star-anthony-davis)
+Use a concrete owner laptop handoff only if the reviewed
 collector needs the existing laptop transport. Carry forward the remaining product and data-quality
 requirements at their documented triggers. Agent 2, DQ-005, and further K12
-cold-start work stay parked. The current owner actions are approval of the
-exact W8 candidate-only upload and return of the bounded W9 laptop capture.
+cold-start work stay parked. The current owner actions are the
+replacement deployment-only preview access decision and return of the
+two-request W9 follow-up capture.
 Activation follows its own verification and approval. Substantial bulk backfills, cost
 or protected-setting changes, retention deletion, and unattended operation
 remain reserved.
