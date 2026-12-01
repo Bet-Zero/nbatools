@@ -67,26 +67,27 @@ against the existing 10 GB cap, with zero production writes.
 [Targeted R2](https://github.com/Bet-Zero/nbatools/actions/runs/46360964985) ·
 [Registered validate](https://github.com/Bet-Zero/nbatools/actions/runs/46362511950)
 
-**W8 next.** The owner approved the exact candidate-only upload of
-`golden-state-phoenix-2025-v1` on the verified Lakers–Rockets base. The new
-read-only preparation at `e452a2c9` matched the registered manifest and
-confirmed seven object PUTs totaling 5,300,190 bytes and zero active-pointer
-PUTs. The run is waiting for the owner review in GitHub's `r2-publication`
-environment. Keep main at this revision through the writer and its separate
-read-only verification. After the durable receipt verifies 755 objects and
-the unchanged active pointer, qualify the two-value preview pin `c536bc6e`
-on one cold and seven follow-up checks. The [retained pin](https://github.com/Bet-Zero/nbatools/commit/c536bc6ef7f4459a8e3061cb8508100dc4a4d7cf)
-is on a deployment-disabled branch. Vercel returned zero deployments for
-that commit. Preview SSO protection is enabled. Temporary access needs
-the owner grant if no existing authenticated test access is available. After
-hosted proof passes, register separate activation and measure the exact backup
+**W8 next.** The protected candidate upload and its separate read-only
+verification passed at `e452a2c9`. The independently rehashed durable receipt
+is asset 816875220 with SHA-256
+`729fcfa56f7117c0904b125ce8c0329ae28076b019faa598ca9e4ad2fbd23412`.
+It binds 755 complete files, 749 reused, and the approved seven-object
+write set of 5,300,190 bytes. The verifier confirmed the active pointer stayed
+on the exact Lakers–Rockets base with zero pointer PUTs.
+The protected preview `dpl_5E1PqzWZpVnUarF1j5P4zrbdCX1y` is READY on pin
+`c536bc6e`. The approved timed-link session failed the authenticated static
+page check, before any query. Revocation was confirmed at 10:30:09 UTC on
+December 1. A fresh session with recorded access exchange is prepared for a
+replacement link on the same deployment if approved. After hosted proof
+passes, register separate activation and measure the exact backup
 for the one conditional pointer PUT decision. Independent production
 verification and clean restore follow approved activation. Group
 future league scopes by overlapping games and resolve venue or occupied-side
 gaps before collection. The indexed league model remains prospective. Finish
 measuring recurring cadence, storage, retention and operator effort before
 routine Live publication.
-[Pending protected upload](https://github.com/Bet-Zero/nbatools/actions/runs/46366248661)
+[Verified upload](https://github.com/Bet-Zero/nbatools/releases/tag/data-publication-46366248661) ·
+[Isolated preview branch](https://github.com/Bet-Zero/nbatools/pull/697)
 
 **W9 scope.** The authorized first qualification scope is Philadelphia
 missed-game counts and Lakers participation records. Cached source and immutable
@@ -128,6 +129,15 @@ path. The cloud reassembled the pinned Git blob and read all 26,651 rows
 within the existing request and byte budgets. Independent review passed on
 `8544681e` with 88 focused tests. These rehearsals leave native
 period qualification and actual Live refresh cadence open.
+
+The later [one-command cloud cycle](https://github.com/Bet-Zero/nbatools/pull/698)
+verified 296 due finals, both official sides, and 208 added player/starter
+rows. It read 19 changed originals totaling 7,942,993 bytes across the core,
+auxiliary and role stages. Repeat body requests were zero. The schedule
+source was 26.2 hours old, outside the 24-hour target, despite complete due
+coverage. The checker approved exact `94c8165a` after checking scheduled
+sides, scores, sources and coverage. Verified file contents remain pinned
+independently of future mirror revisions.
 Complete source trust and full native validation, then measure
 successive real manual refreshes with duplicates, reordering, late corrections,
 partial failure/retry, unchanged reuse and stale detection. Preserve measured
@@ -152,8 +162,8 @@ Use a concrete owner laptop handoff only if the reviewed
 collector needs the existing laptop transport. Carry forward the remaining product and data-quality
 requirements at their documented triggers. Agent 2, DQ-005, and further K12
 cold-start work stay parked. The current owner actions are the GitHub
-protected review for the already approved upload, the deployment-only
-preview access decision, and return of the two-request W9 follow-up capture.
+replacement deployment-only preview access decision and return of the
+two-request W9 follow-up capture.
 Activation follows its own verification and approval. Substantial bulk backfills, cost
 or protected-setting changes, retention deletion, and unattended operation
 remain reserved.
