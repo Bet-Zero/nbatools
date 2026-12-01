@@ -235,16 +235,20 @@ cycle. Pass `--revision <full-commit>` to replay a pinned run.
 
 ```bash
 python -m tools.cloud_refresh mirror-core --cache work/source-cache --work work/mirror-cycle
-python -m tools.readiness_refresh --cache work/source-cache plan \
-  --schedule work/mirror-cycle/schedule.csv --games work/mirror-cycle/games.csv \
-  --inventory work/mirror-cycle/inventory.json --mirror-only all \
+python -m tools.cloud_refresh mirror-supplement-plan --cache work/source-cache \
+  --core-work work/mirror-cycle --previous-inventory work/prior/inventory.json \
+  --retained-roles work/prior/qualified-current-starter-roles.csv \
   --output work/mirror-cycle/remaining-plan.json
 ```
 
 The core command retains the pinned inventory, plan, normalized schedule and
 game identities, and a receipt with due finals, side coverage and elapsed age
 from the source schedule. The remaining plan selects auxiliary and due-game
-role deltas. Use `readiness_refresh discover-mirror --include-summaries` when
+role deltas. Previously qualified roles remain eligible for validation when
+the exact source Git blob and the complete current player keys agree. Missing
+archive identities stay visible in the plan. With no qualified role baseline,
+use the existing mirror-only planner for bounded staging. Use
+`readiness_refresh discover-mirror --include-summaries` when
 the job needs official period counts. Matching Git blobs reuse retained bodies
 across revisions. Review the planned request count and bytes before staging.
 An oversized plan or unresolved transport failure stops staging. Full

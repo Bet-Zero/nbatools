@@ -9,9 +9,16 @@ from hashlib import sha256
 from pathlib import Path
 from zipfile import ZipFile
 
+import pandas as pd
 import pytest
 
-from tools.cloud_refresh import RetainedSchedule, acquire_mirror_core, plan, prepare
+from tools.cloud_refresh import (
+    RetainedSchedule,
+    acquire_mirror_core,
+    mirror_supplement_plan,
+    plan,
+    prepare,
+)
 from tools.readiness_refresh import SourceCache, git_blob
 
 
@@ -115,6 +122,92 @@ def test_interrupted_mirror_core_stops_before_discovery(tmp_path, monkeypatch):
     assert observed["production_writes"] == 0
     assert observed == json.loads((work / "core-observation.json").read_bytes())
     assert {path.name for path in work.iterdir()} == {"core-observation.json"}
+
+
+def test_supplement_plan_keeps_new_keys_changed_roles_and_unindexed_games_visible(
+    tmp_path, monkeypatch
+):
+    cache = SourceCache(tmp_path / "cache")
+    core = tmp_path / "core"
+    core.mkdir()
+    revision = "a" * 40
+    inputs = {
+        "finder": "nba_stats/json/leaguegamefinder/2027/regular-season.json",
+        "player_logs": "nba_stats/json/playergamelogs/2027/regular-season_base_totals.json",
+    }
+    pins = {}
+    for name, path in inputs.items():
+        raw = b"{}"
+        blob = git_blob(raw)
+        cache.import_mirror(raw, path=path, blob=blob, revision=revision, provenance={})
+        pins[name] = {
+            "blob": blob,
+            "path": path,
+            "revision": revision,
+            "sha256": sha256(raw).hexdigest(),
+        }
+    due = [f"00226{i:05d}" for i in range(1, 5)]
+    rows = [
+        (gid, team, player)
+        for gid in due
+        for team in (1610612737, 1610612738)
+        for player in range(team * 10, team * 10 + 5)
+    ]
+    players = pd.DataFrame(rows, columns=["GAME_ID", "TEAM_ID", "PLAYER_ID"])
+    monkeypatch.setattr("tools.cloud_refresh._retained_core_frames", lambda *args: (None, players))
+    old_roles = players.rename(columns=str.lower).copy()
+    old_roles = old_roles.drop(index=10)  # One current player key in game two was not retained.
+    roles = tmp_path / "roles.csv"
+    old_roles.assign(
+        starter_flag=1, role_source_trusted=1, season="2026-27", season_type="Regular Season"
+    ).to_csv(roles, index=False)
+    (core / "core-observation.json").write_text(
+        json.dumps(
+            {
+                "state": "core_observed",
+                "mirror_revision": revision,
+                "sources": pins,
+                "games_due": {"due_game_ids": due, "missing_due_game_ids": []},
+                "missing_team_or_player_sides": [],
+            }
+        )
+    )
+    paths = [f"nba_stats/json/boxscoretraditionalv3/2027/{gid}.json" for gid in due]
+    entries = {
+        name: []
+        for name in (
+            "commonteamroster",
+            "leaguedashplayerstats",
+            "leaguedashteamstats",
+            "leaguestandingsv3",
+        )
+    }
+    entries["boxscoretraditionalv3"] = [
+        {"path": path, "sha": digest * 40, "size": 31}
+        for path, digest in zip(paths[:3], ["c", "c", "d"], strict=True)
+    ]
+    for name, pin in pins.items():
+        endpoint = pin["path"].split("/")[2]
+        entries[endpoint] = [{"path": pin["path"], "sha": pin["blob"], "size": 2}]
+    (core / "inventory.json").write_text(json.dumps({"revision": revision, "entries": entries}))
+    prior = tmp_path / "prior.json"
+    prior.write_text(
+        json.dumps(
+            {
+                "revision": "b" * 40,
+                "entries": {
+                    "boxscoretraditionalv3": [
+                        {**item, "sha": "c" * 40} for item in entries["boxscoretraditionalv3"]
+                    ]
+                },
+            }
+        )
+    )
+    receipt = mirror_supplement_plan(cache.root, core, prior, roles)
+    assert receipt["role_rows_reusable_pending_validation"] == [due[0]]
+    assert [job["path"] for job in receipt["mirror"]["jobs"]] == paths[1:3]
+    assert receipt["role_inputs_missing_from_mirror"] == [due[3]]
+    assert receipt["production_writes"] == 0
 
 
 @pytest.mark.parametrize("failure", ["timeout", "failed", "skipped", "partial"])

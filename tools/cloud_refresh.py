@@ -16,7 +16,10 @@ import sys
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
+
+import pandas as pd
 
 from nbatools.commands.pipeline.game_identity import build_canonical_game_identity
 from nbatools.commands.pipeline.generation_publication import (
@@ -223,6 +226,103 @@ def acquire_mirror_core(cache_dir, work, *, revision=None):
     return result
 
 
+def mirror_supplement_plan(cache_dir, core_work, previous_inventory, retained_roles):
+    """Plan ancillary inputs and identify role rows with unchanged source and player keys."""
+    work = Path(core_work)
+    inventory = json.loads((work / "inventory.json").read_bytes())
+    previous_raw = Path(previous_inventory).read_bytes()
+    previous = json.loads(previous_raw)
+    result = json.loads((work / "core-observation.json").read_bytes())
+    revision = inventory["revision"]
+    if (
+        result["state"] != "core_observed"
+        or result["mirror_revision"] != revision
+        or result["missing_team_or_player_sides"]
+        or result["games_due"]["missing_due_game_ids"]
+        or not re.fullmatch(r"[0-9a-f]{40}", previous["revision"])
+    ):
+        raise ValueError("A complete pinned core and prior mirror inventory are required")
+
+    cache = SourceCache(cache_dir)
+    cache.require_transport_unblocked()
+    captures = []
+    for name, endpoint in (("finder", "leaguegamefinder"), ("player_logs", "playergamelogs")):
+        proof = result["sources"][name]
+        (pin,) = inventory["entries"][endpoint]
+        if (pin["path"], pin["sha"]) != (proof["path"], proof["blob"]):
+            raise ValueError("Core observation and mirror source inventory differ")
+        raw, actual = _read_retained_original(cache, revision, pin["sha"], pin["path"])
+        if actual != proof:
+            raise ValueError("Core observation and retained original differ")
+        captures.append(raw)
+    _, players = _retained_core_frames(SEASON, *captures)
+    due = set(result["games_due"]["due_game_ids"])
+    current_players = {
+        game: set(rows[["TEAM_ID", "PLAYER_ID"]].itertuples(index=False, name=None))
+        for game, rows in players.loc[players["GAME_ID"].isin(due)].groupby("GAME_ID")
+    }
+    if set(current_players) != due:
+        raise ValueError("Retained player log does not cover the observed due population")
+
+    role_raw = Path(retained_roles).read_bytes()
+    roles = pd.read_csv(BytesIO(role_raw), dtype={"game_id": str})
+    if not roles["season"].eq(SEASON).all() or not roles["season_type"].eq(KIND).all():
+        raise ValueError("Retained starter roles belong to a different season or population")
+    roles["game_id"] = roles["game_id"].str.zfill(10)
+    prior_roles = {}
+    for game, rows in roles.loc[roles["game_id"].isin(due)].groupby("game_id"):
+        if (
+            rows["role_source_trusted"].eq(1).all()
+            and rows["starter_flag"].isin([0, 1]).all()
+            and not rows.duplicated(["team_id", "player_id"]).any()
+            and len(rows.groupby("team_id")) == 2
+            and rows.groupby("team_id")["starter_flag"].sum().eq(5).all()
+        ):
+            prior_roles[game] = set(
+                rows[["team_id", "player_id"]].itertuples(index=False, name=None)
+            )
+
+    def indexed_roles(document):
+        rows = document["entries"]["boxscoretraditionalv3"]
+        by_game = {Path(row["path"]).stem: row["sha"] for row in rows}
+        if len(by_game) != len(rows) or any(
+            not re.fullmatch(
+                r"nba_stats/json/boxscoretraditionalv3/2027/00226\d{5}\.json", row["path"]
+            )
+            or not re.fullmatch(r"[0-9a-f]{40}", row["sha"])
+            for row in rows
+        ):
+            raise ValueError("Invalid or duplicate Traditional source inventory")
+        return by_game
+
+    current_index = indexed_roles(inventory)
+    previous_index = indexed_roles(previous)
+    indexed_due = due.intersection(current_index)
+    matched_roles = {
+        game
+        for game in indexed_due
+        if game in previous_index
+        and previous_index[game] == current_index[game]
+        and prior_roles.get(game) == current_players[game]
+    }
+    families = (
+        "commonteamroster",
+        "leaguedashplayerstats",
+        "leaguedashteamstats",
+        "leaguestandingsv3",
+        "boxscoretraditionalv3",
+    )
+    selected = {**inventory, "entries": {name: inventory["entries"][name] for name in families}}
+    return {
+        "mirror": mirror_delta(cache, selected, indexed_due - matched_roles),
+        "role_rows_reusable_pending_validation": sorted(matched_roles),
+        "role_inputs_missing_from_mirror": sorted(due - indexed_due),
+        "previous_inventory_sha256": sha256(previous_raw).hexdigest(),
+        "retained_role_input_sha256": sha256(role_raw).hexdigest(),
+        "production_writes": 0,
+    }
+
+
 def plan(season=None):
     season = season or current_refresh_season()
     if (
@@ -416,6 +516,12 @@ def main():
     mirror.add_argument("--cache", type=Path, required=True)
     mirror.add_argument("--work", type=Path, required=True)
     mirror.add_argument("--revision")
+    supplement = sub.add_parser("mirror-supplement-plan")
+    supplement.add_argument("--cache", type=Path, required=True)
+    supplement.add_argument("--core-work", type=Path, required=True)
+    supplement.add_argument("--previous-inventory", type=Path, required=True)
+    supplement.add_argument("--retained-roles", type=Path, required=True)
+    supplement.add_argument("--output", type=Path, required=True)
     run = sub.add_parser("run")
     run.add_argument("archive", type=Path)
     run.add_argument("receipt", type=Path)
@@ -438,6 +544,12 @@ def main():
         print(json.dumps(outcome, sort_keys=True))
         if outcome["state"] != "core_observed":
             raise SystemExit(1)
+        return
+    if args.command == "mirror-supplement-plan":
+        outcome = mirror_supplement_plan(
+            args.cache, args.core_work, args.previous_inventory, args.retained_roles
+        )
+        _write(args.output, outcome)
         return
     schedule_pins = (args.schedule_cache, args.schedule_revision, args.schedule_blob)
     if any(pin is not None for pin in schedule_pins) and None in schedule_pins:
