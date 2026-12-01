@@ -74,19 +74,23 @@ is asset 816875220 with SHA-256
 It binds 755 complete files, 749 reused, and the approved seven-object
 write set of 5,300,190 bytes. The verifier confirmed the active pointer stayed
 on the exact Lakers–Rockets base with zero pointer PUTs.
-The protected preview `dpl_5E1PqzWZpVnUarF1j5P4zrbdCX1y` is READY on pin
-`c536bc6e`. The approved timed-link session failed the authenticated static
-page check, before any query. Revocation was confirmed at 10:30:09 UTC on
-December 1. A fresh session with recorded access exchange is prepared for a
-replacement link on the same deployment if approved. After hosted proof
-passes, register separate activation and measure the exact backup
-for the one conditional pointer PUT decision. Independent production
+The protected preview `dpl_5E1PqzWZpVnUarF1j5P4zrbdCX1y` on pin
+`c536bc6e` passed the cold query, six qualification follow-ups, and the
+Lakers compatibility check. The first invocation took 5.2633 seconds end to
+end and completed one appearance-data load with empty disk and frame caches.
+The first link was revoked after the original page check stopped before any
+query. The approved replacement link was revoked immediately after all eight
+checks. The registered activation operation requires a fresh read-only
+preflight against the exact Lakers–Rockets base, including the compressed
+backup measurement. Then obtain separate owner approval for one conditional
+active-pointer PUT and zero snapshot PUTs. Independent production
 verification and clean restore follow approved activation. Group
 future league scopes by overlapping games and resolve venue or occupied-side
 gaps before collection. The indexed league model remains prospective. Finish
 measuring recurring cadence, storage, retention and operator effort before
 routine Live publication.
 [Verified upload](https://github.com/Bet-Zero/nbatools/releases/tag/data-publication-46366248661) ·
+[Hosted qualification](source-evidence/k08-structured/research/archive-2026-byte-index/golden-state-phoenix/hosted-qualification.json) ·
 [Isolated preview branch](https://github.com/Bet-Zero/nbatools/pull/697)
 
 **W9 scope.** The authorized first qualification scope is Philadelphia
@@ -161,10 +165,9 @@ before using these anchors to resolve a game-day state.
 Use a concrete owner laptop handoff only if the reviewed
 collector needs the existing laptop transport. Carry forward the remaining product and data-quality
 requirements at their documented triggers. Agent 2, DQ-005, and further K12
-cold-start work stay parked. The current owner actions are the
-replacement deployment-only preview access decision and return of the
-two-request W9 follow-up capture.
-Activation follows its own verification and approval. Substantial bulk backfills, cost
+cold-start work stay parked. The two-request W9 follow-up capture is pending.
+The next owner decision is the exact W8 activation after read-only preflight.
+Substantial bulk backfills, cost
 or protected-setting changes, retention deletion, and unattended operation
 remain reserved.
 [Original acceptance](acceptance-baseline-pr582.md) ·
