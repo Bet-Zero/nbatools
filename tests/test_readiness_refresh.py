@@ -1,16 +1,21 @@
 """Incremental transport planning is distinct from statistical acceptance."""
 
 import hashlib
+import io
 import json
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pandas as pd
 import pytest
+import requests
 
 from tools.readiness_refresh import (
+    MIRROR_FILES,
     SourceCache,
+    _mirror_metadata,
     direct_delta,
+    discover_mirror,
     due_population,
     git_blob,
     identity,
@@ -94,6 +99,91 @@ def inventory(raw=b'{"retained":true}'):
     }, path
 
 
+def test_mirror_discovery_pins_tree_reuses_blobs_and_excludes_other_leaves(tmp_path, monkeypatch):
+    responses = {}
+    raw = b"an archive original"
+
+    def tree(entries):
+        sha = f"{len(responses):040x}"
+        responses[f"git/trees/{sha}"] = {"sha": sha, "truncated": False, "tree": entries}
+        return {"sha": sha, "type": "tree"}
+
+    def blob(path):
+        return {
+            "path": path,
+            "sha": git_blob(raw),
+            "size": len(raw),
+            "type": "blob",
+            "mode": "100644",
+        }
+
+    endpoints = {name: [file, "playoffs.json"] for name, file in MIRROR_FILES.items()}
+    endpoints["commonteamroster"] = ["1610612737.json"]
+    endpoints["boxscoretraditionalv3"] = ["0022600001.json", "0042600001.json"]
+    endpoints["boxscoresummaryv3"] = ["0022600001.json"]
+    source = []
+    for endpoint, files in endpoints.items():
+        leaves = tree([blob(file) for file in files])
+        branch = leaves if endpoint == "scheduleleaguev2" else tree([{"path": "2027", **leaves}])
+        source.append({"path": endpoint, **branch})
+    archives = tree([{"path": "json", **tree(source)}])
+    root = tree([{"path": "nba_stats", **archives}])
+    revision = "b" * 40
+    commit = {
+        "sha": revision,
+        "commit": {"tree": root, "committer": {"date": "2026-11-29T13:13:14Z"}},
+    }
+    responses["commits?per_page=1"] = [commit]
+    responses[f"git/commits/{revision}"] = {"sha": revision, **commit["commit"]}
+    monkeypatch.setattr("tools.readiness_refresh._mirror_metadata", responses.__getitem__)
+
+    latest = discover_mirror()
+    pinned = discover_mirror(revision, include_summaries=True)
+    assert latest == {**pinned, "entries": {k: pinned["entries"][k] for k in latest["entries"]}}
+    assert pinned["entries"]["playergamelogs"] == [
+        {
+            "path": "nba_stats/json/playergamelogs/2027/regular-season_base_totals.json",
+            "sha": git_blob(raw),
+            "size": len(raw),
+        }
+    ]
+    assert [row["path"] for row in pinned["entries"]["boxscoretraditionalv3"]] == [
+        "nba_stats/json/boxscoretraditionalv3/2027/0022600001.json"
+    ]
+    assert pinned["entries"]["boxscoresummaryv3"][0]["path"].endswith("0022600001.json")
+    assert pinned["production_writes"] == 0
+    cache = SourceCache(tmp_path)
+    path = pinned["entries"]["playergamelogs"][0]["path"]
+    cache.import_mirror(raw, path=path, blob=git_blob(raw), revision="c" * 40, provenance={})
+    assert discover_mirror(revision, cache=cache)["new_cached_revision_bindings"] == 1
+    cache = SourceCache(tmp_path)
+    record = cache.mirror_record(path=path, blob=git_blob(raw), revision=revision)
+    assert record["provenance"]["basis"] == "github_git_tree"
+    assert cache.read(record) == raw
+    assert discover_mirror(revision, cache=cache)["new_cached_revision_bindings"] == 0
+    responses[f"git/trees/{root['sha']}"]["truncated"] = True
+    with pytest.raises(ValueError, match="completeness"):
+        discover_mirror(revision)
+
+
+def test_mirror_metadata_rejects_redirect_without_reading_the_body(monkeypatch):
+    def unexpected_read(*args, **kwargs):
+        pytest.fail("Redirect body must not be read")
+
+    def send(adapter, request, *args, **kwargs):
+        response = requests.Response()
+        response.status_code = 302
+        response.url = request.url
+        response.headers["Location"] = "/redirected"
+        response.raw = io.BytesIO(b"untrusted redirect body")
+        response.iter_content = unexpected_read
+        return response
+
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", send)
+    with pytest.raises(ValueError, match="direct HTTP 200"):
+        _mirror_metadata("commits?per_page=1")
+
+
 def test_archive_blob_reuse_survives_changed_revision_and_detects_corruption(tmp_path):
     cache = SourceCache(tmp_path)
     raw = b'{"retained":true}'
@@ -106,6 +196,21 @@ def test_archive_blob_reuse_survives_changed_revision_and_detects_corruption(tmp
     (cache.objects / hashlib.sha256(raw).hexdigest()).write_bytes(b"corrupt")
     with pytest.raises(ValueError, match="changed"):
         SourceCache(tmp_path)
+
+
+def test_mirror_plan_coalesces_duplicate_rows_and_rejects_conflicting_blobs(tmp_path):
+    cache = SourceCache(tmp_path)
+    index, _ = inventory()
+    entry = index["entries"]["summaries"][0]
+    index["entries"]["duplicate"] = [entry]
+    plan = mirror_delta(cache, index, ["0022600001", "0022600001"])
+    assert plan["planned_requests"] == 1
+    assert plan["planned_response_bytes"] == entry["size"]
+    assert plan["reused_originals"] == 0
+    assert mirror_delta(cache, index, ["0022600001"], core_only=True)["planned_requests"] == 0
+    index["entries"]["duplicate"] = [{**entry, "sha": "b" * 40}]
+    with pytest.raises(ValueError, match="Conflicting entries"):
+        mirror_delta(cache, index, ["0022600001"])
 
 
 def test_current_roster_archive_leaves_share_the_bounded_intake(tmp_path, monkeypatch):
@@ -244,7 +349,7 @@ def test_staging_fails_fast_preserves_original_and_never_retries(tmp_path, monke
     plan = mirror_delta(cache, index, ["0022600001"])
     calls = []
 
-    def bad_fetch(path, destination, revision):
+    def bad_fetch(path, destination, revision, **options):
         calls.append(path)
         destination.write_bytes(b"bad")
         raise ValueError("diagnosed source failure")
@@ -269,15 +374,36 @@ def test_staging_budget_and_pinned_blob_are_checked_before_acceptance(tmp_path, 
         stage_mirror(cache, plan, max_bytes=1)
     calls = []
 
-    def fetch(path, destination, revision):
+    def fetch(path, destination, revision, *, direct_200, max_body_bytes):
+        assert direct_200 and max_body_bytes == len(raw)
         calls.append(path)
         destination.write_bytes(raw)
         return {"sha256": hashlib.sha256(raw).hexdigest(), "bytes": len(raw)}
 
     monkeypatch.setattr("tools.readiness_refresh.fetch_capture", fetch)
     assert stage_mirror(cache, plan)["completed"] == 1
+    assert not list(tmp_path.glob("*.original"))
     assert stage_mirror(SourceCache(tmp_path), plan)["completed"] == 0
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize("malformed_size", [True, 1.5, "17"])
+def test_staging_invalid_sizes_never_start_an_attempt(tmp_path, monkeypatch, malformed_size):
+    cache = SourceCache(tmp_path)
+    index, _ = inventory()
+    plan = mirror_delta(cache, index, ["0022600001"])
+    plan["jobs"][0]["bytes"] = malformed_size
+
+    def unexpected_fetch(*args, **kwargs):
+        pytest.fail("Invalid plan started a request")
+
+    monkeypatch.setattr("tools.readiness_refresh.fetch_capture", unexpected_fetch)
+    with pytest.raises(ValueError, match="Invalid pinned archive job"):
+        stage_mirror(cache, plan)
+    index["entries"]["summaries"][0]["size"] = malformed_size
+    with pytest.raises(ValueError, match="Invalid bounded archive inventory"):
+        mirror_delta(cache, index, ["0022600001"])
+    assert not cache.path.exists() and not cache.unresolved_transport_blocks()
 
 
 def portable_schedule(ids=("0022600001",), *, period=4):

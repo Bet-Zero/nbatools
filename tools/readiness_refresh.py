@@ -22,7 +22,7 @@ from pathlib import Path
 import pandas as pd
 
 from nbatools.readiness import _missing_due_game_ids
-from tools.cloud_nba_archive import fetch_capture
+from tools.cloud_nba_archive import MAX_CAPTURE_BYTES, MIRROR, _DirectArchiveSession, fetch_capture
 from tools.collect_rollover_readiness_laptop import build_owner_bundle, validate_request
 from tools.collection_bundle import unpack
 
@@ -44,6 +44,22 @@ PATH = re.compile(
     r"commonteamroster/2027/[0-9]{10}\.json|"
     r"(?:boxscoretraditionalv3|boxscoresummaryv3|playbyplayv3)/2027/00226\d{5}\.json)"
 )
+MIRROR_SEASON = "2027"
+MIRROR_API = f"https://api.github.com/repos/{MIRROR}"
+MAX_METADATA_BYTES = 2_000_000
+MIRROR_FILES = {
+    "scheduleleaguev2": f"{MIRROR_SEASON}.json",
+    "leaguegamefinder": "regular-season.json",
+    "playergamelogs": "regular-season_base_totals.json",
+    "leaguedashplayerstats": "regular-season_advanced_pergame.json",
+    "leaguedashteamstats": "regular-season_advanced_pergame.json",
+    "leaguestandingsv3": "regular-season.json",
+}
+MIRROR_CORE_PATHS = {
+    f"nba_stats/json/scheduleleaguev2/{MIRROR_FILES['scheduleleaguev2']}",
+    f"nba_stats/json/leaguegamefinder/{MIRROR_SEASON}/{MIRROR_FILES['leaguegamefinder']}",
+    f"nba_stats/json/playergamelogs/{MIRROR_SEASON}/{MIRROR_FILES['playergamelogs']}",
+}
 
 
 def _json(value):
@@ -892,28 +908,160 @@ def direct_delta(cache, due_ids, *, period_counts=None):
     }
 
 
-def mirror_delta(cache, inventory, due_ids):
+def _mirror_metadata(resource):
+    with (
+        _DirectArchiveSession() as session,
+        session.get(
+            f"{MIRROR_API}/{resource}",
+            headers={"Accept": "application/vnd.github+json", "Accept-Encoding": "identity"},
+            allow_redirects=False,
+            stream=True,
+            timeout=(5, 15),
+        ) as response,
+    ):
+        response.raise_for_status()
+        if response.status_code != 200:
+            raise ValueError("Mirror metadata requires a direct HTTP 200")
+        if response.headers.get("Content-Encoding", "identity").strip().lower() != "identity":
+            raise ValueError("Mirror metadata requires identity response encoding")
+        body = bytearray()
+        deadline = time.monotonic() + 20
+        for chunk in response.iter_content(65_536):
+            body.extend(chunk)
+            if len(body) > MAX_METADATA_BYTES or time.monotonic() > deadline:
+                raise ValueError("Mirror metadata exceeded its response budget")
+    return json.loads(body)
+
+
+def _mirror_tree(sha):
+    if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise ValueError("Full immutable mirror tree identity required")
+    tree = _mirror_metadata(f"git/trees/{sha}")
+    if tree["sha"] != sha or tree["truncated"] is not False:
+        raise ValueError("Mirror tree identity or completeness differs")
+    entries = {row["path"]: row for row in tree["tree"]}
+    if len(entries) != len(tree["tree"]):
+        raise ValueError("Mirror tree has duplicate names")
+    return entries
+
+
+def _valid_mirror_size(size):
+    return type(size) is int and 0 < size <= MAX_CAPTURE_BYTES
+
+
+def discover_mirror(revision=None, *, include_summaries=False, cache=None):
+    """Inventory the existing core, auxiliary and role sources without body reads."""
+    if revision is None:
+        (commit,) = _mirror_metadata("commits?per_page=1")
+        metadata = commit["commit"]
+    elif re.fullmatch(r"[0-9a-f]{40}", revision):
+        commit = metadata = _mirror_metadata(f"git/commits/{revision}")
+    else:
+        raise ValueError("Full immutable mirror revision required")
+    if not re.fullmatch(r"[0-9a-f]{40}", commit["sha"]) or (
+        revision is not None and commit["sha"] != revision
+    ):
+        raise ValueError("Mirror revision identity differs")
+
+    def subtree(tree, name):
+        row = tree[name]
+        if row["type"] != "tree":
+            raise ValueError("Mirror source directory is not a Git tree")
+        return _mirror_tree(row["sha"])
+
+    root = _mirror_tree(metadata["tree"]["sha"])
+    source = subtree(subtree(root, "nba_stats"), "json")
+    entries = {}
+    endpoints = [*MIRROR_FILES, "commonteamroster", "boxscoretraditionalv3"]
+    if include_summaries:
+        endpoints.append("boxscoresummaryv3")
+    for endpoint in endpoints:
+        tree = subtree(source, endpoint)
+        path = f"nba_stats/json/{endpoint}"
+        if endpoint != "scheduleleaguev2":
+            tree = subtree(tree, MIRROR_SEASON)
+            path += f"/{MIRROR_SEASON}"
+        if endpoint in MIRROR_FILES:
+            tree = {name: tree[name] for name in (MIRROR_FILES[endpoint],)}
+        records = []
+        for name, row in sorted(tree.items()):
+            member = f"{path}/{name}"
+            if not PATH.fullmatch(member):
+                continue
+            if row["type"] != "blob" or row["mode"] != "100644":
+                raise ValueError("Mirror capture is not a regular Git blob")
+            if not re.fullmatch(r"[0-9a-f]{40}", row["sha"]) or not _valid_mirror_size(row["size"]):
+                raise ValueError("Invalid bounded archive inventory")
+            records.append({"path": member, "sha": row["sha"], "size": row["size"]})
+        if not records:
+            raise ValueError(f"No current-season mirror entries for {endpoint}")
+        entries[endpoint] = records
+    inventory = {
+        "revision": commit["sha"],
+        "revision_committed_at": metadata["committer"]["date"],
+        "entries": entries,
+        "classification": "transport_inventory_only",
+        "production_writes": 0,
+    }
+    if cache is not None:
+        cache.require_transport_unblocked()
+        bindings = []
+        for records in entries.values():
+            for row in records:
+                path, blob = row["path"], row["sha"]
+                retained = cache.data["mirror"].get(path + ":" + blob)
+                if retained is None:
+                    continue
+                if retained["bytes"] != row["size"]:
+                    raise ValueError("Mirror metadata size differs from the retained blob")
+                if cache.mirror_record(path=path, blob=blob, revision=commit["sha"]) is None:
+                    bindings.append(
+                        {
+                            **retained,
+                            "revision": commit["sha"],
+                            "provenance": {"basis": "github_git_tree", **row},
+                        }
+                    )
+        for binding in bindings:
+            _retain_mirror_revision(cache.data["mirror"], binding)
+        if bindings:
+            cache.save()
+        inventory["new_cached_revision_bindings"] = len(bindings)
+    return inventory
+
+
+def mirror_delta(cache, inventory, due_ids, *, core_only=False):
     cache.require_transport_unblocked()
     revision = inventory["revision"]
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise ValueError("Full immutable mirror revision required")
-    jobs = []
+    due_ids = set(due_ids)
+    selected = {}
     for entry in inventory["entries"].values():
         for item in entry if isinstance(entry, list) else [entry]:
             path = item["path"]
-            if not PATH.fullmatch(path):
+            if not PATH.fullmatch(path) or (core_only and path not in MIRROR_CORE_PATHS):
                 continue
             game = re.search(r"/(00226\d{5})\.json$", path)
             if game and game[1] not in due_ids:
                 continue
             blob, size = item["sha"], item["size"]
-            if not re.fullmatch(r"[0-9a-f]{40}", blob) or not 0 < size <= 8_000_000:
+            if not re.fullmatch(r"[0-9a-f]{40}", blob) or not _valid_mirror_size(size):
                 raise ValueError("Invalid bounded archive inventory")
-            if path + ":" + blob not in cache.data["mirror"]:
-                jobs.append({"path": path, "blob": blob, "bytes": size, "revision": revision})
+            row = {"path": path, "blob": blob, "bytes": size, "revision": revision}
+            if selected.setdefault(path, row) != row:
+                raise ValueError("Conflicting entries for one archive path")
+    jobs = [
+        row
+        for path, row in sorted(selected.items())
+        if path + ":" + row["blob"] not in cache.data["mirror"]
+    ]
     return {
         "revision": revision,
-        "jobs": sorted(jobs, key=lambda row: row["path"]),
+        "jobs": jobs,
+        "planned_requests": len(jobs),
+        "planned_response_bytes": sum(row["bytes"] for row in jobs),
+        "reused_originals": len(selected) - len(jobs),
         "classification": "transport_staging_only",
         "production_writes": 0,
     }
@@ -931,11 +1079,7 @@ def stage_mirror(
     ):
         raise ValueError("Archive run bounds exceed reviewed protocol")
     jobs = plan["jobs"]
-    if (
-        len(jobs) > max_requests
-        or sum(j["bytes"] for j in jobs) > max_bytes
-        or len({j["path"] for j in jobs}) != len(jobs)
-    ):
+    if len(jobs) > max_requests or len({j["path"] for j in jobs}) != len(jobs):
         raise ValueError("Archive delta exceeds finite run bounds")
     for job in jobs:
         if (
@@ -943,9 +1087,11 @@ def stage_mirror(
             or not re.fullmatch(r"[0-9a-f]{40}", job["blob"])
             or job["revision"] != plan["revision"]
             or not re.fullmatch(r"[0-9a-f]{40}", job["revision"])
-            or not 0 < job["bytes"] <= 8_000_000
+            or not _valid_mirror_size(job["bytes"])
         ):
             raise ValueError("Invalid pinned archive job")
+    if sum(job["bytes"] for job in jobs) > max_bytes:
+        raise ValueError("Archive delta exceeds finite run bounds")
     started, completed = time.monotonic(), 0
     for job in jobs:
         key = job["path"] + ":" + job["blob"]
@@ -960,7 +1106,13 @@ def stage_mirror(
         cache.save()
         destination = cache.root / (_sha(key.encode()) + ".original")
         try:
-            source = fetch_capture(job["path"], destination, job["revision"])
+            source = fetch_capture(
+                job["path"],
+                destination,
+                job["revision"],
+                direct_200=True,
+                max_body_bytes=job["bytes"],
+            )
             raw = destination.read_bytes()
             if len(raw) != job["bytes"]:
                 raise ValueError("Archive body differs from pinned inventory size")
@@ -974,6 +1126,7 @@ def stage_mirror(
             cache.save()
             raise
         cache.save()
+        destination.unlink()
     return {
         "state": "transport_staged_not_qualified",
         "completed": completed,
@@ -1169,7 +1322,7 @@ def build_reusable_bundle(
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cache", required=True, type=Path)
+    parser.add_argument("--cache", type=Path)
     sub = parser.add_subparsers(dest="command", required=True)
     seed = sub.add_parser("seed")
     seed.add_argument("archive", type=Path)
@@ -1187,12 +1340,17 @@ def main():
     reusable.add_argument("--base-generation", required=True)
     reusable.add_argument("--base-manifest-sha256", required=True)
     reusable.add_argument("--output", required=True, type=Path)
+    discovery = sub.add_parser("discover-mirror")
+    discovery.add_argument("--revision")
+    discovery.add_argument("--include-summaries", action="store_true")
+    discovery.add_argument("--output", required=True, type=Path)
     planning = sub.add_parser("plan")
     planning.add_argument("--schedule", required=True, type=Path)
     planning.add_argument("--games", required=True, type=Path)
     planning.add_argument("--inventory", required=True, type=Path)
     planning.add_argument("--period-counts", type=Path)
     planning.add_argument("--checked-at")
+    planning.add_argument("--mirror-only", nargs="?", const="all", choices=("core", "all"))
     planning.add_argument("--output", required=True, type=Path)
     staging = sub.add_parser("stage")
     staging.add_argument("plan", type=Path)
@@ -1202,6 +1360,20 @@ def main():
     package.add_argument("--base-manifest-sha256", required=True)
     package.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
+    if args.command == "discover-mirror":
+        cache = SourceCache(args.cache) if args.cache is not None else None
+        result = discover_mirror(
+            args.revision, include_summaries=args.include_summaries, cache=cache
+        )
+        _write(args.output, result)
+        summary = {key: value for key, value in result.items() if key != "entries"}
+        summary["counts"] = {name: len(rows) for name, rows in result["entries"].items()}
+        print(json.dumps(summary, sort_keys=True))
+        return
+    if args.cache is None:
+        parser.error("--cache is required for this command")
+    if args.command == "plan" and args.mirror_only and args.period_counts is not None:
+        parser.error("--period-counts applies to direct-source planning")
     cache = SourceCache(args.cache)
     if args.command == "seed":
         result = cache.import_collection(args.archive, args.sha256)
@@ -1223,19 +1395,25 @@ def main():
     elif args.command == "plan":
         checked = datetime.fromisoformat(args.checked_at) if args.checked_at else datetime.now(UTC)
         population = due_population(pd.read_csv(args.schedule), pd.read_csv(args.games), checked)
-        counts = json.loads(args.period_counts.read_bytes()) if args.period_counts else {}
         result = {
             "population": population,
             "mirror": mirror_delta(
-                cache, json.loads(args.inventory.read_bytes()), population["due_game_ids"]
+                cache,
+                json.loads(args.inventory.read_bytes()),
+                population["due_game_ids"],
+                core_only=args.mirror_only == "core",
             ),
-            "direct": direct_delta(cache, population["due_game_ids"], period_counts=counts),
         }
+        if not args.mirror_only:
+            counts = json.loads(args.period_counts.read_bytes()) if args.period_counts else {}
+            result["direct"] = direct_delta(cache, population["due_game_ids"], period_counts=counts)
         _write(args.output, result)
     elif args.command == "stage":
         result = stage_mirror(cache, json.loads(args.plan.read_bytes())["mirror"])
     else:
-        delta = json.loads(args.plan.read_bytes())["direct"]
+        delta = json.loads(args.plan.read_bytes()).get("direct")
+        if delta is None:
+            raise ValueError("A direct-source plan is required for an acquisition package")
         jobs = [job for job in delta["jobs"] if identity(job) not in cache.data["direct"]]
         if not jobs:
             raise ValueError("No incomplete direct requests; no package required")
