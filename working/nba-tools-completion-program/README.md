@@ -114,11 +114,21 @@ validated 303 exact due finals, adding 148 player rows. All 28 quarters
 in the seven new games reconcile across Summary, Rotation and PlayByPlay.
 All eight sampled archived Traditional quarter wrappers fail the full
 clock requirement. Native player Advanced remains unqualified. The source
-schedule passed at 22h39m age but expires about five hours before the typical
-next mirror publication. Automatic review rejected the proposed alternate
-schedule host grant until the owner explicitly authorizes the egress change.
-The source's public Actions run uploaded the NBA ScheduleLeagueV2 original.
-Qualify it with a bounded read once access is available.
+schedule passed at 22h39m age and expires about five hours before the typical
+next mirror publication.
+
+The next [cloud batch and alternate-source review](source-evidence/w9-current-281-20261129/README.md#december-2-cloud-batch-and-alternate-archive)
+validated 303 due finals with 311 already reported. All 32 quarters in the
+eight newly reported games matched across the existing score and clock sources.
+The pinned core comparison also exposed an Orlando–Detroit late revision.
+The retained Traditional box disagrees with the new turnover and steal counts.
+Reconcile the conflict before treating the affected values as qualified.
+The owner approved the exact alternate host for public read-only qualification.
+Managed Cloud still excludes the host and returned CONNECT 403 after approval.
+The publisher's provenance and upload frequency are evidenced. Its schedule
+payload and actual NBA source times still need direct capture and comparison.
+Its sparse Traditional boxes can support limited period checks. The available
+catalog does not supply a complete native Advanced period dataset.
 Complete source trust and full native validation, then measure
 successive real manual refreshes with duplicates, reordering, late corrections,
 partial failure/retry, unchanged reuse and stale detection. Preserve measured
@@ -143,7 +153,8 @@ Use a concrete owner laptop handoff only if the reviewed
 collector needs the existing laptop transport. Carry forward the remaining product and data-quality
 requirements at their documented triggers. Agent 2, DQ-005, and further K12
 cold-start work stay parked. The two-request W9 follow-up capture is pending.
-The current owner decision is the one-host Cloud access qualification for W9.
+The one-host Cloud access decision is approved. Apply the exact host rule to
+the running instance before direct qualification. Preserve the restricted mode.
 Substantial bulk backfills, cost
 or protected-setting changes, retention deletion, and unattended operation
 remain reserved.

@@ -257,6 +257,19 @@ across revisions. Review the planned request count and bytes before staging.
 An oversized plan or unresolved transport failure stops staging. Full
 readiness still requires separate validation and qualified period stats.
 
+With both exact core revisions in the cache, compare their retained counts
+and minutes before preparing the next version.
+
+```bash
+python -m tools.cloud_refresh mirror-core-compare --cache work/source-cache \
+  --previous-work work/prior-core --current-work work/mirror-cycle \
+  --output work/mirror-cycle/core-comparison.json
+```
+
+Reconcile reported changes to existing rows and withdrawals against qualified
+sources. The comparison preserves both sets of source checksums and the old
+and new values, including missing values. It performs no source requests.
+
 Place the prior inventory and native role CSV from the verified source
 baseline in the prior work directory. Pass its qualification receipt as
 `--role-evidence`.

@@ -13,8 +13,10 @@ import pandas as pd
 import pytest
 
 from tools.cloud_refresh import (
+    CORE_BOX_SCORE_COLUMNS,
     RetainedSchedule,
     acquire_mirror_core,
+    compare_mirror_core,
     mirror_supplement_plan,
     plan,
     prepare,
@@ -124,6 +126,72 @@ def test_interrupted_mirror_core_stops_before_discovery(tmp_path, monkeypatch):
     assert {path.name for path in work.iterdir()} == {"core-observation.json"}
 
 
+def test_core_comparison_preserves_late_changes_missing_keys_and_original_order(
+    tmp_path, monkeypatch
+):
+    cache = SourceCache(tmp_path / "cache")
+    revisions = {}
+    for label, revision, clock in (
+        ("old", "a" * 40, "2026-11-28T11:00:00+00:00"),
+        ("new", "b" * 40, "2026-11-28T12:00:00+00:00"),
+    ):
+        work = tmp_path / label
+        work.mkdir()
+        inventory = json.dumps({"revision": revision, "revision_committed_at": clock}).encode()
+        (work / "inventory.json").write_bytes(inventory)
+        observation = {
+            "state": "core_observed",
+            "mirror_revision": revision,
+            "inventory_sha256": sha256(inventory).hexdigest(),
+            "games_due": {"checked_at": clock, "missing_due_game_ids": []},
+            "sources": {"schedule": {"checked_at": clock, "source_as_of": clock}},
+            "missing_team_or_player_sides": [],
+        }
+        (work / "core-observation.json").write_text(json.dumps(observation))
+        stats = dict.fromkeys(CORE_BOX_SCORE_COLUMNS, 1)
+        teams = pd.DataFrame([{**stats, "GAME_ID": "0022600001", "TEAM_ID": 1}])
+        players = teams.assign(PLAYER_ID=10)
+        if label == "old":
+            players = pd.concat([players, teams.assign(PLAYER_ID=11)], ignore_index=True)
+        else:
+            teams.loc[0, "TOV"] = 0
+            players.loc[0, "STL"] = float("nan")
+            players = pd.concat([players, teams.assign(PLAYER_ID=12)], ignore_index=True)
+        revisions[revision] = (observation, None, None, teams, players)
+    monkeypatch.setattr(
+        "tools.cloud_refresh._inspect_mirror_core",
+        lambda cache, inventory, **kwargs: revisions[inventory["revision"]],
+    )
+    before, after = (tmp_path / label for label in ("old", "new"))
+    receipt = compare_mirror_core(cache.root, before, after)
+    assert receipt["reconciliation_required"] and receipt["production_writes"] == 0
+    assert receipt["comparison"]["team"]["changed_prior_rows"][0]["fields"] == {
+        "TOV": {"prior": 1, "current": 0}
+    }
+    assert receipt["comparison"]["player"] == {
+        "retained_keys": 1,
+        "added_keys": 1,
+        "removed_keys": [{"GAME_ID": "0022600001", "TEAM_ID": 1, "PLAYER_ID": 11}],
+        "changed_prior_rows": [
+            {
+                "GAME_ID": "0022600001",
+                "TEAM_ID": 1,
+                "PLAYER_ID": 10,
+                "fields": {"STL": {"prior": 1, "current": None}},
+            }
+        ],
+    }
+    assert not compare_mirror_core(cache.root, after, after)["reconciliation_required"]
+    with pytest.raises(ValueError, match="out of order"):
+        compare_mirror_core(cache.root, after, before)
+    path = after / "core-observation.json"
+    invalid = json.loads(path.read_bytes())
+    invalid["sources"] = {"schedule": {}}
+    path.write_text(json.dumps(invalid))
+    with pytest.raises(ValueError, match="complete retained source replay"):
+        compare_mirror_core(cache.root, before, after)
+
+
 def test_supplement_plan_keeps_new_keys_changed_roles_and_unindexed_games_visible(
     tmp_path, monkeypatch
 ):
@@ -174,7 +242,7 @@ def test_supplement_plan_keeps_new_keys_changed_roles_and_unindexed_games_visibl
     }
     monkeypatch.setattr(
         "tools.cloud_refresh._inspect_mirror_core",
-        lambda *args, **kwargs: (observed, None, None, players),
+        lambda *args, **kwargs: (observed, None, None, None, players),
     )
     paths = [f"nba_stats/json/boxscoretraditionalv3/2027/{gid}.json" for gid in due]
     entries = {
