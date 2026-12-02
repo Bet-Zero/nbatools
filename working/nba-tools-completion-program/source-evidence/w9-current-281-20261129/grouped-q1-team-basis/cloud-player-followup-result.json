@@ -1,0 +1,12 @@
+{
+  "advanced_attempted": false,
+  "attempts": 1,
+  "canonical_period_accepted": false,
+  "classification": "bounded_cloud_player_base_acquisition_blocked",
+  "implicit_retry": false,
+  "production_writes": 0,
+  "request_sha256": "7dbef5170b5f96772483d503a5b9131a3b32fef5f1f3d39f558a54cc4d3e1426",
+  "response_bytes": 0,
+  "response_status": null,
+  "transport_error": "ProxyError"
+}

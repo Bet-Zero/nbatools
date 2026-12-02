@@ -604,6 +604,35 @@ def test_only_exact_grouped_requests_use_the_native_sdk():
         collector.validate_request(plan)
 
 
+@pytest.mark.parametrize("invalid_base", [False, True])
+def test_reviewed_grouped_continuation_never_repeats_the_team_request(
+    tmp_path, monkeypatch, invalid_base
+):
+    evidence = (
+        Path(__file__).resolve().parents[1]
+        / "working/nba-tools-completion-program/source-evidence/w9-current-281-20261129"
+        / "grouped-q1-team-basis"
+    )
+    plan = json.loads((evidence / "player-followup-request.json").read_bytes())
+    assert plan["verified_grouped_team_basis_sha256"] == collector._sha(
+        (evidence / "verification.json").read_bytes()
+    )
+    assert [job["endpoint"] for job in plan["jobs"]] == ["playergamelogs"] * 2
+    assert [job["parameters"]["MeasureType"] for job in plan["jobs"]] == ["Base", "Advanced"]
+    changed = {**plan, "verified_grouped_team_basis_sha256": "0" * 64}
+    with pytest.raises(ValueError, match="held diagnostic"):
+        collector.validate_request(changed)
+
+    documents = grouped_responses(plan)
+    if invalid_base:
+        documents[0]["resultSets"][0]["rowSet"].pop()
+    calls, _ = fake_client(monkeypatch, [json.dumps(document).encode() for document in documents])
+    report = collector.collect(tmp_path / "capture", plan)
+    assert len(calls) == (1 if invalid_base else 2)
+    assert report["transport_finished"] == (not invalid_base)
+    assert report["canonical_period_accepted"] is False
+
+
 @pytest.mark.parametrize(
     "failure", [None, "team_basis", "team_clock", "player_key", "advanced_rate"]
 )
