@@ -8,32 +8,16 @@ standing authority before changing either. [AGENTS.md](../../AGENTS.md) ·
 [Adopted execution plan](execution-plan.md) ·
 [Original acceptance ledger](core1-acceptance-map.json) · [Prior checkpoint](https://github.com/Bet-Zero/nbatools/blob/78aa975513f7fbe7a1bc3a85a647fd86efee85a2/working/nba-tools-completion-program/README.md)
 
-**Verified production.** The packed Lakers–Rockets playoff snapshot
-`availability-lal-hou-playoffs-2025-v1-20261128`, manifest
-`7c2fd2984a3a16418f4dccd1a65df405dd5aadb486e06847b1eadf7ee587f815`,
-is active. The upload used nine writes totaling 3,059,769 bytes and reused 745
-objects. Activation used one conditional pointer write and zero snapshot writes.
-All seven deployed answers passed, including Boston and the original Lakers
-query. The 67,136,615-byte backup and separate credential-free restore verified
-753 files and reran validation of the 868 packed originals and receipts. The
-snapshot monitor passed for the exact generation after one policy health-latency
-retry. An earlier probe stopped at release resolution while restore was still
-running and made no production requests. Strict Live readiness reported the
-sole well-formed blocker `new_season_not_loaded`.
-[Upload](https://github.com/Bet-Zero/nbatools/releases/tag/data-publication-46245855303) ·
-[Activation](https://github.com/Bet-Zero/nbatools/releases/tag/data-publication-46252410847) ·
-[Backup and restore](https://github.com/Bet-Zero/nbatools/releases/tag/cloud-backup-46252410847) ·
-[Monitor](https://github.com/Bet-Zero/nbatools/actions/runs/46321264251) ·
-[Earlier monitor](https://github.com/Bet-Zero/nbatools/actions/runs/46320751038)
-
-Boston is the verified rollback generation,
-`availability-bos-team-2025-v1-20261128` at
-`e075b2b7969ed2e068952f2c307b0b39f015b7fc2118e9fb002afc5d2f5a343b`.
-Its independent restore verified 1,583 files. Preserve both older Lakers and
-Cleveland recoveries as well.
-[Boston](https://github.com/Bet-Zero/nbatools/releases/tag/cloud-backup-46143883973) ·
-[Lakers](https://github.com/Bet-Zero/nbatools/releases/tag/cloud-backup-46126604835) ·
-[Cleveland](https://github.com/Bet-Zero/nbatools/releases/tag/cloud-backup-45763092143)
+**Verified production.** Golden State–Phoenix is active at
+`availability-gsw-phx-team-2025-v1-20261130`, manifest
+`eabe82506ed6aec0eabd349ca4a358f9ff388129571164b941f5f980ed296a7d`.
+The approved operation switched one conditional pointer with zero snapshot
+writes. All 12 registered production answers passed. Health was HTTP 200 and
+strict Live readiness reported the historical snapshot's
+`new_season_not_loaded` blocker. Lakers–Rockets remains the verified rollback
+target at manifest `7c2fd2984a3a16418f4dccd1a65df405dd5aadb486e06847b1eadf7ee587f815`.
+[Verified activation](https://github.com/Bet-Zero/nbatools/releases/tag/data-publication-46638975958) ·
+[Lakers–Rockets recovery](https://github.com/Bet-Zero/nbatools/releases/tag/cloud-backup-46252410847)
 
 **Plan status.** W0, W1, W2, W3A–C, W4A–B, W5 and W6A are complete
 within the recorded Section 6 scope. The snapshot release passed all 1,907
@@ -48,50 +32,25 @@ traffic/admission/abuse validation retain their triggers in Section 6.
 [Historical bridge transition](w6a-transition.md) ·
 [Return points](execution-plan.md#remaining-work-has-explicit-return-points)
 
-**W8 now has two verified shared-object releases.** Boston reused 1,541
-objects and wrote 43. The packed Lakers–Rockets release reused 745 and wrote
-nine. Both passed independent production checks and clean recovery.
-
-**W8 Golden State–Phoenix.** [PR 689](https://github.com/Bet-Zero/nbatools/pull/689)
-merged at `12e60b49` and post-merge CI passed. The grouped stage qualifies all
-164 requested sides. The packed `availability-gsw-phx-team-2025-v1-20261130`
-candidate with manifest
-`eabe82506ed6aec0eabd349ca4a358f9ff388129571164b941f5f980ed296a7d`
-reuses 749 objects and plans seven PUTs totaling 5,300,190 bytes. The 68.6 MB
-local backup restored all 755 files and verified the last-good rollback target.
-Independent source and query checks passed. The targeted R2 run passed one
-required test with zero skips. Registered read-only validation also passed at
-`12e60b49`. It rechecked the active base and projected 4,485,386,865 bytes
-against the existing 10 GB cap, with zero production writes.
-[Candidate evidence](source-evidence/k08-structured/research/archive-2026-byte-index/golden-state-phoenix/README.md) ·
-[Targeted R2](https://github.com/Bet-Zero/nbatools/actions/runs/46360964985) ·
-[Registered validate](https://github.com/Bet-Zero/nbatools/actions/runs/46362511950)
-
-**W8 next.** The protected candidate upload and its separate read-only
-verification passed at `e452a2c9`. The independently rehashed durable receipt
-is asset 816875220 with SHA-256
-`729fcfa56f7117c0904b125ce8c0329ae28076b019faa598ca9e4ad2fbd23412`.
-It binds 755 complete files, 749 reused, and the approved seven-object
-write set of 5,300,190 bytes. The verifier confirmed the active pointer stayed
-on the exact Lakers–Rockets base with zero pointer PUTs.
-The protected preview `dpl_5E1PqzWZpVnUarF1j5P4zrbdCX1y` on pin
-`c536bc6e` passed the cold query, six qualification follow-ups, and the
-Lakers compatibility check. The first invocation took 5.2633 seconds end to
-end and completed one appearance-data load with empty disk and frame caches.
-The first link was revoked after the original page check stopped before any
-query. The approved replacement link was revoked immediately after all eight
-checks. The registered activation operation requires a fresh read-only
-preflight against the exact Lakers–Rockets base, including the compressed
-backup measurement. Then obtain separate owner approval for one conditional
-active-pointer PUT and zero snapshot PUTs. Independent production
-verification and clean restore follow approved activation. Group
-future league scopes by overlapping games and resolve venue or occupied-side
-gaps before collection. The indexed league model remains prospective. Finish
-measuring recurring cadence, storage, retention and operator effort before
-routine Live publication.
-[Verified upload](https://github.com/Bet-Zero/nbatools/releases/tag/data-publication-46366248661) ·
+**W8.** Boston, Lakers–Rockets and Golden State–Phoenix prove immutable
+shared releases with exact earlier-generation compatibility. Golden
+State–Phoenix qualifies all 164 requested sides, reuses 749 objects and
+staged seven writes totaling 5,300,190 bytes. The protected cold preview
+passed eight questions, starting at 5.2633 seconds with one appearance-data
+load. Both access links were revoked. The final 755-file, 68,569,454-byte
+production archive is durable. The independent credential-free restore
+verified all 755 files, followed by a passing exact-generation snapshot
+monitor. The rolling scheduled history still falls short of the 30-day
+objective. The approved 4,485,386,865-byte projection
+leaves 5,514,613,135 bytes under the existing cap. Preserve Boston, older
+Lakers, Cleveland, and every origin reachable by the active, rollback or
+retained candidate manifest. Use the next real W9 candidate to measure
+recurring physical increments and retain all current recovery safeguards.
+[W8 evidence and operating limits](source-evidence/k08-structured/research/archive-2026-byte-index/golden-state-phoenix/README.md) ·
+[Candidate upload](https://github.com/Bet-Zero/nbatools/releases/tag/data-publication-46366248661) ·
 [Hosted qualification](source-evidence/k08-structured/research/archive-2026-byte-index/golden-state-phoenix/hosted-qualification.json) ·
-[Isolated preview branch](https://github.com/Bet-Zero/nbatools/pull/697)
+[Backup and restore](https://github.com/Bet-Zero/nbatools/releases/tag/cloud-backup-46638975958) ·
+[Production monitor](https://github.com/Bet-Zero/nbatools/actions/runs/46827932870)
 
 **W9 scope.** The authorized first qualification scope is Philadelphia
 missed-game counts and Lakers participation records. Cached source and immutable
@@ -116,10 +75,10 @@ and reused 29 auxiliary bodies. Nine required raw and all five processed
 families passed. Both period families still need coverage for 163 games, with
 21,552 player keys and 1,956 team keys missing. The isolated API verified five
 LeBron misses, two at home, and a 2–0 Lakers record without Luka at 112 points
-per game. [Reviewed provisional API proof](https://github.com/Bet-Zero/nbatools/pull/691)
-is held during the W8 release gates. The public readiness endpoint remains on
-the historical generation.
-Qualify the returned probe and use it to select a scalable period route.
+per game. The [reviewed provisional API proof](https://github.com/Bet-Zero/nbatools/pull/691)
+and [grouped source correction](https://github.com/Bet-Zero/nbatools/pull/695)
+are merged. The public readiness endpoint remains on the historical generation.
+Qualify the returned probe when available. It is a one-time source diagnosis.
 The [cloud discovery PR](https://github.com/Bet-Zero/nbatools/pull/693) pins Git metadata and computes deltas without
 manually assembling the mirror inventory. It reused 199 retained originals
 for the 286 due finals. One newly staged 25,500-byte role original matched ten
@@ -142,6 +101,24 @@ source was 26.2 hours old, outside the 24-hour target, despite complete due
 coverage. The checker approved exact `94c8165a` after checking scheduled
 sides, scores, sources and coverage. Verified file contents remain pinned
 independently of future mirror revisions.
+The [cloud period proof](https://github.com/Bet-Zero/nbatools/pull/702)
+reproduced all four Lakers–Memphis period scores and 76 player-quarter clocks
+from the public archive. The official rotation corroborated one play-by-play
+credit conflict. The pinned index supplied all four prerequisite file types
+for 295 of 296 due games, and no complete canonical period rows were accepted.
+The newest sampled schedule original was about five hours old when the archive
+committed it. It was 26 hours 43 minutes old at the later check. Continue
+qualifying a cloud source for current cadence and Advanced period fields.
+A [successive cloud cycle and period batch](https://github.com/Bet-Zero/nbatools/pull/704)
+validated 303 exact due finals, adding 148 player rows. All 28 quarters
+in the seven new games reconcile across Summary, Rotation and PlayByPlay.
+All eight sampled archived Traditional quarter wrappers fail the full
+clock requirement. Native player Advanced remains unqualified. The source
+schedule passed at 22h39m age but expires about five hours before the typical
+next mirror publication. Automatic review rejected the proposed alternate
+schedule host grant until the owner explicitly authorizes the egress change.
+The source's public Actions run uploaded the NBA ScheduleLeagueV2 original.
+Qualify it with a bounded read once access is available.
 Complete source trust and full native validation, then measure
 successive real manual refreshes with duplicates, reordering, late corrections,
 partial failure/retry, unchanged reuse and stale detection. Preserve measured
@@ -166,7 +143,7 @@ Use a concrete owner laptop handoff only if the reviewed
 collector needs the existing laptop transport. Carry forward the remaining product and data-quality
 requirements at their documented triggers. Agent 2, DQ-005, and further K12
 cold-start work stay parked. The two-request W9 follow-up capture is pending.
-The next owner decision is the exact W8 activation after read-only preflight.
+The current owner decision is the one-host Cloud access qualification for W9.
 Substantial bulk backfills, cost
 or protected-setting changes, retention deletion, and unattended operation
 remain reserved.
