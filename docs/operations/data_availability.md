@@ -251,6 +251,10 @@ revisions reuse matching bodies. Review the planned request count and bytes
 before staging. An oversized plan or unresolved transport failure stops
 staging. Source freshness comes from the captured schedule's as-of and due
 finals, and period stats still require separate qualified inputs.
+When the season's player log exceeds one 8 MB response, the same plan
+counts both exact HTTP ranges. Its original qualifies for cache reuse only
+after the ordered parts reconstruct the pinned Git blob. Both ranges count
+toward the existing request, byte and elapsed limits.
 
 ```bash
 python -m tools.collection_bundle unpack collection.zip \

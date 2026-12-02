@@ -60,6 +60,9 @@ MIRROR_CORE_PATHS = {
     f"nba_stats/json/leaguegamefinder/{MIRROR_SEASON}/{MIRROR_FILES['leaguegamefinder']}",
     f"nba_stats/json/playergamelogs/{MIRROR_SEASON}/{MIRROR_FILES['playergamelogs']}",
 }
+MIRROR_RANGE_PATH = (
+    f"nba_stats/json/playergamelogs/{MIRROR_SEASON}/{MIRROR_FILES['playergamelogs']}"
+)
 
 
 def _json(value):
@@ -371,6 +374,28 @@ class SourceCache:
         return None
 
     def read(self, record):
+        parts = record.get("parts")
+        if parts is None:
+            return self._read_body(record)
+        if (
+            record.get("path") != MIRROR_RANGE_PATH
+            or not isinstance(parts, list)
+            or len(parts) != 2
+            or any(set(part) != {"sha256", "bytes"} for part in parts)
+            or [part["bytes"] for part in parts]
+            != [
+                MAX_CAPTURE_BYTES,
+                record["bytes"] - MAX_CAPTURE_BYTES,
+            ]
+            or not MAX_CAPTURE_BYTES < record["bytes"] <= 2 * MAX_CAPTURE_BYTES
+        ):
+            raise ValueError("Invalid retained archive range inventory")
+        raw = b"".join(self._read_body(part) for part in parts)
+        if len(raw) != record["bytes"] or _sha(raw) != record["sha256"]:
+            raise ValueError("Reassembled archive differs from retained original")
+        return raw
+
+    def _read_body(self, record):
         digest = record["sha256"]
         if not re.fullmatch(r"[0-9a-f]{64}", digest):
             raise ValueError("Invalid source digest")
@@ -791,7 +816,7 @@ class SourceCache:
             if (
                 not path.is_relative_to(root)
                 or original.is_symlink()
-                or not 0 < path.stat().st_size <= 8_000_000
+                or not _valid_mirror_size(item["path"], path.stat().st_size)
             ):
                 raise ValueError("Unsafe retained source path")
             raw = path.read_bytes()
@@ -819,13 +844,25 @@ class SourceCache:
         if (
             not PATH.fullmatch(path)
             or not re.fullmatch(r"[0-9a-f]{40}", revision)
+            or not _valid_mirror_size(path, len(raw))
             or git_blob(raw) != blob
         ):
             raise ValueError("Pinned current-season archive identity differs")
+        if len(raw) <= MAX_CAPTURE_BYTES:
+            body = self._body(raw)
+        else:
+            body = {
+                "sha256": _sha(raw),
+                "bytes": len(raw),
+                "parts": [
+                    self._body(raw[:MAX_CAPTURE_BYTES]),
+                    self._body(raw[MAX_CAPTURE_BYTES:]),
+                ],
+            }
         _retain_mirror_revision(
             self.data["mirror"],
             {
-                **self._body(raw),
+                **body,
                 "path": path,
                 "blob": blob,
                 "revision": revision,
@@ -945,8 +982,13 @@ def _mirror_tree(sha):
     return entries
 
 
-def _valid_mirror_size(size):
-    return type(size) is int and 0 < size <= MAX_CAPTURE_BYTES
+def _valid_mirror_size(path, size):
+    limit = MAX_CAPTURE_BYTES * (2 if path == MIRROR_RANGE_PATH else 1)
+    return type(size) is int and 0 < size <= limit
+
+
+def _mirror_request_count(job):
+    return 1 + int(job["bytes"] > MAX_CAPTURE_BYTES)
 
 
 def discover_mirror(revision=None, *, include_summaries=False, cache=None):
@@ -990,7 +1032,9 @@ def discover_mirror(revision=None, *, include_summaries=False, cache=None):
                 continue
             if row["type"] != "blob" or row["mode"] != "100644":
                 raise ValueError("Mirror capture is not a regular Git blob")
-            if not re.fullmatch(r"[0-9a-f]{40}", row["sha"]) or not _valid_mirror_size(row["size"]):
+            if not re.fullmatch(r"[0-9a-f]{40}", row["sha"]) or not _valid_mirror_size(
+                member, row["size"]
+            ):
                 raise ValueError("Invalid bounded archive inventory")
             records.append({"path": member, "sha": row["sha"], "size": row["size"]})
         if not records:
@@ -1046,7 +1090,7 @@ def mirror_delta(cache, inventory, due_ids, *, core_only=False):
             if game and game[1] not in due_ids:
                 continue
             blob, size = item["sha"], item["size"]
-            if not re.fullmatch(r"[0-9a-f]{40}", blob) or not _valid_mirror_size(size):
+            if not re.fullmatch(r"[0-9a-f]{40}", blob) or not _valid_mirror_size(path, size):
                 raise ValueError("Invalid bounded archive inventory")
             row = {"path": path, "blob": blob, "bytes": size, "revision": revision}
             if selected.setdefault(path, row) != row:
@@ -1059,7 +1103,7 @@ def mirror_delta(cache, inventory, due_ids, *, core_only=False):
     return {
         "revision": revision,
         "jobs": jobs,
-        "planned_requests": len(jobs),
+        "planned_requests": sum(map(_mirror_request_count, jobs)),
         "planned_response_bytes": sum(row["bytes"] for row in jobs),
         "reused_originals": len(selected) - len(jobs),
         "classification": "transport_staging_only",
@@ -1087,10 +1131,13 @@ def stage_mirror(
             or not re.fullmatch(r"[0-9a-f]{40}", job["blob"])
             or job["revision"] != plan["revision"]
             or not re.fullmatch(r"[0-9a-f]{40}", job["revision"])
-            or not _valid_mirror_size(job["bytes"])
+            or not _valid_mirror_size(job["path"], job["bytes"])
         ):
             raise ValueError("Invalid pinned archive job")
-    if sum(job["bytes"] for job in jobs) > max_bytes:
+    if (
+        sum(job["bytes"] for job in jobs) > max_bytes
+        or sum(map(_mirror_request_count, jobs)) > max_requests
+    ):
         raise ValueError("Archive delta exceeds finite run bounds")
     started, completed = time.monotonic(), 0
     for job in jobs:
@@ -1099,21 +1146,26 @@ def stage_mirror(
             continue
         if key in cache.data["attempts"]:
             raise ValueError("Prior failed/interrupted archive request requires diagnosis")
-        if time.monotonic() - started + 31 > max_seconds:
+        requests_needed = _mirror_request_count(job)
+        if time.monotonic() - started + 31 * requests_needed > max_seconds:
             return {"state": "elapsed_limit", "completed": completed, "production_writes": 0}
         attempt = {**job, "state": "started", "started_at": datetime.now(UTC).isoformat()}
         cache.data["attempts"][key] = attempt
         cache.save()
         destination = cache.root / (_sha(key.encode()) + ".original")
         try:
-            source = fetch_capture(
-                job["path"],
-                destination,
-                job["revision"],
-                direct_200=True,
-                max_body_bytes=job["bytes"],
-            )
-            raw = destination.read_bytes()
+            if requests_needed == 1:
+                source = fetch_capture(
+                    job["path"],
+                    destination,
+                    job["revision"],
+                    direct_200=True,
+                    max_body_bytes=job["bytes"],
+                )
+                captures = [destination]
+            else:
+                captures, source = _fetch_mirror_ranges(job, destination)
+            raw = b"".join(path.read_bytes() for path in captures)
             if len(raw) != job["bytes"]:
                 raise ValueError("Archive body differs from pinned inventory size")
             cache.import_mirror(
@@ -1126,12 +1178,32 @@ def stage_mirror(
             cache.save()
             raise
         cache.save()
-        destination.unlink()
+        for path in captures:
+            path.unlink()
     return {
         "state": "transport_staged_not_qualified",
         "completed": completed,
         "production_writes": 0,
     }
+
+
+def _fetch_mirror_ranges(job, destination):
+    """Retain both separate originals if the second range or complete Git hash fails."""
+    total = job["bytes"]
+    paths, receipts = [], []
+    for start, end in ((0, MAX_CAPTURE_BYTES - 1), (MAX_CAPTURE_BYTES, total - 1)):
+        path = destination.with_name(f"{destination.name}.{start}")
+        receipts.append(
+            fetch_capture(
+                job["path"],
+                path,
+                job["revision"],
+                max_body_bytes=end - start + 1,
+                byte_range=(start, end, total),
+            )
+        )
+        paths.append(path)
+    return paths, {"basis": "github_raw_http_ranges", "ranges": receipts}
 
 
 def readiness_dependencies(cutoff):

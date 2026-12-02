@@ -57,19 +57,36 @@ def fetch_capture(
     *,
     direct_200: bool = False,
     max_body_bytes: int = MAX_CAPTURE_BYTES,
+    byte_range: tuple[int, int, int] | None = None,
 ) -> dict:
     if type(max_body_bytes) is not int or not 0 < max_body_bytes <= MAX_CAPTURE_BYTES:
         raise ValueError("Invalid archive capture limit")
+    response_range = None
+    direct = direct_200 or byte_range is not None
     url = f"https://raw.githubusercontent.com/{MIRROR}/{revision}/{path}"
-    options = {"allow_redirects": False} if direct_200 else {}
-    require_identity = direct_200 or max_body_bytes < MAX_CAPTURE_BYTES
+    options = {"allow_redirects": False} if direct else {}
+    require_identity = direct or max_body_bytes < MAX_CAPTURE_BYTES
     if require_identity:
         options["headers"] = {"Accept-Encoding": "identity"}
-    with _DirectArchiveSession() if direct_200 else nullcontext(requests) as client:
+    if byte_range is not None:
+        start, end, total = byte_range
+        if not 0 <= start <= end < total or end - start + 1 != max_body_bytes:
+            raise ValueError("Invalid bounded archive byte range")
+        options["headers"]["Range"] = f"bytes={start}-{end}"
+        response_range = f"bytes {start}-{end}/{total}"
+    status = 206 if byte_range is not None else 200
+    with _DirectArchiveSession() if direct else nullcontext(requests) as client:
         with client.get(url, timeout=30, stream=True, **options) as response:
             response.raise_for_status()
-            if direct_200 and response.status_code != 200:
-                raise requests.HTTPError("Archive must return a direct HTTP 200", response=response)
+            if direct and response.status_code != status:
+                raise requests.HTTPError(
+                    f"Archive must return a direct HTTP {status}", response=response
+                )
+            if (
+                response_range is not None
+                and response.headers.get("Content-Range") != response_range
+            ):
+                raise ValueError("Archive returned a different content range")
             if (
                 require_identity
                 and response.headers.get("Content-Encoding", "identity").strip().lower()
@@ -81,8 +98,13 @@ def fetch_capture(
                 payload.extend(chunk)
                 if len(payload) > max_body_bytes:
                     raise ValueError(f"Capture exceeds bounded {max_body_bytes}-byte limit")
+    if byte_range is not None and len(payload) != max_body_bytes:
+        raise ValueError("Archive byte range is incomplete")
     destination.write_bytes(payload)
-    return {"url": url, "bytes": len(payload), "sha256": hashlib.sha256(payload).hexdigest()}
+    receipt = {"url": url, "bytes": len(payload), "sha256": hashlib.sha256(payload).hexdigest()}
+    if response_range is not None:
+        receipt["content_range"] = response_range
+    return receipt
 
 
 def _official_table(path: Path, name: str) -> pd.DataFrame:
