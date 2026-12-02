@@ -38,6 +38,28 @@ def selected_snapshot() -> DevelopmentSnapshot | None:
     return _SELECTED.get()
 
 
+def explicit_neutral_games(frame):
+    """Recognize a qualified pair with no home or away designation."""
+    import pandas as pd
+
+    from nbatools.commands._nba_alignment import ATL, CHA
+
+    roles = ["home_team_id", "away_team_id"]
+    participants = ["team_a_id", "team_b_id"]
+    required = {*roles, *participants, "site_type", "neutral_site", "home_away_designation_trusted"}
+    if not required.issubset(frame):
+        return pd.Series(False, index=frame.index)
+    ids = frame[participants].apply(pd.to_numeric, errors="coerce")
+    return (
+        frame[roles].isna().all(axis=1)
+        & frame["site_type"].eq("neutral")
+        & frame["neutral_site"].eq(1)
+        & frame["home_away_designation_trusted"].eq(0)
+        & ids.isin(range(ATL, CHA + 1)).all(axis=1)
+        & ids["team_a_id"].ne(ids["team_b_id"])
+    )
+
+
 def require_local_development() -> None:
     if (
         os.environ.get("VERCEL")
@@ -157,27 +179,9 @@ class DevelopmentSnapshot:
             missing = numeric.isna()
             if Path(self._relative(path)).parent.as_posix() == "data/raw/games":
                 roles = ["home_team_id", "away_team_id"]
-                participants = ["team_a_id", "team_b_id"]
-                required = {
-                    *participants,
-                    "site_type",
-                    "neutral_site",
-                    "home_away_designation_trusted",
-                }
-                if set(roles).issubset(missing) and required.issubset(frame):
-                    from nbatools.commands._nba_alignment import ATL, CHA
-
-                    ids = frame[participants].apply(pd.to_numeric, errors="coerce")
-                    neutral = (
-                        missing[roles].all(axis=1)
-                        & frame["site_type"].eq("neutral")
-                        & frame["neutral_site"].eq(1)
-                        & frame["home_away_designation_trusted"].eq(0)
-                        & ids.isin(range(ATL, CHA + 1)).all(axis=1)
-                        & ids["team_a_id"].ne(ids["team_b_id"])
-                    )
+                if set(roles).issubset(missing):
                     # An explicit neutral pair has participants without home/away roles.
-                    missing.loc[neutral, roles] = False
+                    missing.loc[explicit_neutral_games(frame), roles] = False
             if family == "player_game_availability" and "source_minutes" in missing:
                 # Explicit nonparticipation has no played clock. Leave the null
                 # intact; played/unknown rows still cannot lose a numeric input.
