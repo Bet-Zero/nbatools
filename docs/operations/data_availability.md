@@ -278,6 +278,14 @@ python -m tools.readiness_refresh --cache work/source-cache period-clock-proof \
 The proof checks scorer rotation intervals against the official game duration,
 both teams and the retained whole-game player clocks. It establishes elapsed
 time. Event credits and period rate fields still need their source checks.
+
+Pass the same game IDs and inventory to `period-batch-observation` after
+staging a bounded delta. It cross-checks official period scores, event counts
+against whole-game player totals, and elapsed clocks from Rotation against
+PlayByPlay. The receipt preserves disagreements by game and period. Complete
+canonical windows still require the applicable source qualification and
+Advanced inputs.
+
 When the season's player log exceeds one 8 MB response, the same plan
 counts both exact HTTP ranges. Its original qualifies for cache reuse only
 after the ordered parts reconstruct the pinned Git blob. Both ranges count

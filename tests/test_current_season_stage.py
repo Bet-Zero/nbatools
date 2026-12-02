@@ -12,7 +12,7 @@ import pandas as pd
 import pytest
 
 from tools.period_event_evidence import clock_facts, period_facts, rotation_clock_facts
-from tools.readiness_refresh import SourceCache, git_blob, period_clock_proof
+from tools.readiness_refresh import SourceCache, git_blob, observe_period_batch, period_clock_proof
 from tools.stage_current_season import (
     PARTIAL,
     _whole_original,
@@ -130,6 +130,15 @@ def test_archive_clock_proof_binds_requested_game_and_originals(
         assert result.pop("mirror_revision") == revision
         assert result.pop("production_writes") == 0
         assert json.loads(json.dumps(result)) == evidence["scorer_clock_proof"]
+        observed = observe_period_batch(cache, inventory, [game_id])
+        game = observed["games"][game_id]
+        assert observed["canonical_period_rows_accepted"] == observed["production_writes"] == 0
+        assert game["event_scores_match_summary"] is True
+        assert game["whole_player_count_cells"] == 364
+        assert game["whole_count_conflicts"] == []
+        assert game["source_clock_agreement_periods"] == [1, 3, 4]
+        assert "Event actor absent from lineup" in game["event_clock_errors"][2]
+        assert game["native_advanced_period_source"] is False
 
 
 @pytest.mark.parametrize(

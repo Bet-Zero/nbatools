@@ -1150,6 +1150,18 @@ def period_evidence_plan(cache, inventory, game_ids):
 def period_clock_proof(cache, inventory, game_id):
     from tools.period_event_evidence import rotation_clock_facts
 
+    records = _period_source_records(cache, inventory, game_id)
+    proof = rotation_clock_facts(
+        cache.read(records["gamerotation"]),
+        cache.read(records["boxscoretraditionalv3"]),
+        cache.read(records["boxscoresummaryv3"]),
+    )
+    if proof["game_id"] != game_id:
+        raise ValueError("Verified rotation game does not match the requested archive game")
+    return {**proof, "mirror_revision": inventory["revision"], "production_writes": 0}
+
+
+def _period_source_records(cache, inventory, game_id):
     selection = period_evidence_plan(cache, inventory, [game_id])
     if selection["mirror"]["jobs"]:
         raise ValueError("The exact archived period inputs must be staged first")
@@ -1162,16 +1174,29 @@ def period_clock_proof(cache, inventory, game_id):
         if record is None:
             raise ValueError("Cached period input has no binding to the selected revision")
         records[endpoint] = record
-    proof = rotation_clock_facts(
-        cache.read(records["gamerotation"]),
-        cache.read(records["boxscoretraditionalv3"]),
-        cache.read(records["boxscoresummaryv3"]),
-    )
-    if proof["game_id"] != game_id:
-        raise ValueError("Verified rotation game does not match the requested archive game")
+    return records
+
+
+def observe_period_batch(cache, inventory, game_ids):
+    from tools.period_event_evidence import observe_period_sources
+
+    if not game_ids or len(game_ids) != len(set(game_ids)) or len(game_ids) > MAX_REQUESTS:
+        raise ValueError("A bounded set of unique period-game identities is required")
+    results = {}
+    for game_id in sorted(game_ids):
+        records = _period_source_records(cache, inventory, game_id)
+        result = observe_period_sources(
+            game_id=game_id,
+            **{endpoint: cache.read(record) for endpoint, record in records.items()},
+        )
+        results[game_id] = {
+            **result,
+            "source_sha256": {name: record["sha256"] for name, record in records.items()},
+        }
     return {
-        **proof,
-        "mirror_revision": revision,
+        "mirror_revision": inventory["revision"],
+        "games": results,
+        "canonical_period_rows_accepted": 0,
         "production_writes": 0,
     }
 
@@ -1498,6 +1523,10 @@ def main():
     clocks.add_argument("--inventory", required=True, type=Path)
     clocks.add_argument("--game-id", required=True)
     clocks.add_argument("--output", required=True, type=Path)
+    batch = sub.add_parser("period-batch-observation")
+    batch.add_argument("--inventory", required=True, type=Path)
+    batch.add_argument("--game-id", required=True, action="append")
+    batch.add_argument("--output", required=True, type=Path)
     staging = sub.add_parser("stage")
     staging.add_argument("plan", type=Path)
     package = sub.add_parser("package")
@@ -1530,6 +1559,10 @@ def main():
         return
     if args.command == "period-clock-proof":
         result = period_clock_proof(cache, json.loads(args.inventory.read_bytes()), args.game_id)
+        _write(args.output, result)
+        return
+    if args.command == "period-batch-observation":
+        result = observe_period_batch(cache, json.loads(args.inventory.read_bytes()), args.game_id)
         _write(args.output, result)
         return
     if args.command == "seed":
