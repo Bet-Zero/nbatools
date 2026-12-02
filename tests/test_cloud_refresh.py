@@ -4,13 +4,21 @@ import json
 import os
 import subprocess
 import sys
+from datetime import datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
 from zipfile import ZipFile
 
+import pandas as pd
 import pytest
 
-from tools.cloud_refresh import RetainedSchedule, plan, prepare
+from tools.cloud_refresh import (
+    RetainedSchedule,
+    acquire_mirror_core,
+    mirror_supplement_plan,
+    plan,
+    prepare,
+)
 from tools.readiness_refresh import SourceCache, git_blob
 
 
@@ -26,6 +34,214 @@ def test_plan_is_offline_and_contains_canonical_stages():
     assert result["automatic_refresh"] is False and result["production_publication"] is False
     with pytest.raises(ValueError):
         plan("2025-27")
+
+
+@pytest.mark.parametrize("age_hours,wrong_side", [(24, False), (26, False), (24, True)])
+def test_mirror_core_checks_exact_sides_and_schedule_age(
+    tmp_path, monkeypatch, age_hours, wrong_side
+):
+    from nbatools.commands.pipeline.official_schedule import normalize_official_schedule
+
+    archive_path = (
+        Path(__file__).resolve().parents[1]
+        / "working/nba-tools-completion-program/source-evidence/w9-current-281-20261129"
+        / "current-core-286-originals.zip"
+    )
+    cache = SourceCache(tmp_path / "cache")
+    revision = "a" * 40
+    paths = {
+        "scheduleleaguev2": "scheduleleaguev2/2027.json",
+        "leaguegamefinder": "leaguegamefinder/2027/regular-season.json",
+        "playergamelogs": "playergamelogs/2027/regular-season_base_totals.json",
+    }
+    entries = {}
+    with ZipFile(archive_path) as archive:
+        for family, suffix in paths.items():
+            path = "nba_stats/json/" + suffix
+            raw = archive.read(family + ".json")
+            blob = git_blob(raw)
+            cache.import_mirror(raw, path=path, blob=blob, revision=revision, provenance={})
+            entries[family] = [{"path": path, "sha": blob, "size": len(raw)}]
+        source_time = datetime.fromisoformat(
+            json.loads(archive.read("scheduleleaguev2.json"))["meta"]["time"]
+        )
+
+    class FrozenClock(datetime):
+        @classmethod
+        def now(cls, tz):
+            return (source_time + timedelta(hours=age_hours)).astimezone(tz)
+
+    monkeypatch.setattr("tools.cloud_refresh.datetime", FrozenClock)
+    monkeypatch.setattr(
+        "tools.cloud_refresh.discover_mirror",
+        lambda revision, cache: {"revision": revision, "entries": entries},
+    )
+    if wrong_side:
+
+        def other_confirmed_matchup(raw, season):
+            schedule = normalize_official_schedule(raw, season)
+            game = schedule.game_id.eq(22600001)
+            prior = schedule.loc[game, "source_away_team_id"].item()
+            schedule.loc[game, "source_away_team_id"] = 1610612747
+            for field in ("team_a_id", "team_b_id"):
+                schedule.loc[game & schedule[field].eq(prior), field] = 1610612747
+            return schedule
+
+        monkeypatch.setattr(
+            "tools.cloud_refresh.normalize_official_schedule", other_confirmed_matchup
+        )
+
+    def forbidden_fetch(*args, **kwargs):
+        pytest.fail("Unchanged pin requested another source body")
+
+    monkeypatch.setattr("tools.readiness_refresh.fetch_capture", forbidden_fetch)
+    work = tmp_path / "run"
+    observed = acquire_mirror_core(cache.root, work, revision=revision)
+    assert observed["state"] == "core_observed"
+    assert observed["acquisition"]["completed"] == 0
+    assert observed["schedule_age_seconds"] == age_hours * 3600
+    assert observed["schedule_within_freshness_target"] is (age_hours == 24)
+    assert ("0022600001" in observed["missing_team_or_player_sides"]) is wrong_side
+    assert observed["production_writes"] == 0
+    assert observed == json.loads((work / "core-observation.json").read_bytes())
+    assert (work / "schedule.csv").is_file() and (work / "games.csv").is_file()
+
+
+def test_interrupted_mirror_core_stops_before_discovery(tmp_path, monkeypatch):
+    cache = SourceCache(tmp_path / "cache")
+    cache.data["attempts"]["interrupted-body"] = {"state": "started"}
+    cache.save()
+
+    def unexpected_discovery(*args, **kwargs):
+        pytest.fail("Unresolved interrupted transfer must stop before new network requests")
+
+    monkeypatch.setattr("tools.cloud_refresh.discover_mirror", unexpected_discovery)
+    work = tmp_path / "run"
+    observed = acquire_mirror_core(cache.root, work)
+    assert observed["state"] == "failed" and observed["error_type"] == "ValueError"
+    assert observed["production_writes"] == 0
+    assert observed == json.loads((work / "core-observation.json").read_bytes())
+    assert {path.name for path in work.iterdir()} == {"core-observation.json"}
+
+
+def test_supplement_plan_keeps_new_keys_changed_roles_and_unindexed_games_visible(
+    tmp_path, monkeypatch
+):
+    cache = SourceCache(tmp_path / "cache")
+    core = tmp_path / "core"
+    core.mkdir()
+    revision = "a" * 40
+    inputs = {
+        "finder": "nba_stats/json/leaguegamefinder/2027/regular-season.json",
+        "player_logs": "nba_stats/json/playergamelogs/2027/regular-season_base_totals.json",
+    }
+    pins = {}
+    for name, path in inputs.items():
+        raw = b"{}"
+        blob = git_blob(raw)
+        cache.import_mirror(raw, path=path, blob=blob, revision=revision, provenance={})
+        pins[name] = {
+            "blob": blob,
+            "path": path,
+            "revision": revision,
+            "sha256": sha256(raw).hexdigest(),
+        }
+    due = [f"00226{i:05d}" for i in range(1, 5)]
+    rows = [
+        (gid, team, player)
+        for gid in due
+        for team in (1610612737, 1610612738)
+        for player in range(team * 10, team * 10 + 5)
+    ]
+    players = pd.DataFrame(rows, columns=["GAME_ID", "TEAM_ID", "PLAYER_ID"])
+    old_roles = players.rename(columns=str.lower).copy()
+    old_roles = old_roles.drop(index=10)  # One current player key in game two was not retained.
+    roles = tmp_path / "roles.csv"
+    old_roles.assign(
+        starter_flag=1, role_source_trusted=1, season="2026-27", season_type="Regular Season"
+    ).to_csv(roles, index=False)
+    core_receipt = core / "core-observation.json"
+    observed = {
+        "state": "core_observed",
+        "mirror_revision": revision,
+        "sources": pins,
+        "games_due": {
+            "checked_at": "2026-11-28T12:00:00+00:00",
+            "due_game_ids": due,
+            "missing_due_game_ids": [],
+        },
+        "missing_team_or_player_sides": [],
+    }
+    monkeypatch.setattr(
+        "tools.cloud_refresh._inspect_mirror_core",
+        lambda *args, **kwargs: (observed, None, None, players),
+    )
+    paths = [f"nba_stats/json/boxscoretraditionalv3/2027/{gid}.json" for gid in due]
+    entries = {
+        name: []
+        for name in (
+            "commonteamroster",
+            "leaguedashplayerstats",
+            "leaguedashteamstats",
+            "leaguestandingsv3",
+        )
+    }
+    entries["boxscoretraditionalv3"] = [
+        {"path": path, "sha": digest * 40, "size": 31}
+        for path, digest in zip(paths[:3], ["c", "c", "d"], strict=True)
+    ]
+    for pin in pins.values():
+        endpoint = pin["path"].split("/")[2]
+        entries[endpoint] = [{"path": pin["path"], "sha": pin["blob"], "size": 2}]
+    inventory = core / "inventory.json"
+    inventory.write_text(json.dumps({"revision": revision, "entries": entries}))
+    observed["inventory_sha256"] = sha256(inventory.read_bytes()).hexdigest()
+    core_receipt.write_text(json.dumps(observed))
+    prior = tmp_path / "prior.json"
+    prior.write_text(
+        json.dumps(
+            {
+                "revision": "b" * 40,
+                "entries": {
+                    "boxscoretraditionalv3": [
+                        {**item, "sha": "c" * 40} for item in entries["boxscoretraditionalv3"]
+                    ]
+                },
+            }
+        )
+    )
+    evidence = tmp_path / "role-evidence.json"
+    evidence.write_text(
+        json.dumps(
+            {
+                "qualification": "verified_player_starter_roles",
+                "season": "2026-27",
+                "season_type": "Regular Season",
+                "mirror_revision": "b" * 40,
+                "mirror_inventory_sha256": sha256(prior.read_bytes()).hexdigest(),
+                "starter_roles_sha256": sha256(roles.read_bytes()).hexdigest(),
+                "verified_game_ids": due[:3],
+            }
+        )
+    )
+    receipt = mirror_supplement_plan(cache.root, core, prior, roles, evidence)
+    assert receipt["role_rows_reusable_pending_validation"] == [due[0]]
+    assert [job["path"] for job in receipt["mirror"]["jobs"]] == paths[1:3]
+    assert receipt["role_inputs_missing_from_mirror"] == [due[3]]
+    assert receipt["production_writes"] == 0
+    core_receipt.write_text(
+        json.dumps(observed | {"games_due": observed["games_due"] | {"due_game_ids": due[:-1]}})
+    )
+    with pytest.raises(ValueError, match="exact retained source replay"):
+        mirror_supplement_plan(cache.root, core, prior, roles, evidence)
+    core_receipt.write_text(json.dumps(observed))
+    with inventory.open("a") as output:
+        output.write("\n")
+    with pytest.raises(ValueError, match="complete pinned core"):
+        mirror_supplement_plan(cache.root, core, prior, roles, evidence)
+    roles.write_text(roles.read_text() + "\n")
+    with pytest.raises(ValueError, match="differ from verified evidence"):
+        mirror_supplement_plan(cache.root, core, prior, roles, evidence)
 
 
 @pytest.mark.parametrize("failure", ["timeout", "failed", "skipped", "partial"])

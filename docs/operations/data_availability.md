@@ -229,28 +229,63 @@ coverage at eventual snapshot acceptance rather than reusing88 as a permanent co
 
 ## Cloud: validate, prepare and request protected publication
 
-For the 2026–27 regular-season mirror, discover source revisions in the cloud
-before planning downloads. On a repeat cycle, use the same verified source
-cache. Pass `--revision <full-commit>` to replay a retained inventory or
-`--include-summaries` when the job needs official period-count metadata.
+For the 2026–27 regular-season mirror, run one bounded core acquisition in the
+cloud. Reuse the verified source cache and choose a fresh work directory each
+cycle. Pass `--revision <full-commit>` to replay a pinned run.
+
+```bash
+python -m tools.cloud_refresh mirror-core --cache work/source-cache --work work/mirror-cycle
+python -m tools.cloud_refresh mirror-supplement-plan --cache work/source-cache \
+  --core-work work/mirror-cycle --previous-inventory work/prior/inventory.json \
+  --retained-roles work/prior/qualified-current-starter-roles.csv \
+  --role-evidence work/prior/starter-role-qualification.json \
+  --output work/mirror-cycle/remaining-plan.json
+```
+
+The core command retains the pinned inventory, plan, normalized schedule and
+game identities, and a receipt with due finals, side coverage and elapsed age
+from the source schedule. The remaining plan selects auxiliary and due-game
+role deltas. Supply the prior verified receipt that binds the role CSV and
+mirror-inventory checksums to the approved game IDs. Previously qualified
+roles remain eligible for validation when
+the exact source Git blob and the complete current player keys agree. Missing
+archive identities stay visible in the plan. With no qualified role baseline,
+use the existing mirror-only planner for bounded staging. Use
+`readiness_refresh discover-mirror --include-summaries` when
+the job needs official period counts. Matching Git blobs reuse retained bodies
+across revisions. Review the planned request count and bytes before staging.
+An oversized plan or unresolved transport failure stops staging. Full
+readiness still requires separate validation and qualified period stats.
+
+Place the prior inventory and native role CSV from the verified source
+baseline in the prior work directory. Pass its qualification receipt as
+`--role-evidence`.
+
+When a current-season game's period clocks need an independent source, use
+the exact mirror revision and game identity. The existing staging limits
+apply to all four archived originals.
 
 ```bash
 python -m tools.readiness_refresh --cache work/source-cache discover-mirror \
-  --output work/mirror-inventory.json
-python -m tools.readiness_refresh --cache work/source-cache plan \
-  --schedule normalized-schedule.csv --games normalized-games.csv \
-  --inventory work/mirror-inventory.json --mirror-only core \
-  --output work/mirror-plan.json
-python -m tools.readiness_refresh --cache work/source-cache stage work/mirror-plan.json
+  --include-period-evidence --revision "$MIRROR_REVISION" --output work/period-inventory.json
+python -m tools.readiness_refresh --cache work/source-cache period-evidence-plan \
+  --inventory work/period-inventory.json --game-id "$GAME_ID" --output work/period-plan.json
+python -m tools.readiness_refresh --cache work/source-cache stage work/period-plan.json
+python -m tools.readiness_refresh --cache work/source-cache period-clock-proof \
+  --inventory work/period-inventory.json --game-id "$GAME_ID" --output work/period-clocks.json
 ```
 
-The core plan selects the schedule and the two core logs. Normalize the staged
-schedule and games with the existing pipeline, then use `--mirror-only all`
-with those inputs for the auxiliary and due-game role deltas. Coalesced
-revisions reuse matching bodies. Review the planned request count and bytes
-before staging. An oversized plan or unresolved transport failure stops
-staging. Source freshness comes from the captured schedule's as-of and due
-finals, and period stats still require separate qualified inputs.
+The proof checks scorer rotation intervals against the official game duration,
+both teams and the retained whole-game player clocks. It establishes elapsed
+time. Event credits and period rate fields still need their source checks.
+
+Pass the same game IDs and inventory to `period-batch-observation` after
+staging a bounded delta. It cross-checks official period scores, event counts
+against whole-game player totals, and elapsed clocks from Rotation against
+PlayByPlay. The receipt preserves disagreements by game and period. Complete
+canonical windows still require the applicable source qualification and
+Advanced inputs.
+
 When the season's player log exceeds one 8 MB response, the same plan
 counts both exact HTTP ranges. Its original qualifies for cache reuse only
 after the ordered parts reconstruct the pinned Git blob. Both ranges count

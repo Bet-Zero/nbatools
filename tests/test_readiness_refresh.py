@@ -13,6 +13,7 @@ import requests
 from tools.readiness_refresh import (
     MIRROR_FILES,
     MIRROR_RANGE_PATH,
+    PERIOD_EVIDENCE_ENDPOINTS,
     SourceCache,
     _mirror_metadata,
     direct_delta,
@@ -22,6 +23,7 @@ from tools.readiness_refresh import (
     identity,
     mirror_delta,
     period_count,
+    period_evidence_plan,
     stage_mirror,
 )
 
@@ -122,6 +124,8 @@ def test_mirror_discovery_pins_tree_reuses_blobs_and_excludes_other_leaves(tmp_p
     endpoints["commonteamroster"] = ["1610612737.json"]
     endpoints["boxscoretraditionalv3"] = ["0022600001.json", "0042600001.json"]
     endpoints["boxscoresummaryv3"] = ["0022600001.json"]
+    endpoints["playbyplayv3"] = ["0022600001.json"]
+    endpoints["gamerotation"] = ["0022600001.json"]
     source = []
     for endpoint, files in endpoints.items():
         leaves = tree([blob(file) for file in files])
@@ -152,6 +156,11 @@ def test_mirror_discovery_pins_tree_reuses_blobs_and_excludes_other_leaves(tmp_p
         "nba_stats/json/boxscoretraditionalv3/2027/0022600001.json"
     ]
     assert pinned["entries"]["boxscoresummaryv3"][0]["path"].endswith("0022600001.json")
+    period_inventory = discover_mirror(revision, include_period_evidence=True)
+    assert set(period_inventory["entries"]) - set(pinned["entries"]) == {
+        "playbyplayv3",
+        "gamerotation",
+    }
     assert pinned["production_writes"] == 0
     cache = SourceCache(tmp_path)
     path = pinned["entries"]["playergamelogs"][0]["path"]
@@ -165,6 +174,32 @@ def test_mirror_discovery_pins_tree_reuses_blobs_and_excludes_other_leaves(tmp_p
     responses[f"git/trees/{root['sha']}"]["truncated"] = True
     with pytest.raises(ValueError, match="completeness"):
         discover_mirror(revision)
+
+
+def test_period_plan_requires_exact_bound_game_and_reuses_prior_original(tmp_path):
+    cache = SourceCache(tmp_path)
+    gid = "0022600001"
+    revision = "a" * 40
+    raw = b"retained exact body"
+    blob = git_blob(raw)
+    templates = {
+        endpoint: [
+            {"path": f"nba_stats/json/{endpoint}/2027/{game}.json", "sha": blob, "size": len(raw)}
+            for game in (gid, "0022600002")
+        ]
+        for endpoint in PERIOD_EVIDENCE_ENDPOINTS
+    }
+    manifest = {"revision": revision, "entries": templates}
+    exemplar = templates["boxscoretraditionalv3"][0]
+    cache.import_mirror(raw, path=exemplar["path"], blob=blob, revision=revision, provenance={})
+    plan = period_evidence_plan(cache, manifest, [gid])
+    assert plan["game_ids"] == [gid] and plan["canonical_period_rows_accepted"] == 0
+    jobs = plan["mirror"]["jobs"]
+    assert len(jobs) == 3 and all(row["path"].endswith(f"/{gid}.json") for row in jobs)
+    with pytest.raises(ValueError, match="lacks an exact"):
+        period_evidence_plan(cache, manifest, ["0022600003"])
+    with pytest.raises(ValueError, match="unique"):
+        period_evidence_plan(cache, manifest, [gid, gid])
 
 
 def test_mirror_metadata_rejects_redirect_without_reading_the_body(monkeypatch):

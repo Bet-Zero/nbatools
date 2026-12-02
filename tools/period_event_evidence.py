@@ -40,6 +40,160 @@ def event_clock(value):
     return _literal_clock_seconds(value)
 
 
+def rotation_clock_facts(rotation_raw, whole_raw, summary_raw):
+    """Prove elapsed player clocks from the scorer's own stints, with no event credits."""
+    from nbatools.commands.pipeline.player_game_availability_report import _rotation_side
+    from nbatools.commands.pipeline.structured_participation import _table
+    from tools.readiness_refresh import period_count
+
+    rotation = json.loads(rotation_raw)
+    whole = json.loads(whole_raw)["boxScoreTraditional"]
+    summary = json.loads(summary_raw)
+    gid = whole["gameId"]
+    require(
+        rotation.get("resource") == "gamerotation"
+        and rotation.get("parameters") == {"GameID": gid, "LeagueID": "00"},
+        "Rotation request differs from the retained whole game",
+    )
+    count = period_count(summary, gid)
+    boundaries = [0, 7_200, 14_400, 21_600, *[28_800 + n * 3_000 for n in range(count - 3)]]
+    periods = {window: {} for window in range(1, count + 1)}
+    rounding = {}
+    source_team_ids = set()
+    source_player_ids = set()
+    for side, table in (("homeTeam", "HomeTeam"), ("awayTeam", "AwayTeam")):
+        team = whole[side]
+        tid = team["teamId"]
+        require(tid == summary["boxScoreSummary"][side]["teamId"], "Rotation team scope differs")
+        source_team_ids.add(tid)
+        players = {item["personId"]: item for item in team["players"]}
+        require(len(players) == len(team["players"]), "Duplicate whole-game rotation identity")
+        require(source_player_ids.isdisjoint(players), "Rotation player appears on both sides")
+        source_player_ids.update(players)
+        frame, end = _rotation_side(_table(rotation, table), gid, tid)
+        require(end == boundaries[-1], "Rotation and Summary game durations disagree")
+        require(set(frame.PERSON_ID) <= set(players), "Rotation includes an unlisted player")
+        stints = defaultdict(list)
+        for row in frame.itertuples(index=False):
+            stints[int(row.PERSON_ID)].append((int(row.start), int(row.end)))
+
+        for pid, player in players.items():
+            total = sum(stop - start for start, stop in stints[pid])
+            whole_seconds = _literal_clock_seconds(player["statistics"]["minutes"])
+            difference = Fraction(total, 10) - whole_seconds
+            require(
+                abs(difference) <= Fraction(1, 2), "Rotation and whole-game player clocks disagree"
+            )
+            if difference:
+                rounding[pid] = str(difference)
+
+        for window, (begin, finish) in enumerate(zip(boundaries, boundaries[1:]), start=1):
+            deciseconds = {
+                pid: sum(max(0, min(stop, finish) - max(start, begin)) for start, stop in cells)
+                for pid, cells in sorted(stints.items())
+            }
+            require(
+                sum(deciseconds.values()) == 5 * (finish - begin),
+                "Rotation period denominator differs",
+            )
+            periods[window][tid] = {pid: ticks for pid, ticks in deciseconds.items() if ticks > 0}
+
+    require(len(source_team_ids) == 2, "Rotation needs two distinct official sides")
+    return {
+        "game_id": gid,
+        "period_count": count,
+        "period_deciseconds": periods,
+        "whole_clock_rounding_seconds": rounding,
+        "source_sha256": {
+            "gamerotation": hashlib.sha256(rotation_raw).hexdigest(),
+            "traditional": hashlib.sha256(whole_raw).hexdigest(),
+            "summary": hashlib.sha256(summary_raw).hexdigest(),
+        },
+        "canonical_period_rows_accepted": 0,
+    }
+
+
+def observe_period_sources(
+    *, game_id, gamerotation, boxscoretraditionalv3, boxscoresummaryv3, playbyplayv3
+):
+    """Cross-check archived source families without promoting a period-stat row."""
+    from tools.qualify_period_counts import COUNT_FIELDS, FIELDS_BY_COLUMN, count_events
+    from tools.readiness_refresh import period_count
+    from tools.season_rollover_core_bridge import _integer
+
+    summary = json.loads(boxscoresummaryv3)
+    whole = json.loads(boxscoretraditionalv3)["boxScoreTraditional"]
+    periods = period_count(summary, game_id)
+    require(whole["gameId"] == game_id, "Traditional game differs from selected period evidence")
+    observed_scores = {q: {} for q in range(1, periods + 1)}
+    observed_counts = {}
+    for side in ("homeTeam", "awayTeam"):
+        team, ref = whole[side], summary["boxScoreSummary"][side]
+        tid = team["teamId"]
+        require(tid == ref["teamId"], "Traditional and Summary period teams differ")
+        require(
+            sum(_integer(row["score"]) for row in ref["periods"])
+            == _integer(team["statistics"]["points"]),
+            "Summary period scores do not reconcile to the final",
+        )
+        for row in ref["periods"]:
+            observed_scores[row["period"]][tid] = _integer(row["score"])
+        for player in team["players"]:
+            for field in COUNT_FIELDS:
+                key = (tid, player["personId"], field)
+                require(key not in observed_counts, "Duplicate period count identity")
+                observed_counts[key] = _integer(player["statistics"][FIELDS_BY_COLUMN[field]])
+    require(all(len(sides) == 2 for sides in observed_scores.values()), "Two exact sides required")
+
+    result = {"official_period_scores": observed_scores, "native_advanced_period_source": False}
+    try:
+        rotation = rotation_clock_facts(gamerotation, boxscoretraditionalv3, boxscoresummaryv3)
+    except ValueError as exc:
+        result["rotation_error"] = str(exc)
+    else:
+        result["rotation_player_clocks"] = rotation["period_deciseconds"]
+
+    try:
+        counts, _, event_scores = count_events(playbyplayv3, boxscoretraditionalv3)
+    except ValueError as exc:
+        result["event_count_error"] = str(exc)
+        return result
+    differences = [
+        {"team_id": tid, "player_id": pid, "field": field, "whole": value, "event_sum": event_sum}
+        for (tid, pid, field), value in sorted(observed_counts.items())
+        if (event_sum := sum(counts[q, tid, pid, field] for q in observed_scores)) != value
+    ]
+    result.update(whole_player_count_cells=len(observed_counts), whole_count_conflicts=differences)
+    result["event_scores_match_summary"] = event_scores.get("period_scores") == observed_scores
+    if result["event_scores_match_summary"]:
+        event_periods, agreeing_periods, clock_errors = [], [], {}
+        for q in observed_scores:
+            try:
+                event_clocks = clock_facts(
+                    playbyplayv3,
+                    boxscoretraditionalv3,
+                    period_report=event_scores,
+                    only_periods={q},
+                )[q]
+            except ValueError as exc:
+                clock_errors[q] = str(exc)
+            else:
+                event_periods.append(q)
+                if "rotation_player_clocks" in result:
+                    rotation_clocks = result["rotation_player_clocks"][q]
+                    if {
+                        tid: {pid: Fraction(ticks, 10) for pid, ticks in players.items()}
+                        for tid, players in rotation_clocks.items()
+                    } == event_clocks:
+                        agreeing_periods.append(q)
+        result.update(
+            event_clock_periods=event_periods,
+            source_clock_agreement_periods=agreeing_periods,
+            event_clock_errors=clock_errors,
+        )
+    return result
+
+
 def same_clock_score_evidence(raw, *, game_id, final_teams):
     """Qualify replay scoreboard snapshots without moving an event or its clock.
 
