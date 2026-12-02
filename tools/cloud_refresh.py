@@ -39,6 +39,8 @@ from tools.readiness_refresh import (
     KIND,
     SEASON,
     SourceCache,
+    _install_immutable,
+    _json,
     _write,
     discover_mirror,
     due_population,
@@ -679,7 +681,11 @@ def main():
             raise SystemExit(1)
         return
     if args.command == "mirror-core-compare":
-        _write(args.output, compare_mirror_core(args.cache, args.previous_work, args.current_work))
+        comparison = compare_mirror_core(args.cache, args.previous_work, args.current_work)
+        raw = _json(comparison) + b"\n"
+        _install_immutable(args.output, raw)
+        if args.output.is_symlink() or not args.output.is_file() or args.output.read_bytes() != raw:
+            raise ValueError("Core comparison output already contains different retained bytes")
         return
     if args.command == "mirror-supplement-plan":
         outcome = mirror_supplement_plan(

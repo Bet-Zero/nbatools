@@ -268,7 +268,9 @@ python -m tools.cloud_refresh mirror-core-compare --cache work/source-cache \
 
 Reconcile reported changes to existing rows and withdrawals against qualified
 sources. The comparison preserves both sets of source checksums and the old
-and new values, including missing values. It performs no source requests.
+and new values, including missing values. Use a fresh report path for a
+different comparison. An identical replay keeps the existing file. The
+comparison performs no source requests.
 
 Place the prior inventory and native role CSV from the verified source
 baseline in the prior work directory. Pass its qualification receipt as

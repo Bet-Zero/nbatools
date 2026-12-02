@@ -17,6 +17,7 @@ from tools.cloud_refresh import (
     RetainedSchedule,
     acquire_mirror_core,
     compare_mirror_core,
+    main,
     mirror_supplement_plan,
     plan,
     prepare,
@@ -190,6 +191,35 @@ def test_core_comparison_preserves_late_changes_missing_keys_and_original_order(
     path.write_text(json.dumps(invalid))
     with pytest.raises(ValueError, match="complete retained source replay"):
         compare_mirror_core(cache.root, before, after)
+
+
+def test_core_comparison_cli_keeps_existing_output_bytes(tmp_path, monkeypatch):
+    output = tmp_path / "comparison.json"
+    monkeypatch.setattr("tools.cloud_refresh.compare_mirror_core", lambda *args: {"sample": True})
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "cloud_refresh",
+            "mirror-core-compare",
+            "--cache",
+            "source-cache",
+            "--previous-work",
+            "old",
+            "--current-work",
+            "new",
+            "--output",
+            str(output),
+        ],
+    )
+    main()
+    original = output.read_bytes()
+    main()
+    assert output.read_bytes() == original
+    monkeypatch.setattr("tools.cloud_refresh.compare_mirror_core", lambda *args: {"changed": True})
+    with pytest.raises(ValueError, match="different retained bytes"):
+        main()
+    assert output.read_bytes() == original
 
 
 def test_supplement_plan_keeps_new_keys_changed_roles_and_unindexed_games_visible(
