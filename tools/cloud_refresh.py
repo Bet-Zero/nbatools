@@ -39,6 +39,8 @@ from tools.readiness_refresh import (
     KIND,
     SEASON,
     SourceCache,
+    _install_immutable,
+    _json,
     _write,
     discover_mirror,
     due_population,
@@ -48,6 +50,26 @@ from tools.readiness_refresh import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
+
+CORE_BOX_SCORE_COLUMNS = (
+    "MIN",
+    "PTS",
+    "FGM",
+    "FGA",
+    "FG3M",
+    "FG3A",
+    "FTM",
+    "FTA",
+    "OREB",
+    "DREB",
+    "REB",
+    "AST",
+    "STL",
+    "BLK",
+    "TOV",
+    "PF",
+    "PLUS_MINUS",
+)
 
 
 @dataclass(frozen=True)
@@ -197,7 +219,7 @@ def _inspect_mirror_core(cache, inventory, *, checked_at=None):
         schedule_age_seconds=source_age_seconds,
         schedule_within_freshness_target=source_age_seconds <= MAX_ACTIVE_LAG_HOURS * 3600,
     )
-    return report, normalized_schedule, canonical, players
+    return report, normalized_schedule, canonical, teams, players
 
 
 def acquire_mirror_core(cache_dir, work, *, revision=None):
@@ -226,7 +248,7 @@ def acquire_mirror_core(cache_dir, work, *, revision=None):
         if acquisition["state"] != "transport_staged_not_qualified":
             raise ValueError("Core transport ended before every planned source was staged")
 
-        inspection, schedule, games, _ = _inspect_mirror_core(cache, inventory)
+        inspection, schedule, games, _, _ = _inspect_mirror_core(cache, inventory)
         schedule.to_csv(work / "schedule.csv", index=False)
         games.to_csv(work / "games.csv", index=False)
         result.update(inspection)
@@ -235,6 +257,86 @@ def acquire_mirror_core(cache_dir, work, *, revision=None):
     finally:
         _write(work / "core-observation.json", result)
     return result
+
+
+def compare_mirror_core(cache_dir, previous_work, current_work):
+    """Compare exact retained versions of the whole-game counts and minutes offline."""
+    cache = SourceCache(cache_dir)
+    cache.require_transport_unblocked()
+
+    def reopen(work):
+        inventory_raw = (work / "inventory.json").read_bytes()
+        inventory = json.loads(inventory_raw)
+        receipt = json.loads((work / "core-observation.json").read_bytes())
+        checked_at = datetime.fromisoformat(receipt["games_due"]["checked_at"])
+        if (
+            receipt["state"] != "core_observed"
+            or receipt["mirror_revision"] != inventory["revision"]
+            or receipt["inventory_sha256"] != sha256(inventory_raw).hexdigest()
+            or checked_at.tzinfo is None
+            or checked_at > datetime.now(UTC)
+        ):
+            raise ValueError("An exact, completed core observation is required")
+        observed, _, _, teams, players = _inspect_mirror_core(
+            cache, inventory, checked_at=checked_at
+        )
+        if (
+            any(
+                observed[name] != receipt[name]
+                for name in ("sources", "games_due", "missing_team_or_player_sides")
+            )
+            or observed["missing_team_or_player_sides"]
+            or observed["games_due"]["missing_due_game_ids"]
+        ):
+            raise ValueError("Core observation differs from a complete retained source replay")
+        committed_at = datetime.fromisoformat(inventory["revision_committed_at"])
+        if committed_at.tzinfo is None or committed_at > checked_at:
+            raise ValueError("Invalid core archive commit time")
+        return observed, teams, players, committed_at
+
+    previous, old_teams, old_players, old_commit = reopen(previous_work)
+    current, new_teams, new_players, new_commit = reopen(current_work)
+    old_schedule, new_schedule = (doc["sources"]["schedule"] for doc in (previous, current))
+    if new_commit < old_commit or any(
+        datetime.fromisoformat(new_schedule[key]) < datetime.fromisoformat(old_schedule[key])
+        for key in ("checked_at", "source_as_of")
+    ):
+        raise ValueError("Core revisions are out of order")
+
+    result = {}
+    for family, before, after, keys in (
+        ("team", old_teams, new_teams, ["GAME_ID", "TEAM_ID"]),
+        ("player", old_players, new_players, ["GAME_ID", "TEAM_ID", "PLAYER_ID"]),
+    ):
+        prior = before.set_index(keys)[list(CORE_BOX_SCORE_COLUMNS)]
+        updated = after.set_index(keys)[list(CORE_BOX_SCORE_COLUMNS)]
+        shared = prior.index.intersection(updated.index).sort_values()
+        changes = prior.loc[shared].compare(updated.loc[shared], result_names=("prior", "current"))
+        corrections = [
+            dict(
+                zip(keys, key, strict=True),
+                fields=json.loads(
+                    cells.unstack().dropna(how="all").to_json(orient="index", double_precision=15)
+                ),
+            )
+            for key, cells in changes.iterrows()
+        ]
+        removed = prior.index.difference(updated.index).sort_values().tolist()
+        result[family] = {
+            "retained_keys": len(shared),
+            "added_keys": len(updated.index.difference(prior.index)),
+            "removed_keys": [dict(zip(keys, key, strict=True)) for key in removed],
+            "changed_prior_rows": corrections,
+        }
+    return {
+        "prior_sources": previous["sources"],
+        "current_sources": current["sources"],
+        "comparison": result,
+        "reconciliation_required": any(
+            row["removed_keys"] or row["changed_prior_rows"] for row in result.values()
+        ),
+        "production_writes": 0,
+    }
 
 
 def mirror_supplement_plan(cache_dir, core_work, previous_inventory, retained_roles, role_evidence):
@@ -278,7 +380,7 @@ def mirror_supplement_plan(cache_dir, core_work, previous_inventory, retained_ro
     recorded_at = datetime.fromisoformat(result["games_due"]["checked_at"])
     if recorded_at.tzinfo is None or recorded_at > datetime.now(UTC):
         raise ValueError("Invalid core observation cutoff")
-    inspected, _, _, players = _inspect_mirror_core(cache, inventory, checked_at=recorded_at)
+    inspected, _, _, _, players = _inspect_mirror_core(cache, inventory, checked_at=recorded_at)
     for name in ("sources", "games_due", "missing_team_or_player_sides"):
         if inspected[name] != result[name]:
             raise ValueError("Core observation differs from exact retained source replay")
@@ -543,6 +645,11 @@ def main():
     mirror.add_argument("--cache", type=Path, required=True)
     mirror.add_argument("--work", type=Path, required=True)
     mirror.add_argument("--revision")
+    comparison = sub.add_parser("mirror-core-compare")
+    comparison.add_argument("--cache", type=Path, required=True)
+    comparison.add_argument("--previous-work", type=Path, required=True)
+    comparison.add_argument("--current-work", type=Path, required=True)
+    comparison.add_argument("--output", type=Path, required=True)
     supplement = sub.add_parser("mirror-supplement-plan")
     supplement.add_argument("--cache", type=Path, required=True)
     supplement.add_argument("--core-work", type=Path, required=True)
@@ -572,6 +679,13 @@ def main():
         print(json.dumps(outcome, sort_keys=True))
         if outcome["state"] != "core_observed":
             raise SystemExit(1)
+        return
+    if args.command == "mirror-core-compare":
+        comparison = compare_mirror_core(args.cache, args.previous_work, args.current_work)
+        raw = _json(comparison) + b"\n"
+        _install_immutable(args.output, raw)
+        if args.output.is_symlink() or not args.output.is_file() or args.output.read_bytes() != raw:
+            raise ValueError("Core comparison output already contains different retained bytes")
         return
     if args.command == "mirror-supplement-plan":
         outcome = mirror_supplement_plan(

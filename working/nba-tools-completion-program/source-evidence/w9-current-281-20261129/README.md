@@ -98,3 +98,81 @@ misses for LeBron, two at home, and a 2–0 Lakers record without Luka at 112
 points per game. The setup and reader now apply the same explicit neutral-site
 identity check. The held neutral game retains two participants and no assigned
 home or away side.
+
+## December 2 cloud batch and alternate archive
+
+The existing SportsDataverse archive at `47a1aa0b1ec4b02ee01baf32e78314867b4a7379`
+supplied 311 reported finals. The unchanged due-game policy identified 303
+at the 4:28 p.m. Detroit check, all with the expected sides. The literal NBA
+schedule source time was 3:00 a.m. Detroit time and the measured age was
+13h28m. The core added three bodies totaling 7,648,869 bytes and repeated
+with zero body requests. The eight newly reported finals, 0022600319 through
+0022600326, used the standard period batch. Its 32 bodies totaled 2,343,073
+bytes. All 32 quarters matched on score and clocks, with 587 positive player
+clocks and 2,786 reconciled game-level player count cells. Repeat staging
+made zero body requests. The diagnostic admitted zero canonical period rows.
+The period receipt SHA-256 was
+`d6df2078cd7f16f1360fbce0c5b604ad15abf1277d4aa810c09b55a3cc7884b5`.
+These are acquisition and cache measurements. Production object growth,
+retained history cost and continuous freshness still need evidence.
+[Archive revision](https://github.com/sportsdataverse/hoopR-nba-stats-raw/tree/47a1aa0b1ec4b02ee01baf32e78314867b4a7379) ·
+[Existing pipeline and prior replay](https://github.com/Bet-Zero/nbatools/pull/704)
+
+The exact previous and current source versions also showed a late revision
+for Orlando–Detroit `0022600306`. The new logs reduced Orlando's turnovers
+from 20 to 19 and Desmond Bane's from three to two. Detroit's steals changed
+from nine to eight and Javonte Green's from three to two. The independently
+held Traditional box retained the earlier counts under Git blob
+`6698317d32ce058340ebc4f13c1c96ebce1058c4`. Both core versions remain pinned
+and the disagreement needs reconciliation before advancing release
+qualification. The offline comparison retained 606 team and 6,729 player
+keys, added 16 and 159, and removed none. [Comparison receipt](core-comparison-20261202.json)
+
+Bill Mill's pinned publisher calls NBA Stats `ScheduleLeagueV2` with league
+`00` and the requested season. It parses and serializes the official JSON to
+`nba/raw/stats/2027/schedule.json.gz`. Compare source content and identities
+with the incumbent archive. Serializer differences can change byte hashes.
+The published CDN object is mutable, so retain the acquired compressed body,
+decoded hash and literal NBA source timestamp. CDN Date, Age, ETag and
+Last-Modified describe transport and publication. Actual freshness uses
+NBA `meta.time`.
+[Publisher code](https://github.com/llimllib/nba_data/blob/0fb0914fc27b31586dccb02f6e8a9081038ef796/pipeline/stats.py#L226-L292) ·
+[Schedule format](https://github.com/llimllib/nba_data/blob/0fb0914fc27b31586dccb02f6e8a9081038ef796/docs/DATA_DICTIONARY.md#L589-L634)
+
+Of 31 visible runs from December 1 at 7:05 p.m. through December 2 at
+4:05 p.m. Detroit time, 13 passed both the NBA fetch and the upload steps
+and 18 skipped the update job. Four logs directly recorded upload of the
+exact raw schedule key, at 1:37, 2:37, 7:46 and 11:45 a.m. Detroit time on
+December 2. Full runs are configured at 7:43 and 11:43 a.m. Detroit time
+during standard time. The other dispatches can stop at a gate that checks
+for recent missing games or events. These checks establish observed delivery
+opportunities. Compare actual NBA timestamps across fetched versions,
+including the existing mirror's stale window, before adopting this route.
+[Workflow](https://github.com/llimllib/nba_data/blob/0fb0914fc27b31586dccb02f6e8a9081038ef796/.github/workflows/update.yml) ·
+[1:37 upload](https://github.com/llimllib/nba_data/actions/runs/46825843476) ·
+[2:37 upload](https://github.com/llimllib/nba_data/actions/runs/46833907537) ·
+[7:46 upload](https://github.com/llimllib/nba_data/actions/runs/46883938250) ·
+[11:45 upload](https://github.com/llimllib/nba_data/actions/runs/46928100021)
+
+The alternate archive's per-game package contains PlayByPlay, whole-game
+Traditional and optional Traditional period boxes. Its collector fetches
+RangeType 2 windows only when the event stream leaves a period's starters
+unresolved. That gives a useful cross-check for selected Base windows if
+their scores, clocks and identities pass the existing validators. The
+publisher's derived rotations retain a box-score disagreement flag. Its
+published request inventory supplies no native Advanced period source or
+systematic quarter, half and overtime coverage. Keep the required period
+and Advanced checks in force.
+[Period request construction](https://github.com/llimllib/nba_data/blob/0fb0914fc27b31586dccb02f6e8a9081038ef796/pipeline/rotations.py#L1098-L1127) ·
+[Rotation data contract](https://github.com/llimllib/nba_data/blob/0fb0914fc27b31586dccb02f6e8a9081038ef796/docs/DATA_DICTIONARY.md#L354-L397)
+
+The owner approved adding `basketball-data.billmill.org` to the running
+Cloud instance for public read-only NBA qualification. After the settings
+request was interrupted, the enforced Cloud policy still excluded the host.
+The approved HTTPS connectivity check failed at CONNECT with HTTP 403 and
+returned zero source bytes. After the rule is applied, fetch the exact raw
+schedule with a bounded anonymous request, compare game IDs, timestamps,
+sides, final scores and required due coverage to the held originals, and
+recheck across a meaningful publication interval. Sample any Traditional
+period wrappers against held exact windows. Adoption still needs those
+direct checks.
