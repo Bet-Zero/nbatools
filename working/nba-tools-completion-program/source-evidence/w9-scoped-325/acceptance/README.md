@@ -6,7 +6,11 @@ its workflow run ID. Both record manifest
 `c09e95955099e3084c9fb46c9420d9a82304011824af542a77a065ece12a058c`,
 37 candidate writes totaling 4,124,976 bytes, 755 reused objects and zero
 active-pointer writes. The owner approved the protected GitHub gate,
-and the candidate upload started on the exact reviewed main revision. [Candidate upload run](https://github.com/Bet-Zero/nbatools/actions/runs/47504101597) ·
+and the independent read-only verifier checked every stored object on the
+exact reviewed main revision. All 791 logical objects totaling 424,706,484
+bytes passed. The base pointer stayed unchanged.
+[Independent receipt](https://github.com/Bet-Zero/nbatools/releases/tag/data-publication-47504101597) ·
+[Receipt bindings](verified-upload.json). [Candidate upload run](https://github.com/Bet-Zero/nbatools/actions/runs/47504101597) ·
 [Exact preparation artifact](https://github.com/Bet-Zero/nbatools/actions/runs/47504101597/artifacts/15926063184)
 
 The 621-case Raw QA replay passed 552 cases. The case-by-case comparison
@@ -39,18 +43,26 @@ checks using the pinned candidate. The approved data, base and true Live
 readiness remain the same. [UI change](https://github.com/Bet-Zero/nbatools/pull/711) ·
 [Local viewport proof](local-viewport-proof.json)
 
-Complete the independent upload check before merging the preview-runtime fix.
-Use its final deployed runtime in the isolated candidate preview with the
-single approved ten-minute deployment share link. Verify the first historical
-cold request, six scoped follow-ups, desktop and mobile result rendering,
-then revoke the link immediately. The activation registry entry needs the
-independent upload receipt and passing exact hosted binding. Activation
-preparation measures the candidate backup and rechecks the same active base.
-The separate owner decision covers one conditional active-pointer write and
-zero snapshot writes. The upload approval grants no production activation.
+The cutoff UI change merged as `d12ba344d475e125318bbb0a314bbf4a42d153dd`
+and its full post-merge CI passed. The isolated private candidate preview
+build is ready. Anonymous access returned HTTP 302, the one approved
+share exchange HTTP 307, and the authenticated app shell HTTP 200. The
+runner matched the wrong application title and stopped before its first
+query. The share link was immediately revoked. Locally, the corrected
+guard accepts the exact `nbatools` build shell and rejects a login shell.
+Keep this deployment unqueried until replacement access is authorized.
+[Access and revocation](first-preview/access.json) ·
+[First hosted attempt](first-preview/report.json) ·
+[Exact runtime CI](https://github.com/Bet-Zero/nbatools/actions/runs/47507401289)
+
+The activation registry entry needs the independent upload receipt and
+passing exact hosted binding. The read-only activation preparation measures
+the candidate backup and rechecks the same active base. The separate owner
+decision covers one conditional active-pointer write and zero snapshot
+writes. The upload approval grants no production activation.
 [Protected procedure](../../../../../docs/operations/deployment.md#isolated-candidate-upload-and-hosted-qualification)
 
-The latest bounded freshness check found the incumbent 25 hours 49 minutes
+The latest bounded freshness check found the incumbent 26 hours 5 minutes
 old and the alternate HTTP 304 after its scheduler skipped the update.
 The separately returned laptop evidence qualified Base clocks and counts for
 two first quarters. The unattempted Advanced job is bundled in the private

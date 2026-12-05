@@ -56,17 +56,17 @@ recurring physical increments and retain all current recovery safeguards.
 qualified dataset dependencies. The 325-game fixed-cutoff candidate covers
 whole-game team and player queries and exact-game participation through
 December 3. It also qualifies six club-scoped Philadelphia misses, three at
-home, and the two Lakers nonappearances. The owner approved the candidate-only
-upload. Its fresh read-only pass verified the approved manifest, 37 writes
-totaling 4,124,976 bytes, zero active-pointer writes, and 5,510,488,155 bytes
-under the existing cap after the proposed writes and reserve. The protected
-GitHub run is awaiting the owner review. Keep main at the run's exact SHA
-until the candidate upload and independent verification finish. Then land the
-reviewed cutoff-visibility change and perform protected hosted acceptance.
-The activation decision needs the upload receipt and passing hosted evidence.
+home, and the two Lakers nonappearances. The protected upload and independent
+verification passed for this exact manifest, 37 writes totaling 4,124,976
+bytes and zero active-pointer writes. The cutoff UI is merged and its exact
+candidate preview is built. The first share link was revoked after the
+runner stopped on an incorrect app-shell assertion before any query. The
+assertion is corrected. The next action is replacement preview access if
+authorized, then the existing cold query and six follow-ups. The separate
+activation decision needs the passing hosted evidence and recovery preflight.
 [Protected upload run](https://github.com/Bet-Zero/nbatools/actions/runs/47504101597) ·
 [Candidate qualification](source-evidence/w9-scoped-325/README.md) ·
-[69 Raw QA differences and hosted requirements](source-evidence/w9-scoped-325/acceptance/README.md) ·
+[Raw QA and hosted evidence](source-evidence/w9-scoped-325/acceptance/README.md) ·
 [Cutoff UI](https://github.com/Bet-Zero/nbatools/pull/711)
 
 The alternate archive

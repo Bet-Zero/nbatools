@@ -1,0 +1,26 @@
+{
+  "anonymous": {
+    "request_id": "cle1::hl67k-1796465420697-65502cb2ada0",
+    "status": 302
+  },
+  "application": {
+    "request_id": "cle1:cle1:cle1::z7bqr-1796465421334-021988cc79c3",
+    "status": 200
+  },
+  "deployment_id": "dpl_7GnpDQq7oyjwCpQAWLw3YMAzBNjH",
+  "deployment_url": "https://nbatools-q2gd9h6vy-zeros-projects-686e97fc.vercel.app",
+  "error": "preview did not display the application after exchange",
+  "error_type": "RuntimeError",
+  "exchange": {
+    "request_id": "cle1::7lg25-1796465421019-a198602c7611",
+    "status": 307
+  },
+  "finished_at": "2026-12-05T10:10:21.540191+00:00",
+  "first_query_passed": false,
+  "followup_checks_passed": 0,
+  "generation_id": "qualified-current-core-2026-v1-20261205",
+  "manifest_sha256": "c09e95955099e3084c9fb46c9420d9a82304011824af542a77a065ece12a058c",
+  "preview_sha": "f8bcd1431422f867516686cce852aba09711fd4b",
+  "queries": [],
+  "started_at": "2026-12-05T10:10:10.392804+00:00"
+}
