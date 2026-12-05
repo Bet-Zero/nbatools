@@ -16,6 +16,7 @@ import {
   formatReadableDateRange,
   hasQualifiedEmptyContext,
   productFacingNotice,
+  qualifiedSnapshotCutoff,
 } from "./noResultDisplayUtils";
 import RawJsonToggle from "./RawJsonToggle";
 import { formatLongDateRange } from "./tableFormatting";
@@ -162,10 +163,18 @@ export function ResultContextSummary({
   const caveatItems = classifiedCaveats.remaining.map(displayNoticeText);
 
   const quality = metadata?.data_quality;
-  if (!quality && contextChips.length === 0 && caveatItems.length === 0) return null;
+  const snapshotCutoff = qualifiedEmpty ? undefined : qualifiedSnapshotCutoff(metadata);
+  const advancedRatesNotice = "Usage, assist, rebound and turnover rates lack qualified coverage.";
+  if (!snapshotCutoff && !quality && contextChips.length === 0 && caveatItems.length === 0) return null;
 
   return (
     <div className={[styles.publicContext, className].filter(Boolean).join(" ")}>
+      {snapshotCutoff && (
+        <div className={styles.freshness}>
+          Snapshot through <strong>{snapshotCutoff}</strong>
+          {rawNotes.includes(advancedRatesNotice) && <div>{advancedRatesNotice}</div>}
+        </div>
+      )}
       {quality?.state === "provisional" && (
         <div role="alert" className={[styles.infoBlock, styles.caveatsBlock].join(" ")}>
           <strong>PROVISIONAL development data</strong>

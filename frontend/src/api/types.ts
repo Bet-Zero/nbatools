@@ -110,6 +110,12 @@ export interface DisambiguationCandidate {
 }
 
 export interface ResultMetadata {
+  data_scope?: {
+    kind: "qualified_snapshot";
+    through: string;
+    live: false;
+    full_season: false;
+  };
   data_quality?: {
     state: "provisional";
     snapshot: string;

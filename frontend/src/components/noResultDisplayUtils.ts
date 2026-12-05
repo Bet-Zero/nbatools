@@ -1,6 +1,13 @@
 import type { ResultMetadata } from "../api/types";
 import { formatColHeader } from "./tableFormatting";
 
+export function qualifiedSnapshotCutoff(metadata?: ResultMetadata | null): string | undefined {
+  const scope = metadata?.data_scope;
+  return scope?.kind === "qualified_snapshot" && /^\d{4}-\d{2}-\d{2}$/.test(scope.through)
+    ? scope.through
+    : undefined;
+}
+
 /** Executed empty samples can show applied scope; refusals cannot. */
 export function hasQualifiedEmptyContext(
   reason: string | null | undefined,
