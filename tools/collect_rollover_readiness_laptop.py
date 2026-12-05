@@ -18,6 +18,7 @@ import time
 import zipfile
 import zlib
 from datetime import UTC, date, datetime
+from fractions import Fraction
 from importlib.metadata import version
 from pathlib import Path
 
@@ -67,6 +68,7 @@ GROUPED_ENDPOINTS = {"teamgamelogs": "TeamGameLogs", "playergamelogs": "PlayerGa
 GROUPED_JOBS_SHA256 = "d9552b259adf5f2fcaf4187f4bf97a6d8caad8c3911f62d27e160d2f1a36fd19"
 GROUPED_ORACLE_SHA256 = "f77ea5c00fd48054acaafa15d65228bb667cbf2a5370b7051fb8b461c1c6a481"
 GROUPED_FOLLOWUP_SHA256 = "7dbef5170b5f96772483d503a5b9131a3b32fef5f1f3d39f558a54cc4d3e1426"
+GROUPED_PLAYER_ADVANCED_SHA256 = "8c25319c0cef682197db34627192641b85935a7e0b192d2998a9cc93a1e18f4d"
 BASE_COUNTS = "PTS FGM FGA FG3M FG3A FTM FTA OREB DREB REB AST STL BLK TOV PF PLUS_MINUS".split()
 RATE_FIELDS = ("AST_PCT", "REB_PCT", "TM_TOV_PCT", "USG_PCT")
 
@@ -102,7 +104,7 @@ def validate_request(request):
     ):
         raise ValueError("Collection bounds differ from reviewed finite protocol")
     grouped = any(job["endpoint"] in GROUPED_ENDPOINTS for job in jobs)
-    if grouped and request_sha != GROUPED_FOLLOWUP_SHA256:
+    if grouped and request_sha not in {GROUPED_FOLLOWUP_SHA256, GROUPED_PLAYER_ADVANCED_SHA256}:
         if (
             "verified_grouped_team_basis_sha256" in request
             or _sha(_json(jobs)) != GROUPED_JOBS_SHA256
@@ -257,7 +259,28 @@ def _client(job):
     return http, url
 
 
-def _check_grouped_response(document, job, oracle):
+def _rounded_nonnegative(value):
+    numerator, denominator = value.as_integer_ratio()
+    return (2 * numerator + denominator) // (2 * denominator)
+
+
+def _check_advanced_clock(seconds, minutes, minute_display):
+    # Only the pinned Advanced-only capture uses these display fields.
+    # Exact exposure comes from independently reconciled play-by-play.
+    exact_seconds = Fraction(str(seconds))
+    tenths = _rounded_nonnegative(exact_seconds / 6)
+    whole_seconds = _rounded_nonnegative(exact_seconds)
+    minute, remainder = divmod(whole_seconds, 60)
+    if (
+        type(minutes) not in {int, float}
+        or not math.isfinite(minutes)
+        or Fraction(str(minutes)) != Fraction(tenths, 10)
+        or minute_display != f"{minute}:{remainder:02}"
+    ):
+        raise ValueError("Grouped Advanced clock displays differ from held Q1 evidence")
+
+
+def _check_grouped_response(document, job, oracle, *, rounded_player_advanced=False):
     """Gate the next diagnostic request on exact Q1 source facts."""
     params = document["parameters"].copy()
     if "Season" in params and "SeasonYear" in params and params["Season"] != params["SeasonYear"]:
@@ -289,6 +312,8 @@ def _check_grouped_response(document, job, oracle):
         "SEASON_YEAR",
     } <= set(headers):
         raise ValueError("Grouped source lacks the exact Q1 identity, clock or statistic columns")
+    if rounded_player_advanced and (not player or not advanced or "MIN_SEC" not in headers):
+        raise ValueError("The pinned Player Advanced response requires MIN_SEC")
     expected = {
         tuple(row[: len(identity)]): row[len(identity) :]
         for row in oracle["player" if player else "team"]
@@ -300,6 +325,7 @@ def _check_grouped_response(document, job, oracle):
         if (
             key in seen
             or key not in expected
+            or (rounded_player_advanced and expected[key][0] <= 0)
             or row["GAME_DATE"] not in {"2026-10-22", "2026-10-22T00:00:00"}
             or row["SEASON_YEAR"] != planned["Season"]
         ):
@@ -309,7 +335,9 @@ def _check_grouped_response(document, job, oracle):
         minutes = row["MIN"]
         # TeamGameLogs reports elapsed game time. The team oracle sums player time.
         players_on_court = 1 if player else 5
-        if type(minutes) not in {int, float} or not math.isclose(
+        if rounded_player_advanced:
+            _check_advanced_clock(seconds, minutes, row["MIN_SEC"])
+        elif type(minutes) not in {int, float} or not math.isclose(
             minutes * 60 * players_on_court, seconds, rel_tol=0, abs_tol=0.01
         ):
             raise ValueError("Grouped source clock differs from held Q1 evidence")
@@ -318,6 +346,7 @@ def _check_grouped_response(document, job, oracle):
                 type(row[field]) not in {int, float}
                 or not math.isfinite(row[field])
                 or row[field] < 0
+                or (rounded_player_advanced and row[field] > (100 if field == "TM_TOV_PCT" else 1))
                 for field in fields
             ):
                 raise ValueError("Grouped Advanced source omitted a finite rate")
@@ -490,7 +519,12 @@ def collect(output: Path, request: dict):
                     raise ValueError("Expected JSON source object")
                 if job["endpoint"] in GROUPED_ENDPOINTS:
                     try:
-                        _check_grouped_response(document, job, request["grouped_q1_oracle"])
+                        _check_grouped_response(
+                            document,
+                            job,
+                            request["grouped_q1_oracle"],
+                            rounded_player_advanced=request_sha == GROUPED_PLAYER_ADVANCED_SHA256,
+                        )
                     except (KeyError, ValueError, TypeError) as exc:
                         attempt["grouped_q1_check"] = {"passed": False, "detail": str(exc)}
                         raise
@@ -597,7 +631,7 @@ pause
         "The launcher uses Python and nba_api already installed. It installs nothing.\n"
         f"Scope: {len(request['jobs'])} fixed requests; one attempt per request; "
         f"30-second timeout, {request['minimum_interval_seconds']}s minimum spacing, "
-        f"finite {request['maximum_elapsed_seconds']}s ceiling.\n"
+        f"configured {request['maximum_elapsed_seconds']}s elapsed budget.\n"
         "Return readiness-capture/collection.zip through the existing handoff, "
         "even if capture stops or fails. Keep the whole output folder until Codex "
         "confirms receipt. Do not delete it or restart to troubleshoot a failure.\n"

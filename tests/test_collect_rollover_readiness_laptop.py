@@ -670,3 +670,36 @@ def test_grouped_probe_stops_at_first_failed_oracle_and_retains_body(
     assert (out / source).read_bytes() == payloads[expected_attempts - 1]
     assert collector.collect(out, plan)["transport_finished"] == (failure is None)
     assert len(calls) == expected_attempts
+
+
+def test_pinned_player_advanced_clock_displays_and_exact_gate():
+
+    evidence = (
+        Path(__file__).resolve().parents[1]
+        / "working/nba-tools-completion-program/source-evidence"
+        / "w9-current-281-20261129/grouped-q1-player-basis"
+    )
+    plan = json.loads((evidence / "player-advanced-request.json").read_bytes())
+    assert collector.validate_request(plan) == collector.GROUPED_PLAYER_ADVANCED_SHA256
+    (job,) = plan["jobs"]
+    with zipfile.ZipFile(evidence / "advanced-return/collection.zip") as capture:
+        document = json.loads(capture.read(job["source_file"]))
+    oracle = plan["grouped_q1_oracle"]
+    collector._check_grouped_response(document, job, oracle, rounded_player_advanced=True)
+    with pytest.raises(ValueError, match="source clock differs"):
+        collector._check_grouped_response(document, job, oracle)
+
+    (table,) = document["resultSets"]
+    headers = table["headers"]
+    sec = headers.index("MIN_SEC")
+    minutes = headers.index("MIN")
+    player = headers.index("PLAYER_NAME")
+    row = next(row for row in table["rowSet"] if row[player] == "Chet Holmgren")
+    assert (row[minutes], row[sec]) == (7.4, "7:21")
+    row[minutes] = 7.3
+    with pytest.raises(ValueError, match="clock displays differ"):
+        collector._check_grouped_response(document, job, oracle, rounded_player_advanced=True)
+    row[minutes] = 7.4
+    row[sec] = "7:20"
+    with pytest.raises(ValueError, match="clock displays differ"):
+        collector._check_grouped_response(document, job, oracle, rounded_player_advanced=True)
