@@ -1,9 +1,10 @@
 {
-  "checked_at": "2026-12-05T09:37:37.009150+00:00",
+  "checked_at": "2026-12-05T09:50:10+00:00",
   "method": "HEAD",
   "status": 304,
   "etag": "\"9e656796fae2e14ec3978d6f8533aa66\"",
   "alternate_update_run": 47505019678,
   "incumbent_revision": "19559587b2b2ff03414c8d1c50c42dab32816f00",
-  "incumbent_age_seconds": 92227.98015
+  "incumbent_age_seconds": 92980.971,
+  "incumbent_head_checked_and_unchanged": true
 }
