@@ -74,6 +74,13 @@ def assert_candidate_answers():
     leaderboard = current("Top 5 scorers in 2026-27")["leaderboard"]
     assert len(leaderboard) == 5
     assert (leaderboard[0]["player_id"], leaderboard[0]["pts_per_game"]) == (1629029, 36.3)
+    curry = current("Stephen Curry stats in 2026-27")
+    assert (curry["summary"][0]["games"], curry["summary"][0]["pts_sum"]) == (10, 278)
+    for rows in curry.values():
+        for row in rows:
+            assert not any(
+                name.startswith(("usg_pct", "ast_pct", "reb_pct", "tov_pct")) for name in row
+            )
     finder = structured_query_payload(
         "player_game_finder",
         {"player": "Nikola Jokic", "season": "2026-27", "stat": "pts", "min_value": 30},
@@ -82,6 +89,16 @@ def assert_candidate_answers():
     rows = finder["result"]["sections"]["finder"]
     assert len(rows) == 3
     assert all(row["player_id"] == 203999 and row["pts"] >= 30 for row in rows)
+    mixed = structured_query_payload(
+        "team_record",
+        {
+            "team": "LAL",
+            "start_season": "2025-26",
+            "end_season": "2026-27",
+            "unsupported_filters": [None],
+        },
+    )
+    assert mixed["result_reason"] == "no_data" and not mixed["result"]["sections"]
 
     for query, expected in [
         ("Lakers first quarter points per game in 2026-27", "team_game_period_stats"),
