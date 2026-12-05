@@ -1,0 +1,109 @@
+{
+  "anonymous": {
+    "request_id": "cle1::zqbbv-1796465801620-f77c0e211203",
+    "status": 302
+  },
+  "application": {
+    "request_id": "cle1:cle1:cle1::ktkxs-1796465802108-5ee92957f424",
+    "status": 200
+  },
+  "cold": {
+    "answer": {
+      "query": "Cavaliers record without Caris LeVert in 2024-25",
+      "summary": {
+        "ast_avg": 27.273,
+        "blk_avg": 3.932,
+        "efg_pct_avg": 0.567,
+        "fg3m_avg": 15.477,
+        "games": 44,
+        "losses": 13,
+        "plus_minus_avg": 8.295,
+        "pts_avg": 121.523,
+        "reb_avg": 46.386,
+        "season_end": "2024-25",
+        "season_start": "2024-25",
+        "season_type": "Regular Season",
+        "stl_avg": 8.136,
+        "team_name": "Cleveland Cavaliers",
+        "tov_avg": 12.114,
+        "ts_pct_avg": 0.595,
+        "win_pct": 0.705,
+        "wins": 31
+      }
+    },
+    "cold_proof": {
+      "appearance_loads": 1,
+      "appearance_loads_completed": 1,
+      "disk_cache_empty": true,
+      "elapsed_ms": 3291,
+      "frame_entries_before": 0,
+      "generation": "qualified-current-core-2026-v1-20261205",
+      "invocation": 1,
+      "manifest_sha256": "c09e95955099e3084c9fb46c9420d9a82304011824af542a77a065ece12a058c",
+      "succeeded": true,
+      "worker": "cdb39b2cf9224e8a886b84b6402c722f"
+    },
+    "http_elapsed_seconds": 5.1364653979999275
+  },
+  "cold_attempt": {
+    "elapsed_seconds": 5.1364653979999275,
+    "proof": {
+      "appearance_loads": 1,
+      "appearance_loads_completed": 1,
+      "disk_cache_empty": true,
+      "elapsed_ms": 3291,
+      "frame_entries_before": 0,
+      "generation": "qualified-current-core-2026-v1-20261205",
+      "invocation": 1,
+      "manifest_sha256": "c09e95955099e3084c9fb46c9420d9a82304011824af542a77a065ece12a058c",
+      "succeeded": true,
+      "worker": "cdb39b2cf9224e8a886b84b6402c722f"
+    },
+    "request_id": "cle1::iad1::rfxqg-1796465802536-1700b9cbc90a",
+    "response_sha256": "ed8fbeb85f79354446dacb7bdad3a48ec9bcf585f7b8ddd86e8079646d09a956",
+    "status": 200
+  },
+  "deployment_id": "dpl_7GnpDQq7oyjwCpQAWLw3YMAzBNjH",
+  "deployment_url": "https://nbatools-q2gd9h6vy-zeros-projects-686e97fc.vercel.app",
+  "elapsed_seconds": 5.1364653979999275,
+  "error_type": "Error",
+  "exchange": {
+    "request_id": "cle1::q4zd5-1796465801896-9e335d3bcd3b",
+    "status": 307
+  },
+  "finished_at": "2026-12-05T10:16:50.063990+00:00",
+  "first_query_passed": true,
+  "followup_checks_passed": 3,
+  "generation_id": "qualified-current-core-2026-v1-20261205",
+  "manifest_sha256": "c09e95955099e3084c9fb46c9420d9a82304011824af542a77a065ece12a058c",
+  "preview_sha": "f8bcd1431422f867516686cce852aba09711fd4b",
+  "queries": [
+    {
+      "elapsed_seconds": 0.9715179719987646,
+      "mode": "api",
+      "query": "Lakers record without Luka Doncic in 2026-27",
+      "request_id": "cle1::iad1::2gqww-1796465808455-5c436bee0fff",
+      "response_sha256": "7135fb31db392d4e91c2f1c8a6a1deb95856a66ad9acd6af474b5b6e572bdf44",
+      "status": 200
+    },
+    {
+      "elapsed_seconds": 0.2927214470000763,
+      "mode": "api",
+      "query": "How many games did LeBron James miss for the 76ers in 2026-27?",
+      "request_id": "cle1::iad1::hfpvc-1796465809222-5afd45def1c7",
+      "response_sha256": "24c5e282f3d6cebb66452eb98dbf3a61118b4dd23871392b3763824558639c57",
+      "status": 200
+    },
+    {
+      "elapsed_seconds": 0.24190054300015618,
+      "mode": "api",
+      "query": "How many home games did LeBron James miss for Philadelphia in 2026-27?",
+      "request_id": "cle1::iad1::77xl9-1796465809522-b68a4c659f64",
+      "response_sha256": "4b5582e532178c621bcdb52631cb156c4bd691cfb99837c2b14608cc28096c94",
+      "status": 200
+    }
+  ],
+  "request_id": "cle1::iad1::rfxqg-1796465802536-1700b9cbc90a",
+  "response_sha256": "ed8fbeb85f79354446dacb7bdad3a48ec9bcf585f7b8ddd86e8079646d09a956",
+  "started_at": "2026-12-05T10:16:30.538072+00:00"
+}

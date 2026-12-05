@@ -48,11 +48,20 @@ and its full post-merge CI passed. The isolated private candidate preview
 build is ready. Anonymous access returned HTTP 302, the one approved
 share exchange HTTP 307, and the authenticated app shell HTTP 200. The
 runner matched the wrong application title and stopped before its first
-query. The share link was immediately revoked. Locally, the corrected
-guard accepts the exact `nbatools` build shell and rejects a login shell.
-Keep this deployment unqueried until replacement access is authorized.
-[Access and revocation](first-preview/access.json) ·
-[First hosted attempt](first-preview/report.json) ·
+query. The first share link was revoked. The corrected shell assertion
+passed against the deployed main site. The separately approved second link
+then delivered the exact hosted historical cold result in 5.136 seconds and
+three positive follow-ups. In the access window, Vercel recorded four app
+request IDs. Chromium stopped before the remaining cases because its trust
+store rejected the Cloud proxy certificate. The second link was revoked.
+The TLS-verified browser transport works against the public deployment
+and reproduces both local cutoff and unavailable-statistics displays at
+desktop and mobile widths. Complete only the last three queries and one
+readiness GET if another deployment-scoped link is approved.
+[First access and revocation](first-preview/access.json) ·
+[Hosted cold and three cases](replacement-preview/report.json) ·
+[Second access and revocation](replacement-preview/access.json) ·
+[Runtime request count](replacement-preview/runtime-log-count.json) ·
 [Exact runtime CI](https://github.com/Bet-Zero/nbatools/actions/runs/47507401289)
 
 The activation registry entry needs the independent upload receipt and
