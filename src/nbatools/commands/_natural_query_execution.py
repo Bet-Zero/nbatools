@@ -993,13 +993,11 @@ def _execute_build_result(
     route: str,
     kwargs: dict,
     extra_conditions: list[dict] | None = None,
-    *,
-    parsed: dict | None = None,
 ):
     from nbatools.commands._qualified_query import UnqualifiedRequest, query_scope
 
     try:
-        context, coverage = query_scope(route, kwargs, extra_conditions, parsed=parsed)
+        context, coverage = query_scope(route, kwargs, extra_conditions)
     except UnqualifiedRequest as exc:
         result = NoResult(
             query_class=route_to_query_class(route), reason="no_data", notes=[str(exc)]

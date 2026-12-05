@@ -3880,18 +3880,16 @@ def _execute_natural_query_in_generation(query: str) -> QueryResult:
     try:
         from nbatools.commands._latest_original_both import build_result as build_both_result
         from nbatools.commands._latest_original_both import request_from_notes
+        from nbatools.commands._qualified_query import natural_scope, requested_slice
 
         both_request = request_from_notes(parsed.get("notes"))
         if both_request is not None:
-            from nbatools.commands._qualified_query import requested_slice
-
             if requested_slice(kwargs):
                 raise ValueError("This combined window needs verified fixed-cutoff coverage.")
-        result = (
-            build_both_result(kwargs, both_request)
-            if both_request is not None
-            else _execute_build_result(route, kwargs, extra_conditions, parsed=parsed)
-        )
+            result = build_both_result(kwargs, both_request)
+        else:
+            with natural_scope(parsed):
+                result = _execute_build_result(route, kwargs, extra_conditions)
     except (FileNotFoundError, KeyError, TypeError, ValueError) as exc:
         if isinstance(exc, FileNotFoundError):
             reason = "no_data"
