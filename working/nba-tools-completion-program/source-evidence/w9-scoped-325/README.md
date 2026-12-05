@@ -19,6 +19,16 @@ home games, and both Lakers nonappearances for Luka Dončić. A league-wide
 missed-games total still needs qualified dated club membership. The full
 period and Advanced contracts stay open. [Native source receipt](source-receipt.json)
 
+The separate Advanced comparison aligns all 7,182 player keys and 650 team
+keys in the alternate native game logs with the qualified cutoff. Team minutes
+match exactly. Player minutes disagree at the source precision on 6,361 rows
+and every difference is at most three seconds. Player `TM_TOV_PCT` exceeds
+one in 4,543 rows, while team `TM_TOV_PCT` stays between 0.040 and 0.281. The
+rate units, statistical basis and season denominators still need independent
+qualification. The audit admits zero Advanced records and covers whole games.
+[Advanced audit](whole-game-advanced-audit.json) ·
+[Replay](whole-game-advanced-audit.py)
+
 Requests for the named season or `this season` use this data only when the
 resolved query's dependencies are qualified. Each scoped result exposes the
 cutoff and carries `live: false` and `full_season: false`. Windows beyond the

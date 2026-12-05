@@ -57,8 +57,12 @@ qualified dataset dependencies. The 325-game fixed-cutoff candidate covers
 whole-game team and player queries and exact-game participation through
 December 3. It also qualifies six club-scoped Philadelphia misses, three at
 home, and the two Lakers nonappearances. The next delivery step is hosted
-read-only preparation against the active base, then the exact candidate-only
-upload decision and protected deployed acceptance.
+publication validation, then the exact candidate-only upload decision and
+protected deployed acceptance. The authenticated read-only runner independently
+recomposed all 791 objects and confirmed 37 candidate-only PUTs totaling
+4,124,976 bytes. It recorded zero active-pointer writes and 5,510,488,155 bytes
+under the existing cap after proposed writes and reserve.
+[Hosted read-only composition](https://github.com/Bet-Zero/nbatools/actions/runs/47500083653) ·
 [Candidate scope, evidence and manifest proposal](source-evidence/w9-scoped-325/README.md)
 
 The alternate archive

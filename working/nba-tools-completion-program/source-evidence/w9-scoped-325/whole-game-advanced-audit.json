@@ -1,0 +1,75 @@
+{
+  "audit": {
+    "player": {
+      "advanced_keys": 7182,
+      "base_keys": 7182,
+      "clock_differences": 6361,
+      "clock_differences_over_three_seconds": 0,
+      "extra_keys": 0,
+      "maximum_clock_difference_minutes": 0.05,
+      "missing_keys": 0,
+      "native_rates": {
+        "AST_PCT": {
+          "finite_rows": 7182,
+          "max": 1.0,
+          "min": 0.0,
+          "rows_over_one": 0
+        },
+        "REB_PCT": {
+          "finite_rows": 7182,
+          "max": 1.0,
+          "min": 0.0,
+          "rows_over_one": 0
+        },
+        "TM_TOV_PCT": {
+          "finite_rows": 7182,
+          "max": 100.0,
+          "min": 0.0,
+          "rows_over_one": 4543
+        },
+        "USG_PCT": {
+          "finite_rows": 7182,
+          "max": 1.0,
+          "min": 0.0,
+          "rows_over_one": 0
+        }
+      },
+      "official_due_games": 325,
+      "raw_advanced_sha256": "e4ecc90c11e451be012ba1f673c3fd42edaa0dec182d9695d04abf9eb58ae883"
+    },
+    "team": {
+      "advanced_keys": 650,
+      "base_keys": 650,
+      "clock_differences": 0,
+      "clock_differences_over_three_seconds": 0,
+      "extra_keys": 0,
+      "maximum_clock_difference_minutes": 0.0,
+      "missing_keys": 0,
+      "native_rates": {
+        "AST_PCT": {
+          "finite_rows": 650,
+          "max": 0.889,
+          "min": 0.324,
+          "rows_over_one": 0
+        },
+        "REB_PCT": {
+          "finite_rows": 650,
+          "max": 0.663,
+          "min": 0.337,
+          "rows_over_one": 0
+        },
+        "TM_TOV_PCT": {
+          "finite_rows": 650,
+          "max": 0.281,
+          "min": 0.04,
+          "rows_over_one": 0
+        }
+      },
+      "official_due_games": 325,
+      "raw_advanced_sha256": "081c7db47aa220fa6d11ef0e905992eccc49e88fc2a371b1566aacdfc6e8605a"
+    }
+  },
+  "canonical_advanced_rows_accepted": 0,
+  "cutoff": "2026-12-03",
+  "whole_game_only": true
+}
