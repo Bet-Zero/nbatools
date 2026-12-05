@@ -67,6 +67,7 @@ GROUPED_ENDPOINTS = {"teamgamelogs": "TeamGameLogs", "playergamelogs": "PlayerGa
 GROUPED_JOBS_SHA256 = "d9552b259adf5f2fcaf4187f4bf97a6d8caad8c3911f62d27e160d2f1a36fd19"
 GROUPED_ORACLE_SHA256 = "f77ea5c00fd48054acaafa15d65228bb667cbf2a5370b7051fb8b461c1c6a481"
 GROUPED_FOLLOWUP_SHA256 = "7dbef5170b5f96772483d503a5b9131a3b32fef5f1f3d39f558a54cc4d3e1426"
+GROUPED_PLAYER_ADVANCED_SHA256 = "8c25319c0cef682197db34627192641b85935a7e0b192d2998a9cc93a1e18f4d"
 BASE_COUNTS = "PTS FGM FGA FG3M FG3A FTM FTA OREB DREB REB AST STL BLK TOV PF PLUS_MINUS".split()
 RATE_FIELDS = ("AST_PCT", "REB_PCT", "TM_TOV_PCT", "USG_PCT")
 
@@ -102,7 +103,7 @@ def validate_request(request):
     ):
         raise ValueError("Collection bounds differ from reviewed finite protocol")
     grouped = any(job["endpoint"] in GROUPED_ENDPOINTS for job in jobs)
-    if grouped and request_sha != GROUPED_FOLLOWUP_SHA256:
+    if grouped and request_sha not in {GROUPED_FOLLOWUP_SHA256, GROUPED_PLAYER_ADVANCED_SHA256}:
         if (
             "verified_grouped_team_basis_sha256" in request
             or _sha(_json(jobs)) != GROUPED_JOBS_SHA256
