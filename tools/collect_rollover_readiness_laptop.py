@@ -598,7 +598,7 @@ pause
         "The launcher uses Python and nba_api already installed. It installs nothing.\n"
         f"Scope: {len(request['jobs'])} fixed requests; one attempt per request; "
         f"30-second timeout, {request['minimum_interval_seconds']}s minimum spacing, "
-        f"finite {request['maximum_elapsed_seconds']}s ceiling.\n"
+        f"configured {request['maximum_elapsed_seconds']}s elapsed budget.\n"
         "Return readiness-capture/collection.zip through the existing handoff, "
         "even if capture stops or fails. Keep the whole output folder until Codex "
         "confirms receipt. Do not delete it or restart to troubleshoot a failure.\n"

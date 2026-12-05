@@ -18,7 +18,7 @@ admitted. [Offline replay](reconcile_grouped_player_q1.py)
 
 The bounded continuation requests the original Player Advanced job only. It
 binds the accepted Base body and exact clock receipt, with one request, a
-30-second request timeout and a 40-second elapsed ceiling. The launcher uses
+30-second network timeout and a configured 40-second elapsed budget. The launcher uses
 the existing acquisition laptop transport. Its receipt keeps the original
 response even if qualification fails. Keep this separate from the current
 whole-game release and the 24-hour Live freshness proof.
