@@ -3886,6 +3886,80 @@
           }
         }
       ]
+    },
+    "w9-qualified-current-core-2026-v1": {
+      "publisher_sha": "c7485b7f66f9a2ad7196fd960d5a81d493def604",
+      "script": "tools/prepare_qualified_slice_package.py",
+      "script_sha256": "d818d2617c533d14467e14326744fd5f9d3b66741f513f8743eab1816133734c",
+      "inventory": "working/nba-tools-completion-program/source-evidence/w9-scoped-325/publication-inventory.json",
+      "inventory_sha256": "9d0fd42c11bd3a3411615744921fae4fd0608ac5c8272b74958daefa3cf398fe",
+      "generation_id": "qualified-current-core-2026-v1-20261205",
+      "operations": [
+        "validate",
+        "upload_candidate"
+      ],
+      "reuse_unchanged": true,
+      "deployed_checks": [
+        {
+          "query": "Lakers record without Luka Doncic in 2026-27",
+          "expected_route": "team_record",
+          "summary": {
+            "team_name": "Los Angeles Lakers",
+            "season_start": "2026-27",
+            "season_end": "2026-27",
+            "games": 2,
+            "wins": 2,
+            "losses": 0,
+            "pts_avg": 112.0
+          }
+        },
+        {
+          "query": "Lakers road record in 2026-27",
+          "expected_route": "team_record",
+          "summary": {
+            "team_name": "Los Angeles Lakers",
+            "season_start": "2026-27",
+            "season_end": "2026-27",
+            "games": 12,
+            "wins": 9,
+            "losses": 3
+          }
+        },
+        {
+          "query": "How many games did LeBron James miss for the 76ers in 2026-27?",
+          "expected_route": "game_finder",
+          "sections": {
+            "count": [
+              {
+                "count": 6
+              }
+            ]
+          }
+        },
+        {
+          "query": "How many home games did LeBron James miss for Philadelphia in 2026-27?",
+          "expected_route": "game_finder",
+          "sections": {
+            "count": [
+              {
+                "count": 3
+              }
+            ]
+          }
+        },
+        {
+          "query": "Lakers record in 2025-26",
+          "expected_route": "team_record",
+          "summary": {
+            "team_name": "Los Angeles Lakers",
+            "season_start": "2025-26",
+            "season_end": "2025-26",
+            "games": 82,
+            "wins": 53,
+            "losses": 29
+          }
+        }
+      ]
     }
   }
 }
