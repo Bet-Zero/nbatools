@@ -1,0 +1,41 @@
+{
+  "canonical_period_rows_admitted": 0,
+  "corroboration_receipt_sha256": "11d6b349274977a7dc18c671556377ee0b6a801055895c2f91131fd2ce624e95",
+  "dependent_period_windows_requiring_requalification": [
+    "quarter:4",
+    "half:second"
+  ],
+  "exact_input_sha256": {
+    "finder": "a579b816ebbe4316375a0715444977f4b283d9158337d4bf4c30320070c9db8b",
+    "players": "fd58b9fafe56ad4ab0379872649ecbba4b810e1d31084c61a9135ed1d04cd043",
+    "schedule": "21cbba80d3bc0ec584ec4f00feecd7ca77f29722d22a5869b878fd1bbbe1366b"
+  },
+  "game_id": "0022600114",
+  "original_gamebook_sha256": "e8564b99f2458fa2867107dcf215f5d6b376a1557fed31090f140d91d3f55518",
+  "outputs": {
+    "player_game_features": {
+      "rebuilt_sha256": "ddd5c9a96139b0bee28f6e4b8bffbfe15ce69951c32f0e0e5d3a87de544b3ec5"
+    },
+    "player_game_stats": {
+      "after": 5,
+      "before": 4,
+      "corrected_sha256": "f0510c28eb063bb2c75faf4e67749e5499b7a1e977d907370d638ddc6bc05024",
+      "input_sha256": "7196cf1caa6bcf002aedd8c8e8545d22e2379b008ac82fdd16ff028590f5d1dd",
+      "row_count": 7182
+    },
+    "team_game_features": {
+      "rebuilt_sha256": "ef2ce3b1e9bef8a58075b034e77d92f8262f5018ea9e9b66600667273e347bfa"
+    },
+    "team_game_stats": {
+      "after": 16,
+      "before": 15,
+      "corrected_sha256": "b8baeb7313a979b41c14cae866377aa005994a10dafb249fb93d3ac52d908c86",
+      "input_sha256": "95e5cce77ebe7dcb416d0e35c7c0d16de47cf733cda299ddc51d719f37bfad94",
+      "row_count": 650
+    }
+  },
+  "player_id": 1630591,
+  "production_writes": 0,
+  "statistical_basis": "player-attributed turnovers, excluding team-only events",
+  "team_id": 1610612753
+}

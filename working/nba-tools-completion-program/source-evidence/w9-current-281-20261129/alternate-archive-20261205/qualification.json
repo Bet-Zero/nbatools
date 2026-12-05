@@ -1,9 +1,593 @@
 {
   "canonical_period_rows_accepted": 0,
   "capture_metadata": {
+    "0022600006.json.gz": {
+      "checked_at": "2026-12-05T06:49:13+00:00",
+      "headers": {
+        "content-length": [
+          "18472"
+        ],
+        "content-type": [
+          "application/json"
+        ],
+        "date": [
+          "Sat, 05 Dec 2026 06:49:13 GMT"
+        ],
+        "etag": [
+          "\"e405075b21f9d6a5ee9b87529d465f94\""
+        ],
+        "last-modified": [
+          "Sat, 24 Oct 2026 14:42:21 GMT"
+        ]
+      },
+      "http_status": 200,
+      "url": "https://basketball-data.billmill.org/nba/raw/stats/2027/playbyplay/0022600006.json.gz"
+    },
+    "0022600007.json.gz": {
+      "checked_at": "2026-12-05T06:49:13+00:00",
+      "headers": {
+        "content-length": [
+          "18083"
+        ],
+        "content-type": [
+          "application/json"
+        ],
+        "date": [
+          "Sat, 05 Dec 2026 06:49:13 GMT",
+          "Sat, 05 Dec 2026 06:49:14 GMT"
+        ],
+        "etag": [
+          "\"f7f9e0e73ccac33bd43929c7a90bdbdc\""
+        ],
+        "last-modified": [
+          "Sat, 24 Oct 2026 14:42:21 GMT"
+        ]
+      },
+      "http_status": 200,
+      "url": "https://basketball-data.billmill.org/nba/raw/stats/2027/playbyplay/0022600007.json.gz"
+    },
+    "0022600102.json.gz": {
+      "checked_at": "2026-12-05T06:48:28+00:00",
+      "headers": {
+        "content-length": [
+          "17930"
+        ],
+        "content-type": [
+          "application/json"
+        ],
+        "date": [
+          "Sat, 05 Dec 2026 06:48:28 GMT"
+        ],
+        "etag": [
+          "\"f783193f3a6825d7d813dba2f14b28d8\""
+        ],
+        "last-modified": [
+          "Mon, 26 Oct 2026 00:50:42 GMT"
+        ]
+      },
+      "http_status": 200,
+      "url": "https://basketball-data.billmill.org/nba/raw/stats/2027/playbyplay/0022600102.json.gz"
+    },
+    "0022600114.json.gz": {
+      "checked_at": "2026-12-05T07:05:11+00:00",
+      "headers": {
+        "content-length": [
+          "17998"
+        ],
+        "content-type": [
+          "application/json"
+        ],
+        "date": [
+          "Sat, 05 Dec 2026 07:05:11 GMT",
+          "Sat, 05 Dec 2026 07:05:12 GMT"
+        ],
+        "etag": [
+          "\"e0bb8e982a068307382a7a11a55aea58\""
+        ],
+        "last-modified": [
+          "Tue, 27 Oct 2026 20:58:09 GMT"
+        ]
+      },
+      "http_status": 200,
+      "url": "https://basketball-data.billmill.org/nba/raw/stats/2027/playbyplay/0022600114.json.gz"
+    },
+    "0022600206.json.gz": {
+      "checked_at": "2026-12-05T07:05:11+00:00",
+      "headers": {
+        "content-length": [
+          "17047"
+        ],
+        "content-type": [
+          "application/json"
+        ],
+        "date": [
+          "Sat, 05 Dec 2026 07:05:11 GMT"
+        ],
+        "etag": [
+          "\"bb1aea24731ea94a48f5d61bf75fb2a6\""
+        ],
+        "last-modified": [
+          "Thu, 12 Nov 2026 04:45:10 GMT"
+        ]
+      },
+      "http_status": 200,
+      "url": "https://basketball-data.billmill.org/nba/raw/stats/2027/playbyplay/0022600206.json.gz"
+    },
+    "0022600299.json.gz": {
+      "checked_at": "2026-12-05T07:05:10+00:00",
+      "headers": {
+        "content-length": [
+          "16484"
+        ],
+        "content-type": [
+          "application/json"
+        ],
+        "date": [
+          "Sat, 05 Dec 2026 07:05:10 GMT",
+          "Sat, 05 Dec 2026 07:05:11 GMT"
+        ],
+        "etag": [
+          "\"ee69bf82456b61d83c50d4f20ebfc935\""
+        ],
+        "last-modified": [
+          "Mon, 30 Nov 2026 16:45:12 GMT"
+        ]
+      },
+      "http_status": 200,
+      "url": "https://basketball-data.billmill.org/nba/raw/stats/2027/playbyplay/0022600299.json.gz"
+    },
+    "0022600302.json.gz": {
+      "checked_at": "2026-12-05T06:51:19+00:00",
+      "headers": {
+        "content-length": [
+          "17410"
+        ],
+        "content-type": [
+          "application/json"
+        ],
+        "date": [
+          "Sat, 05 Dec 2026 06:51:19 GMT",
+          "Sat, 05 Dec 2026 06:51:20 GMT"
+        ],
+        "etag": [
+          "\"4cfa5564fc0d1ee6a940f35e0d3e59bb\""
+        ],
+        "last-modified": [
+          "Tue, 01 Dec 2026 16:46:11 GMT"
+        ]
+      },
+      "http_status": 200,
+      "url": "https://basketball-data.billmill.org/nba/raw/stats/2027/playbyplay/0022600302.json.gz"
+    },
+    "0022600306.json.gz": {
+      "checked_at": "2026-12-05T06:48:28+00:00",
+      "headers": {
+        "content-length": [
+          "17127"
+        ],
+        "content-type": [
+          "application/json"
+        ],
+        "date": [
+          "Sat, 05 Dec 2026 06:48:28 GMT",
+          "Sat, 05 Dec 2026 06:48:29 GMT"
+        ],
+        "etag": [
+          "\"cfdaffd78aeb456e9210b55b7e99154e\""
+        ],
+        "last-modified": [
+          "Tue, 01 Dec 2026 16:46:11 GMT"
+        ]
+      },
+      "http_status": 200,
+      "url": "https://basketball-data.billmill.org/nba/raw/stats/2027/playbyplay/0022600306.json.gz"
+    },
+    "0022600312.json.gz": {
+      "checked_at": "2026-12-05T06:51:20+00:00",
+      "headers": {
+        "content-length": [
+          "16141"
+        ],
+        "content-type": [
+          "application/json"
+        ],
+        "date": [
+          "Sat, 05 Dec 2026 06:51:20 GMT"
+        ],
+        "etag": [
+          "\"33ba2100bca7b370eba65b40b98f9c38\""
+        ],
+        "last-modified": [
+          "Wed, 02 Dec 2026 16:45:34 GMT"
+        ]
+      },
+      "http_status": 200,
+      "url": "https://basketball-data.billmill.org/nba/raw/stats/2027/playbyplay/0022600312.json.gz"
+    },
+    "0022600313.json.gz": {
+      "checked_at": "2026-12-05T06:51:20+00:00",
+      "headers": {
+        "content-length": [
+          "17061"
+        ],
+        "content-type": [
+          "application/json"
+        ],
+        "date": [
+          "Sat, 05 Dec 2026 06:51:20 GMT",
+          "Sat, 05 Dec 2026 06:51:21 GMT"
+        ],
+        "etag": [
+          "\"c6c519e94ebc5b6ec2a5a2d445e07896\""
+        ],
+        "last-modified": [
+          "Wed, 02 Dec 2026 16:45:34 GMT"
+        ]
+      },
+      "http_status": 200,
+      "url": "https://basketball-data.billmill.org/nba/raw/stats/2027/playbyplay/0022600313.json.gz"
+    },
+    "0022600314.json.gz": {
+      "checked_at": "2026-12-05T06:51:20+00:00",
+      "headers": {
+        "content-length": [
+          "15914"
+        ],
+        "content-type": [
+          "application/json"
+        ],
+        "date": [
+          "Sat, 05 Dec 2026 06:51:20 GMT",
+          "Sat, 05 Dec 2026 06:51:21 GMT"
+        ],
+        "etag": [
+          "\"b8888fd8d2d98ef80c36b48aa7cdd0f5\""
+        ],
+        "last-modified": [
+          "Wed, 02 Dec 2026 16:45:34 GMT"
+        ]
+      },
+      "http_status": 200,
+      "url": "https://basketball-data.billmill.org/nba/raw/stats/2027/playbyplay/0022600314.json.gz"
+    },
+    "0022600315.json.gz": {
+      "checked_at": "2026-12-05T06:51:21+00:00",
+      "headers": {
+        "content-length": [
+          "16482"
+        ],
+        "content-type": [
+          "application/json"
+        ],
+        "date": [
+          "Sat, 05 Dec 2026 06:51:21 GMT"
+        ],
+        "etag": [
+          "\"b43f9cdaa43a62bb10cd51de954c3856\""
+        ],
+        "last-modified": [
+          "Wed, 02 Dec 2026 16:45:34 GMT"
+        ]
+      },
+      "http_status": 200,
+      "url": "https://basketball-data.billmill.org/nba/raw/stats/2027/playbyplay/0022600315.json.gz"
+    },
+    "0022600316.json.gz": {
+      "checked_at": "2026-12-05T06:51:21+00:00",
+      "headers": {
+        "content-length": [
+          "17814"
+        ],
+        "content-type": [
+          "application/json"
+        ],
+        "date": [
+          "Sat, 05 Dec 2026 06:51:21 GMT"
+        ],
+        "etag": [
+          "\"e348c75a414deb28872904d1c2fa428e\""
+        ],
+        "last-modified": [
+          "Wed, 02 Dec 2026 16:45:34 GMT"
+        ]
+      },
+      "http_status": 200,
+      "url": "https://basketball-data.billmill.org/nba/raw/stats/2027/playbyplay/0022600316.json.gz"
+    },
+    "0022600317.json.gz": {
+      "checked_at": "2026-12-05T06:51:21+00:00",
+      "headers": {
+        "content-length": [
+          "17021"
+        ],
+        "content-type": [
+          "application/json"
+        ],
+        "date": [
+          "Sat, 05 Dec 2026 06:51:21 GMT"
+        ],
+        "etag": [
+          "\"94d3a02c67ba69453e27787ef71480b0\""
+        ],
+        "last-modified": [
+          "Wed, 02 Dec 2026 16:45:34 GMT"
+        ]
+      },
+      "http_status": 200,
+      "url": "https://basketball-data.billmill.org/nba/raw/stats/2027/playbyplay/0022600317.json.gz"
+    },
+    "0022600318.json.gz": {
+      "checked_at": "2026-12-05T06:51:21+00:00",
+      "headers": {
+        "content-length": [
+          "17546"
+        ],
+        "content-type": [
+          "application/json"
+        ],
+        "date": [
+          "Sat, 05 Dec 2026 06:51:21 GMT",
+          "Sat, 05 Dec 2026 06:51:22 GMT"
+        ],
+        "etag": [
+          "\"14f3de8ddb0a4ec0a62ba1f16baeb4ce\""
+        ],
+        "last-modified": [
+          "Wed, 02 Dec 2026 16:45:34 GMT"
+        ]
+      },
+      "http_status": 200,
+      "url": "https://basketball-data.billmill.org/nba/raw/stats/2027/playbyplay/0022600318.json.gz"
+    },
+    "0022600320.json.gz": {
+      "checked_at": "2026-12-05T06:48:28+00:00",
+      "headers": {
+        "content-length": [
+          "17297"
+        ],
+        "content-type": [
+          "application/json"
+        ],
+        "date": [
+          "Sat, 05 Dec 2026 06:48:28 GMT",
+          "Sat, 05 Dec 2026 06:48:29 GMT"
+        ],
+        "etag": [
+          "\"74564406e98a63652bd24be3c87bd50d\""
+        ],
+        "last-modified": [
+          "Thu, 03 Dec 2026 16:45:44 GMT"
+        ]
+      },
+      "http_status": 200,
+      "url": "https://basketball-data.billmill.org/nba/raw/stats/2027/playbyplay/0022600320.json.gz"
+    },
+    "0022600321.json.gz": {
+      "checked_at": "2026-12-05T06:49:13+00:00",
+      "headers": {
+        "content-length": [
+          "17363"
+        ],
+        "content-type": [
+          "application/json"
+        ],
+        "date": [
+          "Sat, 05 Dec 2026 06:49:13 GMT"
+        ],
+        "etag": [
+          "\"7b89515f664bb8e700c495f0bb64f76e\""
+        ],
+        "last-modified": [
+          "Thu, 03 Dec 2026 16:45:44 GMT"
+        ]
+      },
+      "http_status": 200,
+      "url": "https://basketball-data.billmill.org/nba/raw/stats/2027/playbyplay/0022600321.json.gz"
+    },
+    "0022600322.json.gz": {
+      "checked_at": "2026-12-05T06:48:29+00:00",
+      "headers": {
+        "content-length": [
+          "16792"
+        ],
+        "content-type": [
+          "application/json"
+        ],
+        "date": [
+          "Sat, 05 Dec 2026 06:48:29 GMT"
+        ],
+        "etag": [
+          "\"7edb154d7798dd6dc566775279f88f64\""
+        ],
+        "last-modified": [
+          "Thu, 03 Dec 2026 16:45:44 GMT"
+        ]
+      },
+      "http_status": 200,
+      "url": "https://basketball-data.billmill.org/nba/raw/stats/2027/playbyplay/0022600322.json.gz"
+    },
+    "0022601202.json.gz": {
+      "checked_at": "2026-12-05T06:51:21+00:00",
+      "headers": {
+        "content-length": [
+          "16192"
+        ],
+        "content-type": [
+          "application/json"
+        ],
+        "date": [
+          "Sat, 05 Dec 2026 06:51:21 GMT",
+          "Sat, 05 Dec 2026 06:51:22 GMT"
+        ],
+        "etag": [
+          "\"82d512f8e118f591375b6ef135b56f5a\""
+        ],
+        "last-modified": [
+          "Sat, 05 Dec 2026 03:37:07 GMT"
+        ]
+      },
+      "http_status": 200,
+      "url": "https://basketball-data.billmill.org/nba/raw/stats/2027/playbyplay/0022601202.json.gz"
+    },
+    "0022601203.json.gz": {
+      "checked_at": "2026-12-05T06:48:29+00:00",
+      "headers": {
+        "content-length": [
+          "17435"
+        ],
+        "content-type": [
+          "application/json"
+        ],
+        "date": [
+          "Sat, 05 Dec 2026 06:48:29 GMT",
+          "Sat, 05 Dec 2026 06:48:30 GMT"
+        ],
+        "etag": [
+          "\"aea36358120a7cf9c1c3792433129c2b\""
+        ],
+        "last-modified": [
+          "Sat, 05 Dec 2026 06:37:19 GMT"
+        ]
+      },
+      "http_status": 200,
+      "url": "https://basketball-data.billmill.org/nba/raw/stats/2027/playbyplay/0022601203.json.gz"
+    },
+    "player_game_logs_advanced.json.gz": {
+      "checked_at": "2026-12-05T06:49:30+00:00",
+      "headers": {
+        "content-length": [
+          "1310740"
+        ],
+        "content-type": [
+          "application/json"
+        ],
+        "date": [
+          "Sat, 05 Dec 2026 06:49:30 GMT"
+        ],
+        "etag": [
+          "\"cb84649a048b8ca45081e5fd447f2d08\""
+        ],
+        "last-modified": [
+          "Sat, 05 Dec 2026 06:37:19 GMT"
+        ]
+      },
+      "http_status": 200,
+      "url": "https://basketball-data.billmill.org/nba/raw/stats/2027/player_game_logs_advanced.json.gz"
+    },
+    "player_game_logs_base.json.gz": {
+      "checked_at": "2026-12-05T06:49:29+00:00",
+      "headers": {
+        "content-length": [
+          "741996"
+        ],
+        "content-type": [
+          "application/json"
+        ],
+        "date": [
+          "Sat, 05 Dec 2026 06:49:29 GMT",
+          "Sat, 05 Dec 2026 06:49:30 GMT"
+        ],
+        "etag": [
+          "\"5141d17d394cb47e4a4a1945409164db\""
+        ],
+        "last-modified": [
+          "Sat, 05 Dec 2026 06:37:19 GMT"
+        ]
+      },
+      "http_status": 200,
+      "url": "https://basketball-data.billmill.org/nba/raw/stats/2027/player_game_logs_base.json.gz"
+    },
     "schedule-first.json.gz": {
       "checked_at": "2026-12-05T06:48:05Z",
+      "headers": {
+        "content-length": [
+          "333476"
+        ],
+        "content-type": [
+          "application/json"
+        ],
+        "date": [
+          "Sat, 05 Dec 2026 06:48:05 GMT"
+        ],
+        "etag": [
+          "\"9e656796fae2e14ec3978d6f8533aa66\""
+        ],
+        "last-modified": [
+          "Sat, 05 Dec 2026 06:37:19 GMT"
+        ]
+      },
+      "http_status": 200,
       "url": "https://basketball-data.billmill.org/nba/raw/stats/2027/schedule.json.gz"
+    },
+    "schedule-second.json.gz": {
+      "checked_at": "2026-12-05T07:08:00.196843+00:00",
+      "headers": {
+        "age": [
+          "1790"
+        ],
+        "content-length": [
+          "333476"
+        ],
+        "content-type": [
+          "application/json"
+        ],
+        "date": [
+          "Sat, 05 Dec 2026 07:08:00 GMT"
+        ],
+        "etag": [
+          "\"9e656796fae2e14ec3978d6f8533aa66\""
+        ],
+        "last-modified": [
+          "Sat, 05 Dec 2026 06:37:19 GMT"
+        ]
+      },
+      "http_status": 200,
+      "url": "https://basketball-data.billmill.org/nba/raw/stats/2027/schedule.json.gz"
+    },
+    "team_game_logs_advanced.json.gz": {
+      "checked_at": "2026-12-05T06:49:29+00:00",
+      "headers": {
+        "content-length": [
+          "62373"
+        ],
+        "content-type": [
+          "application/json"
+        ],
+        "date": [
+          "Sat, 05 Dec 2026 06:49:29 GMT",
+          "Sat, 05 Dec 2026 06:49:30 GMT"
+        ],
+        "etag": [
+          "\"6094f9ba19a3ced33298668f493aa8fb\""
+        ],
+        "last-modified": [
+          "Sat, 05 Dec 2026 06:37:19 GMT"
+        ]
+      },
+      "http_status": 200,
+      "url": "https://basketball-data.billmill.org/nba/raw/stats/2027/team_game_logs_advanced.json.gz"
+    },
+    "team_game_logs_base.json.gz": {
+      "checked_at": "2026-12-05T06:49:29+00:00",
+      "headers": {
+        "content-length": [
+          "57121"
+        ],
+        "content-type": [
+          "application/json"
+        ],
+        "date": [
+          "Sat, 05 Dec 2026 06:49:29 GMT"
+        ],
+        "etag": [
+          "\"3f5f06f4e50bd07f1ce42393d1a7760d\""
+        ],
+        "last-modified": [
+          "Sat, 05 Dec 2026 06:37:19 GMT"
+        ]
+      },
+      "http_status": 200,
+      "url": "https://basketball-data.billmill.org/nba/raw/stats/2027/team_game_logs_base.json.gz"
     }
   },
   "game_wrappers": {
@@ -1129,6 +1713,11 @@
       "decoded_sha256": "f285a66860de2c5c5a78110f4038600a371a4e620c872dbac8da8f64b8ce834e",
       "sha256": "6e4a46b9fed98bf8ed1f3cf8464efb47f0ec2561dd78ea6aab33f10965a94277"
     },
+    "schedule-second.json.gz": {
+      "bytes": 333476,
+      "decoded_sha256": "f285a66860de2c5c5a78110f4038600a371a4e620c872dbac8da8f64b8ce834e",
+      "sha256": "6e4a46b9fed98bf8ed1f3cf8464efb47f0ec2561dd78ea6aab33f10965a94277"
+    },
     "team_game_logs_advanced.json.gz": {
       "bytes": 62373,
       "decoded_sha256": "36abac6c5860cd11e8f1d4afe0c668e838600ef51ff5d53230f4ce271a78e9ce",
@@ -1171,6 +1760,81 @@
         "age_only_within_24h": true,
         "age_seconds": 82055.971,
         "checked_at": "2026-12-05T06:48:05+00:00",
+        "due_games": 325,
+        "expires_at": "2026-12-05T08:00:29.029000+00:00",
+        "finals": 325,
+        "finals_with_tipoff_at_or_after_nba_source_time": [],
+        "incumbent_due_player_side_mismatches": [],
+        "incumbent_due_team_score_or_side_mismatches": [],
+        "missing_due_finals": [],
+        "nba_source_as_of": "2026-12-04T08:00:29.029000+00:00",
+        "scheduled_rows": 1228
+      },
+      "incumbent_only": [],
+      "shared_schedule_differences": {
+        "0022601202": {
+          "away_score": {
+            "alternate": 98,
+            "incumbent": 0
+          },
+          "home_score": {
+            "alternate": 107,
+            "incumbent": 0
+          },
+          "status": {
+            "alternate": "Final",
+            "incumbent": "Scheduled"
+          }
+        },
+        "0022601203": {
+          "away_score": {
+            "alternate": 129,
+            "incumbent": 0
+          },
+          "home_score": {
+            "alternate": 122,
+            "incumbent": 0
+          },
+          "status": {
+            "alternate": "Final",
+            "incumbent": "Scheduled"
+          }
+        },
+        "0022601230": {
+          "source_away_team_id": {
+            "alternate": 1610612759,
+            "incumbent": 0
+          }
+        }
+      }
+    },
+    "schedule-second.json.gz": {
+      "alternate": {
+        "age_only_within_24h": true,
+        "age_seconds": 20260.894943,
+        "checked_at": "2026-12-05T07:08:00.196843+00:00",
+        "due_games": 325,
+        "expires_at": "2026-12-06T01:30:19.301900+00:00",
+        "finals": 327,
+        "finals_with_tipoff_at_or_after_nba_source_time": [
+          {
+            "game_id": "0022601203",
+            "scheduled_tipoff": "2026-12-05T02:30:00+00:00"
+          }
+        ],
+        "incumbent_due_player_side_mismatches": [],
+        "incumbent_due_team_score_or_side_mismatches": [],
+        "missing_due_finals": [],
+        "nba_source_as_of": "2026-12-05T01:30:19.301900+00:00",
+        "scheduled_rows": 1229
+      },
+      "alternate_only": [
+        "0022601227"
+      ],
+      "incumbent": {
+        "age_only_within_24h": true,
+        "age_seconds": 83251.167843,
+        "checked_at": "2026-12-05T07:08:00.196843+00:00",
         "due_games": 325,
         "expires_at": "2026-12-05T08:00:29.029000+00:00",
         "finals": 325,
