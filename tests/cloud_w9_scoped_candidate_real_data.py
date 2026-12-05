@@ -49,6 +49,10 @@ def assert_candidate_answers():
 
     all_missed = current("How many games did LeBron James miss for the 76ers in 2026-27?")
     assert all_missed["count"] == [{"count": 6}]
+    assert (
+        current("Count the games LeBron James missed for Philadelphia in 2026-27")["count"]
+        == all_missed["count"]
+    )
     assert {row["game_id"] for row in all_missed["finder"]} == {
         22600106,
         22600148,
@@ -77,7 +81,12 @@ def assert_candidate_answers():
         ("Lakers first quarter points per game in 2026-27", "team_game_period_stats"),
         ("Nikola Jokic usage rate in 2026-27", "player_season_advanced"),
         ("Lakers record after December 4 2026", "exceeds qualified coverage"),
+        ("Lakers record from 2025-26 to 2026-27", "Choose a single season"),
         ("How many games did LeBron James miss in 2026-27?", "missed total withheld"),
+        (
+            "How many games did LeBron James miss for the Lakers in 2026-27?",
+            "missed total withheld",
+        ),
     ]:
         body = natural_query_payload(query)
         assert body["result_reason"] == "no_data", query

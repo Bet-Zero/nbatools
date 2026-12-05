@@ -3051,7 +3051,19 @@ def _build_parse_state(query: str) -> dict:
         # span that starts after it is left alone, so it finds no games rather
         # than quietly answering for the latest season.
         latest = default_end_season(season_type)
-        if season_to_int(start_season) <= season_to_int(latest) < season_to_int(end_season):
+        calendar_season = _seasons.season_for_date(_seasons.today())
+        includes_fixed_cutoff = False
+        if latest < calendar_season and start_season <= calendar_season <= end_season:
+            from nbatools.qualified_slices import read_slice
+
+            try:
+                includes_fixed_cutoff = read_slice(calendar_season, season_type) is not None
+            except ValueError:
+                includes_fixed_cutoff = True  # Execution will reject the invalid receipt.
+        if (
+            not includes_fixed_cutoff
+            and season_to_int(start_season) <= season_to_int(latest) < season_to_int(end_season)
+        ):
             end_season = latest
     # "2019-2020" is one season written out, not a span.
     written_out_season = start_season if start_season and start_season == end_season else None
@@ -11357,7 +11369,8 @@ _MISSED_SHAPES = (
         r"(?:has|have|did|does|had)\s+(?P<who>.+?)\s+(?P<verb>miss|missed|rest|rested)\b(?P<rest>.*)$"
     ),
     re.compile(
-        r"^(?:(?:which|what)\s+)?(?:(?:home|road|away|playoff)\s+)?games\s+(?:has\s+|have\s+|did\s+)?"
+        r"^(?:(?:which|what|count(?:\s+the)?)\s+)?(?:(?:home|road|away|playoff)\s+)?"
+        r"games\s+(?:has\s+|have\s+|did\s+)?"
         r"(?P<who>.+?)\s+(?:has\s+|have\s+)?(?P<verb>miss|missed|rest|rested)\b(?P<rest>.*)$"
     ),
     re.compile(r"^(?P<who>.+?)\s+(?P<verb>missed|rested)\s+games\b(?P<rest>.*)$"),
