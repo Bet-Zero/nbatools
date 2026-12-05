@@ -1,0 +1,20 @@
+[
+  {
+    "mode": "desktop",
+    "width": 1280,
+    "height": 900,
+    "query": "Lakers record without Luka Doncic in 2026-27",
+    "cutoff_visible": true,
+    "result_status": "ok",
+    "screenshot_sha256": "713154e2238252ab2ee2959f0fc8a1459337bac9027f70a44405e4926828aeab"
+  },
+  {
+    "mode": "mobile",
+    "width": 390,
+    "height": 844,
+    "query": "Lakers first quarter points per game in 2026-27",
+    "cutoff_visible": true,
+    "result_status": "no_result",
+    "screenshot_sha256": "1655dd64be075d24211e0ca5b75e58a8a3024ecd74b80d7fd01a94a92b570879"
+  }
+]
