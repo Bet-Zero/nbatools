@@ -123,12 +123,21 @@ eight newly reported games matched across the existing score and clock sources.
 The pinned core comparison also exposed an Orlando–Detroit late revision.
 The retained Traditional box disagrees with the new turnover and steal counts.
 Reconcile the conflict before treating the affected values as qualified.
-The owner approved the exact alternate host for public read-only qualification.
-Managed Cloud still excludes the host and returned CONNECT 403 after approval.
-The publisher's provenance and upload frequency are evidenced. Its schedule
-payload and actual NBA source times still need direct capture and comparison.
-Its sparse Traditional boxes can support limited period checks. The available
-catalog does not supply a complete native Advanced period dataset.
+The [December 5 batch](source-evidence/w9-current-281-20261129/README.md#december-5-refresh-and-revision-cohort)
+covered 325 due finals. The normal cohort planner carried Orlando–Detroit
+and three later revision games forward alongside 14 newly reported finals.
+The 18-game batch shared 55 of 72 quarter clock vectors. Reconciliation
+retained 22 unresolved count changes, including a Philadelphia steal
+reattribution with unchanged team totals. Keep both log versions and the
+contradictory scorer evidence until the affected fields can be resolved.
+
+The owner renewed approval for exact public read-only alternate-host access.
+Cloud rejected the request because the published configuration disallows the
+host. A configuration editor needs to add it to the published restricted
+allowlist and apply it to this instance. The publisher's provenance and upload
+frequency are evidenced. Direct schedule content and NBA source times remain
+unqualified. Sparse Traditional boxes may corroborate selected period windows.
+Native Advanced coverage still requires a viable source.
 Complete source trust and full native validation, then measure
 successive real manual refreshes with duplicates, reordering, late corrections,
 partial failure/retry, unchanged reuse and stale detection. Preserve measured
@@ -153,8 +162,8 @@ Use a concrete owner laptop handoff only if the reviewed
 collector needs the existing laptop transport. Carry forward the remaining product and data-quality
 requirements at their documented triggers. Agent 2, DQ-005, and further K12
 cold-start work stay parked. The two-request W9 follow-up capture is pending.
-The one-host Cloud access decision is approved. Apply the exact host rule to
-the running instance before direct qualification. Preserve the restricted mode.
+The one-host Cloud access decision is approved. The published configuration
+must admit the exact host before direct qualification on the running instance.
 Substantial bulk backfills, cost
 or protected-setting changes, retention deletion, and unattended operation
 remain reserved.

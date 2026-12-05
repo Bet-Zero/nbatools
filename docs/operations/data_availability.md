@@ -272,6 +272,25 @@ and new values, including missing values. Use a fresh report path for a
 different comparison. An identical replay keeps the existing file. The
 comparison performs no source requests.
 
+For a refresh with outstanding revisions, supply the retained core snapshots
+in order, starting before the earliest unresolved change. The same command
+plans the archived period inputs and later reconciles whole-game changes.
+
+```bash
+python -m tools.core_revision_evidence --cache work/source-cache \
+  --core-work work/prior-core --core-work work/intermediate-core \
+  --core-work work/mirror-cycle --inventory work/period-inventory.json \
+  --plan-periods --output work/mirror-cycle/period-cohort.json
+```
+
+Inspect the cohort's request and byte counts and its missing inputs. The
+existing `readiness_refresh stage` limits still apply. After staging, run
+the comparison without `--plan-periods` and use a distinct output path for
+the reconciliation. It records exact corroboration or unresolved changes
+by field and game. Keep separate the literal team turnover count and a sum
+of player-attributed turnovers. Whole-game corroboration does not qualify
+period windows, resolve withdrawals, or approve a production release.
+
 Place the prior inventory and native role CSV from the verified source
 baseline in the prior work directory. Pass its qualification receipt as
 `--role-evidence`.
