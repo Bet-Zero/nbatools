@@ -30,3 +30,15 @@ python "<this-directory>/replay_player_advanced_q1.py" . "<this-directory>/colle
 
 [Returned ZIP](collection.zip) · [Reconciliation](player-advanced-q1-reconciliation.json) ·
 [Replay](replay_player_advanced_q1.py)
+
+## Accepted clock representation
+
+The exact, previously reviewed one-job Player Advanced diagnostic now
+validates both representations against the pinned independent exposure.
+It checks numeric `MIN` as nearest tenth of a minute with midpoint ties
+rounded up. It checks `MIN_SEC` as the corresponding nearest-second
+`M:SS` display, including both subsecond witnesses. The returned sample
+does not exercise a half-second tie. A wrong value in either display
+fails even when it falls within three seconds of the exact clock. Other
+collector paths keep the original 0.01-second check. The original stopped
+receipt and the published statistical qualifications remain intact.
