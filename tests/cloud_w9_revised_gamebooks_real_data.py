@@ -20,9 +20,10 @@ EVIDENCE = ROOT / "working/nba-tools-completion-program/source-evidence/w9-curre
 GENERATION = "availability-gsw-phx-team-2025-v1-20261130"
 MANIFEST = "eabe82506ed6aec0eabd349ca4a358f9ff388129571164b941f5f980ed296a7d"
 GAME_IDS = ("0022600102", "0022600306")
+DISCOVERED_GAME_IDS = ("0022600114", "0022600299")
 
 
-def checked_request():
+def checked_request(game_ids=GAME_IDS):
     prior = json.loads((EVIDENCE / "core-reconciliation-20261205.json").read_bytes())
     pinned = prior["latest_core_sources"]["schedule"]
     with ZipFile(EVIDENCE / "alternate-archive-20261205/incumbent-originals.zip") as archive:
@@ -35,18 +36,35 @@ def checked_request():
         game["gameId"]: game
         for day in raw["leagueSchedule"]["gameDates"]
         for game in day["games"]
-        if game["gameId"] in GAME_IDS
+        if game["gameId"] in game_ids
     }
-    assert set(games) == set(GAME_IDS)
+    assert set(games) == set(game_ids)
+    if game_ids == DISCOVERED_GAME_IDS:
+        observation = json.loads(
+            (EVIDENCE / "alternate-archive-20261205/qualification.json").read_bytes()
+        )
+        differences = {
+            (row["game_id"], row["field"])
+            for family in observation["whole_game_log_comparison"].values()
+            for row in family["field_differences_except_separate_statistical_bases"]
+            if row["field"] != "PLUS_MINUS"
+        }
+        assert differences == {
+            ("0022600114", "TOV"),
+            ("0022600299", "DREB"),
+            ("0022600299", "REB"),
+        }
+    else:
+        assert game_ids == GAME_IDS
+        assert all(prior["revised_games"][gid]["fields"] for gid in game_ids)
     requests = []
-    for gid in GAME_IDS:
+    for gid in game_ids:
         game = games[gid]
         assert game["gameStatus"] == 3
         date = game["gameDateEst"][:10]
         away, home = (game[side]["teamTricode"] for side in ("awayTeam", "homeTeam"))
         stamp = date.replace("-", "")
         assert game["gameCode"] == f"{stamp}/{away}{home}"
-        assert prior["revised_games"][gid]["fields"]
         requests.append(
             dict(
                 game_id=gid,
@@ -66,7 +84,7 @@ def checked_request():
         "sources": requests,
         "schedule_sha256": pinned["sha256"],
         "limits": {
-            "sources": len(GAME_IDS),
+            "sources": len(game_ids),
             "attempts_per_source": 1,
             "timeout_seconds": 20,
             "max_body_bytes": transport.LIMIT,
@@ -77,15 +95,13 @@ def checked_request():
     }
 
 
-@pytest.mark.needs_data
-@pytest.mark.engine
-def test_capture_official_w9_revision_gamebooks(monkeypatch):
+def capture_gamebooks(monkeypatch, game_ids, artifact_directory):
     assert os.environ["NBATOOLS_DATA_GENERATION"] == GENERATION
     assert current_data_manifest_sha256() == MANIFEST
-    request = checked_request()
+    request = checked_request(game_ids)
     encoded = (json.dumps(request, sort_keys=True, indent=2) + "\n").encode()
     monkeypatch.setattr(transport, "REQUEST_SHA", sha256(encoded).hexdigest())
-    output = Path(os.environ["NBATOOLS_ACQUISITION_OUTPUT"]) / "w9-revised-gamebooks"
+    output = Path(os.environ["NBATOOLS_ACQUISITION_OUTPUT"]) / artifact_directory
     output.mkdir(parents=True, exist_ok=False)
     (output / "request.json").write_bytes(encoded)
     failures = {}
@@ -100,6 +116,18 @@ def test_capture_official_w9_revision_gamebooks(monkeypatch):
         + "\n"
     )
     assert not failures, failures
+
+
+@pytest.mark.needs_data
+@pytest.mark.engine
+def test_capture_official_w9_revision_gamebooks(monkeypatch):
+    capture_gamebooks(monkeypatch, GAME_IDS, "w9-revised-gamebooks")
+
+
+@pytest.mark.needs_data
+@pytest.mark.engine
+def test_capture_official_w9_cross_archive_gamebooks(monkeypatch):
+    capture_gamebooks(monkeypatch, DISCOVERED_GAME_IDS, "w9-cross-archive-gamebooks")
 
 
 @pytest.mark.needs_data
