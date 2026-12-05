@@ -15,6 +15,7 @@ import pytest
 from tools.cloud_refresh import (
     CORE_BOX_SCORE_COLUMNS,
     RetainedSchedule,
+    _read_retained_schedule,
     acquire_mirror_core,
     compare_mirror_core,
     main,
@@ -108,6 +109,46 @@ def test_mirror_core_checks_exact_sides_and_schedule_age(
     assert observed["production_writes"] == 0
     assert observed == json.loads((work / "core-observation.json").read_bytes())
     assert (work / "schedule.csv").is_file() and (work / "games.csv").is_file()
+
+
+@pytest.mark.parametrize("source_offset_seconds", [-3600, 0, 1])
+def test_retained_schedule_source_time_must_follow_reported_final_tipoffs(
+    tmp_path, source_offset_seconds
+):
+    archive_path = (
+        Path(__file__).resolve().parents[1]
+        / "working/nba-tools-completion-program/source-evidence/w9-current-281-20261129"
+        / "current-core-286-originals.zip"
+    )
+    with ZipFile(archive_path) as archive:
+        document = json.loads(archive.read("scheduleleaguev2.json"))
+    latest_tipoff = max(
+        datetime.fromisoformat(game["gameDateTimeUTC"])
+        for date in document["leagueSchedule"]["gameDates"]
+        for game in date["games"]
+        if game["gameId"].startswith("00226") and game["gameStatus"] == 3
+    )
+    source_time = latest_tipoff + timedelta(seconds=source_offset_seconds)
+    document["meta"]["time"] = source_time.isoformat()
+    raw = json.dumps(document).encode()
+    cache = SourceCache(tmp_path / "cache")
+    revision = "a" * 40
+    blob = git_blob(raw)
+    cache.import_mirror(
+        raw,
+        path="nba_stats/json/scheduleleaguev2/2027.json",
+        blob=blob,
+        revision=revision,
+        provenance={},
+    )
+    selected = RetainedSchedule(cache.root, revision, blob)
+    checked_at = latest_tipoff + timedelta(hours=6)
+    if source_offset_seconds > 0:
+        retained, receipt = _read_retained_schedule(selected, "2026-27", checked_at=checked_at)
+        assert retained == raw and receipt["source_as_of"] == source_time.isoformat()
+    else:
+        with pytest.raises(ValueError, match="source time does not follow"):
+            _read_retained_schedule(selected, "2026-27", checked_at=checked_at)
 
 
 def test_interrupted_mirror_core_stops_before_discovery(tmp_path, monkeypatch):

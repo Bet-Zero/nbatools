@@ -111,12 +111,18 @@ def _read_retained_schedule(selection, season, *, cache=None, checked_at=None):
     if checked_at.tzinfo is None or source_time.tzinfo is None or source_time > checked_at:
         raise ValueError("Retained schedule source as-of time is invalid")
     schedule = normalize_official_schedule(raw, season)
+    final = schedule.loc[schedule["status"].eq("Final")]
+    tipoffs = pd.to_datetime(final["game_datetime"], utc=True)
+    if tipoffs.ge(source_time).any():
+        raise ValueError(
+            "Retained schedule source time does not follow every reported final's tipoff"
+        )
     return raw, {
         **evidence,
         "source_as_of": source_time.astimezone(UTC).isoformat(),
         "checked_at": checked_at.isoformat(),
         "scheduled_rows": len(schedule),
-        "reported_finals": int(schedule["status"].eq("Final").sum()),
+        "reported_finals": len(final),
     }
 
 
