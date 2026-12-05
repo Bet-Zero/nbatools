@@ -56,14 +56,18 @@ recurring physical increments and retain all current recovery safeguards.
 qualified dataset dependencies. The 325-game fixed-cutoff candidate covers
 whole-game team and player queries and exact-game participation through
 December 3. It also qualifies six club-scoped Philadelphia misses, three at
-home, and the two Lakers nonappearances. The next delivery step is hosted
-publication validation, then the exact candidate-only upload decision and
-protected deployed acceptance. The authenticated read-only runner independently
-recomposed all 791 objects and confirmed 37 candidate-only PUTs totaling
-4,124,976 bytes. It recorded zero active-pointer writes and 5,510,488,155 bytes
-under the existing cap after proposed writes and reserve.
-[Hosted read-only composition](https://github.com/Bet-Zero/nbatools/actions/runs/47500083653) ·
-[Candidate scope, evidence and manifest proposal](source-evidence/w9-scoped-325/README.md)
+home, and the two Lakers nonappearances. The owner approved the candidate-only
+upload. Its fresh read-only pass verified the approved manifest, 37 writes
+totaling 4,124,976 bytes, zero active-pointer writes, and 5,510,488,155 bytes
+under the existing cap after the proposed writes and reserve. The protected
+GitHub run is awaiting the owner review. Keep main at the run's exact SHA
+until the candidate upload and independent verification finish. Then land the
+reviewed cutoff-visibility change and perform protected hosted acceptance.
+The activation decision needs the upload receipt and passing hosted evidence.
+[Protected upload run](https://github.com/Bet-Zero/nbatools/actions/runs/47504101597) ·
+[Candidate qualification](source-evidence/w9-scoped-325/README.md) ·
+[69 Raw QA differences and hosted requirements](source-evidence/w9-scoped-325/acceptance/README.md) ·
+[Cutoff UI](https://github.com/Bet-Zero/nbatools/pull/711)
 
 The alternate archive
 host now returns data in Cloud. Both captures agree with all 325 incumbent
@@ -81,10 +85,14 @@ The 22 carried count revisions are corroborated. Four official gamebooks
 and the alternate full-game logs resolved the later cross-source differences.
 Retain the new local Suggs/Orlando turnover version with its affected Q4/H2
 period requalification. The native ledger still lacks 26,406 player and 2,424
-team quarter/half keys across 202 games. Preserve the separate overtime and
-native Advanced requirements. The next source action is to qualify the
-returned [two-request player laptop package](https://raw.githubusercontent.com/Bet-Zero/nbatools/5602ed87e9b328a1d58192ff2728d09379981193/working/nba-tools-completion-program/source-evidence/w9-current-281-20261129/grouped-q1-team-basis/player-followup-acquisition.zip).
-No cloud retry of that diagnosed route or repeated Team Base request is needed.
+team quarter/half keys across 202 games. Preserve the separate overtime and native
+Advanced requirements. The returned player capture reconciled all 34 positive
+Q1 rows and all 544 required counts. Official play-by-play recovered two
+subsecond clocks and all 34 now pass the existing clock tolerance. The capture
+stopped before Advanced and added no canonical rows. A one-request Advanced
+follow-up is staged for the existing laptop route. Reuse the reconciled Base
+and team evidence.
+[Player capture and follow-up](https://github.com/Bet-Zero/nbatools/pull/712)
 The isolated 286-game provisional Philadelphia and Lakers proof remains
 applicable to its cutoff. [Prior W9 source and provisional evidence](source-evidence/w9-current-281-20261129/README.md)
 
@@ -108,8 +116,8 @@ before using these anchors to resolve a game-day state.
 Use a concrete owner laptop handoff only if the reviewed
 collector needs the existing laptop transport. Carry forward the remaining product and data-quality
 requirements at their documented triggers. Agent 2, DQ-005, and further K12
-cold-start work stay parked. The two-request W9 follow-up capture is pending. Alternate archive access
-is verified and requires no further permission decision.
+cold-start work stay parked. Alternate archive access is verified and requires
+no further permission decision.
 Substantial bulk backfills, cost
 or protected-setting changes, retention deletion, and unattended operation
 remain reserved.

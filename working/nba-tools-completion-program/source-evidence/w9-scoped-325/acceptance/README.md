@@ -46,4 +46,4 @@ The separately returned laptop evidence qualified Base clocks and counts for
 two first quarters. Player Advanced remains unattempted. Neither the period
 audit nor the cutoff preview establishes 24-hour Live operation.
 [Freshness probe](freshness-recheck.json) ·
-[Player capture reconciliation](https://github.com/Bet-Zero/nbatools/pulls?q=head%3Acodex%2Fw9-q1-advanced-evidence)
+[Player capture reconciliation](https://github.com/Bet-Zero/nbatools/pull/712)
