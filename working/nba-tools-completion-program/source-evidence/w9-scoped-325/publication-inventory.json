@@ -30,7 +30,7 @@
       "exact_game_participation"
     ],
     "first_hosted_measurement": "https://github.com/Bet-Zero/nbatools/actions/runs/47500083653",
-    "exact_review": "7ce532bab0ae2ae22a9d0c94bba5d67589c63138"
+    "exact_review": "0c6a9107c213e7e1771c7b9b8f34e2963a9c0c59"
   },
   "code_files": [
     {
@@ -47,11 +47,11 @@
     },
     {
       "path": "src/nbatools/commands/_qualified_query.py",
-      "sha256": "a77b41118714b230a52120aa8905b46a59a819e8ba47ccd65279f96e9627fb69"
+      "sha256": "cb79fff5872dc35106558c14490bfa70e74a449a1ea49cd3542366502f3af1b7"
     },
     {
       "path": "src/nbatools/commands/_natural_query_execution.py",
-      "sha256": "984d717bd30c73a953605f904bbe40f6249adc42049ae7c49021bb3cd32d19df"
+      "sha256": "393c2872313a657e5c8a7226a44a5e3f4c62e1a8fd63e21f4ce693dfae1fbc8c"
     },
     {
       "path": "src/nbatools/commands/natural_query.py",
@@ -59,7 +59,15 @@
     },
     {
       "path": "src/nbatools/query_service.py",
-      "sha256": "7ed3f70f0b5406f13ab5837fcb78c8181d0d2eeb505e085160688d5b76f295c4"
+      "sha256": "91d10cc402f7c0360a09ce95ee2eb6f491fb56ee39f1848387e267de16286b06"
+    },
+    {
+      "path": "src/nbatools/commands/_date_utils.py",
+      "sha256": "fd7022d1d9a86fc0b2dd4a76a067cd2d9ed56a66f6306fdab715041dab00f7e2"
+    },
+    {
+      "path": "src/nbatools/commands/_membership_games.py",
+      "sha256": "f3a918514659220d6b1c8b08c83141322ab4ec0f3c8eff176aec82ed0f0b9712"
     },
     {
       "path": "src/nbatools/commands/pipeline/generation_publication.py",
