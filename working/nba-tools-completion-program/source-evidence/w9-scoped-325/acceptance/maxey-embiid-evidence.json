@@ -1,0 +1,246 @@
+{
+  "bounded_query": {
+    "applied_filters": [
+      {
+        "kind": "player",
+        "label": "Without player",
+        "value": "Joel Embiid"
+      },
+      {
+        "kind": "date",
+        "label": "Date range",
+        "value": "2026-12-02 \u2013 2026-12-02"
+      }
+    ],
+    "assists": 7.0,
+    "condition_player_source_sha256": "de58625a49aa16c632a293bc1bbff5cf7961ebbccacb6186dad5d8b5e769ad86",
+    "condition_player_state": "did_not_play",
+    "date": "2026-12-02",
+    "game_id": "0022600328",
+    "games": 1,
+    "opponent": "DEN",
+    "points": 26.0,
+    "ppg": 26.0,
+    "query": "Tyrese Maxey points without Joel Embiid on December 2 2026",
+    "rebounds": 11.0,
+    "route": "player_game_summary",
+    "source_minutes": "32.88333333333333",
+    "team": "PHI"
+  },
+  "broad_query": {
+    "applied_filters": [
+      {
+        "kind": "player",
+        "label": "Without player",
+        "value": "Joel Embiid"
+      },
+      {
+        "kind": "season",
+        "label": "Season",
+        "value": "2026-27"
+      }
+    ],
+    "notes": [
+      "Incomplete game-day participation coverage for Joel Embiid"
+    ],
+    "query": "How has Tyrese Maxey played when Joel Embiid was out this season?",
+    "result_reason": "unsupported",
+    "result_status": "no_result",
+    "route": "player_game_summary",
+    "sections": {}
+  },
+  "candidate": {
+    "generation": "qualified-current-core-2026-v1-20261205",
+    "local_manifest_sha256": "709c018da117d56db97f4379600de7340f9bc599dba7d925949e3fefe80fbfeb",
+    "reviewed_shared_manifest_sha256": "c09e95955099e3084c9fb46c9420d9a82304011824af542a77a065ece12a058c",
+    "slice_input_sha256": {
+      "raw/player_game_availability/2026-27_regular_season.csv": "a10a7baa943c5f24ab1c5264a065c1c30e54948e5547fb209954fe4ab98b67bc",
+      "raw/player_game_stats/2026-27_regular_season.csv": "f0510c28eb063bb2c75faf4e67749e5499b7a1e977d907370d638ddc6bc05024",
+      "raw/team_game_stats/2026-27_regular_season.csv": "b8baeb7313a979b41c14cae866377aa005994a10dafb249fb93d3ac52d908c86",
+      "receipt.json": "b879c57d256b952f3d96ff5e57af88f7d02ef89fd96d263228ce5452a916f44f"
+    }
+  },
+  "embiid_game_populations": {
+    "embiid_appeared_for_phi": [
+      {
+        "date": "2026-10-20",
+        "game_id": "0022600002",
+        "opponent": "NYK"
+      },
+      {
+        "date": "2026-10-22",
+        "game_id": "0022600006",
+        "opponent": "CLE"
+      },
+      {
+        "date": "2026-10-24",
+        "game_id": "0022600106",
+        "opponent": "MIL"
+      },
+      {
+        "date": "2026-10-28",
+        "game_id": "0022600135",
+        "opponent": "IND"
+      },
+      {
+        "date": "2026-10-30",
+        "game_id": "0022600018",
+        "opponent": "NYK"
+      },
+      {
+        "date": "2026-11-02",
+        "game_id": "0022600163",
+        "opponent": "CHI"
+      },
+      {
+        "date": "2026-11-04",
+        "game_id": "0022600173",
+        "opponent": "DET"
+      },
+      {
+        "date": "2026-11-06",
+        "game_id": "0022600027",
+        "opponent": "CLE"
+      },
+      {
+        "date": "2026-11-08",
+        "game_id": "0022600196",
+        "opponent": "CHI"
+      },
+      {
+        "date": "2026-11-10",
+        "game_id": "0022600212",
+        "opponent": "BOS"
+      },
+      {
+        "date": "2026-11-12",
+        "game_id": "0022600227",
+        "opponent": "TOR"
+      },
+      {
+        "date": "2026-11-16",
+        "game_id": "0022600248",
+        "opponent": "BKN"
+      },
+      {
+        "date": "2026-11-21",
+        "game_id": "0022600274",
+        "opponent": "MIL"
+      },
+      {
+        "date": "2026-11-27",
+        "game_id": "0022600066",
+        "opponent": "IND"
+      },
+      {
+        "date": "2026-12-01",
+        "game_id": "0022600320",
+        "opponent": "MEM"
+      }
+    ],
+    "embiid_exact_inactive_for_phi": [
+      {
+        "date": "2026-10-31",
+        "game_id": "0022600148",
+        "opponent": "CHA",
+        "source": "nba_stats_structured_archive:e3aa21ccfbb58f37b403cf8160193c821cb7546d:0022600148",
+        "source_sha256": "0749974560267d435bdd9eb8f02f842a2decd7a0e599271b14e1d031fd171e47"
+      },
+      {
+        "date": "2026-11-28",
+        "game_id": "0022600301",
+        "opponent": "HOU",
+        "source": "nba_stats_structured_archive:3514e1cd5f0ac0b8438fe30f19a38a6020578c72:0022600301",
+        "source_sha256": "aef1a57f8673162d486e199ce044cb97b209c1a93fcae3c50397075752687a4a"
+      },
+      {
+        "date": "2026-12-02",
+        "game_id": "0022600328",
+        "opponent": "DEN",
+        "source": "nba_stats_structured_archive:19559587b2b2ff03414c8d1c50c42dab32816f00:0022600328",
+        "source_sha256": "de58625a49aa16c632a293bc1bbff5cf7961ebbccacb6186dad5d8b5e769ad86"
+      }
+    ],
+    "unresolved_in_candidate": [
+      {
+        "date": "2026-10-25",
+        "game_id": "0022600117",
+        "opponent": "DET"
+      },
+      {
+        "date": "2026-11-15",
+        "game_id": "0022600236",
+        "opponent": "IND"
+      },
+      {
+        "date": "2026-11-23",
+        "game_id": "0022600288",
+        "opponent": "POR"
+      },
+      {
+        "date": "2026-11-25",
+        "game_id": "0022600055",
+        "opponent": "MIA"
+      }
+    ]
+  },
+  "maxey_phi_positive_appearances": 22,
+  "phi_finals_in_cutoff": 23,
+  "phi_finals_outside_maxey_positive_sample": [
+    {
+      "date": "2026-11-18",
+      "game_id": "0022600261",
+      "opponent": "ORL"
+    }
+  ],
+  "retained_unresolved_0117": {
+    "disposition": "The explicit pre-tipoff Traditional inactive row and later Summary listing require reconciliation. The Summary listing supplies no on-court minutes. This candidate admits neither a played nor an inactive state for the game.",
+    "summary": {
+      "condition_player_explicit_inactive": false,
+      "condition_player_listed": true,
+      "condition_player_minutes_present": false,
+      "final_score": {
+        "DET": 106,
+        "PHI": 93
+      },
+      "member": "summaries/0022600117.json",
+      "scheduled_tipoff": "2026-10-25T23:30:00Z",
+      "sha256": "23b4c9d70ca44819aaea0c1b2d26dfbdda4361df268e800a92cb2696a6398e78",
+      "source_as_of": "2026-10-26T08:00:58.058Z",
+      "zip": "recovery-capture-20261104/supplementary-sources.zip",
+      "zip_sha256": "e2e5dff5ac60cdbb93371556490d5117d40012e452d47ea837092b8dccd53de1"
+    },
+    "traditional": {
+      "condition_player_comment": "Inactive - Injury/Illness",
+      "condition_player_minutes": "",
+      "path": "readiness-reassessment/sources/boxscoretraditionalv3_0022600117.json",
+      "sha256": "d5b62fec9669b76d15e25fe02f74562ceaa246e2928bc8207adafe1f590a49df",
+      "source_as_of": "2026-10-25T23:00:54.054Z"
+    }
+  },
+  "runtime_commit": "b13e551fc8ba5ab63526fde2b14be870561fd107",
+  "scope": {
+    "condition_player_id": 203954,
+    "full_season": false,
+    "kind": "qualified_snapshot",
+    "live": false,
+    "player_id": 1630178,
+    "qualified_datasets": [
+      "game_features",
+      "games",
+      "league_season_stats",
+      "player_game_availability",
+      "player_game_features",
+      "player_game_stats",
+      "schedule",
+      "schedule_context_features",
+      "team_game_features",
+      "team_game_stats"
+    ],
+    "season": "2026-27",
+    "season_type": "Regular Season",
+    "source_as_of": "2026-12-04T08:00:29.029000+00:00",
+    "team_id": 1610612755,
+    "through": "2026-12-03"
+  }
+}

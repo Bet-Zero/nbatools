@@ -41,6 +41,8 @@ from tools.r2_publication import (
     write_json,
 )
 
+BACKUP_ROOTS = ("raw/", "processed/", "metadata/", "qualified_slices/")
+
 
 def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
@@ -63,7 +65,7 @@ def inventory(manifest):
         raise ValueError("Backup file count exceeds bound")
     total = 0
     for key, item in files.items():
-        if not key.startswith(("raw/", "processed/", "metadata/")):
+        if not key.startswith(BACKUP_ROOTS):
             raise ValueError("Unexpected or duplicate backup path")
         size = item.size_bytes
         if size > MAX_BYTES:
@@ -267,7 +269,7 @@ def restore_backup(archive, receipt, destination):
         for item in entries:
             path = _safe_relative_path(item.filename)
             if (
-                not path.as_posix().startswith(("raw/", "processed/", "metadata/"))
+                not path.as_posix().startswith(BACKUP_ROOTS)
                 or stat.S_ISLNK(item.external_attr >> 16)
                 or item.is_dir()
             ):

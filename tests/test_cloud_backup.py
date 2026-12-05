@@ -30,7 +30,7 @@ class ReadOnlyStore:
         return {"Body": io.BytesIO(self.files[Key])}
 
 
-def make_backup(tmp_path, *, register=None):
+def make_backup(tmp_path, *, register=None, scoped_file=None):
     source = tmp_path / "source"
     sample = source / "raw/sample.csv"
     sample.parent.mkdir(parents=True)
@@ -57,6 +57,10 @@ def make_backup(tmp_path, *, register=None):
     path = source / "metadata/dataset_manifests/test_regular_season.json"
     path.parent.mkdir(parents=True)
     path.write_text(json.dumps(receipt))
+    if scoped_file:
+        scoped = source / scoped_file
+        scoped.parent.mkdir(parents=True)
+        scoped.write_bytes(sample.read_bytes())
     stage = tmp_path / "stage"
     _build_staged_generation(source, stage, "backup-test")
     manifest = stage / "metadata/generation_manifest.json"
@@ -78,8 +82,12 @@ def make_backup(tmp_path, *, register=None):
     return output, receipt, files
 
 
+@pytest.mark.parametrize(
+    "scoped_file",
+    [None, "qualified_slices/2026-27_regular_season/raw/games/2026-27_regular_season.csv"],
+)
 def test_exact_qualified_backup_and_restore_verify_bytes_without_source_replay(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, scoped_file
 ):
     registry = tmp_path / "approved.json"
     monkeypatch.setattr(cloud_backup, "REGISTRY", registry)
@@ -106,14 +114,24 @@ def test_exact_qualified_backup_and_restore_verify_bytes_without_source_replay(
         assert not cloud_backup.qualified_activation_manifest("backup-test", "0" * 64)
         assert not cloud_backup.qualified_activation_manifest("another-generation", manifest_sha)
 
-    output, receipt, _ = make_backup(tmp_path, register=register)
+    output, receipt, files = make_backup(tmp_path, register=register, scoped_file=scoped_file)
     assert receipt["source_qualification_reused"]
     archive = output / "generation.zip"
     restored = restore_backup(archive, receipt, tmp_path / "restore")
     assert restored["source_qualification_reused"]
+    if scoped_file:
+        assert (tmp_path / "restore" / scoped_file).read_bytes() == b"value\n42\n"
+        store = ReadOnlyStore(files)
+        manifest = files["generations/backup-test/metadata/generation_manifest.json"]
+        preflight = candidate_backup_preflight(
+            store, "fixture", "backup-test", receipt["manifest_sha256"], manifest
+        )
+        assert preflight["archive_bytes"] == receipt["archive_bytes"]
+        assert preflight["r2_writes"] == 0
+        assert f"generations/backup-test/{scoped_file}" in store.reads
     with zipfile.ZipFile(archive) as zipped:
         entries = {name: zipped.read(name) for name in zipped.namelist()}
-    entries["raw/sample.csv"] = b"value\n43\n"
+    entries[scoped_file or "raw/sample.csv"] = b"value\n43\n"
     with zipfile.ZipFile(archive, "w") as zipped:
         for key, value in entries.items():
             zipped.writestr(key, value)

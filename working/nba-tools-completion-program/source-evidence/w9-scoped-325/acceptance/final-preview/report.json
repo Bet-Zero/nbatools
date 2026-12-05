@@ -1,0 +1,196 @@
+{
+  "anonymous": {
+    "request_id": "cle1::s859z-1796467420825-e130af87ee12",
+    "status": 302
+  },
+  "application": {
+    "request_id": "cle1:cle1:cle1::8hkj6-1796467421274-76a550ba156b",
+    "status": 200
+  },
+  "browser_post_receipts": [
+    {
+      "request_id": "cle1::iad1::xl7wv-1796467428993-b2dacfa72797",
+      "sha256": "b03e5a67942629995bb9d15c154a0a25ecea859e939f0b9dce8e854b14e3e5f3",
+      "status": 200
+    },
+    {
+      "request_id": "cle1::iad1::7mnlg-1796467433932-13730155b71d",
+      "sha256": "ce031dbc299d8974e7bc8ab5d7bc2faa88bb8311601fee2aaff12d2b785409f6",
+      "status": 200
+    }
+  ],
+  "cold": {
+    "answer": {
+      "query": "Cavaliers record without Caris LeVert in 2024-25",
+      "summary": {
+        "ast_avg": 27.273,
+        "blk_avg": 3.932,
+        "efg_pct_avg": 0.567,
+        "fg3m_avg": 15.477,
+        "games": 44,
+        "losses": 13,
+        "plus_minus_avg": 8.295,
+        "pts_avg": 121.523,
+        "reb_avg": 46.386,
+        "season_end": "2024-25",
+        "season_start": "2024-25",
+        "season_type": "Regular Season",
+        "stl_avg": 8.136,
+        "team_name": "Cleveland Cavaliers",
+        "tov_avg": 12.114,
+        "ts_pct_avg": 0.595,
+        "win_pct": 0.705,
+        "wins": 31
+      }
+    },
+    "cold_proof": {
+      "appearance_loads": 1,
+      "appearance_loads_completed": 1,
+      "disk_cache_empty": true,
+      "elapsed_ms": 3291,
+      "frame_entries_before": 0,
+      "generation": "qualified-current-core-2026-v1-20261205",
+      "invocation": 1,
+      "manifest_sha256": "c09e95955099e3084c9fb46c9420d9a82304011824af542a77a065ece12a058c",
+      "succeeded": true,
+      "worker": "cdb39b2cf9224e8a886b84b6402c722f"
+    },
+    "http_elapsed_seconds": 5.1364653979999275
+  },
+  "cold_attempt": {
+    "elapsed_seconds": 5.1364653979999275,
+    "proof": {
+      "appearance_loads": 1,
+      "appearance_loads_completed": 1,
+      "disk_cache_empty": true,
+      "elapsed_ms": 3291,
+      "frame_entries_before": 0,
+      "generation": "qualified-current-core-2026-v1-20261205",
+      "invocation": 1,
+      "manifest_sha256": "c09e95955099e3084c9fb46c9420d9a82304011824af542a77a065ece12a058c",
+      "succeeded": true,
+      "worker": "cdb39b2cf9224e8a886b84b6402c722f"
+    },
+    "request_id": "cle1::iad1::rfxqg-1796465802536-1700b9cbc90a",
+    "response_sha256": "ed8fbeb85f79354446dacb7bdad3a48ec9bcf585f7b8ddd86e8079646d09a956",
+    "status": 200
+  },
+  "continuation_started_at": "2026-12-05T10:43:33.034504+00:00",
+  "continuation_verified_posts": 3,
+  "current_case": 6,
+  "deployment_id": "dpl_7GnpDQq7oyjwCpQAWLw3YMAzBNjH",
+  "deployment_url": "https://nbatools-q2gd9h6vy-zeros-projects-686e97fc.vercel.app",
+  "elapsed_seconds": 5.1364653979999275,
+  "exchange": {
+    "request_id": "cle1::j5wmd-1796467421164-234f29273821",
+    "status": 307
+  },
+  "finished_at": "2026-12-05T10:43:59.806491+00:00",
+  "first_query_passed": true,
+  "followup_checks_passed": 6,
+  "generation_id": "qualified-current-core-2026-v1-20261205",
+  "manifest_sha256": "c09e95955099e3084c9fb46c9420d9a82304011824af542a77a065ece12a058c",
+  "original_session_report_sha256": "39bc740765349c5bace89948814f1c0e1845cfa0dbeda4aa08a3171784c03b16",
+  "preview_sha": "f8bcd1431422f867516686cce852aba09711fd4b",
+  "queries": [
+    {
+      "elapsed_seconds": 0.9715179719987646,
+      "mode": "api",
+      "query": "Lakers record without Luka Doncic in 2026-27",
+      "request_id": "cle1::iad1::2gqww-1796465808455-5c436bee0fff",
+      "response_sha256": "7135fb31db392d4e91c2f1c8a6a1deb95856a66ad9acd6af474b5b6e572bdf44",
+      "status": 200
+    },
+    {
+      "elapsed_seconds": 0.2927214470000763,
+      "mode": "api",
+      "query": "How many games did LeBron James miss for the 76ers in 2026-27?",
+      "request_id": "cle1::iad1::hfpvc-1796465809222-5afd45def1c7",
+      "response_sha256": "24c5e282f3d6cebb66452eb98dbf3a61118b4dd23871392b3763824558639c57",
+      "status": 200
+    },
+    {
+      "elapsed_seconds": 0.24190054300015618,
+      "mode": "api",
+      "query": "How many home games did LeBron James miss for Philadelphia in 2026-27?",
+      "request_id": "cle1::iad1::77xl9-1796465809522-b68a4c659f64",
+      "response_sha256": "4b5582e532178c621bcdb52631cb156c4bd691cfb99837c2b14608cc28096c94",
+      "status": 200
+    },
+    {
+      "elapsed_seconds": 6.895405220000612,
+      "mode": "desktop",
+      "query": "Stephen Curry stats in 2026-27",
+      "request_id": "cle1::iad1::xl7wv-1796467428993-b2dacfa72797",
+      "response_sha256": "b03e5a67942629995bb9d15c154a0a25ecea859e939f0b9dce8e854b14e3e5f3",
+      "status": 200,
+      "viewport_proofs": [
+        {
+          "cutoff_visible": true,
+          "notice_visible": true,
+          "screenshot_sha256": "8a77ba188d5d530482706950f07a5e5af7eb1903fa39f53bc3a3a9d8807b71fc",
+          "viewport": {
+            "height": 900,
+            "width": 1280
+          }
+        },
+        {
+          "cutoff_visible": true,
+          "notice_visible": true,
+          "screenshot_sha256": "ccf4d30cfe1f0bd8a51678a8df32e8e76addce4db75a277c82575ca613ddc229",
+          "viewport": {
+            "height": 844,
+            "width": 390
+          }
+        }
+      ]
+    },
+    {
+      "elapsed_seconds": 0.6399799890004942,
+      "mode": "mobile",
+      "query": "Lakers first quarter points per game in 2026-27",
+      "request_id": "cle1::iad1::7mnlg-1796467433932-13730155b71d",
+      "response_sha256": "ce031dbc299d8974e7bc8ab5d7bc2faa88bb8311601fee2aaff12d2b785409f6",
+      "status": 200,
+      "viewport_proofs": [
+        {
+          "cutoff_visible": true,
+          "notice_visible": true,
+          "screenshot_sha256": "c3f0a0aa9b202e2489d0fa6d8a898f3413431b5e6f47d52a740af4420ab2de14",
+          "viewport": {
+            "height": 844,
+            "width": 390
+          }
+        },
+        {
+          "cutoff_visible": true,
+          "notice_visible": true,
+          "screenshot_sha256": "9029419308769a5ebb2bf86aea41bc03dcd3ea77fb7a714fcd174a6463dff174",
+          "viewport": {
+            "height": 900,
+            "width": 1280
+          }
+        }
+      ]
+    },
+    {
+      "elapsed_seconds": 0.23368586099968525,
+      "mode": "api",
+      "query": "Lakers record after December 4 2026",
+      "request_id": "cle1::iad1::j4nvm-1796467434544-d66b0a7300aa",
+      "response_sha256": "c0c8050db4587107bcc2b85c41ed83a4b64f8510598e17edf39e3dffe5c94450",
+      "status": 200
+    }
+  ],
+  "request_id": "cle1::iad1::rfxqg-1796465802536-1700b9cbc90a",
+  "response_sha256": "ed8fbeb85f79354446dacb7bdad3a48ec9bcf585f7b8ddd86e8079646d09a956",
+  "strict_readiness": {
+    "blockers": [
+      "new_season_not_loaded"
+    ],
+    "ready": false,
+    "request_id": "cle1::iad1::jhqr8-1796467434822-d4b4c875d792",
+    "response_sha256": "4ae819df37f392338b9e62362e4c333430ff1e465db965c169518e277bd3cd96",
+    "status": 503
+  }
+}
