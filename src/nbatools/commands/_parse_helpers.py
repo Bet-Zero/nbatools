@@ -1530,6 +1530,7 @@ def canonicalize_bound_phrases(text: str) -> str:
     ignored and answered with every game; "close games" and "blowouts" were
     ignored too; "one possession games" refused outside two seasons.
     """
+    text = re.sub(r"\bgiveaway(s?)\b", r"turnover\1", text)
     text = canonicalize_stat_ranges(text)
     text = canonicalize_total_counts(text)
     text = canonicalize_trailing_ceilings(text)

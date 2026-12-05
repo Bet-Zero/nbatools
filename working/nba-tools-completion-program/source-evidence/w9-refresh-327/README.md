@@ -87,3 +87,15 @@ for sustained W8/W9 operation. The snapshot result and independent restore
 support current fixed-cutoff delivery. The operational Live requirements
 still need observed repeated refresh and recovery cycles under explicit
 authority. [Production monitor](https://github.com/Bet-Zero/nbatools/actions/runs/47577118609)
+
+The existing backup tools exported a 69,225,804-byte archive from the
+candidate's exact shared manifest and restored all 791 files into a clean local
+destination. The end-to-end rehearsal took 252 seconds and used no R2
+credentials. The protected postactivation restore is a separate release
+requirement. [Local recovery receipt](local-recovery.json)
+
+The held official books also provide 24 team quarter and half rows and
+237 listed player window rows across the two games. The quarter and half
+scoring totals and displayed minute denominators reconcile to each final.
+The partial scorer evidence admits zero canonical period rows.
+[Scorer window receipt](scorer-period-witnesses.json)

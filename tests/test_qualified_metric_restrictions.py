@@ -31,7 +31,9 @@ RECEIPT = {
         ("player_game_finder", {"conditions": [{"stat": "opponent_tov", "min_value": 10}]}),
     ],
 )
-def test_explicit_request_for_unqualified_team_turnovers_is_withheld(monkeypatch, route, conditions):
+def test_explicit_request_for_unqualified_team_turnovers_is_withheld(
+    monkeypatch, route, conditions
+):
     monkeypatch.setattr(scoped, "requested_slice", lambda _: RECEIPT)
     response = execution._execute_build_result(route, {"season": "2026-27", **conditions})
     assert response.result_reason == "no_data"

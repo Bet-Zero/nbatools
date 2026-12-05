@@ -1,0 +1,23 @@
+{
+  "state": "local_candidate_recovery_rehearsed",
+  "elapsed_seconds": 251.695085,
+  "preflight": {
+    "generation_id": "qualified-current-core-2026-v2-20261205",
+    "manifest_sha256": "e7197ef1ff629a101af686b2d70618d1cf8f70c7a41de89823e01c1d739b4957",
+    "files": 791,
+    "data_bytes": 424718908,
+    "archive_bytes": 69225804,
+    "r2_writes": 0
+  },
+  "restore": {
+    "generation_id": "qualified-current-core-2026-v2-20261205",
+    "files": 791,
+    "data_bytes": 424718908,
+    "manifest_sha256": "e7197ef1ff629a101af686b2d70618d1cf8f70c7a41de89823e01c1d739b4957",
+    "archive_sha256": "7ccdf071adb9eb73be0988edf1d14ad979eba5da5852a04c392e39ba7eca808c",
+    "restored_at": "2026-12-05T22:48:15.885898+00:00",
+    "r2_credentials_used": false,
+    "production_writes": 0,
+    "source_qualification_reused": false
+  }
+}

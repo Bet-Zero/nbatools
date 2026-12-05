@@ -70,9 +70,7 @@ def _compare_prior_core(previous, current, suffix, corrections):
             raise ValueError(f"Duplicate {family} keys")
         if family == "player_game_stats":
             for correction in corrections:
-                key = (
-                    int(correction["game_id"]), correction["team_id"], correction["player_id"]
-                )
+                key = (int(correction["game_id"]), correction["team_id"], correction["player_id"])
                 if before.loc[key, "tov"] not in (correction["old"], correction["new"]):
                     raise ValueError("The immutable base differs from the reviewed scorer finding")
                 before.loc[key, "tov"] = correction["new"]
@@ -111,7 +109,8 @@ def _apply_reviewed_corrections(path, digest, players):
                 raise ValueError("Reviewed PDF exceeds the source budget")
             pdf = archive.read(receipt)
             match = (
-                players.GAME_ID.eq(key[0]) & players.TEAM_ID.eq(key[1])
+                players.GAME_ID.eq(key[0])
+                & players.TEAM_ID.eq(key[1])
                 & players.PLAYER_ID.eq(key[2])
             )
             counts = (row["old"], row["new"])
@@ -167,9 +166,8 @@ def _corroborate_new_games(evidence, finals, teams, players, new_game_ids, now):
         }
     alternate_schedule = originals["schedule"]
     source_time = datetime.fromisoformat(alternate_schedule["meta"]["time"])
-    if (
-        source_time.tzinfo is None
-        or source_time > datetime.fromisoformat(boundary["schedule"]["observed_at"])
+    if source_time.tzinfo is None or source_time > datetime.fromisoformat(
+        boundary["schedule"]["observed_at"]
     ):
         raise ValueError("Alternate schedule has an invalid source clock")
     alternate = normalize_official_schedule(schedule_raw, SEASON)
@@ -306,8 +304,16 @@ def _corroborate_new_games(evidence, finals, teams, players, new_game_ids, now):
 
 
 def stage(
-    cache_path, observation, corroboration, base, base_sha256, work, generation,
-    *, correction_proof=None, correction_sha256=None,
+    cache_path,
+    observation,
+    corroboration,
+    base,
+    base_sha256,
+    work,
+    generation,
+    *,
+    correction_proof=None,
+    correction_sha256=None,
 ):
     """Validate retained provenance, rebuild the slice, and measure immutable reuse."""
     cache_path, observation, base, work = (
@@ -343,7 +349,9 @@ def stage(
         any(
             report[key] != checked[key]
             for key in (
-                "sources", "games_due", "missing_team_or_player_sides",
+                "sources",
+                "games_due",
+                "missing_team_or_player_sides",
                 "schedule_within_freshness_target",
             )
         )

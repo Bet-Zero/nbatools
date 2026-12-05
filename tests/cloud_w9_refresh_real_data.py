@@ -38,6 +38,7 @@ def verify_answers():
 
     for query, message in (
         ("76ers turnovers on December 4 2026", "Full team turnover counts"),
+        ("76ers total giveaways on December 4 2026", "Full team turnover counts"),
         ("Top 5 teams by turnovers in 2026-27", "Full team turnover counts"),
         ("Lakers first quarter points per game in 2026-27", "team_game_period_stats"),
         ("Lakers record after December 5 2026", "exceeds qualified coverage"),

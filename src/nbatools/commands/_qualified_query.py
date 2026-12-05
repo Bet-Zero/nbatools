@@ -119,7 +119,8 @@ def _metrics(kwargs, extra):
     sort = kwargs.get("sort_by")
     if isinstance(sort, str):
         metrics.update(
-            stat for stat in _ENRICHED_STATS | {"tov"} | _TEAM_TURNOVER_CONTEXT
+            stat
+            for stat in _ENRICHED_STATS | {"tov"} | _TEAM_TURNOVER_CONTEXT
             if _matches_metric(sort, stat)
         )
     return metrics
