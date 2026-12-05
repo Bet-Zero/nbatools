@@ -408,6 +408,9 @@ def validate_staged_generation(stage: Path, generation_id: str) -> dict[str, Any
 
     _validate_dataset_receipts(stage)
     try:
+        from nbatools.qualified_slices import validate_staged_slices
+
+        validate_staged_slices(stage)
         index = read_source_index(expected_by_path, lambda name: read_disk(stage, name))
         with expanded_source_tree(stage, expected_by_path, index) as view:
             if (view / "raw/player_game_availability").exists():
@@ -420,7 +423,7 @@ def validate_staged_generation(stage: Path, generation_id: str) -> dict[str, Any
                 _validate_staged_appearance_proof(view, json.loads(proof.read_bytes()))
     except (ValueError, KeyError, OSError, TypeError, AttributeError) as exc:
         raise GenerationValidationError(
-            f"Availability or appearance validation failed: {exc}"
+            f"Availability, appearance or qualified slice validation failed: {exc}"
         ) from exc
     return document
 

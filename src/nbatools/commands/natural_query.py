@@ -3052,7 +3052,19 @@ def _build_parse_state(query: str) -> dict:
         # than quietly answering for the latest season.
         latest = default_end_season(season_type)
         if season_to_int(start_season) <= season_to_int(latest) < season_to_int(end_season):
-            end_season = latest
+            from nbatools.commands._qualified_query import requested_slice
+
+            scope = {
+                "start_season": start_season,
+                "end_season": end_season,
+                "season_type": season_type,
+            }
+            try:
+                includes_fixed_cutoff = requested_slice(scope) is not None
+            except ValueError:
+                includes_fixed_cutoff = True  # Keep a span for execution to qualify or refuse.
+            if not includes_fixed_cutoff:
+                end_season = latest
     # "2019-2020" is one season written out, not a span.
     written_out_season = start_season if start_season and start_season == end_season else None
     if written_out_season:
@@ -11357,7 +11369,8 @@ _MISSED_SHAPES = (
         r"(?:has|have|did|does|had)\s+(?P<who>.+?)\s+(?P<verb>miss|missed|rest|rested)\b(?P<rest>.*)$"
     ),
     re.compile(
-        r"^(?:(?:which|what)\s+)?(?:(?:home|road|away|playoff)\s+)?games\s+(?:has\s+|have\s+|did\s+)?"
+        r"^(?:(?:which|what|count(?:\s+the)?)\s+)?(?:(?:home|road|away|playoff)\s+)?"
+        r"games\s+(?:has\s+|have\s+|did\s+)?"
         r"(?P<who>.+?)\s+(?:has\s+|have\s+)?(?P<verb>miss|missed|rest|rested)\b(?P<rest>.*)$"
     ),
     re.compile(r"^(?P<who>.+?)\s+(?P<verb>missed|rested)\s+games\b(?P<rest>.*)$"),
@@ -11429,6 +11442,9 @@ def _missed_games(parsed: dict) -> dict | None:
     if not date_list and (parsed.get("start_date") or parsed.get("end_date")):
         rest = strip_explicit_calendar_date_clauses(rest)
     rest = _MISSED_SEASON_WORDS.sub(" ", _SEASON_SPAN.sub(" ", rest))
+    for start, end, team in reversed(_team_mentions(rest)):
+        if team == parsed.get("team") and re.search(r"\bfor\s+(?:the\s+)?$", rest[:start]):
+            rest = rest[:start] + " " + rest[end:]
     if unread_date_scope or _MISSED_NOT_A_COUNT.search(rest):
         if date_list or parsed.get("start_date") or parsed.get("end_date"):
             refused = _single_season_refusal(parsed)

@@ -3538,6 +3538,10 @@ def _finalize_natural_query_result(
             metadata,
             result.games,
         )
+    if scope := getattr(result, "metadata", {}).get("data_scope"):
+        metadata["data_scope"] = scope
+        if result.current_through is not None:
+            metadata["current_through"] = result.current_through
     if "membership_coverage" in getattr(result, "metadata", {}):
         metadata["membership_coverage"] = result.metadata["membership_coverage"]
     _bind_selected_summary_player(metadata, result)
@@ -3622,6 +3626,18 @@ def _uncovered_calendar_request(
         through = compute_current_through(season, season_type)
         if through is not None and end_day <= through:
             return None
+    from nbatools.qualified_slices import read_slice
+
+    kwargs = parsed["route_kwargs"]
+    if kwargs.get("season") == season and not (
+        kwargs.get("start_season") or kwargs.get("end_season")
+    ):
+        try:
+            snapshot = read_slice(season, season_type)
+        except ValueError:
+            snapshot = None
+        if snapshot is not None and (end_day is None or end_day <= snapshot["through"]):
+            return None  # The shared scoped route still checks every actual dependency.
     target = end_day if literal_day is not None else season
     result = NoResult(
         query_class=route_to_query_class(route),
@@ -3864,13 +3880,16 @@ def _execute_natural_query_in_generation(query: str) -> QueryResult:
     try:
         from nbatools.commands._latest_original_both import build_result as build_both_result
         from nbatools.commands._latest_original_both import request_from_notes
+        from nbatools.commands._qualified_query import natural_scope, requested_slice
 
         both_request = request_from_notes(parsed.get("notes"))
-        result = (
-            build_both_result(kwargs, both_request)
-            if both_request is not None
-            else _execute_build_result(route, kwargs, extra_conditions)
-        )
+        if both_request is not None:
+            if requested_slice(kwargs):
+                raise ValueError("This combined window needs verified fixed-cutoff coverage.")
+            result = build_both_result(kwargs, both_request)
+        else:
+            with natural_scope(parsed):
+                result = _execute_build_result(route, kwargs, extra_conditions)
     except (FileNotFoundError, KeyError, TypeError, ValueError) as exc:
         if isinstance(exc, FileNotFoundError):
             reason = "no_data"
@@ -4181,6 +4200,10 @@ def _execute_structured_query_in_generation(route: str, **kwargs: Any) -> QueryR
             route=route,
         )
 
+    if scope := getattr(result, "metadata", {}).get("data_scope"):
+        metadata["data_scope"] = scope
+        if result.current_through is not None:
+            metadata["current_through"] = result.current_through
     if "membership_coverage" in getattr(result, "metadata", {}):
         metadata["membership_coverage"] = result.metadata["membership_coverage"]
     _bind_selected_summary_player(metadata, result)

@@ -34,7 +34,11 @@ def missed_membership_games(candidates, player, seasons, season_type, *, team_sc
     clubs = set(observations.team_id) | set(
         intervals.loc[intervals.membership_state.eq("member"), "team_id"]
     )
-    population = candidates.loc[candidates.team_id.isin(clubs)].copy()
+    # The caller already applied an explicit team filter. Every requested game
+    # needs a decision, including games of a club absent from the evidence.
+    population = (
+        candidates.copy() if team_scoped else candidates.loc[candidates.team_id.isin(clubs)].copy()
+    )
     unknown_dates = []
     if not team_scoped:
         for day in sorted(set(pd.to_datetime(population.game_date).dt.date)):
