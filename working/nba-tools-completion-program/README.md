@@ -59,14 +59,11 @@ December 3. It also qualifies six club-scoped Philadelphia misses, three at
 home, and the two Lakers nonappearances. The protected upload and independent
 verification passed for this exact manifest, 37 writes totaling 4,124,976
 bytes and zero active-pointer writes. The cutoff UI is merged and its exact
-candidate preview is built. The historical hosted cold result passed in
-5.136 seconds, followed by three positive current-season checks. A Cloud
-Chromium certificate error blocked the remaining checks, and both
-individually authorized share links were revoked. The TLS-verified browser
-transport passed rehearsal against the hosted main build. Complete only
-the last three checks and strict readiness on the same preview if final
-access is authorized. The separate activation decision needs the full
-hosted evidence and recovery preflight.
+candidate preview passed the historical cold result in 5.136 seconds plus all
+six scoped follow-ups, including normal desktop and mobile cutoff rendering.
+The authorized preview links are revoked. Strict Live readiness still reports
+`new_season_not_loaded`. Prepare the separate production activation decision
+with the protected workflow's read-only recovery preflight.
 [Protected upload run](https://github.com/Bet-Zero/nbatools/actions/runs/47504101597) ·
 [Candidate qualification](source-evidence/w9-scoped-325/README.md) ·
 [Raw QA and hosted evidence](source-evidence/w9-scoped-325/acceptance/README.md) ·

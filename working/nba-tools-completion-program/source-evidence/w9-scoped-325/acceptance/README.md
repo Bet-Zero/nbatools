@@ -54,21 +54,24 @@ then delivered the exact hosted historical cold result in 5.136 seconds and
 three positive follow-ups. In the access window, Vercel recorded four app
 request IDs. Chromium stopped before the remaining cases because its trust
 store rejected the Cloud proxy certificate. The second link was revoked.
-The TLS-verified browser transport works against the public deployment
-and reproduces both local cutoff and unavailable-statistics displays at
-desktop and mobile widths. Complete only the last three queries and one
-readiness GET if another deployment-scoped link is approved.
+The TLS-verified browser transport passed rehearsal against the public
+deployment. The owner approved one final link on the same immutable
+preview. The final run reused the cold evidence and first three responses,
+completed the three remaining queries, and read strict readiness once.
+It verified the December 3 cutoff and unavailable-statistics notices at
+1280×900 and 390×844. Strict readiness returned HTTP 503 with the sole
+`new_season_not_loaded` blocker. The final link was revoked immediately.
 [First access and revocation](first-preview/access.json) ·
-[Hosted cold and three cases](replacement-preview/report.json) ·
+[Hosted cold and first three cases](replacement-preview/report.json) ·
 [Second access and revocation](replacement-preview/access.json) ·
-[Runtime request count](replacement-preview/runtime-log-count.json) ·
+[Combined hosted evidence](final-preview/report.json) ·
+[Final access and revocation](final-preview/access.json) ·
 [Exact runtime CI](https://github.com/Bet-Zero/nbatools/actions/runs/47507401289)
 
-The activation registry entry needs the independent upload receipt and
-passing exact hosted binding. The read-only activation preparation measures
-the candidate backup and rechecks the same active base. The separate owner
-decision covers one conditional active-pointer write and zero snapshot
-writes. The upload approval grants no production activation.
+The activation registration binds the independent upload and passing exact
+hosted evidence. The read-only activation preparation measures the candidate
+backup and rechecks the same active base. The separate owner decision covers
+one conditional active-pointer write and zero snapshot writes.
 [Protected procedure](../../../../../docs/operations/deployment.md#isolated-candidate-upload-and-hosted-qualification)
 
 The latest bounded freshness check found the incumbent 26 hours 5 minutes
