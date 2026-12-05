@@ -1,4 +1,4 @@
-# Fixed-cutoff acceptance and pending activation evidence
+# Fixed-cutoff acceptance and production evidence
 
 The owner approved the exact candidate-only upload in chat and in GitHub. The fresh read-only
 preparation matches the earlier approval artifact in every field other than
@@ -82,3 +82,38 @@ Mac package with the same SDK version and isolated dependency setup. Neither the
 audit nor the cutoff preview establishes 24-hour Live operation.
 [Freshness probe](freshness-recheck.json) ·
 [Player capture reconciliation](https://github.com/Bet-Zero/nbatools/pull/712)
+
+
+## Production activation and recovery
+
+The owner approved the protected activation on main
+`427f1669913dd4b79da5df2a3bd6c7045abd8aa6`. Independent verification checked
+all 791 objects (424,706,484 bytes) at the approved manifest. One conditional
+pointer write activated the candidate and zero snapshot objects were written
+during activation. The six registered production answers passed and the
+previous Golden State–Phoenix manifest was preserved. [Protected workflow](https://github.com/Bet-Zero/nbatools/actions/runs/47513130000) ·
+[Production publication receipt](https://github.com/Bet-Zero/nbatools/releases/tag/data-publication-47513130000)
+
+Public browser checks on the production app returned HTTP 200 for both
+Stephen Curry's season stats and Lakers first-quarter scoring. Both
+1280×900 and 390×844 normal answers show the December 3 cutoff. The Curry
+answer shows the coverage notice for usage, assist, rebound and turnover
+rates. The quarter request shows its unavailable-statistics notice.
+[Browser receipt](production-browser.json) ·
+[Reviewed browser helper](https://github.com/Bet-Zero/nbatools/pull/714)
+
+The independent GitHub archive is 69,222,736 bytes,
+SHA-256 `d3f9ccdd10fe46d7c0ecf8370ee5547e8488d9d6a7f019271730ecfbfa561dee`.
+The separate secret-free runner restored all 791 files, matched both the
+manifest and archive hashes, and recorded zero production writes. The
+archive and restore receipts were recorded about two minutes apart.
+[Backup and both receipts](https://github.com/Bet-Zero/nbatools/releases/tag/cloud-backup-47513130000) ·
+[Independent restore job](https://github.com/Bet-Zero/nbatools/actions/runs/47513130000/job/145852077186)
+
+The snapshot monitor passed against the exact active generation. Its health
+probe passed on the permitted retry after the initial latency exceeded the
+threshold. The strict readiness endpoint returned HTTP 503 with
+`new_season_not_loaded`. An earlier manual invocation stopped before probes
+because the activation workflow was still completing its independent backup.
+Keep the scheduled monitoring and the original Live acceptance requirements.
+[Production monitor](https://github.com/Bet-Zero/nbatools/actions/runs/47577118609)

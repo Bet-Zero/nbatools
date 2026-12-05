@@ -8,16 +8,17 @@ standing authority before changing either. [AGENTS.md](../../AGENTS.md) ·
 [Adopted execution plan](execution-plan.md) ·
 [Original acceptance ledger](core1-acceptance-map.json) · [Prior checkpoint](https://github.com/Bet-Zero/nbatools/blob/dffc1bfaa005d9327677e7b5a1effb6bce3c1467/working/nba-tools-completion-program/README.md)
 
-**Verified production.** Golden State–Phoenix is active at
-`availability-gsw-phx-team-2025-v1-20261130`, manifest
-`eabe82506ed6aec0eabd349ca4a358f9ff388129571164b941f5f980ed296a7d`.
-The approved operation switched one conditional pointer with zero snapshot
-writes. All 12 registered production answers passed. Health was HTTP 200 and
-strict Live readiness reported the historical snapshot's
-`new_season_not_loaded` blocker. Lakers–Rockets remains the verified rollback
-target at manifest `7c2fd2984a3a16418f4dccd1a65df405dd5aadb486e06847b1eadf7ee587f815`.
-[Verified activation](https://github.com/Bet-Zero/nbatools/releases/tag/data-publication-46638975958) ·
-[Lakers–Rockets recovery](https://github.com/Bet-Zero/nbatools/releases/tag/cloud-backup-46252410847)
+**Verified production.** The owner-approved current-season generation
+`qualified-current-core-2026-v1-20261205` serves qualified whole-game data
+through December 3. The protected activation changed one conditional pointer.
+Independent verification passed six registered answers, with cutoff and
+unavailable-statistics notices visible in the normal public desktop and mobile
+app. The independent restore verified all 791 files and 424,706,484 data bytes
+without R2 credentials or production writes. The snapshot monitor passed.
+Strict Live readiness returned HTTP 503 with `new_season_not_loaded`.
+Golden State–Phoenix is the verified rollback.
+[Activation and monitoring evidence](source-evidence/w9-scoped-325/acceptance/README.md#production-activation-and-recovery) ·
+[Independent backup and restore](https://github.com/Bet-Zero/nbatools/releases/tag/cloud-backup-47513130000)
 
 **Plan status.** W0, W1, W2, W3A–C, W4A–B, W5 and W6A are complete
 within the recorded Section 6 scope. The snapshot release passed all 1,907
@@ -52,33 +53,21 @@ recurring physical increments and retain all current recovery safeguards.
 [Backup and restore](https://github.com/Bet-Zero/nbatools/releases/tag/cloud-backup-46638975958) ·
 [Production monitor](https://github.com/Bet-Zero/nbatools/actions/runs/46827932870)
 
-**W9 scope and next action.** The owner approved sequencing by each question's
-qualified dataset dependencies. The 325-game fixed-cutoff candidate covers
-whole-game team and player queries and exact-game participation through
-December 3. It also qualifies six club-scoped Philadelphia misses, three at
-home, and the two Lakers nonappearances. The protected upload and independent
-verification passed for this exact manifest, 37 writes totaling 4,124,976
-bytes and zero active-pointer writes. The cutoff UI is merged and its exact
-candidate preview passed the historical cold result in 5.136 seconds plus all
-six scoped follow-ups, including normal desktop and mobile cutoff rendering.
-The authorized preview links are revoked. Strict Live readiness still reports
-`new_season_not_loaded`. Prepare the separate production activation decision
-with the protected workflow's read-only recovery preflight.
-[Protected upload run](https://github.com/Bet-Zero/nbatools/actions/runs/47504101597) ·
+**W9 scope and next action.** The 325-game release supports whole-game team
+and player queries and exact-game participation where qualified. Keep the
+explicit December 3 cutoff. The Raw QA comparison classified all 69 differences,
+including the Maxey–Embiid broader split withheld over four missing exact
+observations. The source follow-up is separate.
 [Candidate qualification](source-evidence/w9-scoped-325/README.md) ·
-[Raw QA and hosted evidence](source-evidence/w9-scoped-325/acceptance/README.md) ·
-[Cutoff UI](https://github.com/Bet-Zero/nbatools/pull/711)
+[Raw QA and hosted evidence](source-evidence/w9-scoped-325/acceptance/README.md)
 
-The alternate archive
-host now returns data in Cloud. Both captures agree with all 325 incumbent
-due finals, but the alternate schedule calls a game final while its NBA source
-timestamp predates tipoff. Its four whole-game logs contain no native
-Advanced period windows, and 20 sampled per-game wrappers contain no native
-Traditional period windows. The retained schedule check now rejects that
-chronology. The incumbent exceeded 24 hours and the alternate returned the
-unchanged, contradictory schedule. Qualify a changed coherent body and keep
-the 24-hour clock and due-game guarantees.
-[Alternate source and sequencing evidence](source-evidence/w9-current-281-20261129/alternate-archive-20261205/README.md) ·
+Renewed incumbent and alternate archives agree on 327 finals through December 4
+and on the 38 newly added player lines. Their official schedule clocks fall
+within 24 hours at capture and agree with final-game chronology. Finish the
+reviewed repeatable replacement qualification, including the two new team
+turnover-basis differences, then use the approved candidate and protected
+publication gates. Keep the strict 24-hour and complete due-game checks.
+[Prior alternate scope and chronology evidence](source-evidence/w9-current-281-20261129/alternate-archive-20261205/README.md) ·
 [Clock guard](https://github.com/Bet-Zero/nbatools/pull/708)
 
 The 22 carried count revisions are corroborated. Four official gamebooks
@@ -88,10 +77,11 @@ period requalification. The native ledger still lacks 26,406 player and 2,424
 team quarter/half keys across 202 games. Preserve the separate overtime and native
 Advanced requirements. The returned player capture reconciled all 34 positive
 Q1 rows and all 544 required counts. Official play-by-play recovered two
-subsecond clocks and all 34 now pass the existing clock tolerance. The capture
-stopped before Advanced and added no canonical rows. A one-request Advanced
-follow-up is staged for the existing laptop route. Reuse the reconciled Base
-and team evidence.
+subsecond clocks and all 34 now pass the existing clock tolerance. The returned Advanced follow-up agrees for all 34 displayed
+`MIN_SEC` values and all 136 rates. Apply its reviewed, source-specific rounded
+`MIN` rule while retaining exact fractional clocks. The independent replay
+qualifies only the two captured first quarters. Continue the remaining native
+period and Advanced work separately.
 [Player capture and follow-up](https://github.com/Bet-Zero/nbatools/pull/712)
 The isolated 286-game provisional Philadelphia and Lakers proof remains
 applicable to its cutoff. [Prior W9 source and provisional evidence](source-evidence/w9-current-281-20261129/README.md)
@@ -100,13 +90,13 @@ Qualify fixed-cutoff questions on the shared engine and retain separate strict
 Live acceptance. For full Live, measure successive actual refreshes, rechecks at expiry,
 corrections and failure/retry, and bind a qualified candidate to the W8
 increment, exact hosted acceptance, same-base publication, independent restore,
-24-hour recovery point and eight-hour recovery time. Actual publication and
-unattended operation remain reserved. The active production generation remains
-historical.
+24-hour recovery point and eight-hour recovery time. Each subsequent publication
+and unattended operation remain reserved.
 
 **Original ledger and decisions.** K08 remains 17 PASS / 25 MISSING DATA /
 4 LIVE. Requirement #33 still returns Lakers 53–29 over 82 selected-team
-games. Live #5 still needs deployed acceptance. #4, #19 and #38 still require
+games. Live #5 still needs complete dated membership and participation through
+the literal current-season boundary. #4, #19 and #38 still require
 complete dated club evidence. Official releases now anchor Davis's trades from
 Los Angeles to Dallas on February 2, 2025 and from Dallas to Washington on
 February 5, 2026. Verify transaction coverage through the relevant game dates

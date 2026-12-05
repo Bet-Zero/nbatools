@@ -127,7 +127,7 @@
         "how many games has LeBron missed this season"
       ],
       "expect": "live",
-      "reason": "Live: asks about the literal current season, moved to the Live milestone (B, 2026-11-11)."
+      "reason": "Live: the literal LeBron current-season question requires complete dated club membership and participation through the current boundary. The deployed December 3 club-scoped examples do not establish that coverage. See source-evidence/w9-scoped-325/acceptance/README.md."
     },
     {
       "id": 6,
