@@ -164,7 +164,7 @@ export function ResultContextSummary({
 
   const quality = metadata?.data_quality;
   const snapshotCutoff = qualifiedEmpty ? undefined : qualifiedSnapshotCutoff(metadata);
-  const advancedRatesNotice = "Usage, assist, rebound and turnover rates lack qualified coverage.";
+  const coverageNotices = rawNotes.filter((note) => /\blacks? qualified coverage\.$/.test(note));
   if (!snapshotCutoff && !quality && contextChips.length === 0 && caveatItems.length === 0) return null;
 
   return (
@@ -172,7 +172,7 @@ export function ResultContextSummary({
       {snapshotCutoff && (
         <div className={styles.freshness}>
           Snapshot through <strong>{snapshotCutoff}</strong>
-          {rawNotes.includes(advancedRatesNotice) && <div>{advancedRatesNotice}</div>}
+          {coverageNotices.map((notice) => <div key={notice}>{notice}</div>)}
         </div>
       )}
       {quality?.state === "provisional" && (
