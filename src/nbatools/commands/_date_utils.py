@@ -703,7 +703,11 @@ def extract_date_range(
     # The optional trailing year mirrors the month-day forms above. Without it
     # "in January 2024" matched only "in january" and the year was dropped on
     # the floor, silently answering about the current season instead.
-    m = re.search(rf"\bsince\s+({month_pattern})(?:\s+((?:19|20)\d{{2}}))?\b", text)
+    m = re.search(
+        rf"\bsince\s+(?:(?:the\s+)?(?:start|beginning)\s+of\s+)?"
+        rf"({month_pattern})(?:\s+((?:19|20)\d{{2}}))?\b",
+        text,
+    )
     if m:
         month_num = MONTH_NAME_TO_NUM[m.group(1)]
         year = (

@@ -53,8 +53,12 @@ _FEATURES = {
 _PERIOD_WORD = re.compile(r"\b(?:q[1-4]|[12]h|quarters?|halves|half|halftime|overtime|ot)\b")
 _MONTHS = "|".join(MONTH_NAME_TO_NUM)
 _CALENDAR_ENDPOINT = re.compile(
-    rf"\b(?:through|thru|until|till|before|as\s+of|by)\s+(?:the\s+)?"
+    rf"\b(?P<direction>since|from|after|through|thru|until|till|before|as\s+of|by)\s+(?:the\s+)?"
     rf"(?:(?:start|beginning|middle|end)\s+of\s+)?(?:{_MONTHS})\b"
+)
+_CLOCK_TIME = re.compile(
+    r"\b\d{1,2}(?::[0-5]\d)?\s*[ap]\.?\s*m\b"
+    r"|\b(?:at|before|after|since|by)\s+\d{1,2}:[0-5]\d\b"
 )
 
 
@@ -138,13 +142,22 @@ def query_scope(route, kwargs, extra=None, *, parsed=None):
             parsed.get(key) and parsed[key] != kwargs.get(key) for key in ("quarter", "half")
         ) or (_PERIOD_WORD.search(text) and not (kwargs.get("quarter") or kwargs.get("half"))):
             refuse("The requested game period has no qualified execution path")
-        if _CALENDAR_ENDPOINT.search(text) and not kwargs.get("end_date"):
-            refuse("The requested calendar endpoint has no qualified execution path")
+        for endpoint in _CALENDAR_ENDPOINT.finditer(text):
+            start = endpoint["direction"] in {"since", "from", "after"}
+            if not kwargs.get("start_date" if start else "end_date"):
+                refuse("The requested calendar endpoint has no qualified execution path")
+        if _CLOCK_TIME.search(text):
+            refuse("The requested time of day has no qualified execution path")
         if any(
             parsed.get(key) and parsed[key] != kwargs.get(key)
             for key in ("clutch", "role", "back_to_back", "rest_days", "nationally_televised")
         ):
             refuse("The requested game context has no qualified execution path")
+        if any(
+            parsed.get(key) and parsed[key] != kwargs.get(key)
+            for key in ("start_date", "end_date", "game_dates", "home_only", "away_only", "last_n")
+        ):
+            refuse("The requested game sample has no qualified execution path")
     if any(
         kwargs.get(key)
         for key in (

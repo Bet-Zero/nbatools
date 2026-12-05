@@ -8,6 +8,7 @@ import shutil
 import stat
 import sys
 from dataclasses import asdict
+from datetime import datetime
 from hashlib import sha256
 from pathlib import Path, PurePosixPath
 from zipfile import ZipFile
@@ -45,7 +46,7 @@ def unpack_slice(archive: Path, data: Path, prefix: str, expected_sha256: str) -
 def prepare(artifacts: Path, work: Path, generation: str, *, base_data: Path | None = None):
     from nbatools.commands.pipeline.generation_publication import publish_local_generation
     from nbatools.commands.pipeline.generation_refresh import download_active_generation
-    from nbatools.qualified_slices import directory
+    from nbatools.qualified_slices import RECEIPT, directory
 
     packet = json.loads((artifacts / "package.json").read_bytes())
     prefix = directory(packet["season"], packet["season_type"]).as_posix()
@@ -69,13 +70,26 @@ def prepare(artifacts: Path, work: Path, generation: str, *, base_data: Path | N
     if (
         base["generation_id"] != packet["base_generation"]
         or sha256(raw).hexdigest() != packet["base_manifest_sha256"]
-        or (data / prefix).exists()
     ):
-        raise ValueError(
-            "Qualified slice has a different active base or would replace an existing one"
-        )
+        raise ValueError("Qualified slice has a different active base")
 
-    added = unpack_slice(artifacts / "overlay.zip", data, prefix, packet["overlay_sha256"])
+    overlay = work / "overlay"
+    added = unpack_slice(artifacts / "overlay.zip", overlay, prefix, packet["overlay_sha256"])
+    old_scope = data / prefix
+    new_scope = overlay / prefix
+    if old_scope.exists():
+        previous = json.loads((old_scope / RECEIPT).read_bytes())
+        updated = json.loads((new_scope / RECEIPT).read_bytes())
+        if (
+            updated == previous
+            or updated["through"] < previous["through"]
+            or datetime.fromisoformat(updated["source_as_of"])
+            < datetime.fromisoformat(previous["source_as_of"])
+        ):
+            raise ValueError("Qualified slice replacement is unchanged or regresses its cutoff")
+        shutil.rmtree(old_scope)
+    old_scope.parent.mkdir(parents=True, exist_ok=True)
+    new_scope.rename(old_scope)
     result = publish_local_generation(generation, source_dir=data, data_root=work / "validation")
     candidate = work / "validation/generations" / generation / "metadata/generation_manifest.json"
     before = {item["path"]: (item["sha256"], item["size_bytes"]) for item in base["files"]}
@@ -83,10 +97,10 @@ def prepare(artifacts: Path, work: Path, generation: str, *, base_data: Path | N
         item["path"]: (item["sha256"], item["size_bytes"])
         for item in json.loads(candidate.read_bytes())["files"]
     }
-    if after.keys() - before.keys() != added or any(
-        after.get(key) != value for key, value in before.items()
-    ):
-        raise ValueError("Qualified slice package changed existing historical objects")
+    if {key for key in after if key.startswith(prefix + "/")} != added or {
+        key: value for key, value in after.items() if not key.startswith(prefix + "/")
+    } != {key: value for key, value in before.items() if not key.startswith(prefix + "/")}:
+        raise ValueError("Qualified slice package changed existing objects outside its scope")
     (work / "local-validation.json").write_text(json.dumps(asdict(result), indent=2) + "\n")
     return result
 

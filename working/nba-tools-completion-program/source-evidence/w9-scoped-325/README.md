@@ -32,7 +32,10 @@ The standalone manifest is `709c018da117d56db97f4379600de7340f9bc599dba7d925949e
 The proposed shared manifest is `c09e95955099e3084c9fb46c9420d9a82304011824af542a77a065ece12a058c`.
 That proposal needs 37 candidate PUTs totaling 4,124,976 bytes and zero active
 pointer PUTs. The hosted read-only preparation must independently confirm the
-active base, hashes, inventory and storage. [Immutable overlay](overlay/package.json) ·
+active base, hashes, inventory and storage. The same preparation tool can
+replace this namespace in a new immutable generation with an advancing cutoff
+or a reviewed correction. Existing readers retain their previous manifest.
+[Immutable overlay](overlay/package.json) ·
 [Replay](replay.py)
 
 Use the existing isolated publication process with separate protected decisions
