@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "reviewed_sha": "ea24782a65d4678f34e7f4cbac0aefbadbc45a07",
+  "generation": "availability-gsw-phx-team-2025-v1-20261130",
+  "manifest_sha256": "eabe82506ed6aec0eabd349ca4a358f9ff388129571164b941f5f980ed296a7d",
+  "tests": [
+    "tests/cloud_w9_revised_gamebooks_real_data.py::test_capture_official_w9_revision_gamebooks",
+    "tests/cloud_w9_revised_gamebooks_real_data.py::test_measure_w8_live_bucket_base_without_writes"
+  ],
+  "raw_qa_cases": []
+}
