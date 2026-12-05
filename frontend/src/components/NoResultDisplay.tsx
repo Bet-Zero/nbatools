@@ -9,6 +9,7 @@ import {
   hasUnverifiedParticipation,
   isColumnUnavailableReason,
   isMetricUnavailableNoResult,
+  qualifiedSnapshotCutoff,
   readableNoResultMessage,
   unsupportedBoundaryTitle,
 } from "./noResultDisplayUtils";
@@ -188,6 +189,7 @@ export default function NoResultDisplay({
 }: Props) {
   const normalizedDisplayMode = normalizeDisplayMode(displayMode);
   const isDebugMode = normalizedDisplayMode === "debug";
+  const snapshotCutoff = qualifiedSnapshotCutoff(metadata);
   const [detailsOpen, setDetailsOpen] = useState(isDebugMode);
   const candidateLine = candidateSuggestionLine(metadata?.candidates);
   const details = buildNoResultDetails(notes, caveats, metadata);
@@ -240,6 +242,9 @@ export default function NoResultDisplay({
         )}
       </div>
       <div className={styles.message}>{message}</div>
+      {snapshotCutoff && (
+        <div className={styles.message}>Snapshot through <strong>{snapshotCutoff}</strong></div>
+      )}
       {hasQualifiedEmptyContext(reason, status, metadata) && resultContext}
       {candidateLine && (
         <div

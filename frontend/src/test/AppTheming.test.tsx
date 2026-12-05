@@ -87,6 +87,38 @@ beforeEach(() => {
 });
 
 describe("App scoped team theming", () => {
+  it("shows the qualified cutoff and unavailable rates in public answers", async () => {
+    const ratesNotice = "Usage, assist, rebound and turnover rates lack qualified coverage.";
+    const data = makeResponse({
+      data_scope: {
+        kind: "qualified_snapshot",
+        through: "2026-12-03",
+        live: false,
+        full_season: false,
+      },
+    });
+    data.notes = [ratesNotice];
+    data.current_through = "2026-12-03";
+    const unavailable = {
+      ...data,
+      result_status: "no_result" as const,
+      result_reason: "no_data" as const,
+      notes: [],
+      result: { ...data.result, result_status: "no_result" as const, sections: {} },
+    };
+    vi.mocked(postQuery).mockResolvedValueOnce(data).mockResolvedValueOnce(unavailable);
+
+    render(<App />);
+    submitQuery("Celtics record in 2026-27");
+    expect(await screen.findByText("2026-12-03")).toBeVisible();
+    expect(screen.getByText(ratesNotice)).toBeVisible();
+
+    submitQuery("Celtics record after December 4 2026");
+    expect(await screen.findByText("Data Not Available")).toBeVisible();
+    expect(screen.getByText("2026-12-03")).toBeVisible();
+    expect(screen.queryByText(ratesNotice)).not.toBeInTheDocument();
+  });
+
   it("applies scoped team variables to single-team result surfaces", async () => {
     vi.mocked(postQuery).mockResolvedValueOnce(
       makeResponse({
