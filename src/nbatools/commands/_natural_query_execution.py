@@ -997,6 +997,7 @@ def _execute_build_result(
     from nbatools.commands._qualified_query import (
         UnqualifiedRequest,
         query_scope,
+        suppress_unqualified_metrics,
         suppress_unqualified_rates,
     )
 
@@ -1024,6 +1025,7 @@ def _execute_build_result(
             result
         ):
             notes.append("Usage, assist, rebound and turnover rates lack qualified coverage.")
+        notes.extend(suppress_unqualified_metrics(result, route, coverage))
         result = _append_result_notes(result, notes)
     return result
 

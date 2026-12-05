@@ -51,6 +51,9 @@ _CORE_STATS = frozenset(
     "wins losses games gp win_pct opponent_pts".split()
 )
 _ENRICHED_STATS = {"usg_pct", "ast_pct", "reb_pct", "tov_pct"}
+_TEAM_TURNOVER_CONTEXT = {"team_tov", "opponent_tov", "opp_tov"}
+_TEAM_TURNOVER_NOTE = "Full team turnover counts lack qualified coverage"
+_PLAYER_TURNOVER_NOTE = "Player turnover counts lack qualified coverage"
 _FEATURES = {
     "role": "player_game_starter_roles",
     "back_to_back": "schedule_context_features",
@@ -115,19 +118,45 @@ def _metrics(kwargs, extra):
     metrics.update(_condition_metrics(extra))
     sort = kwargs.get("sort_by")
     if isinstance(sort, str):
-        metrics.update(stat for stat in _ENRICHED_STATS if _is_advanced_rate(sort, stat))
+        metrics.update(
+            stat
+            for stat in _ENRICHED_STATS | {"tov"} | _TEAM_TURNOVER_CONTEXT
+            if _matches_metric(sort, stat)
+        )
     return metrics
 
 
-def _is_advanced_rate(value, stat):
+def _matches_metric(value, stat):
     return isinstance(value, str) and (value == stat or value.startswith(stat + "_"))
 
 
 def suppress_unqualified_rates(result):
     """Remove implicit rate columns and comparison rows from whole-game output."""
+    return _suppress_metrics(result, _ENRICHED_STATS)
+
+
+def suppress_unqualified_metrics(result, route, coverage):
+    """Return notices for incomplete metrics suppressed from implicit output."""
+    return [
+        f"{message}."
+        for metrics, message in _metric_restrictions(route, coverage)
+        if _suppress_metrics(result, metrics)
+    ]
+
+
+def _metric_restrictions(route, coverage):
+    restrictions = coverage.get("unqualified_metrics", {})
+    if "tov" in restrictions.get("team_game_stats", ()):
+        team_metrics = _TEAM_TURNOVER_CONTEXT | ({"tov"} if route in _TEAM_ROUTES else set())
+        yield team_metrics, _TEAM_TURNOVER_NOTE
+    if route in _PLAYER_ROUTES and "tov" in restrictions.get("player_game_stats", ()):
+        yield {"tov"}, _PLAYER_TURNOVER_NOTE
+
+
+def _suppress_metrics(result, metrics):
 
     def unqualified(label):
-        return any(_is_advanced_rate(label, stat) for stat in _ENRICHED_STATS)
+        return any(_matches_metric(label, stat) for stat in metrics)
 
     removed = False
     for field in fields(result):
@@ -165,7 +194,7 @@ def requested_slice(kwargs):
 
 
 def coverage_metadata(receipt):
-    return {
+    coverage = {
         "kind": "qualified_snapshot",
         "season": receipt["season"],
         "season_type": receipt["season_type"],
@@ -178,6 +207,9 @@ def coverage_metadata(receipt):
             | receipt.get("supplemental_datasets", {}).keys()
         ),
     }
+    if "unqualified_metrics" in receipt:
+        coverage["unqualified_metrics"] = receipt["unqualified_metrics"]
+    return coverage
 
 
 def query_scope(route, kwargs, extra=None):
@@ -265,6 +297,10 @@ def query_scope(route, kwargs, extra=None):
     dependencies.update(dataset for key, dataset in _FEATURES.items() if kwargs.get(key))
     metrics = _metrics(kwargs, extra)
     from nbatools.commands._condition_utils import PLAYER_GAME_CONTEXT_STATS
+
+    for restricted, message in _metric_restrictions(route, coverage):
+        if any(_matches_metric(metric, name) for metric in metrics for name in restricted):
+            refuse(message)
 
     unknown = metrics - _CORE_STATS - _ENRICHED_STATS - set(PLAYER_GAME_CONTEXT_STATS)
     if unknown:
