@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "base_generation": "qualified-current-core-2026-v1-20261205",
+  "base_manifest_sha256": "c09e95955099e3084c9fb46c9420d9a82304011824af542a77a065ece12a058c",
+  "retained_files": [
+    {
+      "path": "working/nba-tools-completion-program/source-evidence/w9-refresh-327/overlay/package.json",
+      "sha256": "e5efe98d6e92491f9726f5bea3db95492c7863eec97b29e3772a682d3c364ac2"
+    },
+    {
+      "path": "working/nba-tools-completion-program/source-evidence/w9-refresh-327/overlay/overlay.zip",
+      "sha256": "ac676818533e32261ee1f56cf939d6cb0c1732c19e080b8c6caa645b595a9e80"
+    }
+  ],
+  "source_qualification": {
+    "through": "2026-12-04",
+    "season": "2026-27",
+    "season_type": "Regular Season",
+    "official_finals": 327,
+    "team_rows": 654,
+    "player_rows": 7220,
+    "live": false,
+    "full_season": false,
+    "source_as_of": "2026-12-05T11:30:23.302300+00:00",
+    "in_scope": [
+      "schedule",
+      "games",
+      "team_game_stats",
+      "player_game_stats",
+      "exact_game_participation"
+    ],
+    "unqualified_metrics": {
+      "team_game_stats": [
+        "tov"
+      ]
+    },
+    "reviewed_player_turnover_corrections": 2,
+    "first_authenticated_measurement": "https://github.com/Bet-Zero/nbatools/actions/runs/47579061693",
+    "exact_review": "937673c090890b4d42ceea7537b4290c560c5c0f"
+  },
+  "code_files": [
+    {
+      "path": "tools/prepare_qualified_slice_package.py",
+      "sha256": "d818d2617c533d14467e14326744fd5f9d3b66741f513f8743eab1816133734c"
+    },
+    {
+      "path": "tools/refresh_qualified_slice.py",
+      "sha256": "b36ef76b65e62129ab4e5fc8e1f3c9a4a1e67b5d8ca2a238f72d37fd88aecbde"
+    },
+    {
+      "path": "src/nbatools/qualified_slices.py",
+      "sha256": "d00371169cbac9eaed80e9bb933822cb0927379bbd2b1d3d8f1a468d4ccb2fd5"
+    },
+    {
+      "path": "src/nbatools/data_source.py",
+      "sha256": "dfb86e1597fc94b908c083644f08c3553ccc817b545900ed05f495ff7d726987"
+    },
+    {
+      "path": "src/nbatools/commands/_qualified_query.py",
+      "sha256": "156106ae6f00385cf6740a321e1e3dd1f3a4b24d5e6ae33b2d14179883adf101"
+    },
+    {
+      "path": "src/nbatools/commands/_natural_query_execution.py",
+      "sha256": "f79176c1df1e0d55356729c0b3cf7e205e3ab3f90dd3722f0d5de8df826f5038"
+    },
+    {
+      "path": "src/nbatools/commands/_parse_helpers.py",
+      "sha256": "aaa1961688c03b81d5e6b7efd604bbb6d723a5b0e1a8e9fafa85e62770a6fd26"
+    },
+    {
+      "path": "src/nbatools/commands/natural_query.py",
+      "sha256": "792b4412f492457664115f576bfef9b9c87dbcf19bd79ea68437d75c2261fcb0"
+    },
+    {
+      "path": "src/nbatools/query_service.py",
+      "sha256": "91d10cc402f7c0360a09ce95ee2eb6f491fb56ee39f1848387e267de16286b06"
+    },
+    {
+      "path": "src/nbatools/commands/_date_utils.py",
+      "sha256": "fd7022d1d9a86fc0b2dd4a76a067cd2d9ed56a66f6306fdab715041dab00f7e2"
+    },
+    {
+      "path": "src/nbatools/commands/_membership_games.py",
+      "sha256": "f3a918514659220d6b1c8b08c83141322ab4ec0f3c8eff176aec82ed0f0b9712"
+    },
+    {
+      "path": "src/nbatools/commands/pipeline/generation_publication.py",
+      "sha256": "e28e5b209e7ca5f6c42c5ad62294630d7ee1b92a575d5f51f3c405f014834e4c"
+    },
+    {
+      "path": "src/nbatools/commands/pipeline/generation_refresh.py",
+      "sha256": "9b12a3f17a2165418ee2b86d9050e594e3e1da191bb748f0ec5db01443048ad2"
+    },
+    {
+      "path": "src/nbatools/commands/validation_control.py",
+      "sha256": "414d4d2f2aea9156cc8772a32668beb9de57bc71e2ff407c93681257c36641cd"
+    },
+    {
+      "path": "src/nbatools/generation_manifest.py",
+      "sha256": "1ecafed06624e01d654db63a400d377e19dbf234969db6762c3ed9fd25236247"
+    },
+    {
+      "path": "tests/cloud_w9_refresh_real_data.py",
+      "sha256": "6dd394faaabc526e1be4dc0603d8a96d9c5439f53fdfdb9fdbcf5a630c2e9eb0"
+    },
+    {
+      "path": "uv.lock",
+      "sha256": "9e37abdc3e4c0cf95670157638ff9e8d936470cd9376c3ca26c3005899b223f3"
+    }
+  ]
+}

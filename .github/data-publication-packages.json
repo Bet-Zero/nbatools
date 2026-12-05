@@ -3992,6 +3992,112 @@
           "followup_checks_passed": 6
         }
       }
+    },
+    "w9-qualified-current-core-2026-v2": {
+      "publisher_sha": "c143a577e6db088600a455e2f738060229b4dc77",
+      "script": "tools/prepare_qualified_slice_package.py",
+      "script_sha256": "d818d2617c533d14467e14326744fd5f9d3b66741f513f8743eab1816133734c",
+      "inventory": "working/nba-tools-completion-program/source-evidence/w9-refresh-327/publication-inventory.json",
+      "inventory_sha256": "1addda10fa476176e6fee57f815b3b6c709355505715e8d53c8aec76bf980028",
+      "generation_id": "qualified-current-core-2026-v2-20261205",
+      "operations": [
+        "validate",
+        "upload_candidate"
+      ],
+      "reuse_unchanged": true,
+      "deployed_checks": [
+        {
+          "query": "Hawks points on December 4 2026",
+          "expected_route": "game_finder",
+          "sections": {
+            "finder": [
+              {
+                "game_id": 22601202,
+                "pts": 107
+              }
+            ]
+          }
+        },
+        {
+          "query": "Spurs points on December 4 2026",
+          "expected_route": "game_finder",
+          "sections": {
+            "finder": [
+              {
+                "game_id": 22601203,
+                "pts": 129
+              }
+            ]
+          }
+        },
+        {
+          "query": "LeBron James points on December 4 2026",
+          "expected_route": "player_game_finder",
+          "sections": {
+            "finder": [
+              {
+                "player_id": 2544,
+                "pts": 28
+              }
+            ]
+          }
+        },
+        {
+          "query": "Ty Jerome turnovers on November 29 2026",
+          "expected_route": "player_game_finder",
+          "sections": {
+            "finder": [
+              {
+                "player_id": 1629660,
+                "tov": 3
+              }
+            ]
+          }
+        },
+        {
+          "query": "Walter Clayton Jr turnovers on December 2 2026",
+          "expected_route": "player_game_finder",
+          "sections": {
+            "finder": [
+              {
+                "player_id": 1642383,
+                "tov": 2
+              }
+            ]
+          }
+        },
+        {
+          "query": "How many games did LeBron James miss for the 76ers in 2026-27?",
+          "expected_route": "game_finder",
+          "sections": {
+            "count": [
+              {
+                "count": 6
+              }
+            ]
+          }
+        },
+        {
+          "query": "Lakers record without Luka Doncic in 2026-27",
+          "expected_route": "team_record",
+          "summary": {
+            "team_name": "Los Angeles Lakers",
+            "games": 2,
+            "wins": 2,
+            "losses": 0
+          }
+        },
+        {
+          "query": "Lakers record in 2025-26",
+          "expected_route": "team_record",
+          "summary": {
+            "team_name": "Los Angeles Lakers",
+            "games": 82,
+            "wins": 53,
+            "losses": 29
+          }
+        }
+      ]
     }
   }
 }
