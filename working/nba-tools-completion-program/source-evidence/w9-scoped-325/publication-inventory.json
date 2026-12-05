@@ -30,7 +30,7 @@
       "exact_game_participation"
     ],
     "first_hosted_measurement": "https://github.com/Bet-Zero/nbatools/actions/runs/47500083653",
-    "exact_review": "0c6a9107c213e7e1771c7b9b8f34e2963a9c0c59"
+    "exact_review": "b13e551fc8ba5ab63526fde2b14be870561fd107"
   },
   "code_files": [
     {
@@ -47,11 +47,11 @@
     },
     {
       "path": "src/nbatools/commands/_qualified_query.py",
-      "sha256": "cb79fff5872dc35106558c14490bfa70e74a449a1ea49cd3542366502f3af1b7"
+      "sha256": "50721272c546b339fc7aefac29cf779a140271dde23c4eeeec7b4eea74d19b4e"
     },
     {
       "path": "src/nbatools/commands/_natural_query_execution.py",
-      "sha256": "393c2872313a657e5c8a7226a44a5e3f4c62e1a8fd63e21f4ce693dfae1fbc8c"
+      "sha256": "9c19a6eeb4e6df220f115db5b9b20c13ade3da49caa1f68acafd6a341e93eb81"
     },
     {
       "path": "src/nbatools/commands/natural_query.py",
@@ -91,7 +91,7 @@
     },
     {
       "path": "tests/cloud_w9_scoped_candidate_real_data.py",
-      "sha256": "92f39e2c46efd0b0305a41d382f3b9c2a445c7a3b0b3a489c03e16144a0c86d8"
+      "sha256": "7f1c721c4517561a5789e0686858289f0f3664a78693be0fbbd77dcb56e9e562"
     },
     {
       "path": "uv.lock",
