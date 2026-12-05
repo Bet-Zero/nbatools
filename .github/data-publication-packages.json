@@ -3888,11 +3888,11 @@
       ]
     },
     "w9-qualified-current-core-2026-v1": {
-      "publisher_sha": "a93ce6d63fb0038abe08a749b88502861944f586",
+      "publisher_sha": "a2979b23294003a0d873fcb368efbd9d6df9b448",
       "script": "tools/prepare_qualified_slice_package.py",
       "script_sha256": "d818d2617c533d14467e14326744fd5f9d3b66741f513f8743eab1816133734c",
       "inventory": "working/nba-tools-completion-program/source-evidence/w9-scoped-325/publication-inventory.json",
-      "inventory_sha256": "42afe33b72d5f1180652f51aefdf9d480a19b10b5c90bc7070051b5dd7fa5909",
+      "inventory_sha256": "c361022f2443a6d8951622217eed92f03a71cc125f181c97484cbcaec8c6202d",
       "generation_id": "qualified-current-core-2026-v1-20261205",
       "operations": [
         "validate",
@@ -3945,6 +3945,18 @@
                 "count": 3
               }
             ]
+          }
+        },
+        {
+          "query": "Stephen Curry stats in 2026-27",
+          "expected_route": "player_game_summary",
+          "summary": {
+            "player_name": "Stephen Curry",
+            "season_start": "2026-27",
+            "season_end": "2026-27",
+            "games": 10,
+            "pts_sum": 278.0,
+            "pts_avg": 27.8
           }
         },
         {
