@@ -1,11 +1,65 @@
 """Source revisions remain visible across batch boundaries."""
 
 import json
+from pathlib import Path
+from zipfile import ZipFile
 
 import pytest
 
-from tools.core_revision_evidence import plan_period_refresh, reconcile_core_revisions
-from tools.readiness_refresh import PERIOD_EVIDENCE_ENDPOINTS
+from tools.core_revision_evidence import (
+    _retained_game_evidence,
+    plan_period_refresh,
+    reconcile_core_revisions,
+)
+from tools.readiness_refresh import PERIOD_EVIDENCE_ENDPOINTS, SourceCache, git_blob
+
+
+@pytest.mark.parametrize("wrong_side", [False, True])
+def test_event_counts_bind_positive_actors_to_exact_sides(tmp_path, wrong_side):
+    archive = (
+        Path(__file__).resolve().parents[1]
+        / "working/nba-tools-completion-program/source-evidence"
+        / "w9-current-281-20261129/cloud-batch-303-20261202/originals.zip"
+    )
+    game_id, revision = "0022600312", "a" * 40
+    with ZipFile(archive) as zipped:
+        prefix = f"period-evidence/{game_id}"
+        whole = zipped.read(f"{prefix}/boxscoretraditionalv3.json")
+        pbp = zipped.read(f"{prefix}/playbyplayv3.json")
+    box = json.loads(whole)["boxScoreTraditional"]
+    official_final = {
+        side: {"teamId": box[side]["teamId"], "score": box[side]["statistics"]["points"]}
+        for side in ("homeTeam", "awayTeam")
+    }
+    if wrong_side:
+        events = json.loads(pbp)
+        action = next(
+            row
+            for row in events["game"]["actions"]
+            if row["actionType"] == "Turnover" and row["personId"] > 0
+        )
+        action["teamId"] = next(
+            value["teamId"]
+            for value in official_final.values()
+            if value["teamId"] != action["teamId"]
+        )
+        pbp = json.dumps(events).encode()
+    cache = SourceCache(tmp_path)
+    inventory = {"revision": revision, "entries": {}}
+    for endpoint, raw in (("boxscoretraditionalv3", whole), ("playbyplayv3", pbp)):
+        path = f"nba_stats/json/{endpoint}/2027/{game_id}.json"
+        blob = git_blob(raw)
+        cache.import_mirror(raw, path=path, blob=blob, revision=revision, provenance={})
+        inventory["entries"][endpoint] = [{"path": path, "sha": blob}]
+    proof, _, _, credits = _retained_game_evidence(cache, inventory, official_final, game_id)
+    if wrong_side:
+        assert credits is None
+        assert (
+            proof["play_by_play_error"]
+            == "Event count actor does not bind an exact whole-game side"
+        )
+    else:
+        assert credits and "play_by_play_error" not in proof
 
 
 def test_reconciliation_carries_changes_and_keeps_field_bases_distinct(tmp_path, monkeypatch):

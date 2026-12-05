@@ -46,6 +46,15 @@ def _retained_game_evidence(cache, inventory, game, game_id):
     try:
         pbp, events = retained("playbyplayv3")
         proof["play_by_play"] = events["sha256"]
+        for action in json.loads(pbp)["game"]["actions"]:
+            if action["actionType"] not in {"Turnover", "Rebound"}:
+                continue
+            team_id, actor = action["teamId"], action["personId"]
+            if type(team_id) is not int or type(actor) is not int:
+                raise ValueError("Event count actor does not bind an exact whole-game side")
+            team_credit = (actor == 0 and team_id in teams) or (team_id == 0 and actor in teams)
+            if not team_credit and (team_id, actor) not in players:
+                raise ValueError("Event count actor does not bind an exact whole-game side")
         _, credits, facts = count_events(pbp, whole)
         if not facts.get("period_scores"):
             raise ValueError("Play-by-play did not establish exact period scores")
