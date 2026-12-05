@@ -288,12 +288,35 @@ separate protected approvals.
    an empty pin, or a mismatching R2 manifest fails closed. No request parameter
    can select a generation; no local data is uploaded into Vercel.
 
-   For an approved Vercel share link, use the deployment's `_vercel_share`
-   exchange on the immutable hostname. Confirm that a subsequent ordinary GET
-   in the same session returns the NBA Tools page before sending a query. An SSO
-   redirect can set a cookie without granting access. Record the status and
-   request identifiers, keep the link value out of receipts, and revoke it
-   immediately after qualification.
+   Before requesting an approved share, run the browser preflight with the
+   hosted operator's Playwright and Chromium. It checks the actual built HTML,
+   configured TLS trust and visible query form. The preflight issues zero
+   query POSTs. Use the public app or a local production build as the origin.
+
+   ```sh
+   uv run --with playwright==1.62.0 python -m tools.preview_verification --chromium /usr/bin/chromium
+   ```
+
+   Prefer the existing authenticated Vercel route if the operator already has
+   access for that preview. For an explicitly approved deployment-scoped link,
+   use the connector's agreed TTL and immutable deployment ID and revoke the
+   link in the same operation's `finally` block. Pass the secret to
+   `exchange_share` in memory through hidden input. The helper verifies the
+   anonymous protection response, exchanges `_vercel_share` at the immutable
+   hostname, and confirms that an ordinary authenticated GET returns the
+   built nbatools shell. Keep link and cookie values out of receipts.
+
+   Use `browser_context` with the same authenticated Requests session
+   to render the deployed app. It uses the environment's trusted CA, keeps
+   all forwarded traffic on the expected origin, blocks service workers, permits
+   one query POST per fresh test context and preserves the actual response before UI assertions. Browser
+   page status checks may read health and freshness. Keep the one explicit
+   readiness read after the registered query sequence. Each protected run
+   must record the deployment and generation identities, query IDs and body
+   hashes, browser assertions and link revocation. If an interrupted run
+   has passing responses, verify their bound receipts and spend only the
+   unattempted query budget on the same immutable deployment.
+
 5. On at most two fresh deployments, make the **first query POST**, before any
    readiness/query warm-up: `Cavaliers record without Caris LeVert in 2024-25`.
    Save the actual HTTP response, request/deployment identifiers and external
