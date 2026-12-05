@@ -1,0 +1,514 @@
+{
+  "hosted_artifact_sha256": "831e31a2538b84218c58e06e867af9b4c562324864c735f83e76e6fa544544b2",
+  "hosted_request_sha": "98cbb7c7a210f9778d33236ab00c14a409952819",
+  "production_writes": 0,
+  "qualified_games": {
+    "0022600102": {
+      "canonical_period_rows_admitted": 0,
+      "native_player_advanced_windows": 0,
+      "official_base_period_observations": {
+        "1610612746": {
+          "h1": {
+            "listed_player_rows": 9,
+            "page_index": 3,
+            "points": 64,
+            "sum_player_seconds": 7200,
+            "team_seconds": 7200
+          },
+          "h2": {
+            "listed_player_rows": 9,
+            "page_index": 7,
+            "points": 53,
+            "sum_player_seconds": 7200,
+            "team_seconds": 7200
+          },
+          "q1": {
+            "listed_player_rows": 9,
+            "page_index": 1,
+            "points": 31,
+            "sum_player_seconds": 3600,
+            "team_seconds": 3600
+          },
+          "q2": {
+            "listed_player_rows": 9,
+            "page_index": 2,
+            "points": 33,
+            "sum_player_seconds": 3600,
+            "team_seconds": 3600
+          },
+          "q3": {
+            "listed_player_rows": 9,
+            "page_index": 4,
+            "points": 26,
+            "sum_player_seconds": 3600,
+            "team_seconds": 3600
+          },
+          "q4": {
+            "listed_player_rows": 9,
+            "page_index": 6,
+            "points": 27,
+            "sum_player_seconds": 3600,
+            "team_seconds": 3600
+          }
+        },
+        "1610612747": {
+          "h1": {
+            "listed_player_rows": 9,
+            "page_index": 3,
+            "points": 64,
+            "sum_player_seconds": 7200,
+            "team_seconds": 7200
+          },
+          "h2": {
+            "listed_player_rows": 9,
+            "page_index": 7,
+            "points": 61,
+            "sum_player_seconds": 7200,
+            "team_seconds": 7200
+          },
+          "q1": {
+            "listed_player_rows": 9,
+            "page_index": 1,
+            "points": 27,
+            "sum_player_seconds": 3600,
+            "team_seconds": 3600
+          },
+          "q2": {
+            "listed_player_rows": 9,
+            "page_index": 2,
+            "points": 37,
+            "sum_player_seconds": 3600,
+            "team_seconds": 3600
+          },
+          "q3": {
+            "listed_player_rows": 9,
+            "page_index": 4,
+            "points": 39,
+            "sum_player_seconds": 3600,
+            "team_seconds": 3600
+          },
+          "q4": {
+            "listed_player_rows": 9,
+            "page_index": 6,
+            "points": 22,
+            "sum_player_seconds": 3600,
+            "team_seconds": 3600
+          }
+        }
+      },
+      "official_event_witnesses": [
+        {
+          "page_index": 8,
+          "text": "07:03 K.Dunn REBOUND"
+        },
+        {
+          "page_index": 9,
+          "text": ":53.1 K.Dunn REBOUND"
+        },
+        {
+          "page_index": 13,
+          "text": "10:55 K.Dunn REBOUND"
+        },
+        {
+          "page_index": 13,
+          "text": "07:23 K.Dunn REBOUND"
+        }
+      ],
+      "original_sha256": "bbfd844f80a989e20826e84106811dea0f7aa2acd2fbb341d9e1db02eb6f9df9",
+      "reconciled_fields": [
+        {
+          "alternate_base_log": 23,
+          "alternate_player_event_count": null,
+          "alternate_traditional": 24,
+          "credited_action_ids": null,
+          "expected_scorer_value": 23.0,
+          "field": "DREB",
+          "final_box_page": 0,
+          "incumbent_current": 23.0,
+          "incumbent_prior": 24.0,
+          "official_scorer_box": 23,
+          "player_id": null,
+          "status": "corroborated_by_official_scorer",
+          "team_id": 1610612746
+        },
+        {
+          "alternate_base_log": 34,
+          "alternate_player_event_count": null,
+          "alternate_traditional": 35,
+          "credited_action_ids": null,
+          "expected_scorer_value": 34.0,
+          "field": "REB",
+          "final_box_page": 0,
+          "incumbent_current": 34.0,
+          "incumbent_prior": 35.0,
+          "official_scorer_box": 34,
+          "player_id": null,
+          "status": "corroborated_by_official_scorer",
+          "team_id": 1610612746
+        },
+        {
+          "alternate_base_log": 4,
+          "alternate_player_event_count": 4,
+          "alternate_traditional": 5,
+          "credited_action_ids": [
+            48,
+            111,
+            258,
+            286
+          ],
+          "expected_scorer_value": 4.0,
+          "field": "DREB",
+          "final_box_page": 0,
+          "incumbent_current": 4.0,
+          "incumbent_prior": 5.0,
+          "official_scorer_box": 4,
+          "player_id": 1627739,
+          "status": "corroborated_by_official_scorer",
+          "team_id": 1610612746
+        },
+        {
+          "alternate_base_log": 4,
+          "alternate_player_event_count": 5,
+          "alternate_traditional": 5,
+          "credited_action_ids": [
+            46,
+            48,
+            111,
+            258,
+            286
+          ],
+          "expected_scorer_value": 4.0,
+          "field": "REB",
+          "final_box_page": 0,
+          "incumbent_current": 4.0,
+          "incumbent_prior": 5.0,
+          "official_scorer_box": 4,
+          "player_id": 1627739,
+          "status": "corroborated_by_official_scorer",
+          "team_id": 1610612746
+        }
+      ],
+      "source_url": "https://statsdmz.nba.com/pdfs/20261023/20261023_LACLAL_book.pdf",
+      "whole_game_totals": {
+        "1610612746": {
+          "listed_scored_rows": 9,
+          "total": {
+            "AST": 24,
+            "BLK": 4,
+            "DREB": 23,
+            "FG3A": 37,
+            "FG3M": 16,
+            "FGA": 83,
+            "FGM": 41,
+            "FTA": 25,
+            "FTM": 19,
+            "OREB": 11,
+            "PF": 21,
+            "PLUS_MINUS": -8,
+            "PTS": 117,
+            "REB": 34,
+            "STL": 13,
+            "TOV": 25,
+            "seconds": 14400
+          }
+        },
+        "1610612747": {
+          "listed_scored_rows": 9,
+          "total": {
+            "AST": 29,
+            "BLK": 9,
+            "DREB": 29,
+            "FG3A": 32,
+            "FG3M": 14,
+            "FGA": 79,
+            "FGM": 46,
+            "FTA": 25,
+            "FTM": 19,
+            "OREB": 8,
+            "PF": 22,
+            "PLUS_MINUS": 8,
+            "PTS": 125,
+            "REB": 37,
+            "STL": 13,
+            "TOV": 21,
+            "seconds": 14400
+          }
+        }
+      }
+    },
+    "0022600306": {
+      "canonical_period_rows_admitted": 0,
+      "native_player_advanced_windows": 0,
+      "official_base_period_observations": {
+        "1610612753": {
+          "h1": {
+            "listed_player_rows": 9,
+            "page_index": 3,
+            "points": 52,
+            "sum_player_seconds": 7200,
+            "team_seconds": 7200
+          },
+          "h2": {
+            "listed_player_rows": 9,
+            "page_index": 7,
+            "points": 56,
+            "sum_player_seconds": 7200,
+            "team_seconds": 7200
+          },
+          "q1": {
+            "listed_player_rows": 9,
+            "page_index": 1,
+            "points": 29,
+            "sum_player_seconds": 3600,
+            "team_seconds": 3600
+          },
+          "q2": {
+            "listed_player_rows": 9,
+            "page_index": 2,
+            "points": 23,
+            "sum_player_seconds": 3600,
+            "team_seconds": 3600
+          },
+          "q3": {
+            "listed_player_rows": 9,
+            "page_index": 4,
+            "points": 29,
+            "sum_player_seconds": 3600,
+            "team_seconds": 3600
+          },
+          "q4": {
+            "listed_player_rows": 9,
+            "page_index": 6,
+            "points": 27,
+            "sum_player_seconds": 3600,
+            "team_seconds": 3600
+          }
+        },
+        "1610612765": {
+          "h1": {
+            "listed_player_rows": 10,
+            "page_index": 3,
+            "points": 52,
+            "sum_player_seconds": 7200,
+            "team_seconds": 7200
+          },
+          "h2": {
+            "listed_player_rows": 10,
+            "page_index": 7,
+            "points": 49,
+            "sum_player_seconds": 7199,
+            "team_seconds": 7200
+          },
+          "q1": {
+            "listed_player_rows": 9,
+            "page_index": 1,
+            "points": 18,
+            "sum_player_seconds": 3600,
+            "team_seconds": 3600
+          },
+          "q2": {
+            "listed_player_rows": 10,
+            "page_index": 2,
+            "points": 34,
+            "sum_player_seconds": 3600,
+            "team_seconds": 3600
+          },
+          "q3": {
+            "listed_player_rows": 10,
+            "page_index": 4,
+            "points": 23,
+            "sum_player_seconds": 3600,
+            "team_seconds": 3600
+          },
+          "q4": {
+            "listed_player_rows": 10,
+            "page_index": 6,
+            "points": 26,
+            "sum_player_seconds": 3600,
+            "team_seconds": 3600
+          }
+        }
+      },
+      "official_event_witnesses": [
+        {
+          "page_index": 8,
+          "text": "09:52 J.Green STEAL J.Suggs Bad Pass TURNOVER #1"
+        },
+        {
+          "page_index": 8,
+          "text": "07:13 D.Bane Foul TURNOVER #4"
+        },
+        {
+          "page_index": 13,
+          "text": "10:03 J.Green STEAL F.Wagner Lost Ball TURNOVER #12"
+        },
+        {
+          "page_index": 15,
+          "text": "07:29 Magic Shot Clock TURNOVER #16"
+        },
+        {
+          "page_index": 15,
+          "text": "06:25 D.Bane Traveling TURNOVER #17"
+        }
+      ],
+      "original_sha256": "69a5dbf1b4fc86f270e51ef96b4ebb0802e61bbd4a42fb9087c6ca1f5fc20596",
+      "reconciled_fields": [
+        {
+          "alternate_base_log": 20.0,
+          "alternate_event_turnover_split": {
+            "player_action_ids": [
+              20,
+              28,
+              36,
+              54,
+              119,
+              144,
+              170,
+              174,
+              181,
+              185,
+              217,
+              254,
+              268,
+              277,
+              355,
+              368,
+              406,
+              417,
+              435,
+              449
+            ],
+            "team_only_action_ids": [
+              396
+            ]
+          },
+          "alternate_player_event_count": null,
+          "alternate_traditional": 20,
+          "alternate_traditional_sum_player_turnovers": 20,
+          "credited_action_ids": null,
+          "expected_scorer_value": 19.0,
+          "field": "TOV",
+          "final_box_page": 0,
+          "incumbent_current": 19.0,
+          "incumbent_prior": 20.0,
+          "official_scorer_box": 19,
+          "player_id": null,
+          "status": "corroborated_by_official_scorer",
+          "team_id": 1610612753
+        },
+        {
+          "alternate_base_log": 2,
+          "alternate_player_event_count": null,
+          "alternate_traditional": 3,
+          "credited_action_ids": null,
+          "expected_scorer_value": 2.0,
+          "field": "TOV",
+          "final_box_page": 0,
+          "incumbent_current": 2.0,
+          "incumbent_prior": 3.0,
+          "official_scorer_box": 2,
+          "player_id": 1630217,
+          "status": "corroborated_by_official_scorer",
+          "team_id": 1610612753
+        },
+        {
+          "alternate_base_log": 8,
+          "alternate_player_event_count": null,
+          "alternate_traditional": 9,
+          "credited_action_ids": null,
+          "expected_scorer_value": 8.0,
+          "field": "STL",
+          "final_box_page": 0,
+          "incumbent_current": 8.0,
+          "incumbent_prior": 9.0,
+          "official_scorer_box": 8,
+          "player_id": null,
+          "status": "corroborated_by_official_scorer",
+          "team_id": 1610612765
+        },
+        {
+          "alternate_base_log": 2,
+          "alternate_player_event_count": null,
+          "alternate_traditional": 3,
+          "credited_action_ids": null,
+          "expected_scorer_value": 2.0,
+          "field": "STL",
+          "final_box_page": 0,
+          "incumbent_current": 2.0,
+          "incumbent_prior": 3.0,
+          "official_scorer_box": 2,
+          "player_id": 1629750,
+          "status": "corroborated_by_official_scorer",
+          "team_id": 1610612765
+        }
+      ],
+      "source_url": "https://statsdmz.nba.com/pdfs/20261129/20261129_ORLDET_book.pdf",
+      "whole_game_totals": {
+        "1610612753": {
+          "listed_scored_rows": 9,
+          "total": {
+            "AST": 29,
+            "BLK": 3,
+            "DREB": 31,
+            "FG3A": 32,
+            "FG3M": 13,
+            "FGA": 80,
+            "FGM": 38,
+            "FTA": 27,
+            "FTM": 19,
+            "OREB": 20,
+            "PF": 21,
+            "PLUS_MINUS": 7,
+            "PTS": 108,
+            "REB": 51,
+            "STL": 9,
+            "TOV": 19,
+            "seconds": 14400
+          }
+        },
+        "1610612765": {
+          "listed_scored_rows": 10,
+          "total": {
+            "AST": 27,
+            "BLK": 4,
+            "DREB": 17,
+            "FG3A": 33,
+            "FG3M": 11,
+            "FGA": 85,
+            "FGM": 39,
+            "FTA": 17,
+            "FTM": 12,
+            "OREB": 14,
+            "PF": 20,
+            "PLUS_MINUS": -7,
+            "PTS": 101,
+            "REB": 31,
+            "STL": 8,
+            "TOV": 12,
+            "seconds": 14400
+          }
+        }
+      }
+    }
+  },
+  "unresolved_from_original_22": 0,
+  "w8_storage_observation": {
+    "candidate_increment_measured": false,
+    "checked_at": "2026-12-05T06:59:12.099734+00:00",
+    "generation": "availability-gsw-phx-team-2025-v1-20261130",
+    "logical": {
+      "file_count": 755,
+      "total_bytes": 420788207
+    },
+    "manifest_sha256": "eabe82506ed6aec0eabd349ca4a358f9ff388129571164b941f5f980ed296a7d",
+    "production_writes": 0,
+    "storage": {
+      "conservative_projected_bytes": 4485386869,
+      "current_bytes": 4475386869,
+      "inventory_list_requests": 12,
+      "limit_bytes": 10000000000
+    }
+  },
+  "whole_game_fields_corroborated_by_alternate": 14,
+  "whole_game_fields_corroborated_by_gamebooks": 8
+}
