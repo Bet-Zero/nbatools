@@ -61,6 +61,12 @@ def _validate_receipt(receipt: dict, season: str, kind: str) -> dict[str, str]:
         raise ValueError("Qualified slice cutoff or source clock differs")
     if not _DIGEST.fullmatch(receipt["source_schedule_sha256"]):
         raise ValueError("Qualified slice schedule original is unbound")
+    restrictions = receipt.get("unqualified_metrics", {})
+    if not isinstance(restrictions, dict) or any(
+        name not in {"team_game_stats", "player_game_stats"} or metrics != ["tov"]
+        for name, metrics in restrictions.items()
+    ):
+        raise ValueError("Unsupported qualified slice metric restriction")
     document = receipt["validation"]
     specs = _specs(receipt)
     if (
@@ -213,6 +219,7 @@ def build_receipt(
     source_as_of: str,
     source_schedule_sha256: str,
     datasets: tuple[str, ...],
+    unqualified_metrics: dict[str, list[str]] | None = None,
 ) -> dict:
     """Build a checked receipt for the selected files without changing full-slice acceptance."""
     receipt = {
@@ -230,6 +237,8 @@ def build_receipt(
         },
     }
     receipt["validation"] = _rebuild_validation(root, receipt)
+    if unqualified_metrics:
+        receipt["unqualified_metrics"] = unqualified_metrics
     availability = f"raw/player_game_availability/{directory(season, kind).name}.csv"
     if (root / availability).is_file():
         from nbatools.commands.pipeline.pull_player_game_availability import validate_publication

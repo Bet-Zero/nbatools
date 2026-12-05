@@ -114,3 +114,11 @@ remain reserved.
 [Original acceptance](acceptance-baseline-pr582.md) ·
 [Dated coverage](data-quality/DQ-006.json) ·
 [Carry-forward](checkpoint-history-20261112.md)
+
+**Next refresh evidence.** The December 4 candidate is staged against the
+verified December 3 backup. Independent official books support the two
+corrected player turnover rows. The candidate withholds full-team turnover
+counts because source definitions differ across games. Continue exact-head
+read-only preparation and account-inventory checks before the next
+protected upload. The original period and Advanced obligations remain open.
+[Retained inputs and proposed refresh](source-evidence/w9-refresh-327/README.md)
