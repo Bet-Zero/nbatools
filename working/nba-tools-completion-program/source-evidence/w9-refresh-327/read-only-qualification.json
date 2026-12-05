@@ -1,0 +1,144 @@
+{
+  "reviewed_head": "937673c090890b4d42ceea7537b4290c560c5c0f",
+  "read_only_run": 47579061693,
+  "read_only_job": 145859255715,
+  "selected": 1,
+  "executed": 1,
+  "passed": 1,
+  "skipped": 0,
+  "budget": {
+    "current_bytes": 4479511838,
+    "projected_with_reserve_bytes": 4493252007,
+    "cap_bytes": 10000000000,
+    "margin_bytes": 5506747993,
+    "inventory_list_requests": 12
+  },
+  "production_writes": 0,
+  "raw_qa": {
+    "case_count": 621,
+    "corpus_sha256": "d9dd6f96cca4bfa15f19b6b805dd1d1f9d507d881853dcfee2e3b41e73cb964f",
+    "expectation_case_counts": {
+      "fail": 69,
+      "pass": 552
+    },
+    "failed_case_ids": [
+      "jokic_triple_double_count",
+      "hottest_3_game_scoring_stretch",
+      "most_points_last_night",
+      "best_offensive_teams",
+      "team_wins_leaderboard",
+      "most_assists_single_game",
+      "most_rebounds_single_game",
+      "most_rebounds_single_game_this_year_public_sweep",
+      "top_scoring_games_single_game_007",
+      "highest_team_scoring_games_single_game_007",
+      "most_points_by_team_in_game_007",
+      "highest_scoring_teams_season_leader_boundary_007",
+      "luka_stats_this_season_public_sweep",
+      "tatum_good_teams",
+      "bucks_without_giannis",
+      "knicks_without_brunson",
+      "pqa_availability_synonym_reaves_available",
+      "best_5_game_assist_stretch",
+      "jokic_5_game_rebound_stretch",
+      "team_5_game_scoring_stretch",
+      "total_rebound_leaders_this_year",
+      "usage_rate_leader",
+      "most_30_point_games",
+      "offensive_rating_team_leader",
+      "net_rating_team_leaders",
+      "fewest_points_allowed_team_leader",
+      "team_road_record_leaders",
+      "tatum_playoff_teams_summary",
+      "anthony_davis_without_lebron_summary",
+      "maxey_without_embiid_summary",
+      "c2_league_best_team_stretch",
+      "centers_rebound_leaders_wave4",
+      "guards_scoring_leaders_wave4",
+      "forwards_efg_leaders_wave4",
+      "point_guard_assist_leaders_wave4",
+      "centers_blocks_leaders_wave4",
+      "forwards_fg_percentage_leaders_wave4",
+      "rookie_scoring_leaders_wave4",
+      "bench_scoring_leaders_wave4",
+      "starter_assist_leaders_wave4",
+      "jokic_as_starter_summary_wave4",
+      "malik_monk_off_bench_summary_wave4",
+      "pace_team_leaders_wave4",
+      "def_rating_team_leaders_wave4",
+      "most_points_allowed_team_leaders_wave4",
+      "opponent_ppg_leaders_wave4",
+      "assist_percentage_leader_wave4",
+      "turnover_rate_leader_wave4",
+      "celtics_against_east_record_wave4",
+      "thirty_point_games_hyphen_wave5",
+      "worst_road_record_wave5",
+      "tatum_versus_good_teams_wave5",
+      "question_form_lebron_durant_comparison_wave2b",
+      "warriors_lakers_record_this_season_wave5",
+      "rookie_assist_leaders_wave5",
+      "bench_rebound_leaders_wave5",
+      "warriors_net_rating_single_team_wave5",
+      "fastest_pace_teams_wave5",
+      "pqa_player_stats_sentence_luka_played",
+      "pqa_player_stats_synonym_luka_averages",
+      "fan_playoff_stats_this_year_honest_season",
+      "fan_kings_pace_scalar",
+      "b1_best_three_point_pct_minimum_attempts",
+      "b1_team_three_point_pct_minimum_attempts",
+      "b1_most_games_played",
+      "b1_who_played_most_games",
+      "c2_unsized_team_stretch",
+      "c2_player_three_point_shooting_stretch",
+      "k12_n1"
+    ]
+  },
+  "raw_qa_disposition": {
+    "new_case_ids": [],
+    "resolved_case_ids": [],
+    "changed_assertion_id": "most_points_last_night",
+    "independent_expected": {
+      "game_date": "2026-12-04",
+      "player_id": 1641705,
+      "points": 40
+    }
+  },
+  "filters": {
+    "configured_comparisons": 521,
+    "comparable_comparisons": 477,
+    "verdict_counts": {
+      "APPLIED": 148,
+      "REFUSED": 327,
+      "LIED": 0,
+      "DROPPED": 2,
+      "NO_SIGNAL": 44,
+      "ERROR": 0
+    },
+    "status": "PASS_WITH_GAPS"
+  },
+  "expiry_boundary_replay": {
+    "source_as_of": "2026-12-05T11:30:23.302300+00:00",
+    "freshness_expires_at": "2026-12-06T11:30:23.302300+00:00",
+    "replay": [
+      {
+        "checked_at": "2026-12-06T11:30:22.302300+00:00",
+        "source_within_limit": true,
+        "due_games": 327,
+        "missing": []
+      },
+      {
+        "checked_at": "2026-12-06T11:30:23.302300+00:00",
+        "source_within_limit": true,
+        "due_games": 327,
+        "missing": []
+      },
+      {
+        "checked_at": "2026-12-06T11:30:24.302300+00:00",
+        "source_within_limit": false,
+        "due_games": 327,
+        "missing": []
+      }
+    ],
+    "produces_live_acceptance": false
+  }
+}

@@ -61,14 +61,19 @@ observations. The source follow-up is separate.
 [Candidate qualification](source-evidence/w9-scoped-325/README.md) ·
 [Raw QA and hosted evidence](source-evidence/w9-scoped-325/acceptance/README.md)
 
-Renewed incumbent and alternate archives agree on 327 finals through December 4
-and on the 38 newly added player lines. Their official schedule clocks fall
-within 24 hours at capture and agree with final-game chronology. Finish the
-reviewed repeatable replacement qualification, including the two new team
-turnover-basis differences, then use the approved candidate and protected
-publication gates. Keep the strict 24-hour and complete due-game checks.
-[Prior alternate scope and chronology evidence](source-evidence/w9-current-281-20261129/alternate-archive-20261205/README.md) ·
-[Clock guard](https://github.com/Bet-Zero/nbatools/pull/708)
+**Next refresh.** The recovered December 3 base supports a candidate with
+327 games through December 4. The alternate and incumbent schedules match
+all final identities and scores. The newer official clock is December 5
+at 11:30:23 UTC. The independent scorer books resolve two player turnover
+corrections. Full-team turnovers remain withheld because the source bases
+differ on 364 sides. The exact candidate passed read-only R2 numerical
+validation, with 11 planned candidate writes totaling 3,740,169 bytes and
+5,506,747,993 bytes of measured headroom after reserve. A clean local
+recovery verified 791 files. Prepare the protected candidate-only approval
+on this exact base, then verify upload and hosted acceptance before a
+separate activation decision.
+[Refresh evidence](source-evidence/w9-refresh-327/README.md) ·
+[Authenticated preparation](https://github.com/Bet-Zero/nbatools/actions/runs/47579061693)
 
 The 22 carried count revisions are corroborated. Four official gamebooks
 and the alternate full-game logs resolved the later cross-source differences.
@@ -114,11 +119,3 @@ remain reserved.
 [Original acceptance](acceptance-baseline-pr582.md) ·
 [Dated coverage](data-quality/DQ-006.json) ·
 [Carry-forward](checkpoint-history-20261112.md)
-
-**Next refresh evidence.** The December 4 candidate is staged against the
-verified December 3 backup. Independent official books support the two
-corrected player turnover rows. The candidate withholds full-team turnover
-counts because source definitions differ across games. Continue exact-head
-read-only preparation and account-inventory checks before the next
-protected upload. The original period and Advanced obligations remain open.
-[Retained inputs and proposed refresh](source-evidence/w9-refresh-327/README.md)

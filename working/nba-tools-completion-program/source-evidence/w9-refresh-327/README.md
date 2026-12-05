@@ -99,3 +99,15 @@ The held official books also provide 24 team quarter and half rows and
 scoring totals and displayed minute denominators reconcile to each final.
 The partial scorer evidence admits zero canonical period rows.
 [Scorer window receipt](scorer-period-witnesses.json)
+
+Authenticated read-only preparation verified the production base before and
+after composing the frozen package. Its storage listing projects
+4,493,252,007 bytes including reserve against the 10,000,000,000-byte cap.
+The still-open Raw QA case IDs exactly match the December 3 candidate.
+“Who scored the most points last night?” now has a verified result for
+December 4: Victor Wembanyama led with 40. The retained no-data expectation
+predates that cutoff. The replay checks the official clock at and just past
+expiry while holding all 327 then-due games. A future observed freshness cycle
+still requires a new coherent source arrival.
+[Authenticated preparation](https://github.com/Bet-Zero/nbatools/actions/runs/47579061693) ·
+[Verification summary](read-only-qualification.json)
