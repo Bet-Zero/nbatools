@@ -80,13 +80,20 @@ def prepare(artifacts: Path, work: Path, generation: str, *, base_data: Path | N
     if old_scope.exists():
         previous = json.loads((old_scope / RECEIPT).read_bytes())
         updated = json.loads((new_scope / RECEIPT).read_bytes())
+        before_files = {
+            entry["path"]: entry["file_sha256"] for entry in previous["validation"]["datasets"]
+        } | previous.get("supplemental_files", {})
+        after_files = {
+            entry["path"]: entry["file_sha256"] for entry in updated["validation"]["datasets"]
+        } | updated.get("supplemental_files", {})
         if (
-            updated == previous
-            or updated["through"] < previous["through"]
+            updated["through"] < previous["through"]
             or datetime.fromisoformat(updated["source_as_of"])
             < datetime.fromisoformat(previous["source_as_of"])
+            or not before_files.keys() <= after_files.keys()
+            or before_files == after_files
         ):
-            raise ValueError("Qualified slice replacement is unchanged or regresses its cutoff")
+            raise ValueError("Qualified slice replacement is unchanged or regresses its coverage")
         shutil.rmtree(old_scope)
     old_scope.parent.mkdir(parents=True, exist_ok=True)
     new_scope.rename(old_scope)

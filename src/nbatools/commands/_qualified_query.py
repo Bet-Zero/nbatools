@@ -4,7 +4,8 @@ import re
 from contextlib import nullcontext
 from datetime import date
 
-from nbatools.commands._date_utils import MONTH_NAME_TO_NUM
+from nbatools.commands._date_utils import MONTH_NAME_TO_NUM, read_explicit_date_list
+from nbatools.commands._parse_helpers import wants_leaderboard
 from nbatools.commands._seasons import resolve_seasons
 from nbatools.data_source import qualified_data_paths
 from nbatools.qualified_slices import directory, read_slice
@@ -30,6 +31,14 @@ _PLAYER_ROUTES = {
     "player_compare",
     "player_split_summary",
     "player_streak_finder",
+    "player_occurrence_leaders",
+}
+_RANKING_ROUTES = {
+    "top_team_games",
+    "top_player_games",
+    "season_team_leaders",
+    "season_leaders",
+    "team_occurrence_leaders",
     "player_occurrence_leaders",
 }
 _CORE_STATS = frozenset(
@@ -138,6 +147,21 @@ def query_scope(route, kwargs, extra=None, *, parsed=None):
         refuse("This query operation has no qualified data scope")
     if parsed is not None:
         text = parsed["normalized_query"]
+        from nbatools.commands.natural_query import _MISSED_GAMES
+
+        if (
+            route in _PLAYER_ROUTES
+            and not kwargs.get("without_player")
+            and (
+                _MISSED_GAMES.search(text) or re.search(r"\b(?:sat|sit|sits|sitting)\s+out\b", text)
+            )
+        ):
+            refuse("The requested absence has no qualified execution path")
+        if route not in _RANKING_ROUTES and wants_leaderboard(text):
+            refuse("The requested ranking has no qualified execution path")
+        date_list = read_explicit_date_list(text, receipt["season"])
+        if date_list and date_list[0] != sorted(set(kwargs.get("game_dates") or ())):
+            refuse("The requested date list has no qualified execution path")
         if any(
             parsed.get(key) and parsed[key] != kwargs.get(key) for key in ("quarter", "half")
         ) or (_PERIOD_WORD.search(text) and not (kwargs.get("quarter") or kwargs.get("half"))):
