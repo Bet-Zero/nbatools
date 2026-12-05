@@ -1,0 +1,50 @@
+[
+  {
+    "query": "Stephen Curry stats in 2026-27",
+    "request": {
+      "status": 200,
+      "request_id": "cle1::iad1::glnt4-1796509391188-898bf3fdf6ca",
+      "sha256": "b03e5a67942629995bb9d15c154a0a25ecea859e939f0b9dce8e854b14e3e5f3"
+    },
+    "viewports": [
+      {
+        "width": 1280,
+        "height": 900,
+        "visible_cutoff": "2026-12-03",
+        "visible_notice": "Usage, assist, rebound and turnover rates lack qualified coverage.",
+        "screenshot_sha256": "e763ecba0b5846da9ae2cd702fa4624386d84852f2bd20cb82e60c57a5e22de9"
+      },
+      {
+        "width": 390,
+        "height": 844,
+        "visible_cutoff": "2026-12-03",
+        "visible_notice": "Usage, assist, rebound and turnover rates lack qualified coverage.",
+        "screenshot_sha256": "ccf4d30cfe1f0bd8a51678a8df32e8e76addce4db75a277c82575ca613ddc229"
+      }
+    ]
+  },
+  {
+    "query": "Lakers first quarter points per game in 2026-27",
+    "request": {
+      "status": 200,
+      "request_id": "cle1::iad1::5nc6l-1796509392959-624792258884",
+      "sha256": "79b547d06c9daa82b3e5a5f3c1921476cdae8e3a785b81d85b9ab5996aa3f794"
+    },
+    "viewports": [
+      {
+        "width": 390,
+        "height": 844,
+        "visible_cutoff": "2026-12-03",
+        "visible_notice": "Data Not Available",
+        "screenshot_sha256": "d6b26fe1d219701c15b1d986b30c56a2f2c8d5389a0d65049fc117b4fb587c69"
+      },
+      {
+        "width": 1280,
+        "height": 900,
+        "visible_cutoff": "2026-12-03",
+        "visible_notice": "Data Not Available",
+        "screenshot_sha256": "c46a898cb38854e6ef97e429aea49af963dd3dc07ca059502ed8c88dbed7d53d"
+      }
+    ]
+  }
+]
