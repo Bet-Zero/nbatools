@@ -69,6 +69,29 @@ class _Generation:
 _REQUEST_GENERATION: ContextVar[_Generation | None] = ContextVar(
     "nbatools_request_data_generation", default=None
 )
+_QUALIFIED_PATHS: ContextVar[Mapping[str, str] | None] = ContextVar(
+    "nbatools_qualified_dataset_paths", default=None
+)
+
+
+@contextmanager
+def qualified_data_paths(paths: Mapping[str, str]) -> Iterator[None]:
+    """Expose only the slice objects admitted for the current query."""
+    if not paths:
+        yield
+        return
+    token = _QUALIFIED_PATHS.set(paths)
+    try:
+        yield
+    finally:
+        _QUALIFIED_PATHS.reset(token)
+
+
+def _qualified_path(path: str | Path) -> str | Path:
+    paths = _QUALIFIED_PATHS.get()
+    if paths is None or Path(path).is_absolute():
+        return path
+    return paths.get(_logical_relative_path(path).as_posix(), path)
 
 
 class DataSourceError(Exception):
@@ -106,7 +129,12 @@ def data_source_cache_key() -> str:
     """Return a cache key for the source and the request-pinned generation."""
     generation = _current_generation()
     key = f"{_data_source_config_key()}:{generation.id}"
-    return f"{key}:{generation.manifest_sha256}" if generation.manifest_sha256 else key
+    if generation.manifest_sha256:
+        key = f"{key}:{generation.manifest_sha256}"
+    if paths := _QUALIFIED_PATHS.get():
+        scope = hashlib.sha256(json.dumps(dict(paths), sort_keys=True).encode()).hexdigest()
+        key = f"{key}:qualified:{scope}"
+    return key
 
 
 def verified_generation_files() -> Mapping[str, GenerationFile] | None:
@@ -190,12 +218,12 @@ def reset_data_source_cache() -> None:
 
 def data_exists(path: str | Path) -> bool:
     """Return whether a logical data path exists in the configured source."""
-    return _get_data_source().exists(path)
+    return _get_data_source().exists(_qualified_path(path))
 
 
 def data_path(path: str | Path) -> Path:
     """Resolve a logical data path to a local filesystem path."""
-    return _get_data_source().resolve_path(path)
+    return _get_data_source().resolve_path(_qualified_path(path))
 
 
 def data_glob(pattern: str | Path) -> list[Path]:
@@ -211,7 +239,7 @@ def data_prefetch(paths: Iterable[str | Path]) -> None:
     """
     source = _get_data_source()
     if isinstance(source, _R2DataSource):
-        source.prefetch(paths)
+        source.prefetch(_qualified_path(path) for path in paths)
 
 
 def data_read_csv(path: str | Path, *args: Any, **kwargs: Any) -> pd.DataFrame:

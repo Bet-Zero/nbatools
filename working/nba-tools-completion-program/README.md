@@ -52,15 +52,24 @@ recurring physical increments and retain all current recovery safeguards.
 [Backup and restore](https://github.com/Bet-Zero/nbatools/releases/tag/cloud-backup-46638975958) ·
 [Production monitor](https://github.com/Bet-Zero/nbatools/actions/runs/46827932870)
 
-**W9 scope and next action.** The first qualified release still targets
-Philadelphia missed-game counts and Lakers participation. The alternate archive
+**W9 scope and next action.** The owner approved sequencing by each question's
+qualified dataset dependencies. The 325-game fixed-cutoff candidate covers
+whole-game team and player queries and exact-game participation through
+December 3. It also qualifies six club-scoped Philadelphia misses, three at
+home, and the two Lakers nonappearances. The next delivery step is hosted
+read-only preparation against the active base, then the exact candidate-only
+upload decision and protected deployed acceptance.
+[Candidate scope, evidence and manifest proposal](source-evidence/w9-scoped-325/README.md)
+
+The alternate archive
 host now returns data in Cloud. Both captures agree with all 325 incumbent
 due finals, but the alternate schedule calls a game final while its NBA source
 timestamp predates tipoff. Its four whole-game logs contain no native
 Advanced period windows, and 20 sampled per-game wrappers contain no native
 Traditional period windows. The retained schedule check now rejects that
-chronology. Recheck a changed coherent schedule body through the incumbent's
-known stale interval. Keep the 24-hour clock and due-game guarantees.
+chronology. The incumbent exceeded 24 hours and the alternate returned the
+unchanged, contradictory schedule. Qualify a changed coherent body and keep
+the 24-hour clock and due-game guarantees.
 [Alternate source and sequencing evidence](source-evidence/w9-current-281-20261129/alternate-archive-20261205/README.md) ·
 [Clock guard](https://github.com/Bet-Zero/nbatools/pull/708)
 
@@ -75,14 +84,13 @@ No cloud retry of that diagnosed route or repeated Team Base request is needed.
 The isolated 286-game provisional Philadelphia and Lakers proof remains
 applicable to its cutoff. [Prior W9 source and provisional evidence](source-evidence/w9-current-281-20261129/README.md)
 
-Qualify the explicit-cutoff participation journeys first in isolation. Hold the
-shared default route and strict Live claims to their existing full requirements.
-Bring any protected scoped delivery decision only when an exact scope passes.
-For full Live, measure successive actual refreshes, rechecks at expiry,
+Qualify fixed-cutoff questions on the shared engine and retain separate strict
+Live acceptance. For full Live, measure successive actual refreshes, rechecks at expiry,
 corrections and failure/retry, and bind a qualified candidate to the W8
 increment, exact hosted acceptance, same-base publication, independent restore,
 24-hour recovery point and eight-hour recovery time. Actual publication and
-unattended operation remain reserved. No active W9 production run or candidate.
+unattended operation remain reserved. The active production generation remains
+historical.
 
 **Original ledger and decisions.** K08 remains 17 PASS / 25 MISSING DATA /
 4 LIVE. Requirement #33 still returns Lakers 53–29 over 82 selected-team

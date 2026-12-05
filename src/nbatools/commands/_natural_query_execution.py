@@ -994,6 +994,29 @@ def _execute_build_result(
     kwargs: dict,
     extra_conditions: list[dict] | None = None,
 ):
+    from nbatools.commands._qualified_query import UnqualifiedRequest, query_scope
+
+    try:
+        context, coverage = query_scope(route, kwargs, extra_conditions)
+    except UnqualifiedRequest as exc:
+        result = NoResult(
+            query_class=route_to_query_class(route), reason="no_data", notes=[str(exc)]
+        )
+        if exc.coverage:
+            result.metadata["data_scope"] = exc.coverage
+        return result
+    with context:
+        result = _execute_route_result(route, kwargs, extra_conditions)
+    if coverage:
+        result.metadata["data_scope"] = coverage
+        result.current_through = coverage["through"]
+        result = _append_result_notes(
+            result, [f"Qualified {coverage['season']} snapshot through {coverage['through']}."]
+        )
+    return result
+
+
+def _execute_route_result(route: str, kwargs: dict, extra_conditions: list[dict] | None):
     """Build a structured result directly from a command's build_result()."""
     if extra_conditions is None:
         extra_conditions = []
@@ -1425,6 +1448,10 @@ def _execute_or_query_build_result(query: str) -> tuple:
         return yes_no
 
     full = parse_query(query)
+    from nbatools.commands._qualified_query import requested_slice
+
+    if requested_slice(full.get("route_kwargs") or {}):
+        raise ValueError("OR queries need verified combined coverage for a fixed-cutoff snapshot.")
     if full.get("route") == "player_game_finder" and (full.get("route_kwargs") or {}).get(
         "condition_expression"
     ):
@@ -1688,6 +1715,12 @@ def _execute_grouped_boolean_build_result(condition_text: str, parsed: dict):
     of raw query string access.
     """
     route = parsed["route"]
+    from nbatools.commands._qualified_query import requested_slice
+
+    if requested_slice(parsed.get("route_kwargs") or {}):
+        raise ValueError(
+            "Grouped queries need verified combined coverage for a fixed-cutoff snapshot."
+        )
     if parsed.get("last_n_scope") == "original_window":
         raise ValueError("Original participation windows with grouped logic are not yet supported")
 

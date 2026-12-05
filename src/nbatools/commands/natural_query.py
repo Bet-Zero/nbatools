@@ -11429,6 +11429,9 @@ def _missed_games(parsed: dict) -> dict | None:
     if not date_list and (parsed.get("start_date") or parsed.get("end_date")):
         rest = strip_explicit_calendar_date_clauses(rest)
     rest = _MISSED_SEASON_WORDS.sub(" ", _SEASON_SPAN.sub(" ", rest))
+    for start, end, team in reversed(_team_mentions(rest)):
+        if team == parsed.get("team") and re.search(r"\bfor\s+(?:the\s+)?$", rest[:start]):
+            rest = rest[:start] + " " + rest[end:]
     if unread_date_scope or _MISSED_NOT_A_COUNT.search(rest):
         if date_list or parsed.get("start_date") or parsed.get("end_date"):
             refused = _single_season_refusal(parsed)
