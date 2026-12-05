@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "reviewed_sha": "822861bf9eb62eabf7b4d226b793223f37ef773c",
+  "generation": "qualified-current-core-2026-v1-20261205",
+  "manifest_sha256": "c09e95955099e3084c9fb46c9420d9a82304011824af542a77a065ece12a058c",
+  "tests": [
+    "tests/cloud_w9_embiid_gamebooks_real_data.py::test_capture_exact_embiid_official_scorer_pages"
+  ],
+  "raw_qa_cases": []
+}
