@@ -122,12 +122,16 @@ def test_retained_schedule_source_time_must_follow_reported_final_tipoffs(
     )
     with ZipFile(archive_path) as archive:
         document = json.loads(archive.read("scheduleleaguev2.json"))
-    latest_tipoff = max(
-        datetime.fromisoformat(game["gameDateTimeUTC"])
+    finals = [
+        game
         for date in document["leagueSchedule"]["gameDates"]
         for game in date["games"]
         if game["gameId"].startswith("00226") and game["gameStatus"] == 3
-    )
+    ]
+    for field in ("gameDateTimeUTC", "gameDateTimeEst"):
+        earlier = datetime.fromisoformat(finals[0][field])
+        finals[0][field] = earlier.replace(microsecond=250_000).isoformat()
+    latest_tipoff = max(datetime.fromisoformat(game["gameDateTimeUTC"]) for game in finals)
     source_time = latest_tipoff + timedelta(seconds=source_offset_seconds)
     document["meta"]["time"] = source_time.isoformat()
     raw = json.dumps(document).encode()
