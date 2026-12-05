@@ -24,3 +24,8 @@ response even if qualification fails. Keep this separate from the current
 whole-game release and the 24-hour Live freshness proof.
 [Fixed request](player-advanced-request.json) ·
 [One-request laptop package](player-advanced-acquisition.zip)
+
+The Advanced-only capture has returned. The clock rejection is reproduced
+and attributable to the source's display precision. Independent replay
+qualifies all 136 tested native rate cells for these two first quarters.
+[Return and reconciliation](advanced-return/README.md)

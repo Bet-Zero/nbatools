@@ -1,0 +1,1704 @@
+{
+  "acquisition": {
+    "canonical_request_sha256": "8c25319c0cef682197db34627192641b85935a7e0b192d2998a9cc93a1e18f4d",
+    "elapsed_seconds": 1.753326,
+    "files": {
+      "acquisition.json": {
+        "bytes": 19500,
+        "sha256": "564075d6f8ef64bd71db54615a02e5f7f04e2d38a523c84a609b2b7bd4424efa"
+      },
+      "sources/capture-attempt.json": {
+        "bytes": 19500,
+        "sha256": "564075d6f8ef64bd71db54615a02e5f7f04e2d38a523c84a609b2b7bd4424efa"
+      },
+      "sources/playergamelogs_advanced_q1.json": {
+        "bytes": 15197,
+        "sha256": "241e087d2cf3b80e9afc01ecc5350e1a6d2abbd413410d970a083ae42c13e54d"
+      }
+    },
+    "report": {
+      "attempts": 1,
+      "endpoint": "playergamelogs",
+      "error_type": "ValueError",
+      "finished_at": "2026-12-05T10:38:28.786881+00:00",
+      "grouped_q1_check": {
+        "detail": "Grouped source clock differs from held Q1 evidence",
+        "passed": false
+      },
+      "http_status": 200,
+      "job": {
+        "endpoint": "playergamelogs",
+        "parameters": {
+          "DateFrom": "10/22/2026",
+          "DateTo": "10/22/2026",
+          "GameSegment": "",
+          "LastNGames": "",
+          "LeagueID": "00",
+          "Location": "",
+          "MeasureType": "Advanced",
+          "Month": "",
+          "OpponentTeamID": null,
+          "Outcome": "",
+          "PORound": "",
+          "PerMode": "Totals",
+          "Period": "1",
+          "PlayerID": "",
+          "Season": "2026-27",
+          "SeasonSegment": "",
+          "SeasonType": "Regular Season",
+          "ShotClockRange": "",
+          "TeamID": "",
+          "VsConference": "",
+          "VsDivision": ""
+        },
+        "source_file": "sources/playergamelogs_advanced_q1.json"
+      },
+      "parameters": {
+        "DateFrom": "10/22/2026",
+        "DateTo": "10/22/2026",
+        "GameSegment": "",
+        "LastNGames": "",
+        "LeagueID": "00",
+        "Location": "",
+        "MeasureType": "Advanced",
+        "Month": "",
+        "OpponentTeamID": null,
+        "Outcome": "",
+        "PORound": "",
+        "PerMode": "Totals",
+        "Period": "1",
+        "PlayerID": "",
+        "Season": "2026-27",
+        "SeasonSegment": "",
+        "SeasonType": "Regular Season",
+        "ShotClockRange": "",
+        "TeamID": "",
+        "VsConference": "",
+        "VsDivision": ""
+      },
+      "response_bytes": 15197,
+      "response_complete": true,
+      "response_sha256": "241e087d2cf3b80e9afc01ecc5350e1a6d2abbd413410d970a083ae42c13e54d",
+      "source_file": "sources/playergamelogs_advanced_q1.json",
+      "started_at": "2026-12-05T10:38:27.033555+00:00",
+      "timeout_seconds": 30,
+      "transport_complete": false,
+      "url": "https://stats.nba.com/stats/playergamelogs"
+    },
+    "request_file_sha256": "be4171275bc283ca63ac1420b28d708ae7c2a4301aa4bdb32081ad1fbe25abc1",
+    "sdk": "1.12.0",
+    "stop_reason": "failure_return_output_do_not_retry",
+    "zip_sha256": "f7409317fa5709a49e94f2412dd1a956a099b1889dc1d43cf01c4c60ac5ba18e"
+  },
+  "native_box_custody": {
+    "comparisons": [
+      {
+        "archive": "working/nba-tools-completion-program/source-evidence/rollover-2026-27/partial-capture-20261103/collection.zip",
+        "archive_sha256": "03ee634189d3f245badbd0baadc60ddaeac4b9efd978c5d2bd62d02aa7d4ceb3",
+        "game_id": "0022600006",
+        "matching_cells": 224,
+        "member": "sources/boxscoreadvancedv3_0022600006_q1.json",
+        "member_sha256": "a3a1ae28ffa1206bc878aa2f22018d382b40e0272359f911c38a97675cd14d25",
+        "rows": 16
+      },
+      {
+        "archive": "working/nba-tools-completion-program/source-evidence/rollover-2026-27/partial-capture-20261103/collection.zip",
+        "archive_sha256": "03ee634189d3f245badbd0baadc60ddaeac4b9efd978c5d2bd62d02aa7d4ceb3",
+        "game_id": "0022600007",
+        "matching_cells": 252,
+        "member": "sources/boxscoreadvancedv3_0022600007_q1.json",
+        "member_sha256": "04d58b38de945fbc17a05dc7cc240fad63362f0c999553d519b9bf79ffcbff2a",
+        "rows": 18
+      },
+      {
+        "archive": "working/nba-tools-completion-program/source-evidence/rollover-2026-27/incremental-return-20261104/collection.zip",
+        "archive_sha256": "d98ddb5f8b5f3ac7c288abed786b92c6ff3474b7fd97cdc0dead58b87c7736ab",
+        "game_id": "0022600007",
+        "matching_cells": 252,
+        "member": "sources/boxscoreadvancedv3_0022600007_q1_range2.json",
+        "member_sha256": "22684383ae8614b8675c1f0986e1a8707fd16f98f67e81a9a6d64c266b12e165",
+        "rows": 18
+      }
+    ],
+    "field_mapping": {
+      "AST_PCT": "assistPercentage",
+      "DEF_RATING": "defensiveRating",
+      "DREB_PCT": "defensiveReboundPercentage",
+      "EFG_PCT": "effectiveFieldGoalPercentage",
+      "NET_RATING": "netRating",
+      "OFF_RATING": "offensiveRating",
+      "OREB_PCT": "offensiveReboundPercentage",
+      "PACE": "pace",
+      "PIE": "PIE",
+      "POSS": "possessions",
+      "REB_PCT": "reboundPercentage",
+      "TM_TOV_PCT": "turnoverRatio",
+      "TS_PCT": "trueShootingPercentage",
+      "USG_PCT": "usagePercentage"
+    }
+  },
+  "previous_evidence": {
+    "base_body_sha256": "443a6539fea20e85d7b9aa01038bd00b6b3848d0c8fee300515cc704d6708a50",
+    "base_collection_sha256": "4b0acf9ddd9e5a98eda7f4c6eb04f18d63845a2f6791afdcba0f331c17438a53",
+    "base_receipt_sha256": "3509f9d856b895765547bdada6e31dcfcf446a32289f29e513a799d6e204aa20",
+    "independent_pbp_and_traditional": {
+      "0022600006": {
+        "official_final_team_points": {
+          "1610612739": 106,
+          "1610612755": 114
+        },
+        "play_by_play_archive_member": "0022600006-playbyplayv3.json",
+        "play_by_play_archive_path": "working/nba-tools-completion-program/source-evidence/w9-current-281-20261129/grouped-q1-team-basis/official-source-originals.zip",
+        "play_by_play_archive_sha256": "9494fd219ecc9ccf895854e5142ce45d6b410abb79bc7e48bf8695476a7582d9",
+        "play_by_play_sha256": "85b668a1b1cf223b7cc4e824d9a81c9c6c17e2a1c5fbabdccaab73fb591001c7",
+        "tenth_second_substitution_witnesses": [],
+        "whole_game_traditional_path": "working/nba-tools-completion-program/source-evidence/rollover-2026-27/readiness-reassessment/sources/boxscoretraditionalv3_0022600006.json",
+        "whole_game_traditional_sha256": "19c725fe87a98f1530e17c94dbe7a9ce7cd00fb3a63d3a4566559e5746f8a290"
+      },
+      "0022600007": {
+        "official_final_team_points": {
+          "1610612743": 84,
+          "1610612760": 96
+        },
+        "play_by_play_archive_member": "0022600007.json",
+        "play_by_play_archive_path": "working/nba-tools-completion-program/source-evidence/rollover-2026-27/count-credit-20261104/source-originals.zip",
+        "play_by_play_archive_sha256": "d00be79b6e0f5b93f0baffab47e12525f563cca09adff6d30ce08fee7526a558",
+        "play_by_play_sha256": "b98b68793a9eb8351676661392704d0fb42c2522011eb26659c07872b8e3f3c0",
+        "tenth_second_substitution_witnesses": [
+          {
+            "actionId": 57,
+            "clock": "PT05M16.00S",
+            "description": "SUB: DeRozan FOR Gordon",
+            "period": 1
+          },
+          {
+            "actionId": 89,
+            "clock": "PT02M53.00S",
+            "description": "SUB: Diallo FOR Braun",
+            "period": 1
+          },
+          {
+            "actionId": 115,
+            "clock": "PT00M08.80S",
+            "description": "SUB: Braun FOR DeRozan",
+            "period": 1
+          }
+        ],
+        "whole_game_traditional_path": "working/nba-tools-completion-program/source-evidence/rollover-2026-27/readiness-reassessment/sources/boxscoretraditionalv3_0022600007.json",
+        "whole_game_traditional_sha256": "67d44cac46a6e5f44251eecbe135786485364acabe53220dc57e9d2d26bf8c51"
+      }
+    }
+  },
+  "reconciliation": {
+    "advanced_fgm_fga_cells_independently_matched": 68,
+    "advanced_tenth_minute_display_rows": 34,
+    "collector_clock_failure_replayed": "Grouped source clock differs from held Q1 evidence",
+    "collector_clock_gate_passed": false,
+    "collector_clock_tolerance_seconds": 0.01,
+    "exact_base_clock_rows": 34,
+    "matching_min_sec_rows": 34,
+    "rate_qualification_threshold_changed": false,
+    "raw_advanced_min_outside_exact_clock_tolerance": [
+      {
+        "advanced_min_sec": "8:22",
+        "delta_seconds": "2",
+        "exact_seconds": "502",
+        "game_id": "0022600006",
+        "numeric_seconds": "504",
+        "player_id": 201935,
+        "player_name": "James Harden",
+        "team_id": 1610612739
+      },
+      {
+        "advanced_min_sec": "8:35",
+        "delta_seconds": "1",
+        "exact_seconds": "515",
+        "game_id": "0022600006",
+        "numeric_seconds": "516",
+        "player_id": 1628378,
+        "player_name": "Donovan Mitchell",
+        "team_id": 1610612739
+      },
+      {
+        "advanced_min_sec": "8:35",
+        "delta_seconds": "1",
+        "exact_seconds": "515",
+        "game_id": "0022600006",
+        "numeric_seconds": "516",
+        "player_id": 1628386,
+        "player_name": "Jarrett Allen",
+        "team_id": 1610612739
+      },
+      {
+        "advanced_min_sec": "7:03",
+        "delta_seconds": "3",
+        "exact_seconds": "423",
+        "game_id": "0022600006",
+        "numeric_seconds": "426",
+        "player_id": 1630241,
+        "player_name": "Sam Merrill",
+        "team_id": 1610612739
+      },
+      {
+        "advanced_min_sec": "8:22",
+        "delta_seconds": "2",
+        "exact_seconds": "502",
+        "game_id": "0022600006",
+        "numeric_seconds": "504",
+        "player_id": 1630596,
+        "player_name": "Evan Mobley",
+        "team_id": 1610612739
+      },
+      {
+        "advanced_min_sec": "7:03",
+        "delta_seconds": "3",
+        "exact_seconds": "423",
+        "game_id": "0022600006",
+        "numeric_seconds": "426",
+        "player_id": 1642281,
+        "player_name": "Jaylon Tyson",
+        "team_id": 1610612739
+      },
+      {
+        "advanced_min_sec": "5:07",
+        "delta_seconds": "-6/5",
+        "exact_seconds": "1536/5",
+        "game_id": "0022600007",
+        "numeric_seconds": "306",
+        "player_id": 201942,
+        "player_name": "DeMar DeRozan",
+        "team_id": 1610612743
+      },
+      {
+        "advanced_min_sec": "6:44",
+        "delta_seconds": "-2",
+        "exact_seconds": "404",
+        "game_id": "0022600007",
+        "numeric_seconds": "402",
+        "player_id": 203932,
+        "player_name": "Aaron Gordon",
+        "team_id": 1610612743
+      },
+      {
+        "advanced_min_sec": "2:53",
+        "delta_seconds": "1",
+        "exact_seconds": "173",
+        "game_id": "0022600007",
+        "numeric_seconds": "174",
+        "player_id": 1626145,
+        "player_name": "Tyus Jones",
+        "team_id": 1610612743
+      },
+      {
+        "advanced_min_sec": "9:07",
+        "delta_seconds": "-1",
+        "exact_seconds": "547",
+        "game_id": "0022600007",
+        "numeric_seconds": "546",
+        "player_id": 1627750,
+        "player_name": "Jamal Murray",
+        "team_id": 1610612743
+      },
+      {
+        "advanced_min_sec": "6:44",
+        "delta_seconds": "-2",
+        "exact_seconds": "404",
+        "game_id": "0022600007",
+        "numeric_seconds": "402",
+        "player_id": 1629661,
+        "player_name": "Cameron Johnson",
+        "team_id": 1610612743
+      },
+      {
+        "advanced_min_sec": "9:16",
+        "delta_seconds": "11/5",
+        "exact_seconds": "2779/5",
+        "game_id": "0022600007",
+        "numeric_seconds": "558",
+        "player_id": 1631128,
+        "player_name": "Christian Braun",
+        "team_id": 1610612743
+      },
+      {
+        "advanced_min_sec": "5:16",
+        "delta_seconds": "2",
+        "exact_seconds": "316",
+        "game_id": "0022600007",
+        "numeric_seconds": "318",
+        "player_id": 1642350,
+        "player_name": "Trevon Brazile",
+        "team_id": 1610612743
+      },
+      {
+        "advanced_min_sec": "2:53",
+        "delta_seconds": "1",
+        "exact_seconds": "173",
+        "game_id": "0022600007",
+        "numeric_seconds": "174",
+        "player_id": 1643813,
+        "player_name": "Alpha Diallo",
+        "team_id": 1610612743
+      },
+      {
+        "advanced_min_sec": "4:39",
+        "delta_seconds": "3",
+        "exact_seconds": "279",
+        "game_id": "0022600007",
+        "numeric_seconds": "282",
+        "player_id": 1627936,
+        "player_name": "Alex Caruso",
+        "team_id": 1610612760
+      },
+      {
+        "advanced_min_sec": "6:44",
+        "delta_seconds": "-2",
+        "exact_seconds": "404",
+        "game_id": "0022600007",
+        "numeric_seconds": "402",
+        "player_id": 1628392,
+        "player_name": "Isaiah Hartenstein",
+        "team_id": 1610612760
+      },
+      {
+        "advanced_min_sec": "7:21",
+        "delta_seconds": "3",
+        "exact_seconds": "441",
+        "game_id": "0022600007",
+        "numeric_seconds": "444",
+        "player_id": 1631096,
+        "player_name": "Chet Holmgren",
+        "team_id": 1610612760
+      },
+      {
+        "advanced_min_sec": "8:49",
+        "delta_seconds": "-1",
+        "exact_seconds": "529",
+        "game_id": "0022600007",
+        "numeric_seconds": "528",
+        "player_id": 1631114,
+        "player_name": "Jalen Williams",
+        "team_id": 1610612760
+      },
+      {
+        "advanced_min_sec": "5:16",
+        "delta_seconds": "2",
+        "exact_seconds": "316",
+        "game_id": "0022600007",
+        "numeric_seconds": "318",
+        "player_id": 1631119,
+        "player_name": "Jaylin Williams",
+        "team_id": 1610612760
+      },
+      {
+        "advanced_min_sec": "7:21",
+        "delta_seconds": "3",
+        "exact_seconds": "441",
+        "game_id": "0022600007",
+        "numeric_seconds": "444",
+        "player_id": 1641717,
+        "player_name": "Cason Wallace",
+        "team_id": 1610612760
+      },
+      {
+        "advanced_min_sec": "3:11",
+        "delta_seconds": "1",
+        "exact_seconds": "191",
+        "game_id": "0022600007",
+        "numeric_seconds": "192",
+        "player_id": 1642272,
+        "player_name": "Jared McCain",
+        "team_id": 1610612760
+      },
+      {
+        "advanced_min_sec": "4:39",
+        "delta_seconds": "3",
+        "exact_seconds": "279",
+        "game_id": "0022600007",
+        "numeric_seconds": "282",
+        "player_id": 1642349,
+        "player_name": "Ajay Mitchell",
+        "team_id": 1610612760
+      }
+    ],
+    "team_clocks": [
+      {
+        "game_id": "0022600006",
+        "pbp_seconds": "3600",
+        "player_rows": 8,
+        "sum_advanced_min_seconds": "3612",
+        "team_id": 1610612739
+      },
+      {
+        "game_id": "0022600006",
+        "pbp_seconds": "3600",
+        "player_rows": 8,
+        "sum_advanced_min_seconds": "3600",
+        "team_id": 1610612755
+      },
+      {
+        "game_id": "0022600007",
+        "pbp_seconds": "3600",
+        "player_rows": 9,
+        "sum_advanced_min_seconds": "3600",
+        "team_id": 1610612743
+      },
+      {
+        "game_id": "0022600007",
+        "pbp_seconds": "3600",
+        "player_rows": 9,
+        "sum_advanced_min_seconds": "3612",
+        "team_id": 1610612760
+      }
+    ]
+  },
+  "remaining_limits": {
+    "canonical_period_rows_admitted": 0,
+    "covered_team_advanced_or_other_windows": false,
+    "network_replays": 0,
+    "production_writes": 0,
+    "readiness_or_24h_freshness_accepted": false,
+    "whole_game_or_season_units_promoted": false
+  },
+  "scope": {
+    "game_date": "2026-10-22",
+    "games": [
+      "0022600006",
+      "0022600007"
+    ],
+    "period": 1,
+    "required_positive_player_rows": 34,
+    "season": "2026-27",
+    "season_type": "Regular Season"
+  },
+  "statistical_qualification": {
+    "four_rate_cells_independently_matched": 136,
+    "player_tm_tov_pct_source_units": "percentage points",
+    "ratio_precision": "0.001",
+    "rows": [
+      {
+        "game_id": "0022600006",
+        "player_id": 201935,
+        "player_name": "James Harden",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 7,
+            "divisor": 1,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "REB_PCT": {
+            "denominator": 15,
+            "divisor": 1,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 5,
+            "divisor": 100,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "USG_PCT": {
+            "denominator": 20,
+            "divisor": 1,
+            "exact_ratio": "1/4",
+            "numerator": 5,
+            "reported": "0.25"
+          }
+        },
+        "team_id": 1610612739
+      },
+      {
+        "game_id": "0022600006",
+        "player_id": 1626209,
+        "player_name": "Mario Hezonja",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 3,
+            "divisor": 1,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "REB_PCT": {
+            "denominator": 12,
+            "divisor": 1,
+            "exact_ratio": "1/12",
+            "numerator": 1,
+            "reported": "0.083"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 4,
+            "divisor": 100,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "USG_PCT": {
+            "denominator": 12,
+            "divisor": 1,
+            "exact_ratio": "1/3",
+            "numerator": 4,
+            "reported": "0.333"
+          }
+        },
+        "team_id": 1610612739
+      },
+      {
+        "game_id": "0022600006",
+        "player_id": 1628378,
+        "player_name": "Donovan Mitchell",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 5,
+            "divisor": 1,
+            "exact_ratio": "1/5",
+            "numerator": 1,
+            "reported": "0.2"
+          },
+          "REB_PCT": {
+            "denominator": 17,
+            "divisor": 1,
+            "exact_ratio": "2/17",
+            "numerator": 2,
+            "reported": "0.118"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 9,
+            "divisor": 100,
+            "exact_ratio": "1/9",
+            "numerator": 1,
+            "reported": "11.1"
+          },
+          "USG_PCT": {
+            "denominator": 22,
+            "divisor": 1,
+            "exact_ratio": "4/11",
+            "numerator": 8,
+            "reported": "0.364"
+          }
+        },
+        "team_id": 1610612739
+      },
+      {
+        "game_id": "0022600006",
+        "player_id": 1628386,
+        "player_name": "Jarrett Allen",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 5,
+            "divisor": 1,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "REB_PCT": {
+            "denominator": 17,
+            "divisor": 1,
+            "exact_ratio": "2/17",
+            "numerator": 2,
+            "reported": "0.118"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 5,
+            "divisor": 100,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "USG_PCT": {
+            "denominator": 22,
+            "divisor": 1,
+            "exact_ratio": "5/22",
+            "numerator": 5,
+            "reported": "0.227"
+          }
+        },
+        "team_id": 1610612739
+      },
+      {
+        "game_id": "0022600006",
+        "player_id": 1630241,
+        "player_name": "Sam Merrill",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 8,
+            "divisor": 1,
+            "exact_ratio": "1/8",
+            "numerator": 1,
+            "reported": "0.125"
+          },
+          "REB_PCT": {
+            "denominator": 18,
+            "divisor": 1,
+            "exact_ratio": "1/18",
+            "numerator": 1,
+            "reported": "0.056"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 3,
+            "divisor": 100,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "USG_PCT": {
+            "denominator": 19,
+            "divisor": 1,
+            "exact_ratio": "2/19",
+            "numerator": 2,
+            "reported": "0.105"
+          }
+        },
+        "team_id": 1610612739
+      },
+      {
+        "game_id": "0022600006",
+        "player_id": 1630596,
+        "player_name": "Evan Mobley",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 7,
+            "divisor": 1,
+            "exact_ratio": "2/7",
+            "numerator": 2,
+            "reported": "0.286"
+          },
+          "REB_PCT": {
+            "denominator": 15,
+            "divisor": 1,
+            "exact_ratio": "1/15",
+            "numerator": 1,
+            "reported": "0.067"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 5,
+            "divisor": 100,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "USG_PCT": {
+            "denominator": 20,
+            "divisor": 1,
+            "exact_ratio": "3/20",
+            "numerator": 3,
+            "reported": "0.15"
+          }
+        },
+        "team_id": 1610612739
+      },
+      {
+        "game_id": "0022600006",
+        "player_id": 1631212,
+        "player_name": "Peyton Watson",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 8,
+            "divisor": 1,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "REB_PCT": {
+            "denominator": 13,
+            "divisor": 1,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 1,
+            "divisor": 100,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "USG_PCT": {
+            "denominator": 18,
+            "divisor": 1,
+            "exact_ratio": "1/18",
+            "numerator": 1,
+            "reported": "0.056"
+          }
+        },
+        "team_id": 1610612739
+      },
+      {
+        "game_id": "0022600006",
+        "player_id": 1642281,
+        "player_name": "Jaylon Tyson",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 9,
+            "divisor": 1,
+            "exact_ratio": "2/9",
+            "numerator": 2,
+            "reported": "0.222"
+          },
+          "REB_PCT": {
+            "denominator": 18,
+            "divisor": 1,
+            "exact_ratio": "5/18",
+            "numerator": 5,
+            "reported": "0.278"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 4,
+            "divisor": 100,
+            "exact_ratio": "1/4",
+            "numerator": 1,
+            "reported": "25.0"
+          },
+          "USG_PCT": {
+            "denominator": 19,
+            "divisor": 1,
+            "exact_ratio": "2/19",
+            "numerator": 2,
+            "reported": "0.105"
+          }
+        },
+        "team_id": 1610612739
+      },
+      {
+        "game_id": "0022600006",
+        "player_id": 2544,
+        "player_name": "LeBron James",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 4,
+            "divisor": 1,
+            "exact_ratio": "1/4",
+            "numerator": 1,
+            "reported": "0.25"
+          },
+          "REB_PCT": {
+            "denominator": 13,
+            "divisor": 1,
+            "exact_ratio": "1/13",
+            "numerator": 1,
+            "reported": "0.077"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 6,
+            "divisor": 100,
+            "exact_ratio": "1/2",
+            "numerator": 3,
+            "reported": "50.0"
+          },
+          "USG_PCT": {
+            "denominator": 19,
+            "divisor": 1,
+            "exact_ratio": "5/19",
+            "numerator": 5,
+            "reported": "0.263"
+          }
+        },
+        "team_id": 1610612755
+      },
+      {
+        "game_id": "0022600006",
+        "player_id": 203484,
+        "player_name": "Kentavious Caldwell-Pope",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 3,
+            "divisor": 1,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "REB_PCT": {
+            "denominator": 16,
+            "divisor": 1,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 1,
+            "divisor": 100,
+            "exact_ratio": "1",
+            "numerator": 1,
+            "reported": "100.0"
+          },
+          "USG_PCT": {
+            "denominator": 17,
+            "divisor": 1,
+            "exact_ratio": "1/17",
+            "numerator": 1,
+            "reported": "0.059"
+          }
+        },
+        "team_id": 1610612755
+      },
+      {
+        "game_id": "0022600006",
+        "player_id": 203954,
+        "player_name": "Joel Embiid",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 4,
+            "divisor": 1,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "REB_PCT": {
+            "denominator": 13,
+            "divisor": 1,
+            "exact_ratio": "3/13",
+            "numerator": 3,
+            "reported": "0.231"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 5,
+            "divisor": 100,
+            "exact_ratio": "1/5",
+            "numerator": 1,
+            "reported": "20.0"
+          },
+          "USG_PCT": {
+            "denominator": 19,
+            "divisor": 1,
+            "exact_ratio": "5/19",
+            "numerator": 5,
+            "reported": "0.263"
+          }
+        },
+        "team_id": 1610612755
+      },
+      {
+        "game_id": "0022600006",
+        "player_id": 1627759,
+        "player_name": "Jaylen Brown",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 7,
+            "divisor": 1,
+            "exact_ratio": "1/7",
+            "numerator": 1,
+            "reported": "0.143"
+          },
+          "REB_PCT": {
+            "denominator": 21,
+            "divisor": 1,
+            "exact_ratio": "2/21",
+            "numerator": 2,
+            "reported": "0.095"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 9,
+            "divisor": 100,
+            "exact_ratio": "1/9",
+            "numerator": 1,
+            "reported": "11.1"
+          },
+          "USG_PCT": {
+            "denominator": 27,
+            "divisor": 1,
+            "exact_ratio": "8/27",
+            "numerator": 8,
+            "reported": "0.296"
+          }
+        },
+        "team_id": 1610612755
+      },
+      {
+        "game_id": "0022600006",
+        "player_id": 1629014,
+        "player_name": "Anfernee Simons",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 3,
+            "divisor": 1,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "REB_PCT": {
+            "denominator": 16,
+            "divisor": 1,
+            "exact_ratio": "1/8",
+            "numerator": 2,
+            "reported": "0.125"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 2,
+            "divisor": 100,
+            "exact_ratio": "1/2",
+            "numerator": 1,
+            "reported": "50.0"
+          },
+          "USG_PCT": {
+            "denominator": 17,
+            "divisor": 1,
+            "exact_ratio": "2/17",
+            "numerator": 2,
+            "reported": "0.118"
+          }
+        },
+        "team_id": 1610612755
+      },
+      {
+        "game_id": "0022600006",
+        "player_id": 1630178,
+        "player_name": "Tyrese Maxey",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 5,
+            "divisor": 1,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "REB_PCT": {
+            "denominator": 21,
+            "divisor": 1,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 3,
+            "divisor": 100,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "USG_PCT": {
+            "denominator": 27,
+            "divisor": 1,
+            "exact_ratio": "1/9",
+            "numerator": 3,
+            "reported": "0.111"
+          }
+        },
+        "team_id": 1610612755
+      },
+      {
+        "game_id": "0022600006",
+        "player_id": 1641737,
+        "player_name": "Adem Bona",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 2,
+            "divisor": 1,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "REB_PCT": {
+            "denominator": 12,
+            "divisor": 1,
+            "exact_ratio": "1/12",
+            "numerator": 1,
+            "reported": "0.083"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 3,
+            "divisor": 100,
+            "exact_ratio": "1/3",
+            "numerator": 1,
+            "reported": "33.3"
+          },
+          "USG_PCT": {
+            "denominator": 13,
+            "divisor": 1,
+            "exact_ratio": "3/13",
+            "numerator": 3,
+            "reported": "0.231"
+          }
+        },
+        "team_id": 1610612755
+      },
+      {
+        "game_id": "0022600006",
+        "player_id": 1642845,
+        "player_name": "VJ Edgecombe",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 4,
+            "divisor": 1,
+            "exact_ratio": "1/2",
+            "numerator": 2,
+            "reported": "0.5"
+          },
+          "REB_PCT": {
+            "denominator": 13,
+            "divisor": 1,
+            "exact_ratio": "1/13",
+            "numerator": 1,
+            "reported": "0.077"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 4,
+            "divisor": 100,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "USG_PCT": {
+            "denominator": 19,
+            "divisor": 1,
+            "exact_ratio": "2/19",
+            "numerator": 2,
+            "reported": "0.105"
+          }
+        },
+        "team_id": 1610612755
+      },
+      {
+        "game_id": "0022600007",
+        "player_id": 201942,
+        "player_name": "DeMar DeRozan",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 2,
+            "divisor": 1,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "REB_PCT": {
+            "denominator": 18,
+            "divisor": 1,
+            "exact_ratio": "1/18",
+            "numerator": 1,
+            "reported": "0.056"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 4,
+            "divisor": 100,
+            "exact_ratio": "1/4",
+            "numerator": 1,
+            "reported": "25.0"
+          },
+          "USG_PCT": {
+            "denominator": 16,
+            "divisor": 1,
+            "exact_ratio": "1/4",
+            "numerator": 4,
+            "reported": "0.25"
+          }
+        },
+        "team_id": 1610612743
+      },
+      {
+        "game_id": "0022600007",
+        "player_id": 203932,
+        "player_name": "Aaron Gordon",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 7,
+            "divisor": 1,
+            "exact_ratio": "1/7",
+            "numerator": 1,
+            "reported": "0.143"
+          },
+          "REB_PCT": {
+            "denominator": 14,
+            "divisor": 1,
+            "exact_ratio": "1/7",
+            "numerator": 2,
+            "reported": "0.143"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 4,
+            "divisor": 100,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "USG_PCT": {
+            "denominator": 16,
+            "divisor": 1,
+            "exact_ratio": "3/16",
+            "numerator": 3,
+            "reported": "0.188"
+          }
+        },
+        "team_id": 1610612743
+      },
+      {
+        "game_id": "0022600007",
+        "player_id": 203999,
+        "player_name": "Nikola Joki\u0107",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 9,
+            "divisor": 1,
+            "exact_ratio": "2/9",
+            "numerator": 2,
+            "reported": "0.222"
+          },
+          "REB_PCT": {
+            "denominator": 33,
+            "divisor": 1,
+            "exact_ratio": "1/33",
+            "numerator": 1,
+            "reported": "0.03"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 10,
+            "divisor": 100,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "USG_PCT": {
+            "denominator": 33,
+            "divisor": 1,
+            "exact_ratio": "8/33",
+            "numerator": 8,
+            "reported": "0.242"
+          }
+        },
+        "team_id": 1610612743
+      },
+      {
+        "game_id": "0022600007",
+        "player_id": 1626145,
+        "player_name": "Tyus Jones",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 2,
+            "divisor": 1,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "REB_PCT": {
+            "denominator": 9,
+            "divisor": 1,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 1,
+            "divisor": 100,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "USG_PCT": {
+            "denominator": 10,
+            "divisor": 1,
+            "exact_ratio": "1/10",
+            "numerator": 1,
+            "reported": "0.1"
+          }
+        },
+        "team_id": 1610612743
+      },
+      {
+        "game_id": "0022600007",
+        "player_id": 1627750,
+        "player_name": "Jamal Murray",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 7,
+            "divisor": 1,
+            "exact_ratio": "1/7",
+            "numerator": 1,
+            "reported": "0.143"
+          },
+          "REB_PCT": {
+            "denominator": 24,
+            "divisor": 1,
+            "exact_ratio": "1/6",
+            "numerator": 4,
+            "reported": "0.167"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 7,
+            "divisor": 100,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "USG_PCT": {
+            "denominator": 23,
+            "divisor": 1,
+            "exact_ratio": "6/23",
+            "numerator": 6,
+            "reported": "0.261"
+          }
+        },
+        "team_id": 1610612743
+      },
+      {
+        "game_id": "0022600007",
+        "player_id": 1629661,
+        "player_name": "Cameron Johnson",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 6,
+            "divisor": 1,
+            "exact_ratio": "1/6",
+            "numerator": 1,
+            "reported": "0.167"
+          },
+          "REB_PCT": {
+            "denominator": 14,
+            "divisor": 1,
+            "exact_ratio": "1/14",
+            "numerator": 1,
+            "reported": "0.071"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 4,
+            "divisor": 100,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "USG_PCT": {
+            "denominator": 16,
+            "divisor": 1,
+            "exact_ratio": "3/16",
+            "numerator": 3,
+            "reported": "0.188"
+          }
+        },
+        "team_id": 1610612743
+      },
+      {
+        "game_id": "0022600007",
+        "player_id": 1631128,
+        "player_name": "Christian Braun",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 7,
+            "divisor": 1,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "REB_PCT": {
+            "denominator": 25,
+            "divisor": 1,
+            "exact_ratio": "1/25",
+            "numerator": 1,
+            "reported": "0.04"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 3,
+            "divisor": 100,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "USG_PCT": {
+            "denominator": 25,
+            "divisor": 1,
+            "exact_ratio": "3/25",
+            "numerator": 3,
+            "reported": "0.12"
+          }
+        },
+        "team_id": 1610612743
+      },
+      {
+        "game_id": "0022600007",
+        "player_id": 1642350,
+        "player_name": "Trevon Brazile",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 3,
+            "divisor": 1,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "REB_PCT": {
+            "denominator": 19,
+            "divisor": 1,
+            "exact_ratio": "7/19",
+            "numerator": 7,
+            "reported": "0.368"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 2,
+            "divisor": 100,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "USG_PCT": {
+            "denominator": 18,
+            "divisor": 1,
+            "exact_ratio": "1/9",
+            "numerator": 2,
+            "reported": "0.111"
+          }
+        },
+        "team_id": 1610612743
+      },
+      {
+        "game_id": "0022600007",
+        "player_id": 1643813,
+        "player_name": "Alpha Diallo",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 1,
+            "divisor": 1,
+            "exact_ratio": "1",
+            "numerator": 1,
+            "reported": "1.0"
+          },
+          "REB_PCT": {
+            "denominator": 9,
+            "divisor": 1,
+            "exact_ratio": "1/9",
+            "numerator": 1,
+            "reported": "0.111"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 2,
+            "divisor": 100,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "USG_PCT": {
+            "denominator": 10,
+            "divisor": 1,
+            "exact_ratio": "1/10",
+            "numerator": 1,
+            "reported": "0.1"
+          }
+        },
+        "team_id": 1610612743
+      },
+      {
+        "game_id": "0022600007",
+        "player_id": 1627936,
+        "player_name": "Alex Caruso",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 1,
+            "divisor": 1,
+            "exact_ratio": "1",
+            "numerator": 1,
+            "reported": "1.0"
+          },
+          "REB_PCT": {
+            "denominator": 18,
+            "divisor": 1,
+            "exact_ratio": "1/9",
+            "numerator": 2,
+            "reported": "0.111"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 4,
+            "divisor": 100,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "USG_PCT": {
+            "denominator": 10,
+            "divisor": 1,
+            "exact_ratio": "3/10",
+            "numerator": 3,
+            "reported": "0.3"
+          }
+        },
+        "team_id": 1610612760
+      },
+      {
+        "game_id": "0022600007",
+        "player_id": 1628392,
+        "player_name": "Isaiah Hartenstein",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 5,
+            "divisor": 1,
+            "exact_ratio": "1/5",
+            "numerator": 1,
+            "reported": "0.2"
+          },
+          "REB_PCT": {
+            "denominator": 14,
+            "divisor": 1,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 5,
+            "divisor": 100,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "USG_PCT": {
+            "denominator": 15,
+            "divisor": 1,
+            "exact_ratio": "4/15",
+            "numerator": 4,
+            "reported": "0.267"
+          }
+        },
+        "team_id": 1610612760
+      },
+      {
+        "game_id": "0022600007",
+        "player_id": 1628983,
+        "player_name": "Shai Gilgeous-Alexander",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 9,
+            "divisor": 1,
+            "exact_ratio": "1/9",
+            "numerator": 1,
+            "reported": "0.111"
+          },
+          "REB_PCT": {
+            "denominator": 33,
+            "divisor": 1,
+            "exact_ratio": "2/33",
+            "numerator": 2,
+            "reported": "0.061"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 5,
+            "divisor": 100,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "USG_PCT": {
+            "denominator": 26,
+            "divisor": 1,
+            "exact_ratio": "2/13",
+            "numerator": 4,
+            "reported": "0.154"
+          }
+        },
+        "team_id": 1610612760
+      },
+      {
+        "game_id": "0022600007",
+        "player_id": 1631096,
+        "player_name": "Chet Holmgren",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 5,
+            "divisor": 1,
+            "exact_ratio": "2/5",
+            "numerator": 2,
+            "reported": "0.4"
+          },
+          "REB_PCT": {
+            "denominator": 15,
+            "divisor": 1,
+            "exact_ratio": "2/15",
+            "numerator": 2,
+            "reported": "0.133"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 3,
+            "divisor": 100,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "USG_PCT": {
+            "denominator": 16,
+            "divisor": 1,
+            "exact_ratio": "1/16",
+            "numerator": 1,
+            "reported": "0.063"
+          }
+        },
+        "team_id": 1610612760
+      },
+      {
+        "game_id": "0022600007",
+        "player_id": 1631114,
+        "player_name": "Jalen Williams",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 3,
+            "divisor": 1,
+            "exact_ratio": "1/3",
+            "numerator": 1,
+            "reported": "0.333"
+          },
+          "REB_PCT": {
+            "denominator": 22,
+            "divisor": 1,
+            "exact_ratio": "3/22",
+            "numerator": 3,
+            "reported": "0.136"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 8,
+            "divisor": 100,
+            "exact_ratio": "1/8",
+            "numerator": 1,
+            "reported": "12.5"
+          },
+          "USG_PCT": {
+            "denominator": 20,
+            "divisor": 1,
+            "exact_ratio": "7/20",
+            "numerator": 7,
+            "reported": "0.35"
+          }
+        },
+        "team_id": 1610612760
+      },
+      {
+        "game_id": "0022600007",
+        "player_id": 1631119,
+        "player_name": "Jaylin Williams",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 2,
+            "divisor": 1,
+            "exact_ratio": "1/2",
+            "numerator": 1,
+            "reported": "0.5"
+          },
+          "REB_PCT": {
+            "denominator": 19,
+            "divisor": 1,
+            "exact_ratio": "1/19",
+            "numerator": 1,
+            "reported": "0.053"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 2,
+            "divisor": 100,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "USG_PCT": {
+            "denominator": 11,
+            "divisor": 1,
+            "exact_ratio": "1/11",
+            "numerator": 1,
+            "reported": "0.091"
+          }
+        },
+        "team_id": 1610612760
+      },
+      {
+        "game_id": "0022600007",
+        "player_id": 1641717,
+        "player_name": "Cason Wallace",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 5,
+            "divisor": 1,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "REB_PCT": {
+            "denominator": 15,
+            "divisor": 1,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 3,
+            "divisor": 100,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "USG_PCT": {
+            "denominator": 16,
+            "divisor": 1,
+            "exact_ratio": "3/16",
+            "numerator": 3,
+            "reported": "0.188"
+          }
+        },
+        "team_id": 1610612760
+      },
+      {
+        "game_id": "0022600007",
+        "player_id": 1642272,
+        "player_name": "Jared McCain",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 3,
+            "divisor": 1,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "REB_PCT": {
+            "denominator": 11,
+            "divisor": 1,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 1,
+            "divisor": 100,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "USG_PCT": {
+            "denominator": 6,
+            "divisor": 1,
+            "exact_ratio": "1/6",
+            "numerator": 1,
+            "reported": "0.167"
+          }
+        },
+        "team_id": 1610612760
+      },
+      {
+        "game_id": "0022600007",
+        "player_id": 1642349,
+        "player_name": "Ajay Mitchell",
+        "rates": {
+          "AST_PCT": {
+            "denominator": 3,
+            "divisor": 1,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "REB_PCT": {
+            "denominator": 18,
+            "divisor": 1,
+            "exact_ratio": "0",
+            "numerator": 0,
+            "reported": "0.0"
+          },
+          "TM_TOV_PCT": {
+            "denominator": 2,
+            "divisor": 100,
+            "exact_ratio": "1/2",
+            "numerator": 1,
+            "reported": "50.0"
+          },
+          "USG_PCT": {
+            "denominator": 10,
+            "divisor": 1,
+            "exact_ratio": "1/5",
+            "numerator": 2,
+            "reported": "0.2"
+          }
+        },
+        "team_id": 1610612760
+      }
+    ]
+  }
+}
