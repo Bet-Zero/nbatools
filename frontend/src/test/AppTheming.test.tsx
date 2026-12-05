@@ -87,8 +87,9 @@ beforeEach(() => {
 });
 
 describe("App scoped team theming", () => {
-  it("shows the qualified cutoff and unavailable rates in public answers", async () => {
+  it("shows the qualified cutoff and unavailable statistics in public answers", async () => {
     const ratesNotice = "Usage, assist, rebound and turnover rates lack qualified coverage.";
+    const turnoverNotice = "Full team turnover counts lack qualified coverage.";
     const data = makeResponse({
       data_scope: {
         kind: "qualified_snapshot",
@@ -97,7 +98,7 @@ describe("App scoped team theming", () => {
         full_season: false,
       },
     });
-    data.notes = [ratesNotice];
+    data.notes = [ratesNotice, turnoverNotice];
     data.current_through = "2026-12-03";
     const unavailable = {
       ...data,
@@ -112,11 +113,13 @@ describe("App scoped team theming", () => {
     submitQuery("Celtics record in 2026-27");
     expect(await screen.findByText("2026-12-03")).toBeVisible();
     expect(screen.getByText(ratesNotice)).toBeVisible();
+    expect(screen.getByText(turnoverNotice)).toBeVisible();
 
     submitQuery("Celtics record after December 4 2026");
     expect(await screen.findByText("Data Not Available")).toBeVisible();
     expect(screen.getByText("2026-12-03")).toBeVisible();
     expect(screen.queryByText(ratesNotice)).not.toBeInTheDocument();
+    expect(screen.queryByText(turnoverNotice)).not.toBeInTheDocument();
   });
 
   it("applies scoped team variables to single-team result surfaces", async () => {
