@@ -3051,20 +3051,20 @@ def _build_parse_state(query: str) -> dict:
         # span that starts after it is left alone, so it finds no games rather
         # than quietly answering for the latest season.
         latest = default_end_season(season_type)
-        calendar_season = _seasons.season_for_date(_seasons.today())
-        includes_fixed_cutoff = False
-        if latest < calendar_season and start_season <= calendar_season <= end_season:
-            from nbatools.qualified_slices import read_slice
+        if season_to_int(start_season) <= season_to_int(latest) < season_to_int(end_season):
+            from nbatools.commands._qualified_query import requested_slice
 
+            scope = {
+                "start_season": start_season,
+                "end_season": end_season,
+                "season_type": season_type,
+            }
             try:
-                includes_fixed_cutoff = read_slice(calendar_season, season_type) is not None
+                includes_fixed_cutoff = requested_slice(scope) is not None
             except ValueError:
-                includes_fixed_cutoff = True  # Execution will reject the invalid receipt.
-        if (
-            not includes_fixed_cutoff
-            and season_to_int(start_season) <= season_to_int(latest) < season_to_int(end_season)
-        ):
-            end_season = latest
+                includes_fixed_cutoff = True  # Keep a span for execution to qualify or refuse.
+            if not includes_fixed_cutoff:
+                end_season = latest
     # "2019-2020" is one season written out, not a span.
     written_out_season = start_season if start_season and start_season == end_season else None
     if written_out_season:

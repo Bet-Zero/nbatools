@@ -1,8 +1,10 @@
 """Dataset dependencies for queries against fixed-cutoff season data."""
 
+import re
 from contextlib import nullcontext
 from datetime import date
 
+from nbatools.commands._date_utils import MONTH_NAME_TO_NUM
 from nbatools.commands._seasons import resolve_seasons
 from nbatools.data_source import qualified_data_paths
 from nbatools.qualified_slices import directory, read_slice
@@ -48,6 +50,12 @@ _FEATURES = {
     "membership_player": "player_game_availability",
     "without_player_reason": "player_game_absence_reasons",
 }
+_PERIOD_WORD = re.compile(r"\b(?:q[1-4]|[12]h|quarters?|halves|half|halftime|overtime|ot)\b")
+_MONTHS = "|".join(MONTH_NAME_TO_NUM)
+_CALENDAR_ENDPOINT = re.compile(
+    rf"\b(?:through|thru|until|till|before|as\s+of|by)\s+(?:the\s+)?"
+    rf"(?:(?:start|beginning|middle|end)\s+of\s+)?(?:{_MONTHS})\b"
+)
 
 
 class UnqualifiedRequest(ValueError):
@@ -111,7 +119,7 @@ def coverage_metadata(receipt):
     }
 
 
-def query_scope(route, kwargs, extra=None):
+def query_scope(route, kwargs, extra=None, *, parsed=None):
     receipt = requested_slice(kwargs)
     if receipt is None:
         return nullcontext(), None
@@ -124,6 +132,19 @@ def query_scope(route, kwargs, extra=None):
 
     if route not in _TEAM_ROUTES | _PLAYER_ROUTES:
         refuse("This query operation has no qualified data scope")
+    if parsed is not None:
+        text = parsed["normalized_query"]
+        if any(
+            parsed.get(key) and parsed[key] != kwargs.get(key) for key in ("quarter", "half")
+        ) or (_PERIOD_WORD.search(text) and not (kwargs.get("quarter") or kwargs.get("half"))):
+            refuse("The requested game period has no qualified execution path")
+        if _CALENDAR_ENDPOINT.search(text) and not kwargs.get("end_date"):
+            refuse("The requested calendar endpoint has no qualified execution path")
+        if any(
+            parsed.get(key) and parsed[key] != kwargs.get(key)
+            for key in ("clutch", "role", "back_to_back", "rest_days", "nationally_televised")
+        ):
+            refuse("The requested game context has no qualified execution path")
     if any(
         kwargs.get(key)
         for key in (

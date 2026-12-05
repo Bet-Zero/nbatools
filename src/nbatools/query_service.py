@@ -3890,7 +3890,7 @@ def _execute_natural_query_in_generation(query: str) -> QueryResult:
         result = (
             build_both_result(kwargs, both_request)
             if both_request is not None
-            else _execute_build_result(route, kwargs, extra_conditions)
+            else _execute_build_result(route, kwargs, extra_conditions, parsed=parsed)
         )
     except (FileNotFoundError, KeyError, TypeError, ValueError) as exc:
         if isinstance(exc, FileNotFoundError):

@@ -42,6 +42,10 @@ def assert_candidate_answers():
         uncovered = natural_query_payload("Lakers record yesterday")
         assert uncovered["result_reason"] == "no_data"
         assert any("2026-12-04" in note for note in uncovered["notes"])
+    with request_calendar(date(2027, 12, 5)):
+        mixed = natural_query_payload("Lakers record from 2025-26 to 2026-27")
+        assert mixed["result_reason"] == "no_data"
+        assert any("Choose a single season" in note for note in mixed["notes"])
     absence = current("Lakers record without Luka Doncic in 2026-27")
     summary = absence["summary"][0]
     assert (summary["wins"], summary["losses"], summary["pts_avg"]) == (2, 0, 112)
@@ -79,7 +83,10 @@ def assert_candidate_answers():
 
     for query, expected in [
         ("Lakers first quarter points per game in 2026-27", "team_game_period_stats"),
+        ("Who scored most points for Lakers in Q4 in 2026-27?", "game period"),
+        ("Lakers points through three quarters in 2026-27", "game period"),
         ("Nikola Jokic usage rate in 2026-27", "player_season_advanced"),
+        ("Lakers record through the end of December in 2026-27", "calendar endpoint"),
         ("Lakers record after December 4 2026", "exceeds qualified coverage"),
         ("Lakers record from 2025-26 to 2026-27", "Choose a single season"),
         ("How many games did LeBron James miss in 2026-27?", "missed total withheld"),
