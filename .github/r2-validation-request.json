@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "reviewed_sha": "7ce532bab0ae2ae22a9d0c94bba5d67589c63138",
+  "generation": "availability-gsw-phx-team-2025-v1-20261130",
+  "manifest_sha256": "eabe82506ed6aec0eabd349ca4a358f9ff388129571164b941f5f980ed296a7d",
+  "tests": ["tests/cloud_w9_scoped_candidate_real_data.py::test_prepare_scoped_candidate_and_verify_answers"],
+  "raw_qa_cases": []
+}
