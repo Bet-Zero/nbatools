@@ -1,7 +1,8 @@
 """Dataset dependencies for queries against fixed-cutoff season data."""
 
 import re
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
+from contextvars import ContextVar
 from datetime import date
 
 from nbatools.commands._date_utils import MONTH_NAME_TO_NUM, read_explicit_date_list
@@ -69,6 +70,17 @@ _CLOCK_TIME = re.compile(
     r"\b\d{1,2}(?::[0-5]\d)?\s*[ap]\.?\s*m\b"
     r"|\b(?:at|before|after|since|by)\s+\d{1,2}:[0-5]\d\b"
 )
+_NATURAL_SCOPE: ContextVar[dict | None] = ContextVar("nbatools_natural_scope", default=None)
+
+
+@contextmanager
+def natural_scope(parsed: dict):
+    """Retain natural-language qualifiers for the shared build call."""
+    token = _NATURAL_SCOPE.set(parsed)
+    try:
+        yield
+    finally:
+        _NATURAL_SCOPE.reset(token)
 
 
 class UnqualifiedRequest(ValueError):
@@ -132,7 +144,9 @@ def coverage_metadata(receipt):
     }
 
 
-def query_scope(route, kwargs, extra=None, *, parsed=None):
+def query_scope(route, kwargs, extra=None):
+    if kwargs.get("unsupported_filters"):
+        return nullcontext(), None  # Keep the engine's specific interpretation refusal.
     receipt = requested_slice(kwargs)
     if receipt is None:
         return nullcontext(), None
@@ -145,7 +159,7 @@ def query_scope(route, kwargs, extra=None, *, parsed=None):
 
     if route not in _TEAM_ROUTES | _PLAYER_ROUTES:
         refuse("This query operation has no qualified data scope")
-    if parsed is not None:
+    if (parsed := _NATURAL_SCOPE.get()) is not None:
         text = parsed["normalized_query"]
         from nbatools.commands.natural_query import _MISSED_GAMES
 
