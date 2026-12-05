@@ -176,3 +176,47 @@ sides, final scores and required due coverage to the held originals, and
 recheck across a meaningful publication interval. Sample any Traditional
 period wrappers against held exact windows. Adoption still needs those
 direct checks.
+
+## December 5 refresh and revision cohort
+
+The incumbent archive at `19559587b2b2ff03414c8d1c50c42dab32816f00` covered
+all 325 due finals with matching sides, 650 team rows and 7,182 player rows.
+The NBA schedule was 22h04m old at the 1:04 a.m. Detroit check. Core staged
+three originals totaling 7,796,386 bytes. This check preceded the incumbent's
+known freshness gap. [Pinned archive](https://github.com/sportsdataverse/hoopR-nba-stats-raw/tree/19559587b2b2ff03414c8d1c50c42dab32816f00)
+
+The cohort command selected 14 newly reported games and carried four revision
+games across three sealed core observations. All 325 finals had the four
+incumbent file types in the pinned inventory. The selected batch used 63
+bounded body requests totaling 4,770,754 bytes and reused nine originals.
+A clean replay reproduced the exact initial plan with no network use.
+Warm replanning needed no bodies. With core included, this cycle consumed
+12,567,140 response bytes, a transfer measure for W8 recurring operation.
+
+The 18 selected games contained 72 regulation quarters. PlayByPlay and
+Summary agreed on all period scores in 16 games. A comparison of Rotation
+and PlayByPlay found 55 matching quarter clock vectors. Source checks
+observed 1,256 positive rotation clocks and 6,258 whole-game player-count
+cells. More cached files do not establish native period coverage. The
+remaining discrepancies include event attribution, clocks and scorer
+counts. The diagnostic admitted zero canonical period rows.
+
+The reconciliation compared 22 changed whole-game fields across four games.
+Orlando–Detroit remains open across the later logs. The three later revisions
+include a Philadelphia steal reattribution with unchanged team totals. The
+22 new values all lack joint corroboration from retained Traditional and
+literal events. The receipt keeps the exact game, side, player, old
+and new log values and hashes, and the supporting or conflicting source
+values and action IDs. Advancing a game-level revision does not resolve
+period-dependent rates. All 22 changes need correction evidence before
+release qualification. [Field-level reconciliation](core-reconciliation-20261205.json)
+
+The renewed one-host Cloud request returned `INVALID_ARGUMENT` because the
+published configuration disallows the requested access. The owner's exact
+authorization remains recorded. A configuration editor must add the host to
+the published restricted allowlist and apply it to the running instance
+before direct source qualification. Preserve the required freshness and
+period gates.
+
+Reproducible receipt SHA-256 values are `232a43ba4089e57da68421aa03db52a6f0046c14f37f5c6452ebaa8d120832cb` for the initial cohort
+plan and `7803f8b8f9041e028dc56b38573126a4e936f3e74efd6d573ffc4826b25f0a7b` for the period observation.
