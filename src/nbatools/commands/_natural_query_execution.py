@@ -994,7 +994,11 @@ def _execute_build_result(
     kwargs: dict,
     extra_conditions: list[dict] | None = None,
 ):
-    from nbatools.commands._qualified_query import UnqualifiedRequest, query_scope
+    from nbatools.commands._qualified_query import (
+        UnqualifiedRequest,
+        query_scope,
+        suppress_unqualified_rates,
+    )
 
     try:
         context, coverage = query_scope(route, kwargs, extra_conditions)
@@ -1010,9 +1014,17 @@ def _execute_build_result(
     if coverage:
         result.metadata["data_scope"] = coverage
         result.current_through = coverage["through"]
-        result = _append_result_notes(
-            result, [f"Qualified {coverage['season']} snapshot through {coverage['through']}."]
+        notes = [f"Qualified {coverage['season']} snapshot through {coverage['through']}."]
+        rate_dataset = (
+            "player_game_period_stats"
+            if kwargs.get("quarter") or kwargs.get("half")
+            else "player_season_advanced"
         )
+        if rate_dataset not in coverage["qualified_datasets"] and suppress_unqualified_rates(
+            result
+        ):
+            notes.append("Usage, assist, rebound and turnover rates lack qualified coverage.")
+        result = _append_result_notes(result, notes)
     return result
 
 

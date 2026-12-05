@@ -3,7 +3,10 @@
 import re
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
+from dataclasses import fields
 from datetime import date
+
+from pandas import DataFrame
 
 from nbatools.commands._date_utils import MONTH_NAME_TO_NUM, read_explicit_date_list
 from nbatools.commands._parse_helpers import wants_leaderboard
@@ -110,7 +113,36 @@ def _metrics(kwargs, extra):
     )
     metrics.update(_condition_metrics(kwargs.get("conditions")))
     metrics.update(_condition_metrics(extra))
+    sort = kwargs.get("sort_by")
+    if isinstance(sort, str):
+        metrics.update(stat for stat in _ENRICHED_STATS if _is_advanced_rate(sort, stat))
     return metrics
+
+
+def _is_advanced_rate(value, stat):
+    return isinstance(value, str) and (value == stat or value.startswith(stat + "_"))
+
+
+def suppress_unqualified_rates(result):
+    """Remove implicit rate columns and comparison rows from whole-game output."""
+
+    def unqualified(label):
+        return any(_is_advanced_rate(label, stat) for stat in _ENRICHED_STATS)
+
+    removed = False
+    for field in fields(result):
+        frame = getattr(result, field.name)
+        if not isinstance(frame, DataFrame):
+            continue
+        columns = [name for name in frame.columns if unqualified(name)]
+        rows = frame["metric"].map(unqualified) if "metric" in frame else None
+        if columns or (rows is not None and rows.any()):
+            projected = frame.drop(columns=columns)
+            if rows is not None:
+                projected = projected.loc[~rows].reset_index(drop=True)
+            setattr(result, field.name, projected)
+            removed = True
+    return removed
 
 
 def requested_slice(kwargs):
@@ -141,11 +173,17 @@ def coverage_metadata(receipt):
         "source_as_of": receipt["source_as_of"],
         "full_season": False,
         "live": False,
+        "qualified_datasets": sorted(
+            {row["name"] for row in receipt["validation"]["datasets"]}
+            | receipt.get("supplemental_datasets", {}).keys()
+        ),
     }
 
 
 def query_scope(route, kwargs, extra=None):
-    if kwargs.get("unsupported_filters"):
+    from nbatools.commands._natural_query_execution import _normalize_unsupported_filters
+
+    if _normalize_unsupported_filters(kwargs.get("unsupported_filters")):
         return nullcontext(), None  # Keep the engine's specific interpretation refusal.
     receipt = requested_slice(kwargs)
     if receipt is None:
