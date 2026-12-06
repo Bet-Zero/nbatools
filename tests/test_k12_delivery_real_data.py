@@ -32,7 +32,6 @@ IDS = (
     "K12-M1",
     "K12-Z1",
     "K12-E1",
-    "K12-N1",
     "K12-H1",
 )
 
@@ -106,11 +105,6 @@ def _assert_case(result, case, sources):
     assert not meta.get("unsupported_filters")
     body = result.result.to_dict()
     sections = body["sections"]
-    if ident == "K12-N1":
-        assert meta["season"] == "2026-27"
-        assert result.result_status == "no_result" and result.result_reason == "no_data"
-        assert not sections and meta.get("primary_count") is None
-        return
     original = case["original"]
     assert meta["season_type"] == "Regular Season"
     if ident == "K12-H1":

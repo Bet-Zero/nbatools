@@ -1106,3 +1106,16 @@ def test_question_scoreboard_loads_and_marks_value_sources() -> None:
     for case in cases:
         if qa.has_value_assertion(case):
             assert "public record" in case.get("review_notes", ""), case["id"]
+
+
+def test_corpus_relative_wording_is_answered_as_of_its_latest_season(tmp_path):
+    from nbatools.commands import _seasons
+
+    assert qa.corpus_latest_season(qa.ROOT / "qa/raw_query_answer_corpus.yaml") == "2025-26"
+    corpus = tmp_path / "corpus.yaml"
+    corpus.write_text("version: 1\ncases: []\n")
+    assert qa.corpus_latest_season(corpus) is None
+    original = _seasons.latest_served_season
+    with qa.pinned_latest_season("2025-26"):
+        assert _seasons.latest_served_season("Regular Season") == "2025-26"
+    assert _seasons.latest_served_season is original

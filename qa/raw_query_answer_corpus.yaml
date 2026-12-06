@@ -1,5 +1,10 @@
 version: 1
 
+# Relative wording ("this season", "last season", "in March") in these cases was
+# written when 2025-26 was the latest season, so it is answered as of 2025-26
+# even when newer data is loaded. The question scoreboard uses the real season.
+latest_season: 2025-26
+
 # Optional manual-review metadata:
 # manual_review.status allowed values:
 # - unreviewed
