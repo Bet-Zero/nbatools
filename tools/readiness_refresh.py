@@ -48,18 +48,21 @@ PATH = re.compile(
 MIRROR_SEASON = "2027"
 MIRROR_API = f"https://api.github.com/repos/{MIRROR}"
 MAX_METADATA_BYTES = 2_000_000
-MIRROR_FILES = {
+MIRROR_CORE_FILES = {
     "scheduleleaguev2": f"{MIRROR_SEASON}.json",
     "leaguegamefinder": "regular-season.json",
     "playergamelogs": "regular-season_base_totals.json",
+}
+MIRROR_FILES = {
+    **MIRROR_CORE_FILES,
     "leaguedashplayerstats": "regular-season_advanced_pergame.json",
     "leaguedashteamstats": "regular-season_advanced_pergame.json",
     "leaguestandingsv3": "regular-season.json",
 }
 MIRROR_CORE_PATHS = {
-    f"nba_stats/json/scheduleleaguev2/{MIRROR_FILES['scheduleleaguev2']}",
-    f"nba_stats/json/leaguegamefinder/{MIRROR_SEASON}/{MIRROR_FILES['leaguegamefinder']}",
-    f"nba_stats/json/playergamelogs/{MIRROR_SEASON}/{MIRROR_FILES['playergamelogs']}",
+    f"nba_stats/json/scheduleleaguev2/{MIRROR_CORE_FILES['scheduleleaguev2']}",
+    f"nba_stats/json/leaguegamefinder/{MIRROR_SEASON}/{MIRROR_CORE_FILES['leaguegamefinder']}",
+    f"nba_stats/json/playergamelogs/{MIRROR_SEASON}/{MIRROR_CORE_FILES['playergamelogs']}",
 }
 PERIOD_EVIDENCE_ENDPOINTS = (
     "boxscoretraditionalv3",
@@ -999,9 +1002,16 @@ def _mirror_request_count(job):
 
 
 def discover_mirror(
-    revision=None, *, include_summaries=False, include_period_evidence=False, cache=None
+    revision=None,
+    *,
+    include_summaries=False,
+    include_period_evidence=False,
+    cache=None,
+    core_only=False,
 ):
-    """Inventory the existing core, auxiliary and role sources without body reads."""
+    """Inventory pinned source metadata, optionally limited to the three core files."""
+    if core_only and (include_summaries or include_period_evidence):
+        raise ValueError("Core-only discovery cannot include supplemental source families")
     if revision is None:
         (commit,) = _mirror_metadata("commits?per_page=1")
         metadata = commit["commit"]
@@ -1023,11 +1033,13 @@ def discover_mirror(
     root = _mirror_tree(metadata["tree"]["sha"])
     source = subtree(subtree(root, "nba_stats"), "json")
     entries = {}
-    endpoints = [*MIRROR_FILES, "commonteamroster", "boxscoretraditionalv3"]
-    if include_period_evidence:
-        endpoints.extend(PERIOD_EVIDENCE_ENDPOINTS[1:])
-    elif include_summaries:
-        endpoints.append("boxscoresummaryv3")
+    endpoints = list(MIRROR_CORE_FILES)
+    if not core_only:
+        endpoints = [*MIRROR_FILES, "commonteamroster", "boxscoretraditionalv3"]
+        if include_period_evidence:
+            endpoints.extend(PERIOD_EVIDENCE_ENDPOINTS[1:])
+        elif include_summaries:
+            endpoints.append("boxscoresummaryv3")
     for endpoint in endpoints:
         tree = subtree(source, endpoint)
         path = f"nba_stats/json/{endpoint}"
