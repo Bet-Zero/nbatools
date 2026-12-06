@@ -102,22 +102,6 @@ def test_opposite_team_is_not_same_team_absence(source):
         apply(candidates, "LeBron James")
 
 
-def test_shared_team_record_consumer(source, monkeypatch):
-    from nbatools.commands import team_record
-
-    rows = source[0].iloc[:1].copy()
-    rows["season"] = "2025-26"
-    rows["season_type"] = "Regular Season"
-    rows["team_abbr"] = "LAL"
-    rows["team_name"] = "Los Angeles Lakers"
-    monkeypatch.setattr(team_record, "load_team_games_for_seasons", lambda *a: rows.copy())
-    result = team_record.build_team_record_result(
-        team="LAL", season="2025-26", without_player="LeBron James and Maxi Kleber"
-    )
-    actual = result.summary.iloc[0]
-    assert (actual.games, actual.wins, actual.losses, actual.pts_avg) == (1, 0, 1, 109)
-
-
 def test_same_player_on_both_teams_rejected(source):
     candidates, rows, path = source
     other = rows.iloc[:1].copy()

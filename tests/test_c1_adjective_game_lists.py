@@ -270,16 +270,19 @@ def test_team_stat_bound_and_later_presence_both_select_the_sample(tmp_path, mon
         from nbatools.commands.natural_query import parse_query
         from nbatools.query_service import execute_natural_query, execute_structured_query
 
-        # The original positive-only control remains executable explicitly.
-        # The removed appearance has no new complete-list qualification, so
-        # the new default must withhold a complete record for that sample.
+        # Removing LeBron's row leaves that box score short of the team's
+        # points, so who played there is unknown: it is left out and said so.
         parsed = parse_query(query)
         result = execute_structured_query(
             "team_record", **{**parsed["route_kwargs"], "participation_scope": "legacy"}
         )
         assert result.result_status == "ok"
         new_default = execute_natural_query(query)
-        assert new_default.result_status == "no_result" and new_default.result_reason != "no_match"
+        assert new_default.result_status == "ok"
+        assert {
+            int(r["game_id"]) for r in new_default.result.to_dict()["sections"]["game_log"]
+        } == (set(expected.game_id.astype(int)))
+        assert any("1 game left out" in c for c in new_default.result.to_dict()["caveats"])
         sections = result.result.to_dict()["sections"]
         actual = sections["game_log"]
         assert {int(row["game_id"]) for row in actual} == set(expected.game_id.astype(int))

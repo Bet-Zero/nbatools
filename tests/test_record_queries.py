@@ -35,6 +35,7 @@ from nbatools.commands.team_record import (
     build_record_leaderboard_result,
     build_team_record_result,
 )
+from tests.box_score_fixtures import fill_in_files
 
 pytestmark = pytest.mark.engine
 
@@ -370,6 +371,7 @@ def _write_without_player_data(tmp_path, safe="regular_season"):
     player_frame = pd.DataFrame(player_rows)
     player_frame.game_id = player_frame.game_id.map(game_ids)
     _write_csv(tmp_path / f"data/raw/player_game_stats/2098-99_{safe}.csv", player_frame)
+    fill_in_files(tmp_path, f"2098-99_{safe}.csv")
     evidence = []
     alpha = teams.loc[teams.team_abbr.eq("ALP")]
     for i, (_, game) in enumerate(alpha.iterrows()):
@@ -809,20 +811,23 @@ class TestBuildTeamRecordResult:
         result = build_team_record_result(team="XYZ", season="2098-99")
         assert isinstance(result, NoResult)
 
-    def test_record_without_player_on_other_team_returns_no_match(self, tmp_path, monkeypatch):
+    def test_record_without_player_never_on_the_team_says_so(self, tmp_path, monkeypatch):
+        # Query guide, "Who played": never on the team means the answer says
+        # so plainly and gives the team's whole record.
         monkeypatch.chdir(tmp_path)
         _write_without_player_data(tmp_path)
 
+        baseline = build_team_record_result(team="ALP", season="2098-99")
         result = build_team_record_result(
             team="ALP",
             season="2098-99",
             without_player="Stephen Curry",
-            participation_scope="legacy",  # Original rostered-absence capability.
+            participation_scope="legacy",
         )
 
-        assert isinstance(result, NoResult)
-        assert result.result_reason == "no_match"
-        assert result.notes == ["No games matched the specified filters"]
+        assert isinstance(result, SummaryResult)
+        assert result.summary.iloc[0]["games"] == baseline.summary.iloc[0]["games"]
+        assert "Stephen Curry didn't play for ALP in 2098-99." in result.caveats
 
     def test_record_playoff_season(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)

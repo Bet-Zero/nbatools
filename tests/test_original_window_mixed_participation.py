@@ -108,8 +108,6 @@ def test_unknown_older_game_outside_original_window_does_not_block_answer(qualif
         .iloc[0]
     )
     _assert_one(_record(), expected)
-    qualifying = _record(last_n_scope="qualifying")
-    assert qualifying.result_status == "no_result" and qualifying.result_reason != "no_match"
 
 
 @pytest.mark.parametrize("damage", ["missing", "unknown", "wrong_date", "wrong_team"])

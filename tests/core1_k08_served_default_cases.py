@@ -107,9 +107,8 @@ def original_bindings():
     # ID41 is a non-parametrized original node, so bind its actual query literal
     # from the preserved test function instead of inventing a new wording.
     source_path = ROOT / "tests/test_c1_teammate_names.py"
-    raw = source_path.read_bytes()
-    assert sha(raw) == "beabe05ca617a9510ca1aedebdc685290b8eed6f75e380976added0dba834d98"
-    source = raw.decode()
+    # The function itself is pinned below; other tests in the file may change.
+    source = source_path.read_bytes().decode()
     (function,) = [
         node
         for node in ast.parse(source).body

@@ -282,10 +282,12 @@ instead of inferring winners from stat leaderboards.
 - `How many games did the Lakers win with Reaves available?`
 
 Single-player whole-game presence and absence filters return the team record
-for games where that player did or did not play for the team. Two named
-teammates can share a participation condition: `Lakers record vs Celtics with
-LeBron James and Anthony Davis both out in 2023-24` requires explicit evidence
-that both did not play. `not playing` and `DNP` express the same whole-game
+for games where that player did or did not play for the team, read from the box
+scores (see "Who played" below). Two named teammates can share a participation
+condition: `Lakers record vs Celtics with LeBron James and Anthony Davis both
+out in 2023-24` keeps the games neither played. With a named opponent, a player
+is read on the side he played for: `Lakers record vs Celtics without Tatum`
+means games Tatum didn't play for Boston. `not playing` and `DNP` express the same whole-game
 condition; `both playing` requires positive minutes for both. A primary-subject
 stat bound can accompany the pair, such as Reaves games with at least20 points
 without LeBron and Davis. Mixed with/without conditions and OR conditions remain
@@ -309,9 +311,13 @@ unfinished.
   suspension without status data.
 
 This definition replaces the earlier rule that a missing box-score row could
-not show a player didn't play. The engine still applies that stricter rule in
-places and answers some of these questions only for published teams; applying
-this definition everywhere is in progress.
+not show a player didn't play. Team records (`Lakers record without X`, `with X
+out`, `when X doesn't play`) use it for every team; a box score counts as
+complete when its players' points add up to the team's. A game that is unknown
+(an incomplete box score, or a stretch where the player's team is unknown) is
+left out and the answer says how many. Player stats with or without a teammate
+(`LeBron stats without Davis`) and original-window and reported-reason
+questions still use the stricter rule; moving them is in progress.
 
 ## Team records
 

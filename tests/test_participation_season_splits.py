@@ -12,6 +12,7 @@ import pytest
 from nbatools.commands import _participation_observations, player_split_summary, team_split_summary
 from nbatools.data_source import reset_data_source_cache
 from nbatools.query_service import execute_natural_query, execute_structured_query
+from tests.box_score_fixtures import fill_in_files
 
 pytestmark = [pytest.mark.fixture_data, pytest.mark.query]
 FIXTURE = Path(__file__).resolve().parents[1] / "qa/fixtures/query_engine_sample/data"
@@ -38,6 +39,7 @@ def explicit_participation(tmp_path, monkeypatch):
         if season == SEASONS[1]:
             players = players.loc[~named]
             players.to_csv(path, index=False)
+            fill_in_files(tmp_path, f"{season}_regular_season.csv")
         raw[season] = (
             candidates,
             players.loc[

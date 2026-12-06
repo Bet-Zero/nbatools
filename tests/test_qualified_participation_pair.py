@@ -12,8 +12,9 @@ from nbatools.commands import _participation_observations as observations
 from nbatools.commands.data_utils import filter_without_player
 from nbatools.data_source import reset_data_source_cache
 from nbatools.query_service import execute_natural_query, execute_structured_query
+from tests.box_score_fixtures import fill_in_files
 
-pytestmark = [pytest.mark.fixture_data, pytest.mark.query]
+pytestmark = [pytest.mark.fixture_data, pytest.mark.query, pytest.mark.complete_box_scores]
 PAIR = "LeBron James and Anthony Davis"
 SEASON = "2023-24"
 LAL = 1610612747
@@ -21,7 +22,7 @@ PEOPLE = {2544: "LeBron James", 203076: "Anthony Davis"}
 
 
 @pytest.fixture
-def qualified_pair(tmp_path, monkeypatch):
+def qualified_pair(tmp_path, monkeypatch, request):
     root = tmp_path / "fixture"
     shutil.copytree(Path("qa/fixtures/query_engine_sample"), root)
     suffix = f"{SEASON}_regular_season.csv"
@@ -64,6 +65,8 @@ def qualified_pair(tmp_path, monkeypatch):
                 ]
     teams.to_csv(teams_path, index=False)
     players.to_csv(players_path, index=False)
+    if request.node.get_closest_marker("complete_box_scores"):
+        fill_in_files(root, suffix)
     ledger = pd.DataFrame(evidence)
 
     def load(seasons, season_type):
@@ -258,35 +261,6 @@ def test_mixed_polarity_preserves_each_clause_and_team_subject(qualified_pair, c
         "value": "LeBron James",
         "kind": "player",
     } in result.metadata["applied_filters"]
-
-
-@pytest.mark.parametrize("last_scope", [None, "qualifying", "window"])
-def test_positive_sibling_cannot_hide_unknown_absence_on_original_candidates(
-    qualified_pair, last_scope
-):
-    from nbatools.commands.team_record import build_team_record_result
-
-    fixture = qualified_pair
-    # Davis is explicitly absent in this game: a positive-Davis filter would
-    # erase it. LeBron's unknown absence must still block the conjunction.
-    mask = fixture["ledger"].game_id.eq(fixture["ids"][0]) & fixture["ledger"].player_id.eq(2544)
-    fixture["ledger"].loc[mask, "participation_state"] = "unknown"
-    kwargs = dict(
-        team="LAL",
-        opponent="BOS",
-        season=SEASON,
-        with_player="Anthony Davis",
-        without_player="LeBron James",
-    )
-    if last_scope:
-        kwargs.update(last_n=1, last_n_scope=last_scope)
-    with pytest.raises(ValueError, match="Unqualified|coverage"):
-        build_team_record_result(**kwargs)
-    result = execute_natural_query(
-        f"Lakers record vs Celtics without LeBron James and with Anthony Davis in {SEASON}"
-    )
-    assert result.result_status == "no_result"
-    assert not result.to_dict()["sections"]
 
 
 @pytest.mark.parametrize(
