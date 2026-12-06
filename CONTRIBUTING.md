@@ -26,7 +26,6 @@ make doctor           # Lightweight local tool/setup check; does not run tests
 make test-impacted    # Default for localized changes — tests affected by recent edits (testmon, serial)
 make test-preflight   # Broad coverage route — all tests except slow (parallel)
 make test-ci-fast     # Local equivalent of the PR CI fast gate
-make test-smoke-all   # Stable + phase natural-query smoke suites
 make test             # Full regression suite (parallel via xdist)
 ```
 
@@ -57,7 +56,6 @@ under **Continuous Integration** preserves governance and policy checking.
 | `make test-impacted`  | Default for **localized** changes — small, leaf-level edits in a single module                  |
 | `make test-preflight` | Broad coverage route for cross-cutting risk; equivalent hosted evidence can satisfy it          |
 | `make test-ci-fast`   | Local PR fast-gate route when needed; no mandatory duplicate of applicable CI                    |
-| `make test-smoke-all` | Parser/query phase closure when the queue asks for both smoke suites                            |
 | `make test`           | Full regression when required by affected risk or release; applicable hosted results may supply it |
 
 ### Domain / subset targets
@@ -126,17 +124,11 @@ It may miss tests affected by:
 Resolve uncertainty about affected behavior and coverage, then run the missing
 checks; uncertainty alone is not a reason to repeat all accepted verification.
 
-### Parser examples sweep
+### Testing questions end to end
 
-Run the full parser examples audit with:
-
-```bash
-make parser-examples-sweep
-```
-
-This writes ignored artifacts under `outputs/parser_examples_full_sweep/`.
-Sweep-only queue items should run the sweep plus the smoke targets named by the
-queue; they do not need `make test-impacted` unless code changed.
+Raw QA (`make raw-query-answer-qa`) and the question scoreboard
+(`make question-scoreboard`) are described in
+[testing questions](docs/operations/testing_questions.md).
 
 ## Code Style
 

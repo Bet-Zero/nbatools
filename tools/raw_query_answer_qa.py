@@ -11,6 +11,8 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from collections import Counter
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -240,6 +242,14 @@ def parse_args() -> argparse.Namespace:
         help="Optional exact review-closure receipt (mapping or review_closure wrapper).",
     )
     parser.add_argument("--fail-on-expectation-failure", action="store_true")
+    parser.add_argument(
+        "--site",
+        default=None,
+        help=(
+            "Ask a deployed site instead of the local engine, e.g. "
+            "https://nbatools.vercel.app. Each question is sent to <site>/api/query."
+        ),
+    )
     return parser.parse_args()
 
 
@@ -1842,11 +1852,81 @@ def suggested_review_tags(flags: list[dict[str, Any]]) -> list[str]:
     return sorted(tags)
 
 
+SITE_TIMEOUT_SECONDS = 30
+SITE_RETRY_STATUSES = {502, 503, 504}
+SITE_MAX_RATE_LIMIT_WAIT_SECONDS = 65
+SITE_MAX_RATE_LIMIT_WAITS = 8
+
+
+class SiteQueryError(RuntimeError):
+    """The deployed site did not return a query payload."""
+
+
+def site_retry_after_seconds(exc: urllib.error.HTTPError) -> float:
+    raw = exc.headers.get("Retry-After") if exc.headers else None
+    try:
+        seconds = float(raw) if raw is not None else 10.0
+    except ValueError:
+        seconds = 10.0
+    return min(max(seconds, 1.0), SITE_MAX_RATE_LIMIT_WAIT_SECONDS)
+
+
+def fetch_site_payload(site: str, query: str, *, attempts: int = 3) -> dict[str, Any]:
+    """POST one question to a deployed site's /api/query and return its JSON payload.
+
+    Rejected and unsupported questions come back as payloads, not errors. The
+    site allows about 10 questions a minute per client: a rate-limit response
+    waits for its Retry-After and doesn't use up an attempt. Gateway errors and
+    timeouts are retried a few times with a short pause.
+    """
+    url = site.rstrip("/") + "/api/query"
+    body = json.dumps({"query": query}).encode()
+    last_error = "no attempt made"
+    failures = 0
+    rate_limit_waits = 0
+    while failures < attempts:
+        request = urllib.request.Request(
+            url,
+            data=body,
+            headers={"content-type": "application/json", "user-agent": "nbatools-raw-qa"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=SITE_TIMEOUT_SECONDS) as response:
+                payload = json.loads(response.read().decode())
+        except urllib.error.HTTPError as exc:
+            text = exc.read().decode(errors="replace")
+            if exc.code == 429 and rate_limit_waits < SITE_MAX_RATE_LIMIT_WAITS:
+                rate_limit_waits += 1
+                time.sleep(site_retry_after_seconds(exc))
+                continue
+            try:
+                payload = json.loads(text)
+            except json.JSONDecodeError:
+                payload = None
+            if exc.code == 429 or exc.code in SITE_RETRY_STATUSES or not isinstance(payload, dict):
+                last_error = f"HTTP {exc.code}: {text[:200]}"
+                failures += 1
+                time.sleep(2 * failures)
+                continue
+        except (urllib.error.URLError, TimeoutError) as exc:
+            last_error = f"{type(exc).__name__}: {exc}"
+            failures += 1
+            time.sleep(2 * failures)
+            continue
+        if isinstance(payload, dict):
+            return payload
+        last_error = "response was not a JSON object"
+        failures += 1
+    raise SiteQueryError(f"{url}: {last_error}")
+
+
 def run_case(
     case: dict[str, Any],
     *,
     top_rows: int,
     verified_outliers: list[dict[str, Any]] | None = None,
+    site: str | None = None,
 ) -> dict[str, Any]:
     case_id = str(case["id"])
     query = str(case["query"])
@@ -1865,8 +1945,10 @@ def run_case(
     }
 
     try:
-        qr = execute_natural_query(query)
-        payload = query_result_to_payload(qr)
+        if site:
+            payload = fetch_site_payload(site, query)
+        else:
+            payload = query_result_to_payload(execute_natural_query(query))
     except Exception as exc:  # pragma: no cover - exercised manually through harness.
         snapshot = snapshot_for_exception(query, exc, top_rows=top_rows)
         review_flags = build_review_flags(
@@ -1987,9 +2069,10 @@ def run_case_with_timing(
     *,
     top_rows: int,
     verified_outliers: list[dict[str, Any]] | None = None,
+    site: str | None = None,
 ) -> dict[str, Any]:
     started = time.monotonic()
-    row = run_case(case, top_rows=top_rows, verified_outliers=verified_outliers)
+    row = run_case(case, top_rows=top_rows, verified_outliers=verified_outliers, site=site)
     row["duration_seconds"] = round(time.monotonic() - started, 6)
     return row
 
@@ -2228,6 +2311,60 @@ def build_run_comparison(rows: list[dict[str, Any]], compare_to_path: Path) -> d
     }
 
 
+SCOREBOARD_EMPTY_ANSWER_REASONS = {"no_match"}
+
+
+def scoreboard_grade(row: dict[str, Any]) -> str:
+    """Grade one case as correct, wrong, refused or error.
+
+    correct: every expectation passed (an expected refusal counts as correct).
+    error: the question crashed or the site did not answer.
+    wrong: an answer was given but an expectation failed, including "nothing
+        matched" where a real answer exists (that tells the fan something false).
+    refused: the app declined (unsupported, unrouted, no data) where an answer
+        was expected.
+    """
+    if (row.get("expectation_results") or {}).get("status") == "pass":
+        return "correct"
+    if row.get("result_reason") == "exception":
+        return "error"
+    status = row.get("result_status")
+    if status == "ok" or row.get("result_reason") in SCOREBOARD_EMPTY_ANSWER_REASONS:
+        return "wrong"
+    return "refused"
+
+
+def has_value_assertion(expected: dict[str, Any]) -> bool:
+    """True when a row count or hard assertion checks an answer value (a result
+    section), not only the question's meaning (result.metadata)."""
+    if expected.get("expected_row_counts"):
+        return True
+    return any(
+        isinstance(assertion, dict)
+        and str(assertion.get("path", "")).startswith("result.sections.")
+        for assertion in expected.get("hard_assertions") or []
+    )
+
+
+def scoreboard_counts(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Correct / wrong / refused / error counts, plus how many correct cases had
+    an answer value checked against a real source rather than only their
+    meaning (status, route, filters, metadata)."""
+    counts = Counter(scoreboard_grade(row) for row in rows)
+    value_checked = sum(
+        1
+        for row in rows
+        if scoreboard_grade(row) == "correct" and has_value_assertion(row.get("expected") or {})
+    )
+    return {
+        "correct": counts.get("correct", 0),
+        "wrong": counts.get("wrong", 0),
+        "refused": counts.get("refused", 0),
+        "error": counts.get("error", 0),
+        "correct_with_value_check": value_checked,
+    }
+
+
 def summarize_rows(
     rows: list[dict[str, Any]],
     *,
@@ -2315,6 +2452,7 @@ def summarize_rows(
         "expectation_case_counts": dict(sorted(expectation_case_counts.items())),
         "expectation_check_counts": dict(sorted(expectation_check_counts.items())),
         "failed_case_ids": failed_case_ids,
+        "scoreboard": scoreboard_counts(rows),
         "slowest_cases": build_slowest_cases(rows),
         "output_file_paths": {key: display_path(path) for key, path in output_paths.items()},
     }
@@ -3179,6 +3317,8 @@ def write_markdown(path: Path, rows: list[dict[str, Any]], summary: dict[str, An
         f"- Expectation checks: {md_code(summary['expectation_check_counts'])}",
         f"- Failed case IDs: {md_code(summary['failed_case_ids'])}",
     ]
+    if summary.get("scoreboard"):
+        lines.append(f"- Scoreboard: {md_code(summary['scoreboard'])}")
 
     append_slowest_cases_section(lines, summary)
     append_comparison_section(lines, summary)
@@ -3475,11 +3615,25 @@ def main() -> int:
     source_commit, source_tree_clean = git_source_state()
 
     started_at = datetime.now(UTC).isoformat()
-    with data_generation_context() as data_generation:
+    if args.site:
+        data_generation = {"source": "site", "site": args.site}
         rows = [
-            run_case_with_timing(case, top_rows=args.top_rows, verified_outliers=verified_outliers)
+            run_case_with_timing(
+                case,
+                top_rows=args.top_rows,
+                verified_outliers=verified_outliers,
+                site=args.site,
+            )
             for case in selected
         ]
+    else:
+        with data_generation_context() as data_generation:
+            rows = [
+                run_case_with_timing(
+                    case, top_rows=args.top_rows, verified_outliers=verified_outliers
+                )
+                for case in selected
+            ]
     completed_at = datetime.now(UTC).isoformat()
 
     prepare_run_directory(run_dir, overwrite_run_id=args.overwrite_run_id)
@@ -3534,6 +3688,7 @@ def main() -> int:
     print(f"Cases: {summary['case_count']}")
     print(f"Result statuses: {summary['result_status_counts']}")
     print(f"Expectation cases: {summary['expectation_case_counts']}")
+    print(f"Scoreboard: {summary['scoreboard']}")
     print(f"Suspicious flag cases: {summary['suspicious_flag_case_count']}")
     print(f"Informational flag cases: {summary['informational_flag_case_count']}")
     print(f"Verified outlier cases: {summary['verified_outlier_case_count']}")

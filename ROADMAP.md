@@ -21,7 +21,7 @@ profiles come later. Salary and trade-rule engines are a different project.
 
 | # | Milestone | What "done" means |
 | --- | --- | --- |
-| 1 | **Answer more questions correctly** (the main job) | The question scoreboard keeps rising on the live site. Includes the original Core-1 list: the twelve K01-K12 groups and the 46 original with/without questions, now answered under B's box-score decision in `docs/reference/query_guide.md`, for every player, not one team at a time. |
+| 1 | **Answer more questions correctly** (the main job) | The question scoreboard (`make question-scoreboard`) keeps rising on the live site; baseline 2026-12-06: 76 of 111 correct. Includes the original Core-1 list: the twelve K01-K12 groups and the 46 original with/without questions, now answered under B's box-score decision in `docs/reference/query_guide.md`, for every player, not one team at a time. |
 | 2 | **Routine data lane** (this is what "Live" means now) | New current-season games arrive automatically with automatic checks, keep-last-good on failure and automatic backup. B turns it on once. "This season" questions then answer with data no more than a day old. |
 | 3 | **Language comparison** | Try one bounded alternative, such as a constrained AI translator into the existing structured request, against the scoreboard with a fixed budget and stop point. Paid access needs B. |
 | 4 | **Extend** | More combinations, source-dependent stats and later guided surfaces. |

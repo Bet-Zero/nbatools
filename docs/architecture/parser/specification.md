@@ -1324,8 +1324,7 @@ Align with the existing repo conventions (see [`AGENTS.md`](../../../AGENTS.md) 
 | Core computation change           | `make test-impacted`, then `make test-engine` |
 | Tight parser iteration            | `make test-impacted-parser`                   |
 | Tight routing iteration           | `make test-impacted-query`                    |
-| Parser examples full sweep        | `make parser-examples-sweep`                  |
-| Parser/query smoke closure        | `make test-smoke-all`                         |
+| Real questions end to end         | `make raw-query-answer-qa`                    |
 | Broad / cross-cutting change      | `make test-preflight`                         |
 | Before merge / maximum confidence | `make test`                                   |
 

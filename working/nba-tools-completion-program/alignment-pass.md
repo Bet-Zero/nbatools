@@ -72,6 +72,13 @@ CONTRIBUTING's CI section is a short table. That leaves 12 manuals and about
 describe the publication process step 4 replaces, so they are rewritten
 together with the routine lane in step 4 rather than twice.
 
+**Progress (step 3):** done. Raw QA is the one system: it can now ask the live
+site (`--site`), and the question scoreboard is a separate Raw QA file of 111
+fan-style questions graded correct / wrong / refused / error
+(`make question-scoreboard`). The parser-examples sweep, smoke tests and
+exploratory review were cut. Baseline on 2026-12-06: 76 correct, 25 wrong,
+10 refused, 0 errors (see the Resume checkpoint for the causes).
+
 ## 5. Data publishing
 
 **Today:** adding a day of games is a 12-step manual release with two owner

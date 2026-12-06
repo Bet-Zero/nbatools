@@ -975,3 +975,134 @@ def test_duration_and_slowest_summary_from_synthetic_rows() -> None:
 
     assert [row["id"] for row in slowest] == ["case_b", "case_c"]
     assert [row["id"] for row in summary["slowest_cases"]] == ["case_b", "case_c", "case_a"]
+
+
+def _graded_row(*, status: str, reason: str | None = None, passed: bool = False, **extra) -> dict:
+    return {
+        "result_status": status,
+        "result_reason": reason,
+        "expectation_results": {"status": "pass" if passed else "fail"},
+        **extra,
+    }
+
+
+@pytest.mark.parametrize(
+    ("row", "grade"),
+    [
+        (_graded_row(status="ok", passed=True), "correct"),
+        (_graded_row(status="no_result", reason="unsupported", passed=True), "correct"),
+        (_graded_row(status="ok"), "wrong"),
+        (_graded_row(status="no_result", reason="no_match"), "wrong"),
+        (_graded_row(status="no_result", reason="unsupported"), "refused"),
+        (_graded_row(status="no_result", reason="no_data"), "refused"),
+        (_graded_row(status="error", reason="unrouted"), "refused"),
+        (_graded_row(status="error", reason="exception"), "error"),
+    ],
+)
+def test_scoreboard_grades_each_outcome(row, grade) -> None:
+    assert qa.scoreboard_grade(row) == grade
+
+
+def test_scoreboard_counts_separate_value_checks_from_meaning_checks() -> None:
+    meaning_only = {"hard_assertions": [{"path": "result.metadata.season", "equals": "2015-16"}]}
+    value = {"hard_assertions": [{"path": "result.sections.summary.0.wins", "equals": 73}]}
+    row_count = {"expected_row_counts": {"finder": 42}}
+    rows = [
+        _graded_row(status="ok", passed=True, expected=meaning_only),
+        _graded_row(status="ok", passed=True, expected=value),
+        _graded_row(status="ok", passed=True, expected=row_count),
+        _graded_row(status="ok", expected=value),
+        _graded_row(status="no_result", reason="unsupported"),
+    ]
+
+    assert qa.scoreboard_counts(rows) == {
+        "correct": 3,
+        "wrong": 1,
+        "refused": 1,
+        "error": 0,
+        "correct_with_value_check": 2,
+    }
+
+
+class _FakeResponse:
+    def __init__(self, payload: dict) -> None:
+        self._body = json.dumps(payload).encode()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc) -> None:
+        return None
+
+    def read(self) -> bytes:
+        return self._body
+
+
+def _http_error(code: int, payload: dict | None, *, retry_after: str | None = None):
+    import io
+    import urllib.error
+    from email.message import Message
+
+    headers = Message()
+    if retry_after is not None:
+        headers["Retry-After"] = retry_after
+    body = json.dumps(payload).encode() if payload is not None else b"<html>bad gateway</html>"
+    return urllib.error.HTTPError(
+        "https://example.test/api/query", code, "error", headers, io.BytesIO(body)
+    )
+
+
+def test_site_payload_waits_out_rate_limits_and_returns_json(monkeypatch) -> None:
+    calls: list[str] = []
+    sleeps: list[float] = []
+    responses = [
+        _http_error(429, {"ok": False, "error": "rate_limited"}, retry_after="7"),
+        _FakeResponse({"ok": True, "result_status": "ok", "route": "team_record"}),
+    ]
+
+    def fake_urlopen(request, timeout):
+        calls.append(request.full_url)
+        assert json.loads(request.data) == {"query": "celtics record"}
+        item = responses.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+    monkeypatch.setattr(qa.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(qa.time, "sleep", sleeps.append)
+
+    payload = qa.fetch_site_payload("https://example.test/", "celtics record")
+
+    assert payload["route"] == "team_record"
+    assert calls == ["https://example.test/api/query"] * 2
+    assert sleeps == [7.0]
+
+
+def test_site_payload_returns_json_error_bodies_as_answers(monkeypatch) -> None:
+    def fake_urlopen(request, timeout):
+        raise _http_error(400, {"ok": False, "result_status": "no_result"})
+
+    monkeypatch.setattr(qa.urllib.request, "urlopen", fake_urlopen)
+
+    assert qa.fetch_site_payload("https://example.test", "x")["result_status"] == "no_result"
+
+
+def test_site_payload_raises_after_repeated_gateway_errors(monkeypatch) -> None:
+    def fake_urlopen(request, timeout):
+        raise _http_error(502, None)
+
+    monkeypatch.setattr(qa.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(qa.time, "sleep", lambda seconds: None)
+
+    with pytest.raises(qa.SiteQueryError, match="HTTP 502"):
+        qa.fetch_site_payload("https://example.test", "x")
+
+
+def test_question_scoreboard_loads_and_marks_value_sources() -> None:
+    _, cases = qa.load_corpus(qa.resolve_path("qa/question_scoreboard.yaml"))
+
+    assert len(cases) >= 100
+    assert len({case["id"] for case in cases}) == len(cases)
+    for case in cases:
+        if qa.has_value_assertion(case):
+            assert "public record" in case.get("review_notes", ""), case["id"]
