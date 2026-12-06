@@ -67,13 +67,30 @@ all final identities and scores. The newer official clock is December 5
 at 11:30:23 UTC. The independent scorer books resolve two player turnover
 corrections. Full-team turnovers remain withheld because the source bases
 differ on 364 sides. The exact candidate passed read-only R2 numerical
-validation, with 11 planned candidate writes totaling 3,740,169 bytes and
-5,506,747,993 bytes of measured headroom after reserve. A clean local
-recovery verified 791 files. Prepare the protected candidate-only approval
-on this exact base, then verify upload and hosted acceptance before a
-separate activation decision.
+validation. The approved candidate-only upload wrote 11 objects totaling
+3,740,169 bytes and left the active pointer on December 3. A separate
+read-only runner verified all 791 candidate files and 424,718,908 logical
+data bytes. The measured storage headroom after reserve was 5,506,747,993
+bytes. A clean local recovery verified the same inventory.
 [Refresh evidence](source-evidence/w9-refresh-327/README.md) ·
-[Authenticated preparation](https://github.com/Bet-Zero/nbatools/actions/runs/47579061693)
+[Independent upload receipt](https://github.com/Bet-Zero/nbatools/releases/tag/data-publication-47592899444)
+
+The pinned private preview passed the first-query cold gate in 5.377
+seconds and all six additional checks. The December 4 cutoff and the
+unavailable-statistics states were visible in the desktop and mobile app.
+The sole readiness blocker remains `new_season_not_loaded`. The single
+authorized share link was revoked after testing. Register the verified
+candidate and use the protected workflow to measure the exact backup and
+prepare the separate owner activation decision. After approval, verify live
+answers, durable backup, independent restore and the snapshot monitor.
+[Hosted acceptance](source-evidence/w9-refresh-327/acceptance/README.md)
+
+The two coherent official source clocks are 27 hours 29 minutes 54 seconds
+apart. Verify the next advancing cohort's availability against the prior
+expiry and retain the arrival-to-qualification timing, unchanged-input and
+fail/retry evidence before requesting routine automatic authority. The
+current-season snapshot can advance independently of unfinished native
+periods and Advanced. [Cadence evidence](source-evidence/w9-refresh-327/acceptance/README.md#evidence-for-routine-operation)
 
 The 22 carried count revisions are corroborated. Four official gamebooks
 and the alternate full-game logs resolved the later cross-source differences.
@@ -88,6 +105,10 @@ subsecond clocks and all 34 now pass the existing clock tolerance. The returned 
 qualifies only the two captured first quarters. Continue the remaining native
 period and Advanced work separately.
 [Player capture and follow-up](https://github.com/Bet-Zero/nbatools/pull/712)
+Four later official Final Boxes close the held Maxey–Embiid evidence gap for
+the 327-game base. The independently reproduced additive proof remains on its
+own reviewed-data path and retains the same cutoff and official source clock.
+[Maxey–Embiid evidence](https://github.com/Bet-Zero/nbatools/pull/719)
 The isolated 286-game provisional Philadelphia and Lakers proof remains
 applicable to its cutoff. [Prior W9 source and provisional evidence](source-evidence/w9-current-281-20261129/README.md)
 
