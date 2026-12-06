@@ -4002,7 +4002,8 @@
       "generation_id": "qualified-current-core-2026-v2-20261205",
       "operations": [
         "validate",
-        "upload_candidate"
+        "upload_candidate",
+        "activate_candidate"
       ],
       "reuse_unchanged": true,
       "deployed_checks": [
@@ -4097,7 +4098,26 @@
             "losses": 29
           }
         }
-      ]
+      ],
+      "activation": {
+        "upload_run_id": 47592899444,
+        "upload_receipt_asset_id": 839122761,
+        "upload_receipt_sha256": "f62f34d717eef79546dc6eb1ecfc6f896359ff0dc534674bc3d7bf6aab51ad83",
+        "manifest_sha256": "e7197ef1ff629a101af686b2d70618d1cf8f70c7a41de89823e01c1d739b4957",
+        "hosted": {
+          "pr": 718,
+          "runtime_sha": "c9dbffffd1feb45e34948b7e0374083a82f81364",
+          "deployment_id": "dpl_CHPkBfVvENo74Lu5LdcuvdCWTNAM",
+          "preview_sha": "533de7ea562502414b0967b6142cd1bf6504d487",
+          "generation_id": "qualified-current-core-2026-v2-20261205",
+          "manifest_sha256": "e7197ef1ff629a101af686b2d70618d1cf8f70c7a41de89823e01c1d739b4957",
+          "request_id": "cle1::iad1::mtm2h-1796523603566-d28c99db293c",
+          "response_sha256": "ed8fbeb85f79354446dacb7bdad3a48ec9bcf585f7b8ddd86e8079646d09a956",
+          "elapsed_seconds": 5.376968404001673,
+          "first_query_passed": true,
+          "followup_checks_passed": 6
+        }
+      }
     }
   }
 }

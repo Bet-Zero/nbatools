@@ -1,0 +1,15 @@
+{
+  "alternate_http_status": 304,
+  "alternate_source_as_of": "2026-12-05T11:30:23.302300+00:00",
+  "alternate_source_clock_expires_at": "2026-12-06T11:30:23.302300+00:00",
+  "alternate_workflow": "https://github.com/llimllib/nba_data/actions/runs/47596379276",
+  "gap_between_observed_qualified_alternate_clock_and_previous_expiry_seconds": 12594.2733,
+  "incumbent_commit_timestamp_is_not_first_served_observation": true,
+  "incumbent_committer_clock_after_previous_expiry_seconds": 18533.971,
+  "incumbent_revision": "a5d304f3a8e7e2c432d7cd756809dd3a3a432d19",
+  "incumbent_schedule_blob": "bb1f552c7b280a06c00e72792079d7ad538be8fd",
+  "observed_at": "2026-12-06T02:08:10Z",
+  "previous_24h_clock_expired_at": "2026-12-05T08:00:29.029000+00:00",
+  "qualified_new_body": false,
+  "scope": "read-only manual availability observation"
+}
