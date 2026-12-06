@@ -20,9 +20,22 @@ function lightCheckInput(path) {
   return PLANNING_DOCUMENTS.has(path) || (path.startsWith("working/") && path.endsWith(".md"));
 }
 
+// Manual Markdown that no build or runtime reads (Vercel excludes docs/**; the
+// frontend build never reads docs). A few tests do read these files, so a
+// change still runs those tests (`make test-docs`), not the whole suite.
+// docs/architecture stays out: the parser examples endpoint reads one file there.
+const DOCS_ONLY_ROOTS = ["docs/operations/", "docs/reference/", "docs/audits/"];
+function docsOnlyInput(path) {
+  return (
+    path.endsWith(".md") &&
+    (path === "docs/index.md" || DOCS_ONLY_ROOTS.some((root) => path.startsWith(root)))
+  );
+}
+
 function nonBuildInput(path) {
   return (
     PLANNING_DOCUMENTS.has(path) ||
+    docsOnlyInput(path) ||
     path.startsWith("tests/") ||
     path.startsWith("working/") ||
     path === "frontend/tools/captureCoreIdentityFindCount.mjs"
@@ -40,8 +53,13 @@ export function classify(changes) {
         ["000000", "100644"].includes(oldMode) &&
         ["000000", "100644"].includes(newMode),
     );
+  const application = !ordinary || !changes.every(({ path }) => lightCheckInput(path));
   return {
-    application: !ordinary || !changes.every(({ path }) => lightCheckInput(path)),
+    application,
+    docsOnly:
+      ordinary &&
+      application &&
+      changes.every(({ path }) => lightCheckInput(path) || docsOnlyInput(path)),
     deploy: !ordinary || !changes.every(({ path }) => nonBuildInput(path)),
   };
 }
@@ -71,7 +89,7 @@ export function select(base, head, cwd) {
     const changes = changedInputs(base, head, cwd);
     return { ...classify(changes), reason: "compared complete candidate range", paths: changes.map(({ path }) => path) };
   } catch {
-    return { application: true, deploy: true, reason: "comparison unavailable or ambiguous; conservative validation/build", paths: [] };
+    return { application: true, docsOnly: false, deploy: true, reason: "comparison unavailable or ambiguous; conservative validation/build", paths: [] };
   }
 }
 
@@ -90,13 +108,15 @@ export function main(mode, env = process.env) {
   const event = env.GITHUB_EVENT_NAME;
   const decision = ["pull_request", "push"].includes(event)
     ? select(env.SCOPE_BASE_SHA, env.SCOPE_HEAD_SHA)
-    : { application: true, deploy: true, reason: "full scheduled/manual/unknown-event backstop", paths: [] };
+    : { application: true, docsOnly: false, deploy: true, reason: "full scheduled/manual/unknown-event backstop", paths: [] };
   console.log(JSON.stringify(decision));
-  if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `application=${decision.application}\n`);
+  if (env.GITHUB_OUTPUT) {
+    appendFileSync(env.GITHUB_OUTPUT, `application=${decision.application}\ndocs_only=${decision.docsOnly}\n`);
+  }
   if (env.GITHUB_STEP_SUMMARY) {
     appendFileSync(env.GITHUB_STEP_SUMMARY,
-      `Application checks: **${decision.application ? "selected" : "not selected"}**. ${decision.reason}.\n\n` +
-      "Only the three planning documents and Markdown under working/ qualify for the reduced path. Governance, policy, lint and both security verdicts still run. Unselected checks are not executed acceptance.\n");
+      `Application checks: **${decision.application ? (decision.docsOnly ? "docs tests only" : "selected") : "not selected"}**. ${decision.reason}.\n\n` +
+      "The three planning documents and Markdown under working/ skip application checks. Manual Markdown under docs/operations, docs/reference and docs/audits runs only the tests that read documentation. Governance, policy, lint and both security verdicts still run. Unselected checks are not executed acceptance.\n");
   }
   return 0;
 }

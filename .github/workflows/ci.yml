@@ -3,12 +3,15 @@ name: CI
 # ── Trigger policy ────────────────────────────────────────────────
 #
 #   all triggers  → scope/policy + lint + docs-governance + both security audits
-#   pull_request  → frontend-verify + three-version test-fast when app impact is possible
-#   push to main  → frontend-verify + three-version test-full when app impact is possible
+#   pull_request  → frontend-verify + Python 3.12 test-fast when app impact is possible
+#   push to main  → frontend-verify + Python 3.12 test-full when app impact is possible
 #   nightly/manual → frontend-verify + three-version test-full unconditionally
 #
+# The site runs on Python 3.12, so PRs and merges test that version; the
+# nightly run keeps 3.11 and 3.13 covered (owner decision, 2026-12-06).
 # Only the three planning files and Markdown under working/ can omit application
-# jobs (tools/delivery_scope.mjs explains why each qualifies).
+# jobs; manual Markdown under docs/ runs only the tests that read documentation
+# (tools/delivery_scope.mjs explains why each qualifies).
 # No workflow-level path filters: every invocation reports its selection. Missing
 # or failed scope output selects the conservative path and cannot make CI green.
 #
@@ -41,6 +44,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       application: ${{ steps.scope.outputs.application }}
+      docs_only: ${{ steps.scope.outputs.docs_only }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -170,14 +174,15 @@ jobs:
   # ── Fast feedback ────────────────────────────────────────────────
   # PR feedback only; the full suite includes these tests on other triggers.
   # Uses `make test-unit` which excludes
-  # slow and data-dependent tests and runs in parallel via xdist.
+  # slow and data-dependent tests and runs in parallel via xdist. A change
+  # limited to manual docs Markdown runs `make test-docs` instead.
   test-fast:
     needs: change-scope
     if: always() && github.event_name == 'pull_request' && needs.change-scope.outputs.application != 'false'
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.11", "3.12", "3.13"]
+        python-version: ["3.12"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
@@ -189,19 +194,23 @@ jobs:
           python -m pip install 'uv==0.13.5'
           uv sync --locked --python "$(command -v python)" --extra dev --extra api
           printf '%s\n' "$PWD/.venv/bin" >> "$GITHUB_PATH"
-      - run: make test-unit
+      - if: needs.change-scope.outputs.docs_only == 'true'
+        run: make test-docs
+      - if: needs.change-scope.outputs.docs_only != 'true'
+        run: make test-unit
 
   # ── Full regression suite ────────────────────────────────────────
   # Runs on push to main, nightly schedule, and manual dispatch.
   # Skipped on pull requests to keep PR feedback fast.
   # Uses `make test` which runs the entire suite in parallel.
+  # Pushes to main test Python 3.12; nightly and manual runs test all three.
   test-full:
     needs: change-scope
     if: always() && github.event_name != 'pull_request' && needs.change-scope.outputs.application != 'false'
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.11", "3.12", "3.13"]
+        python-version: ${{ fromJSON(github.event_name == 'push' && '["3.12"]' || '["3.11", "3.12", "3.13"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7

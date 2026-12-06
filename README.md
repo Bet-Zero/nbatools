@@ -287,7 +287,7 @@ Deployed runtime is Cloudflare R2 (data) + Vercel (frontend + API). Vercel exclu
 
 Requirements:
 
-- Python 3.11 or newer. CI covers Python 3.11, 3.12, and 3.13.
+- Python 3.11 or newer. The site runs 3.12; CI tests 3.12 on PRs and merges and 3.11, 3.12 and 3.13 nightly.
 - Node 22 for frontend work (`.nvmrc`). The frontend lockfile also supports compatible Node 20.19+ and 24+ ranges, but CI uses Node 22.
 
     # Install in editable mode with dev dependencies

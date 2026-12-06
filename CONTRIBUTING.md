@@ -6,7 +6,7 @@ Thanks for your interest! Here's how to get started.
 
 Expected versions:
 
-- Python 3.11 or newer. CI covers Python 3.11, 3.12, and 3.13.
+- Python 3.11 or newer. The site runs 3.12; CI tests 3.12 on PRs and merges and 3.11, 3.12 and 3.13 nightly.
 - Node 22 for frontend work (`.nvmrc`). CI uses Node 22.
 
 ```bash
@@ -222,8 +222,8 @@ apply; a documentation descendant is not a new exact-revision execution.
   CI should weigh a compromised build tool more heavily.
   `tests/test_ci_workflow_policy.py` guards the whole design, including that
   exactly one audit verdict can fail the workflow.
-- **`test-fast`** (`make test-unit`): Excludes `slow` and `needs_data` tests. Runs across Python 3.11/3.12/3.13 on applicable PRs.
-- **`test-full`** (`make test`): Same installation/configuration and all tests, including the fast subset. Runs across all three versions on applicable main pushes and every nightly/manual run. It replaces the duplicate fast matrix on those triggers; PRs retain fast feedback.
+- **`test-fast`** (`make test-unit`): Excludes `slow` and `needs_data` tests. Runs on Python 3.12 on applicable PRs. A PR that only changes manual Markdown under `docs/operations`, `docs/reference` or `docs/audits` runs `make test-docs` instead: the tests that read documentation.
+- **`test-full`** (`make test`): Same installation/configuration and all tests, including the fast subset. Runs on Python 3.12 for applicable main pushes and on all three versions for every nightly/manual run. It replaces the duplicate fast matrix on those triggers; PRs retain fast feedback.
 
 ### A red `frontend-security` is policy-blocking, not merge-blocking
 
