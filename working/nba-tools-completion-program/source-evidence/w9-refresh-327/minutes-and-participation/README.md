@@ -41,3 +41,17 @@ candidate PUTs totaling 658,790 bytes, including its manifest. The bucket
 projection is 4,493,910,794 bytes after reserve against the 10 GB limit.
 [Authenticated validation](authenticated-validation.json) ·
 [Read-only workflow](https://github.com/Bet-Zero/nbatools/actions/runs/47605503642)
+
+The approved `upload_candidate` workflow has a separate owner environment
+approval pending. Its independently checked preparation matched the exact
+manifest, unchanged active v2 pointer and candidate-only write budget. The
+candidate's exact local archive is 69,398,691 bytes. Local restore reproduced
+all 805 files and 424,951,090 data bytes in a credential-free process. The
+existing protected activation flow additionally checks the uploaded candidate
+and its archive preflight against the actual R2 base before an owner can
+approve one guarded pointer PUT and zero data PUTs. The last-good recovery
+pair remains the verified December 4 v2 snapshot and its durable backup.
+[Protected upload](https://github.com/Bet-Zero/nbatools/actions/runs/47610713979) ·
+[Verified upload preflight](owner-upload-preflight.json) ·
+[Exact local restore proof](local-candidate-restore.json) ·
+[Durable v2 backup](https://github.com/Bet-Zero/nbatools/releases/tag/cloud-backup-47599250351)

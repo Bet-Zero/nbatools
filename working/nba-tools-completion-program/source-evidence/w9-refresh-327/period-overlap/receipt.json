@@ -1,0 +1,50 @@
+{
+  "advanced_rate_cells_matched_at_source_precision": 136,
+  "base_counts_matched": 544,
+  "canonical_rows_changed": 0,
+  "clock_refinements_for_future_review": [
+    {
+      "game_id": 22600007,
+      "held_h1_minutes": "15.483333333333333",
+      "held_q1_minutes": "5.116666666666666",
+      "independently_verified_game_seconds": "1692.2",
+      "independently_verified_h1_seconds": "929.2",
+      "independently_verified_q1_seconds": "307.2",
+      "player_id": 201942,
+      "player_name": "DeMar DeRozan",
+      "team_id": 1610612743,
+      "whole_game_candidate_clock_matched": true
+    },
+    {
+      "game_id": 22600007,
+      "held_h1_minutes": "14.4",
+      "held_q1_minutes": "9.266666666666667",
+      "independently_verified_game_seconds": "1954.8",
+      "independently_verified_h1_seconds": "863.8",
+      "independently_verified_q1_seconds": "555.8",
+      "player_id": 1631128,
+      "player_name": "Christian Braun",
+      "team_id": 1610612743,
+      "whole_game_candidate_clock_matched": true
+    }
+  ],
+  "games": [
+    22600006,
+    22600007
+  ],
+  "held_player_sha256": "037797fd0c01245d798efda7fda41e5378bf802013cf2cd8c6fc719afb4e694e",
+  "held_team_sha256": "b2102bd2eb15fc428bdc605c35505da992ef377b82acd15ccb7dfea5ff3204b0",
+  "native_float_serialization_differences": 1,
+  "new_period_keys_qualified_for_coverage": 0,
+  "player_native_q1_rows": 45,
+  "player_positive_keys_matched": 34,
+  "team_native_q1_rows": 4,
+  "team_q1_turnover_basis_conflict": {
+    "field": "TOV",
+    "game_id": "0022600006",
+    "player_credited_total": 8,
+    "retained_native_value": 8,
+    "team_id": 1610612755,
+    "team_inclusive_total": 9.0
+  }
+}

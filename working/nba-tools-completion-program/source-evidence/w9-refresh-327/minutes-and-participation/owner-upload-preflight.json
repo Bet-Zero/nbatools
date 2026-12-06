@@ -1,0 +1,22 @@
+{
+  "active_pointer_puts": 0,
+  "base_manifest_sha256": "e7197ef1ff629a101af686b2d70618d1cf8f70c7a41de89823e01c1d739b4957",
+  "bucket_budget": {
+    "conservative_projected_bytes": 4493910794,
+    "current_bytes": 4483252004,
+    "inventory_list_requests": 12,
+    "limit_bytes": 10000000000
+  },
+  "generation": "qualified-current-core-2026-v3-20261205",
+  "logical_bytes": 424951090,
+  "logical_files": 805,
+  "main_sha": "3c34eca86bd021baa36fe9deb739ccc43bfab88c",
+  "manifest_sha256": "c3a000782e260340aaef71786701e386ad1c31b4cb7cd5d0796353de071fdfdb",
+  "planned_candidate_bytes": 658790,
+  "planned_candidate_puts": 19,
+  "prepared_sha256": "d05c15c9d567ef10964209ec2dc2eb13ad978dfdd19ace7fc0d074ea58b03bc6",
+  "previous": "qualified-current-core-2026-v2-20261205",
+  "publisher": "7c918dfff7754b22076b35f5c036ab6e6dd31951",
+  "run": 47610713979,
+  "state": "prepared_no_writes"
+}

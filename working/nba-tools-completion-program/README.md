@@ -62,21 +62,28 @@ verified Maxey–Embiid split awaits a new immutable data release.
 [Raw QA evidence](source-evidence/w9-refresh-327/read-only-qualification.json) ·
 [Maxey–Embiid proof](https://github.com/Bet-Zero/nbatools/pull/719)
 
-The exact team-minute display and filter have an open accuracy defect on
-356 inherited rounded Finder sides. Both player logs and native team-game
-clocks independently reconcile all 654 sides. Prepare the exact team-minute
-correction with the separately qualified participation evidence through the
-existing publication path.
+The v3 candidate combines the exact team-minute correction on 356 Finder
+sides with the reviewed Maxey–Embiid evidence. The complete local replay
+corrects the original missed Maxey expectation and leaves 68 classified
+Raw QA differences. The read-only run authenticated the exact active v2
+base and candidate manifest. The candidate-only upload preflight independently
+matched 19 writes totaling 658,790 bytes and zero pointer writes. Continue
+with the protected upload, its independent verifier and hosted qualification.
+The candidate and last-good v2 archive identities are already rehearsed.
+[Candidate and recovery preflight](source-evidence/w9-refresh-327/minutes-and-participation/README.md)
 
 The two accepted official source clocks are 27 hours 29 minutes 54 seconds
-apart. Two succeeding alternate updates changed the validator. Both supplied
-an NBA clock preceding an in-progress or final game's tipoff, and the second
-reported 328 finals against the fixed incumbent pin's 327. They did not advance
-qualified freshness. Observe genuinely advancing, coherent cohorts through
-expiry and a later successful start after a blocked cycle. The published
-December 4 cutoff remains the basis of the supported answers. Continue the
-remaining routine publication prerequisites independently of native periods.
-[Routine operation and source evidence](source-evidence/w9-refresh-327/production/routine-operation.md)
+apart. Four later alternate updates changed the validator and failed the
+literal source-clock chronology check. The incumbent remained at 327 finals
+while the later alternate observations reported 328. The December 4 cutoff
+remains the basis of supported production answers. Confirm two genuinely
+advancing coherent cohorts and a successful start after a blocked cycle.
+A finite source-only scheduled pilot can measure observed eligibility,
+recovery from an ordinary source hold and missed scheduler slots. Time-field
+semantics, strict Live and sustained 24-hour recovery still require their
+own proof. The pilot proposal has no operating authority.
+[Routine operation and source evidence](source-evidence/w9-refresh-327/production/routine-operation.md) ·
+[Finite acquisition pilot evaluation](source-evidence/w9-refresh-327/production/acquisition-pilot/README.md)
 
 The 22 carried count revisions are corroborated. Four official gamebooks
 and the alternate full-game logs resolved the later cross-source differences.
@@ -88,7 +95,11 @@ Q1 rows and all 544 required counts. Official play-by-play recovered two
 subsecond clocks and all 34 now pass the existing clock tolerance. The returned Advanced follow-up agrees for all 34 displayed
 `MIN_SEC` values and all 136 rates. Apply its reviewed, source-specific rounded
 `MIN` rule while retaining exact fractional clocks. The independent replay
-qualifies only the two captured first quarters. Continue the remaining native
+qualifies only the two captured first quarters. Both already occur in the
+native inventory. Exact event clocks establish two first-half refinements
+and agree with the corresponding v3 whole-game logs. The exact team source
+also identifies a team-only turnover missing from one held team Q1 value.
+[Native overlap and affected windows](source-evidence/w9-refresh-327/period-overlap/README.md) Continue the remaining native
 period and Advanced work separately.
 [Player capture and follow-up](https://github.com/Bet-Zero/nbatools/pull/712)
 Four later official Final Boxes close the held Maxey–Embiid evidence gap for

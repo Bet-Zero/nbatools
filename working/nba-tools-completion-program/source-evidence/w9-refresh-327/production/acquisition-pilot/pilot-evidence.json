@@ -1,0 +1,82 @@
+{
+  "main_sha": "3c34eca86bd021baa36fe9deb739ccc43bfab88c",
+  "proposal_not_authorized": {
+    "latest_slot_container_deadline_hours": 72,
+    "local_runner_hard_limit_minutes_per_started_slot": 20,
+    "max_body_cohort_attempts": 2,
+    "maximum_configured_runner_minutes_if_all_slots_hit_limit": 120,
+    "production_writes": 0,
+    "provider_redirects": 0,
+    "provider_retries": 0,
+    "slots": 6,
+    "upstream_all_http_requests": 50,
+    "upstream_alternate_job_detail_requests": 6,
+    "upstream_combined_response_body_cap_bytes": 142000000,
+    "upstream_complete_data_originals": 12,
+    "upstream_core_pinned_discovery_requests": 18,
+    "upstream_data_decoded_cap_bytes": 112000000,
+    "upstream_data_http_requests": 14,
+    "upstream_data_wire_cap_bytes": 70000000,
+    "upstream_metadata_probe_requests": 12,
+    "upstream_metadata_response_cap_bytes": 72000000
+  },
+  "retained_alternate_updates": [
+    {
+      "actual_upstream_update": "2026-12-06T03:07:40Z",
+      "decoded_schedule_sha256": "6503e2137e5505b2c47f626974b155a16f1621b8b34e709589affb0cd2e3a5c0",
+      "nba_clock": "2026-12-05T22:00:08.08Z",
+      "qualified_freshness": false,
+      "receipt_sha256": "126afd495b9876a7c3c0e500af8cb4617e2e26fc82da1af2f3295e228d752ff3",
+      "retained_receipt": "alternate-conditional-schedule-0307.json"
+    },
+    {
+      "actual_upstream_update": "2026-12-06T03:37:17Z",
+      "decoded_schedule_sha256": "ab1c61400d2b3efe1bd47e7c6725ccddc08bee732fadd4de05690620a0c0a9d7",
+      "nba_clock": "2026-12-05T22:30:59.305900+00:00",
+      "qualified_freshness": false,
+      "receipt_sha256": "0813615e81d2ddce6e9607c8c5c76eacaba4421cd29cf478fa125fda38d12917",
+      "retained_receipt": "alternate-identity-0337-qualification.json"
+    },
+    {
+      "actual_upstream_update": "2026-12-06T04:07:29Z",
+      "decoded_schedule_sha256": "0fa617d994a2c699f795db2904a5ed58075dfc33b04168bcd8bfd3c87afd505e",
+      "nba_clock": "2026-12-05T23:00:15.015000+00:00",
+      "qualified_freshness": false,
+      "receipt_sha256": "7ac6afb34b6c7bf82bcddb00be3aad362ad2a046301b7c00b53041d5e84a8e34",
+      "retained_receipt": "alternate-0407-observation.json"
+    }
+  ],
+  "retained_scheduler": {
+    "coverage_receipt_sha256": "b0635620d0ff2559646d57997acfea317c52671e25f320908103f4b94df38404",
+    "max_gap_adjacent_run_ids": [
+      46896139606,
+      47152153266
+    ],
+    "max_observed_run_spacing_seconds": 96127.0,
+    "meaning": "Run creation times measure observed executions, not intended cron slots.",
+    "median_observed_run_spacing_seconds": 7242.0,
+    "policy_bound": {
+      "effective_at": "2026-11-28T08:15:47+00:00",
+      "expected_two_hour_slots": 93,
+      "first_intended_slot": "2026-11-28T10:17:00+00:00",
+      "minimum_unrepresented_slots": 52,
+      "policy_commit": "d5ed83d4",
+      "recorded_run_outcomes": {
+        "success": 41
+      }
+    },
+    "rolling": {
+      "expected_two_hour_slots": 360,
+      "from": "2026-11-06T03:35:00Z",
+      "minimum_unrepresented_slots": 53,
+      "objective_successes": 357,
+      "recorded_run_outcomes": {
+        "cancelled": 1,
+        "failure": 262,
+        "success": 44
+      },
+      "through": "2026-12-06T03:35:00+00:00"
+    },
+    "run_inventory_sha256": "c45b9bda7f6b97567fc5eeb77a4b25f9ec4047bc3b81fdc8204ff2e507d48a0e"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "actual_update_finished_at": "2026-12-06T04:38:34Z",
+  "chronology_conflicts": [
+    {
+      "game_datetime": "2026-12-06T00:30:00+00:00",
+      "game_id": 22601201,
+      "source_game_status_text": "Final",
+      "status": "Final"
+    },
+    {
+      "game_datetime": "2026-12-06T03:00:00+00:00",
+      "game_id": 22601204,
+      "source_game_status_text": "3rd Qtr             ",
+      "status": "In Progress"
+    }
+  ],
+  "compressed_bytes": 333713,
+  "compressed_sha256": "b356a1dd071ea458c7773bd25682189d61f7393ec6a5ea509130d82baf0af542",
+  "etag": "\"461b178a326fa100d1a06199eadb0b82\"",
+  "expanded_bytes": 4222222,
+  "expanded_sha256": "6cdd57704299734f334441fe62d30518328608a34521058609f6327de658cc98",
+  "final_games": 328,
+  "grouped_requests": 0,
+  "http_status": 200,
+  "incumbent_revision": "a5d304f3a8e7e2c432d7cd756809dd3a3a432d19",
+  "last_modified": "Sun, 06 Dec 2026 04:37:17 GMT",
+  "observed_http_date": "Sun, 06 Dec 2026 05:01:43 GMT",
+  "production_writes": 0,
+  "qualification_failure": "Retained schedule source time does not follow every reported final's tipoff",
+  "source_as_of": "2026-12-05T23:30:07.307000+00:00",
+  "upstream_run": 47608949709
+}
