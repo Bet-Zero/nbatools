@@ -134,6 +134,16 @@ together with their paperwork tests and tools.
 This is the last alignment item and the bridge into product work, because it is
 also what makes with/without work for every player.
 
+**Progress (step 5, part 1):** the current season is an ordinary season. Its
+receipt is checked once per data version (`qualified_slices.served_slices`),
+then its files answer the usual paths, so "this season" is 2026-27 and "last
+season" is 2025-26. The per-question gates (wording, routes, single season
+only, OR and grouped questions) are gone; what stays is honest: dates after the
+cutoff, datasets the season doesn't have yet, and team turnover counts the
+source gives only in part are refused in plain words. Next: who played from box
+scores (with/without for every team), then retiring the per-team participation
+packages with their paperwork tests and tools.
+
 ## 7. Clutter
 
 | Item | Verdict | Reason |

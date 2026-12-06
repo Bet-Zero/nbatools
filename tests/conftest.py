@@ -102,10 +102,14 @@ def _pin_latest_season_for_data_free_tests(request: pytest.FixtureRequest, monke
     if not any(request.node.get_closest_marker(name) for name in ("needs_data", "served_seasons")):
         monkeypatch.setattr(_seasons, "_detroit_today", lambda: date(2026, 4, 12))
 
-    if any(
-        request.node.get_closest_marker(name)
-        for name in ("needs_data", "fixture_data", "served_seasons")
-    ):
+    if request.node.get_closest_marker("served_seasons"):
+        return
+    if request.node.get_closest_marker("needs_data"):
+        # Real-data answers were recorded with 2025-26 as the latest season;
+        # the current season is checked by served_seasons tests.
+        monkeypatch.setattr(_seasons, "latest_served_season", lambda season_type: "2025-26")
+        return
+    if request.node.get_closest_marker("fixture_data"):
         return
     monkeypatch.setattr(_seasons, "latest_served_season", lambda season_type: None)
 

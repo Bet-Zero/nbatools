@@ -1002,7 +1002,7 @@ def _execute_build_result(
     )
 
     try:
-        context, coverage = query_scope(route, kwargs, extra_conditions)
+        coverage = query_scope(route, kwargs, extra_conditions)
     except UnqualifiedRequest as exc:
         result = NoResult(
             query_class=route_to_query_class(route), reason="no_data", notes=[str(exc)]
@@ -1010,12 +1010,11 @@ def _execute_build_result(
         if exc.coverage:
             result.metadata["data_scope"] = exc.coverage
         return result
-    with context:
-        result = _execute_route_result(route, kwargs, extra_conditions)
+    result = _execute_route_result(route, kwargs, extra_conditions)
     if coverage:
         result.metadata["data_scope"] = coverage
         result.current_through = coverage["through"]
-        notes = [f"Qualified {coverage['season']} snapshot through {coverage['through']}."]
+        notes = [f"{coverage['season']} data through {coverage['through']}."]
         rate_dataset = (
             "player_game_period_stats"
             if kwargs.get("quarter") or kwargs.get("half")
@@ -1024,7 +1023,9 @@ def _execute_build_result(
         if rate_dataset not in coverage["qualified_datasets"] and suppress_unqualified_rates(
             result
         ):
-            notes.append("Usage, assist, rebound and turnover rates lack qualified coverage.")
+            notes.append(
+                "Usage, assist, rebound and turnover rates aren't available for this season yet."
+            )
         notes.extend(suppress_unqualified_metrics(result, route, coverage))
         result = _append_result_notes(result, notes)
     return result
@@ -1462,10 +1463,6 @@ def _execute_or_query_build_result(query: str) -> tuple:
         return yes_no
 
     full = parse_query(query)
-    from nbatools.commands._qualified_query import requested_slice
-
-    if requested_slice(full.get("route_kwargs") or {}):
-        raise ValueError("OR queries need verified combined coverage for a fixed-cutoff snapshot.")
     if full.get("route") == "player_game_finder" and (full.get("route_kwargs") or {}).get(
         "condition_expression"
     ):
@@ -1729,12 +1726,6 @@ def _execute_grouped_boolean_build_result(condition_text: str, parsed: dict):
     of raw query string access.
     """
     route = parsed["route"]
-    from nbatools.commands._qualified_query import requested_slice
-
-    if requested_slice(parsed.get("route_kwargs") or {}):
-        raise ValueError(
-            "Grouped queries need verified combined coverage for a fixed-cutoff snapshot."
-        )
     if parsed.get("last_n_scope") == "original_window":
         raise ValueError("Original participation windows with grouped logic are not yet supported")
 

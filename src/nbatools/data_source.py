@@ -69,27 +69,37 @@ class _Generation:
 _REQUEST_GENERATION: ContextVar[_Generation | None] = ContextVar(
     "nbatools_request_data_generation", default=None
 )
-_QUALIFIED_PATHS: ContextVar[Mapping[str, str] | None] = ContextVar(
-    "nbatools_qualified_dataset_paths", default=None
-)
+_STORED_PATHS_ONLY: ContextVar[bool] = ContextVar("nbatools_stored_paths_only", default=False)
 
 
 @contextmanager
-def qualified_data_paths(paths: Mapping[str, str]) -> Iterator[None]:
-    """Expose only the slice objects admitted for the current query."""
-    if not paths:
-        yield
-        return
-    token = _QUALIFIED_PATHS.set(paths)
+def stored_paths_only() -> Iterator[None]:
+    """Read paths as stored, without serving current-season slices under ordinary paths.
+
+    Used while the slices themselves are being found and checked.
+    """
+    token = _STORED_PATHS_ONLY.set(True)
     try:
         yield
     finally:
-        _QUALIFIED_PATHS.reset(token)
+        _STORED_PATHS_ONLY.reset(token)
 
 
-def _qualified_path(path: str | Path) -> str | Path:
-    paths = _QUALIFIED_PATHS.get()
-    if paths is None or Path(path).is_absolute():
+def _slice_paths() -> Mapping[str, str]:
+    if _STORED_PATHS_ONLY.get():
+        return {}
+    from nbatools.qualified_slices import served_paths
+
+    with stored_paths_only():
+        return served_paths()
+
+
+def _stored_path(path: str | Path) -> str | Path:
+    """Return where a logical path is stored: a current-season slice file, or itself."""
+    if Path(path).is_absolute():
+        return path
+    paths = _slice_paths()
+    if not paths:
         return path
     return paths.get(_logical_relative_path(path).as_posix(), path)
 
@@ -131,9 +141,6 @@ def data_source_cache_key() -> str:
     key = f"{_data_source_config_key()}:{generation.id}"
     if generation.manifest_sha256:
         key = f"{key}:{generation.manifest_sha256}"
-    if paths := _QUALIFIED_PATHS.get():
-        scope = hashlib.sha256(json.dumps(dict(paths), sort_keys=True).encode()).hexdigest()
-        key = f"{key}:qualified:{scope}"
     return key
 
 
@@ -214,21 +221,29 @@ def reset_data_source_cache() -> None:
     with _DATA_SOURCE_LOCK:
         _DATA_SOURCE = None
         _DATA_SOURCE_KEY = None
+    from nbatools.qualified_slices import reset_served_slices_cache
+
+    reset_served_slices_cache()
 
 
 def data_exists(path: str | Path) -> bool:
     """Return whether a logical data path exists in the configured source."""
-    return _get_data_source().exists(_qualified_path(path))
+    return _get_data_source().exists(_stored_path(path))
 
 
 def data_path(path: str | Path) -> Path:
     """Resolve a logical data path to a local filesystem path."""
-    return _get_data_source().resolve_path(_qualified_path(path))
+    return _get_data_source().resolve_path(_stored_path(path))
 
 
 def data_glob(pattern: str | Path) -> list[Path]:
-    """Return logical data paths matching ``pattern``."""
-    return _get_data_source().glob(pattern)
+    """Return logical data paths matching ``pattern``, current-season slices included."""
+    matches = _get_data_source().glob(pattern)
+    rel_pattern = _logical_relative_path(pattern).as_posix()
+    served = [Path("data") / path for path in _slice_paths() if fnmatch.fnmatch(path, rel_pattern)]
+    if not served:
+        return matches
+    return sorted(set(matches) | set(served))
 
 
 def data_prefetch(paths: Iterable[str | Path]) -> None:
@@ -239,7 +254,7 @@ def data_prefetch(paths: Iterable[str | Path]) -> None:
     """
     source = _get_data_source()
     if isinstance(source, _R2DataSource):
-        source.prefetch(_qualified_path(path) for path in paths)
+        source.prefetch(_stored_path(path) for path in paths)
 
 
 def data_read_csv(path: str | Path, *args: Any, **kwargs: Any) -> pd.DataFrame:

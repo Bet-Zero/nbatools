@@ -39,7 +39,7 @@ def test_explicit_request_for_unqualified_team_turnovers_is_withheld(
     assert response.result_reason == "no_data"
     assert response.metadata["data_scope"]["through"] == "2026-12-04"
     assert response.notes == [
-        "Full team turnover counts lack qualified coverage for the snapshot through 2026-12-04."
+        "Full team turnover counts aren't available (2026-27 data through 2026-12-04)."
     ]
 
 
