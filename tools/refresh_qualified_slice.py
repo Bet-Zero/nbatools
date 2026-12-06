@@ -142,9 +142,9 @@ def _reconcile_team_minutes(teams, players, other_teams, other_players, prior_te
             for game, state in prior_terminal.items()
         }
     )
-    paired = other_teams.groupby(level="GAME_ID")["MIN"].agg(["size", "nunique", "first"])
+    paired = other_teams.groupby(level="GAME_ID")["MIN"].agg(["size", "count", "nunique", "first"])
     paired = paired.reindex(teams.GAME_ID.unique())
-    if not (paired["size"].eq(2) & paired["nunique"].eq(1)).all():
+    if not (paired["size"].eq(2) & paired["count"].eq(2) & paired["nunique"].eq(1)).all():
         raise ValueError("The two team sides disagree on the game clock")
     if not paired["first"].reindex(prior_lengths.index).eq(prior_lengths).all():
         raise ValueError("Prior game length changed and needs independent reconciliation")

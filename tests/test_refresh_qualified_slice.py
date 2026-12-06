@@ -37,6 +37,7 @@ def test_source_clock_respects_scheduled_progress_and_final(status, seconds_afte
         (239, 48, 240, 53, "Prior team minutes changed"),
         (240, 48, 239, 53, "Team minutes do not reconcile"),
         (240, 48, 240, 48, "two team sides disagree"),
+        (240, 48, 240, None, "two team sides disagree"),
         (240, 53, 265, 53, "Prior game length changed"),
     ],
 )
