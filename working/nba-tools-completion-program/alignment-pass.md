@@ -140,9 +140,14 @@ then its files answer the usual paths, so "this season" is 2026-27 and "last
 season" is 2025-26. The per-question gates (wording, routes, single season
 only, OR and grouped questions) are gone; what stays is honest: dates after the
 cutoff, datasets the season doesn't have yet, and team turnover counts the
-source gives only in part are refused in plain words. Next: who played from box
-scores (with/without for every team), then retiring the per-team participation
-packages with their paperwork tests and tools.
+source gives only in part are refused in plain words.
+
+**Progress (step 5, part 2):** team records with or without a player read who
+played from box scores for every team (PR #733, `_box_score_participation`);
+games it can't settle are left out and counted in the answer. Original-window,
+reported-reason and player-with-teammate questions still use the old packages.
+Next: move those last users to box scores, then retire the per-team
+participation packages with their paperwork tests and tools.
 
 ## 7. Clutter
 
