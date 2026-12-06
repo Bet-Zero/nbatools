@@ -1,0 +1,82 @@
+{
+  "cases": [
+    {
+      "disposition": "ok",
+      "query": "Hawks points on December 4 2026",
+      "request_id": "cle1::iad1::j68nd-1796528124183-1092e0ca8509",
+      "sha256": "fb2f438986d4daa3838c6d7b7532010ab1f22c630e99125b2a455bc27501b855",
+      "status": 200,
+      "viewports": [
+        {
+          "cutoff": "2026-12-04",
+          "height": 900,
+          "notice": "Full team turnover counts lack qualified coverage.",
+          "screenshot_sha256": "254813e0961b1b41838c36fa2907805071d366aeb87fd1bded97946d30dee0d6",
+          "width": 1280
+        },
+        {
+          "cutoff": "2026-12-04",
+          "height": 844,
+          "notice": "Full team turnover counts lack qualified coverage.",
+          "screenshot_sha256": "c0f14b43833f5444e92d111ba1c56dfb68b2ae70748e99531dd59489869d26cd",
+          "width": 390
+        }
+      ]
+    },
+    {
+      "disposition": "ok",
+      "query": "Ty Jerome turnovers on November 29 2026",
+      "request_id": "cle1::iad1::xl99s-1796528133377-f541bfff939b",
+      "sha256": "853d33ef01bb1ab53444c58ef5ac42e16cc35ce788af87bcf53eb9d430288c9b",
+      "status": 200,
+      "viewports": [
+        {
+          "cutoff": "2026-12-04",
+          "height": 900,
+          "notice": "Usage, assist, rebound and turnover rates lack qualified coverage.",
+          "screenshot_sha256": "7e493801b462fccfd892906481616100445b34f82a06d986cda209ba7a9b5d69",
+          "width": 1280
+        },
+        {
+          "cutoff": "2026-12-04",
+          "height": 844,
+          "notice": "Usage, assist, rebound and turnover rates lack qualified coverage.",
+          "screenshot_sha256": "91dcb41dceebab67e5b6eba8e01bdf85fc637d4644e166ece0dbdd17577452ee",
+          "width": 390
+        }
+      ]
+    },
+    {
+      "disposition": "no_result",
+      "query": "Lakers first quarter points per game in 2026-27",
+      "request_id": "cle1::iad1::j8hmg-1796528142645-641a429f72f1",
+      "sha256": "d87041c6ebf2f45977255fae2ee8d8adab6cf4ed39d36e1adc27ae2c4b15f44e",
+      "status": 200,
+      "viewports": [
+        {
+          "cutoff": "2026-12-04",
+          "height": 900,
+          "notice": "Data Not Available",
+          "screenshot_sha256": "0a6cf711123d8432f105a9aecac592a48a339ecdf58dd8f56686a3afc5e0d462",
+          "width": 1280
+        },
+        {
+          "cutoff": "2026-12-04",
+          "height": 844,
+          "notice": "Data Not Available",
+          "screenshot_sha256": "5bd2180e23b0ec38f4a265a6bd904b1f666407ddb447af26a8701864bae43e8c",
+          "width": 390
+        }
+      ]
+    }
+  ],
+  "finished_at": "2026-12-06T03:35:43.385487+00:00",
+  "generation_id": "qualified-current-core-2026-v2-20261205",
+  "origin": "https://nbatools.vercel.app",
+  "readiness": {
+    "request_id": "cle1::iad1::xjwm9-1796528112556-1d4652584b8c",
+    "sha256": "826aa6555bf09ed109937be97dac1d275e2f91b75c8bba9df6fabf0049841c00",
+    "status": 503
+  },
+  "started_at": "2026-12-06T03:35:11.551768+00:00"
+}
