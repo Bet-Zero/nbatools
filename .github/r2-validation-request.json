@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "reviewed_sha": "b2fd240f3f89e99651b74c7c043ac72f489d1573",
+  "reviewed_sha": "a7f6dd5bc0000000",
   "generation": "qualified-current-core-2026-v2-20261205",
   "manifest_sha256": "e7197ef1ff629a101af686b2d70618d1cf8f70c7a41de89823e01c1d739b4957",
   "tests": [
