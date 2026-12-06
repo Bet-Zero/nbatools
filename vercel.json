@@ -11,7 +11,9 @@
   "outputDirectory": "src/nbatools/ui/dist",
   "env": {
     "DATA_SOURCE": "r2",
-    "R2_BUCKET_NAME": "nbatools-data"
+    "R2_BUCKET_NAME": "nbatools-data",
+    "NBATOOLS_DATA_GENERATION": "qualified-current-core-2026-v2-20261205",
+    "NBATOOLS_PREVIEW_CANDIDATE_MANIFEST": "e7197ef1ff629a101af686b2d70618d1cf8f70c7a41de89823e01c1d739b4957"
   },
   "functions": {
     "api/index.py": {
