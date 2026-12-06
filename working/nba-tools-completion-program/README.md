@@ -16,9 +16,9 @@ current `main`. Previous checkpoint:
   through **December 4, 2026** (data generation
   `qualified-current-core-2026-v2-20261205`; December 3 is the rollback).
 - **With/without a player** answers exist for a few published teams
-  (Cleveland, Lakers, Boston, Golden State, Phoenix). The box-score rule in
-  `AGENTS.md` lets this work for every player from data already held; the
-  engine doesn't do that yet.
+  (Cleveland, Lakers, Boston, Golden State, Phoenix). The box-score rule (B,
+  2026-12-06, in `docs/reference/query_guide.md`) lets this work for every
+  player from data already held; the engine doesn't do that yet.
 - **Original Core-1 list:** K08 is 17 answered / 25 missing data / 4 current
   season. 24 of the 25 are one question in different wordings ("Lakers record
   with Anthony Davis out", 2025-26). Under the box-score rule the answer is

@@ -43,23 +43,9 @@ not progress.
   versions and useful tests.
 - An AI model may only translate a question into a validated structured
   request. It never supplies NBA values or runs unrestricted code or SQL.
-
-## Who played (B, 2026-12-06)
-
-- **Box scores are proof.** A team's box score for a game is complete when its
-  players' totals match the team's totals for that game. In a complete box
-  score, a player who isn't listed did not play for that team in that game.
-- **A player's team on a date** is the team he played for in his nearest game
-  before and nearest game after that date. If they agree, that is his team. If
-  they differ (around a trade) or one side has no game, that stretch is unknown
-  unless an official transaction date settles it, and the answer says so.
-- "Team record **without** X" means the team's games in which X did not play
-  for that team. "Games X **missed**" or "with X **out**" means games he didn't
-  play while on that team. If he was never on the team that season, say so
-  plainly and give the team's record (for example, "Anthony Davis didn't play
-  for the Lakers in 2025-26; the Lakers went W–L").
-- Not playing says nothing about why. Don't claim injury, rest or suspension
-  without status data.
+- What each kind of answer means is defined in the reference docs, such as
+  [query_guide.md](docs/reference/query_guide.md). B's product decisions there
+  are final.
 
 ## Data: routine updates are automatic and boring
 
