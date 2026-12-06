@@ -101,6 +101,16 @@ def _read_retained_original(cache, revision, blob, path):
     return raw, {"path": path, "revision": revision, "blob": blob, "sha256": record["sha256"]}
 
 
+def _validate_schedule_clock(schedule, source_time):
+    tipoffs = pd.to_datetime(schedule["game_datetime"], format="ISO8601", utc=True)
+    if (schedule["status"].eq("Final") & tipoffs.ge(source_time)).any():
+        raise ValueError(
+            "Retained schedule source time does not follow every reported final's tipoff"
+        )
+    if (schedule["status"].eq("In Progress") & tipoffs.gt(source_time)).any():
+        raise ValueError("Retained schedule source time precedes a reported in-progress tipoff")
+
+
 def _read_retained_schedule(selection, season, *, cache=None, checked_at=None):
     if cache is None:
         cache = _retained_cache(selection)
@@ -111,18 +121,13 @@ def _read_retained_schedule(selection, season, *, cache=None, checked_at=None):
     if checked_at.tzinfo is None or source_time.tzinfo is None or source_time > checked_at:
         raise ValueError("Retained schedule source as-of time is invalid")
     schedule = normalize_official_schedule(raw, season)
-    final = schedule.loc[schedule["status"].eq("Final")]
-    tipoffs = pd.to_datetime(final["game_datetime"], format="ISO8601", utc=True)
-    if tipoffs.ge(source_time).any():
-        raise ValueError(
-            "Retained schedule source time does not follow every reported final's tipoff"
-        )
+    _validate_schedule_clock(schedule, source_time)
     return raw, {
         **evidence,
         "source_as_of": source_time.astimezone(UTC).isoformat(),
         "checked_at": checked_at.isoformat(),
         "scheduled_rows": len(schedule),
-        "reported_finals": len(final),
+        "reported_finals": int(schedule["status"].eq("Final").sum()),
     }
 
 

@@ -39,6 +39,7 @@ from tools.cloud_refresh import (
     CORE_BOX_SCORE_COLUMNS,
     _inspect_mirror_core,
     _read_retained_original,
+    _validate_schedule_clock,
 )
 from tools.prepare_qualified_slice_package import prepare
 from tools.readiness_refresh import KIND, SEASON, SourceCache, _write, due_population
@@ -130,7 +131,49 @@ def _apply_reviewed_corrections(path, digest, players):
     return applied
 
 
-def _corroborate_new_games(evidence, finals, teams, players, new_game_ids, now):
+def _reconcile_team_minutes(teams, players, other_teams, other_players, prior_minutes, new_sides):
+    """Check new sides and preserve corroborated minutes when the Finder rounds old sides."""
+    if not prior_minutes.index.is_unique:
+        raise ValueError("Duplicate prior team minute keys")
+    team_keys = ["GAME_ID", "TEAM_ID"]
+    finder_minutes = teams.set_index(team_keys)["MIN"]
+    retained = finder_minutes.reindex(prior_minutes.index)
+    changed = retained[retained.notna() & retained.ne(prior_minutes)].index
+    sides = new_sides.union(changed)
+    totals = players.groupby(team_keys)["MIN"].sum().reindex(sides)
+    alternate_totals = other_players.groupby(team_keys)["MIN"].sum().reindex(sides)
+    elapsed = other_teams["MIN"].reindex(sides)
+    adjustments = []
+    for game_team, finder in finder_minutes.reindex(sides).items():
+        game, team = game_team
+        clock = float(elapsed.loc[game_team])
+        exact = clock * 5
+        if (
+            not math.isfinite(clock)
+            or clock < 48
+            or (clock - 48) % 5
+            or not math.isclose(totals.loc[game_team] * 60, exact * 60, rel_tol=0, abs_tol=0.01)
+            or not math.isclose(
+                alternate_totals.loc[game_team] * 60, exact * 60, rel_tol=0, abs_tol=0.01
+            )
+        ):
+            raise ValueError("Team minutes do not reconcile to both player logs and the game clock")
+        if game_team in changed and prior_minutes.loc[game_team] != exact:
+            raise ValueError("Prior team minutes changed and need independent reconciliation")
+        if finder != exact:
+            adjustments.append(
+                {
+                    "game_id": game,
+                    "team_id": team,
+                    "finder_player_minutes": finder,
+                    "corroborated_player_minutes": exact,
+                }
+            )
+        teams.loc[teams.GAME_ID.eq(game) & teams.TEAM_ID.eq(team), "MIN"] = int(exact)
+    return adjustments
+
+
+def _corroborate_new_games(evidence, finals, teams, players, new_game_ids, now, prior_minutes):
     sources = {
         "schedule": ("alternate-renewed", "schedule"),
         "team": ("alternate-team-base", "team_game_logs_base"),
@@ -171,6 +214,7 @@ def _corroborate_new_games(evidence, finals, teams, players, new_game_ids, now):
     ):
         raise ValueError("Alternate schedule has an invalid source clock")
     alternate = normalize_official_schedule(schedule_raw, SEASON)
+    _validate_schedule_clock(alternate, source_time)
     alt_finals = official_final_rows(alternate)
     schedule_keys = [
         "game_id",
@@ -181,8 +225,6 @@ def _corroborate_new_games(evidence, finals, teams, players, new_game_ids, now):
         "home_score",
         "away_score",
     ]
-    if pd.to_datetime(alt_finals.game_datetime, format="ISO8601", utc=True).ge(source_time).any():
-        raise ValueError("Alternate source clock predates at least one reported final")
     try:
         pd.testing.assert_frame_equal(
             finals[schedule_keys].sort_values("game_id").reset_index(drop=True),
@@ -234,29 +276,9 @@ def _corroborate_new_games(evidence, finals, teams, players, new_game_ids, now):
             "The archives disagree on the new whole-game counts or player keys"
         ) from exc
 
-    totals = played.groupby(team_keys)["MIN"].sum()
-    adjustments = []
-    for (game, team), finder in proposed.iterrows():
-        elapsed = float(other_teams.loc[(game, team), "MIN"])
-        exact = elapsed * 5
-        player_minutes = totals.loc[(game, team)]
-        if (
-            not math.isfinite(elapsed)
-            or elapsed < 48
-            or (elapsed - 48) % 5
-            or not math.isclose(player_minutes * 60, exact * 60, rel_tol=0, abs_tol=0.01)
-        ):
-            raise ValueError("New team player-minutes are unresolved")
-        if finder.MIN != exact:
-            adjustments.append(
-                {
-                    "game_id": game,
-                    "team_id": team,
-                    "finder_player_minutes": finder.MIN,
-                    "corroborated_player_minutes": exact,
-                }
-            )
-        teams.loc[teams.GAME_ID.eq(game) & teams.TEAM_ID.eq(team), "MIN"] = int(exact)
+    adjustments = _reconcile_team_minutes(
+        teams, players, other_teams, retained["player"], prior_minutes, proposed.index
+    )
     official_points = {
         (str(entry.game_id).zfill(10), team): score
         for entry in finals.itertuples(index=False)
@@ -406,11 +428,20 @@ def stage(
         raise ValueError("The prior exact-game observation contract has changed")
     prior_games = pd.read_csv(prior_scope / "raw/games" / (prefix.name + ".csv"))
     new_game_ids = set(teams.GAME_ID).difference(prior_games.game_id.astype(str).str.zfill(10))
+    prior_minutes = (
+        pd.read_csv(
+            prior_scope / "raw/team_game_stats" / (prefix.name + ".csv"),
+            usecols=["game_id", "team_id", "minutes"],
+            dtype={"game_id": str},
+        )
+        .rename(columns={"game_id": "GAME_ID", "team_id": "TEAM_ID"})
+        .set_index(["GAME_ID", "TEAM_ID"])["minutes"]
+    )
     corrections = _apply_reviewed_corrections(correction_proof, correction_sha256, players)
     if new_game_ids.intersection(row["game_id"] for row in corrections):
         raise ValueError("The supplied correction does not belong to the immutable base")
     independent, alternate, alternate_raw = _corroborate_new_games(
-        corroboration.resolve(), finals, teams, players, new_game_ids, now
+        corroboration.resolve(), finals, teams, players, new_game_ids, now, prior_minutes
     )
     if due_population(alternate, canonical, now)["missing_due_game_ids"]:
         raise ValueError("The alternate schedule no longer covers the currently due games")
