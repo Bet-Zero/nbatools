@@ -1,0 +1,50 @@
+{
+  "candidate_manifest_sha256": "e7197ef1ff629a101af686b2d70618d1cf8f70c7a41de89823e01c1d739b4957",
+  "held_period_archive_sha256": "3f00e20684617dc33777fe151b61cf5d9dc91da46661c53572c608caf6102aa5",
+  "new_game_ids": [
+    22601202,
+    22601203
+  ],
+  "new_played_rows": 38,
+  "overtime_player_source_population_requalified": false,
+  "production_writes": 0,
+  "scope_finals": 327,
+  "standard_window_coverage": {
+    "player_game_period_stats": {
+      "games_without_any_rows": 204,
+      "new_game_ids_with_rows": [],
+      "new_missing_standard_keys_from_325": 228,
+      "nonnative_unadmitted_witness_rows_counted": 0,
+      "retained_rows": 16783,
+      "standard_window_keys_matched": 16686,
+      "standard_window_keys_missing": 26634,
+      "standard_window_keys_required": 43320,
+      "standard_windows_missing": [
+        "half:first",
+        "half:second",
+        "quarter:1",
+        "quarter:2",
+        "quarter:3",
+        "quarter:4"
+      ]
+    },
+    "team_game_period_stats": {
+      "games_without_any_rows": 204,
+      "new_game_ids_with_rows": [],
+      "new_missing_standard_keys_from_325": 24,
+      "nonnative_unadmitted_witness_rows_counted": 0,
+      "retained_rows": 1490,
+      "standard_window_keys_matched": 1476,
+      "standard_window_keys_missing": 2448,
+      "standard_window_keys_required": 3924,
+      "standard_windows_missing": [
+        "half:first",
+        "half:second",
+        "quarter:1",
+        "quarter:2",
+        "quarter:3",
+        "quarter:4"
+      ]
+    }
+  }
+}

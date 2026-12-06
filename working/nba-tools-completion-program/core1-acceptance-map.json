@@ -127,7 +127,7 @@
         "how many games has LeBron missed this season"
       ],
       "expect": "live",
-      "reason": "Live: the literal LeBron current-season question requires complete dated club membership and participation through the current boundary. The deployed December 3 club-scoped examples do not establish that coverage. See source-evidence/w9-scoped-325/acceptance/README.md."
+      "reason": "Live: the literal LeBron current-season question requires complete dated club membership and participation through the current boundary. The deployed December 4 Philadelphia question verifies six exact club-specific nonappearances. The literal season-wide question still requires dated membership and participation. See source-evidence/w9-refresh-327/production/README.md."
     },
     {
       "id": 6,

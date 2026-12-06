@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "generation_id": "qualified-current-core-2026-v2-20261205",
+  "manifest_sha256": "e7197ef1ff629a101af686b2d70618d1cf8f70c7a41de89823e01c1d739b4957",
+  "archive_sha256": "1f7a5e31ab7e5676ed257c6cc1ac4793cb83d6d5e634b15f8263ba2aa5deda3b",
+  "archive_bytes": 69225804,
+  "files": 791,
+  "data_bytes": 424718908,
+  "captured_at": "2026-12-06T03:38:48.597006+00:00",
+  "workflow_run_id": "47599250351",
+  "workflow_sha": "f288b967b64380fc075760b16538084e2ae79a87",
+  "r2_writes": 0,
+  "production_pointer_unchanged": true,
+  "source_qualification_reused": false
+}
