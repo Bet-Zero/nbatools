@@ -640,7 +640,7 @@ after an explicitly approved publication.
 ## Vercel Frontend Build
 
 Python dependencies come from the committed `uv.lock`. Vercel chooses Python
-3.12 for production. CI exercises 3.11, 3.12 and 3.13 against the same published
+3.12 for production. CI tests 3.12 on PRs and merges, and 3.11, 3.12 and 3.13 nightly, against the same published
 dependency graph, and authenticated read-only validation uses 3.12 for locked
 candidates. A manually selected historical revision predating the lock retains
 its 3.11 compatibility path. That path does not establish current build parity.
@@ -675,8 +675,8 @@ blocking.
 
 The proposed minimum required checks for `main` are `change-scope`, `lint`,
 `docs-governance`, `frontend-security`, `frontend-verify`, and `test-fast` on
-Python 3.11, 3.12 and 3.13. The existing scope job governs intentional skips.
-Run all three `test-full` jobs after application merges and on the scheduled
+Python 3.12. The existing scope job governs intentional skips. Run `test-full`
+on 3.12 after application merges and on all three versions on the scheduled
 backstop. Preserve each task's authenticated data, independent review and hosted
 evidence requirements. Applying repository settings remains an owner decision.
 
@@ -693,7 +693,9 @@ and this does not establish a quota balance or reset time.
 `ignoreCommand` runs `node tools/delivery_scope.mjs vercel` before a Git build.
 It compares `VERCEL_GIT_PREVIOUS_SHA` (Vercel's last successful deployment on this
 project/branch) with `VERCEL_GIT_COMMIT_SHA`, not `HEAD^`. Only regular, non-executable
-changes to the three planning files named in `CONTRIBUTING.md`, `tests/**`,
+changes to the three planning files named in `CONTRIBUTING.md`, manual Markdown
+under `docs/operations`, `docs/reference` and `docs/audits` (excluded from function
+bundles and never read by the frontend build), `tests/**`,
 task evidence excluded by `.vercelignore`, or the exact `frontend/tools/captureCoreIdentityFindCount.mjs` helper
 may skip a build. Tests are excluded from function bundles, working evidence is
 excluded by `.vercelignore`, and the capture helper is invoked by browser acceptance tests,

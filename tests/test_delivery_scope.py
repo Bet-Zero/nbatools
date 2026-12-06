@@ -69,7 +69,10 @@ def run_scope(repo, base, head, *, mode="ci", event="pull_request"):
         (["working/nba-tools-completion-program/source-evidence/x/README.md"], False, False),
         (["working/nba-tools-completion-program/README.md", "CLAUDE.md"], True, True),
         (["working/nba-tools-completion-program/x.md", "working/x/oracle.json"], True, False),
-        (["docs/reference/query_guide.md"], True, True),
+        (["docs/reference/query_guide.md"], True, False),
+        (["docs/operations/deployment.md", "AGENTS.md"], True, False),
+        (["docs/architecture/parser/examples.md"], True, True),
+        (["docs/reference/query_guide.md", "src/nbatools/query_service.py"], True, True),
         (["CHANGELOG.md"], True, True),
         (["tests/test_example.py"], True, False),
         (["frontend/tools/captureCoreIdentityFindCount.mjs"], True, False),
@@ -106,6 +109,32 @@ def test_real_change_ranges_select_required_work(history, paths, application, de
     status, selected = run_scope(repo, base, head, mode="vercel")
     assert status == int(deploy), "0 must ignore; 1 must continue Vercel's build"
     assert selected["deploy"] is deploy
+
+
+@pytest.mark.parametrize(
+    ("paths", "docs_only"),
+    [
+        (["docs/reference/query_guide.md"], True),
+        (["docs/operations/deployment.md", "working/nba-tools-completion-program/x.md"], True),
+        (["docs/index.md"], True),
+        (["AGENTS.md"], False),
+        (["docs/architecture/parser/examples.md"], False),
+        (["docs/reference/query_guide.md", "tests/test_example.py"], False),
+        (["docs/reference/data.json"], False),
+    ],
+)
+def test_manual_docs_run_only_documentation_tests(history, paths, docs_only):
+    repo, base = history
+    for name in paths:
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("changed\n")
+    head = commit(repo)
+    status, selected = run_scope(repo, base, head)
+    assert status == 0
+    assert selected["docsOnly"] is docs_only
+    if docs_only:
+        assert selected["application"] is True
 
 
 def test_runtime_then_receipt_cannot_hide_unbuilt_or_unchecked_runtime(history):
@@ -276,7 +305,7 @@ def test_selection_reports_nonexecution_instead_of_a_test_pass(history, tmp_path
         text=True,
     )
     assert result.returncode == 0
-    assert output.read_text() == "application=false\n"
+    assert output.read_text() == "application=false\ndocs_only=false\n"
     assert "not selected" in summary.read_text()
     assert "not executed acceptance" in summary.read_text()
 
@@ -295,10 +324,21 @@ def test_full_backstop_replaces_duplicate_fast_execution_without_narrowing_suite
     gate = "needs.change-scope.outputs.application != 'false'"
     assert jobs["test-fast"]["if"] == f"always() && github.event_name == 'pull_request' && {gate}"
     assert jobs["test-full"]["if"] == f"always() && github.event_name != 'pull_request' && {gate}"
-    for name, command in (("test-fast", "make test-unit"), ("test-full", "make test")):
+    # The site runs Python 3.12: PRs and main pushes test it; nightly and manual
+    # runs keep all three versions (owner decision, 2026-12-06).
+    assert jobs["test-fast"]["strategy"]["matrix"]["python-version"] == ["3.12"]
+    assert jobs["test-full"]["strategy"]["matrix"]["python-version"] == (
+        "${{ fromJSON(github.event_name == 'push' && '[\"3.12\"]' "
+        '|| \'["3.11", "3.12", "3.13"]\') }}'
+    )
+    docs_only = "needs.change-scope.outputs.docs_only == 'true'"
+    assert {"if": docs_only, "run": "make test-docs"} in jobs["test-fast"]["steps"]
+    assert {"if": docs_only.replace("==", "!="), "run": "make test-unit"} in jobs["test-fast"][
+        "steps"
+    ]
+    assert {"run": "make test"} in jobs["test-full"]["steps"]
+    for name in ("test-fast", "test-full"):
         job = jobs[name]
-        assert job["strategy"]["matrix"]["python-version"] == ["3.11", "3.12", "3.13"]
-        assert {"run": command} in job["steps"]
         install = next(step["run"] for step in job["steps"] if "uv sync" in step.get("run", ""))
         assert "python -m pip install 'uv==0.13.5'" in install
         assert 'uv sync --locked --python "$(command -v python)" --extra dev --extra api' in install

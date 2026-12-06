@@ -10,7 +10,7 @@
 .PHONY: test-smoke-queries test-phase-smoke test-smoke-all
 .PHONY: parser-examples-sweep raw-query-answer-qa exploratory-query-review query-feedback-export
 .PHONY: browser-release-review visual-qa-screenshots
-.PHONY: repository-inventory repository-inventory-check docs-governance
+.PHONY: repository-inventory repository-inventory-check docs-governance test-docs
 .PHONY: query-fixture query-fixture-check
 
 PYTHON ?= $(shell if [ -x .venv/bin/python ]; then printf '%s' .venv/bin/python; elif command -v python3 >/dev/null 2>&1; then command -v python3; elif command -v python >/dev/null 2>&1; then command -v python; else printf '%s' python3; fi)
@@ -111,6 +111,10 @@ test-preflight:
 ## Fast tests only — excludes slow and data-dependent tests.
 test-unit:
 	$(PYTEST) -m "not needs_data and not slow"
+
+## Tests that read documentation; CI runs only these for a docs-only change.
+test-docs:
+	$(PYTEST) tests/test_documented_surfaces.py tests/test_docs_governance.py tests/test_delivery_scope.py
 
 ## Local equivalent of the PR CI fast test gate.
 test-ci-fast: test-unit
