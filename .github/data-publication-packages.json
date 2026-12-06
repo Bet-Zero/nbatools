@@ -4118,6 +4118,133 @@
           "followup_checks_passed": 6
         }
       }
+    },
+    "w9-qualified-current-core-2026-v3": {
+      "publisher_sha": "7c918dfff7754b22076b35f5c036ab6e6dd31951",
+      "script": "tools/prepare_qualified_slice_package.py",
+      "script_sha256": "d818d2617c533d14467e14326744fd5f9d3b66741f513f8743eab1816133734c",
+      "inventory": "working/nba-tools-completion-program/source-evidence/w9-refresh-327/minutes-and-participation/publication-inventory.json",
+      "inventory_sha256": "d3eb6335dbeca614ac117ffbdd04277fbdadedaa7fee64c2e92cd9422086f60f",
+      "generation_id": "qualified-current-core-2026-v3-20261205",
+      "operations": [
+        "validate",
+        "upload_candidate"
+      ],
+      "reuse_unchanged": true,
+      "deployed_checks": [
+        {
+          "query": "Hawks points on December 4 2026",
+          "expected_route": "game_finder",
+          "sections": {
+            "finder": [
+              {
+                "game_id": 22601202,
+                "pts": 107
+              }
+            ]
+          }
+        },
+        {
+          "query": "Spurs points on December 4 2026",
+          "expected_route": "game_finder",
+          "sections": {
+            "finder": [
+              {
+                "game_id": 22601203,
+                "pts": 129
+              }
+            ]
+          }
+        },
+        {
+          "query": "LeBron James points on December 4 2026",
+          "expected_route": "player_game_finder",
+          "sections": {
+            "finder": [
+              {
+                "player_id": 2544,
+                "pts": 28
+              }
+            ]
+          }
+        },
+        {
+          "query": "Ty Jerome turnovers on November 29 2026",
+          "expected_route": "player_game_finder",
+          "sections": {
+            "finder": [
+              {
+                "player_id": 1629660,
+                "tov": 3
+              }
+            ]
+          }
+        },
+        {
+          "query": "Walter Clayton Jr turnovers on December 2 2026",
+          "expected_route": "player_game_finder",
+          "sections": {
+            "finder": [
+              {
+                "player_id": 1642383,
+                "tov": 2
+              }
+            ]
+          }
+        },
+        {
+          "query": "How many games did LeBron James miss for the 76ers in 2026-27?",
+          "expected_route": "game_finder",
+          "sections": {
+            "count": [
+              {
+                "count": 6
+              }
+            ]
+          }
+        },
+        {
+          "query": "Lakers record without Luka Doncic in 2026-27",
+          "expected_route": "team_record",
+          "summary": {
+            "team_name": "Los Angeles Lakers",
+            "games": 2,
+            "wins": 2,
+            "losses": 0
+          }
+        },
+        {
+          "query": "Lakers record in 2025-26",
+          "expected_route": "team_record",
+          "summary": {
+            "team_name": "Los Angeles Lakers",
+            "games": 82,
+            "wins": 53,
+            "losses": 29
+          }
+        },
+        {
+          "query": "Pistons average minutes on October 20 2026",
+          "expected_route": "game_summary",
+          "summary": {
+            "team_name": "Detroit Pistons",
+            "games": 1,
+            "minutes_avg": 240,
+            "pts_sum": 121
+          }
+        },
+        {
+          "query": "Tyrese Maxey stats without Joel Embiid in 2026-27",
+          "expected_route": "player_game_summary",
+          "summary": {
+            "player_name": "Tyrese Maxey",
+            "games": 7,
+            "pts_sum": 189,
+            "reb_sum": 32,
+            "ast_sum": 39
+          }
+        }
+      ]
     }
   }
 }
