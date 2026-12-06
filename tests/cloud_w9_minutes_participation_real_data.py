@@ -17,7 +17,9 @@ from tools.r2_publication import bucket_budget, prepare_reuse, verify_pointer_ma
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "working/nba-tools-completion-program/source-evidence/w9-refresh-327"
 CORRECTION = EVIDENCE / "minutes-and-participation"
-TEAM_DATA = Path("qualified_slices/2026-27_regular_season/raw/team_game_stats/2026-27_regular_season.csv")
+TEAM_DATA = Path(
+    "qualified_slices/2026-27_regular_season/raw/team_game_stats/2026-27_regular_season.csv"
+)
 MINUTES_SHA = "58604446b1ddf7e586a6f4bebac45bfb4e75c47c972802365970767cbb736b75"
 
 
@@ -63,9 +65,12 @@ def _verify_answers():
     ):
         answer = natural_query_payload(query)
         assert answer["result_reason"] == "no_data" and not answer["result"]["sections"]
-    assert natural_query_payload(
-        "Hawks points on December 4 2026"
-    )["result"]["sections"]["finder"][0]["pts"] == 107
+    assert (
+        natural_query_payload("Hawks points on December 4 2026")["result"]["sections"]["finder"][0][
+            "pts"
+        ]
+        == 107
+    )
 
 
 @pytest.mark.needs_data
@@ -109,4 +114,6 @@ def test_current_exact_minutes_and_participation_on_verified_base(tmp_path, monk
         reset_data_source_cache()
     assert verify_pointer_manifest(client, bucket, packet["base_generation"])[0] == before
     with capsys.disabled():
-        print(json.dumps({"budget": budget, "reuse": reuse, "production_writes": 0}, sort_keys=True))
+        print(
+            json.dumps({"budget": budget, "reuse": reuse, "production_writes": 0}, sort_keys=True)
+        )

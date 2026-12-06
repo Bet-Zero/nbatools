@@ -34,6 +34,10 @@ candidate identity is separate from the scratch generation.
 [Local combined proof](local-combined-proof.json) ·
 [Candidate packet](packet/package.json)
 
-The existing read-only R2 workflow is the next step for this candidate. It
-checks the exact active base, corrected answers and measured shared-object
-increment before any protected production decision.
+The existing read-only R2 workflow passed one executed numerical selector,
+with zero skips. It authenticated the exact active v2 base before and after
+verification. The 805-file candidate reuses 787 objects and proposes 19
+candidate PUTs totaling 658,790 bytes, including its manifest. The bucket
+projection is 4,493,910,794 bytes after reserve against the 10 GB limit.
+[Authenticated validation](authenticated-validation.json) ·
+[Read-only workflow](https://github.com/Bet-Zero/nbatools/actions/runs/47605503642)
