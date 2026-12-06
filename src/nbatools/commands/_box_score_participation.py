@@ -26,6 +26,9 @@ from nbatools.data_source import data_source_cache_key
 from nbatools.dataframe_cache import FRAME_CACHE
 
 SIDES = ("team", "opponent", "game", "auto")
+# One condition's state in one game. Lower is decided first when combining:
+# a box-score unknown outranks a team unknown.
+HOLDS, FAILS, UNKNOWN_TEAM, UNKNOWN_BOX = 2, 3, 1, 0
 _EMPTY = pd.DataFrame(
     columns=["game_id", "team_id", "player_id", "player_name", "game_date", "played"]
 )
@@ -128,9 +131,17 @@ def _listed_ids(name: str, seasons: list[str], season_type: str) -> set[int]:
 
 
 def player_id_for(
-    name: str, rows: pd.DataFrame, seasons: list[str] | None = None, season_type: str = ""
+    name: str,
+    rows: pd.DataFrame,
+    seasons: list[str] | None = None,
+    season_type: str = "",
+    teams: set[int] | None = None,
 ) -> int:
-    """The one player a name means: the player catalog, box scores, then listings."""
+    """The one player a name means: the player catalog, box scores, then listings.
+
+    Namesakes are settled by who played in these seasons, then by who played
+    for one of ``teams``.
+    """
     ids = {int(value) for value in player_ids_for_name(name) if str(value).isdigit()}
     in_rows = set(rows.loc[player_name_mask(rows, name), "player_id"].astype(int))
     if not ids:
@@ -140,6 +151,10 @@ def player_id_for(
         ids = _listed_ids(name, seasons, season_type)
     elif len(ids) > 1 and len(ids & set(rows.player_id)) == 1:
         ids &= set(rows.player_id)  # Namesakes: the one who played in these seasons.
+    if len(ids) > 1 and teams:
+        for_teams = set(rows.loc[rows.played & rows.team_id.isin(teams), "player_id"])
+        if len(ids & for_teams) == 1:
+            ids &= for_teams
     if len(ids) != 1:
         raise ValueError(f"Unavailable or ambiguous player identity for {name}")
     return ids.pop()
@@ -185,8 +200,9 @@ def _team_on_dates(player_games: pd.DataFrame, dates: pd.Series, team_id: int) -
             out.append(None)
             continue
         stamp = pd.Timestamp(date).to_datetime64()
-        before = stamps.searchsorted(stamp, side="left") - 1
-        after = stamps.searchsorted(stamp, side="right")
+        # A game he played that same day (for anyone) settles it.
+        before = stamps.searchsorted(stamp, side="right") - 1
+        after = stamps.searchsorted(stamp, side="left")
         if before < 0 or after >= len(stamps) or teams[before] != teams[after]:
             out.append(None)
         else:
@@ -237,13 +253,14 @@ def select_games(
     games = pd.to_numeric(candidates.game_id).astype("int64").tolist()
     own_sides = _side_teams(candidates, "team")
     other_sides = _side_teams(candidates, "opponent") if side == "auto" else None
-    keep = pd.Series(True, index=candidates.index)
-    unknown_box = pd.Series(False, index=candidates.index)
-    unknown_team = pd.Series(False, index=candidates.index)
+    own_ids = {t for (t,) in own_sides}
+    other_ids = {o for (o,) in other_sides} if other_sides else set()
+    # Per game and condition: HOLDS, FAILS, or unknown (box or team).
+    states: list[list[int]] = [[] for _ in games]
     result = Selection(candidates)
 
     for name, played in conditions:
-        player_id = player_id_for(name, rows, seasons, season_type)
+        player_id = player_id_for(name, rows, seasons, season_type, own_ids | other_ids)
         mine = rows.loc[rows.player_id.eq(player_id)]
         appeared = set(zip(mine.loc[mine.played, "game_id"], mine.loc[mine.played, "team_id"]))
         player_side = side
@@ -252,6 +269,10 @@ def select_games(
             on_other = any((g, o) in appeared for g, (o,) in zip(games, other_sides))
             if on_own and on_other:
                 raise ValueError(f"{name} played on both sides of these games")
+            if not (on_own or on_other):
+                # Not in these games: read him on the side he played for this season.
+                his_teams = set(mine.loc[mine.played, "team_id"])
+                on_other = bool(his_teams & other_ids) and not his_teams & own_ids
             player_side = "opponent" if on_other else "team"
         sides = (
             own_sides
@@ -260,24 +281,10 @@ def select_games(
             if side == "auto"
             else _side_teams(candidates, player_side)
         )
-        states = []
-        unknown = []
-        for game, teams in zip(games, sides):
-            if any((game, t) in appeared for t in teams):
-                states.append(played)
-                unknown.append(False)
-            elif all((game, t) in complete for t in teams):
-                states.append(not played)
-                unknown.append(False)
-            else:
-                states.append(False)
-                unknown.append(True)
-        state = pd.Series(states, index=candidates.index)
-        unknown_box |= pd.Series(unknown, index=candidates.index) & keep
 
         # The one team whose box score this condition reads, if there is one.
         side_ids = {t for teams in sides for t in teams}
-        one_team = side_ids.pop() if len(side_ids) == 1 and player_side != "game" else None
+        one_team = next(iter(side_ids)) if len(side_ids) == 1 and player_side != "game" else None
         never = (
             not played
             and one_team is not None
@@ -289,22 +296,39 @@ def select_games(
             if player_side != "team" and "opponent_team_abbr" in candidates.columns:
                 label = str(candidates.opponent_team_abbr.iloc[0])
             result.never_on_team.append((name, label))
-        elif while_on_team and not played:
+            for state in states:
+                state.append(HOLDS)
+            continue
+
+        on_team = None
+        if while_on_team and not played:
             if one_team is None:
                 raise ValueError("'While on the team' needs one team")
-            team_id = one_team
-            history = _history(player_id, seasons)
             dates = pd.to_datetime(candidates.get("game_date"), errors="coerce")
-            on_team = _team_on_dates(history, dates, team_id)
-            missed = state & on_team.eq(True)
-            unknown_team |= state & on_team.isna() & keep
-            state = missed
-        keep &= state
+            on_team = _team_on_dates(_history(player_id, seasons), dates, one_team).tolist()
 
-    keep &= ~unknown_box
-    result.games = candidates.loc[keep].copy()
-    dropped_box = int(unknown_box.sum())
-    dropped_team = int((unknown_team & ~unknown_box).sum())
+        for i, (game, teams) in enumerate(zip(games, sides)):
+            if any((game, t) in appeared for t in teams):
+                state = HOLDS if played else FAILS
+            elif all((game, t) in complete for t in teams):
+                state = FAILS if played else HOLDS
+            else:
+                state = UNKNOWN_BOX
+            if on_team is not None and state == HOLDS:
+                state = (
+                    HOLDS
+                    if on_team[i] is True
+                    else FAILS
+                    if on_team[i] is False
+                    else (UNKNOWN_TEAM)
+                )
+            states[i].append(state)
+
+    # A game another condition already rules out is not unknown.
+    verdicts = [FAILS if FAILS in state else min(state) if state else HOLDS for state in states]
+    result.games = candidates.loc[[v == HOLDS for v in verdicts]].copy()
+    dropped_box = verdicts.count(UNKNOWN_BOX)
+    dropped_team = verdicts.count(UNKNOWN_TEAM)
     if dropped_box:
         result.notes.append(
             f"{dropped_box} game{'s' if dropped_box != 1 else ''} left out: the box score "

@@ -733,7 +733,8 @@ def build_team_record_result(
     if df.empty:
         if tied_period_rows:
             notes.append("period record excludes tied period windows from record totals")
-        return _empty_sample_result("summary", notes=notes)
+        # Games left out as unknown are said even when none remain.
+        return _empty_sample_result("summary", notes=notes + participation_notes)
 
     rec = _compute_record(df)
     avgs = _stat_averages(df)
@@ -791,7 +792,10 @@ def build_team_record_result(
             "opponent": "box scores; games the player did or didn't play for the opponent",
             "game": "box scores; games the player did or didn't play for either team",
         }
-        caveats.append("Participation basis: " + labels[participation_scope])
+        basis = labels[participation_scope]
+        if participation_scope in {"team", "legacy"} and opponent:
+            basis += "; each player is read on the side he played for"
+        caveats.append("Participation basis: " + basis)
         caveats.extend(participation_notes)
     if franchise_note := franchise_caveat(df, team):
         caveats.append(franchise_note)

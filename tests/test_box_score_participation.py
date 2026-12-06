@@ -195,3 +195,59 @@ def test_a_playoff_game_settles_the_team_after_the_last_regular_season_game(data
     )
     assert sorted(int(g) for g in chosen.games.game_id) == [9]
     assert chosen.notes == []
+
+
+def test_a_game_that_day_for_another_team_settles_the_team():
+    dates = pd.Series(pd.to_datetime(["2025-10-05"]))
+    history = pd.DataFrame(
+        {
+            "game_date": pd.to_datetime(["2025-10-01", "2025-10-05"]),
+            "team_id": [1, 2],
+            "played": [True, True],
+        }
+    )
+    # On Oct 5 she played for team 2, so she was not on team 1 that day.
+    assert box._team_on_dates(history, dates, 1).tolist() == [False]
+
+
+def test_a_named_opponents_player_absent_from_these_games_stays_on_his_side(data):
+    from nbatools.commands.data_utils import load_team_games_for_seasons
+
+    frame = load_team_games_for_seasons(["2025-26"], "Regular Season")
+    frame = frame.loc[frame.team_abbr.eq("CCC") & frame.game_id.astype(int).isin([2, 4, 5])]
+    chosen = box.select_games(
+        frame,
+        [("Ann Able", False)],
+        ["2025-26"],
+        "Regular Season",
+        side="auto",
+        team_label="CCC",
+    )
+    assert sorted(int(g) for g in chosen.games.game_id) == [2, 4, 5]
+    assert chosen.notes == []  # read on AAA's side, not "didn't play for CCC"
+
+
+def test_never_on_the_team_keeps_games_with_incomplete_box_scores(data):
+    ids, notes = games("AAA", without="Cal Cole")
+    assert ids == [1, 2, 3, 4, 5, 6]
+    assert notes == ["Cal Cole didn't play for AAA in 2025-26."]
+
+
+def test_a_game_another_condition_rules_out_is_not_counted_unknown(data):
+    ids, notes = games("AAA", with_="Ann Able", without="Bob Bell")
+    assert ids == [] and notes == []  # Bob played every game, game 6 included
+
+
+def test_an_empty_answer_still_says_what_was_left_out(data):
+    result = build_team_record_result(
+        team="AAA",
+        season="2025-26",
+        without_player="Ann Able",
+        start_date="2025-10-13",
+        end_date="2025-10-13",
+    ).to_dict()
+    assert result["result_reason"] == "no_match"
+    assert (
+        "1 game left out: the box score is incomplete, so who played is unknown."
+        in (result["notes"])
+    )
