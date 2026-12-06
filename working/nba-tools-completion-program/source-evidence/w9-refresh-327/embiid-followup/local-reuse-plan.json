@@ -1,0 +1,20 @@
+{
+  "state": "local_plan_only",
+  "production_writes": 0,
+  "candidate_generation": "qualified-current-core-2026-maxey-embiid-local",
+  "reuse_manifest_sha256": "244bd57bfa1b1b0e7e9d48904650fdd22b87f3f3aa2e141f04c6f93cb2f87eda",
+  "logical_files": 805,
+  "logical_data_bytes": 424956095,
+  "reused_files": 788,
+  "reused_data_bytes": 424624649,
+  "required_origin_generations": [
+    "availability-gsw-phx-team-2025-v1-20261130",
+    "availability-lal-hou-playoffs-2025-v1-20261128",
+    "availability-lal-team-2025-v1-20261127",
+    "qualified-current-core-2026-v1-20261205",
+    "qualified-current-core-2026-v2-20261205"
+  ],
+  "planned_candidate_puts": 18,
+  "planned_candidate_write_bytes": 544244,
+  "manifest_bytes": 212798
+}

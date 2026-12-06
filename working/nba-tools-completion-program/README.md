@@ -61,19 +61,24 @@ observations. The source follow-up is separate.
 [Candidate qualification](source-evidence/w9-scoped-325/README.md) ·
 [Raw QA and hosted evidence](source-evidence/w9-scoped-325/acceptance/README.md)
 
-**Next refresh.** The recovered December 3 base supports a candidate with
-327 games through December 4. The alternate and incumbent schedules match
-all final identities and scores. The newer official clock is December 5
-at 11:30:23 UTC. The independent scorer books resolve two player turnover
-corrections. Full-team turnovers remain withheld because the source bases
-differ on 364 sides. The exact candidate passed read-only R2 numerical
-validation, with 11 planned candidate writes totaling 3,740,169 bytes and
-5,506,747,993 bytes of measured headroom after reserve. A clean local
-recovery verified 791 files. Prepare the protected candidate-only approval
-on this exact base, then verify upload and hosted acceptance before a
-separate activation decision.
-[Refresh evidence](source-evidence/w9-refresh-327/README.md) ·
-[Authenticated preparation](https://github.com/Bet-Zero/nbatools/actions/runs/47579061693)
+**Next refresh.** The December 4 candidate has 327 finals and the exact
+manifest `e7197ef1ff629a101af686b2d70618d1cf8f70c7a41de89823e01c1d739b4957`.
+On main `c9dbffffd1feb45e34948b7e0374083a82f81364`, Bet-Zero approved the
+candidate-only upload in chat. Its protected GitHub run reproduced 11
+candidate writes totaling 3,740,169 bytes and zero pointer writes. The
+run is at its owner-only GitHub environment gate. After it passes,
+independently verify the upload before building the isolated preview at
+`533de7ea562502414b0967b6142cd1bf6504d487`. The preview budget is one
+deployment-scoped ten-minute link for seven query checks and one readiness
+read, with immediate revocation. The separate activation decision follows
+passing hosted checks.
+[Protected upload](https://github.com/Bet-Zero/nbatools/actions/runs/47592899444) ·
+[Refresh evidence](source-evidence/w9-refresh-327/README.md)
+
+A separate local import from four original Final Boxes qualifies the full
+Maxey sample through December 4. It verifies seven exact Embiid
+nonappearances and 16 co-appearances. Keep this proof separate from the
+frozen release. [Local import and source evidence](source-evidence/w9-refresh-327/embiid-followup/README.md)
 
 The 22 carried count revisions are corroborated. Four official gamebooks
 and the alternate full-game logs resolved the later cross-source differences.
