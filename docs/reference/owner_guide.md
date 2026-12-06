@@ -55,6 +55,6 @@ record their own verification honestly, without claiming you reviewed anything
 you did not. Product branding and launch choices remain yours.
 
 The [agent instructions](../../AGENTS.md) and
-[feature delivery rules](../operations/feature_promotion_rules.md) define this
+[feature delivery rules](../operations/adding_question_support.md) define this
 division of responsibility. You do not need to learn their commands to own the
 project.

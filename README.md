@@ -87,7 +87,7 @@ Desired statistical capabilities that are not implemented or not backed by suffi
 
 Working historical scope is 1996-97 onward, with priority on the 21st century. Earlier history is optional. A career that begins before available coverage must be labeled with its covered span. Participation, injury/status, and simultaneous on-court presence are different facts; one cannot be silently substituted for another.
 
-The working principle: forgive phrasing, do not invent meaning. No broad fallback answers for unsupported or low-confidence queries. See [parser/routing guardrails](docs/operations/parser_routing_growth_guardrails.md) and [feature promotion rules](docs/operations/feature_promotion_rules.md).
+The working principle: forgive phrasing, do not invent meaning. No broad fallback answers for unsupported or low-confidence queries. See [adding question support](docs/operations/adding_question_support.md).
 
 ---
 
@@ -216,10 +216,9 @@ Pointers:
 
 - Verified shipped behavior: [docs/reference/current_state_guide.md](docs/reference/current_state_guide.md).
 - Supported and explicitly unsupported query boundary: [docs/reference/query_catalog.md](docs/reference/query_catalog.md).
-- Generated QA evidence scoreboard: [docs/operations/query_validation_map.md](docs/operations/query_validation_map.md).
-- Parser/routing growth guardrails: [docs/operations/parser_routing_growth_guardrails.md](docs/operations/parser_routing_growth_guardrails.md).
-- Feature promotion rules: [docs/operations/feature_promotion_rules.md](docs/operations/feature_promotion_rules.md).
-- Deferred query-feedback review and activation runbook: [docs/operations/query_feedback_review.md](docs/operations/query_feedback_review.md).
+- Testing questions: [docs/operations/testing_questions.md](docs/operations/testing_questions.md).
+- Adding question support: [docs/operations/adding_question_support.md](docs/operations/adding_question_support.md).
+- Query feedback (switched off): [docs/operations/query_feedback.md](docs/operations/query_feedback.md).
 - Queue D final acceptance receipt: [docs/audits/2026-07-21-queue-d-final-acceptance/README.md](docs/audits/2026-07-21-queue-d-final-acceptance/README.md).
 - Docs index and category rules: [docs/index.md](docs/index.md).
 

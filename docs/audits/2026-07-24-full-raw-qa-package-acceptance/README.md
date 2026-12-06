@@ -28,7 +28,7 @@ corpus:
 Per the receipt's own `scope_boundary`: this closes the full Raw QA
 package-level human-review gate only. It is a package-level decision, not a
 claim that all 351 rows were individually reviewed row-by-row — the same
-distinction the [D-10 closure](../../operations/query_validation_map.md)
+distinction the [D-10 closure](../../operations/testing_questions.md)
 draws for the `public_query_acceptance` slice. It does not grant broader
 release acceptance and does not waive the Queue E live-recovery drill (see
 the separate [2026-08-02 Queue E scope decision](../2026-08-02-queue-e-scope-decision/README.md),

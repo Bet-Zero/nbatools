@@ -162,7 +162,7 @@ Feedback review is a separate, local-only operator surface:
 The authoritative route-placement boundary is
 `contracts/public_http_routes.json`; operational enablement and storage rules
 are documented in
-[`query_feedback_review.md`](../operations/query_feedback_review.md).
+[`query_feedback.md`](../operations/query_feedback.md).
 
 ### `GET /freshness`
 

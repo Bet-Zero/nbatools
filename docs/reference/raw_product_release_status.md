@@ -12,8 +12,8 @@ from one another.
 
 | Evidence layer | Current status | Durable evidence pointer |
 | --- | --- | --- |
-| Full Raw QA corpus | Current 351/351 machine run (`20260724T081634Z`) passed with complete family coverage and zero suspicious flags. Package-level human review is `human_review_complete` per the owner's exact approval receipt; this closes the package-level gate, not a claim that all 351 rows were individually reviewed. | [`query_validation_map.md`](../operations/query_validation_map.md#current-evidence) records the exact commit, generation, hashes, and receipt. |
-| `public_query_acceptance` slice | Current 134/134 machine run passed with zero failed or suspicious cases | [`query_validation_map.md`](../operations/query_validation_map.md#current-evidence) records the exact commit, generation, and generated closure-validation path. |
+| Full Raw QA corpus | Current 351/351 machine run (`20260724T081634Z`) passed with complete family coverage and zero suspicious flags. Package-level human review is `human_review_complete` per the owner's exact approval receipt; this closes the package-level gate, not a claim that all 351 rows were individually reviewed. | [`testing_questions.md`](../operations/testing_questions.md#current-evidence) records the exact commit, generation, hashes, and receipt. |
+| `public_query_acceptance` slice | Current 134/134 machine run passed with zero failed or suspicious cases | The retired query validation map (Git history before 2026-12-06) records the exact commit, generation, and generated closure-validation path. |
 | Human product review | `human_review_complete` for `d10_final_83889c6` | John Matthew approved the package-level 37-representative-row review on 2026-07-15; exact closure-integrity validation passed with zero errors. |
 | Representative rendered UI review | `human_review_complete` for `d11_final_4b894e6_20260719`; machine execution and acceptance passed with zero blockers | John Matthew approved the exact four-image desktop/mobile package on 2026-07-19. The [2026-07-19 browser release review](../audits/2026-07-19-browser-release-review/README.md) binds the decision to the clean source commit, unmodified machine receipt, and image hashes. |
 
@@ -47,14 +47,12 @@ following broader product-launch work remains outside Queue D and is
 
 ## Durable Support Docs
 
-- [`../operations/query_validation_map.md`](../operations/query_validation_map.md)
-  - current corpus, slice, generated-artifact scoreboard, and reporting terms
-- [`../operations/raw_query_answer_qa.md`](../operations/raw_query_answer_qa.md)
-  - machine regression and human product-review workflow
+- [`../operations/testing_questions.md`](../operations/testing_questions.md)
+  - Raw QA, slices, the other question-testing tools, and what counts
 - [`../operations/frontend_visual_qa.md`](../operations/frontend_visual_qa.md)
   - rendered UI and screenshot-review workflow
-- [`../operations/query_feedback_review.md`](../operations/query_feedback_review.md)
-  - feedback-review cadence and triage workflow
+- [`../operations/query_feedback.md`](../operations/query_feedback.md)
+  - the switched-off feedback feature and its privacy rules
 - [`query_catalog.md`](query_catalog.md)
   - supported natural-query inventory and explicit boundaries
 - [`query_guide.md`](query_guide.md)
@@ -66,5 +64,5 @@ following broader product-launch work remains outside Queue D and is
 
 Older Raw Product QA counts such as `67/67`, `294`, and `246` are historical
 snapshots. Do not cite them as the current release status. Use
-[`../operations/query_validation_map.md`](../operations/query_validation_map.md)
-for the latest verified scoreboard.
+a current Raw QA run (see
+[`../operations/testing_questions.md`](../operations/testing_questions.md)).

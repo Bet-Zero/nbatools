@@ -1,9 +1,8 @@
 # NBA Tools Documentation
 
-Durable behavior, architecture and operational references live here. Active
-execution follows [AGENTS.md](../AGENTS.md) and [the roadmap](../ROADMAP.md).
-The 2026-10-02 owner delegation makes agents responsible for routine technical
-review; historical human-acceptance records retain their original meaning.
+Durable behavior, architecture and operational references live here. Rules for
+agents are in [AGENTS.md](../AGENTS.md) and the order of work is in
+[the roadmap](../ROADMAP.md).
 
 ## Start Here
 
@@ -11,34 +10,18 @@ review; historical human-acceptance records retain their original meaning.
 2. [Quick query guide](reference/quick_query_guide.md) - examples to try.
 3. [Current state](reference/current_state_guide.md) - verified shipped behavior, not the future scope limit.
 4. [Query catalog](reference/query_catalog.md) - current supported phrasing and boundaries.
-5. [Full query guide](reference/query_guide.md) - structured/natural query reference.
+5. [Full query guide](reference/query_guide.md) - structured/natural query reference, including what answers mean.
 
-## Product development and data quality
+## Where to start for a change
 
-The [independent product/data workflow](operations/product_data_workflow.md) governs
-provisional development, strict acceptance, worker ownership and exception cleanup.
-Use [AGENTS.md](../AGENTS.md) to locate the current product checkpoint and
-subordinate data-quality worklist.
-The policy is not proof that the development-only runtime controls are implemented.
-
-## Agent Start / Change Impact Matrix
-
-| Change | Start here | Required checks |
+| Change | Start here | Checks |
 | --- | --- | --- |
-| Docs only | [Lifecycle policy](operations/working_and_archive_policy.md) | `make docs-governance`; `git diff --check`. |
-| Parser/routing | [Parser guardrails](operations/parser_routing_growth_guardrails.md) | Relevant parser/query tests, meaningful positive and collision cases; broad candidate gate for shared/high fan-in changes. |
-| Backend calculation/data | [Query service](architecture/query_service_layer.md), [data contracts](reference/data_contracts.md) | Engine tests, independent numerical/scope checks; API checks when affected. |
-| Frontend | [UI guide](operations/ui_guide.md) | Build/lint/test; actual rendered checks for changed copy/layout. |
-| Corpus | [Raw QA operations](operations/raw_query_answer_qa.md) | Named failing QA cases/slice; independently verify intended answers, not only expected status. |
-| Sample-query discovery | [Exploratory review](operations/exploratory_query_review.md) | Agent-managed bounded samples -> diagnosis -> implementation -> verified regressions; no mandatory owner ten-query session. |
-| New capability | [Feature delivery rules](operations/feature_promotion_rules.md) | Complete data/calculation/input/output/deployment checks applicable to the change. Refusal cannot complete a desired-answer task. |
-| Route metadata/CLI | [Query service](architecture/query_service_layer.md) | Affected route/CLI/API contract tests. |
-| Deployment/data publication | [Deployment operations](operations/deployment.md) | Configured generation/data availability and feature-specific deployed verification. |
-| Future feedback-derived fix | [Feedback review](operations/query_feedback_review.md) | Activation/privacy rules first, then relevant behavior checks. Feedback persistence remains deferred. |
-
-Use focused checks during iteration and existing integration gates at the
-candidate boundary. Machine, independent-agent and actual human review are
-separate evidence claims; do not fabricate one from another.
+| Docs only | [AGENTS.md](../AGENTS.md) | `make docs-governance`; `git diff --check`. |
+| New or wrong question | [Adding question support](operations/adding_question_support.md) | Focused tests, Raw QA cases with real-source values, review by a separate agent session. |
+| Backend calculation/data | [Query service](architecture/query_service_layer.md), [data contracts](reference/data_contracts.md) | Engine tests and independent numerical checks; API checks when affected. |
+| Testing questions | [Testing questions](operations/testing_questions.md) | The relevant Raw QA cases or slice. |
+| Frontend | [UI guide](operations/ui_guide.md) | Build, lint and tests; look at the changed rendering. |
+| Deployment/data publication | [Deployment operations](operations/deployment.md) | Configured data generation and the affected deployed checks. |
 
 ## Reference
 
@@ -71,27 +54,19 @@ separate evidence claims; do not fabricate one from another.
 
 ## Operations
 
-- [Independent product/data workflow](operations/product_data_workflow.md)
-
-- [Data pipeline](operations/pipeline_runbook.md)
-- [Deployment](operations/deployment.md)
-- [Protected data publication](operations/data_publication.md)
-- [Observability](operations/observability.md)
-- [Recovery](operations/recovery.md)
-- [Feedback privacy and activation](operations/query_feedback_privacy.md)
-- [Feedback review](operations/query_feedback_review.md)
-- [Exploratory query review](operations/exploratory_query_review.md)
-- [Query smoke workflow](operations/query_smoke_workflow.md)
-- [Raw QA operations](operations/raw_query_answer_qa.md)
-- [Validation map and dated evidence](operations/query_validation_map.md)
-- [Filter sweep](operations/filter_execution_sweep.md)
-- [Committed query fixture](operations/query_fixture_dataset.md)
-- [Frontend visual QA](operations/frontend_visual_qa.md)
-- [Working and archive policy](operations/working_and_archive_policy.md)
-- [Feature delivery rules](operations/feature_promotion_rules.md)
-- [Parser guardrails](operations/parser_routing_growth_guardrails.md)
-- [Parser example sweep protocol](operations/parser_examples_full_sweep_protocol.md)
+- [Adding question support](operations/adding_question_support.md)
+- [Testing questions](operations/testing_questions.md)
 - [UI guide](operations/ui_guide.md)
+- [Frontend visual QA](operations/frontend_visual_qa.md)
+- [Deployment](operations/deployment.md)
+- [Recovery](operations/recovery.md)
+- [Observability](operations/observability.md)
+- [Query feedback (switched off)](operations/query_feedback.md)
+- Data, to be merged into one data manual with the routine data lane:
+  [data pipeline](operations/pipeline_runbook.md),
+  [protected data publication](operations/data_publication.md),
+  [data availability](operations/data_availability.md),
+  [product/data workflow](operations/product_data_workflow.md)
 
 ## Audits
 
@@ -104,7 +79,6 @@ These are historical snapshots, not current readiness or new owner assignments.
 ## Documentation Rules
 
 Use reference docs for verified behavior, architecture docs for long-lived
-engineering decisions, and operations docs for repeatable procedures/policy.
-Task plans and handoffs follow the lifecycle policy and are not durable product
-truth. Generated artifacts are evidence snapshots. Update this index when
-adding/moving durable docs and run `make docs-governance` after docs changes.
+engineering decisions, and operations docs for repeatable procedures. Task
+material stays outside `docs/` (see AGENTS.md). Update this index when adding or moving durable
+docs, and run `make docs-governance` after docs changes.

@@ -65,6 +65,13 @@ as history ("the owner authorized on…") more than instructions.
 
 Result: 21 manuals and ~48k words become about 8 manuals and ~10k words.
 
+**Progress (step 2):** the question-testing, rules and feedback manuals are
+done: 12 manuals of about 19k words became 3 of about 1.1k words, and
+CONTRIBUTING's CI section is a short table. That leaves 12 manuals and about
+30k words. The deployment, recovery and four data manuals (~21k words)
+describe the publication process step 4 replaces, so they are rewritten
+together with the routine lane in step 4 rather than twice.
+
 ## 5. Data publishing
 
 **Today:** adding a day of games is a 12-step manual release with two owner
@@ -120,9 +127,9 @@ also what makes with/without work for every player.
 ## Order: six steps, one PR each, then the pass ends
 
 1. GitHub checks (section 1).
-2. Manuals (section 4).
+2. Manuals (section 4). The deployment, recovery and data manuals move to step 4.
 3. One question-testing system plus the scoreboard baseline (section 3).
-4. Routine data lane design, one page, for B's one-time OK (section 5).
+4. Routine data lane design, one page, for B's one-time OK (section 5), plus the deployment, recovery and data manuals rewritten around it.
 5. The data/question wall, retiring paperwork code, tests and tools (sections 2, 6, 7).
 6. Branch cleanup, any time after B's OK.
 

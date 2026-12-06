@@ -150,98 +150,33 @@ ruff format src/ tests/ tools/
 
 ## Continuous Integration
 
-CI runs on GitHub Actions (`.github/workflows/ci.yml`).
+CI runs on GitHub Actions (`.github/workflows/ci.yml`). Every run executes
+`change-scope`, lint, docs governance and both frontend security audits. Tests
+run according to what changed:
 
-### What runs when
+| Change | Tests |
+| --- | --- |
+| Only the three planning files (`AGENTS.md`, `ROADMAP.md`, the Resume checkpoint) or Markdown under `working/` | None beyond the always-on checks. |
+| Only manual Markdown under `docs/operations`, `docs/reference` or `docs/audits` | `make test-docs` on Python 3.12, plus the frontend check. No Vercel build. |
+| Anything else, on a pull request | `make test-unit` on Python 3.12, plus the frontend check (build, lint, tests). |
+| Anything else, pushed to `main` | `make test` on Python 3.12. |
+| Nightly (06:00 UTC) or manual run | `make test` on Python 3.11, 3.12 and 3.13, plus everything else. |
 
-| Trigger                      | Lint | Docs governance | Frontend verify (build/lint/test) | Frontend security (shipped deps) | Frontend security (dev tree) | `make test-unit` | `make test` |
-| ---------------------------- | ---- | --------------- | --------------------------------- | -------------------------------- | ---------------------------- | ---------------- | ----------- |
-| Pull request                 | ✓    | ✓               | Impact                            | ✓                                | ✓ (reports)                  | Impact           |             |
-| Push to `main`               | ✓    | ✓               | Impact                            | ✓                                | ✓ (reports)                  |                  | Impact      |
-| Nightly schedule (06:00 UTC) | ✓    | ✓               | ✓                                 | ✓                                | ✓ (reports)                  |                  | ✓           |
-| Manual (`workflow_dispatch`) | ✓    | ✓               | ✓                                 | ✓                                | ✓ (reports)                  |                  | ✓           |
+`tools/delivery_scope.mjs` decides which row applies and explains its choice in
+the run summary; anything unusual or ambiguous gets the full checks. The site
+runs on Python 3.12.
 
-**Impact** means all changes except an exclusively non-executable, regular-file
-diff of `AGENTS.md`, `ROADMAP.md` and/or Markdown files under `working/` (the
-checkpoint and evidence notes). No test, build or runtime reads or hashes these
-files; `tools/delivery_scope.mjs` records why. Apply AGENTS.md's review criteria: material
-meaning/authority/verification-policy changes need independent review; ordinary
-prose/cosmetic edits do not acquire a separate review gate just from their path.
-Elsewhere a Markdown suffix alone does not qualify: `docs/` Markdown is read by
-tests, `CLAUDE.md` is hashed by a retained deployment binding, and non-Markdown
-files under `working/` are read by tests, so all keep application checks. Root `README.md` is packaging metadata;
-other docs, tests/helpers, generated inputs, dependencies, configuration and the
-selection mechanism itself conservatively select application checks.
-
-Every run also executes `change-scope`: Node syntax, controlled Git-history tests,
-CI policy and documentation-governance tests, without installing the application.
-It compares the entire PR base/head or main before/after range, never just the
-receipt commit. Missing/shallow/non-ancestor history selects all application jobs.
-A failed policy/scope job fails CI and its missing output also selects those jobs.
-The summary explains selection; unselected jobs remain visibly skipped, not
-reported as executed passes. There are no workflow-level path filters that leave
-required statuses waiting. Relevant numerical/data acceptance remains separately
-required under AGENTS; this selector does not certify or reuse an NBA result.
-
-The selector and workflow must receive independent review when changed. Before
-reusing other evidence, the PR must retain its original revision and state why
-relevant code, configuration, dependencies, data generation and environment still
-apply; a documentation descendant is not a new exact-revision execution.
-
-- **`docs-governance`** (`make docs-governance`): Verifies the generated
-  repository inventory plus durable-doc and working/archive policy checks.
-  After changing authoritative routes, result reasons/types, dataset specs, or
-  Raw QA registries, run `make repository-inventory` to regenerate
-  `contracts/repository_inventory.json`; `make repository-inventory-check`
-  verifies it without writing.
-- **`frontend-verify`**: Runs `npm --prefix frontend ci`, then build, lint, and
-  test. This is the *code* verdict — does the frontend build and pass its
-  tests?
-- **`frontend-security`**: Runs `npm --prefix frontend ci`, then fails on any
-  low-or-higher npm advisory in the **shipped** tree via
-  `npm --prefix frontend audit --omit=dev --audit-level=low`. This is the
-  *dependency* verdict for code that reaches a visitor's browser. Strict and
-  blocking.
-- **`frontend-security-dev`**: The same audit across the **whole** tree,
-  development dependencies included, with `continue-on-error: true`. It reports
-  advisories in the toolchain — the test runner, linter, bundler — which are
-  worth fixing but cannot reach anyone using the app.
-
-  All three jobs are independent and none waits on another. They fail for
-  unrelated reasons: an advisory published upstream overnight says nothing
-  about whether your code compiles, so it must not hide the build/lint/test
-  result. The nightly run re-audits `main`, so advisories published after a
-  lockfile lands are still caught.
-
-  **Why the audit is split by scope (CI-SEC-01).** Three development-only
-  advisories between 2026-08 and 2026-09 each held CI red for weeks with
-  nothing wrong in this repository. Scoping the gate to shipped dependencies
-  keeps a real security verdict while removing a recurring false alarm; the
-  whole-tree audit still reports so nothing is hidden. This is a judgement for
-  a solo repository with no CI secrets — a project with deploy credentials in
-  CI should weigh a compromised build tool more heavily.
-  `tests/test_ci_workflow_policy.py` guards the whole design, including that
-  exactly one audit verdict can fail the workflow.
-- **`test-fast`** (`make test-unit`): Excludes `slow` and `needs_data` tests. Runs on Python 3.12 on applicable PRs. A PR that only changes manual Markdown under `docs/operations`, `docs/reference` or `docs/audits` runs `make test-docs` instead: the tests that read documentation.
-- **`test-full`** (`make test`): Same installation/configuration and all tests, including the fast subset. Runs on Python 3.12 for applicable main pushes and on all three versions for every nightly/manual run. It replaces the duplicate fast matrix on those triggers; PRs retain fast feedback.
-
-### A red `frontend-security` is policy-blocking, not merge-blocking
-
-Three claims that are easy to conflate:
-
-1. **Workflow-failing** — the job fails and the run goes red. *True.*
-2. **Policy-blocking** — project policy says it must be green before merge.
-   *True.* A dependency change needs a clean security verdict, and a red
-   result must not be ignored or bypassed.
-3. **Technically merge-blocking** — GitHub refuses the merge. *Not currently
-   true.* No branch protection rule or repository ruleset names this check as
-   required, so nothing mechanically stops a merge.
-
-So the honest summary is: **policy-blocking and workflow-failing, but not
-currently enforced as a required GitHub merge check.** Fix the dependency tree
-rather than softening the check. Whether to configure required-check
-enforcement is a separate governance decision, tracked as **CI-GOV-01** in
-`working/nba-tools-completion-program/README.md`.
+- **`frontend-security`** fails on any advisory in dependencies that reach a
+  visitor's browser. Fix the dependency rather than softening the check.
+- **`frontend-security-dev`** audits the whole tree, including development
+  tools, and only reports. Fix what it finds when it's cheap, so a red result
+  stays meaningful.
+- No GitHub branch protection makes these checks required; project policy
+  does. `tests/test_ci_workflow_policy.py` and `tests/test_delivery_scope.py`
+  guard the workflow's design.
+- After changing authoritative routes, result reasons and types, dataset specs
+  or Raw QA registries, run `make repository-inventory` to regenerate
+  `contracts/repository_inventory.json`.
 
 ### Caching
 
