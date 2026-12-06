@@ -228,7 +228,7 @@ def _inspect_mirror_core(cache, inventory, *, checked_at=None):
     return report, normalized_schedule, canonical, teams, players
 
 
-def acquire_mirror_core(cache_dir, work, *, revision=None):
+def acquire_mirror_core(cache_dir, work, *, revision=None, core_only=False):
     """Stage exactly the scheduled core sources and record their independent freshness."""
     work = Path(work).resolve()
     work.mkdir(parents=True, exist_ok=False)
@@ -241,7 +241,7 @@ def acquire_mirror_core(cache_dir, work, *, revision=None):
     try:
         cache = SourceCache(cache_dir)
         cache.require_transport_unblocked()
-        inventory = discover_mirror(revision, cache=cache)
+        inventory = discover_mirror(revision, cache=cache, core_only=core_only)
         inventory_path = work / "inventory.json"
         _write(inventory_path, inventory)
         result["inventory_sha256"] = sha256(inventory_path.read_bytes()).hexdigest()
@@ -380,6 +380,17 @@ def mirror_supplement_plan(cache_dir, core_work, previous_inventory, retained_ro
         or not re.fullmatch(r"[0-9a-f]{40}", previous["revision"])
     ):
         raise ValueError("A complete pinned core and prior mirror inventory are required")
+    families = (
+        "commonteamroster",
+        "leaguedashplayerstats",
+        "leaguedashteamstats",
+        "leaguestandingsv3",
+        "boxscoretraditionalv3",
+    )
+    if not set(families).issubset(inventory["entries"]):
+        raise ValueError(
+            "Supplement planning requires an inventory from mirror-core without --core-only"
+        )
 
     cache = SourceCache(cache_dir)
     cache.require_transport_unblocked()
@@ -439,13 +450,6 @@ def mirror_supplement_plan(cache_dir, core_work, previous_inventory, retained_ro
         and previous_index[game] == current_index[game]
         and prior_roles.get(game) == current_players[game]
     }
-    families = (
-        "commonteamroster",
-        "leaguedashplayerstats",
-        "leaguedashteamstats",
-        "leaguestandingsv3",
-        "boxscoretraditionalv3",
-    )
     selected = {**inventory, "entries": {name: inventory["entries"][name] for name in families}}
     return {
         "mirror": mirror_delta(cache, selected, indexed_due - matched_roles),
@@ -651,6 +655,9 @@ def main():
     mirror.add_argument("--cache", type=Path, required=True)
     mirror.add_argument("--work", type=Path, required=True)
     mirror.add_argument("--revision")
+    mirror.add_argument(
+        "--core-only", action="store_true", help="Skip metadata discovery for supplemental sources"
+    )
     comparison = sub.add_parser("mirror-core-compare")
     comparison.add_argument("--cache", type=Path, required=True)
     comparison.add_argument("--previous-work", type=Path, required=True)
@@ -681,7 +688,9 @@ def main():
         args.output.write_text(json.dumps(plan(args.season), indent=2) + "\n")
         return
     if args.command == "mirror-core":
-        outcome = acquire_mirror_core(args.cache, args.work, revision=args.revision)
+        outcome = acquire_mirror_core(
+            args.cache, args.work, revision=args.revision, core_only=args.core_only
+        )
         print(json.dumps(outcome, sort_keys=True))
         if outcome["state"] != "core_observed":
             raise SystemExit(1)

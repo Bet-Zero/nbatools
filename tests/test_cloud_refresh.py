@@ -75,11 +75,12 @@ def test_mirror_core_checks_exact_sides_and_schedule_age(
         def now(cls, tz):
             return (source_time + timedelta(hours=age_hours)).astimezone(tz)
 
+    def retained_inventory(selected_revision, *, cache, core_only):
+        assert selected_revision == revision and core_only
+        return {"revision": revision, "entries": entries}
+
     monkeypatch.setattr("tools.cloud_refresh.datetime", FrozenClock)
-    monkeypatch.setattr(
-        "tools.cloud_refresh.discover_mirror",
-        lambda revision, cache: {"revision": revision, "entries": entries},
-    )
+    monkeypatch.setattr("tools.cloud_refresh.discover_mirror", retained_inventory)
     if wrong_side:
 
         def other_confirmed_matchup(raw, season):
@@ -100,7 +101,7 @@ def test_mirror_core_checks_exact_sides_and_schedule_age(
 
     monkeypatch.setattr("tools.readiness_refresh.fetch_capture", forbidden_fetch)
     work = tmp_path / "run"
-    observed = acquire_mirror_core(cache.root, work, revision=revision)
+    observed = acquire_mirror_core(cache.root, work, revision=revision, core_only=True)
     assert observed["state"] == "core_observed"
     assert observed["acquisition"]["completed"] == 0
     assert observed["schedule_age_seconds"] == age_hours * 3600
@@ -170,6 +171,32 @@ def test_interrupted_mirror_core_stops_before_discovery(tmp_path, monkeypatch):
     assert observed["production_writes"] == 0
     assert observed == json.loads((work / "core-observation.json").read_bytes())
     assert {path.name for path in work.iterdir()} == {"core-observation.json"}
+
+
+@pytest.mark.parametrize("requested_core_only", [False, True])
+def test_mirror_core_cli_preserves_broad_default_and_supports_core_only(
+    monkeypatch, requested_core_only
+):
+    def acquire(cache, work, *, revision, core_only):
+        assert (cache, work, revision) == (Path("cache"), Path("run"), "a" * 40)
+        assert core_only is requested_core_only
+        return {"state": "core_observed"}
+
+    argv = [
+        "cloud_refresh",
+        "mirror-core",
+        "--cache",
+        "cache",
+        "--work",
+        "run",
+        "--revision",
+        "a" * 40,
+    ]
+    if requested_core_only:
+        argv.append("--core-only")
+    monkeypatch.setattr(sys, "argv", argv)
+    monkeypatch.setattr("tools.cloud_refresh.acquire_mirror_core", acquire)
+    main()
 
 
 def test_core_comparison_preserves_late_changes_missing_keys_and_original_order(
@@ -275,6 +302,7 @@ def test_supplement_plan_keeps_new_keys_changed_roles_and_unindexed_games_visibl
     core.mkdir()
     revision = "a" * 40
     inputs = {
+        "schedule": "nba_stats/json/scheduleleaguev2/2027.json",
         "finder": "nba_stats/json/leaguegamefinder/2027/regular-season.json",
         "player_logs": "nba_stats/json/playergamelogs/2027/regular-season_base_totals.json",
     }
@@ -372,6 +400,23 @@ def test_supplement_plan_keeps_new_keys_changed_roles_and_unindexed_games_visibl
     assert [job["path"] for job in receipt["mirror"]["jobs"]] == paths[1:3]
     assert receipt["role_inputs_missing_from_mirror"] == [due[3]]
     assert receipt["production_writes"] == 0
+
+    def forbidden_discovery(*args, **kwargs):
+        pytest.fail("Offline supplement planning must not perform source discovery")
+
+    monkeypatch.setattr("tools.cloud_refresh.discover_mirror", forbidden_discovery)
+    broad_inventory = inventory.read_bytes()
+    core_entries = {
+        pin["path"].split("/")[2]: entries[pin["path"].split("/")[2]] for pin in pins.values()
+    }
+    inventory.write_text(json.dumps({"revision": revision, "entries": core_entries}))
+    core_receipt.write_text(
+        json.dumps(observed | {"inventory_sha256": sha256(inventory.read_bytes()).hexdigest()})
+    )
+    with pytest.raises(ValueError, match="mirror-core without --core-only"):
+        mirror_supplement_plan(cache.root, core, prior, roles, evidence)
+    inventory.write_bytes(broad_inventory)
+
     core_receipt.write_text(
         json.dumps(observed | {"games_due": observed["games_due"] | {"due_game_ids": due[:-1]}})
     )

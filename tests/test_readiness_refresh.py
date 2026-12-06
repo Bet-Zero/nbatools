@@ -104,6 +104,7 @@ def inventory(raw=b'{"retained":true}'):
 
 def test_mirror_discovery_pins_tree_reuses_blobs_and_excludes_other_leaves(tmp_path, monkeypatch):
     responses = {}
+    requests_seen = []
     raw = b"an archive original"
 
     def tree(entries):
@@ -140,9 +141,25 @@ def test_mirror_discovery_pins_tree_reuses_blobs_and_excludes_other_leaves(tmp_p
     }
     responses["commits?per_page=1"] = [commit]
     responses[f"git/commits/{revision}"] = {"sha": revision, **commit["commit"]}
-    monkeypatch.setattr("tools.readiness_refresh._mirror_metadata", responses.__getitem__)
+
+    def metadata(resource):
+        requests_seen.append(resource)
+        return responses[resource]
+
+    monkeypatch.setattr("tools.readiness_refresh._mirror_metadata", metadata)
 
     latest = discover_mirror()
+    assert len(requests_seen) == 19
+    requests_seen.clear()
+    core = discover_mirror(revision, core_only=True)
+    assert requests_seen[0] == f"git/commits/{revision}"
+    assert len(requests_seen) == 9
+    core_endpoints = ("scheduleleaguev2", "leaguegamefinder", "playergamelogs")
+    assert core == {**latest, "entries": {key: latest["entries"][key] for key in core_endpoints}}
+    with pytest.raises(ValueError, match="cannot include supplemental"):
+        discover_mirror(revision, core_only=True, include_summaries=True)
+    assert len(requests_seen) == 9
+
     pinned = discover_mirror(revision, include_summaries=True)
     assert latest == {**pinned, "entries": {k: pinned["entries"][k] for k in latest["entries"]}}
     assert pinned["entries"]["playergamelogs"] == [
@@ -173,7 +190,7 @@ def test_mirror_discovery_pins_tree_reuses_blobs_and_excludes_other_leaves(tmp_p
     assert discover_mirror(revision, cache=cache)["new_cached_revision_bindings"] == 0
     responses[f"git/trees/{root['sha']}"]["truncated"] = True
     with pytest.raises(ValueError, match="completeness"):
-        discover_mirror(revision)
+        discover_mirror(revision, core_only=True)
 
 
 def test_period_plan_requires_exact_bound_game_and_reuses_prior_original(tmp_path):
