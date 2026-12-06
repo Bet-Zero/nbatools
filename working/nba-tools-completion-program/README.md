@@ -24,27 +24,19 @@ current `main`. Previous checkpoint:
   with Anthony Davis out", 2025-26). Under the box-score rule the answer is
   that Davis didn't play for the Lakers that season, plus the Lakers' record.
   [Ledger](core1-acceptance-map.json) · [Original list](acceptance-baseline-pr582.md)
-- **Question scoreboard:** not built yet. Next action 1.
+- **Question scoreboard:** not built yet; part of alignment step 3.
 
 ### Next actions, in order
 
-1. **Build the question scoreboard.** About 100 questions a fan would actually
-   type, across every question type (player and team stats, records, rankings,
-   comparisons, splits, streaks, with/without, playoffs, this season), including
-   messy wording and typos. For each, record the meaning it must keep and,
-   where possible, a value from a real source. Run it against the live site and
-   report a baseline: correct / wrong / refused / error. Reuse
-   `qa/raw_query_answer_corpus.yaml` and `tools/raw_query_answer_qa.py` where
-   they fit; the scoreboard must reflect real questions, not what the engine
-   already handles.
-2. **Apply the box-score rule** in the shared participation logic, so
-   with/without and "games missed" work league-wide. Turn the 24 Davis
-   wordings into correct answers.
-3. **Fix the biggest groups of wrong or refused scoreboard questions,** shared
-   logic first. Report the scoreboard to B weekly in plain English.
-4. **Design the routine data lane** on one page (including how to collect when
-   NBA sources refuse cloud servers; the acquisition laptop and the verified
-   alternate archive are existing routes). B turns it on once.
+1. **Finish the alignment pass** in [alignment-pass.md](alignment-pass.md):
+   six steps, one PR each, then it ends. Decisions A–D in that file are
+   waiting on B; do the steps that don't need them first (GitHub checks
+   except the Python versions, manuals, one question-testing system plus the
+   scoreboard baseline).
+2. **Product work** starts after step 5 of the pass (the data/question wall),
+   which also applies the box-score rule so with/without works league-wide.
+   Then fix the biggest groups of wrong or refused scoreboard questions,
+   shared logic first, and report the scoreboard to B weekly in plain English.
 
 ### Parked (don't work on these unless they cause a wrong answer on the site)
 
@@ -59,4 +51,5 @@ current `main`. Previous checkpoint:
 
 ### Blocked / needs B
 
-Nothing right now. B will be asked once to turn on the routine data lane.
+Decisions A–D in [alignment-pass.md](alignment-pass.md). Later, once: turning
+on the routine data lane.
