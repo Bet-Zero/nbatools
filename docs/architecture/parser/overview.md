@@ -199,6 +199,6 @@ If the system enforces none of those four things, it will feel like a search eng
 | [`AGENTS.md`](../../../AGENTS.md)                                                                 | Repo-wide agent conventions, working style, testing |
 | [`docs/reference/query_catalog.md`](../../reference/query_catalog.md)                             | Living inventory of shipped query capabilities      |
 | [`docs/reference/current_state_guide.md`](../../reference/current_state_guide.md)                 | Strict verified current behavior                    |
-| [`docs/operations/parser_routing_growth_guardrails.md`](../../operations/parser_routing_growth_guardrails.md)           | Durable rules for expanding the natural-query surface |
+| [`docs/operations/adding_question_support.md`](../../operations/adding_question_support.md)           | Durable rules for expanding the natural-query surface |
 
 Read this doc for the _why_. Read the spec for the _what_. Read the examples for _how it shows up in real user language_. Read the guardrails before expanding the shipped surface.

@@ -38,7 +38,8 @@ Exit codes:
     1  FAIL - a verified defect (LIED) or a system-level failure (ERROR)
     2  NO_SIGNAL - nothing was comparable; no verdict about filters was earned
 
-See docs/operations/filter_execution_sweep.md for the full evidence model.
+See docs/operations/testing_questions.md; the full evidence model is in the
+retired filter_execution_sweep.md (Git history before 2026-12-06).
 """
 
 from __future__ import annotations

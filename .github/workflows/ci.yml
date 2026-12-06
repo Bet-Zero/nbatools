@@ -24,8 +24,8 @@ name: CI
 # mode this split exists to prevent.
 #
 # All test jobs call Makefile targets so the repo owns the pytest
-# flags.  See AGENTS.md ("CI, validation and data safeguards") and CONTRIBUTING.md
-# § "Continuous Integration" for the full rationale.
+# flags.  See AGENTS.md ("How work runs") and CONTRIBUTING.md
+# § "Continuous Integration".
 
 on:
   push:

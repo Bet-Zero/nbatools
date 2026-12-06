@@ -50,7 +50,7 @@ external steps above.
   schedule and remain useful regardless of this decision.
 - The full-system-review working folder is archived, not deleted, at
   `archive/full-system-review-2026-07-11/` per
-  [`working_and_archive_policy.md`](../../operations/working_and_archive_policy.md).
+  `working_and_archive_policy.md` (since retired; see Git history).
   Archived files are historical/local only, gitignored, and are not durable
   source-of-truth documentation.
 

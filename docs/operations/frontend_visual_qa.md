@@ -59,7 +59,7 @@ have document-level horizontal overflow.
 7. Review the mobile pass at approximately `390px`.
 8. Record pass/fail notes, blocking findings, and deferred polish with the
    active task materials according to
-   [`working_and_archive_policy.md`](working_and_archive_policy.md).
+   [AGENTS.md](../../AGENTS.md).
 9. Promote durable conclusions into `docs/` when the review changes a
    long-lived runbook, contract, or verified current-state statement.
 
@@ -244,7 +244,7 @@ Record:
 - Put durable workflow rules and verified long-lived conclusions in `docs/`.
 - Put active checklists, triage notes, screenshot notes, and handoff notes with
   the active task materials according to
-  [`working_and_archive_policy.md`](working_and_archive_policy.md).
+  [AGENTS.md](../../AGENTS.md).
 - Keep generated screenshots, metrics, manifests, and rendered-review artifacts
   under `outputs/`.
 

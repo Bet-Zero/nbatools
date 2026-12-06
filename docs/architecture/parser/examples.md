@@ -1093,4 +1093,4 @@ A parser that maps all three to the same parse state is robust to most real-worl
 
 ---
 
-> **Related**: [`overview.md`](./overview.md) (framing & principles) · [`specification.md`](./specification.md) (component spec) · [`docs/reference/query_catalog.md`](../../reference/query_catalog.md) (living shipped inventory) · [`docs/operations/parser_routing_growth_guardrails.md`](../../operations/parser_routing_growth_guardrails.md) (durable expansion rules)
+> **Related**: [`overview.md`](./overview.md) (framing & principles) · [`specification.md`](./specification.md) (component spec) · [`docs/reference/query_catalog.md`](../../reference/query_catalog.md) (living shipped inventory) · [`docs/operations/adding_question_support.md`](../../operations/adding_question_support.md) (durable expansion rules)

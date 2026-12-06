@@ -41,7 +41,7 @@ messages.
 
 These events are ordinary application logs, not persisted query-feedback
 records. The automatic query-diagnostic and optional feedback-persistence
-boundaries in [`query_feedback_privacy.md`](query_feedback_privacy.md) remain
+boundaries in [`query_feedback.md`](query_feedback.md) remain
 unchanged. Logging failure is best effort and must never alter the public
 response path.
 

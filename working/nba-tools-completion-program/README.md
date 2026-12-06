@@ -30,8 +30,9 @@ current `main`. Previous checkpoint:
 
 1. **Finish the alignment pass** in [alignment-pass.md](alignment-pass.md):
    six steps, one PR each, then it ends. B approved decisions A–D on
-   2026-12-06. Work the steps in the file's order. Step 1 (GitHub checks) is
-   done; next is step 2 (manuals).
+   2026-12-06. Work the steps in the file's order. Steps 1 (GitHub checks)
+   and 2 (manuals) are done; next is step 3 (one question-testing system and
+   the scoreboard baseline).
 2. **Product work** starts after step 5 of the pass (the data/question wall),
    which also applies the box-score rule so with/without works league-wide.
    Then fix the biggest groups of wrong or refused scoreboard questions,

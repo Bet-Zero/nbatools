@@ -161,7 +161,7 @@ device fingerprints, and session replay are not retained. Every raw record has
 a fixed 90-day expiry and must be covered by a verified provider lifecycle rule
 of 90 days or less. Conversion into a QA case, issue, or planning artifact does
 not extend raw retention. See
-[`query_feedback_privacy.md`](query_feedback_privacy.md). No real lifecycle or
+[`query_feedback.md`](query_feedback.md). No real lifecycle or
 deployed privacy configuration is currently verified.
 
 ## GitHub Actions Secrets
@@ -864,7 +864,7 @@ deploy and verify the R2 object above before treating the preview as ready.
 ## Data-backed Feature Promotion Checklist
 
 This is the deployment-side gate referenced by
-[`docs/operations/feature_promotion_rules.md`](feature_promotion_rules.md)
+[`docs/operations/adding_question_support.md`](adding_question_support.md)
 §3.8. Any data-backed feature promotion must satisfy every rule below before
 it is treated as shipped. The rules exist because the project is
 data-dependent and the deployed runtime reads from R2: a feature can pass
@@ -872,14 +872,14 @@ locally while failing in preview or production if a required R2 object is
 missing.
 
 The companion product-level policy lives in
-[`docs/operations/feature_promotion_rules.md`](feature_promotion_rules.md);
+[`docs/operations/adding_question_support.md`](adding_question_support.md);
 the parser/routing half lives in
-[`docs/operations/parser_routing_growth_guardrails.md`](parser_routing_growth_guardrails.md).
+[`docs/operations/adding_question_support.md`](adding_question_support.md).
 This section is the deployment half of the same contract.
 
 Promotion evidence belongs in the active task's tracked working materials and
 handoff receipt while the task is open. Follow
-[`docs/operations/working_and_archive_policy.md`](working_and_archive_policy.md):
+[AGENTS.md](../../AGENTS.md):
 use the active task workspace only while work is active, promote durable facts
 back into `docs`, then move completed task materials to the ignored historical
 archive. The top-level `return_packages` directory is legacy ignored migration
@@ -902,7 +902,7 @@ Every data-backed feature promotion must list every R2 object key the
 deployed runtime needs for the feature to answer correctly.
 
 - The list lives in the promotion's per-feature contract (see
-  [`feature_promotion_rules.md`](feature_promotion_rules.md)
+  [`adding_question_support.md`](adding_question_support.md)
   §4) and is reproduced in the task-scoped active-work handoff receipt while the
   task is active.
 - Keys are written as full generation-relative paths
@@ -960,7 +960,7 @@ answer.
   `conference_coverage`, or a route-specific guided unsupported response.
 - The exact expected shape for the feature is fixed by the promotion's
   per-feature contract (see
-  [`feature_promotion_rules.md`](feature_promotion_rules.md)
+  [`adding_question_support.md`](adding_question_support.md)
   §4 "expected unsupported behavior").
 - A smoke case must explicitly pin the missing-data behavior whenever the
   feature has a realistic missing-data path. For
@@ -998,7 +998,7 @@ Concrete deployment-side applications:
 The opponent-conference team-record promotion is the canonical worked
 example for this checklist. It is also the worked example for the parser
 and product-level halves of the contract (see
-[`feature_promotion_rules.md`](feature_promotion_rules.md)
+[`adding_question_support.md`](adding_question_support.md)
 §5).
 
 #### 6.1 Required runtime data key list
