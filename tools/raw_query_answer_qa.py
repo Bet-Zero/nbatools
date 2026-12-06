@@ -14,7 +14,8 @@ import time
 import urllib.error
 import urllib.request
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -336,6 +337,32 @@ def prepare_run_directory(
 
 def display_path(path: Path) -> str:
     return str(path.relative_to(ROOT) if path.is_relative_to(ROOT) else path)
+
+
+def corpus_latest_season(path: Path) -> str | None:
+    """The season a corpus's relative wording ("this season") was written for."""
+    raw = path.read_text()
+    data = yaml.safe_load(raw) if yaml is not None else json.loads(raw)
+    season = data.get("latest_season") if isinstance(data, dict) else None
+    if season is not None and not re.fullmatch(r"\d{4}-\d{2}", str(season)):
+        raise ValueError(f"latest_season must look like 2025-26: {season!r}")
+    return None if season is None else str(season)
+
+
+@contextmanager
+def pinned_latest_season(season: str | None) -> Iterator[None]:
+    """Answer relative wording as of ``season`` even when newer data is loaded."""
+    if season is None:
+        yield
+        return
+    from nbatools.commands import _seasons
+
+    original = _seasons.latest_served_season
+    _seasons.latest_served_season = lambda season_type: season
+    try:
+        yield
+    finally:
+        _seasons.latest_served_season = original
 
 
 def load_corpus(path: Path) -> tuple[int | None, list[dict[str, Any]]]:
@@ -3627,7 +3654,10 @@ def main() -> int:
             for case in selected
         ]
     else:
-        with data_generation_context() as data_generation:
+        with (
+            data_generation_context() as data_generation,
+            pinned_latest_season(corpus_latest_season(corpus_path)),
+        ):
             rows = [
                 run_case_with_timing(
                     case, top_rows=args.top_rows, verified_outliers=verified_outliers

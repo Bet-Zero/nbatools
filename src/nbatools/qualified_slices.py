@@ -1,12 +1,21 @@
-"""Fixed-cutoff datasets in an immutable generation's opt-in namespace."""
+"""Current-season data published with a fixed cutoff date.
+
+A generation keeps the current season under ``qualified_slices/<season>_<type>/``
+with a receipt naming its cutoff date and the hash of every file. The receipt
+is checked once per generation (``served_slices``); after that the season is an
+ordinary season: its files answer the usual logical paths (``raw/games/...``)
+through ``nbatools.data_source``.
+"""
 
 from __future__ import annotations
 
 import json
+import logging
 import re
 from datetime import date, datetime
 from hashlib import sha256
 from pathlib import Path
+from threading import Lock
 
 import pandas as pd
 
@@ -14,9 +23,14 @@ from nbatools.data_source import (
     LEGACY_GENERATION,
     current_data_generation,
     data_exists,
+    data_glob,
     data_read_text,
+    data_source_cache_key,
+    stored_paths_only,
     verified_generation_files,
 )
+
+logger = logging.getLogger(__name__)
 
 ROOT = Path("qualified_slices")
 RECEIPT = "receipt.json"
@@ -113,7 +127,7 @@ def _validate_receipt(receipt: dict, season: str, kind: str) -> dict[str, str]:
 
 
 def read_slice(season: str, kind: str) -> dict | None:
-    """Find a fixed-cutoff slice without exposing it to ordinary discovery."""
+    """Read and check one slice's receipt; ``None`` when the generation has none."""
     if not re.fullmatch(r"\d{4}-\d{2}", season) or kind not in SEASON_TYPES:
         return None
     if current_data_generation() == LEGACY_GENERATION:
@@ -134,6 +148,68 @@ def read_slice(season: str, kind: str) -> dict | None:
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError(f"Qualified data receipt is invalid for {season} {kind}") from exc
     return receipt
+
+
+_SERVED: dict[str, dict[tuple[str, str], dict]] = {}
+_SERVED_PATHS: dict[str, dict[str, str]] = {}
+_SERVED_LOCK = Lock()
+_SLICE_DIR = re.compile(r"(\d{4}-\d{2})_(regular_season|playoffs)")
+_KINDS = {value: key for key, value in SEASON_TYPES.items()}
+
+
+def served_slices() -> dict[tuple[str, str], dict]:
+    """Every slice in the selected generation whose receipt checks out.
+
+    Checked once per generation. A slice whose receipt or file hashes fail is
+    left out, so its season reads as missing data rather than wrong data.
+    """
+    if current_data_generation() == LEGACY_GENERATION:
+        return {}
+    key = data_source_cache_key()
+    with _SERVED_LOCK:
+        if key in _SERVED:
+            return _SERVED[key]
+    slices: dict[tuple[str, str], dict] = {}
+    with stored_paths_only():
+        for receipt_path in data_glob(ROOT / "*" / RECEIPT):
+            match = _SLICE_DIR.fullmatch(receipt_path.parent.name)
+            if match is None:
+                continue
+            season, kind = match[1], _KINDS[match[2]]
+            try:
+                receipt = read_slice(season, kind)
+            except ValueError:
+                logger.exception("Not serving %s %s: its receipt failed", season, kind)
+                continue
+            if receipt is not None:
+                slices[(season, kind)] = receipt
+    with _SERVED_LOCK:
+        _SERVED[key] = slices
+    return slices
+
+
+def served_paths() -> dict[str, str]:
+    """Map each served slice file's ordinary logical path to where it is stored."""
+    if current_data_generation() == LEGACY_GENERATION:
+        return {}
+    key = data_source_cache_key()
+    with _SERVED_LOCK:
+        if key in _SERVED_PATHS:
+            return _SERVED_PATHS[key]
+    paths = {}
+    for (season, kind), receipt in served_slices().items():
+        root = directory(season, kind)
+        for path in _validate_receipt(receipt, season, kind):
+            paths[path] = (root / path).as_posix()
+    with _SERVED_LOCK:
+        _SERVED_PATHS[key] = paths
+    return paths
+
+
+def reset_served_slices_cache() -> None:
+    with _SERVED_LOCK:
+        _SERVED.clear()
+        _SERVED_PATHS.clear()
 
 
 def _rebuild_validation(root: Path, receipt: dict) -> dict:

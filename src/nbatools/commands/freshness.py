@@ -157,6 +157,8 @@ def _manifest_complete(
     data_root: Path = _DATA_ROOT,
 ) -> bool:
     """Return True when the backfill manifest says this season/type is fully loaded."""
+    if _served_slice_validation(season, season_type, data_root) is not None:
+        return True
     versioned_path = validation_control.manifest_path(data_root, season, season_type)
     if data_exists(versioned_path):
         return (
@@ -338,12 +340,32 @@ def manifest_entry(
     return copy.deepcopy(entry)
 
 
+def _served_slice_validation(season: str, season_type: str, data_root: Path) -> dict | None:
+    """The checked validation document of a served current-season slice, if any."""
+    if data_root != _DATA_ROOT:
+        return None
+    from nbatools.qualified_slices import served_slices
+
+    receipt = served_slices().get((season, season_type))
+    return None if receipt is None else receipt["validation"]
+
+
 def _manifest_entry(season: str, season_type: str, data_root: Path) -> dict | None:
     versioned_path = validation_control.manifest_path(data_root, season, season_type)
-    if data_exists(versioned_path):
-        inspection = validation_control.inspect_slice_manifest(
-            season, season_type, data_root=data_root
-        )
+    served = _served_slice_validation(season, season_type, data_root)
+    if served is not None or data_exists(versioned_path):
+        if served is not None:
+            # Its receipt and every file hash were checked when it was loaded.
+            inspection = {
+                "validation_state": served["validation_state"],
+                "generation_id": served.get("generation_id"),
+                "errors": list(served.get("validation_errors") or ()),
+                "manifest": served,
+            }
+        else:
+            inspection = validation_control.inspect_slice_manifest(
+                season, season_type, data_root=data_root
+            )
         document = inspection.get("manifest") or {}
         records = document.get("datasets") or []
         validation_passed = inspection["validation_state"] == "passed"

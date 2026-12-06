@@ -1,21 +1,19 @@
-"""Dataset dependencies for queries against fixed-cutoff season data."""
+"""What a current-season cutoff means for one answer.
 
-import re
-from contextlib import contextmanager, nullcontext
-from contextvars import ContextVar
+The current season is served as an ordinary season (``nbatools.qualified_slices``
+checks it once per data version). This module adds only what its cutoff date
+changes about an answer: the coverage date, datasets that season doesn't have
+yet, and team turnover counts its source doesn't give in full.
+"""
+
 from dataclasses import fields
 from datetime import date
 
 from pandas import DataFrame
 
-from nbatools.commands._date_utils import MONTH_NAME_TO_NUM, read_explicit_date_list
-from nbatools.commands._parse_helpers import wants_leaderboard
 from nbatools.commands._seasons import resolve_seasons
-from nbatools.data_source import qualified_data_paths
-from nbatools.qualified_slices import directory, read_slice
+from nbatools.qualified_slices import served_slices
 
-# Admission is by structured operation and data dependency. The engine still
-# enforces subject, sample, statistic, and observation coverage.
 _TEAM_ROUTES = {
     "team_record",
     "game_summary",
@@ -37,23 +35,22 @@ _PLAYER_ROUTES = {
     "player_streak_finder",
     "player_occurrence_leaders",
 }
-_RANKING_ROUTES = {
-    "top_team_games",
-    "top_player_games",
-    "season_team_leaders",
-    "season_leaders",
-    "team_occurrence_leaders",
-    "player_occurrence_leaders",
-}
-_CORE_STATS = frozenset(
-    "pts fg fgm fga fg_pct fg3m fg3a fg3_pct ftm fta ft_pct reb oreb dreb ast "
-    "stl blk tov pf minutes plus_minus margin win_margin loss_margin efg_pct ts_pct "
-    "wins losses games gp win_pct opponent_pts".split()
-)
 _ENRICHED_STATS = {"usg_pct", "ast_pct", "reb_pct", "tov_pct"}
 _TEAM_TURNOVER_CONTEXT = {"team_tov", "opponent_tov", "opp_tov"}
-_TEAM_TURNOVER_NOTE = "Full team turnover counts lack qualified coverage"
-_PLAYER_TURNOVER_NOTE = "Player turnover counts lack qualified coverage"
+_TEAM_TURNOVER_NOTE = "Full team turnover counts aren't available"
+_PLAYER_TURNOVER_NOTE = "Player turnover counts aren't available"
+_DATASET_NAMES = {
+    "player_game_period_stats": "quarter and half stats",
+    "team_game_period_stats": "quarter and half stats",
+    "player_game_clutch_stats": "clutch stats",
+    "team_game_clutch_stats": "clutch stats",
+    "player_game_starter_roles": "starter and bench roles",
+    "schedule_context_features": "rest and schedule details",
+    "player_game_stats": "player box scores",
+    "player_game_availability": "who missed games",
+    "player_game_absence_reasons": "why players missed games",
+    "player_season_advanced": "usage, assist, rebound and turnover rates",
+}
 _FEATURES = {
     "role": "player_game_starter_roles",
     "back_to_back": "schedule_context_features",
@@ -66,27 +63,6 @@ _FEATURES = {
     "membership_player": "player_game_availability",
     "without_player_reason": "player_game_absence_reasons",
 }
-_PERIOD_WORD = re.compile(r"\b(?:q[1-4]|[12]h|quarters?|halves|half|halftime|overtime|ot)\b")
-_MONTHS = "|".join(MONTH_NAME_TO_NUM)
-_CALENDAR_ENDPOINT = re.compile(
-    rf"\b(?P<direction>since|from|after|through|thru|until|till|before|as\s+of|by)\s+(?:the\s+)?"
-    rf"(?:(?:start|beginning|middle|end)\s+of\s+)?(?:{_MONTHS})\b"
-)
-_CLOCK_TIME = re.compile(
-    r"\b\d{1,2}(?::[0-5]\d)?\s*[ap]\.?\s*m\b"
-    r"|\b(?:at|before|after|since|by)\s+\d{1,2}:[0-5]\d\b"
-)
-_NATURAL_SCOPE: ContextVar[dict | None] = ContextVar("nbatools_natural_scope", default=None)
-
-
-@contextmanager
-def natural_scope(parsed: dict):
-    """Retain natural-language qualifiers for the shared build call."""
-    token = _NATURAL_SCOPE.set(parsed)
-    try:
-        yield
-    finally:
-        _NATURAL_SCOPE.reset(token)
 
 
 class UnqualifiedRequest(ValueError):
@@ -175,6 +151,7 @@ def _suppress_metrics(result, metrics):
 
 
 def requested_slice(kwargs):
+    """The newest served current-season slice among the seasons a question covers."""
     season, start, end = (kwargs.get(key) for key in ("season", "start_season", "end_season"))
     if not season and (not start or not end):
         return None
@@ -185,12 +162,14 @@ def requested_slice(kwargs):
         )
     except (TypeError, ValueError):
         return None  # The existing engine owns validation of malformed season arguments.
-    slices = [receipt for value in seasons if (receipt := read_slice(value, kind)) is not None]
-    if not slices:
-        return None
-    if len(seasons) != 1:
-        raise UnqualifiedRequest("Choose a single season for data with a fixed cutoff.")
-    return slices[0]
+    served = served_slices()
+    receipts = [served[(value, kind)] for value in sorted(seasons) if (value, kind) in served]
+    return receipts[-1] if receipts else None
+
+
+def _single_season(kwargs):
+    start, end = kwargs.get("start_season"), kwargs.get("end_season")
+    return not (start and end and start != end) and len(kwargs.get("selected_seasons") or ()) < 2
 
 
 def coverage_metadata(receipt):
@@ -213,70 +192,26 @@ def coverage_metadata(receipt):
 
 
 def query_scope(route, kwargs, extra=None):
+    """Return the coverage of a question touching the current season, or ``None``.
+
+    Raises ``UnqualifiedRequest`` when the question needs something that
+    season's data doesn't have: a date after its cutoff, a dataset it lacks,
+    or a metric its source gives only in part.
+    """
     from nbatools.commands._natural_query_execution import _normalize_unsupported_filters
 
     if _normalize_unsupported_filters(kwargs.get("unsupported_filters")):
-        return nullcontext(), None  # Keep the engine's specific interpretation refusal.
+        return None  # Keep the engine's specific interpretation refusal.
     receipt = requested_slice(kwargs)
     if receipt is None:
-        return nullcontext(), None
+        return None
     coverage = coverage_metadata(receipt)
 
     def refuse(detail):
         raise UnqualifiedRequest(
-            f"{detail} for the snapshot through {receipt['through']}.", coverage
+            f"{detail} ({receipt['season']} data through {receipt['through']}).", coverage
         )
 
-    if route not in _TEAM_ROUTES | _PLAYER_ROUTES:
-        refuse("This query operation has no qualified data scope")
-    if (parsed := _NATURAL_SCOPE.get()) is not None:
-        text = parsed["normalized_query"]
-        from nbatools.commands.natural_query import _MISSED_GAMES
-
-        if (
-            route in _PLAYER_ROUTES
-            and not kwargs.get("without_player")
-            and (
-                _MISSED_GAMES.search(text) or re.search(r"\b(?:sat|sit|sits|sitting)\s+out\b", text)
-            )
-        ):
-            refuse("The requested absence has no qualified execution path")
-        if route not in _RANKING_ROUTES and wants_leaderboard(text):
-            refuse("The requested ranking has no qualified execution path")
-        date_list = read_explicit_date_list(text, receipt["season"])
-        if date_list and date_list[0] != sorted(set(kwargs.get("game_dates") or ())):
-            refuse("The requested date list has no qualified execution path")
-        if any(
-            parsed.get(key) and parsed[key] != kwargs.get(key) for key in ("quarter", "half")
-        ) or (_PERIOD_WORD.search(text) and not (kwargs.get("quarter") or kwargs.get("half"))):
-            refuse("The requested game period has no qualified execution path")
-        for endpoint in _CALENDAR_ENDPOINT.finditer(text):
-            start = endpoint["direction"] in {"since", "from", "after"}
-            if not kwargs.get("start_date" if start else "end_date"):
-                refuse("The requested calendar endpoint has no qualified execution path")
-        if _CLOCK_TIME.search(text):
-            refuse("The requested time of day has no qualified execution path")
-        if any(
-            parsed.get(key) and parsed[key] != kwargs.get(key)
-            for key in ("clutch", "role", "back_to_back", "rest_days", "nationally_televised")
-        ):
-            refuse("The requested game context has no qualified execution path")
-        if any(
-            parsed.get(key) and parsed[key] != kwargs.get(key)
-            for key in ("start_date", "end_date", "game_dates", "home_only", "away_only", "last_n")
-        ):
-            refuse("The requested game sample has no qualified execution path")
-    if any(
-        kwargs.get(key)
-        for key in (
-            "position",
-            "rookies_only",
-            "sophomores_only",
-            "series_situation",
-            "condition_expression",
-        )
-    ) or any(kwargs.get(key) is not None for key in ("df", "player_df")):
-        refuse("The requested condition has no qualified data scope")
     if any(
         date.fromisoformat(value).isoformat() > receipt["through"]
         for value in (
@@ -286,36 +221,24 @@ def query_scope(route, kwargs, extra=None):
         )
         if value
     ):
-        refuse("The requested date exceeds qualified coverage")
+        refuse("That date is after the latest games loaded")
+    metrics = _metrics(kwargs, extra)
+    for restricted, message in _metric_restrictions(route, coverage):
+        if any(_matches_metric(metric, name) for metric in metrics for name in restricted):
+            refuse(message)
+    if not _single_season(kwargs):
+        return coverage
     prefix = "player" if route in _PLAYER_ROUTES else "team"
-    dependencies = {"schedule", "games", "team_game_stats", f"{prefix}_game_stats"}
+    dependencies = set()
     period = kwargs.get("quarter") or kwargs.get("half")
     if period:
         dependencies.add(f"{prefix}_game_period_stats")
     if kwargs.get("clutch"):
         dependencies.add(f"{prefix}_game_clutch_stats")
     dependencies.update(dataset for key, dataset in _FEATURES.items() if kwargs.get(key))
-    metrics = _metrics(kwargs, extra)
-    from nbatools.commands._condition_utils import PLAYER_GAME_CONTEXT_STATS
-
-    for restricted, message in _metric_restrictions(route, coverage):
-        if any(_matches_metric(metric, name) for metric in metrics for name in restricted):
-            refuse(message)
-
-    unknown = metrics - _CORE_STATS - _ENRICHED_STATS - set(PLAYER_GAME_CONTEXT_STATS)
-    if unknown:
-        refuse(f"Qualified coverage is unavailable for {', '.join(sorted(unknown))}")
     if metrics & _ENRICHED_STATS and not period:
         dependencies.add("player_season_advanced")
-
-    records = receipt["validation"]["datasets"]
-    paths = {row["name"]: row["path"] for row in records}
-    paths.update(receipt.get("supplemental_datasets", {}))
-    if missing := dependencies - paths.keys():
-        refuse(f"Qualified {', '.join(sorted(missing))} data is unavailable")
-    root = directory(receipt["season"], receipt["season_type"])
-    # Bind all qualified files in this slice. Existing loaders may enrich
-    # results from additional qualified inputs without requiring them.
-    return qualified_data_paths(
-        {path: (root / path).as_posix() for path in paths.values()}
-    ), coverage
+    if missing := dependencies - set(coverage["qualified_datasets"]):
+        names = sorted({_DATASET_NAMES.get(name, name.replace("_", " ")) for name in missing})
+        refuse(f"{', '.join(names).capitalize()} aren't available for this season yet")
+    return coverage
