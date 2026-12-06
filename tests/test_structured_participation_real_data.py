@@ -14,6 +14,13 @@ from nbatools.query_service import execute_natural_query, execute_structured_que
 from tests.box_score_oracle import record_without
 
 pytestmark = [pytest.mark.needs_data, pytest.mark.engine]
+
+
+def left_out_notes(result):
+    """The answer's notes about games left out because who played is unknown."""
+    return [c for c in result.result.to_dict()["caveats"] if " left out: " in c]
+
+
 EVIDENCE = (
     Path(__file__).resolve().parents[1]
     / "working/nba-tools-completion-program/source-evidence/k08-structured"
@@ -103,8 +110,7 @@ def test_retained_structured_game_and_answers(
     assert wider.result_status == "ok", wider.metadata
     summary = wider.result.to_dict()["sections"]["summary"][0]
     assert (summary["games"], summary["wins"]) == (expected.games, expected.wins)
-    if expected.left_out:
-        assert expected.left_out_note in wider.result.to_dict()["caveats"]
+    assert left_out_notes(wider) == expected.left_out_notes
     reset_data_source_cache()
 
 
@@ -171,7 +177,9 @@ def test_historical_pair_bound_and_same_game_other_team(tmp_path, monkeypatch):
     )
     assert expected.never_on_team and expected.games == 1
     assert result.result_status == "ok", result.metadata
-    assert result.result.to_dict()["sections"]["summary"][0]["games"] == expected.games
+    summary = result.result.to_dict()["sections"]["summary"][0]
+    assert (summary["games"], summary["wins"]) == (expected.games, expected.wins)
+    assert left_out_notes(result) == []
     assert "Kerry Kittles didn't play for IND in 1997-98." in result.result.to_dict()["caveats"]
     team_scoped = execute_structured_query(
         "team_record",
@@ -321,8 +329,7 @@ def test_targeted_pdf_fallback_and_date_bounded_missed_counts(tmp_path, monkeypa
     assert unknown.result_status == "ok", unknown.metadata
     summary = unknown.result.to_dict()["sections"]["summary"][0]
     assert (summary["games"], summary["wins"]) == (expected.games, expected.wins)
-    if expected.left_out:
-        assert expected.left_out_note in unknown.result.to_dict()["caveats"]
+    assert left_out_notes(unknown) == expected.left_out_notes
     reset_data_source_cache()
 
 
@@ -427,11 +434,8 @@ def test_source_only_inactive_name_preserves_subject_and_answers(tmp_path, monke
     assert expected.never_on_team
     assert wider.result_status == "ok", wider.metadata
     assert wider.result.to_dict()["sections"]["summary"][0]["games"] == expected.games
-    caveats = wider.result.to_dict()["caveats"]
-    assert any(
-        c.startswith("Patric Young didn't play for ") and c.endswith(" in 2014-15.")
-        for c in caveats
-    ), caveats
+    assert "Patric Young didn't play for NOP in 2014-15." in wider.result.to_dict()["caveats"]
+    assert left_out_notes(wider) == []
     reset_data_source_cache()
 
 
@@ -664,3 +668,4 @@ def test_published_absence_clauses_preserve_subject_bound_and_pair():
     assert other.result_status == "ok", other.metadata
     row = other.result.to_dict()["sections"]["summary"][0]
     assert (row["games"], row["wins"]) == (expected.games, expected.wins)
+    assert left_out_notes(other) == expected.left_out_notes

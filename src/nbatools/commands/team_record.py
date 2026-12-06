@@ -794,7 +794,11 @@ def build_team_record_result(
         }
         basis = labels[participation_scope]
         if participation_scope in {"team", "legacy"} and opponent:
-            basis += "; each player is read on the side he played for"
+            basis = (
+                "box scores; each player is read on the side he played for"
+                if participation_scope == "team"
+                else labels["legacy"] + "; each player is read on the side he played for"
+            )
         caveats.append("Participation basis: " + basis)
         caveats.extend(participation_notes)
     if franchise_note := franchise_caveat(df, team):

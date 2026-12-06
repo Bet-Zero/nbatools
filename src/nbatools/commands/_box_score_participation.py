@@ -314,14 +314,11 @@ def select_games(
                 state = FAILS if played else HOLDS
             else:
                 state = UNKNOWN_BOX
-            if on_team is not None and state == HOLDS:
-                state = (
-                    HOLDS
-                    if on_team[i] is True
-                    else FAILS
-                    if on_team[i] is False
-                    else (UNKNOWN_TEAM)
-                )
+            if on_team is not None and on_team[i] is False:
+                # Off the team that day: not a game he missed, whatever the box.
+                state = FAILS
+            elif on_team is not None and on_team[i] is None and state == HOLDS:
+                state = UNKNOWN_TEAM
             states[i].append(state)
 
     # A game another condition already rules out is not unknown.

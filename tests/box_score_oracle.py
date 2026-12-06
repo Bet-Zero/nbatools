@@ -35,6 +35,11 @@ class BoxRecord:
         noun = "game" if self.left_out == 1 else "games"
         return f"{self.left_out} {noun} left out: the box score is incomplete, so who played is unknown."
 
+    @property
+    def left_out_notes(self) -> list[str]:
+        """Every "left out" note the answer should give: none, or the box-score one."""
+        return [self.left_out_note] if self.left_out else []
+
 
 def _read(kind: str, season: str, root: Path | None) -> pd.DataFrame:
     suffix = f"{season}_regular_season.csv"
@@ -73,5 +78,6 @@ def record_without(
         left = 0
     else:
         kept = teams.loc[complete & ~gid.isin(played.game_id.astype(int))]
-        left = int((~complete).sum())
+        # A box that lists him with minutes shows he played: known, not left out.
+        left = int((~complete & ~gid.isin(played.game_id.astype(int))).sum())
     return BoxRecord(len(kept), int(kept.wl.eq("W").sum()), left, never)

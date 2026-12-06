@@ -114,7 +114,12 @@ def test_with_needs_minutes_in_the_team_box_score(data):
 def test_out_counts_only_games_missed_while_on_the_team(data):
     ids, notes = games("AAA", without="Ann Able", while_on_team=True)
     assert ids == [2]
-    assert any("1 game left out: around a trade" in note for note in notes)
+    # Game 4 falls between her teams. Game 6's box is incomplete, but she was
+    # already on BBB, so it isn't a game she missed and isn't unknown.
+    assert notes == [
+        "1 game left out: around a trade, signing or the end of the data, "
+        "it isn't known which team the player was on."
+    ]
 
 
 def test_never_on_the_team_says_so_and_keeps_every_game(data):
