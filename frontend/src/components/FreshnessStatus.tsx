@@ -185,12 +185,15 @@ export default function FreshnessStatus({
   const isBanner = variant === "banner";
   const isUnverified = verification === "unverified";
   const canPresentDate = status === "fresh" || status === "stale";
+  const seasons = new Set(info?.seasons.map(({ season }) => season));
+  const [onlySeason] = seasons;
+  const season = seasons.size === 1 ? onlySeason : null;
   const label = isUnverified
     ? info?.current_through
-      ? `Last known data through ${info.current_through}`
+      ? `Last known ${season ? `${season} ` : ""}data through ${info.current_through}`
       : "Freshness check unavailable"
     : info?.current_through && canPresentDate
-      ? `Data through ${info.current_through}`
+      ? `${season ? `${season} data` : "Data"} through ${info.current_through}`
       : cfg.label;
   const statusLabel = isUnverified ? "unverified" : BADGE_LABELS[status];
   const message = isUnverified

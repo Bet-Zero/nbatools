@@ -79,7 +79,7 @@ describe("FreshnessStatus", () => {
     await waitFor(() => {
       expect(
         screen.getByRole("button", {
-          name: "Data freshness: Data through 2026-04-13",
+          name: "Data freshness: 2025-26 data through 2026-04-13",
         }),
       ).toBeInTheDocument();
     });
@@ -94,6 +94,25 @@ describe("FreshnessStatus", () => {
     await waitFor(() => {
       expect(screen.getByText("awaiting refresh")).toBeInTheDocument();
     });
+  });
+
+  it("labels a combined regular-season and playoff cutoff with their shared season", async () => {
+    const [regularSeason] = makeFreshnessData().seasons;
+    mockFetchFreshness.mockResolvedValue(makeFreshnessData({
+      status: "stale",
+      current_through: "2026-06-13",
+      seasons: [regularSeason, {
+        ...regularSeason,
+        season_type: "Playoffs",
+        current_through: "2026-06-13",
+      }],
+    }));
+    render(<FreshnessStatus pollInterval={0} />);
+
+    expect(await screen.findByRole("button", {
+      name: "Data freshness: 2025-26 data through 2026-06-13",
+    })).toBeInTheDocument();
+    expect(screen.getByText("awaiting refresh")).toBeInTheDocument();
   });
 
   it("shows unknown status when no current_through", async () => {
@@ -131,7 +150,7 @@ describe("FreshnessStatus", () => {
     });
     expect(
       screen.getByRole("button", {
-        name: "Data freshness: Data through 2026-04-13",
+        name: "Data freshness: 2025-26 data through 2026-04-13",
       }),
     ).toBeInTheDocument();
   });
@@ -170,7 +189,7 @@ describe("FreshnessStatus", () => {
     render(<FreshnessStatus pollInterval={0} />);
     await waitFor(() => {
       expect(
-        screen.getByRole("button", { name: /Data freshness: Data through/ }),
+        screen.getByRole("button", { name: /Data freshness: 2025-26 data through/ }),
       ).toBeInTheDocument();
     });
 
@@ -197,7 +216,7 @@ describe("FreshnessStatus", () => {
     render(<FreshnessStatus pollInterval={0} />);
     await waitFor(() => {
       expect(
-        screen.getByRole("button", { name: /Data freshness: Data through/ }),
+        screen.getByRole("button", { name: /Data freshness: 2025-26 data through/ }),
       ).toBeInTheDocument();
     });
 
@@ -220,14 +239,14 @@ describe("FreshnessStatus", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(screen.getByText("Data through 2026-04-13")).toBeInTheDocument();
+    expect(screen.getByText("2025-26 data through 2026-04-13")).toBeInTheDocument();
     expect(screen.getByText("current")).toBeInTheDocument();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1_000);
     });
     expect(
-      screen.getByText("Last known data through 2026-04-13"),
+      screen.getByText("Last known 2025-26 data through 2026-04-13"),
     ).toBeInTheDocument();
     expect(screen.getByText("unverified")).toBeInTheDocument();
     expect(screen.queryByText("current")).not.toBeInTheDocument();
@@ -255,7 +274,7 @@ describe("FreshnessStatus", () => {
     });
 
     expect(
-      screen.getByText("Last known data through 2026-04-01"),
+      screen.getByText("Last known 2025-26 data through 2026-04-01"),
     ).toBeInTheDocument();
     expect(screen.getByText("unverified")).toBeInTheDocument();
   });
@@ -286,7 +305,7 @@ describe("FreshnessStatus", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1_000);
     });
-    expect(screen.getByText("Data through 2026-04-20")).toBeInTheDocument();
+    expect(screen.getByText("2025-26 data through 2026-04-20")).toBeInTheDocument();
     expect(screen.getByText("awaiting refresh")).toBeInTheDocument();
     expect(screen.queryByText("unverified")).not.toBeInTheDocument();
     expect(mockFetchFreshness).toHaveBeenCalledTimes(4);
@@ -311,7 +330,7 @@ describe("FreshnessStatus", () => {
       resolveRequest?.(makeFreshnessData());
       await Promise.resolve();
     });
-    expect(screen.getByText("Data through 2026-04-13")).toBeInTheDocument();
+    expect(screen.getByText("2025-26 data through 2026-04-13")).toBeInTheDocument();
   });
 
   it("skips hidden polling and refreshes immediately when visible", async () => {
@@ -345,7 +364,7 @@ describe("FreshnessStatus", () => {
       await Promise.resolve();
     });
     expect(mockFetchFreshness).toHaveBeenCalledTimes(2);
-    expect(screen.getByText("Data through 2026-04-20")).toBeInTheDocument();
+    expect(screen.getByText("2025-26 data through 2026-04-20")).toBeInTheDocument();
   });
 
   it("aborts hidden work and ignores its late resolution", async () => {
@@ -384,14 +403,14 @@ describe("FreshnessStatus", () => {
       resolveSecond?.(makeFreshnessData({ current_through: "2026-04-20" }));
       await Promise.resolve();
     });
-    expect(screen.getByText("Data through 2026-04-20")).toBeInTheDocument();
+    expect(screen.getByText("2025-26 data through 2026-04-20")).toBeInTheDocument();
 
     await act(async () => {
       resolveFirst?.(makeFreshnessData({ current_through: "2026-04-01" }));
       await Promise.resolve();
     });
-    expect(screen.getByText("Data through 2026-04-20")).toBeInTheDocument();
-    expect(screen.queryByText("Data through 2026-04-01")).not.toBeInTheDocument();
+    expect(screen.getByText("2025-26 data through 2026-04-20")).toBeInTheDocument();
+    expect(screen.queryByText("2025-26 data through 2026-04-01")).not.toBeInTheDocument();
   });
 
   it("aborts an in-flight request on unmount", async () => {
@@ -462,7 +481,7 @@ describe("FreshnessStatus", () => {
       await Promise.resolve();
     });
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Data freshness: Data through 2026-04-13",
+      "Data freshness: 2025-26 data through 2026-04-13",
     );
     expect(screen.getByRole("status")).not.toHaveTextContent(
       "Ready for a first query",
@@ -479,7 +498,7 @@ describe("FreshnessStatus", () => {
       await vi.advanceTimersByTimeAsync(1_000);
     });
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Data freshness: Data through 2026-04-20",
+      "Data freshness: 2025-26 data through 2026-04-20",
     );
     expect(screen.getByRole("status")).not.toHaveTextContent(
       "Ready for a first query",
