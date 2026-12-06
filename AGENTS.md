@@ -1,242 +1,129 @@
 # AGENTS.md
 
-Rules for coding agents in `Bet-Zero/nbatools` (NBA Tools, not ScoutZero).
-This file holds the standing execution rules. The Resume checkpoint records
-current work and links the active execution plan. Current explicit owner
-decisions control. Historical revisions are evidence of past decisions.
+Rules for agents working in `Bet-Zero/nbatools` (NBA Tools, not ScoutZero).
+This file stays about one page. The owner (B) reset it on 2026-12-06; earlier
+rules are in Git history and do not apply unless restated here.
 
 ## Start of a session
 
 1. Read this file, then the **Resume checkpoint** in
-   `working/nba-tools-completion-program/README.md`. Read `ROADMAP.md` only when
-   choosing between milestones.
-2. Check live `main`, open PRs and any branch you are resuming. Preserve newer
-   work; never reset or force-push another session's branch.
-3. Take the checkpoint's next action. Read the complete work package and its
-   relevant dependencies, contracts, code, PRs and runbooks.
-   Do not restart a whole-project audit or ask the owner for test questions.
+   `working/nba-tools-completion-program/README.md`, and take its next action.
+2. Check live `main` and open PRs. Preserve newer work; never reset or
+   force-push another session's branch.
+3. Don't restart audits, write new plans or status systems, or ask B for test
+   questions.
 
-## The product
+## The product and the main job
 
-NBA Tools is a web NBA statistics search app. A person types an ordinary question
+NBA Tools is a website where a person types an ordinary NBA statistics question
 and gets the correct answer, with the subject, conditions, sample and metric
-they asked for. One Python engine serves the web app (React), API and CLI.
-Computation, filters and interpretation live in the engine; UI and CLI stay thin.
-Data scope is the 1996-97 season onward.
+they asked for. Data covers 1996-97 onward. One Python engine serves the React
+web app, API and CLI; the UI and CLI stay thin.
 
-## Correctness rules (never relax these)
+**The main job is understanding questions:** turning ordinary English into the
+right search and the right answer. Most effort belongs there. Progress means
+more questions on the **question scoreboard** (see the checkpoint) getting the
+correct answer on the live site. Documents, receipts, PR count and activity are
+not progress.
 
-- **A refusal is not a feature.** A desired question is unfinished until it gets
-  the correct answer. Never turn a legitimate positive test into a refusal,
+## Correctness rules
+
+- Never invent a number. Missing is not zero; unknown stays unknown and is
+  labeled as unknown.
+- Keep what the person asked: subject, team, season, conditions, metric,
+  grouping, ranking and sample. Ordinary wording, shorthand and typos should
+  work. Don't drop clauses, invent metrics or force a phrase.
+- A refusal is not a pass. Never turn a legitimate question into a refusal,
   skip or xfail to get green.
-- **Missing is not zero.** Never invent a value, fill an unknown with zero, or
-  mark provisional data as accepted.
-- **Participation is not injury, status or on-court presence.** A missing game
-  row does not prove a player was injured or out; a played row does not prove
-  healthy or available. Never infer team nonmembership or a DNP from missing
-  rows, a roster snapshot or another game on the same date. Default team records
-  WITH/WITHOUT mean appearances FOR the selected team, including before joining
-  and after leaving; an opponent appearance is WITHOUT for the selected team.
-  Negative answers require exact-game evidence or a qualified complete side's
-  appearance list. Separately, games missed while rostered require qualified
-  membership and nonparticipation; pre-join games are not missed games. Unknown
-  data never becomes absence. Keep explicit opponent, anywhere-in-game and
-  player-stat teammate ownership distinct. Do not encode
-  `available = played` in code or tests.
-- **Keep safety regressions** until verified positive support deliberately
-  replaces them.
-- **Meaning before numbers.** Check that the answer kept the subject, team,
-  season, conditions and grain before checking values. Expected NBA values come
-  from qualified source rows or controlled fixtures, never from the app's own
-  calculation. Two engine paths agreeing is not an independent check.
-- Preserve explicit subjects, condition ownership, sample order, metric basis,
-  grouping, ranking and result grain. Ordinary shorthand and grammar variation
-  remain valid; do not silently omit clauses, invent metrics or force a phrase.
-- **Fix shared logic, not phrases.** Repair the shared interpretation or
-  calculation; don't add per-question special cases. A third patch for the
-  same root cause means the shared representation needs fixing.
-- **No rewrite.** Keep the engine, calculations, result contracts, React app,
-  immutable data generations and useful tests. Use existing fields and helpers
-  first. Introduce a small typed representation only for a demonstrated problem.
-  Read [routing guardrails](docs/operations/parser_routing_growth_guardrails.md)
-  and [promotion rules](docs/operations/feature_promotion_rules.md) for relevant
-  changes. A language approach must be evaluated on verified engine capability.
-  It cannot invent NBA values or execute unrestricted generated code or SQL.
+- Fix shared logic, not single phrases. A third patch for the same cause means
+  the shared representation needs fixing.
+- Expected values in tests come from real source data or controlled fixtures,
+  never from the app's own output. Two engine paths agreeing is not a check.
+- No rewrite. Keep the engine, result contracts, React app, immutable data
+  versions and useful tests.
+- An AI model may only translate a question into a validated structured
+  request. It never supplies NBA values or runs unrestricted code or SQL.
 
-## Who decides what
+## Who played (B, 2026-12-06)
 
-Agents own implementation, prioritization, data research, numerical checking,
-review coordination, merging and handoffs. The owner (B) does not review or
-merge PRs.
+- **Box scores are proof.** A team's box score for a game is complete when its
+  players' totals match the team's totals for that game. In a complete box
+  score, a player who isn't listed did not play for that team in that game.
+- **A player's team on a date** is the team he played for in his nearest game
+  before and nearest game after that date. If they agree, that is his team. If
+  they differ (around a trade) or one side has no game, that stretch is unknown
+  unless an official transaction date settles it, and the answer says so.
+- "Team record **without** X" means the team's games in which X did not play
+  for that team. "Games X **missed**" or "with X **out**" means games he didn't
+  play while on that team. If he was never on the team that season, say so
+  plainly and give the team's record (for example, "Anthony Davis didn't play
+  for the Lakers in 2025-26; the Lakers went W–L").
+- Not playing says nothing about why. Don't claim injury, rest or suspension
+  without status data.
 
-Ask B only for: a real product-meaning choice, production data publication or
-an R2 active-pointer change, new costs, credentials or permissions, substantial
-bulk backfills, destructive operations, or weakening a safeguard. Bring one
-recommendation and the smallest exact action. Never fake an approval.
+## Data: routine updates are automatic and boring
 
-Standing limits until B changes them:
-
-- Routine, bounded collection of public NBA data through the existing approved
-  routes, tools, credentials and cost limits is allowed for authorized work
-  (owner, 2026-11-01). This includes development staging. Automatic or unattended
-  refresh and publication require explicit authority.
-- Runtime and validation credentials stay read-only. Publication stays behind the
-  existing protected approval. Fixed-plan limits and $0 metered overage stay.
-- Don't change Vercel settings, secrets, deployment protection, branch
-  protection or R2 publication gates. Resource, duration, access and cost
-  settings remain reserved even when represented in a repository file.
-  Public query-feedback persistence stays disabled. No new paid service,
-  model access or hosting migration.
-- Launch and branding are B's decisions. No commercial data-provider
-  investigation. The acquisition laptop is for acquisition and transfer only,
-  never a development dependency.
-- Agent 2 (data-quality worker) is stopped. DQ-005 and K12 cold-start chasing are
-  parked. The exhausted 484-rate investigations stay closed without new evidence.
+- Historical data from 1996-97 is held. Current-season games are routine
+  additions, not releases.
+- Routine updates (new games, or corrections to kinds of data already
+  published) belong in an **automatic lane**: collect, run automatic checks, go
+  live only if the checks pass, otherwise keep the last good data and flag it,
+  then back up automatically. Test a restore about monthly. B approves turning
+  the lane on once, not each update. Until it's on, current-season data stays
+  at its last published cutoff; don't run the manual protected release for
+  routine updates.
+- The full protected procedure in
+  [deployment.md](docs/operations/deployment.md) is only for new kinds of data
+  or structural changes, and it keeps its existing owner approval.
+- Don't chase small source disagreements by hand. Automatic checks flag them;
+  fix what causes a wrong answer on the site and log the rest.
+- Never fabricate, substitute, or relabel old data as fresh. Fixtures and
+  provisional data never become published real data. New kinds of data get a
+  short entry in [data_contracts.md](docs/reference/data_contracts.md).
 
 ## How work runs
 
-- **One lead** owns integration and the checkpoint. **One writer** owns the
-  shared parser/request/service code at a time. At most one other truly
-  independent lane, plus a separate checker. Set file and contract ownership
-  first. Isolate concurrent worktrees, pin tested data and leave other writers'
-  active files alone. Don't invent parallel capacity, and
-  never claim background work that isn't actually running.
-- One PR per logical unit. Reproduce the defect, fix it, run focused tests,
-  get review where required, pass the gates, merge.
-- Before starting optional work, write one line in the PR saying which Core-1
-  requirement, confirmed defect or necessary dependency it serves. Record other
-  discoveries in the checkpoint's carry-forward list.
-- Never merge a known wrong answer, or failing runtime just to land a handoff.
-- Report executed, skipped and unavailable tests honestly. A red advisory job
-  is reported as advisory, not hidden or treated as blocking.
-- Before an unavoidable stop, record why (task done, missing source, access,
-  runtime error, usage limit) and what can proceed without B.
-- If a requirement is blocked by missing source data, record the exact missing
-  evidence once and move to independent work. Don't rerun the same failing
-  checks or pile unrelated work onto a red branch.
+- One PR per logical change: reproduce, fix, test, merge. Agents merge; B does
+  not review PRs. Before merging, all blocking CI must pass on the current head.
+- Checks match the risk:
+  - Docs and notes: `make docs-governance` and `git diff --check`.
+  - Question understanding or calculation: focused tests, blocking CI, a
+    real-data check for the affected questions, and review by a separate agent
+    session that picks its own wording and works out expected values itself.
+  - Website: locked install, build, lint, tests, and look at the result.
+  - Release: the broad checks (full Raw QA, filter sweep, desktop and mobile)
+    run once per release, not per PR.
+- Keep the CI checks in `.github/workflows/ci.yml`. Never suppress failures,
+  weaken assertions or raise thresholds. Report skipped and failed tests
+  honestly. Real-data checks use the existing R2 validation route in
+  deployment.md; ordinary CI stays secret-free.
+- Evidence is the PR description plus automatic logs. Don't write hand-made
+  evidence files or receipts for routine work; do it only for a new data source.
+- The manuals in `docs/operations/` are references for specific jobs. Where a
+  manual demands more process than this file, this file wins.
 
-## Checking: match it to the risk
+## What needs B
 
-| Change | Required before merge |
-| --- | --- |
-| Docs, checkpoint, evidence notes (Markdown only) | `make docs-governance`, `git diff --check`, accurate self-review. CI takes its light path. |
-| Data correction with retained source proof | New immutable data version (originals and prior versions kept), tests for the affected consumers, targeted real-data (R2) run, independent review. |
-| Parser, calculation, query or verification-gate change | Focused tests while editing, blocking CI, targeted real-data run for affected cases, independent review with unfamiliar wording and independently derived expectations. |
-| Frontend change | Locked install, build, lint, tests; look at the changed rendering. |
-| Release candidate | Freeze it. Then once: full Raw QA replay, filter sweep, full test suite and desktop/mobile deployed checks. |
+Ask B only for: a product-meaning choice, new costs or paid services,
+credentials or permissions, settings changes (Vercel, secrets, branch or
+environment protection), large backfills, and deletions or other destructive
+operations. Bring one recommendation and the smallest exact action. Never fake
+an approval. Standing limits: $0 overage, read-only runtime credentials, public
+query-feedback storage off, launch and branding are B's, and the acquisition
+laptop is for collecting data only.
 
-Broad replays and deployed desktop/mobile captures run **once per release
-candidate**, not per PR. Each PR still checks the behavior it changed.
+## Checkpoint and updates
 
-Freeze the candidate before broad validation or final independent review. Use an
-isolated checkout if another writer could move it, and don't edit, rebase or
-merge it while checks run. If a fix changes reviewed meaning or risk, repeat the
-affected checks and a focused delta review, plus the exact-head gates.
-Freeze every input that can rebuild or change the served result, including
-frontend, operations and documentation when the actual selector builds them.
-Record the built deployment, interpreter and available dependency inputs,
-relevant nonsecret configuration, immutable data and qualification conditions.
+- The Resume checkpoint is the only to-do list. Replace it rather than append;
+  keep it to one screen of plain English: where things stand, the scoreboard
+  number, the next action, and anything blocked.
+- Updates to B use plain basketball terms: **Now answers; Still wrong or
+  missing; Next; Needed from you (usually nothing)**.
+- Durable docs go in `docs/`; task material in `working/`. Keep
+  `working/nba-tools-completion-program/` tracked: scripts and tests read it.
 
-Before merging, recheck the current head and base. GitHub letting you merge is
-not permission: all blocking CI, required numerical results and required review
-must be in place. Missing pre-merge coverage can't be supplied by a later
-main or nightly run. Fast or data-free CI is not equivalent to preflight or
-authenticated numerical validation. After merge, check post-merge CI and the
-deployed behavior when it's affected. Track code completion, deployment,
-verified delivery and milestone acceptance as distinct outcomes. The applicable
-deployed proof is required before claiming verified delivery.
+## Keeping this file short
 
-**Independent review** means a separate agent session, not self-review. Record
-the reviewer/session, reviewed revision, relevant data and open findings in the
-PR. The checker chooses independent meaning, failure and numerical probes.
-Consequential changes to authority, safety or verification policy require focused
-independent review for conflicts, invalidation and coverage equivalence. Prefer
-a separate model when available within existing cost and access authority.
-Green CI and bot comments do not establish independent review.
-
-**Reuse passing evidence** when the code, data and conditions it covered are
-unchanged or demonstrably unaffected, exact-head and frozen-release requirements
-still hold, the required checks really ran and passed, and no open finding
-contradicts it. Check applicability on selection and after relevant changes.
-Use trustworthy execution and skip counts, and inspect underlying evidence for
-failures, contradictions or concrete integration questions. Say which revision
-it came from. Never claim an old run happened
-on a new head, or that another PR's green run with the same workflow name
-applies. Don't rerun a passing check without a reason to expect a different result.
-
-**Before writing new verification code,** check it against the real source
-schema, an actual native API response, the existing test contract and a known
-good sample. Most past verifier rework came from skipping this.
-
-## CI, validation and data safeguards
-
-- Keep the `.github/workflows/ci.yml` checks: lint, docs-governance,
-  frontend-verify, blocking production frontend-security, informational
-  frontend-security-dev, test-fast on application PRs and test-full on
-  application main pushes and nightly. Never suppress failures, remove
-  backstops, raise thresholds or weaken assertions. `CONTRIBUTING.md` has the
-  exact selection rules.
-- A required numerical check counts only if it actually ran and passed. Empty
-  selections, all-skipped runs, informational failures or a green outer
-  workflow are not acceptance.
-- Real-data validation uses the existing R2 workflow and its `r2-validation`
-  environment. After independent review, agents may start a targeted run by
-  pushing a manifest-only request commit to a fresh `r2-validation/**` branch,
-  as described in `docs/operations/deployment.md`. The request's SHA checks bind
-  source identity, not review approval. No secret printing, duplicate workflows
-  or broader permissions. Ordinary CI stays secret-free.
-- Only the paths listed in `tools/delivery_scope.mjs` take CI's light path.
-  Extend that list only after checking that no test, build or runtime reads or
-  hashes the files; never broaden it by file suffix alone.
-- Publication follows `docs/operations/deployment.md`: same-base protection,
-  last-good generation and rollback, and deployed checks.
-- Keep raw, processed and derived layers and each dataset's grain. New data
-  needs source, row meaning, keys, coverage rules and missing-data behavior in
-  `docs/reference/data_contracts.md`. Before data work, follow
-  `docs/operations/data_availability.md` and
-  `docs/operations/product_data_workflow.md`. Reuse qualified retained data.
-  Qualify new data with source URLs, original bodies, hashes, capture times,
-  statistical scope and explicit unknowns. Never fabricate a passed manifest or
-  substitute different data. Don't retry a diagnosed blocked source without new
-  evidence.
-  Check the active generated inventory, verify receipt, identity and schema
-  before use, and preserve the existing source, clock, membership, readiness
-  and 24-hour freshness gates. Capture time or an indexed file alone doesn't
-  establish coverage. Corrections create new immutable versions. Never mutate
-  data a test is using.
-  Fixtures are never published as real data. Never relabel old data as fresh.
-- Provisional development data must stay opt-in and isolated, carry a visible
-  provisional status through the API and exception exports, and stay out of
-  public and production behavior. It is not a validator bypass.
-- Useful commands: `make test-parser`, `test-query`, `test-engine`, `test-api`,
-  `test-output` while editing; `make test-preflight` or `make test` for high
-  fan-in changes; `make raw-query-answer-qa` is a failing gate.
-
-## Handoffs and documentation
-
-- The Resume checkpoint is the only active queue. **Replace** it with current
-  state in plain English; keep it to about one screen. PR-specific detail stays
-  in the PR. Update it before a merge that changes the next action, a block or a
-  session stop. Record owner, branch and SHA, data version, completed evidence,
-  open findings, real blockers, actual active jobs and the one next action.
-  Preserve safe work on its branch where permitted and identify unpushed work.
-  Link a newer branch checkpoint from its PR if a merge is blocked. Carry the
-  checkpoint and receipts in the logical work PR. A separate record-only PR
-  needs a real stop without a work PR or a need to preserve a frozen candidate.
-- Durable docs go in `docs/reference/` (behavior), `docs/architecture/`,
-  `docs/operations/` (runbooks), `docs/audits/` (history), per
-  `docs/operations/working_and_archive_policy.md`. Task material goes in
-  `working/`. Don't create another status system. Keep
-  `working/nba-tools-completion-program/` tracked, including after plan closure
-  while any operational or evidence consumer depends on it. Before moving or
-  archiving it, migrate every affected consumer, retain required evidence and
-  prove clean checkout and independent restore. Any reserved archive or
-  destructive action still needs its actual authority.
-- Raw QA human-review fields keep their literal meaning. Never invent
-  `human_review_complete` or a named human reviewer.
-- Owner updates lead with **Now answers; Still unfinished; Verification; Next;
-  Needed from you (normally nothing)**, in plain basketball terms. Don't narrate
-  routine checks.
-
-When Graphify is available, use scoped navigation and refresh it after code
-changes. It is never a prerequisite for delivery work.
+Adding a rule here means removing or merging another. Only B approves a net new
+rule. When Graphify is available, use it for scoped navigation; it is never a
+prerequisite.

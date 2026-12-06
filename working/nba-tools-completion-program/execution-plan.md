@@ -1,3 +1,8 @@
+> **Closed by the owner on 2026-12-06.** This plan is history, not orders. Its
+> stabilization work (W0–W6A) was completed; W7–W9 are replaced by the order in
+> `ROADMAP.md` and the rules in `AGENTS.md`. Do not execute work packages from
+> this file.
+
 NBA TOOLS
 
 # Final execution plan
