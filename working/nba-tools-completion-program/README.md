@@ -43,12 +43,14 @@ current `main`. Previous checkpoint:
 
 1. **Finish the alignment pass** in [alignment-pass.md](alignment-pass.md):
    six steps, one PR each, then it ends. B approved decisions A–D on
-   2026-12-06. Work the steps in the file's order. Steps 1 (GitHub checks),
-   2 (manuals) and 3 (one question-testing system and the scoreboard
-   baseline) are done; next is step 4 (the routine data lane design, one page,
-   plus the deployment, recovery and data manuals rewritten around it).
+   2026-12-06. Work the steps in the file's order. Steps 1 to 4 are done
+   (GitHub checks, manuals, one question-testing system with the scoreboard
+   baseline, and the [routine data lane design](routine-data-lane.md)); next
+   is step 5 (the data/question wall, retiring paperwork code, tests and
+   tools).
 2. **Product work** starts after step 5 of the pass (the data/question wall),
    which also applies the box-score rule so with/without works league-wide.
+   Building the routine data lane (roadmap milestone 2) also waits for step 5.
    Then fix the biggest groups of wrong or refused scoreboard questions,
    shared logic first, and report the scoreboard to B weekly in plain English.
 
@@ -65,4 +67,5 @@ current `main`. Previous checkpoint:
 
 ### Blocked / needs B
 
-Nothing right now. Later, once: turning on the routine data lane.
+Nothing right now. Later, once: turning on the routine data lane, after a
+week of shadow runs ([design](routine-data-lane.md)).

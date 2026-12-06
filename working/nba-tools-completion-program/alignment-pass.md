@@ -64,6 +64,7 @@ as history ("the owner authorized on…") more than instructions.
 | `docs/reference` and `docs/architecture` (~70k words) | **Not now** | They describe behavior. Fix contradictions with the new rules as they come up. |
 
 Result: 21 manuals and ~48k words become about 8 manuals and ~10k words.
+After step 4: 9 manuals, about 11.9k words.
 
 **Progress (step 2):** the question-testing, rules and feedback manuals are
 done: 12 manuals of about 19k words became 3 of about 1.1k words, and
@@ -102,6 +103,16 @@ on a schedule. The one-page design will recommend one.
 
 **B (once, later):** allow the routine job to publish without a per-run approval
 click. That's a GitHub setting only you can change.
+
+**Progress (step 4):** done. The one-page design is
+[routine-data-lane.md](routine-data-lane.md). It uses the archive on GitHub
+(cloud, automatic), with the laptop as a fallback. It can only run after step 5,
+because today the question side demands per-update paperwork for
+current-season data. The deployment and recovery manuals and the four data
+manuals were rewritten as three short ones (`deployment.md`, `recovery.md`,
+`data.md`). Moving the backup jobs into a monthly restore job is part of
+building the lane. Deleting finished validation branches automatically moves
+to step 6.
 
 ## 6. The data/question wall
 

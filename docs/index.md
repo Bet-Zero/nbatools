@@ -21,7 +21,7 @@ agents are in [AGENTS.md](../AGENTS.md) and the order of work is in
 | Backend calculation/data | [Query service](architecture/query_service_layer.md), [data contracts](reference/data_contracts.md) | Engine tests and independent numerical checks; API checks when affected. |
 | Testing questions | [Testing questions](operations/testing_questions.md) | The relevant Raw QA cases or slice. |
 | Frontend | [UI guide](operations/ui_guide.md) | Build, lint and tests; look at the changed rendering. |
-| Deployment/data publication | [Deployment operations](operations/deployment.md) | Configured data generation and the affected deployed checks. |
+| Data or deployment | [Data](operations/data.md), [deployment](operations/deployment.md) | Configured data generation and the affected deployed checks. |
 
 ## Reference
 
@@ -62,11 +62,7 @@ agents are in [AGENTS.md](../AGENTS.md) and the order of work is in
 - [Recovery](operations/recovery.md)
 - [Observability](operations/observability.md)
 - [Query feedback (switched off)](operations/query_feedback.md)
-- Data, to be merged into one data manual with the routine data lane:
-  [data pipeline](operations/pipeline_runbook.md),
-  [protected data publication](operations/data_publication.md),
-  [data availability](operations/data_availability.md),
-  [product/data workflow](operations/product_data_workflow.md)
+- [Data](operations/data.md)
 
 ## Audits
 
