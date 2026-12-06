@@ -251,3 +251,21 @@ def test_an_empty_answer_still_says_what_was_left_out(data):
         "1 game left out: the box score is incomplete, so who played is unknown."
         in (result["notes"])
     )
+
+
+def test_the_real_data_oracle_reads_the_story_the_same_way(data, tmp_path):
+    # tests/box_score_oracle.py checks real-data answers; on this story it must
+    # give the expected games above: AAA without Ann is games 2, 4 and 5 (one
+    # win) with game 6 left out; Cal never played for AAA.
+    from tests.box_score_oracle import record_without
+
+    root = tmp_path / "data"
+    ann = record_without("AAA", "2025-26", ANN, root=root)
+    assert (ann.games, ann.wins, ann.left_out, ann.never_on_team) == (3, 1, 1, False)
+    assert ann.left_out_note == (
+        "1 game left out: the box score is incomplete, so who played is unknown."
+    )
+    cal = record_without("AAA", "2025-26", CAL, root=root)
+    assert (cal.games, cal.left_out, cal.never_on_team) == (6, 0, True)
+    one_day = record_without("AAA", "2025-26", ANN, root=root, dates=("2025-10-13", "2025-10-13"))
+    assert (one_day.games, one_day.left_out) == (0, 1)
