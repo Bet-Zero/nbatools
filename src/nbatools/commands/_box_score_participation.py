@@ -162,6 +162,17 @@ class Selection:
     never_on_team: list[tuple[str, str | None]] = field(default_factory=list)
 
 
+HISTORY_TYPES = ("Regular Season", "Playoffs")
+
+
+def _history(player_id: int, seasons: list[str]) -> pd.DataFrame:
+    """Every game he played around these seasons, playoffs included: any box
+    score shows which team he played for."""
+    frames = [_player_rows(_adjacent(seasons), kind) for kind in HISTORY_TYPES]
+    rows = pd.concat([f for f in frames if not f.empty] or [_EMPTY], ignore_index=True)
+    return rows.loc[rows.player_id.eq(player_id)]
+
+
 def _team_on_dates(player_games: pd.DataFrame, dates: pd.Series, team_id: int) -> pd.Series:
     """True on the team, False not on it, None unknown, for each date."""
     played = player_games.loc[player_games.played].dropna(subset=["game_date"])
@@ -282,8 +293,7 @@ def select_games(
             if one_team is None:
                 raise ValueError("'While on the team' needs one team")
             team_id = one_team
-            history = _player_rows(_adjacent(seasons), season_type)
-            history = history.loc[history.player_id.eq(player_id)]
+            history = _history(player_id, seasons)
             dates = pd.to_datetime(candidates.get("game_date"), errors="coerce")
             on_team = _team_on_dates(history, dates, team_id)
             missed = state & on_team.eq(True)

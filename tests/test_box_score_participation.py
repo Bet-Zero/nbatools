@@ -152,3 +152,46 @@ def test_team_record_never_on_team_gives_the_whole_record(data):
     summary = result["sections"]["summary"][0]
     assert (summary["games"], summary["wins"]) == (2, 2)
     assert "Bob Bell didn't play for BBB in 2025-26." in result["caveats"]
+
+
+def test_a_playoff_game_settles_the_team_after_the_last_regular_season_game(data, tmp_path):
+    # Ann's last regular-season game is Oct 14 for BBB. A BBB playoff game on
+    # Oct 20 shows she was still on BBB when she missed a BBB game on Oct 16.
+    from nbatools.commands.data_utils import load_team_games_for_seasons
+
+    folder = tmp_path / "data" / "raw"
+    teams = pd.read_csv(folder / "team_game_stats/2025-26_regular_season.csv")
+    players = pd.read_csv(folder / "player_game_stats/2025-26_regular_season.csv")
+    extra = teams.loc[teams.game_id.eq(8)].assign(game_id=9, game_date="2025-10-16")
+    teams = pd.concat([teams, extra])
+    players = pd.concat(
+        [
+            players,
+            players.loc[players.game_id.eq(8) & ~players.player_id.eq(ANN)].assign(
+                game_id=9, game_date="2025-10-16", pts=lambda f: f.pts + 10 * f.team_id.eq(2)
+            ),
+        ]
+    )
+    teams.to_csv(folder / "team_game_stats/2025-26_regular_season.csv", index=False)
+    players.to_csv(folder / "player_game_stats/2025-26_regular_season.csv", index=False)
+    frame = load_team_games_for_seasons(["2025-26"], "Regular Season")
+    frame = frame.loc[frame.team_abbr.eq("BBB")]
+    chosen = box.select_games(
+        frame, [("Ann Able", False)], ["2025-26"], "Regular Season", while_on_team=True
+    )
+    assert chosen.games.empty and len(chosen.notes) == 1  # no later game: unknown
+
+    playoff = players.loc[players.game_id.eq(8)].assign(game_id=10, game_date="2025-10-20")
+    playoff.assign(season_type="Playoffs").to_csv(
+        folder / "player_game_stats/2025-26_playoffs.csv", index=False
+    )
+    teams.loc[teams.game_id.eq(8)].assign(
+        game_id=10, game_date="2025-10-20", season_type="Playoffs"
+    ).to_csv(folder / "team_game_stats/2025-26_playoffs.csv", index=False)
+    reset_data_source_cache()
+    FRAME_CACHE.clear()
+    chosen = box.select_games(
+        frame, [("Ann Able", False)], ["2025-26"], "Regular Season", while_on_team=True
+    )
+    assert sorted(int(g) for g in chosen.games.game_id) == [9]
+    assert chosen.notes == []
