@@ -261,6 +261,8 @@ def requested_mixed_availability(text: str) -> AvailabilityConjunction | None:
         r"|versus|against|at|on|from|during|over|before|after|through|until|home|away)\b"
         + window_stop
         + calendar_stop
+        # A season written straight after a name: "without Klay 2019-20".
+        + r"|\s+(?:\d{4}|\d{2}[-/]\d{2})\b"
         + r"|[?!,;:]|$)"
     )
     patterns = [
@@ -314,6 +316,8 @@ def requested_mixed_availability(text: str) -> AvailabilityConjunction | None:
     # its recognized scope so a separate, unowned actor still blocks the pair.
     remainder = strip_explicit_calendar_date_clauses(remainder)
     for tail in re.split(r"\b(?:and|while|when|but)\b|[,;]", remainder)[1:]:
+        # A season is scope too: "... without Klay 2019-20", "2024 25 playoffs".
+        tail = re.sub(r"^\s*(?:\d{4}(?:\s*[-/ ]\s*\d{2,4})?|\d{2}[-/]\d{2})\b", "", tail)
         tail = tail.strip()
         # Date/opponent/schedule scope belongs to the existing scope readers;
         # a bare additional name remains here even when it is not indexed.

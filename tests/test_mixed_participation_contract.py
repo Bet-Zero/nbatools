@@ -93,3 +93,46 @@ def test_player_subject_is_not_consumed_by_mixed_team_predicates():
         "Austin Reaves stats without LeBron James and with Anthony Davis in 2023-24"
     )
     assert result.result_status != "ok"
+
+
+@pytest.mark.parametrize(
+    "query,team,season,absent,played",
+    [
+        # Scoreboard wording: a bare season straight after the second name.
+        (
+            "Celtics record with Tatum and without Brown 2024-25",
+            "BOS",
+            "2024-25",
+            "Jaylen Brown",
+            "Jayson Tatum",
+        ),
+        (
+            "Lakers record without LeBron James and with Luka Doncic 2025-26",
+            "LAL",
+            "2025-26",
+            "LeBron James",
+            "Luka Dončić",
+        ),
+        (
+            "lakers record without lebron and with luka 2025 26",
+            "LAL",
+            "2025-26",
+            "LeBron James",
+            "Luka Dončić",
+        ),
+    ],
+)
+def test_a_season_right_after_a_name_is_scope_not_part_of_the_name(
+    query, team, season, absent, played
+):
+    kwargs = parse_query(query)["route_kwargs"]
+    assert (kwargs["team"], kwargs["season"]) == (team, season)
+    assert (kwargs["without_player"], kwargs["with_player"]) == (absent, played)
+    assert not kwargs.get("unsupported_filters")
+
+
+def test_a_season_does_not_hide_an_extra_name():
+    kwargs = parse_query(
+        "Lakers record without LeBron James and with Anthony Davis 2024-25 and Austin Reaves"
+    )["route_kwargs"]
+    assert kwargs.get("unsupported_filters")

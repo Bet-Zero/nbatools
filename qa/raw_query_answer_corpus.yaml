@@ -1973,6 +1973,33 @@ cases:
       - game_log
     review_notes: "Without-player plus outcome-filter variant."
 
+  - id: warriors_with_curry_without_klay_2019_20
+    query: "Warriors record with Curry and without Klay 2019-20"
+    category: player_availability_record
+    priority: p1
+    expected_status: ok
+    expected_route: team_record
+    expected_shape: team_record
+    expected_sections:
+      - summary
+      - game_log
+    hard_assertions:
+      - path: result.metadata.team
+        equals: GSW
+      - path: result.metadata.season
+        equals: 2019-20
+      - path: result.metadata.with_player
+        equals: Stephen Curry
+      - path: result.metadata.without_player
+        equals: Klay Thompson
+      - path: result.sections.summary.0.games
+        equals: 5
+      - path: result.sections.summary.0.wins
+        equals: 1
+      - path: result.sections.summary.0.losses
+        equals: 4
+    review_notes: "Public record: Curry played 5 games in 2019-20 (Oct 24 LAC L, Oct 27 OKC L, Oct 28 NOP W, Oct 30 PHX L, Mar 5 TOR L); Klay Thompson played none (ACL). Scoreboard wording sb_warriors_curry_no_klay, bare season after a name."
+
   - id: players_40_point_count
     query: "how many players scored 40 points this season"
     category: finder_count

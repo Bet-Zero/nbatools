@@ -22,22 +22,25 @@ current `main`. Previous checkpoint:
   questions still use the old per-team packages.
 - **Original Core-1 list:** K08 is 17 answered / 25 missing data / 4 current
   season. 24 of the 25 are one question in different wordings ("Lakers record
-  with Anthony Davis out", 2025-26). Under the box-score rule the answer is
-  that Davis didn't play for the Lakers that season, plus the Lakers' record.
+  with Anthony Davis out", 2025-26). The live site now answers it under the
+  box-score rule (the Lakers' record, and that Davis didn't play for them that
+  season); the ledger hasn't been re-scored yet.
   [Ledger](core1-acceptance-map.json) · [Original list](acceptance-baseline-pr582.md)
 - **Question scoreboard** (`make question-scoreboard`, 111 fan-style
-  questions, live site): baseline 2026-12-06 is **76 correct, 25 wrong,
-  10 refused, 0 errors**; 14 of the correct ones also had a number checked
-  against the public record. The biggest causes of misses:
+  questions, live site): **82 correct, 23 wrong, 6 refused, 0 errors** after
+  PR #733 (2026-12-06; baseline that morning was 76 / 25 / 10 / 0); 13 of the
+  correct ones also had a number checked against the public record. The
+  biggest causes of misses:
   1. "This season", "last season", "last 10" and "lately" sometimes mean
      2025-26 instead of 2026-27 (about 9 questions).
   2. A game search with no season looks only at one season, so "Kobe games
      with 80+ points" says none exist (5).
-  3. With/without a player is refused for most teams (6).
-  4. The wrong kind of answer for the wording: averages come back as a game
+  3. The wrong kind of answer for the wording: averages come back as a game
      list, "compare X and Y" shows one player, all-time head-to-head shows
-     every game, a playoff run lists games (about 8).
-  5. Slang and odd formats: "2015 16", "bubble season", "30 piece", and an
+     every game, a playoff run lists games, "how do the Nuggets do when Jokic
+     doesn't play" and "Bucks with Giannis" give player or game answers
+     instead of a team record (about 10).
+  4. Slang and odd formats: "2015 16", "bubble season", "30 piece", and an
      off-topic question answered with Celtics games (4).
 
 ### Next actions, in order
@@ -49,10 +52,11 @@ current `main`. Previous checkpoint:
    baseline, and the [routine data lane design](routine-data-lane.md)). Step 5
    (the data/question wall) is in progress: parts 1 (current season is an
    ordinary season) and 2 (team with/without from box scores) are merged.
-   Next: run `make question-scoreboard` once the site redeploys to see the
-   with/without questions move, then move the remaining participation users
-   to box scores and retire the per-team packages with their paperwork tests
-   and tools.
+   "With A and without B" followed by a bare season now reads both players
+   (PR after #733). Next: move the remaining participation users
+   (original-window, reported-reason, player-with-teammate questions) to box
+   scores, then retire the per-team packages with their paperwork tests and
+   tools.
 2. **Product work** starts after step 5 of the pass (the data/question wall),
    which also applies the box-score rule so with/without works league-wide.
    Building the routine data lane (roadmap milestone 2) also waits for step 5.
