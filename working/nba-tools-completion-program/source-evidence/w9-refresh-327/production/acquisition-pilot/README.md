@@ -68,5 +68,7 @@ remains the immediate way to test the next genuine arrival.
 
 [Scheduler and ceiling receipt](pilot-evidence.json) ·
 [Fourth conditional observation](../alternate-0438-observation.json) ·
+[Original schedule](../alternate-0438-schedule.json.gz) ·
+[Skipped update receipt](../alternate-0505-skipped-update.json) ·
 [Actual update](https://github.com/llimllib/nba_data/actions/runs/47608949709) ·
 [Green workflow with skipped update](https://github.com/llimllib/nba_data/actions/runs/47611335518)
