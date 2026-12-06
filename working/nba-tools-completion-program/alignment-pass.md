@@ -126,9 +126,9 @@ also what makes with/without work for every player.
 5. The data/question wall, retiring paperwork code, tests and tools (sections 2, 6, 7).
 6. Branch cleanup, any time after B's OK.
 
-## Decisions for B
+## Decisions (B, 2026-12-06: yes to all)
 
-- **A.** Run PR tests on Python 3.12 only, with all three versions nightly.
-- **B.** Retire one-off paperwork tests, tools and code as their replacements land. Production-safety tests stay.
-- **C.** Delete stale branches as described in section 7.
-- **D.** Go ahead with the routine-lane design. Turning it on comes later, as its own yes or no.
+- **A. Yes.** Run PR tests on Python 3.12 only, with all three versions nightly.
+- **B. Yes.** Retire one-off paperwork tests, tools and code as their replacements land. Production-safety tests stay.
+- **C. Yes.** Delete stale branches as described in section 7.
+- **D. Yes.** Go ahead with the routine-lane design. Turning it on comes later, as its own yes or no.

@@ -29,10 +29,8 @@ current `main`. Previous checkpoint:
 ### Next actions, in order
 
 1. **Finish the alignment pass** in [alignment-pass.md](alignment-pass.md):
-   six steps, one PR each, then it ends. Decisions A–D in that file are
-   waiting on B; do the steps that don't need them first (GitHub checks
-   except the Python versions, manuals, one question-testing system plus the
-   scoreboard baseline).
+   six steps, one PR each, then it ends. B approved decisions A–D on
+   2026-12-06. Work the steps in the file's order.
 2. **Product work** starts after step 5 of the pass (the data/question wall),
    which also applies the box-score rule so with/without works league-wide.
    Then fix the biggest groups of wrong or refused scoreboard questions,
@@ -51,5 +49,4 @@ current `main`. Previous checkpoint:
 
 ### Blocked / needs B
 
-Decisions A–D in [alignment-pass.md](alignment-pass.md). Later, once: turning
-on the routine data lane.
+Nothing right now. Later, once: turning on the routine data lane.
