@@ -50,15 +50,17 @@ def test_successive_refresh_reconciles_new_and_previously_rounded_team_minutes(
     index = pd.MultiIndex.from_tuples(
         [older, (older[0], 1610612737), newer, (newer[0], 1610612751)], names=names
     )
-    prior = pd.DataFrame({
-        "game_id": [older[0], older[0]],
-        "team_id": [1610612755, 1610612737],
-        "opponent_team_id": [1610612737, 1610612755],
-        "minutes": [prior_count, 240],
-        "wl": ["W", "L"],
-        "pts": [100, 90],
-        "plus_minus": [10, -10],
-    })
+    prior = pd.DataFrame(
+        {
+            "game_id": [older[0], older[0]],
+            "team_id": [1610612755, 1610612737],
+            "opponent_team_id": [1610612737, 1610612755],
+            "minutes": [prior_count, 240],
+            "wl": ["W", "L"],
+            "pts": [100, 90],
+            "plus_minus": [10, -10],
+        }
+    )
     first_finder = 241 if old_clock == 48 else prior_count
     teams = pd.DataFrame({"MIN": [first_finder, 240, 266, 265]}, index=index).reset_index()
     players = pd.DataFrame({"MIN": [240, 240, 265, 265]}, index=index).reset_index()
