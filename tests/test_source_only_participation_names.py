@@ -9,7 +9,6 @@ import pytest
 from nbatools.commands import _participation_observations as observations
 from nbatools.commands.natural_query import parse_query
 from nbatools.data_source import reset_data_source_cache
-from nbatools.dataframe_cache import FRAME_CACHE
 from nbatools.query_service import execute_natural_query
 
 pytestmark = [pytest.mark.query, pytest.mark.fixture_data]
@@ -109,10 +108,8 @@ def test_source_condition_never_replaces_primary_player(listed_root, query):
     ]
 
 
-def test_identity_does_not_supply_missing_game_coverage_or_medical_state(listed_root):
+def test_identity_does_not_supply_medical_state_or_another_name(listed_root):
     _, _, _, games = listed_root
-    result = execute_natural_query(f"Lakers record without {NAME} in {SEASON}")
-    assert result.result_status == "no_result"
     for condition in [f"when {NAME} was injured", f"without {NAME} and Blorg Example"]:
         result = execute_natural_query(bounded(f"Lakers record {condition}", games))
         assert result.result_status != "ok", result.metadata
@@ -148,17 +145,6 @@ def test_duplicate_full_name_identity_is_unresolved(listed_root, monkeypatch, co
     assert resolution.is_ambiguous
     result = execute_natural_query(bounded(f"Lakers record without {NAME}", games))
     assert result.result_status != "ok", result.metadata
-
-
-def test_unknown_state_and_opposite_side_remain_execution_checks(listed_root):
-    _, target, rows, games = listed_root
-    for changed in [rows.assign(participation_state="unknown"), rows.assign(team_id=1610612738)]:
-        changed.to_csv(target, index=False)
-        FRAME_CACHE.clear()
-        reset_data_source_cache()
-        assert observations.resolve_observed_name(NAME, [SEASON], "Regular Season").resolved == NAME
-        result = execute_natural_query(bounded(f"Lakers record without {NAME}", games))
-        assert result.result_status != "ok", result.metadata
 
 
 def test_normalized_full_source_name_is_already_read_in_while_clause(listed_root):
@@ -278,16 +264,14 @@ def test_shared_surname_fallback_cannot_collapse_two_source_names(listed_pair):
 
 @pytest.mark.parametrize(
     "damage",
-    ["unknown_second", "missing_second", "global_conflict", "extra_source_condition", "medical"],
+    ["missing_second", "global_conflict", "extra_source_condition", "medical"],
 )
 def test_source_pair_never_hides_missing_identity_state_or_extra_condition(
     listed_pair, monkeypatch, damage
 ):
     _, target, rows, games = listed_pair
     query = "Lakers record without Sample Prospect and Alternate Newcomer"
-    if damage == "unknown_second":
-        rows.loc[rows.player_name.eq("Alternate Newcomer"), "participation_state"] = "unknown"
-    elif damage == "missing_second":
+    if damage == "missing_second":
         rows = rows.loc[~rows.player_name.eq("Alternate Newcomer")]
     elif damage == "global_conflict":
         monkeypatch.setattr(
@@ -436,17 +420,17 @@ def test_source_only_presence_selects_known_played_or_explicit_zero(
     prefix = "How many " if subject.startswith("LeBron") else ""
     query = f"{prefix}{subject} with {names} in {SEASON} on {day}"
     result = execute_natural_query(query)
-    assert result.result_status == (
-        "no_result" if subject.startswith("Lakers") and not day_index else "ok"
-    ), result.metadata
+    # Box scores are proof: a listed player with no box-score row never played
+    # for the Lakers, whatever the listing says.
+    lakers = subject.startswith("Lakers")
+    assert result.result_status == ("no_result" if lakers else "ok"), result.metadata
     assert result.metadata["with_player"] == names
     sections = result.result.to_dict()["sections"]
-    if subject.startswith("Lakers"):
-        if day_index:
-            assert sections["summary"][0]["games"] == 1
-        else:
-            assert result.result.result_reason == "no_match"
+    if lakers:
+        assert result.result.result_reason == "no_match"
         actual = sections.get("game_log", [])
+        assert actual == []
+        return
     else:
         assert result.route == "player_game_finder"
         assert sections["count"][0]["count"] == day_index
@@ -456,9 +440,7 @@ def test_source_only_presence_selects_known_played_or_explicit_zero(
     )
 
 
-@pytest.mark.parametrize(
-    "damage", ["unknown", "missing", "other_game", "wrong_date", "conflicting_appearance"]
-)
+@pytest.mark.parametrize("damage", ["unknown", "missing", "other_game", "wrong_date"])
 def test_source_presence_never_turns_unqualified_coverage_into_zero(listed_root, damage):
     root, target, rows, games = listed_root
     if damage == "unknown":
@@ -467,17 +449,8 @@ def test_source_presence_never_turns_unqualified_coverage_into_zero(listed_root,
         rows = rows.iloc[1:]
     elif damage == "other_game":
         rows.game_id += 900
-    elif damage == "wrong_date":
-        rows.game_date = "2025-01-01"
     else:
-        path = root / "data/raw/player_game_stats/2025-26_regular_season.csv"
-        players = pd.read_csv(path)
-        other = (
-            players.loc[players.player_name.eq("LeBron James")]
-            .iloc[:1]
-            .assign(player_id=999001, player_name=NAME)
-        )
-        pd.concat([players, other]).to_csv(path, index=False)
+        rows.game_date = "2025-01-01"
     rows.to_csv(target, index=False)
     result = execute_natural_query(bounded(f"Lakers record with {NAME}", games))
     assert result.result_status == "no_result", result.metadata

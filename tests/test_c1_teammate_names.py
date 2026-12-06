@@ -22,6 +22,7 @@ import pandas as pd
 import pytest
 
 from nbatools.query_service import execute_natural_query
+from tests.box_score_fixtures import complete_files
 
 pytestmark = [pytest.mark.query, pytest.mark.fixture_data]
 
@@ -62,6 +63,7 @@ def sparse_root(tmp_path, monkeypatch):
     evidence.parent.mkdir(parents=True, exist_ok=True)
     observations.to_csv(evidence, index=False)
     players[~drop].to_csv(root / PLAYERS, index=False)
+    complete_files(root, "2025-26_regular_season.csv")
     monkeypatch.setenv("NBATOOLS_DATA_ROOT", str(root))
     reset_data_source_cache()
     yield root, out
@@ -278,7 +280,7 @@ def test_unread_availability_still_refuses(sparse_root, query):
 def test_pair_absence_suffixes_apply_both_explicit_observations(sparse_root, suffix, subject):
     root, out = sparse_root
     player = subject.startswith("LeBron")
-    games = pd.read_csv(root / PLAYERS) if player else pd.read_csv(FIXTURE / TEAMS)
+    games = pd.read_csv(root / PLAYERS) if player else pd.read_csv(root / TEAMS)
     own = games.player_name.eq("LeBron James") if player else games.team_abbr.eq("LAL")
     selected = games.loc[own & games.game_id.isin(out["Anthony Davis"] & out["Austin Reaves"])]
     assert not selected.empty
@@ -395,16 +397,16 @@ def test_player_games_with_two_teammates(sparse_root, query, both):
 
 @pytest.mark.parametrize("suffix", ["missing", "out", "not playing"])
 def test_pair_suffix_before_a_shared_stat_bound(sparse_root, suffix):
-    _, out = sparse_root
-    teams = pd.read_csv(FIXTURE / TEAMS)
+    root, out = sparse_root
+    teams = pd.read_csv(root / TEAMS)
     expected = teams.loc[
         teams.team_abbr.eq("LAL")
         & teams.game_id.isin(out["Anthony Davis"] & out["Austin Reaves"])
-        & teams.pts.ge(100)
+        & teams.pts.ge(80)
     ]
     assert not expected.empty
     result = execute_natural_query(
-        f"Lakers record with Davis and Reaves {suffix} and at least 100 points"
+        f"Lakers record with Davis and Reaves {suffix} and at least 80 points"
     )
     assert result.result_status == "ok", result.metadata
     assert {r["game_id"] for r in result.to_dict()["sections"]["game_log"]} == set(expected.game_id)

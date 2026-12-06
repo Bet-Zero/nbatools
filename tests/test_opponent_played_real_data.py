@@ -173,13 +173,20 @@ def test_understood_road_setting_is_not_an_unresolved_second_player(
         "applied_filters"
     ]
     if mode == "with":
-        # The selected Lakers never get credit for Tatum's Boston appearance.
-        assert result.result_reason == "no_match"
-        assert not result.result.to_dict()["sections"]
-        result = execute_natural_query(
+        # With the Celtics named, Tatum is read on Boston's side, the side he
+        # played for, and the answer says so. It matches the explicit opponent
+        # reading below.
+        assert any(
+            "each player is read on the side he played for" in caveat
+            for caveat in result.result.to_dict()["caveats"]
+        )
+        explicit = execute_natural_query(
             f"Lakers road record against Celtics when opponent Jayson Tatum plays in {season}"
         )
-        assert result.metadata["participation_scope"] == "opponent"
+        assert explicit.metadata["participation_scope"] == "opponent"
+        assert [r["game_id"] for r in explicit.result.to_dict()["sections"]["game_log"]] == [
+            r["game_id"] for r in result.result.to_dict()["sections"]["game_log"]
+        ]
     assert result.result_status == "ok", result.metadata
     rows = result.result.to_dict()["sections"]["game_log"]
     assert len(rows) == 1 and int(rows[0]["game_id"]) == game

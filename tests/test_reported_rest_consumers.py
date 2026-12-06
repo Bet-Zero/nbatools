@@ -176,6 +176,7 @@ def test_complete_other_reasons_are_a_known_empty_match(reported):
     assert evidence["qualified_nonparticipations"] == evidence["reported_other"] == 2
 
 
+@pytest.mark.complete_box_scores
 def test_binary_absence_does_not_read_companion_reasons(reported, monkeypatch):
     def forbidden(*args):
         raise AssertionError("Binary queries must not load reason data")

@@ -15,10 +15,11 @@ current `main`. Previous checkpoint:
 - **The live site** (nbatools.vercel.app) answers questions from 1996-97
   through **December 4, 2026** (data generation
   `qualified-current-core-2026-v2-20261205`; December 3 is the rollback).
-- **With/without a player** answers exist for a few published teams
-  (Cleveland, Lakers, Boston, Golden State, Phoenix). The box-score rule (B,
-  2026-12-06, in `docs/reference/query_guide.md`) lets this work for every
-  player from data already held; the engine doesn't do that yet.
+- **With/without a player** team records now come from box scores for every
+  team (PR #733, box-score rule in `docs/reference/query_guide.md`). Games
+  whose box score is incomplete, or around a trade, are left out and counted
+  in the answer. Original-window, reported-reason and player-with-teammate
+  questions still use the old per-team packages.
 - **Original Core-1 list:** K08 is 17 answered / 25 missing data / 4 current
   season. 24 of the 25 are one question in different wordings ("Lakers record
   with Anthony Davis out", 2025-26). Under the box-score rule the answer is
@@ -45,9 +46,13 @@ current `main`. Previous checkpoint:
    six steps, one PR each, then it ends. B approved decisions A–D on
    2026-12-06. Work the steps in the file's order. Steps 1 to 4 are done
    (GitHub checks, manuals, one question-testing system with the scoreboard
-   baseline, and the [routine data lane design](routine-data-lane.md)); next
-   is step 5 (the data/question wall, retiring paperwork code, tests and
-   tools).
+   baseline, and the [routine data lane design](routine-data-lane.md)). Step 5
+   (the data/question wall) is in progress: parts 1 (current season is an
+   ordinary season) and 2 (team with/without from box scores) are merged.
+   Next: run `make question-scoreboard` once the site redeploys to see the
+   with/without questions move, then move the remaining participation users
+   to box scores and retire the per-team packages with their paperwork tests
+   and tools.
 2. **Product work** starts after step 5 of the pass (the data/question wall),
    which also applies the box-score rule so with/without works league-wide.
    Building the routine data lane (roadmap milestone 2) also waits for step 5.

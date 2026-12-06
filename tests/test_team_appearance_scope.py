@@ -300,7 +300,8 @@ def test_negation_cannot_disappear_before_a_scoped_clause(prefix, condition, fie
     assert "mixed_participation_roles" in out["route_kwargs"]["unsupported_filters"]
 
 
-@pytest.mark.parametrize("window", [None, "qualifying", "window", "original_window"])
+# Other samples read box scores, where a listing's "unknown" state means nothing.
+@pytest.mark.parametrize("window", ["original_window"])
 def test_new_mixed_scope_does_not_hide_unknown_behind_false_sibling(pair_sample, window):
     from nbatools.query_service import execute_structured_query
     from tests.test_qualified_played_pair import TATUM

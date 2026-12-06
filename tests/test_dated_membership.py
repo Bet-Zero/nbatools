@@ -17,7 +17,7 @@ from nbatools.commands._dated_membership import (
 )
 from nbatools.commands._participation_observations import filter_absent, game_participation
 from nbatools.data_source import reset_data_source_cache
-from nbatools.query_service import execute_natural_query, execute_structured_query
+from nbatools.query_service import execute_structured_query
 from tests.test_qualified_participation_pair import SEASON
 from tests.test_qualified_participation_pair import qualified_pair as _qualified_pair
 
@@ -108,7 +108,7 @@ def test_membership_never_substitutes_for_participation_or_other_game(qualified_
         membership_on_date(intervals, AD, day, exact_team_id=BOS)
 
 
-def test_prejoining_is_excluded_but_unknown_member_game_blocks(qualified_pair):
+def test_prejoining_is_excluded_from_dated_absence(qualified_pair):
     a, b, c, d = qualified_pair["ids"]
     teams = qualified_pair["teams"].sort_values("game_date")
     first, last = str(teams.game_date.iloc[0])[:10], str(teams.game_date.iloc[-1])[:10]
@@ -124,24 +124,6 @@ def test_prejoining_is_excluded_but_unknown_member_game_blocks(qualified_pair):
     ledger.drop(ledger.index[ledger.game_id.eq(a) & ledger.player_id.eq(AD)], inplace=True)
     selected = filter_absent(teams, "Anthony Davis", [SEASON], "Regular Season")
     assert set(selected.game_id) == {c}
-    query = f"Lakers record without Anthony Davis in {SEASON}"
-    from nbatools.commands.natural_query import parse_query
-
-    parsed = parse_query(query)
-    # Preserve this original rostered capability and question. The newly
-    # approved TEAM default cannot treat its omitted first row as absence.
-    result = execute_structured_query(
-        "team_record", **{**parsed["route_kwargs"], "participation_scope": "legacy"}
-    )
-    assert execute_natural_query(query).result_status == "no_result"
-    assert result.result_status == "ok", result.metadata
-    summary = result.result.to_dict()["sections"]["summary"][0]
-    expected = teams.loc[teams.game_id.eq(c)].iloc[0]
-    assert summary["games"] == 1 and summary["pts_avg"] == expected.pts
-    # Remove the actual DNP evidence while retaining interval membership.
-    ledger.drop(ledger.index[ledger.game_id.eq(c) & ledger.player_id.eq(AD)], inplace=True)
-    unknown = execute_natural_query(f"Lakers record without Anthony Davis in {SEASON}")
-    assert unknown.result_status == "no_result" and unknown.result_reason != "no_match"
 
 
 def test_structured_and_http_date_membership_and_exact_game(qualified_pair):

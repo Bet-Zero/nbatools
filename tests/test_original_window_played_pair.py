@@ -73,9 +73,6 @@ def test_original_window_does_not_require_older_unknown_coverage(pair_sample):
     ledger.loc[older, "participation_state"] = "unknown"
     result = _record()
     assert result.result_reason == "no_match"
-    # The same incomplete older games genuinely prevent cohort-first selection.
-    assert _record(last_n_scope="qualifying").result_reason != "no_match"
-    assert _record(last_n_scope="qualifying").result_status == "no_result"
 
 
 @pytest.mark.parametrize("damage", ["missing", "unknown", "wrong_date", "wrong_team"])

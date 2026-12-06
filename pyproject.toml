@@ -66,6 +66,7 @@ markers = [
     "engine: core command computation, metrics, records, streaks, pipeline",
     "api: HTTP API layer tests",
     "output: formatting, result contracts, export",
+    "complete_box_scores: the participation fixture lists a fill-in so its box scores add up",
 ]
 
 [tool.ruff]

@@ -11,8 +11,16 @@ from nbatools.commands.pipeline.pull_player_game_availability import validate_pu
 from nbatools.commands.pipeline.structured_participation import stage_structured_game
 from nbatools.data_source import data_read_csv, reset_data_source_cache
 from nbatools.query_service import execute_natural_query, execute_structured_query
+from tests.box_score_oracle import record_without
 
 pytestmark = [pytest.mark.needs_data, pytest.mark.engine]
+
+
+def left_out_notes(result):
+    """The answer's notes about games left out because who played is unknown."""
+    return [c for c in result.result.to_dict()["caveats"] if " left out: " in c]
+
+
 EVIDENCE = (
     Path(__file__).resolve().parents[1]
     / "working/nba-tools-completion-program/source-evidence/k08-structured"
@@ -95,8 +103,14 @@ def test_retained_structured_game_and_answers(
         )
         assert [int(r["game_id"]) for r in sections["game_log"]] == [gid]
         assert sections["game_log"][0]["opponent_pts"] == opponent_points
+    # The whole season is answered from box scores (query guide, "Who played").
     wider = execute_structured_query("team_record", team=team, season=season, without_player=person)
-    assert wider.result_status == "no_result"
+    person_id = int(rows.loc[rows.player_name.eq(person), "player_id"].item())
+    expected = record_without(team, season, person_id, root=root)
+    assert wider.result_status == "ok", wider.metadata
+    summary = wider.result.to_dict()["sections"]["summary"][0]
+    assert (summary["games"], summary["wins"]) == (expected.games, expected.wins)
+    assert left_out_notes(wider) == expected.left_out_notes
     reset_data_source_cache()
 
 
@@ -156,7 +170,17 @@ def test_historical_pair_bound_and_same_game_other_team(tmp_path, monkeypatch):
         start_date="1997-10-31",
         end_date="1997-10-31",
     )
-    assert result.result_reason == "no_match"
+    # Kittles never played for Indiana: the whole record, saying so.
+    kittles = int(rows.loc[rows.player_name.eq("Kerry Kittles"), "player_id"].item())
+    expected = record_without(
+        "IND", "1997-98", kittles, root=root, dates=("1997-10-31", "1997-10-31")
+    )
+    assert expected.never_on_team and expected.games == 1
+    assert result.result_status == "ok", result.metadata
+    summary = result.result.to_dict()["sections"]["summary"][0]
+    assert (summary["games"], summary["wins"]) == (expected.games, expected.wins)
+    assert left_out_notes(result) == []
+    assert "Kerry Kittles didn't play for IND in 1997-98." in result.result.to_dict()["caveats"]
     team_scoped = execute_structured_query(
         "team_record",
         team="IND",
@@ -300,7 +324,12 @@ def test_targeted_pdf_fallback_and_date_bounded_missed_counts(tmp_path, monkeypa
     unknown = execute_structured_query(
         "team_record", team="LAL", season="2025-26", without_player="LeBron James"
     )
-    assert unknown.result_status == "no_result"  # full-season remaining unknowns are not zero
+    # The full season is answered from box scores; incomplete ones are left out.
+    expected = record_without("LAL", "2025-26", 2544, root=root)
+    assert unknown.result_status == "ok", unknown.metadata
+    summary = unknown.result.to_dict()["sections"]["summary"][0]
+    assert (summary["games"], summary["wins"]) == (expected.games, expected.wins)
+    assert left_out_notes(unknown) == expected.left_out_notes
     reset_data_source_cache()
 
 
@@ -398,8 +427,15 @@ def test_source_only_inactive_name_preserves_subject_and_answers(tmp_path, monke
     assert checked["result_status"] == "ok", checked
     assert checked["expectation_results"]["fail_count"] == 0, checked
     assert "Patric Young" in str(checked["query_output_snapshot"])
+    # No 2014-15 box score lists Young, so he never played for the Pelicans:
+    # the whole record, saying so.
     wider = execute_natural_query("Pelicans record without Patric Young in 2014-15")
-    assert wider.result_status == "no_result"
+    expected = record_without("NOP", "2014-15", 203942, root=root)
+    assert expected.never_on_team
+    assert wider.result_status == "ok", wider.metadata
+    assert wider.result.to_dict()["sections"]["summary"][0]["games"] == expected.games
+    assert "Patric Young didn't play for NOP in 2014-15." in wider.result.to_dict()["caveats"]
+    assert left_out_notes(wider) == []
     reset_data_source_cache()
 
 
@@ -625,6 +661,11 @@ def test_published_absence_clauses_preserve_subject_bound_and_pair():
     row = sections["summary"][0]
     assert (row["games"], row["wins"], row["losses"], row["pts_avg"]) == (12, 6, 6, 109.333)
 
-    # Qualified adjacent seasons cannot supply participation in a different slice.
-    unknown = execute_natural_query("Lakers record with LeBron James out in 2022-23")
-    assert unknown.result_status != "ok"
+    # Another season is answered from its own box scores. LeBron was a Laker
+    # all of 2022-23, so "out" (while on the team) matches the plain reading.
+    other = execute_natural_query("Lakers record with LeBron James out in 2022-23")
+    expected = record_without("LAL", "2022-23", 2544)
+    assert other.result_status == "ok", other.metadata
+    row = other.result.to_dict()["sections"]["summary"][0]
+    assert (row["games"], row["wins"]) == (expected.games, expected.wins)
+    assert left_out_notes(other) == expected.left_out_notes

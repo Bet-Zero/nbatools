@@ -9,15 +9,16 @@ import pytest
 from nbatools.commands import _participation_observations as observations
 from nbatools.data_source import reset_data_source_cache
 from nbatools.query_service import execute_natural_query, execute_structured_query
+from tests.box_score_fixtures import fill_in_files
 
-pytestmark = [pytest.mark.fixture_data, pytest.mark.query]
+pytestmark = [pytest.mark.fixture_data, pytest.mark.query, pytest.mark.complete_box_scores]
 LAL, BOS = 1610612747, 1610612738
 TATUM, REAVES = 1628369, 1630559
 PAIR = "Jayson Tatum and Austin Reaves"
 
 
 @pytest.fixture
-def pair_sample(tmp_path, monkeypatch):
+def pair_sample(tmp_path, monkeypatch, request):
     root = tmp_path / "fixture"
     shutil.copytree(Path("qa/fixtures/query_engine_sample"), root)
     suffix = "2023-24_regular_season.csv"
@@ -53,6 +54,8 @@ def pair_sample(tmp_path, monkeypatch):
                 ]
     teams.to_csv(team_path, index=False)
     players.to_csv(player_path, index=False)
+    if request.node.get_closest_marker("complete_box_scores"):
+        fill_in_files(root, suffix)
     ledger = pd.DataFrame(evidence)
     monkeypatch.setattr(observations, "load_observations", lambda *args: ledger.copy())
     monkeypatch.setenv("NBATOOLS_DATA_ROOT", str(root))
@@ -186,25 +189,3 @@ def test_qualified_mixed_states_replace_former_temporary_refusal(
         int(expected.wl == "L"),
         expected.pts,
     )
-
-
-@pytest.mark.parametrize("damage", ["missing", "unknown", "wrong_date", "conflicting_team"])
-def test_false_first_predicate_cannot_hide_second_unknown(pair_sample, damage):
-    ledger = pair_sample["ledger"]
-    # Game3: Tatum is explicitly DNP, so no positive row can fill missing
-    # evidence; Reaves DNP first must not short-circuit the original sample.
-    mask = ledger.game_id.eq(pair_sample["ids"][3]) & ledger.player_id.eq(TATUM)
-    if damage == "missing":
-        ledger.drop(ledger.index[mask], inplace=True)
-    elif damage == "unknown":
-        ledger.loc[mask, "participation_state"] = "unknown"
-    elif damage == "wrong_date":
-        ledger.loc[mask, "game_date"] = "1900-01-01"
-    else:
-        ledger.loc[mask, "team_id"] = LAL
-    result = execute_natural_query(
-        "Lakers record against Celtics with Reaves playing while Tatum plays in 2023-24"
-    )
-    assert result.result_status == "no_result"
-    assert result.result_reason != "no_match"
-    assert not result.result.to_dict()["sections"]

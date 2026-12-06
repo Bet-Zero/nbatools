@@ -111,20 +111,30 @@ def test_away_scope_and_exact_date_preserved(source):
 
 
 def test_natural_team_record_keeps_original_team_and_opponent(source):
-    # Preserve the original fixture and expectation under its original scope.
+    # Who played comes from box scores: list a fill-in for Butler's removed
+    # points. Plain "without" counts every game he didn't play for Miami;
+    # "out" wording (legacy scope) counts games missed while on Miami, and his
+    # nearest games before and after 365, 386 and 395 are all Miami games (the
+    # one before 365 is last season's).
     from nbatools.commands.natural_query import parse_query
+    from nbatools.dataframe_cache import FRAME_CACHE
+    from tests.box_score_fixtures import fill_in_files
 
+    fill_in_files(source[0], SEASON + "_regular_season.csv")
+    FRAME_CACHE.clear()
+    reset_data_source_cache()
     original = "Lakers record vs Miami without Jimmy Butler in 2025-26"
     request = parse_query(original)
     result = execute_structured_query(
         request["route"], **{**request["route_kwargs"], "participation_scope": "legacy"}
     )
-    assert execute_natural_query(original).result_status == "no_result"
-    assert ids(result, "game_log") == {386, 395}
+    natural = execute_natural_query(original)
+    assert natural.result_status == "ok", natural.metadata
+    assert ids(natural, "game_log") == ids(result, "game_log") == {365, 386, 395}
     raw = pd.read_csv(source[0] / "data/raw/team_game_stats/2025-26_regular_season.csv")
-    chosen = raw[raw.team_abbr.eq("LAL") & raw.game_id.isin([386, 395])]
+    chosen = raw[raw.team_abbr.eq("LAL") & raw.game_id.isin([365, 386, 395])]
     actual = result.to_dict()["sections"]["summary"][0]
-    assert actual["games"] == 2
+    assert actual["games"] == 3
     wins = int(chosen.win.sum()) if "win" in chosen else int(chosen.wl.eq("W").sum())
     assert actual["wins"] == wins
     assert actual["pts_avg"] == pytest.approx(chosen.pts.mean(), abs=0.001)

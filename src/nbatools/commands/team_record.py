@@ -331,9 +331,34 @@ def build_team_record_result(
             frame, names, years, kind, played=False, scope=participation_scope
         )
 
+    participation_notes: list[str] = []
+
     def _apply_participation(frame, *, include_reason=False):
         if frame.empty or not (with_player or without_player):
             return frame
+        if without_player_reason is None and not original_window:
+            # Who played comes from the box scores (query guide, "Who played").
+            from nbatools.commands._box_score_participation import (
+                conditions_from,
+                select_games,
+            )
+
+            chosen = select_games(
+                frame,
+                conditions_from(with_player, without_player),
+                seasons,
+                season_type,
+                # With a named opponent, "without Butler" reads Butler on the
+                # side he played for in these games.
+                side="auto"
+                if participation_scope in {"team", "legacy"} and opponent
+                else participation.appearance_scope or "team",
+                while_on_team=participation_scope in {"rostered", "legacy"},
+                team_label=team,
+                season_label=season if isinstance(season, str) else None,
+            )
+            participation_notes[:] = chosen.notes
+            return chosen.games
         if participation.appearance_scope is not None and without_player_reason is None:
             from nbatools.commands._team_appearances import select_appearance_predicates
 
@@ -708,7 +733,8 @@ def build_team_record_result(
     if df.empty:
         if tied_period_rows:
             notes.append("period record excludes tied period windows from record totals")
-        return _empty_sample_result("summary", notes=notes)
+        # Games left out as unknown are said even when none remain.
+        return _empty_sample_result("summary", notes=notes + participation_notes)
 
     rec = _compute_record(df)
     avgs = _stat_averages(df)
@@ -760,13 +786,21 @@ def build_team_record_result(
     caveats: list[str] = []
     if (with_player or without_player) and without_player_reason is None:
         labels = {
-            "team": "appearances FOR the selected team, including before joining and after leaving",
-            "rostered": "qualified nonparticipation while rostered; nonmembers excluded",
-            "legacy": "qualified team membership and explicit participation",
-            "opponent": "appearances FOR the opposing team",
-            "game": "appearances anywhere in the selected game",
+            "team": "box scores; games the player did or didn't play for the selected team",
+            "rostered": "box scores; games missed count only while the player was on the team",
+            "legacy": "box scores; games missed count only while the player was on the team",
+            "opponent": "box scores; games the player did or didn't play for the opponent",
+            "game": "box scores; games the player did or didn't play for either team",
         }
-        caveats.append("Participation basis: " + labels[participation_scope])
+        basis = labels[participation_scope]
+        if participation_scope in {"team", "legacy"} and opponent:
+            basis = (
+                "box scores; each player is read on the side he played for"
+                if participation_scope == "team"
+                else labels["legacy"] + "; each player is read on the side he played for"
+            )
+        caveats.append("Participation basis: " + basis)
+        caveats.extend(participation_notes)
     if franchise_note := franchise_caveat(df, team):
         caveats.append(franchise_note)
     used_seasons = sample_season_span(df, seasons, last_n)
