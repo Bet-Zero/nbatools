@@ -288,9 +288,30 @@ LeBron James and Anthony Davis both out in 2023-24` requires explicit evidence
 that both did not play. `not playing` and `DNP` express the same whole-game
 condition; `both playing` requires positive minutes for both. A primary-subject
 stat bound can accompany the pair, such as Reaves games with at least20 points
-without LeBron and Davis. Missing observations do not prove absence, and
-participation does not establish injury, health, availability status or on-court
-presence. Mixed with/without conditions and OR conditions remain unfinished.
+without LeBron and Davis. Mixed with/without conditions and OR conditions remain
+unfinished.
+
+### Who played (owner decision, 2026-12-06)
+
+- **Box scores are proof.** A team's box score for a game is complete when its
+  players' totals match the team's totals for that game. In a complete box
+  score, a player who isn't listed did not play for that team in that game.
+- **A player's team on a date** is the team he played for in his nearest game
+  before and nearest game after that date. If they agree, that is his team. If
+  they differ (around a trade) or one side has no game, that stretch is unknown
+  unless an official transaction date settles it, and the answer says so.
+- "Team record **without** X" means the team's games in which X did not play
+  for that team. "Games X **missed**" or "with X **out**" means games he didn't
+  play while on that team. If he was never on the team that season, the answer
+  says so plainly and gives the team's record (for example, "Anthony Davis
+  didn't play for the Lakers in 2025-26; the Lakers went W–L").
+- Not playing says nothing about why. Answers don't claim injury, rest or
+  suspension without status data.
+
+This definition replaces the earlier rule that a missing box-score row could
+not show a player didn't play. The engine still applies that stricter rule in
+places and answers some of these questions only for published teams; applying
+this definition everywhere is in progress.
 
 ## Team records
 
