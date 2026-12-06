@@ -64,6 +64,7 @@ as history ("the owner authorized on…") more than instructions.
 | `docs/reference` and `docs/architecture` (~70k words) | **Not now** | They describe behavior. Fix contradictions with the new rules as they come up. |
 
 Result: 21 manuals and ~48k words become about 8 manuals and ~10k words.
+After step 4: 9 manuals, about 11.9k words.
 
 **Progress (step 2):** the question-testing, rules and feedback manuals are
 done: 12 manuals of about 19k words became 3 of about 1.1k words, and
@@ -71,6 +72,13 @@ CONTRIBUTING's CI section is a short table. That leaves 12 manuals and about
 30k words. The deployment, recovery and four data manuals (~21k words)
 describe the publication process step 4 replaces, so they are rewritten
 together with the routine lane in step 4 rather than twice.
+
+**Progress (step 3):** done. Raw QA is the one system: it can now ask the live
+site (`--site`), and the question scoreboard is a separate Raw QA file of 111
+fan-style questions graded correct / wrong / refused / error
+(`make question-scoreboard`). The parser-examples sweep, smoke tests and
+exploratory review were cut. Baseline on 2026-12-06: 76 correct, 25 wrong,
+10 refused, 0 errors (see the Resume checkpoint for the causes).
 
 ## 5. Data publishing
 
@@ -95,6 +103,16 @@ on a schedule. The one-page design will recommend one.
 
 **B (once, later):** allow the routine job to publish without a per-run approval
 click. That's a GitHub setting only you can change.
+
+**Progress (step 4):** done. The one-page design is
+[routine-data-lane.md](routine-data-lane.md). It uses the archive on GitHub
+(cloud, automatic), with the laptop as a fallback. It can only run after step 5,
+because today the question side demands per-update paperwork for
+current-season data. The deployment and recovery manuals and the four data
+manuals were rewritten as three short ones (`deployment.md`, `recovery.md`,
+`data.md`). Moving the backup jobs into a monthly restore job is part of
+building the lane. Deleting finished validation branches automatically moves
+to step 6.
 
 ## 6. The data/question wall
 

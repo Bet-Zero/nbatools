@@ -91,7 +91,7 @@ This is a living document. Update it whenever:
 
 ## Development quality and portable corrections (2026-11-05)
 
-See [development/data workflow](../operations/product_data_workflow.md).
+See [data](../operations/data.md).
 Existing numerical/source contracts remain mandatory for qualification. A separate,
 explicit non-production data selection may expose provisional source observations
 with snapshot, scope/cutoff, quality and exception metadata; it must not overwrite

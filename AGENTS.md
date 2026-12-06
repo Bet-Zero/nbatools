@@ -58,9 +58,9 @@ not progress.
   the lane on once, not each update. Until it's on, current-season data stays
   at its last published cutoff; don't run the manual protected release for
   routine updates.
-- The full protected procedure in
-  [deployment.md](docs/operations/deployment.md) is only for new kinds of data
-  or structural changes, and it keeps its existing owner approval.
+- The protected publication in [data.md](docs/operations/data.md) is only for
+  new kinds of data or structural changes, and it keeps its existing owner
+  approval.
 - Don't chase small source disagreements by hand. Automatic checks flag them;
   fix what causes a wrong answer on the site and log the rest.
 - Never fabricate, substitute, or relabel old data as fresh. Fixtures and

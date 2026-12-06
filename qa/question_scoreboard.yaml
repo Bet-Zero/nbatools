@@ -1,0 +1,1325 @@
+# Question scoreboard: about 100 questions written the way fans type them.
+# It measures, it doesn't gate: run it against the live site and report
+# correct / wrong / refused / error (see docs/operations/testing_questions.md).
+#
+# Meaning checks (status, route, result.metadata) come from the question itself.
+# Value checks (result.sections) use public-record facts only, named in
+# review_notes. Never copy an expected value from the app's own answer.
+version: 1
+cases:
+- id: sb_shai_avg_this_year
+  query: how many points is shai averaging this year
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Shai Gilgeous-Alexander
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb_jokic_this_season
+  query: jokic stats this season
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Nikola Jokić
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb_wemby_blocks
+  query: Wemby blocks per game this season
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Victor Wembanyama
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb_lebron_2019_20
+  query: what did lebron average in 2019-20
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: LeBron James
+  - path: result.metadata.season
+    equals: 2019-20
+- id: sb_giannis_last_season
+  query: Giannis numbers last season
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Giannis Antetokounmpo
+  - path: result.metadata.season
+    equals: 2025-26
+- id: sb_ant_ppg_2024_25
+  query: anthony edwards ppg 2024-25
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Anthony Edwards
+  - path: result.metadata.season
+    equals: 2024-25
+- id: sb_tatum_2024_playoffs
+  query: Tatum stats in the 2024 playoffs
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Jayson Tatum
+  - path: result.metadata.season
+    equals: 2023-24
+  - path: result.metadata.season_type
+    equals: Playoffs
+- id: sb_kobe_2008_09
+  query: how did Kobe do in the 2008-09 season
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Kobe Bryant
+  - path: result.metadata.season
+    equals: 2008-09
+- id: sb_duncan_career
+  query: Tim Duncan career stats
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Tim Duncan
+- id: sb_dirk_2011_playoffs
+  query: dirk nowitzki 2010-11 playoffs
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Dirk Nowitzki
+  - path: result.metadata.season
+    equals: 2010-11
+  - path: result.metadata.season_type
+    equals: Playoffs
+- id: sb_cp3_assists_2007_08
+  query: Chris Paul assists per game 2007-08
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Chris Paul
+  - path: result.metadata.season
+    equals: 2007-08
+- id: sb_luka_vs_celtics
+  query: luka doncic stats vs the celtics
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Luka Dončić
+  - path: result.metadata.opponent
+    equals: BOS
+- id: sb_curry_home
+  query: Steph curry stats at home this season
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - player_game_summary
+  - player_split_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Stephen Curry
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb_sabonis_rebounds
+  query: how many rebounds does Sabonis average
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Domantas Sabonis
+- id: sb_cade_last_season
+  query: Cade Cunningham last season
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Cade Cunningham
+  - path: result.metadata.season
+    equals: 2025-26
+- id: sb_lebron_typo
+  query: lebron jame points this season
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: LeBron James
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb_curry_2015_16_spaced
+  query: steph curry stats 2015 16
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Stephen Curry
+  - path: result.metadata.season
+    equals: 2015-16
+- id: sb_jokic_last_10
+  query: jokic last 10 games
+  category: recent_form
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Nikola Jokić
+  - path: result.metadata.last_n
+    equals: 10
+- id: sb_ja_last_5
+  query: how has Ja Morant played his last 5
+  category: recent_form
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Ja Morant
+  - path: result.metadata.last_n
+    equals: 5
+- id: sb_brunson_last_15
+  query: Brunson last 15 games
+  category: recent_form
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Jalen Brunson
+  - path: result.metadata.last_n
+    equals: 15
+- id: sb_lakers_last_10
+  query: Lakers last 10 games
+  category: recent_form
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: LAL
+  - path: result.metadata.last_n
+    equals: 10
+- id: sb_knicks_lately
+  query: how are the knicks doing lately
+  category: recent_form
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: NYK
+- id: sb_banchero_past_7
+  query: Paolo Banchero stats past 7 games
+  category: recent_form
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Paolo Banchero
+  - path: result.metadata.last_n
+    equals: 7
+- id: sb_giannis_typo_last_5
+  query: giannis antetokoumpo rebounds last 5
+  category: recent_form
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Giannis Antetokounmpo
+  - path: result.metadata.last_n
+    equals: 5
+- id: sb_luka_40_pt_games
+  query: how many 40 point games does Luka have this season
+  category: game_finder
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Luka Dončić
+  - path: result.metadata.season
+    equals: 2026-27
+  - path: result.metadata.stat
+    equals: pts
+  - path: result.metadata.min_value
+    equals: 40
+- id: sb_jokic_triple_doubles
+  query: Jokic triple doubles this season
+  category: game_finder
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Nikola Jokić
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb_curry_10_threes
+  query: games where Curry hit 10 or more threes
+  category: game_finder
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Stephen Curry
+  - path: result.metadata.stat
+    equals: fg3m
+  - path: result.metadata.min_value
+    equals: 10
+- id: sb_westbrook_td_2016_17
+  query: Westbrook triple doubles in 2016-17
+  category: game_finder
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_finder
+  expected_row_counts:
+    finder: 42
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Russell Westbrook
+  - path: result.metadata.season
+    equals: 2016-17
+  review_notes: 'Value: public record, 42 triple-doubles in 2016-17.'
+- id: sb_love_30_30
+  query: Kevin Love games with 30 points and 30 rebounds
+  category: game_finder
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Kevin Love
+  - path: result.sections.count.0.count
+    equals: 1
+  - path: result.sections.finder.0.pts
+    equals: 31
+  - path: result.sections.finder.0.reb
+    equals: 31
+  - path: result.sections.finder.0.game_date
+    equals: '2010-11-12'
+  review_notes: 'Value: public record, 31 points and 31 rebounds vs NYK on 2010-11-12.'
+- id: sb_kobe_80_plus
+  query: Kobe Bryant games with 80+ points
+  category: game_finder
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Kobe Bryant
+  - path: result.sections.count.0.count
+    equals: 1
+  - path: result.sections.finder.0.pts
+    equals: 81
+  - path: result.sections.finder.0.game_date
+    equals: '2006-01-22'
+  review_notes: 'Value: public record, 81 points vs TOR on 2006-01-22.'
+- id: sb_booker_70
+  query: Devin Booker games scoring 70 or more
+  category: game_finder
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Devin Booker
+  - path: result.sections.count.0.count
+    equals: 1
+  - path: result.sections.finder.0.pts
+    equals: 70
+  - path: result.sections.finder.0.game_date
+    equals: '2017-03-24'
+  review_notes: 'Value: public record, 70 points at BOS on 2017-03-24.'
+- id: sb_giannis_50
+  query: times Giannis scored 50
+  category: game_finder
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Giannis Antetokounmpo
+  - path: result.metadata.stat
+    equals: pts
+  - path: result.metadata.min_value
+    equals: 50
+- id: sb_embiid_70
+  query: Joel Embiid games with 70 points
+  category: game_finder
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Joel Embiid
+  - path: result.sections.count.0.count
+    equals: 1
+  - path: result.sections.finder.0.pts
+    equals: 70
+  - path: result.sections.finder.0.game_date
+    equals: '2024-01-22'
+  review_notes: 'Value: public record, 70 points vs SAS on 2024-01-22.'
+- id: sb_luka_ever_70
+  query: has luka ever scored 70
+  category: game_finder
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - player_game_finder
+  - player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Luka Dončić
+  - path: result.sections.summary.0.games
+    equals: 1
+  - path: result.sections.summary.0.pts_avg
+    equals: 73
+  review_notes: 'Value: public record, 73 points vs ATL on 2024-01-26 (his only 70-point game). A one-game
+    summary answers it; a finder answer would too, but these value paths read the summary. Route widened
+    after the 2026-12-06 baseline: this route''s answer was right.'
+- id: sb_sga_under_20
+  query: games this season where SGA scored under 20
+  category: game_finder
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Shai Gilgeous-Alexander
+  - path: result.metadata.season
+    equals: 2026-27
+  - path: result.metadata.stat
+    equals: pts
+- id: sb_sga_30_piece
+  query: sga 30 piece games this season
+  category: game_finder
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Shai Gilgeous-Alexander
+  - path: result.metadata.season
+    equals: 2026-27
+  - path: result.metadata.stat
+    equals: pts
+  - path: result.metadata.min_value
+    equals: 30
+- id: sb_most_pts_game_season
+  query: most points in a game this season
+  category: top_games
+  priority: p1
+  expected_status: ok
+  expected_route: top_player_games
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+  - path: result.metadata.stat
+    equals: pts
+- id: sb_highest_scoring_games_2005_06
+  query: highest scoring games in 2005-06
+  category: top_games
+  priority: p1
+  expected_status: ok
+  expected_route: top_player_games
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2005-06
+  - path: result.metadata.stat
+    equals: pts
+  - path: result.sections.leaderboard.0.pts
+    equals: 81
+  - path: result.sections.leaderboard.0.player_name
+    equals: Kobe Bryant
+  review_notes: 'Value: public record, Kobe Bryant scored 81 vs TOR on 2006-01-22.'
+- id: sb_most_reb_game_2023_24
+  query: most rebounds in a game in 2023-24
+  category: top_games
+  priority: p1
+  expected_status: ok
+  expected_route: top_player_games
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2023-24
+  - path: result.metadata.stat
+    equals: reb
+- id: sb_most_threes_game_ever
+  query: most threes in a single game ever
+  category: top_games
+  priority: p1
+  expected_status: ok
+  expected_route: top_player_games
+  hard_assertions:
+  - path: result.metadata.stat
+    equals: fg3m
+  - path: result.sections.leaderboard.0.fg3m
+    equals: 14
+  - path: result.sections.leaderboard.0.player_name
+    equals: Klay Thompson
+  review_notes: 'Value: public record, Klay Thompson made 14 threes vs CHI on 2018-10-29.'
+- id: sb_best_assist_games_last_season
+  query: best assist games last season
+  category: top_games
+  priority: p1
+  expected_status: ok
+  expected_route: top_player_games
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2025-26
+  - path: result.metadata.stat
+    equals: ast
+- id: sb_scoring_leader
+  query: who leads the league in scoring
+  category: leaders
+  priority: p1
+  expected_status: ok
+  expected_route: season_leaders
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+  - path: result.metadata.stat
+    equals: pts
+- id: sb_top_10_rebounders
+  query: top 10 rebounders this season
+  category: leaders
+  priority: p1
+  expected_status: ok
+  expected_route: season_leaders
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+  - path: result.metadata.stat
+    equals: reb
+- id: sb_assist_leaders_2022_23
+  query: assist leaders 2022-23
+  category: leaders
+  priority: p1
+  expected_status: ok
+  expected_route: season_leaders
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2022-23
+  - path: result.metadata.stat
+    equals: ast
+- id: sb_steals_2005_06
+  query: who had the most steals in 2005-06
+  category: leaders
+  priority: p1
+  expected_status: ok
+  expected_route: season_leaders
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2005-06
+  - path: result.metadata.stat
+    equals: stl
+- id: sb_best_3pt_shooters
+  query: best 3 point shooters this year
+  category: leaders
+  priority: p1
+  expected_status: ok
+  expected_route: season_leaders
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb_highest_ppg_season_since_1997
+  query: highest points per game in a season since 1997
+  category: leaders
+  priority: p1
+  expected_status: ok
+  expected_route: season_leaders
+  hard_assertions:
+  - path: result.sections.leaderboard.0.player_name
+    equals: James Harden
+  - path: result.sections.leaderboard.0.season
+    equals: 2018-19
+  review_notes: 'Value: public record, James Harden''s 36.1 in 2018-19 is the highest since 1997.'
+- id: sb_blocks_2017_18
+  query: most blocks per game 2017-18
+  category: leaders
+  priority: p1
+  expected_status: ok
+  expected_route: season_leaders
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2017-18
+  - path: result.metadata.stat
+    equals: blk
+- id: sb_triple_double_leader
+  query: who leads the nba in triple doubles this season
+  category: leaders
+  priority: p1
+  expected_status: ok
+  expected_route: player_occurrence_leaders
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb_rebounding_1998_99
+  query: rebounding leaders 1998-99
+  category: leaders
+  priority: p1
+  expected_status: ok
+  expected_route: season_leaders
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 1998-99
+  - path: result.metadata.stat
+    equals: reb
+- id: sb_total_points_2005_06
+  query: who scored the most total points in 2005-06
+  category: leaders
+  priority: p1
+  expected_status: ok
+  expected_route: season_leaders
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2005-06
+  - path: result.metadata.stat
+    equals: pts_total
+  - path: result.sections.leaderboard.0.player_name
+    equals: Kobe Bryant
+  review_notes: 'Value: public record, Kobe Bryant scored 2,832 points in 2005-06, the most that season.'
+- id: sb_celtics_record
+  query: celtics record this season
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: BOS
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb_warriors_2015_16
+  query: warriors record in 2015-16
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: GSW
+  - path: result.metadata.season
+    equals: 2015-16
+  - path: result.sections.summary.0.wins
+    equals: 73
+  - path: result.sections.summary.0.losses
+    equals: 9
+  review_notes: 'Value: public record, 73-9.'
+- id: sb_lakers_home
+  query: lakers home record this year
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - team_split_summary
+  hard_assertions:
+  - path: result.metadata.team
+    equals: LAL
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb_knicks_road_last_season
+  query: Knicks record on the road last season
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - team_split_summary
+  hard_assertions:
+  - path: result.metadata.team
+    equals: NYK
+  - path: result.metadata.season
+    equals: 2025-26
+- id: sb_bulls_1997_98
+  query: bulls record 1997-98
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: CHI
+  - path: result.metadata.season
+    equals: 1997-98
+  - path: result.sections.summary.0.wins
+    equals: 62
+  - path: result.sections.summary.0.losses
+    equals: 20
+  review_notes: 'Value: public record, 62-20.'
+- id: sb_heat_2012_13
+  query: how did the heat do in 2012-13
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: MIA
+  - path: result.metadata.season
+    equals: 2012-13
+  - path: result.sections.summary.0.wins
+    equals: 66
+  - path: result.sections.summary.0.losses
+    equals: 16
+  review_notes: 'Value: public record, 66-16.'
+- id: sb_thunder_vs_west
+  query: thunder record against the west this season
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: OKC
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb_spurs_2011_12
+  query: Spurs record in 2011-12
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: SAS
+  - path: result.metadata.season
+    equals: 2011-12
+  - path: result.sections.summary.0.wins
+    equals: 50
+  - path: result.sections.summary.0.losses
+    equals: 16
+  review_notes: 'Value: public record, 50-16 in the 66-game lockout season.'
+- id: sb_nuggets_vs_lakers_2023_24
+  query: nuggets record vs lakers 2023-24
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - team_matchup_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: DEN
+  - path: result.metadata.opponent
+    equals: LAL
+  - path: result.metadata.season
+    equals: 2023-24
+- id: sb_best_record
+  query: best record in the nba this season
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record_leaderboard
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb_worst_record_2023_24
+  query: worst record in 2023-24
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record_leaderboard
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2023-24
+- id: sb_lakers_bubble
+  query: Lakers record in the bubble season
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: LAL
+  - path: result.metadata.season
+    equals: 2019-20
+  - path: result.sections.summary.0.wins
+    equals: 52
+  - path: result.sections.summary.0.losses
+    equals: 19
+  review_notes: 'Value: public record, 52-19 in 2019-20.'
+- id: sb_pistons_wins
+  query: how many games have the pistons won this season
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - game_finder
+  hard_assertions:
+  - path: result.metadata.team
+    equals: DET
+  - path: result.metadata.season
+    equals: 2026-27
+  review_notes: 'A count of wins answers it. Route widened after the 2026-12-06 baseline: this route''s
+    answer was right.'
+- id: sb_cavs_mitchell_30
+  query: cavs record when Mitchell scores 30
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - player_game_summary
+  hard_assertions:
+  - path: result.metadata.team
+    equals: CLE
+  review_notes: 'A summary of Mitchell''s 30-point games carries the team''s W-L in them. Route widened
+    after the 2026-12-06 baseline: this route''s answer was right.'
+- id: sb_bucks_2020_21
+  query: Bucks record in 2020-21
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: MIL
+  - path: result.metadata.season
+    equals: 2020-21
+  - path: result.sections.summary.0.wins
+    equals: 46
+  - path: result.sections.summary.0.losses
+    equals: 26
+  review_notes: 'Value: public record, 46-26 in the 72-game season.'
+- id: sb_celtics_knicks_h2h
+  query: Celtics vs Knicks head to head 2023-24
+  category: head_to_head
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - team_matchup_record
+  - team_compare
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2023-24
+  review_notes: 'Head to head means games between the two teams, not two season profiles side by side.
+    team_compare counts when it limits to their games (it says so in a caveat). Route widened after the
+    2026-12-06 baseline: this route''s answer was right.'
+- id: sb_lakers_clippers_all_time
+  query: lakers vs clippers all time
+  category: head_to_head
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - team_matchup_record
+- id: sb_warriors_cavs_finals
+  query: how many times have the warriors beaten the cavs in the finals
+  category: head_to_head
+  priority: p1
+  expected_status: ok
+  expected_route: playoff_matchup_history
+- id: sb_heat_spurs_finals
+  query: heat vs spurs finals history
+  category: head_to_head
+  priority: p1
+  expected_status: ok
+  expected_route: playoff_matchup_history
+- id: sb_knicks_pacers_playoffs
+  query: Knicks vs Pacers playoff series
+  category: head_to_head
+  priority: p1
+  expected_status: ok
+  expected_route: playoff_matchup_history
+- id: sb_jokic_embiid_2022_23
+  query: Jokic vs Embiid 2022-23
+  category: comparison
+  priority: p1
+  expected_status: ok
+  expected_route: player_compare
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2022-23
+- id: sb_lebron_jordan
+  query: compare lebron and jordan
+  category: comparison
+  priority: p1
+  expected_status: ok
+  expected_route: player_compare
+- id: sb_tatum_or_brown
+  query: who's better this season tatum or brown
+  category: comparison
+  priority: p1
+  expected_status: ok
+  expected_route: player_compare
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb_curry_lillard_career
+  query: Curry vs Lillard career
+  category: comparison
+  priority: p1
+  expected_status: ok
+  expected_route: player_compare
+- id: sb_sga_luka_last_10
+  query: SGA vs Luka last 10 games
+  category: comparison
+  priority: p1
+  expected_status: ok
+  expected_route: player_compare
+  hard_assertions:
+  - path: result.metadata.last_n
+    equals: 10
+- id: sb_celtics_thunder
+  query: Celtics vs Thunder this season
+  category: comparison
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_compare
+  - team_record
+  - team_matchup_record
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb_lakers_without_lebron_2023_24
+  query: Lakers record without LeBron 2023-24
+  category: with_without
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: LAL
+  - path: result.metadata.season
+    equals: 2023-24
+  - path: result.metadata.without_player
+    equals: LeBron James
+- id: sb_mavs_without_luka_last_season
+  query: Mavs record without Luka last season
+  category: with_without
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: DAL
+  - path: result.metadata.season
+    equals: 2025-26
+  - path: result.metadata.without_player
+    equals: Luka Dončić
+  review_notes: Luka was traded to the Lakers in February 2025, so the answer is every Mavericks game,
+    said plainly (query guide, Who played).
+- id: sb_nuggets_no_jokic
+  query: how do the nuggets do when jokic doesn't play
+  category: with_without
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: DEN
+  - path: result.metadata.without_player
+    equals: Nikola Jokić
+- id: sb_warriors_curry_no_klay
+  query: Warriors record with Curry and without Klay 2019-20
+  category: with_without
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: GSW
+  - path: result.metadata.season
+    equals: 2019-20
+  - path: result.metadata.with_player
+    equals: Stephen Curry
+  - path: result.metadata.without_player
+    equals: Klay Thompson
+- id: sb_celtics_tatum_30
+  query: Celtics record when Tatum scores 30+
+  category: with_without
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - player_game_summary
+  hard_assertions:
+  - path: result.metadata.team
+    equals: BOS
+  review_notes: 'A summary of Tatum''s 30-point games carries the team''s W-L in them. Route widened after
+    the 2026-12-06 baseline: this route''s answer was right.'
+- id: sb_bucks_with_giannis
+  query: Bucks with Giannis this season
+  category: with_without
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: MIL
+  - path: result.metadata.season
+    equals: 2026-27
+  - path: result.metadata.with_player
+    equals: Giannis Antetokounmpo
+- id: sb_lakers_without_ad_2025_26
+  query: how did the lakers do without anthony davis in 2025-26
+  category: with_without
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: LAL
+  - path: result.metadata.season
+    equals: 2025-26
+  - path: result.metadata.without_player
+    equals: Anthony Davis
+  review_notes: 'Owner decision (query guide, Who played): Davis didn''t play for the Lakers in 2025-26;
+    the answer says so and gives the Lakers'' record.'
+- id: sb_thunder_sga_out
+  query: Thunder record with SGA out
+  category: with_without
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: OKC
+  - path: result.metadata.without_player
+    equals: Shai Gilgeous-Alexander
+- id: sb_celtics_2024_playoffs
+  query: Celtics playoff record 2024
+  category: playoffs
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - playoff_history
+  hard_assertions:
+  - path: result.metadata.team
+    equals: BOS
+  - path: result.metadata.season
+    equals: 2023-24
+  - path: result.metadata.season_type
+    equals: Playoffs
+  - path: result.sections.summary.0.wins
+    equals: 16
+  - path: result.sections.summary.0.losses
+    equals: 3
+  review_notes: 'Value: public record, 16-3 in the 2024 playoffs.'
+- id: sb_who_won_2016_finals
+  query: who won the 2016 finals
+  category: playoffs
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - playoff_round_record
+  - playoff_history
+  - playoff_matchup_history
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2015-16
+  - path: result.metadata.season_type
+    equals: Playoffs
+- id: sb_lebron_finals_record
+  query: lebron finals record
+  category: playoffs
+  priority: p1
+  expected_status: ok
+  hard_assertions:
+  - path: result.metadata.player
+    equals: LeBron James
+  - path: result.metadata.season_type
+    equals: Playoffs
+- id: sb_playoff_points_2023_24
+  query: most playoff points 2023-24
+  category: playoffs
+  priority: p1
+  expected_status: ok
+  expected_route: season_leaders
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2023-24
+  - path: result.metadata.season_type
+    equals: Playoffs
+  - path: result.metadata.stat
+    equals: pts
+- id: sb_lakers_appearances_since_2010
+  query: lakers playoff appearances since 2010
+  category: playoffs
+  priority: p1
+  expected_status: ok
+  expected_route: playoff_appearances
+  hard_assertions:
+  - path: result.metadata.team
+    equals: LAL
+- id: sb_nuggets_2023_run
+  query: Nuggets 2023 playoff run
+  category: playoffs
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - playoff_history
+  hard_assertions:
+  - path: result.metadata.team
+    equals: DEN
+  - path: result.metadata.season
+    equals: 2022-23
+  - path: result.metadata.season_type
+    equals: Playoffs
+  - path: result.sections.summary.0.wins
+    equals: 16
+  - path: result.sections.summary.0.losses
+    equals: 4
+  review_notes: 'Value: public record, 16-4 in the 2023 playoffs.'
+- id: sb_jokic_2023_playoffs
+  query: Jokic playoff stats 2023
+  category: playoffs
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Nikola Jokić
+  - path: result.metadata.season
+    equals: 2022-23
+  - path: result.metadata.season_type
+    equals: Playoffs
+- id: sb_warriors_titles_since_2015
+  query: how many titles have the warriors won since 2015
+  category: playoffs
+  priority: p1
+  expected_status: ok
+  expected_route: playoff_history
+  hard_assertions:
+  - path: result.metadata.team
+    equals: GSW
+- id: sb_heat_2013_playoffs
+  query: Heat playoff record 2012-13
+  category: playoffs
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - playoff_history
+  hard_assertions:
+  - path: result.metadata.team
+    equals: MIA
+  - path: result.metadata.season
+    equals: 2012-13
+  - path: result.metadata.season_type
+    equals: Playoffs
+  - path: result.sections.summary.0.wins
+    equals: 16
+  - path: result.sections.summary.0.losses
+    equals: 7
+  review_notes: 'Value: public record, 16-7 in the 2013 playoffs.'
+- id: sb_spurs_2014_playoffs
+  query: spurs 2014 playoffs record
+  category: playoffs
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - playoff_history
+  hard_assertions:
+  - path: result.metadata.team
+    equals: SAS
+  - path: result.metadata.season
+    equals: 2013-14
+  - path: result.metadata.season_type
+    equals: Playoffs
+  - path: result.sections.summary.0.wins
+    equals: 16
+  - path: result.sections.summary.0.losses
+    equals: 7
+  review_notes: 'Value: public record, 16-7 in the 2014 playoffs.'
+- id: sb_celtics_streak_2023_24
+  query: longest Celtics winning streak 2023-24
+  category: streaks
+  priority: p1
+  expected_status: ok
+  expected_route: team_streak_finder
+  hard_assertions:
+  - path: result.metadata.team
+    equals: BOS
+  - path: result.metadata.season
+    equals: 2023-24
+- id: sb_heat_streak_2012_13
+  query: longest heat win streak 2012-13
+  category: streaks
+  priority: p1
+  expected_status: ok
+  expected_route: team_streak_finder
+  hard_assertions:
+  - path: result.metadata.team
+    equals: MIA
+  - path: result.metadata.season
+    equals: 2012-13
+  - path: result.sections.streak.0.streak_length
+    equals: 27
+  review_notes: 'Value: public record, 27 straight wins in 2012-13.'
+- id: sb_curry_three_streak
+  query: Curry consecutive games with a three
+  category: streaks
+  priority: p1
+  expected_status: ok
+  expected_route: player_streak_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Stephen Curry
+- id: sb_jokic_dd_streak
+  query: Jokic double double streak this season
+  category: streaks
+  priority: p1
+  expected_status: ok
+  expected_route: player_streak_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Nikola Jokić
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb_lakers_ppg
+  query: Lakers points per game this season
+  category: team_stats
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - season_team_leaders
+  - game_summary
+  hard_assertions:
+  - path: result.metadata.team
+    equals: LAL
+  - path: result.metadata.season
+    equals: 2026-27
+  review_notes: 'Route widened after the 2026-12-06 baseline: this route''s answer was right.'
+- id: sb_most_ppg_team
+  query: which team scores the most points per game
+  category: team_stats
+  priority: p1
+  expected_status: ok
+  expected_route: season_team_leaders
+  hard_assertions:
+  - path: result.metadata.stat
+    equals: pts
+- id: sb_best_defense
+  query: best defensive team this year
+  category: team_stats
+  priority: p1
+  expected_status: ok
+  expected_route: season_team_leaders
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb_celtics_130
+  query: Celtics games this season where they scored 130
+  category: games
+  priority: p1
+  expected_status: ok
+  expected_route: game_finder
+  hard_assertions:
+  - path: result.metadata.team
+    equals: BOS
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb_lakers_december_2025
+  query: lakers games in december 2025
+  category: games
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - game_finder
+  - team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: LAL
+- id: sb_pistons_last_game
+  query: Pistons last game
+  category: games
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - game_summary
+  - team_record
+  - game_finder
+  hard_assertions:
+  - path: result.metadata.team
+    equals: DET
+- id: sb_most_team_threes_game
+  query: most 3s made by a team in a game
+  category: games
+  priority: p1
+  expected_status: ok
+  expected_route: top_team_games
+  hard_assertions:
+  - path: result.metadata.stat
+    equals: fg3m
+- id: sb_jordan_1991_92
+  query: Michael Jordan stats 1991-92
+  category: out_of_scope
+  priority: p1
+  expected_status: &id001
+  - no_result
+  - error
+  review_notes: Before the 1996-97 data start.
+- id: sb_mvp_prediction
+  query: who will win mvp this year
+  category: out_of_scope
+  priority: p1
+  expected_status: *id001
+- id: sb_lebron_salary
+  query: lebron salary
+  category: out_of_scope
+  priority: p1
+  expected_status: *id001
+- id: sb_wilt_100
+  query: Wilt Chamberlain 100 point game
+  category: out_of_scope
+  priority: p1
+  expected_status: *id001
+  review_notes: Before the 1996-97 data start.
+- id: sb_pizza
+  query: best pizza in boston
+  category: out_of_scope
+  priority: p1
+  expected_status: *id001

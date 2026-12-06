@@ -12,7 +12,7 @@ from typer.testing import CliRunner
 from nbatools.cli import app
 
 ROOT = Path(__file__).resolve().parents[1]
-PIPELINE_RUNBOOK = "docs/operations/pipeline_runbook.md"
+PIPELINE_RUNBOOK = "docs/operations/data.md"
 QUERY_GUIDE = "docs/reference/query_guide.md"
 README = "README.md"
 

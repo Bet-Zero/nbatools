@@ -7,8 +7,7 @@
 .PHONY: test test-impacted test-impacted-parser test-impacted-query
 .PHONY: test-preflight test-unit test-ci-fast
 .PHONY: test-parser test-query test-engine test-api test-output
-.PHONY: test-smoke-queries test-phase-smoke test-smoke-all
-.PHONY: parser-examples-sweep raw-query-answer-qa exploratory-query-review query-feedback-export
+.PHONY: raw-query-answer-qa question-scoreboard query-feedback-export
 .PHONY: browser-release-review visual-qa-screenshots
 .PHONY: repository-inventory repository-inventory-check docs-governance test-docs
 .PHONY: query-fixture query-fixture-check
@@ -17,6 +16,7 @@ PYTHON ?= $(shell if [ -x .venv/bin/python ]; then printf '%s' .venv/bin/python;
 PYTEST ?= $(PYTHON) -m pytest
 RAW_QA_CORPUS ?= qa/raw_query_answer_corpus.yaml
 RAW_QA_ARGS ?=
+SCOREBOARD_SITE ?= https://nbatools.vercel.app
 VISUAL_QA_BASE_URL ?= http://127.0.0.1:8000
 VISUAL_QA_RUN_ID ?=
 BROWSER_REVIEW_BASE_URL ?= http://127.0.0.1:8000
@@ -139,21 +139,6 @@ test-api:
 test-output:
 	$(PYTEST) -m output
 
-## Stable natural-query smoke checks through the real CLI and API paths.
-test-smoke-queries:
-	$(PYTEST) tests/test_query_smoke_stable.py -n0
-
-## Phase-focused natural-query smoke checks for active parser/query work.
-test-phase-smoke:
-	$(PYTEST) tests/test_query_smoke_phase.py -n0
-
-## Both smoke suites used by parser/query phase closure items.
-test-smoke-all: test-smoke-queries test-phase-smoke
-
-## Full parser examples audit; writes ignored artifacts under outputs/.
-parser-examples-sweep:
-	$(PYTHON) tools/parser_examples_full_sweep.py
-
 ## Curated raw query answer QA harness; writes ignored artifacts under outputs/.
 ## This is the canonical full-corpus machine-regression gate: a failed
 ## expectation makes the target non-zero.  Artifacts are still written before
@@ -164,13 +149,12 @@ raw-query-answer-qa:
 	$(PYTHON) tools/raw_query_answer_qa.py --corpus $(RAW_QA_CORPUS) \
 		--fail-on-expectation-failure $(RAW_QA_ARGS)
 
-## Input-only natural-query review snapshot; writes ignored artifacts under outputs/.
-exploratory-query-review:
-	$(PYTHON) tools/exploratory_query_review.py --input qa/exploratory_query_samples.yaml
-
-## Input-only exploratory query slice review; pass SLICE=001_player_last_n.
-exploratory-query-review-slice:
-	$(PYTHON) tools/exploratory_query_review.py --slice $(SLICE)
+## Question scoreboard: fan-style questions asked of the live site, graded
+## correct / wrong / refused / error. It measures and never fails the build.
+## The site allows about 10 questions a minute, so a full run takes ~12 minutes.
+question-scoreboard:
+	$(PYTHON) tools/raw_query_answer_qa.py --corpus qa/question_scoreboard.yaml \
+		--site $(SCOREBOARD_SITE) --run-id scoreboard-$$(date -u +%Y%m%dT%H%M%SZ)
 
 ## Read-only query feedback review export; writes ignored artifacts under outputs/.
 query-feedback-export:

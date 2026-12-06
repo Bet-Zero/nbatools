@@ -266,7 +266,7 @@ Individual stages are also available via CLI command groups:
 - `nbatools-cli processing` — build features from raw data
 - `nbatools-cli ops` — backfill, inventory, manifest management
 
-Pipeline runbook: [docs/operations/pipeline_runbook.md](docs/operations/pipeline_runbook.md).
+Data manual (sources, pipeline commands, publication): [docs/operations/data.md](docs/operations/data.md).
 
 ### Freshness
 
@@ -276,7 +276,7 @@ The UI shows a collapsible freshness panel with status badge, current-through da
 
 ### Deployment
 
-Deployed runtime is Cloudflare R2 (data) + Vercel (frontend + API). Vercel excludes `data/**`, so any data-backed feature must verify R2 availability before preview/production. The deployment runbook contains the data-backed feature promotion checklist, the missing-data clean `no_data` behavior rule, and R2/Vercel setup details:
+Deployed runtime is Cloudflare R2 (data) + Vercel (frontend + API). Vercel excludes `data/**`, so any data-backed feature must verify R2 availability before preview/production. The deployment manual covers Vercel, R2, secrets, monitoring and the checklist for data-backed features:
 
 [docs/operations/deployment.md](docs/operations/deployment.md).
 
