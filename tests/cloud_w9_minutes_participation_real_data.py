@@ -75,7 +75,8 @@ def test_current_exact_minutes_and_participation_on_verified_base(tmp_path, monk
     packet = json.loads((overlay / "package.json").read_bytes())
     proof = json.loads((CORRECTION / "team-minutes-reconciliation-327.json").read_bytes())
     assert packet["base_manifest_sha256"] == proof["base_shared_manifest_sha256"]
-    assert proof["replacement_sides"] == 356 and len(proof["all_sides"]) == 654
+    assert proof["replacement_sides"] == len(proof["replacements"]) == 356
+    assert proof["all_sides"] == len(proof["side_checks"]) == 654
     generation = packet["generation_id"]
     client, bucket = generation_publication._resolve_r2_target(
         client=None, bucket_name=None, env=None, env_file=None
