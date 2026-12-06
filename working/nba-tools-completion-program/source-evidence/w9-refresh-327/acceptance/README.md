@@ -29,6 +29,9 @@ The December 4 cutoff and applicable notices appeared in normal app results at
 1280 and 390 pixels. The unavailable period result displayed no statistics
 table. The explicit readiness read returned HTTP 503 with only
 `new_season_not_loaded`, so this evidence qualifies a fixed cutoff.
+The site-wide badge still shows June 13, the existing complete-season
+freshness endpoint's date, and should identify that scope more clearly.
+The inspected current-season results label their own December 4 cutoff.
 [Cold response](cold.json) ·
 [Team notice desktop](case-1-1280.png) · [Team notice mobile](case-1-390.png) ·
 [Rates notice desktop](case-2-1280.png) · [Rates notice mobile](case-2-390.png) ·
@@ -53,7 +56,7 @@ The candidate's official clock therefore expires at 6:30 a.m. Detroit on
 December 6. The retained replay still has all 327 then-due games just after
 expiry and correctly fails the freshness check.
 [Bounded source observation](cadence-observation-0208.json) ·
-[Next archive workflow](https://github.com/Bet-Zero/nbatools/actions/runs/47596379276)
+[Next archive workflow](https://github.com/llimllib/nba_data/actions/runs/47596379276)
 
 The six successful whole-game source bodies in this refresh totaled 8,949,980
 bytes. The protected writer took 393 seconds and the separate read-only verify
