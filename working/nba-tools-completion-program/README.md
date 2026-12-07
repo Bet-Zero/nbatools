@@ -76,15 +76,17 @@ current `main`. Previous checkpoint:
    missed-games team detection (PR #741). PR #742 removed the ledger filters
    and appearance selectors nothing called any more; every team-record
    condition, including the played half of "rested and X plays", now goes
-   through the same box-score selection. Still on the question side:
-   name lookups through team appearance lists (`resolve_complete_team_actor`)
-   and listed-only names (`_listed_ids`); the data tools
-   (`participation_coverage`, `assess_team_membership`) keep the dated
-   membership and `game_participation`. Next: retire those with the remaining
+   through the same box-score selection. PR #743 moved one-word names in a
+   team record ("Lakers record without Reaves") to the team's box scores and
+   deleted `_team_appearances`. Still on the question side: listed-only names
+   (`_listed_ids`). The data tools (`participation_coverage`,
+   `assess_team_membership`) keep the dated membership and
+   `game_participation`. Next: retire those with the remaining data-side
    modules, one PR per group (`_participation_observations`,
-   `_dated_membership`, `_membership_games`, `_team_appearances`,
-   `_team_participation_query`, `participation_source_packs`,
-   `player_membership`), with their paperwork tests and tools.
+   `_dated_membership`, `_membership_games`, `participation_source_packs`,
+   `pipeline/team_appearance_coverage`), with their paperwork tests and tools,
+   and the unused parts of `player_membership` (its route now reads box
+   scores). `_team_participation_query` stays: it reads the question.
 2. **Product work** starts after step 5 of the pass (the data/question wall),
    which also applies the box-score rule so with/without works league-wide.
    Building the routine data lane (roadmap milestone 2) also waits for step 5.

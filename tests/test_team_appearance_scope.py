@@ -1,19 +1,16 @@
 """Controlled roles/coverage, not NBA membership or season evidence."""
 
 import copy
-import json
 import os
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
-from nbatools.commands import _team_appearances as appearances
 from nbatools.commands.pipeline.team_appearance_coverage import (
     qualify_retained_appearances,
     validate_complete_appearance_proof,
 )
-from tests.test_data_source import FakeR2Client, _configure_r2, published_generation_objects
 from tests.test_qualified_played_pair import pair_sample as _pair_sample
 from tests.test_structured_participation import run
 from tests.test_structured_participation import source as _source
@@ -87,6 +84,7 @@ def test_single_catalog_surname_does_not_override_unresolved_team_context(monkey
     ],
 )
 def test_contextual_name_requires_a_consumed_team_appearance_clause(monkeypatch, clause, accepted):
+    from nbatools.commands import _team_participation_query as scope
     from nbatools.commands._team_participation_query import apply_team_participation_scope
     from nbatools.commands.entity_resolution import ResolutionResult
 
@@ -94,7 +92,7 @@ def test_contextual_name_requires_a_consumed_team_appearance_clause(monkeypatch,
         assert (name, team, season, kind) == ("davis", "LAL", "2025-26", "Regular Season")
         return ResolutionResult(resolved="First Davis", confidence="confident")
 
-    monkeypatch.setattr(appearances, "resolve_complete_team_actor", resolve)
+    monkeypatch.setattr(scope, "resolve_team_actor", resolve)
     parsed = {
         "route": "team_record",
         "route_kwargs": {
@@ -118,55 +116,55 @@ def test_contextual_name_requires_a_consumed_team_appearance_clause(monkeypatch,
 
 
 @pytest.mark.parametrize(
-    "played,listed,covered,expected",
+    "box_rows,covered,expected",
     [
-        (set(), [], True, "Former Davis"),
-        ({11}, [], True, "Recent Davis"),
-        (set(), [11], True, "Recent Davis"),
-        ({11}, [12], True, ["Other Davis", "Recent Davis"]),
-        (set(), [], False, None),
+        ([], True, "Former Davis"),
+        ([(1, 1, 11, True)], True, "Recent Davis"),
+        # Listed with no minutes still names him.
+        ([(1, 1, 11, False)], True, "Recent Davis"),
+        ([(1, 1, 11, True), (2, 1, 12, False)], True, ["Other Davis", "Recent Davis"]),
+        # A namesake on the other side of the game is not the team's.
+        ([(1, 2, 12, True)], True, "Former Davis"),
+        # A box missing a scorer could hide a namesake.
+        ([], False, None),
     ],
 )
-def test_complete_team_name_context_keeps_missing_and_multiple_matches_unresolved(
-    monkeypatch, played, listed, covered, expected
-):
-    from nbatools.commands import _teammate_resolution, data_utils
+def test_team_name_context_reads_the_team_box_scores(monkeypatch, box_rows, covered, expected):
+    from nbatools.commands import _box_score_participation as box
+    from nbatools.commands import _teammate_resolution, data_utils, entity_resolution
+    from nbatools.commands._team_participation_query import resolve_team_actor
 
     games = pd.DataFrame(
         [dict(game_id=g, team_id=1, team_abbr="LAL", game_date=f"2026-01-0{g}") for g in (1, 2)]
     )
-    observations = pd.DataFrame(
-        [(1, 1, player_id) for player_id in listed], columns=["game_id", "team_id", "player_id"]
+    rows = pd.DataFrame(
+        [dict(game_id=g, team_id=t, player_id=p, played=played) for g, t, p, played in box_rows],
+        columns=["game_id", "team_id", "player_id", "played"],
     )
-    complete = {(1, 1): ("2026-01-01", played)}
-    if covered:
-        complete[2, 1] = ("2026-01-02", set())
+    complete = {(1, 1), (2, 1)} if covered else {(1, 1)}
 
     def previous_name(reference, *, team, season, **_):
         assert (reference, team, season) == ("Davis", "LAL", "2024-25")
         return "Former Davis"
 
-    monkeypatch.setattr(appearances, "data_exists", lambda _: True)
     monkeypatch.setattr(data_utils, "load_team_games_for_seasons", lambda *_: games)
-    monkeypatch.setattr(appearances, "combined_observations", lambda *_: (observations, {}))
-    monkeypatch.setattr(appearances, "_coverage", lambda *_: complete)
+    monkeypatch.setattr(box, "_player_rows", lambda *_: rows)
+    monkeypatch.setattr(box, "_complete_boxes", lambda *_: frozenset(complete))
     monkeypatch.setattr(
         _teammate_resolution, "teammate_reference_ids", lambda _: {"11", "12", "13"}
     )
     monkeypatch.setattr(_teammate_resolution, "resolve_teammate", previous_name)
     monkeypatch.setattr(
-        appearances,
+        entity_resolution,
         "canonical_player_names_by_id",
         lambda: {"11": "Recent Davis", "12": "Other Davis"},
     )
     monkeypatch.setattr(
-        appearances,
+        entity_resolution,
         "player_ids_for_name",
         lambda name: {"11" if name == "Recent Davis" else "13"},
     )
-    resolution = appearances.resolve_complete_team_actor(
-        "Davis", "LAL", "2025-26", "Regular Season"
-    )
+    resolution = resolve_team_actor("Davis", "LAL", "2025-26", "Regular Season")
     if isinstance(expected, list):
         assert resolution.is_ambiguous and resolution.candidates == expected
     elif expected is not None:
@@ -206,12 +204,13 @@ def test_explicit_played_conditions_keep_the_team_and_both_actor_states(query):
 
 
 def test_certified_team_namesake_collision_surfaces_the_scoped_candidates(monkeypatch):
+    from nbatools.commands import _team_participation_query as scope
     from nbatools.commands.entity_resolution import ResolutionResult
     from nbatools.query_service import execute_natural_query
 
     monkeypatch.setattr(
-        appearances,
-        "resolve_complete_team_actor",
+        scope,
+        "resolve_team_actor",
         lambda *_: ResolutionResult(
             confidence="ambiguous", candidates=["Anthony Davis", "Baron Davis"]
         ),
@@ -350,38 +349,6 @@ def test_retained_full_container_produces_complete_side_proof(source):
         (2, (21,)),
     }
     assert proof["source_requests"] == 0 and proof["unqualified"] == []
-
-
-def test_published_complete_lists_use_verified_rows_without_fetching_originals(
-    source, tmp_path, monkeypatch
-):
-    from nbatools.commands._participation_observations import load_observations
-    from nbatools.data_source import data_generation_context
-
-    run(source)
-    root = source[0]
-    season, kind = "2025-26", "Regular Season"
-    proof = qualify_retained_appearances(root, season, kind)
-    path = "raw/team_game_appearances/2025-26_regular_season.json"
-    files = {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
-    files[path] = json.dumps(proof).encode()
-    objects, _ = published_generation_objects("appearance-proof", files)
-    prefix = "generations/appearance-proof/"
-    original_paths = {prefix + p for side in proof["sides"] for p in side["source_files"]}
-    client = FakeR2Client(objects)
-    _configure_r2(monkeypatch, tmp_path, client)
-
-    with data_generation_context():
-        observed = load_observations([season], kind)
-        complete = appearances._coverage([season], kind, observed)
-
-    assert {(team, tuple(players)) for (_, team), (_, players) in complete.items()} == {
-        (1, (11,)),
-        (2, (21,)),
-    }
-    assert prefix + path in client.get_calls
-    assert not original_paths.intersection(client.get_calls)
-    assert not any(p.endswith(".imports.json") for p in client.get_calls)
 
 
 def test_full_snapshot_publication_replays_only_frozen_dependency_context(source):
