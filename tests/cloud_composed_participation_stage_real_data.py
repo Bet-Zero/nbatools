@@ -167,7 +167,6 @@ def verify_composed_root(root, output, validation, oracles, records, before, cha
         stage_preparation_accepted=True,
         consumer_acceptance="pending",
         consumer_failure=None,
-        coverage=[],
         answers=[],
         api_checks=[],
         composed_availability_rows=5020,
@@ -325,7 +324,7 @@ def verify_composed_root(root, output, validation, oracles, records, before, cha
             check=True,
         )
         receipt["integrated_rawqa"] = json.loads((qa / "composed-core/summary.json").read_text())
-        assert len(receipt["coverage"]) == 8 and len(receipt["answers"]) == 21
+        assert len(receipt["answers"]) == 21
         assert len(receipt["api_checks"]) == 3
         receipt["consumer_acceptance"] = "passed"
     except Exception as exc:

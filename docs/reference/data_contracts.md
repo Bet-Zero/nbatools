@@ -800,8 +800,8 @@ named team. Outside an interval, membership remains unknown. Same-day transfer
 uncertainty requires an unknown gap, not guessed boundary ordering.
 
 Original evidence is retained separately as
-`raw/player_team_membership_sources/{source_sha256}.source`; runtime verifies its
-bytes against the hash. Source is an official `https://[www.]nba.com/...` URL.
+`raw/player_team_membership_sources/{source_sha256}.source`, named by the hash
+of its bytes. Source is an official `https://[www.]nba.com/...` URL.
 Schema/hash checks establish receipt integrity, not NBA tenure truth. A producer
 must separately qualify each entire interval and its inclusive boundaries from
 attributable dated evidence, independently review it, and pin normalized rows,
@@ -832,15 +832,15 @@ team of his nearest games before and after it, when they agree; with a game, a
 box listing him with minutes says he played for that team, and, when that was
 his team on the date, its complete box without him says he didn't. Anything the box scores can't settle
 stays a literal unknown with a null club, not a verified zero. No
-medical/status/absence reason is inferred. Existing natural absence queries consume the same classifier;
-a new natural-language membership-question grammar is not claimed.
+medical/status/absence reason is inferred. A new natural-language
+membership-question grammar is not claimed.
 
 ### Missed-game populations across clubs
 
 `game_finder(membership_player="<full name>", ...)` selects the games he
 missed for each club he played for that season, read from box scores. Optional
-`team` restricts the club; ordinary non-rest missed-game questions choose this
-path when his box scores show more than one club. Existing season/type, opponent,
+`team` restricts the club; every missed-game question except reported rest
+chooses this path. Existing season/type, opponent,
 venue, calendar and team-stat filters retain their meaning.
 
 Games whose box score can't settle whether he played, or which team he was on,

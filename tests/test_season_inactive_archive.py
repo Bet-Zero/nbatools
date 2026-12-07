@@ -137,6 +137,16 @@ def sample(tmp_path, monkeypatch):
     clear_frame_cache()
 
 
+# The game-participation checks that followed went with that classifier
+# (alignment pass step 5); the staging checks stay.
+def test_source_is_one_explicit_inactive_fact_and_omission_stays_unknown(sample):
+    root, frame, dependencies, inputs = sample
+    raw, receipt = inputs()
+    rows = stage_season_inactive(root, raw, receipt, "2023-24")
+    validate_season_inactive(root)
+    assert len(rows) == 1 and rows.source_minutes.isna().all()
+
+
 def test_published_inactive_rows_keep_qualified_facts_without_replaying_archive(
     sample, tmp_path, monkeypatch
 ):
@@ -290,6 +300,23 @@ def _conflicting_sample(sample):
     mixed = pd.concat([frame, conflict], ignore_index=True)
     raw, receipt = inputs(mixed)
     return root, mixed, dependencies, inputs, raw, receipt
+
+
+def test_explicit_quarantine_keeps_original_and_omissions_unknown(sample):
+    root, mixed, dependencies, inputs, raw, receipt = _conflicting_sample(sample)
+    with pytest.raises(ValueError, match="name conflicts"):
+        qualify_season_inactive(raw, receipt, "2023-24", dependencies)
+    receipt["identity_name_policy"] = "quarantine_known_conflicts_v1"
+    rows = stage_season_inactive(root, raw, receipt, "2023-24")
+    assert rows.player_id.tolist() == [2]
+    ledger = rows.attrs["identity_name_rejections"]
+    assert ledger == [
+        dict(game_id=22300001, team_id=10, player_id=1, reason="identity_name_conflict")
+    ]
+    assert (
+        root / "raw/player_game_inactive_sources" / f"{receipt['sha256']}.csv"
+    ).read_bytes() == raw
+    validate_season_inactive(root)
 
 
 @pytest.mark.parametrize("damage", ["side", "duplicate", "appearance"])
