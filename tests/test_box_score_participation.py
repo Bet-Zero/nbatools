@@ -343,3 +343,21 @@ def test_missing_a_whole_season_type_still_counts_while_on_the_team(data, tmp_pa
             )
         assert sorted(int(g) for g in missed.game_id) == [11]
         assert notes == []
+
+
+def test_a_window_after_she_left_is_not_never_on_the_team(data):
+    # Ann played for AAA on Oct 1 and 5, so she was on AAA this season. AAA's
+    # games from Oct 12 come after she left: none is a game she missed, and
+    # "didn't play for AAA" would be false.
+    from nbatools.commands.data_utils import load_team_games_for_seasons
+
+    frame = load_team_games_for_seasons(["2025-26"], "Regular Season")
+    late = frame.loc[frame.team_abbr.eq("AAA") & frame.game_date.ge("2025-10-12")]
+    assert len(late) == 2
+    chosen = box.select_games(
+        late, [("Ann Able", False)], ["2025-26"], "Regular Season", while_on_team=True
+    )
+    assert chosen.games.empty and chosen.notes == []
+    with box.collecting_notes() as notes:
+        missed = box.missed_games(late, "Ann Able", ["2025-26"], "Regular Season", team_named=True)
+    assert missed.empty and notes == []

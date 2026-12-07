@@ -219,11 +219,41 @@ def _identity_rows(seasons: list[str], season_type: str) -> pd.DataFrame:
     return pd.concat([_player_rows(seasons, kind) for kind in kinds], ignore_index=True)
 
 
-def _never_on(history: pd.DataFrame, team_id: int, on_team: list[bool | None]) -> bool:
-    """Never on the team in these games: no game for it around these seasons,
-    or every date falls between games for other teams."""
-    played_for = ((history.team_id == team_id) & history.played).any()
-    return not played_for or all(value is False for value in on_team)
+def _team_dates(seasons: list[str], season_type: str) -> pd.DataFrame:
+    """Every team-game's date in these seasons: (team_id, game_date)."""
+
+    def load() -> pd.DataFrame:
+        from nbatools.commands.data_utils import load_team_games_for_seasons
+
+        try:
+            teams = load_team_games_for_seasons(seasons, season_type)
+        except FileNotFoundError:
+            teams = pd.DataFrame()
+        if teams.empty:
+            return pd.DataFrame({"team_id": pd.Series(dtype="int64"), "game_date": []})
+        return pd.DataFrame(
+            {
+                "team_id": pd.to_numeric(teams.team_id).astype("int64"),
+                "game_date": pd.to_datetime(teams.game_date, errors="coerce"),
+            }
+        )
+
+    return FRAME_CACHE.get_or_load(
+        ("box-score-team-dates", data_source_cache_key(), tuple(seasons), season_type), load
+    )
+
+
+def _never_on(history: pd.DataFrame, team_id: int, seasons: list[str], season_type: str) -> bool:
+    """Never on the team in these seasons: no game for it around them, or
+    every one of the team's game dates (not just the asked-about games, which
+    a date window may narrow to after he left) falls off the team."""
+    if not ((history.team_id == team_id) & history.played).any():
+        return True
+    dates = _team_dates(seasons, season_type)
+    dates = dates.loc[dates.team_id.eq(team_id), "game_date"]
+    return not dates.empty and all(
+        value is False for value in _team_on_dates(history, dates, team_id)
+    )
 
 
 def _side_teams(candidates: pd.DataFrame, side: str) -> list[list[int]]:
@@ -312,7 +342,7 @@ def select_games(
             on_team = _team_on_dates(history, dates, one_team).tolist()
             # His whole history (other season types, adjacent seasons) says
             # whether he was ever on the team in these games.
-            never = _never_on(history, one_team, on_team)
+            never = _never_on(history, one_team, seasons, season_type)
         else:
             never = one_team is not None and not ((mine.team_id == one_team) & mine.played).any()
         if never:
@@ -443,13 +473,11 @@ def missed_games(
             "isn't known from box scores"
         )
     season_label = seasons[0] if len(seasons) == 1 else None
-    dates = pd.to_datetime(candidates.get("game_date"), errors="coerce")
     kept: list[pd.DataFrame] = []
     notes: list[str] = []
     for team_id, group in candidates.groupby(team_ids, sort=False):
         label = str(group.team_abbr.iloc[0]) if "team_abbr" in group.columns else None
-        on_team = _team_on_dates(history, dates.loc[group.index], int(team_id)).tolist()
-        if _never_on(history, int(team_id), on_team):
+        if _never_on(history, int(team_id), seasons, season_type):
             if team_named:
                 # Never on the team: he missed none of its games.
                 when = f" in {season_label}" if season_label else ""
