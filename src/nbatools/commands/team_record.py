@@ -336,7 +336,7 @@ def build_team_record_result(
     def _apply_participation(frame, *, include_reason=False):
         if frame.empty or not (with_player or without_player):
             return frame
-        if without_player_reason is None and not original_window:
+        if without_player_reason is None:
             # Who played comes from the box scores (query guide, "Who played").
             from nbatools.commands._box_score_participation import (
                 conditions_from,

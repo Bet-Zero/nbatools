@@ -140,20 +140,15 @@ def test_original_natural_http_labels_and_distinct_generic_absence(pinned_reason
     assert (row["games"], row["wins"], row["losses"], row["pts_avg"]) == (1, 1, 0, 103)
 
 
-@pytest.mark.parametrize("damage", ["source", "lineage", "missing_companion"])
+# Reasons no longer cross-check the per-team availability package (alignment
+# pass step 5: who missed a game comes from box scores).
+@pytest.mark.parametrize("damage", ["source", "missing_companion"])
 def test_remanifested_corruption_does_not_become_qualified_empty(pinned_reason, damage):
     root = pinned_reason
     doc = json.loads((root / MANIFEST).read_bytes())
     if damage == "source":
         path = next((root / "data/raw/player_game_absence_reason_sources").glob("*.pdf"))
         path.write_bytes(b"%PDF-corrupt")
-    elif damage == "lineage":
-        path = (
-            root / f"data/raw/player_game_availability/{SUFFIX.removesuffix('.csv')}.imports.json"
-        )
-        lineage = json.loads(path.read_bytes())
-        lineage["22600143"]["sha256"] = "0" * 64
-        path.write_text(json.dumps(lineage))
     else:
         path = root / f"data/raw/player_game_absence_reasons/{SUFFIX}"
         path.unlink()

@@ -312,7 +312,9 @@ unfinished.
 
 This definition replaces the earlier rule that a missing box-score row could
 not show a player didn't play. Team records (`Lakers record without X`, `with X
-out`, `when X doesn't play`) use it for every team; a box score counts as
+out`, `when X doesn't play`, and over a team's last N games such as `Lakers
+record in their last 4 games vs Boston with Davis and without LeBron`) use it
+for every team; a box score counts as
 complete when its players' points add up to the team's. A game that is unknown
 (an incomplete box score, or a stretch where the player's team is unknown) is
 left out and the answer says how many. Player stats with or without a teammate

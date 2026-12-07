@@ -135,10 +135,10 @@ def test_jointly_forged_csv_and_ledger_still_fail_original_replay(staged):
         producer.validate_publication(root)
 
 
-@pytest.mark.parametrize(
-    "damage", ["original", "receipt", "binary_identity", "identity_import", "unmanifested"]
-)
-def test_original_receipt_identity_and_manifest_tampering_rejected(staged, monkeypatch, damage):
+# Who missed a game comes from box scores (alignment pass step 5), so loading
+# reasons no longer cross-checks the per-team availability package.
+@pytest.mark.parametrize("damage", ["original", "receipt", "unmanifested"])
+def test_original_receipt_and_manifest_tampering_rejected(staged, monkeypatch, damage):
     root, original, receipt = staged
     _stage(staged)
     path = root / reasons.DIRECTORY / SUFFIX
@@ -151,25 +151,10 @@ def test_original_receipt_identity_and_manifest_tampering_rejected(staged, monke
             producer.validate_publication(root)
         return
     _manifest(root, monkeypatch)
-    if damage == "binary_identity":
-        binary = root / "raw/player_game_availability" / SUFFIX
-        frame = pd.read_csv(binary, dtype=str, keep_default_na=False)
-        frame.loc[frame.player_id.eq("12"), "participation_state"] = "played"
-        frame.to_csv(binary, index=False)
-        _manifest(root, monkeypatch)
-    elif damage == "identity_import":
-        imports = root / "raw/player_game_availability" / SUFFIX.replace(".csv", ".imports.json")
-        value = json.loads(imports.read_bytes())
-        value[str(22500002)]["sha256"] = "0" * 64
-        imports.write_text(json.dumps(value))
-        _manifest(root, monkeypatch)
-    else:
-        manifest = root / "metadata/generation_manifest.json"
-        value = json.loads(manifest.read_bytes())
-        value["files"] = [
-            r for r in value["files"] if r["path"] != path.relative_to(root).as_posix()
-        ]
-        manifest.write_text(json.dumps(value))
+    manifest = root / "metadata/generation_manifest.json"
+    value = json.loads(manifest.read_bytes())
+    value["files"] = [r for r in value["files"] if r["path"] != path.relative_to(root).as_posix()]
+    manifest.write_text(json.dumps(value))
     with pytest.raises(ValueError):
         reasons.load_observations(["2025-26"], "Regular Season")
     clear_frame_cache()
