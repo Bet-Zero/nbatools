@@ -212,6 +212,20 @@ def _team_on_dates(player_games: pd.DataFrame, dates: pd.Series, team_id: int) -
     return pd.Series(out, index=dates.index, dtype=object)
 
 
+def _identity_rows(seasons: list[str], season_type: str) -> pd.DataFrame:
+    """Box-score rows to read a name on: this season type first, then the
+    others, since he may have no games of this type."""
+    kinds = dict.fromkeys([season_type, *HISTORY_TYPES])
+    return pd.concat([_player_rows(seasons, kind) for kind in kinds], ignore_index=True)
+
+
+def _never_on(history: pd.DataFrame, team_id: int, on_team: list[bool | None]) -> bool:
+    """Never on the team in these games: no game for it around these seasons,
+    or every date falls between games for other teams."""
+    played_for = ((history.team_id == team_id) & history.played).any()
+    return not played_for or all(value is False for value in on_team)
+
+
 def _side_teams(candidates: pd.DataFrame, side: str) -> list[list[int]]:
     teams = pd.to_numeric(candidates.team_id).astype("int64").tolist()
     if side == "team":
@@ -262,7 +276,9 @@ def select_games(
     result = Selection(candidates)
 
     for name, played in conditions:
-        player_id = player_id_for(name, rows, seasons, season_type, own_ids | other_ids)
+        player_id = player_id_for(
+            name, _identity_rows(seasons, season_type), seasons, season_type, own_ids | other_ids
+        )
         mine = rows.loc[rows.player_id.eq(player_id)]
         appeared = set(zip(mine.loc[mine.played, "game_id"], mine.loc[mine.played, "team_id"]))
         player_side = side
@@ -287,27 +303,28 @@ def select_games(
         # The one team whose box score this condition reads, if there is one.
         side_ids = {t for teams in sides for t in teams}
         one_team = next(iter(side_ids)) if len(side_ids) == 1 and player_side != "game" else None
-        never = (
-            not played
-            and one_team is not None
-            and not ((mine.team_id == one_team) & mine.played).any()
-        )
-        if never:
-            # Never on the team: every game is one he didn't play for it.
-            label = team_label
-            if player_side != "team" and "opponent_team_abbr" in candidates.columns:
-                label = str(candidates.opponent_team_abbr.iloc[0])
-            result.never_on_team.append((name, label))
-            for state in states:
-                state.append(HOLDS)
-            continue
-
         on_team = None
         if while_on_team and not played:
             if one_team is None:
                 raise ValueError("'While on the team' needs one team")
             dates = pd.to_datetime(candidates.get("game_date"), errors="coerce")
-            on_team = _team_on_dates(_history(player_id, seasons), dates, one_team).tolist()
+            history = _history(player_id, seasons)
+            on_team = _team_on_dates(history, dates, one_team).tolist()
+            # His whole history (other season types, adjacent seasons) says
+            # whether he was ever on the team in these games.
+            never = _never_on(history, one_team, on_team)
+        else:
+            never = one_team is not None and not ((mine.team_id == one_team) & mine.played).any()
+        if never:
+            # Never on the team: every game is one he didn't play for it, so
+            # "without" holds and "with" fails in each, whatever the box.
+            label = team_label
+            if player_side != "team" and "opponent_team_abbr" in candidates.columns:
+                label = str(candidates.opponent_team_abbr.iloc[0])
+            result.never_on_team.append((name, label))
+            for state in states:
+                state.append(FAILS if played else HOLDS)
+            continue
 
         for i, (game, teams) in enumerate(zip(games, sides)):
             if any((game, t) in appeared for t in teams):
@@ -408,27 +425,31 @@ def missed_games(
 ) -> pd.DataFrame:
     """Team-games the player missed while on that team (query guide, "Who played").
 
-    The candidates are team-games, of one named team or of every team. Each of
-    his teams is read on its own box scores, counting a game only while he was
-    on the team; games where that isn't known are left out and counted.
+    The candidates are team-games, of one named team or of every team. Which
+    team he was on each day comes from his nearest games before and after, in
+    any season type and the adjacent seasons, so a season he sat out entirely
+    still counts. Games where that, or the box score, isn't known are left out
+    and counted.
     """
     if candidates.empty:
         return candidates.copy()
-    rows = _player_rows(seasons, season_type)
+    rows = _identity_rows(seasons, season_type)
     team_ids = pd.to_numeric(candidates.team_id).astype("int64")
     player_id = player_id_for(name, rows, seasons, season_type, set(team_ids))
-    his_teams = set(rows.loc[rows.player_id.eq(player_id) & rows.played, "team_id"])
-    if not his_teams and not team_named:
+    history = _history(player_id, seasons)
+    if not history.played.any() and not team_named:
         raise ValueError(
-            f"{name} didn't play in these games' seasons, so which team's games he missed "
+            f"{name} didn't play around these seasons, so which team's games he missed "
             "isn't known from box scores"
         )
     season_label = seasons[0] if len(seasons) == 1 else None
+    dates = pd.to_datetime(candidates.get("game_date"), errors="coerce")
     kept: list[pd.DataFrame] = []
     notes: list[str] = []
     for team_id, group in candidates.groupby(team_ids, sort=False):
         label = str(group.team_abbr.iloc[0]) if "team_abbr" in group.columns else None
-        if team_id not in his_teams:
+        on_team = _team_on_dates(history, dates.loc[group.index], int(team_id)).tolist()
+        if _never_on(history, int(team_id), on_team):
             if team_named:
                 # Never on the team: he missed none of its games.
                 when = f" in {season_label}" if season_label else ""

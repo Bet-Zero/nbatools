@@ -28,10 +28,11 @@ def test_missed_games_are_team_games_without_him(query, team, player):
     parsed = parse_query(query)
     kwargs = parsed["route_kwargs"]
     assert parsed["route"] == "game_finder"
-    assert (kwargs["team"], kwargs["without_player"]) == (team, player)
+    # Read on every team he was on (query guide, "Who played"); none is named.
+    assert (kwargs["team"], kwargs["membership_player"]) == (None, player)
     result = execute_natural_query(query)
     assert result.result.to_dict()["sections"]["count"][0]["count"] == 0
-    assert result.metadata["answer_phrase"].startswith(f"{player} did not miss a")
+    assert result.metadata["answer_phrase"].startswith(f"{player} did not miss an NBA ")
 
 
 @pytest.mark.parametrize(

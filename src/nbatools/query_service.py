@@ -2209,10 +2209,12 @@ def _add_missed_games_metadata(metadata: dict[str, Any], result: Any) -> None:
     )
     team = team_context.get("team_name") or listed_name or team_context.get("team_abbr")
     team = team or match.group(1)
+    by_team = None
+    if match.group(1) == "NBA" and games_df is not None and "team_abbr" in games_df:
+        by_team = games_df["team_abbr"].value_counts(sort=False)
     if match.group(1) == "NBA":
-        # Games he missed across his clubs: the first listed game's team isn't
-        # the answer's team.
-        team = "NBA"
+        # Games he missed across his clubs: one club names it, more say NBA.
+        team = listed_name if by_team is not None and len(by_team) == 1 else "NBA"
     player = match.group(2)
     opponent_context = metadata.get("opponent_context") or {}
     opponent = opponent_context.get("team_name") or opponent_context.get("team_abbr")
@@ -2257,7 +2259,7 @@ def _add_missed_games_metadata(metadata: dict[str, Any], result: Any) -> None:
     venue = f"{match.group(3)} " if match.group(3) else ""
     games = "game" if n == 1 else "games"
     metadata["answer_phrase"] = (
-        f"{player} did not miss a {team} {venue}game {context}."
+        f"{player} did not miss {'an' if team == 'NBA' else 'a'} {team} {venue}game {context}."
         if n == 0
         else f"{player} missed {n} {team} {venue}{games} {context}."
     )
@@ -2265,13 +2267,7 @@ def _add_missed_games_metadata(metadata: dict[str, Any], result: Any) -> None:
         metadata["answer_phrase"] = (
             f"{player} had {n} {team} {venue}{games} with officially reported Rest {context}."
         )
-    if (
-        match.group(1) == "NBA"
-        and games_df is not None
-        and not games_df.empty
-        and "team_abbr" in games_df
-    ):
-        by_team = games_df["team_abbr"].value_counts(sort=False)
+    if by_team is not None and len(by_team) > 1:
         totals = "; ".join(f"{abbr}: {int(n)}" for abbr, n in sorted(by_team.items()))
         metadata["answer_phrase"] += f" By team: {totals}."
     metadata["count_phrase"] = metadata["answer_phrase"]

@@ -11505,6 +11505,11 @@ def _missed_games(parsed: dict) -> dict | None:
         refused = _single_season_refusal(parsed)
         refused["route_kwargs"]["unsupported_filters"] = ["missed_games_team"]
         return refused
+    if not reported_rest:
+        # Games he missed are read on box scores (query guide, "Who played"):
+        # every team he was on, or the team named, counting only days he was
+        # on it.
+        selected_team = parsed.get("team")
     kwargs = {
         "season": season,
         "start_season": parsed.get("start_season"),
@@ -11524,7 +11529,7 @@ def _missed_games(parsed: dict) -> dict | None:
     }
     if missed_conditions:
         kwargs["conditions"] = missed_conditions
-    if membership_scope:
+    if not reported_rest:
         kwargs["membership_player"] = player
     if reported_rest:
         kwargs["without_player_reason"] = "reported_rest"

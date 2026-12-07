@@ -305,3 +305,41 @@ def test_missed_games_are_read_on_each_of_his_teams(data):
     with box.collecting_notes() as notes:
         missed = box.missed_games(ccc, "Ann Able", ["2025-26"], "Regular Season", team_named=True)
     assert missed.empty and notes == ["Ann Able didn't play for CCC in 2025-26."]
+
+
+def test_with_a_player_never_on_the_team_is_empty_and_says_so(data):
+    # Cal never played for AAA, so no AAA game had him, incomplete game 6 included.
+    ids, notes = games("AAA", with_="Cal Cole")
+    assert ids == []
+    assert notes == ["Cal Cole didn't play for AAA in 2025-26."]
+
+
+def test_missing_a_whole_season_type_still_counts_while_on_the_team(data, tmp_path):
+    # An AAA playoff game on Oct 4 (complete box) doesn't list Ann. She has no
+    # playoff games at all, but her regular-season games on Oct 1 and Oct 5
+    # are for AAA, so she missed it while on AAA (query guide, "Who played").
+    from nbatools.commands.data_utils import load_team_games_for_seasons
+
+    folder = tmp_path / "data" / "raw"
+    teams = pd.read_csv(folder / "team_game_stats/2025-26_regular_season.csv")
+    players = pd.read_csv(folder / "player_game_stats/2025-26_regular_season.csv")
+    game = {"game_id": 11, "game_date": "2025-10-04", "season_type": "Playoffs"}
+    teams.loc[teams.game_id.eq(2)].assign(**game).to_csv(
+        folder / "team_game_stats/2025-26_playoffs.csv", index=False
+    )
+    players.loc[players.game_id.eq(2)].assign(**game).to_csv(
+        folder / "player_game_stats/2025-26_playoffs.csv", index=False
+    )
+    reset_data_source_cache()
+    FRAME_CACHE.clear()
+    playoffs = load_team_games_for_seasons(["2025-26"], "Playoffs")
+    for named, candidates in [
+        (True, playoffs.loc[playoffs.team_abbr.eq("AAA")]),
+        (False, playoffs),
+    ]:
+        with box.collecting_notes() as notes:
+            missed = box.missed_games(
+                candidates, "Ann Able", ["2025-26"], "Playoffs", team_named=named
+            )
+        assert sorted(int(g) for g in missed.game_id) == [11]
+        assert notes == []

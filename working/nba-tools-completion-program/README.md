@@ -19,7 +19,7 @@ current `main`. Previous checkpoint:
   team (PR #733, box-score rule in `docs/reference/query_guide.md`). Games
   whose box score is incomplete, or around a trade, are left out and counted
   in the answer. Player stats with or without a teammate and "games X missed"
-  now use them too (PR after #734). Played checks in a team's last N games and
+  now use box scores too (PR #735). Played checks in a team's last N games and
   reported-reason questions still use the old per-team packages.
 - **Original Core-1 list:** K08 is 17 answered / 25 missing data / 4 current
   season. 24 of the 25 are one question in different wordings ("Lakers record
@@ -55,7 +55,7 @@ current `main`. Previous checkpoint:
    ordinary season) and 2 (team with/without from box scores) are merged.
    "With A and without B" followed by a bare season now reads both players
    (PR #734). Player-with-teammate stats and missed-games counts moved to box
-   scores (PR after #734; its ledger-only tests were retired under decision B).
+   scores (PR #735; its ledger-only tests were retired under decision B).
    Next: move the last participation users (played checks in a team's last N
    games, reported-reason questions) to box scores, then retire the per-team
    packages with their paperwork tests and tools.
