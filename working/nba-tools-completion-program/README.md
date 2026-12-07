@@ -25,11 +25,13 @@ current `main`. Previous checkpoint:
   play" half of reported-reason questions (PR #739; the reason itself still
   comes from the official reports), and team records over an original window
   ("Lakers record in their last N games vs Boston with X and without Y", PR
-  #740). Who played is now read from box scores everywhere, including the
-  data-coverage check for quarter and half records (PR #740 fixed a game being
-  dropped silently there). The old modules are still imported for the exact
-  report time behind minutes questions and for reported-reason rows. A "rested" question whose rows span
-  two teams (a traded player's own games) now refuses.
+  #740), including the data-coverage check for quarter and half records (PR
+  #740 also fixed a game being dropped silently there). Still on the old
+  modules: "what team was X on, on date D" (`player_membership`), which team
+  he was on in "how many games did X miss" (`_membership_games`,
+  `_dated_membership`), the exact report time behind minutes questions, and
+  reported-reason rows. A "rested" question whose rows span two teams (a
+  traded player's own games) now refuses.
 - **Original Core-1 list:** K08 is 17 answered / 25 missing data / 4 current
   season. 24 of the 25 are one question in different wordings ("Lakers record
   with Anthony Davis out", 2025-26). The live site now answers it under the
