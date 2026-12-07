@@ -287,3 +287,18 @@ def test_retained_complete_team_lists_unlock_real_team_records(tmp_path, monkeyp
         (path / "answers.json").write_text(json.dumps(receipts, indent=2))
     reset_data_source_cache()
     clear_frame_cache()
+
+
+# Public record: Austin Reaves (Lakers) and Stephen Curry (Warriors) played
+# for these teams all of 2024-25, and no namesake did.
+@pytest.mark.parametrize(
+    "reference,team,expected",
+    [("Reaves", "LAL", "Austin Reaves"), ("Curry", "GSW", "Stephen Curry")],
+)
+def test_one_word_team_name_reads_the_team_box_scores(reference, team, expected):
+    from nbatools.commands._team_participation_query import resolve_team_actor
+
+    with data_generation_context():
+        resolution = resolve_team_actor(reference, team, "2024-25", "Regular Season")
+    assert resolution is not None and resolution.is_confident, resolution
+    assert resolution.resolved == expected
