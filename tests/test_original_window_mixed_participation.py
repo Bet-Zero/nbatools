@@ -1,5 +1,9 @@
 """Original team windows precede mixed participation and team-stat conditions."""
 
+import os
+from pathlib import Path
+
+import pandas as pd
 import pytest
 
 from nbatools.query_service import execute_natural_query, execute_structured_query
@@ -111,30 +115,55 @@ def test_unknown_older_game_outside_original_window_does_not_block_answer(qualif
 
 
 @pytest.mark.parametrize("damage", ["missing", "unknown", "wrong_date", "wrong_team"])
-@pytest.mark.parametrize("false_stat", [False, True])
-def test_selected_unknown_absence_cannot_hide_behind_false_positive_or_team_stat(
-    qualified_pair, damage, false_stat
-):
-    # The oldest selected game explicitly has Davis DNP. Its unknown LeBron
-    # status must still block, even though Davis or the team-stat condition
-    # would otherwise remove that row before the absence check.
+def test_report_damage_does_not_change_the_box_score_window(qualified_pair, damage):
+    # Who played is read from the box scores (query guide, "Who played"). The
+    # fixture's boxes have LeBron out and Davis in only in the second game.
     ledger = qualified_pair["ledger"]
     mask = ledger.game_id.eq(qualified_pair["ids"][0]) & ledger.player_id.eq(2544)
     if damage == "missing":
-        ledger.drop(ledger.index[mask], inplace=True)
+        ledger.drop(index=ledger.index[mask], inplace=True)
     elif damage == "unknown":
         ledger.loc[mask, "participation_state"] = "unknown"
     elif damage == "wrong_date":
         ledger.loc[mask, "game_date"] = "1900-01-01"
     else:
         ledger.loc[mask, "team_id"] = 1610612752
-    result = _record(last_n=4, **(dict(stat="pts", min_value=9999) if false_stat else {}))
-    assert result.result_status == "no_result" and result.result_reason != "no_match"
-    assert not result.result.to_dict()["sections"]
-    natural = execute_natural_query(
-        f"Lakers record vs Celtics within their last 4 games without LeBron James and with Anthony Davis in {SEASON}"
+    expected = (
+        qualified_pair["teams"]
+        .loc[qualified_pair["teams"].game_id.eq(qualified_pair["ids"][1])]
+        .iloc[0]
     )
-    assert natural.result_status == "no_result" and natural.result_reason != "no_match"
+    _assert_one(_record(last_n=4), expected)
+
+
+def _break_lakers_box(game_id):
+    """Drop a Lakers scorer so that game's box score no longer adds up."""
+    path = (
+        Path(os.environ["NBATOOLS_DATA_ROOT"])
+        / f"data/raw/player_game_stats/{SEASON}_regular_season.csv"
+    )
+    rows = pd.read_csv(path)
+    scorer = rows.index[rows.game_id.eq(game_id) & rows.team_id.eq(1610612747) & rows.pts.gt(0)][0]
+    rows.drop(index=scorer).to_csv(path, index=False)
+
+
+@pytest.mark.parametrize("false_stat", [False, True])
+def test_unknown_window_game_is_left_out_and_counted(qualified_pair, false_stat):
+    # Neither player is listed in the oldest game, whose Lakers box no longer
+    # adds up: who played is unknown, so that game is left out and counted.
+    _break_lakers_box(qualified_pair["ids"][0])
+    expected = (
+        qualified_pair["teams"]
+        .loc[qualified_pair["teams"].game_id.eq(qualified_pair["ids"][1])]
+        .iloc[0]
+    )
+    result = _record(last_n=4, **(dict(stat="pts", min_value=9999) if false_stat else {}))
+    if false_stat:
+        assert result.result_status == "no_result" and result.result_reason == "no_match"
+    else:
+        _assert_one(result, expected)
+    notes = [*result.result.notes, *result.result.caveats]
+    assert any("1 game left out" in note for note in notes), notes
 
 
 def test_team_owned_stat_is_checked_after_both_window_predicates(qualified_pair):
@@ -315,3 +344,41 @@ def test_existing_inherited_team_bound_is_not_an_unindexed_actor(qualified_pair,
     question = f"Lakers record without LeBron James and with Anthony Davis within their last 3 games in {SEASON} vs Celtics where the Lakers scored at least 80 points and {subject}grabbed at least 10 rebounds"
     assert expected.reb >= 10
     _assert_one(execute_natural_query(question), expected)
+
+
+@pytest.mark.parametrize("scope", ["team", "rostered"])
+def test_period_record_needs_a_period_row_for_every_box_score_game(
+    qualified_pair, monkeypatch, scope
+):
+    # The box scores have LeBron out in the first two games; the ledger says he
+    # played the second. The second game has no 4th-quarter row, so the period
+    # record can't cover every game he missed and must not drop it silently.
+    from nbatools.commands import team_record as tr
+
+    ids = qualified_pair["ids"]
+    ledger = qualified_pair["ledger"]
+    ledger.loc[ledger.game_id.eq(ids[1]) & ledger.player_id.eq(2544), "participation_state"] = (
+        "played"
+    )
+
+    def fourth_quarters(seasons, season_type):
+        rows = tr.load_team_games_for_seasons(seasons, season_type)
+        rows = rows.loc[~rows.game_id.eq(ids[1])].copy()
+        rows["period_family"], rows["period_value"] = "quarter", "4"
+        rows["source_start_period"] = rows["source_end_period"] = 4
+        return rows
+
+    monkeypatch.setattr(tr, "load_team_game_period_stats_for_seasons", fourth_quarters)
+    options = dict(
+        team="LAL",
+        season=SEASON,
+        opponent="BOS",
+        without_player="LeBron James",
+        participation_scope=scope,
+    )
+    whole = execute_structured_query("team_record", **options)
+    games = [int(row["game_id"]) for row in whole.result.to_dict()["sections"]["game_log"]]
+    assert sorted(games) == sorted(ids[:2])
+    result = execute_structured_query("team_record", **options, quarter="4")
+    assert result.result_status == "no_result"
+    assert result.result_reason == "filter_not_supported"

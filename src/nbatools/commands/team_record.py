@@ -336,7 +336,7 @@ def build_team_record_result(
     def _apply_participation(frame, *, include_reason=False):
         if frame.empty or not (with_player or without_player):
             return frame
-        if without_player_reason is None and not original_window:
+        if without_player_reason is None:
             # Who played comes from the box scores (query guide, "Who played").
             from nbatools.commands._box_score_participation import (
                 conditions_from,
@@ -560,44 +560,22 @@ def build_team_record_result(
             start_date=start_date,
             end_date=end_date,
         )
-        if with_player:
-            coverage_base = _with_filter(
-                coverage_base,
-                with_player,
-                seasons,
-                season_type,
-                team=team,
-                strict_team_match=True,
-                opponent=opponent,
+        if with_player or without_player:
+            # The same box-score selection the answer uses: every selected game
+            # needs its period row, or the record would drop it silently.
+            coverage_base = _apply_participation(coverage_base)
+            selected = set(
+                zip(
+                    pd.to_numeric(coverage_base.game_id).astype("int64"),
+                    pd.to_numeric(coverage_base.team_id).astype("int64"),
+                )
             )
-            coverage_period = _with_filter(
-                coverage_period,
-                with_player,
-                seasons,
-                season_type,
-                team=team,
-                strict_team_match=True,
-                opponent=opponent,
-            )
-        if without_player:
-            coverage_base = _without_filter(
-                coverage_base,
-                without_player,
-                seasons,
-                season_type,
-                team=team,
-                strict_team_match=True,
-                opponent=opponent,
-            )
-            coverage_period = _without_filter(
-                coverage_period,
-                without_player,
-                seasons,
-                season_type,
-                team=team,
-                strict_team_match=True,
-                opponent=opponent,
-            )
+            coverage_period = coverage_period.loc[
+                [
+                    (int(g), int(t)) in selected
+                    for g, t in zip(coverage_period.game_id, coverage_period.team_id)
+                ]
+            ]
         coverage_failure = period_coverage_failure(
             coverage_base,
             coverage_period,

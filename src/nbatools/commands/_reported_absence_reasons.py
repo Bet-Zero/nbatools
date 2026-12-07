@@ -189,15 +189,8 @@ def load_observations(seasons, season_type):
                 validate_rows(frame, ledger, source_entry=source_entry)
                 if not (frame.season.eq(season) & frame.season_type.eq(season_type)).all():
                     raise ValueError("Reported-reason season/type mismatch")
-                # Bind each reason to the existing qualified DNP and its unchanged import digest.
-                availability_path = "raw/player_game_availability/" + suffix
-                binary = pd.read_csv(
-                    io.BytesIO(verified(availability_path)), dtype=str, keep_default_na=False
-                )
-                imports = json.loads(
-                    verified(availability_path.removesuffix(".csv") + ".imports.json")
-                )
-                validate_identity_bindings(frame, ledger, binary, imports)
+                # Whether he missed the game comes from the box scores (query
+                # guide, "Who played"); a reason row only says why.
                 for col in ("game_id", "team_id", "player_id"):
                     frame[col] = participation._ids(frame[col])
                 frames.append(frame)

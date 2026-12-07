@@ -2,6 +2,8 @@
 
 import copy
 import json
+import os
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -300,16 +302,27 @@ def test_negation_cannot_disappear_before_a_scoped_clause(prefix, condition, fie
     assert "mixed_participation_roles" in out["route_kwargs"]["unsupported_filters"]
 
 
-# Other samples read box scores, where a listing's "unknown" state means nothing.
-@pytest.mark.parametrize("window", ["original_window"])
-def test_new_mixed_scope_does_not_hide_unknown_behind_false_sibling(pair_sample, window):
+# Every sample reads box scores, where a listing's "unknown" state means nothing.
+@pytest.mark.parametrize("break_box", [False, True])
+def test_original_window_mixed_scope_reads_box_scores(pair_sample, break_box):
     from nbatools.query_service import execute_structured_query
-    from tests.test_qualified_played_pair import TATUM
+    from tests.test_qualified_played_pair import BOS, TATUM
 
     rows = pair_sample["ledger"]
     rows.loc[
         rows.game_id.eq(pair_sample["ids"][2]) & rows.player_id.eq(TATUM), "participation_state"
     ] = "unknown"
+    if break_box:
+        # Neither is listed in the newest game; with its Celtics box short a
+        # scorer, whether Tatum played is unknown, so it is left out and counted.
+        path = (
+            Path(os.environ["NBATOOLS_DATA_ROOT"])
+            / "data/raw/player_game_stats/2023-24_regular_season.csv"
+        )
+        box = pd.read_csv(path)
+        latest = pair_sample["ids"][-1]
+        scorer = box.index[box.game_id.eq(latest) & box.team_id.eq(BOS) & box.pts.gt(0)][0]
+        box.drop(index=scorer).to_csv(path, index=False)
     result = execute_structured_query(
         "team_record",
         team="LAL",
@@ -318,11 +331,15 @@ def test_new_mixed_scope_does_not_hide_unknown_behind_false_sibling(pair_sample,
         with_player="Jayson Tatum",
         without_player="Austin Reaves",
         participation_scope="team",
-        last_n=4 if window else None,
-        last_n_scope=window,
+        last_n=4,
+        last_n_scope="original_window",
     )
-    assert result.result_status == "no_result" and result.result_reason != "no_match"
-    assert not result.result.to_dict()["sections"]
+    # The fixture's boxes have Tatum in and Reaves out only in the second game.
+    assert result.result_status == "ok", result.metadata
+    rows = result.result.to_dict()["sections"]["game_log"]
+    assert [int(row["game_id"]) for row in rows] == [pair_sample["ids"][1]]
+    notes = [*result.result.notes, *result.result.caveats]
+    assert any("1 game left out" in note for note in notes) == break_box, notes
 
 
 @pytest.fixture

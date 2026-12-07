@@ -685,10 +685,10 @@ OR consumers remain unfinished and may retain their existing unsupported reason.
   Explicit two-player played team records can distinguish original-window
   and qualifying last-N samples for a full-game, scalar-season matchup.
   `last_n_scope=original_window` selects and restricts the original matchup IDs
-  after subject/opponent, venue and date context, then qualifies BOTH players
-  across that entire selected window before remaining predicates. Older games
-  outside that window need no participation qualification for this request;
-  missing/unknown evidence inside it cannot be hidden by another false predicate.
+  after subject/opponent, venue and date context, then reads both players in
+  that window from the box scores (query guide, "Who played") before remaining
+  predicates. A window game the box scores can't settle is left out and counted
+  in the answer; it never pulls in an older game.
   Explicit qualifying last-N and all legacy scopes (including unset/None,
   qualifying and window) retain participation-cohort-before-last-N ordering.
   Ordinary within/among/of-original-window and explicit qualifying forms preserve
