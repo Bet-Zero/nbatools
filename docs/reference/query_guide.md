@@ -321,8 +321,15 @@ Jimmy Butler miss in 2025-26?`) use it too: missed games are counted on every
 team he was on, by his nearest games before and after in any season type,
 so a season he sat out while on the team still counts.
 Played checks in a team's last N games (`Did Tatum play in the Lakers' last
-game against Boston?`) and reported-reason questions still use the stricter
-rule; moving them is in progress.
+game against Boston?`, `did LeBron play in the Lakers' last game`) use it too,
+read on the side the player played for. Box-score minutes are stored rounded
+to the minute, so a minutes bound (`play at least 25 minutes`) is answered from
+the box score only when every time the stored minute could stand for agrees;
+otherwise the official report's exact MM:SS settles it, and with neither the
+answer says the time is unknown. A player listed with 0 minutes counts as
+playing only when that report shows time for him on the same team.
+Reported-reason questions still use the stricter rule; moving them is in
+progress.
 
 ## Team records
 

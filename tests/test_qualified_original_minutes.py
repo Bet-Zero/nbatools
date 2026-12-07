@@ -1,6 +1,9 @@
-"""Original-matchup time checks require qualified report seconds, not rounded MIN."""
+"""Original-matchup time checks: box-score minutes are rounded to the minute, so
+they settle a bound only when every true time they stand for agrees; otherwise
+the official report's MM:SS does."""
 
 import os
+import re
 from pathlib import Path
 
 import pandas as pd
@@ -69,6 +72,14 @@ def exact_sample(pair_sample):
     )
     ledger["coverage_scope"] = "controlled_fixture"
     ledger["source_minutes"] = ledger.participation_state.map({"played": 25.0})
+    # The box score agrees, rounded to the minute as the real data is.
+    path = (
+        Path(os.environ["NBATOOLS_DATA_ROOT"])
+        / "data/raw/player_game_stats/2023-24_regular_season.csv"
+    )
+    rows = pd.read_csv(path)
+    rows.loc[rows.player_id.eq(TATUM), "minutes"] = 25
+    rows.to_csv(path, index=False)
     first = pair_sample["candidates"].sort_values("game_date").iloc[0]
     return pair_sample, f"on {str(first.game_date)[:10]}", int(first.game_id)
 
@@ -100,15 +111,6 @@ def test_explicit_dnp_answers_no_for_played_and_any_bound_without_numeric_zero(p
 )
 def test_exact_seconds_and_explicit_operator_control_threshold(exact_sample, bound, truth):
     sample, scope, gid = exact_sample
-    path = (
-        Path(os.environ["NBATOOLS_DATA_ROOT"])
-        / "data/raw/player_game_stats/2023-24_regular_season.csv"
-    )
-    rows = pd.read_csv(path)
-    rows.loc[rows.player_id.eq(TATUM), "minutes"] = (
-        99  # deliberately different positive rounding carrier
-    )
-    rows.to_csv(path, index=False)
     result = execute_natural_query(question(bound, scope))
     assert "played 25:00" in success(result, gid, truth)
 
@@ -173,7 +175,8 @@ def test_selected_report_time_cannot_be_replaced_by_positive_appearance_or_older
         path.parent.mkdir(parents=True, exist_ok=True)
         saved.to_csv(path, index=False)
         monkeypatch.setattr(observations, "load_observations", NATIVE_OBSERVATION_LOADER)
-    result = execute_natural_query(question("at least 20 minutes", scope))
+    # The box score's 25 (rounded) can't settle "at least 25"; only the report can.
+    result = execute_natural_query(question("at least 25 minutes", scope))
     unknown(result)
     assert result.metadata["player_context"]["player_id"] == TATUM
 
@@ -182,7 +185,7 @@ def test_older_time_unknown_does_not_block_selected_known_original_game(exact_sa
     sample, scope, gid = exact_sample
     sample["ledger"].loc[lambda d: ~d.game_id.eq(gid), "source_minutes"] = float("nan")
     assert "played 25:00" in success(
-        execute_natural_query(question("at least 20 minutes", scope)), gid, True
+        execute_natural_query(question("at least 25 minutes", scope)), gid, True
     )
 
 
@@ -197,7 +200,9 @@ def test_older_time_unknown_does_not_block_selected_known_original_game(exact_sa
 def test_complete_alias_and_leading_scope_wording_retains_same_original(exact_sample, query):
     _, scope, gid = exact_sample
     result = execute_natural_query(query.format(day=scope.removeprefix("on ")))
-    assert "played 25:00" in success(result, gid, True)
+    # The box score's rounded 25 settles "more than 24"; "at most 25" and "25+"
+    # need the report's 25:00.
+    assert re.search(r"played 25(:00| minutes \(box score)", success(result, gid, True))
 
 
 @pytest.mark.parametrize(
@@ -232,14 +237,6 @@ def test_exact_extractor_retains_operators_without_changing_default_dictionaries
     assert precise["max_value"] is None
 
 
-def test_dnp_with_positive_report_time_is_conflicting_not_a_boolean(pair_sample):
-    ledger = pair_sample["ledger"]
-    mask = ledger.game_id.eq(pair_sample["ids"][-1]) & ledger.player_id.eq(TATUM)
-    ledger["source_minutes"] = float("nan")
-    ledger.loc[mask, "source_minutes"] = 25.0
-    unknown(execute_natural_query(question("at least 30 minutes")))
-
-
 def test_checked_decimal_label_retains_full_normalized_threshold_precision(exact_sample):
     _, scope, gid = exact_sample
     result = execute_natural_query(question("over 24.999999 minutes", scope))
@@ -258,9 +255,9 @@ def test_explicit_regular_season_is_consumed_in_complete_original_scope(exact_sa
         f"the Lakers latest meeting against Boston {scope} during the 2023-24 regular season"
     )
     query = (
-        f"For {game_scope}, did Tatum play at least 20 minutes?"
+        f"For {game_scope}, did Tatum play at least 25 minutes?"
         if scope_first
-        else f"Did Tatum play at least 20 minutes in {game_scope}?"
+        else f"Did Tatum play at least 25 minutes in {game_scope}?"
     )
     assert "played 25:00" in success(execute_natural_query(query), gid, True)
 
@@ -315,3 +312,12 @@ def test_exact_time_internal_note_preserves_decimal_text_beyond_binary_float(
     number = bound.split()[-2]
     assert number in result.metadata["answer_phrase"]
     assert number in str(result.metadata["applied_filters"])
+
+
+def test_report_time_that_contradicts_the_box_minute_is_unknown(exact_sample):
+    # Box 25 stands for 24:30-25:59; a report of 30:00 contradicts it, so the
+    # report can't be used to settle a bound the box alone can't.
+    sample, scope, gid = exact_sample
+    ledger = sample["ledger"]
+    ledger.loc[ledger.game_id.eq(gid) & ledger.player_id.eq(TATUM), "source_minutes"] = 30.0
+    unknown(execute_natural_query(question("at least 25 minutes", scope=scope)))

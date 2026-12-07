@@ -129,7 +129,12 @@ def test_missing_time_never_hidden_by_false_known_count(stat_sample):
     sample, scope, gid = stat_sample
     mask = sample["ledger"].game_id.eq(gid) & sample["ledger"].player_id.eq(TATUM)
     sample["ledger"].loc[mask, "source_minutes"] = float("nan")
-    unknown(execute_natural_query(question("have over 1 assist", scope=scope)))
+    # Box minutes of 25 stand for 24:30-25:59, so only the report can settle this bound.
+    unknown(
+        execute_natural_query(
+            question("have over 1 assist", minutes="at least 25 minutes", scope=scope)
+        )
+    )
 
 
 @pytest.mark.parametrize(

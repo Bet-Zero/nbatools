@@ -9,7 +9,7 @@ import pytest
 
 from nbatools.commands._latest_original_both import read_request
 from nbatools.query_service import execute_natural_query
-from tests.test_qualified_played_pair import TATUM
+from tests.test_qualified_played_pair import BOS, LAL, REAVES, TATUM
 from tests.test_qualified_played_pair import pair_sample as _pair_sample
 
 pair_sample = _pair_sample
@@ -61,8 +61,9 @@ def _assert_answer(result, game_id, truth):
 def test_original_row_survives_either_boolean_value(pair_sample, truth):
     latest = pair_sample["ids"][-1]
     if truth:
-        ledger = pair_sample["ledger"]
-        ledger.loc[ledger.game_id.eq(latest), "participation_state"] = "played"
+        # Who played comes from the box scores: list both players with minutes.
+        _list_in_box(latest, TATUM, BOS)
+        _list_in_box(latest, REAVES, LAL)
     result = execute_natural_query(_query())
     _assert_answer(result, latest, truth)
     expected = pair_sample["candidates"].loc[lambda x: x.game_id.eq(latest)].iloc[0]
@@ -95,10 +96,36 @@ def test_older_unknown_is_not_a_participation_cohort(pair_sample):
     _assert_answer(execute_natural_query(_query()), pair_sample["ids"][-1], False)
 
 
+def _box_path():
+    return (
+        Path(os.environ["NBATOOLS_DATA_ROOT"])
+        / "data/raw/player_game_stats/2023-24_regular_season.csv"
+    )
+
+
+def _list_in_box(game_id, player_id, team_id, minutes=30):
+    """List a player in a game's box score, from his own earlier row."""
+    rows = pd.read_csv(_box_path())
+    date = rows.loc[rows.game_id.eq(game_id), "game_date"].iloc[0]
+    added = rows.loc[rows.player_id.eq(player_id)].iloc[[0]].copy()
+    added[["game_id", "game_date", "team_id", "minutes"]] = [game_id, date, team_id, minutes]
+    pd.concat([rows, added], ignore_index=True).to_csv(_box_path(), index=False)
+
+
+def _break_box(game_id, team_id):
+    """Drop a scorer from a team's box score so its points no longer add up."""
+    rows = pd.read_csv(_box_path())
+    scorer = rows.index[rows.game_id.eq(game_id) & rows.team_id.eq(team_id) & rows.pts.gt(0)][0]
+    rows.drop(index=scorer).to_csv(_box_path(), index=False)
+
+
 @pytest.mark.parametrize(
     "damage", ["missing", "unknown", "wrong_date", "wrong_side", "contradiction"]
 )
-def test_first_false_never_hides_unqualified_second(pair_sample, damage):
+def test_report_damage_does_not_change_the_box_score_answer(pair_sample, damage):
+    # Who played is read from the box scores (query guide, "Who played"); the
+    # report ledger is not consulted, so damaging it cannot change the answer.
+    # The fixture stipulates neither player in the latest game's complete boxes.
     ledger = pair_sample["ledger"]
     latest = pair_sample["ids"][-1]
     target = ledger.game_id.eq(latest) & ledger.player_id.eq(TATUM)
@@ -111,18 +138,29 @@ def test_first_false_never_hides_unqualified_second(pair_sample, damage):
     elif damage == "wrong_side":
         ledger.loc[target, "team_id"] = 1610612752
     else:
-        # Synthetic positive minutes on the selected game conflict with its
-        # explicit DNP report; this must not become either Boolean answer.
-        path = (
-            Path(os.environ["NBATOOLS_DATA_ROOT"])
-            / "data/raw/player_game_stats/2023-24_regular_season.csv"
-        )
-        appearances = pd.read_csv(path)
-        positive = appearances.loc[appearances.player_id.eq(TATUM)].iloc[[0]].copy()
-        positive["game_id"] = latest
-        positive["game_date"] = ledger.loc[target, "game_date"].iloc[0]
-        positive["team_id"] = 1610612738
-        pd.concat([appearances, positive], ignore_index=True).to_csv(path, index=False)
+        ledger.loc[target, "participation_state"] = "played"
+    _assert_answer(execute_natural_query(_query("Reaves and Tatum")), latest, False)
+
+
+def test_known_false_first_settles_both_even_when_second_is_unknown(pair_sample):
+    # Reaves is unlisted in the Lakers' complete box: he did not play, so they
+    # did not both play, whatever Tatum's incomplete Celtics box would say.
+    latest = pair_sample["ids"][-1]
+    _break_box(latest, BOS)
+    result = execute_natural_query(_query("Reaves and Tatum"))
+    _assert_answer(result, latest, False)
+    assert "Tatum did not play" not in result.metadata["answer_phrase"]
+
+
+@pytest.mark.parametrize("unknown_side", ["incomplete_box", "zero_minutes"])
+def test_played_first_never_hides_unknown_second(pair_sample, unknown_side):
+    latest = pair_sample["ids"][-1]
+    _list_in_box(latest, REAVES, LAL)
+    if unknown_side == "incomplete_box":
+        _break_box(latest, BOS)
+    else:
+        # Listed with 0 minutes, rounded, and no exact report time for the game.
+        _list_in_box(latest, TATUM, BOS, minutes=0)
     result = execute_natural_query(_query("Reaves and Tatum"))
     assert result.result_status == "no_result"
     assert result.result_reason == "filter_not_supported"
@@ -257,3 +295,20 @@ def test_successful_full_reader_preserves_context_notes_without_stale_refusal(pa
     # Existing confidence scoring still accounts for the retained default; a
     # successful family reading is not an invented certainty score.
     assert 0 <= parsed["confidence"] < 0.85
+
+
+def test_played_first_never_hides_second_on_an_unread_side(pair_sample):
+    # Tatum's rows are Miami's before the latest game and Boston's after it; he
+    # is missing from that game, whose Celtics box doesn't add up, so whether
+    # he debuted for Boston is unknown.
+    latest = pair_sample["ids"][-1]
+    day = pair_sample["candidates"].set_index("game_id").game_date[latest]
+    rows = pd.read_csv(_box_path())
+    rows.loc[rows.player_id.eq(TATUM) & rows.game_date.lt(day), "team_id"] = 1610612748
+    rows.to_csv(_box_path(), index=False)
+    _list_in_box(latest, REAVES, LAL)
+    _break_box(latest, BOS)
+    result = execute_natural_query(_query("Reaves and Tatum"))
+    assert result.result_status == "no_result"
+    assert result.result_reason == "filter_not_supported"
+    assert not result.metadata.get("answer_phrase")
