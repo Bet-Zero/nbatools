@@ -30,31 +30,34 @@ current `main`. Previous checkpoint:
   season); the ledger hasn't been re-scored yet.
   [Ledger](core1-acceptance-map.json) · [Original list](acceptance-baseline-pr582.md)
 - **Question scoreboard** (`make question-scoreboard`, 111 fan-style
-  questions, live site): **83 correct, 23 wrong, 5 refused, 0 errors** after
-  PR #737 (2026-12-07, unchanged from #735; 82 / 23 / 6 / 0 after #733, baseline 76 / 25 / 10 / 0
-  on 2026-12-06); 13 of the correct ones also had a number checked against
-  the public record. Player-with-teammate questions (Tatum without Brown,
-  Booker without Durant) now answer live. The
-  biggest causes of misses:
-  1. "This season", "last season", "last 10" and "lately" sometimes mean
-     2025-26 instead of 2026-27 (about 9 questions).
-  2. A game search with no season looks only at one season, so "Kobe games
-     with 80+ points" says none exist (5).
-  3. The wrong kind of answer for the wording: averages come back as a game
-     list, "compare X and Y" shows one player, all-time head-to-head shows
-     every game, a playoff run lists games, "how do the Nuggets do when Jokic
-     doesn't play" and "Bucks with Giannis" give player or game answers
-     instead of a team record (about 10).
-  4. Slang and odd formats: "2015 16", "bubble season", "30 piece", and an
-     off-topic question answered with Celtics games (4).
+  questions, live site): **89 correct** after PR #746 (2026-12-07): "Kobe
+  games with 80+ points", "times Giannis scored 50" and similar now search
+  every season when the current one has none (owner decision). Four of those
+  cases' checks were corrected in PR #747 to accept a one-row game list in
+  place of a count section; the public-record values are unchanged. Earlier:
+  83 / 23 / 5 / 0 after #737, baseline 76 / 25 / 10 / 0 on 2026-12-06. The
+  remaining misses, by cause:
+  1. The wrong kind of answer for the wording (about 13): averages come back
+     as a game list ("how many points is Shai averaging", "Giannis rebounds
+     last 5"), "Lakers last 10 games" and "Knicks lately" give games instead
+     of a record, "compare LeBron and Jordan" and "Tatum or Brown" show one
+     player, all-time head-to-head shows a comparison, Finals and playoff-run
+     questions list games, "Nuggets when Jokic doesn't play" and "Bucks with
+     Giannis" aren't read as team records, "30 piece" isn't a points bar.
+  2. Reading a name (2): "what did lebron average in 2019-20" loses LeBron;
+     "luka doncic stats vs the celtics" refuses.
+  3. Odd formats and spans (4): "2015 16", "bubble season", "highest points
+     per game in a season since 1997", and an off-topic question answered
+     with Celtics games.
+  4. Data (2): Westbrook shows 25 of his 42 triple-doubles in 2016-17; "best
+     defensive team this year" refuses.
 
 ### Next actions, in order
 
 1. **Product work: fix the scoreboard's biggest miss groups**, shared logic
-   first, and report the scoreboard to B weekly in plain English. Start with
-   group 1 below ("this season", "last season", "last 10", "lately"
-   sometimes meaning 2025-26), then 2 (a game search with no season looks at
-   one season), then 3 (wrong kind of answer for the wording).
+   first, and report the scoreboard to B weekly in plain English. Next is
+   group 1 above (the wrong kind of answer for the wording), starting with
+   averages and team records that come back as game lists.
 2. **Alignment pass:** steps 1 to 5 are done ([alignment-pass.md](alignment-pass.md)).
    Step 5 (the data/question wall) finished with PR #744: every who-played and
    team-on-date decision now comes from box scores (rule in
