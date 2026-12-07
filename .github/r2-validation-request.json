@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "reviewed_sha": "7e6506dd38992e13e97c7df82407492fc714feb7",
+  "generation": "qualified-current-core-2026-v2-20261205",
+  "manifest_sha256": "e7197ef1ff629a101af686b2d70618d1cf8f70c7a41de89823e01c1d739b4957",
+  "tests": [
+    "tests/cloud_poeltl_full_season_real_data.py",
+    "tests/cloud_multi_team_absence_real_data.py",
+    "tests/cloud_team_stat_shorthand_real_data.py"
+  ],
+  "raw_qa_cases": []
+}
