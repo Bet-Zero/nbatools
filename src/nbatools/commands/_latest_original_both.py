@@ -477,6 +477,14 @@ def build_result(kwargs: dict, request: dict) -> FinderResult | NoResult:
                         "minute, which can't settle this bound, and no exact report time "
                         "is available"
                     )
+                # The stored minute stands for [m - 0.5, m + 1) minutes (0 for under
+                # one); a report time outside it contradicts the box score.
+                low = max(minutes - 0.5, 0) * 60
+                if not low <= seconds < (minutes + 1) * 60:
+                    return unavailable(
+                        f"{players[0]}'s box score ({minutes:g} minutes) and the official "
+                        "report's time disagree"
+                    )
         phrase = answer_phrase(
             row,
             players[0],
@@ -583,6 +591,33 @@ def _played_in(game, name: str, season: str, season_type: str) -> tuple[bool | N
         return True, None
     if unknown:
         return None, unknown[0]
+    return _ruled_out(game, name, season, season_type)
+
+
+def _ruled_out(game, name: str, season: str, season_type: str) -> tuple[bool | None, str | None]:
+    """A No for the whole game needs each team ruled out: its box score is
+    complete without him, or by his nearest games he wasn't on it that day."""
+    import pandas as pd
+
+    from nbatools.commands import _box_score_participation as box
+
+    row = game.iloc[0]
+    teams = [int(row.team_id), int(row.opponent_team_id)]
+    complete = box._complete_boxes([season], season_type)
+    open_teams = [t for t in teams if (int(row.game_id), t) not in complete]
+    if not open_teams:
+        return False, None
+    try:
+        player_id = box.player_id_for(
+            name, box._identity_rows([season], season_type), [season], season_type, set(teams)
+        )
+    except ValueError as exc:
+        return None, str(exc)
+    history = box._history(player_id, [season])
+    dates = pd.Series([pd.to_datetime(row.game_date, errors="coerce")])
+    for team in open_teams:
+        if box._team_on_dates(history, dates, team).iloc[0] is not False:
+            return None, ("1 game left out: the box score is incomplete, so who played is unknown.")
     return False, None
 
 

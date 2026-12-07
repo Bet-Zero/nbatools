@@ -295,3 +295,20 @@ def test_successful_full_reader_preserves_context_notes_without_stale_refusal(pa
     # Existing confidence scoring still accounts for the retained default; a
     # successful family reading is not an invented certainty score.
     assert 0 <= parsed["confidence"] < 0.85
+
+
+def test_played_first_never_hides_second_on_an_unread_side(pair_sample):
+    # Tatum's rows are Miami's before the latest game and Boston's after it; he
+    # is missing from that game, whose Celtics box doesn't add up, so whether
+    # he debuted for Boston is unknown.
+    latest = pair_sample["ids"][-1]
+    day = pair_sample["candidates"].set_index("game_id").game_date[latest]
+    rows = pd.read_csv(_box_path())
+    rows.loc[rows.player_id.eq(TATUM) & rows.game_date.lt(day), "team_id"] = 1610612748
+    rows.to_csv(_box_path(), index=False)
+    _list_in_box(latest, REAVES, LAL)
+    _break_box(latest, BOS)
+    result = execute_natural_query(_query("Reaves and Tatum"))
+    assert result.result_status == "no_result"
+    assert result.result_reason == "filter_not_supported"
+    assert not result.metadata.get("answer_phrase")

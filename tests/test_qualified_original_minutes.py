@@ -312,3 +312,12 @@ def test_exact_time_internal_note_preserves_decimal_text_beyond_binary_float(
     number = bound.split()[-2]
     assert number in result.metadata["answer_phrase"]
     assert number in str(result.metadata["applied_filters"])
+
+
+def test_report_time_that_contradicts_the_box_minute_is_unknown(exact_sample):
+    # Box 25 stands for 24:30-25:59; a report of 30:00 contradicts it, so the
+    # report can't be used to settle a bound the box alone can't.
+    sample, scope, gid = exact_sample
+    ledger = sample["ledger"]
+    ledger.loc[ledger.game_id.eq(gid) & ledger.player_id.eq(TATUM), "source_minutes"] = 30.0
+    unknown(execute_natural_query(question("at least 25 minutes", scope=scope)))

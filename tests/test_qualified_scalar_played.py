@@ -341,3 +341,26 @@ def test_no_candidate_appearance_is_data_unavailable_without_inferred_team(pair_
     assert result.metadata["player_context"]["player_id"] == TATUM
     assert result.metadata["team"] is None and not result.metadata.get("team_context")
     assert "No qualified candidate team" in " ".join(result.metadata["notes"])
+
+
+@pytest.mark.parametrize("earlier_team", [None, 1610612748])
+def test_unread_side_with_incomplete_other_box_is_unknown_not_no(pair_sample, earlier_team):
+    # Tatum is missing from the latest game and the Celtics box doesn't add up.
+    # With no other rows (None), or Miami rows before it and Boston rows after
+    # (a trade, then a Boston debut), nothing rules out that he played for Boston.
+    path = (
+        Path(os.environ["NBATOOLS_DATA_ROOT"])
+        / "data/raw/player_game_stats/2023-24_regular_season.csv"
+    )
+    rows = pd.read_csv(path)
+    latest = pair_sample["ids"][-1]
+    day = pair_sample["candidates"].set_index("game_id").game_date[latest]
+    tatum = rows.player_id.eq(TATUM)
+    if earlier_team is None:
+        rows = rows.loc[~tatum]
+    else:
+        # Miami before the game, Boston after: his team that day is unknown.
+        rows.loc[tatum & rows.game_date.lt(day), "team_id"] = earlier_team
+    scorer = rows.index[rows.game_id.eq(latest) & rows.team_id.eq(BOS) & rows.pts.gt(0)][0]
+    rows.drop(index=scorer).to_csv(path, index=False)
+    assert execute_natural_query(query()).result_status == "no_result"
