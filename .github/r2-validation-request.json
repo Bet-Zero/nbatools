@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "reviewed_sha": "e46023a3866aee3c01e44dd0170dc3652cf6e7aa",
+  "generation": "qualified-current-core-2026-v2-20261205",
+  "manifest_sha256": "e7197ef1ff629a101af686b2d70618d1cf8f70c7a41de89823e01c1d739b4957",
+  "tests": [
+    "tests/test_team_appearance_scope_real_data.py",
+    "tests/test_structured_participation_real_data.py",
+    "tests/test_mixed_participation_real_data.py",
+    "tests/test_qualified_participation_pair_real_data.py",
+    "tests/test_qualified_played_pair_real_data.py",
+    "tests/test_opponent_played_real_data.py",
+    "tests/test_lal_participation_stage_real_data.py",
+    "tests/test_cleveland_candidate_real_data.py",
+    "tests/test_core1_limited_participation_real_data.py"
+  ],
+  "raw_qa_cases": [
+    "suns_without_booker",
+    "warriors_with_curry_without_klay_2019_20",
+    "lakers_without_lebron",
+    "lakers_record_without_luka_public_sweep",
+    "lakers_record_with_reaves_without_luka_public_sweep",
+    "lakers_record_without_luk_public_sweep",
+    "warriors_wins_without_curry",
+    "lakers_record_with_luka_public_sweep",
+    "pqa_availability_short_lakers_w_luka",
+    "lakers_record_with_reaves_public_sweep",
+    "k08_scalar_absence_single_polarity",
+    "k08_mixed_participation_bounded_record",
+    "k08_mixed_participation_out_order_variant",
+    "k08_s4_team_without",
+    "k08_pair_missing_nonempty",
+    "qualified_played_pair_source_positive",
+    "qualified_played_pair_source_empty",
+    "k08_original_mixed_record",
+    "team_noun_warriors_record_2022_23",
+    "jokic_possessive_triple_double_record_wave5"
+  ]
+}
