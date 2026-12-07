@@ -74,8 +74,9 @@ current `main`. Previous checkpoint:
    original window (PR #740, which also stopped reported reasons cross-checking
    the packages at load time), and "what team was X on, on date D" plus the
    missed-games team detection (PR #741). PR #742 removed the ledger filters
-   and appearance selectors nothing called any more, and the played half of
-   "rested and X plays" now reads box scores too. Still on the question side:
+   and appearance selectors nothing called any more; every team-record
+   condition, including the played half of "rested and X plays", now goes
+   through the same box-score selection. Still on the question side:
    name lookups through team appearance lists (`resolve_complete_team_actor`)
    and listed-only names (`_listed_ids`); the data tools
    (`participation_coverage`, `assess_team_membership`) keep the dated

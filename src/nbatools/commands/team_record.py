@@ -744,7 +744,8 @@ def build_team_record_result(
                 else labels["legacy"] + "; each player is read on the side he played for"
             )
         caveats.append("Participation basis: " + basis)
-        caveats.extend(participation_notes)
+    # Games left out as unknown are always said, reason or not.
+    caveats.extend(participation_notes)
     if franchise_note := franchise_caveat(df, team):
         caveats.append(franchise_note)
     used_seasons = sample_season_span(df, seasons, last_n)
