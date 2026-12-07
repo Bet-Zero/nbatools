@@ -30,7 +30,9 @@ current `main`. Previous checkpoint:
   season); the ledger hasn't been re-scored yet.
   [Ledger](core1-acceptance-map.json) · [Original list](acceptance-baseline-pr582.md)
 - **Question scoreboard** (`make question-scoreboard`, 111 fan-style
-  questions, live site): **89 correct** after PR #746 (2026-12-07): "Kobe
+  questions, live site): **89 correct, 17 wrong, 5 refused, 0 errors** after
+  PR #746 (2026-12-07; 17 also had a number checked against the public
+  record): "Kobe
   games with 80+ points", "times Giannis scored 50" and similar now search
   every season when the current one has none (owner decision). Four of those
   cases' checks were corrected in PR #747 to accept a one-row game list in
