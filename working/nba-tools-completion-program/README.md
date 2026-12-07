@@ -18,8 +18,9 @@ current `main`. Previous checkpoint:
 - **With/without a player** team records now come from box scores for every
   team (PR #733, box-score rule in `docs/reference/query_guide.md`). Games
   whose box score is incomplete, or around a trade, are left out and counted
-  in the answer. Original-window, reported-reason and player-with-teammate
-  questions still use the old per-team packages.
+  in the answer. Player stats with or without a teammate and "games X missed"
+  now use box scores too (PR #735). Played checks in a team's last N games and
+  reported-reason questions still use the old per-team packages.
 - **Original Core-1 list:** K08 is 17 answered / 25 missing data / 4 current
   season. 24 of the 25 are one question in different wordings ("Lakers record
   with Anthony Davis out", 2025-26). The live site now answers it under the
@@ -53,10 +54,11 @@ current `main`. Previous checkpoint:
    (the data/question wall) is in progress: parts 1 (current season is an
    ordinary season) and 2 (team with/without from box scores) are merged.
    "With A and without B" followed by a bare season now reads both players
-   (PR after #733). Next: move the remaining participation users
-   (original-window, reported-reason, player-with-teammate questions) to box
-   scores, then retire the per-team packages with their paperwork tests and
-   tools.
+   (PR #734). Player-with-teammate stats and missed-games counts moved to box
+   scores (PR #735; its ledger-only tests were retired under decision B).
+   Next: move the last participation users (played checks in a team's last N
+   games, reported-reason questions) to box scores, then retire the per-team
+   packages with their paperwork tests and tools.
 2. **Product work** starts after step 5 of the pass (the data/question wall),
    which also applies the box-score rule so with/without works league-wide.
    Building the routine data lane (roadmap milestone 2) also waits for step 5.

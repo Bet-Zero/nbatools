@@ -316,8 +316,13 @@ out`, `when X doesn't play`) use it for every team; a box score counts as
 complete when its players' points add up to the team's. A game that is unknown
 (an incomplete box score, or a stretch where the player's team is unknown) is
 left out and the answer says how many. Player stats with or without a teammate
-(`LeBron stats without Davis`) and original-window and reported-reason
-questions still use the stricter rule; moving them is in progress.
+(`LeBron stats without Davis`) and games a player missed (`How many games did
+Jimmy Butler miss in 2025-26?`) use it too: missed games are counted on every
+team he was on, by his nearest games before and after in any season type,
+so a season he sat out while on the team still counts.
+Played checks in a team's last N games (`Did Tatum play in the Lakers' last
+game against Boston?`) and reported-reason questions still use the stricter
+rule; moving them is in progress.
 
 ## Team records
 

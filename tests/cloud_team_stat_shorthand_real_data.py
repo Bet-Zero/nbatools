@@ -55,7 +55,6 @@ def test_qualified_team_noun_thresholds_across_consumers(tmp_path, monkeypatch):
             assert {int(r["game_id"]) for r in body["sections"].get("finder", [])} == set(
                 expected.game_id
             )
-            assert body["metadata"]["membership_coverage"]["complete"]
             structured = execute_structured_query(
                 "game_finder",
                 season="2022-23",

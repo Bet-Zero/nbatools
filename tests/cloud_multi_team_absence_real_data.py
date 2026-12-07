@@ -176,7 +176,6 @@ def test_native_exact_game_date_scopes_and_single_club_control(tmp_path, monkeyp
                 assert _ids(structured) == expected
             else:
                 assert structured.result_reason == "no_match"
-                assert structured.result.metadata["membership_coverage"]["missed_games"] == 0
             receipts.append(
                 dict(
                     query=question,
@@ -194,10 +193,6 @@ def test_native_exact_game_date_scopes_and_single_club_control(tmp_path, monkeyp
         assert control.result_status == "ok" and control.to_dict()["sections"]["count"] == [
             {"count": 0}
         ]
-        # Missing-ledger control only; the separately qualified stage remains positive.
-        full = execute_natural_query("How many games did Jakob Poeltl miss in 2022-23?")
-        assert full.result_status == "no_result" and full.result_reason == "no_data"
-        assert full.result.metadata["membership_coverage"]["missed_games"] is None
         output = (
             Path(
                 __import__("os").environ.get(

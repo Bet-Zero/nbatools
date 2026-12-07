@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from nbatools.api import app
 from nbatools.data_source import reset_data_source_cache
 from nbatools.query_service import execute_natural_query, execute_structured_query
+from tests.box_score_fixtures import fill_in_files
 
 pytestmark = [pytest.mark.fixture_data, pytest.mark.query]
 
@@ -44,6 +45,8 @@ def source(tmp_path, monkeypatch):
     players[~(players.player_id.eq(PLAYER) & players.game_id.isin([365, 386, 389, 395]))].to_csv(
         path, index=False
     )
+    # Who played comes from box scores: a fill-in keeps them adding up.
+    fill_in_files(root, suffix)
     raw = json.dumps(
         {
             "classification": "controlled fixture, no NBA evidence",
@@ -104,8 +107,10 @@ def test_natural_absence_excludes_verified_prejoin_game_and_preserves_home_scope
 
 
 def test_away_scope_and_exact_date_preserved(source):
+    # Box scores (query guide, "Who played"): his nearest games before and
+    # after 365 are Miami games, so he missed it while on Miami.
     result = execute_natural_query("How many away games did Jimmy Butler miss in 2025-26?")
-    assert ids(result) == {395}
+    assert ids(result) == {365, 395}
     result = execute_natural_query("Which games did Jimmy Butler miss on 2025-12-10 in 2025-26?")
     assert ids(result) == {386}
 
@@ -117,12 +122,7 @@ def test_natural_team_record_keeps_original_team_and_opponent(source):
     # nearest games before and after 365, 386 and 395 are all Miami games (the
     # one before 365 is last season's).
     from nbatools.commands.natural_query import parse_query
-    from nbatools.dataframe_cache import FRAME_CACHE
-    from tests.box_score_fixtures import fill_in_files
 
-    fill_in_files(source[0], SEASON + "_regular_season.csv")
-    FRAME_CACHE.clear()
-    reset_data_source_cache()
     original = "Lakers record vs Miami without Jimmy Butler in 2025-26"
     request = parse_query(original)
     result = execute_structured_query(
@@ -149,7 +149,12 @@ def test_http_natural_and_structured_membership_are_real_consumers(source):
     assert response.status_code == 200
     body = response.json()
     assert body["result_status"] == "ok"
-    assert {int(r["game_id"]) for r in body["result"]["sections"]["finder"]} == {386, 389, 395}
+    assert {int(r["game_id"]) for r in body["result"]["sections"]["finder"]} == {
+        365,
+        386,
+        389,
+        395,
+    }
     for day, gid, wanted_member, wanted_part in [
         ("2025-10-29", 365, "not_member", "not_member"),
         ("2025-12-10", 386, "member", "did_not_play"),
@@ -195,16 +200,18 @@ def test_missing_member_participation_stays_unknown_and_blocks_missed_count(sour
     )
     row = result.to_dict()["sections"]["summary"][0]
     assert (row["membership_state"], row["participation_state"]) == ("member", "unknown")
+    # Missed games come from box scores, which still show he didn't play 389.
     result = execute_natural_query("Which games did Jimmy Butler miss in 2025-26?")
-    assert result.result_status == "no_result" and result.result_reason != "no_match"
+    assert ids(result) == {365, 386, 389, 395}
 
 
-def test_verified_nonmember_is_an_empty_eligible_sample_not_a_zero_record(source):
+def test_box_scores_settle_his_team_on_a_date(source):
+    # His nearest games before and after 2025-10-29 are Miami games, so he was
+    # on Miami and missed game 365 (query guide, "Who played").
     result = execute_natural_query(
         "Heat record without Jimmy Butler while on the team on 2025-10-29"
     )
-    assert result.result_status == "no_result" and result.result_reason == "no_match"
-    assert result.to_dict()["sections"] == {}
+    assert ids(result, "game_log") == {365}
 
 
 def test_player_statistical_and_teammate_filters_keep_subject(source):

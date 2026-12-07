@@ -144,10 +144,13 @@ source gives only in part are refused in plain words.
 
 **Progress (step 5, part 2):** team records with or without a player read who
 played from box scores for every team (PR #733, `_box_score_participation`);
-games it can't settle are left out and counted in the answer. Original-window,
-reported-reason and player-with-teammate questions still use the old packages.
-Next: move those last users to box scores, then retire the per-team
-participation packages with their paperwork tests and tools.
+games it can't settle are left out and counted in the answer. Player stats
+with or without a teammate and "games X missed" counts (read on each team he
+played for) followed in the next PR; tests that only checked the old per-game
+ledger were retired. Played checks in a team's last N games and reported-reason
+questions still use the old packages. Next: move those last users to box
+scores, then retire the per-team participation packages with their paperwork
+tests and tools.
 
 ## 7. Clutter
 

@@ -1010,7 +1010,11 @@ def _execute_build_result(
         if exc.coverage:
             result.metadata["data_scope"] = exc.coverage
         return result
-    result = _execute_route_result(route, kwargs, extra_conditions)
+    from nbatools.commands._box_score_participation import collecting_notes
+
+    with collecting_notes() as participation_notes:
+        result = _execute_route_result(route, kwargs, extra_conditions)
+    result = _add_participation_notes(result, participation_notes)
     if coverage:
         result.metadata["data_scope"] = coverage
         result.current_through = coverage["through"]
@@ -1028,6 +1032,21 @@ def _execute_build_result(
             )
         notes.extend(suppress_unqualified_metrics(result, route, coverage))
         result = _append_result_notes(result, notes)
+    return result
+
+
+def _add_participation_notes(result, notes: list[str]):
+    """Who-played notes from box scores, on the answer (caveats) or refusal (notes)."""
+    if not notes:
+        return result
+    shown = set(getattr(result, "caveats", None) or []) | set(getattr(result, "notes", None) or [])
+    new = [note for note in notes if note not in shown]
+    if not new:
+        return result
+    if isinstance(result, NoResult):
+        result.notes = [*(result.notes or []), *new]
+    else:
+        result.caveats = [*(result.caveats or []), *new]
     return result
 
 

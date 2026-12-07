@@ -9,6 +9,7 @@ import pytest
 from nbatools.commands.game_finder import _apply_filters
 from nbatools.data_source import reset_data_source_cache
 from nbatools.query_service import execute_natural_query, execute_structured_query
+from tests.box_score_fixtures import fill_in_files
 
 pytestmark = [pytest.mark.query, pytest.mark.fixture_data]
 
@@ -34,6 +35,8 @@ def test_disjoint_dates_do_not_require_or_include_intervening_unknown_game(tmp_p
     target.parent.mkdir(parents=True, exist_ok=True)
     evidence.to_csv(target, index=False)
     players.loc[~selected].to_csv(path, index=False)
+    # Who played comes from box scores: a fill-in keeps them adding up.
+    fill_in_files(root, filename)
     monkeypatch.setenv("DATA_SOURCE", "local")
     monkeypatch.setenv("NBATOOLS_DATA_ROOT", str(root))
     reset_data_source_cache()
@@ -75,14 +78,17 @@ def test_disjoint_dates_do_not_require_or_include_intervening_unknown_game(tmp_p
         assert {"Dates", "Date range"} <= {
             f["label"] for f in intersected.metadata["applied_filters"]
         }
-        unknown = execute_natural_query(
-            f"how many games did LeBron miss on {dates[0]}, {dates[1]} and {dates[2]} in 2025-26"
-        )
-        assert unknown.result_status == "no_result", unknown.metadata
-        wider = execute_natural_query(
-            f"how many games did LeBron miss from {dates[0]} to {dates[2]} in 2025-26"
-        )
-        assert wider.result_status == "no_result", wider.metadata
+        # His rows were removed from all three games and the box scores add
+        # up, so box scores show he missed the middle game too.
+        for query in [
+            f"how many games did LeBron miss on {dates[0]}, {dates[1]} and {dates[2]} in 2025-26",
+            f"how many games did LeBron miss from {dates[0]} to {dates[2]} in 2025-26",
+        ]:
+            all_three = execute_natural_query(query)
+            assert all_three.result_status == "ok", all_three.metadata
+            sections = all_three.result.to_dict()["sections"]
+            assert sections["count"][0]["count"] == 3
+            assert {int(r["game_id"]) for r in sections["finder"]} == set(games.game_id)
     finally:
         reset_data_source_cache()
 

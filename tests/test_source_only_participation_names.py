@@ -421,23 +421,18 @@ def test_source_only_presence_selects_known_played_or_explicit_zero(
     query = f"{prefix}{subject} with {names} in {SEASON} on {day}"
     result = execute_natural_query(query)
     # Box scores are proof: a listed player with no box-score row never played
-    # for the Lakers, whatever the listing says.
+    # for the Lakers, whatever the listing says, so no game had him playing.
     lakers = subject.startswith("Lakers")
     assert result.result_status == ("no_result" if lakers else "ok"), result.metadata
     assert result.metadata["with_player"] == names
     sections = result.result.to_dict()["sections"]
     if lakers:
         assert result.result.result_reason == "no_match"
-        actual = sections.get("game_log", [])
-        assert actual == []
-        return
+        assert sections.get("game_log", []) == []
     else:
         assert result.route == "player_game_finder"
-        assert sections["count"][0]["count"] == day_index
-        actual = sections.get("finder", [])
-    assert [int(r["game_id"]) for r in actual] == (
-        [int(games.game_id.iloc[1])] if day_index else []
-    )
+        assert sections["count"][0]["count"] == 0
+        assert sections.get("finder", []) == []
 
 
 @pytest.mark.parametrize("damage", ["unknown", "missing", "other_game", "wrong_date"])
@@ -482,7 +477,9 @@ def test_unindexed_presence_pair_cannot_drop_unresolved_second_name(listed_pair,
 
 
 @pytest.mark.parametrize("state", ["played", "unknown"])
-def test_later_appearance_cannot_erase_exact_game_source_state(listed_root, state):
+def test_box_score_settles_a_listed_teammate_whatever_the_listing_says(listed_root, state):
+    # He has a box-score row for a later Lakers game but none for this one, so
+    # he didn't play in it (query guide, "Who played").
     root, target, rows, games = listed_root
     path = root / "data/raw/player_game_stats/2025-26_regular_season.csv"
     players = pd.read_csv(path)
@@ -497,11 +494,9 @@ def test_later_appearance_cannot_erase_exact_game_source_state(listed_root, stat
     rows.to_csv(target, index=False)
     query = f"How many LeBron James games with {NAME} in {SEASON} on {games.game_date.iloc[1]}"
     result = execute_natural_query(query)
-    assert result.result_status == ("ok" if state == "played" else "no_result"), result.metadata
-    if state == "played":
-        sections = result.result.to_dict()["sections"]
-        assert sections["count"][0]["count"] == 1
-        assert [int(r["game_id"]) for r in sections["finder"]] == [int(games.game_id.iloc[1])]
+    assert result.result_status == "ok", result.metadata
+    sections = result.result.to_dict()["sections"]
+    assert sections["count"][0]["count"] == 0
 
 
 def test_unknown_presence_after_stat_clause_is_not_dropped(listed_root):
@@ -517,47 +512,5 @@ def test_unknown_presence_after_stat_clause_is_not_dropped(listed_root):
 )
 def test_resolved_presence_cannot_hide_extra_unknown_name(listed_root, condition):
     query = bounded(f"How many LeBron James games {condition}", listed_root[3])
-    result = execute_natural_query(query)
-    assert result.result_status == "no_result", result.metadata
-
-
-@pytest.mark.parametrize("damage", ["team", "date"])
-def test_source_played_conflicting_exact_game_appearance_is_unavailable(listed_root, damage):
-    root, _, _, games = listed_root
-    path = root / "data/raw/player_game_stats/2025-26_regular_season.csv"
-    players = pd.read_csv(path)
-    other = players.loc[
-        players.player_name.eq("LeBron James") & players.game_id.eq(games.game_id.iloc[1])
-    ].assign(player_id=999001, player_name=NAME)
-    assert len(other) == 1
-    if damage == "team":
-        other.team_id = 1610612738
-    else:
-        other.game_date = "2025-01-01"
-    pd.concat([players, other]).to_csv(path, index=False)
-    query = f"How many LeBron James games with {NAME} in {SEASON} on {games.game_date.iloc[1]}"
-    result = execute_natural_query(query)
-    assert result.result_status == "no_result", result.metadata
-
-
-@pytest.mark.parametrize("damage", ["third_side", "opponent_wrong_date"])
-def test_later_appearance_cannot_turn_wrong_same_game_association_into_zero(listed_root, damage):
-    root, target, rows, games = listed_root
-    path = root / "data/raw/player_game_stats/2025-26_regular_season.csv"
-    players = pd.read_csv(path)
-    later = (
-        players.loc[players.player_name.eq("LeBron James")]
-        .iloc[2:3]
-        .assign(player_id=999001, player_name=NAME)
-    )
-    pd.concat([players, later]).to_csv(path, index=False)
-    mask = rows.game_id.eq(games.game_id.iloc[1])
-    if damage == "third_side":
-        rows.loc[mask, "team_id"] = 1610612744
-    else:
-        rows.loc[mask, "team_id"] = games.opponent_team_id.iloc[1]
-        rows.loc[mask, "game_date"] = "2025-01-01"
-    rows.to_csv(target, index=False)
-    query = f"How many LeBron James games with {NAME} in {SEASON} on {games.game_date.iloc[1]}"
     result = execute_natural_query(query)
     assert result.result_status == "no_result", result.metadata

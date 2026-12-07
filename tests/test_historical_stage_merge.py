@@ -66,7 +66,13 @@ def test_missed_count_and_structured_list_have_distinct_output_contracts(count_s
     added = pd.DataFrame([players.iloc[0]] * len(more_games)).reset_index(drop=True)
     added["game_id"] = more_games.game_id.to_numpy()
     added["game_date"] = more_games.game_date.to_numpy()
-    pd.concat([players, added], ignore_index=True).to_csv(player_path, index=False)
+    players = pd.concat([players, added], ignore_index=True)
+    # Who played comes from box scores: a fill-in scores the rest of each
+    # team's points, so the five games without him are known misses.
+    from tests.box_score_fixtures import with_fill_ins
+
+    teams = pd.read_csv(root / "raw/team_game_stats" / SUFFIX)
+    with_fill_ins(teams, players).to_csv(player_path, index=False)
     if zero:
         (root / "raw/player_game_availability" / SUFFIX).unlink()
     bind()

@@ -273,7 +273,11 @@ def test_targeted_pdf_fallback_and_date_bounded_missed_counts(tmp_path, monkeypa
         ("number of games LeBron James missed on October 26, 2025", 1),
     ]:
         result = execute_natural_query(query)
-        assert result.result_status == "ok", result.metadata
+        assert result.result_status == "ok", (
+            result.result_reason,
+            result.result.notes,
+            result.metadata.get("unsupported_filters"),
+        )
         assert result.route == "game_finder"
         assert result.result.to_dict()["sections"]["count"][0]["count"] == expected
         assert "LeBron James missed" in result.metadata["answer_phrase"]
@@ -506,8 +510,14 @@ def test_published_source_only_presence_count_is_verified_zero(names):
     positive_sections = positive.result.to_dict()["sections"]
     assert positive_sections["count"] == [{"count": 1}]
     assert [(int(r["game_id"]), r["pts"]) for r in positive_sections["finder"]] == [(21400001, 26)]
-    unknown = execute_natural_query(f"How many Anthony Davis games with {names} in 2014-15")
-    assert unknown.result_status == "no_result", unknown.metadata
+    # Box scores (query guide, "Who played"): Young has no box-score row all
+    # season, so he never played for the Pelicans and no Davis game had him.
+    season = execute_natural_query(f"How many Anthony Davis games with {names} in 2014-15")
+    assert season.result_status == "ok", season.metadata
+    assert season.result.to_dict()["sections"]["count"] == [{"count": 0}]
+    # An empty count carries the note with the answer's notes.
+    shown = season.result.caveats + season.result.notes
+    assert "Patric Young didn't play for NOP in 2014-15." in shown
 
 
 @pytest.mark.slow

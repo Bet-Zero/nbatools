@@ -274,3 +274,104 @@ def test_the_real_data_oracle_reads_the_story_the_same_way(data, tmp_path):
     assert (cal.games, cal.left_out, cal.never_on_team) == (6, 0, True)
     one_day = record_without("AAA", "2025-26", ANN, root=root, dates=("2025-10-13", "2025-10-13"))
     assert (one_day.games, one_day.left_out) == (0, 1)
+
+
+def test_player_games_without_a_teammate_read_his_team_box_score(data):
+    from nbatools.commands.data_utils import load_player_games_for_seasons
+
+    rows = load_player_games_for_seasons(["2025-26"], "Regular Season")
+    bob = rows.loc[rows.player_name.eq("Bob Bell")]
+    with box.collecting_notes() as notes:
+        chosen = box.filter_rows(bob, "Ann Able", ["2025-26"], "Regular Season", played=False)
+    assert sorted(int(g) for g in chosen.game_id) == [2, 4, 5]
+    assert notes == ["1 game left out: the box score is incomplete, so who played is unknown."]
+    with box.collecting_notes() as notes:
+        chosen = box.filter_rows(bob, "Ann Able", ["2025-26"], "Regular Season", played=True)
+    assert sorted(int(g) for g in chosen.game_id) == [1, 3]
+
+
+def test_missed_games_are_read_on_each_of_his_teams(data):
+    from nbatools.commands.data_utils import load_team_games_for_seasons
+
+    every = load_team_games_for_seasons(["2025-26"], "Regular Season")
+    with box.collecting_notes() as notes:
+        missed = box.missed_games(every, "Ann Able", ["2025-26"], "Regular Season")
+    assert sorted(int(g) for g in missed.game_id) == [2]
+    assert notes == [
+        "1 game left out: around a trade, signing or the end of the data, "
+        "it isn't known which team the player was on."
+    ]
+    ccc = every.loc[every.team_abbr.eq("CCC")]
+    with box.collecting_notes() as notes:
+        missed = box.missed_games(ccc, "Ann Able", ["2025-26"], "Regular Season", team_named=True)
+    assert missed.empty and notes == ["Ann Able didn't play for CCC in 2025-26."]
+
+
+def test_with_a_player_never_on_the_team_is_empty_and_says_so(data):
+    # Cal never played for AAA, so no AAA game had him, incomplete game 6 included.
+    ids, notes = games("AAA", with_="Cal Cole")
+    assert ids == []
+    assert notes == ["Cal Cole didn't play for AAA in 2025-26."]
+
+
+def test_missing_a_whole_season_type_still_counts_while_on_the_team(data, tmp_path):
+    # An AAA playoff game on Oct 4 (complete box) doesn't list Ann. She has no
+    # playoff games at all, but her regular-season games on Oct 1 and Oct 5
+    # are for AAA, so she missed it while on AAA (query guide, "Who played").
+    from nbatools.commands.data_utils import load_team_games_for_seasons
+
+    folder = tmp_path / "data" / "raw"
+    teams = pd.read_csv(folder / "team_game_stats/2025-26_regular_season.csv")
+    players = pd.read_csv(folder / "player_game_stats/2025-26_regular_season.csv")
+    game = {"game_id": 11, "game_date": "2025-10-04", "season_type": "Playoffs"}
+    teams.loc[teams.game_id.eq(2)].assign(**game).to_csv(
+        folder / "team_game_stats/2025-26_playoffs.csv", index=False
+    )
+    players.loc[players.game_id.eq(2)].assign(**game).to_csv(
+        folder / "player_game_stats/2025-26_playoffs.csv", index=False
+    )
+    reset_data_source_cache()
+    FRAME_CACHE.clear()
+    playoffs = load_team_games_for_seasons(["2025-26"], "Playoffs")
+    for named, candidates in [
+        (True, playoffs.loc[playoffs.team_abbr.eq("AAA")]),
+        (False, playoffs),
+    ]:
+        with box.collecting_notes() as notes:
+            missed = box.missed_games(
+                candidates, "Ann Able", ["2025-26"], "Playoffs", team_named=named
+            )
+        assert sorted(int(g) for g in missed.game_id) == [11]
+        assert notes == []
+
+
+def test_a_window_after_she_left_is_not_never_on_the_team(data):
+    # Ann played for AAA on Oct 1 and 5, so she was on AAA this season. AAA's
+    # games from Oct 12 come after she left: none is a game she missed, and
+    # "didn't play for AAA" would be false.
+    from nbatools.commands.data_utils import load_team_games_for_seasons
+
+    frame = load_team_games_for_seasons(["2025-26"], "Regular Season")
+    late = frame.loc[frame.team_abbr.eq("AAA") & frame.game_date.ge("2025-10-12")]
+    assert len(late) == 2
+    chosen = box.select_games(
+        late, [("Ann Able", False)], ["2025-26"], "Regular Season", while_on_team=True
+    )
+    assert chosen.games.empty and chosen.notes == []
+    with box.collecting_notes() as notes:
+        missed = box.missed_games(late, "Ann Able", ["2025-26"], "Regular Season", team_named=True)
+    assert missed.empty and notes == []
+
+
+def test_a_season_missing_its_team_file_still_gives_his_history(data, tmp_path):
+    # A 2024-25 player file with no team file beside it (as a staged copy may
+    # have) must not blank her 2025-26 games, and its own rows still count.
+    folder = tmp_path / "data" / "raw" / "player_game_stats"
+    rows = pd.read_csv(folder / "2025-26_regular_season.csv")
+    rows.loc[rows.game_id.eq(1)].assign(game_id=99, season="2024-25").to_csv(
+        folder / "2024-25_regular_season.csv", index=False
+    )
+    reset_data_source_cache()
+    FRAME_CACHE.clear()
+    history = box._history(ANN, ["2025-26"])
+    assert set(history.game_id) >= {1, 3, 7, 8, 99}

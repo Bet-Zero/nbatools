@@ -53,6 +53,11 @@ def snapshot(tmp_path, monkeypatch):
     reciprocal = teams.copy()
     reciprocal["team_id"] = games.away_team_id
     reciprocal["opponent_team_id"] = TEAM
+    # The other side of each game is the opponent's own row.
+    for own, other in [("team_abbr", "opponent_team_abbr"), ("team_name", "opponent_team_name")]:
+        reciprocal[own], reciprocal[other] = teams[other], teams[own]
+    reciprocal["is_home"], reciprocal["is_away"] = teams.is_away, teams.is_home
+    reciprocal["wl"] = teams.wl.map({"W": "L", "L": "W"})
     teams = pd.concat([teams, reciprocal], ignore_index=True)
     teams.to_csv(root / "raw/team_game_stats" / SUFFIX, index=False)
     availability = (

@@ -2683,7 +2683,10 @@ def filter_without_player(
     without_player_reason: str | None = None,
     reason_evidence: dict | None = None,
 ) -> pd.DataFrame:
-    """Filter using explicit same-team game-day nonparticipation observations."""
+    """Games where the player didn't play, from box scores (query guide, "Who played").
+
+    A reported reason ("resting") needs the injury reports, not box scores.
+    """
     if without_player_reason is not None:
         if without_player_reason != "reported_rest":
             raise ValueError("Unsupported reported absence reason")
@@ -2697,9 +2700,9 @@ def filter_without_player(
             opponent_context=bool(opponent),
             evidence=reason_evidence,
         )
-    from nbatools.commands._participation_observations import filter_absent
+    from nbatools.commands._box_score_participation import filter_rows
 
-    return filter_absent(df, without_player, seasons, season_type, opponent_context=bool(opponent))
+    return filter_rows(df, without_player, seasons, season_type, played=False, opponent=opponent)
 
 
 def filter_with_player(
@@ -2711,55 +2714,10 @@ def filter_with_player(
     strict_team_match: bool = False,
     opponent: str | list[str] | tuple[str, ...] | None = None,
 ) -> pd.DataFrame:
-    """Select played games, qualifying side ownership for an explicit matchup."""
-    if opponent:
-        from nbatools.commands._participation_observations import filter_played
+    """Games where the player played, from box scores (query guide, "Who played")."""
+    from nbatools.commands._box_score_participation import filter_rows
 
-        return filter_played(df, with_player, seasons, season_type, opponent_context=True)
-    player_df = load_player_games_for_seasons(seasons, season_type)
-    if "minutes" not in player_df.columns:
-        raise ValueError("Played participation requires canonical minutes")
-    played = player_df.loc[pd.to_numeric(player_df.minutes, errors="coerce").gt(0)]
-    from nbatools.commands._participation_observations import filter_played, load_observations
-    from nbatools.commands._player_identity import select_player_rows
-
-    observed = load_observations(seasons, season_type)
-    from nbatools.commands._dated_membership import load_membership
-
-    intervals = load_membership(seasons)
-    for name in with_player.split(" and "):
-        if not select_player_rows(intervals, name).empty:
-            return filter_played(
-                df, with_player, seasons, season_type, allow_appearance_omission=True
-            )
-        listed = select_player_rows(observed, name)
-        if not listed.empty:
-            # Merge exact-game source facts with positive appearances before
-            # testing any sibling predicate. Source unknown never means zero.
-            return filter_played(
-                df, with_player, seasons, season_type, allow_appearance_omission=True
-            )
-    if " and " in with_player:
-        for name in with_player.split(" and "):
-            df = filter_with_player(df, name, seasons, season_type, team, strict_team_match)
-        return df
-    p_rows = player_game_ids(played, with_player, team=team)
-
-    if p_rows.empty:
-        return df.iloc[0:0].copy()
-
-    if team:
-        # Franchise-aware: Durant's Seattle games are Thunder games with him.
-        team_games = set(p_rows.loc[team_value_mask(p_rows, team), "game_id"])
-        if strict_team_match and not team_games:
-            return df.iloc[0:0].copy()
-    elif _same_side_columns(df, p_rows):
-        # "LeBron games with Davis": games they played together, not against.
-        return df[_same_side_mask(df, p_rows)].copy()
-    else:
-        team_games = set(p_rows["game_id"])
-
-    return df[df["game_id"].isin(team_games)].copy()
+    return filter_rows(df, with_player, seasons, season_type, played=True, opponent=opponent)
 
 
 def add_usage_ast_reb_rate_columns(

@@ -260,13 +260,12 @@ def build_result(
     if missing:
         raise ValueError(f"Missing required columns: {missing}")
 
-    membership_coverage = None
     if membership_player is not None:
         if last_n is not None and last_n_scope in WINDOW_SCOPES:
             raise ValueError("Original last-N windows across membership clubs are not supported")
         if without_player not in (None, membership_player) or without_player_reason is not None:
             raise ValueError("Membership missed-game scope requires one participation subject")
-        from nbatools.commands._membership_games import missed_membership_games
+        from nbatools.commands._box_score_participation import missed_games
 
         scoped = _apply_filters(
             df,
@@ -284,16 +283,7 @@ def build_result(
             end_date=end_date,
             game_dates=game_dates,
         )
-        df, membership_coverage = missed_membership_games(
-            scoped, membership_player, seasons, season_type, team_scoped=bool(team)
-        )
-        if not membership_coverage["complete"]:
-            return NoResult(
-                query_class="finder",
-                reason="no_data",
-                metadata={"membership_coverage": membership_coverage},
-                notes=["Incomplete qualified membership or participation; missed total withheld."],
-            )
+        df = missed_games(scoped, membership_player, seasons, season_type, team_named=bool(team))
         without_player = None
 
     if without_player_reason is not None:
@@ -369,7 +359,7 @@ def build_result(
     if df.empty:
         return NoResult(
             query_class="finder",
-            metadata={"membership_coverage": membership_coverage} if membership_coverage else {},
+            metadata={},
         )
 
     stat_col = None
@@ -447,7 +437,7 @@ def build_result(
 
     return FinderResult(
         games=df[output_cols].copy(),
-        metadata={"membership_coverage": membership_coverage} if membership_coverage else {},
+        metadata={},
         current_through=current_through,
         caveats=(
             [f"playoff series situation: {series_situation_label(series_situation)}"]

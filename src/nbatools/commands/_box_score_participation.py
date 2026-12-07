@@ -16,6 +16,8 @@ many games were left out and why. Nothing is guessed.
 from __future__ import annotations
 
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 
 import pandas as pd
@@ -57,7 +59,9 @@ def _player_rows(seasons: list[str], season_type: str) -> pd.DataFrame:
         try:
             rows = load_player_games_for_seasons(seasons, season_type)
         except FileNotFoundError:
-            return _EMPTY.copy()
+            # One season's files missing must not blank the others: read each
+            # season's own box scores, which are all who-played needs.
+            rows = _raw_player_rows(seasons, season_type)
         if rows.empty:
             return _EMPTY.copy()
         if not {"game_id", "team_id", "player_id", "minutes"}.issubset(rows.columns):
@@ -78,6 +82,17 @@ def _player_rows(seasons: list[str], season_type: str) -> pd.DataFrame:
     return FRAME_CACHE.get_or_load(
         ("box-score-player-rows", data_source_cache_key(), tuple(seasons), season_type), load
     )
+
+
+def _raw_player_rows(seasons: list[str], season_type: str) -> pd.DataFrame:
+    """Each season's player box-score file as written, skipping missing ones."""
+    from nbatools.commands.data_utils import normalize_season_type
+    from nbatools.data_source import data_exists, data_read_csv
+
+    safe = normalize_season_type(season_type)
+    paths = [f"data/raw/player_game_stats/{season}_{safe}.csv" for season in seasons]
+    frames = [data_read_csv(path) for path in paths if data_exists(path)]
+    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
 
 
 def _complete_boxes(seasons: list[str], season_type: str) -> frozenset[tuple[int, int]]:
@@ -210,6 +225,50 @@ def _team_on_dates(player_games: pd.DataFrame, dates: pd.Series, team_id: int) -
     return pd.Series(out, index=dates.index, dtype=object)
 
 
+def _identity_rows(seasons: list[str], season_type: str) -> pd.DataFrame:
+    """Box-score rows to read a name on: this season type first, then the
+    others, since he may have no games of this type."""
+    kinds = dict.fromkeys([season_type, *HISTORY_TYPES])
+    return pd.concat([_player_rows(seasons, kind) for kind in kinds], ignore_index=True)
+
+
+def _team_dates(seasons: list[str], season_type: str) -> pd.DataFrame:
+    """Every team-game's date in these seasons: (team_id, game_date)."""
+
+    def load() -> pd.DataFrame:
+        from nbatools.commands.data_utils import load_team_games_for_seasons
+
+        try:
+            teams = load_team_games_for_seasons(seasons, season_type)
+        except FileNotFoundError:
+            teams = pd.DataFrame()
+        if teams.empty:
+            return pd.DataFrame({"team_id": pd.Series(dtype="int64"), "game_date": []})
+        return pd.DataFrame(
+            {
+                "team_id": pd.to_numeric(teams.team_id).astype("int64"),
+                "game_date": pd.to_datetime(teams.game_date, errors="coerce"),
+            }
+        )
+
+    return FRAME_CACHE.get_or_load(
+        ("box-score-team-dates", data_source_cache_key(), tuple(seasons), season_type), load
+    )
+
+
+def _never_on(history: pd.DataFrame, team_id: int, seasons: list[str], season_type: str) -> bool:
+    """Never on the team in these seasons: no game for it around them, or
+    every one of the team's game dates (not just the asked-about games, which
+    a date window may narrow to after he left) falls off the team."""
+    if not ((history.team_id == team_id) & history.played).any():
+        return True
+    dates = _team_dates(seasons, season_type)
+    dates = dates.loc[dates.team_id.eq(team_id), "game_date"]
+    return not dates.empty and all(
+        value is False for value in _team_on_dates(history, dates, team_id)
+    )
+
+
 def _side_teams(candidates: pd.DataFrame, side: str) -> list[list[int]]:
     teams = pd.to_numeric(candidates.team_id).astype("int64").tolist()
     if side == "team":
@@ -260,7 +319,9 @@ def select_games(
     result = Selection(candidates)
 
     for name, played in conditions:
-        player_id = player_id_for(name, rows, seasons, season_type, own_ids | other_ids)
+        player_id = player_id_for(
+            name, _identity_rows(seasons, season_type), seasons, season_type, own_ids | other_ids
+        )
         mine = rows.loc[rows.player_id.eq(player_id)]
         appeared = set(zip(mine.loc[mine.played, "game_id"], mine.loc[mine.played, "team_id"]))
         player_side = side
@@ -285,27 +346,28 @@ def select_games(
         # The one team whose box score this condition reads, if there is one.
         side_ids = {t for teams in sides for t in teams}
         one_team = next(iter(side_ids)) if len(side_ids) == 1 and player_side != "game" else None
-        never = (
-            not played
-            and one_team is not None
-            and not ((mine.team_id == one_team) & mine.played).any()
-        )
-        if never:
-            # Never on the team: every game is one he didn't play for it.
-            label = team_label
-            if player_side != "team" and "opponent_team_abbr" in candidates.columns:
-                label = str(candidates.opponent_team_abbr.iloc[0])
-            result.never_on_team.append((name, label))
-            for state in states:
-                state.append(HOLDS)
-            continue
-
         on_team = None
         if while_on_team and not played:
             if one_team is None:
                 raise ValueError("'While on the team' needs one team")
             dates = pd.to_datetime(candidates.get("game_date"), errors="coerce")
-            on_team = _team_on_dates(_history(player_id, seasons), dates, one_team).tolist()
+            history = _history(player_id, seasons)
+            on_team = _team_on_dates(history, dates, one_team).tolist()
+            # His whole history (other season types, adjacent seasons) says
+            # whether he was ever on the team in these games.
+            never = _never_on(history, one_team, seasons, season_type)
+        else:
+            never = one_team is not None and not ((mine.team_id == one_team) & mine.played).any()
+        if never:
+            # Never on the team: every game is one he didn't play for it, so
+            # "without" holds and "with" fails in each, whatever the box.
+            label = team_label
+            if player_side != "team" and "opponent_team_abbr" in candidates.columns:
+                label = str(candidates.opponent_team_abbr.iloc[0])
+            result.never_on_team.append((name, label))
+            for state in states:
+                state.append(FAILS if played else HOLDS)
+            continue
 
         for i, (game, teams) in enumerate(zip(games, sides)):
             if any((game, t) in appeared for t in teams):
@@ -342,3 +404,110 @@ def select_games(
         when = f" in {season_label}" if season_label else ""
         result.notes.append(f"{name} didn't play for {team}{when}.")
     return result
+
+
+# Notes from filters that return only rows (player stats with or without a
+# teammate) reach the answer through the query's collector.
+_NOTES: ContextVar[list[str] | None] = ContextVar("box_score_notes", default=None)
+
+
+@contextmanager
+def collecting_notes():
+    """Collect the "left out" and "didn't play for" notes made while answering."""
+    token = _NOTES.set([])
+    try:
+        yield _NOTES.get()
+    finally:
+        _NOTES.reset(token)
+
+
+def _report(notes: list[str]) -> None:
+    bucket = _NOTES.get()
+    if bucket is not None:
+        bucket.extend(note for note in notes if note not in bucket)
+
+
+def filter_rows(
+    rows: pd.DataFrame,
+    names: str,
+    seasons: list[str],
+    season_type: str,
+    *,
+    played: bool,
+    opponent: object = None,
+) -> pd.DataFrame:
+    """Rows (a player's or team's games) where the named players did or didn't play.
+
+    Each row is read on its own team's box score; with an opponent named, each
+    player is read on the side he played for. "A and B" means both conditions.
+    """
+    if rows.empty:
+        return rows.copy()
+    conditions = [(name.strip(), played) for name in names.split(" and ") if name.strip()]
+    labels = rows.team_abbr.dropna().unique() if "team_abbr" in rows.columns else []
+    chosen = select_games(
+        rows,
+        conditions,
+        seasons,
+        season_type,
+        side="auto" if opponent else "team",
+        team_label=str(labels[0]) if len(labels) == 1 else None,
+        season_label=seasons[0] if len(seasons) == 1 else None,
+    )
+    _report(chosen.notes)
+    return chosen.games
+
+
+def missed_games(
+    candidates: pd.DataFrame,
+    name: str,
+    seasons: list[str],
+    season_type: str,
+    *,
+    team_named: bool = False,
+) -> pd.DataFrame:
+    """Team-games the player missed while on that team (query guide, "Who played").
+
+    The candidates are team-games, of one named team or of every team. Which
+    team he was on each day comes from his nearest games before and after, in
+    any season type and the adjacent seasons, so a season he sat out entirely
+    still counts. Games where that, or the box score, isn't known are left out
+    and counted.
+    """
+    if candidates.empty:
+        return candidates.copy()
+    rows = _identity_rows(seasons, season_type)
+    team_ids = pd.to_numeric(candidates.team_id).astype("int64")
+    player_id = player_id_for(name, rows, seasons, season_type, set(team_ids))
+    history = _history(player_id, seasons)
+    if not history.played.any() and not team_named:
+        raise ValueError(
+            f"{name} didn't play around these seasons, so which team's games he missed "
+            "isn't known from box scores"
+        )
+    season_label = seasons[0] if len(seasons) == 1 else None
+    kept: list[pd.DataFrame] = []
+    notes: list[str] = []
+    for team_id, group in candidates.groupby(team_ids, sort=False):
+        label = str(group.team_abbr.iloc[0]) if "team_abbr" in group.columns else None
+        if _never_on(history, int(team_id), seasons, season_type):
+            if team_named:
+                # Never on the team: he missed none of its games.
+                when = f" in {season_label}" if season_label else ""
+                notes.append(f"{name} didn't play for {label or 'this team'}{when}.")
+            continue
+        chosen = select_games(
+            group,
+            [(name, False)],
+            seasons,
+            season_type,
+            while_on_team=True,
+            team_label=label,
+            season_label=season_label,
+        )
+        kept.append(chosen.games)
+        notes.extend(chosen.notes)
+    _report(notes)
+    if not kept:
+        return candidates.iloc[0:0].copy()
+    return pd.concat(kept).loc[lambda frame: ~frame.index.duplicated()].sort_index()
