@@ -107,7 +107,9 @@ Natural examples:
 bar and no season, dates or last-N window (`Kobe games with 80+ points`,
 `times Giannis scored 50`) search the current season first. When it has no
 such game, every season since 1996-97 is searched, and a note says so. A
-named season, `this season`, `since 2020` or `last 10` keeps its own scope.
+named season, `this season`, `since 2020` or `last 10` keeps its own scope. Playoff wording
+falls back to every playoffs season. OR questions (`40 points or 15 assists`)
+do not fall back yet.
 
 ## Summaries
 

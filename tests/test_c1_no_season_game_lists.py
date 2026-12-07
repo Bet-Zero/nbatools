@@ -74,3 +74,12 @@ def test_a_named_scope_is_not_widened(query):
     result = _ask(query)
     assert result.result_status == "no_result", (query, result.metadata)
     assert result.metadata.get("start_season") != "1996-97"
+
+
+def test_playoff_wording_falls_back_without_the_stale_default_note():
+    # LeBron's fixture playoff rows have no 40-point game in 2025-26.
+    result = _ask("LeBron James playoff games with 40 points")
+    meta = result.metadata
+    assert meta["start_season"] == "1996-97"
+    notes = [*result.result.notes, *(meta.get("notes") or [])]
+    assert not any(note.startswith("no season specified") for note in notes), notes

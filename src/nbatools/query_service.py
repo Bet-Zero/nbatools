@@ -3883,7 +3883,11 @@ def _execute_natural_query_in_generation(query: str) -> QueryResult:
                     start_season=start_season,
                     end_season=end_season,
                     notes=[
-                        *(parsed.get("notes") or []),
+                        *(
+                            note
+                            for note in parsed.get("notes") or []
+                            if not note.startswith("no season specified")
+                        ),
                         f"default: no season named and no such game in {fallback_season}, "
                         f"so every season since {start_season}",
                     ],
