@@ -84,7 +84,9 @@ current `main`. Previous checkpoint:
    `game_participation`. Next: retire those with the remaining data-side
    modules, one PR per group (`_participation_observations`,
    `_dated_membership`, `_membership_games`, `participation_source_packs`,
-   `pipeline/team_appearance_coverage`), with their paperwork tests and tools.
+   `pipeline/team_appearance_coverage`), with their paperwork tests and tools,
+   and the unused parts of `player_membership` (its route now reads box
+   scores). `_team_participation_query` stays: it reads the question.
 2. **Product work** starts after step 5 of the pass (the data/question wall),
    which also applies the box-score rule so with/without works league-wide.
    Building the routine data lane (roadmap milestone 2) also waits for step 5.

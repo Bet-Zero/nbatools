@@ -2298,11 +2298,9 @@ source time may qualify an appearance even if a statistical CSV rounded to zero.
 The offline `team_appearance_coverage.qualify_retained_appearances` replays
 PR619's existing full-container validators and cached official Final Box reports,
 compares accepted import digests and refuses disputed/unresolved sides. It never
-downloads or edits sources. The reader replays those sources and checks hashes,
-dates, identities and contradictory positive observations before caching proof.
-An individual-game association is not a tenure interval. Complete lists support
-team-scoped WITH/WITHOUT and explicit opponent/anywhere predicates; rostered-only
-missed games still require the existing membership engine.
+downloads or edits sources. An individual-game association is not a tenure
+interval. The question-side reader of these proofs was deleted in PR #743;
+team-scoped WITH/WITHOUT and opponent/anywhere conditions read box scores.
 
 No question reads these proofs any more (alignment pass step 5). For a TEAM
 record in one regular season, a first or last name in a fully parsed
