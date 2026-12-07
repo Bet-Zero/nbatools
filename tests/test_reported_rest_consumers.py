@@ -380,3 +380,21 @@ def test_player_never_on_the_team_rested_in_none_of_its_games(reported):
     assert result.result_status == "no_result" and result.result_reason == "no_match"
     evidence = result.result.metadata["reported_reason_coverage"]
     assert evidence["qualified_nonparticipations"] == 0 and evidence["complete"]
+
+
+def test_unknown_team_that_day_leaves_the_rest_count_unknown(reported, monkeypatch):
+    # Stipulate the box-score step: one game left out because his team that day
+    # is unknown, whatever its note says. No Rest total may be given.
+    from nbatools.commands import _box_score_participation as box
+
+    real = box.select_games
+
+    def one_left_out(frame, *args, **kwargs):
+        chosen = real(frame, *args, **kwargs)
+        chosen.left_out += 1
+        return chosen
+
+    monkeypatch.setattr(box, "select_games", one_left_out)
+    result = execute_structured_query("team_record", **_options())
+    assert result.result_status == "no_result" and result.result_reason != "no_match"
+    assert not result.result.metadata["reported_reason_coverage"]["complete"]

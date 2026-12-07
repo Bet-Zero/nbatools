@@ -267,13 +267,8 @@ def filter_reported_rest(
         observations = load_observations(seasons, season_type)
     except (ValueError, FileNotFoundError, KeyError) as exc:
         raise ReasonCoverageError(f"Reported-rest source qualification failed: {exc}") from exc
-    left_out = sum(
-        int(re.match(r"(\d+) game", note).group(1))
-        for note in chosen.notes
-        if re.match(r"\d+ games? left out", note)
-    )
-    if left_out:
-        evidence["unknown"] = left_out
+    if chosen.left_out:
+        evidence["unknown"] = chosen.left_out
         raise ReasonCoverageError(f"Incomplete box-score coverage of {name}'s missed games")
     # Never on the team: he missed none of its games, so none were rest.
     absent = population.iloc[:0] if chosen.never_on_team else chosen.games
