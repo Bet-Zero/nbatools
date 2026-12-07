@@ -330,17 +330,17 @@ cases:
   priority: p1
   expected_status: ok
   expected_route: player_game_finder
+  expected_row_counts:
+    finder: 1
   hard_assertions:
   - path: result.metadata.player
     equals: Kevin Love
-  - path: result.sections.count.0.count
-    equals: 1
   - path: result.sections.finder.0.pts
     equals: 31
   - path: result.sections.finder.0.reb
     equals: 31
   - path: result.sections.finder.0.game_date
-    equals: '2010-11-12'
+    equals: '2010-11-12 00:00:00'
   review_notes: 'Value: public record, 31 points and 31 rebounds vs NYK on 2010-11-12.'
 - id: sb_kobe_80_plus
   query: Kobe Bryant games with 80+ points
@@ -348,15 +348,15 @@ cases:
   priority: p1
   expected_status: ok
   expected_route: player_game_finder
+  expected_row_counts:
+    finder: 1
   hard_assertions:
   - path: result.metadata.player
     equals: Kobe Bryant
-  - path: result.sections.count.0.count
-    equals: 1
   - path: result.sections.finder.0.pts
     equals: 81
   - path: result.sections.finder.0.game_date
-    equals: '2006-01-22'
+    equals: '2006-01-22 00:00:00'
   review_notes: 'Value: public record, 81 points vs TOR on 2006-01-22.'
 - id: sb_booker_70
   query: Devin Booker games scoring 70 or more
@@ -364,15 +364,15 @@ cases:
   priority: p1
   expected_status: ok
   expected_route: player_game_finder
+  expected_row_counts:
+    finder: 1
   hard_assertions:
   - path: result.metadata.player
     equals: Devin Booker
-  - path: result.sections.count.0.count
-    equals: 1
   - path: result.sections.finder.0.pts
     equals: 70
   - path: result.sections.finder.0.game_date
-    equals: '2017-03-24'
+    equals: '2017-03-24 00:00:00'
   review_notes: 'Value: public record, 70 points at BOS on 2017-03-24.'
 - id: sb_giannis_50
   query: times Giannis scored 50
@@ -393,15 +393,15 @@ cases:
   priority: p1
   expected_status: ok
   expected_route: player_game_finder
+  expected_row_counts:
+    finder: 1
   hard_assertions:
   - path: result.metadata.player
     equals: Joel Embiid
-  - path: result.sections.count.0.count
-    equals: 1
   - path: result.sections.finder.0.pts
     equals: 70
   - path: result.sections.finder.0.game_date
-    equals: '2024-01-22'
+    equals: '2024-01-22 00:00:00'
   review_notes: 'Value: public record, 70 points vs SAS on 2024-01-22.'
 - id: sb_luka_ever_70
   query: has luka ever scored 70
