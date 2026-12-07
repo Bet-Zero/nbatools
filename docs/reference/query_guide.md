@@ -328,8 +328,11 @@ the box score only when every time the stored minute could stand for agrees;
 otherwise the official report's exact MM:SS settles it, and with neither the
 answer says the time is unknown. A player listed with 0 minutes counts as
 playing only when that report shows time for him on the same team.
-Reported-reason questions still use the stricter rule; moving them is in
-progress.
+Reported-reason questions (`Lakers record when Davis rests`) read which games
+he missed while on the team from the box scores too; only the reason (Rest or
+another reported reason) comes from the official reports. A missed game with
+no reported reason, or a game left out as unknown, means no Rest total is
+given.
 
 ## Team records
 

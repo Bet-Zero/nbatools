@@ -250,13 +250,33 @@ def filter_reported_rest(
         reported_other=0,
         unknown=0,
     )
+    from nbatools.commands import _box_score_participation as box
+
     try:
-        absent = participation.filter_absent(
-            population, name, seasons, season_type, opponent_context=opponent_context
+        # Which games he missed comes from the box scores (query guide, "Who
+        # played"): games he didn't play while on that team. Only why is read
+        # from the official reports.
+        chosen = box.select_games(
+            population,
+            [(name, False)],
+            seasons,
+            season_type,
+            side="auto" if opponent_context else "team",
+            while_on_team=True,
         )
         observations = load_observations(seasons, season_type)
     except (ValueError, FileNotFoundError, KeyError) as exc:
         raise ReasonCoverageError(f"Reported-rest source qualification failed: {exc}") from exc
+    left_out = sum(
+        int(re.match(r"(\d+) game", note).group(1))
+        for note in chosen.notes
+        if re.match(r"\d+ games? left out", note)
+    )
+    if left_out:
+        evidence["unknown"] = left_out
+        raise ReasonCoverageError(f"Incomplete box-score coverage of {name}'s missed games")
+    # Never on the team: he missed none of its games, so none were rest.
+    absent = population.iloc[:0] if chosen.never_on_team else chosen.games
     evidence["qualified_nonparticipations"] = len(absent)
     matching = observations.loc[player_name_mask(observations, name)]
     keep, counts = [], Counter()
