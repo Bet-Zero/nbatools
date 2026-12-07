@@ -31,7 +31,7 @@ current `main`. Previous checkpoint:
   [Ledger](core1-acceptance-map.json) · [Original list](acceptance-baseline-pr582.md)
 - **Question scoreboard** (`make question-scoreboard`, 111 fan-style
   questions, live site): **83 correct, 23 wrong, 5 refused, 0 errors** after
-  PR #735 (2026-12-07; 82 / 23 / 6 / 0 after #733, baseline 76 / 25 / 10 / 0
+  PR #737 (2026-12-07, unchanged from #735; 82 / 23 / 6 / 0 after #733, baseline 76 / 25 / 10 / 0
   on 2026-12-06); 13 of the correct ones also had a number checked against
   the public record. Player-with-teammate questions (Tatum without Brown,
   Booker without Durant) now answer live. The
