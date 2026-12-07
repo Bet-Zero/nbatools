@@ -398,3 +398,37 @@ def test_unknown_team_that_day_leaves_the_rest_count_unknown(reported, monkeypat
     result = execute_structured_query("team_record", **_options())
     assert result.result_status == "no_result" and result.result_reason != "no_match"
     assert not result.result.metadata["reported_reason_coverage"]["complete"]
+
+
+@pytest.mark.parametrize("scope", ["team", "rostered"])
+def test_played_half_of_a_rest_question_reads_box_scores(reported, scope):
+    # LeBron's reported Rest is the second game. Take Davis out of that game's
+    # box score (a fill-in keeps it adding up); the ledger still says he
+    # played, but the box score is proof, so LeBron resting with Davis playing
+    # matches no game.
+    from tests.box_score_fixtures import fill_in_files
+
+    second = reported["ids"][1]
+    rows = pd.read_csv(_box_path())
+    rows.loc[~(rows.game_id.eq(second) & rows.player_id.eq(203076))].to_csv(
+        _box_path(), index=False
+    )
+    fill_in_files(Path(os.environ["NBATOOLS_DATA_ROOT"]), f"{SEASON}_regular_season.csv")
+    ledger = reported["ledger"]
+    assert (
+        ledger.loc[ledger.game_id.eq(second) & ledger.player_id.eq(203076), "participation_state"]
+        .eq("played")
+        .all()
+    )
+    result = execute_structured_query(
+        "team_record",
+        **{
+            **_options(),
+            "without_player": "LeBron James",
+            "with_player": "Anthony Davis",
+            "participation_scope": scope,
+        },
+    )
+    assert result.result_status == "no_result" and result.result_reason == "no_match", (
+        result.metadata
+    )

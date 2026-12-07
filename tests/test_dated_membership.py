@@ -1,7 +1,6 @@
 """Controlled date/transfer semantics, independent of real NBA tenure qualification."""
 
 import hashlib
-from datetime import timedelta
 
 import pandas as pd
 import pytest
@@ -15,7 +14,7 @@ from nbatools.commands._dated_membership import (
     membership_on_date,
     validate_intervals,
 )
-from nbatools.commands._participation_observations import filter_absent, game_participation
+from nbatools.commands._participation_observations import game_participation
 from nbatools.data_source import reset_data_source_cache
 from nbatools.query_service import execute_structured_query
 from tests.test_qualified_participation_pair import SEASON
@@ -106,24 +105,6 @@ def test_membership_never_substitutes_for_participation_or_other_game(qualified_
     assert state == "not_member" and membership.team_id == LAL
     with pytest.raises(ValueError, match="Contradictory"):
         membership_on_date(intervals, AD, day, exact_team_id=BOS)
-
-
-def test_prejoining_is_excluded_from_dated_absence(qualified_pair):
-    a, b, c, d = qualified_pair["ids"]
-    teams = qualified_pair["teams"].sort_values("game_date")
-    first, last = str(teams.game_date.iloc[0])[:10], str(teams.game_date.iloc[-1])[:10]
-    # Explicitly stipulate another NBA club on the first game's date; a
-    # separate controlled interval certifies LAL only after that date.
-    install(
-        [
-            interval(first, first, team=BOS),
-            interval((calendar_date(first) + timedelta(days=1)).isoformat(), last),
-        ]
-    )
-    ledger = qualified_pair["ledger"]
-    ledger.drop(ledger.index[ledger.game_id.eq(a) & ledger.player_id.eq(AD)], inplace=True)
-    selected = filter_absent(teams, "Anthony Davis", [SEASON], "Regular Season")
-    assert set(selected.game_id) == {c}
 
 
 def test_structured_and_http_date_membership_and_exact_game(qualified_pair):

@@ -10,8 +10,6 @@ from pathlib import Path
 import pandas as pd
 
 from nbatools.commands._participation_observations import combined_observations
-from nbatools.commands._player_identity import player_name_mask
-from nbatools.commands._team_participation_query import AppearanceScope, ParticipationPredicate
 from nbatools.commands.entity_resolution import (
     ResolutionResult,
     canonical_player_names_by_id,
@@ -228,90 +226,3 @@ def resolve_complete_team_actor(
     if name and len(player_ids_for_name(name)) == 1:
         return ResolutionResult(resolved=name, candidates=[name], confidence="confident")
     return None
-
-
-def select_appearances(candidates, names, seasons, kind, *, played, scope="team"):
-    return select_appearance_predicates(
-        candidates,
-        (ParticipationPredicate.from_reference(names, played=played),),
-        seasons,
-        kind,
-        scope=scope,
-    )
-
-
-def select_appearance_predicates(
-    candidates,
-    predicates: tuple[ParticipationPredicate, ...],
-    seasons,
-    kind,
-    *,
-    scope: AppearanceScope,
-):
-    """Qualify each condition against the same exact games before intersecting."""
-    if scope not in {"team", "opponent", "game"}:
-        raise ValueError("Unknown appearance side scope")
-    if candidates.empty or not predicates:
-        return candidates.copy()
-    observations, _ = combined_observations(seasons, kind)
-    complete = _coverage(seasons, kind, observations)
-    keep = pd.Series(True, index=candidates.index)
-    for name, played in ((name, p.played) for p in predicates for name in p.names):
-        ids = {int(x) for x in player_ids_for_name(name)} | set(
-            observations.loc[player_name_mask(observations, name), "player_id"].astype(int)
-        )
-        if len(ids) != 1:
-            raise ValueError(f"Unavailable or ambiguous appearance identity for {name}")
-        pid = ids.pop()
-        actor = observations.loc[observations.player_id.eq(pid)]
-        mask = []
-        for row in candidates.itertuples():
-            gid = int(row.game_id)
-            opponent = getattr(row, "opponent_team_id", None)
-            if scope != "team" and (opponent is None or pd.isna(opponent)):
-                raise ValueError("Unavailable game opponent identity")
-            valid_teams = {int(row.team_id)}
-            if opponent is not None and not pd.isna(opponent):
-                valid_teams.add(int(opponent))
-            teams = (
-                [int(row.team_id)]
-                if scope == "team"
-                else [int(row.opponent_team_id)]
-                if scope == "opponent"
-                else [int(row.team_id), int(row.opponent_team_id)]
-            )
-            day = pd.Timestamp(row.game_date).date().isoformat()
-            states = []
-            for team in teams:
-                exact = actor.loc[actor.game_id.eq(gid)]
-                if (
-                    not exact.empty
-                    and not pd.to_datetime(exact.game_date)
-                    .dt.date.eq(pd.Timestamp(day).date())
-                    .all()
-                ):
-                    raise ValueError("Appearance observation date mismatch")
-                known = exact.loc[exact.participation_state.isin(["played", "did_not_play"])]
-                if len(known):
-                    if len(known) != 1 or int(known.team_id.iloc[0]) not in valid_teams:
-                        raise ValueError("Conflicting exact-game appearance sides")
-                    states.append(
-                        bool(
-                            int(known.team_id.iloc[0]) == team
-                            and known.participation_state.iloc[0] == "played"
-                        )
-                    )
-                elif (gid, team) in complete:
-                    proof_day, players = complete[gid, team]
-                    if proof_day != day:
-                        raise ValueError("Complete appearance date mismatch")
-                    states.append(pid in players)
-                else:
-                    states.append(None)
-            if any(s is None for s in states):
-                raise ValueError(
-                    f"Incomplete team appearance coverage for {name}; no complete record returned"
-                )
-            mask.append(any(states) == played)
-        keep &= pd.Series(mask, index=candidates.index)
-    return candidates.loc[keep].copy()
