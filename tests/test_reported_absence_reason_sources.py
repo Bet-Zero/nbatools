@@ -361,7 +361,10 @@ def test_qualified_original_with_unrecognized_comment_cannot_complete_rest_zero(
     _manifest(root, monkeypatch)
     observed = reasons.load_observations(["2025-26"], "Regular Season")
     assert list(observed.reported_reason) == ["unknown"]
-    monkeypatch.setattr(reasons.participation, "filter_absent", lambda frame, *a, **kw: frame)
+    from nbatools.commands import _box_score_participation as box
+
+    # Stipulate the box-score step: he missed the game. Only the reason is tested.
+    monkeypatch.setattr(box, "select_games", lambda frame, *a, **kw: box.Selection(frame))
     sample = pd.DataFrame([dict(game_id=22500002, game_date="2025-10-21", team_id=1)])
     evidence = {}
     with pytest.raises(reasons.ReasonCoverageError, match="Incomplete"):

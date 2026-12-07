@@ -21,8 +21,12 @@ current `main`. Previous checkpoint:
   in the answer. Player stats with or without a teammate and "games X missed"
   now use box scores too (PR #735), and so do played checks in a team's last
   N games (PR #737; a rounded box-score minute that can't settle a minutes
-  bound falls back to the official report's MM:SS). Reported-reason questions
-  still use the old per-team packages.
+  bound falls back to the official report's MM:SS), and so does the "did he
+  play" half of reported-reason questions (PR #739; the reason itself still
+  comes from the official reports). Team records with two players over an
+  original window ("Lakers record in their last N games vs Boston with X and
+  without Y") still read the old per-team packages. A "rested" question whose
+  rows span two teams (a traded player's own games) now refuses.
 - **Original Core-1 list:** K08 is 17 answered / 25 missing data / 4 current
   season. 24 of the 25 are one question in different wordings ("Lakers record
   with Anthony Davis out", 2025-26). The live site now answers it under the
@@ -61,9 +65,13 @@ current `main`. Previous checkpoint:
    (PR #734). Player-with-teammate stats and missed-games counts moved to box
    scores (PR #735; its ledger-only tests were retired under decision B).
    Played checks in a team's last N games moved too (PR #737; its
-   ledger-damage tests became box-score cases). Next: move the "did he play"
-   half of reported-reason questions to box scores, then retire the per-team
-   packages with their paperwork tests and tools.
+   ledger-damage tests became box-score cases), and so did the "did he play"
+   half of reported-reason questions (PR #739). Next: move team records over
+   an original window with two players (`team_record.py`, the
+   `original_window` path) to box scores, then retire the per-team packages
+   with their paperwork tests and tools. Reported reasons still check their
+   identity against the packages (`validate_identity_bindings` in
+   `_reported_absence_reasons.py`), so replace that check before removing them.
 2. **Product work** starts after step 5 of the pass (the data/question wall),
    which also applies the box-score rule so with/without works league-wide.
    Building the routine data lane (roadmap milestone 2) also waits for step 5.

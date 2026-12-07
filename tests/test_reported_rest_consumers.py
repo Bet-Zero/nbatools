@@ -1,5 +1,8 @@
 """Controlled reported-rest positives are distinct from DNP, health and missing data."""
 
+import os
+from pathlib import Path
+
 import pandas as pd
 import pytest
 
@@ -334,3 +337,64 @@ def test_claimed_team_and_primary_player_bounds_keep_their_own_rows(reported, qu
     result = execute_natural_query(query)
     assert result.result_status == "ok", result.metadata
     assert _ids(result) == {reported["ids"][0]}
+
+
+def _box_path():
+    root = Path(os.environ["NBATOOLS_DATA_ROOT"])
+    return root / f"data/raw/player_game_stats/{SEASON}_regular_season.csv"
+
+
+def test_box_score_minutes_mean_he_played_whatever_the_report_reason(reported):
+    # Which games he missed comes from the box scores: listed with minutes in
+    # the first game, Davis played it, so its reported Rest no longer counts.
+    rows = pd.read_csv(_box_path())
+    first = reported["ids"][0]
+    added = rows.loc[rows.player_id.eq(203076)].iloc[[0]].copy()
+    date = rows.loc[rows.game_id.eq(first), "game_date"].iloc[0]
+    added[["game_id", "game_date", "team_id", "minutes"]] = [first, date, 1610612747, 30]
+    pd.concat([rows, added], ignore_index=True).to_csv(_box_path(), index=False)
+    result = execute_structured_query("team_record", **_options())
+    assert result.result_status == "no_result" and result.result_reason == "no_match"
+    evidence = result.result.metadata["reported_reason_coverage"]
+    assert evidence["qualified_nonparticipations"] == evidence["reported_other"] == 1
+    assert evidence["reported_rest"] == 0 and evidence["complete"]
+
+
+def test_incomplete_box_score_leaves_the_rest_count_unknown(reported):
+    # Davis is unlisted in the third game; with its Lakers box short a scorer,
+    # whether he missed it is unknown, so no Rest total is established.
+    rows = pd.read_csv(_box_path())
+    third = reported["ids"][2]
+    scorer = rows.index[rows.game_id.eq(third) & rows.team_id.eq(1610612747) & rows.pts.gt(0)][0]
+    rows.drop(index=scorer).to_csv(_box_path(), index=False)
+    result = execute_structured_query("team_record", **_options())
+    assert result.result_status == "no_result" and result.result_reason != "no_match"
+    assert not result.result.metadata["reported_reason_coverage"]["complete"]
+
+
+def test_player_never_on_the_team_rested_in_none_of_its_games(reported):
+    # The fixture's box scores list Curry only for Golden State.
+    result = execute_structured_query(
+        "team_record", **{**_options(), "without_player": "Stephen Curry"}
+    )
+    assert result.result_status == "no_result" and result.result_reason == "no_match"
+    evidence = result.result.metadata["reported_reason_coverage"]
+    assert evidence["qualified_nonparticipations"] == 0 and evidence["complete"]
+
+
+def test_unknown_team_that_day_leaves_the_rest_count_unknown(reported, monkeypatch):
+    # Stipulate the box-score step: one game left out because his team that day
+    # is unknown, whatever its note says. No Rest total may be given.
+    from nbatools.commands import _box_score_participation as box
+
+    real = box.select_games
+
+    def one_left_out(frame, *args, **kwargs):
+        chosen = real(frame, *args, **kwargs)
+        chosen.left_out += 1
+        return chosen
+
+    monkeypatch.setattr(box, "select_games", one_left_out)
+    result = execute_structured_query("team_record", **_options())
+    assert result.result_status == "no_result" and result.result_reason != "no_match"
+    assert not result.result.metadata["reported_reason_coverage"]["complete"]

@@ -190,6 +190,8 @@ class Selection:
     notes: list[str] = field(default_factory=list)
     # (player, team) pairs: the player never played for that team in the sample.
     never_on_team: list[tuple[str, str | None]] = field(default_factory=list)
+    # Games left out as unknown (incomplete box score, or his team unknown).
+    left_out: int = 0
 
 
 HISTORY_TYPES = ("Regular Season", "Playoffs")
@@ -388,6 +390,7 @@ def select_games(
     result.games = candidates.loc[[v == HOLDS for v in verdicts]].copy()
     dropped_box = verdicts.count(UNKNOWN_BOX)
     dropped_team = verdicts.count(UNKNOWN_TEAM)
+    result.left_out = dropped_box + dropped_team
     if dropped_box:
         result.notes.append(
             f"{dropped_box} game{'s' if dropped_box != 1 else ''} left out: the box score "
