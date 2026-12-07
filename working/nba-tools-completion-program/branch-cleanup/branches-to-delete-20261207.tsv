@@ -1,0 +1,596 @@
+branch	sha	reason
+ci/bounded-delivery-efficiency	0d14d3d8757cdac45224666ec42f40c544c28059	merged/closed PR
+claude/changelog-and-version-drift	85201262fc0f5eafd944d8a47788af24654efebc	merged/closed PR
+claude/ci-sec-01-audit-scope	edc2683e13d95d7f241eec6b22a2244207c1d3b9	merged/closed PR
+claude/ci-trust-frontend-security	1272887a3ec38acf7e672e0e23d2ab4911b00534	merged/closed PR
+claude/compassionate-gates-cj1va9	6b3b3b4ea4bbde934f7a9a29e18bc1c2c39dba01	merged/closed PR
+claude/data-runtime-stream-3b7s6n	5e0931d75ce6861c989b248ccc6fac1b86b84701	merged/closed PR
+claude/friendly-sagan-avr9su	bc402cd2e8e252326f39535e5accfc3bf443569a	merged/closed PR
+claude/gracious-hawking-oaoctn	c3900310ebf4b0a55dafe0cff185728a86e9ba3f	merged/closed PR
+claude/issue-314-q0tbff	85b55ab702c58f5165e49789d268f740e33cb12b	merged/closed PR
+claude/laughing-tesla-36hek9	45042b876ddbb029d23d586c3e6f961030ca0ab3	merged/closed PR
+claude/names-stream-791238	ea30a728eb4199ae084d03bc6874c609c2c4dee4	merged/closed PR
+claude/nba-tools-phase-0-baseline-hllt3x	878ab7e8611c7d7fcf387b1f8b09fc023bdd0dd6	merged/closed PR
+claude/ops-production-security-recovery	b7652583ed26c05f7a9809dc650438f423ac8844	merged/closed PR
+claude/phase-1a-explicit-metric-boundary	0d0b6b9528fe38a6870b337f5b0b6286b6d3b6e3	merged/closed PR
+claude/phase-1a-intent-preservation	6980de14845f7e1871508b3c0c8ed3d0d9a4e67a	merged/closed PR
+claude/phase-1b-compound-routing-integrity	fe27d76f2a3d14f12329fe0f356887c0e96297f1	merged/closed PR
+claude/project-thread-31f8e0	86275af2bd155e8b7fc541f49ea07a5a6e0419c9	merged/closed PR
+claude/project-thread-96768z	f56c4394fe23066e8b16f79e2269ccb51453ceba	merged/closed PR
+claude/project-thread-a99t68	d0520a5fb984488bd6ff77f37b7bea7748196adf	merged/closed PR
+claude/qa-gate-signal-integrity	a6f74562851768fdb1dc21472d964942720a7431	merged/closed PR
+claude/query-fixture-dataset	aaad2a79071d45033e17d9817998ddf3b3348f0e	merged/closed PR
+claude/rankings-stream-s8gywm	7c0693a1d6a75ee6a79b959dc32474a2823b282f	merged/closed PR
+claude/release-0-8-0	f2d036b101a128fc6d28fe8c7dae05328b77bc0c	merged/closed PR
+claude/stoic-shannon-ym62xx	34dce4c7079759beff5253512d10e888f195b247	merged/closed PR
+claude/vitest-mocker-advisory	594f0312f3485428b2d7d41b260817fd5ac36821	merged/closed PR
+codex/agent2-dq005-20261106	8856129305fa2f6517c0775f79e9115229bf8e0b	merged/closed PR
+codex/auxiliary-was-cue	176602bc82053ff8e134ff00c29b0a840eb5b878	merged/closed PR
+codex/boston-activation-evidence-production-gate	55261ca78b263f776f67c84d6599112a31f414e5	merged/closed PR
+codex/boston-report-scope	b765d58af1cd3f24ab0094f1ec9ceea2503dcfa7	merged/closed PR
+codex/boston-shared-candidate-production-gate	65bc1cc3d2453111a95bac112c97c5fe3204d2af	merged/closed PR
+codex/bounded-membership-outcome	a82ee54b50dbbcd36658f92fcb3731b3b14fd3eb	merged/closed PR
+codex/browser-canonical-opponent	4bfd23cf8a04933c11ff9a12fff854952b2f2608	merged/closed PR
+codex/canonical-participation-spelling	649b5337cd0621c05e7e348c178eafb0eeddc35e	merged/closed PR
+codex/cleveland-candidate-approval	2b66e303e94d2a719425f7124d3250b8e0e6addf	merged/closed PR
+codex/cleveland-candidate-publication	0d1e846a151baf4c855f0efee2aa6f3e3bb31f41	merged/closed PR
+codex/cleveland-cold-load-production-gate	8a51be2bfedb24470a2f4c3348f14f8e1061d38d	merged/closed PR
+codex/cleveland-full-boxscore-pilot	5d89d316f5b401a7986227aa9cc15d6f8f4798fd	merged/closed PR
+codex/cleveland-hosted-qualification-blocked-20261123	74af76038b4c34a3bdaaa7afc8729637219f9a38	merged/closed PR
+codex/cleveland-preview-access-checkpoint-20261125	3870a49d340ee5916a27a72f2f49addf30359759	merged/closed PR
+codex/cleveland-protected-activation-production-gate	6e772fb9b84ea3656be203681a7b41c8941e9f51	merged/closed PR
+codex/cleveland-two-game-closeout	bc568ff442e46e78596f758d149f0602307587ca	merged/closed PR
+codex/cleveland-upload-approved	bf7cec35df1874746da4e7f8a04abc73bd90ae7d	merged/closed PR
+codex/cleveland-upload-checkpoint	9beb8dc98120bd8417c09a16d76914190b0c7429	merged/closed PR
+codex/combined-publication	7e694925a708d02cc2a6395550df04ff138139ab	merged/closed PR
+codex/compact-absence-reviewed-20261105	4c13992186f85d888f2d0a5dfd64fba2121a65aa	merged/closed PR
+codex/completion-checkpoint-registered	5afb8cf92090d71a35a815e297247fcc0bc63e44	merged/closed PR
+codex/core-browser	802406b1a9818887378d2915395e1f10436ceb3b	merged/closed PR
+codex/core-live-current-20261107	90a30ee176950571ec4929b372b4f028b73e478b	merged/closed PR
+codex/core1-604-delivery-receipt-20261110	f85068c713da3d5b38166d73b3e80075bb91f7de	merged/closed PR
+codex/core1-evidence-stop	656c337fb94f66019327efcea0a6e6c4a43788ac	merged/closed PR
+codex/core1-limited-snapshot	c901862ceecc12c6825e61e777eba20ac51f7c90	merged/closed PR
+codex/count-source-groups	9dc5cda75c4d8d8f4ee30545aed2c0e0e95c441a	merged/closed PR
+codex/current-season-refresh	e777c6cb7107f0f0e929363ad93ea6cafd112d97	merged/closed PR
+codex/current123-development-20261107	da96e4de03c2f789f1423fd5b5c04ed92928a56a	merged/closed PR
+codex/current123-required-integration-20261107	2ed63ac68564d9fea6d2d4c7bb6914cd32ca7b82	merged/closed PR
+codex/dated-membership-sample	9185969e00316200d1af0a5ad466effa0881c81f	merged/closed PR
+codex/deployed-split-contracts	a89a23b75c51dac98723a04376a1b295d8b1c72c	merged/closed PR
+codex/deployed-union-pair-gate	60da356c802556ef4f5a9f2d282b455955d96501	merged/closed PR
+codex/distinct-player-grouped-or-20261106	deae45e123ec68f82a2a144660fc0369cd61612e	merged/closed PR
+codex/entity-ownership-core1-20261110	9c17a8df997cdbcebeeb26c34a078988ea2b20aa	merged/closed PR
+codex/first-request-timeout	d6924fd05f48599c3a118c8d73bfab1839e913d4	merged/closed PR
+codex/frontend-cross-spawn-security	d20a3e76aef9c60e926417bc762dd26f4deadbb4	merged/closed PR
+codex/frontend-toolchain-minimatch	ba8425cb10b3a83da7cf21122359b9292761517c	merged/closed PR
+codex/grouped-period-rates	0ca879b8a3161e0bd82bce0fcb7d5e6cd2151693	merged/closed PR
+codex/historical-membership-20261106	d6d52956b0039efe67fa6e77a48f39074a706a46	merged/closed PR
+codex/id18-current-required-20261107	f11793b471ac4b8444e474f324194f82c6bcae87	merged/closed PR
+codex/id44-core-integration-20261107	23a7611cd9a60191c3e84deaf03d5c70dfd3b7b4	merged/closed PR
+codex/incremental-return-20261104	46c5b01ef90136a771f8c4276ddf8d9ecd8811d8	merged/closed PR
+codex/internal-preview-restrictions	fb60d6ae5527e3a9d7a8f18f5aaef9f8cff3983f	merged/closed PR
+codex/k01-identity	46bb536001a6bb823e429ed397c8b6868a2521e3	merged/closed PR
+codex/k02-delivery	857d0a779fa370a8004c46508127c11bde463013	merged/closed PR
+codex/k03-delivery	3fcdb18d92a511391bb7805bb1f1ccedb357cad8	merged/closed PR
+codex/k04-delivery	4ff8c5b79f737c6cc5bcd37dd84cb96375719464	merged/closed PR
+codex/k05-delivery	701934bb9e3fbe1ec4bb4fc867fa83b057422962	merged/closed PR
+codex/k06-delivery	4371ae5a07c23887b0d64963f41eec0b5d1ff99e	merged/closed PR
+codex/k07-delivery	c18244f612a5dce1d7dbc05a88d5793eb64e96c0	merged/closed PR
+codex/k08-bos-season-coverage	acd00008656d965b1722ccd2585366f13bc29d18	merged/closed PR
+codex/k08-composed-participation	22a15f2462c461c24672cc00c9742c296cee9bd9	merged/closed PR
+codex/k08-direct-historical-coverage	d8b09ad947d9f436905e97203a81bf0161875905	merged/closed PR
+codex/k08-historical-coverage-handoff	ca7659d4eba468cfd4162a3a756e6ce7b4a849be	merged/closed PR
+codex/k08-lal-season-coverage	ce30e593245cafb14bfbd9cf478274749fa8ce45	merged/closed PR
+codex/k08-lebron-publication-prep	b072f6c887d82054fbe22e318e49fe846f1353ac	merged/closed PR
+codex/k08-lebron-staging	f73ddcfc87290420aef4cfa78ef128117ae30cd9	merged/closed PR
+codex/k08-missed-date-list	e7e71dee0103c403ac7b8f05190365e6b8ed44bf	merged/closed PR
+codex/k08-mixed-composition	56e4d8ef790d484f3d1541e02390955d964571da	merged/closed PR
+codex/k08-observed-participation	78c0029f21efeb7de91ee03c1934d3fd21698952	merged/closed PR
+codex/k08-original-boxscore-replay	7902e3813a9ad156cce3a81f47a38736c4051e10	merged/closed PR
+codex/k08-original-mixed-window	e79e7950662f906c2d0ebeab16f3f8160049971e	merged/closed PR
+codex/k08-publication-recovery	b35cd1c60ba8cea5b4ec4457d3e27a9832b0027b	merged/closed PR
+codex/k08-publication-startup	4524f47ace9e48d9190718ee8b6d7feb17f172e2	merged/closed PR
+codex/k08-reported-rest	8d9685f58c515add0cee09e377ebc005fb4c94fa	merged/closed PR
+codex/k08-retained-publication-package	2de2f12c3e03b8de37b8732f97f9f1f7fedc79d0	merged/closed PR
+codex/k08-season-participation	538d5666000860aba8038f01cbd047dfd901d18c	merged/closed PR
+codex/k08-source-condition-names	43c81f060b8c542dd4de2b4b4a4ce00026736089	merged/closed PR
+codex/k08-source-only-absence-pairs	a5df6fa7e4e4b67c9d3516988a33c0befbc52a61	merged/closed PR
+codex/k08-source-presence	08ff5d5657366af11680209e0b1018ce76c9d12e	merged/closed PR
+codex/k08-three-reports	1fed0c6914472b3771c2649271f97942be914d3e	merged/closed PR
+codex/k09-bound-sequences	e37f615b0803b8a7fd0398c74fb56fb40e7a0679	merged/closed PR
+codex/k10-bound-playoff-history	65d394f1316e3023b155180f57a70848df0ef553	merged/closed PR
+codex/k11-population-ownership	ca4a2e0790ea9b68f1befde80fb3688fdf31f4f6	merged/closed PR
+codex/k12-answer-delivery	641a23898156db87bbc71323999cabe919a0bac7	merged/closed PR
+codex/lakers-production-acceptance-production-gate	645e39de1cf665284795fd83e00263591aecf92a	merged/closed PR
+codex/lakers-team-season-participation-production-gate	7d3bda3c1a787b3e8c992818129f3499fd1960ab	merged/closed PR
+codex/lal-activation-evidence-production-gate	e4b86fa3730b7b0bee9dedb5b21d0758273ffe9b	merged/closed PR
+codex/lal-team-season-source-capture-production-gate	c6e884ef54a96476899386f24fa7771fb70925e3	merged/closed PR
+codex/latest-original-both	6d4954c8bbc2148a18881a7a9aa9115e7054e95a	merged/closed PR
+codex/leading-list-label	25a9454b71d2e125a6e9bbd779c377a296f39f62	merged/closed PR
+codex/league-participation-recovery	4dc3afb7770d8a0a47c0d84e58038115793f584f	merged/closed PR
+codex/lebron-publication-audit	701851d72c881050abc9d3ef41c1698326293802	merged/closed PR
+codex/mac-capture-environment-20261107	23dd9cc6fda23fb19edf4434a803100e0f6dbe33	merged/closed PR
+codex/medical-subject-scope	1e97a1811f22cc6ba3f2f34a490ce8b0fb7b113f	merged/closed PR
+codex/multi-opponent-ownership	42f620b3db5deb028ab8261b1488e1bfd6c146eb	merged/closed PR
+codex/multi-team-absence-20261106	6656dce4b139bff6c415edac0d80693cc044283e	merged/closed PR
+codex/official-evidence-20261105	8312d42065ea77da984f2a0f50563683049aa0ee	merged/closed PR
+codex/opponent-boundaries	5d8b911bf2d4676d27fbd674be308f901699b8b3	merged/closed PR
+codex/opponent-list-owned-stats	0f85090623e0b1f709f6b55204c05ee5318fba3d	merged/closed PR
+codex/opponent-played	633d78a21b960fef8a407dd2caa73a2d85033ba5	merged/closed PR
+codex/opponent-played-production-gate	1325124477fcfa9063e9e91ff75fd827b5aeaec0	merged/closed PR
+codex/or-list-scope	46dd5f795d12f63d002d480822cfe68c998b0814	merged/closed PR
+codex/or-production-gate	06670bd568eeda8bfaa07cc76f4ce43a8a56b623	merged/closed PR
+codex/original-window-played-pair	a2d039aa85926c246189dd25ea240ef84bdacffc	merged/closed PR
+codex/owned-boolean-core-acceptance-20261106	bd8605aa6cad50fede46e1d2ce7c4a1cfab1c82b	merged/closed PR
+codex/owned-opponent-or	563a3d1231415cc3378ddb3ba691224272336d60	merged/closed PR
+codex/ownership-comparison-delivery	da414ca3f77e2f7e520541c0cfcab7b0282add1a	merged/closed PR
+codex/p0b-required-validation	185c4d6c70a15dd6be8509368a3419841252bb5b	merged/closed PR
+codex/p1-three-team-scope-independent-20261016	27d97ffc88d04eb739d7c033f3be8ad600f997fd	merged/closed PR
+codex/p2-language-decision	5190237908d3629162e433095aea27e3476d0fcb	merged/closed PR
+codex/paired-missing-core-integration-20261107	2ab477c677e0f59cb45e8905ea4a942cab085447	merged/closed PR
+codex/participation-recovery-checkpoint	c634b88c9dccb80104f2f2accd8ccca810d0674e	merged/closed PR
+codex/period-acquisition-20261107	22fc495080d5e0b62ee3a11e148750eeece054d8	merged/closed PR
+codex/player-comparison-team-scope	026be5c0b335d27fcc89caeefb9bd3fd920c5924	merged/closed PR
+codex/player-grain-delivery	62dcfe942f541afe03c057553eb479a1534b16d8	merged/closed PR
+codex/player-period-dependencies-20261110	41d028fb46afad7aa08cf1666a70ca3dd28b3404	merged/closed PR
+codex/poeltl-tenure-acceptance-20261106	b6fdbd76ff1ddc4596b429f6970f8f030f682312	merged/closed PR
+codex/protected-r2-publication	d92bfbfb3c771d28a8459a845e3c0e3bcc3c7ed7	merged/closed PR
+codex/provisional-development-20261105	079f5d7da5bff17f4376f5726782cca49fab43c1	merged/closed PR
+codex/public-response-diagnostic-production-gate	a2e5734214f1437b1e10da3e85d1412dedd74b54	merged/closed PR
+codex/qualified-absence-consumer	31b23f8aa3670de8fbaab3b0977078559bcf1d02	merged/closed PR
+codex/qualified-empty-context	557180ce609be00e5e1592cd86677900aeafcb89	merged/closed PR
+codex/qualified-original-minutes	d200c907aa5b830859157d88e7d09f5be0684e27	merged/closed PR
+codex/qualified-original-stat-pair	eb523a4b9fe21aa8acd461f4be473bab4ff497f5	merged/closed PR
+codex/qualified-pair-language	ffe01087b8b712c3863d16a1ef7b780ed8981a83	merged/closed PR
+codex/qualified-played-pair	f9cd950c333a82c335d805a47848302572b1802c	merged/closed PR
+codex/qualified-scalar-played	24586572115a6525e7df3acf6c095528b929ff55	merged/closed PR
+codex/qualify-current123-periods-20261107	b9137081488603b253cfed6d0692b76d393a5c93	merged/closed PR
+codex/r2-validation-automation	05b2c7fd7bf9f368060f396865a2c4754c236620	merged/closed PR
+codex/readiness-partial-recovery	8bf8f8d23414a8203a10fb0f3493ffb79eea2d0b	merged/closed PR
+codex/readiness-recovery-checkpoint-20261104	1091b2a44defb8a51107a0c845391fa623a9a36f	merged/closed PR
+codex/remaining-rate-semantics	fb21fc6e07df03e1aec4f059eec30b4177104231	merged/closed PR
+codex/resume-gsw-phx-activation-gate	3730f2a6588ce5e5f13427e0de35f56292517a2f	merged/closed PR
+codex/resume-gsw-phx-upload-gate	020d04f4413e94c235a708b5a18374ba7e2381a2	merged/closed PR
+codex/resume-program-handoff	8ef58d54e5637781cc5128b1de86bd963bd6ca69	merged/closed PR
+codex/retained-credit-0144	cdbc36d0a67a912886907e314bc61d8ef0dca0dd	merged/closed PR
+codex/retained-source-qualification-0161	4774ca288425c199183aa0d0cd1bdc66f94eb5e6	merged/closed PR
+codex/rollover-coverage-staging	63ee3df9ebbcf67d81d65e56111493b338e8d40a	merged/closed PR
+codex/rollover-period-milestone	b596163e5eaec70e3ceadc02d9414d3ea9f7fc49	merged/closed PR
+codex/rollover-quarter-handoff	98610f4041ee93bc448b34ad35faa43116c422a5	merged/closed PR
+codex/s4-official-report-coverage	5c53df9e5432ffcdd037de4d493c4b3e66a0298e	merged/closed PR
+codex/s4-qualified-participation-consumers	1f6de60f5f55a4a7514014af550dd2ec45446f18	merged/closed PR
+codex/s5-deployed	5fdbc7a15eeb84cfd9e933482a3f1c110e08effd	merged/closed PR
+codex/s5-sample-order	e0582f4107f4f1c7f2d94f9f23ffc29202fa1ba3	merged/closed PR
+codex/sample-window-meaning	5f263bb4eb4d08d8928f9633ef76b29484fd282d	merged/closed PR
+codex/season-count-assessment	70c5f3ff73c01549e6746365b66c927b0bd74393	merged/closed PR
+codex/season-inactive-2024	84b3fb26bf5bd7a6f37722345fa39dfdeb781f9f	merged/closed PR
+codex/season-inactive-2024-closeout	adb40b6083404dec42df2dfd0d05a23053517eb4	merged/closed PR
+codex/season-inactive-2024-publication	0c8848eccc42e3a668c8340aaf43691eec2c6dc4	merged/closed PR
+codex/season-inactive-pilot	dbbe8b6773d5a372381e668ec5382818e01855d3	merged/closed PR
+codex/season-inactive-publication	0588bce694e5f0ced42662e62302663f66038aec	merged/closed PR
+codex/season-publication-closeout	b4d207358e57d642931e7f0e5fbb416adaae7f05	merged/closed PR
+codex/season-readiness-reassessment	54c75b7d54ce1ec8b00e57c9ece3b2cfdd589005	merged/closed PR
+codex/section6-release-production-gate	cee3df5ff1d3c8b85c7feb0b13e1446425dea423	merged/closed PR
+codex/section6-w6a-production-gate	efa5ff067d736793c0e13e15546425e51049404b	merged/closed PR
+codex/self-opponent-union	4e515f0171c217f9fcb1361a27d07f452fe3ff73	merged/closed PR
+codex/shared-stat-equality-20261106	1f2ce540eedd5bd0e3f51b400cec721169b4ac2d	merged/closed PR
+codex/snapshot-operations-production-gate	4ad6be269cfeff39f5ddda38975c8049fe89e183	merged/closed PR
+codex/source-player-game-availability-20261016	8d8b6e036964d83b7f7d1e7658b743fb2be51828	merged/closed PR
+codex/split-browser-delivery	440182051dc8431a272bb641a741481f046d79cd	merged/closed PR
+codex/stabilization-checkpoint-production-gate	fa6a1aa9ed2aa16bb23a6c97a2a26e1b9666d0da	merged/closed PR
+codex/standing-bounded-collection	9028ee8e1a15e88b40dc18e06808a98f5586185e	merged/closed PR
+codex/summary-ranking-delivery	ee87478da1104fe2421283560592ca11c26eab3a	merged/closed PR
+codex/tatum-official-source	25c178ec7ab1a17b14ddd2c5cc2f80958a2179c2	merged/closed PR
+codex/team-participation-checkpoint	35f1528e37b54e25cfee5bf09e90ee84a97d8bff	merged/closed PR
+codex/team-participation-role-boundary	a99da0757d91a5e27e90a2536b587cf74fee875d	merged/closed PR
+codex/team-scoped-participation	31ee624418e81a73a5d5d03d6d837941606505da	merged/closed PR
+codex/team-stat-shorthand-20261106	d02ff98e99c254c2999075eae29698c6bca01682	merged/closed PR
+codex/verified-activation-handoff-production-gate	d1ea186f772d2519cb49d4eb8293c2740fb22f8e	merged/closed PR
+codex/verified-advisories-production-gate	10f7f9ecafa157835a35c353fcc28bde805ef502	merged/closed PR
+codex/verified-appearance-runtime-production-gate	57cb358439842c5937855d4f88b6240614334be9	merged/closed PR
+codex/verified-calendar-production-gate	afab15bc98ea5161b338853c84b6b87116086d0c	merged/closed PR
+codex/verified-cold-snapshot-production-gate	39037aa7559b3f0b22096d09b5c7b40689263940	merged/closed PR
+codex/verified-deadline-production-gate	229856563bd5e3304af368f91de35ccf326a4895	merged/closed PR
+codex/verified-worker-observation-production-gate	32dcc6a88fe2ec46236e9cb02dfb7da5457b1641	merged/closed PR
+codex/verify-season-contracts	89fd3c948031fb8ae87593352abac26399e38c93	merged/closed PR
+codex/verify-subject-ownership	63f68a4722231fdd314f1b1b7e5da83131bc7da7	merged/closed PR
+codex/w3c-stabilization-production-gate	a5501ef2c92c288f73d8d70f011a4d09983ab529	merged/closed PR
+codex/w6a-production-gate	ceef7e4d18ff917108e0c060db42b2bfe8d21c99	merged/closed PR
+codex/w6a-reconciled-evidence-production-gate	852cd1557fb25145626e3d2d5386a3ca0e730eb0	merged/closed PR
+codex/w7-calendar-participation-production-gate	111050cffc6608735b63880732ac8d03b05a98fc	merged/closed PR
+codex/w8-generation-object-reuse-production-gate	d6c58e3429e06c3c44de357754b3e2dc2f76897c	merged/closed PR
+codex/w8-group-team-packages-production-gate	a0f25dc9006d84ec82cabd57ea2adb4cda7280c2	merged/closed PR
+codex/w8-grouped-activation-evidence	1bcf7166811f726b84c2af01c7798bf204fac04c	merged/closed PR
+codex/w8-grouped-packed-release	e0ede6c6c6c783914b779d3b74a4d6e1b5b3c95f	merged/closed PR
+codex/w8-gsw-phx	633aa4a94f4be7a1ccadb20cd6dbd6a11b8175b1	merged/closed PR
+codex/w8-gsw-phx-activation	c1ddda68449c2429455da6dffb59f8394de2bc3e	merged/closed PR
+codex/w8-gsw-phx-hosted	c536bc6ef7f4459a8e3061cb8508100dc4a4d7cf	merged/closed PR
+codex/w8-participation-planner-production-gate	263599d9ee2d119fd05606a2043c61a96e4ee00d	merged/closed PR
+codex/w8-shared-readiness-production-gate	2d92581a329c06379cbe5ff82d858073330854dc	merged/closed PR
+codex/w8-shared-reported-rest-production-gate	b2f1c46069785069043a5c3673dedd76f1ce59ae	merged/closed PR
+codex/w8-source-intake-handoff	4dafebb09cf71fa2f5c3dad891610ef969ba193b	merged/closed PR
+codex/w8-source-packing-production-gate	6e6af65dbac8e7a58aa8589d692745943cc76748	merged/closed PR
+codex/w9-activation-production-gate	a112617130750921fe957cf8f543328ab983f025	merged/closed PR
+codex/w9-alternate-archive	11c9b0a6f9e0ea4daabcdc4e31bf17c8803eb491	merged/closed PR
+codex/w9-bounded-mirror-ranges	8544681e0748c4991afec2810103b90e42156519	merged/closed PR
+codex/w9-core-only-discovery	d29f6afc47e6e84b60bd1e0d191cca6ae192bd12	merged/closed PR
+codex/w9-core-revision-diff	ae1e450329b0fda964dec1b3e66c3d945b83e0fc	merged/closed PR
+codex/w9-current-minutes-participation-correction	e4ace72d0f782f9af6deee1fc9766e9dffea0d66	merged/closed PR
+codex/w9-dec4-activation-preparation	73f79b7b90adf421ae5c3ff677c1fa60feae53ce	merged/closed PR
+codex/w9-dec4-production-acceptance	69b2e9e58a95319ff92565c9b142385d95fa428a	merged/closed PR
+codex/w9-discover-mirror	81ee3cfe5816d8a57fcb93e01dc5004f6d337cb1	merged/closed PR
+codex/w9-grouped-period-diagnostic	59a5c0b70d720a940e0640d34e5ee4d0b1525cf3	merged/closed PR
+codex/w9-grouped-player-followup	5602ed87e9b328a1d58192ff2728d09379981193	merged/closed PR
+codex/w9-label-freshness-season	d6c4127a33d288ea2cdfed915af36d5fc3914981	merged/closed PR
+codex/w9-mirror-core-cycle	94c8165ae089db55776dfe151845b8f77ab0fff6	merged/closed PR
+codex/w9-mirror-supplement	f18e1d02b7ddadc34168653e112f6134811dc977	merged/closed PR
+codex/w9-native-beta	e42ed19360aed5d1eff6c9d4de59da91eda0ff71	merged/closed PR
+codex/w9-period-batch-evidence	a5c661a3dfdc4cca2ec9d57720f930e8fb53609b	merged/closed PR
+codex/w9-period-rotation-source	846b3a4b95aeedced75accedd5875407f40583c3	merged/closed PR
+codex/w9-preserve-resolved-team-minutes	be7ffd11a75c4cac63db34d20b198e0b2582fd55	merged/closed PR
+codex/w9-production-acceptance-ledger	5f353bc5050a2dec5fc9bbe08a45b9da61d41686	merged/closed PR
+codex/w9-q1-advanced-evidence	3b61a2c80173744649ae3b40b2a083ebabe9bfba	merged/closed PR
+codex/w9-qualified-datasets	b13e551fc8ba5ab63526fde2b14be870561fd107	merged/closed PR
+codex/w9-reconcile-count-revisions	e82a06593fc66da96cc9d37dc86ea9ae81667a49	merged/closed PR
+codex/w9-register-refresh-327-reviewed	4f410e2376b4dbb50bb5c45e9f321af460c8ff9d	merged/closed PR
+codex/w9-repeatable-scoped-refresh-production-gate	937673c090890b4d42ceea7537b4290c560c5c0f	merged/closed PR
+codex/w9-retain-embiid-participation-proof	07c51e8cb7c250cc2cf8fea71e23ee80dc62d27d	merged/closed PR
+codex/w9-retained-core-refresh	cfa31489622fdbc9b87a679fa83abde21f5d8da7	merged/closed PR
+codex/w9-retained-schedule-clock	a80884caa66de9eb58a9bdb7b61015a42a3eb7dd	merged/closed PR
+codex/w9-reusable-preview-production-gate	fcd3d97ed96a3617c229d76d3efb18c53459ed27	merged/closed PR
+codex/w9-scoped-publication-packet	7cea85bbbc6d96a0dc9e29b039a19fba1e563dce	merged/closed PR
+codex/w9-show-qualified-cutoff	f1982bc92d547ada15e12cdf405790bdf76df074	merged/closed PR
+codex/w9-show-qualified-statistic-notices	4404c3f4314f195a4727ed715830e9829656a39d	merged/closed PR
+completion/w0-plan	ff881af78684e7958f21d429fc32b6e4de1bcdcb	merged/closed PR
+completion/w1-player-identity	fc62a8aca05f39ac9200b7a9df00f4d542c83af8	merged/closed PR
+completion/w2-guarded-recovery	eefef4d7cce25df7183d5d01eb0b9a6ee9f5b2c4	merged/closed PR
+completion/w2-publication-verify	4afeb208334f2a5733d3aaa17ba1ae27c3268e2b	merged/closed PR
+completion/w3a-bounded-requests	f6fb019bb191bf0f940233d8b06d352031bddc5b	merged/closed PR
+completion/w3a-http-rejection	1933a332d1a6104d91ca10fed5473ac56d9a00d7	merged/closed PR
+completion/w3b-request-calendar	8d670d1690b38729bbbc506d85494527b05cb9ad	merged/closed PR
+completion/w3c-broad-rankings	df803872c2d87840272968b1d12a38adcbf57058	merged/closed PR
+completion/w3c-r2-cache-lifecycle	0e76b2791a24502f8e2f6626cd3b2d9062a432ee	merged/closed PR
+completion/w4a-monitor	c96c30fe8f2f9467e4ba982b91345a4b360702b4	merged/closed PR
+completion/w4b-snapshot-discovery	b08989734f6a2533f5fb35b1af9bea6ff36be923	merged/closed PR
+completion/w5-build-lock	b897ec63ed07af9ce801ca126b252cb1b70aa87d	merged/closed PR
+copilot/audit-natural-query-scoping	8708a0251b4279e19751f4123ce25cde97f55b36	merged/closed PR
+copilot/extract-pure-parsing-helpers	8ee7bd08627ae056d624fb502bfcd0d6a8a9d852	merged/closed PR
+copilot/implement-natural-query-cleanup-plan	09c4d9724001a48544e40ffe7d908cd280bf28d9	merged/closed PR
+copilot/speed-up-testing-strategies	9c5f03ebd50a2cda84690c9648c9bdb14788dfe9	merged/closed PR
+docs/cloud-acceptance-scope-correction	ff7ecfd5dadc22e61b81c8ee563f3f948ca222bd	merged/closed PR
+docs/cloud-access-final-20261018	aaae9c142a38f03920f9b8093cf4e425c6429ca3	merged/closed PR
+docs/codex-continuity-p0a-split-20261016	5021572f37e4d649e626b54f26937b97e600fdff	merged/closed PR
+docs/core1-planning-handoff	bada87a7c53df4558ae9d7500fc816567913d7c4	merged/closed PR
+docs/independent-product-data-workflow-20261105	989808d365919e156597e8a49a8c59613d7d9c39	merged/closed PR
+docs/nbatools-delivery-direction-2026-10-15	494189c5fe7bca7648e927574068daa2cbf646f2	merged/closed PR
+docs/r2-validated-owner-pause-20261018	d5c3ed239e14b4f7ac7e9ee7bc77e690cf520b62	merged/closed PR
+docs/record-first-r2-production-publication-20261018	e3c27eb0bd22a1be5354b77a20425634e066aad5	merged/closed PR
+docs/setup-acquisition-verification-20261018	626759c0b045320421ba922201fb0840574f4e1f	merged/closed PR
+feature/clutch-context-filter	28926bee6f2ed05e85bde9b86506b36eb71998da	merged/closed PR
+fix/pr533-deployed-acceptance	7d2eda19d6cb2fb619b767e3f0ec3b68f75e7312	merged/closed PR
+fix/pr533-record-detail-gate	056bf5d61cb54e4c6b940a2af7796fab611e8313	merged/closed PR
+fix/r2-validate-reusable-secrets-20261018	c5bf1ba68cd77e78af92e8d5f346cd5446859785	merged/closed PR
+ops/answer-first-agent-delivery	b680bdae65287e7f091eac01f0768189d259118d	merged/closed PR
+ops/dependency-led-delivery-plan	624ebb3a5260eef00f0be4b72aa88de9e4a07a1c	merged/closed PR
+ops/r2-real-data-validation	ebc141bab0c6e91d9bede08e57ea47330c794971	merged/closed PR
+phase-c-item-5-remaining-default-notes	6b5b06c0508d1f2ae6a1b168e38ee2a48e86f239	merged/closed PR
+phase-c-item-6-extract-default-rules	fa4f0fa27cfea6b0d0aeb070f8dbc57a2a1539f1	merged/closed PR
+phase-c-item-7-sync-spec-15	07719236ad7d7793223dd00f9b5a4c4502f3f5b3	merged/closed PR
+phase-c-item-8-retrospective-phase-d-queue	96988ad2dc08c89aac112a5f390f1ce77827c872	merged/closed PR
+phase-d-item-1-query-intent-enum	f209b186c09e87c71f9ad8730239fe8e7e2ac9c3	merged/closed PR
+phase-d-item-2-confidence-scoring	014f134419bc9b151c75b3c57f39f5a14f9dd388	merged/closed PR
+phase-d-item-3-entity-ambiguity-ext	b3531541054f765398a6fca2fd5573d252604620	merged/closed PR
+phase-d/item-7-sync-spec-16-17	ca8fff671d0867aff7ad2ae824322ad31cde559f	merged/closed PR
+phase-d/item-8-retrospective-phase-e-queue	71955c0ae17fe7907eea1bda171160cb99079c81	merged/closed PR
+phase-e-closeout	d7856adafffed1659ac1c76bdabc2fbefbf185c6	merged/closed PR
+phase-e-item-7-data-audit	5a5827e24794314870e47c2157300adf27ca857a	merged/closed PR
+phase-e-item-8-on-off	a82b0177e6146849ae86aa82555d5161d9386b99	merged/closed PR
+phase-e-item-9-lineup-routing	55bc65c674a525f2f2d40eaaadbfedc151d38148	merged/closed PR
+phase-e-quarter-half-context-filters	4f8362f7a517601174c04ac11f5b6ee757587d42	merged/closed PR
+phase-k-blocker-inventory	099d654128a3789ecf89fe1214ca0b48576dd653	merged/closed PR
+phase-k-canonical-section-2	fb2000950a91a95b300282af8dc39fde06493b49	merged/closed PR
+phase-k-equivalence-ambiguity	9adedcf3dbec08f012b350eae61763f05f33a29f	merged/closed PR
+phase-k-full-sweep-deltas	42e85625d50dfc2588639334a307b9dcd6fa29c5	merged/closed PR
+phase-k-section-3-pair-mismatches	9ec0d9617365f482c86ba154ae17082e173700d1	merged/closed PR
+phase-l-availability-onoff	e158fb5f7e55c055a7b293743aacdbbbdb32b2c4	merged/closed PR
+phase-l-occurrence-historical	9b58145a241ef3647df2417b116ef35b942d0642	merged/closed PR
+phase-l-shorthand-fallback-misses	a63d8dc7f130b3164eeb7e506aac99bed41ba52f	merged/closed PR
+phase-l-work-queue	296e51a2643b4d4d0212253afe7d2f1b125ef1cd	merged/closed PR
+policy/agent-execution-overhead	b1c5258f9494482c08ccbdf78b1599b673b32c2e	merged/closed PR
+queue-e-e06b2-qa-contract-followup	9900540d9d956b6d2c91bdc3fe88cc10734236f8	merged/closed PR
+queue-e-e06b2-repository-inventory	ad25178494c8819a8da45113271019d7257de214	merged/closed PR
+r2-validation/absence-consumer-42772dd8	7e27460db6a5513eea3788a2db1d1ef0d78f476c	validation, last commit 2026-10-17
+r2-validation/absence-contained-0796d1ec	2d718f572f6b291ce08ee1690a98582a54e436b6	validation, last commit 2026-10-17
+r2-validation/bos-complete-stage-20261101	b328c91d2ab8ee34d326b640b7af25bf9cbd5a7a	validation, last commit 2026-11-01
+r2-validation/bos-four-reports-20261101	7ae519a9d1ef3439fc27ce5e552c766910cb48ec	validation, last commit 2026-11-01
+r2-validation/bos-season-coverage-20261101	63858eead7199beb8e6f6c32e2564a5df854a617	validation, last commit 2026-11-01
+r2-validation/boston-scope-de825b1	f25955980664440bcf19b3e69b74885127e28925	validation, last commit 2026-10-18
+r2-validation/canonical-opponent-4bfd23c	ad05bf870a35bb5eff44379d4790781be016c7e6	validation, last commit 2026-10-18
+r2-validation/cleveland-candidate-0d1e846a	396c24ba74b4fd042e6f3702f70963615bf3f599	validation, last commit 2026-11-24
+r2-validation/cleveland-candidate-2f4a011a	7ee88bbb94f8b767ee96a369c9016b3898ff55c9	validation, last commit 2026-11-24
+r2-validation/cleveland-candidate-e308206b	f931d687d2ab5f13522ed430250525d9a9af74d2	validation, last commit 2026-11-24
+r2-validation/cleveland-pilot-5d89d316	8f711c355e1b21977c270a4c64175e83f2959587	validation, last commit 2026-11-22
+r2-validation/cleveland-pilot-910bdccf	8feeec20c53c3542f97bcd772f6a64b4f374dcb7	validation, last commit 2026-11-22
+r2-validation/cleveland-rollback-eefef4d7	06c182f378e38dbd7052033de1b63509c77f2cf7	validation, last commit 2026-11-26
+r2-validation/cleveland-two-qualified-bc568ff4	45d2d88255d699f527040d790bf14b4d983ee2bd	validation, last commit 2026-11-22
+r2-validation/cleveland-two-readback-c723e25b	c12f393535df4f716618b82920769a97e999ae61	validation, last commit 2026-11-22
+r2-validation/cleveland-two-source-c288d2fc	dc1af0b9c04d865dcfdee5b5691e25afac9f5c88	validation, last commit 2026-11-22
+r2-validation/cloud-alternatives-59f3200	911006109ea008e933e7affba430e2928ae38b7d	validation, last commit 2026-10-18
+r2-validation/cloud-archive-56241f6	555127b4900c0327ed5eb72c3b72dc08a6af2ad1	validation, last commit 2026-10-18
+r2-validation/cloud-backup-053a8b8	70ece0a542831a9197c18f26018b63fe4fb28990	validation, last commit 2026-10-18
+r2-validation/cloud-backup-k08-after-verified-recovery	89fb25d2cc2528b14d314e9024a7adaea79eef4a	validation, last commit 2026-10-31
+r2-validation/cloud-backup-lebron-20261101	28be9f24af6c4248170461ed41813b5d5079e618	validation, last commit 2026-11-01
+r2-validation/cloud-backup-season-inactive-15a67708	6e16cdcc152f80ccde919d3367a23c4035d823fc	validation, last commit 2026-11-16
+r2-validation/cloud-backup-season-inactive-2024-b8d1	f84afe17d89405382c12253f6ea4a46952072844	validation, last commit 2026-11-17
+r2-validation/cloud-cdn-916e78e	885d5e52e937a60f16e602298da7991d4c480919	validation, last commit 2026-10-18
+r2-validation/cloud-cdn-retry-b82d8cf	413b3d69a5a69d7c7adfe2a4bbd38fb3ae75af2f	validation, last commit 2026-10-18
+r2-validation/cloud-core-1959979	68b7e3593f931a604b20b3b91035117d2e319493	validation, last commit 2026-10-18
+r2-validation/cloud-espn-7aa2c7d	d616cf8d8b249ac10a3ab1c89dacedb7629f739e	validation, last commit 2026-10-18
+r2-validation/cloud-independence-63d6e0c	a8d4b6abe45a608939b4a202a37ce94dbbd76c8a	validation, last commit 2026-10-18
+r2-validation/cloud-official-702f767	a29ad6d8da4aee3fd9809b55758ec9b06c24205f	validation, last commit 2026-10-18
+r2-validation/cloud-prepare-3d3fa7c	cfb6818baa01f6ba67e97dc492c3a18943bcee15	validation, last commit 2026-10-18
+r2-validation/cloud-prepare-4f6ce5a	762fd8062b94c7b2ad3d58d262952439fb6f59ba	validation, last commit 2026-10-18
+r2-validation/cloud-recovery-f2dc7ec	4c7bdd88dc54baa12ef69382fc9322a487344635	validation, last commit 2026-10-18
+r2-validation/cold-identity-1e0ef2e8	ace67756d0633e5dd76d3b71f5e9b6420c691883	validation, last commit 2026-10-24
+r2-validation/cold-snapshot-39037aa7	06a5dea2a64903f9863ce7fe22d60063d05ddcfb	validation, last commit 2026-11-27
+r2-validation/combined-snapshot-072bd3b7	e23a27b00ee9e9910e4d441c43c9c586f27fca89	validation, last commit 2026-10-18
+r2-validation/combined-source-48a63f4d	3edf7ec96ab31620f2d01cd49da77555e11da603	validation, last commit 2026-10-18
+r2-validation/compact-absence-a07f0a60	85b6808aaeae82bfac4577b7da6670190c652194	validation, last commit 2026-11-05
+r2-validation/complete-deadline-edda8f70	49a63ed86664f00c1f91b2b4dd46cb9791b5c157	validation, last commit 2026-11-27
+r2-validation/composed-participation-20261101	eade2fd1337b19f58193a4677c87db17d5a3339d	validation, last commit 2026-11-01
+r2-validation/composed-participation-receipts-20261101	26a243ee4285e88ccb61e5c727093ad71834efd0	validation, last commit 2026-11-01
+r2-validation/core-browser-035ca7e3	0449e51c808bf683fc2c435e6f96d990770eebef	validation, last commit 2026-10-18
+r2-validation/core-historical-live-20261107	f30c8f0642cc9fc3a843c401cf8ce56527d6fcb3	validation, last commit 2026-11-07
+r2-validation/core-historical-replay-20261107	f8a41d52853c3b4b87070896b963e3a971efd069	validation, last commit 2026-11-07
+r2-validation/core-summary-ranking-ee87478d	550d9c608eaf4a0221708aaf0249dabfa899b02c	validation, last commit 2026-10-18
+r2-validation/core1-604-live-22bd1d7f	e8ec82e767dd3c762338a234d5f2e0f4747983b7	validation, last commit 2026-11-10
+r2-validation/core1-acceptance-view-bb4a32c3	79b9875d6c5e40af3ec275c84d503ec8479e867c	validation, last commit 2026-11-14
+r2-validation/core1-details-fca63260	316434d7ba4aabd4dcbc70bd5ca450acc730ab23	validation, last commit 2026-11-10
+r2-validation/core1-final-integration-20261110	b246fd9b0b5f04924b493ee4ff8fde1a95a28d6a	validation, last commit 2026-11-10
+r2-validation/core1-lal-default-public-contract-20261110	d6350db5f48a939ff2b6d3fb882d53dc1bf3b7b2	validation, last commit 2026-11-10
+r2-validation/core1-lal-original-defaults-20261110	e731247d9d22ead1310fc292b787f45ebbd7f9ba	validation, last commit 2026-11-10
+r2-validation/core1-limited-977c43e4	f31908f9d199f3e14e1202b8c7dcf5407727d221	validation, last commit 2026-11-22
+r2-validation/core1-limited-hosted-195c11f2	e74312fcc75eac0ae7b108bec553a29c23ad7228	validation, last commit 2026-11-22
+r2-validation/core1-limited-hosted-ac46277a	fcaeafaed82396d0d48753627e8272c0c4ba7e94	validation, last commit 2026-11-22
+r2-validation/core1-live-finish-3366b941	8f1028b7337ed4c20742cecb9a968ba1e3664938	validation, last commit 2026-11-10
+r2-validation/core1-live-finish-97023d4e	6953850314f6e4117d0585d11845373dc3dda7c9	validation, last commit 2026-11-10
+r2-validation/core1-native-details-a960b979	c69ad755f8c00fe7d1c5a3b9fde22abd0c08846c	validation, last commit 2026-11-10
+r2-validation/core1-nine-final-20261110	34971579d81e740656cbe856e82d0d7eae976dd4	validation, last commit 2026-11-10
+r2-validation/core1-nine-public-contract-20261110	bdcc7dbb2d8806fed88184f69dd82eac34c0e237	validation, last commit 2026-11-10
+r2-validation/core1-nine-scope-20261110	9e04ebdbcb47ada4b21d4c7703d5fc0e56eaabb0	validation, last commit 2026-11-10
+r2-validation/core1-original-nine-oracle-20261110	c39e1db605ae0a32220e4b42be12a0816ec0abe6	validation, last commit 2026-11-10
+r2-validation/core1-rawqa-custody-serial-20261110	88079c411206bfb92c9c2e7086592b923ab1ea4c	validation, last commit 2026-11-10
+r2-validation/current-consumers-rebound-20261107	3d1649d21f37b4d7acde1535c59e7051ec68c85a	validation, last commit 2026-11-07
+r2-validation/current-id18-50630401	e1dee03d1f5322475e18cda890ba3b6440c9d97b	validation, last commit 2026-11-07
+r2-validation/current-luka-reason-20261107	fe2384fe23fc7e2e0273a32e73bd8c14ffbdae4e	validation, last commit 2026-11-07
+r2-validation/current123-consumers-20261107	acb6f8996d850e0de5447ab424dfb29aac01c935	validation, last commit 2026-11-07
+r2-validation/current123-failure-receipt-3bc3dbc8	4d281d78ccb2bc6ae3378b5dd3f8b875b5b2f984	validation, last commit 2026-11-07
+r2-validation/current123-new16-periods-578dd16d	f6b576c3f2d44bf03de17d81bbb1d0af77301a3c	validation, last commit 2026-11-07
+r2-validation/current123-periods-20261107	2c82a949825bf64905e1622f7638d6d48dbbc48b	validation, last commit 2026-11-07
+r2-validation/current123-periods-custody-fixed-20261107	8051fa38dcd570545baa821d1bf95ef22ce5bb43	validation, last commit 2026-11-07
+r2-validation/current123-periods-final-20261107	8f554bf6d40c6abefd8757fd5c84b3697b694264	validation, last commit 2026-11-07
+r2-validation/current123-periods-scorer-20261107	03f0663ccb1120f543ea30d6834f13520baa3261	validation, last commit 2026-11-07
+r2-validation/current123-required-82d158f4	f37289af7d6ee90bb61e676860d698ddb73c0575	validation, last commit 2026-11-07
+r2-validation/data-inventory-20261018	35ab61d93e2af983c860c39d057d2cd3f71a58a8	validation, last commit 2026-10-18
+r2-validation/deadline-cleveland-22985656	4f1e5585dd38b8c146a5572e22f8fbd66f6de9c3	validation, last commit 2026-11-27
+r2-validation/deadline-original-controls-22985656	a624577bed027c7725733c9c932fd8b08b16d092	validation, last commit 2026-11-27
+r2-validation/deployed-s1-s3-9da2e10f	6555c70b7381945b68bc180e5848ebe385ef3a63	validation, last commit 2026-10-17
+r2-validation/deployed-s1-s3-f6326eef	79db4339fd6ab01d4d567abf88ee91d5fee12f37	validation, last commit 2026-10-17
+r2-validation/deployed-s5-542eff77	9d8c6c317d0c8d26f6221d5ded5053ea9babec74	validation, last commit 2026-10-18
+r2-validation/deployed-splits-ae77adc	734613bdc9a3a610416b64667ae5ac87a6945e7f	validation, last commit 2026-10-18
+r2-validation/deployed-three-team-355ff78c	587fae0df6efb87453ff397f7a586d10027ba8f5	validation, last commit 2026-10-17
+r2-validation/deployed-unions-7e6cf3e	e76a87542eca0cc482f09a9d65db16f8f0595d0b	validation, last commit 2026-10-18
+r2-validation/direct-historical-coverage-20261101	26aa51ce8bf2e4b20874c3701feed7cb0b67099b	validation, last commit 2026-11-01
+r2-validation/distinct-player-or-9fda883a	6a6c7099013648913a87d81eab6a311717fa5de3	validation, last commit 2026-11-06
+r2-validation/dq005-source-e548f629	e548f629d038055f84c3b448ed4ec184f2d62ecf	validation, last commit 2026-11-06
+r2-validation/entity-ownership-core1-20261110	808a2613001a1b1a0070d0ebe5f3039ff2594a97	validation, last commit 2026-11-10
+r2-validation/historical-audit-26c2a58a	9daecbc64776e6b5812b7a06532c111d342228f7	validation, last commit 2026-11-14
+r2-validation/historical-membership-fb01080d	5db1448783efc40f7801956e67c5afc282a8f2f7	validation, last commit 2026-11-06
+r2-validation/historical-participation-stage-20261101	9724720d59fcf495caf5a73b8cdc61a9d5015e1d	validation, last commit 2026-11-01
+r2-validation/historical-publish-b7320542	d804568fbd4035e0a5cdd8920f985acade55aa38	validation, last commit 2026-11-14
+r2-validation/historical-publish-d6309e0f	5cf789637f68a017f866d233d680a3465b15966c	validation, last commit 2026-11-14
+r2-validation/historical-stage-87d352a4	f1036de9081d6827e431fd833a184ba209646b29	validation, last commit 2026-11-14
+r2-validation/historical-stage-count-repair-20261101	9e59b100e897c204b439cc7780944f4fb08c0027	validation, last commit 2026-11-01
+r2-validation/id44-core-2f0ba1be	73332f4d19f0128ea7aa310d219524701da0cfe7	validation, last commit 2026-11-07
+r2-validation/id44-delivery-2f0ba1be	2c154180ffa88f5207b6b9ac31e59e7d48f74f57	validation, last commit 2026-11-07
+r2-validation/k01-identity-c35fb4e9	b3cfb61c48d062b15f1e9a280237caf4e0be707c	validation, last commit 2026-10-18
+r2-validation/k01-source-f00e7d52	6b161b5d1a883cda5bed7da090196ba52c758c98	validation, last commit 2026-10-18
+r2-validation/k01-team-sources-b00441dd	d5323bc75bbec5aeeb1965d1158f0f79368a0311	validation, last commit 2026-10-18
+r2-validation/k02-summary-283ac2ff	03eba117ede8e91e2546723a3c848871bf2bc4ac	validation, last commit 2026-10-18
+r2-validation/k03-4462b270	80991f25ae68f978253433e6ceb6ec77e93c630d	validation, last commit 2026-10-18
+r2-validation/k03-labels-350d05e0	9525de66a4efd45b8c87ced739000e47f2e6f9ce	validation, last commit 2026-10-18
+r2-validation/k04-ranking-1c49653a	123222e8e30489e6951f6d049d19ec5e0fcd080a	validation, last commit 2026-10-18
+r2-validation/k05-ownership-972afaba	50b25fe4c1cb85f2f88653e80434777486eb0d3b	validation, last commit 2026-10-18
+r2-validation/k06-comparisons-9252c42f	e71d1b9ac300f54a75a4ddc418ee807232814842	validation, last commit 2026-10-18
+r2-validation/k06-resume-db75d9a	f373eaf4d21e6f26e0c1905fe814ba527833760e	validation, last commit 2026-10-18
+r2-validation/k07-resume-8ad6c23	3defdecb3a5a75b9b28e9f040a299761d1b470b5	validation, last commit 2026-10-18
+r2-validation/k07-splits-e5875468	0f2ddb7f5aa97404913778b5d16d81dd9209b5a5	validation, last commit 2026-10-18
+r2-validation/k08-absence-9d59ce20	fc05054fe0113f38a145cda3d229ac7f0c1d946d	validation, last commit 2026-10-31
+r2-validation/k08-absence-final-538d5666	b22f393f9e140560cc3d3a5fb7b151074a254175	validation, last commit 2026-10-31
+r2-validation/k08-lebron-complete-20261101	44ae1f5c594d8871952f1a2e67ed0207ef05873d	validation, last commit 2026-11-01
+r2-validation/k08-lebron-flat-f73ddcfc	fa6792fe5f7d3560a569b231f2ff4f4d81f67270	validation, last commit 2026-10-31
+r2-validation/k08-lebron-stage-232b7acb	7381df2f6146f3913efab525790b79a782335206	validation, last commit 2026-10-31
+r2-validation/k08-live-ready-78c0029f	df0e5678d6c913ef14e7a6cd9642930d83c10b35	validation, last commit 2026-10-31
+r2-validation/k08-live-source-4a543b6f	05ff0142db1942eb314da65fb66a383a67b418dd	validation, last commit 2026-10-27
+r2-validation/k08-missed-dates-e7e71dee	3653bb6449608fd8570d85f14acdfd75be3a1b4d	validation, last commit 2026-10-31
+r2-validation/k08-mixed-composition-20261101	60c8e33d02e2ea69ad888d46d1c7f06750c704d8	validation, last commit 2026-11-01
+r2-validation/k08-mixed-precedence-20261101	354cbd6e7aaa5e9585b69daa8130f3c9ef1f7b25	validation, last commit 2026-11-01
+r2-validation/k08-mixed-public-20261101	0ecaf40a532367adafef0e4720a21917af4b155d	validation, last commit 2026-11-01
+r2-validation/k08-pair-operation-a5df6fa7	c1865d30f93cd9f73d2e25cedc62dfce42401038	validation, last commit 2026-10-31
+r2-validation/k08-population-8edf9752	546a437385d232de2cad21c1fcc96567e463d12a	validation, last commit 2026-10-31
+r2-validation/k08-population-final-78c0029f	a6345f58673becf74d1c6225067e519a31a3f972	validation, last commit 2026-10-31
+r2-validation/k08-precision-1fed0c69	85ab89f2c0c3ae2f2fb608cd143c412ed2fd573d	validation, last commit 2026-10-27
+r2-validation/k08-preserve-ca7659d4	20706d4dd3ea4d3da6b3f6fd60128f06246bb7df	validation, last commit 2026-10-27
+r2-validation/k08-published-http-diagnosis	dbc5b3f8be27bdda2a59904ab296b300918aadb9	validation, last commit 2026-10-31
+r2-validation/k08-published-paced-recovery	e9c2bd7c31d97ace817a359f106c3c2cba6f74e6	validation, last commit 2026-10-31
+r2-validation/k08-published-readonly-recovery	9e3bf17181f4ae98a3bd72597a3b4234479c5378	validation, last commit 2026-10-31
+r2-validation/k08-retained-overlay-fd9990c	81d50904ae96b0fa8b4f9f221c394f374f011433	validation, last commit 2026-10-31
+r2-validation/k08-retained-snapshot-58a6dd2	3498a759e8f7997790eafa1e656aa13a81f44d06	validation, last commit 2026-10-31
+r2-validation/k08-retained-transfer-ddef86a0	3feced47a02f58b135a188fa4c8dd3f6a0bb30d1	validation, last commit 2026-10-27
+r2-validation/k08-source-names-a0e03740	2e9abb277066ce90a623358040f637532a430c0b	validation, last commit 2026-10-31
+r2-validation/k08-source-pairs-3e4da7b4	1e2285d5231f0cb37a6e397c9e71cc8fb2bccbe6	validation, last commit 2026-10-31
+r2-validation/k08-source-presence-4823874f	14dd62057598f38b6e71fbefb232d4b44cdf137e	validation, last commit 2026-10-31
+r2-validation/k08-source-presence-live-0d792096	9d79ab11655da166601112571b811bf47ff9a229	validation, last commit 2026-10-31
+r2-validation/k08-structured-886bf0de	3ff50589f5cd5d875e8c099057c5a877d23d373a	validation, last commit 2026-10-27
+r2-validation/k08-three-b183215c	182c3195968c19fe745faf528322106e3ced7f74	validation, last commit 2026-10-27
+r2-validation/k09-025070f9	ae1efe94f1d5a8b1fbdd1b02a74733773234973a	validation, last commit 2026-10-25
+r2-validation/k09-production-9edb1166	0446e51a60897d26c0e17ddf04873a64380f2a50	validation, last commit 2026-10-25
+r2-validation/k10-65d394f1	fe392e331c8e301cecdeb19774d5ec509f34b592	validation, last commit 2026-10-25
+r2-validation/k10-production-d19f1be3	2a6d5901cfe3bcab20447631be4ac77453a011f9	validation, last commit 2026-10-25
+r2-validation/k11-production-4d518f8d	2107e72386ea1e4bf059e1c623fd5a1dfaa790cf	validation, last commit 2026-10-26
+r2-validation/k11-source-039039ab	740ed7708b0bd02d8165262ff117d51f605891f1	validation, last commit 2026-10-26
+r2-validation/k12-cc67746c	503f33b52b2f0a35b9f4966de52e5220b10eb60d	validation, last commit 2026-10-26
+r2-validation/k12-historical-641a2389	a9cbaa2199c49af400fac78e53e2755574a32910	validation, last commit 2026-10-26
+r2-validation/k12-production-06bc17d0	84dc98cbaaccfc4e6fca275a85c592054903a5cd	validation, last commit 2026-10-26
+r2-validation/k492-production-da414ca	52078dfab719b481910c31a636318fa70ba68bea	validation, last commit 2026-10-18
+r2-validation/lakers-ledger-645e39de	ebea4a2f508cd1464d386c7599dad363c0987522	validation, last commit 2026-11-28
+r2-validation/lal-0708-report-20261101	e87fe12f2e82f210f08eb8212eb4ccef7852729a	validation, last commit 2026-11-01
+r2-validation/lal-final-box-clocks-c6e884ef	6b9bc962f7534d6834b119c9bdc9c6ba85af9ab2	validation, last commit 2026-11-28
+r2-validation/lal-participation-coverage-20261101	7b87800dcb331da703220c9a9c96d5e07b3e914c	validation, last commit 2026-11-01
+r2-validation/lal-season-participation-20261101	e828d1bcdf4adeccb2dcd53b444f8a1e51418142	validation, last commit 2026-11-01
+r2-validation/lal-team-runtime-7d3bda3c	aa6bc27b9daa1a8681b9a551d8d01e1f381bf495	validation, last commit 2026-11-28
+r2-validation/latest-original-both-2bc9116	fcfbae1795cc01bb4fd86ebd5a9c8662b32abec6	validation, last commit 2026-10-19
+r2-validation/leading-list-public-80378d4	c127b5191b439d9ed69d84e24c901ccd07c5b9ef	validation, last commit 2026-10-19
+r2-validation/lebron-published-numeric-20261101	aaf6630cda998b03df8f4297f039832a159e1fda	validation, last commit 2026-11-01
+r2-validation/list-owner-109cda6	e8934fccc61298621d64fb74af506b03cf16b7d9	validation, last commit 2026-10-18
+r2-validation/luka-reasons-remaining-20261101	3213e32cbb9acbe120bb5a1d7fcdcded9095d8c9	validation, last commit 2026-11-01
+r2-validation/luka-reported-reason-representative-20261101	574c80c74470f97a7538452ced44c18e3ac0b030	validation, last commit 2026-11-01
+r2-validation/medical-resume-839605a3	8107a6ad0490030b9436b898389d98b28f332478	validation, last commit 2026-10-24
+r2-validation/membership-assessment-51891c6	b9d073c9e34570633459cde444991c847d52908f	validation, last commit 2026-11-15
+r2-validation/membership-assessment-834111d	9c71d5601590b1873db991cc802965b9832eb1c6	validation, last commit 2026-11-15
+r2-validation/membership-feed-1babfcb	bc42bfd18279733c14e323afad1b4f1ad26755fe	validation, last commit 2026-11-15
+r2-validation/membership-retain-2a98f6a	fd037029cc4b59c2074e0347222e2e0bc9c6e34d	validation, last commit 2026-11-15
+r2-validation/membership-retain-corrected-2a98f6a	70a090c0077571124c56941beda29c8a29f85fe6	validation, last commit 2026-11-15
+r2-validation/membership-sources-6295ad7	670f755c04d518ccf83fc85c6370c1ee9b17f54f	validation, last commit 2026-11-15
+r2-validation/mixed-calendar-afab15bc	6d6605e33f8219f3b0b2ebd7da6d87d4736388a5	validation, last commit 2026-11-27
+r2-validation/multi-opponent-61fa5d0	dfb21eee5b8af7719128112eb920e2eaea9502e0	validation, last commit 2026-10-18
+r2-validation/multi-team-580cc610	25b806517c8a086d5cdc9d5c4e58e51f19b9bca3	validation, last commit 2026-11-06
+r2-validation/observed-spelling-649b5337	625d3c9d2173b1fc6e4b69e6a336e51c14b88362	validation, last commit 2026-11-27
+r2-validation/observed-spelling-810806fb	f4aeee781367d2f528efa7dc8e956c5af04a4586	validation, last commit 2026-11-27
+r2-validation/official-gamebooks-1b86c6f7	d7445941a3233dfeb9fc257aa12c3e1368f9cbc1	validation, last commit 2026-11-05
+r2-validation/official-report-56146c60	046142a335d75fa7596390fee3d5a1421430a206	validation, last commit 2026-10-17
+r2-validation/official-report-631b259a	3ae073562a19b339ea387037deca30fe90a2677f	validation, last commit 2026-10-17
+r2-validation/official-report-8ba51fe5	e9900aae1a18612ff9f6c0ab2614d33f13780472	validation, last commit 2026-10-17
+r2-validation/official-report-d52150fe	b3f6805e2199f8c75192c0039bc21d47217b1562	validation, last commit 2026-10-17
+r2-validation/opponent-played-76dc0a8	2f481ffe31572acf89be76a68d20f2bfa9327b71	validation, last commit 2026-10-19
+r2-validation/opponent-span-664b7e49	e9a59745f308effdec3bc48ff22ef343e6023742	validation, last commit 2026-10-17
+r2-validation/or-list-d9a9630	f31aee831e5ee0599071426cf068fa40ba67190d	validation, last commit 2026-10-19
+r2-validation/or-production-10735b9	ecf9d191f5c8b1fabfb470f4a95a94bc3e725837	validation, last commit 2026-10-19
+r2-validation/or-production-7184230	2ee27a9565393c1d6e4153deff976f306e349307	validation, last commit 2026-10-19
+r2-validation/original-mixed-public-20261101	fcbe5b5241221bd71c37716294e9e5d61789b1b8	validation, last commit 2026-11-01
+r2-validation/original-mixed-window-20261101	8eff122b9ce06e484c908cfa561c7f42fdd30ad1	validation, last commit 2026-11-01
+r2-validation/original-stat-pair-07a3179	358aef3d9687050cc9b8b9eeab5e3e6a8954fe59	validation, last commit 2026-10-19
+r2-validation/original-window-9afbab2	a99d4cd0a9085bb5037eca294b084e72778409b6	validation, last commit 2026-10-19
+r2-validation/owned-boolean-736b3d0d	65077c7c6441c40fb56196cb82e4919d4107e12b	validation, last commit 2026-11-06
+r2-validation/owned-opponent-or-7a8715b	29ffe3a5f8fc9cb25d63f9c4bdbf60c67fd1d31a	validation, last commit 2026-10-19
+r2-validation/p0c-05b2c7f	dcac8439ed4ed4ee823179dcec5744811e02157b	validation, last commit 2026-10-16
+r2-validation/p1-s1-2fc9fc5	5ab238eddc6787042de18cfb60f42d626b78c8e8	validation, last commit 2026-10-17
+r2-validation/p1-s1-b4cdc20	8d57ef27f06d99a4bb9f0c04126cbd00275971e0	validation, last commit 2026-10-17
+r2-validation/paired-missing-cdbf550c	9786c51d72fb3f303dc62039268bde27c72a4e47	validation, last commit 2026-11-07
+r2-validation/paired-missing-helper-42f81e66	c88dab46e82b1d462bf2dec56f7fd9d9f1e2914a	validation, last commit 2026-11-07
+r2-validation/paired-missing-qa-5418dce3	2e66a484d19ab5d4efc51516103722c3439f27e5	validation, last commit 2026-11-07
+r2-validation/participation-2025-759d4ead	7685d9d7a27c31d953f8635d7c8bc7e7f5d4b4d6	validation, last commit 2026-11-14
+r2-validation/participation-2025-audit-	5b99331f92db21ee9211bada09639cdff760aca0	validation, last commit 2026-11-14
+r2-validation/participation-2025-audit-69e2c324	c7769770ea67330d08facda28e6113fb3cf83de8	validation, last commit 2026-11-14
+r2-validation/participation-2025-d25e8a10	75d2318ea78042dd471ace1b6a98a8de19d2dba4	validation, last commit 2026-11-14
+r2-validation/participation-owned-public-8d43401	b0ff6411f8d3d28d8596feb5bcb83d6b370a56d7	validation, last commit 2026-10-19
+r2-validation/phrasings-3ae48106	91d71d454650df7477b062d959af56ea13553a4e	validation, last commit 2026-11-15
+r2-validation/phrasings-ac3453cd	3cd43ad069a3536407cf97a911abef469dbce070	validation, last commit 2026-11-15
+r2-validation/played-2f484f2	c190ac387b163fbc4125f06b4d412fb053442e29	validation, last commit 2026-10-16
+r2-validation/played-4d87774	82ef99ad11f107a43640f9e1c44a5b61dfca9521	validation, last commit 2026-10-16
+r2-validation/played-pair-ce72fa5	718f5a58b576eb6d937dbf2eba3f5b5e0176441d	validation, last commit 2026-10-19
+r2-validation/played-window-self-public-476be31	ab029a246443f1ec81ce4d9e8b50877d2da21820	validation, last commit 2026-10-19
+r2-validation/player-identity-9073b863	c738d6a5b2b2c77469e909c3c940ca560f9e5a51	validation, last commit 2026-11-26
+r2-validation/player-identity-fc62a8ac	c6267dce58da72fbdc5ad7d152eb4872daf457dd	validation, last commit 2026-11-26
+r2-validation/player-period-dependencies-20261110	b2072746c85290aa1e3ca8a0dd2b22b3eb57d5f9	validation, last commit 2026-11-10
+r2-validation/player-period-dependencies-final-20261110	6fcf0dad5eafb3396fc5f7f84a5901d6779a8f8a	validation, last commit 2026-11-10
+r2-validation/player-team-comparison-7c81f55	10c939edb52f7218bb2e03addfba93e20aca3d1b	validation, last commit 2026-10-19
+r2-validation/poeltl-full-season-4f0b010e	0fbd7facfcdfb977060fe161a2caacf8cf957124	validation, last commit 2026-11-06
+r2-validation/poeltl-sources-reviewed	ed2036d63f3a4235aa61bba5f16f6f3b4653104d	validation, last commit 2026-11-06
+r2-validation/postmerge-public-533-722c5d1d	1bdb97de20a876dabd0274e4508146f324e6c287	validation, last commit 2026-10-24
+r2-validation/postmerge-public-534-4aad-20261020	231b158ff50c84d3dcf161f495c0a281853ae47a	validation, last commit 2026-10-20
+r2-validation/postmerge-public-537-2f467a24	786c11471857fec711a0045e7a7e08e8f08f6c46	validation, last commit 2026-10-24
+r2-validation/pr533-corrected-public-467202d4	0d959c3b0adbc907f3eae4f0239fcec8e1008a60	validation, last commit 2026-10-24
+r2-validation/pr533-medical-final-39cdf8c7	a9cf8ab080309d94ffc94d044b30f59d92b3fb32	validation, last commit 2026-10-24
+r2-validation/profile-identities-f2f9fdba	1c6d270659c46e611498051d507e308cc31ea673	validation, last commit 2026-10-17
+r2-validation/public-531-532-835-20261020	1cd930382790a0c60df2ce64fb7ebf6ccb652c23	validation, last commit 2026-10-20
+r2-validation/public-eight-gates-c2f099f	0ff2ddfee41d8026d3b3225fe3bbbe19ab76ddc2	validation, last commit 2026-10-19
+r2-validation/public-response-diagnostic-748-20261020	e4ba7673fc2c491f703f293c3cf720dd4908be97	validation, last commit 2026-10-20
+r2-validation/publication-manifest-83fd1dff	53c4226e582aff631a4b7203ff6ca89040dd14ae	validation, last commit 2026-10-17
+r2-validation/publication-prepare-437654c6	17c4ea7cc2fa268674c07ffc825fc174db2bded2	validation, last commit 2026-10-17
+r2-validation/qualified-original-minutes-4f08328	6c32b8c9d7d092da8c06959fe09118c804f0eac1	validation, last commit 2026-10-19
+r2-validation/qualified-pair-4e443ef	c99a3a3141f45088c612717ab8f0491686d30f5c	validation, last commit 2026-10-18
+r2-validation/qualified-profiles-3485ed8a	4808803283c7dbfdce0e5a0b48f2fad75e006ed8	validation, last commit 2026-10-17
+r2-validation/qualified-scalar-a58688b	329f274b2f79054457736f85f61d727379488fa0	validation, last commit 2026-10-19
+r2-validation/recent-window-69151b73	fecac611deb9b758499db7e0dc7462dfea5592c9	validation, last commit 2026-10-17
+r2-validation/reported-rest-sparse-repair-20261101	dcec27deb2f9c8576532d42224db43eebe188bbc	validation, last commit 2026-11-01
+r2-validation/reported-rest-stage-20261101	2bc9833c218e6f7bce1e25922d6918472f9f37f4	validation, last commit 2026-11-01
+r2-validation/retained-game-collection-a9895ea	2c56414f4e08432106b00e7430bdd09919344487	validation, last commit 2026-11-15
+r2-validation/rollover-0144-official-report-20261101	a29e4d995a7a4d16b6859980a6a75417de172e62	validation, last commit 2026-11-01
+r2-validation/rollover-cdn-0144-20261101	b15b88e43ed6f06ae24c0896df987dc2bd4d360b	validation, last commit 2026-11-01
+r2-validation/rollover-deployed-readiness-20261101	4ea2ccb2bdf9fd7f5c9aa87c11b8c12242514d60	validation, last commit 2026-11-01
+r2-validation/rollover-expanded-core-20261101	09eb748aa640d70690471bb5709022a31666616a	validation, last commit 2026-11-01
+r2-validation/rollover-expanded-core-evidence-path-20261101	bef11793b4398eebec5c5c7d3524d5364e6ecc5f	validation, last commit 2026-11-01
+r2-validation/rollover-expanded-core-exact-clock-20261101	d0180b497dba7754b1dce6f953903e0378c88566	validation, last commit 2026-11-01
+r2-validation/rollover-expanded-core-response-contract-20261101	9a35bf4eb85dd5e8a246b8e20eee0609f6cf3d75	validation, last commit 2026-11-01
+r2-validation/rollover-q1-source-20261101	f4588d67bcc2e6b22a68445722d103aaa90fb724	validation, last commit 2026-11-01
+r2-validation/rollover-staging-20261101	19d16cc866cd1877a0207bf6d325ae911b034439	validation, last commit 2026-11-01
+r2-validation/s4-consumers-470f44a3	ea1824ebeba7fb22e4c25e050ab1d109e07b73c4	validation, last commit 2026-10-17
+r2-validation/s4-controls-3e6c7e80	74889a418a66a707af06d71f79c54444602b2491	validation, last commit 2026-10-17
+r2-validation/s4-qualified-9895ee04	9c844e3d7a96c0be9fd040764264102b2fc97c0f	validation, last commit 2026-10-17
+r2-validation/s4-reports-fe80a7f7	81960343d586dd38e174b994366371bf964dd461	validation, last commit 2026-10-17
+r2-validation/s5-sample-order-0b92117f	c08cbc6c9c51e4858e1722b5f1ae2e99502e0d88	validation, last commit 2026-10-17
+r2-validation/season-contracts-51565617	d43304d9174d4cba3d7e97273c87d1dcd6263cab	validation, last commit 2026-10-17
+r2-validation/season-current-tuple-695b5322	7f3cdb06d11dd1edead1dcc540d9972b9253b72e	validation, last commit 2026-11-16
+r2-validation/season-inactive-2024-84b3fb26	69a9234f69b34f4367b470b9ad378a34ab667c82	validation, last commit 2026-11-16
+r2-validation/season-inactive-2024-audit-6583b066	da0206424b896304538e61478e8e6bd411857ea0	validation, last commit 2026-11-17
+r2-validation/season-inactive-2024-current-90b39c03	7e84b1f0aee874712535883e6f00bbc050f58f5a	validation, last commit 2026-11-17
+r2-validation/season-inactive-2024-prepare-6000c157	a13848048145b6571b2b806a903c19beb3901bd3	validation, last commit 2026-11-16
+r2-validation/season-inactive-2024-prepare-e2ff9853	f22c8fb2530bf695e7a2be77c084d6000e2acc51	validation, last commit 2026-11-16
+r2-validation/season-inactive-2024-receipt-b2e136e5	43da8b7b468d678b092601100eaa43a7c32cb891	validation, last commit 2026-11-16
+r2-validation/season-inactive-pilot-f64681f	7c5c653b9271a668b5ed66b33c693d42c2afaa77	validation, last commit 2026-11-15
+r2-validation/season-inactive-publication-8168fbbc	0dba4a1bc725fb21386b001b0bf93c7a3a40652e	validation, last commit 2026-11-16
+r2-validation/season-inputs-a227e9a	44ece0a7a084796b0445adb704a7daca8f6337e2	validation, last commit 2026-10-18
+r2-validation/season-positive-b7b08b1a	a6e46a3f07c8678d47d3e42163dfc99c2d6d418e	validation, last commit 2026-10-17
+r2-validation/season-publication-audit-15b784ac	da7995c2674f5fa7159e3da459dee8275eedbacc	validation, last commit 2026-11-16
+r2-validation/season-publication-readback-c38df764	d9cb7f17a977273d92b6be8049f400254083d77a	validation, last commit 2026-11-16
+r2-validation/season-rollover-schedule-20261101	123db4917f94f23d2d01a4302b2e582d66a37413	validation, last commit 2026-11-01
+r2-validation/section6-manifest-cee3df5f	cb4b6f95f6b66143d44da11ea804f83fbcca584f	validation, last commit 2026-11-28
+r2-validation/self-union-41a0591	f6c16cd69c91a7b5075d6a14f512b82a22cd1769	validation, last commit 2026-10-19
+r2-validation/setup-one-game-a168089	92af9091f31983c683a4baca136e80948fa88341	validation, last commit 2026-10-18
+r2-validation/stabilization-original44-605d71af	0ea22297486c82da0f9e3e4148fa7eb78b8af660	validation, last commit 2026-11-27
+r2-validation/stale-tests-88fecd7c	51c24aa19c76d5e836d17eaf675f666dc654e8bf	validation, last commit 2026-11-14
+r2-validation/stat-equality-74252410	49caeb315b10ab79751f0e552997422549df0134	validation, last commit 2026-11-06
+r2-validation/subject-ownership-10ff2e2a	248b8e245d35168e423aaa4785bc124f9e04a631	validation, last commit 2026-10-17
+r2-validation/tatum-pdf-9679e2b	f379e7b571d42231c1606a7d36d2c635687a2694	validation, last commit 2026-10-18
+r2-validation/tatum-retained-866fbec	d2033598a050c3cba40a815cd4defd255f29651e	validation, last commit 2026-10-18
+r2-validation/team-appearances-e8a61e5b	cd84df2490d1201124a5b6d6b0916b5f7b77e810	validation, last commit 2026-11-22
+r2-validation/team-appearances-final-31ee6244	1288d81c8b3d86da63c20748dd478f13e576a368	validation, last commit 2026-11-22
+r2-validation/team-appearances-hosted-36d7d00a	f0958f3514505e672b99ae57e945249932428ae2	validation, last commit 2026-11-22
+r2-validation/team-role-boundary-a99da075	8c688eaaffee20b1417dc62559601bdbb0942ae5	validation, last commit 2026-11-22
+r2-validation/team-role-hosted-b041c4cc	2758e6675e9d78f09253ec501fe3a8162c301846	validation, last commit 2026-11-22
+r2-validation/team-stat-shorthand-3105fee4	be1fde1b054c139c248092fad1d935924a079e5a	validation, last commit 2026-11-06
+r2-validation/three-team-26f10cde	48147b039e8416e17633efddb059b67f9e65c672	validation, last commit 2026-10-17
+r2-validation/totals-dd-bb4913a4	f3c846a0330074aaccbce5dce36442b22951ab6d	validation, last commit 2026-11-11
+r2-validation/verified-appearance-runtime-3c35d124	97d54d17d2f22b28d7ee89b7afca13459ee71299	validation, last commit 2026-11-25
+r2-validation/w3b-calendar-9546cfa3	9b892d21ae9d261ae1f11eae07d8cf427deafbae	validation, last commit 2026-11-26
+r2-validation/w3c-broad-df803872	ba3f67c969985793e10570f423c786347d1bc8af	validation, last commit 2026-11-26
+r2-validation/w3c-cache-0e76b279	f6e1d85d8cee9050702b3239e32663eb4bc53123	validation, last commit 2026-11-26
+r2-validation/w5-locked-b897ec63	6130c4689902f9521eb192d625f3ae6fb1369a2e	validation, last commit 2026-11-26
+r2-validation/w7-calendar-79af16b7	c6057b4712270b808acf080b5ae495f9820e4031	validation, last commit 2026-11-28
+r2-validation/w7-lakers-written-date-111050cf	b5787105d560cafc1fd9bb0b5314bb266de1af89	validation, last commit 2026-11-28
+r2-validation/w8-boston-readiness-2d92581a	4c80a3dc4eff45cb73517e254b98355b6023bb96	validation, last commit 2026-11-28
+r2-validation/w8-packed-legacy-6e6af65d	56ab661c670c57eb75a2cf23c01fd37a105f18c7	validation, last commit 2026-11-28
+r2-validation/w8-shared-manifest-43284bbc	88cad7950cae8ee4f806d39efd18ab32053521d2	validation, last commit 2026-11-28
+r2-validation/w8-shared-rest-b2f1c460	85d3d603d5faf30dd3056d326dbf8dc9124ed3dd	validation, last commit 2026-11-28
+r2-validation/w9-handoff-341c0ddf	34fe26df1e9069bb8ae585d7b24c838cc8f462b9	validation, last commit 2026-11-29
+r2-validation/w9-retained-refresh-f67e63b3	96e14d9dab50fdc07f9813ca579c3ef48ffbafd0	validation, last commit 2026-11-29
+r2-validation/was-cue-e5e08b7	225dafa8ff365dd4e09d8812b14212afc4b8da7f	validation, last commit 2026-10-18
+r2-validation/whole-rebound-ea234476	1a74e2aac722bd559a08a30eb8049663056ce631	validation, last commit 2026-11-11
+setup/cloud-backup-hook-20261018	47b165d2de220b7f8d295e9b735fd97b1154df17	merged/closed PR
+setup/cloud-cdn-archive-20261018	17c9d97839f8c8a39094036b4f29cfa1e3f16f64	merged/closed PR
+setup/cloud-core-routes-20261018	22de66ca54360a1895b1997f956dca3aacaf2d49	merged/closed PR
+setup/cloud-freshness-sources-20261018	f106b2d5cf730659180f646629b7a80d799c817a	merged/closed PR
+setup/cloud-independence-acceptance-20261018	ae880889d69af4ae1a9c182c9bd86743b9051b28	merged/closed PR
+setup/cloud-operations-20261018	d36b8b013890fdf3a59f22367fc50d6c2ee0d770	merged/closed PR
+setup/provider-evaluation-20261018	cf09ab30f879d863cca51abee526e897e00f5377	merged/closed PR
+setup/r2-data-availability-20261018	4ac78264801e4ef158328d5e0f866286431f1f3f	merged/closed PR
