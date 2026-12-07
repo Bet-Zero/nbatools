@@ -5,6 +5,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Literal, cast
 
+import pandas as pd
+
 from nbatools.commands.entity_resolution import ResolutionResult, resolve_player
 
 ROSTERED = re.compile(r"\bwhile (?:rostered|on (?:the|this) team)\b", re.I)
@@ -190,11 +192,70 @@ def contextual_team_actor(reference, kwargs, scope) -> ResolutionResult | None:
         or kwargs.get("end_season")
     ):
         return None
-    from nbatools.commands._team_appearances import resolve_complete_team_actor
-
-    return resolve_complete_team_actor(
+    return resolve_team_actor(
         reference, kwargs["team"], kwargs["season"], kwargs.get("season_type", "Regular Season")
     )
+
+
+def resolve_team_actor(
+    reference: str, team: str, season: str, kind: str
+) -> ResolutionResult | None:
+    """Resolve a one-word name from the team's box scores for that season.
+
+    Every one of the team's games must have a complete box score, so no
+    namesake can hide in a missing one. A listed player counts even with no
+    minutes. With no namesake listed, the previous season can name a player
+    who has since left.
+    """
+    if kind != "Regular Season" or not re.fullmatch(r"(?:19|20)\d{2}-\d{2}", season):
+        return None
+
+    from nbatools.commands import _box_score_participation as box
+    from nbatools.commands._franchise import team_value_mask
+    from nbatools.commands._seasons import int_to_season, season_to_int
+    from nbatools.commands._teammate_resolution import resolve_teammate, teammate_reference_ids
+    from nbatools.commands.data_utils import load_team_games_for_seasons
+    from nbatools.commands.entity_resolution import (
+        canonical_player_names_by_id,
+        player_ids_for_name,
+    )
+
+    candidate_ids = {int(player_id) for player_id in teammate_reference_ids(reference)}
+    if not candidate_ids:
+        return None
+    try:
+        games = load_team_games_for_seasons([season], kind)
+    except FileNotFoundError:
+        return None
+    selected = games.loc[team_value_mask(games, team)]
+    if selected.empty or selected.team_id.nunique() != 1 or not selected.game_id.is_unique:
+        return None
+    team_id = int(selected.team_id.iloc[0])
+    game_ids = set(pd.to_numeric(selected.game_id).astype("int64"))
+    if not {(game_id, team_id) for game_id in game_ids} <= box._complete_boxes([season], kind):
+        return None
+    rows = box._player_rows([season], kind)
+    listed = rows.loc[rows.team_id.eq(team_id) & rows.game_id.isin(game_ids), "player_id"]
+    current_ids = candidate_ids & set(listed.astype(int))
+    canonical = canonical_player_names_by_id()
+    if len(current_ids) > 1:
+        names = sorted(canonical[str(player_id)] for player_id in current_ids)
+        return ResolutionResult(candidates=names, confidence="ambiguous")
+    if current_ids:
+        name = canonical.get(str(next(iter(current_ids))))
+    else:
+        name = resolve_teammate(
+            reference,
+            team=team,
+            player=None,
+            season=int_to_season(season_to_int(season) - 1),
+            start_season=None,
+            end_season=None,
+            season_type=kind,
+        )
+    if name and len(player_ids_for_name(name)) == 1:
+        return ResolutionResult(resolved=name, candidates=[name], confidence="confident")
+    return None
 
 
 def _bind_condition(parsed, mode, name):

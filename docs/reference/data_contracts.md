@@ -2304,13 +2304,14 @@ An individual-game association is not a tenure interval. Complete lists support
 team-scoped WITH/WITHOUT and explicit opponent/anywhere predicates; rostered-only
 missed games still require the existing membership engine.
 
-For a TEAM record in one regular season, certified selected sides can resolve
-a first or last name in a fully parsed participation condition. Multiple
-matching identities remain ambiguous, including listed nonparticipants. When
-there are no current matches, a unique appearance for the same team among the
-previous season's matching identities can identify a departed player. Only the
-requested games determine the record. Player-owned, rostered, and explicit
-opponent and anywhere predicates keep their own qualification.
+No question reads these proofs any more (alignment pass step 5). For a TEAM
+record in one regular season, a first or last name in a fully parsed
+participation condition is resolved from the team's box scores for that
+season, and only when every one of the team's games has a complete box score
+(the players' points sum to the team's). Every listed player counts, with or
+without minutes, so multiple matches stay ambiguous. With no current match, a
+unique match for the same team in the previous season can identify a departed
+player. Only the requested games determine the record.
 
 The Cleveland 2024–25 proof certifies 82 selected sides and serves through the
 protected Cleveland generation. Preparation of another team-season uses the
