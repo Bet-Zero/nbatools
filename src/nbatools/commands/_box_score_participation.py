@@ -59,7 +59,9 @@ def _player_rows(seasons: list[str], season_type: str) -> pd.DataFrame:
         try:
             rows = load_player_games_for_seasons(seasons, season_type)
         except FileNotFoundError:
-            return _EMPTY.copy()
+            # One season's files missing must not blank the others: read each
+            # season's own box scores, which are all who-played needs.
+            rows = _raw_player_rows(seasons, season_type)
         if rows.empty:
             return _EMPTY.copy()
         if not {"game_id", "team_id", "player_id", "minutes"}.issubset(rows.columns):
@@ -80,6 +82,17 @@ def _player_rows(seasons: list[str], season_type: str) -> pd.DataFrame:
     return FRAME_CACHE.get_or_load(
         ("box-score-player-rows", data_source_cache_key(), tuple(seasons), season_type), load
     )
+
+
+def _raw_player_rows(seasons: list[str], season_type: str) -> pd.DataFrame:
+    """Each season's player box-score file as written, skipping missing ones."""
+    from nbatools.commands.data_utils import normalize_season_type
+    from nbatools.data_source import data_exists, data_read_csv
+
+    safe = normalize_season_type(season_type)
+    paths = [f"data/raw/player_game_stats/{season}_{safe}.csv" for season in seasons]
+    frames = [data_read_csv(path) for path in paths if data_exists(path)]
+    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
 
 
 def _complete_boxes(seasons: list[str], season_type: str) -> frozenset[tuple[int, int]]:

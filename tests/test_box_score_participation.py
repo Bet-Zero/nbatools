@@ -361,3 +361,17 @@ def test_a_window_after_she_left_is_not_never_on_the_team(data):
     with box.collecting_notes() as notes:
         missed = box.missed_games(late, "Ann Able", ["2025-26"], "Regular Season", team_named=True)
     assert missed.empty and notes == []
+
+
+def test_a_season_missing_its_team_file_still_gives_his_history(data, tmp_path):
+    # A 2024-25 player file with no team file beside it (as a staged copy may
+    # have) must not blank her 2025-26 games, and its own rows still count.
+    folder = tmp_path / "data" / "raw" / "player_game_stats"
+    rows = pd.read_csv(folder / "2025-26_regular_season.csv")
+    rows.loc[rows.game_id.eq(1)].assign(game_id=99, season="2024-25").to_csv(
+        folder / "2024-25_regular_season.csv", index=False
+    )
+    reset_data_source_cache()
+    FRAME_CACHE.clear()
+    history = box._history(ANN, ["2025-26"])
+    assert set(history.game_id) >= {1, 3, 7, 8, 99}
