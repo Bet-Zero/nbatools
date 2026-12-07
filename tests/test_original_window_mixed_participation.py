@@ -344,3 +344,41 @@ def test_existing_inherited_team_bound_is_not_an_unindexed_actor(qualified_pair,
     question = f"Lakers record without LeBron James and with Anthony Davis within their last 3 games in {SEASON} vs Celtics where the Lakers scored at least 80 points and {subject}grabbed at least 10 rebounds"
     assert expected.reb >= 10
     _assert_one(execute_natural_query(question), expected)
+
+
+@pytest.mark.parametrize("scope", ["team", "rostered"])
+def test_period_record_needs_a_period_row_for_every_box_score_game(
+    qualified_pair, monkeypatch, scope
+):
+    # The box scores have LeBron out in the first two games; the ledger says he
+    # played the second. The second game has no 4th-quarter row, so the period
+    # record can't cover every game he missed and must not drop it silently.
+    from nbatools.commands import team_record as tr
+
+    ids = qualified_pair["ids"]
+    ledger = qualified_pair["ledger"]
+    ledger.loc[ledger.game_id.eq(ids[1]) & ledger.player_id.eq(2544), "participation_state"] = (
+        "played"
+    )
+
+    def fourth_quarters(seasons, season_type):
+        rows = tr.load_team_games_for_seasons(seasons, season_type)
+        rows = rows.loc[~rows.game_id.eq(ids[1])].copy()
+        rows["period_family"], rows["period_value"] = "quarter", "4"
+        rows["source_start_period"] = rows["source_end_period"] = 4
+        return rows
+
+    monkeypatch.setattr(tr, "load_team_game_period_stats_for_seasons", fourth_quarters)
+    options = dict(
+        team="LAL",
+        season=SEASON,
+        opponent="BOS",
+        without_player="LeBron James",
+        participation_scope=scope,
+    )
+    whole = execute_structured_query("team_record", **options)
+    games = [int(row["game_id"]) for row in whole.result.to_dict()["sections"]["game_log"]]
+    assert sorted(games) == sorted(ids[:2])
+    result = execute_structured_query("team_record", **options, quarter="4")
+    assert result.result_status == "no_result"
+    assert result.result_reason == "filter_not_supported"

@@ -25,8 +25,10 @@ current `main`. Previous checkpoint:
   play" half of reported-reason questions (PR #739; the reason itself still
   comes from the official reports), and team records over an original window
   ("Lakers record in their last N games vs Boston with X and without Y", PR
-  #740). No answer reads the old per-team packages any more, but about ten
-  question-side modules still import them. A "rested" question whose rows span
+  #740). Who played is now read from box scores everywhere, including the
+  data-coverage check for quarter and half records (PR #740 fixed a game being
+  dropped silently there). The old modules are still imported for the exact
+  report time behind minutes questions and for reported-reason rows. A "rested" question whose rows span
   two teams (a traded player's own games) now refuses.
 - **Original Core-1 list:** K08 is 17 answered / 25 missing data / 4 current
   season. 24 of the 25 are one question in different wordings ("Lakers record
@@ -69,8 +71,10 @@ current `main`. Previous checkpoint:
    ledger-damage tests became box-score cases), and so did the "did he play"
    half of reported-reason questions (PR #739), and team records over an
    original window (PR #740, which also stopped reported reasons cross-checking
-   the packages at load time). Next: retire the per-team packages from the
-   question side, one PR per group of modules (`_participation_observations`,
+   the packages at load time). Next: move "what team was X on, on date D" and
+   the missed-games team detection to box scores (his nearest games before and
+   after), then retire the per-team packages from the question side, one PR
+   per group of modules (`_participation_observations`,
    `_dated_membership`, `_membership_games`, `_team_appearances`,
    `_team_participation_query`, `participation_source_packs`,
    `player_membership`), with their paperwork tests and tools.
