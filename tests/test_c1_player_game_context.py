@@ -79,8 +79,13 @@ def test_own_bound_is_kept_beside_a_team_bound():
     result = _execute(
         "LeBron James games with 30 points and 10 assists when opponents make 15 threes"
     )
-    assert result.result_status == "no_result"
-    assert result.result_reason == "no_match"
+    # None in 2025-26, so every season is searched (owner decision,
+    # 2026-12-07). The fixture's only game meeting all three bounds is
+    # 2024-12-25 (41 points, 14 assists, opponents 20 threes); dropping either
+    # of his own bounds would add games.
+    assert result.result_status == "ok", result.metadata
+    rows = result.result.to_dict()["sections"]["finder"]
+    assert [int(row["game_id"]) for row in rows] == [213]
 
 
 @pytest.mark.parametrize(

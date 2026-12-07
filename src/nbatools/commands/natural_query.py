@@ -7198,6 +7198,25 @@ def _route_parsed_query(parsed: dict) -> dict:
             route_kwargs.update(last_n_reach_back_seasons(route_kwargs["season"]))
 
     if (
+        route == "player_game_finder"
+        and parsed.get("season_defaulted")
+        and route_kwargs.get("season") == parsed.get("season")
+        and route_kwargs.get("player")
+        and (route_kwargs.get("min_value") is not None or route_kwargs.get("max_value") is not None)
+        and route_kwargs.get("last_n") is None
+        and not route_kwargs.get("start_season")
+        and not route_kwargs.get("start_date")
+        and not route_kwargs.get("end_date")
+    ):
+        # "Kobe games with 80+ points" names no season: the current season
+        # first, then every season if it has none (owner decision, 2026-12-07).
+        from nbatools.commands._seasons import resolve_career
+
+        parsed["all_seasons_fallback"] = resolve_career(
+            route_kwargs.get("season_type") or "Regular Season"
+        )
+
+    if (
         route == "team_compare"
         and route_kwargs.get("last_n")
         and parsed.get("season_defaulted")
