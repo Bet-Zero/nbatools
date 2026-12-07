@@ -40,6 +40,16 @@ _SCOPE_WORD = re.compile(
 )
 
 
+# Seasons the season reader takes as written: "2019-20", "2017-2019", "19-20"
+# (consecutive years, so "11-02" is not one) and a lone year. "2024 25",
+# "2019 2020" and month/day forms are not, so they still block a clause.
+_WRITTEN_SEASON = (
+    r"(?:\d{4}-\d{4}|\d{4}-\d{2}|"
+    + "|".join(f"{y:02d}-{(y + 1) % 100:02d}" for y in range(100))
+    + r"|\d{4}(?![\s/-]*\d))\b"
+)
+
+
 def name_before_scope(fragment: str | None) -> str:
     """The name in an availability fragment, without the scope after it."""
     return _SCOPE_WORD.sub("", (fragment or "").strip().lower())
@@ -262,7 +272,7 @@ def requested_mixed_availability(text: str) -> AvailabilityConjunction | None:
         + window_stop
         + calendar_stop
         # A season written straight after a name: "without Klay 2019-20".
-        + r"|\s+(?:\d{4}|\d{2}[-/]\d{2})\b"
+        + rf"|\s+{_WRITTEN_SEASON}"
         + r"|[?!,;:]|$)"
     )
     patterns = [
@@ -316,8 +326,8 @@ def requested_mixed_availability(text: str) -> AvailabilityConjunction | None:
     # its recognized scope so a separate, unowned actor still blocks the pair.
     remainder = strip_explicit_calendar_date_clauses(remainder)
     for tail in re.split(r"\b(?:and|while|when|but)\b|[,;]", remainder)[1:]:
-        # A season is scope too: "... without Klay 2019-20", "2024 25 playoffs".
-        tail = re.sub(r"^\s*(?:\d{4}(?:\s*[-/ ]\s*\d{2,4})?|\d{2}[-/]\d{2})\b", "", tail)
+        # A season is scope too: "... without Klay 2019-20 playoffs".
+        tail = re.sub(rf"^\s*{_WRITTEN_SEASON}", "", tail)
         tail = tail.strip()
         # Date/opponent/schedule scope belongs to the existing scope readers;
         # a bare additional name remains here even when it is not indexed.

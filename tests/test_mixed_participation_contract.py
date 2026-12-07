@@ -114,7 +114,7 @@ def test_player_subject_is_not_consumed_by_mixed_team_predicates():
             "Luka Dončić",
         ),
         (
-            "lakers record without lebron and with luka 2025 26",
+            "lakers record without lebron and with luka 25-26",
             "LAL",
             "2025-26",
             "LeBron James",
@@ -135,4 +135,18 @@ def test_a_season_does_not_hide_an_extra_name():
     kwargs = parse_query(
         "Lakers record without LeBron James and with Anthony Davis 2024-25 and Austin Reaves"
     )["route_kwargs"]
+    assert kwargs.get("unsupported_filters")
+
+
+@pytest.mark.parametrize(
+    "scope",
+    [
+        "11/02",  # a month and day, not a season
+        "11-02",
+        "2024 25",  # the season reader doesn't read this form
+        "2019 2020",
+    ],
+)
+def test_a_number_that_is_not_a_season_still_blocks_the_clause(scope):
+    kwargs = parse_query(f"Warriors record with Curry and without Klay {scope}")["route_kwargs"]
     assert kwargs.get("unsupported_filters")
