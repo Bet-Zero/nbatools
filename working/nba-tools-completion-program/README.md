@@ -28,9 +28,11 @@ current `main`. Previous checkpoint:
   season); the ledger hasn't been re-scored yet.
   [Ledger](core1-acceptance-map.json) · [Original list](acceptance-baseline-pr582.md)
 - **Question scoreboard** (`make question-scoreboard`, 111 fan-style
-  questions, live site): **82 correct, 23 wrong, 6 refused, 0 errors** after
-  PR #733 (2026-12-06; baseline that morning was 76 / 25 / 10 / 0); 13 of the
-  correct ones also had a number checked against the public record. The
+  questions, live site): **83 correct, 23 wrong, 5 refused, 0 errors** after
+  PR #735 (2026-12-07; 82 / 23 / 6 / 0 after #733, baseline 76 / 25 / 10 / 0
+  on 2026-12-06); 13 of the correct ones also had a number checked against
+  the public record. Player-with-teammate questions (Tatum without Brown,
+  Booker without Durant) now answer live. The
   biggest causes of misses:
   1. "This season", "last season", "last 10" and "lately" sometimes mean
      2025-26 instead of 2026-27 (about 9 questions).
