@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-from dataclasses import replace
 
 import pandas as pd
 
@@ -125,87 +124,6 @@ def resolve_observed_name(phrase: str, seasons: list[str], season_type: str) -> 
     return ResolutionResult(
         resolved=names[0], candidates=names, confidence="confident", source="participation"
     )
-
-
-def combined_observations(seasons: list[str], season_type: str) -> tuple[pd.DataFrame, set[int]]:
-    """Join qualified listed evidence with canonical positive appearances."""
-    observations = load_observations(seasons, season_type)
-    # Positive played rows establish play, and disprove an absence predicate.
-    # They never establish
-    # absence, health or membership in a game where that player is omitted.
-    from nbatools.commands.data_utils import load_player_games_for_seasons
-
-    try:
-        appearances = load_player_games_for_seasons(seasons, season_type)
-    except FileNotFoundError:
-        appearances = pd.DataFrame()
-    appearance_ids = set()
-    if {"game_id", "team_id", "player_id", "player_name", "game_date", "minutes"}.issubset(
-        appearances.columns
-    ):
-        played = appearances.loc[pd.to_numeric(appearances.minutes, errors="coerce").gt(0)].copy()
-        for col in _KEYS:
-            played[col] = _ids(played[col])
-        played["participation_state"] = "played"
-        appearance_ids = set(played.player_id)
-        if played.duplicated(["game_id", "player_id"]).any():
-            raise ValueError("Duplicate positive participation observations")
-        shared = observations.merge(played, on=["game_id", "player_id"], suffixes=("", "_played"))
-        if (
-            not shared.empty
-            and not (
-                shared.participation_state.eq("played")
-                & shared.team_id.eq(shared.team_id_played)
-                & pd.to_datetime(shared.game_date).eq(pd.to_datetime(shared.game_date_played))
-            ).all()
-        ):
-            raise ValueError("Contradictory positive and report participation observations")
-        known = set(zip(observations.game_id, observations.player_id))
-        extra = played.loc[[key not in known for key in zip(played.game_id, played.player_id)]]
-        observations = pd.concat([observations, extra], ignore_index=True)
-    return observations, appearance_ids
-
-
-def game_participation(
-    observations: pd.DataFrame,
-    intervals: pd.DataFrame,
-    player_id: int,
-    game_id: int,
-    team_id: int,
-    day,
-    *,
-    other_team: int | None = None,
-):
-    """Four-state game classifier shared by filters, coverage and API consumers."""
-    from nbatools.commands._dated_membership import membership_on_date
-
-    exact = observations.loc[
-        observations.player_id.eq(player_id) & observations.game_id.eq(game_id)
-    ]
-    if len(exact) > 1:
-        raise ValueError("Duplicate exact-game membership evidence")
-    row = exact.iloc[0] if len(exact) else None
-    exact_team = None
-    if row is not None:
-        if pd.Timestamp(row.game_date).date() != day:
-            raise ValueError("Unqualified game-day participation date")
-        if row.participation_state in {"played", "did_not_play"}:
-            if int(row.team_id) not in {team_id, other_team}:
-                raise ValueError("Exact-game membership outside the requested game sides")
-            exact_team = int(row.team_id)
-    membership = membership_on_date(intervals, player_id, day, team_id, exact_team_id=exact_team)
-    if exact_team is not None and row is not None:
-        digest = row.get("source_sha256")
-        if isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest):
-            membership = replace(
-                membership,
-                source_hashes=tuple(sorted(set(membership.source_hashes) | {digest})),
-            )
-    if membership.state == "not_member":
-        return "not_member", membership
-    if row is not None and exact_team == team_id:
-        return row.participation_state, membership
-    return "unknown", membership
 
 
 def qualified_report_observation(

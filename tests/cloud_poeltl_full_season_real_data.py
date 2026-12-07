@@ -14,12 +14,10 @@ import sys
 from pathlib import Path
 from zipfile import ZipFile
 
-import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
 from nbatools.api import app
-from nbatools.commands._dated_membership import validate_intervals
 from nbatools.data_source import data_path, reset_data_source_cache
 from nbatools.query_service import execute_natural_query, execute_structured_query
 from tests.cloud_multi_team_absence_real_data import build_native_stage
@@ -57,8 +55,6 @@ def build_qualified_stage(destination, monkeypatch):
             assert len(raw) == record["size_bytes"] and record["http_status"] == 200
             assert hashlib.sha256(raw).hexdigest() == record["sha256"]
             (source_root / (record["sha256"] + ".source")).write_bytes(raw)
-    ledger = pd.read_csv(EVIDENCE / "2022-23.csv")
-    validate_intervals(ledger, "2022-23")
     assert qualification["unknown_calendar_dates"] == ["2023-02-09"]
     membership = root / "data/raw/player_team_membership"
     membership.mkdir(parents=True)

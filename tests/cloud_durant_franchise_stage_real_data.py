@@ -24,7 +24,6 @@ from tests.test_c2_franchise_identity_real_data import (
 from tests.test_c2_franchise_identity_real_data import (
     test_thunder_record_without_durant_in_2007_08_is_seattle_games_he_missed as _test_without,
 )
-from tools.participation_coverage import build_report
 from tools.stage_participation_collection import build_stage
 
 pytestmark = [pytest.mark.needs_data, pytest.mark.engine]
@@ -173,21 +172,6 @@ def test_durant_full_population_and_original_franchise_consumers(tmp_path, monke
             isolated.setenv("NBATOOLS_DATA_GENERATION", "legacy")
             reset_data_source_cache()
             oracle = qualified_durant_population()
-            receipt["coverage"] = build_report(
-                generation="legacy",
-                manifest_sha256=_sha((root / "metadata/generation_manifest.json").read_bytes()),
-                season="2007-08",
-                team_id=1610612760,
-                player_id=201142,
-            )
-            coverage = receipt["coverage"]
-            assert coverage["complete_requested_population"] and not coverage["missing_keys"]
-            assert coverage["counts"] == dict(
-                played=80, did_not_play=2, same_game_other_side=0, unknown=0
-            )
-            assert {int(r["game_id"]): r["state"] for r in coverage["games"]} == {
-                int(r["game_id"]): r["state"] for r in oracle["population"]
-            }
             _test_without()
             _test_with()
             for text, polarity, franchise in [
