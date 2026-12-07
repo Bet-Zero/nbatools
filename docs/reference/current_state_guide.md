@@ -349,8 +349,6 @@ complete answer. Unsupported routes keep explicit boundary notes.
   Missing or untrusted coverage, multi-player on/off requests, and slices
   outside the source contract return explicit unsupported/no-result responses.
   Whole-game `without_player` absence remains a separate game-log filter.
-  Its shared classifier also accepts optional qualified dated membership, excluding
-  verified nonmembers while requiring explicit participation for member games.
   Structured `player_membership` reads a player's team on a date and his play in
   a game from box scores (query guide, "Who played"), with explicit unknowns.
 - Lineup queries execute on `lineup_summary` and `lineup_leaderboard` when

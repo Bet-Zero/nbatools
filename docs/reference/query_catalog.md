@@ -522,10 +522,8 @@ Common combinations:
   guide, "Who played"): his team on the date is the team of his nearest games
   before and after it, and a game's box score says whether he played. Results
   distinguish member, nonmember and unknown; whatever the box scores can't settle
-  stays unknown. Controlled fixture/API
-  checks verify date boundaries, transfer gaps and missing data. No production
-  interval coverage, injury inference or natural membership-question grammar is
-  claimed. Existing natural absence/record filters use this shared membership logic.
+  stays unknown. No injury inference or natural membership-question grammar is
+  claimed.
 - explicit last-N played-pair team records distinguish original and qualifying samples: `Lakers record against Celtics within their last 1 game with Jayson Tatum playing while Anthony Davis plays in 2023-24` selects the original meeting first, then qualifies both players; `among` and `of` window forms are equivalent; singular `within their last game` / `among their last meeting` means one original meeting, as does the explicit `in their last 1 original game`. `in their last 1 qualifying game` qualifies both players before selecting the most recent matching meeting. This bounded slice requires one explicit season, a whole-game matchup and exactly two resolved played predicates. Opponent/venue/date context chooses the candidate games before either selection. Other consumers/compositions remain unfinished. Bare new separate-predicate last-N requests retain their containment; default native cooperative and legacy structured window behavior remain cohort-first.
 - home / away
 - wins / losses
