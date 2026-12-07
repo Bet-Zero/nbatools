@@ -156,7 +156,8 @@ def test_http_natural_and_structured_membership_are_real_consumers(source):
         395,
     }
     for day, gid, wanted_member, wanted_part in [
-        ("2025-10-29", 365, "not_member", "not_member"),
+        # Box scores: his nearest games around each date are Miami's.
+        ("2025-10-29", 365, "member", "did_not_play"),
         ("2025-12-10", 386, "member", "did_not_play"),
         ("2025-11-08", 370, "member", "played"),
     ]:
@@ -176,15 +177,17 @@ def test_http_natural_and_structured_membership_are_real_consumers(source):
         assert (row["membership_state"], row["participation_state"]) == (wanted_member, wanted_part)
 
 
-def test_date_only_does_not_promote_game_row_to_tenure(source):
+def test_date_only_reads_his_team_but_not_a_game(source):
+    # His nearest games (2025-10-15 and 2025-11-08) are both Miami's; a date
+    # alone says nothing about playing.
     result = execute_structured_query(
         "player_membership", player_id=PLAYER, team_id=TEAM, date="2025-10-30", season=SEASON
     )
     row = result.to_dict()["sections"]["summary"][0]
-    assert row["membership_state"] == "unknown" and row["participation_state"] == "unknown"
+    assert row["membership_state"] == "member" and row["participation_state"] == "unknown"
 
 
-def test_missing_member_participation_stays_unknown_and_blocks_missed_count(source):
+def test_report_damage_does_not_change_the_box_score_answer(source):
     root, _, _, _ = source
     path = root / "data/raw/player_game_availability/2025-26_regular_season.csv"
     frame = pd.read_csv(path)
@@ -199,7 +202,8 @@ def test_missing_member_participation_stays_unknown_and_blocks_missed_count(sour
         game_id=389,
     )
     row = result.to_dict()["sections"]["summary"][0]
-    assert (row["membership_state"], row["participation_state"]) == ("member", "unknown")
+    # Miami's box for 389 adds up (115) without him: he didn't play it.
+    assert (row["membership_state"], row["participation_state"]) == ("member", "did_not_play")
     # Missed games come from box scores, which still show he didn't play 389.
     result = execute_natural_query("Which games did Jimmy Butler miss in 2025-26?")
     assert ids(result) == {365, 386, 389, 395}
@@ -239,3 +243,49 @@ def test_unfamiliar_natural_player_summary_keeps_same_team_sample(source):
     assert ids(result, "game_log") == {386, 389}
     row = result.to_dict()["sections"]["summary"][0]
     assert row["games"] == 2 and row["pts_avg"] == 24
+
+
+def _membership(**kwargs):
+    result = execute_structured_query(
+        "player_membership", player_id=PLAYER, season=SEASON, **kwargs
+    )
+    row = result.to_dict()["sections"]["summary"][0]
+    return row["membership_state"], row["participation_state"], row["member_team_id"]
+
+
+def _rows(root, season):
+    return root / "data/raw/player_game_stats" / f"{season}_regular_season.csv"
+
+
+def test_incomplete_box_score_leaves_the_game_unknown(source):
+    root = source[0]
+    rows = pd.read_csv(_rows(root, SEASON))
+    scorer = rows.index[rows.game_id.eq(386) & rows.team_id.eq(TEAM) & rows.pts.gt(0)][0]
+    rows.drop(index=scorer).to_csv(_rows(root, SEASON), index=False)
+    reset_data_source_cache()
+    assert _membership(team_id=TEAM, date="2025-12-10", game_id=386) == (
+        "member",
+        "unknown",
+        TEAM,
+    )
+
+
+def test_the_other_side_of_the_game_is_not_his_team(source):
+    # Game 386 is Miami at the Lakers; he was on Miami that day.
+    lakers = 1610612747
+    assert _membership(team_id=lakers, date="2025-12-10", game_id=386) == (
+        "not_member",
+        "not_member",
+        TEAM,
+    )
+
+
+def test_a_date_between_two_teams_is_unknown(source):
+    # His 2024-25 games become Golden State's: before 2025-10-29 he was with
+    # Golden State, after it with Miami, so that day's team is unknown.
+    root = source[0]
+    rows = pd.read_csv(_rows(root, "2024-25"))
+    rows.loc[rows.player_id.eq(PLAYER), "team_id"] = 1610612744
+    rows.to_csv(_rows(root, "2024-25"), index=False)
+    reset_data_source_cache()
+    assert _membership(date="2025-10-29", game_id=365) == ("unknown", "unknown", None)

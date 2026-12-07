@@ -834,11 +834,12 @@ The structured `player_membership` route takes positive `player_id`, ISO `date`,
 `season`, optional `team_id`, optional `game_id`, and `season_type` (Regular Season
 or Playoffs). It uses the normal summary/API/JSON contract, exposing
 `membership_state`, `member_team_id`, `participation_state` and `evidence_basis`.
-A date-only query uses qualified intervals; an exact-game query can additionally
-use that game's observations after checking canonical date/sides. Unknowns remain
-literal unknowns with a null club, not verified zeros or no-NBA-team claims.
-Negative-only evidence cannot identify another club. No medical/status/absence
-reason is inferred. Existing natural absence queries consume the same classifier;
+It reads the box scores (query guide, "Who played"): his team on the date is the
+team of his nearest games before and after it, when they agree; with a game, a
+box listing him with minutes says he played for that team, and, when that was
+his team on the date, its complete box without him says he didn't. Anything the box scores can't settle
+stays a literal unknown with a null club, not a verified zero. No
+medical/status/absence reason is inferred. Existing natural absence queries consume the same classifier;
 a new natural-language membership-question grammar is not claimed.
 
 The read-only `tools.participation_coverage` authenticates optional membership

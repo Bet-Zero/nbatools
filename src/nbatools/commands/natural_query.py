@@ -11473,27 +11473,9 @@ def _missed_games(parsed: dict) -> dict | None:
     except FileNotFoundError:
         rows = None
     teams = sorted(set(rows["team_abbr"])) if rows is not None else []
-    from nbatools.commands._dated_membership import load_membership
-    from nbatools.commands._player_identity import player_name_mask
-
-    try:
-        dated = load_membership(seasons)
-        dated = dated.loc[player_name_mask(dated, player) & dated.membership_state.eq("member")]
-        from nbatools.commands._participation_observations import load_observations
-
-        observed = load_observations(seasons, season_type)
-        observed = observed.loc[
-            player_name_mask(observed, player)
-            & observed.participation_state.isin(["played", "did_not_play"])
-        ]
-        qualified_clubs = set(dated.team_id) | set(observed.team_id)
-        if rows is not None:
-            qualified_clubs.update(rows.team_id)
-        multiple_clubs = len(qualified_clubs) > 1 or len(teams) > 1
-    except (ValueError, FileNotFoundError):
-        # Let the shared execution boundary report unqualified evidence; never
-        # answer a one-club subtotal after interpretation lost membership facts.
-        multiple_clubs = True
+    # Which teams he was on comes from his box-score games (query guide, "Who
+    # played"). Without them, never answer a one-club subtotal.
+    multiple_clubs = rows is None or len(set(rows.team_id)) > 1 or len(teams) > 1
     selected_team = parsed.get("team") or (
         teams[0] if len(teams) == 1 and not multiple_clubs else None
     )

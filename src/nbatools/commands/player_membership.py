@@ -1,12 +1,34 @@
-"""Dated membership and exact-game participation through the shared result/API path."""
+"""A player's team on a date, and whether he played a given game, from box scores.
+
+Query guide, "Who played": his team on a date is the team of his nearest game
+before and after it, when the two agree; a game's complete box score that
+doesn't list him with minutes means he didn't play for that team.
+"""
 
 from __future__ import annotations
 
+import re
+from datetime import date as _date
+
 import pandas as pd
 
-from nbatools.commands._dated_membership import calendar_date, load_membership, membership_on_date
-from nbatools.commands._participation_observations import combined_observations, game_participation
 from nbatools.commands.structured_results import SummaryResult
+
+BASIS_DATE = "box scores: his nearest games before and after the date"
+BASIS_GAME = "box score of the requested game"
+
+
+def _calendar_date(value: str) -> _date:
+    """An unambiguous ISO calendar date, with no clock silently dropped."""
+    if not isinstance(value, str):
+        raise ValueError("Membership requires an ISO calendar date")
+    try:
+        parsed = _date.fromisoformat(value)
+    except ValueError as exc:
+        raise ValueError("Membership requires an ISO calendar date") from exc
+    if parsed.isoformat() != value:
+        raise ValueError("Membership requires an ISO calendar date")
+    return parsed
 
 
 def build_result(
@@ -17,12 +39,9 @@ def build_result(
     game_id: int | None = None,
     season_type: str = "Regular Season",
 ) -> SummaryResult:
-    """Return explicit unknowns when qualified date/game evidence is absent.
+    """Return explicit unknowns when the box scores can't settle the date or game."""
+    from nbatools.commands import _box_score_participation as box
 
-    A date-only query uses certified dated intervals. Add game_id to use an
-    exact-game association as well. An observation in another game on the same
-    date cannot certify membership for the requested game.
-    """
     if player_id is None or any(
         type(value) is not int or value <= 0
         for value in (player_id, team_id, game_id)
@@ -31,12 +50,19 @@ def build_result(
         raise ValueError("Positive player/team identity is required")
     if season_type not in {"Regular Season", "Playoffs"}:
         raise ValueError("Invalid membership season type")
-    day = calendar_date(date)
-    intervals = load_membership([season])
-    membership = membership_on_date(intervals, player_id, day, team_id)
+    if (
+        not isinstance(season, str)
+        or not re.fullmatch(r"[0-9]{4}-[0-9]{2}", season)
+        or int(season[-2:]) != (int(season[:4]) + 1) % 100
+    ):
+        raise ValueError("Invalid membership season")
+    day = _calendar_date(date)
+    history = box._history(player_id, [season])
+    names = history.player_name.dropna().astype(str)
+    player_name = names.iloc[-1] if len(names) else None
+    member_team = box.team_on_date(history, day)
+    basis = BASIS_DATE
     participation = "unknown"
-    identity = intervals.loc[intervals.player_id.eq(player_id)]
-    player_name = str(identity.player_name.iloc[0]) if len(identity) else None
     team_abbr = None
     if game_id is not None:
         from nbatools.commands.data_utils import load_team_games_for_seasons
@@ -45,40 +71,34 @@ def build_result(
         games = games.loc[pd.to_numeric(games.game_id).eq(game_id)]
         if games.empty or not pd.to_datetime(games.game_date).dt.date.eq(day).all():
             raise ValueError("Requested game/date is absent from the selected season/type")
-        sides = set(games.team_id.astype(int))
-        sides.update(games.opponent_team_id.astype(int))
+        sides = set(pd.to_numeric(games.team_id).astype(int))
+        sides.update(pd.to_numeric(games.opponent_team_id).astype(int))
         if len(sides) != 2 or (team_id is not None and team_id not in sides):
             raise ValueError("Requested team is outside the game sides")
-        observations, _ = combined_observations([season], season_type)
-        exact = observations.loc[
-            observations.player_id.eq(player_id) & observations.game_id.eq(game_id)
-        ]
-        if len(exact):
-            player_name = str(exact.player_name.iloc[0])
-        target = team_id
-        if target is None:
-            target = int(exact.team_id.iloc[0]) if len(exact) else membership.team_id
-        # With no known club, either actual side can establish only unknown
-        # or an explicit negative for that side; it cannot identify a club.
-        target = target if target is not None else min(sides)
-        if target not in sides:
-            raise ValueError("Qualified member team is outside the game sides")
-        participation, membership = game_participation(
-            observations,
-            intervals,
-            player_id,
-            game_id,
-            target,
-            day,
-            other_team=next(t for t in sides if t != target),
-        )
-        if team_id is None and membership.state == "not_member":
-            # A side-specific negative does not answer which club the player joined.
-            membership = membership_on_date(intervals, player_id, day)
-            participation = "unknown"
-        known_club = games.loc[games.team_id.eq(membership.team_id)]
+        rows = box._player_rows([season], season_type)
+        mine = rows.loc[rows.player_id.eq(player_id) & rows.game_id.eq(game_id)]
+        listed = set(mine.loc[mine.played, "team_id"].astype(int))
+        if len(listed) > 1:
+            raise ValueError("The box scores list him with minutes for both teams")
+        target = team_id if team_id is not None else member_team
+        if listed:
+            # Listed with minutes: he played that game for that team.
+            (played_for,) = listed
+            member_team, basis = played_for, BASIS_GAME
+            target = played_for if team_id is None else team_id
+            participation = "played" if played_for == target else "not_member"
+        elif target is not None and member_team is not None:
+            if member_team != target:
+                participation = "not_member"
+            elif (game_id, target) in box._complete_boxes([season], season_type):
+                participation, basis = "did_not_play", BASIS_GAME
+        known_club = games.loc[pd.to_numeric(games.team_id).eq(member_team)]
         if not known_club.empty and "team_abbr" in known_club:
             team_abbr = str(known_club.team_abbr.iloc[0])
+    if team_id is not None and member_team is not None:
+        state = "member" if member_team == team_id else "not_member"
+    else:
+        state = "member" if member_team is not None else "unknown"
     summary = pd.DataFrame(
         [
             dict(
@@ -87,19 +107,21 @@ def build_result(
                 member_team_abbr=team_abbr,
                 date=date,
                 requested_team_id=team_id,
-                member_team_id=membership.team_id,
-                membership_state=membership.state,
+                member_team_id=member_team,
+                membership_state=state,
                 game_id=game_id,
                 participation_state=participation,
-                evidence_basis=membership.basis,
+                evidence_basis=basis,
             )
         ]
     )
     return SummaryResult(
         summary=summary,
-        metadata={"source_hashes": list(membership.source_hashes)},
+        metadata={"source_hashes": []},
         caveats=[
-            "Unknown means insufficient qualified evidence, never zero missed games.",
-            "Membership alone establishes no participation, injury, health or absence reason.",
+            "Who played and his team on a date come from the box scores (query guide, "
+            '"Who played"). Unknown means the box scores can\'t settle it, never zero '
+            "missed games.",
+            "Not playing says nothing about why: no injury, health or absence reason.",
         ],
     )
