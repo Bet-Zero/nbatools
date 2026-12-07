@@ -3870,6 +3870,28 @@ def _execute_natural_query_in_generation(query: str) -> QueryResult:
             result = build_both_result(kwargs, both_request)
         else:
             result = _execute_build_result(route, kwargs, extra_conditions)
+            fallback = parsed.get("all_seasons_fallback")
+            if fallback and isinstance(result, NoResult) and result.reason == "no_match":
+                # No season named and none this season: search every season.
+                start_season, end_season = fallback
+                fallback_season = kwargs.get("season")
+                kwargs = dict(kwargs, season=None, start_season=start_season, end_season=end_season)
+                result = _execute_build_result(route, kwargs, extra_conditions)
+                parsed.update(
+                    route_kwargs=kwargs,
+                    season=None,
+                    start_season=start_season,
+                    end_season=end_season,
+                    notes=[
+                        *(
+                            note
+                            for note in parsed.get("notes") or []
+                            if not note.startswith("no season specified")
+                        ),
+                        f"default: no season named and no such game in {fallback_season}, "
+                        f"so every season since {start_season}",
+                    ],
+                )
     except (FileNotFoundError, KeyError, TypeError, ValueError) as exc:
         if isinstance(exc, FileNotFoundError):
             reason = "no_data"

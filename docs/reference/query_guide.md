@@ -103,6 +103,14 @@ Natural examples:
 - `highest scoring games this season` (routes to top_player_games, not ppg leaderboard)
 - `most assists in a game this season` (routes to top_player_games, not assist-per-game leaders)
 
+**No season named (owner decision, 2026-12-07).** A player's games with a stat
+bar and no season, dates or last-N window (`Kobe games with 80+ points`,
+`times Giannis scored 50`) search the current season first. When it has no
+such game, every season since 1996-97 is searched, and a note says so. A
+named season, `this season`, `since 2020` or `last 10` keeps its own scope. Playoff wording
+falls back to every playoffs season. OR questions (`40 points or 15 assists`)
+do not fall back yet.
+
 ## Summaries
 
 Use these to aggregate filtered results.
