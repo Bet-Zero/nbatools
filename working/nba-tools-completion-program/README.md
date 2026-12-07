@@ -68,7 +68,9 @@ current `main`. Previous checkpoint:
    reads the official reports for listed-only names, report MM:SS and
    reported reasons. The source packs are only used by publication and
    backup now and move to the routine data lane work. Step 6 (branch
-   cleanup) waits for B's go-ahead in a session.
+   cleanup): B approved on 2026-12-07. Agent sessions can't delete branches,
+   so the reviewed list and a script are in [branch-cleanup](branch-cleanup/README.md)
+   for B to run once.
 3. **Routine data lane** (roadmap milestone 2) can be built now that step 5
    is done ([design](routine-data-lane.md)); retire the source packs there.
 
