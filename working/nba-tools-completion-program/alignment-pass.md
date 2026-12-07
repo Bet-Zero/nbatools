@@ -152,6 +152,17 @@ questions still use the old packages. Next: move those last users to box
 scores, then retire the per-team participation packages with their paperwork
 tests and tools.
 
+**Progress (step 5, part 3, done 2026-12-07):** the question path no longer
+reads any per-team package. Every who-played and team-on-date decision comes
+from box scores (PRs #735 to #744), and the ledger filters, appearance lists,
+dated membership and their tools are deleted. The question side still reads
+the official reports for plain report facts: listed-only names, the exact
+MM:SS behind a minutes bound, and reported reasons. The source packs
+(`participation_source_packs`, `pipeline/team_appearance_coverage` and the
+staging tools) are now only used by publication and backup to validate and
+restore existing data versions, so they move to the routine data lane work
+(roadmap milestone 2) rather than being cut here. Step 5 is done.
+
 ## 7. Clutter
 
 | Item | Verdict | Reason |
