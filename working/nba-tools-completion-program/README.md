@@ -15,22 +15,14 @@ current `main`. Previous checkpoint:
 - **The live site** (nbatools.vercel.app) answers questions from 1996-97
   through **December 4, 2026** (data generation
   `qualified-current-core-2026-v2-20261205`; December 3 is the rollback).
-- **With/without a player** team records now come from box scores for every
-  team (PR #733, box-score rule in `docs/reference/query_guide.md`). Games
-  whose box score is incomplete, or around a trade, are left out and counted
-  in the answer. Player stats with or without a teammate and "games X missed"
-  now use box scores too (PR #735), and so do played checks in a team's last
-  N games (PR #737; a rounded box-score minute that can't settle a minutes
-  bound falls back to the official report's MM:SS), and so does the "did he
-  play" half of reported-reason questions (PR #739; the reason itself still
-  comes from the official reports), and team records over an original window
-  ("Lakers record in their last N games vs Boston with X and without Y", PR
-  #740), including the data-coverage check for quarter and half records (PR
-  #740 also fixed a game being dropped silently there), and "what team was X
-  on, on date D" and which team he was on in "how many games did X miss" (PR
-  #741). Still on the old modules: the exact report time behind minutes
-  questions, and reported-reason rows. A "rested" question whose rows span two teams (a
-  traded player's own games) now refuses.
+- **Who played comes from box scores everywhere** (owner's rule in
+  `docs/reference/query_guide.md`, PRs #733 to #744): team records with or
+  without a player, player stats with or without a teammate, games missed,
+  played checks in a team's last N games, original windows, "what team was X
+  on, on date D", and one-word names in a team record. Games a box score
+  can't settle are left out and counted in the answer. The official reports
+  still supply reported reasons (Rest) and the exact MM:SS behind a minutes
+  bound. A "rested" question whose rows span two teams refuses.
 - **Original Core-1 list:** K08 is 17 answered / 25 missing data / 4 current
   season. 24 of the 25 are one question in different wordings ("Lakers record
   with Anthony Davis out", 2025-26). The live site now answers it under the
@@ -58,40 +50,22 @@ current `main`. Previous checkpoint:
 
 ### Next actions, in order
 
-1. **Finish the alignment pass** in [alignment-pass.md](alignment-pass.md):
-   six steps, one PR each, then it ends. B approved decisions A–D on
-   2026-12-06. Work the steps in the file's order. Steps 1 to 4 are done
-   (GitHub checks, manuals, one question-testing system with the scoreboard
-   baseline, and the [routine data lane design](routine-data-lane.md)). Step 5
-   (the data/question wall) is in progress: parts 1 (current season is an
-   ordinary season) and 2 (team with/without from box scores) are merged.
-   "With A and without B" followed by a bare season now reads both players
-   (PR #734). Player-with-teammate stats and missed-games counts moved to box
-   scores (PR #735; its ledger-only tests were retired under decision B).
-   Played checks in a team's last N games moved too (PR #737; its
-   ledger-damage tests became box-score cases), and so did the "did he play"
-   half of reported-reason questions (PR #739), and team records over an
-   original window (PR #740, which also stopped reported reasons cross-checking
-   the packages at load time), and "what team was X on, on date D" plus the
-   missed-games team detection (PR #741). PR #742 removed the ledger filters
-   and appearance selectors nothing called any more; every team-record
-   condition, including the played half of "rested and X plays", now goes
-   through the same box-score selection. PR #743 moved one-word names in a
-   team record ("Lakers record without Reaves") to the team's box scores and
-   deleted `_team_appearances`. PR #744 deleted the dated membership
-   (`_dated_membership`, its game classifier) and the data tools built on it
-   (`participation_coverage`, `assess_team_membership`,
-   `plan_participation_collection`, `capture_participation_batch`), with their
-   paperwork tests. Still reading the official reports, as plain report data:
-   listed-only names, the exact report time behind minutes questions, and
-   reported reasons. Next: retire the source packs
-   (`participation_source_packs`, `pipeline/team_appearance_coverage` and the
-   tools that stage and compose them), then this step is done.
-2. **Product work** starts after step 5 of the pass (the data/question wall),
-   which also applies the box-score rule so with/without works league-wide.
-   Building the routine data lane (roadmap milestone 2) also waits for step 5.
-   Then fix the biggest groups of wrong or refused scoreboard questions,
-   shared logic first, and report the scoreboard to B weekly in plain English.
+1. **Product work: fix the scoreboard's biggest miss groups**, shared logic
+   first, and report the scoreboard to B weekly in plain English. Start with
+   group 1 below ("this season", "last season", "last 10", "lately"
+   sometimes meaning 2025-26), then 2 (a game search with no season looks at
+   one season), then 3 (wrong kind of answer for the wording).
+2. **Alignment pass:** steps 1 to 5 are done ([alignment-pass.md](alignment-pass.md)).
+   Step 5 (the data/question wall) finished with PR #744: every who-played and
+   team-on-date decision now comes from box scores (rule in
+   `docs/reference/query_guide.md`), and the ledger filters, appearance
+   lists, dated membership and their tools are gone. The question side still
+   reads the official reports for listed-only names, report MM:SS and
+   reported reasons. The source packs are only used by publication and
+   backup now and move to the routine data lane work. Step 6 (branch
+   cleanup) waits for B's go-ahead in a session.
+3. **Routine data lane** (roadmap milestone 2) can be built now that step 5
+   is done ([design](routine-data-lane.md)); retire the source packs there.
 
 ### Parked (don't work on these unless they cause a wrong answer on the site)
 
