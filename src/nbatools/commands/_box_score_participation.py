@@ -16,6 +16,8 @@ many games were left out and why. Nothing is guessed.
 from __future__ import annotations
 
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 
 import pandas as pd
@@ -342,3 +344,108 @@ def select_games(
         when = f" in {season_label}" if season_label else ""
         result.notes.append(f"{name} didn't play for {team}{when}.")
     return result
+
+
+# Notes from filters that return only rows (player stats with or without a
+# teammate) reach the answer through the query's collector.
+_NOTES: ContextVar[list[str] | None] = ContextVar("box_score_notes", default=None)
+
+
+@contextmanager
+def collecting_notes():
+    """Collect the "left out" and "didn't play for" notes made while answering."""
+    token = _NOTES.set([])
+    try:
+        yield _NOTES.get()
+    finally:
+        _NOTES.reset(token)
+
+
+def _report(notes: list[str]) -> None:
+    bucket = _NOTES.get()
+    if bucket is not None:
+        bucket.extend(note for note in notes if note not in bucket)
+
+
+def filter_rows(
+    rows: pd.DataFrame,
+    names: str,
+    seasons: list[str],
+    season_type: str,
+    *,
+    played: bool,
+    opponent: object = None,
+) -> pd.DataFrame:
+    """Rows (a player's or team's games) where the named players did or didn't play.
+
+    Each row is read on its own team's box score; with an opponent named, each
+    player is read on the side he played for. "A and B" means both conditions.
+    """
+    if rows.empty:
+        return rows.copy()
+    conditions = [(name.strip(), played) for name in names.split(" and ") if name.strip()]
+    labels = rows.team_abbr.dropna().unique() if "team_abbr" in rows.columns else []
+    chosen = select_games(
+        rows,
+        conditions,
+        seasons,
+        season_type,
+        side="auto" if opponent else "team",
+        team_label=str(labels[0]) if len(labels) == 1 else None,
+        season_label=seasons[0] if len(seasons) == 1 else None,
+    )
+    _report(chosen.notes)
+    return chosen.games
+
+
+def missed_games(
+    candidates: pd.DataFrame,
+    name: str,
+    seasons: list[str],
+    season_type: str,
+    *,
+    team_named: bool = False,
+) -> pd.DataFrame:
+    """Team-games the player missed while on that team (query guide, "Who played").
+
+    The candidates are team-games, of one named team or of every team. Each of
+    his teams is read on its own box scores, counting a game only while he was
+    on the team; games where that isn't known are left out and counted.
+    """
+    if candidates.empty:
+        return candidates.copy()
+    rows = _player_rows(seasons, season_type)
+    team_ids = pd.to_numeric(candidates.team_id).astype("int64")
+    player_id = player_id_for(name, rows, seasons, season_type, set(team_ids))
+    his_teams = set(rows.loc[rows.player_id.eq(player_id) & rows.played, "team_id"])
+    if not his_teams and not team_named:
+        raise ValueError(
+            f"{name} didn't play in these games' seasons, so which team's games he missed "
+            "isn't known from box scores"
+        )
+    season_label = seasons[0] if len(seasons) == 1 else None
+    kept: list[pd.DataFrame] = []
+    notes: list[str] = []
+    for team_id, group in candidates.groupby(team_ids, sort=False):
+        label = str(group.team_abbr.iloc[0]) if "team_abbr" in group.columns else None
+        if team_id not in his_teams:
+            if team_named:
+                # Never on the team: he missed none of its games.
+                when = f" in {season_label}" if season_label else ""
+                notes.append(f"{name} didn't play for {label or 'this team'}{when}.")
+            continue
+        chosen = select_games(
+            group,
+            [(name, False)],
+            seasons,
+            season_type,
+            while_on_team=True,
+            team_label=label,
+            season_label=season_label,
+        )
+        kept.append(chosen.games)
+        notes.extend(chosen.notes)
+    _report(notes)
+    if not kept:
+        return candidates.iloc[0:0].copy()
+    return pd.concat(kept).loc[lambda frame: ~frame.index.duplicated()].sort_index()

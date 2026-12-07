@@ -139,16 +139,17 @@ def test_missing_with_player_rows_cannot_return_unfiltered_sample(explicit_parti
 
     # Curry is a known NBA identity but has no same-team participation with Brown.
     # An unresolved name also must not silently turn this into all Brown games.
-    for teammate in ["Stephen Curry", "Missing Test Player"]:
-        sample = select_player_summary_sample(
-            start_season=SEASONS[0],
-            end_season=SEASONS[1],
-            sample_seasons=SEASONS,
-            player="Jaylen Brown",
-            opponent="LAL",
-            with_player=teammate,
-        )
-        assert sample.df.empty
+    options = dict(
+        start_season=SEASONS[0],
+        end_season=SEASONS[1],
+        sample_seasons=SEASONS,
+        player="Jaylen Brown",
+        opponent="LAL",
+    )
+    assert select_player_summary_sample(**options, with_player="Stephen Curry").df.empty
+    # An unknown name is refused, never read as "all Brown games".
+    with pytest.raises(ValueError, match="Missing Test Player"):
+        select_player_summary_sample(**options, with_player="Missing Test Player")
 
 
 @pytest.mark.parametrize("seasons", ["2023-24", "2023-24 and 2025-26"])
@@ -179,12 +180,16 @@ def test_played_requires_positive_canonical_minutes(monkeypatch, minutes):
             "minutes": [minutes],
         }
     )
+    from nbatools.dataframe_cache import FRAME_CACHE
+
     monkeypatch.setattr(data_utils, "load_player_games_for_seasons", lambda *a: players)
     candidates = players[["game_id", "team_id", "team_abbr"]].copy()
+    FRAME_CACHE.clear()
     assert data_utils.filter_with_player(
         candidates, "Jayson Tatum", SEASONS, "Regular Season"
     ).empty
     players["minutes"] = 0.1
+    FRAME_CACHE.clear()  # the box-score reader caches the player file
     assert (
         len(data_utils.filter_with_player(candidates, "Jayson Tatum", SEASONS, "Regular Season"))
         == 1

@@ -1,4 +1,4 @@
-"""K08 positives use explicit synthetic observations, never missing-row inference."""
+"""K08 pairs: who played comes from complete box scores (query guide, "Who played")."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from nbatools.data_source import reset_data_source_cache
 from nbatools.query_service import execute_natural_query, execute_structured_query
 from tests.box_score_fixtures import fill_in_files
 
-pytestmark = [pytest.mark.fixture_data, pytest.mark.query, pytest.mark.complete_box_scores]
+pytestmark = [pytest.mark.fixture_data, pytest.mark.query]
 PAIR = "LeBron James and Anthony Davis"
 SEASON = "2023-24"
 LAL = 1610612747
@@ -65,8 +65,8 @@ def qualified_pair(tmp_path, monkeypatch, request):
                 ]
     teams.to_csv(teams_path, index=False)
     players.to_csv(players_path, index=False)
-    if request.node.get_closest_marker("complete_box_scores"):
-        fill_in_files(root, suffix)
+    # Who played comes from box scores: list a fill-in so they add up.
+    fill_in_files(root, suffix)
     ledger = pd.DataFrame(evidence)
 
     def load(seasons, season_type):
@@ -125,39 +125,29 @@ def test_pair_is_conjunction_not_union_or_last_named_player(qualified_pair):
     assert set(_apply(fixture["teams"], "Anthony Davis and LeBron James").game_id) == {a}
 
 
-@pytest.mark.parametrize("damage", ["unknown", "missing", "wrong_date", "conflicting_played"])
-def test_pair_qualifies_both_names_across_original_sample(qualified_pair, damage):
-    fixture = qualified_pair
-    # Unknown affects the both-DNP game, with no positive row to fill the gap.
-    # The last game has LeBron playing: a false first predicate cannot hide
-    # missing second-player coverage. The conflict contradicts canonical play.
-    target = fixture["ids"][0 if damage == "unknown" else 3]
-    mask = fixture["ledger"].game_id.eq(target) & fixture["ledger"].player_id.eq(203076)
-    if damage == "unknown":
-        fixture["ledger"].loc[mask, "participation_state"] = "unknown"
-    elif damage == "missing":
-        fixture["ledger"].drop(fixture["ledger"].index[mask], inplace=True)
-        # Canonical positive minutes independently qualify a played row; remove
-        # that positive observation as well so this is truly unknown coverage.
-        from nbatools.commands import data_utils
+def test_pair_game_with_incomplete_box_score_is_left_out_and_counted(qualified_pair):
+    # Box scores decide (query guide, "Who played"): without the fill-in the
+    # first game's box doesn't add up, so who played there is unknown.
+    import os
 
-        original = data_utils.load_player_games_for_seasons
-        frame = original([SEASON], "Regular Season")
-        frame = frame.loc[
-            ~(frame.game_id.astype(int).eq(fixture["ids"][3]) & frame.player_id.eq(203076))
-        ]
-        from unittest.mock import patch
+    from nbatools.commands import _box_score_participation as box
+    from nbatools.dataframe_cache import FRAME_CACHE
 
-        with patch.object(data_utils, "load_player_games_for_seasons", return_value=frame):
-            with pytest.raises(ValueError, match="coverage"):
-                _apply(fixture["teams"], PAIR)
-        return
-    elif damage == "wrong_date":
-        fixture["ledger"].loc[mask, "game_date"] = "1900-01-01"
-    else:
-        fixture["ledger"].loc[mask, "participation_state"] = "did_not_play"
-    with pytest.raises(ValueError, match="Contradictory|Unqualified"):
-        _apply(fixture["teams"], PAIR)
+    first = qualified_pair["ids"][0]
+    path = (
+        Path(os.environ["NBATOOLS_DATA_ROOT"])
+        / f"data/raw/player_game_stats/{SEASON}_regular_season.csv"
+    )
+    players = pd.read_csv(path)
+    filler = players.player_name.str.startswith("Fixture Fill-in")
+    players.loc[~(filler & players.game_id.eq(first) & players.team_id.eq(LAL))].to_csv(
+        path, index=False
+    )
+    reset_data_source_cache()
+    FRAME_CACHE.clear()
+    with box.collecting_notes() as notes:
+        assert _apply(qualified_pair["teams"], PAIR).empty
+    assert notes == ["1 game left out: the box score is incomplete, so who played is unknown."]
 
 
 @pytest.mark.parametrize(

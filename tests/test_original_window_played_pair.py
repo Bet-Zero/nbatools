@@ -5,7 +5,7 @@ import pytest
 from nbatools.commands import game_finder, game_summary, player_game_finder, player_game_summary
 from nbatools.commands.data_utils import validate_last_n_scope
 from nbatools.query_service import VALID_ROUTES, execute_natural_query, execute_structured_query
-from tests.test_qualified_played_pair import PAIR, TATUM
+from tests.test_qualified_played_pair import PAIR
 from tests.test_qualified_played_pair import pair_sample as _pair_sample
 
 pair_sample = _pair_sample
@@ -75,28 +75,33 @@ def test_original_window_does_not_require_older_unknown_coverage(pair_sample):
     assert result.result_reason == "no_match"
 
 
-@pytest.mark.parametrize("damage", ["missing", "unknown", "wrong_date", "wrong_team"])
 @pytest.mark.parametrize("false_stat", [False, True])
-def test_selected_second_predicate_must_be_known_even_if_first_or_stat_false(
-    pair_sample, damage, false_stat
-):
-    ledger = pair_sample["ledger"]
-    mask = ledger.game_id.eq(pair_sample["ids"][-1]) & ledger.player_id.eq(TATUM)
-    if damage == "missing":
-        ledger.drop(ledger.index[mask], inplace=True)
-    elif damage == "unknown":
-        ledger.loc[mask, "participation_state"] = "unknown"
-    elif damage == "wrong_date":
-        ledger.loc[mask, "game_date"] = "1900-01-01"
-    else:
-        ledger.loc[mask, "team_id"] = 1610612752
+def test_selected_game_with_unknown_box_score_is_left_out_and_counted(pair_sample, false_stat):
+    # The selected (latest) game's box doesn't add up without the fill-in, so
+    # who played there is unknown: it is left out and the answer says so.
+    import os
+    from pathlib import Path
+
+    import pandas as pd
+
+    from nbatools.data_source import reset_data_source_cache
+    from nbatools.dataframe_cache import FRAME_CACHE
+
+    latest = pair_sample["ids"][-1]
+    root = Path(os.environ["NBATOOLS_DATA_ROOT"])
+    path = root / "data/raw/player_game_stats/2023-24_regular_season.csv"
+    players = pd.read_csv(path)
+    filler = players.player_name.str.startswith("Fixture Fill-in")
+    players.loc[~(filler & players.game_id.eq(latest))].to_csv(path, index=False)
+    reset_data_source_cache()
+    FRAME_CACHE.clear()
     result = _record(
         with_player="Austin Reaves and Jayson Tatum",
         **({"stat": "pts", "min_value": 9999} if false_stat else {}),
     )
     assert result.result_status == "no_result"
-    assert result.result_reason != "no_match"
     assert not result.result.to_dict()["sections"]
+    assert any("left out" in note for note in result.result.notes), result.result.notes
 
 
 def test_static_date_and_venue_scope_precede_original_window(pair_sample):

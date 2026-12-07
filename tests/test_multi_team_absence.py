@@ -1,4 +1,9 @@
-"""Controlled transferred-player populations; these are not real NBA tenure facts."""
+"""Controlled transferred-player populations; these are not real NBA tenure facts.
+
+Who played comes from box scores (query guide, "Who played"): a player's team
+on a date comes from his nearest games before and after, so a game he missed
+is counted only between two games for the same club.
+"""
 
 import hashlib
 import shutil
@@ -11,6 +16,7 @@ from fastapi.testclient import TestClient
 from nbatools.api import app
 from nbatools.data_source import reset_data_source_cache
 from nbatools.query_service import execute_natural_query, execute_structured_query
+from tests.box_score_fixtures import complete_files
 
 pytestmark = [pytest.mark.fixture_data, pytest.mark.query]
 SEASON = "2025-26"
@@ -34,8 +40,8 @@ def transferred(tmp_path, monkeypatch):
         .copy()
         .sort_values(["game_date", "game_id"])
     )
-    # Deliberately include DNP on both clubs, including the first new-club game.
-    missed = set(eligible.groupby("team_id").head(1).game_id.astype(int))
+    # A DNP on each club, between two games he played for it.
+    missed = set(eligible.groupby("team_id").nth(1).game_id.astype(int))
     path = root / "data/raw/player_game_stats" / suffix
     players = pd.read_csv(path)
     template = players.loc[players.player_id.eq(PID)].iloc[0]
@@ -62,6 +68,14 @@ def transferred(tmp_path, monkeypatch):
             appearances.loc[~appearances.game_id.isin(missed)],
         ]
     ).to_csv(path, index=False)
+    # Who played comes from box scores: keep each box adding up to the team.
+    complete_files(root, suffix)
+    teams = pd.read_csv(root / "data/raw/team_game_stats" / suffix).set_index(
+        ["game_id", "team_id"]
+    )
+    eligible["pts"] = teams.pts.reindex(
+        pd.MultiIndex.from_frame(eligible[["game_id", "team_id"]])
+    ).to_numpy()
     observed = appearances.assign(
         participation_state=[
             "did_not_play" if gid in missed else "played" for gid in appearances.game_id
@@ -103,18 +117,25 @@ def transferred(tmp_path, monkeypatch):
     reset_data_source_cache()
 
 
+def complete_files_without(root, game_id):
+    """Take his row out of one game, keeping its box score adding up."""
+    path = root / f"data/raw/player_game_stats/{SEASON}_regular_season.csv"
+    rows = pd.read_csv(path)
+    rows.loc[~(rows.player_id.eq(PID) & rows.game_id.eq(game_id))].to_csv(path, index=False)
+    complete_files(root, f"{SEASON}_regular_season.csv")
+    reset_data_source_cache()
+
+
 def test_combined_natural_count_exact_ids_and_team_totals(transferred):
-    _, eligible, missed = transferred
+    _, _, missed = transferred
     result = execute_natural_query("How many games did Jimmy Butler miss in 2025-26?")
     assert result.result_status == "ok", result.metadata
     body = result.result.to_dict()
     assert body["sections"]["count"] == [{"count": 2}]
     assert {int(r["game_id"]) for r in body["sections"]["finder"]} == missed
-    coverage = body["metadata"]["membership_coverage"]
-    assert coverage["complete"] and coverage["missed_games"] == 2
-    assert sum(r["eligible_games"] for r in coverage["by_team"]) == len(eligible)
-    assert {r["team_abbr"]: r["did_not_play"] for r in coverage["by_team"]} == {"LAL": 1, "MIA": 1}
+    assert sorted(r["team_abbr"] for r in body["sections"]["finder"]) == ["LAL", "MIA"]
     assert "NBA" in result.metadata["answer_phrase"]
+    assert "By team: LAL: 1; MIA: 1." in result.metadata["answer_phrase"]
     assert "Miami Heat games" not in result.metadata["answer_phrase"]
 
 
@@ -137,44 +158,19 @@ def test_per_team_natural_and_structured_api(transferred, team):
     assert {int(r["game_id"]) for r in body["result"]["sections"]["finder"]} == expected
 
 
-def test_unknown_member_game_withholds_total_and_retains_denominator(transferred):
+def test_dnp_in_first_game_after_the_move_is_left_out_and_counted(transferred):
+    # Without his first LAL game, his nearest games before and after the first
+    # two LAL games are for different clubs, so which team he was on those
+    # days isn't known from box scores: only the MIA miss is counted.
     root, eligible, missed = transferred
-    path = root / f"data/raw/player_game_availability/{SEASON}_regular_season.csv"
-    rows = pd.read_csv(path)
-    gid = min(missed)
-    rows.loc[~rows.game_id.eq(gid)].to_csv(path, index=False)
-    reset_data_source_cache()
+    lal = eligible.loc[eligible.team_abbr.eq("LAL")].game_id.astype(int)
+    complete_files_without(root, int(lal.iloc[0]))
     result = execute_natural_query("How many games did Jimmy Butler miss in 2025-26?")
-    assert result.result_status == "no_result" and result.result_reason == "no_data", (
-        result.metadata
-    )
-    coverage = result.result.metadata["membership_coverage"]
-    assert coverage["missed_games"] is None and not coverage["complete"]
-    assert any(
-        r["game_id"] == gid and r["participation_state"] == "unknown" for r in coverage["games"]
-    )
-    assert sum(r["unknown"] for r in coverage["by_team"]) == 1
-    assert sum(r["eligible_games"] for r in coverage["by_team"]) == len(eligible)
-
-
-def test_unknown_transition_does_not_silently_drop_games(transferred):
-    root, _, _ = transferred
-    path = root / f"data/raw/player_team_membership/{SEASON}.csv"
-    rows = pd.read_csv(path)
-    rows.loc[rows.team_id.eq(1610612747), "start_date"] = "2025-12-11"
-    rows.to_csv(path, index=False)
-    # Remove exact-game rows in the uncertain period, including positive appearances.
-    for family in ("player_game_availability", "player_game_stats"):
-        path = root / f"data/raw/{family}/{SEASON}_regular_season.csv"
-        rows = pd.read_csv(path)
-        rows.loc[
-            ~(rows.player_id.eq(PID) & rows.game_date.between("2025-12-01", "2025-12-10"))
-        ].to_csv(path, index=False)
-    reset_data_source_cache()
-    result = execute_natural_query("How many games did Jimmy Butler miss in 2025-26?")
-    assert result.result_status == "no_result", result.metadata
-    coverage = result.result.metadata["membership_coverage"]
-    assert coverage["unknown_membership_dates"] and coverage["missed_games"] is None
+    assert result.result_status == "ok", result.metadata
+    sections = result.result.to_dict()["sections"]
+    assert {int(r["game_id"]) for r in sections["finder"]} == missed - {int(lal.iloc[1])}
+    assert sections["count"] == [{"count": 1}]
+    assert any("left out" in c for c in result.result.caveats), result.result.caveats
 
 
 def test_filtered_selected_ids_and_arithmetic(transferred):
@@ -240,27 +236,3 @@ def test_team_noun_positive_counts_only_verified_absences(transferred, wording, 
     assert sections["count"] == [{"count": len(expected)}]
     assert {int(r["game_id"]) for r in sections.get("finder", [])} == set(expected.game_id)
     assert "team " in answer.metadata["answer_phrase"]
-
-
-def test_explicit_dnp_club_is_never_hidden_when_it_has_no_appearances_or_interval(transferred):
-    root, _, _ = transferred
-    path = root / f"data/raw/player_game_stats/{SEASON}_regular_season.csv"
-    rows = pd.read_csv(path)
-    rows.loc[~(rows.player_id.eq(PID) & rows.team_id.eq(1610612748))].to_csv(path, index=False)
-    path = root / f"data/raw/player_game_availability/{SEASON}_regular_season.csv"
-    rows = pd.read_csv(path)
-    rows.loc[rows.player_id.eq(PID) & rows.team_id.eq(1610612748), "participation_state"] = (
-        "did_not_play"
-    )
-    rows.to_csv(path, index=False)
-    path = root / f"data/raw/player_team_membership/{SEASON}.csv"
-    rows = pd.read_csv(path)
-    rows.loc[~rows.team_id.eq(1610612748)].to_csv(path, index=False)
-    reset_data_source_cache()
-    result = execute_natural_query("How many games did Jimmy Butler miss in 2025-26?")
-    # Incomplete chronology cannot yield a one-club subtotal that hides MIA.
-    assert result.result_status == "no_result", result.metadata
-    coverage = result.result.metadata["membership_coverage"]
-    assert {r["team_abbr"] for r in coverage["by_team"]} == {"LAL", "MIA"}
-    assert next(r["did_not_play"] for r in coverage["by_team"] if r["team_abbr"] == "MIA") == 4
-    assert coverage["missed_games"] is None

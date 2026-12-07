@@ -33,8 +33,13 @@ def complete_files(root: Path, *suffixes: str) -> None:
         complete_team_points(pd.read_csv(teams_path), players).to_csv(teams_path, index=False)
 
 
-FILL_IN_ID = 1
+FILL_IN_BASE_ID = 900_000
 FILL_IN_NAME = "Fixture Fill-in"
+
+
+def fill_in_id(team_id: int) -> int:
+    """One fill-in per team, so no player is listed on both sides of a game."""
+    return FILL_IN_BASE_ID + int(team_id) % 1000
 
 
 def with_fill_ins(teams: pd.DataFrame, players: pd.DataFrame) -> pd.DataFrame:
@@ -55,8 +60,8 @@ def with_fill_ins(teams: pd.DataFrame, players: pd.DataFrame) -> pd.DataFrame:
     rows = rows.reindex(columns=players.columns)
     numeric = players.select_dtypes("number").columns.difference(["game_id", "team_id"])
     rows[numeric] = 0
-    rows["player_id"] = FILL_IN_ID
-    rows["player_name"] = FILL_IN_NAME
+    rows["player_id"] = rows.team_id.map(fill_in_id)
+    rows["player_name"] = rows.team_id.map(lambda team: f"{FILL_IN_NAME} {fill_in_id(team)}")
     rows["minutes"] = 1
     rows["pts"] = short.to_numpy()
     return pd.concat([players, rows[players.columns]], ignore_index=True)

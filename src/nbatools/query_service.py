@@ -2209,12 +2209,10 @@ def _add_missed_games_metadata(metadata: dict[str, Any], result: Any) -> None:
     )
     team = team_context.get("team_name") or listed_name or team_context.get("team_abbr")
     team = team or match.group(1)
-    coverage = getattr(result, "metadata", {}).get("membership_coverage")
-    if coverage:
-        if match.group(1) == "NBA":
-            team = "NBA"
-        elif len(coverage["by_team"]) == 1:
-            team = coverage["by_team"][0].get("team_name") or team
+    if match.group(1) == "NBA":
+        # Games he missed across his clubs: the first listed game's team isn't
+        # the answer's team.
+        team = "NBA"
     player = match.group(2)
     opponent_context = metadata.get("opponent_context") or {}
     opponent = opponent_context.get("team_name") or opponent_context.get("team_abbr")
@@ -2267,10 +2265,14 @@ def _add_missed_games_metadata(metadata: dict[str, Any], result: Any) -> None:
         metadata["answer_phrase"] = (
             f"{player} had {n} {team} {venue}{games} with officially reported Rest {context}."
         )
-    if coverage and match.group(1) == "NBA":
-        totals = "; ".join(
-            f"{row['team_abbr']}: {row['did_not_play']}" for row in coverage["by_team"]
-        )
+    if (
+        match.group(1) == "NBA"
+        and games_df is not None
+        and not games_df.empty
+        and "team_abbr" in games_df
+    ):
+        by_team = games_df["team_abbr"].value_counts(sort=False)
+        totals = "; ".join(f"{abbr}: {int(n)}" for abbr, n in sorted(by_team.items()))
         metadata["answer_phrase"] += f" By team: {totals}."
     metadata["count_phrase"] = metadata["answer_phrase"]
 
@@ -3542,8 +3544,6 @@ def _finalize_natural_query_result(
         metadata["data_scope"] = scope
         if result.current_through is not None:
             metadata["current_through"] = result.current_through
-    if "membership_coverage" in getattr(result, "metadata", {}):
-        metadata["membership_coverage"] = result.metadata["membership_coverage"]
     _bind_selected_summary_player(metadata, result)
     _add_game_summary_answer_metadata(metadata, result)
     _add_team_advanced_scalar_answer_metadata(metadata, result)
@@ -4188,8 +4188,6 @@ def _execute_structured_query_in_generation(route: str, **kwargs: Any) -> QueryR
         metadata["data_scope"] = scope
         if result.current_through is not None:
             metadata["current_through"] = result.current_through
-    if "membership_coverage" in getattr(result, "metadata", {}):
-        metadata["membership_coverage"] = result.metadata["membership_coverage"]
     _bind_selected_summary_player(metadata, result)
     _add_game_summary_answer_metadata(metadata, result)
     _add_team_stretch_answer_metadata(metadata, result)

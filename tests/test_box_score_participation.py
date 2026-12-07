@@ -274,3 +274,34 @@ def test_the_real_data_oracle_reads_the_story_the_same_way(data, tmp_path):
     assert (cal.games, cal.left_out, cal.never_on_team) == (6, 0, True)
     one_day = record_without("AAA", "2025-26", ANN, root=root, dates=("2025-10-13", "2025-10-13"))
     assert (one_day.games, one_day.left_out) == (0, 1)
+
+
+def test_player_games_without_a_teammate_read_his_team_box_score(data):
+    from nbatools.commands.data_utils import load_player_games_for_seasons
+
+    rows = load_player_games_for_seasons(["2025-26"], "Regular Season")
+    bob = rows.loc[rows.player_name.eq("Bob Bell")]
+    with box.collecting_notes() as notes:
+        chosen = box.filter_rows(bob, "Ann Able", ["2025-26"], "Regular Season", played=False)
+    assert sorted(int(g) for g in chosen.game_id) == [2, 4, 5]
+    assert notes == ["1 game left out: the box score is incomplete, so who played is unknown."]
+    with box.collecting_notes() as notes:
+        chosen = box.filter_rows(bob, "Ann Able", ["2025-26"], "Regular Season", played=True)
+    assert sorted(int(g) for g in chosen.game_id) == [1, 3]
+
+
+def test_missed_games_are_read_on_each_of_his_teams(data):
+    from nbatools.commands.data_utils import load_team_games_for_seasons
+
+    every = load_team_games_for_seasons(["2025-26"], "Regular Season")
+    with box.collecting_notes() as notes:
+        missed = box.missed_games(every, "Ann Able", ["2025-26"], "Regular Season")
+    assert sorted(int(g) for g in missed.game_id) == [2]
+    assert notes == [
+        "1 game left out: around a trade, signing or the end of the data, "
+        "it isn't known which team the player was on."
+    ]
+    ccc = every.loc[every.team_abbr.eq("CCC")]
+    with box.collecting_notes() as notes:
+        missed = box.missed_games(ccc, "Ann Able", ["2025-26"], "Regular Season", team_named=True)
+    assert missed.empty and notes == ["Ann Able didn't play for CCC in 2025-26."]

@@ -14,6 +14,7 @@ from nbatools.api_handlers import query_result_to_payload
 from nbatools.commands._constants import normalize_text
 from nbatools.data_source import reset_data_source_cache
 from nbatools.query_service import execute_natural_query
+from tests.box_score_fixtures import fill_in_files
 
 pytestmark = [pytest.mark.fixture_data, pytest.mark.query]
 
@@ -42,6 +43,8 @@ def absence_source(tmp_path, monkeypatch):
     players.loc[~(players.player_id.eq(2544) & players.game_id.isin(dnp.game_id))].to_csv(
         path, index=False
     )
+    # Who played comes from box scores: a fill-in keeps them adding up.
+    fill_in_files(root, filename)
     monkeypatch.setenv("DATA_SOURCE", "local")
     monkeypatch.setenv("NBATOOLS_DATA_ROOT", str(root))
     reset_data_source_cache()

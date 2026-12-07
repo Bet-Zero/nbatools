@@ -69,7 +69,10 @@ def test_caveat_names_the_earlier_seasons():
 def test_with_and_without_a_player_keep_his_earlier_franchise_games(monkeypatch):
     # Independent check of #384: "Thunder record without Durant" counted his
     # Seattle games as games without him once the team sample kept them.
+    # Box scores (query guide, "Who played"): Durant played games 1 (Seattle)
+    # and 3 (Oklahoma City); games 2 and 4 list a teammate who scored all 100.
     from nbatools.commands import data_utils
+    from nbatools.dataframe_cache import FRAME_CACHE
 
     team = pd.DataFrame(
         {
@@ -78,40 +81,35 @@ def test_with_and_without_a_player_keep_his_earlier_franchise_games(monkeypatch)
             "team_abbr": ["SEA", "SEA", "OKC", "OKC"],
             "team_name": ["Seattle SuperSonics"] * 2 + ["Oklahoma City Thunder"] * 2,
             "team_id": [OKC] * 4,
+            "game_date": ["2008-01-01", "2008-01-03", "2009-01-01", "2009-01-03"],
+            "pts": [100] * 4,
         }
     )
-    durant = pd.DataFrame(
+    players = pd.DataFrame(
         {
-            "game_id": [1, 3],
-            "player_id": [201142, 201142],
-            "player_name": ["Kevin Durant"] * 2,
-            "minutes": [30, 30],
-            "team_abbr": ["SEA", "OKC"],
-            "team_name": ["Seattle SuperSonics", "Oklahoma City Thunder"],
-            "team_id": [OKC, OKC],
-            "season": ["2007-08", "2008-09"],
+            "game_id": [1, 1, 2, 3, 3, 4],
+            "player_id": [201142, 9, 9, 201142, 9, 9],
+            "player_name": ["Kevin Durant", "Teammate", "Teammate"] * 2,
+            "minutes": [30] * 6,
+            "pts": [30, 70, 100, 30, 70, 100],
+            "team_id": [OKC] * 6,
+            "game_date": ["2008-01-01"] * 2 + ["2008-01-03"] + ["2009-01-01"] * 2 + ["2009-01-03"],
         }
     )
-    monkeypatch.setattr(data_utils, "load_player_games_for_seasons", lambda s, t: durant)
-    # Explicit synthetic game-day observations preserve the franchise case;
-    # absence is declared, not inferred from Durant's sparse appearance rows.
-    from nbatools.commands import _participation_observations
-
-    team["game_date"] = ["2008-01-01", "2008-01-03", "2009-01-01", "2009-01-03"]
-    evidence = team.assign(
-        player_id=201142,
-        player_name="Kevin Durant",
-        participation_state=["played", "did_not_play", "played", "did_not_play"],
-    )
-    monkeypatch.setattr(_participation_observations, "load_observations", lambda s, t: evidence)
+    monkeypatch.setattr(data_utils, "load_player_games_for_seasons", lambda s, t: players)
+    monkeypatch.setattr(data_utils, "load_team_games_for_seasons", lambda s, t: team)
+    FRAME_CACHE.clear()
     sample = team[team_value_mask(team, "OKC")]
     seasons = ["2007-08", "2008-09"]
-    without = data_utils.filter_without_player(
-        sample, "Kevin Durant", seasons, "Regular Season", team="OKC"
-    )
-    with_him = data_utils.filter_with_player(
-        sample, "Kevin Durant", seasons, "Regular Season", team="OKC"
-    )
+    try:
+        without = data_utils.filter_without_player(
+            sample, "Kevin Durant", seasons, "Regular Season", team="OKC"
+        )
+        with_him = data_utils.filter_with_player(
+            sample, "Kevin Durant", seasons, "Regular Season", team="OKC"
+        )
+    finally:
+        FRAME_CACHE.clear()
     assert without["game_id"].tolist() == [2, 4]
     assert with_him["game_id"].tolist() == [1, 3]
 

@@ -11,7 +11,7 @@ from nbatools.data_source import reset_data_source_cache
 from nbatools.query_service import execute_natural_query, execute_structured_query
 from tests.box_score_fixtures import fill_in_files
 
-pytestmark = [pytest.mark.fixture_data, pytest.mark.query, pytest.mark.complete_box_scores]
+pytestmark = [pytest.mark.fixture_data, pytest.mark.query]
 LAL, BOS = 1610612747, 1610612738
 TATUM, REAVES = 1628369, 1630559
 PAIR = "Jayson Tatum and Austin Reaves"
@@ -54,8 +54,8 @@ def pair_sample(tmp_path, monkeypatch, request):
                 ]
     teams.to_csv(team_path, index=False)
     players.to_csv(player_path, index=False)
-    if request.node.get_closest_marker("complete_box_scores"):
-        fill_in_files(root, suffix)
+    # Who played comes from box scores: list a fill-in so they add up.
+    fill_in_files(root, suffix)
     ledger = pd.DataFrame(evidence)
     monkeypatch.setattr(observations, "load_observations", lambda *args: ledger.copy())
     monkeypatch.setenv("NBATOOLS_DATA_ROOT", str(root))
