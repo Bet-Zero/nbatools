@@ -6,8 +6,7 @@ import json
 import pandas as pd
 import pytest
 
-from nbatools.commands._dated_membership import COLUMNS as MEMBERSHIP_COLUMNS
-from nbatools.commands._participation_observations import game_participation, load_observations
+from nbatools.commands._participation_observations import load_observations
 from nbatools.commands.pipeline.structured_participation import (
     INACTIVE_FIELDS,
     inactive_dependencies,
@@ -138,22 +137,14 @@ def sample(tmp_path, monkeypatch):
     clear_frame_cache()
 
 
+# The game-participation checks that followed went with that classifier
+# (alignment pass step 5); the staging checks stay.
 def test_source_is_one_explicit_inactive_fact_and_omission_stays_unknown(sample):
     root, frame, dependencies, inputs = sample
     raw, receipt = inputs()
     rows = stage_season_inactive(root, raw, receipt, "2023-24")
     validate_season_inactive(root)
     assert len(rows) == 1 and rows.source_minutes.isna().all()
-    observations = load_observations(["2023-24"], "Regular Season")
-    from datetime import date
-
-    empty = pd.DataFrame(columns=MEMBERSHIP_COLUMNS)
-    for gid, day, expected in [(22300001, 3, "did_not_play"), (22300002, 4, "unknown")]:
-        state, member = game_participation(
-            observations, empty, 2, gid, 10, date(2023, 11, day), other_team=20
-        )
-        assert state == expected
-        assert member.state == ("member" if day == 3 else "unknown")
 
 
 def test_published_inactive_rows_keep_qualified_facts_without_replaying_archive(
@@ -312,8 +303,6 @@ def _conflicting_sample(sample):
 
 
 def test_explicit_quarantine_keeps_original_and_omissions_unknown(sample):
-    from datetime import date
-
     root, mixed, dependencies, inputs, raw, receipt = _conflicting_sample(sample)
     with pytest.raises(ValueError, match="name conflicts"):
         qualify_season_inactive(raw, receipt, "2023-24", dependencies)
@@ -328,13 +317,6 @@ def test_explicit_quarantine_keeps_original_and_omissions_unknown(sample):
         root / "raw/player_game_inactive_sources" / f"{receipt['sha256']}.csv"
     ).read_bytes() == raw
     validate_season_inactive(root)
-    observations = load_observations(["2023-24"], "Regular Season")
-    empty = pd.DataFrame(columns=MEMBERSHIP_COLUMNS)
-    for tid, other in [(10, 20), (20, 10)]:
-        state, membership = game_participation(
-            observations, empty, 1, 22300001, tid, date(2023, 11, 3), other_team=other
-        )
-        assert state == "unknown" and membership.state == "unknown"
 
 
 @pytest.mark.parametrize("damage", ["side", "duplicate", "appearance"])

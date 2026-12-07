@@ -78,15 +78,15 @@ current `main`. Previous checkpoint:
    condition, including the played half of "rested and X plays", now goes
    through the same box-score selection. PR #743 moved one-word names in a
    team record ("Lakers record without Reaves") to the team's box scores and
-   deleted `_team_appearances`. Still on the question side: listed-only names
-   (`_listed_ids`). The data tools (`participation_coverage`,
-   `assess_team_membership`) keep the dated membership and
-   `game_participation`. Next: retire those with the remaining data-side
-   modules, one PR per group (`_participation_observations`,
-   `_dated_membership`, `_membership_games`, `participation_source_packs`,
-   `pipeline/team_appearance_coverage`), with their paperwork tests and tools,
-   and the unused parts of `player_membership` (its route now reads box
-   scores). `_team_participation_query` stays: it reads the question.
+   deleted `_team_appearances`. PR #744 deleted the dated membership
+   (`_dated_membership`, its game classifier) and the data tools built on it
+   (`participation_coverage`, `assess_team_membership`,
+   `plan_participation_collection`, `capture_participation_batch`), with their
+   paperwork tests. Still reading the official reports, as plain report data:
+   listed-only names, the exact report time behind minutes questions, and
+   reported reasons. Next: retire the source packs
+   (`participation_source_packs`, `pipeline/team_appearance_coverage` and the
+   tools that stage and compose them), then this step is done.
 2. **Product work** starts after step 5 of the pass (the data/question wall),
    which also applies the box-score rule so with/without works league-wide.
    Building the routine data lane (roadmap milestone 2) also waits for step 5.

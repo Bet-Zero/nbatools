@@ -15,7 +15,6 @@ from nbatools.data_source import data_generation_context, data_path
 from nbatools.query_service import execute_natural_query, execute_structured_query
 from tests.cloud_reported_rest_stage_real_data import _capture, _write_inventory
 from tools.compose_participation_overlays import compose_overlays
-from tools.participation_coverage import build_report
 
 pytestmark = [pytest.mark.needs_data, pytest.mark.engine]
 ROOT = Path(__file__).resolve().parents[1]
@@ -168,7 +167,6 @@ def verify_composed_root(root, output, validation, oracles, records, before, cha
         stage_preparation_accepted=True,
         consumer_acceptance="pending",
         consumer_failure=None,
-        coverage=[],
         answers=[],
         api_checks=[],
         composed_availability_rows=5020,
@@ -194,19 +192,7 @@ def verify_composed_root(root, output, validation, oracles, records, before, cha
         monkeypatch.setenv("NBATOOLS_DATA_ROOT", str(root.parent))
         monkeypatch.setenv("NBATOOLS_DATA_GENERATION", "legacy")
         for oracle in oracles:
-            actual = build_report(
-                generation="legacy",
-                manifest_sha256=_sha((root / "metadata/generation_manifest.json").read_bytes()),
-                season=oracle["season"],
-                team_id=oracle["team_id"],
-                player_id=oracle["player_id"],
-            )
             expected = {int(r["game_id"]): r["state"] for r in oracle["games"]}
-            observed = {int(r["game_id"]): r["state"] for r in actual["games"]}
-            assert observed == expected and len(expected) == 82
-            assert actual["complete_requested_population"] and not actual["missing_keys"]
-            assert actual["counts"] == oracle["counts"]
-            receipt["coverage"].append(actual)
             teams = pd.read_csv(root / f"raw/team_game_stats/{oracle['season']}_regular_season.csv")
             own = teams.loc[teams.team_id.eq(oracle["team_id"])]
             missed = {gid for gid, state in expected.items() if state == "did_not_play"}
@@ -338,7 +324,7 @@ def verify_composed_root(root, output, validation, oracles, records, before, cha
             check=True,
         )
         receipt["integrated_rawqa"] = json.loads((qa / "composed-core/summary.json").read_text())
-        assert len(receipt["coverage"]) == 8 and len(receipt["answers"]) == 21
+        assert len(receipt["answers"]) == 21
         assert len(receipt["api_checks"]) == 3
         receipt["consumer_acceptance"] = "passed"
     except Exception as exc:

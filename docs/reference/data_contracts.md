@@ -800,8 +800,8 @@ named team. Outside an interval, membership remains unknown. Same-day transfer
 uncertainty requires an unknown gap, not guessed boundary ordering.
 
 Original evidence is retained separately as
-`raw/player_team_membership_sources/{source_sha256}.source`; runtime verifies its
-bytes against the hash. Source is an official `https://[www.]nba.com/...` URL.
+`raw/player_team_membership_sources/{source_sha256}.source`, named by the hash
+of its bytes. Source is an official `https://[www.]nba.com/...` URL.
 Schema/hash checks establish receipt integrity, not NBA tenure truth. A producer
 must separately qualify each entire interval and its inclusive boundaries from
 attributable dated evidence, independently review it, and pin normalized rows,
@@ -818,17 +818,10 @@ February9 is deliberately uncertified as a full-day interval; no candidate club
 game occurs then. This staged version does not expand production membership data.
 Controlled fixture intervals remain software evidence only.
 
-`_dated_membership` validates and resolves these facts. Contradictory overlapping
-clubs, explicit positive/negative overlap, invalid dates/IDs and original-hash
-mismatch reject. Caches are keyed by selected generation/root (including the
-provisional snapshot hash); corrections require a new version or explicit local
-cache invalidation. The shared participation classifier combines intervals only
-with the **exact requested game's** canonical positive appearance or qualified
-listed observation. It returns `played`, explicit `did_not_play`, `not_member`,
-or `unknown`. Membership never supplies a missing participation observation.
-Nonmembers are excluded from both played and missed samples; unknowns prevent a
-verified missed total. Existing static filters and predicate ownership still
-select the population before participation qualification.
+No question reads these dated membership files any more (alignment pass step
+5): the reader `_dated_membership`, its four-state classifier and the
+`participation_coverage` and `assess_team_membership` tools were deleted. Who
+played, and which team a player was on, come from box scores.
 
 The structured `player_membership` route takes positive `player_id`, ISO `date`,
 `season`, optional `team_id`, optional `game_id`, and `season_type` (Regular Season
@@ -839,44 +832,19 @@ team of his nearest games before and after it, when they agree; with a game, a
 box listing him with minutes says he played for that team, and, when that was
 his team on the date, its complete box without him says he didn't. Anything the box scores can't settle
 stays a literal unknown with a null club, not a verified zero. No
-medical/status/absence reason is inferred. Existing natural absence queries consume the same classifier;
-a new natural-language membership-question grammar is not claimed.
-
-The read-only `tools.participation_coverage` authenticates optional membership
-CSVs and originals against its pinned manifest. Per-game rows expose membership
-state/club/basis. Existing `same_game_other_side` counts retain their meaning;
-`not_member` is additionally counted when dated evidence excludes a team. Neither
-observed catalog completeness nor interval existence establishes complete NBA
-season coverage. Production publication remains separately authorized.
+medical/status/absence reason is inferred. A new natural-language
+membership-question grammar is not claimed.
 
 ### Missed-game populations across clubs
 
-`game_finder(membership_player="<full name>", ...)` selects explicit DNPs
-across qualified dated club-game populations using the same classifier. Optional
-`team` restricts the club; ordinary non-rest missed-game questions choose this
-path when appearances or qualified positive membership expose multiple clubs.
-A club with no appearances still contributes its verified DNP games. Negative
-membership alone does not introduce a club. Existing season/type, opponent,
+`game_finder(membership_player="<full name>", ...)` selects the games he
+missed for each club he played for that season, read from box scores. Optional
+`team` restricts the club; every missed-game question except reported rest
+chooses this path. Existing season/type, opponent,
 venue, calendar and team-stat filters retain their meaning.
 
-`metadata.membership_coverage` carries the exact candidate `(game_id,team_id)`
-rows and separate membership/participation states, per-season/team candidate and
-eligible counts, played/DNP/nonmember/unknown counts, and a null missed total
-while membership or participation is unresolved. Both sides of one game remain
-separate until qualified membership selects the player's side. Unknown member
-participation remains in the eligible denominator. `complete` concerns the
-requested observed candidate-club catalog, not independently complete historical
-NBA coverage. Full club chronology and intervals require external source
-qualification; a schema-valid arbitrary CSV is never that qualification.
-
-For an unscoped club question, an unknown membership date on which a candidate
-club plays withholds the verified total. An idle transfer day can stay unknown
-without adding nonexistent team games. No full-season native Poeltl tenure
-population is adopted: DQ-004 remains a source dependency. Its81=72+9 proposed
-season arithmetic is conditional. Actual exact-game-qualified date scopes are
-SAS through2023-02-08 (55games,46played,9DNP) and TOR from2023-02-10
-(26games,26played,0DNP). These use native retained observations on every game,
-not first/last appearance inference. No production data is changed.
+Games whose box score can't settle whether he played, or which team he was on,
+are left out and counted in the answer (query guide, "Who played").
 
 ## Optional source-reported absence reasons
 
@@ -2260,28 +2228,6 @@ can filter rows. Requested unknown columns/joins/identities or missing requested
 player seasons withhold the result rather than forming a partial union or zero.
 The final projection preserves player-game rows or aggregates by `player_id`;
 no absent appearance, medical status or membership fact is inferred.
-
-### Offline team-membership source assessment
-
-`tools.assess_team_membership` reads retained opening-roster PDF columns and
-native NBA movement rows in bulk, scoped by team and dates. Its JSON report is
-`provisional_source_assessment_only`, never a `player_team_membership` import.
-Inputs bind original bodies, URLs, capture times and hashes, plus canonical
-season game/appearance hashes. The inspected opening-format adapter currently
-supports the frozen 2023 release; the captured movement body spans July 2015
-through November 2026. Those bounds do not certify completeness.
-
-The report grain is `(team_id, game_id, player_id)` over opening-list, relevant
-transaction and observed-appearance identities. It preserves each native event
-row, distinguishes both trade sides, conversions and draft-only records, and
-reports opening conflicts, disputed dates, unknown actions and missing temporary
-contract ends. `conditional_membership` describes only the explicitly hypothetical
-complete-source model. It is never accepted tenure: `complete_membership=false`,
-`accepted_intervals=[]`, and `verified_missed_games=null`. Actual positive-minute
-appearances qualify only their exact game via the existing membership resolver.
-Zero-minute and missing appearance rows remain unknown. Existing qualified game
-participation imports, including the PR619 game-grain recovery process, are
-unchanged; this report neither replaces them nor asserts medical status/DNPs.
 
 ### Complete team-side appearance lists
 
