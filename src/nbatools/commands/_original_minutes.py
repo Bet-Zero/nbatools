@@ -99,14 +99,19 @@ def answer_phrase(
     *,
     count_check: dict | None = None,
     count: int | None = None,
+    rounded: tuple[float, bool] | None = None,
 ) -> str:
     import pandas as pd
 
-    truth = seconds is not None and passes(seconds, check)
+    if rounded is not None:
+        truth = rounded[1]
+        fact = f"played {rounded[0]:g} minutes (box score, to the minute)"
+    else:
+        truth = seconds is not None and passes(seconds, check)
+        fact = "did not play" if seconds is None else f"played {seconds // 60}:{seconds % 60:02d}"
     if count_check is not None:
         truth = truth and count is not None and passes(count, count_check)
-    fact = "did not play" if seconds is None else f"played {seconds // 60}:{seconds % 60:02d}"
-    if count_check and seconds is not None:
+    if count_check and (seconds is not None or rounded is not None):
         fact += f" with {count} {count_check['stat'].upper()}"
     day = str(pd.Timestamp(row.game_date).date())
     return (
@@ -118,34 +123,65 @@ def answer_phrase(
     )
 
 
-def same_game_count(row, player: str, seasons: list[str], season_type: str, stat: str) -> int:
-    """A real count on the exact qualified positive appearance, never DNPzero."""
+def box_line(
+    row, player: str, seasons: list[str], season_type: str, stat: str | None
+) -> tuple[float, int | None, int]:
+    """His box-score minutes (rounded to the minute in the data), optionally
+    one count, and his player id, from the selected game's box score."""
     import math
 
     import pandas as pd
 
-    from nbatools.commands._participation_observations import qualified_report_observation
+    from nbatools.commands import _box_score_participation as box
     from nbatools.commands.data_utils import load_player_games_for_seasons
 
-    report = qualified_report_observation(row, player, seasons, season_type)
-    if report.participation_state != "played":
-        raise ValueError(f"No qualified same-game {stat.upper()} for {player}")
+    teams = {int(row.team_id), int(row.opponent_team_id)}
+    player_id = box.player_id_for(
+        player, box._identity_rows(seasons, season_type), seasons, season_type, teams
+    )
     frame = load_player_games_for_seasons(seasons, season_type)
-    required = {"game_id", "game_date", "player_id", "player_name", "team_id", stat}
-    if not required.issubset(frame.columns):
-        raise ValueError(f"No qualified same-game {stat.upper()} for {player}")
-    rows = frame.loc[pd.to_numeric(frame.player_id, errors="coerce").eq(int(report.player_id))]
-    rows = rows.loc[
-        rows.game_id.astype(int).eq(int(row.game_id))
-        & pd.to_datetime(rows.game_date).dt.date.eq(pd.Timestamp(row.game_date).date())
-        & pd.to_numeric(rows.team_id, errors="coerce").eq(int(report.team_id))
+    mine = frame.loc[
+        pd.to_numeric(frame.player_id, errors="coerce").eq(player_id)
+        & pd.to_numeric(frame.game_id, errors="coerce").eq(int(row.game_id))
+        & pd.to_numeric(frame.team_id, errors="coerce").isin(teams)
     ]
-    if len(rows) != 1 or stat not in rows:
-        raise ValueError(f"No qualified same-game {stat.upper()} for {player}")
-    try:
-        value = float(rows.iloc[0][stat])
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"No qualified same-game {stat.upper()} for {player}") from exc
-    if not math.isfinite(value) or value < 0 or not value.is_integer():
-        raise ValueError(f"No qualified same-game {stat.upper()} for {player}")
-    return int(value)
+    if len(mine) != 1:
+        raise ValueError(f"No single box-score line for {player} in that game")
+    line = mine.iloc[0]
+    minutes = pd.to_numeric(line.get("minutes"), errors="coerce")
+    if pd.isna(minutes) or not math.isfinite(float(minutes)) or float(minutes) < 0:
+        raise ValueError(f"No playing time for {player} in that game's box score")
+    count = None
+    if stat:
+        value = pd.to_numeric(line.get(stat), errors="coerce")
+        if pd.isna(value) or float(value) < 0 or not float(value).is_integer():
+            raise ValueError(f"No {stat.upper()} for {player} in that game's box score")
+        count = int(value)
+    return float(minutes), count, player_id
+
+
+def decide_rounded(minutes: float, check: dict) -> bool | None:
+    """Whether a minutes bound holds for every true time a box-score value can
+    stand for, or fails for every one; None when the rounding could go either
+    way. A stored minute m covers [m - 0.5, m + 1) minutes (rounded or cut off);
+    a stored 0 for a player who played can't be bounded below, so it decides nothing."""
+    if minutes <= 0:
+        return None
+    low_t, high_t = Decimal(str(minutes)) - Decimal("0.5"), Decimal(str(minutes)) + 1
+    low, high = check.get("min_value"), check.get("max_value")
+    all_pass, all_fail = True, False
+    if low is not None:
+        bound = Decimal(str(low))
+        if not (low_t > bound or (low_t == bound and check["min_inclusive"])):
+            all_pass = False
+        if high_t <= bound:
+            all_fail = True
+    if high is not None:
+        bound = Decimal(str(high))
+        if not high_t <= bound:
+            all_pass = False
+        if low_t > bound or (low_t == bound and not check["max_inclusive"]):
+            all_fail = True
+    if all_fail:
+        return False
+    return True if all_pass else None

@@ -10,7 +10,8 @@ import pytest
 from nbatools.commands import _participation_observations as observations
 from nbatools.data_source import reset_data_source_cache
 from nbatools.query_service import execute_natural_query
-from tests.test_qualified_played_pair import TATUM
+from tests.box_score_fixtures import fill_in_files
+from tests.test_qualified_played_pair import BOS, TATUM
 from tests.test_qualified_played_pair import pair_sample as _pair_sample
 
 pair_sample = _pair_sample
@@ -73,7 +74,9 @@ def test_date_scope_precedes_played_check_and_stat_line_uses_same_game(pair_samp
 
 
 @pytest.mark.parametrize("damage", ["missing", "unknown", "wrong_date", "wrong_side"])
-def test_unqualified_selected_game_cannot_be_no_or_old_appearance(pair_sample, damage):
+def test_report_damage_does_not_change_the_box_score_answer(pair_sample, damage):
+    # Who played is read from the box scores (query guide, "Who played"). The
+    # fixture leaves Tatum out of the latest game's complete Celtics box.
     ledger = pair_sample["ledger"]
     mask = ledger.game_id.eq(pair_sample["ids"][-1]) & ledger.player_id.eq(TATUM)
     if damage == "missing":
@@ -84,6 +87,18 @@ def test_unqualified_selected_game_cannot_be_no_or_old_appearance(pair_sample, d
         ledger.loc[mask, "game_date"] = "1900-01-01"
     else:
         ledger.loc[mask, "team_id"] = 1610612752
+    assert_scalar(execute_natural_query(query()), pair_sample["ids"][-1], "Jayson Tatum", False)
+
+
+def test_incomplete_box_score_is_unknown_not_no(pair_sample):
+    path = (
+        Path(os.environ["NBATOOLS_DATA_ROOT"])
+        / "data/raw/player_game_stats/2023-24_regular_season.csv"
+    )
+    rows = pd.read_csv(path)
+    latest = pair_sample["ids"][-1]
+    scorer = rows.index[rows.game_id.eq(latest) & rows.team_id.eq(BOS) & rows.pts.gt(0)][0]
+    rows.drop(index=scorer).to_csv(path, index=False)
     result = execute_natural_query(query())
     assert_unavailable(result, reason="filter_not_supported")
     assert result.metadata["player"] == "Jayson Tatum"
@@ -100,10 +115,10 @@ def assert_unavailable(result, reason=None):
     )
 
 
-def test_known_name_without_game_day_membership_is_unknown_not_no(pair_sample):
+def test_player_on_neither_team_did_not_play(pair_sample):
+    # The fixture's box scores list Curry only for Golden State all season.
     result = execute_natural_query(query("Stephen Curry"))
-    assert_unavailable(result, reason="filter_not_supported")
-    assert result.metadata["player"] == "Stephen Curry"
+    assert_scalar(result, pair_sample["ids"][-1], "Stephen Curry", False)
 
 
 @pytest.mark.parametrize(
@@ -150,6 +165,8 @@ def explicit_lebron_dnp(tmp_path, monkeypatch):
     players = pd.read_csv(path)
     players = players.loc[~(players.game_id.eq(original.game_id) & players.player_id.eq(2544))]
     players.to_csv(path, index=False)
+    # Who played comes from box scores: list a fill-in so the Lakers' box adds up.
+    fill_in_files(root, "2025-26_regular_season.csv")
     ledger = pd.DataFrame(
         [
             dict(
@@ -170,7 +187,8 @@ def explicit_lebron_dnp(tmp_path, monkeypatch):
     reset_data_source_cache()
 
 
-def test_selected_positive_report_conflict_cannot_be_a_scalar_answer(pair_sample):
+def test_box_score_minutes_answer_yes_over_a_report_dnp(pair_sample):
+    # Listed with minutes in the box score is played, whatever the report says.
     latest = pair_sample["ids"][-1]
     ledger = pair_sample["ledger"]
     day = ledger.loc[ledger.game_id.eq(latest), "game_date"].iloc[0]
@@ -182,7 +200,10 @@ def test_selected_positive_report_conflict_cannot_be_a_scalar_answer(pair_sample
     positive = players.loc[players.player_id.eq(TATUM)].iloc[[0]].copy()
     positive["game_id"], positive["game_date"] = latest, day
     pd.concat([players, positive], ignore_index=True).to_csv(path, index=False)
-    assert_unavailable(execute_natural_query(query()), reason="filter_not_supported")
+    result = execute_natural_query(query())
+    assert_scalar(result, latest, "Jayson Tatum", True)
+    for metric, word in [("pts", "points"), ("reb", "rebounds"), ("ast", "assists")]:
+        assert f"{positive[metric].iloc[0]:g} {word}" in result.metadata["answer_phrase"]
 
 
 def test_no_original_game_has_no_boolean(pair_sample, monkeypatch):
@@ -194,10 +215,9 @@ def test_no_original_game_has_no_boolean(pair_sample, monkeypatch):
     assert_unavailable(execute_natural_query(query()), reason="no_match")
 
 
-def test_old_appearance_team_is_not_membership_on_the_selected_game(pair_sample):
-    # Hypothetical fixture: historical appearances were for LAL, while the
-    # selected game's explicit DNP lists the player for BOS. A bare request
-    # cannot certify the historical team's latest game as his own-team target.
+def test_bare_request_reads_his_team_from_the_box_scores(pair_sample):
+    # Hypothetical fixture: every Tatum box row is for LAL, while the report
+    # ledger lists him for BOS. His team on a date comes from the box scores.
     path = (
         Path(os.environ["NBATOOLS_DATA_ROOT"])
         / "data/raw/player_game_stats/2023-24_regular_season.csv"
@@ -215,7 +235,11 @@ def test_old_appearance_team_is_not_membership_on_the_selected_game(pair_sample)
         1610612747
     )
     result = execute_natural_query("Did Tatum play last game in 2023-24?")
-    assert_unavailable(result, reason="filter_not_supported")
+    # LAL's last game is 2024-10-08 vs MIA. His nearest box rows before and after
+    # (2024-10-04, 2024-10-14) are both LAL, and that complete box omits him.
+    assert result.result_status == "ok", result.metadata
+    phrase = result.metadata["answer_phrase"]
+    assert phrase.startswith("No: Jayson Tatum did not play") and "2024-10-08" in phrase
     assert result.metadata["team"] is None and not result.metadata.get("team_context")
     assert result.metadata["player_context"]["player_id"] == TATUM
 

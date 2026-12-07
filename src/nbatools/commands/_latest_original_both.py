@@ -387,7 +387,6 @@ def build_result(kwargs: dict, request: dict) -> FinderResult | NoResult:
     """Run inside the service's execution boundary: unknown is never a Boolean No."""
     import pandas as pd
 
-    from nbatools.commands._participation_observations import filter_played
     from nbatools.commands._player_identity import select_player_rows
     from nbatools.commands.data_utils import load_player_games_for_seasons
     from nbatools.commands.freshness import compute_current_through_for_seasons
@@ -434,44 +433,58 @@ def build_result(kwargs: dict, request: dict) -> FinderResult | NoResult:
         )
     if len(original) != 1:
         raise ValueError("The original participation check requires exactly one matchup game")
-    try:
-        qualified = filter_played(
-            original, " and ".join(players), [season], season_type, opponent_context=True
-        )
-        passed = not qualified.empty
-        if inferred:
-            from nbatools.commands._participation_observations import filter_absent
-
-            own_check = filter_played if passed else filter_absent
-            if own_check(original, players[0], [season], season_type).empty:
-                return unavailable("The inferred candidate lacks qualified subject-side membership")
-    except ValueError as exc:
-        # This request is admitted; these operations validate game-day evidence.
-        # Missing/ambiguous/conflicting coverage is a data qualification gap,
-        # not an unimplemented query. Other service ValueErrors keep their meaning.
-        return unavailable(str(exc))
+    # Who played comes from box scores (query guide, "Who played"): listed
+    # with minutes is Yes; a complete box score without him is No.
+    states = {name: _played_in(original, name, season, season_type) for name in players}
+    if any(state is False for state, _ in states.values()):
+        passed = False
+    elif any(state is None for state, _ in states.values()):
+        return unavailable("; ".join(note for state, note in states.values() if state is None))
+    else:
+        passed = True
     row = original.iloc[0]
     day = str(pd.Timestamp(row["game_date"]).date())
     minutes_check = (request.get("checks") or [None])[0]
     if minutes_check:
-        from nbatools.commands._original_minutes import answer_phrase, same_game_count
-        from nbatools.commands._participation_observations import qualified_report_seconds
+        from nbatools.commands._original_minutes import answer_phrase, box_line, decide_rounded
 
         count_check = next((c for c in request["checks"] if c["stat"] != "minutes"), None)
-        try:
-            seconds = qualified_report_seconds(
-                row, players[0], [season], season_type, played=passed
-            )
-            # Validate every required played fact before testing either bound.
-            count = (
-                same_game_count(row, players[0], [season], season_type, count_check["stat"])
-                if passed and count_check
-                else None
-            )
-        except (FileNotFoundError, ValueError) as exc:
-            return unavailable(str(exc))
+        seconds = count = rounded = None
+        if passed:
+            try:
+                minutes, count, _ = box_line(
+                    row, players[0], [season], season_type, count_check and count_check["stat"]
+                )
+            except (FileNotFoundError, ValueError) as exc:
+                return unavailable(str(exc))
+            decided = decide_rounded(minutes, minutes_check)
+            if decided is not None:
+                rounded = (minutes, decided)
+            else:
+                # Box-score minutes are rounded; the official report's MM:SS
+                # settles a bound the rounding can't.
+                from nbatools.commands._participation_observations import (
+                    qualified_report_seconds,
+                )
+
+                try:
+                    seconds = qualified_report_seconds(
+                        row, players[0], [season], season_type, played=True
+                    )
+                except (FileNotFoundError, ValueError):
+                    return unavailable(
+                        f"{players[0]}'s box score gives {minutes:g} minutes, rounded to the "
+                        "minute, which can't settle this bound, and no exact report time "
+                        "is available"
+                    )
         phrase = answer_phrase(
-            row, players[0], minutes_check, seconds, count_check=count_check, count=count
+            row,
+            players[0],
+            minutes_check,
+            seconds,
+            count_check=count_check,
+            count=count,
+            rounded=rounded,
         )
     elif scalar:
         verb = "played" if passed else "did not play"
@@ -520,13 +533,14 @@ def build_result(kwargs: dict, request: dict) -> FinderResult | NoResult:
         current_through=compute_current_through_for_seasons([season], season_type),
         metadata={"answer_phrase": phrase},
         caveats=[
-            "The minutes check uses official report time in MM:SS on the selected original game. "
+            "The minutes check uses the box score's playing time on the selected game, "
+            "or the official report's MM:SS where the box score's whole minutes can't settle it. "
             "The table shows team-game totals, not the checked player's statistics. "
-            "An explicit DNP is nonparticipation, not a zero-stat appearance."
+            "Not playing is not a zero-stat appearance."
         ]
         if minutes_check
         else [
-            "The played check is qualified on the selected original game. "
+            "Who played comes from the selected game's box score. "
             "Table values are team-game totals, not the checked player's statistics."
         ]
         if scalar
@@ -536,3 +550,59 @@ def build_result(kwargs: dict, request: dict) -> FinderResult | NoResult:
             "it does not imply that neither played."
         ],
     )
+
+
+def _played_in(game, name: str, season: str, season_type: str) -> tuple[bool | None, str | None]:
+    """Whether he played in this one team-game, read on the side he played for:
+    True, False, or None (unknown) with the reason."""
+    from nbatools.commands import _box_score_participation as box
+
+    try:
+        chosen = box.select_games(game, [(name, True)], [season], season_type, side="auto")
+    except ValueError as exc:
+        return None, str(exc)
+    if not chosen.games.empty:
+        return True, None
+    unknown = [note for note in chosen.notes if "left out" in note]
+    listed_team = _listed_without_minutes(game, name, season, season_type)
+    if listed_team is not None:
+        # Box-score minutes are rounded: a row with 0 may be a few seconds, so
+        # only the official report's exact time, for the same team, can say he played.
+        from nbatools.commands import _participation_observations as reports
+
+        try:
+            reports.qualified_report_seconds(game.iloc[0], name, [season], season_type, played=True)
+            report = reports.qualified_report_observation(game.iloc[0], name, [season], season_type)
+            if int(report.team_id) != listed_team:
+                raise ValueError("The report and the box score list him for different teams")
+        except (FileNotFoundError, ValueError):
+            return None, unknown[0] if unknown else (
+                f"{name} is listed in that game's box score with 0 minutes (rounded to the "
+                "minute), so whether he played isn't known"
+            )
+        return True, None
+    if unknown:
+        return None, unknown[0]
+    return False, None
+
+
+def _listed_without_minutes(game, name: str, season: str, season_type: str) -> int | None:
+    """The team whose box score lists him in this game, only ever with 0 minutes."""
+    from nbatools.commands import _box_score_participation as box
+
+    row = game.iloc[0]
+    teams = {int(row.team_id), int(row.opponent_team_id)}
+    rows = box._player_rows([season], season_type)
+    try:
+        player_id = box.player_id_for(
+            name, box._identity_rows([season], season_type), [season], season_type, teams
+        )
+    except ValueError:
+        return None
+    listed = rows.loc[
+        rows.player_id.eq(player_id) & rows.game_id.eq(int(row.game_id)) & rows.team_id.isin(teams)
+    ]
+    if listed.empty or listed.played.any():
+        return None
+    # Listed for both teams is contradictory: 0 matches no team, so never confirmed.
+    return int(listed.team_id.iloc[0]) if listed.team_id.nunique() == 1 else 0
