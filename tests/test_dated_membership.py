@@ -127,9 +127,11 @@ def test_prejoining_is_excluded_from_dated_absence(qualified_pair):
 
 
 def test_structured_and_http_date_membership_and_exact_game(qualified_pair):
+    # Box scores (query guide, "Who played"): Davis's nearest games before and
+    # after 2023-10-28 are Lakers games, and that game's complete Lakers box
+    # (117 points) doesn't list him.
     game = qualified_pair["teams"].iloc[0]
     day = str(game.game_date)[:10]
-    install([interval(day, day)])
     kwargs = dict(player_id=AD, date=day, season=SEASON)
     direct = execute_structured_query("player_membership", **kwargs)
     row = direct.result.to_dict()["sections"]["summary"][0]
@@ -150,8 +152,8 @@ def test_structured_and_http_date_membership_and_exact_game(qualified_pair):
     assert response.status_code == 200, response.text
     row = response.json()["result"]["sections"]["summary"][0]
     assert row["membership_state"] == "member" and row["participation_state"] == "did_not_play"
-    # An unqualified date is returned explicitly as unknown, with no club/DNP.
-    kwargs["date"] = (calendar_date(day) - timedelta(days=1)).isoformat()
+    # A player with no box-score games has no known team: unknown, never DNP.
+    kwargs.update(player_id=999999999, date=day)
     unknown = execute_structured_query("player_membership", **kwargs)
     row = unknown.result.to_dict()["sections"]["summary"][0]
     assert row["membership_state"] == row["participation_state"] == "unknown"

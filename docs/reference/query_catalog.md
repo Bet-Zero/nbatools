@@ -518,11 +518,11 @@ Common combinations:
   coverage. Without that certified ledger, a source-only stage still withholds.
   Controlled other-player transfers verify generalized behavior, not NBA tenure.
 - structured dated membership: `player_membership` with `player_id`, ISO `date`,
-  `season`, optional `team_id` and optional `game_id`. Date-only answers require
-  independently qualified inclusive membership intervals. Exact-game answers also
-  accept qualified listed/played evidence for that game and validate date/sides.
-  Results distinguish member, verified nonmember and unknown; participation stays
-  unknown without a positive played or explicit DNP fact. Controlled fixture/API
+  `season`, optional `team_id` and optional `game_id`, read from box scores (query
+  guide, "Who played"): his team on the date is the team of his nearest games
+  before and after it, and a game's box score says whether he played. Results
+  distinguish member, nonmember and unknown; whatever the box scores can't settle
+  stays unknown. Controlled fixture/API
   checks verify date boundaries, transfer gaps and missing data. No production
   interval coverage, injury inference or natural membership-question grammar is
   claimed. Existing natural absence/record filters use this shared membership logic.

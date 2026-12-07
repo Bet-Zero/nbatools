@@ -227,6 +227,20 @@ def _team_on_dates(player_games: pd.DataFrame, dates: pd.Series, team_id: int) -
     return pd.Series(out, index=dates.index, dtype=object)
 
 
+def team_on_date(history: pd.DataFrame, day) -> int | None:
+    """The team he was on that day: the team of his nearest game on or before
+    it and his nearest game on or after it, when they agree; else None."""
+    played = history.loc[history.played].dropna(subset=["game_date"]).sort_values("game_date")
+    stamps = played.game_date.to_numpy()
+    teams = played.team_id.to_numpy()
+    stamp = pd.Timestamp(day).to_datetime64()
+    before = stamps.searchsorted(stamp, side="right") - 1
+    after = stamps.searchsorted(stamp, side="left")
+    if before < 0 or after >= len(stamps) or teams[before] != teams[after]:
+        return None
+    return int(teams[before])
+
+
 def _identity_rows(seasons: list[str], season_type: str) -> pd.DataFrame:
     """Box-score rows to read a name on: this season type first, then the
     others, since he may have no games of this type."""

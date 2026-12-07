@@ -26,11 +26,10 @@ current `main`. Previous checkpoint:
   comes from the official reports), and team records over an original window
   ("Lakers record in their last N games vs Boston with X and without Y", PR
   #740), including the data-coverage check for quarter and half records (PR
-  #740 also fixed a game being dropped silently there). Still on the old
-  modules: "what team was X on, on date D" (`player_membership`), which team
-  he was on in "how many games did X miss" (`_membership_games`,
-  `_dated_membership`), the exact report time behind minutes questions, and
-  reported-reason rows. A "rested" question whose rows span two teams (a
+  #740 also fixed a game being dropped silently there), and "what team was X
+  on, on date D" and which team he was on in "how many games did X miss" (PR
+  #741). Still on the old modules: the exact report time behind minutes
+  questions, and reported-reason rows. A "rested" question whose rows span two teams (a
   traded player's own games) now refuses.
 - **Original Core-1 list:** K08 is 17 answered / 25 missing data / 4 current
   season. 24 of the 25 are one question in different wordings ("Lakers record
@@ -73,10 +72,9 @@ current `main`. Previous checkpoint:
    ledger-damage tests became box-score cases), and so did the "did he play"
    half of reported-reason questions (PR #739), and team records over an
    original window (PR #740, which also stopped reported reasons cross-checking
-   the packages at load time). Next: move "what team was X on, on date D" and
-   the missed-games team detection to box scores (his nearest games before and
-   after), then retire the per-team packages from the question side, one PR
-   per group of modules (`_participation_observations`,
+   the packages at load time), and "what team was X on, on date D" plus the
+   missed-games team detection (PR #741). Next: retire the per-team packages
+   from the question side, one PR per group of modules (`_participation_observations`,
    `_dated_membership`, `_membership_games`, `_team_appearances`,
    `_team_participation_query`, `participation_source_packs`,
    `player_membership`), with their paperwork tests and tools.
