@@ -73,8 +73,15 @@ current `main`. Previous checkpoint:
    half of reported-reason questions (PR #739), and team records over an
    original window (PR #740, which also stopped reported reasons cross-checking
    the packages at load time), and "what team was X on, on date D" plus the
-   missed-games team detection (PR #741). Next: retire the per-team packages
-   from the question side, one PR per group of modules (`_participation_observations`,
+   missed-games team detection (PR #741). PR #742 removed the ledger filters
+   and appearance selectors nothing called any more; every team-record
+   condition, including the played half of "rested and X plays", now goes
+   through the same box-score selection. Still on the question side:
+   name lookups through team appearance lists (`resolve_complete_team_actor`)
+   and listed-only names (`_listed_ids`); the data tools
+   (`participation_coverage`, `assess_team_membership`) keep the dated
+   membership and `game_participation`. Next: retire those with the remaining
+   modules, one PR per group (`_participation_observations`,
    `_dated_membership`, `_membership_games`, `_team_appearances`,
    `_team_participation_query`, `participation_source_packs`,
    `player_membership`), with their paperwork tests and tools.

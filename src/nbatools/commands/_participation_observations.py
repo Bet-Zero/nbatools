@@ -127,46 +127,6 @@ def resolve_observed_name(phrase: str, seasons: list[str], season_type: str) -> 
     )
 
 
-def filter_absent(
-    candidates: pd.DataFrame,
-    names: str,
-    seasons: list[str],
-    season_type: str,
-    *,
-    opponent_context: bool = False,
-) -> pd.DataFrame:
-    """Select explicit nonparticipation across the complete requested sample."""
-    return _filter_observed(
-        candidates,
-        names,
-        seasons,
-        season_type,
-        opponent_context=opponent_context,
-        state="did_not_play",
-    )
-
-
-def filter_played(
-    candidates: pd.DataFrame,
-    names: str,
-    seasons: list[str],
-    season_type: str,
-    *,
-    opponent_context: bool = False,
-    allow_appearance_omission: bool = False,
-) -> pd.DataFrame:
-    """Select positive participation with qualified same-game side ownership."""
-    return _filter_observed(
-        candidates,
-        names,
-        seasons,
-        season_type,
-        opponent_context=opponent_context,
-        state="played",
-        allow_appearance_omission=allow_appearance_omission,
-    )
-
-
 def combined_observations(seasons: list[str], season_type: str) -> tuple[pd.DataFrame, set[int]]:
     """Join qualified listed evidence with canonical positive appearances."""
     observations = load_observations(seasons, season_type)
@@ -204,92 +164,6 @@ def combined_observations(seasons: list[str], season_type: str) -> tuple[pd.Data
         extra = played.loc[[key not in known for key in zip(played.game_id, played.player_id)]]
         observations = pd.concat([observations, extra], ignore_index=True)
     return observations, appearance_ids
-
-
-def _filter_observed(
-    candidates: pd.DataFrame,
-    names: str,
-    seasons: list[str],
-    season_type: str,
-    *,
-    opponent_context: bool,
-    state: str,
-    allow_appearance_omission: bool = False,
-) -> pd.DataFrame:
-    """Require every named predicate to be known across the original sample."""
-    if candidates.empty:
-        return candidates.copy()
-    team_column = "team_id"
-    if not {"game_id", team_column, "game_date"}.issubset(candidates.columns):
-        raise ValueError("Participation requires game, date and explicit team identity")
-    from nbatools.commands._dated_membership import load_membership
-
-    observations, appearance_ids = combined_observations(seasons, season_type)
-    intervals = load_membership(seasons)
-    games, teams = _ids(candidates.game_id), _ids(candidates[team_column])
-    dates = pd.to_datetime(candidates.game_date, errors="raise").dt.date
-    keep = pd.Series(True, index=candidates.index)
-    for name in re.split(r"\s+and\s+", names.strip(), flags=re.IGNORECASE):
-        matching = pd.concat([observations, intervals], ignore_index=True)
-        matching = matching.loc[player_name_mask(matching, name)]
-        ids = set(matching.player_id) | {
-            int(value) for value in player_ids_for_name(name) if str(value).isdigit()
-        }
-        available_ids = ids & (set(intervals.player_id) | set(observations.player_id))
-        if len(available_ids) != 1:
-            raise ValueError(f"Unavailable or ambiguous participation identity for {name}")
-        player_id = available_ids.pop()
-        rows = observations.loc[observations.player_id.eq(player_id)]
-        lookup = rows.set_index(["game_id", "team_id"])
-        predicate_teams = teams
-        if opponent_context:
-            if "opponent_team_id" not in candidates:
-                raise ValueError("Opposing participation requires explicit opponent identity")
-            opposing = _ids(candidates.opponent_team_id)
-            on_own = any((g, t) in lookup.index for g, t in zip(games, teams))
-            on_opponent = any((g, t) in lookup.index for g, t in zip(games, opposing))
-            if not intervals.empty:
-                from nbatools.commands._dated_membership import membership_on_date
-
-                memberships = [
-                    membership_on_date(intervals, player_id, day).team_id for day in dates
-                ]
-                on_own |= any(m == t for m, t in zip(memberships, teams))
-                on_opponent |= any(m == t for m, t in zip(memberships, opposing))
-            if on_own and on_opponent:
-                raise ValueError(f"Ambiguous team ownership for {name}'s participation")
-            if on_opponent:
-                predicate_teams = opposing
-        states = []
-        opponent_ids = (
-            _ids(candidates.opponent_team_id).tolist()
-            if "opponent_team_id" in candidates
-            else [None] * len(candidates)
-        )
-        for game, team_id, date, other_team in zip(games, predicate_teams, dates, opponent_ids):
-            status, _ = game_participation(
-                rows,
-                intervals,
-                player_id,
-                int(game),
-                int(team_id),
-                date,
-                other_team=other_team if not opponent_context else None,
-            )
-            if status == "unknown":
-                if (
-                    state == "played"
-                    and allow_appearance_omission
-                    and player_id in appearance_ids
-                    and not rows.game_id.eq(game).any()
-                ):
-                    states.append(False)
-                    continue
-                qualifier = "Unqualified" if rows.game_id.eq(game).any() else "Incomplete"
-                raise ValueError(f"{qualifier} game-day participation coverage for {name}")
-            states.append(status == state)
-        keep &= pd.Series(states, index=candidates.index)
-    return candidates.loc[keep].copy()
 
 
 def game_participation(

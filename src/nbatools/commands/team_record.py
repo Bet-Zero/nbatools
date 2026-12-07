@@ -47,7 +47,6 @@ from nbatools.commands.data_utils import (
     build_schedule_context_filter_coverage_notes,
     describe_opponent_filter,
     filter_period_rows,
-    filter_with_player,
     filter_without_player,
     last_n_outcome,
     last_n_window_game_ids,
@@ -307,87 +306,54 @@ def build_team_record_result(
     )
     participation_scope = participation.scope
 
-    def _with_filter(frame, names, years, kind, **options):
-        if participation_scope == "legacy":
-            return filter_with_player(frame, names, years, kind, **options)
-        if participation_scope == "rostered":
-            from nbatools.commands._participation_observations import filter_played
-
-            return filter_played(frame, names, years, kind)
-        from nbatools.commands._team_appearances import select_appearances
-
-        return select_appearances(frame, names, years, kind, played=True, scope=participation_scope)
-
-    def _without_filter(frame, names, years, kind, **options):
-        if participation_scope == "legacy" or options.get("without_player_reason"):
-            return filter_without_player(frame, names, years, kind, **options)
-        if participation_scope == "rostered":
-            from nbatools.commands._participation_observations import filter_absent
-
-            return filter_absent(frame, names, years, kind)
-        from nbatools.commands._team_appearances import select_appearances
-
-        return select_appearances(
-            frame, names, years, kind, played=False, scope=participation_scope
+    def _reported_rest(frame, name):
+        """Games he missed while on the team (box scores) for a reported reason."""
+        return filter_without_player(
+            frame,
+            name,
+            seasons,
+            season_type,
+            team=participation.team,
+            strict_team_match=True,
+            opponent=opponent,
+            without_player_reason=without_player_reason,
+            reason_evidence=_reported_reason_evidence,
         )
 
     participation_notes: list[str] = []
 
-    def _apply_participation(frame, *, include_reason=False):
+    def _apply_participation(frame):
         if frame.empty or not (with_player or without_player):
             return frame
-        if without_player_reason is None:
-            # Who played comes from the box scores (query guide, "Who played").
-            from nbatools.commands._box_score_participation import (
-                conditions_from,
-                select_games,
-            )
+        # Who played comes from the box scores (query guide, "Who played"); a
+        # reported reason only says why a game was missed.
+        absent = without_player
+        if without_player_reason is not None and without_player:
+            frame = _reported_rest(frame, without_player)
+            absent = None
+        if frame.empty or not (with_player or absent):
+            return frame
+        from nbatools.commands._box_score_participation import (
+            conditions_from,
+            select_games,
+        )
 
-            chosen = select_games(
-                frame,
-                conditions_from(with_player, without_player),
-                seasons,
-                season_type,
-                # With a named opponent, "without Butler" reads Butler on the
-                # side he played for in these games.
-                side="auto"
-                if participation_scope in {"team", "legacy"} and opponent
-                else participation.appearance_scope or "team",
-                while_on_team=participation_scope in {"rostered", "legacy"},
-                team_label=team,
-                season_label=season if isinstance(season, str) else None,
-            )
-            participation_notes[:] = chosen.notes
-            return chosen.games
-        if participation.appearance_scope is not None and without_player_reason is None:
-            from nbatools.commands._team_appearances import select_appearance_predicates
-
-            return select_appearance_predicates(
-                frame,
-                participation.predicates,
-                seasons,
-                participation.season_type,
-                scope=participation.appearance_scope,
-            )
-        if participation.appearance_scope is not None and with_player and without_player:
-            _with_filter(frame, with_player, seasons, season_type)
-            _without_filter(frame, without_player, seasons, season_type)
-        options = dict(team=participation.team, strict_team_match=True, opponent=opponent)
-        if without_player:
-            reason = (
-                dict(
-                    without_player_reason=without_player_reason,
-                    reason_evidence=_reported_reason_evidence,
-                )
-                if include_reason
-                else {}
-            )
-            frame = _without_filter(
-                frame, without_player, seasons, season_type, **options, **reason
-            )
-        if with_player and not frame.empty:
-            frame = _with_filter(frame, with_player, seasons, season_type, **options)
-        return frame
+        chosen = select_games(
+            frame,
+            conditions_from(with_player, absent),
+            seasons,
+            season_type,
+            # With a named opponent, "without Butler" reads Butler on the
+            # side he played for in these games.
+            side="auto"
+            if participation_scope in {"team", "legacy"} and opponent
+            else participation.appearance_scope or "team",
+            while_on_team=participation_scope in {"rostered", "legacy"},
+            team_label=team,
+            season_label=season if isinstance(season, str) else None,
+        )
+        participation_notes[:] = chosen.notes
+        return chosen.games
 
     from nbatools.commands.entity_resolution import (
         ALL_TEAM_ABBRS,
@@ -511,7 +477,7 @@ def build_team_record_result(
                 start_date=start_date,
                 end_date=end_date,
             )
-            base_df = _without_filter(
+            base_df = filter_without_player(
                 scoped,
                 without_player,
                 seasons,
@@ -639,7 +605,7 @@ def build_team_record_result(
         # complete original window before a false sibling predicate can hide
         # missing evidence; older out-of-window rows are not required.
         df = apply_last_n_sample(sample, last_n, window_game_ids)
-        df = _apply_participation(df, include_reason=True)
+        df = _apply_participation(df)
         qualified_window_games = len(df)
         predicates = "participation" if mixed_participation else "both played"
         notes.append(
@@ -778,7 +744,8 @@ def build_team_record_result(
                 else labels["legacy"] + "; each player is read on the side he played for"
             )
         caveats.append("Participation basis: " + basis)
-        caveats.extend(participation_notes)
+    # Games left out as unknown are always said, reason or not.
+    caveats.extend(participation_notes)
     if franchise_note := franchise_caveat(df, team):
         caveats.append(franchise_note)
     used_seasons = sample_season_span(df, seasons, last_n)
