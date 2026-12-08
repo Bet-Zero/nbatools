@@ -69,9 +69,9 @@ def test_counts_a_stated_minimum_and_dates_keep_every_season(monkeypatch, kwargs
 def test_the_floor_sees_every_row_before_the_limit():
     """A full season ranked below short ones in its own season can lead the span."""
     import pandas as pd
-    from nbatools.commands.structured_results import LeaderboardResult
 
     from nbatools.commands._single_season_boards import best_single_seasons
+    from nbatools.commands.structured_results import LeaderboardResult
 
     seasons = {
         "2023-24": [

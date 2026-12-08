@@ -15,7 +15,6 @@ from nbatools.commands._seasons import resolve_seasons
 from nbatools.commands.freshness import compute_current_through_for_seasons
 from nbatools.commands.structured_results import LeaderboardResult, NoResult
 
-
 _EVERY_ROW = 100_000
 
 
