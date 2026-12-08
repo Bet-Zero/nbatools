@@ -30,35 +30,40 @@ current `main`. Previous checkpoint:
   season); the ledger hasn't been re-scored yet.
   [Ledger](core1-acceptance-map.json) · [Original list](acceptance-baseline-pr582.md)
 - **Question scoreboard** (`make question-scoreboard`, 111 fan-style
-  questions, live site): **94 correct, 12 wrong, 5 refused, 0 errors** after
-  PR #749 (2026-12-08; 17 also had a number checked against the public
-  record): averages ("how many points is Shai averaging", "Giannis rebounds
-  last 5") and team records ("Lakers last 10 games", "how are the Knicks doing
-  lately") now come back as the wording asks. Earlier: 89 / 17 / 5 / 0 after
-  #746 ("this season, else all" for game lists, owner decision), 83 / 23 / 5
-  / 0 after #737, baseline 76 / 25 / 10 / 0 on 2026-12-06. The remaining
-  misses, by cause:
-  1. The wrong kind of answer for the wording (8): "compare LeBron and
-     Jordan" and "Tatum or Brown" show one player, all-time head-to-head
-     shows a comparison, Finals and playoff-run questions (3) list games,
-     "Nuggets when Jokic doesn't play" and "Bucks with Giannis" aren't read
-     as team records, "30 piece" isn't a points bar.
-  2. Reading a name (2): "what did lebron average in 2019-20" loses LeBron;
-     "luka doncic stats vs the celtics" refuses.
-  3. Odd formats and spans (4): "2015 16", "bubble season", "highest points
-     per game in a season since 1997", and an off-topic question answered
-     with Celtics games.
-  4. Data (2): Westbrook shows 25 of his 42 triple-doubles in 2016-17; "best
-     defensive team this year" refuses.
+  questions, live site): **103 correct, 5 wrong, 3 refused, 0 errors** after
+  PR #756 (2026-12-08; 21 also had a number checked against the public
+  record). Since 94 / 12 / 5 / 0 after #749: two-player choices (#751), team
+  records from plain wording (#752), names, spaced seasons and slang (#753),
+  full-season boards and playoff title answers (#754), a cut game list says
+  how many matched (#755), and `<player> stats vs <team>` gives his averages
+  (#756). Earlier: 89 / 17 / 5 / 0 after #746, baseline 76 / 25 / 10 / 0 on
+  2026-12-06. The 8 remaining misses, by cause:
+  1. **Owner question (1):** "how many times have the Warriors beaten the
+     Cavs in the Finals" counts Finals games won (15); series won would be 3.
+  2. **Names that need a famous-player default (2):** "compare LeBron and
+     Jordan" and "Tatum or Brown" now refuse and list the candidates instead
+     of guessing; the cases expect Michael Jordan and Jaylen Brown.
+  3. **The data says otherwise (2):** "Bucks with Giannis" (the data has him
+     on Miami in 2026-27) and "Nuggets when Jokic doesn't play" (he hasn't
+     missed a game this season). Both answers are honest; the cases may need
+     re-scoping.
+  4. **Other (3):** Westbrook's 2016-17 list shows 25 of 42 games (now says
+     so; the case wants all 42), "best defensive team this year" refuses, and
+     an off-topic question ("pizza") is answered with Celtics games.
 
 ### Next actions, in order
 
-1. **Product work: fix the scoreboard's biggest miss groups**, shared logic
-   first, and report the scoreboard to B weekly in plain English. Next is
-   group 1 above (the wrong kind of answer for the wording), starting with
-   "compare X and Y" showing one player. Known gaps from #749: average
-   against a bar ("is he averaging 25 points") keeps the game list, and a
-   bar with no stat word ("averaged 30 in how many games") isn't read.
+1. **Product work: fix the scoreboard's remaining misses**, shared logic
+   first, and report the scoreboard to B weekly in plain English. Next: the
+   off-topic refusal ("pizza"), "best defensive team", then famous-name
+   defaults in comparisons (Jordan, Brown). Known gaps found on the way:
+   "Jokic triple doubles" (no season) refuses as ambiguous; "last 30 games
+   with 20 points" lists only 25 (the note says so); "last time LeBron scored
+   20" returns a 25-row list; "highest scoring season ever" and "best scoring
+   season of the 2000s" don't rank per season; "lebron 30 piece and 10
+   boards" drops the second condition; "who won the finals 2 years ago"
+   lists every title; average against a bar ("is he averaging 25 points")
+   keeps the game list.
 2. **Alignment pass:** steps 1 to 5 are done ([alignment-pass.md](alignment-pass.md)).
    Step 5 (the data/question wall) finished with PR #744: every who-played and
    team-on-date decision now comes from box scores (rule in
@@ -86,5 +91,9 @@ current `main`. Previous checkpoint:
 
 ### Blocked / needs B
 
-Nothing right now. Later, once: turning on the routine data lane, after a
+- Whether "how many times have the Warriors beaten the Cavs in the Finals"
+  should count series (3) instead of games (15). Asked 2026-12-08.
+- Running the branch-cleanup script ([branch-cleanup](branch-cleanup/README.md)).
+
+Later, once: turning on the routine data lane, after a
 week of shadow runs ([design](routine-data-lane.md)).
