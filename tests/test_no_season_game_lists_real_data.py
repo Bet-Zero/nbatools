@@ -33,14 +33,14 @@ def test_no_season_named_finds_the_career_game(query, date, points):
 
 def test_no_season_vs_an_opponent_searches_every_season():
     # Dirk Nowitzki (retired 2019) has no game this season, so every season
-    # is searched. Expected games are read from the raw player rows; the
-    # list shows the newest 25 (the game list's row limit).
+    # is searched. "stats vs the Celtics" reads as his averages against them;
+    # expected games and points are read from the raw player rows.
     from nbatools.commands._seasons import int_to_season, resolve_career, season_to_int
     from nbatools.data_source import data_read_csv
     from nbatools.query_service import execute_natural_query
 
     start, end = resolve_career("Regular Season")
-    dates: list[str] = []
+    points: list[float] = []
     for year in range(season_to_int(start), season_to_int(end) + 1):
         try:
             frame = data_read_csv(f"raw/player_game_stats/{int_to_season(year)}_regular_season.csv")
@@ -49,13 +49,15 @@ def test_no_season_vs_an_opponent_searches_every_season():
         rows = frame[
             (frame["player_name"] == "Dirk Nowitzki") & (frame["opponent_team_abbr"] == "BOS")
         ]
-        dates.extend(str(day)[:10] for day in rows["game_date"])
-    assert len(dates) > 30  # he played Boston every season from 1998-99 to 2018-19
+        points.extend(float(value) for value in rows["pts"])
+    assert len(points) > 30  # he played Boston every season from 1998-99 to 2018-19
 
     result = execute_natural_query("dirk nowitzki stats vs the celtics")
     assert result.result_status == "ok", result.metadata
-    rows = result.result.to_dict()["sections"]["finder"]
-    assert sorted(str(row["game_date"])[:10] for row in rows) == sorted(dates)[-25:]
+    assert result.route == "player_game_summary"
+    (summary,) = result.result.to_dict()["sections"]["summary"]
+    assert summary["games"] == len(points)
+    assert summary["pts_avg"] == pytest.approx(sum(points) / len(points), abs=0.051)
     assert result.metadata["start_season"] == "1996-97"
 
 

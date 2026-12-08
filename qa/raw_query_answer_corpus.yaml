@@ -1438,13 +1438,13 @@ cases:
     priority: p2
     answer_text_policy: no_answer_text_expected
     expected_status: no_result
-    expected_route: player_game_finder
+    expected_route: player_game_summary
     expected_reason: no_match
     expected_shape: no_result
     expected_filters:
       - kind: team
         value: LAL
-    review_notes: "Current dataset has no matching regular-season Tatum vs Lakers rows for the selected season."
+    review_notes: "Current dataset has no matching regular-season Tatum vs Lakers rows for the selected season. Since 2026-12-08 \"stats vs <team>\" reads as his averages against them (summary route)."
 
   - id: tatum_good_teams
     query: "How has Jayson Tatum played against good teams this season?"

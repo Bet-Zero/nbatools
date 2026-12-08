@@ -1333,6 +1333,9 @@ def _unresolved_compare_and_operand(parsed: dict) -> str | None:
 
 
 _ALL_TIME_WORDS = re.compile(r"\ball[- ]?time\b")
+# "<player> stats vs/against <team>" (the opponent is checked separately).
+_STATS_AGAINST_TEAM = re.compile(r"\bstats\s+(?:vs\.?|versus|against)\s")
+_ONE_MEETING_WORDS = re.compile(r"\b(?:meetings?|matchups?|recent|latest|game)\b")
 _TEAM_VS_WORDS = re.compile(r"\b(?:vs\.?|versus|against)\b")
 
 
@@ -4519,6 +4522,30 @@ def _route_parsed_query(parsed: dict) -> dict:
         summary_intent = True
         parsed["summary_intent"] = True
 
+    # "luka doncic stats vs the celtics": his stats against that team, like
+    # "averages vs the celtics", not a list of the games. Only when the word
+    # after "vs" named a team (the opponent), not a second player.
+    if (
+        player
+        and not team
+        and opponent
+        and not opponent_player
+        and not player_b
+        and not summary_intent
+        and not finder_intent
+        and not count_intent
+        and min_value is None
+        and max_value is None
+        and not occurrence_event
+        and _STATS_AGAINST_TEAM.search(q)
+        # "sorted by points", "top 3": an ordered list. "last meeting", "most
+        # recent game": one game, the top of the newest-first list.
+        and not _RANKING_WORDS.search(q)
+        and not _ONE_MEETING_WORDS.search(q)
+    ):
+        summary_intent = True
+        parsed["summary_intent"] = True
+
     # Playoff season honesty: never silently substitute the previous
     # completed playoffs for an explicit current-season ask, and say so
     # when an unanchored playoff ask falls back to the default.
@@ -7394,7 +7421,11 @@ def _route_parsed_query(parsed: dict) -> dict:
             route_kwargs.update(last_n_reach_back_seasons(route_kwargs["season"]))
 
     if (
-        route == "player_game_finder"
+        (
+            route == "player_game_finder"
+            # "Luka stats vs the Celtics" reads as his averages against them.
+            or (route == "player_game_summary" and route_kwargs.get("opponent"))
+        )
         and parsed.get("season_defaulted")
         and route_kwargs.get("season") == parsed.get("season")
         and route_kwargs.get("player")

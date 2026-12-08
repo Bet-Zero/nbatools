@@ -58,7 +58,7 @@ def test_an_unclear_second_name_refuses_instead_of_one_player(query, fragment):
 @pytest.mark.parametrize(
     ("query", "route"),
     [
-        ("lebron stats vs the celtics", "player_game_finder"),
+        ("lebron stats vs the celtics", "player_game_summary"),
         ("compare the lakers and celtics", "team_compare"),
         # A stat, scope or split on the second side is not a player name.
         ("compare lebron points and assists", "player_game_summary"),
