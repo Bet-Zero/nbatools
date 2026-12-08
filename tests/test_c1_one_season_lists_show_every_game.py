@@ -99,7 +99,8 @@ def test_a_league_wide_season_list_stays_cut():
     assert any(f"of {matched} matching games shown" in c for c in result.result.caveats)
 
 
-def test_sorted_by_date_is_not_a_ranking():
+def test_sorted_by_date_does_not_cut_the_list():
+    # Only the length: the date order itself is not applied yet (known gap).
     expected = _fixture_games("LeBron James", "2025-26", "pts", 20)
     result = execute_natural_query("LeBron James games with 20 points sorted by date 2025-26")
     assert len(result.result.to_dict()["sections"]["finder"]) == expected
