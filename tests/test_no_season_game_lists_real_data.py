@@ -33,28 +33,29 @@ def test_no_season_named_finds_the_career_game(query, date, points):
 
 def test_no_season_vs_an_opponent_searches_every_season():
     # Dirk Nowitzki (retired 2019) has no game this season, so every season
-    # is searched. Expected games are counted from the raw player rows.
+    # is searched. Expected games are read from the raw player rows; the
+    # list shows the newest 25 (the game list's row limit).
     from nbatools.commands._seasons import int_to_season, resolve_career, season_to_int
     from nbatools.data_source import data_read_csv
     from nbatools.query_service import execute_natural_query
 
     start, end = resolve_career("Regular Season")
-    expected = 0
+    dates: list[str] = []
     for year in range(season_to_int(start), season_to_int(end) + 1):
         try:
             frame = data_read_csv(f"raw/player_game_stats/{int_to_season(year)}_regular_season.csv")
         except FileNotFoundError:
             continue
-        expected += int(
-            (
-                (frame["player_name"] == "Dirk Nowitzki") & (frame["opponent_team_abbr"] == "BOS")
-            ).sum()
-        )
-    assert expected > 30  # he played Boston every season from 1998-99 to 2018-19
+        rows = frame[
+            (frame["player_name"] == "Dirk Nowitzki") & (frame["opponent_team_abbr"] == "BOS")
+        ]
+        dates.extend(str(day)[:10] for day in rows["game_date"])
+    assert len(dates) > 30  # he played Boston every season from 1998-99 to 2018-19
 
     result = execute_natural_query("dirk nowitzki stats vs the celtics")
     assert result.result_status == "ok", result.metadata
-    assert len(result.result.to_dict()["sections"]["finder"]) == expected
+    rows = result.result.to_dict()["sections"]["finder"]
+    assert sorted(str(row["game_date"])[:10] for row in rows) == sorted(dates)[-25:]
     assert result.metadata["start_season"] == "1996-97"
 
 
