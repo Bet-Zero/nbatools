@@ -15,7 +15,6 @@ def test_bare_triple_doubles_is_his_game_list():
     assert result.route == "player_game_finder", result.metadata
     assert result.result_status == "ok", result.metadata
     season = result.metadata.get("season") or result.metadata.get("end_season")
-    print("season", season, result.metadata.get("start_season"))
     games = result.result.to_dict()["sections"]["finder"]
     assert games
     assert all(sum(game[stat] >= 10 for stat in _STATS) >= 3 for game in games)
@@ -25,7 +24,7 @@ def test_bare_triple_doubles_is_his_game_list():
         expected = int(((rows[list(_STATS)] >= 10).sum(axis=1) >= 3).sum())
         cut = result.result.metadata.get("row_limit_cut") or {}
         shown = cut.get("matching_games", len(games))
-        assert shown == expected
+        assert shown == expected, (season, result.metadata.get("notes"))
 
 
 def test_count_in_2024_25_matches_the_public_record():
