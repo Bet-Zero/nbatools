@@ -1332,6 +1332,9 @@ def _unresolved_compare_and_operand(parsed: dict) -> str | None:
     return names[other]
 
 
+# What a plain two-player comparison carries: no filter that could leave a
+# side without games ("compare lebron and jordan", "... scoring").
+_PLAIN_COMPARE_KEYS = frozenset({"player_a", "player_b", "season", "season_type", "stat"})
 _ALL_TIME_WORDS = re.compile(r"\ball[- ]?time\b")
 # "<player> stats vs/against <team>" (the opponent is checked separately).
 _STATS_AGAINST_TEAM = re.compile(r"\bstats\s+(?:vs\.?|versus|against)\s")
@@ -7538,6 +7541,28 @@ def _route_parsed_query(parsed: dict) -> dict:
     ):
         # "Kobe games with 80+ points" names no season: the current season
         # first, then every season if it has none (owner decision, 2026-12-07).
+        from nbatools.commands._seasons import resolve_career
+
+        parsed["all_seasons_fallback"] = resolve_career(
+            route_kwargs.get("season_type") or "Regular Season"
+        )
+
+    if (
+        route == "player_compare"
+        and parsed.get("season_defaulted")
+        and route_kwargs.get("season") == parsed.get("season")
+        and route_kwargs.get("player_a")
+        and route_kwargs.get("player_b")
+        # Only an unfiltered comparison: an opponent, split, bar or head to
+        # head can leave a side with no game for reasons other than the season.
+        and not any(
+            value not in (None, False, "", [], {})
+            for key, value in route_kwargs.items()
+            if key not in _PLAIN_COMPARE_KEYS
+        )
+    ):
+        # "compare lebron and jordan" names no season: this season, unless a
+        # player has no game in it (Jordan retired in 2003); then their careers.
         from nbatools.commands._seasons import resolve_career
 
         parsed["all_seasons_fallback"] = resolve_career(
