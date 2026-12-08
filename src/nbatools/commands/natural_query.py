@@ -988,6 +988,30 @@ def _month_split_blocked(q: str, *, player: str | None, team: str | None, compar
     return False
 
 
+def _bare_team_with_player(
+    q: str,
+    stat: str | None,
+    min_value: int | float | None,
+    max_value: int | float | None,
+    occurrence_event: dict | None,
+) -> bool:
+    """ "Bucks with Giannis this season": the team's record with him playing.
+
+    Stat, bar, game-list or average wording ("Bucks with Giannis stats",
+    "Lakers games with LeBron") keeps the player's own answer.
+    """
+    if stat is not None or min_value is not None or max_value is not None:
+        return False
+    if occurrence_event is not None:
+        return False
+    return not re.search(
+        r"\b(?:stats?|statistics|averages?|averaging|averaged|numbers|games?|logs?|"
+        r"per\s+game|ppg|rpg|apg|efficiency|summary|ranked|rank|best|worst|"
+        r"scor(?:e|es|ed|ing)|shooting|played?|start(?:ing|s|ed)?)\b",
+        q,
+    )
+
+
 def _team_record_availability_intent(
     *,
     record_intent: bool,
@@ -1306,6 +1330,30 @@ def _unresolved_compare_and_operand(parsed: dict) -> str | None:
         return None
     other = 1 if players[0] == parsed["player"] else 0
     return names[other]
+
+
+_ALL_TIME_WORDS = re.compile(r"\ball[- ]?time\b")
+_TEAM_VS_WORDS = re.compile(r"\b(?:vs\.?|versus|against)\b")
+
+
+def _all_time_team_matchup(parsed: dict) -> bool:
+    """ "Lakers vs Clippers all time": the games between them, not each team's totals."""
+    q = parsed["normalized_query"]
+    if parsed.get("stat") is not None:
+        return False
+    if parsed.get("min_value") is not None or parsed.get("max_value") is not None:
+        return False
+    if re.search(r"\bcompare|\bcomparison\b", q):
+        return False
+    # A playoff round, series situation or last N belongs to other routes.
+    if parsed.get("playoff_round_filter") or parsed.get("series_situation"):
+        return False
+    if parsed.get("last_n") or re.search(r"\b(?:finals|round|semis|semifinals)\b", q):
+        return False
+    # "best game", "biggest win", "top 5 games": a game list, not a record.
+    if _RANKING_WORDS.search(q) or re.search(r"\bgames?\b", q):
+        return False
+    return bool(_TEAM_VS_WORDS.search(q) and _ALL_TIME_WORDS.search(q))
 
 
 def _player_team_comparison(parsed: dict) -> bool:
@@ -1820,7 +1868,7 @@ def _team_how_did_do_record_intent(q: str) -> bool:
     """Detect narrow team W/L summary phrasing like ``how did the Lakers do``."""
     return bool(
         re.search(
-            r"\bhow\s+did\s+(?:the\s+)?[\w'.-]+(?:\s+[\w'.-]+){0,4}\s+do\b",
+            r"\bhow\s+(?:did|do|does)\s+(?:the\s+)?[\w'.-]+(?:\s+[\w'.-]+){0,4}\s+do\b",
             q,
         )
         # "how are the Knicks doing", "how have the Knicks been doing lately"
@@ -1974,6 +2022,17 @@ def _top_games_span(
 
 # "won it all" is the title: without this it read as regular-season wins.
 _WON_IT_ALL = re.compile(r"\b(win|won|wins|winning)\s+it\s+all\b")
+# "who won the 2016 Finals" is the title question ("who won the 2016 title").
+_WHO_WON_THE_FINALS = re.compile(
+    r"\bwho\s+won\s+the\s+((?:19|20)\d{2}(?:-\d{2})?\s+)?(?:nba\s+)?finals\b"
+    r"(?!\s+(?:mvp|games?\b|series\s+mvp))"
+)
+# "Nuggets 2023 playoff run": the team's record over that postseason.
+_PLAYOFF_RUN = re.compile(r"\b(?:playoffs?|postseason)\s+run\b")
+_PLAYOFF_RUN_LIST = re.compile(
+    r"\b(?:stats?|games?|logs?|box\s*scores?|results?|averag\w*|summary|ppg|rpg|apg|"
+    r"leaders?|top|players?|shooting|margins?|streaks?|efficiency|best|worst|most)\b"
+)
 # "most points in a finals game" is the single-game question asked of the Finals.
 _ROUND_SINGLE_GAME = re.compile(
     r"\b(a|one|single|any)\s+((?:nba\s+)?(?:conference\s+)?(?:finals|semifinals|semis"
@@ -3058,6 +3117,9 @@ def _build_parse_state(query: str) -> dict:
         q = _WON_MOST_GAMES.sub(lambda m: f"had the {m.group(2)} {_WON_LOST[m.group(1)]}", q)
     if not re.search(r"\bcome\s*backs?\b|\bcame\s+back\b|\bcomebacks?\b", q):
         q = _WON_IT_ALL.sub(r"\1 the title", q)
+    if not re.search(r"\bgames?\b|\bmvp\b", q):
+        # "who won the finals in game 7" keeps the round and the game.
+        q = _WHO_WON_THE_FINALS.sub(r"who won the \1title", q)
     q = _ROUND_SINGLE_GAME.sub(r"\1 game in the \2", q)
     if not re.search(
         r"\bper\s+game\b|\baverages?\b|\bavg\b|\bppg\b|\b(?:fewest|lowest|least)\b", q
@@ -3739,6 +3801,17 @@ def _build_parse_state(query: str) -> dict:
         # stat, not a filter to won games.
         wins_only = losses_only = False
 
+    if (
+        team
+        and not player
+        and _PLAYOFF_RUN.search(q)
+        and stat is None
+        and min_value is None
+        and max_value is None
+        and not _PLAYOFF_RUN_LIST.search(q)
+    ):
+        record_intent = True
+
     # If without_player is the same as the detected player, clear player so the
     # query routes to the team path (e.g., "Lakers record without LeBron")
     if without_player and player and without_player.upper() == player.upper():
@@ -3759,6 +3832,16 @@ def _build_parse_state(query: str) -> dict:
         and with_player.upper() == player.upper()
     ):
         player = None
+    elif (
+        team
+        and with_player
+        and player
+        and with_player.upper() == player.upper()
+        and _bare_team_with_player(q, stat, min_value, max_value, occurrence_event)
+    ):
+        # "Bucks with Giannis this season" asks for the team's record.
+        player = None
+        record_intent = True
 
     if (
         streak_request
@@ -5804,7 +5887,12 @@ def _route_parsed_query(parsed: dict) -> dict:
     # The ``record_intent`` flag (set by ``detect_record_intent``) is the
     # canonical gate; do not add duplicate guards here.
     # ---------------------------------------------------------------------------
-    elif team_a and team_b and record_intent and not _joined_team_pair(parsed):
+    elif (
+        team_a
+        and team_b
+        and (record_intent or _all_time_team_matchup(parsed))
+        and not _joined_team_pair(parsed)
+    ):
         route = "team_matchup_record"
         route_kwargs = {
             "team_a": team_a,
