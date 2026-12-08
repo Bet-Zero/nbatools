@@ -122,6 +122,12 @@ opponent, summary wording, wins/losses only, yes/no or "who/what" wording
 (`Lakers last 10 games`), and `how are the Knicks
 doing`, is the team's record with its game log.
 
+**Two players named (2026-12-08).** `compare A and B`, `A vs B` and `who's
+better, A or B` compare both players. If one side names no single player
+(`jordan`, `brown`), the answer refuses and lists who it could be; it never
+answers for the other player alone. `who's better ... A or B` is a
+comparison, not an OR question.
+
 ## Summaries
 
 Use these to aggregate filtered results.

@@ -132,6 +132,11 @@ def contains_boolean_or(text: str) -> bool:
     from nbatools.commands._parse_helpers import join_opponent_lists
 
     text = join_opponent_lists(normalize_text(text))
+    # "who's better, Tatum or Brown" asks for a comparison, not two clauses.
+    from nbatools.commands._matchup_utils import player_choice_operands
+
+    if player_choice_operands(text):
+        return False
     return bool(BOOLEAN_OR_PATTERN.search(_or_bounds_read(canonicalize_trailing_ceilings(text))))
 
 

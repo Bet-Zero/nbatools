@@ -170,7 +170,54 @@ def extract_player_comparison(text: str) -> tuple[str | None, str | None]:
     if question_form != (None, None):
         return question_form
 
+    choice = player_choice_operands(cleaned_text)
+    if choice:
+        player_a = _resolve_comparison_player_phrase(choice[0])
+        player_b = _resolve_comparison_player_phrase(choice[1])
+        if player_a and player_b and player_a != player_b:
+            return player_a, player_b
+
     return None, None
+
+
+# "who's better this season, Tatum or Brown", "Tatum or Brown, who was better".
+_PLAYER_CHOICE_RE = re.compile(
+    r"\bwho(?:'?s|\s+is|\s+was|\s+has\s+been|\s+would\s+be)?\s+(?:the\s+)?"
+    r"better(?:\s+player)?\b"
+)
+
+
+def player_choice_operands(text: str) -> tuple[str, str] | None:
+    """Return the two sides of a "who's better A or B" question, as written."""
+    cleaned = normalize_text(text)
+    match = _PLAYER_CHOICE_RE.search(cleaned)
+    if not match:
+        return None
+    rest = f"{cleaned[: match.start()]} {cleaned[match.end() :]}"
+    parts = re.split(r"\s+or\s+", normalize_text(rest).strip(" ?,.!"))
+    if len(parts) != 2:
+        return None
+    left, right = (part.strip(" ?,.!:;") for part in parts)
+    if not left or not right:
+        return None
+    return left, right
+
+
+def comparison_operand_phrases(text: str) -> tuple[str, str] | None:
+    """Return the two sides of "compare A and B" or "who's better A or B"."""
+    cleaned = strip_matchup_noise(text)
+    compare_and = re.search(r"\bcompare\s+([a-z0-9 .&'\-]+?)\s+(?:and|with)\s+(.+)$", cleaned)
+    if compare_and:
+        second = re.sub(r"\s+(?:against|vs\.?|versus)\s+.*$", "", compare_and.group(2))
+        return compare_and.group(1), second
+    return player_choice_operands(cleaned)
+
+
+def bare_comparison_operand(phrase: str) -> str:
+    """Drop scope and stat words after a name: "brown this season" -> "brown"."""
+    cleaned = _clean_comparison_player_phrase(phrase)
+    cleaned = re.sub(rf"(?:^|\s+){_COMPARISON_TRAILING_CONTEXT}\b.*$", "", cleaned)
+    return normalize_text(cleaned.strip(" .,"))
 
 
 _PLAYER_AS_OPPONENT_CONTEXT_RE = re.compile(
@@ -184,6 +231,11 @@ def _clean_comparison_player_phrase(phrase: str) -> str:
     cleaned = re.sub(r"^(?:compare|comparing)\s+", "", cleaned)
     cleaned = re.sub(r"\bcomparison\b.*$", "", cleaned)
     return normalize_text(cleaned.strip(" ."))
+
+
+def resolve_comparison_player_phrase(phrase: str) -> str | None:
+    """The one player a comparison side names, or None."""
+    return _resolve_comparison_player_phrase(phrase)
 
 
 def _resolve_comparison_player_phrase(phrase: str) -> str | None:

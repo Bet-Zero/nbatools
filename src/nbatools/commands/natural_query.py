@@ -77,6 +77,8 @@ from nbatools.commands._leaderboard_utils import (
 from nbatools.commands._lineup_on_off_route_utils import try_lineup_on_off_route
 from nbatools.commands._matchup_utils import (
     _bare_surname,
+    bare_comparison_operand,
+    comparison_operand_phrases,
     detect_bare_player_vs_player_query,
     detect_head_to_head,
     detect_opponent,
@@ -94,6 +96,7 @@ from nbatools.commands._matchup_utils import (
     names_other_player_availability,
     presence_names_player_condition,
     presence_states_player_condition,
+    resolve_comparison_player_phrase,
 )
 from nbatools.commands._natural_query_execution import (  # noqa: F401
     _apply_extra_conditions_to_result,
@@ -1269,7 +1272,7 @@ def _unresolved_player_comparison_boundary(parsed: dict) -> str | None:
     q = parsed["normalized_query"]
     match = _VS_SECOND_OPERAND_RE.search(q)
     if not match:
-        return None
+        return _unresolved_compare_and_operand(parsed)
     operand = match.group(1)
     if operand in _VS_NON_PLAYER_OPERANDS:
         return None
@@ -1285,6 +1288,24 @@ def _unresolved_player_comparison_boundary(parsed: dict) -> str | None:
         if not re.search(r"\s+(?:against|vs\.?|versus)\s+", q[match.end(1) :]):
             return None
     return operand
+
+
+def _unresolved_compare_and_operand(parsed: dict) -> str | None:
+    """ "compare LeBron and Jordan", "who's better, Tatum or Brown": a side
+    that names no single player must not leave a one-player answer."""
+    if parsed.get("team") or parsed.get("opponent") or parsed.get("opponent_player"):
+        return None
+    operands = comparison_operand_phrases(parsed["normalized_query"])
+    if not operands:
+        return None
+    player = parsed["player"]
+    resolved = [resolve_comparison_player_phrase(side) for side in operands]
+    if resolved.count(player) != 1:
+        return None
+    other = operands[1] if resolved[0] == player else operands[0]
+    if resolved[operands.index(other)] is not None:
+        return None
+    return bare_comparison_operand(other) or normalize_text(other)
 
 
 def _player_team_comparison(parsed: dict) -> bool:

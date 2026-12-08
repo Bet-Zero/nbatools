@@ -697,6 +697,23 @@ def _prepare_route_conditions(
     return routed, []
 
 
+def _unidentified_comparison_player_note(fragment: str) -> str:
+    """Name the comparison side that matched no single player, and who it could be."""
+    from nbatools.commands.entity_resolution import resolve_player_in_query
+
+    candidates = resolve_player_in_query(fragment).candidates
+    if len(candidates) > 1:
+        return (
+            f"Couldn't tell which player '{fragment}' means: it could be "
+            f"{', '.join(candidates)}. Use the full name; no one-player answer "
+            "was given."
+        )
+    return (
+        f"Couldn't find a player named '{fragment}'. Use the full name; no "
+        "one-player answer was given."
+    )
+
+
 def _unsupported_filter_note(filter_id: str, all_filters: list[str]) -> str:
     if filter_id == "on_court_presence":
         return (
@@ -1121,6 +1138,9 @@ def _execute_route_result(route: str, kwargs: dict, extra_conditions: list[dict]
             if comparison_scope
             else _unsupported_filter_note(primary, unsupported_filters)
         )
+        fragment = kwargs.get("unresolved_player_fragment")
+        if primary == "unresolved_player" and route == "player_compare" and fragment:
+            note = _unidentified_comparison_player_note(str(fragment))
         return NoResult(
             query_class=route_to_query_class(route),
             reason=reason,
