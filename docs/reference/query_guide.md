@@ -128,6 +128,14 @@ better, A or B` compare both players. If one side names no single player
 answers for the other player alone. `who's better ... A or B` is a
 comparison, not an OR question.
 
+**Team records from plain wording (2026-12-08).** `Lakers vs Clippers all
+time` is the two teams' head-to-head record (stat, ranking or `games`
+wording keeps the side-by-side comparison). `Bucks with Giannis this season`
+is the team's record with him playing, and `how do the Nuggets do when Jokic
+doesn't play` the record without him. `Nuggets 2023 playoff run` is the
+team's record in that postseason. `who won the 2016 Finals` is the title
+question, like `who won the 2016 title`.
+
 ## Summaries
 
 Use these to aggregate filtered results.
