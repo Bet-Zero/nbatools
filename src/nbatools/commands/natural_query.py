@@ -1780,7 +1780,19 @@ def _wants_top_team_games(q: str) -> bool:
     )
 
 
-_AVERAGING = re.compile(r"\baverag(?:e|es|ed|ing)\b")
+_AVERAGING = re.compile(r"\baverag(?:es|ed|ing)\b")
+
+
+_GAMES_THEMSELVES = re.compile(
+    r"\b(?:did|who|what|which|when|opponents?|results?|scores?|box\s*scores?|stats?)\b"
+)
+
+
+def _asks_average(q: str, min_value, max_value) -> bool:
+    """ "how many points is Shai averaging": his average, not a count. With a
+    bar ("is he averaging 25 points", "averaged 30 in how many games") the bar
+    is the question, so the existing routes keep it."""
+    return bool(_AVERAGING.search(q)) and min_value is None and max_value is None
 
 
 def _team_how_did_do_record_intent(q: str) -> bool:
@@ -6689,7 +6701,7 @@ def _route_parsed_query(parsed: dict) -> dict:
     elif (oco := try_occurrence_count_route(parsed)) is not None:
         route, route_kwargs = oco
     elif (
-        (finder_intent or (count_intent and not _AVERAGING.search(q)))
+        (finder_intent or (count_intent and not _asks_average(q, min_value, max_value)))
         and player
         and not player_a
         and not player_b
@@ -6756,7 +6768,7 @@ def _route_parsed_query(parsed: dict) -> dict:
         or bool(re.search(r"\brecord\b", q))
         or ("averages" in q)
         or ("average" in q)
-        or bool(_AVERAGING.search(q))
+        or _asks_average(q, min_value, max_value)
         or (without_player and not player_threshold_finder_default(parsed)[0])
         or parsed.get("stat_context_only")
         or player_stat_context_summary_default(parsed)[0]
@@ -6819,6 +6831,11 @@ def _route_parsed_query(parsed: dict) -> dict:
                         and not summary_intent
                         and not opponent
                         and not player
+                        # Wins or losses only, yes/no and "who/what" ask
+                        # for the games themselves.
+                        and not wins_only
+                        and not losses_only
+                        and not _GAMES_THEMSELVES.search(q)
                     )
                 )
                 and not any(

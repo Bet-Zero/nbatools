@@ -101,3 +101,34 @@ def test_a_team_stretch_is_its_record(query):
 )
 def test_team_summary_list_bar_and_yes_no_keep_their_routes(query):
     assert parse_query(query)["route"] != "team_record"
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        # A bar is the question: summarising only the games over it would
+        # report a made-up average (review of PR #749).
+        "is LeBron James averaging 25 points this season",
+        "LeBron James averaged 30 points in how many games",
+        # Ranking wording ranks his games.
+        "LeBron most points this season",
+        "LeBron max points this season",
+        "LeBron biggest scoring nights this season",
+        "LeBron fewest points this season",
+    ],
+)
+def test_bars_and_rankings_are_not_turned_into_averages(query):
+    assert parse_query(query)["route"] == "player_game_finder", query
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "Lakers last 10 wins",
+        "did the Lakers win their last 10",
+        "who did the Lakers play last 10 games",
+        "Lakers last 10 results",
+    ],
+)
+def test_team_wording_about_the_games_themselves_keeps_the_list(query):
+    assert parse_query(query)["route"] != "team_record", query

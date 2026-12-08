@@ -13,6 +13,12 @@ from __future__ import annotations
 
 import re
 
+# "most points this season", "max points", "biggest scoring nights": a ranking.
+_RANKING_WORDS = re.compile(
+    r"\b(?:most|fewest|least|highest|lowest|max(?:imum)?|min(?:imum)?|top|biggest|"
+    r"best|worst|career[- ]high|season[- ]high|sorted|ranked|rank)\b"
+)
+
 # ---------------------------------------------------------------------------
 # 1. <player> + <timeframe> → summary
 # ---------------------------------------------------------------------------
@@ -61,6 +67,8 @@ def player_timeframe_summary_default(parsed: dict) -> tuple[bool, str]:
         or re.search(r"\bgames?\b", q)
         or parsed.get("quarter")
         or parsed.get("half")
+        or parsed.get("leaderboard_intent")
+        or _RANKING_WORDS.search(q)
     ):
         return (False, "")
     if parsed["min_value"] is not None or parsed["max_value"] is not None:
