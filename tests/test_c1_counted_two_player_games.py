@@ -1,7 +1,7 @@
 """ "3 LeBron and Luka games" is not answered with LeBron alone (2026-12-08).
 
 "LeBron and Luka games" already refuses as two players, which this list
-cannot combine. With a count or a request word in front ("3 ...", "show me
+cannot combine. With a count, a request word or another separator ("3 ...", "show me
 3 ...", "last 5 ...") the check was skipped, so Luka was dropped and LeBron's
 games came back. One player's counted list and a teammate filter still answer.
 """
@@ -21,6 +21,12 @@ pytestmark = [pytest.mark.fixture_data, pytest.mark.query]
         "show lebron and luka games",
         "give me 5 lebron and luka games with 30 points",
         "last 5 lebron and luka games",
+        "can you show me 3 lebron and luka games",
+        "please show me 3 lebron and luka games",
+        "pull up 3 lebron and luka games",
+        "top 5 lebron and luka games",
+        "5 lebron + luka games",
+        "show me 5 lebron, luka games",
     ],
 )
 def test_two_players_with_a_count_refuse(query):
@@ -33,6 +39,14 @@ def test_one_player_counted_list_answers():
     result = execute_natural_query("show 10 lebron games")
     assert result.result_status == "ok"
     assert len(result.result.to_dict()["sections"]["finder"]) == 10
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["top 5 lebron games", "show me lebron and the lakers games", "5 lebron games and 10 rebounds"],
+)
+def test_one_player_still_answers(query):
+    assert execute_natural_query(query).result_status == "ok"
 
 
 def test_a_teammate_after_with_answers():
