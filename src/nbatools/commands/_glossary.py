@@ -48,6 +48,8 @@ class DateRangeTerm:
     days_back: int | None = None
     same_day: bool = False
     yesterday: bool = False
+    # From the first of the current month through today.
+    month_to_date: bool = False
     shipped: bool = True
 
 
@@ -56,6 +58,8 @@ FUZZY_DATE_TERMS: list[DateRangeTerm] = [
     DateRangeTerm(regex=r"\b(?:last\s+night|yesterday)\b", yesterday=True),
     # `today` / `tonight` → today's date
     DateRangeTerm(regex=r"\b(?:today|tonight)\b", same_day=True),
+    # `this month` / `so far this month` → the 1st of this month through today
+    DateRangeTerm(regex=r"\bthis\s+month\b", month_to_date=True),
     # `past month` / `last month` → rolling 30 days
     DateRangeTerm(regex=r"\b(?:past|last)\s+month\b", days_back=30),
     # `last couple weeks` / `past 2 weeks` / `past few weeks` → rolling 14 days

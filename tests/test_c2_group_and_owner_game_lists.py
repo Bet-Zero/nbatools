@@ -323,7 +323,7 @@ def test_a_group_after_an_opening_word_refuses(frame, group):
         "in the first quarter of the first round",
         "in the fourth quarter of the finals",
         "by double digits",
-        "this month",
+        "this fortnight",
         "in the preseason",
         "ranked by margin",
         "in the last game of the season",

@@ -4011,7 +4011,11 @@ def _build_parse_state(query: str) -> dict:
         )
         comparison_scope["sample"].update(start_date=sample_start, end_date=sample_end)
     fuzzy_date_window = bool(
-        anchor_date is not None and (start_date or end_date) and uses_fuzzy_date_term(q)
+        anchor_date is not None
+        and (start_date or end_date)
+        and uses_fuzzy_date_term(q)
+        # "this month" follows the clock, not the snapshot cutoff.
+        and not re.search(r"\bthis\s+month\b", q)
     )
     stretch_display_mode = _stretch_display_mode(q, player)
 
@@ -11068,7 +11072,7 @@ _SEASON_BOARD_UNREAD_KWARGS = (
     "end_date",
 )
 _PLAYER_WORDS = re.compile(r"\bplayers?\b|\bindividual\b")
-# A window the dates did not read ("this month", "until March", "over the
+# A window the dates did not read ("until March", "over the
 # last two months", "in the 2025 calendar year"): a season answer would
 # claim it.
 _WINDOW_WORDS = re.compile(
@@ -12006,6 +12010,32 @@ def _three_team_comparison(parsed: dict, *, allow_stretch: bool = True) -> dict 
     return out
 
 
+# "this month" with another time ("last season", "in 2024-25", "last year",
+# "vs last month", "in March"): the two windows contradict each other.
+_THIS_MONTH = re.compile(r"\bthis\s+month\b")
+_OTHER_TIME = re.compile(
+    r"\b(?:last|next|previous|past)\s+(?:year|month|season)s?\b|(?<!\d)(?:19|20)\d{2}(?!\d)"
+    r"|\b(?:january|february|march|april|may|june|july|august|september|october|"
+    r"november|december)\b"
+)
+
+
+def _this_month_conflict(parsed: dict) -> bool:
+    q = parsed["normalized_query"]
+    if not _THIS_MONTH.search(q):
+        return False
+    from nbatools.commands._seasons import default_end_season
+
+    current = default_end_season(parsed.get("season_type") or "Regular Season")
+    if parsed.get("season") == current and not parsed.get("start_season"):
+        # "this month in 2025-26" / "in 2026" while 2025-26 is the season:
+        # the same window; other times still conflict.
+        other = re.sub(r"(?<!\d)(?:19|20)\d{2}(?:-\d{2})?(?!\d)", " ", _THIS_MONTH.sub(" ", q))
+        return bool(_OTHER_TIME.search(other))
+    named_season = not parsed.get("season_defaulted") and not names_current_season(q)
+    return bool(_OTHER_TIME.search(_THIS_MONTH.sub(" ", q))) or named_season
+
+
 def _finalize_route(parsed: dict) -> dict:
     """Route a parse state; named seasons answer only as a season split."""
     out = _finalize_route_unchecked(parsed)
@@ -12013,6 +12043,16 @@ def _finalize_route(parsed: dict) -> dict:
     requested_on_off = parsed.get("requested_on_off")
     kwargs = dict(out.get("route_kwargs") or {})
     unsupported = None
+    if _this_month_conflict(parsed):
+        kwargs["unsupported_filters"] = list(
+            dict.fromkeys([*(kwargs.get("unsupported_filters") or []), "date_window"])
+        )
+        out["route_kwargs"] = kwargs
+        out["notes"] = [
+            *(out.get("notes") or []),
+            'unsupported_boundary: "this month" with another time frame; ask for one',
+        ]
+        return out
     if status:
         unsupported = "availability_status"
         kwargs["unsupported_availability"] = {

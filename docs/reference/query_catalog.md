@@ -128,7 +128,7 @@ required real-data and deployed acceptance remain pending.
 - rolling windows: `3-game stretch`, `5-game scoring stretch`, `rolling 10-game stretch`
 - month / date windows: `in March`, `since January`, `since January 1`, `since All-Star break`, `last 30 days`
 - explicit calendar dates: `January 1 2026`, `Jan. 1, 2026`
-- fuzzy time words: `lately`, `recently` (→ last 10 games), `past month`, `last month` (→ rolling 30 days), `last couple weeks`, `past 2 weeks` (→ rolling 14 days)
+- fuzzy time words: `lately`, `recently` (→ last 10 games), `this month` (→ the 1st of this month through today), `past month`, `last month` (→ rolling 30 days), `last couple weeks`, `past 2 weeks` (→ rolling 14 days)
 - calendar scope: `yesterday`, `today`, `tonight` and `this season` use the
   Detroit date captured for the request. A date or season outside the served
   coverage returns an unavailable result naming the requested scope. Existing
