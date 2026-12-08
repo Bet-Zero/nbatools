@@ -7532,6 +7532,8 @@ def _route_parsed_query(parsed: dict) -> dict:
             or route_kwargs.get("max_value") is not None
             # "Luka stats vs the Celtics": his games against them, the same way.
             or route_kwargs.get("opponent")
+            # "LeBron triple doubles": an achievement is a bar too.
+            or route_kwargs.get("special_event")
         )
         and route_kwargs.get("last_n") is None
         and not route_kwargs.get("start_season")

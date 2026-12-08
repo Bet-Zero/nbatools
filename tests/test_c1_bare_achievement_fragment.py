@@ -51,3 +51,29 @@ def test_other_bare_fragments_still_ask_for_more(query):
     result = execute_natural_query(query)
     assert result.result_status != "ok"
     assert result.result.reason == "ambiguous"
+
+
+def test_none_this_season_searches_every_season():
+    # LeBron has no fixture triple double in 2025-26, so the list widens to
+    # every season (owner rule "this season, else all").
+    assert _fixture_triple_doubles("LeBron James", "2025-26") == 0
+    expected = sum(
+        _fixture_triple_doubles("LeBron James", season) for season in ("2023-24", "2024-25")
+    )
+    assert expected
+    for query in ["lebron triple doubles", "how many triple doubles does lebron have"]:
+        result = execute_natural_query(query)
+        assert result.result_status == "ok", result.metadata
+        assert result.metadata["start_season"] == "1996-97"
+        assert any("every season since 1996-97" in note for note in result.metadata["notes"])
+        assert len(result.result.to_dict()["sections"]["finder"]) == expected
+
+
+@pytest.mark.parametrize(
+    "query", ["lebron triple doubles in 2025-26", "lebron triple doubles last 10 games"]
+)
+def test_a_named_scope_is_kept(query):
+    result = execute_natural_query(query)
+    assert result.result_status != "ok"
+    assert result.metadata["season"] == "2025-26"
+    assert not result.metadata.get("start_season")
