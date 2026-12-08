@@ -181,12 +181,16 @@ their careers (since 1996-97), and a note says so. Only a plain comparison
 widens: an opponent, home/away, wins/losses, a stat bar or head to head keeps
 the season.
 
-**Long game lists (2026-12-08).** A game list shows at most 25 games unless a
-number is asked; when more matched, the answer says so (`25 most recent of
-42 matching games shown`, or `25 of 45 matching games shown` for a list in
-stat order). A bound (`at least 20 points`) is not a ranking. Ranked asks (`biggest win`, `top 5 games`,
-`worst shooting games`) show their top games without the note. `how many`
-wording gives the full count.
+**Long game lists (2026-12-08).** One player's or team's plain game list over
+one season shows every match (`Westbrook triple doubles in 2016-17`: all 42),
+and a last-N window shows all of it (`last 30 games with 20 points`: 30). A
+list over several seasons, including one widened to every season because none
+matched this season, and a league-wide list (`games with 20 points in
+2025-26`) show the 25 most recent unless a number is asked, and say so (`25
+most recent of N matching games shown`, or `25 of N matching games shown` for
+a list in stat order). A bound (`at least 20 points`) is not a ranking.
+Ranked asks (`biggest win`, `top 5 games`, `worst shooting games`) show their
+top games without the note. `how many` wording gives the full count.
 
 ## Summaries
 

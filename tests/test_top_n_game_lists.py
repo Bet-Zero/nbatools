@@ -71,7 +71,6 @@ def test_ranked_opponents_do_not_size_the_game_list(query, limit):
 @pytest.mark.parametrize(
     ("query", "floor"),
     [
-        ("LeBron 30 point games", 30.0),
         ("Curry best 50 point games", 50.0),
         ("LeBron greatest 40 point games", 40.0),
         ("Jokic highest 20 rebound games", 20.0),
@@ -84,6 +83,13 @@ def test_threshold_games_keep_their_threshold(query, floor):
     assert kwargs["min_value"] == floor
     # "highest 20 rebound games" may also list twenty, like "best 20 rebound games".
     assert kwargs["limit"] in (25, int(floor))
+
+
+def test_a_plain_threshold_list_is_one_whole_season():
+    # "LeBron 30 point games": a floor, not a count; this season listed whole.
+    kwargs = parse_query("LeBron 30 point games")["route_kwargs"]
+    assert kwargs["min_value"] == 30.0
+    assert kwargs["limit"] is None
 
 
 @pytest.mark.parametrize("query", ["LeBron 2024 highest scoring games", "Lakers 2024 best wins"])

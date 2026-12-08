@@ -98,7 +98,8 @@ def test_team_finder_margin(query, count):
     result = _run(query)
     assert result.route == "game_finder"
     rows = result.result.to_dict()["sections"]["finder"]
-    assert len(rows) == min(count, 25)
+    # One team's season is listed whole.
+    assert len(rows) == count
     assert all(abs(row["plus_minus"]) >= 10 for row in rows)
 
 
