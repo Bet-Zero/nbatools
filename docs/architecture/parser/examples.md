@@ -591,9 +591,11 @@ Queries with multiple reasonable parses. See [`specification.md` §16.3](./speci
 
 - `Celtics recently` — record? team summary? recent games?
 - `Tatum vs Knicks` — head-to-head career? recent game? season vs NYK?
-- `Jokic triple doubles` — count? list? recent? career?
 - `best games Booker` — by what metric?
 - `Thunder clutch` — record? team stats? player stats?
+
+`Jokic triple doubles` used to be on this list; it now lists his triple
+doubles this season (else every season), like `LeBron double doubles`.
 
 ---
 

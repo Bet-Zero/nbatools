@@ -110,6 +110,8 @@ such game, every season since 1996-97 is searched, and a note says so. A
 named season, `this season`, `since 2020` or `last 10` keeps its own scope. Playoff wording
 falls back to every playoffs season. OR questions (`40 points or 15 assists`)
 do not fall back yet.
+A bare achievement (`Jokic triple doubles`, `LeBron double doubles`) is
+the same kind of game list; it no longer asks for more wording.
 
 **What kind of answer (2026-12-08).** A player's stat with no bar over a
 time frame (`LeBron points this season`, `Giannis rebounds last 5`, `how many
