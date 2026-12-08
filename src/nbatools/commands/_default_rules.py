@@ -51,7 +51,17 @@ def player_timeframe_summary_default(parsed: dict) -> tuple[bool, str]:
         return (False, "")
     if parsed.get("without_player") is not None:
         return (False, "")
-    if parsed["stat"] is not None:
+    # "LeBron points this season", "Jokic rebounds last 5": a stat with no
+    # bar reads as his average over the time frame (the summary keeps the
+    # game log). With list or count wording, or a "game(s)" noun ("worst
+    # turnover games", "games with points in the 20s"), it stays a game list.
+    if parsed["stat"] is not None and (
+        parsed.get("finder_intent")
+        or parsed.get("count_intent")
+        or re.search(r"\bgames?\b", q)
+        or parsed.get("quarter")
+        or parsed.get("half")
+    ):
         return (False, "")
     if parsed["min_value"] is not None or parsed["max_value"] is not None:
         return (False, "")

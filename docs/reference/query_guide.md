@@ -111,6 +111,14 @@ named season, `this season`, `since 2020` or `last 10` keeps its own scope. Play
 falls back to every playoffs season. OR questions (`40 points or 15 assists`)
 do not fall back yet.
 
+**What kind of answer (2026-12-08).** A player's stat with no bar over a
+time frame (`LeBron points this season`, `Giannis rebounds last 5`, `how many
+points is Shai averaging`) is his average; the summary keeps the game log.
+List or count wording, a stat bar, a `game(s)` noun (`worst turnover games`)
+or a quarter or half keeps it a game list. A team's `last N` with no stat, bar,
+opponent or summary wording (`Lakers last 10 games`), and `how are the Knicks
+doing`, is the team's record with its game log.
+
 ## Summaries
 
 Use these to aggregate filtered results.

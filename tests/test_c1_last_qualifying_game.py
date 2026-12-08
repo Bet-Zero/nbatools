@@ -94,7 +94,11 @@ def test_last_n_qualifying_games_read_newest_first(query):
 def test_a_stat_without_a_game_noun_keeps_the_window(query, name, stat):
     games = _games("player_game_stats")
     games = games[games["player_name"] == name]
-    assert sorted(_dates(_rows(query))) == sorted(games["game_date"].head(10).tolist())
+    # A stat with no bar over a window reads as his average there (scoreboard
+    # group 1, 2026-12-08); the summary's game log is the same 10 games.
+    sections = execute_natural_query(query).result.to_dict()["sections"]
+    rows = sections.get("finder") or sections["game_log"]
+    assert sorted(_dates(rows)) == sorted(games["game_date"].head(10).tolist())
 
 
 def test_points_per_game_over_the_window_is_an_average():

@@ -1780,11 +1780,20 @@ def _wants_top_team_games(q: str) -> bool:
     )
 
 
+_AVERAGING = re.compile(r"\baverag(?:e|es|ed|ing)\b")
+
+
 def _team_how_did_do_record_intent(q: str) -> bool:
     """Detect narrow team W/L summary phrasing like ``how did the Lakers do``."""
     return bool(
         re.search(
             r"\bhow\s+did\s+(?:the\s+)?[\w'.-]+(?:\s+[\w'.-]+){0,4}\s+do\b",
+            q,
+        )
+        # "how are the Knicks doing", "how have the Knicks been doing lately"
+        or re.search(
+            r"\bhow(?:\s+(?:are|is|have|has)|'s|s)\s+(?:the\s+)?[\w'.-]+(?:\s+[\w'.-]+){0,3}"
+            r"\s+(?:been\s+)?(?:doing|playing)\b",
             q,
         )
     )
@@ -6679,8 +6688,14 @@ def _route_parsed_query(parsed: dict) -> dict:
     # ---------------------------------------------------------------------------
     elif (oco := try_occurrence_count_route(parsed)) is not None:
         route, route_kwargs = oco
-    elif (finder_intent or count_intent) and player and not player_a and not player_b:
-        # Explicit list/count intent overrides summary/range routing
+    elif (
+        (finder_intent or (count_intent and not _AVERAGING.search(q)))
+        and player
+        and not player_a
+        and not player_b
+    ):
+        # Explicit list/count intent overrides summary/range routing; "how
+        # many points is he averaging" asks for an average, not a count.
         finder_limit = None if count_intent else (game_top_n or 25)
         route = "player_game_finder"
         route_kwargs = {
@@ -6741,6 +6756,7 @@ def _route_parsed_query(parsed: dict) -> dict:
         or bool(re.search(r"\brecord\b", q))
         or ("averages" in q)
         or ("average" in q)
+        or bool(_AVERAGING.search(q))
         or (without_player and not player_threshold_finder_default(parsed)[0])
         or parsed.get("stat_context_only")
         or player_stat_context_summary_default(parsed)[0]
@@ -6793,7 +6809,18 @@ def _route_parsed_query(parsed: dict) -> dict:
             record_intent
             or (without_player and stat is None and re.search(r"\b(?:without|w/o)\b", q))
             or (
-                _team_how_did_do_record_intent(q)
+                (
+                    _team_how_did_do_record_intent(q)
+                    # "Lakers last 10 games": how the stretch went is its record
+                    # (the record keeps the game log).
+                    or (
+                        last_n is not None
+                        and re.search(r"\blast\s+\d+\b", q)
+                        and not summary_intent
+                        and not opponent
+                        and not player
+                    )
+                )
                 and not any(
                     [
                         finder_intent,
