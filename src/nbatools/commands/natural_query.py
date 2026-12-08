@@ -1335,6 +1335,7 @@ def _unresolved_compare_and_operand(parsed: dict) -> str | None:
 _ALL_TIME_WORDS = re.compile(r"\ball[- ]?time\b")
 # "<player> stats vs/against <team>" (the opponent is checked separately).
 _STATS_AGAINST_TEAM = re.compile(r"\bstats\s+(?:vs\.?|versus|against)\s")
+_ONE_MEETING_WORDS = re.compile(r"\b(?:meetings?|matchups?|recent|latest|game)\b")
 _TEAM_VS_WORDS = re.compile(r"\b(?:vs\.?|versus|against)\b")
 
 
@@ -4537,6 +4538,10 @@ def _route_parsed_query(parsed: dict) -> dict:
         and max_value is None
         and not occurrence_event
         and _STATS_AGAINST_TEAM.search(q)
+        # "sorted by points", "top 3": an ordered list. "last meeting", "most
+        # recent game": one game, the top of the newest-first list.
+        and not _RANKING_WORDS.search(q)
+        and not _ONE_MEETING_WORDS.search(q)
     ):
         summary_intent = True
         parsed["summary_intent"] = True

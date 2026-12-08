@@ -48,6 +48,7 @@ def test_no_game_this_season_searches_every_season():
     # season (owner rule "this season, else all") and still finds none.
     result = execute_natural_query("lebron james stats vs the suns")
     assert result.result_status != "ok"
+    assert result.result.reason == "no_match"
     assert result.metadata["start_season"] == "1996-97"
     assert any("every season since 1996-97" in note for note in result.metadata["notes"])
 
@@ -58,6 +59,12 @@ def test_no_game_this_season_searches_every_season():
         # Lists, counts and bars stay game lists.
         ("luka doncic games vs the celtics", "player_game_finder"),
         ("luka doncic 30 point games vs the celtics", "player_game_finder"),
+        # An ordered list, or one game, keeps the newest-first list.
+        ("luka doncic stats vs the celtics sorted by points", "player_game_finder"),
+        ("luka doncic stats vs the celtics ranked by points", "player_game_finder"),
+        ("luka doncic stats vs the celtics top 3", "player_game_finder"),
+        ("luka doncic stats vs the celtics last meeting", "player_game_finder"),
+        ("luka doncic stats vs the celtics most recent game", "player_game_finder"),
         # A second player after "vs" is not a team opponent.
         ("lebron stats vs curry", "player_game_finder"),
     ],
