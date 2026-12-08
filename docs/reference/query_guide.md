@@ -193,7 +193,9 @@ Ranked asks (`biggest win`, `top 5 games`, `worst shooting games`) show their
 top games without the note. `how many` wording gives the full count. A number of
 games to show is kept (`show 10 LeBron games with 20 points`: 10;
 `show 10 LeBron games`: his 10 most recent); a number before a stat is a bar
-(`show 30 point games`).
+(`show 30 point games`). `with stats`, `with the box scores` or `with
+numbers` asks for the numbers every list already shows, not for a teammate
+(`LeBron last 10 games with stats`: his last 10 games).
 
 ## Summaries
 
