@@ -124,3 +124,47 @@ def test_a_team_playoff_run_is_its_playoff_record(query, team, season):
 
 def test_a_playoff_run_with_stats_wording_stays_a_game_list():
     assert parse_query("nuggets 2023 playoff run stats")["route"] == "game_finder"
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        # A round or last N belongs to other routes (review, 2026-12-08).
+        "lakers vs celtics all time in the finals",
+        "lakers vs celtics all time conference finals",
+        "lakers vs celtics all time first round",
+        "lakers vs celtics all time last 5",
+    ],
+)
+def test_all_time_with_a_round_or_last_n_is_not_the_plain_record(query):
+    assert parse_query(query)["route"] != "team_matchup_record"
+
+
+def test_who_won_the_finals_in_game_7_keeps_the_round():
+    parsed = parse_query("who won the finals in game 7")
+    assert parsed["route_kwargs"].get("playoff_round") == "04"
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "nuggets 2023 playoff run averages",
+        "nuggets 2023 playoff run summary",
+        "nuggets 2023 playoff run ppg",
+        "nuggets 2023 playoff run leaders",
+    ],
+)
+def test_playoff_run_with_other_wording_is_not_the_bare_record(query):
+    assert parse_query(query)["route"] != "team_record"
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["lakers with lebron ppg", "lakers with lebron starting", "lakers with lebron best season"],
+)
+def test_team_with_player_and_player_wording_is_not_the_team_record(query):
+    assert parse_query(query)["route"] != "team_record"
+
+
+def test_how_do_they_do_is_the_team_record():
+    assert parse_query("how do the lakers do this season")["route"] == "team_record"

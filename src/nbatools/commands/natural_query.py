@@ -1006,7 +1006,8 @@ def _bare_team_with_player(
         return False
     return not re.search(
         r"\b(?:stats?|statistics|averages?|averaging|averaged|numbers|games?|logs?|"
-        r"per\s+game|scor(?:e|es|ed|ing)|shooting|played?)\b",
+        r"per\s+game|ppg|rpg|apg|efficiency|summary|ranked|rank|best|worst|"
+        r"scor(?:e|es|ed|ing)|shooting|played?|start(?:ing|s|ed)?)\b",
         q,
     )
 
@@ -1343,6 +1344,11 @@ def _all_time_team_matchup(parsed: dict) -> bool:
     if parsed.get("min_value") is not None or parsed.get("max_value") is not None:
         return False
     if re.search(r"\bcompare|\bcomparison\b", q):
+        return False
+    # A playoff round, series situation or last N belongs to other routes.
+    if parsed.get("playoff_round_filter") or parsed.get("series_situation"):
+        return False
+    if parsed.get("last_n") or re.search(r"\b(?:finals|round|semis|semifinals)\b", q):
         return False
     # "best game", "biggest win", "top 5 games": a game list, not a record.
     if _RANKING_WORDS.search(q) or re.search(r"\bgames?\b", q):
@@ -2023,7 +2029,10 @@ _WHO_WON_THE_FINALS = re.compile(
 )
 # "Nuggets 2023 playoff run": the team's record over that postseason.
 _PLAYOFF_RUN = re.compile(r"\b(?:playoffs?|postseason)\s+run\b")
-_PLAYOFF_RUN_LIST = re.compile(r"\b(?:stats?|games?|logs?|box\s*scores?|results?)\b")
+_PLAYOFF_RUN_LIST = re.compile(
+    r"\b(?:stats?|games?|logs?|box\s*scores?|results?|averag\w*|summary|ppg|rpg|apg|"
+    r"leaders?|top|players?|shooting|margins?|streaks?|efficiency|best|worst|most)\b"
+)
 # "most points in a finals game" is the single-game question asked of the Finals.
 _ROUND_SINGLE_GAME = re.compile(
     r"\b(a|one|single|any)\s+((?:nba\s+)?(?:conference\s+)?(?:finals|semifinals|semis"
@@ -3108,7 +3117,9 @@ def _build_parse_state(query: str) -> dict:
         q = _WON_MOST_GAMES.sub(lambda m: f"had the {m.group(2)} {_WON_LOST[m.group(1)]}", q)
     if not re.search(r"\bcome\s*backs?\b|\bcame\s+back\b|\bcomebacks?\b", q):
         q = _WON_IT_ALL.sub(r"\1 the title", q)
-    q = _WHO_WON_THE_FINALS.sub(r"who won the \1title", q)
+    if not re.search(r"\bgames?\b|\bmvp\b", q):
+        # "who won the finals in game 7" keeps the round and the game.
+        q = _WHO_WON_THE_FINALS.sub(r"who won the \1title", q)
     q = _ROUND_SINGLE_GAME.sub(r"\1 game in the \2", q)
     if not re.search(
         r"\bper\s+game\b|\baverages?\b|\bavg\b|\bppg\b|\b(?:fewest|lowest|least)\b", q
