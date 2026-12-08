@@ -1105,7 +1105,7 @@ _TWO_PLAYER_SUBJECT = re.compile(
     r"\s*(?:(?:can|could|would|will)\s+you\s+|please\s+)?"
     r"(?:(?:show|give|list|find|get|pull\s+up|what\s+(?:are|were))(?:\s+me)?\s+)?"
     r"(?:(?:the\s+)?(?:last|first|top|latest)?\s*\d+\s+)?"
-    r"(?P<a>[a-z.'\-]+(?:\s+[a-z.'\-]+){0,2}?)\s*(?:\s(?:and|&)|\+|,)\s*"
+    r"(?P<a>[a-z.'\-]+(?:\s+[a-z.'\-]+){0,2}?)\s*(?:\s(?:and|&)|\+)\s*"
     r"(?P<b>[a-z.'\-]+(?:\s+[a-z.'\-]+){0,2}?)\s+"
     r"(?=(?:\d+\+?[- ]\w+\s+)?(?:games?|record|stats|summary|averages?|last|this|in|with|when)\b)"
 )
