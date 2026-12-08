@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "reviewed_sha": "f733ca22784208aa3e641b4cb8b50d8f255650bb",
+  "generation": "qualified-current-core-2026-v2-20261205",
+  "manifest_sha256": "e7197ef1ff629a101af686b2d70618d1cf8f70c7a41de89823e01c1d739b4957",
+  "tests": [
+    "tests/test_show_n_games_real_data.py",
+    "tests/test_one_season_lists_real_data.py"
+  ],
+  "raw_qa_cases": []
+}
