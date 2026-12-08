@@ -488,6 +488,13 @@ An explicit series-record question answers the aggregate series record first;
 playoff appearances count distinct seasons, not games or series. Play-in games
 are excluded.
 
+**Series won (2026-12-08).** `how many times have the Warriors beaten the Cavs
+in the Finals` counts series, not games: it is the two teams' playoff history,
+each season's series with its winner (`series_winner`), and each team's
+`series_won` (Golden State 3, Cleveland 1). A series still going in the data
+has no winner yet. `how many Finals games have the Warriors beaten the Cavs`
+stays a game count, and a pair that never met at that stage counts 0.
+
 Team titles count completed Finals series won within the requested scope.
 `Lakers titles from 2000 to 2002` means titles won in those calendar years
 (seasons1999-00 through2001-02); explicit season ranges keep their season

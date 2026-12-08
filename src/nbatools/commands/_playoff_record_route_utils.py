@@ -137,6 +137,12 @@ _PLAYOFF_RUN_OF_SEASONS = re.compile(
 )
 
 
+_SERIES_WINS_QUESTION = re.compile(
+    r"\bhow\s+many\s+times\b.*\b(?:beat|beats|beaten|eliminated|eliminate|"
+    r"knocked\s+out|knock\s+out|won\s+against|defeated)\b"
+)
+
+
 def detect_playoff_history_intent(text: str) -> bool:
     """Detect explicit playoff history queries.
 
@@ -391,6 +397,24 @@ def try_playoff_record_route(parsed: dict) -> tuple[str | None, dict] | None:
             "playoff_round": playoff_round_filter,
             "opponent": opponent,
         }
+
+    # "how many times have the Warriors beaten the Cavs in the Finals" counts
+    # series, so it is the two teams' playoff history (owner-delegated
+    # decision, 2026-12-08); "how many Finals games" stays a game count.
+    if (
+        team
+        and opponent
+        and not team_a
+        and not team_b
+        and not player
+        and (playoff_round_filter or season_type == "Playoffs")
+        and _SERIES_WINS_QUESTION.search(q)
+        and not re.search(r"\bgames?\b", q)
+    ):
+        team_a, team_b = team, opponent
+        playoff_history_intent = True
+        # "beaten" asks who won each series, which the history shows.
+        parsed["wins_only"] = False
 
     # -- Playoff matchup history: team_a vs team_b --
     if (
