@@ -7519,6 +7519,25 @@ def _route_parsed_query(parsed: dict) -> dict:
             route_kwargs.update(last_n_reach_back_seasons(route_kwargs["season"]))
 
     if (
+        route in ("player_game_finder", "game_finder")
+        and route_kwargs.get("limit") == _DEFAULT_LIST_ROWS
+        and not parsed.get("game_top_n")
+        and not parsed.get("top_n")
+        # "at least 20 points" is a bound, not a ranking.
+        and not _RANKING_WORDS.search(re.sub(r"\bat\s+(?:least|most)\b", " ", q))
+    ):
+        # A plain game list shows every match when it is small enough to read:
+        # "last 30 games with 20 points" all 30, "Westbrook triple doubles in
+        # 2016-17" all 42 (one season is at most about 110 games). A list
+        # over several seasons keeps the 25 most recent, and says so.
+        last_n = route_kwargs.get("last_n")
+        if last_n:
+            route_kwargs["limit"] = max(last_n, _DEFAULT_LIST_ROWS)
+        elif route_kwargs.get("season") and not route_kwargs.get("start_season"):
+            route_kwargs["limit"] = None
+            parsed["one_season_full_list"] = True
+
+    if (
         (
             route == "player_game_finder"
             # "Luka stats vs the Celtics" reads as his averages against them.
@@ -12571,6 +12590,8 @@ def _yes_no_last_game(out: dict) -> dict:
     ]
     return rerouted
 
+
+_DEFAULT_LIST_ROWS = 25
 
 _RANKING_WORDS = re.compile(
     r"\b(?:top|best|worst|highest|lowest|most(?!\s+recent)|fewest|least|biggest|largest|"
