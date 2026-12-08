@@ -141,7 +141,8 @@ def test_shooting_zero_or_more_preserves_positive_blocks():
     assert result.result_status == "ok"
     rows = result.to_dict()["sections"]["finder"]
     assert {r["game_id"] for r in rows}.issubset(set(expected.game_id))
-    assert len(rows) == min(25, len(expected))
+    # One player's season is listed whole.
+    assert len(rows) == len(expected)
     assert any(r["blk"] > 0 for r in rows)
 
 

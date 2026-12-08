@@ -277,8 +277,11 @@ class TestRouteSelection:
         assert parsed["route_kwargs"].get("limit") is None
 
     def test_finder_intent_keeps_limit(self):
-        """Regular finder intent should keep the default limit."""
+        """One player's season is listed whole (2026-12-08); several seasons
+        keep the default 25."""
         parsed = parse_query("show me Jokic games with 30 points 2024-25")
+        assert parsed["route_kwargs"].get("limit") is None
+        parsed = parse_query("list Jokic games with 30 points from 2022-23 to 2024-25")
         assert parsed["route_kwargs"].get("limit") == 25
 
     def test_team_finder_intent(self):

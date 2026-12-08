@@ -73,7 +73,8 @@ def test_player_stat_range_is_both_bounds(query, player, stat, low, high):
     # A game list shows its first 25 games, highest first.
     assert all(low <= row[stat] <= high for row in rows)
     assert {int(row["game_id"]) for row in rows} <= set(games["game_id"])
-    assert len(rows) == min(len(games), 25)
+    # One player's season is listed whole.
+    assert len(rows) == len(games)
 
 
 def test_team_points_range():

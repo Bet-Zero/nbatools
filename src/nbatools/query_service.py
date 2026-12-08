@@ -3917,8 +3917,13 @@ def _execute_natural_query_in_generation(query: str) -> QueryResult:
                 start_season, end_season = fallback
                 fallback_season = kwargs.get("season")
                 kwargs = dict(kwargs, season=None, start_season=start_season, end_season=end_season)
-                if parsed.get("one_season_full_list"):
-                    # Every season is too long to show whole: the 25 most recent.
+                if (
+                    route in ("player_game_finder", "game_finder")
+                    and kwargs.get("limit") is None
+                    and not parsed.get("count_intent")
+                ):
+                    # A one-season list was shown whole; every season is too
+                    # long, so the 25 most recent (a count still counts all).
                     kwargs["limit"] = _DEFAULT_GAME_LIST_ROWS
                 result = _execute_build_result(route, kwargs, extra_conditions)
                 parsed.update(

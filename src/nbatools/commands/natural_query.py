@@ -7545,7 +7545,6 @@ def _route_parsed_query(parsed: dict) -> dict:
             and (route_kwargs.get("player") or route_kwargs.get("team"))
         ):
             route_kwargs["limit"] = None
-            parsed["one_season_full_list"] = True
 
     if (
         (
