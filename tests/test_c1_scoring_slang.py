@@ -66,3 +66,12 @@ def test_a_year_then_a_stat_bar_is_not_a_spaced_season():
     kwargs = parse_query("lebron 2019 20 points")["route_kwargs"]
     assert kwargs["season"] != "2019-20"
     assert (kwargs["stat"], kwargs["min_value"]) == ("pts", 20.0)
+
+
+@pytest.mark.parametrize("query", ["lebron 2019 20 and 10 games", "lebron 2019 20 10 games"])
+def test_a_number_used_as_a_bar_is_not_also_the_season(query):
+    assert parse_query(query)["route_kwargs"].get("season") != "2019-20"
+
+
+def test_small_numbers_are_not_scoring_slang():
+    assert parse_query("curry 10 bombs")["route_kwargs"].get("min_value") != 10.0

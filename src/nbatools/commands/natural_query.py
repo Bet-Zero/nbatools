@@ -2023,7 +2023,10 @@ def _top_games_span(
 # "won it all" is the title: without this it read as regular-season wins.
 _WON_IT_ALL = re.compile(r"\b(win|won|wins|winning)\s+it\s+all\b")
 # Fan slang for a scoring night: "30 piece", "a 50 bomb", "40 burger" are points.
-_SCORING_SLANG = re.compile(r"\b(\d{2,3})(?!\d)\s*-?\s*(?:piece|bomb|burger)s?\b", re.IGNORECASE)
+# 20 or more: "10 bombs" is more often ten threes.
+_SCORING_SLANG = re.compile(
+    r"\b([2-9]\d|\d{3})(?!\d)\s*-?\s*(?:piece|bomb|burger)s?\b", re.IGNORECASE
+)
 # "who won the 2016 Finals" is the title question ("who won the 2016 title").
 _WHO_WON_THE_FINALS = re.compile(
     r"\bwho\s+won\s+the\s+((?:19|20)\d{2}(?:-\d{2})?\s+)?(?:nba\s+)?finals\b"
@@ -2201,7 +2204,7 @@ _SHORT_SEASON_NOT_SEASON_AFTER = re.compile(
 _SPACED_SEASON = re.compile(r"(?<![\w.:/+-])((?:19|20)\d{2})\s+(\d{2})(?![\w%.:/+-])")
 _SPACED_SEASON_NOT_AFTER = re.compile(
     rf"\s*(?:\+|or\s+(?:more|less|fewer|better)|plus|(?:{STAT_PATTERN})\b|"
-    r"games?\b|times?\b|straight\b|in\s+a\s+row\b)"
+    r"games?\b|times?\b|straight\b|in\s+a\s+row\b|and\s+\d|\d)"
 )
 # "the bubble season" is 2019-20.
 _BUBBLE_SEASON = re.compile(r"\b(?:the\s+)?bubble\s+season\b")
