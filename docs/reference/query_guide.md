@@ -175,7 +175,9 @@ nothing changes.
 
 **Comparisons with no season (2026-12-08).** `compare lebron and jordan`
 compares this season unless one player has no game in it; then it compares
-their careers (since 1996-97), and a note says so.
+their careers (since 1996-97), and a note says so. Only a plain comparison
+widens: an opponent, home/away, wins/losses, a stat bar or head to head keeps
+the season.
 
 **Long game lists (2026-12-08).** A game list shows at most 25 games unless a
 number is asked; when more matched, the answer says so (`25 most recent of

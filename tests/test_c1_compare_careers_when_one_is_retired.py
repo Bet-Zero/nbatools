@@ -19,7 +19,7 @@ def _curry_retired_this_season(monkeypatch):
     def run(route, kwargs, extra):
         result = real(route, kwargs, extra)
         calls.append(dict(kwargs))
-        if kwargs.get("season") == "2025-26":
+        if kwargs.get("season") == "2025-26" and hasattr(result, "summary"):
             summary = result.summary.copy()
             summary.loc[summary["player_name"] == "Stephen Curry", "games"] = 0
             result.summary = summary
@@ -44,9 +44,19 @@ def test_a_player_with_no_game_this_season_widens_to_careers(monkeypatch):
 
 @pytest.mark.parametrize(
     "query",
-    ["compare lebron and curry in 2025-26", "compare lebron and curry last 5 games"],
+    [
+        "compare lebron and curry in 2025-26",
+        "compare lebron and curry last 5 games",
+        # A filter can leave a side without games for another reason; the
+        # comparison keeps its season rather than swap in careers.
+        "compare lebron and curry vs the celtics",
+        "compare lebron and curry in games with 40 points",
+        "compare lebron and curry at home",
+        "compare lebron and curry in wins",
+        "lebron vs curry head to head",
+    ],
 )
-def test_a_named_span_is_kept(monkeypatch, query):
+def test_a_named_span_or_a_filter_is_kept(monkeypatch, query):
     calls = _curry_retired_this_season(monkeypatch)
     execute_natural_query(query)
     assert len(calls) == 1
