@@ -939,8 +939,15 @@ def build_result(
             dict(locals()),
             target_col=_normalize_stat(stat),
             name_col="player_name",
-            full_seasons_only=_normalize_stat(stat) == "win_pct"
-            and not _is_playoff_season_type(season_type),
+            # Per-game boards rank full seasons, as the team boards do: Luka
+            # 20 games into 2026-27 is not "the highest scoring season".
+            # Totals ("most points in a season") need no floor.
+            full_seasons_only=not _is_playoff_season_type(season_type)
+            and not (
+                _normalize_stat(stat) == "games_played"
+                or _normalize_stat(stat).endswith("_total")
+                or min_total is not None
+            ),
         )
     safe = season_type.lower().replace(" ", "_")
 

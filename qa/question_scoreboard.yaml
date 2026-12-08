@@ -1054,11 +1054,17 @@ cases:
   - playoff_round_record
   - playoff_history
   - playoff_matchup_history
+  - playoff_appearances
   hard_assertions:
   - path: result.metadata.season
     equals: 2015-16
   - path: result.metadata.season_type
     equals: Playoffs
+  - path: result.sections.leaderboard.0.team_abbr
+    equals: CLE
+  review_notes: 'Route widened on 2026-12-08: the title route answers it ("The Cleveland Cavaliers
+    won the 2015-16 title, beating the Golden State Warriors 4-3"); the champion is now checked
+    against the public record.'
 - id: sb_lebron_finals_record
   query: lebron finals record
   category: playoffs
