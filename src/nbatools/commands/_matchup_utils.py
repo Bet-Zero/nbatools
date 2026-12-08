@@ -1533,7 +1533,9 @@ _ON_OFF_VS_CONTEXT_RE = re.compile(
 # Strip only this anchored grammar; retain the complete remaining name so typo
 # protection cannot fall back to a recognized surname or nickname.
 _SUMMARY_COMMAND_PREFIX_RE = re.compile(
-    r"^(?:please\s+)?(?:(?:show|give|tell)(?:\s+me)?\s+|average\s+|break(?:\s+down)?\s+)"
+    r"^(?:please\s+)?(?:(?:show|give|tell)(?:\s+me)?\s+|average\s+|break(?:\s+down)?\s+"
+    # "what did LeBron average in 2019-20": the question words are not a name.
+    r"|(?:what|how\s+much)\s+(?:did|does|do|is|was|has|have)\s+)"
 )
 _SUMMARY_TYPO_PREFIX_RE = re.compile(r"^([a-z][a-z .&'\-]+?)\s+(?:averages?|average|stats?|stat)\b")
 _SUMMARY_TYPO_BLOCKED_NAME_WORDS = frozenset(

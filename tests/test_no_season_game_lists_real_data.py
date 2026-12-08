@@ -29,3 +29,41 @@ def test_no_season_named_finds_the_career_game(query, date, points):
     rows = result.result.to_dict()["sections"]["finder"]
     assert [(str(row["game_date"])[:10], int(row["pts"])) for row in rows] == [(date, points)]
     assert result.metadata["start_season"] == "1996-97"
+
+
+def test_no_season_vs_an_opponent_searches_every_season():
+    # Dirk Nowitzki (retired 2019) has no game this season, so every season
+    # is searched. Expected games are counted from the raw player rows.
+    from nbatools.commands._seasons import int_to_season, resolve_career, season_to_int
+    from nbatools.data_source import data_read_csv
+    from nbatools.query_service import execute_natural_query
+
+    start, end = resolve_career("Regular Season")
+    expected = 0
+    for year in range(season_to_int(start), season_to_int(end) + 1):
+        try:
+            frame = data_read_csv(f"raw/player_game_stats/{int_to_season(year)}_regular_season.csv")
+        except FileNotFoundError:
+            continue
+        expected += int(
+            (
+                (frame["player_name"] == "Dirk Nowitzki") & (frame["opponent_team_abbr"] == "BOS")
+            ).sum()
+        )
+    assert expected > 30  # he played Boston every season from 1998-99 to 2018-19
+
+    result = execute_natural_query("dirk nowitzki stats vs the celtics")
+    assert result.result_status == "ok", result.metadata
+    assert len(result.result.to_dict()["sections"]["finder"]) == expected
+    assert result.metadata["start_season"] == "1996-97"
+
+
+def test_what_did_he_average_reads_the_player():
+    # Public record: LeBron James averaged 25.3 points in 67 games in 2019-20.
+    from nbatools.query_service import execute_natural_query
+
+    result = execute_natural_query("what did lebron average in 2019-20")
+    assert result.result_status == "ok", result.metadata
+    (summary,) = result.result.to_dict()["sections"]["summary"]
+    assert summary["games"] == 67
+    assert round(summary["pts_avg"], 1) == 25.3

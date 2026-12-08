@@ -83,3 +83,11 @@ def test_playoff_wording_falls_back_without_the_stale_default_note():
     assert meta["start_season"] == "1996-97"
     notes = [*result.result.notes, *(meta.get("notes") or [])]
     assert not any(note.startswith("no season specified") for note in notes), notes
+
+
+def test_an_opponent_game_this_season_keeps_the_current_season():
+    # Owner rule extended to "stats vs <team>" (2026-12-08). The fixture has 12 LeBron games against Boston in 2025-26.
+    result = _ask("LeBron James stats vs the Celtics")
+    assert result.result_status == "ok"
+    assert len(result.result.to_dict()["sections"]["finder"]) == 12
+    assert result.metadata["season"] == "2025-26"
