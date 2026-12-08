@@ -72,9 +72,42 @@ _OPPONENT_RANK = re.compile(
 )
 
 
+# "show 10 LeBron games with 20 points": the number of games to list. Not a
+# bar ("show 30 point games") and not a window ("show the last 10 games").
+_SHOW_N_GAMES = re.compile(
+    r"\b(?:show|list|give)(?:\s+me)?(?:\s+(?:the|his|her|their))?\s+(\d{1,3})"
+    r"(?![\d.%+-])\s+(?!(?:" + STAT_PATTERN + r"|pts?|pt|point|pointers?|ptrs?|\d+|"
+    r"threes?|3s|triples?|treys?)\b)"
+    r"(?:[a-z'.]+\s+){0,4}?(?:games?|wins|losses|(?:triple|double)[- ]doubles)\b"
+)
+# Streak lengths and board sizes are not a number of games to list.
+_NOT_SHOW_N_GAMES = re.compile(
+    r"\bstreaks?\b|\bin\s+a\s+row\b|\b(?:consecutive|straight)\b|\bor\s+more\b"
+    r"|\b(?:players|teams|leaders)\b"
+    # Aggregates: "show 10 LeBron games totals / stats / splits".
+    r"|\b(?:stats|statistics|totals?|splits?|percentages?|averages?)\b"
+)
+# "show 5 best LeBron games" ranks; the best/worst path takes it.
+_RANKED_SHOW = re.compile(
+    r"\b(?:best|worst|top|biggest|highest|lowest|most|fewest|greatest|largest|smallest)\b"
+)
+
+
+def show_n_games(text: str) -> int | None:
+    """N in "show 10 LeBron games with 20 points"; None for a summary ask."""
+    if _NOT_SHOW_N_GAMES.search(text) or wants_summary(text):
+        return None
+    shown = _SHOW_N_GAMES.search(text)
+    if not shown or _RANKED_SHOW.search(shown.group(0)):
+        return None
+    return int(shown.group(1)) or None
+
+
 def extract_top_n_games(text: str) -> int | None:
     """How many games a "top 5 scoring games" list asks for."""
-    return extract_top_n(_OPPONENT_RANK.sub(" ", text))
+    cleaned = _OPPONENT_RANK.sub(" ", text)
+    top_n = extract_top_n(cleaned)
+    return top_n if top_n is not None else show_n_games(cleaned)
 
 
 def wants_leaderboard(text: str) -> bool:
@@ -5279,7 +5312,12 @@ def wants_finder(text: str) -> bool:
     # Polite response verbs do not select an output grain when the request
     # already names a summary/average. Explicit game-list wording still wins.
     response_command = bool(re.search(r"\b(show\s+me|give\s+me)\b", text))
-    return explicit_list or (response_command and not wants_summary(text))
+    # "show 10 LeBron games": a number of games to list.
+    return (
+        explicit_list
+        or show_n_games(text) is not None
+        or (response_command and not wants_summary(text))
+    )
 
 
 def wants_count(text: str) -> bool:

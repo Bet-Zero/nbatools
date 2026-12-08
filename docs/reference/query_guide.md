@@ -190,7 +190,10 @@ matched this season, and a league-wide list (`games with 20 points in
 most recent of N matching games shown`, or `25 of N matching games shown` for
 a list in stat order). A bound (`at least 20 points`) is not a ranking.
 Ranked asks (`biggest win`, `top 5 games`, `worst shooting games`) show their
-top games without the note. `how many` wording gives the full count.
+top games without the note. `how many` wording gives the full count. A number of
+games to show is kept (`show 10 LeBron games with 20 points`: 10;
+`show 10 LeBron games`: his 10 most recent); a number before a stat is a bar
+(`show 30 point games`).
 
 ## Summaries
 
