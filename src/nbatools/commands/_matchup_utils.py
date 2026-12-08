@@ -185,7 +185,7 @@ def extract_player_comparison(text: str) -> tuple[str | None, str | None]:
     return None, None
 
 
-# "who's better this season, Tatum or Brown", "Tatum or Brown, who was better".
+# "who's better this season tatum or brown", "Tatum or Brown, who was better".
 _PLAYER_CHOICE_RE = re.compile(
     r"\bwho(?:'?s|\s+is|\s+was|\s+has\s+been|\s+would\s+be)?\s+(?:the\s+)?"
     r"better(?:\s+player)?\b"
