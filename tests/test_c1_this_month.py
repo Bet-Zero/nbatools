@@ -103,3 +103,15 @@ def test_lakers_record_this_month_matches_the_fixture():
         int((rows["wl"] == "W").sum()),
         int((rows["wl"] == "L").sum()),
     )
+
+
+@pytest.mark.fixture_data
+@pytest.mark.parametrize(
+    "query", ["lakers record this month in 2025-26", "lakers record this month in 2026"]
+)
+def test_naming_the_current_season_is_the_same_window(query):
+    # The fixture's current season is 2025-26.
+    with request_calendar(date(2026, 3, 20)):
+        parsed = parse_query(query)
+    assert not parsed["route_kwargs"].get("unsupported_filters")
+    assert parsed["route_kwargs"]["start_date"] == "2026-03-01"
