@@ -3508,10 +3508,12 @@ def _apply_count_intent(
 # ("biggest win", "top 5 games", "worst shooting nights"): those lists are cut
 # by design, so only a plain list cut to the default says how many matched.
 _DEFAULT_GAME_LIST_ROWS = 25
+# A bound ("at least 20 points", "at most 30", "a minimum of 20") is not a
+# ranking, so "most" after "at" and min/max/least don't count.
 _RANKED_LIST_WORDS = re.compile(
-    r"\b(?:most|fewest|least|highest|lowest|max(?:imum)?|min(?:imum)?|top|bottom|"
+    r"(?<!\bat )\b(?:most|fewest|highest|lowest|top|bottom|"
     r"biggest|largest|smallest|best|worst|career[- ]high|season[- ]high|"
-    r"sorted|ranked|rank)\b"
+    r"sorted|ordered|ranked|rank)\b"
 )
 
 

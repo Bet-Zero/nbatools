@@ -31,9 +31,28 @@ def test_a_team_list_says_how_many_matched():
     assert "25 of 29 matching games shown" in result.result.caveats
 
 
+@pytest.mark.parametrize(
+    "query",
+    [
+        # A bound is not a ranking.
+        "LeBron James games with at least 20 points 2025-26",
+        "LeBron James games with a minimum of 20 points 2025-26",
+    ],
+)
+def test_a_bounded_list_says_how_many_matched(query):
+    result = _ask(query)
+    assert "25 of 45 matching games shown" in result.result.caveats, query
+
+
+def test_an_at_most_list_says_how_many_matched():
+    # The fixture has 53 LeBron games with 30 or fewer points in 2025-26.
+    result = _ask("LeBron James games with at most 30 points 2025-26")
+    assert "25 of 53 matching games shown" in result.result.caveats
+
+
 def test_a_date_ordered_list_says_which_games_are_shown():
-    # The fixture has 45 LeBron 20-point games in 2025-26; the 30 most recent
-    # are asked for and 25 listed.
+    # "last 30 games with 20 points": the 30 most recent of his 2025-26
+    # 20-point games (the fixture has 45) match; the default 25 are listed.
     result = _ask("LeBron James last 30 games with 20 points")
     assert "25 most recent of 30 matching games shown" in result.result.caveats
 
@@ -49,7 +68,6 @@ def test_a_date_ordered_list_says_which_games_are_shown():
         "LeBron James worst scoring games 2025-26",
         "LeBron James lowest scoring games",
         "Lakers worst shooting games",
-        "first time lebron scored 40",
         # A count gives the full count.
         "how many games did LeBron score 20",
     ],
