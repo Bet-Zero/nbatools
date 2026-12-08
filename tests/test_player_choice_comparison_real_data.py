@@ -29,11 +29,20 @@ def test_full_names_compare_both_players():
 @pytest.mark.parametrize(
     ("query", "fragment", "expected_candidates"),
     [
-        ("compare lebron and jordan", "jordan", {"Michael Jordan", "DeAndre Jordan"}),
+        # Since 2026-12-08 "compare lebron and jordan" is Michael Jordan and
+        # "tatum or brown" is Jaylen Brown (tests/test_name_defaults_real_data.py).
+        # Public record: Michael Jordan had two teammates named Brown, Randy
+        # Brown (Bulls, 1996-98) and Kwame Brown (Wizards, 2001-03), so this
+        # side still names no single player.
         (
-            "who's better this season tatum or brown",
+            "compare michael jordan and brown",
             "brown",
-            {"Jaylen Brown", "Bruce Brown"},
+            {"Randy Brown", "Kwame Brown"},
+        ),
+        (
+            "who's better michael jordan or brown",
+            "brown",
+            {"Randy Brown", "Kwame Brown"},
         ),
     ],
 )

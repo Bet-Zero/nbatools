@@ -50,12 +50,13 @@ def test_a_famous_last_name_reads_as_the_famous_player(monkeypatch, query):
     assert _matchup_utils.extract_player_comparison(query) == ("LeBron James", "Michael Jordan")
 
 
-def test_a_teammate_comes_before_the_famous_default(monkeypatch):
-    # A candidate who shared LeBron's fixture team (LAL) wins.
+def test_the_famous_default_comes_before_a_teammate(monkeypatch):
+    # Even when a candidate shared LeBron's fixture team (LAL), a bare
+    # "jordan" is Michael Jordan.
     _shared_names(monkeypatch, {"jordan": ["Austin Reaves", "Michael Jordan"]})
     assert _matchup_utils.extract_player_comparison("compare lebron and jordan") == (
         "LeBron James",
-        "Austin Reaves",
+        "Michael Jordan",
     )
 
 
@@ -84,16 +85,14 @@ def test_other_wordings_are_not_read(monkeypatch, query):
     assert _matchup_utils._teammate_comparison(query) == (None, None)
 
 
-@pytest.mark.parametrize("query", ["compare tatum and brown", "compare lebron and jordan"])
-def test_a_failed_season_read_does_not_guess(monkeypatch, query):
-    # Not the teammate reading and not the famous default either.
-    _shared_names(monkeypatch, {**_BROWNS, **_JORDANS})
+def test_a_failed_season_read_does_not_guess(monkeypatch):
+    _shared_names(monkeypatch, _BROWNS)
 
     def fail(*args, **kwargs):
         raise OSError("unreadable")
 
     monkeypatch.setattr("nbatools.data_source.data_read_csv", fail)
-    assert _matchup_utils.extract_player_comparison(query) == (None, None)
+    assert _matchup_utils.extract_player_comparison("compare tatum and brown") == (None, None)
 
 
 def test_jordan_outside_a_comparison_keeps_its_ambiguity(monkeypatch):

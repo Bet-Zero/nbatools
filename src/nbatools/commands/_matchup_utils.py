@@ -192,7 +192,7 @@ _COMPARE_CONNECTOR = re.compile(r"\bcompare\s+[a-z0-9 .&'\-]+?\s+(and|with)\s+")
 _WITH_WORDS = re.compile(r"\bwith(?:out)?\b")
 
 # A bare last name fans use for one player above all others: "compare lebron
-# and jordan" is Michael Jordan. Only as a comparison side, after the
+# and jordan" is Michael Jordan. Only as a comparison side, before the
 # teammate reading, and only when that player is among the candidates.
 FAMOUS_LAST_NAME_DEFAULTS: dict[str, str] = {"jordan": "Michael Jordan"}
 
@@ -232,14 +232,15 @@ def _named_side(name: str, partner: str) -> str | None:
     candidates = resolve_player_in_query(name).candidates
     if len(candidates) < 2 or partner in candidates:
         return None
-    try:
-        mate = teammate_reading(candidates, partner)
-    except _StintsUnavailable:
-        return None  # a season file could not be read: don't guess at all
-    if mate:
-        return mate
     famous = FAMOUS_LAST_NAME_DEFAULTS.get(name)
-    return famous if famous in candidates else None
+    if famous in candidates:
+        # Before the teammate reading: DeAndre Jordan was LeBron's teammate
+        # (2021-22), but "compare lebron and jordan" means Michael Jordan.
+        return famous
+    try:
+        return teammate_reading(candidates, partner)
+    except _StintsUnavailable:
+        return None  # a season file could not be read: don't guess
 
 
 class _StintsUnavailable(Exception):
