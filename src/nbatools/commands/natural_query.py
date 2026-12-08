@@ -4823,7 +4823,13 @@ def _route_parsed_query(parsed: dict) -> dict:
             start_season, end_season = resolve_career("Playoffs")
             notes.append("default: every playoff season since 1996-97")
         out = dict(parsed)
-        out.update(season=season, start_season=start_season, end_season=end_season)
+        # A title is won in the playoffs.
+        out.update(
+            season=season,
+            start_season=start_season,
+            end_season=end_season,
+            season_type="Playoffs",
+        )
         # The ring board already answers "how many": keep its title seasons.
         out["count_intent"] = False
         out["route"] = "playoff_appearances"
@@ -4978,7 +4984,13 @@ def _route_parsed_query(parsed: dict) -> dict:
             season = None
             start_season, end_season = resolve_career("Playoffs")
         out = dict(parsed)
-        out.update(season=season, start_season=start_season, end_season=end_season)
+        # A title is won in the playoffs.
+        out.update(
+            season=season,
+            start_season=start_season,
+            end_season=end_season,
+            season_type="Playoffs",
+        )
         out["route"] = "playoff_appearances"
         out["route_kwargs"] = {
             "season": season,

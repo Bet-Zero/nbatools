@@ -15,6 +15,8 @@ from nbatools.commands._seasons import resolve_seasons
 from nbatools.commands.freshness import compute_current_through_for_seasons
 from nbatools.commands.structured_results import LeaderboardResult, NoResult
 
+_EVERY_ROW = 100_000
+
 
 def best_single_seasons(
     build: Callable[..., LeaderboardResult | NoResult],
@@ -36,7 +38,13 @@ def best_single_seasons(
     empty: pd.DataFrame | None = None
     metadata: dict = {}
     for one in seasons:
-        result = build(**{**kwargs, "season": one, "start_season": None, "end_season": None})
+        one_season = {**kwargs, "season": one, "start_season": None, "end_season": None}
+        if full_seasons_only:
+            # The floor is applied to the merged rows, so each season keeps
+            # every row: a full season ranked below short ones in its own
+            # season can still lead the span ("lowest turnovers per game").
+            one_season["limit"] = _EVERY_ROW
+        result = build(**one_season)
         if isinstance(result, LeaderboardResult):
             # Display names a season board found ("Los Angeles Lakers").
             metadata.update(result.metadata or {})
