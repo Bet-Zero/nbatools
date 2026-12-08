@@ -151,6 +151,10 @@ an injury-short season doesn't top it; the answer says what was left out.
 Totals (`most total points in a season`), counts (`most 40-point games in a
 season`), a stated games minimum, date windows and playoffs keep every season.
 
+**Long game lists (2026-12-08).** A game list shows at most 25 games unless a
+number is asked; when more matched, the answer says so (`25 most recent of
+42 matching games shown`). `how many` wording gives the full count.
+
 ## Summaries
 
 Use these to aggregate filtered results.

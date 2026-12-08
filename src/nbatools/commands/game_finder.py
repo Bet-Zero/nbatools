@@ -383,7 +383,13 @@ def build_result(
     df = df.reset_index(drop=True)
     df.insert(0, "rank", range(1, len(df) + 1))
 
+    shown_of: str | None = None
     if limit is not None:
+        if len(df) > limit:
+            # "Westbrook triple doubles in 2016-17": 42 games, 25 listed. Say
+            # so, or the list reads as the whole answer.
+            shown = f"{limit} most recent" if sort_by == "game_date" else f"top {limit}"
+            shown_of = f"{shown} of {len(df)} matching games shown"
         df = df.head(limit).copy()
 
     output_cols = [
@@ -443,7 +449,8 @@ def build_result(
             [f"playoff series situation: {series_situation_label(series_situation)}"]
             if series_situation
             else []
-        ),
+        )
+        + ([shown_of] if shown_of else []),
     )
 
 
