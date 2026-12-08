@@ -507,6 +507,13 @@ def _add_decade_column(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def _series_winner(season: str, round_code: str | None, wins: dict[str, int]) -> str | None:
+    """The team that reached the clinching win, or None while unfinished."""
+    needed = _series_wins_needed(season, round_code)
+    winners = [team for team, won in wins.items() if won >= needed]
+    return winners[0] if len(winners) == 1 else None
+
+
 def _compute_record(df: pd.DataFrame) -> dict:
     """Compute wins/losses/win_pct from a filtered game log."""
     if df.empty:
@@ -1748,6 +1755,29 @@ def build_playoff_matchup_history_result(
         ]
     )
 
+    # Two teams meet at most once a postseason, so each season is one series.
+    upper_a, upper_b = team_a.upper(), team_b.upper()
+    series_winners: dict[str, str | None] = {}
+    series_rounds: dict[str, str | None] = {}
+    for szn in sorted(set(a_df["season"].unique()) | set(b_df["season"].unique())):
+        a_szn = a_df[a_df["season"] == szn]
+        b_szn = b_df[b_df["season"] == szn]
+        rounds = {
+            code
+            for frame in (a_szn, b_szn)
+            if not frame.empty and "playoff_round_code" in frame.columns
+            for code in frame["playoff_round_code"].unique()
+            if code in ROUND_CODES
+        }
+        series_rounds[szn] = max(rounds) if rounds else None
+        series_winners[szn] = _series_winner(
+            szn,
+            series_rounds[szn],
+            {upper_a: int((a_szn["wl"] == "W").sum()), upper_b: int((b_szn["wl"] == "W").sum())},
+        )
+    winners = list(series_winners.values())
+    summary["series_won"] = [winners.count(upper_a), winners.count(upper_b)]
+
     # Build comparison breakdown
     if by_round:
         # By-round breakdown
@@ -1769,6 +1799,16 @@ def build_playoff_matchup_history_result(
                     f"{team_a.upper()}_losses": ra["losses"],
                     f"{team_b.upper()}_wins": rb["wins"],
                     f"{team_b.upper()}_losses": rb["losses"],
+                    f"{upper_a}_series_won": sum(
+                        series_winners[szn] == upper_a
+                        for szn, code in series_rounds.items()
+                        if code == rc
+                    ),
+                    f"{upper_b}_series_won": sum(
+                        series_winners[szn] == upper_b
+                        for szn, code in series_rounds.items()
+                        if code == rc
+                    ),
                 }
             )
         comparison = pd.DataFrame(comparison_rows) if comparison_rows else pd.DataFrame()
@@ -1800,10 +1840,16 @@ def build_playoff_matchup_history_result(
                     f"{team_a.upper()}_losses": ra["losses"],
                     f"{team_b.upper()}_wins": rb["wins"],
                     f"{team_b.upper()}_losses": rb["losses"],
+                    "series_winner": series_winners[szn],
                 }
             )
         comparison = pd.DataFrame(comparison_rows) if comparison_rows else pd.DataFrame()
         caveats.append(f"playoff matchup history: {team_a.upper()} vs {team_b.upper()}")
+    unfinished = winners.count(None)
+    caveats.append(
+        f"series won: {upper_a} {winners.count(upper_a)}, {upper_b} {winners.count(upper_b)}"
+        + (f" ({unfinished} not finished in the data)" if unfinished else "")
+    )
 
     if len(seasons) > 1:
         caveats.append(f"across {seasons[0]} to {seasons[-1]}")
