@@ -1597,7 +1597,6 @@ def _unsupported_route_kwargs(
 _AMBIGUOUS_FRAGMENT_PATTERNS = (
     (r"^celtics recently$", "team + recent fragment needs summary, finder, or record intent"),
     (r"^tatum vs knicks$", "player/team matchup fragment needs summary or game-list intent"),
-    (r"^jokic triple doubles$", "achievement fragment needs count, list, or leaderboard intent"),
     (r"^best games booker$", "best-games fragment needs a stat or clearer player-game intent"),
     (r"^thunder clutch$", "team + clutch fragment needs record, summary, or game-list intent"),
 )
@@ -7533,6 +7532,8 @@ def _route_parsed_query(parsed: dict) -> dict:
             or route_kwargs.get("max_value") is not None
             # "Luka stats vs the Celtics": his games against them, the same way.
             or route_kwargs.get("opponent")
+            # "LeBron triple doubles": an achievement is a bar too.
+            or route_kwargs.get("special_event")
         )
         and route_kwargs.get("last_n") is None
         and not route_kwargs.get("start_season")

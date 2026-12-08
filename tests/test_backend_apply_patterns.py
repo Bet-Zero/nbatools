@@ -395,7 +395,7 @@ class TestAmbiguousRecovery:
     def test_fragment_suggestions_reach_response_metadata(self):
         from nbatools.query_service import execute_natural_query
 
-        metadata = execute_natural_query("Jokic triple doubles").to_dict()["metadata"]
+        metadata = execute_natural_query("best games booker").to_dict()["metadata"]
         suggestions = metadata.get("suggested_queries", [])
         assert suggestions
         assert all("{" not in suggestion for suggestion in suggestions)
