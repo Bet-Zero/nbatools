@@ -2027,6 +2027,19 @@ def _top_games_span(
 _WON_IT_ALL = re.compile(r"\b(win|won|wins|winning)\s+it\s+all\b")
 # Fan slang for a scoring night: "30 piece", "a 50 bomb", "40 burger" are points.
 # 20 or more: "10 bombs" is more often ten threes.
+# "best defensive team this year", "who was the worst offensive team in
+# 2024-25": the whole question is the league's rating board, asked of one
+# team. It reads as the plural ("best defensive teams"), which ranks the
+# rating. Only that whole shape: "celtics vs the best defensive team" and
+# "lebron against the worst defense" are other questions.
+_ONE_TEAM_RATING_BOARD = re.compile(
+    r"^(?P<lead>\s*(?:(?:who|which\s+team)(?:'s|\s+is|\s+was|\s+has\s+been)\s+)?"
+    r"(?:the\s+)?)(?P<side>best|worst)\s+(?P<kind>defensive|offensive)\s+team"
+    r"(?P<tail>(?:\s+(?:in\s+the\s+(?:league|nba)|in\s+(?:19|20)\d{2}(?:-\d{2})?"
+    r"|(?:19|20)\d{2}(?:-\d{2})?|this\s+(?:year|season)|last\s+(?:year|season)"
+    r"|right\s+now|so\s+far))*\s*\??\s*)$",
+    re.IGNORECASE,
+)
 _SCORING_SLANG = re.compile(
     r"\b([2-9]\d|\d{3})(?!\d)\s*-?\s*(?:piece|bomb|burger)s?\b", re.IGNORECASE
 )
@@ -2619,50 +2632,48 @@ _IN_CITIES = frozenset(
 )  # fmt: skip
 
 
-# A city named as a place ("best pizza in boston", "weather near miami").
-_PLACE_CITY = re.compile(
-    r"\b(?:in|near|around|from|to|visit|visiting|downtown)\s+(?:the\s+)?("
-    + "|".join(sorted((*_IN_CITIES, "los angeles", "la"), key=len, reverse=True))
-    + r")\b"
+# "best pizza in boston", "weather in miami": a city named for something
+# other than basketball. The question must name an off-topic thing; a city
+# with any basketball word keeps its answer.
+_OFF_TOPIC_WORDS = re.compile(
+    r"\b(?:pizza|pizzas|food|foods|restaurants?|eat|eats|eating|dinner|lunch|breakfast|"
+    r"brunch|coffee|beers?|tacos?|sushi|seafood|burgers?|steak|bbq|barbecue|bakery|"
+    r"weather|temperature|forecast|snow|rain|cold|humid|hotels?|airbnb|rent|"
+    r"apartments?|housing|population|traffic|parking|flights?|airport|tourists?|"
+    r"tourism|attractions?|museums?|things\s+to\s+do|nightlife|cost\s+of\s+living|"
+    r"crime|taxes|mayor|zip\s+code|time\s+zone|universit(?:y|ies)|schools?)\b"
 )
-# Words that make a question about basketball even when no stat is named.
+# Words that make it about basketball after all.
 _BASKETBALL_WORDS = frozenset(
     """game games win wins won winning loss losses lost losing record records score
     scores scored scoring scorer scorers play plays played playing beat beats
-    season seasons playoff playoffs postseason finals final title titles
-    championship championships ring rings team teams franchise roster stat stats
-    point points rebound rebounds assist assists steal steals block blocks three
-    threes player players coach coaches home road away vs versus against nba
-    basketball mvp draft drafted trade traded injury injured starter starters
-    bench lineup lineups arena streak standings rank ranked conference division
-    ppg rpg apg defense defensive offense offensive shooting shot shots dunk dunks
-    schedule tonight matchup matchups series sweep allstar all-star rookie
-    rookies career legend legends history happened happen night yesterday today
-    lately recently last week""".split()
+    season seasons playoff playoffs postseason finals title titles championship
+    championships team teams franchise roster stat stats point points rebound
+    rebounds assist assists steal steals block blocks three threes player players
+    coach coaches home road away vs versus against nba basketball mvp draft drafted
+    trade traded injury injured starter starters bench lineup lineups arena streak
+    standings ranked conference division ppg rpg apg defense defensive offense
+    offensive shooting shot shots dunk dunks matchup series fans tickets""".split()
 )
-_PLACE_FILLER = frozenset(
-    "the a an is are was were what whats what's where wheres where's who whos who's "
-    "how best good great top most any some there here me my i you your for of and "
-    "or with on at to get find show tell give list which".split()
+_CITY_WORDS = re.compile(
+    r"\b(?:"
+    + "|".join(sorted((*_IN_CITIES, "los angeles", "la", "okc", "nyc"), key=len, reverse=True))
+    + r")\b"
 )
 
 
 def _off_topic_place_question(q: str) -> bool:
-    """True when the only team word is a city named as a place, with no basketball."""
+    """True for a question about a city's food, weather and the like, not its team."""
     from nbatools.commands.entity_resolution import TEAM_ALIASES
 
-    match = _PLACE_CITY.search(q)
-    if match is None:
+    if not _OFF_TOPIC_WORDS.search(q) or not _CITY_WORDS.search(q):
         return False
-    rest = q[: match.start()] + " " + q[match.end() :]
-    if re.search(r"\d", rest):
-        return False
+    rest = _CITY_WORDS.sub(" ", q)
     words = re.findall(r"[a-z][a-z'-]*", rest)
     if any(word in _BASKETBALL_WORDS for word in words):
         return False
-    if any(word in TEAM_ALIASES for word in words):
-        return False
-    return any(word not in _PLACE_FILLER for word in words)
+    # A team's own name ("celtics") besides the city makes it a team question.
+    return not any(word in TEAM_ALIASES for word in words)
 
 
 # Team words that are also other words: "at min 30", "at was".
@@ -12712,6 +12723,7 @@ def _preserve_sample_qualifiers(query: str, parsed: dict) -> dict:
 
 def _parse_query_with_calendar(query: str) -> dict:
     query = _SCORING_SLANG.sub(r"\1 point", query)
+    query = _ONE_TEAM_RATING_BOARD.sub(r"\g<lead>\g<side> \g<kind> teams\g<tail>", query)
     since = _games_since(query)
     if since is not None:
         return since

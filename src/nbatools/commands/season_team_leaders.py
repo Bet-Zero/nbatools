@@ -583,13 +583,20 @@ def build_result(
         raise ValueError("games_played column is required")
 
     if target_col not in df.columns:
-        if target_col in _ADVANCED_LABELS and not multi_season:
+        if (
+            target_col in _ADVANCED_LABELS
+            and not multi_season
+            and not date_window_active
+            and not opponent
+            and not game_filter_active
+        ):
             # "best defense this year" before the season's team ratings are
-            # published: say which rating is missing, not a column name. The
-            # board is not swapped for points allowed (query guide).
+            # published: the ratings file was read and has no such rating. Say
+            # which, not a column name. The board is not swapped for points
+            # allowed (query guide).
             raise ValueError(
                 f"{_ADVANCED_LABELS[target_col]} isn't in the {seasons[0]} "
-                "team data yet; no other stat was ranked in its place."
+                f"{season_type.lower()} team data; no other stat was ranked in its place."
             )
         raise ValueError(f"Column '{target_col}' not available")
 
