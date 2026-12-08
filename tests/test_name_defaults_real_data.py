@@ -11,6 +11,7 @@ pytestmark = [pytest.mark.needs_data, pytest.mark.query]
         ("compare lebron and jordan", ("LeBron James", "Michael Jordan")),
         # Public record: Jaylen Brown and Jayson Tatum are Celtics teammates.
         ("who's better tatum or brown", ("Jayson Tatum", "Jaylen Brown")),
+        ("who's better this season tatum or brown", ("Jayson Tatum", "Jaylen Brown")),
         # DeAndre Jordan was LeBron's Lakers teammate (2021-22, public
         # record), yet a bare "jordan" is still Michael Jordan.
     ],

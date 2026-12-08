@@ -166,11 +166,12 @@ rank points allowed in its place.
 
 **Shared last names in a comparison (2026-12-08).** In `compare A and B` or
 `who's better A or B`, a bare `Jordan` is Michael Jordan (`compare lebron and
-jordan`, even though DeAndre Jordan was LeBron's teammate). Any other
-one-word last name beside a named player reads as his only teammate of that
-name in any season (`who's better tatum or brown` is Jaylen Brown). Otherwise
-the answer lists the candidates and asks for the full name. Outside those two forms, or with any with/without wording
-(`compare tatum with brown`, `jordan stats`), nothing changes.
+jordan`, even though DeAndre Jordan was LeBron's teammate). Any other one-word
+last name beside a named player reads as his only teammate of that name in any
+season (`who's better tatum or brown` is Jaylen Brown). Otherwise the answer
+lists the candidates and asks for the full name. Outside those two forms, or
+with any with/without wording (`compare tatum with brown`, `jordan stats`),
+nothing changes.
 
 **Long game lists (2026-12-08).** A game list shows at most 25 games unless a
 number is asked; when more matched, the answer says so (`25 most recent of
