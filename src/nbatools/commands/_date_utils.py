@@ -667,7 +667,11 @@ def extract_date_range(
             end = anchor.date().isoformat()
             return start, end
         if term.month_to_date:
-            return anchor.replace(day=1).date().isoformat(), anchor.date().isoformat()
+            # The calendar month on the clock, not the data's last game: on
+            # the 1st with data through the 31st, "this month" is still the
+            # new month (no games yet), never the last one.
+            today = current_query_date()
+            return today.replace(day=1).date().isoformat(), today.date().isoformat()
 
     m = re.search(r"\blast\s+(\d+)\s+days?\b", text)
     if m:
