@@ -941,12 +941,19 @@ def build_result(
             name_col="player_name",
             # Per-game boards rank full seasons, as the team boards do: Luka
             # 20 games into 2026-27 is not "the highest scoring season".
-            # Totals ("most points in a season") need no floor.
+            # Totals and counts ("most total points", "most 40-point games")
+            # need no floor; a stated games minimum or a date window keeps
+            # its own sample.
             full_seasons_only=not _is_playoff_season_type(season_type)
             and not (
                 _normalize_stat(stat) == "games_played"
                 or _normalize_stat(stat).endswith("_total")
+                or _normalize_stat(stat) in COUNT_LEADERBOARD_STATS
                 or min_total is not None
+                or min_games != DEFAULT_MIN_GAMES
+                or exact_min_games
+                or start_date is not None
+                or end_date is not None
             ),
         )
     safe = season_type.lower().replace(" ", "_")

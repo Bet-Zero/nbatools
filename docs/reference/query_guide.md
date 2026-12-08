@@ -148,7 +148,8 @@ stat bar.
 board (`highest points per game in a season since 1997`) ranks seasons with
 at least half the most games, as team boards do, so a season in progress or
 an injury-short season doesn't top it; the answer says what was left out.
-Totals (`most points in a season`) and playoffs keep every season.
+Totals (`most total points in a season`), counts (`most 40-point games in a
+season`), a stated games minimum, date windows and playoffs keep every season.
 
 ## Summaries
 
