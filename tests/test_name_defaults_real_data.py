@@ -11,6 +11,8 @@ pytestmark = [pytest.mark.needs_data, pytest.mark.query]
         ("compare lebron and jordan", ("LeBron James", "Michael Jordan")),
         # Public record: Jaylen Brown and Jayson Tatum are Celtics teammates.
         ("who's better tatum or brown", ("Jayson Tatum", "Jaylen Brown")),
+        # Public record: DeAndre Jordan played for Denver with Jokic (2022-24).
+        ("compare jokic and jordan", ("Nikola Jokić", "DeAndre Jordan")),
     ],
 )
 def test_a_last_name_in_a_comparison_reads_the_expected_player(query, players):
