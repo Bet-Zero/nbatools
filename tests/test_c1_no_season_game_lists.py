@@ -86,8 +86,10 @@ def test_playoff_wording_falls_back_without_the_stale_default_note():
 
 
 def test_an_opponent_game_this_season_keeps_the_current_season():
-    # Owner rule extended to "stats vs <team>" (2026-12-08). The fixture has 12 LeBron games against Boston in 2025-26.
+    # Owner rule extended to "stats vs <team>" (2026-12-08), which reads as his
+    # averages against them. The fixture has 12 LeBron games against Boston in 2025-26.
     result = _ask("LeBron James stats vs the Celtics")
     assert result.result_status == "ok"
-    assert len(result.result.to_dict()["sections"]["finder"]) == 12
+    (summary,) = result.result.to_dict()["sections"]["summary"]
+    assert summary["games"] == 12
     assert result.metadata["season"] == "2025-26"

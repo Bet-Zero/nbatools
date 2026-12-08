@@ -142,7 +142,8 @@ is the 2015-16 season unless a stat or bar follows (`2019 20 points` is
 20-point games). `the bubble season` is 2019-20. `30 piece`, `50 bomb` and
 `40 burger` are points bars. A player's games against a named team with no
 season (`Luka stats vs the Celtics`) follow "this season, else all", like a
-stat bar.
+stat bar. `<player> stats vs <team>` gives his averages against that team
+(like `averages vs`); `games vs`, a bar or `how many` keep the game list.
 
 **Best single seasons (2026-12-08).** A player's per-game "in a season"
 board (`highest points per game in a season since 1997`) ranks seasons with
