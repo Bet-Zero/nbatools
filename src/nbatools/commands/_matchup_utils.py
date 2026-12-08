@@ -12,7 +12,12 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 
-from nbatools.commands._constants import STAT_EQUALITY_OPERATOR, STOP_WORDS, normalize_text
+from nbatools.commands._constants import (
+    STAT_ALIASES,
+    STAT_EQUALITY_OPERATOR,
+    STOP_WORDS,
+    normalize_text,
+)
 from nbatools.commands.entity_resolution import (
     PLAYER_ALIASES,
     TEAM_ALIASES,
@@ -172,8 +177,8 @@ def extract_player_comparison(text: str) -> tuple[str | None, str | None]:
 
     choice = player_choice_operands(cleaned_text)
     if choice:
-        player_a = _resolve_comparison_player_phrase(choice[0])
-        player_b = _resolve_comparison_player_phrase(choice[1])
+        player_a = _side_player(choice[0])
+        player_b = _side_player(choice[1])
         if player_a and player_b and player_a != player_b:
             return player_a, player_b
 
@@ -187,18 +192,99 @@ _PLAYER_CHOICE_RE = re.compile(
 )
 
 
+# Words that make a comparison side a stat, a scope or a split, not a name:
+# "compare lebron points and assists", "this season and last season",
+# "wins and losses", "and the league average".
+_NON_NAME_WORDS = frozenset(
+    """
+    last this next previous current season seasons year years career playoffs playoff
+    regular postseason wins win losses loss home away road first second third fourth
+    half halves quarter quarters before after during the league average averages
+    teammates teammate team teams rest starter starters bench clutch non games game his
+    her their he she him when trade break star all in as off on with without plays
+    plays sits sat points stats stat numbers record a an of vs versus against
+    """.split()
+)
+_SCOPE_LEAD = re.compile(
+    r"^(?:(?:this|last|current|the|in|during|of|career|season|year|regular|playoffs?|"
+    r"postseason|all[- ]time|(?:19|20)\d{2}(?:-\d{2})?)\s+)+"
+)
+
+
+def _side_name_text(phrase: str) -> str:
+    """The name part of a comparison side: "this season tatum" -> "tatum"."""
+    cleaned = _SCOPE_LEAD.sub("", _clean_comparison_player_phrase(phrase))
+    cleaned = re.sub(rf"(?:^|\s+){_COMPARISON_TRAILING_CONTEXT}\b.*$", "", cleaned)
+    return normalize_text(cleaned.strip(" .,"))
+
+
+def _looks_like_a_name(text: str) -> bool:
+    words = text.split()
+    if not 1 <= len(words) <= 3:
+        return False
+    if any(not re.fullmatch(r"[a-z][a-z.'\-]*", word) for word in words):
+        return False
+    if any(word in _NON_NAME_WORDS or word in STAT_ALIASES for word in words):
+        return False
+    return not detect_team_in_text(text)
+
+
+def _side_player(phrase: str) -> str | None:
+    """The one player a side names; None if it names none or more than one."""
+    player = _resolve_comparison_player_phrase(phrase)
+    if not player:
+        return None
+    own_name = normalize_text(player.replace("-", " "))
+    for word in _side_name_text(phrase).split():
+        if word in own_name:
+            continue
+        other = resolve_player_in_query(word)
+        if other.is_confident and other.resolved != player:
+            # "who's better lebron curry or durant": two players on one side.
+            return None
+    return player
+
+
+def comparison_side_reading(phrase: str) -> tuple[str | None, str | None]:
+    """(player, unclear name) for one side of a two-player comparison.
+
+    Exactly one of them is set when the side reads as one person; both are
+    None when the side is a stat, scope, split, team or several players.
+    """
+    player = _side_player(phrase)
+    if player:
+        return player, None
+    if _resolve_comparison_player_phrase(phrase):
+        return None, None  # names more than one player
+    name = _side_name_text(phrase)
+    return (None, name) if _looks_like_a_name(name) else (None, None)
+
+
 def player_choice_operands(text: str) -> tuple[str, str] | None:
-    """Return the two sides of a "who's better A or B" question, as written."""
+    """Return the two sides of a "who's better A or B" question between people.
+
+    None when a side is a team, carries an opponent ("vs the Celtics"), names
+    several players, or is not a name at all; those stay as before.
+    """
     cleaned = normalize_text(text)
     match = _PLAYER_CHOICE_RE.search(cleaned)
     if not match:
         return None
     rest = f"{cleaned[: match.start()]} {cleaned[match.end() :]}"
+    if re.search(r"\b(?:vs\.?|versus|against)\b", rest):
+        return None
     parts = re.split(r"\s+or\s+", normalize_text(rest).strip(" ?,.!"))
     if len(parts) != 2:
         return None
     left, right = (part.strip(" ?,.!:;") for part in parts)
     if not left or not right:
+        return None
+    if detect_team_in_text(left) or detect_team_in_text(right):
+        return None
+    readings = [comparison_side_reading(side) for side in (left, right)]
+    if not all(player or name for player, name in readings):
+        return None
+    if not any(player for player, _ in readings):
         return None
     return left, right
 
@@ -213,13 +299,6 @@ def comparison_operand_phrases(text: str) -> tuple[str, str] | None:
     return player_choice_operands(cleaned)
 
 
-def bare_comparison_operand(phrase: str) -> str:
-    """Drop scope and stat words after a name: "brown this season" -> "brown"."""
-    cleaned = _clean_comparison_player_phrase(phrase)
-    cleaned = re.sub(rf"(?:^|\s+){_COMPARISON_TRAILING_CONTEXT}\b.*$", "", cleaned)
-    return normalize_text(cleaned.strip(" .,"))
-
-
 _PLAYER_AS_OPPONENT_CONTEXT_RE = re.compile(
     r"\b(?:show|list|stats?|games?|game\s+log|logs?|box\s+score|finder|"
     r"summary|averages?|record|numbers?|performance|scoring)\b"
@@ -231,11 +310,6 @@ def _clean_comparison_player_phrase(phrase: str) -> str:
     cleaned = re.sub(r"^(?:compare|comparing)\s+", "", cleaned)
     cleaned = re.sub(r"\bcomparison\b.*$", "", cleaned)
     return normalize_text(cleaned.strip(" ."))
-
-
-def resolve_comparison_player_phrase(phrase: str) -> str | None:
-    """The one player a comparison side names, or None."""
-    return _resolve_comparison_player_phrase(phrase)
 
 
 def _resolve_comparison_player_phrase(phrase: str) -> str | None:

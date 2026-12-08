@@ -77,8 +77,8 @@ from nbatools.commands._leaderboard_utils import (
 from nbatools.commands._lineup_on_off_route_utils import try_lineup_on_off_route
 from nbatools.commands._matchup_utils import (
     _bare_surname,
-    bare_comparison_operand,
     comparison_operand_phrases,
+    comparison_side_reading,
     detect_bare_player_vs_player_query,
     detect_head_to_head,
     detect_opponent,
@@ -96,7 +96,6 @@ from nbatools.commands._matchup_utils import (
     names_other_player_availability,
     presence_names_player_condition,
     presence_states_player_condition,
-    resolve_comparison_player_phrase,
 )
 from nbatools.commands._natural_query_execution import (  # noqa: F401
     _apply_extra_conditions_to_result,
@@ -1292,20 +1291,21 @@ def _unresolved_player_comparison_boundary(parsed: dict) -> str | None:
 
 def _unresolved_compare_and_operand(parsed: dict) -> str | None:
     """ "compare LeBron and Jordan", "who's better, Tatum or Brown": a side
-    that names no single player must not leave a one-player answer."""
+    that reads as a name but names no single player must not leave a
+    one-player answer. Stat, scope and split sides ("points and assists",
+    "this season and last season") are not names and keep their route."""
     if parsed.get("team") or parsed.get("opponent") or parsed.get("opponent_player"):
         return None
     operands = comparison_operand_phrases(parsed["normalized_query"])
     if not operands:
         return None
-    player = parsed["player"]
-    resolved = [resolve_comparison_player_phrase(side) for side in operands]
-    if resolved.count(player) != 1:
+    readings = [comparison_side_reading(side) for side in operands]
+    players = [player for player, _ in readings]
+    names = [name for _, name in readings]
+    if players.count(parsed["player"]) != 1:
         return None
-    other = operands[1] if resolved[0] == player else operands[0]
-    if resolved[operands.index(other)] is not None:
-        return None
-    return bare_comparison_operand(other) or normalize_text(other)
+    other = 1 if players[0] == parsed["player"] else 0
+    return names[other]
 
 
 def _player_team_comparison(parsed: dict) -> bool:

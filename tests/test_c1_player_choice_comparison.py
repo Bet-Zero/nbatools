@@ -21,6 +21,8 @@ pytestmark = pytest.mark.query
         ("tatum or jaylen brown who is better", "Jayson Tatum", "Jaylen Brown"),
         ("who was the better player, jokic or embiid", "Nikola Jokić", "Joel Embiid"),
         ("compare lebron and curry", "LeBron James", "Stephen Curry"),
+        ("who's better karl anthony towns or jokic", "Karl-Anthony Towns", "Nikola Jokić"),
+        ("who's better lebron or kd in the playoffs", "LeBron James", "Kevin Durant"),
     ],
 )
 def test_two_named_players_are_compared(query, player_a, player_b):
@@ -54,18 +56,45 @@ def test_an_unclear_second_name_refuses_instead_of_one_player(query, fragment):
 
 
 @pytest.mark.parametrize(
+    ("query", "route"),
+    [
+        ("lebron stats vs the celtics", "player_game_finder"),
+        ("compare the lakers and celtics", "team_compare"),
+        # A stat, scope or split on the second side is not a player name.
+        ("compare lebron points and assists", "player_game_summary"),
+        ("compare lebron's points and assists", "player_game_summary"),
+        ("compare lebron this season and last season", "player_split_summary"),
+        ("compare lebron in 2016 and 2018", "player_split_summary"),
+        ("compare lebron 2020 and 2021", "player_game_summary"),
+        ("compare lebron wins and losses", "player_game_summary"),
+        ("compare lebron regular season and playoffs", "player_game_summary"),
+        ("compare lebron and his teammates", "player_game_summary"),
+        ("compare lebron and the league average", "player_game_summary"),
+    ],
+)
+def test_non_name_sides_keep_their_route(query, route):
+    parsed = parse_query(query)
+    assert parsed["route"] == route
+    assert "unresolved_player" not in (parsed["route_kwargs"].get("unsupported_filters") or [])
+
+
+@pytest.mark.parametrize(
     "query",
     [
-        "lebron stats vs the celtics",
-        "lebron points this season",
-        "compare the lakers and celtics",
+        # Teams, an opponent, or two players on one side: still OR questions,
+        # which refuse rather than answer for one side.
+        "who's better lakers or celtics",
+        "who's better the 2016 warriors or the 1996 bulls",
+        "who's better lebron or curry vs the celtics",
+        "who's better vs the celtics lebron or curry",
+        "who's better lebron or the lakers",
+        "who's better lebron curry or durant",
         "lakers or celtics over 130 points",
     ],
 )
-def test_neighbours_keep_their_route(query):
-    parsed = parse_query(query)
-    assert parsed["route"] != "player_compare" or parsed.get("player_a")
-    assert "unresolved_player" not in (parsed["route_kwargs"].get("unsupported_filters") or [])
+def test_other_or_wordings_stay_or_questions(query):
+    assert contains_boolean_or(query)
+    assert parse_query(query)["route"] != "player_compare"
 
 
 def test_the_refusal_names_the_candidates():
