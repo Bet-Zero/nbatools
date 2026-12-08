@@ -144,6 +144,12 @@ is the 2015-16 season unless a stat or bar follows (`2019 20 points` is
 season (`Luka stats vs the Celtics`) follow "this season, else all", like a
 stat bar.
 
+**Best single seasons (2026-12-08).** A player's per-game "in a season"
+board (`highest points per game in a season since 1997`) ranks seasons with
+at least half the most games, as team boards do, so a season in progress or
+an injury-short season doesn't top it; the answer says what was left out.
+Totals (`most points in a season`) and playoffs keep every season.
+
 ## Summaries
 
 Use these to aggregate filtered results.
