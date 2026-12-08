@@ -77,6 +77,8 @@ from nbatools.commands._leaderboard_utils import (
 from nbatools.commands._lineup_on_off_route_utils import try_lineup_on_off_route
 from nbatools.commands._matchup_utils import (
     _bare_surname,
+    comparison_operand_phrases,
+    comparison_side_reading,
     detect_bare_player_vs_player_query,
     detect_head_to_head,
     detect_opponent,
@@ -1269,7 +1271,7 @@ def _unresolved_player_comparison_boundary(parsed: dict) -> str | None:
     q = parsed["normalized_query"]
     match = _VS_SECOND_OPERAND_RE.search(q)
     if not match:
-        return None
+        return _unresolved_compare_and_operand(parsed)
     operand = match.group(1)
     if operand in _VS_NON_PLAYER_OPERANDS:
         return None
@@ -1285,6 +1287,25 @@ def _unresolved_player_comparison_boundary(parsed: dict) -> str | None:
         if not re.search(r"\s+(?:against|vs\.?|versus)\s+", q[match.end(1) :]):
             return None
     return operand
+
+
+def _unresolved_compare_and_operand(parsed: dict) -> str | None:
+    """ "compare LeBron and Jordan", "who's better, Tatum or Brown": a side
+    that reads as a name but names no single player must not leave a
+    one-player answer. Stat, scope and split sides ("points and assists",
+    "this season and last season") are not names and keep their route."""
+    if parsed.get("team") or parsed.get("opponent") or parsed.get("opponent_player"):
+        return None
+    operands = comparison_operand_phrases(parsed["normalized_query"])
+    if not operands:
+        return None
+    readings = [comparison_side_reading(side) for side in operands]
+    players = [player for player, _ in readings]
+    names = [name for _, name in readings]
+    if players.count(parsed["player"]) != 1:
+        return None
+    other = 1 if players[0] == parsed["player"] else 0
+    return names[other]
 
 
 def _player_team_comparison(parsed: dict) -> bool:
