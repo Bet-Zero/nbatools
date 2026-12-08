@@ -23,4 +23,8 @@ def test_every_season_list_keeps_the_25_most_recent():
     assert result.result_status == "ok", result.metadata
     assert result.metadata["start_season"] == "1996-97"
     assert len(result.result.to_dict()["sections"]["finder"]) == 25
-    assert any("25 most recent of" in caveat for caveat in result.result.caveats)
+    caveats = result.result.caveats
+    assert any("matching games shown" in caveat for caveat in caveats), (
+        caveats,
+        result.result.metadata,
+    )

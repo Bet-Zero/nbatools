@@ -85,3 +85,21 @@ def test_widening_to_every_season_caps_the_list_again(monkeypatch):
     first, widened = calls
     assert first["limit"] is None and first["season"] == "2025-26"
     assert widened["limit"] == 25 and widened["start_season"] == "1996-97"
+
+
+def test_a_league_wide_season_list_stays_cut():
+    # No player or team: a real season is thousands of such games.
+    from nbatools.data_source import data_read_csv as read
+
+    frame = read("raw/player_game_stats/2025-26_regular_season.csv")
+    matched = int((frame["pts"] >= 20).sum())
+    assert matched > 25
+    result = execute_natural_query("games with 20 points in 2025-26")
+    assert len(result.result.to_dict()["sections"]["finder"]) == 25
+    assert any(f"of {matched} matching games shown" in c for c in result.result.caveats)
+
+
+def test_sorted_by_date_is_not_a_ranking():
+    expected = _fixture_games("LeBron James", "2025-26", "pts", 20)
+    result = execute_natural_query("LeBron James games with 20 points sorted by date 2025-26")
+    assert len(result.result.to_dict()["sections"]["finder"]) == expected

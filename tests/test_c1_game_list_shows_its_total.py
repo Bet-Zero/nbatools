@@ -83,6 +83,15 @@ def test_an_at_most_list_says_how_many_matched():
     assert f"25 of {matched} matching games shown" in result.result.caveats
 
 
+def test_a_date_ordered_list_says_which_games_are_shown():
+    # No stat: the list is in date order, so the note names the most recent.
+    matched = _player_games(lambda rows: rows["pts"] >= 0)
+    assert matched > 25
+    result = _ask(f"list LeBron James games {_SPAN}")
+    assert len(result.result.to_dict()["sections"]["finder"]) == 25
+    assert f"25 most recent of {matched} matching games shown" in result.result.caveats
+
+
 @pytest.mark.parametrize(
     "query,season",
     [
