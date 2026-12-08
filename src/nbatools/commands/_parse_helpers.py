@@ -72,9 +72,22 @@ _OPPONENT_RANK = re.compile(
 )
 
 
+# "show 10 LeBron games with 20 points": the number of games to list. Not a
+# bar ("show 30 point games") and not a window ("show the last 10 games").
+_SHOW_N_GAMES = re.compile(
+    r"\b(?:show|list|give)(?:\s+me)?(?:\s+(?:the|his|her|their))?\s+(\d{1,3})"
+    r"(?![\d.%+-])\s+(?!(?:" + STAT_PATTERN + r"|pts?|pt|point|pointers?|ptrs?)\b)"
+    r"(?:[a-z'.]+\s+){0,4}?(?:games?|wins|losses|(?:triple|double)[- ]doubles)\b"
+)
+
+
 def extract_top_n_games(text: str) -> int | None:
     """How many games a "top 5 scoring games" list asks for."""
-    return extract_top_n(_OPPONENT_RANK.sub(" ", text))
+    cleaned = _OPPONENT_RANK.sub(" ", text)
+    top_n = extract_top_n(cleaned)
+    if top_n is None and (shown := _SHOW_N_GAMES.search(cleaned)):
+        top_n = int(shown.group(1)) or None
+    return top_n
 
 
 def wants_leaderboard(text: str) -> bool:
@@ -5279,7 +5292,12 @@ def wants_finder(text: str) -> bool:
     # Polite response verbs do not select an output grain when the request
     # already names a summary/average. Explicit game-list wording still wins.
     response_command = bool(re.search(r"\b(show\s+me|give\s+me)\b", text))
-    return explicit_list or (response_command and not wants_summary(text))
+    # "show 10 LeBron games": a number of games to list.
+    return (
+        explicit_list
+        or bool(_SHOW_N_GAMES.search(text))
+        or (response_command and not wants_summary(text))
+    )
 
 
 def wants_count(text: str) -> bool:
