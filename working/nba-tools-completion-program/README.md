@@ -30,39 +30,48 @@ current `main`. Previous checkpoint:
   season); the ledger hasn't been re-scored yet.
   [Ledger](core1-acceptance-map.json) · [Original list](acceptance-baseline-pr582.md)
 - **Question scoreboard** (`make question-scoreboard`, 111 fan-style
-  questions, live site): **106 correct, 4 wrong, 1 refused, 0 errors** after
-  PR #760 (2026-12-08; 21 also had a number checked against the public
-  record). Since 103 / 5 / 3 / 0 after #756: off-topic city questions refuse
-  and `best defensive team` ranks the rating (#758); a bare `Jordan` in a
-  comparison is Michael Jordan and a shared last name reads as the other
-  player's teammate (#759); a comparison with a retired player covers careers
-  (#760). Earlier: 94 / 12 / 5 / 0 after #749, baseline 76 / 25 / 10 / 0 on
-  2026-12-06. The 5 remaining misses:
-  1. **Owner question (1):** "how many times have the Warriors beaten the
-     Cavs in the Finals" counts Finals games won (15); series won would be 3.
-  2. **The data says otherwise (2):** "Bucks with Giannis" (the data has him
+  questions, live site): **108 correct, 2 wrong, 1 refused, 0 errors** after
+  PR #765 (2026-12-08; 22 also had a number checked against the public
+  record). Since 106 / 4 / 1 / 0 after #760: a bare `Jokic triple doubles`
+  lists his games, and achievement lists follow "this season, else all"
+  (#762); "how many times have the Warriors beaten the Cavs in the Finals"
+  counts series (3, Cleveland 1), decided overnight by the agent under B's
+  standing "make the best call" instruction (#763); one player's or team's
+  season list shows every match, and last N shows all N (#764); "how many
+  Finals games ..." counts Finals games (#765). Earlier: 103 / 5 / 3 / 0
+  after #756, baseline 76 / 25 / 10 / 0 on 2026-12-06. The 3 remaining
+  misses are data, not parsing:
+  1. **The data says otherwise (2):** "Bucks with Giannis" (the data has him
      on Miami in 2026-27) and "Nuggets when Jokic doesn't play" (he hasn't
      missed a game this season). Both answers are honest; the cases may need
      re-scoping.
-  3. **Data not published yet (1):** "best defensive team this year" says
+  2. **Data not published yet (1):** "best defensive team this year" says
      defensive rating isn't in the 2026-27 team data (no other stat is
      ranked in its place).
-  4. **Row limit (1):** Westbrook's 2016-17 list shows 25 of 42 games and
-     says so; the case wants all 42.
 
 ### Next actions, in order
 
-1. **Product work: fix the remaining misses and known gaps**, shared logic
-   first, and report the scoreboard to B weekly in plain English. The
-   scoreboard is nearly clear, so next is a new batch of fan questions for it,
-   plus these known gaps: "Jokic triple doubles" (no season) refuses as
-   ambiguous; "last 30 games with 20 points" lists only 25; "last time LeBron
-   scored 20" returns a 25-row list; "highest scoring season ever" and "best
-   scoring season of the 2000s" don't rank per season; "lebron 30 piece and
-   10 boards" drops the second condition; "who won the finals 2 years ago"
-   lists every title; "is he averaging 25 points" keeps the game list;
-   "compare A and B with <name>" can drop the with-clause; the off-topic
-   refusal ends with a generic "try removing this filter" line.
+1. **Product work: a new batch of fan questions, then the known gaps**,
+   shared logic first, and report the scoreboard to B weekly in plain
+   English. Known gaps (each found and checked, none fixed yet):
+   - Dropped clauses: "with luka" and "this month" on achievement and
+     stat-bar lists; "show 10 ... games" ignores the 10; "sorted by date"
+     keeps stat order; "first/earliest game with ..." ignores "first";
+     "in a row" / streak counts ("how many games in a row have the Warriors
+     won") give a plain total; "by 20+" with no stat; "lebron 30 piece and
+     10 boards" drops the second condition; "compare A and B with <name>".
+   - Wrong reading: "the Nuggets were beaten by the Lakers" (passive) and
+     "eliminated / knocked out" drop the first team; "in the playoffs in the
+     2020s" goes to the by-decade board and refuses; "how many Finals games
+     have the Celtics lost" / "... in the 2010 Finals" lose the round when
+     "games" comes before the round; "Finals game 7s" ignores the round.
+   - Missing answers: "last time LeBron scored 20" returns a list;
+     "highest scoring season ever" and decade wordings don't rank per season;
+     "who won the Finals 2 years ago" lists every title; "is he averaging 25
+     points" keeps the game list; "how many Finals game MVPs" fails.
+   - Upkeep: the two ranking-word regexes (natural_query `_RANKING_WORDS`,
+     query_service `_RANKED_LIST_WORDS`) have drifted; the off-topic refusal
+     ends with a generic "try removing this filter" line.
 2. **Alignment pass:** steps 1 to 5 are done ([alignment-pass.md](alignment-pass.md)).
    Step 5 (the data/question wall) finished with PR #744: every who-played and
    team-on-date decision now comes from box scores (rule in
