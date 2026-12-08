@@ -3517,6 +3517,14 @@ _RANKED_LIST_WORDS = re.compile(
 )
 
 
+def _a_compared_player_has_no_games(route: str | None, result: Any) -> bool:
+    """A two-player comparison where one side played no game in the span."""
+    if route != "player_compare" or not isinstance(result, ComparisonResult):
+        return False
+    games = result.summary.get("games") if not result.summary.empty else None
+    return games is not None and bool((games.fillna(0) == 0).any())
+
+
 def _say_when_a_game_list_was_cut(result: Any, parsed: dict[str, Any]) -> None:
     """Add "25 most recent of 42 matching games shown" to a plain cut list."""
     if not isinstance(result, FinderResult):
@@ -3901,7 +3909,10 @@ def _execute_natural_query_in_generation(query: str) -> QueryResult:
         else:
             result = _execute_build_result(route, kwargs, extra_conditions)
             fallback = parsed.get("all_seasons_fallback")
-            if fallback and isinstance(result, NoResult) and result.reason == "no_match":
+            if fallback and (
+                (isinstance(result, NoResult) and result.reason == "no_match")
+                or _a_compared_player_has_no_games(route, result)
+            ):
                 # No season named and none this season: search every season.
                 start_season, end_season = fallback
                 fallback_season = kwargs.get("season")
@@ -3918,8 +3929,13 @@ def _execute_natural_query_in_generation(query: str) -> QueryResult:
                             for note in parsed.get("notes") or []
                             if not note.startswith("no season specified")
                         ),
-                        f"default: no season named and no such game in {fallback_season}, "
-                        f"so every season since {start_season}",
+                        (
+                            f"default: no season named and a player has no game in "
+                            f"{fallback_season}, so their careers since {start_season}"
+                            if route == "player_compare"
+                            else f"default: no season named and no such game in "
+                            f"{fallback_season}, so every season since {start_season}"
+                        ),
                     ],
                 )
     except (FileNotFoundError, KeyError, TypeError, ValueError) as exc:

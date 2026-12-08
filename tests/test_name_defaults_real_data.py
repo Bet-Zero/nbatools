@@ -36,3 +36,18 @@ def test_full_names_still_win(query, player):
     from nbatools.commands.natural_query import parse_query
 
     assert parse_query(query)["player"] == player
+
+
+def test_comparing_with_a_retired_player_covers_careers():
+    # Public record: Michael Jordan played 306 regular-season games from
+    # 1996-97 on (82, 82, 60, 82). He has none this season, so the
+    # comparison covers careers.
+    from nbatools.query_service import execute_natural_query
+
+    result = execute_natural_query("compare lebron and jordan")
+    assert result.result_status == "ok", result.metadata
+    games = {
+        row["player_name"]: row["games"] for row in result.result.to_dict()["sections"]["summary"]
+    }
+    assert games["Michael Jordan"] == 306
+    assert games["LeBron James"] > 1500

@@ -7545,6 +7545,25 @@ def _route_parsed_query(parsed: dict) -> dict:
         )
 
     if (
+        route == "player_compare"
+        and parsed.get("season_defaulted")
+        and route_kwargs.get("season") == parsed.get("season")
+        and route_kwargs.get("player_a")
+        and route_kwargs.get("player_b")
+        and route_kwargs.get("last_n") is None
+        and not route_kwargs.get("start_season")
+        and not route_kwargs.get("start_date")
+        and not route_kwargs.get("end_date")
+    ):
+        # "compare lebron and jordan" names no season: this season, unless a
+        # player has no game in it (Jordan retired in 2003); then their careers.
+        from nbatools.commands._seasons import resolve_career
+
+        parsed["all_seasons_fallback"] = resolve_career(
+            route_kwargs.get("season_type") or "Regular Season"
+        )
+
+    if (
         route == "team_compare"
         and route_kwargs.get("last_n")
         and parsed.get("season_defaulted")
