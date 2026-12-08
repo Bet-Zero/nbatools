@@ -153,7 +153,9 @@ season`), a stated games minimum, date windows and playoffs keep every season.
 
 **Long game lists (2026-12-08).** A game list shows at most 25 games unless a
 number is asked; when more matched, the answer says so (`25 most recent of
-42 matching games shown`). `how many` wording gives the full count.
+42 matching games shown`). Ranked asks (`biggest win`, `top 5 games`,
+`worst shooting games`) show their top games without the note. `how many`
+wording gives the full count.
 
 ## Summaries
 

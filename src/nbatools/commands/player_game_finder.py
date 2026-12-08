@@ -787,13 +787,19 @@ def build_result(
         # Keep the population limit attached to those rows as well.
         df["population_scope"] = "Incomplete population: known roster classifications only"
 
-    shown_of: str | None = None
+    # How many games matched before the row limit, for the natural-query
+    # layer to say so when a plain list was cut ("Westbrook triple doubles in
+    # 2016-17": 42 games, 25 listed). It knows whether a number was asked.
+    cut_from: dict[str, object] = {}
     if limit is not None:
         if len(df) > limit:
-            # "Westbrook triple doubles in 2016-17": 42 games, 25 listed. Say
-            # so, or the list reads as the whole answer.
-            shown = f"{limit} most recent" if sort_by == "game_date" else f"top {limit}"
-            shown_of = f"{shown} of {len(df)} matching games shown"
+            cut_from = {
+                "matching_games": len(df),
+                "shown_games": limit,
+                "shown_order": (
+                    ("earliest" if ascending else "most recent") if sort_by == "game_date" else None
+                ),
+            }
         df = df.head(limit).copy()
 
     if period_filter_requested and stat:
@@ -862,7 +868,10 @@ def build_result(
             notes.append("Undefined derived rates have no attempts (null): " + ", ".join(undefined))
     return FinderResult(
         games=games,
-        metadata={"unknown_source_fields": unknown_fields} if period_filter_requested else {},
+        metadata={
+            **({"unknown_source_fields": unknown_fields} if period_filter_requested else {}),
+            **({"row_limit_cut": cut_from} if cut_from else {}),
+        },
         current_through=current_through,
         notes=notes,
         caveats=(
@@ -870,8 +879,7 @@ def build_result(
             if series_situation
             else []
         )
-        + caveats
-        + ([shown_of] if shown_of else []),
+        + caveats,
     )
 
 

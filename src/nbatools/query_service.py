@@ -3504,6 +3504,33 @@ def _apply_count_intent(
     )
 
 
+# A game list's default length, and wording that asks for a ranked few
+# ("biggest win", "top 5 games", "worst shooting nights"): those lists are cut
+# by design, so only a plain list cut to the default says how many matched.
+_DEFAULT_GAME_LIST_ROWS = 25
+_RANKED_LIST_WORDS = re.compile(
+    r"\b(?:most|fewest|least|highest|lowest|max(?:imum)?|min(?:imum)?|top|bottom|"
+    r"biggest|largest|smallest|best|worst|career[- ]high|season[- ]high|"
+    r"sorted|ranked|rank)\b"
+)
+
+
+def _say_when_a_game_list_was_cut(result: Any, parsed: dict[str, Any]) -> None:
+    """Add "25 most recent of 42 matching games shown" to a plain cut list."""
+    if not isinstance(result, FinderResult):
+        return
+    cut = result.metadata.get("row_limit_cut")
+    if not cut or cut.get("shown_games") != _DEFAULT_GAME_LIST_ROWS:
+        return
+    if parsed.get("top_n") or parsed.get("game_top_n"):
+        return
+    if _RANKED_LIST_WORDS.search(str(parsed.get("normalized_query") or "")):
+        return
+    order = cut.get("shown_order")
+    shown = f"{cut['shown_games']} {order}" if order else str(cut["shown_games"])
+    result.caveats.append(f"{shown} of {cut['matching_games']} matching games shown")
+
+
 def _finalize_natural_query_result(
     result: Any,
     parsed: dict[str, Any],
@@ -3519,6 +3546,7 @@ def _finalize_natural_query_result(
         parsed,
         allow_stat_total=not boolean_query_used,
     )
+    _say_when_a_game_list_was_cut(result, parsed)
     metadata = _build_query_metadata(
         parsed,
         query,

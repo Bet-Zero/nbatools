@@ -383,13 +383,19 @@ def build_result(
     df = df.reset_index(drop=True)
     df.insert(0, "rank", range(1, len(df) + 1))
 
-    shown_of: str | None = None
+    # How many games matched before the row limit, for the natural-query
+    # layer to say so when a plain list was cut ("Westbrook triple doubles in
+    # 2016-17": 42 games, 25 listed). It knows whether a number was asked.
+    cut_from: dict[str, object] = {}
     if limit is not None:
         if len(df) > limit:
-            # "Westbrook triple doubles in 2016-17": 42 games, 25 listed. Say
-            # so, or the list reads as the whole answer.
-            shown = f"{limit} most recent" if sort_by == "game_date" else f"top {limit}"
-            shown_of = f"{shown} of {len(df)} matching games shown"
+            cut_from = {
+                "matching_games": len(df),
+                "shown_games": limit,
+                "shown_order": (
+                    ("earliest" if ascending else "most recent") if sort_by == "game_date" else None
+                ),
+            }
         df = df.head(limit).copy()
 
     output_cols = [
@@ -443,14 +449,13 @@ def build_result(
 
     return FinderResult(
         games=df[output_cols].copy(),
-        metadata={},
+        metadata={"row_limit_cut": cut_from} if cut_from else {},
         current_through=current_through,
         caveats=(
             [f"playoff series situation: {series_situation_label(series_situation)}"]
             if series_situation
             else []
-        )
-        + ([shown_of] if shown_of else []),
+        ),
     )
 
 
