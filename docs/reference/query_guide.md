@@ -493,7 +493,9 @@ in the Finals` counts series, not games: it is the two teams' playoff history,
 each season's series with its winner (`series_winner`), and each team's
 `series_won` (Golden State 3, Cleveland 1). A series still going in the data
 has no winner yet. `how many Finals games have the Warriors beaten the Cavs`
-stays a game count, and a pair that never met at that stage counts 0.
+stays a game count, and so does a question with a game condition (`at home`,
+`scoring 120+`, `in a row`, `without LeBron`). A pair that never met at that
+stage counts 0. `by round` gives each round's series won.
 
 Team titles count completed Finals series won within the requested scope.
 `Lakers titles from 2000 to 2002` means titles won in those calendar years

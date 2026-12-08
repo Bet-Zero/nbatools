@@ -16,7 +16,7 @@ def test_warriors_cavs_finals_series():
     sections = result.result.to_dict()["sections"]
     warriors, cavs = sections["summary"]
     assert (warriors["series_won"], warriors["wins"], warriors["losses"]) == (3, 15, 7)
-    assert (cavs["series_won"], cavs["wins"]) == (1, 7)
+    assert (cavs["series_won"], cavs["wins"], cavs["losses"]) == (1, 7, 15)
     winners = {row["season"]: row["series_winner"] for row in sections["comparison"]}
     assert winners == {"2014-15": "GSW", "2015-16": "CLE", "2016-17": "GSW", "2017-18": "GSW"}
 

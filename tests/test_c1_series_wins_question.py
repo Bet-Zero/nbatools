@@ -71,3 +71,65 @@ def test_the_plain_history_wording_also_counts_series():
     result = execute_natural_query("lakers vs nuggets playoff history")
     lakers, nuggets = result.result.to_dict()["sections"]["summary"]
     assert (lakers["series_won"], nuggets["series_won"]) == (1, 0)
+
+
+_BASE = "how many times have the lakers beaten the nuggets in the playoffs"
+
+
+@pytest.mark.parametrize(
+    "tail,route",
+    [
+        (" at home", "game_finder"),
+        (" on the road", "game_finder"),
+        (" scoring 120+", "game_finder"),
+        (" in their last 10 meetings", "game_finder"),
+        (" since january", "game_finder"),
+        (" without lebron", "game_finder"),
+        (" when down 3-1", "game_finder"),
+        (" in a row", "game_finder"),
+        (" with lebron", "team_record"),
+    ],
+)
+def test_a_game_condition_keeps_it_a_game_question(tail, route):
+    parsed = parse_query(_BASE + tail)
+    assert parsed["route"] == route
+    assert not (parsed["route_kwargs"].get("unsupported_filters") or [])
+
+
+def test_scoring_bar_is_applied_to_the_game_count():
+    frame = data_read_csv("raw/team_game_stats/2025-26_playoffs.csv")
+    rows = frame[
+        (frame["team_abbr"] == "LAL")
+        & (frame["opponent_team_abbr"] == "DEN")
+        & (frame["wl"] == "W")
+        & (frame["pts"] >= 120)
+    ]
+    result = execute_natural_query(_BASE + " scoring 120+")
+    assert result.result.to_dict()["sections"]["count"] == [{"count": len(rows)}]
+
+
+def test_by_round_counts_series_too():
+    result = execute_natural_query(_BASE + " by round")
+    assert result.route == "playoff_matchup_history"
+    sections = result.result.to_dict()["sections"]
+    lakers, nuggets = sections["summary"]
+    assert (lakers["series_won"], nuggets["series_won"]) == (1, 0)
+    (first_round,) = sections["comparison"]
+    assert (first_round["LAL_series_won"], first_round["DEN_series_won"]) == (1, 0)
+
+
+@pytest.mark.parametrize(
+    "season,round_code,wins,winner",
+    [
+        ("2015-16", "04", {"GSW": 3, "CLE": 4}, "CLE"),
+        # A series still going has no winner yet.
+        ("2025-26", "02", {"LAL": 3, "DEN": 2}, None),
+        # First rounds were best of five through 2001-02.
+        ("1998-99", "01", {"LAL": 3, "HOU": 1}, "LAL"),
+        ("2002-03", "01", {"LAL": 3, "MIN": 2}, None),
+    ],
+)
+def test_series_winner(season, round_code, wins, winner):
+    from nbatools.commands.playoff_history import _series_winner
+
+    assert _series_winner(season, round_code, wins) == winner
