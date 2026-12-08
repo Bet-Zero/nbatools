@@ -1780,11 +1780,32 @@ def _wants_top_team_games(q: str) -> bool:
     )
 
 
+_AVERAGING = re.compile(r"\baverag(?:es|ed|ing)\b")
+
+
+_GAMES_THEMSELVES = re.compile(
+    r"\b(?:did|who|what|which|when|opponents?|results?|scores?|box\s*scores?|stats?)\b"
+)
+
+
+def _asks_average(q: str, min_value, max_value) -> bool:
+    """ "how many points is Shai averaging": his average, not a count. With a
+    bar ("is he averaging 25 points", "averaged 30 in how many games") the bar
+    is the question, so the existing routes keep it."""
+    return bool(_AVERAGING.search(q)) and min_value is None and max_value is None
+
+
 def _team_how_did_do_record_intent(q: str) -> bool:
     """Detect narrow team W/L summary phrasing like ``how did the Lakers do``."""
     return bool(
         re.search(
             r"\bhow\s+did\s+(?:the\s+)?[\w'.-]+(?:\s+[\w'.-]+){0,4}\s+do\b",
+            q,
+        )
+        # "how are the Knicks doing", "how have the Knicks been doing lately"
+        or re.search(
+            r"\bhow(?:\s+(?:are|is|have|has)|'s|s)\s+(?:the\s+)?[\w'.-]+(?:\s+[\w'.-]+){0,3}"
+            r"\s+(?:been\s+)?(?:doing|playing)\b",
             q,
         )
     )
@@ -6679,8 +6700,14 @@ def _route_parsed_query(parsed: dict) -> dict:
     # ---------------------------------------------------------------------------
     elif (oco := try_occurrence_count_route(parsed)) is not None:
         route, route_kwargs = oco
-    elif (finder_intent or count_intent) and player and not player_a and not player_b:
-        # Explicit list/count intent overrides summary/range routing
+    elif (
+        (finder_intent or (count_intent and not _asks_average(q, min_value, max_value)))
+        and player
+        and not player_a
+        and not player_b
+    ):
+        # Explicit list/count intent overrides summary/range routing; "how
+        # many points is he averaging" asks for an average, not a count.
         finder_limit = None if count_intent else (game_top_n or 25)
         route = "player_game_finder"
         route_kwargs = {
@@ -6741,6 +6768,7 @@ def _route_parsed_query(parsed: dict) -> dict:
         or bool(re.search(r"\brecord\b", q))
         or ("averages" in q)
         or ("average" in q)
+        or _asks_average(q, min_value, max_value)
         or (without_player and not player_threshold_finder_default(parsed)[0])
         or parsed.get("stat_context_only")
         or player_stat_context_summary_default(parsed)[0]
@@ -6793,7 +6821,23 @@ def _route_parsed_query(parsed: dict) -> dict:
             record_intent
             or (without_player and stat is None and re.search(r"\b(?:without|w/o)\b", q))
             or (
-                _team_how_did_do_record_intent(q)
+                (
+                    _team_how_did_do_record_intent(q)
+                    # "Lakers last 10 games": how the stretch went is its record
+                    # (the record keeps the game log).
+                    or (
+                        last_n is not None
+                        and re.search(r"\blast\s+\d+\b", q)
+                        and not summary_intent
+                        and not opponent
+                        and not player
+                        # Wins or losses only, yes/no and "who/what" ask
+                        # for the games themselves.
+                        and not wins_only
+                        and not losses_only
+                        and not _GAMES_THEMSELVES.search(q)
+                    )
+                )
                 and not any(
                     [
                         finder_intent,
