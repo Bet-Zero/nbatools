@@ -51,16 +51,49 @@ def test_show_n_games_are_the_most_recent():
 
 
 @pytest.mark.parametrize(
-    "query,limit_ok",
+    "query,bar",
     [
-        # A bar, not a count.
-        ("show 30 point games lebron", lambda limit: limit != 30),
-        ("show 20 rebound games", lambda limit: limit != 20),
-        # A window, not a count.
-        ("show me the last 10 lebron games", lambda limit: True),
+        # A number before a stat is a bar, not a count.
+        ("show 30 point games lebron", 30.0),
+        ("show 20 rebound games", 20.0),
     ],
 )
-def test_a_bar_or_window_is_not_a_count(query, limit_ok):
+def test_a_bar_is_not_a_count(query, bar):
     parsed = parse_query(query)
     assert parsed.get("game_top_n") is None
-    assert limit_ok(parsed["route_kwargs"].get("limit"))
+    assert parsed["route_kwargs"]["min_value"] == bar
+
+
+def test_a_window_is_not_a_count():
+    parsed = parse_query("show me the last 10 lebron games")
+    assert parsed.get("game_top_n") is None
+    assert parsed["route_kwargs"]["last_n"] == 10
+
+
+@pytest.mark.parametrize(
+    "query,route",
+    [
+        # A summary word keeps the summary (the N itself is a known gap).
+        ("show 10 lebron games average", "player_game_summary"),
+        ("show 5 lebron games summary", "player_game_summary"),
+        ("show 5 lakers wins record", "team_record"),
+        ("show 3 lakers wins average margin", "game_summary"),
+        # Streak lengths and board sizes are not a list size.
+        ("show 3 game losing streaks", "team_streak_finder"),
+        ("show 10 teams with the most wins", "team_record_leaderboard"),
+    ],
+)
+def test_other_answers_keep_their_route(query, route):
+    parsed = parse_query(query)
+    assert parsed["route"] == route
+    assert parsed.get("game_top_n") is None
+
+
+@pytest.mark.parametrize("query", ["show 5 three games", "show 5 3 pointer games"])
+def test_a_number_of_threes_is_a_bar_and_the_cut_is_noted(query):
+    frame = data_read_csv("raw/player_game_stats/2025-26_regular_season.csv")
+    matched = int((frame["fg3m"] >= 5).sum())
+    assert matched > 25
+    result = execute_natural_query(query)
+    assert len(result.result.to_dict()["sections"]["finder"]) == 25
+    assert f"25 most recent of {matched} matching games shown" in result.result.caveats

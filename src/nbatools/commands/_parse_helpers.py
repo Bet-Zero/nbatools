@@ -76,18 +76,27 @@ _OPPONENT_RANK = re.compile(
 # bar ("show 30 point games") and not a window ("show the last 10 games").
 _SHOW_N_GAMES = re.compile(
     r"\b(?:show|list|give)(?:\s+me)?(?:\s+(?:the|his|her|their))?\s+(\d{1,3})"
-    r"(?![\d.%+-])\s+(?!(?:" + STAT_PATTERN + r"|pts?|pt|point|pointers?|ptrs?)\b)"
+    r"(?![\d.%+-])\s+(?!(?:" + STAT_PATTERN + r"|pts?|pt|point|pointers?|ptrs?|\d+|"
+    r"threes?|3s|triples?|treys?)\b)"
     r"(?:[a-z'.]+\s+){0,4}?(?:games?|wins|losses|(?:triple|double)[- ]doubles)\b"
 )
+# Streak lengths and board sizes are not a number of games to list.
+_NOT_SHOW_N_GAMES = re.compile(r"\bstreaks?\b|\bin\s+a\s+row\b|\b(?:players|teams|leaders)\b")
+
+
+def show_n_games(text: str) -> int | None:
+    """N in "show 10 LeBron games with 20 points"; None for a summary ask."""
+    if _NOT_SHOW_N_GAMES.search(text) or wants_summary(text):
+        return None
+    shown = _SHOW_N_GAMES.search(text)
+    return (int(shown.group(1)) or None) if shown else None
 
 
 def extract_top_n_games(text: str) -> int | None:
     """How many games a "top 5 scoring games" list asks for."""
     cleaned = _OPPONENT_RANK.sub(" ", text)
     top_n = extract_top_n(cleaned)
-    if top_n is None and (shown := _SHOW_N_GAMES.search(cleaned)):
-        top_n = int(shown.group(1)) or None
-    return top_n
+    return top_n if top_n is not None else show_n_games(cleaned)
 
 
 def wants_leaderboard(text: str) -> bool:
@@ -5295,7 +5304,7 @@ def wants_finder(text: str) -> bool:
     # "show 10 LeBron games": a number of games to list.
     return (
         explicit_list
-        or bool(_SHOW_N_GAMES.search(text))
+        or show_n_games(text) is not None
         or (response_command and not wants_summary(text))
     )
 
