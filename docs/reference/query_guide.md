@@ -500,6 +500,9 @@ has no winner yet. `how many Finals games have the Warriors beaten the Cavs`
 stays a game count, and so does a question with a game condition (`at home`,
 `scoring 120+`, `in a row`, `without LeBron`). A pair that never met at that
 stage counts 0. `by round` gives each round's series won.
+`how many Finals games ...` counts games in the Finals across every playoff
+season (`how many Finals games has LeBron played`: 55); `how many Finals has
+LeBron won` is about series and is not answered as a game count.
 
 Team titles count completed Finals series won within the requested scope.
 `Lakers titles from 2000 to 2002` means titles won in those calendar years

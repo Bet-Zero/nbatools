@@ -8181,7 +8181,9 @@ _ROUND_NOT_A_FILTER = re.compile(
     r"|\b(?:before|after|without|until|prior\s+to)\s+(?:the\s+)?(?:nba\s+|conference\s+)?"
     r"(?:finals?|semifinals?|semis|championship|(?:first|second|third|1st|2nd|3rd)\s+round)\b"
     r"|\b(?:against|vs\.?|versus)\b.*\bteams?\b"
-    r"|\bhow\s+many\s+(?:nba\s+)?finals\b"
+    # "how many Finals has he won" counts series; "how many Finals games" is a
+    # game question in that round.
+    r"|\bhow\s+many\s+(?:nba\s+)?finals\b(?!\s+games?\b)"
     r"|\b(?:finals?|round|semifinals?|semis|championship)\s+game\b(?!\s*s\b)(?!\s+\d)(?!\s+logs?\b)"
 )
 
