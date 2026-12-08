@@ -23,6 +23,7 @@ pytestmark = [pytest.mark.fixture_data, pytest.mark.query]
         "best pizza boston",
         "population of boston",
         "best pizza in okc",
+        "is it cold in boston",
     ],
 )
 def test_a_city_named_as_a_place_is_refused(query):
@@ -50,6 +51,9 @@ def test_a_city_named_as_a_place_is_refused(query):
         ("comebacks in boston", "game_finder"),
         ("in boston this year", "game_finder"),
         ("celtics tickets in boston", "game_finder"),
+        # Slang that sounds like weather.
+        ("who went cold in boston", "game_finder"),
+        ("make it rain in boston", "game_finder"),
     ],
 )
 def test_basketball_questions_naming_a_city_keep_their_route(query, route):
@@ -68,6 +72,7 @@ def _fixture_ratings(stat: str) -> dict[int, float]:
     [
         ("best defensive team 2025-26", "def_rating", True),
         ("Best defensive team in 2025-26?", "def_rating", True),
+        ("best defensive team 2025-26!", "def_rating", True),
         ("who was the best defensive team in 2025-26", "def_rating", True),
         ("worst defensive team 2025-26", "def_rating", False),
         ("best offensive team 2025-26", "off_rating", False),

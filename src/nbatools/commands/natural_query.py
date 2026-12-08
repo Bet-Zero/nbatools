@@ -2023,10 +2023,6 @@ def _top_games_span(
     return {"season": season or default_season_for_context(season_type)}
 
 
-# "won it all" is the title: without this it read as regular-season wins.
-_WON_IT_ALL = re.compile(r"\b(win|won|wins|winning)\s+it\s+all\b")
-# Fan slang for a scoring night: "30 piece", "a 50 bomb", "40 burger" are points.
-# 20 or more: "10 bombs" is more often ten threes.
 # "best defensive team this year", "who was the worst offensive team in
 # 2024-25": the whole question is the league's rating board, asked of one
 # team. It reads as the plural ("best defensive teams"), which ranks the
@@ -2037,9 +2033,14 @@ _ONE_TEAM_RATING_BOARD = re.compile(
     r"(?:the\s+)?)(?P<side>best|worst)\s+(?P<kind>defensive|offensive)\s+team"
     r"(?P<tail>(?:\s+(?:in\s+the\s+(?:league|nba)|in\s+(?:19|20)\d{2}(?:-\d{2})?"
     r"|(?:19|20)\d{2}(?:-\d{2})?|this\s+(?:year|season)|last\s+(?:year|season)"
-    r"|right\s+now|so\s+far))*\s*\??\s*)$",
+    r"|right\s+now|so\s+far))*\s*[?.!]?\s*)$",
     re.IGNORECASE,
 )
+
+# "won it all" is the title: without this it read as regular-season wins.
+_WON_IT_ALL = re.compile(r"\b(win|won|wins|winning)\s+it\s+all\b")
+# Fan slang for a scoring night: "30 piece", "a 50 bomb", "40 burger" are points.
+# 20 or more: "10 bombs" is more often ten threes.
 _SCORING_SLANG = re.compile(
     r"\b([2-9]\d|\d{3})(?!\d)\s*-?\s*(?:piece|bomb|burger)s?\b", re.IGNORECASE
 )
@@ -2636,12 +2637,14 @@ _IN_CITIES = frozenset(
 # other than basketball. The question must name an off-topic thing; a city
 # with any basketball word keeps its answer.
 _OFF_TOPIC_WORDS = re.compile(
-    r"\b(?:pizza|pizzas|food|foods|restaurants?|eat|eats|eating|dinner|lunch|breakfast|"
+    r"\b(?:pizza|pizzas|food|foods|restaurants?|eat|eats|eating|dinner|lunch|"
     r"brunch|coffee|beers?|tacos?|sushi|seafood|burgers?|steak|bbq|barbecue|bakery|"
-    r"weather|temperature|forecast|snow|rain|cold|humid|hotels?|airbnb|rent|"
-    r"apartments?|housing|population|traffic|parking|flights?|airport|tourists?|"
+    r"weather|forecast|is\s+it\s+(?:cold|hot|raining|snowing|humid)|hotels?|airbnb|"
+    r"rent|apartments?|housing|population|traffic|flights?|airport|tourists?|"
     r"tourism|attractions?|museums?|things\s+to\s+do|nightlife|cost\s+of\s+living|"
-    r"crime|taxes|mayor|zip\s+code|time\s+zone|universit(?:y|ies)|schools?)\b"
+    r"crime|taxes|mayor|zip\s+code|time\s+zone|universit(?:y|ies))\b"
+    # Not bare "cold", "rain" or "school": "who went cold", "make it rain",
+    # "old school" are basketball talk.
 )
 # Words that make it about basketball after all.
 _BASKETBALL_WORDS = frozenset(
