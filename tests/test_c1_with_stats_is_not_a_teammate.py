@@ -24,6 +24,9 @@ DISPLAY_ASKS = [
     "lebron last 10 games with the box scores",
     "lebron last 10 games with numbers",
     "lebron last 10 games with stat lines",
+    "lebron last 10 games with details",
+    "lebron last 10 games with the box score",
+    "lebron last 10 games w/ stats",
 ]
 
 
@@ -81,4 +84,18 @@ def test_a_teammate_is_still_a_teammate():
 def test_an_unknown_name_still_refuses():
     result = execute_natural_query("lebron with stephen stats")
     assert result.result_status == "no_result"
-    assert result.metadata.get("unsupported_filters")
+    assert "unresolved_player_availability" in result.metadata["unsupported_filters"]
+
+
+def test_a_misspelled_subject_still_refuses():
+    result = execute_natural_query("lebron jmes games with stats")
+    assert result.result_status == "no_result"
+    assert result.metadata["unsupported_filters"] == ["unresolved_player"]
+
+
+def test_a_teammate_before_stats_is_read():
+    # The typo check looks only at the name before "with", so a spelled-out
+    # teammate is read as the filter.
+    result = execute_natural_query("lebron with anthony davis stats")
+    assert result.result_status == "ok"
+    assert result.metadata.get("with_player") == "Anthony Davis"

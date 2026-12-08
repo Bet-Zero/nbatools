@@ -1732,8 +1732,9 @@ def detect_unresolved_player_summary_typo(text: str) -> str | None:
     # the remaining full phrase for the existing partial-nickname typo check.
     phrase = re.sub(r"'s$", "", m.group(1).strip())
     # "lebron games with stats": only the words before "games" or "with"
-    # can be the name; the rest asks for a game list with its numbers.
-    phrase = re.split(r"\s+(?:games|with|w/)\b", phrase, maxsplit=1)[0].strip()
+    # can be the name; the rest asks for a game list with its numbers, or
+    # names a teammate the availability check reads ("lebron with reaves").
+    phrase = re.split(r"\s+(?:games|with)\b", phrase, maxsplit=1)[0].strip()
     if len(phrase.split()) > 3:
         return None
     if any(word in _SUMMARY_TYPO_BLOCKED_NAME_WORDS for word in phrase.split()):
