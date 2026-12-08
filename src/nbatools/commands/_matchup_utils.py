@@ -186,55 +186,97 @@ def extract_player_comparison(text: str) -> tuple[str | None, str | None]:
     return _teammate_comparison(cleaned_text)
 
 
+# "compare A and B" or "who's better A or B": the two forms where a side is a
+# person. "compare A with B" is a with-player condition, never a second side.
+_COMPARE_AND = re.compile(r"\bcompare\s+[a-z0-9 .&'\-]+?\s+and\s+")
+
+# A bare last name fans use for one player above all others: "compare lebron
+# and jordan" is Michael Jordan. Only as a comparison side, after the
+# teammate reading, and only when that player is among the candidates.
+FAMOUS_LAST_NAME_DEFAULTS: dict[str, str] = {"jordan": "Michael Jordan"}
+
+
 def _teammate_comparison(text: str) -> tuple[str | None, str | None]:
     """ "who's better tatum or brown": a shared last name beside a named player
-    reads as his only teammate of that name (Jaylen Brown, Tatum's teammate).
+    reads as his only teammate of that name (Jaylen Brown, Tatum's teammate);
+    "compare lebron and jordan" reads a famous last name (Michael Jordan).
     """
+    if not (_COMPARE_AND.search(text) or _PLAYER_CHOICE_RE.search(text)):
+        return None, None
     operands = comparison_operand_phrases(text)
     if not operands:
         return None, None
-    readings = [comparison_side_reading(side) for side in operands]
-    (player_a, name_a), (player_b, name_b) = readings
+    (player_a, name_a), (player_b, name_b) = (comparison_side_reading(side) for side in operands)
     if player_a and name_b:
-        mate = teammate_reading(name_b, player_a)
-        return (player_a, mate) if mate else (None, None)
+        other = _named_side(name_b, player_a)
+        return (player_a, other) if other else (None, None)
     if player_b and name_a:
-        mate = teammate_reading(name_a, player_b)
-        return (mate, player_b) if mate else (None, None)
+        other = _named_side(name_a, player_b)
+        return (other, player_b) if other else (None, None)
     return None, None
 
 
-def teammate_reading(name: str, partner: str) -> str | None:
-    """The one player named ``name`` who was ever ``partner``'s teammate."""
+def _named_side(name: str, partner: str) -> str | None:
+    """The player a one-word shared last name means beside ``partner``."""
+    name = name.strip()
+    if len(name.split()) != 1:
+        return None
     candidates = resolve_player_in_query(name).candidates
     if len(candidates) < 2 or partner in candidates:
         return None
-    stints = _team_seasons((partner, *sorted(candidates)))
+    mate = teammate_reading(candidates, partner)
+    if mate:
+        return mate
+    famous = FAMOUS_LAST_NAME_DEFAULTS.get(name)
+    return famous if famous in candidates else None
+
+
+def teammate_reading(candidates: list[str], partner: str) -> str | None:
+    """The one candidate who ever shared a team and season with ``partner``."""
+    from nbatools.data_source import data_source_cache_key
+
+    stints = _team_seasons(data_source_cache_key(), (partner, *sorted(candidates)))
+    if stints is None:
+        return None  # a season file could not be read: don't guess
     partner_stints = stints.get(partner, frozenset())
     mates = [c for c in candidates if stints.get(c, frozenset()) & partner_stints]
     return mates[0] if len(mates) == 1 else None
 
 
 @lru_cache(maxsize=64)
-def _team_seasons(names: tuple[str, ...]) -> dict[str, frozenset[tuple[str, str]]]:
-    """Each named player's (season, team) stints, from the player game rows."""
-    from nbatools.data_source import data_glob, data_read_csv
+def _team_seasons(
+    source_key: str, names: tuple[str, ...]
+) -> dict[str, frozenset[tuple[str, str]]] | None:
+    """Each named player's (season, team) stints in the partner's seasons.
 
+    ``names[0]`` is the partner; only the seasons he played need reading.
+    None when any needed season file cannot be read.
+    """
+    from nbatools.commands.entity_resolution import player_seasons_for_name
+    from nbatools.data_source import data_glob, data_prefetch, data_read_csv
+
+    paths = {
+        str(path).rsplit("/", 1)[-1].split("_", 1)[0]: path
+        for path in data_glob("raw/player_game_stats/*_regular_season.csv")
+    }
+    partner_seasons = player_seasons_for_name(names[0], sorted(paths))
+    if partner_seasons is not None:
+        paths = {season: path for season, path in paths.items() if season in partner_seasons}
+    data_prefetch(paths.values())
     wanted = set(names)
     stints: dict[str, set[tuple[str, str]]] = {}
-    for path in data_glob("raw/player_game_stats/*_regular_season.csv"):
-        season = str(path).rsplit("/", 1)[-1].split("_", 1)[0]
-        try:
+    try:
+        for season, path in sorted(paths.items()):
             frame = data_read_csv(
                 path,
                 usecols=lambda column: column in {"player_name", "team_abbr"},
                 dtype=str,
             )
-        except Exception:
-            continue
-        rows = frame[frame["player_name"].isin(wanted)].drop_duplicates()
-        for player, team in zip(rows["player_name"], rows["team_abbr"], strict=True):
-            stints.setdefault(player, set()).add((season, team))
+            rows = frame[frame["player_name"].isin(wanted)].drop_duplicates()
+            for player, team in zip(rows["player_name"], rows["team_abbr"], strict=True):
+                stints.setdefault(player, set()).add((season, team))
+    except Exception:
+        return None
     return {player: frozenset(seasons) for player, seasons in stints.items()}
 
 
