@@ -2022,6 +2022,11 @@ def _top_games_span(
 
 # "won it all" is the title: without this it read as regular-season wins.
 _WON_IT_ALL = re.compile(r"\b(win|won|wins|winning)\s+it\s+all\b")
+# Fan slang for a scoring night: "30 piece", "a 50 bomb", "40 burger" are points.
+# 20 or more: "10 bombs" is more often ten threes.
+_SCORING_SLANG = re.compile(
+    r"\b([2-9]\d|\d{3})(?!\d)\s*-?\s*(?:piece|bomb|burger)s?\b", re.IGNORECASE
+)
 # "who won the 2016 Finals" is the title question ("who won the 2016 title").
 _WHO_WON_THE_FINALS = re.compile(
     r"\bwho\s+won\s+the\s+((?:19|20)\d{2}(?:-\d{2})?\s+)?(?:nba\s+)?finals\b"
@@ -2191,6 +2196,30 @@ _SHORT_SEASON_NOT_SEASON_AFTER = re.compile(
     # "10/11 from the line", "11-12 shooting": makes and attempts.
     r"shooting|from\s+(?:the\s+)?(?:line|field|floor|stripe|three|deep|3)|fg|ft|3pt)\b"
 )
+
+
+# "steph curry stats 2015 16": a season with a space for the dash. Only
+# consecutive years read as a season, and not before a stat or bar ("2019
+# 20 points" is 20-point games in 2019).
+_SPACED_SEASON = re.compile(r"(?<![\w.:/+-])((?:19|20)\d{2})\s+(\d{2})(?![\w%.:/+-])")
+_SPACED_SEASON_NOT_AFTER = re.compile(
+    rf"\s*(?:\+|or\s+(?:more|less|fewer|better)|plus|(?:{STAT_PATTERN})\b|"
+    r"games?\b|times?\b|straight\b|in\s+a\s+row\b|and\s+\d|\d)"
+)
+# "the bubble season" is 2019-20.
+_BUBBLE_SEASON = re.compile(r"\b(?:the\s+)?bubble\s+season\b")
+
+
+def _expand_spaced_season(match: re.Match) -> str:
+    start, end = match.group(1), match.group(2)
+    if (int(start) + 1) % 100 != int(end):
+        return match.group(0)
+    if _SPACED_SEASON_NOT_AFTER.match(match.string, match.end()):
+        return match.group(0)
+    latest = int(default_season_for_context("Regular Season")[:4]) + 1
+    if not 1990 <= int(start) <= latest:
+        return match.group(0)
+    return f"{start}-{end}"
 
 
 def _expand_bare_short_season(match: re.Match) -> str:
@@ -3105,6 +3134,8 @@ def _build_parse_state(query: str) -> dict:
     q = _BEAT_VERB.sub("won against", q)
     q = _LOSE_TO.sub("lost against", q)
     q = _SHORT_YEAR.sub(_expand_short_year, q)
+    q = _BUBBLE_SEASON.sub("2019-20 season", q)
+    q = _SPACED_SEASON.sub(_expand_spaced_season, q)
     q = _BARE_SHORT_SEASON.sub(_expand_bare_short_season, q)
     if not _STAT_BAND.search(q):
         q = _BARE_DECADE.sub(lambda m: f"the {19 if int(m.group(1)) >= 5 else 20}{m.group(1)}0s", q)
@@ -7355,7 +7386,12 @@ def _route_parsed_query(parsed: dict) -> dict:
         and parsed.get("season_defaulted")
         and route_kwargs.get("season") == parsed.get("season")
         and route_kwargs.get("player")
-        and (route_kwargs.get("min_value") is not None or route_kwargs.get("max_value") is not None)
+        and (
+            route_kwargs.get("min_value") is not None
+            or route_kwargs.get("max_value") is not None
+            # "Luka stats vs the Celtics": his games against them, the same way.
+            or route_kwargs.get("opponent")
+        )
         and route_kwargs.get("last_n") is None
         and not route_kwargs.get("start_season")
         and not route_kwargs.get("start_date")
@@ -12550,6 +12586,7 @@ def _preserve_sample_qualifiers(query: str, parsed: dict) -> dict:
 
 
 def _parse_query_with_calendar(query: str) -> dict:
+    query = _SCORING_SLANG.sub(r"\1 point", query)
     since = _games_since(query)
     if since is not None:
         return since

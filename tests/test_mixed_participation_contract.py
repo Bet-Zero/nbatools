@@ -143,10 +143,17 @@ def test_a_season_does_not_hide_an_extra_name():
     [
         "11/02",  # a month and day, not a season
         "11-02",
-        "2024 25",  # the season reader doesn't read this form
+        "2024 26",  # not consecutive years, so not a season
         "2019 2020",
     ],
 )
 def test_a_number_that_is_not_a_season_still_blocks_the_clause(scope):
     kwargs = parse_query(f"Warriors record with Curry and without Klay {scope}")["route_kwargs"]
     assert kwargs.get("unsupported_filters")
+
+
+def test_a_spaced_season_is_read_as_the_season():
+    # "2024 25" reads as 2024-25 since 2026-12-08 (spaced-season reading).
+    kwargs = parse_query("Warriors record with Curry and without Klay 2024 25")["route_kwargs"]
+    assert kwargs["season"] == "2024-25"
+    assert not kwargs.get("unsupported_filters")

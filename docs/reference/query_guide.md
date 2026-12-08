@@ -136,6 +136,14 @@ doesn't play` the record without him. `Nuggets 2023 playoff run` is the
 team's record in that postseason. `who won the 2016 Finals` is the title
 question, like `who won the 2016 title`.
 
+**Reading names, seasons and slang (2026-12-08).** `what did LeBron average
+in 2019-20` reads LeBron (question words are not a misspelt name). `2015 16`
+is the 2015-16 season unless a stat or bar follows (`2019 20 points` is
+20-point games). `the bubble season` is 2019-20. `30 piece`, `50 bomb` and
+`40 burger` are points bars. A player's games against a named team with no
+season (`Luka stats vs the Celtics`) follow "this season, else all", like a
+stat bar.
+
 ## Summaries
 
 Use these to aggregate filtered results.
