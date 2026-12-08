@@ -281,10 +281,15 @@ def player_choice_operands(text: str) -> tuple[str, str] | None:
         return None
     if detect_team_in_text(left) or detect_team_in_text(right):
         return None
+    if any(re.search(r"\band\b|&|,|\bwith(?:out)?\b", side) for side in (left, right)):
+        # "lebron and ad or curry": a side joining players is not one person.
+        return None
     readings = [comparison_side_reading(side) for side in (left, right)]
     if not all(player or name for player, name in readings):
         return None
-    if not any(player for player, _ in readings):
+    players = [player for player, _ in readings if player]
+    if not players or len(set(players)) != len(players):
+        # "who's better lebron or the king" names one player twice.
         return None
     return left, right
 

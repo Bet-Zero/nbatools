@@ -89,6 +89,10 @@ def test_non_name_sides_keep_their_route(query, route):
         "who's better vs the celtics lebron or curry",
         "who's better lebron or the lakers",
         "who's better lebron curry or durant",
+        "who's better lebron and ad or curry",
+        "who's better lebron or curry and klay",
+        "who's better lebron and ad or curry and klay",
+        "who's better lebron or lebron",
         "lakers or celtics over 130 points",
     ],
 )
