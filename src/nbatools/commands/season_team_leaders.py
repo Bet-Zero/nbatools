@@ -168,6 +168,12 @@ DEFAULT_MIN_GAMES = 1
 PERCENTAGE_STATS = {"fg_pct", "fg3_pct", "ft_pct", "efg_pct", "ts_pct"}
 RECORD_STATS = {"wins", "losses", "win_pct"}
 DATE_WINDOW_UNSUPPORTED_ADVANCED = {"off_rating", "def_rating", "net_rating", "pace"}
+_ADVANCED_LABELS = {
+    "off_rating": "Offensive rating",
+    "def_rating": "Defensive rating",
+    "net_rating": "Net rating",
+    "pace": "Pace",
+}
 
 
 def _normalize_stat(stat: str) -> str:
@@ -577,6 +583,14 @@ def build_result(
         raise ValueError("games_played column is required")
 
     if target_col not in df.columns:
+        if target_col in _ADVANCED_LABELS and not multi_season:
+            # "best defense this year" before the season's team ratings are
+            # published: say which rating is missing, not a column name. The
+            # board is not swapped for points allowed (query guide).
+            raise ValueError(
+                f"{_ADVANCED_LABELS[target_col]} isn't in the {seasons[0]} "
+                "team data yet; no other stat was ranked in its place."
+            )
         raise ValueError(f"Column '{target_col}' not available")
 
     df = _apply_default_guardrails(

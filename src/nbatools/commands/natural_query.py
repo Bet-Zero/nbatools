@@ -2619,6 +2619,52 @@ _IN_CITIES = frozenset(
 )  # fmt: skip
 
 
+# A city named as a place ("best pizza in boston", "weather near miami").
+_PLACE_CITY = re.compile(
+    r"\b(?:in|near|around|from|to|visit|visiting|downtown)\s+(?:the\s+)?("
+    + "|".join(sorted((*_IN_CITIES, "los angeles", "la"), key=len, reverse=True))
+    + r")\b"
+)
+# Words that make a question about basketball even when no stat is named.
+_BASKETBALL_WORDS = frozenset(
+    """game games win wins won winning loss losses lost losing record records score
+    scores scored scoring scorer scorers play plays played playing beat beats
+    season seasons playoff playoffs postseason finals final title titles
+    championship championships ring rings team teams franchise roster stat stats
+    point points rebound rebounds assist assists steal steals block blocks three
+    threes player players coach coaches home road away vs versus against nba
+    basketball mvp draft drafted trade traded injury injured starter starters
+    bench lineup lineups arena streak standings rank ranked conference division
+    ppg rpg apg defense defensive offense offensive shooting shot shots dunk dunks
+    schedule tonight matchup matchups series sweep allstar all-star rookie
+    rookies career legend legends history happened happen night yesterday today
+    lately recently last week""".split()
+)
+_PLACE_FILLER = frozenset(
+    "the a an is are was were what whats what's where wheres where's who whos who's "
+    "how best good great top most any some there here me my i you your for of and "
+    "or with on at to get find show tell give list which".split()
+)
+
+
+def _off_topic_place_question(q: str) -> bool:
+    """True when the only team word is a city named as a place, with no basketball."""
+    from nbatools.commands.entity_resolution import TEAM_ALIASES
+
+    match = _PLACE_CITY.search(q)
+    if match is None:
+        return False
+    rest = q[: match.start()] + " " + q[match.end() :]
+    if re.search(r"\d", rest):
+        return False
+    words = re.findall(r"[a-z][a-z'-]*", rest)
+    if any(word in _BASKETBALL_WORDS for word in words):
+        return False
+    if any(word in TEAM_ALIASES for word in words):
+        return False
+    return any(word not in _PLACE_FILLER for word in words)
+
+
 # Team words that are also other words: "at min 30", "at was".
 _AT_SKIP = frozenset({"la", "min", "was"})
 
@@ -4658,6 +4704,42 @@ def _route_parsed_query(parsed: dict) -> dict:
         )
         out["intent"] = "unsupported"
         out["notes"] = [generic_boundary_note]
+        out["confidence"] = compute_parse_confidence(out)
+        out["alternates"] = generate_alternates(out)
+        return out
+
+    # "best pizza in boston": the team was read from a city named as a place,
+    # and nothing else in the question is about basketball. Refuse rather than
+    # answer with the Celtics' games.
+    if (
+        team
+        and not player
+        and not player_a
+        and not player_b
+        and not team_a
+        and not team_b
+        and stat is None
+        and min_value is None
+        and max_value is None
+        and _off_topic_place_question(q)
+    ):
+        out = dict(parsed)
+        out["route"] = None
+        out["route_kwargs"] = _unsupported_route_kwargs(
+            "off_topic",
+            season=season,
+            start_season=start_season,
+            end_season=end_season,
+            start_date=start_date,
+            end_date=end_date,
+            season_type=season_type,
+            stat=stat,
+        )
+        out["intent"] = "unsupported"
+        out["notes"] = [
+            "unsupported_boundary: this doesn't read as a basketball question (the "
+            "city is named as a place); no team answer was given"
+        ]
         out["confidence"] = compute_parse_confidence(out)
         out["alternates"] = generate_alternates(out)
         return out

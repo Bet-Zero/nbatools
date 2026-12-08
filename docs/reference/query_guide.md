@@ -154,6 +154,14 @@ an injury-short season doesn't top it; the answer says what was left out.
 Totals (`most total points in a season`), counts (`most 40-point games in a
 season`), a stated games minimum, date windows and playoffs keep every season.
 
+**Off-topic questions and team ratings (2026-12-08).** A question whose only
+team word is a city named as a place, with nothing else about basketball
+(`best pizza in boston`, `weather in miami`), is refused instead of answered
+with that team's games. `best defensive team` and `worst offensive team` rank
+defensive or offensive rating like the plural forms. Before a season's team
+ratings are published, the board says that rating isn't in that season's data
+yet; it doesn't rank points allowed in its place.
+
 **Long game lists (2026-12-08).** A game list shows at most 25 games unless a
 number is asked; when more matched, the answer says so (`25 most recent of
 42 matching games shown`, or `25 of 45 matching games shown` for a list in
