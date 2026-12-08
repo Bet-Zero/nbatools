@@ -671,7 +671,11 @@ def extract_date_range(
             # the 1st with data through the 31st, "this month" is still the
             # new month (no games yet), never the last one.
             today = current_query_date()
-            return today.replace(day=1).date().isoformat(), today.date().isoformat()
+            start = today.replace(day=1)
+            # Games loaded so far this month: end at the data's last day.
+            # With none loaded yet, the window stays this month's.
+            end = anchor if start <= anchor < today else today
+            return start.date().isoformat(), end.date().isoformat()
 
     m = re.search(r"\blast\s+(\d+)\s+days?\b", text)
     if m:

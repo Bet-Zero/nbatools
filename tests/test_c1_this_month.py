@@ -26,6 +26,15 @@ def test_window_is_month_to_date(today, start):
     assert window == (start, today)
 
 
+def test_window_ends_at_the_last_loaded_day_this_month():
+    # Dec 8 with data through Dec 4: Dec 1 to Dec 4, the games there are.
+    with request_calendar(date(2026, 12, 8)):
+        window = extract_date_range(
+            "lebron games this month", None, anchor_date=pd.Timestamp("2026-12-04")
+        )
+    assert window == ("2026-12-01", "2026-12-04")
+
+
 def test_stale_data_does_not_move_the_month():
     # On Dec 1 with data through Nov 30, "this month" is December (no games
     # yet), never November.
