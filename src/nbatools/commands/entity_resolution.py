@@ -948,6 +948,19 @@ def reset_player_index() -> None:
 # We still allow them if they appear in curated aliases (which are explicit).
 # ---------------------------------------------------------------------------
 
+# A bare last name fans use for one player above all others: "compare lebron
+# and jordan" means Michael Jordan. Used only when that last name alone is
+# shared (full names such as DeAndre Jordan or Jordan Clarkson resolve first).
+FAMOUS_LAST_NAME_DEFAULTS: dict[str, str] = {
+    "jordan": "Michael Jordan",
+}
+
+
+def _famous_default(word: str, candidates: list[str]) -> str | None:
+    name = FAMOUS_LAST_NAME_DEFAULTS.get(word)
+    return name if name in candidates else None
+
+
 NEVER_AUTO_RESOLVE_LAST_NAMES: set[str] = {
     "james",  # LeBron James, but also other James
     "green",  # Draymond, Danny, Jeff, AJ, etc.
@@ -1252,6 +1265,8 @@ def resolve_player(text: str) -> ResolutionResult:
             candidates = index.get(last_name, [])
             if len(candidates) == 1:
                 return _confident(candidates[0], source="last_name")
+            if famous := _famous_default(last_name, candidates):
+                return _confident(famous, source="famous_last_name")
             if len(candidates) > 1:
                 return _ambiguous(candidates, source="last_name")
 
@@ -1387,6 +1402,8 @@ def resolve_player_in_query(text: str) -> ResolutionResult:
         candidates = index.get(word, [])
         if len(candidates) == 1:
             return _confident(candidates[0], source="last_name")
+        if famous := _famous_default(word, candidates):
+            return _confident(famous, source="famous_last_name")
         if len(candidates) > 1:
             return _ambiguous(candidates, source="last_name")
 

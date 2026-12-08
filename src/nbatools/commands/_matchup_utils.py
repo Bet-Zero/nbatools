@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from functools import lru_cache
 
 from nbatools.commands._constants import (
     STAT_ALIASES,
@@ -182,7 +183,59 @@ def extract_player_comparison(text: str) -> tuple[str | None, str | None]:
         if player_a and player_b and player_a != player_b:
             return player_a, player_b
 
+    return _teammate_comparison(cleaned_text)
+
+
+def _teammate_comparison(text: str) -> tuple[str | None, str | None]:
+    """ "who's better tatum or brown": a shared last name beside a named player
+    reads as his only teammate of that name (Jaylen Brown, Tatum's teammate).
+    """
+    operands = comparison_operand_phrases(text)
+    if not operands:
+        return None, None
+    readings = [comparison_side_reading(side) for side in operands]
+    (player_a, name_a), (player_b, name_b) = readings
+    if player_a and name_b:
+        mate = teammate_reading(name_b, player_a)
+        return (player_a, mate) if mate else (None, None)
+    if player_b and name_a:
+        mate = teammate_reading(name_a, player_b)
+        return (mate, player_b) if mate else (None, None)
     return None, None
+
+
+def teammate_reading(name: str, partner: str) -> str | None:
+    """The one player named ``name`` who was ever ``partner``'s teammate."""
+    candidates = resolve_player_in_query(name).candidates
+    if len(candidates) < 2 or partner in candidates:
+        return None
+    stints = _team_seasons((partner, *sorted(candidates)))
+    partner_stints = stints.get(partner, frozenset())
+    mates = [c for c in candidates if stints.get(c, frozenset()) & partner_stints]
+    return mates[0] if len(mates) == 1 else None
+
+
+@lru_cache(maxsize=64)
+def _team_seasons(names: tuple[str, ...]) -> dict[str, frozenset[tuple[str, str]]]:
+    """Each named player's (season, team) stints, from the player game rows."""
+    from nbatools.data_source import data_glob, data_read_csv
+
+    wanted = set(names)
+    stints: dict[str, set[tuple[str, str]]] = {}
+    for path in data_glob("raw/player_game_stats/*_regular_season.csv"):
+        season = str(path).rsplit("/", 1)[-1].split("_", 1)[0]
+        try:
+            frame = data_read_csv(
+                path,
+                usecols=lambda column: column in {"player_name", "team_abbr"},
+                dtype=str,
+            )
+        except Exception:
+            continue
+        rows = frame[frame["player_name"].isin(wanted)].drop_duplicates()
+        for player, team in zip(rows["player_name"], rows["team_abbr"], strict=True):
+            stints.setdefault(player, set()).add((season, team))
+    return {player: frozenset(seasons) for player, seasons in stints.items()}
 
 
 # "who's better this season tatum or brown", "Tatum or Brown, who was better".

@@ -164,6 +164,13 @@ the best defensive team` is a different question and is unchanged. When a
 season's team ratings file has no such rating, the board says so; it doesn't
 rank points allowed in its place.
 
+**Shared last names (2026-12-08).** A bare `Jordan` is Michael Jordan
+(`compare lebron and jordan`); full names such as DeAndre Jordan or Jordan
+Clarkson still resolve to themselves. In a two-player comparison, a shared
+last name beside a named player reads as his only teammate of that name
+(`who's better tatum or brown` is Jaylen Brown). When no single teammate
+fits, the answer still lists the candidates and asks for the full name.
+
 **Long game lists (2026-12-08).** A game list shows at most 25 games unless a
 number is asked; when more matched, the answer says so (`25 most recent of
 42 matching games shown`, or `25 of 45 matching games shown` for a list in
