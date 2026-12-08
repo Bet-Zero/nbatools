@@ -71,6 +71,12 @@ def test_a_teammate_comes_before_the_famous_default(monkeypatch):
         # Not a comparison form.
         "tatum and brown stats",
         "tatum vs brown",
+        # A with-form with a later "and" is still a with-player condition.
+        "compare tatum with brown and without brown",
+        "compare tatum with brown on and off",
+        "compare tatum with brown and white",
+        "compare tatum points with brown and assists",
+        "compare tatum and brown with holiday",
     ],
 )
 def test_other_wordings_are_not_read(monkeypatch, query):
@@ -78,14 +84,16 @@ def test_other_wordings_are_not_read(monkeypatch, query):
     assert _matchup_utils._teammate_comparison(query) == (None, None)
 
 
-def test_a_failed_season_read_does_not_guess(monkeypatch):
-    _shared_names(monkeypatch, _BROWNS)
+@pytest.mark.parametrize("query", ["compare tatum and brown", "compare lebron and jordan"])
+def test_a_failed_season_read_does_not_guess(monkeypatch, query):
+    # Not the teammate reading and not the famous default either.
+    _shared_names(monkeypatch, {**_BROWNS, **_JORDANS})
 
     def fail(*args, **kwargs):
         raise OSError("unreadable")
 
     monkeypatch.setattr("nbatools.data_source.data_read_csv", fail)
-    assert _matchup_utils.extract_player_comparison("compare tatum and brown") == (None, None)
+    assert _matchup_utils.extract_player_comparison(query) == (None, None)
 
 
 def test_jordan_outside_a_comparison_keeps_its_ambiguity(monkeypatch):

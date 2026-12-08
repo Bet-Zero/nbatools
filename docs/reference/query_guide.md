@@ -170,8 +170,8 @@ his only teammate of that name in any season (`who's better tatum or brown`
 is Jaylen Brown). With no single teammate, `Jordan` is Michael Jordan
 (`compare lebron and jordan`; `compare jokic and jordan` is DeAndre Jordan,
 his teammate). Otherwise the answer lists the candidates and asks for the
-full name. Outside those two forms (`compare tatum with brown`, `jordan stats`)
-nothing changes.
+full name. Outside those two forms, or with any with/without wording
+(`compare tatum with brown`, `jordan stats`), nothing changes.
 
 **Long game lists (2026-12-08).** A game list shows at most 25 games unless a
 number is asked; when more matched, the answer says so (`25 most recent of

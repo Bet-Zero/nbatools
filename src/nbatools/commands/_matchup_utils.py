@@ -188,7 +188,8 @@ def extract_player_comparison(text: str) -> tuple[str | None, str | None]:
 
 # "compare A and B" or "who's better A or B": the two forms where a side is a
 # person. "compare A with B" is a with-player condition, never a second side.
-_COMPARE_AND = re.compile(r"\bcompare\s+[a-z0-9 .&'\-]+?\s+and\s+")
+_COMPARE_CONNECTOR = re.compile(r"\bcompare\s+[a-z0-9 .&'\-]+?\s+(and|with)\s+")
+_WITH_WORDS = re.compile(r"\bwith(?:out)?\b")
 
 # A bare last name fans use for one player above all others: "compare lebron
 # and jordan" is Michael Jordan. Only as a comparison side, after the
@@ -201,7 +202,14 @@ def _teammate_comparison(text: str) -> tuple[str | None, str | None]:
     reads as his only teammate of that name (Jaylen Brown, Tatum's teammate);
     "compare lebron and jordan" reads a famous last name (Michael Jordan).
     """
-    if not (_COMPARE_AND.search(text) or _PLAYER_CHOICE_RE.search(text)):
+    if _WITH_WORDS.search(text):
+        # "compare tatum with brown (and ...)": a with-player condition.
+        return None, None
+    connector = _COMPARE_CONNECTOR.search(text)
+    if connector:
+        if connector.group(1) != "and":
+            return None, None
+    elif not _PLAYER_CHOICE_RE.search(text):
         return None, None
     operands = comparison_operand_phrases(text)
     if not operands:
@@ -224,20 +232,30 @@ def _named_side(name: str, partner: str) -> str | None:
     candidates = resolve_player_in_query(name).candidates
     if len(candidates) < 2 or partner in candidates:
         return None
-    mate = teammate_reading(candidates, partner)
+    try:
+        mate = teammate_reading(candidates, partner)
+    except _StintsUnavailable:
+        return None  # a season file could not be read: don't guess at all
     if mate:
         return mate
     famous = FAMOUS_LAST_NAME_DEFAULTS.get(name)
     return famous if famous in candidates else None
 
 
+class _StintsUnavailable(Exception):
+    """A season file needed for the teammate reading could not be read."""
+
+
 def teammate_reading(candidates: list[str], partner: str) -> str | None:
-    """The one candidate who ever shared a team and season with ``partner``."""
+    """The one candidate who ever shared a team and season with ``partner``.
+
+    Raises ``_StintsUnavailable`` when a needed season file can't be read.
+    """
     from nbatools.data_source import data_source_cache_key
 
     stints = _team_seasons(data_source_cache_key(), (partner, *sorted(candidates)))
     if stints is None:
-        return None  # a season file could not be read: don't guess
+        raise _StintsUnavailable
     partner_stints = stints.get(partner, frozenset())
     mates = [c for c in candidates if stints.get(c, frozenset()) & partner_stints]
     return mates[0] if len(mates) == 1 else None
