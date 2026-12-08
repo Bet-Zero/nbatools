@@ -128,7 +128,9 @@ doing`, is the team's record with its game log.
 better, A or B` compare both players. If one side names no single player
 (`jordan`, `brown`), the answer refuses and lists who it could be; it never
 answers for the other player alone. `who's better ... A or B` is a
-comparison, not an OR question.
+comparison, not an OR question. A game list for two players (`LeBron and Luka
+games`, also with a count: `3 LeBron and Luka games`) refuses rather than
+listing one player's games.
 
 **Team records from plain wording (2026-12-08).** `Lakers vs Clippers all
 time` is the two teams' head-to-head record (stat, ranking or `games`
