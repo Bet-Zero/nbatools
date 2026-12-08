@@ -78,6 +78,10 @@ def test_a_window_is_not_a_count():
         ("show 5 lebron games summary", "player_game_summary"),
         ("show 5 lakers wins record", "team_record"),
         ("show 3 lakers wins average margin", "game_summary"),
+        ("show 10 lebron games totals", "player_game_summary"),
+        ("show 10 lebron games stats", "player_game_summary"),
+        ("show 10 lebron games splits", "player_game_summary"),
+        ("show 10 lebron games shooting percentage", "player_game_summary"),
         # Streak lengths and board sizes are not a list size.
         ("show 3 game losing streaks", "team_streak_finder"),
         ("show 10 teams with the most wins", "team_record_leaderboard"),
@@ -97,3 +101,17 @@ def test_a_number_of_threes_is_a_bar_and_the_cut_is_noted(query):
     result = execute_natural_query(query)
     assert len(result.result.to_dict()["sections"]["finder"]) == 25
     assert f"25 most recent of {matched} matching games shown" in result.result.caveats
+
+
+@pytest.mark.parametrize(
+    "query,n,descending",
+    [
+        ("show the 5 best lebron games", 5, True),
+        ("show 5 best lebron games", 5, True),
+        ("show 3 worst lebron games", 3, False),
+    ],
+)
+def test_best_and_worst_still_rank_by_points(query, n, descending):
+    points = sorted(_lebron()["pts"], reverse=descending)[:n]
+    result = execute_natural_query(query)
+    assert [game["pts"] for game in result.result.to_dict()["sections"]["finder"]] == points

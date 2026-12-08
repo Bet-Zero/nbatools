@@ -81,7 +81,16 @@ _SHOW_N_GAMES = re.compile(
     r"(?:[a-z'.]+\s+){0,4}?(?:games?|wins|losses|(?:triple|double)[- ]doubles)\b"
 )
 # Streak lengths and board sizes are not a number of games to list.
-_NOT_SHOW_N_GAMES = re.compile(r"\bstreaks?\b|\bin\s+a\s+row\b|\b(?:players|teams|leaders)\b")
+_NOT_SHOW_N_GAMES = re.compile(
+    r"\bstreaks?\b|\bin\s+a\s+row\b|\b(?:consecutive|straight)\b|\bor\s+more\b"
+    r"|\b(?:players|teams|leaders)\b"
+    # Aggregates: "show 10 LeBron games totals / stats / splits".
+    r"|\b(?:stats|statistics|totals?|splits?|percentages?|averages?)\b"
+)
+# "show 5 best LeBron games" ranks; the best/worst path takes it.
+_RANKED_SHOW = re.compile(
+    r"\b(?:best|worst|top|biggest|highest|lowest|most|fewest|greatest|largest|smallest)\b"
+)
 
 
 def show_n_games(text: str) -> int | None:
@@ -89,7 +98,9 @@ def show_n_games(text: str) -> int | None:
     if _NOT_SHOW_N_GAMES.search(text) or wants_summary(text):
         return None
     shown = _SHOW_N_GAMES.search(text)
-    return (int(shown.group(1)) or None) if shown else None
+    if not shown or _RANKED_SHOW.search(shown.group(0)):
+        return None
+    return int(shown.group(1)) or None
 
 
 def extract_top_n_games(text: str) -> int | None:
