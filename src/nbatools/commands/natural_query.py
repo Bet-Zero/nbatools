@@ -8184,6 +8184,8 @@ _ROUND_NOT_A_FILTER = re.compile(
     # "how many Finals has he won" counts series; "how many Finals games" is a
     # game question in that round.
     r"|\bhow\s+many\s+(?:nba\s+)?finals\b(?!\s+games?\b)"
+    # "how many Finals games in a row": a streak, which a game count is not.
+    r"|\bhow\s+many\s+(?:nba\s+)?finals\s+games?\b.*\b(?:in\s+a\s+row|straight|consecutive)\b"
     r"|\b(?:finals?|round|semifinals?|semis|championship)\s+game\b(?!\s*s\b)(?!\s+\d)(?!\s+logs?\b)"
 )
 

@@ -35,3 +35,10 @@ def test_finals_games_are_filtered_to_the_finals(query, route):
 )
 def test_how_many_finals_is_not_a_game_filter(query):
     assert parse_query(query)["route_kwargs"].get("series_situation") is None
+
+
+def test_finals_games_in_a_row_is_not_a_plain_count():
+    # A streak; until streak counts are answered, the round must not turn it
+    # into a plain win total.
+    kwargs = parse_query("how many finals games in a row have the warriors won")["route_kwargs"]
+    assert kwargs.get("series_situation") is None
