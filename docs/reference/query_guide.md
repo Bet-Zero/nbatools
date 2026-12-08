@@ -114,8 +114,8 @@ do not fall back yet.
 **What kind of answer (2026-12-08).** A player's stat with no bar over a
 time frame (`LeBron points this season`, `Giannis rebounds last 5`, `how many
 points is Shai averaging`) is his average; the summary keeps the game log.
-List or count wording, a stat bar (`is he averaging 25 points` lists the
-games over the bar), ranking words (`most points this season`, `max`,
+List or count wording, a stat bar (`is he averaging 25 points` keeps its
+game-list route; average against a bar is not answered yet), ranking words (`most points this season`, `max`,
 `biggest`), a `game(s)` noun (`worst turnover games`) or a quarter or half
 keeps it a game list. A team's `last N` with no stat, bar,
 opponent, summary wording, wins/losses only, yes/no or "who/what" wording
