@@ -1101,7 +1101,9 @@ def _refuse_compare_team_stat(route_kwargs: dict, text: str) -> None:
 _LA_NAME_ONLY = re.compile(r"la|l\.a\.|los\s+angeles")
 
 _TWO_PLAYER_SUBJECT = re.compile(
-    r"\s*(?P<a>[a-z.'\-]+(?:\s+[a-z.'\-]+){0,2}?)\s+(?:and|&)\s+"
+    # "show me 3 LeBron and Luka games": a request word or count may lead.
+    r"\s*(?:(?:show|give|list|find|get)(?:\s+me)?\s+)?(?:(?:the\s+)?(?:last\s+)?\d+\s+)?"
+    r"(?P<a>[a-z.'\-]+(?:\s+[a-z.'\-]+){0,2}?)\s+(?:and|&)\s+"
     r"(?P<b>[a-z.'\-]+(?:\s+[a-z.'\-]+){0,2}?)\s+"
     r"(?=(?:\d+\+?[- ]\w+\s+)?(?:games?|record|stats|summary|averages?|last|this|in|with|when)\b)"
 )
