@@ -313,13 +313,11 @@ def test_team_player_board_over_a_month_range():
     "query",
     [
         # A window the dates did not read: the season answer would claim it.
-        "Lakers point differential this month",
         "Lakers point differential until March",
         "Lakers point differential over the last two months",
         "Lakers point differential in the 2025 calendar year",
         "who has the best plus minus on the Lakers until March",
         "who has the most points on the Lakers until March",
-        "which Laker has the most 30 point games this month",
         "which team has the best point differential until March",
     ],
 )
@@ -331,6 +329,8 @@ def test_unread_windows_refuse(query):
     "query",
     [
         "Lakers point differential last month",
+        "Lakers point differential this month",
+        "which Laker has the most 30 point games this month",
         "who has the most assists on the Lakers last month",
         "who has the most rebounds on the Lakers in March",
     ],
@@ -346,6 +346,10 @@ def test_read_windows_still_answer(query, monkeypatch):
     assert kwargs.get("start_date") and kwargs.get("end_date")
     if "last month" in query:
         assert kwargs["start_date"] == (anchor - pd.Timedelta(days=29)).date().isoformat()
+        assert kwargs["end_date"] == anchor.date().isoformat()
+    if "this month" in query:
+        # Read since 2026-12-08: the 1st of the month through today.
+        assert kwargs["start_date"] == anchor.replace(day=1).date().isoformat()
         assert kwargs["end_date"] == anchor.date().isoformat()
     assert execute_natural_query(query).result_status == "ok"
 

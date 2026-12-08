@@ -666,6 +666,8 @@ def extract_date_range(
             start = (anchor - pd.Timedelta(days=term.days_back - 1)).date().isoformat()
             end = anchor.date().isoformat()
             return start, end
+        if term.month_to_date:
+            return anchor.replace(day=1).date().isoformat(), anchor.date().isoformat()
 
     m = re.search(r"\blast\s+(\d+)\s+days?\b", text)
     if m:
