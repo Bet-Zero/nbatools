@@ -12924,12 +12924,17 @@ def _first_qualifying_game(parsed: dict) -> dict:
 _SINCE_FIRST = re.compile(
     r"\bsince\s+(?:the\s+|his\s+|her\s+|their\s+|its\s+|[\w.-]+(?:'s|s')\s+)?(?:first|earliest)\b"
 )
-_OF_THE_SEASON = re.compile(r"\b(?:of|in)\s+the\s+(?:season|year)\b")
+_OF_THE_SEASON = re.compile(
+    # "in the playoffs" only names the season type; "of the playoffs" is these playoffs.
+    r"\bof\s+the\s+(?:(?:regular\s+)?(?:season|year)|playoffs|postseason)\b"
+    r"|\bin\s+the\s+(?:regular\s+)?(?:season|year)\b"
+)
 _GROUP_FIRST = re.compile(
     r"\bboth\b|\bsame\s+game\b|\btogether\b|\beach\s+(?:scored|had|recorded)\b"
     r"|\b(?:two|three|four|five|multiple|\d)\s+(?:[\w.-]+\s+)?(?:players|teammates|starters)\b"
     r"|\b(?:two|three|four|five)\s+[a-z]+s\s+(?:scor|had|record|post|drop|put)"
-    r"|\b(?:first\s+time|when\s+did)\s+[\w.' ]+?\s+(?:and|&)\s+[\w.' ]+?\s+"
+    r"|\b(?:first\s+time|when\s+did)\s+[\w.' ]+?\s+(?:and|&)\s+"
+    r"(?!(?:he|she|they|it|also|then|still)\b)[\w.' ]+?\s+"
     r"(?:scor|had|record|post|drop|put|got|combin|first)"
 )
 

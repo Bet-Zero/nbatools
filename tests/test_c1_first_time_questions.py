@@ -175,3 +175,25 @@ def test_since_and_group_wording_is_not_one_players_first_game(query):
     parsed = _parsed(query)
     assert "first_qualifying_game" not in (parsed.get("notes") or [])
     assert (parsed.get("route_kwargs") or {}).get("limit") != 1
+
+
+@pytest.mark.parametrize(
+    "query", ["lakers first win of the regular season", "lakers first win of the playoffs"]
+)
+def test_first_win_of_the_regular_season_or_playoffs_is_not_widened(query):
+    parsed = _parsed(query)
+    assert parsed["route_kwargs"].get("start_season") != "1996-97"
+    assert not parsed.get("all_seasons_fallback")
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "first time lebron scored 30 and he had 10 assists",
+        "first time lebron scored 30 and also had 10 rebounds",
+    ],
+)
+def test_a_pronoun_after_and_is_still_one_players_first_game(query):
+    parsed = _parsed(query)
+    assert "first_qualifying_game" in parsed["notes"]
+    assert parsed["route_kwargs"]["limit"] == 1
