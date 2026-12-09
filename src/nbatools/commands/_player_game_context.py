@@ -1111,6 +1111,47 @@ _TWO_PLAYER_SUBJECT = re.compile(
 )
 
 
+# "LeBron and AD both scored 30", "both LeBron and AD scored 30", "LeBron and
+# AD each had 20", "LeBron and AD scored 30 in the same game".
+_NAME = r"[a-z.'\-]+(?:\s+[a-z.'\-]+){0,3}?"
+_TWO_PLAYERS_ONE_GAME = (
+    re.compile(rf"(?P<a>{_NAME})\s+(?:and|&)\s+(?P<b>{_NAME})\s+(?:both|each|all)\b"),
+    re.compile(
+        rf"\bboth\s+(?P<a>{_NAME})\s+(?:and|&)\s+(?P<b>{_NAME})\s+"
+        r"(?:scor\w*|had|have|has|record\w*|post\w*|put|drop\w*|got|get|went|play\w*)\b"
+    ),
+    re.compile(
+        rf"(?P<a>{_NAME})\s+(?:and|&)\s+(?P<b>{_NAME})\s+"
+        r"(?:scor\w*|had|have|has|record\w*|post\w*|put|drop\w*|got|get)\b"
+        r".*\b(?:same\s+game|together)\b"
+    ),
+)
+
+
+def _player_at_edge(words: list[str], *, last: bool) -> str | None:
+    """The player named by the last (or first) 1 to 3 words, longest first."""
+    from nbatools.commands._matchup_utils import detect_player
+
+    for size in (3, 2, 1):
+        if len(words) < size:
+            continue
+        name = " ".join(words[-size:] if last else words[:size])
+        found = detect_player(name)
+        if found:
+            return found
+    return None
+
+
+def _two_players_in_one_game(text: str) -> bool:
+    for pattern in _TWO_PLAYERS_ONE_GAME:
+        for m in pattern.finditer(text):
+            first = _player_at_edge(m.group("a").split(), last=True)
+            second = _player_at_edge(m.group("b").split(), last=False)
+            if first and second and first != second:
+                return True
+    return False
+
+
 def _refuse_other_player_stat(route: str | None, route_kwargs: dict, text: str) -> None:
     player = route_kwargs.get("player")
     if route and route not in _PLAYER_ROUTES:
@@ -1134,6 +1175,13 @@ def _refuse_other_player_stat(route: str | None, route_kwargs: dict, text: str) 
             if "two_players" not in blocked:
                 route_kwargs["unsupported_filters"] = [*blocked, "two_players"]
             return
+
+    if _two_players_in_one_game(text):
+        # "LeBron and AD both scored 30" answered with LeBron's games alone.
+        blocked = list(route_kwargs.get("unsupported_filters") or [])
+        if "two_players" not in blocked:
+            route_kwargs["unsupported_filters"] = [*blocked, "two_players"]
+        return
 
     own = set(str(player).lower().split())
     for m in _OTHER_PLAYER_STAT.finditer(text):
