@@ -217,6 +217,7 @@ def test_one_game_since_a_relative_season_searches_that_span(query, seasons, pic
     [
         "last time lebron and ad both scored 30 since last season",
         "first time lebron and ad both scored 30 since last season",
+        "last time lebron and ad each scored 30 since last season",
     ],
 )
 def test_group_wording_is_not_answered_for_one_player(query):

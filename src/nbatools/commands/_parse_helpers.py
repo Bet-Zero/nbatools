@@ -853,7 +853,10 @@ _SEASONS_AGO = re.compile(
     r"(?!\s+(?:today|tonight|tomorrow|yesterday|this\s+(?:week|month)|on\s+this\s+(?:day|date)))"
 )
 # Two players in one game ("LeBron and AD both"), not "both 30 points and 10".
-_GROUP_WORDING = re.compile(r"\b(?:and|&)\s+[\w.' ]{1,30}?\s+both\b|\bsame\s+game\b|\btogether\b")
+_GROUP_WORDING = re.compile(
+    r"\b(?:and|&)\s+[\w.' ]{1,30}?\s+both\b|\bsame\s+game\b|\btogether\b"
+    r"|\beach\s+(?:scored|had|recorded|posted|put)\b"
+)
 _SINCE_LAST_SEASON = re.compile(r"\b(since)\s+(?:last|previous)\s+(?:year|season)\b(?!'s|\s+of\b)")
 _TO_LAST_SEASON = re.compile(
     r"\b((?:19|20)\d{2}-\d{2}\s+(?:to|through|thru|until))\s+(?:the\s+)?(?:last|previous)\s+"
