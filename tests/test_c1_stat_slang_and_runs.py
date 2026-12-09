@@ -112,6 +112,20 @@ def test_rows_match_the_fixture(query, player, bounds):
         "30 points 5 turnovers or fewer",
         "30 points 5 turnovers max",
         "at least 30 points 10 rebounds",
+        # Capped: "to" before, "and under" after.
+        "lebron limited to 10 points 5 rebounds",
+        "lebron up to 30 points 10 rebounds",
+        "lebron held to 10 points 5 rebounds",
+        "lebron 20 points 5 rebounds and under",
+        "lebron 20 points 5 rebounds and fewer",
+        "lebron 20 points 5 rebounds and below",
+        # The other side's line: the opponent readers keep it.
+        "lakers allowed 110 points 45 rebounds",
+        "lakers gave up 110 points 45 rebounds",
+        "lakers conceded 120 points 50 rebounds",
+        "lakers opponent 120 points 50 rebounds",
+        "lakers opponents 120 points 50 rebounds",
+        "lakers held teams to 100 points 40 rebounds",
     ],
 )
 def test_space_joined_run_leaves_bounds_to_the_list_reader(text):

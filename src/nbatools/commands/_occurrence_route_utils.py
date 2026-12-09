@@ -215,7 +215,16 @@ _BOUND_WORD_BEFORE = (
 _CHAIN_ITEM = rf"{_CONDITION_NUMBER}\s*[- ]?\s*(?:{_COMPOUND_STAT_WORDS})\b"
 _BARE_CHAIN = re.compile(
     rf"(?:(?<=\s)|^){_BOUND_WORD_BEFORE}{_CHAIN_ITEM}(?:\s+{_CHAIN_ITEM})+"
-    rf"(?!\s*(?:,|&|\band\b)?\s*{_CHAIN_ITEM})(?!\s+(?:or|max|tops|at\s+most|exactly)\b)"
+    rf"(?!\s*(?:,|&|\band\b)?\s*{_CHAIN_ITEM})"
+    r"(?!\s+(?:or|max|tops|at\s+most|exactly|minimum|min|and\s+(?:under|below|fewer|less|lower"
+    r"|over|above|more|up|down|higher))\b)"
+)
+# The run is someone else's line ("lakers allowed 110 points 45 rebounds",
+# "held teams to 100 points") or capped ("limited to", "up to"): the list
+# reader and the opponent readers handle those.
+_NOT_OWN_FLOOR_BEFORE = re.compile(
+    r"\b(?:allow\w*|gave\s+up|give\s+up|giving\s+up|gives\s+up|conced\w*|opp(?:onent)?s?|"
+    r"opponent'?s|held|hold\w*|limit\w*|surrender\w*|to)\b"
 )
 _ITEM_BEFORE = re.compile(rf"{_CHAIN_ITEM}\s*(?:,|&|\band\b|\bor\b)?\s*$")
 
@@ -224,8 +233,10 @@ def _bare_chain(text: str) -> re.Match | None:
     # The whole run or nothing: a match that starts inside a longer run
     # ("under 10 points 10 rebounds 5 assists") would drop its bound.
     for match in _BARE_CHAIN.finditer(text):
-        if not _ITEM_BEFORE.search(text[: match.start()]):
-            return match
+        before = text[: match.start()]
+        if _ITEM_BEFORE.search(before) or _NOT_OWN_FLOOR_BEFORE.search(before):
+            return None
+        return match
     return None
 
 
