@@ -4458,6 +4458,111 @@ def _names_a_person(fragment: str | None, *, require_index: bool = True) -> bool
     )
 
 
+# "biggest wins this season", "worst losses in 2025-26": no team named, so
+# every team's games, ranked by margin later (_margin_ranking). Only one side
+# of each game is listed (the winner's for wins, the loser's for losses), so a
+# game appears once; "closest games" would list each game twice and is left
+# out. Nothing else may be asked: every word must be the margin phrase, a
+# season or date word, a team (the opponent) or filler.
+_LEAGUE_MARGIN_KEYS = frozenset(
+    {
+        "availability_condition_query",
+        "normalized_query",
+        "season",
+        "season_type",
+        "season_defaulted",
+        "explicit_relative_season",
+        "start_season",
+        "end_season",
+        "range_intent",
+        "start_date",
+        "end_date",
+        "stat_resolution_confidence",
+        "team_resolution_confidence",
+        "wins_only",
+        "losses_only",
+        "home_only",
+        "away_only",
+        "opponent",
+        "game_top_n",
+        "top_n",
+    }
+)
+_LEAGUE_MARGIN_FILLER = re.compile(
+    r"\b(?:what|which|were|was|are|is|the|show|me|list|give|top|nba|league|leaguewide|"
+    r"in|of|this|last|season|seasons|year|years|since|so|far|"
+    r"regular|playoffs?|postseason|against|vs|versus|on|at|road|home|away|games?|"
+    r"\d{4}(?:-\d{2,4})?s?)\b|[?.,'-]"
+)
+# "of all time", "ever", "in NBA history": every season.
+_LEAGUE_MARGIN_ALL_TIME = re.compile(
+    r"\b(?:of\s+)?all[-\s]?time\b|\bever\b"
+    r"|\b(?:in\s+)?(?:(?:the\s+)?(?:nba|league)\s+)?history(?:\s+of\s+the\s+(?:nba|league))?\b"
+)
+
+
+def _league_margin_ask(parsed: dict) -> str | None:
+    """None, or how to scope it: "all_time" or "as_parsed"."""
+    q = parsed["normalized_query"]
+    # "blowouts" reads as a win-margin bar (glossary); it is kept.
+    margin_bar = parsed.get("stat") == "win_margin" and parsed.get("max_value") is None
+    allowed = (
+        _LEAGUE_MARGIN_KEYS
+        | {"career_intent", "finder_intent", "bare_year_season"}
+        | ({"stat", "min_value", "threshold_conditions"} if margin_bar else set())
+    )
+    if any(
+        value not in (None, False, [], {}, "", 0)
+        for key, value in parsed.items()
+        if key not in allowed
+    ):
+        return None
+    match = next(
+        (
+            m
+            for rx, (_stat, _asc, side) in _MARGIN_RANKS
+            if side in ("wins_only", "losses_only") and (m := rx.search(q))
+        ),
+        None,
+    )
+    if match is None:
+        return None
+    # "the 10 biggest wins": a count right before the phrase (read as the
+    # number of games); any other number is not read.
+    rest = (
+        re.sub(r"(?<!game\s)(?<!games\s)\b\d{1,2}\s*$", " ", q[: match.start()])
+        + " "
+        + q[match.end() :]
+    )
+    rest = _TEAM_ONE_PATTERN.sub(" ", rest)
+    if parsed.get("start_season") and parsed.get("end_season"):
+        # "in the last 3 seasons": the span the parser read.
+        rest = re.sub(r"\b(?:last|past|previous)\s+\d{1,2}\s+(?:seasons?|years?)\b", " ", rest)
+    all_time = bool(_LEAGUE_MARGIN_ALL_TIME.search(rest))
+    rest = _LEAGUE_MARGIN_ALL_TIME.sub(" ", rest)
+    if margin_bar:
+        # The bar as normalized: "blowouts" -> "wins at 15+ win margin".
+        rest = re.sub(
+            r"\b(?:at|with|by)?\s*(?:a\s+)?\d+\+?\s*(?:point\s+)?(?:win\s+)?margin\b", " ", rest
+        )
+    if _LEAGUE_MARGIN_FILLER.sub(" ", rest).strip():
+        return None
+    if re.search(r"\b(?:last|past|previous)\s+(?:\d+\s+)?years?\b", rest) and not (
+        parsed.get("season") or parsed.get("start_season") or parsed.get("start_date")
+    ):
+        # "last year" is not read as a season here; never answer for this one.
+        return None
+    if parsed.get("career_intent") and (not all_time or re.search(r"\b(?:19|20)\d{2}\b", q)):
+        # "of all time in 2025-26": the parse kept every season and lost the
+        # named one, so it is not answered.
+        return None
+    named_scope = (
+        parsed.get("season") or parsed.get("start_season") or parsed.get("start_date")
+    ) and not (parsed.get("career_intent") or parsed.get("season_defaulted"))
+    # "biggest wins ever since 2020", "in 2025-26 ever": the named scope stands.
+    return "all_time" if all_time and not named_scope else "as_parsed"
+
+
 def _route_parsed_query(parsed: dict) -> dict:
     q = parsed["normalized_query"]
     season = parsed["season"]
@@ -7246,6 +7351,38 @@ def _route_parsed_query(parsed: dict) -> dict:
         _fires, _note = team_threshold_finder_default(parsed)
         if _fires:
             notes.append(_note)
+    elif not team and not player and (_league_scope := _league_margin_ask(parsed)):
+        from nbatools.commands._seasons import EARLIEST_SEASON, default_end_season
+
+        if _league_scope == "all_time":
+            # "biggest wins of all time": every season.
+            season, start_season = None, EARLIEST_SEASON
+            end_season = default_end_season(season_type)
+        elif not (season or start_season or end_season or start_date or end_date):
+            # "biggest wins": this season, as other game lists default.
+            season = default_season_for_context(season_type)
+        parsed.update(season=season, start_season=start_season, end_season=end_season)
+        route = "game_finder"
+        route_kwargs = {
+            "season": season,
+            "start_season": start_season,
+            "end_season": end_season,
+            "start_date": start_date,
+            "end_date": end_date,
+            "season_type": season_type,
+            "team": None,
+            "opponent": opponent,
+            "home_only": home_only,
+            "away_only": away_only,
+            "wins_only": wins_only,
+            "losses_only": losses_only,
+            "stat": stat,
+            "min_value": min_value,
+            "max_value": max_value,
+            "limit": game_top_n or 25,
+            "sort_by": "game_date",
+            "ascending": False,
+        }
     elif (_unrouted_compound := unrouted_compound_event_reason(parsed)) is not None:
         # Two stated event conditions and nothing saying what to do with them.
         # Executing one reading of it invents the aggregation the question left
