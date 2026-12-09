@@ -86,3 +86,35 @@ def test_summaries_over_a_span_are_unchanged(query, route):
     if route:
         assert parsed["route"] == route
     assert (parsed.get("route_kwargs") or {}).get("limit") != 1
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "lakers first win of each season since 2023-24",
+        "lakers first win in every season since 2023-24",
+        "lebron first 30 point game per season since 2023-24",
+        "lebron first 30 point game in each of the last 3 seasons",
+        "last time lebron scored 30 each season since 2023-24",
+    ],
+)
+def test_per_season_wording_keeps_the_by_season_answer(query):
+    # One game per season is asked; a single game for the span would hide it.
+    # The by-season summary, as before this change.
+    parsed = parse_query(query)
+    assert parsed["route"] in {"player_game_summary", "game_summary"}
+    assert "first_qualifying_game" not in (parsed.get("notes") or [])
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "lebron stats since 2024-25 until his first triple double",
+        "lebron games since 2024-25 before his first 30 point game",
+        "lebron stats since 2024-25 after his last triple double",
+    ],
+)
+def test_games_around_a_first_or_last_game_are_not_that_game(query):
+    parsed = parse_query(query)
+    assert "first_qualifying_game" not in (parsed.get("notes") or [])
+    assert (parsed.get("route_kwargs") or {}).get("limit") != 1

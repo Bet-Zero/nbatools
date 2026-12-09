@@ -12939,7 +12939,24 @@ def _asks_one_qualifying_game(q: str) -> bool:
         (re.search(_LAST_SINGLE_QUALIFYING_GAME, q) or re.search(_FIRST_SINGLE_QUALIFYING_GAME, q))
         and not _SINCE_FIRST.search(q)
         and not _GROUP_FIRST.search(q)
+        # "first win of each season since 2023-24": one game per season, which
+        # the by-season summary shows and a single game would hide.
+        and not _PER_SEASON.search(q)
+        # "stats since 2024-25 until his first triple double": the games on
+        # one side of that game, not the game itself.
+        and not _AROUND_A_GAME.search(q)
     )
+
+
+_PER_SEASON = re.compile(
+    r"\b(?:each|every|per|by)\s+season\b|\bin\s+each\s+of\b|\bseason[- ]by[- ]season\b"
+    r"|\bof\s+the\s+season\s+since\b"
+)
+_AROUND_A_GAME = re.compile(
+    r"\b(?:since|before|until|till|after|up\s+to|leading\s+up\s+to)\s+"
+    r"(?:the\s+|his\s+|her\s+|their\s+|its\s+|[\w.-]+(?:'s|s')\s+)?"
+    r"(?:first|earliest|last|latest|most\s+recent)\b"
+)
 
 
 _SINCE_FIRST = re.compile(
