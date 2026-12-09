@@ -203,6 +203,32 @@ _ADJECTIVE_CHAIN = re.compile(
     rf"(?:(?:\s*,\s*|\s+(?:and|&)\s+|\s+){_CONDITION_NUMBER}\s*[- ]?\s*({_COMPOUND_STAT_WORDS}))+"
     r"\s+(?:games?|performances?|nights?|outings?|stat\s*lines?)\b"
 )
+# The game noun left out: "lebron 30 points 10 rebounds" kept only the
+# rebounds. Only a run joined by spaces, with no bound word before it and no
+# further "N stat" after it; lists joined by "and" or commas, and bounds such
+# as "under", "exactly" or "between", stay with the list reader below.
+_BOUND_WORD_BEFORE = (
+    r"(?<!\bunder\s)(?<!\bover\s)(?<!\bexactly\s)(?<!\bleast\s)(?<!\bmost\s)"
+    r"(?<!\bthan\s)(?<!\bbelow\s)(?<!\babove\s)(?<!\bbetween\s)(?<!\band\s)"
+    r"(?<!\bjust\s)(?<!\bonly\s)(?<!\bmax\s)(?<!\bmin\s)(?<![<>=]\s)(?<![<>=])"
+)
+_CHAIN_ITEM = rf"{_CONDITION_NUMBER}\s*[- ]?\s*(?:{_COMPOUND_STAT_WORDS})\b"
+_BARE_CHAIN = re.compile(
+    rf"(?:(?<=\s)|^){_BOUND_WORD_BEFORE}{_CHAIN_ITEM}(?:\s+{_CHAIN_ITEM})+"
+    rf"(?!\s*(?:,|&|\band\b)?\s*{_CHAIN_ITEM})(?!\s+(?:or|max|tops|at\s+most|exactly)\b)"
+)
+_ITEM_BEFORE = re.compile(rf"{_CHAIN_ITEM}\s*(?:,|&|\band\b|\bor\b)?\s*$")
+
+
+def _bare_chain(text: str) -> re.Match | None:
+    # The whole run or nothing: a match that starts inside a longer run
+    # ("under 10 points 10 rebounds 5 assists") would drop its bound.
+    for match in _BARE_CHAIN.finditer(text):
+        if not _ITEM_BEFORE.search(text[: match.start()]):
+            return match
+    return None
+
+
 _CHAIN_PART = re.compile(rf"{_CONDITION_NUMBER}\s*[- ]?\s*({_COMPOUND_STAT_WORDS})\b")
 
 # Fan shorthand for points and rebounds, "30 and 10 games" / "30/10 games".
@@ -211,7 +237,7 @@ _FAN_COMBO = re.compile(r"(?<!\bbetween )\b(\d{1,2})\s*(?:and\s+|/\s*)?(\d{1,2})
 
 
 def _chain_conditions(text: str) -> list[dict] | None:
-    match = _ADJECTIVE_CHAIN.search(text)
+    match = _ADJECTIVE_CHAIN.search(text) or _bare_chain(text)
     if match is None:
         return None
     conditions: list[dict] = []

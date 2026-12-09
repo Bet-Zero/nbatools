@@ -2043,8 +2043,11 @@ _ONE_TEAM_RATING_BOARD = re.compile(
 _WON_IT_ALL = re.compile(r"\b(win|won|wins|winning)\s+it\s+all\b")
 # Fan slang for a scoring night: "30 piece", "a 50 bomb", "40 burger" are points.
 # 20 or more: "10 bombs" is more often ten threes.
+# "30+ piece" keeps its "+"; "thirty piece" is spelt out.
 _SCORING_SLANG = re.compile(
-    r"\b([2-9]\d|\d{3})(?!\d)\s*-?\s*(?:piece|bomb|burger)s?\b", re.IGNORECASE
+    r"\b([2-9]\d\+?|\d{3}\+?|twenty|thirty|forty|fifty|sixty|seventy)(?![\d+])\s*-?\s*"
+    r"(?:piece|bomb|burger)s?\b",
+    re.IGNORECASE,
 )
 # "who won the 2016 Finals" is the title question ("who won the 2016 title").
 _WHO_WON_THE_FINALS = re.compile(
@@ -3004,10 +3007,23 @@ def _number_word(m: re.Match) -> str:
     return str(_NUMBER_WORDS[m.group("tens")] + _NUMBER_WORDS.get(m.group("unit") or "", 0))
 
 
+# "10 boards", "10 dimes", "3 swipes": the bound readers know "rebounds",
+# "assists" and "steals" ("lebron 30 points and 10 boards" kept only the
+# points).
+_STAT_SLANG_AFTER_NUMBER = (
+    (re.compile(r"\b(\d+\+?)\s*(?:boards?|rebs)\b"), r"\1 rebounds"),
+    (re.compile(r"\b(\d+\+?)\s*dimes\b"), r"\1 assists"),
+    (re.compile(r"\b(\d+\+?)\s*swipes\b"), r"\1 steals"),
+)
+
+
 def _stat_spellings(q: str) -> str:
     for pattern, replacement in _STAT_SPELLINGS:
         q = pattern.sub(replacement, q)
-    return _NUMBER_BEFORE_STAT.sub(_number_word, q)
+    q = _NUMBER_BEFORE_STAT.sub(_number_word, q)
+    for pattern, replacement in _STAT_SLANG_AFTER_NUMBER:
+        q = pattern.sub(replacement, q)
+    return q
 
 
 # "which teams are over .500 against the Celtics": each team's record against
