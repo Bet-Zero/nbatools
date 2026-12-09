@@ -12942,9 +12942,9 @@ def _first_qualifying_game(parsed: dict) -> dict:
 # "how many games in a row have the Lakers won", "how many home games have
 # they won in a row" (the outcome is the verb, not "wins in a row").
 _HOW_MANY_WON_IN_A_ROW = re.compile(
-    r"\bhow\s+many\s+(?:(?:home|road|away|playoff|postseason)\s+)?(?:games?\s+)?"
+    r"\bhow\s+many\s+(?!(?:playoff\s+|road\s+)?(?:seasons?|series|trips?|months?|years?|titles?|championships?)\b)(?:(?:home|road|away|playoff|postseason)\s+)?(?:games?\s+)?"
     r"(?:(?:straight|consecutive|in\s+a\s+row)\b.*\b(?:won|win|lost|lose)\b"
-    r"|(?:[\w.'-]+\s+){0,4}?(?:won|win|lost|lose)\s+(?:games?\s+)?"
+    r"|(?:(?!(?:when|while|after|before|since|until|if|that|think)\b)[\w.'-]+\s+){0,6}?(?:won|win|lost|lose)\s+(?:games?\s+)?"
     r"(?:straight|consecutive|in\s+a\s+row)\b)"
 )
 

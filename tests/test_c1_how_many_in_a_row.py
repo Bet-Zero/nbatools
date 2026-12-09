@@ -141,3 +141,33 @@ def test_plain_how_many_wins_is_still_a_count():
     result = execute_natural_query("how many games have the lakers won")
     assert result.result_status == "ok"
     assert "count" in result.result.to_dict()["sections"]
+
+
+@pytest.mark.parametrize(
+    "query,team",
+    [
+        ("how many games in a row have the los angeles lakers won", "LAL"),
+        ("how many games have the golden state warriors won in a row", "GSW"),
+        ("how many in a row have the lakers won most recently", "LAL"),
+    ],
+)
+def test_full_team_names_and_most_recently_are_the_current_run(query, team):
+    expected = _current_run(_team_games(team)["wl"] == "W")
+    assert _streak(query)["streak_length"] == expected
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        # Not a run of games.
+        "how many seasons have the lakers won in a row",
+        "how many road trips have the lakers won in a row",
+        # The run is in a side clause; the question is about something else.
+        "how many games did the knicks play after they lost in a row",
+        "how many people think the lakers have won in a row",
+    ],
+)
+def test_other_units_and_side_clauses_are_not_a_game_streak(query):
+    from nbatools.commands.natural_query import parse_query
+
+    assert parse_query(query)["route"] != "team_streak_finder"
