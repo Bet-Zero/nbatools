@@ -817,19 +817,15 @@ def extract_relative_season(text: str, season_type: str) -> str | None:
     if re.search(r"\b(?:last|previous)\s+season\b", text) or re.search(
         # "Lakers record last year": the season before this one, as titles and
         # playoff rounds already read it. "over the last year" is a span.
-        r"(?<!the\s)\b(?:last|previous)\s+year\b",
+        # "his last year", "Kobe's last year", "last year of his contract":
+        # the player's own final season, not the league's previous one.
+        r"(?<!the\s)(?<!his\s)(?<!her\s)(?<!their\s)(?<!its\s)(?<!'s\s)"
+        r"\b(?:last|previous)\s+year\b(?!\s+of\b)",
         text,
     ):
         from nbatools.commands._seasons import previous_season
 
         return previous_season(season_type)
-    if ago := _SEASONS_AGO.search(text):
-        # "2 years ago", "three seasons ago": counted back from the current
-        # season, as "last season" is (1 season ago).
-        from nbatools.commands._seasons import default_end_season, int_to_season, season_to_int
-
-        n = _AGO_NUMBERS.get(ago.group(1)) or int(ago.group(1))
-        return int_to_season(season_to_int(default_end_season(season_type)) - n)
     return None
 
 
@@ -849,7 +845,54 @@ _AGO_NUMBERS = {
 _SEASONS_AGO = re.compile(
     r"\b(\d{1,2}|a|one|two|three|four|five|six|seven|eight|nine|ten)\s+"
     r"(?:seasons?|years?)\s+ago\b"
+    # "a year ago today / this week" is a date a year back, not a season.
+    r"(?!\s+(?:today|tonight|yesterday|this\s+(?:week|month)))"
 )
+
+
+def rewrite_seasons_ago(text: str) -> str:
+    """ "Lakers record 2 years ago" -> "Lakers record 2023-24".
+
+    Counted back from the current season, as "last season" is (one season
+    ago), for both season types. Written as the season so that every season
+    reader handles it: "since 2 years ago", "from 3 years ago to last year",
+    "2 years ago and last year".
+    """
+    since_last = _SINCE_LAST_SEASON.search(text)
+    if not (_SEASONS_AGO.search(text) or since_last):
+        return text
+    from nbatools.commands._seasons import default_end_season, int_to_season, season_to_int
+
+    current = season_to_int(default_end_season("Regular Season"))
+
+    def _season(match: re.Match) -> str:
+        n = _AGO_NUMBERS.get(match.group(1)) or int(match.group(1))
+        season = int_to_season(current - n)
+        before = text[: match.start()]
+        # "since the trade two years ago": from then on, as "since 2023-24" is.
+        clause = re.split(r",|;|\b(?:and|but|vs\.?|versus|to|through|thru|until)\b", before)[-1]
+        if re.search(r"\bsince\b", clause) and not re.search(r"\bsince\s*$", before):
+            return f"since {season}"
+        return season
+
+    text = _SEASONS_AGO.sub(_season, text)
+    # "since last year" runs through this season; "from 3 years ago to last
+    # year" ends at last season.
+    previous = int_to_season(current - 1)
+    text = _SINCE_LAST_SEASON.sub(lambda m: f"{m.group(1)} {previous}", text)
+    if re.search(
+        r"\b(?:19|20)\d{2}-\d{2}\s+(?:to|through|thru|until)\s+(?:the\s+)?(?:last|previous)\s+(?:year|season)\b",
+        text,
+    ):
+        text = re.sub(
+            r"\b(to|through|thru|until)\s+(?:the\s+)?(?:last|previous)\s+(?:year|season)\b(?!'s)",
+            lambda m: f"{m.group(1)} {previous}",
+            text,
+        )
+    return text
+
+
+_SINCE_LAST_SEASON = re.compile(r"\b(since)\s+(?:last|previous)\s+(?:year|season)\b(?!'s|\s+of\b)")
 
 
 _RANGE_POINT = r"((?:19|20)\d{2}(?:-\d{2})?)(?![-\d])"

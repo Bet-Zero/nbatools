@@ -218,7 +218,9 @@ When every season is searched, the answer notes the data starts in 1996-97.
 **Seasons ago (2026-12-09).** `Lakers record 2 years ago`, `LeBron stats three
 seasons ago` and `a year ago` count back from the current season, as `last
 season` does. `last year` is the season before this one; `over the last year`
-is unchanged. `since 2 years ago` runs from that season through this one.
+is unchanged, and `his last year` is not read as last season. `since 2 years
+ago` and `since last year` run from that season through this one; `from 3 years
+ago to last year` is a span. `a year ago today` is not read as a season.
 
 ## Summaries
 

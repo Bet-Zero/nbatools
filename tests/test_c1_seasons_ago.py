@@ -63,3 +63,59 @@ def test_a_count_of_years_that_is_not_ago_is_unchanged():
     # "in the last 2 years" is a span word the parser already reads.
     kwargs = parse_query("lakers record over the last 2 years")["route_kwargs"]
     assert (kwargs.get("start_season"), kwargs.get("end_season")) == ("2024-25", "2025-26")
+
+
+def test_seasons_ago_count_from_the_regular_season_like_last_season(monkeypatch):
+    # In December the latest playoffs are a season behind the latest regular
+    # season; "a year ago" and "last season" still name the same season.
+    from nbatools.commands import _seasons
+
+    monkeypatch.setattr(
+        _seasons,
+        "latest_served_season",
+        lambda season_type: "2024-25" if season_type == "Playoffs" else "2025-26",
+    )
+    last = parse_query("celtics playoff record last season")["route_kwargs"]["season"]
+    assert last == "2024-25"
+    assert parse_query("celtics playoff record a year ago")["route_kwargs"]["season"] == last
+    assert parse_query("celtics playoff record 2 years ago")["route_kwargs"]["season"] == "2023-24"
+
+
+def test_a_year_ago_today_is_a_date_not_a_season():
+    # The season is not changed while the date window stays on today.
+    assert parse_query("lebron stats a year ago today")["route_kwargs"].get("season") == (
+        parse_query("lebron stats today")["route_kwargs"].get("season")
+    )
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "kobe stats his last year",
+        "kobe's last year stats",
+        "lebron last year of his contract",
+    ],
+)
+def test_a_players_last_year_is_not_last_season(query):
+    assert parse_query(query).get("season") != "2024-25"
+
+
+@pytest.mark.parametrize(
+    "query,span",
+    [
+        ("lebron stats since the trade two years ago", ("2023-24", "2025-26")),
+        ("lebron stats from 3 years ago to last year", ("2022-23", "2024-25")),
+        ("lebron stats since last year", ("2024-25", "2025-26")),
+        ("lebron stats since last season", ("2024-25", "2025-26")),
+    ],
+)
+def test_spans_with_seasons_ago_and_last_year(query, span):
+    kwargs = parse_query(query)["route_kwargs"]
+    assert (kwargs.get("start_season"), kwargs.get("end_season")) == span
+
+
+@pytest.mark.parametrize(
+    "query", ["lebron stats two years ago and last year", "lebron stats last season vs 2 years ago"]
+)
+def test_both_named_seasons_are_kept(query):
+    assert parse_query(query).get("season_list") == ["2023-24", "2024-25"]
