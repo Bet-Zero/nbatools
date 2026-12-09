@@ -30,17 +30,10 @@ current `main`. Previous checkpoint:
   season); the ledger hasn't been re-scored yet.
   [Ledger](core1-acceptance-map.json) · [Original list](acceptance-baseline-pr582.md)
 - **Question scoreboard** (`make question-scoreboard`, 111 fan-style
-  questions, live site): **108 correct, 2 wrong, 1 refused, 0 errors** after
-  PR #765 (2026-12-08; 22 also had a number checked against the public
-  record). Since 106 / 4 / 1 / 0 after #760: a bare `Jokic triple doubles`
-  lists his games, and achievement lists follow "this season, else all"
-  (#762); "how many times have the Warriors beaten the Cavs in the Finals"
-  counts series (3, Cleveland 1), decided overnight by the agent under B's
-  standing "make the best call" instruction (#763); one player's or team's
-  season list shows every match, and last N shows all N (#764); "how many
-  Finals games ..." counts Finals games (#765). Earlier: 103 / 5 / 3 / 0
-  after #756, baseline 76 / 25 / 10 / 0 on 2026-12-06. The 3 remaining
-  misses are data, not parsing:
+  questions, live site): **108 correct, 2 wrong, 1 refused, 0 errors**,
+  re-run 2026-12-09 after #774 (22 also had a number checked against the
+  public record). Unchanged since #765: the last ten PRs fixed wordings the
+  scoreboard doesn't ask. The 3 remaining misses are data, not parsing:
   1. **The data says otherwise (2):** "Bucks with Giannis" (the data has him
      on Miami in 2026-27) and "Nuggets when Jokic doesn't play" (he hasn't
      missed a game this season). Both answers are honest; the cases may need
@@ -48,27 +41,51 @@ current `main`. Previous checkpoint:
   2. **Data not published yet (1):** "best defensive team this year" says
      defensive rating isn't in the 2026-27 team data (no other stat is
      ranked in its place).
+- **Since the last checkpoint (#767 to #775, 2026-12-08/09):** "show 10 ...
+  games" lists 10 (#767); "this month" is the 1st through the last loaded day
+  (#768, #769); "with stats" is a display ask, not a teammate (#770); "3
+  LeBron and Luka games" refuses instead of listing LeBron alone (#771);
+  "biggest wins" with no team ranks every team's games, this season unless a
+  season or "ever" is named (#772); "last time ..." gives the single most
+  recent game from any season (#773); "first time ..." / "first triple
+  double" gives the earliest game, from any season, noting the data starts
+  in 1996-97 (#774); "N years ago", "last year", "since 2 years ago" and
+  "from 3 years ago to last year" name seasons (#775). Each had a separate
+  review, the real-data check and a live probe. **#775 is merged but not
+  live yet:** Vercel's free plan rate-limited the deploy ("retry in 24
+  hours", 2026-12-09); the next deploy carries it. Probe it then ("lakers
+  record 2 years ago" should be 2024-25 on live data).
 
 ### Next actions, in order
 
 1. **Product work: a new batch of fan questions, then the known gaps**,
    shared logic first, and report the scoreboard to B weekly in plain
    English. Known gaps (each found and checked, none fixed yet):
-   - Dropped clauses: "with luka" and "this month" on achievement and
-     stat-bar lists; "show 10 ... games" ignores the 10; "sorted by date"
-     keeps stat order; "first/earliest game with ..." ignores "first";
-     "in a row" / streak counts ("how many games in a row have the Warriors
-     won") give a plain total; "by 20+" with no stat; "lebron 30 piece and
-     10 boards" drops the second condition; "compare A and B with <name>".
+   - Dropped clauses: "with luka" on achievement and stat-bar lists; "sorted
+     by date" keeps stat order; "in a row" / streak counts give a plain
+     total; "by 20+" with no stat; "lebron 30 piece and 10 boards" drops the
+     second condition; "compare A and B with <name>"; "last 5 games lebron
+     and luka" and "lebron and davis games" (an ambiguous second name) drop
+     the second player; "since 2 years ago but not last season" drops the
+     "but not"; "first time ... since <season>" and "last time ... since
+     <season>" give a summary, not the game; "lebron first 3 30 point games"
+     ignores "first".
    - Wrong reading: "the Nuggets were beaten by the Lakers" (passive) and
      "eliminated / knocked out" drop the first team; "in the playoffs in the
-     2020s" goes to the by-decade board and refuses; "how many Finals games
-     have the Celtics lost" / "... in the 2010 Finals" lose the round when
-     "games" comes before the round; "Finals game 7s" ignores the round.
-   - Missing answers: "last time LeBron scored 20" returns a list;
-     "highest scoring season ever" and decade wordings don't rank per season;
-     "who won the Finals 2 years ago" lists every title; "is he averaging 25
-     points" keeps the game list; "how many Finals game MVPs" fails.
+     2020s" goes to the by-decade board and refuses; "Finals game 7s" ignores
+     the round; "over the last year" answers for the current season; "this
+     year vs last year" spans past the data; "a year ago today" answers for
+     today; "compare lebron 2023-24 to last season" is read as a span.
+   - Missing answers: "highest scoring season ever" and decade wordings don't
+     rank per season; "is he averaging 25 points" keeps the game list; "how
+     many Finals game MVPs" fails; "who scored the most the last time X
+     played Y" gives a season board; "lebron stats when he plays the
+     celtics" lists games instead of summarizing; "since the last time ..."
+     lists rather than counting games after it; "last time a player scored
+     40" and "blowouts in 2025-26" (no "biggest") are unrouted; league-wide
+     "closest games"; "biggest wins over the last 2 years"; "lebron first
+     quarter points" returns nothing; "since the All-Star break 2 years ago"
+     ignores "2 years ago".
    - Upkeep: the two ranking-word regexes (natural_query `_RANKING_WORDS`,
      query_service `_RANKED_LIST_WORDS`) have drifted; the off-topic refusal
      ends with a generic "try removing this filter" line.
@@ -99,8 +116,10 @@ current `main`. Previous checkpoint:
 
 ### Blocked / needs B
 
-- Whether "how many times have the Warriors beaten the Cavs in the Finals"
-  should count series (3) instead of games (15). Asked 2026-12-08.
+- Vercel's free plan limits deploys per day; on busy days merges wait up to
+  24 hours to go live (hit on 2026-12-08 and 2026-12-09). Upgrading or
+  batching merges is B's call.
+
 - Running the branch-cleanup script ([branch-cleanup](branch-cleanup/README.md)).
 
 Later, once: turning on the routine data lane, after a
