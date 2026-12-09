@@ -216,8 +216,7 @@ _CHAIN_ITEM = rf"{_CONDITION_NUMBER}\s*[- ]?\s*(?:{_COMPOUND_STAT_WORDS})\b"
 _BARE_CHAIN = re.compile(
     rf"(?:(?<=\s)|^){_BOUND_WORD_BEFORE}{_CHAIN_ITEM}(?:\s+{_CHAIN_ITEM})+"
     rf"(?!\s*(?:,|&|\band\b)?\s*{_CHAIN_ITEM})"
-    r"(?!\s+(?:or|max|tops|at\s+most|exactly|minimum|min|and\s+(?:under|below|fewer|less|lower"
-    r"|over|above|more|up|down|higher))\b)"
+    r"(?!\s+(?:or|max|tops|at\s+most|exactly|and\s+(?:under|below|fewer|less|lower|down))\b)"
 )
 # The run is someone else's line ("lakers allowed 110 points 45 rebounds",
 # "held teams to 100 points") or capped ("limited to", "up to"): the list
@@ -229,11 +228,16 @@ _NOT_OWN_FLOOR_BEFORE = re.compile(
 _ITEM_BEFORE = re.compile(rf"{_CHAIN_ITEM}\s*(?:,|&|\band\b|\bor\b)?\s*$")
 
 
+# "from 2023-24 to 2024-25", "2020 to 2024": a span, not a cap.
+_SEASON_RANGE_TO = re.compile(r"\b\d{4}(?:-\d{2})?\s+(?:to|through|thru)\s+\d{4}(?:-\d{2})?\b")
+
+
 def _bare_chain(text: str) -> re.Match | None:
     # The whole run or nothing: a match that starts inside a longer run
     # ("under 10 points 10 rebounds 5 assists") would drop its bound.
     for match in _BARE_CHAIN.finditer(text):
         before = text[: match.start()]
+        before = _SEASON_RANGE_TO.sub(" ", before)
         if _ITEM_BEFORE.search(before) or _NOT_OWN_FLOOR_BEFORE.search(before):
             return None
         return match
@@ -537,8 +541,12 @@ def wants_occurrence_leaderboard(text: str) -> bool:
 
     return bool(
         re.search(
-            # "at most 1 turnover" is a bound, not a ranking.
-            r"\b((?<!\bat )(?<!\bno )most|leaders?|top(?:\s+\d+)?|rank|ranked|ranking"
+            # "at most 1 turnover" is a bound, not a ranking; "vs top teams"
+            # is an opponent filter ("lebron vs top teams 25 points and 8
+            # rebounds" answered a league board without LeBron).
+            r"\b((?<!\bat )(?<!\bno )most|leaders?"
+            r"|top(?!(?:\s+\d+)?\s+(?:teams?|opponents?|defen[cs]es?|seeds?|competition|contenders?"
+            r"|clubs?|squads?)\b)(?:\s+\d+)?|rank|ranked|ranking"
             r"|who\s+(?:leads?|led)|(?:largest|highest|most)\s+counts?)\b",
             text,
         )
@@ -664,6 +672,16 @@ def try_compound_occurrence_route(parsed: dict) -> tuple[str, dict] | None:
         and not re.search(r"\b(last|past|recent)\s+\d+\s+games?\b", q)
         and (occurrence_leaderboard_intent or count_intent or team_leaderboard_intent)
         and not (not count_intent and _team_ranked_games(team, q))
+        # One named player with only "top teams" behind the team-board flag:
+        # an opponent filter on his games, not a league board ("lebron vs
+        # top teams 25 points and 8 rebounds" dropped LeBron).
+        and not (
+            player
+            and not player_a
+            and not player_b
+            and not count_intent
+            and not occurrence_leaderboard_intent
+        )
     ):
         occ_season = season
         occ_start = start_season

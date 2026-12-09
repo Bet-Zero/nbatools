@@ -132,3 +132,38 @@ def test_space_joined_run_leaves_bounds_to_the_list_reader(text):
     from nbatools.commands._occurrence_route_utils import _chain_conditions
 
     assert _chain_conditions(text) is None
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "lebron vs top teams 25 points 8 rebounds",
+        "lebron against top teams 25 points 8 rebounds",
+        "lebron 25 points 8 rebounds vs top teams",
+        "lebron vs top teams games with 25 points 8 rebounds",
+        "lebron vs top opponents 25 points 8 rebounds",
+        "lebron vs top teams 25 points and 8 rebounds",
+    ],
+)
+def test_top_teams_is_his_opponent_filter_not_a_league_board(query):
+    # Answered a league board without LeBron.
+    parsed = parse_query(query)
+    kwargs = parsed["route_kwargs"]
+    assert parsed["route"] == "player_game_finder"
+    assert kwargs["player"] == "LeBron James"
+    assert kwargs["opponent_quality"]["surface_term"] == "top teams"
+    assert _conditions(query) == [("pts", 25.0), ("reb", 8.0)]
+
+
+@pytest.mark.parametrize(
+    "query,expected",
+    [
+        # A season span before the run is not a cap.
+        ("lebron from 2023-24 to 2024-25 30 points 10 rebounds", [("pts", 30.0), ("reb", 10.0)]),
+        # Upward words after the run are the floor it already reads.
+        ("lebron 30 points 10 rebounds and up", [("pts", 30.0), ("reb", 10.0)]),
+        ("lebron 20 points 5 rebounds minimum", [("pts", 20.0), ("reb", 5.0)]),
+    ],
+)
+def test_spans_and_floor_words_keep_the_run(query, expected):
+    assert _conditions(query) == expected
