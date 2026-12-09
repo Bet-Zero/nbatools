@@ -4023,7 +4023,11 @@ def extract_opponent_points_allowed_conditions(text: str) -> list[dict]:
         r"for|with|without|while|but|after|before|home|away|road|games?)\b"
         # or the next item of a space-joined list ("allowed 110 points 45
         # rebounds").
-        rf"|(?<=\s)\d+\+?\s*(?:{STAT_PATTERN})\b))"
+        # A trailing cap ("40 rebounds or fewer") would bind only the last
+        # item: the list is then left as before.
+        rf"|(?<=\s)\d+\+?\s*(?:{STAT_PATTERN})\b"
+        r"(?!(?:\s+(?:\d+\+?\s*)?[a-z%]+)*?\s+(?:or\s+(?:fewer|less|under|below)|max|tops|at\s+most"
+        r"|and\s+(?:under|below|fewer|less))\b)))"
     )
     patterns = [
         r"\b(?:opponents?|(?:the\s+)?(?:other|opposing)\s+team)\s+"

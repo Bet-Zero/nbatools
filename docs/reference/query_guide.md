@@ -156,7 +156,7 @@ list `with 30 points and 10 rebounds`; with a bound word (`under`, `exactly`,
 `or fewer`) the list reader reads it as before. After `allowed`, `gave up`,
 `conceded`, `surrendered` or `held teams to`, the run is the opponents' line
 (`Lakers allowed 110 points 45 rebounds` is `allowed 110 points and 45
-rebounds`), as is `Lakers opponents 120 points 50 rebounds`. A player's games or averages against a named
+rebounds`); with a trailing cap (`40 rebounds or fewer`) it reads as before. A player's games or averages against a named
 team with no season (`Luka games vs the Celtics`, `Luka stats vs the
 Celtics`) follow "this season, else all", like a stat bar. `<player> stats vs
 <team>` gives his averages against that team (like `averages vs`); `games
