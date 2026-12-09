@@ -3890,6 +3890,17 @@ def _build_parse_state(query: str) -> dict:
             if len(resolved_clauses) == 2 and with_player != without_player:
                 mixed_availability = AvailabilityConjunction(tuple(resolved_clauses))
 
+    if (
+        team_streak_request
+        and team_streak_request.get("special_condition") in ("wins", "losses")
+        and _HOW_MANY_WON_IN_A_ROW.search(q)
+        and not re.search(r"\bstreaks?\b|\bteams?\b", q)
+        and (player or not team)
+    ):
+        # "how many games in a row has LeBron won" is not a team's run, and
+        # "how many in a row have they won" names no team; neither is read
+        # as every team's streak.
+        team_streak_request = None
     wins_only, losses_only = detect_wins_losses(q)
     if team_streak_request and team_streak_request.get("special_condition") in ("wins", "losses"):
         # "how many teams won 8 straight": the outcome is the streak itself.
@@ -12926,6 +12937,16 @@ def _first_qualifying_game(parsed: dict) -> dict:
         )
     parsed["notes"] = notes + ["first_qualifying_game"]
     return parsed
+
+
+# "how many games in a row have the Lakers won", "how many home games have
+# they won in a row" (the outcome is the verb, not "wins in a row").
+_HOW_MANY_WON_IN_A_ROW = re.compile(
+    r"\bhow\s+many\s+(?:(?:home|road|away|playoff|postseason)\s+)?(?:games?\s+)?"
+    r"(?:(?:straight|consecutive|in\s+a\s+row)\b.*\b(?:won|win|lost|lose)\b"
+    r"|(?:[\w.'-]+\s+){0,4}?(?:won|win|lost|lose)\s+(?:games?\s+)?"
+    r"(?:straight|consecutive|in\s+a\s+row)\b)"
+)
 
 
 def _asks_one_qualifying_game(q: str) -> bool:

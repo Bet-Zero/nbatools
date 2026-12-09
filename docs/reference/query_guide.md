@@ -294,6 +294,11 @@ Natural examples:
 - `longest Lakers winning streak`
 - `Celtics 5 straight games scoring 120+`
 
+`how many games in a row have the Lakers won` (or `lost`, `... home games ...`)
+gives the current streak, as `Lakers current winning streak` does (2026-12-09).
+A named past season, `did`, `all time` or a stat run (`how many straight 30
+point games has LeBron had`) gives the longest run.
+
 ---
 
 # 2. Structured CLI Examples
