@@ -166,3 +166,29 @@ def test_since_the_last_time_is_not_that_one_game():
     from nbatools.commands.natural_query import parse_query
 
     assert parse_query("lebron games since the last time he scored 40").get("last_n") != 1
+
+
+def test_group_words_elsewhere_keep_the_played_rewrite():
+    # "who played the most minutes" is a group; "the lakers played the
+    # celtics" later in the question still names Boston as the opponent.
+    from nbatools.commands.natural_query import parse_query
+
+    parsed = parse_query("who played the most minutes the last time the lakers played the celtics")
+    assert parsed["route_kwargs"].get("team") == "LAL"
+    assert parsed["route_kwargs"].get("opponent") == "BOS"
+
+
+def test_a_board_question_is_not_widened_to_every_season():
+    from nbatools.commands.natural_query import parse_query
+
+    kwargs = parse_query("who scored the most the last time the lakers played the celtics")[
+        "route_kwargs"
+    ]
+    assert kwargs.get("start_season") != "1996-97"
+
+
+def test_a_widened_playoff_search_drops_the_default_note():
+    result = execute_natural_query("last time lakers played the nuggets in the playoffs")
+    assert result.result_status == "ok"
+    assert result.metadata["start_season"] == "1996-97"
+    assert not any("defaulted" in n for n in result.metadata.get("notes") or [])
