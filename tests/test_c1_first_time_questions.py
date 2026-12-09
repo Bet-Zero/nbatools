@@ -109,3 +109,69 @@ def test_other_first_wording_is_unchanged(query, route):
     parsed = parse_query(query)
     assert parsed["route"] == route
     assert "first_qualifying_game" not in (parsed.get("notes") or [])
+
+
+def _parsed(query: str) -> dict:
+    from nbatools.commands.natural_query import parse_query
+
+    return parse_query(query)
+
+
+def test_at_least_is_a_bar_not_a_ranking():
+    games = _lebron()
+    row = _one_game("first time lebron scored at least 30")
+    assert str(row["game_date"])[:10] == _earliest(games[games["pts"] >= 30])
+
+
+def test_first_win_of_the_season_stays_in_this_season():
+    games = _all("team_game_stats", ("2025-26",)).query("team_abbr == 'LAL' and wl == 'W'")
+    row = _one_game("lakers first win of the season")
+    assert str(row["game_date"])[:10] == _earliest(games)
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["lebron first 30 point game of the season", "first time in the season lebron scored 30"],
+)
+def test_first_game_of_the_season_stays_in_this_season(query):
+    games = _lebron(("2025-26",))
+    row = _one_game(query)
+    assert str(row["game_date"])[:10] == _earliest(games[games["pts"] >= 30])
+    assert not _parsed(query).get("all_seasons_fallback")
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["first time lebron scored 30 in the playoffs", "lebron first double double in the playoffs"],
+)
+def test_a_widened_search_drops_the_one_season_note(query):
+    parsed = _parsed(query)
+    assert parsed["route_kwargs"]["start_season"] == "1996-97"
+    assert not any(n.startswith("no season specified: defaulted") for n in parsed["notes"])
+
+
+@pytest.mark.parametrize(
+    "query", ["lebron first 30 point game with the heat", "first time lebron scored 30"]
+)
+def test_a_widened_search_is_not_run_twice_and_says_where_the_data_starts(query):
+    parsed = _parsed(query)
+    assert not parsed.get("all_seasons_fallback")
+    assert (
+        "career_span: covers 1996-97 onward; earlier seasons are not in the data" in parsed["notes"]
+    )
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "games since the first time lebron scored 30",
+        "lebron games since the first time he scored 40",
+        "first time lebron and ad both scored 30",
+        "first time lebron and ad scored 30",
+        "first time two lakers scored 30 in the same game",
+    ],
+)
+def test_since_and_group_wording_is_not_one_players_first_game(query):
+    parsed = _parsed(query)
+    assert "first_qualifying_game" not in (parsed.get("notes") or [])
+    assert (parsed.get("route_kwargs") or {}).get("limit") != 1
