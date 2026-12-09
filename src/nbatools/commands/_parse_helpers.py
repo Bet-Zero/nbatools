@@ -2137,6 +2137,21 @@ _LAST_SINGLE_QUALIFYING_GAME = (
     + r"|(?<!since\s)(?<!since\sthe\s)\b(?:the\s+)?last\s+time\b(?!\s+out\b)"
     + _LAST_TIME_CONDITION
 )
+# "LeBron's first 30 point game", "first time Jokic had a triple double",
+# "when did the Lakers first score 150": the earliest game that meets it.
+_FIRST_SINGLE_QUALIFYING_GAME = (
+    r"\b(?:first|earliest)\s+(?:"
+    rf"\d+(?={_stat_threshold_after_number(_SINGLE_GAME_NOUN)})"
+    r"|triple[- ]double\b(?!s)|double[- ]double\b(?!s)"
+    r"|(?:win|victory|loss|defeat)\b(?![\s-]+(?:streak|percentage|pct|total)))"
+    r"|\bwhen\s+(?:did|was|has|have)\b.*\bfirst\s+(?:scor\w*|had|have|record\w*|post\w*|"
+    r"drop\w*|put\s+up|made|make|hit|grab\w*|dish\w*|got|get|"
+    r"won|win|lost|lose|played|play|faced|face)\b"
+    + _LAST_TIME_CONDITION
+    + r"|\b(?:the\s+)?first\s+time\b"
+    + _LAST_TIME_CONDITION
+    + r"|\bfirst\s+game\s+(?:with|where|in\s+which)\b"
+)
 _POSSESSIVE_WINDOW = r"\bof\s+(?:the\s+)?(?:[\w.-]+\s+){0,2}[\w.-]+(?:'s|s'|')\s*$"
 _STAT_PERFORMANCE_WORDS = (
     r"\b(?:triple[- ]doubles?|double[- ]doubles?)\b"

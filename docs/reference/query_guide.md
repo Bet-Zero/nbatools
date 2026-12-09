@@ -209,6 +209,9 @@ numbers` asks for the numbers every list already shows, not for a teammate
 the Lakers beat the Celtics` and `when did the Lakers last lose to the
 Celtics` give the single most recent game. `played`, `faced` or `play` before
 a team names the opponent (`Lakers record when playing the Celtics`).
+`first time Kobe scored 80`, `LeBron's first triple double`, `when did the
+Lakers first score 150` and `the Lakers' first win against the Celtics` give
+the earliest such game, from every season unless a season is named.
 
 ## Summaries
 

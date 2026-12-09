@@ -12868,6 +12868,39 @@ def _last_n_in_date_order(parsed: dict) -> dict:
     return parsed
 
 
+def _first_qualifying_game(parsed: dict) -> dict:
+    """ "first time LeBron scored 30", "LeBron's first triple double", "when
+    did the Lakers first score 150": the earliest game that meets it.
+
+    The list was ranked by the stat (or newest first). With no season named,
+    the earliest game is searched in every season, not just this one.
+    """
+    from nbatools.commands._parse_helpers import _FIRST_SINGLE_QUALIFYING_GAME
+    from nbatools.commands._seasons import EARLIEST_SEASON
+
+    q = parsed.get("normalized_query") or ""
+    kwargs = parsed.get("route_kwargs") or {}
+    if (
+        parsed.get("route") not in {"player_game_finder", "game_finder"}
+        or kwargs.get("unsupported_filters")
+        or parsed.get("count_intent")
+        or not re.search(_FIRST_SINGLE_QUALIFYING_GAME, q)
+        or _RANKING_WORDS.search(q)
+        or kwargs.get("last_n")
+    ):
+        return parsed
+    kwargs["sort_by"] = "game_date"
+    kwargs["ascending"] = True
+    kwargs["limit"] = 1
+    if parsed.get("season_defaulted") and kwargs.get("season"):
+        kwargs["start_season"] = EARLIEST_SEASON
+        kwargs["end_season"] = kwargs.pop("season")
+        kwargs["season"] = None
+        parsed.update(season=None, start_season=EARLIEST_SEASON, end_season=kwargs["end_season"])
+    parsed["notes"] = list(parsed.get("notes") or []) + ["first_qualifying_game"]
+    return parsed
+
+
 # "how many games since LeBron's last 30 point game / since LeBron scored
 # 30 / since the Lakers lost": his games after the most recent one.
 _GAMES_SINCE = re.compile(
@@ -13291,7 +13324,11 @@ def _parse_query_once(query: str) -> dict:
 
     return _per_season_games(
         prepare(
-            _yes_no_last_game(_last_n_in_date_order(_finalize_route(_build_parse_state(query))))
+            _yes_no_last_game(
+                _first_qualifying_game(
+                    _last_n_in_date_order(_finalize_route(_build_parse_state(query)))
+                )
+            )
         )
     )
 
