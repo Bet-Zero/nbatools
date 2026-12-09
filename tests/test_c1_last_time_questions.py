@@ -192,3 +192,15 @@ def test_a_widened_playoff_search_drops_the_default_note():
     assert result.result_status == "ok"
     assert result.metadata["start_season"] == "1996-97"
     assert not any("defaulted" in n for n in result.metadata.get("notes") or [])
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "which game was the last time lebron scored 35 against the warriors",
+        "last time lebron scored 35 against the warriors and who won",
+    ],
+)
+def test_who_or_which_without_a_ranking_still_finds_the_game(query):
+    games = _all_lebron().query("pts >= 35 and opponent_team_abbr == 'GSW'")
+    assert _date(_one_game(query)) == _latest(games)

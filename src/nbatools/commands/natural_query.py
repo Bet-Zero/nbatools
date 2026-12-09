@@ -7686,7 +7686,11 @@ def _route_parsed_query(parsed: dict) -> dict:
                 route_kwargs["last_n"] == 1
                 and re.search(_LAST_SINGLE_QUALIFYING_GAME, q)
                 # "who scored the most the last time ...": a board, not the game.
-                and not re.search(r"\b(?:who|whom|which)\b", q)
+                and not re.search(
+                    r"\b(?:who|whom|which)\b.*\b(?:most|least|fewest|highest|lowest|"
+                    r"leading|led|top|best)\b",
+                    q,
+                )
             )
             route_kwargs.update(
                 last_n_reach_back_seasons(
