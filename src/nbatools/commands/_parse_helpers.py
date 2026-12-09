@@ -2482,8 +2482,22 @@ def _streak_length(normalized: str) -> tuple[int | None, str]:
     return length, normalized[: match.start()] + " " + normalized[match.end() :]
 
 
+# "how many games in a row have the Lakers won", "how many straight games has
+# LeBron scored 20": the run alive now (present perfect), as "current" is.
+_HOW_MANY_IN_A_ROW_NOW = re.compile(
+    r"\bhow\s+many\b(?=.*\b(?:straight|consecutive|in\s+a\s+row)\b)(?=.*\b(?:have|has)\b)"
+)
+
+
 def _with_streak_mode(request: dict | None, normalized: str) -> dict | None:
-    if request is not None and _CURRENT_STREAK.search(normalized):
+    if request is not None and (
+        _CURRENT_STREAK.search(normalized)
+        or (
+            _HOW_MANY_IN_A_ROW_NOW.search(normalized)
+            and not request.get("min_streak_length")
+            and not re.search(r"\b(?:longest|most|ever|times)\b", normalized)
+        )
+    ):
         request = {**request, "current": True, "longest": False}
     return request
 
@@ -2717,6 +2731,12 @@ _OUTCOME_STREAK_OF = re.compile(
     r"|\b(win|loss)(?:es|s)?\s+in\s+a\s+row\b"
     # "how many times did the Lakers win 5 straight", "lost 3 in a row"
     r"|\b(win|won|los)(?:e|t|ing)?\s+\d+\s+(?:games?\s+)?(?:straight|consecutive|in\s+a\s+row)\b"
+    # "how many games in a row have the Lakers won", "how many straight have
+    # the Celtics lost", "how many games have the Lakers won in a row"
+    r"|\bhow\s+many\s+(?:games?\s+)?(?:straight|consecutive|in\s+a\s+row)\s+"
+    r"(?:[\w.'-]+\s+){0,4}?(won|win|lost|lose)\b"
+    r"|\bhow\s+many\s+(?:games?\s+)?(?:[\w.'-]+\s+){0,4}?(won|win|lost|lose)\s+"
+    r"(?:games?\s+)?(?:straight|consecutive|in\s+a\s+row)\b"
 )
 # "streak of games without a loss" is unbeaten: the outcome is the other one.
 _NOT_OUTCOME = re.compile(r"\b(?:without|no|zero)\s+(?:a\s+|any\s+)?(win|los)(?:s|ses|ing)?\b")
