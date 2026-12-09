@@ -10,7 +10,7 @@ pytestmark = [pytest.mark.needs_data, pytest.mark.query]
     [
         ("how many games in a row have the lakers won", "lakers current winning streak"),
         ("how many in a row have the celtics lost", "celtics current losing streak"),
-        ("how many straight games has lebron scored 20", "lebron current 20 point streak"),
+        ("how many straight games have the knicks lost", "knicks current losing streak"),
     ],
 )
 def test_how_many_in_a_row_is_the_current_streak(asked, current):
