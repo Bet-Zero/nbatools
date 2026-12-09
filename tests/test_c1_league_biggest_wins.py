@@ -158,8 +158,6 @@ def test_a_count_before_the_phrase_is_read():
         "biggest wins in 2025-26 game 82",
         "biggest wins in 2025-26 at 20",
         "biggest wins in 2025-26 the 5",
-        # "last year" is not read as a season, so it is not answered here.
-        "biggest wins last year",
     ],
 )
 def test_unread_numbers_and_years_are_not_dropped(query):
@@ -174,6 +172,9 @@ def test_unread_numbers_and_years_are_not_dropped(query):
         ("biggest wins in 2025-26 ever", ("2025-26", None, None)),
         ("biggest wins in the last 3 seasons", (None, "2023-24", "2025-26")),
         ("biggest wins in the past 2 seasons", (None, "2024-25", "2025-26")),
+        # "last year" and "N years ago" name one season, counted back from 2025-26.
+        ("biggest wins last year", ("2024-25", None, None)),
+        ("biggest wins 2 years ago", ("2023-24", None, None)),
     ],
 )
 def test_a_named_scope_stands_beside_all_time_words(query, scope):

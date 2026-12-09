@@ -212,6 +212,15 @@ a team names the opponent (`Lakers record when playing the Celtics`).
 `first time Kobe scored 80`, `LeBron's first triple double`, `when did the
 Lakers first score 150` and `the Lakers' first win against the Celtics` give
 the earliest such game, from every season unless a season is named.
+`first win of the season` (or `of the playoffs`) stays in the latest season.
+When every season is searched, the answer notes the data starts in 1996-97.
+
+**Seasons ago (2026-12-09).** `Lakers record 2 years ago`, `LeBron stats three
+seasons ago` and `a year ago` count back from the current season, as `last
+season` does. `last year` is the season before this one; `over the last year`
+is unchanged, and `his last year` is not read as last season. `since 2 years
+ago` and `since last year` run from that season through this one; `from 3 years
+ago to last year` is a span. `a year ago today` is not read as a season.
 
 ## Summaries
 

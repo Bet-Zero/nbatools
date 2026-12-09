@@ -3223,6 +3223,9 @@ def _build_parse_state(query: str) -> dict:
     q = _BUBBLE_SEASON.sub("2019-20 season", q)
     q = _SPACED_SEASON.sub(_expand_spaced_season, q)
     q = _BARE_SHORT_SEASON.sub(_expand_bare_short_season, q)
+    from nbatools.commands._parse_helpers import rewrite_seasons_ago
+
+    q = rewrite_seasons_ago(q)
     if not _STAT_BAND.search(q):
         q = _BARE_DECADE.sub(lambda m: f"the {19 if int(m.group(1)) >= 5 else 20}{m.group(1)}0s", q)
     if _THIS_DECADE.search(q):
