@@ -195,8 +195,9 @@ Ranked asks (`biggest win`, `top 5 games`, `worst shooting games`) show their
 top games without the note. With no team named, `biggest wins in 2021-22`,
 `biggest losses`, `5 biggest blowouts` and `biggest road wins` rank every
 team's games, each game once (the winner's side for wins, the loser's for
-losses). A clause the list can't apply (`biggest wins by rookies`) is not
-answered. `how many` wording gives the full count. A number of
+losses): this season when no season is named, every season for `of all
+time`, `ever` or `in NBA history`. A clause the list can't apply (`biggest
+wins by rookies`, `last year`) is not answered. `how many` wording gives the full count. A number of
 games to show is kept (`show 10 LeBron games with 20 points`: 10;
 `show 10 LeBron games`: his 10 most recent); a number before a stat is a bar
 (`show 30 point games`). `with stats`, `with the box scores` or `with

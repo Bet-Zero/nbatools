@@ -99,3 +99,68 @@ def test_a_named_team_is_unchanged():
     result = execute_natural_query("lakers biggest wins in 2025-26")
     assert result.result_status == "ok"
     assert result.metadata.get("team") == "LAL"
+
+
+@pytest.mark.parametrize(
+    "query,n", [("biggest wins", 25), ("biggest win", 1), ("top 5 wins", 5), ("best wins", 25)]
+)
+def test_no_season_named_is_this_season(query, n):
+    # The fixture's current season is 2025-26.
+    wins = _games().query("wl == 'W'")
+    rows = _finder(query)
+    assert [m for _, m in _keys(rows)] == _top(wins, n)
+
+
+def test_no_season_named_losses_and_road():
+    games = _games()
+    assert [m for _, m in _keys(_finder("biggest losses"))] == _top(
+        games.query("wl == 'L'"), 25, ascending=True
+    )
+    assert [m for _, m in _keys(_finder("biggest road wins"))] == _top(
+        games.query("wl == 'W' and is_away"), 25
+    )
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "biggest wins of all time",
+        "biggest wins ever",
+        "biggest wins in nba history",
+        "biggest wins in league history",
+        "biggest wins in the history of the nba",
+    ],
+)
+def test_all_time_words_search_every_season(query):
+    import pandas as pd
+
+    wins = pd.concat(
+        [
+            data_read_csv(f"raw/team_game_stats/{season}_regular_season.csv")
+            for season in ("2023-24", "2024-25", "2025-26")
+        ]
+    ).query("wl == 'W'")
+    result = execute_natural_query(query)
+    assert result.metadata["start_season"] == "1996-97"
+    rows = _finder(query)
+    assert [m for _, m in _keys(rows)] == _top(wins, 25)
+
+
+def test_a_count_before_the_phrase_is_read():
+    wins = _games().query("wl == 'W'")
+    rows = _finder("show me the 10 biggest wins in 2025-26")
+    assert [m for _, m in _keys(rows)] == _top(wins, 10)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "biggest wins in 2025-26 game 82",
+        "biggest wins in 2025-26 at 20",
+        "biggest wins in 2025-26 the 5",
+        # "last year" is not read as a season, so it is not answered here.
+        "biggest wins last year",
+    ],
+)
+def test_unread_numbers_and_years_are_not_dropped(query):
+    assert execute_natural_query(query).result_status != "ok"
