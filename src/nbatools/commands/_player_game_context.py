@@ -1135,7 +1135,8 @@ _TWO_PLAYERS_ONE_GAME = (
 )
 # "LeBron and AD both healthy": the availability refusal explains it better.
 _AVAILABILITY_WORDS = re.compile(
-    r"\b(?:healthy|injur\w*|out|sit\w*|sat|rest\w*|active|inactive|available|dnp)\b"
+    r"\b(?:healthy|injur\w*|out|sit\w*|sat|rest\w*|active|inactive|available|dnp|"
+    r"missing|missed|absent|sidelined|without|not\s+play\w*)\b"
 )
 
 
