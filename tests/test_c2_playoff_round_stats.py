@@ -133,7 +133,6 @@ def test_round_leaderboard_totals_that_rounds_games():
         "how many finals has LeBron been to",
         "LeBron stats as a first round pick",
         "LeBron stats in the most recent finals",
-        "LeBron finals stats two years ago",
         "LeBron best finals game",
         # Round words framed as anything but "in the <round>" / "<round> stats".
         "Jokic stats in the first and second round",
@@ -163,6 +162,15 @@ def test_round_words_that_are_not_a_round_filter_never_filter(query):
     parsed = parse_query(query)
     situation = (parsed.get("route_kwargs") or {}).get("series_situation")
     assert not (situation and ("round_" in situation or "@" in situation))
+
+
+def test_finals_stats_years_ago_filter_that_seasons_finals():
+    # "two years ago" names a season (2023-24 in the fixture), so it reads as
+    # "LeBron finals stats 2023-24": the Finals of that season.
+    kwargs = parse_query("LeBron finals stats two years ago")["route_kwargs"]
+    assert kwargs["series_situation"] == "round_04"
+    assert (kwargs["season"], kwargs["season_type"]) == ("2023-24", "Playoffs")
+    assert kwargs == parse_query("LeBron finals stats 2023-24")["route_kwargs"]
 
 
 def test_finals_game_number_still_filters():
