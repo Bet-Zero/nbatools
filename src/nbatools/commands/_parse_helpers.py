@@ -2133,7 +2133,8 @@ _LAST_SINGLE_QUALIFYING_GAME = (
     r"won|win|lost|lose|played|play|faced|face)\b"
     + _LAST_TIME_CONDITION
     # "the last time Jokic had a triple double", "last time LeBron scored 20".
-    + r"|\b(?:the\s+)?last\s+time\b(?!\s+out\b)"
+    # "games since the last time he scored 40" is the span after it.
+    + r"|(?<!since\s)(?<!since\sthe\s)\b(?:the\s+)?last\s+time\b(?!\s+out\b)"
     + _LAST_TIME_CONDITION
 )
 _POSSESSIVE_WINDOW = r"\bof\s+(?:the\s+)?(?:[\w.-]+\s+){0,2}[\w.-]+(?:'s|s'|')\s*$"

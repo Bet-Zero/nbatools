@@ -25,3 +25,9 @@ def test_last_time_without_the_is_one_game():
     games = result.result.to_dict()["sections"]["finder"]
     assert len(games) == 1
     assert games[0]["pts"] >= 40
+
+    from nbatools.data_source import data_read_csv
+
+    season = data_read_csv("raw/player_game_stats/2017-18_regular_season.csv")
+    forties = season[(season["player_name"] == "LeBron James") & (season["pts"] >= 40)]
+    assert str(games[0]["game_date"])[:10] == max(str(d)[:10] for d in forties["game_date"])

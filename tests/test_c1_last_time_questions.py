@@ -54,7 +54,7 @@ def test_last_20_point_game(query):
 
 
 def test_last_triple_double():
-    # None in 2025-26, so the search widens to every season.
+    # None in 2025-26; with no season named, every season is searched.
     import pandas as pd
 
     games = pd.concat(
@@ -120,3 +120,49 @@ def test_a_season_question_is_not_one_game():
     parsed = parse_query("when did the lakers last make the playoffs")
     assert parsed["route"] == "playoff_appearances"
     assert parsed.get("last_n") is None
+
+
+def _all_lebron():
+    import pandas as pd
+
+    frame = pd.concat(
+        [
+            data_read_csv(f"raw/player_game_stats/{season}_regular_season.csv")
+            for season in ("2023-24", "2024-25", "2025-26")
+        ]
+    )
+    return frame[frame["player_name"] == "LeBron James"]
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "last time lebron scored 35 against the warriors",
+        "the last time lebron scored 35 against the warriors",
+    ],
+)
+def test_an_older_season_is_searched(query):
+    # The latest such game is two seasons back in the fixture.
+    games = _all_lebron().query("pts >= 35 and opponent_team_abbr == 'GSW'")
+    row = _one_game(query)
+    assert _date(row) == _latest(games)
+    result = execute_natural_query(query)
+    assert result.metadata["start_season"] == "1996-97"
+
+
+def test_older_season_with_when_did_wording():
+    games = _all_lebron().query("reb >= 15")
+    assert _date(_one_game("when did lebron last have 15 rebounds")) == _latest(games)
+
+
+def test_teams_that_played_a_team_is_unchanged():
+    from nbatools.commands.natural_query import parse_query
+
+    parsed = parse_query("teams that played the celtics")
+    assert "against" not in parsed["normalized_query"]
+
+
+def test_since_the_last_time_is_not_that_one_game():
+    from nbatools.commands.natural_query import parse_query
+
+    assert parse_query("lebron games since the last time he scored 40").get("last_n") != 1
