@@ -814,11 +814,42 @@ def extract_relative_season(text: str, season_type: str) -> str | None:
         from nbatools.commands._seasons import season_for_date, today
 
         return season_for_date(today())
-    if re.search(r"\b(?:last|previous)\s+season\b", text):
+    if re.search(r"\b(?:last|previous)\s+season\b", text) or re.search(
+        # "Lakers record last year": the season before this one, as titles and
+        # playoff rounds already read it. "over the last year" is a span.
+        r"(?<!the\s)\b(?:last|previous)\s+year\b",
+        text,
+    ):
         from nbatools.commands._seasons import previous_season
 
         return previous_season(season_type)
+    if ago := _SEASONS_AGO.search(text):
+        # "2 years ago", "three seasons ago": counted back from the current
+        # season, as "last season" is (1 season ago).
+        from nbatools.commands._seasons import default_end_season, int_to_season, season_to_int
+
+        n = _AGO_NUMBERS.get(ago.group(1)) or int(ago.group(1))
+        return int_to_season(season_to_int(default_end_season(season_type)) - n)
     return None
+
+
+_AGO_NUMBERS = {
+    "a": 1,
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+}
+_SEASONS_AGO = re.compile(
+    r"\b(\d{1,2}|a|one|two|three|four|five|six|seven|eight|nine|ten)\s+"
+    r"(?:seasons?|years?)\s+ago\b"
+)
 
 
 _RANGE_POINT = r"((?:19|20)\d{2}(?:-\d{2})?)(?![-\d])"

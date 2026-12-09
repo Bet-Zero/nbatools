@@ -3338,6 +3338,12 @@ def _build_parse_state(query: str) -> dict:
         if season is None:
             season = extract_relative_season(q, season_type)
             explicit_relative_season = season is not None
+            if season and re.search(r"\bsince\s+(?:\w+\s+){1,2}ago\b", q):
+                # "since 2 years ago": from that season through the current one.
+                from nbatools.commands._seasons import default_end_season
+
+                start_season, end_season = season, default_end_season(season_type)
+                season = None
         if season is None and calendar_day is not None:
             season = _seasons.season_for_date(pd.Timestamp(calendar_day).date())
         if season is None:
@@ -4559,6 +4565,11 @@ def _league_margin_ask(parsed: dict) -> str | None:
     if parsed.get("start_season") and parsed.get("end_season"):
         # "in the last 3 seasons": the span the parser read.
         rest = re.sub(r"\b(?:last|past|previous)\s+\d{1,2}\s+(?:seasons?|years?)\b", " ", rest)
+    if parsed.get("season") or parsed.get("start_season"):
+        # "2 years ago": the season the parser read.
+        from nbatools.commands._parse_helpers import _SEASONS_AGO
+
+        rest = _SEASONS_AGO.sub(" ", rest)
     all_time = bool(_LEAGUE_MARGIN_ALL_TIME.search(rest))
     rest = _LEAGUE_MARGIN_ALL_TIME.sub(" ", rest)
     if margin_bar:
