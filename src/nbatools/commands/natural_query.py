@@ -12868,6 +12868,77 @@ def _last_n_in_date_order(parsed: dict) -> dict:
     return parsed
 
 
+def _first_qualifying_game(parsed: dict) -> dict:
+    """ "first time LeBron scored 30", "LeBron's first triple double", "when
+    did the Lakers first score 150": the earliest game that meets it.
+
+    The list was ranked by the stat (or newest first). With no season named,
+    the earliest game is searched in every season, not just this one.
+    """
+    from nbatools.commands._parse_helpers import _FIRST_SINGLE_QUALIFYING_GAME
+    from nbatools.commands._seasons import EARLIEST_SEASON
+
+    q = parsed.get("normalized_query") or ""
+    kwargs = parsed.get("route_kwargs") or {}
+    if (
+        parsed.get("route") not in {"player_game_finder", "game_finder"}
+        or kwargs.get("unsupported_filters")
+        or parsed.get("count_intent")
+        or not re.search(_FIRST_SINGLE_QUALIFYING_GAME, q)
+        # "first time he scored at least 30" is a bar, not a ranking.
+        or _RANKING_WORDS.search(re.sub(r"\bat\s+(?:least|most)\b", " ", q))
+        or kwargs.get("last_n")
+        # "games since the first time he scored 30" asks about the games after it.
+        or _SINCE_FIRST.search(q)
+        # "first time LeBron and AD both scored 30": a game for several
+        # players, which this one-player list cannot answer.
+        or _GROUP_FIRST.search(q)
+    ):
+        return parsed
+    kwargs["sort_by"] = "game_date"
+    kwargs["ascending"] = True
+    kwargs["limit"] = 1
+    # No second search in every season: either every season is searched
+    # below, or the question named this season ("first win of the season").
+    parsed.pop("all_seasons_fallback", None)
+    notes = list(parsed.get("notes") or [])
+    if (
+        parsed.get("season_defaulted")
+        and kwargs.get("season")
+        # "the Lakers' first win of the season" means this season.
+        and not _OF_THE_SEASON.search(q)
+    ):
+        kwargs["start_season"] = EARLIEST_SEASON
+        kwargs["end_season"] = kwargs.pop("season")
+        kwargs["season"] = None
+        parsed.update(season=None, start_season=EARLIEST_SEASON, end_season=kwargs["end_season"])
+        # Every season is already searched: no note saying one was assumed.
+        notes = [n for n in notes if not n.startswith("no season specified: defaulted")]
+        notes.append(
+            f"career_span: covers {EARLIEST_SEASON} onward; earlier seasons are not in the data"
+        )
+    parsed["notes"] = notes + ["first_qualifying_game"]
+    return parsed
+
+
+_SINCE_FIRST = re.compile(
+    r"\bsince\s+(?:the\s+|his\s+|her\s+|their\s+|its\s+|[\w.-]+(?:'s|s')\s+)?(?:first|earliest)\b"
+)
+_OF_THE_SEASON = re.compile(
+    # "in the playoffs" only names the season type; "of the playoffs" is these playoffs.
+    r"\bof\s+the\s+(?:(?:regular\s+)?(?:season|year)|playoffs|postseason)\b"
+    r"|\bin\s+the\s+(?:season|year)\b"
+)
+_GROUP_FIRST = re.compile(
+    r"\bboth\b|\bsame\s+game\b|\btogether\b|\beach\s+(?:scored|had|recorded)\b"
+    r"|\b(?:two|three|four|five|multiple|\d)\s+(?:[\w.-]+\s+)?(?:players|teammates|starters)\b"
+    r"|\b(?:two|three|four|five)\s+[a-z]+s\s+(?:scor|had|record|post|drop|put)"
+    r"|\b(?:first\s+time|when\s+did)\s+[\w.' ]+?\s+(?:and|&)\s+"
+    r"(?!(?:he|she|they|it|also|then|still)\b)[\w.' ]+?\s+"
+    r"(?:scor|had|record|post|drop|put|got|combin|first)"
+)
+
+
 # "how many games since LeBron's last 30 point game / since LeBron scored
 # 30 / since the Lakers lost": his games after the most recent one.
 _GAMES_SINCE = re.compile(
@@ -13291,7 +13362,11 @@ def _parse_query_once(query: str) -> dict:
 
     return _per_season_games(
         prepare(
-            _yes_no_last_game(_last_n_in_date_order(_finalize_route(_build_parse_state(query))))
+            _yes_no_last_game(
+                _first_qualifying_game(
+                    _last_n_in_date_order(_finalize_route(_build_parse_state(query)))
+                )
+            )
         )
     )
 
