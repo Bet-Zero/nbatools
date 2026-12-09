@@ -130,7 +130,11 @@ better, A or B` compare both players. If one side names no single player
 answers for the other player alone. `who's better ... A or B` is a
 comparison, not an OR question. A game list for two players (`LeBron and Luka
 games`, also with a count: `3 LeBron and Luka games`) refuses rather than
-listing one player's games.
+listing one player's games. So does two players reaching a bar in the same
+game (`LeBron and AD both scored 30`, `Jokic and Murray both scored 30`, `LeBron
+scored 30 and AD scored 30`, `... each`, `... in the same game`); one player's two
+conditions (`LeBron had both 30 points and
+10 rebounds`) are answered.
 
 **Team records from plain wording (2026-12-08).** `Lakers vs Clippers all
 time` is the two teams' head-to-head record (stat, ranking or `games`
