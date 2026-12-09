@@ -2494,7 +2494,8 @@ _HOW_MANY_IN_A_ROW_NOW = re.compile(
 # have", "... all time").
 _NOT_NOW = re.compile(
     r"\b(?:did|do|does)\b|\b(?:19|20)\d{2}\b|\b(?:last|previous|past)\s+(?:seasons?|years?)\b"
-    r"|\b(?:career|all[- ]time|history|franchise|best|ever|since|longest|most|times)\b"
+    r"|\b(?:career|all[- ]time|history|franchise|best|ever|since|longest|times)\b"
+    r"|\bmost\b(?!\s+recent)"
 )
 
 
@@ -2746,9 +2747,9 @@ _OUTCOME_STREAK_OF = re.compile(
     # "how many games in a row have the Lakers won", "how many straight have
     # the Celtics lost", "how many home games have the Lakers won in a row"
     r"|\bhow\s+many\s+(?:(?:home|road|away|playoff|postseason)\s+)?(?:games?\s+)?"
-    r"(?:straight|consecutive|in\s+a\s+row)\s+(?:[\w.'-]+\s+){0,4}?(won|win|lost|lose)\b"
+    r"(?:straight|consecutive|in\s+a\s+row)\s+(?:[\w.'-]+\s+){0,6}?(won|win|lost|lose)\b"
     r"|\bhow\s+many\s+(?:(?:home|road|away|playoff|postseason)\s+)?(?:games?\s+)?"
-    r"(?:[\w.'-]+\s+){0,4}?(won|win|lost|lose)\s+(?:games?\s+)?"
+    r"(?:[\w.'-]+\s+){0,6}?(won|win|lost|lose)\s+(?:games?\s+)?"
     r"(?:straight|consecutive|in\s+a\s+row)\b"
 )
 # "streak of games without a loss" is unbeaten: the outcome is the other one.

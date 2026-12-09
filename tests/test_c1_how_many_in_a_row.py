@@ -141,3 +141,16 @@ def test_plain_how_many_wins_is_still_a_count():
     result = execute_natural_query("how many games have the lakers won")
     assert result.result_status == "ok"
     assert "count" in result.result.to_dict()["sections"]
+
+
+@pytest.mark.parametrize(
+    "query,team",
+    [
+        ("how many games in a row have the los angeles lakers won", "LAL"),
+        ("how many games have the golden state warriors won in a row", "GSW"),
+        ("how many in a row have the lakers won most recently", "LAL"),
+    ],
+)
+def test_full_team_names_and_most_recently_are_the_current_run(query, team):
+    expected = _current_run(_team_games(team)["wl"] == "W")
+    assert _streak(query)["streak_length"] == expected

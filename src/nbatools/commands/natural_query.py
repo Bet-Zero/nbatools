@@ -12944,7 +12944,7 @@ def _first_qualifying_game(parsed: dict) -> dict:
 _HOW_MANY_WON_IN_A_ROW = re.compile(
     r"\bhow\s+many\s+(?:(?:home|road|away|playoff|postseason)\s+)?(?:games?\s+)?"
     r"(?:(?:straight|consecutive|in\s+a\s+row)\b.*\b(?:won|win|lost|lose)\b"
-    r"|(?:[\w.'-]+\s+){0,4}?(?:won|win|lost|lose)\s+(?:games?\s+)?"
+    r"|(?:[\w.'-]+\s+){0,6}?(?:won|win|lost|lose)\s+(?:games?\s+)?"
     r"(?:straight|consecutive|in\s+a\s+row)\b)"
 )
 
