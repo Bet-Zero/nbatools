@@ -2297,6 +2297,13 @@ _BEAT_VERB = re.compile(
     r"(?!\s+(?:the\s+)?(?:buzzer|clock|odds|spread|shot\s+clock)\b)"
 )
 
+# "the last time the Lakers played the Celtics", "Lakers faced Boston": a
+# game against that team.
+_PLAYED_TEAM = re.compile(
+    r"\b(played|plays|play|playing|faced|faces|face|facing)\s+"
+    rf"(?=(?:the\s+)?(?!(?:{'|'.join(_WORD_TEAM_ALIASES)})\b)(?:{_TEAM_PAIR_ALIASES})(?![\w']))"
+)
+
 # "how many times did the Lakers lose to the Celtics": a loss against them.
 _LOSE_TO = re.compile(r"\b(?:lose|loses|lost|losing)\s+to\b(?=\s+(?:the\s+)?(?:[a-z]|\d+[a-z]))")
 
@@ -3198,6 +3205,7 @@ def _build_parse_state(query: str) -> dict:
     q, opponent_record_list = _who_beat(q)
     q = _BEAT_VERB.sub("won against", q)
     q = _LOSE_TO.sub("lost against", q)
+    q = _PLAYED_TEAM.sub(r"\1 against ", q)
     q = _SHORT_YEAR.sub(_expand_short_year, q)
     q = _BUBBLE_SEASON.sub("2019-20 season", q)
     q = _SPACED_SEASON.sub(_expand_spaced_season, q)

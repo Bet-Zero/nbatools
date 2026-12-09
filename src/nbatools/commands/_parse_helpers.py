@@ -2117,7 +2117,10 @@ _LAST_TIME_CONDITION = (
     r"(?!.*\b(?:straight|in\s+a\s+row|consecutive|streaks?)\b)"
     r"(?=(?:\s+[\w.'-]+){0,5}?\s+(?:(?<![\d-])\d{1,3}(?![\d-])"
     r"(?!\s+(?:games?|seasons?|years?|picks?|times|wins|losses|straight)\b)"
-    r"|(?:a\s+)?(?:triple|double)[- ]double))"
+    r"|(?:a\s+)?(?:triple|double)[- ]double"
+    # "the last time the Lakers played (against) the Celtics", "when did they
+    # last beat Boston": the most recent meeting.
+    r"|(?:against|vs\.?|versus)\b))"
 )
 _LAST_SINGLE_QUALIFYING_GAME = (
     r"\b(?:last|latest|most\s+recent)\s+(?:"
@@ -2126,9 +2129,11 @@ _LAST_SINGLE_QUALIFYING_GAME = (
     # "the Lakers' last loss / win": the most recent one.
     r"|(?:win|victory|loss|defeat)\b(?![\s-]+(?:streak|percentage|pct|total)))"
     r"|\bwhen\s+(?:did|was|has|have)\b.*\blast\s+(?:scor\w*|had|have|record\w*|post\w*|"
-    r"drop\w*|put\s+up|made|make|hit|grab\w*|dish\w*|got|get)\b"
+    r"drop\w*|put\s+up|made|make|hit|grab\w*|dish\w*|got|get|"
+    r"won|win|lost|lose|played|play|faced|face)\b"
     + _LAST_TIME_CONDITION
-    + r"|\bthe\s+last\s+time\b(?!\s+out\b)"
+    # "the last time Jokic had a triple double", "last time LeBron scored 20".
+    + r"|\b(?:the\s+)?last\s+time\b(?!\s+out\b)"
     + _LAST_TIME_CONDITION
 )
 _POSSESSIVE_WINDOW = r"\bof\s+(?:the\s+)?(?:[\w.-]+\s+){0,2}[\w.-]+(?:'s|s'|')\s*$"

@@ -1,0 +1,122 @@
+""" "Last time ..." questions answer with the single most recent game (2026-12-08).
+
+- "last time LeBron scored 20" (no "the") listed every 20-point game in
+  points order; "last time Jokic had a triple double" listed them all.
+- "last time the Lakers played the Celtics" read the Celtics as the team
+  and dropped the Lakers; "faced" did the same.
+- "last time the Lakers beat the Celtics" and "when did the Lakers last beat
+  the Celtics" listed every win.
+
+Expected dates are read with pandas from the fixture (regular season
+2025-26, the fixture's current season).
+"""
+
+import pytest
+
+from nbatools.data_source import data_read_csv
+from nbatools.query_service import execute_natural_query
+
+pytestmark = [pytest.mark.fixture_data, pytest.mark.query]
+
+
+def _team_games():
+    return data_read_csv("raw/team_game_stats/2025-26_regular_season.csv")
+
+
+def _lebron():
+    frame = data_read_csv("raw/player_game_stats/2025-26_regular_season.csv")
+    return frame[frame["player_name"] == "LeBron James"]
+
+
+def _latest(frame) -> str:
+    return max(str(d)[:10] for d in frame["game_date"])
+
+
+def _one_game(query: str) -> dict:
+    result = execute_natural_query(query)
+    assert result.result_status == "ok", (query, result.result_reason, result.metadata)
+    rows = result.result.to_dict()["sections"]["finder"]
+    assert len(rows) == 1, (query, len(rows))
+    return rows[0]
+
+
+def _date(row) -> str:
+    return str(row["game_date"])[:10]
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["last time lebron scored 20", "the last time lebron scored 20"],
+)
+def test_last_20_point_game(query):
+    games = _lebron()
+    assert _date(_one_game(query)) == _latest(games[games["pts"] >= 20])
+
+
+def test_last_triple_double():
+    # None in 2025-26, so the search widens to every season.
+    import pandas as pd
+
+    games = pd.concat(
+        [
+            data_read_csv(f"raw/player_game_stats/{season}_regular_season.csv")
+            for season in ("2023-24", "2024-25", "2025-26")
+        ]
+    )
+    games = games[games["player_name"] == "LeBron James"]
+    tens = (games[["pts", "reb", "ast", "stl", "blk"]] >= 10).sum(axis=1)
+    assert _date(_one_game("last time lebron had a triple double")) == _latest(games[tens >= 3])
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "last time lakers played celtics",
+        "last time the lakers played the celtics",
+        "when was the last time the lakers played the celtics",
+        "last time lakers faced celtics",
+    ],
+)
+def test_last_meeting(query):
+    games = _team_games().query("team_abbr == 'LAL' and opponent_team_abbr == 'BOS'")
+    row = _one_game(query)
+    assert row["team_abbr"] == "LAL" and row["opponent_team_abbr"] == "BOS"
+    assert _date(row) == _latest(games)
+
+
+@pytest.mark.parametrize(
+    "query,wl",
+    [
+        ("last time lakers beat celtics", "W"),
+        ("when did the lakers last beat the celtics", "W"),
+        ("when did the lakers last lose to the celtics", "L"),
+    ],
+)
+def test_last_win_or_loss_against(query, wl):
+    games = _team_games().query("team_abbr == 'LAL' and opponent_team_abbr == 'BOS' and wl == @wl")
+    row = _one_game(query)
+    assert row["wl"] == wl
+    assert _date(row) == _latest(games)
+
+
+def test_player_last_game_against_a_team():
+    games = _lebron()
+    games = games[games["opponent_team_abbr"] == "BOS"]
+    row = _one_game("last time lebron played celtics")
+    assert row["opponent_team_abbr"] == "BOS"
+    assert _date(row) == _latest(games)
+
+
+def test_playing_a_team_keeps_the_subject():
+    result = execute_natural_query("lakers record when playing the celtics")
+    assert result.result_status == "ok"
+    assert result.metadata.get("team") == "LAL"
+    assert result.metadata.get("opponent") == "BOS"
+
+
+def test_a_season_question_is_not_one_game():
+    from nbatools.commands.natural_query import parse_query
+
+    parsed = parse_query("when did the lakers last make the playoffs")
+    assert parsed["route"] == "playoff_appearances"
+    assert parsed.get("last_n") is None
