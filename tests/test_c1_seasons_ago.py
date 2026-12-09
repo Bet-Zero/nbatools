@@ -126,16 +126,32 @@ def test_both_named_seasons_are_kept(query):
     [
         ("last time lebron scored 40 since last season", "player_game_finder"),
         ("lakers first win against boston since last season", "game_finder"),
+        ("last time lebron scored 40 since 2 years ago", "player_game_finder"),
+        ("lakers first win against boston since two years ago", "game_finder"),
+        ("when did lebron last score 40 since 2 years ago", "player_game_finder"),
     ],
 )
 def test_one_game_questions_are_not_turned_into_a_summary(query, route):
     assert parse_query(query)["route"] == route
 
 
-def test_since_a_landmark_seasons_ago_is_that_season():
-    parsed = parse_query("lebron best game since the all-star break 2 years ago")
-    assert parsed["route_kwargs"].get("season") == "2023-24"
-    assert not parsed["route_kwargs"].get("start_season")
+@pytest.mark.parametrize(
+    "query",
+    [
+        "lebron best game since the all-star break 2 years ago",
+        "lebron stats since the finals 2 years ago",
+        "lakers record since making the playoffs two years ago",
+    ],
+)
+def test_since_a_landmark_seasons_ago_is_not_read_as_one_season(query):
+    # A point inside that season: neither that season alone nor a span of
+    # whole seasons, so the words are left as written.
+    assert parse_query(query)["route_kwargs"].get("season") != "2023-24"
+
+
+def test_since_the_start_of_a_season_ago_is_a_span():
+    kwargs = parse_query("lebron stats since the start of the season 2 years ago")["route_kwargs"]
+    assert (kwargs.get("start_season"), kwargs.get("end_season")) == ("2023-24", "2025-26")
 
 
 def test_to_inside_the_clause_does_not_hide_since():

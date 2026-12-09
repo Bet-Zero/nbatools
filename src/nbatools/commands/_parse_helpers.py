@@ -857,10 +857,11 @@ _TO_LAST_SEASON = re.compile(
     r"\b((?:19|20)\d{2}-\d{2}\s+(?:to|through|thru|until))\s+(?:the\s+)?(?:last|previous)\s+"
     r"(?:year|season)\b(?!'s|\s+of\b)"
 )
-# "since the All-Star break 2 years ago": a point inside that season.
+# "since the All-Star break 2 years ago": a point inside that season, which
+# no season span reads; left as written.
 _SINCE_LANDMARK = re.compile(
     r"\b(?:all[- ]?star|break|deadline|christmas|thanksgiving|new\s+year|opening\s+night|"
-    r"start|beginning|playoffs?|finals)\b"
+    r"playoffs?|finals?|mvp|title|championship)\b"
 )
 # A season-closing "to" ("2023-24 to last year"), not "moving to the Lakers".
 _CLAUSE_SPLIT = re.compile(
@@ -898,12 +899,12 @@ def rewrite_seasons_ago(text: str) -> str:
         # "since the trade two years ago": from then on, as "since 2023-24" is.
         clause = _CLAUSE_SPLIT.split(before)[-1]
         since = re.search(r"\bsince\b(.*)$", clause)
-        if (
-            since
-            and not one_game
-            and since.group(1).strip()
-            and not _SINCE_LANDMARK.search(since.group(1))
-        ):
+        if since and (one_game or _SINCE_LANDMARK.search(since.group(1))):
+            # "last time he scored 40 since 2 years ago", "since the Finals
+            # 2 years ago": a span would lose the one game or the landmark,
+            # so the words are left as they were.
+            return match.group(0)
+        if since and since.group(1).strip():
             return f"since {season}"
         return season
 
