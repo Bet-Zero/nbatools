@@ -1112,25 +1112,38 @@ _TWO_PLAYER_SUBJECT = re.compile(
 
 
 # "LeBron and AD both scored 30", "both LeBron and AD scored 30", "LeBron and
-# AD each had 20", "LeBron and AD scored 30 in the same game".
+# AD each had 20", "LeBron and AD scored 30 in the same game", "LeBron scored
+# 30 and AD scored 30".
 _NAME = r"[a-z.'\-]+(?:\s+[a-z.'\-]+){0,3}?"
+_PAIR = r"\s*(?:\s(?:and|&)\s|\+|,)\s*"
+_GAME_VERB = r"(?:scor\w*|had|have|has|record\w*|post\w*|put|drop\w*|got|get)"
 _TWO_PLAYERS_ONE_GAME = (
-    re.compile(rf"(?P<a>{_NAME})\s+(?:and|&)\s+(?P<b>{_NAME})\s+(?:both|each|all)\b"),
+    # "both seasons", "all time": a time word, not the two players.
     re.compile(
-        rf"\bboth\s+(?P<a>{_NAME})\s+(?:and|&)\s+(?P<b>{_NAME})\s+"
-        r"(?:scor\w*|had|have|has|record\w*|post\w*|put|drop\w*|got|get|went|play\w*)\b"
+        rf"(?P<a>{_NAME}){_PAIR}(?P<b>{_NAME})\s+(?:both|each|all)\b"
+        r"(?!\s*-?\s*(?:time|seasons?|years?|games?|season\s+long)\b)"
+    ),
+    re.compile(rf"\bboth\s+(?P<a>{_NAME}){_PAIR}(?P<b>{_NAME})\s+(?:{_GAME_VERB}|went|play\w*)\b"),
+    re.compile(rf"(?P<a>{_NAME}){_PAIR}(?P<b>{_NAME})\s+.*\b(?:same\s+game|together)\b"),
+    # "LeBron and AD scored 30 each", "LeBron and AD 30 points each".
+    re.compile(
+        rf"(?P<a>{_NAME}){_PAIR}(?P<b>{_NAME})\s+(?:{_GAME_VERB}\s+)?\d+\+?(?:\s+[a-z]+)?\s+each\b"
     ),
     re.compile(
-        rf"(?P<a>{_NAME})\s+(?:and|&)\s+(?P<b>{_NAME})\s+"
-        r"(?:scor\w*|had|have|has|record\w*|post\w*|put|drop\w*|got|get)\b"
-        r".*\b(?:same\s+game|together)\b"
+        rf"(?P<a>{_NAME})\s+{_GAME_VERB}\s+\d+.*?\b(?:and|&)\s+(?P<b>{_NAME})\s+{_GAME_VERB}\s+\d+"
     ),
+)
+# "LeBron and AD both healthy": the availability refusal explains it better.
+_AVAILABILITY_WORDS = re.compile(
+    r"\b(?:healthy|injur\w*|out|sit\w*|sat|rest\w*|active|inactive|available|dnp)\b"
 )
 
 
-def _player_at_edge(words: list[str], *, last: bool) -> str | None:
-    """The player named by the last (or first) 1 to 3 words, longest first."""
-    from nbatools.commands._matchup_utils import detect_player
+def _players_at_edge(words: list[str], *, last: bool) -> set[str]:
+    """The player (or, for a bare surname, every player with it) named by the
+    last (or first) 1 to 3 words, longest first."""
+    from nbatools.commands._matchup_utils import detect_player, detect_team_in_text
+    from nbatools.commands.entity_resolution import player_last_name_candidates
 
     for size in (3, 2, 1):
         if len(words) < size:
@@ -1138,18 +1151,26 @@ def _player_at_edge(words: list[str], *, last: bool) -> str | None:
         name = " ".join(words[-size:] if last else words[:size])
         found = detect_player(name)
         if found:
-            return found
-    return None
+            return {found}
+    if words:
+        word = words[-1] if last else words[0]
+        if not detect_team_in_text(word):
+            # "Jokic and Murray": a surname the resolver leaves to the user.
+            return set(player_last_name_candidates(word))
+    return set()
 
 
-def _two_players_in_one_game(text: str) -> bool:
+def _two_players_in_one_game(text: str) -> tuple[set[str], set[str]] | None:
+    if _AVAILABILITY_WORDS.search(text):
+        return None
     for pattern in _TWO_PLAYERS_ONE_GAME:
         for m in pattern.finditer(text):
-            first = _player_at_edge(m.group("a").split(), last=True)
-            second = _player_at_edge(m.group("b").split(), last=False)
-            if first and second and first != second:
-                return True
-    return False
+            first = _players_at_edge(m.group("a").split(), last=True)
+            second = _players_at_edge(m.group("b").split(), last=False)
+            # "LeBron and James" is one player.
+            if first and second and not (first & second):
+                return first, second
+    return None
 
 
 def _refuse_other_player_stat(route: str | None, route_kwargs: dict, text: str) -> None:
@@ -1176,11 +1197,14 @@ def _refuse_other_player_stat(route: str | None, route_kwargs: dict, text: str) 
                 route_kwargs["unsupported_filters"] = [*blocked, "two_players"]
             return
 
-    if _two_players_in_one_game(text):
+    if pair := _two_players_in_one_game(text):
         # "LeBron and AD both scored 30" answered with LeBron's games alone.
+        # "LeBron games where AD and Reaves both scored 20" is a condition on
+        # two other players.
+        reason = "two_players" if player in pair[0] | pair[1] else "other_player_stat"
         blocked = list(route_kwargs.get("unsupported_filters") or [])
-        if "two_players" not in blocked:
-            route_kwargs["unsupported_filters"] = [*blocked, "two_players"]
+        if reason not in blocked:
+            route_kwargs["unsupported_filters"] = [*blocked, reason]
         return
 
     own = set(str(player).lower().split())
