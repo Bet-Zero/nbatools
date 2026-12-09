@@ -852,7 +852,8 @@ _SEASONS_AGO = re.compile(
     # "a year ago today / on this day" is a date a year back, not a season.
     r"(?!\s+(?:today|tonight|tomorrow|yesterday|this\s+(?:week|month)|on\s+this\s+(?:day|date)))"
 )
-_GROUP_WORDING = re.compile(r"\bboth\b|\bsame\s+game\b|\btogether\b")
+# Two players in one game ("LeBron and AD both"), not "both 30 points and 10".
+_GROUP_WORDING = re.compile(r"\b(?:and|&)\s+[\w.' ]{1,30}?\s+both\b|\bsame\s+game\b|\btogether\b")
 _SINCE_LAST_SEASON = re.compile(r"\b(since)\s+(?:last|previous)\s+(?:year|season)\b(?!'s|\s+of\b)")
 _TO_LAST_SEASON = re.compile(
     r"\b((?:19|20)\d{2}-\d{2}\s+(?:to|through|thru|until))\s+(?:the\s+)?(?:last|previous)\s+"
@@ -883,7 +884,10 @@ def rewrite_seasons_ago(text: str) -> str:
         _SEASONS_AGO.search(text) or _SINCE_LAST_SEASON.search(text) or _TO_LAST_SEASON.search(text)
     ):
         return text
-    if _GROUP_WORDING.search(text):
+    if _GROUP_WORDING.search(text) and (
+        re.search(_LAST_SINGLE_QUALIFYING_GAME, text)
+        or re.search(_FIRST_SINGLE_QUALIFYING_GAME, text)
+    ):
         # "last time LeBron and AD both scored 30 since last season": the
         # span reading would answer for LeBron alone; left as written.
         return text

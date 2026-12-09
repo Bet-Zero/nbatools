@@ -223,3 +223,22 @@ def test_group_wording_is_not_answered_for_one_player(query):
     # Two players in the same game is not answered here; it must not become
     # LeBron's games alone.
     assert execute_natural_query(query).result_status != "ok"
+
+
+@pytest.mark.parametrize(
+    "query,scope",
+    [
+        ("games where lebron had both 30 points and 10 rebounds 2 years ago", ("2023-24", None)),
+        (
+            "lebron games with both 30 points and 10 assists since last season",
+            ("2024-25", "2025-26"),
+        ),
+        ("lakers and celtics both won since last season", ("2024-25", "2025-26")),
+    ],
+)
+def test_both_outside_a_one_game_question_keeps_the_season(query, scope):
+    kwargs = parse_query(query)["route_kwargs"]
+    if scope[1] is None:
+        assert kwargs.get("season") == scope[0]
+    else:
+        assert (kwargs.get("start_season"), kwargs.get("end_season")) == scope
