@@ -221,6 +221,8 @@ a team names the opponent (`Lakers record when playing the Celtics`).
 `first time Kobe scored 80`, `LeBron's first triple double`, `when did the
 Lakers first score 150` and `the Lakers' first win against the Celtics` give
 the earliest such game, from every season unless a season is named.
+`LeBron's first 3 30 point games` gives the earliest three the same way (`top
+3` ranks them, and `first 3 games with 30 points` keeps its old reading).
 `first win of the season` (or `of the playoffs`) stays in the latest season.
 A span (`since 2024-25`, `from 2016-17 to 2017-18`, `in the last 2 seasons`)
 gives the one game from those seasons, not a summary of them; `last time

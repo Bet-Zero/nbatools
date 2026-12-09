@@ -12902,9 +12902,23 @@ def _last_n_in_date_order(parsed: dict) -> dict:
     return parsed
 
 
+_SMALL_COUNTS = {
+    "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
+    "nine": 9, "ten": 10,
+}  # fmt: skip
+# "LeBron's first 3 30 point games": his three earliest such games (they were
+# ranked by points). Only the adjective form: "first 3 games with 30 points"
+# can mean the 30-point games among his first three.
+_FIRST_N_QUALIFYING_GAMES = re.compile(
+    rf"\b(?:first|earliest)\s+(\d{{1,2}}|{'|'.join(_SMALL_COUNTS)})\s+"
+    rf"(?=\d+{_STAT_THRESHOLD_AFTER_NUMBER})"
+)
+
+
 def _first_qualifying_game(parsed: dict) -> dict:
     """ "first time LeBron scored 30", "LeBron's first triple double", "when
-    did the Lakers first score 150": the earliest game that meets it.
+    did the Lakers first score 150": the earliest game that meets it ("his
+    first 3 30 point games": the earliest three).
 
     The list was ranked by the stat (or newest first). With no season named,
     the earliest game is searched in every season, not just this one.
@@ -12918,7 +12932,7 @@ def _first_qualifying_game(parsed: dict) -> dict:
         parsed.get("route") not in {"player_game_finder", "game_finder"}
         or kwargs.get("unsupported_filters")
         or parsed.get("count_intent")
-        or not re.search(_FIRST_SINGLE_QUALIFYING_GAME, q)
+        or not (re.search(_FIRST_SINGLE_QUALIFYING_GAME, q) or _FIRST_N_QUALIFYING_GAMES.search(q))
         # "first time he scored at least 30" is a bar, not a ranking.
         or _RANKING_WORDS.search(re.sub(r"\bat\s+(?:least|most)\b", " ", q))
         or kwargs.get("last_n")
@@ -12929,9 +12943,11 @@ def _first_qualifying_game(parsed: dict) -> dict:
         or _GROUP_FIRST.search(q)
     ):
         return parsed
+    first_n = _FIRST_N_QUALIFYING_GAMES.search(q)
+    count = first_n.group(1) if first_n else "1"
     kwargs["sort_by"] = "game_date"
     kwargs["ascending"] = True
-    kwargs["limit"] = 1
+    kwargs["limit"] = int(_SMALL_COUNTS.get(count, count))
     # No second search in every season: either every season is searched
     # below, or the question named this season ("first win of the season").
     parsed.pop("all_seasons_fallback", None)
