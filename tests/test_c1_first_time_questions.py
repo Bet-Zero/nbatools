@@ -197,3 +197,8 @@ def test_a_pronoun_after_and_is_still_one_players_first_game(query):
     parsed = _parsed(query)
     assert "first_qualifying_game" in parsed["notes"]
     assert parsed["route_kwargs"]["limit"] == 1
+
+
+def test_in_the_regular_season_only_names_the_season_type():
+    parsed = _parsed("first time lebron scored 30 in the regular season")
+    assert parsed["route_kwargs"]["start_season"] == "1996-97"

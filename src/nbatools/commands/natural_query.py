@@ -12927,7 +12927,7 @@ _SINCE_FIRST = re.compile(
 _OF_THE_SEASON = re.compile(
     # "in the playoffs" only names the season type; "of the playoffs" is these playoffs.
     r"\bof\s+the\s+(?:(?:regular\s+)?(?:season|year)|playoffs|postseason)\b"
-    r"|\bin\s+the\s+(?:regular\s+)?(?:season|year)\b"
+    r"|\bin\s+the\s+(?:season|year)\b"
 )
 _GROUP_FIRST = re.compile(
     r"\bboth\b|\bsame\s+game\b|\btogether\b|\beach\s+(?:scored|had|recorded)\b"
