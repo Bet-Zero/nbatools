@@ -2489,13 +2489,25 @@ _HOW_MANY_IN_A_ROW_NOW = re.compile(
 )
 
 
+# A closed or long span, or past tense: the longest run there, not the one
+# alive now ("how many in a row have the Lakers won in 2024-25", "... did they
+# have", "... all time").
+_NOT_NOW = re.compile(
+    r"\b(?:did|do|does)\b|\b(?:19|20)\d{2}\b|\b(?:last|previous|past)\s+(?:seasons?|years?)\b"
+    r"|\b(?:career|all[- ]time|history|franchise|best|ever|since|longest|most|times)\b"
+)
+
+
 def _with_streak_mode(request: dict | None, normalized: str) -> dict | None:
     if request is not None and (
         _CURRENT_STREAK.search(normalized)
         or (
-            _HOW_MANY_IN_A_ROW_NOW.search(normalized)
+            # Only a win or loss run: "how many straight 30 point games has
+            # LeBron had" keeps its longest-run reading.
+            request.get("special_condition") in {"wins", "losses"}
+            and _HOW_MANY_IN_A_ROW_NOW.search(normalized)
             and not request.get("min_streak_length")
-            and not re.search(r"\b(?:longest|most|ever|times)\b", normalized)
+            and not _NOT_NOW.search(normalized)
         )
     ):
         request = {**request, "current": True, "longest": False}
@@ -2732,11 +2744,12 @@ _OUTCOME_STREAK_OF = re.compile(
     # "how many times did the Lakers win 5 straight", "lost 3 in a row"
     r"|\b(win|won|los)(?:e|t|ing)?\s+\d+\s+(?:games?\s+)?(?:straight|consecutive|in\s+a\s+row)\b"
     # "how many games in a row have the Lakers won", "how many straight have
-    # the Celtics lost", "how many games have the Lakers won in a row"
-    r"|\bhow\s+many\s+(?:games?\s+)?(?:straight|consecutive|in\s+a\s+row)\s+"
-    r"(?:[\w.'-]+\s+){0,4}?(won|win|lost|lose)\b"
-    r"|\bhow\s+many\s+(?:games?\s+)?(?:[\w.'-]+\s+){0,4}?(won|win|lost|lose)\s+"
-    r"(?:games?\s+)?(?:straight|consecutive|in\s+a\s+row)\b"
+    # the Celtics lost", "how many home games have the Lakers won in a row"
+    r"|\bhow\s+many\s+(?:(?:home|road|away|playoff|postseason)\s+)?(?:games?\s+)?"
+    r"(?:straight|consecutive|in\s+a\s+row)\s+(?:[\w.'-]+\s+){0,4}?(won|win|lost|lose)\b"
+    r"|\bhow\s+many\s+(?:(?:home|road|away|playoff|postseason)\s+)?(?:games?\s+)?"
+    r"(?:[\w.'-]+\s+){0,4}?(won|win|lost|lose)\s+(?:games?\s+)?"
+    r"(?:straight|consecutive|in\s+a\s+row)\b"
 )
 # "streak of games without a loss" is unbeaten: the outcome is the other one.
 _NOT_OUTCOME = re.compile(r"\b(?:without|no|zero)\s+(?:a\s+|any\s+)?(win|los)(?:s|ses|ing)?\b")

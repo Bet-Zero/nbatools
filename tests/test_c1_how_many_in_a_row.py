@@ -70,11 +70,71 @@ def test_past_tense_in_a_season_is_the_longest_run():
     )
 
 
-def test_a_players_run_now():
+def _parsed_streak(query: str) -> dict:
+    from nbatools.commands.natural_query import parse_query
+
+    parsed = parse_query(query)
+    return parsed.get("team_streak_request") or parsed.get("streak_request") or {}
+
+
+@pytest.mark.parametrize(
+    "query,season,team,outcome",
+    [
+        ("how many games in a row have the lakers won in 2024-25", "2024-25", "LAL", "W"),
+        ("how many games in a row have the lakers won last season", "2024-25", "LAL", "W"),
+        ("how many straight games have the celtics lost in 2023-24", "2023-24", "BOS", "L"),
+    ],
+)
+def test_a_named_past_season_is_its_longest_run_not_an_active_one(query, season, team, outcome):
+    expected = _longest_run(_team_games(team, season)["wl"] == outcome)
+    row = _streak(query)
+    assert row["streak_length"] == expected
+    assert not _parsed_streak(query).get("current")
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        # Past tense, and stat runs, keep the longest-run reading.
+        "how many straight games did lebron have 30 points",
+        "how many straight 30 point games has lebron had",
+        "how many in a row has lebron had a triple double",
+        "how many consecutive games have the lakers won all time",
+    ],
+)
+def test_only_a_present_win_or_loss_run_is_read_as_current(query):
+    assert not _parsed_streak(query).get("current")
+
+
+def test_road_games_in_a_row_is_the_current_road_run():
+    games = _team_games("LAL")
+    road = games[games["is_away"] == 1]
+    expected = _current_run(road["wl"] == "W")
+    assert _streak("how many road games have the lakers won in a row")["streak_length"] == (
+        expected
+    )
+
+
+@pytest.mark.parametrize(
+    "query,outcome",
+    [
+        ("how many games in a row has lebron won", "W"),
+        ("how many straight games has lebron lost", "L"),
+    ],
+)
+def test_a_player_win_or_loss_question_keeps_the_outcome(query, outcome):
+    # A team's run is not a player's; it must not become a count of every game.
     games = data_read_csv("raw/player_game_stats/2025-26_regular_season.csv")
-    lebron = games[games["player_name"] == "LeBron James"].sort_values("game_date")
-    expected = _current_run(lebron["pts"] >= 20)
-    assert _streak("how many straight games has lebron scored 20")["streak_length"] == expected
+    lebron = games[games["player_name"] == "LeBron James"]
+    result = execute_natural_query(query)
+    assert result.result_status == "ok"
+    count = result.result.to_dict()["sections"]["count"][0]["count"]
+    assert count == int((lebron["wl"] == outcome).sum())
+    assert count != len(lebron)
+
+
+def test_an_unresolved_they_is_not_every_teams_run():
+    assert execute_natural_query("how many in a row have they won").result_status != "ok"
 
 
 def test_plain_how_many_wins_is_still_a_count():
