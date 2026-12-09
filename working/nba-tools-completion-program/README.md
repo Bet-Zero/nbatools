@@ -31,9 +31,9 @@ current `main`. Previous checkpoint:
   [Ledger](core1-acceptance-map.json) · [Original list](acceptance-baseline-pr582.md)
 - **Question scoreboard** (`make question-scoreboard`, 111 fan-style
   questions, live site): **108 correct, 2 wrong, 1 refused, 0 errors**,
-  re-run 2026-12-09 after #774 (22 also had a number checked against the
-  public record). Unchanged since #765: the last ten PRs fixed wordings the
-  scoreboard doesn't ask. The 3 remaining misses are data, not parsing:
+  re-run 2026-12-09 after #781 (22 also had a number checked against the
+  public record). Unchanged since #765: the PRs since then fixed wordings
+  the scoreboard doesn't ask. The 3 remaining misses are data, not parsing:
   1. **The data says otherwise (2):** "Bucks with Giannis" (the data has him
      on Miami in 2026-27) and "Nuggets when Jokic doesn't play" (he hasn't
      missed a game this season). Both answers are honest; the cases may need
@@ -50,11 +50,17 @@ current `main`. Previous checkpoint:
   recent game from any season (#773); "first time ..." / "first triple
   double" gives the earliest game, from any season, noting the data starts
   in 1996-97 (#774); "N years ago", "last year", "since 2 years ago" and
-  "from 3 years ago to last year" name seasons (#775). Each had a separate
-  review, the real-data check and a live probe. **#775 is merged but not
-  live yet:** Vercel's free plan rate-limited the deploy ("retry in 24
-  hours", 2026-12-09); the next deploy carries it. Probe it then ("lakers
-  record 2 years ago" should be 2024-25 on live data).
+  "from 3 years ago to last year" name seasons (#775, #778: "his last
+  year", "the last year of", "since the All-Star break 2 years ago" and
+  "LeBron and AD both scored 30 two years ago" are left alone); "last time
+  lebron scored 40 since 2023-24" and "first time ... since 2 years ago"
+  give the one game, not a summary (#777); "LeBron and AD both scored 30"
+  and other two-players-in-one-game wordings refuse instead of answering
+  for one of them (#779); "how many games in a row have the Lakers won /
+  lost" gives the current streak, full team names and "most recently"
+  included (#780, #781; past seasons, "did", "ever" and player runs still
+  give the longest run). Each had a separate review, the real-data check
+  and a live probe; all are live as of 2026-12-09.
 
 ### Next actions, in order
 
@@ -62,20 +68,28 @@ current `main`. Previous checkpoint:
    shared logic first, and report the scoreboard to B weekly in plain
    English. Known gaps (each found and checked, none fixed yet):
    - Dropped clauses: "with luka" on achievement and stat-bar lists; "sorted
-     by date" keeps stat order; "in a row" / streak counts give a plain
-     total; "by 20+" with no stat; "lebron 30 piece and 10 boards" drops the
+     by date" keeps stat order; player "in a row" counts ("how many straight
+     games has lebron scored 30") give his longest run, not the current one;
+     "by 20+" with no stat; "lebron 30 piece and 10 boards" drops the
      second condition; "compare A and B with <name>"; "last 5 games lebron
      and luka" and "lebron and davis games" (an ambiguous second name) drop
      the second player; "since 2 years ago but not last season" drops the
-     "but not"; "first time ... since <season>" and "last time ... since
-     <season>" give a summary, not the game; "lebron first 3 30 point games"
-     ignores "first".
+     "but not"; "lebron first 3 30 point games" ignores "first"; two players
+     in one game whose surname the resolver doesn't know ("love", "smart",
+     "young") or split by a number ("lebron 30 points and ad 30 points same
+     game") answer for one player; "how many consecutive games has curry made
+     a three" drops the condition; streak filters for opponent quality
+     ("vs teams over .500") and coach are dropped; "how many games did the
+     knicks play after they lost in a row" and similar side clauses give a
+     plain count.
    - Wrong reading: "the Nuggets were beaten by the Lakers" (passive) and
      "eliminated / knocked out" drop the first team; "in the playoffs in the
      2020s" goes to the by-decade board and refuses; "Finals game 7s" ignores
      the round; "over the last year" answers for the current season; "this
      year vs last year" spans past the data; "a year ago today" answers for
-     today; "compare lebron 2023-24 to last season" is read as a span.
+     today; "compare lebron 2023-24 to last season" is read as a span;
+     "since last season ended" starts a season early; "how many seasons /
+     road trips have the lakers won in a row" gives a game count.
    - Missing answers: "highest scoring season ever" and decade wordings don't
      rank per season; "is he averaging 25 points" keeps the game list; "how
      many Finals game MVPs" fails; "who scored the most the last time X
@@ -117,7 +131,7 @@ current `main`. Previous checkpoint:
 ### Blocked / needs B
 
 - Vercel's free plan limits deploys per day; on busy days merges wait up to
-  24 hours to go live (hit on 2026-12-08 and 2026-12-09). Upgrading or
+  24 hours to go live (hit on 2026-12-08 and twice on 2026-12-09). Upgrading or
   batching merges is B's call.
 
 - Running the branch-cleanup script ([branch-cleanup](branch-cleanup/README.md)).
