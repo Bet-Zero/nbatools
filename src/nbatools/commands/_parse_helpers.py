@@ -843,10 +843,29 @@ _AGO_NUMBERS = {
     "ten": 10,
 }
 _SEASONS_AGO = re.compile(
+    # "in the last 2 years ago", "more than 2 years ago", "within a year
+    # ago": a count of seasons or a bound, not one season.
+    r"(?<!last\s)(?<!past\s)(?<!previous\s)(?<!than\s)(?<!over\s)(?<!under\s)"
+    r"(?<!within\s)(?<!least\s)(?<!almost\s)(?<!nearly\s)"
     r"\b(\d{1,2}|a|one|two|three|four|five|six|seven|eight|nine|ten)\s+"
     r"(?:seasons?|years?)\s+ago\b"
-    # "a year ago today / this week" is a date a year back, not a season.
-    r"(?!\s+(?:today|tonight|yesterday|this\s+(?:week|month)))"
+    # "a year ago today / on this day" is a date a year back, not a season.
+    r"(?!\s+(?:today|tonight|tomorrow|yesterday|this\s+(?:week|month)|on\s+this\s+(?:day|date)))"
+)
+_SINCE_LAST_SEASON = re.compile(r"\b(since)\s+(?:last|previous)\s+(?:year|season)\b(?!'s|\s+of\b)")
+_TO_LAST_SEASON = re.compile(
+    r"\b((?:19|20)\d{2}-\d{2}\s+(?:to|through|thru|until))\s+(?:the\s+)?(?:last|previous)\s+"
+    r"(?:year|season)\b(?!'s|\s+of\b)"
+)
+# "since the All-Star break 2 years ago": a point inside that season.
+_SINCE_LANDMARK = re.compile(
+    r"\b(?:all[- ]?star|break|deadline|christmas|thanksgiving|new\s+year|opening\s+night|"
+    r"start|beginning|playoffs?|finals)\b"
+)
+# A season-closing "to" ("2023-24 to last year"), not "moving to the Lakers".
+_CLAUSE_SPLIT = re.compile(
+    r",|;|\b(?:and|but|vs\.?|versus)\b"
+    r"|(?:\b(?:19|20)\d{2}(?:-\d{2})?|\bseasons?|\byears?|\bago)\s+(?:to|through|thru|until)\b"
 )
 
 
@@ -858,41 +877,42 @@ def rewrite_seasons_ago(text: str) -> str:
     reader handles it: "since 2 years ago", "from 3 years ago to last year",
     "2 years ago and last year".
     """
-    since_last = _SINCE_LAST_SEASON.search(text)
-    if not (_SEASONS_AGO.search(text) or since_last):
+    if not (
+        _SEASONS_AGO.search(text) or _SINCE_LAST_SEASON.search(text) or _TO_LAST_SEASON.search(text)
+    ):
         return text
     from nbatools.commands._seasons import default_end_season, int_to_season, season_to_int
 
     current = season_to_int(default_end_season("Regular Season"))
+    previous = int_to_season(current - 1)
+    # "last time he scored 40 since last season" asks for one game; a
+    # "since <season>" span would answer with a summary.
+    one_game = re.search(_LAST_SINGLE_QUALIFYING_GAME, text) or re.search(
+        _FIRST_SINGLE_QUALIFYING_GAME, text
+    )
 
     def _season(match: re.Match) -> str:
         n = _AGO_NUMBERS.get(match.group(1)) or int(match.group(1))
         season = int_to_season(current - n)
         before = text[: match.start()]
         # "since the trade two years ago": from then on, as "since 2023-24" is.
-        clause = re.split(r",|;|\b(?:and|but|vs\.?|versus|to|through|thru|until)\b", before)[-1]
-        if re.search(r"\bsince\b", clause) and not re.search(r"\bsince\s*$", before):
+        clause = _CLAUSE_SPLIT.split(before)[-1]
+        since = re.search(r"\bsince\b(.*)$", clause)
+        if (
+            since
+            and not one_game
+            and since.group(1).strip()
+            and not _SINCE_LANDMARK.search(since.group(1))
+        ):
             return f"since {season}"
         return season
 
     text = _SEASONS_AGO.sub(_season, text)
-    # "since last year" runs through this season; "from 3 years ago to last
-    # year" ends at last season.
-    previous = int_to_season(current - 1)
-    text = _SINCE_LAST_SEASON.sub(lambda m: f"{m.group(1)} {previous}", text)
-    if re.search(
-        r"\b(?:19|20)\d{2}-\d{2}\s+(?:to|through|thru|until)\s+(?:the\s+)?(?:last|previous)\s+(?:year|season)\b",
-        text,
-    ):
-        text = re.sub(
-            r"\b(to|through|thru|until)\s+(?:the\s+)?(?:last|previous)\s+(?:year|season)\b(?!'s)",
-            lambda m: f"{m.group(1)} {previous}",
-            text,
-        )
-    return text
-
-
-_SINCE_LAST_SEASON = re.compile(r"\b(since)\s+(?:last|previous)\s+(?:year|season)\b(?!'s|\s+of\b)")
+    if not one_game:
+        # "since last year" runs through this season.
+        text = _SINCE_LAST_SEASON.sub(lambda m: f"{m.group(1)} {previous}", text)
+    # "from 3 years ago to last year" ends at last season.
+    return _TO_LAST_SEASON.sub(lambda m: f"{m.group(1)} {previous}", text)
 
 
 _RANGE_POINT = r"((?:19|20)\d{2}(?:-\d{2})?)(?![-\d])"

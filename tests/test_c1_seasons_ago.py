@@ -119,3 +119,49 @@ def test_spans_with_seasons_ago_and_last_year(query, span):
 )
 def test_both_named_seasons_are_kept(query):
     assert parse_query(query).get("season_list") == ["2023-24", "2024-25"]
+
+
+@pytest.mark.parametrize(
+    "query,route",
+    [
+        ("last time lebron scored 40 since last season", "player_game_finder"),
+        ("lakers first win against boston since last season", "game_finder"),
+    ],
+)
+def test_one_game_questions_are_not_turned_into_a_summary(query, route):
+    assert parse_query(query)["route"] == route
+
+
+def test_since_a_landmark_seasons_ago_is_that_season():
+    parsed = parse_query("lebron best game since the all-star break 2 years ago")
+    assert parsed["route_kwargs"].get("season") == "2023-24"
+    assert not parsed["route_kwargs"].get("start_season")
+
+
+def test_to_inside_the_clause_does_not_hide_since():
+    kwargs = parse_query("lebron stats since moving to the lakers two years ago")["route_kwargs"]
+    assert (kwargs.get("start_season"), kwargs.get("end_season")) == ("2023-24", "2025-26")
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "lebron stats more than 2 years ago",
+        "lebron stats over two years ago",
+        "lebron stats less than a year ago",
+        "lebron stats a year ago on this day",
+    ],
+)
+def test_bounds_and_dates_are_not_one_season(query):
+    assert parse_query(query)["route_kwargs"].get("season") not in ("2023-24", "2024-25")
+
+
+def test_last_n_years_ago_is_not_a_season_count():
+    kwargs = parse_query("lebron stats in the last 2 years ago")["route_kwargs"]
+    assert kwargs.get("last_n") is None
+    assert (kwargs.get("start_season"), kwargs.get("end_season")) == ("2024-25", "2025-26")
+
+
+def test_a_named_season_to_last_season_is_a_span():
+    kwargs = parse_query("lebron stats 2022-23 to last season")["route_kwargs"]
+    assert (kwargs.get("start_season"), kwargs.get("end_season")) == ("2022-23", "2024-25")
