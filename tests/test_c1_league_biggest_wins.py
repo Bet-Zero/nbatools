@@ -188,3 +188,22 @@ def test_a_named_scope_stands_beside_all_time_words(query, scope):
 )
 def test_contradictions_and_game_numbers_are_not_answered(query):
     assert execute_natural_query(query).result_status != "ok"
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "biggest blowouts in league history",
+        "biggest wins against the lakers in league history",
+        "biggest wins by 30 or more in league history",
+    ],
+)
+def test_history_words_widen_when_the_season_was_only_defaulted(query):
+    # An opponent or a margin bar makes the parser default a season; that is
+    # not a season the question named.
+    result = execute_natural_query(query)
+    assert result.result_status == "ok", result.metadata
+    assert (result.metadata["start_season"], result.metadata["end_season"]) == (
+        "1996-97",
+        "2025-26",
+    )

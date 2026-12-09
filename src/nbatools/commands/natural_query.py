@@ -4562,7 +4562,7 @@ def _league_margin_ask(parsed: dict) -> str | None:
         return None
     named_scope = (
         parsed.get("season") or parsed.get("start_season") or parsed.get("start_date")
-    ) and not parsed.get("career_intent")
+    ) and not (parsed.get("career_intent") or parsed.get("season_defaulted"))
     # "biggest wins ever since 2020", "in 2025-26 ever": the named scope stands.
     return "all_time" if all_time and not named_scope else "as_parsed"
 
