@@ -148,7 +148,12 @@ question, like `who won the 2016 title`.
 in 2019-20` reads LeBron (question words are not a misspelt name). `2015 16`
 is the 2015-16 season unless a stat or bar follows (`2019 20 points` is
 20-point games). `the bubble season` is 2019-20. `30 piece`, `50 bomb` and
-`40 burger` are points bars. A player's games or averages against a named
+`40 burger` are points bars (`30+ piece`, `thirty piece` too); `10 boards`,
+`10 dimes` and `3 swipes` are rebounds, assists and steals bars, so `LeBron 30
+piece and 10 boards` keeps both. A run of bars joined by spaces (`LeBron 30
+points 10 rebounds`, `Jokic 20 points 10 rebounds 10 assists 2024-25`) is the
+list `with 30 points and 10 rebounds`; with a bound word (`under`, `exactly`,
+`or fewer`) the list reader reads it as before. A player's games or averages against a named
 team with no season (`Luka games vs the Celtics`, `Luka stats vs the
 Celtics`) follow "this season, else all", like a stat bar. `<player> stats vs
 <team>` gives his averages against that team (like `averages vs`); `games
