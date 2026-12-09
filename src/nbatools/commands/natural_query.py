@@ -4529,8 +4529,17 @@ def _league_margin_ask(parsed: dict) -> str | None:
         return None
     # "the 10 biggest wins": a count right before the phrase (read as the
     # number of games); any other number is not read.
-    rest = re.sub(r"\b\d{1,2}\s*$", " ", q[: match.start()]) + " " + q[match.end() :]
+    rest = (
+        re.sub(r"(?<!game\s)(?<!games\s)\b\d{1,2}\s*$", " ", q[: match.start()])
+        + " "
+        + q[match.end() :]
+    )
     rest = _TEAM_ONE_PATTERN.sub(" ", rest)
+    if parsed.get("start_season") and parsed.get("end_season"):
+        # "in the last 3 seasons": the span the parser read.
+        rest = re.sub(
+            r"\b(?:last|past|previous)\s+\d{1,2}\s+(?:seasons?|years?)\b", " ", rest
+        )
     all_time = bool(_LEAGUE_MARGIN_ALL_TIME.search(rest))
     rest = _LEAGUE_MARGIN_ALL_TIME.sub(" ", rest)
     if margin_bar:
@@ -4545,9 +4554,17 @@ def _league_margin_ask(parsed: dict) -> str | None:
     ):
         # "last year" is not read as a season here; never answer for this one.
         return None
-    if parsed.get("career_intent") and not all_time:
+    if parsed.get("career_intent") and (
+        not all_time or re.search(r"\b(?:19|20)\d{2}\b", q)
+    ):
+        # "of all time in 2025-26": the parse kept every season and lost the
+        # named one, so it is not answered.
         return None
-    return "all_time" if all_time else "as_parsed"
+    named_scope = (
+        parsed.get("season") or parsed.get("start_season") or parsed.get("start_date")
+    ) and not parsed.get("career_intent")
+    # "biggest wins ever since 2020", "in 2025-26 ever": the named scope stands.
+    return "all_time" if all_time and not named_scope else "as_parsed"
 
 
 def _route_parsed_query(parsed: dict) -> dict:

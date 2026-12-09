@@ -164,3 +164,27 @@ def test_a_count_before_the_phrase_is_read():
 )
 def test_unread_numbers_and_years_are_not_dropped(query):
     assert execute_natural_query(query).result_status != "ok"
+
+
+@pytest.mark.parametrize(
+    "query,scope",
+    [
+        ("biggest wins ever since 2024", (None, "2024-25", "2025-26")),
+        ("biggest wins since 2024 in nba history", (None, "2024-25", "2025-26")),
+        ("biggest wins in 2025-26 ever", ("2025-26", None, None)),
+        ("biggest wins in the last 3 seasons", (None, "2023-24", "2025-26")),
+        ("biggest wins in the past 2 seasons", (None, "2024-25", "2025-26")),
+    ],
+)
+def test_a_named_scope_stands_beside_all_time_words(query, scope):
+    result = execute_natural_query(query)
+    assert result.result_status == "ok", result.metadata
+    metadata = result.metadata
+    assert (metadata["season"], metadata["start_season"], metadata["end_season"]) == scope
+
+
+@pytest.mark.parametrize(
+    "query", ["biggest wins of all time in 2025-26", "game 82 biggest wins in 2025-26"]
+)
+def test_contradictions_and_game_numbers_are_not_answered(query):
+    assert execute_natural_query(query).result_status != "ok"
