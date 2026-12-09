@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "reviewed_sha": "ed429cb7461cb00b8d5f3a3f3670c66d56cc7d71",
+  "generation": "qualified-current-core-2026-v2-20261205",
+  "manifest_sha256": "e7197ef1ff629a101af686b2d70618d1cf8f70c7a41de89823e01c1d739b4957",
+  "tests": [
+    "tests/test_opponent_space_lists_real_data.py",
+    "tests/test_stat_slang_and_runs_real_data.py"
+  ],
+  "raw_qa_cases": []
+}
