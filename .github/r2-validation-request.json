@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "reviewed_sha": "ed3711b2ea51821fda843fa1e57206f857356801",
+  "generation": "qualified-current-core-2026-v2-20261205",
+  "manifest_sha256": "e7197ef1ff629a101af686b2d70618d1cf8f70c7a41de89823e01c1d739b4957",
+  "tests": [
+    "tests/test_seasons_ago_real_data.py",
+    "tests/test_one_game_over_a_season_span_real_data.py",
+    "tests/test_last_time_questions_real_data.py",
+    "tests/test_first_time_questions_real_data.py"
+  ],
+  "raw_qa_cases": []
+}
