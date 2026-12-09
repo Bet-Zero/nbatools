@@ -886,11 +886,6 @@ def rewrite_seasons_ago(text: str) -> str:
 
     current = season_to_int(default_end_season("Regular Season"))
     previous = int_to_season(current - 1)
-    # "last time he scored 40 since last season" asks for one game; a
-    # "since <season>" span would answer with a summary.
-    one_game = re.search(_LAST_SINGLE_QUALIFYING_GAME, text) or re.search(
-        _FIRST_SINGLE_QUALIFYING_GAME, text
-    )
 
     def _season(match: re.Match) -> str:
         n = _AGO_NUMBERS.get(match.group(1)) or int(match.group(1))
@@ -899,19 +894,18 @@ def rewrite_seasons_ago(text: str) -> str:
         # "since the trade two years ago": from then on, as "since 2023-24" is.
         clause = _CLAUSE_SPLIT.split(before)[-1]
         since = re.search(r"\bsince\b(.*)$", clause)
-        if since and (one_game or _SINCE_LANDMARK.search(since.group(1))):
-            # "last time he scored 40 since 2 years ago", "since the Finals
-            # 2 years ago": a span would lose the one game or the landmark,
-            # so the words are left as they were.
+        if since and _SINCE_LANDMARK.search(since.group(1)):
+            # "since the Finals 2 years ago": a point inside that season, which
+            # a span of whole seasons would misread; left as it was.
             return match.group(0)
         if since and since.group(1).strip():
             return f"since {season}"
         return season
 
     text = _SEASONS_AGO.sub(_season, text)
-    if not one_game:
-        # "since last year" runs through this season.
-        text = _SINCE_LAST_SEASON.sub(lambda m: f"{m.group(1)} {previous}", text)
+    # "since last year" runs through this season ("last time he scored 40
+    # since last season" is the newest game in that span).
+    text = _SINCE_LAST_SEASON.sub(lambda m: f"{m.group(1)} {previous}", text)
     # "from 3 years ago to last year" ends at last season.
     return _TO_LAST_SEASON.sub(lambda m: f"{m.group(1)} {previous}", text)
 

@@ -181,3 +181,32 @@ def test_last_n_years_ago_is_not_a_season_count():
 def test_a_named_season_to_last_season_is_a_span():
     kwargs = parse_query("lebron stats 2022-23 to last season")["route_kwargs"]
     assert (kwargs.get("start_season"), kwargs.get("end_season")) == ("2022-23", "2024-25")
+
+
+def _lebron_30_dates(seasons) -> list[str]:
+    import pandas as pd
+
+    frame = pd.concat(
+        [data_read_csv(f"raw/player_game_stats/{s}_regular_season.csv") for s in seasons]
+    )
+    frame = frame[(frame["player_name"] == "LeBron James") & (frame["pts"] >= 30)]
+    return sorted(str(d)[:10] for d in frame["game_date"])
+
+
+@pytest.mark.parametrize(
+    "query,seasons,pick",
+    [
+        # "since last season" runs through this season, not just last season.
+        ("last time lebron scored 30 since last season", ("2024-25", "2025-26"), -1),
+        # "since 2 years ago" starts at 2023-24, not at the first season in the data.
+        ("first time lebron scored 30 since 2 years ago", ("2023-24", "2024-25", "2025-26"), 0),
+        ("last time lebron scored 30 since 2 years ago", ("2023-24", "2024-25", "2025-26"), -1),
+    ],
+)
+def test_one_game_since_a_relative_season_searches_that_span(query, seasons, pick):
+    kwargs = parse_query(query)["route_kwargs"]
+    assert (kwargs.get("start_season"), kwargs.get("end_season")) == (seasons[0], seasons[-1])
+    result = execute_natural_query(query)
+    rows = result.result.to_dict()["sections"]["finder"]
+    assert len(rows) == 1
+    assert str(rows[0]["game_date"])[:10] == _lebron_30_dates(seasons)[pick]
