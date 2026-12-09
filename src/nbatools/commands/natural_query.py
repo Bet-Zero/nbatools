@@ -3017,7 +3017,19 @@ _STAT_SLANG_AFTER_NUMBER = (
 )
 
 
+# "conceded 120 points", "surrendered 50 rebounds": the opponent readers know
+# "allowed" (these read as the team's own line). "Lakers opponents 120 points"
+# is what the opponents scored.
+_CONCEDE = re.compile(r"\b(?:conced|surrender)(e|es|ed|ing)\b")
+_CONCEDE_FORMS = {"e": "allow", "es": "allows", "ed": "allowed", "ing": "allowing"}
+_OPPONENTS_COUNT = re.compile(
+    r"\b(opponents?|opposing\s+teams?)\s+(?=\d+\+?\s*(?:points?|pts)\b(?!\s+per\b))"
+)
+
+
 def _stat_spellings(q: str) -> str:
+    q = _CONCEDE.sub(lambda m: _CONCEDE_FORMS[m.group(1)], q)
+    q = _OPPONENTS_COUNT.sub(r"\1 scored ", q)
     for pattern, replacement in _STAT_SPELLINGS:
         q = pattern.sub(replacement, q)
     q = _NUMBER_BEFORE_STAT.sub(_number_word, q)
