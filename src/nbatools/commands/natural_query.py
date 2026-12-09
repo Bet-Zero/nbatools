@@ -4629,6 +4629,10 @@ def _route_parsed_query(parsed: dict) -> dict:
     count_intent = parsed.get("count_intent", False)
     record_intent = parsed.get("record_intent", False)
     range_intent = parsed["range_intent"]
+    if range_intent and _asks_one_qualifying_game(parsed.get("normalized_query") or ""):
+        # "last time LeBron scored 30 since 2024-25": one game from the span,
+        # not a summary of it.
+        range_intent = False
     career_intent = parsed.get("career_intent", False)
     leaderboard_intent = parsed.get("leaderboard_intent", False)
     team_leaderboard_intent = parsed.get("team_leaderboard_intent", False)
@@ -12922,6 +12926,20 @@ def _first_qualifying_game(parsed: dict) -> dict:
         )
     parsed["notes"] = notes + ["first_qualifying_game"]
     return parsed
+
+
+def _asks_one_qualifying_game(q: str) -> bool:
+    """ "last time LeBron scored 30", "the Lakers' first win against Boston"."""
+    from nbatools.commands._parse_helpers import (
+        _FIRST_SINGLE_QUALIFYING_GAME,
+        _LAST_SINGLE_QUALIFYING_GAME,
+    )
+
+    return bool(
+        (re.search(_LAST_SINGLE_QUALIFYING_GAME, q) or re.search(_FIRST_SINGLE_QUALIFYING_GAME, q))
+        and not _SINCE_FIRST.search(q)
+        and not _GROUP_FIRST.search(q)
+    )
 
 
 _SINCE_FIRST = re.compile(

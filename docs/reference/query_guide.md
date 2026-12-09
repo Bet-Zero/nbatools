@@ -213,6 +213,8 @@ a team names the opponent (`Lakers record when playing the Celtics`).
 Lakers first score 150` and `the Lakers' first win against the Celtics` give
 the earliest such game, from every season unless a season is named.
 `first win of the season` (or `of the playoffs`) stays in the latest season.
+A span (`since 2024-25`, `from 2016-17 to 2017-18`, `in the last 2 seasons`)
+gives the one game from those seasons, not a summary of them.
 When every season is searched, the answer notes the data starts in 1996-97.
 
 **Seasons ago (2026-12-09).** `Lakers record 2 years ago`, `LeBron stats three
