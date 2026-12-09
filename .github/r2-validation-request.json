@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "reviewed_sha": "bb88f15f3aa87aa564a2e4daa72bf159077e3269",
+  "generation": "qualified-current-core-2026-v2-20261205",
+  "manifest_sha256": "e7197ef1ff629a101af686b2d70618d1cf8f70c7a41de89823e01c1d739b4957",
+  "tests": [
+    "tests/test_two_players_same_game_real_data.py",
+    "tests/test_counted_two_player_games_real_data.py"
+  ],
+  "raw_qa_cases": []
+}
