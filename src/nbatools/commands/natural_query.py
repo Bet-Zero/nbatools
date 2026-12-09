@@ -4458,6 +4458,77 @@ def _names_a_person(fragment: str | None, *, require_index: bool = True) -> bool
     )
 
 
+# "biggest wins this season", "worst losses in 2025-26": no team named, so
+# every team's games, ranked by margin later (_margin_ranking). Only one side
+# of each game is listed (the winner's for wins, the loser's for losses), so a
+# game appears once; "closest games" would list each game twice and is left
+# out. Nothing else may be asked: every word must be the margin phrase, a
+# season or date word, a team (the opponent) or filler.
+_LEAGUE_MARGIN_KEYS = frozenset(
+    {
+        "availability_condition_query",
+        "normalized_query",
+        "season",
+        "season_type",
+        "season_defaulted",
+        "explicit_relative_season",
+        "start_season",
+        "end_season",
+        "range_intent",
+        "start_date",
+        "end_date",
+        "stat_resolution_confidence",
+        "team_resolution_confidence",
+        "wins_only",
+        "losses_only",
+        "home_only",
+        "away_only",
+        "opponent",
+        "game_top_n",
+        "top_n",
+    }
+)
+_LEAGUE_MARGIN_FILLER = re.compile(
+    r"\b(?:what|which|were|was|are|is|the|show|me|list|give|top|nba|league|leaguewide|"
+    r"in|of|this|last|season|seasons|year|years|since|so|far|all|time|ever|history|"
+    r"regular|playoffs?|postseason|against|vs|versus|on|at|road|home|away|games?|"
+    r"\d{4}(?:-\d{2,4})?s?|\d{1,2})\b|[?.,'-]"
+)
+
+
+def _league_margin_ask(parsed: dict) -> bool:
+    q = parsed["normalized_query"]
+    # "blowouts" reads as a win-margin bar (glossary); it is kept.
+    margin_bar = parsed.get("stat") == "win_margin" and parsed.get("max_value") is None
+    allowed = _LEAGUE_MARGIN_KEYS | (
+        {"stat", "min_value", "threshold_conditions"} if margin_bar else set()
+    )
+    if any(
+        value not in (None, False, [], {}, "", 0)
+        for key, value in parsed.items()
+        if key not in allowed
+    ):
+        return False
+    match = next(
+        (
+            m
+            for rx, (_stat, _asc, side) in _MARGIN_RANKS
+            if side in ("wins_only", "losses_only") and (m := rx.search(q))
+        ),
+        None,
+    )
+    if match is None:
+        return False
+    rest = q[: match.start()] + " " + q[match.end() :]
+    rest = _TEAM_ONE_PATTERN.sub(" ", rest)
+    if margin_bar:
+        # The bar as normalized: "blowouts" -> "wins at 15+ win margin".
+        rest = re.sub(
+            r"\b(?:at|with|by)?\s*(?:a\s+)?\d+\+?\s*(?:point\s+)?(?:win\s+)?margin\b", " ", rest
+        )
+    return not _LEAGUE_MARGIN_FILLER.sub(" ", rest).strip()
+
+
 def _route_parsed_query(parsed: dict) -> dict:
     q = parsed["normalized_query"]
     season = parsed["season"]
@@ -7246,6 +7317,28 @@ def _route_parsed_query(parsed: dict) -> dict:
         _fires, _note = team_threshold_finder_default(parsed)
         if _fires:
             notes.append(_note)
+    elif not team and not player and _league_margin_ask(parsed):
+        route = "game_finder"
+        route_kwargs = {
+            "season": season,
+            "start_season": start_season,
+            "end_season": end_season,
+            "start_date": start_date,
+            "end_date": end_date,
+            "season_type": season_type,
+            "team": None,
+            "opponent": opponent,
+            "home_only": home_only,
+            "away_only": away_only,
+            "wins_only": wins_only,
+            "losses_only": losses_only,
+            "stat": stat,
+            "min_value": min_value,
+            "max_value": max_value,
+            "limit": game_top_n or 25,
+            "sort_by": "game_date",
+            "ascending": False,
+        }
     elif (_unrouted_compound := unrouted_compound_event_reason(parsed)) is not None:
         # Two stated event conditions and nothing saying what to do with them.
         # Executing one reading of it invents the aggregation the question left

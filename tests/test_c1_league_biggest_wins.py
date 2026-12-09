@@ -1,0 +1,101 @@
+""" "Biggest wins in 2025-26" with no team ranks every team's games (2026-12-08).
+
+The question was unrouted. Each game is listed once: the winner's row for
+wins and blowouts, the loser's for losses. A clause the list cannot read
+("by rookies", "with 20 threes") still leaves it unanswered rather than
+dropped. Expected values are counted with pandas from the fixture.
+"""
+
+import pytest
+
+from nbatools.data_source import data_read_csv
+from nbatools.query_service import execute_natural_query
+
+pytestmark = [pytest.mark.fixture_data, pytest.mark.query]
+
+
+def _games(season_type: str = "regular_season"):
+    return data_read_csv(f"raw/team_game_stats/2025-26_{season_type}.csv")
+
+
+def _finder(query: str) -> list[dict]:
+    result = execute_natural_query(query)
+    assert result.result_status == "ok", (query, result.result_reason, result.metadata)
+    assert result.route == "game_finder"
+    assert not result.metadata.get("team")
+    return result.result.to_dict()["sections"]["finder"]
+
+
+def _keys(rows) -> list[tuple[str, int]]:
+    return [(str(r["game_id"]).zfill(10), int(r["plus_minus"])) for r in rows]
+
+
+def _top(frame, n, ascending=False) -> list[int]:
+    return list(frame["plus_minus"].sort_values(ascending=ascending).astype(int).head(n))
+
+
+def test_biggest_wins_rank_the_winners_by_margin():
+    games = _games()
+    wins = games[games["wl"] == "W"]
+    rows = _finder("biggest wins in 2025-26")
+    assert [m for _, m in _keys(rows)] == _top(wins, 25)
+    # One row per game.
+    assert len({g for g, _ in _keys(rows)}) == len(rows)
+
+
+def test_biggest_win_is_one_game():
+    wins = _games().query("wl == 'W'")
+    rows = _finder("biggest win in 2025-26")
+    assert [m for _, m in _keys(rows)] == _top(wins, 1)
+
+
+def test_biggest_losses_rank_the_losers_by_margin():
+    losses = _games().query("wl == 'L'")
+    rows = _finder("biggest losses in 2025-26")
+    assert all(r["wl"] == "L" for r in rows)
+    assert [m for _, m in _keys(rows)] == _top(losses, 25, ascending=True)
+
+
+def test_blowouts_keep_the_15_point_bar():
+    wins = _games().query("wl == 'W' and plus_minus >= 15")
+    rows = _finder("5 biggest blowouts in 2025-26")
+    assert [m for _, m in _keys(rows)] == _top(wins, 5)
+    rows = _finder("biggest blowouts in 2025-26")
+    assert len(rows) == min(25, len(wins))
+    assert all(r["plus_minus"] >= 15 for r in rows)
+
+
+def test_road_and_opponent_filters_are_kept():
+    games = _games()
+    road = games.query("wl == 'W' and is_away")
+    rows = _finder("biggest road wins in 2025-26")
+    assert [m for _, m in _keys(rows)] == _top(road, 25)
+
+    beat_lakers = games.query("wl == 'W' and opponent_team_abbr == 'LAL'")
+    rows = _finder("biggest wins against the lakers in 2025-26")
+    assert all(r["opponent_team_abbr"] == "LAL" for r in rows)
+    assert [m for _, m in _keys(rows)] == _top(beat_lakers, 25)
+
+
+def test_playoff_wins():
+    wins = _games("playoffs").query("wl == 'W'")
+    rows = _finder("biggest playoff wins in 2025-26")
+    assert [m for _, m in _keys(rows)] == _top(wins, 25)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "biggest wins by rookies in 2025-26",
+        "biggest wins in 2025-26 with 20 threes",
+    ],
+)
+def test_unread_clauses_are_not_dropped(query):
+    result = execute_natural_query(query)
+    assert result.result_status != "ok"
+
+
+def test_a_named_team_is_unchanged():
+    result = execute_natural_query("lakers biggest wins in 2025-26")
+    assert result.result_status == "ok"
+    assert result.metadata.get("team") == "LAL"
