@@ -2297,6 +2297,17 @@ _BEAT_VERB = re.compile(
     r"(?!\s+(?:the\s+)?(?:buzzer|clock|odds|spread|shot\s+clock)\b)"
 )
 
+# "the last time the Lakers played the Celtics", "Lakers faced Boston": a
+# game against that team.
+_PLAYED_BY_GROUP = re.compile(
+    r"\b(?:teams?|players?|guys|who|which|whoever)\s+(?:that\s+|who\s+|which\s+)?(?:have\s+|has\s+)?"
+    r"(?:played|plays|play|faced|faces|face)$"
+)
+_PLAYED_TEAM = re.compile(
+    r"\b(played|plays|play|playing|faced|faces|face|facing)\s+"
+    rf"(?=(?:the\s+)?(?!(?:{'|'.join(_WORD_TEAM_ALIASES)})\b)(?:{_TEAM_PAIR_ALIASES})(?![\w']))"
+)
+
 # "how many times did the Lakers lose to the Celtics": a loss against them.
 _LOSE_TO = re.compile(r"\b(?:lose|loses|lost|losing)\s+to\b(?=\s+(?:the\s+)?(?:[a-z]|\d+[a-z]))")
 
@@ -3198,6 +3209,16 @@ def _build_parse_state(query: str) -> dict:
     q, opponent_record_list = _who_beat(q)
     q = _BEAT_VERB.sub("won against", q)
     q = _LOSE_TO.sub("lost against", q)
+    # "teams that played the Celtics" asks for a group, not a game: only the
+    # verb right after the group words is left as it is.
+    q = _PLAYED_TEAM.sub(
+        lambda m: (
+            m.group(0)
+            if _PLAYED_BY_GROUP.search(q[max(0, m.start() - 40) : m.end(1)])
+            else f"{m.group(1)} against "
+        ),
+        q,
+    )
     q = _SHORT_YEAR.sub(_expand_short_year, q)
     q = _BUBBLE_SEASON.sub("2019-20 season", q)
     q = _SPACED_SEASON.sub(_expand_spaced_season, q)
@@ -7656,8 +7677,39 @@ def _route_parsed_query(parsed: dict) -> dict:
             and not route_kwargs.get("end_date")
         ):
             # No season was named, so "last 10 games" means the 10 most
-            # recent games even when the current season has fewer.
-            route_kwargs.update(last_n_reach_back_seasons(route_kwargs["season"]))
+            # recent games even when the current season has fewer. "The last
+            # time LeBron scored 35 against the Warriors" may be any season.
+            from nbatools.commands._parse_helpers import _LAST_SINGLE_QUALIFYING_GAME
+            from nbatools.commands._seasons import EARLIEST_SEASON, season_to_int
+
+            single_game = (
+                route_kwargs["last_n"] == 1
+                and re.search(_LAST_SINGLE_QUALIFYING_GAME, q)
+                # "who scored the most the last time ...": a board, not the game.
+                and not re.search(
+                    r"\b(?:who|whom|which)\b.*\b(?:most|least|fewest|highest|lowest|"
+                    r"leading|led|top|best)\b",
+                    q,
+                )
+            )
+            route_kwargs.update(
+                last_n_reach_back_seasons(
+                    route_kwargs["season"],
+                    seasons_back=(
+                        season_to_int(route_kwargs["season"]) - season_to_int(EARLIEST_SEASON)
+                        if single_game
+                        else 1
+                    ),
+                )
+            )
+            if single_game and route_kwargs.get("start_season"):
+                # Say which seasons were searched.
+                notes[:] = [n for n in notes if not n.startswith("no season specified: defaulted")]
+                parsed.update(
+                    season=None,
+                    start_season=route_kwargs["start_season"],
+                    end_season=route_kwargs["end_season"],
+                )
 
     if (
         route in ("player_game_finder", "game_finder")

@@ -204,6 +204,12 @@ games to show is kept (`show 10 LeBron games with 20 points`: 10;
 numbers` asks for the numbers every list already shows, not for a teammate
 (`LeBron last 10 games with stats`: his last 10 games).
 
+**Last time (2026-12-09).** `last time LeBron scored 20` (with or without
+"the"), `when was the last time the Lakers played the Celtics`, `last time
+the Lakers beat the Celtics` and `when did the Lakers last lose to the
+Celtics` give the single most recent game. `played`, `faced` or `play` before
+a team names the opponent (`Lakers record when playing the Celtics`).
+
 ## Summaries
 
 Use these to aggregate filtered results.
