@@ -210,3 +210,16 @@ def test_one_game_since_a_relative_season_searches_that_span(query, seasons, pic
     rows = result.result.to_dict()["sections"]["finder"]
     assert len(rows) == 1
     assert str(rows[0]["game_date"])[:10] == _lebron_30_dates(seasons)[pick]
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "last time lebron and ad both scored 30 since last season",
+        "first time lebron and ad both scored 30 since last season",
+    ],
+)
+def test_group_wording_is_not_answered_for_one_player(query):
+    # Two players in the same game is not answered here; it must not become
+    # LeBron's games alone.
+    assert execute_natural_query(query).result_status != "ok"
