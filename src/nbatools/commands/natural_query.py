@@ -12910,7 +12910,7 @@ _SMALL_COUNTS = {
 # ranked by points). Only the adjective form: "first 3 games with 30 points"
 # can mean the 30-point games among his first three.
 _FIRST_N_QUALIFYING_GAMES = re.compile(
-    rf"\b(?:first|earliest)\s+(\d{{1,2}}|{'|'.join(_SMALL_COUNTS)})\s+"
+    rf"\b(?:first|earliest)\s+([1-9]\d?|{'|'.join(_SMALL_COUNTS)})\s+"
     rf"(?=\d+{_STAT_THRESHOLD_AFTER_NUMBER})"
 )
 

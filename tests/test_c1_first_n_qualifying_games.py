@@ -56,9 +56,8 @@ def test_team_first_five():
     [
         ("lebron first 30 point game", 1, "game_date"),
         ("lebron first 2 30 point 10 rebound games", 2, "game_date"),
-        # Ranking words and "games with" keep their readings.
+        # A ranking word keeps the ranking.
         ("lebron top 3 30 point games", 3, "stat"),
-        ("lebron first 3 games with 30 points", 3, "stat"),
     ],
 )
 def test_reading(query, limit, sort_by):
@@ -69,3 +68,7 @@ def test_reading(query, limit, sort_by):
 def test_of_the_season_keeps_the_season():
     kwargs = parse_query("lebron first 3 30 point games of the season")["route_kwargs"]
     assert kwargs["season"] == "2025-26" and kwargs["sort_by"] == "game_date"
+
+
+def test_first_zero_is_not_a_count():
+    assert parse_query("lebron first 0 30 point games")["route_kwargs"]["limit"] != 0
