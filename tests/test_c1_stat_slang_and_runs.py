@@ -112,6 +112,7 @@ def test_rows_match_the_fixture(query, player, bounds):
         "30 points 5 turnovers or fewer",
         # An "or" that is not "or more" is not the run's floor.
         "lebron 30 points 10 rebounds or 5 assists",
+        "lebron 30 points or fewer 10 rebounds",
         "30 points 5 turnovers max",
         "at least 30 points 10 rebounds",
         # Capped: "to" before, "and under" after.
@@ -172,6 +173,9 @@ def test_top_teams_is_his_opponent_filter_not_a_league_board(query):
             "lebron 30 points 10 rebounds or more this season",
             [("pts", 30.0), ("reb", 10.0)],
         ),
+        # Each item may carry its own "or more" (it kept only the rebounds).
+        ("lebron 30 points or more 10 rebounds or more", [("pts", 30.0), ("reb", 10.0)]),
+        ("lebron 30 points or more 10 rebounds", [("pts", 30.0), ("reb", 10.0)]),
     ],
 )
 def test_spans_and_floor_words_keep_the_run(query, expected):

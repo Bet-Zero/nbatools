@@ -213,8 +213,11 @@ _BOUND_WORD_BEFORE = (
     r"(?<!\bjust\s)(?<!\bonly\s)(?<!\bmax\s)(?<!\bmin\s)(?<![<>=]\s)(?<![<>=])"
 )
 _CHAIN_ITEM = rf"{_CONDITION_NUMBER}\s*[- ]?\s*(?:{_COMPOUND_STAT_WORDS})\b"
+# "30 points or more 10 rebounds or more": each item may carry its own floor.
+_FLOOR_SUFFIX = r"(?:\s+or\s+(?:more|better|higher|above)\b)?"
 _BARE_CHAIN = re.compile(
-    rf"(?:(?<=\s)|^){_BOUND_WORD_BEFORE}{_CHAIN_ITEM}(?:\s+{_CHAIN_ITEM})+"
+    rf"(?:(?<=\s)|^){_BOUND_WORD_BEFORE}{_CHAIN_ITEM}{_FLOOR_SUFFIX}"
+    rf"(?:\s+{_CHAIN_ITEM}{_FLOOR_SUFFIX})+"
     rf"(?!\s*(?:,|&|\band\b)?\s*{_CHAIN_ITEM})"
     # "or more" / "or better" is the floor the run already reads.
     r"(?!\s+(?:or(?!\s+(?:more|better|higher|above)\b)|max|tops|at\s+most|exactly"
