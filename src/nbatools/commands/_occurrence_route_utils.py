@@ -216,7 +216,9 @@ _CHAIN_ITEM = rf"{_CONDITION_NUMBER}\s*[- ]?\s*(?:{_COMPOUND_STAT_WORDS})\b"
 _BARE_CHAIN = re.compile(
     rf"(?:(?<=\s)|^){_BOUND_WORD_BEFORE}{_CHAIN_ITEM}(?:\s+{_CHAIN_ITEM})+"
     rf"(?!\s*(?:,|&|\band\b)?\s*{_CHAIN_ITEM})"
-    r"(?!\s+(?:or|max|tops|at\s+most|exactly|and\s+(?:under|below|fewer|less|lower|down))\b)"
+    # "or more" / "or better" is the floor the run already reads.
+    r"(?!\s+(?:or(?!\s+(?:more|better|higher|above)\b)|max|tops|at\s+most|exactly"
+    r"|and\s+(?:under|below|fewer|less|lower|down))\b)"
 )
 # The run is someone else's line ("lakers allowed 110 points 45 rebounds",
 # "held teams to 100 points") or capped ("limited to", "up to"): the list
