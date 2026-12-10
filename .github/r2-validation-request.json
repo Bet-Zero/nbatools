@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "reviewed_sha": "debe31bd0e4e79901ce8a91134ed17bb857e91c6",
+  "generation": "qualified-current-core-2026-v2-20261205",
+  "manifest_sha256": "e7197ef1ff629a101af686b2d70618d1cf8f70c7a41de89823e01c1d739b4957",
+  "tests": [
+    "tests/test_c1_combined_filters_real_data.py",
+    "tests/test_self_opponent_union_real_data.py",
+    "tests/test_multi_opponent_real_data.py",
+    "tests/test_original_window_played_pair_real_data.py",
+    "tests/test_team_last_n_records_real_data.py"
+  ],
+  "raw_qa_cases": []
+}
