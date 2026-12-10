@@ -446,6 +446,18 @@ _PLAYERS_WITH = re.compile(
     r"^(?:(?:show|list|give)(?:\s+me)?\s+)?(?:all\s+)?(?:the\s+)?players\s+with\b"
 )
 
+# A minimum number of qualifying games, before the condition ("players with
+# at least 3 30 point games", "3 or more", "3+") or after it ("... in 3 or
+# more games", "at least 3 times", "3 times or more"). The board keeps every
+# player with that many, instead of a top 10 that cut the rest off or a
+# refusal.
+_COUNT_FLOOR = r"(?:at\s+least\s+(\d{1,3})|(\d{1,3})\s+or\s+more|(\d{1,3})\s*\+)"
+_MIN_COUNT_BEFORE = re.compile(rf"{_COUNT_FLOOR}\s+(?=\S)")
+_MIN_COUNT_AFTER = (
+    rf"(?:in\s+)?{_COUNT_FLOOR}\s+(?:different\s+|separate\s+)?(?:games|times)"
+    r"|(?:in\s+)?(\d{1,3})\s+(?:different\s+|separate\s+)?(?:games|times)\s+or\s+more"
+)
+
 
 # The whole question must read as game conditions plus filters the
 # occurrence board applies; anything else ("per game", "in 5 games", "three
@@ -470,8 +482,12 @@ _MONTH = (
 # One filter clause of each kind, at most.
 _GAME_LIST_FILTERS = {
     "span": (
-        rf"(?:this|last)\s+season|since\s+{_YEAR}|(?:in|during)\s+(?:the\s+)?{_YEAR}"
-        rf"(?:\s+season)?|(?:from|between)\s+{_YEAR}\s+(?:to|and|through)\s+{_YEAR}"
+        rf"(?:this|last)\s+season|since\s+{_YEAR}"
+        rf"|(?:from|between)\s+{_YEAR}\s+(?:to|and|through)\s+{_YEAR}"
+        # A bare span ("2024-25", "2023-24 to 2025-26"); the range is tried
+        # first so its first year is not read alone.
+        rf"|{_YEAR}\s+(?:to|through)\s+{_YEAR}"
+        rf"|(?:(?:in|during)\s+(?:the\s+)?)?{_YEAR}(?:\s+season)?"
     ),
     "season_type": r"(?:in|during)\s+the\s+(?:playoffs|regular\s+season)",
     "location": r"at\s+home|on\s+the\s+road|away(?:\s+from\s+home)?",
@@ -484,6 +500,7 @@ _GAME_LIST_FILTERS = {
     r"(?:winning|losing|good|bad|playoff|non[\s-]playoff|above[\s-]\.500|below[\s-]\.500"
     r"|over[\s-]\.500|under[\s-]\.500|\.500)\s+teams)",
     "month": rf"in\s+{_MONTH}",
+    "min_count": _MIN_COUNT_AFTER,
 }
 _SINGLE_GAME_CEILING = {"pts": 100, "reb": 55, "ast": 30, "stl": 11, "blk": 17, "fg3m": 14}
 
@@ -513,14 +530,73 @@ def _only_game_list_filters(rest: str) -> bool:
     return True
 
 
-def wants_players_with_list(text: str) -> bool:
-    """ "players with 25 points and 10 rebounds": every player with such a game."""
+_BARE_FOUR_DIGIT_YEAR = re.compile(
+    r"(?<![\w-])(?<!\bin\s)(?<!\bduring\s)(?<!\bthe\s)(?<!\bsince\s)(?<!\bfrom\s)"
+    r"(?<!\bbetween\s)(?<!\bto\s)(?<!\bthrough\s)(?<!\band\s)"
+    r"(?:19|20)\d{2}(?![\w-])(?!\s+(?:to|through)\b)"
+)
+
+
+def _unread_bare_year(text: str, rest: str) -> bool:
+    """A lone four-digit year with no "in" that the season reader does not
+    take ("players with 30 point games 2099", or one mid-question) would be
+    dropped; the list keeps out instead."""
+    if not _BARE_FOUR_DIGIT_YEAR.search(rest):
+        return False
+    from nbatools.commands._parse_helpers import extract_bare_year_season
+
+    return extract_bare_year_season(text) is None
+
+
+def _players_with_body(text: str) -> tuple[str, int | None] | None:
+    """The words after "players with", less a leading count of games, and
+    that count ("at least 3 30 point games" -> "30 point games", 3)."""
     prefix = _PLAYERS_WITH.search(text)
     if not prefix:
-        return False
+        return None
     body = text[prefix.end() :].strip(" ?.!")
+    count = _MIN_COUNT_BEFORE.match(body)
+    if not count:
+        return body, None
+    rest = body[count.end() :]
+    conditions = _GAME_CONDITIONS.match(rest)
+    # The count must count games: "at least 3 30 point games", "3 or more
+    # triple doubles", not "at least 30 points" or "3+ threes".
+    if not conditions or not re.search(
+        r"\bgames?$|\b(?:triple|double)[\s-]doubles$", conditions.group(0)
+    ):
+        return body, None
+    return rest, int(next(g for g in count.groups() if g))
+
+
+def players_with_min_count(text: str) -> int | None:
+    """Qualifying games each listed player needs, when the list states one."""
+    if not wants_players_with_list(text):
+        return None
+    body, count = _players_with_body(text)
+    if count is not None:
+        return count
+    m = re.search(rf"(?:^|\s)(?:{_MIN_COUNT_AFTER})(?=\s|$)", body)
+    if not m:
+        return None
+    return int(next(g for g in m.groups() if g))
+
+
+def wants_players_with_list(text: str) -> bool:
+    """ "players with 25 points and 10 rebounds": every player with such a game."""
+    split = _players_with_body(text)
+    if split is None:
+        return False
+    body, count = split
     m = _GAME_CONDITIONS.match(body)
-    if not m or not _only_game_list_filters(body[m.end() :]):
+    if not m:
+        return False
+    filters = _game_list_filters()
+    if count is not None and re.search(f"(?:^|\\s)(?:{filters['min_count']})", body[m.end() :]):
+        return False  # two counts of games
+    if not _only_game_list_filters(body[m.end() :]):
+        return False
+    if _unread_bare_year(text, body[m.end() :]):
         return False
     conditions = extract_compound_occurrence_event(text) or [extract_occurrence_event(text) or {}]
     for cond in conditions:
@@ -528,6 +604,18 @@ def wants_players_with_list(text: str) -> bool:
         if value is not None and value > _SINGLE_GAME_CEILING.get(cond.get("stat"), 100):
             return False
     return True
+
+
+def players_with_counted_event(text: str) -> dict | None:
+    """ "players with 30 points 3 or more times": a bare stat bound is a
+    single-game condition once games are counted ("players with 30 points"
+    alone may be a season total and stays out)."""
+    if extract_occurrence_event(text) or extract_compound_occurrence_event(text):
+        return None
+    if players_with_min_count(text) is None:
+        return None
+    body, _ = _players_with_body(text)
+    return _parse_single_threshold(body)
 
 
 def wants_occurrence_leaderboard(text: str) -> bool:
@@ -538,7 +626,11 @@ def wants_occurrence_leaderboard(text: str) -> bool:
     - "leaders in triple doubles since 2020"
     - "who has the most 5+ three games"
     """
-    event = extract_occurrence_event(text) or extract_compound_occurrence_event(text)
+    event = (
+        extract_occurrence_event(text)
+        or extract_compound_occurrence_event(text)
+        or players_with_counted_event(text)
+    )
     if event is None:
         return False
     if wants_players_with_list(text):
@@ -701,7 +793,7 @@ def try_compound_occurrence_route(parsed: dict) -> tuple[str, dict] | None:
             )
             or team_leaderboard_intent
             or (team and not player)
-        )
+        ) and not wants_players_with_list(q)
 
         # Single player compound occurrence count
         if player and not player_a and not player_b and count_intent:
@@ -775,6 +867,7 @@ def try_compound_occurrence_route(parsed: dict) -> tuple[str, dict] | None:
             "start_date": start_date,
             "end_date": end_date,
             "limit": _player_board_limit(q, top_n),
+            "min_occurrences": players_with_min_count(q),
         }
 
     # -----------------------------------------------------------------------
@@ -806,7 +899,7 @@ def try_compound_occurrence_route(parsed: dict) -> tuple[str, dict] | None:
                 and not re.search(r"\bplayer\b|\bplayers?\b", q)
             )
             or team_leaderboard_intent
-        )
+        ) and not wants_players_with_list(q)
 
         if is_team_occurrence:
             occ_stat = occurrence_event.get("stat", "pts")
@@ -846,6 +939,7 @@ def try_compound_occurrence_route(parsed: dict) -> tuple[str, dict] | None:
                 "start_date": start_date,
                 "end_date": end_date,
                 "limit": _player_board_limit(q, top_n),
+                "min_occurrences": players_with_min_count(q),
             }
         return "player_occurrence_leaders", {
             "stat": occurrence_event.get("stat"),
@@ -864,6 +958,7 @@ def try_compound_occurrence_route(parsed: dict) -> tuple[str, dict] | None:
             "start_date": start_date,
             "end_date": end_date,
             "limit": _player_board_limit(q, top_n),
+            "min_occurrences": players_with_min_count(q),
         }
 
     return None
