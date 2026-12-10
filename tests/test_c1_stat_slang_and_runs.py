@@ -110,6 +110,8 @@ def test_rows_match_the_fixture(query, player, bounds):
         # which keeps it; the space-joined run must not read it as a floor.
         "under 10 points 10 rebounds 5 assists",
         "30 points 5 turnovers or fewer",
+        # An "or" that is not "or more" is not the run's floor.
+        "lebron 30 points 10 rebounds or 5 assists",
         "30 points 5 turnovers max",
         "at least 30 points 10 rebounds",
         # Capped: "to" before, "and under" after.
@@ -163,6 +165,13 @@ def test_top_teams_is_his_opponent_filter_not_a_league_board(query):
         # Upward words after the run are the floor it already reads.
         ("lebron 30 points 10 rebounds and up", [("pts", 30.0), ("reb", 10.0)]),
         ("lebron 20 points 5 rebounds minimum", [("pts", 20.0), ("reb", 5.0)]),
+        # "or more" too (it kept only the rebounds).
+        ("lebron 30 points 10 rebounds or more", [("pts", 30.0), ("reb", 10.0)]),
+        ("lebron 30 points 10 rebounds or better", [("pts", 30.0), ("reb", 10.0)]),
+        (
+            "lebron 30 points 10 rebounds or more this season",
+            [("pts", 30.0), ("reb", 10.0)],
+        ),
     ],
 )
 def test_spans_and_floor_words_keep_the_run(query, expected):
