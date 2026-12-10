@@ -112,6 +112,7 @@ from nbatools.commands._occurrence_route_utils import (
     _parse_single_threshold,  # noqa: F401
     extract_compound_occurrence_event,
     extract_occurrence_event,
+    players_with_counted_event,
     try_compound_occurrence_route,
     try_league_game_finder_route,
     try_league_streak_route,
@@ -3533,7 +3534,7 @@ def _build_parse_state(query: str) -> dict:
         stat = detect_player_leaderboard_stat(q_metric)
     if stat is None and team_leaderboard_intent:
         stat = detect_team_leaderboard_stat(q_metric)
-    occurrence_event = extract_occurrence_event(q)
+    occurrence_event = extract_occurrence_event(q) or players_with_counted_event(q)
     compound_occurrence_conditions = extract_compound_occurrence_event(q)
     occurrence_leaderboard_intent = wants_occurrence_leaderboard(q)
     position_filter = extract_position_filter(q)
