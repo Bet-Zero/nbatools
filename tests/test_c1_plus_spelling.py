@@ -39,6 +39,15 @@ def _lebron_games() -> pd.DataFrame:
         ("lebron plus minus", "lebron plus minus"),
         ("lebron 30 plus 10 rebounds", "lebron 30 plus 10 rebounds"),
         ("2 plus 2", "2 plus 2"),
+        # A count of games, not a stat floor (it became "3+ times", read as
+        # 3+ points).
+        ("lebron 30 points 3 plus times", "lebron 30 points 3 plus times"),
+        ("lebron 30 points in 3 plus games", "lebron 30 points in 3 plus games"),
+        # No stat beside the number: left as it was.
+        ("lebron 30 plus", "lebron 30 plus"),
+        ("lebron 10 plus seasons", "lebron 10 plus seasons"),
+        ("lebron 50 plus percent", "lebron 50 plus percent"),
+        ("games with 30-plus points", "games with 30+ points"),
     ],
 )
 def test_plus_spelling(asked, rewritten):
@@ -52,6 +61,15 @@ def test_plus_spelling(asked, rewritten):
 )
 def test_plus_keeps_the_floor(query):
     executed = execute_natural_query(query)
+    assert executed.result_status == "ok"
+    rows = executed.to_dict()["sections"]["finder"]
+    games = _lebron_games()
+    assert sorted(r["game_id"] for r in rows) == sorted(games[games.pts >= 30].game_id)
+
+
+@pytest.mark.fixture_data
+def test_a_plus_count_keeps_the_points_floor():
+    executed = execute_natural_query("lebron 30 points 3 plus times 2024-25")
     assert executed.result_status == "ok"
     rows = executed.to_dict()["sections"]["finder"]
     games = _lebron_games()

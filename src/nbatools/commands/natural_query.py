@@ -2925,16 +2925,20 @@ _RATE_AFTER = (
 # 3-point attempts" read a 3-point floor). Each is rewritten to the form the
 # readers know.
 _STAT_SPELLINGS = (
-    # "30-plus point games", "30 plus points": the floor "30+" (the bound was
-    # dropped and every game listed). Not "plus minus", or "plus" joining two
-    # amounts ("20 plus 10 rebounds", "2 plus 2").
+    # "30-plus point games", "30 plus points", "who scored 30-plus": the floor
+    # "30+" (the bound was dropped and every game listed). Only beside a stat
+    # word or after "scored": not "3 plus times" (a count of games), "plus
+    # minus", or "plus" joining two amounts ("30 plus 10 rebounds").
     (
         re.compile(
-            r"(?<![\d.])\b(\d{1,3})\s*-?\s*plus\b(?!\s*[-/]?\s*minus\b)"
-            r"(?!\s+\d+(?:\.\d+)?\+?(?:\s*(?!(?:or|times?|games?)\b)[a-z]|\s*$))"
+            r"(?<![\d.])\b(\d{1,3})\s*-?\s*plus\b"
+            r"(?=\s*-?\s*(?:points?|pts?|rebounds?|rebs?|boards|assists?|asts?|dimes"
+            r"|steals?|stls?|blocks?|blks?|threes?|3s|3[\s-]?pointers?|three[\s-]?pointers?"
+            r"|turnovers?|tov|minutes|mins|made\s+threes|(?:triple|double)[\s-]doubles?)\b)"
         ),
         r"\1+",
     ),
+    (re.compile(r"\b(scored\s+\d{1,3})\s*-?\s*plus\b"), r"\1+"),
     # "best three pointer games": the games ranked by threes (it became "best
     # three games").
     (
