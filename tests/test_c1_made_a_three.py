@@ -69,3 +69,62 @@ def test_did_he_make_a_three_last_game_is_a_yes_no_check():
 )
 def test_other_threes_are_not_a_made_three(query):
     assert parse_query(query)["route_kwargs"].get("stat") != "fg3m"
+
+
+@pytest.mark.parametrize(
+    "query,stat,floor",
+    [
+        # "a three X game" is a bar on X.
+        ("curry had a three block game", "blk", 3.0),
+        ("curry with a three assist game", "ast", 3.0),
+        ("curry had a three rebound game", "reb", 3.0),
+    ],
+)
+def test_a_three_stat_game_keeps_its_stat(query, stat, floor):
+    kwargs = parse_query(query)["route_kwargs"]
+    assert (kwargs["stat"], kwargs["min_value"]) == (stat, floor)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "lakers record with a 3 seed",
+        "lakers record with a 3-1 lead",
+        "lakers won with a three",
+        "lakers had a three-peat",
+        "lakers with a 3-0 start",
+        "lakers with a 3 and d lineup",
+        "lakers with a three guard lineup",
+        "curry had a three year stretch",
+        "curry made a three 10 times",
+        "curry with a three on 1 attempt",
+        "curry had a three and a dunk",
+    ],
+)
+def test_other_threes_get_no_made_three_filter(query):
+    kwargs = parse_query(query)["route_kwargs"]
+    stats = [kwargs.get("stat")] + [c["stat"] for c in kwargs.get("conditions") or []]
+    assert "fg3m" not in stats
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["lakers record with a 3 seed", "lakers won with a three"],
+)
+def test_team_threes_stay_refusals(query):
+    assert execute_natural_query(query).result_status != "ok"
+
+
+def test_games_with_a_three_and_a_bar():
+    kwargs = parse_query("curry had a three and 5 assists")["route_kwargs"]
+    assert [(c["stat"], c["min_value"]) for c in kwargs["conditions"]] == [
+        ("fg3m", 1.0),
+        ("ast", 5.0),
+    ]
+
+
+def test_games_with_a_three_list_matches_the_fixture():
+    games = data_read_csv("raw/player_game_stats/2025-26_regular_season.csv")
+    expected = int(((games["player_name"] == "Stephen Curry") & (games["fg3m"] >= 1)).sum())
+    result = execute_natural_query("curry games with a three 2025-26")
+    assert len(result.result.to_dict()["sections"]["finder"]) == expected

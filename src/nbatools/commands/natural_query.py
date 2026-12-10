@@ -3034,18 +3034,31 @@ _CONCEDE_FORMS = {
 # condition was dropped). Not "a three point lead", "a 3 game streak" or "a
 # three pointer percentage".
 _A_THREE = re.compile(
+    # Not "won / lost / beat ... with a three" (a game-winning shot).
+    r"(?<!\bwon\s)(?<!\bwin\s)(?<!\bwins\s)(?<!\blost\s)(?<!\blose\s)(?<!\bbeat\s)(?<!\btied\s)"
     r"\b(made|make|makes|making|hit|hits|hitting|drain(?:ed|s|ing)?|with|had|has|have|having)"
     r"\s+(?:a|at\s+least\s+one|one)\s+(?:made\s+)?"
-    r"(?:three|3)(?:[\s-]*pointer|[\s-]*pt(?:r|er)?)?\b"
-    r"(?![\s-]*(?:point|pt|games?|straight|seasons?|days?|times?|quarters?|consecutive|%|percent|or\b|and\b\s+\d))"
+    r"(?:three|3)(?:[\s-]*pointer|[\s-]*pt(?:r|er)?)?"
+    # Only where the phrase ends its clause: "a three block game", "a 3
+    # seed", "a 3-1 lead", "a three-peat" and "a three guard lineup" are not
+    # made threes.
+    r"(?=\s*(?:$|[?,.!;]|(?:in|this|last|since|vs\.?|versus|against|at|on(?!\s+\d)|during|from|for|before|"
+    r"after|every|each|so|yet|lately|recently|today|tonight|yesterday|when|while|but|or\s+not)\b"
+    r"|(?:19|20)\d{2}\b|and\s+\d+\+?\s+[a-z]))"
 )
+
+
+_STREAK_WORDS_ANY = re.compile(r"\b(?:streaks?|straight|consecutive|in\s+a\s+row)\b")
 
 
 def _stat_spellings(q: str) -> str:
     from nbatools.commands._parse_helpers import STREAK_SPECIAL_PATTERNS
 
     # The streak reader's own "made three" wordings keep their condition.
-    if not any(re.search(p, q) for p in STREAK_SPECIAL_PATTERNS["made_three"]):
+    if not (
+        _STREAK_WORDS_ANY.search(q)
+        and any(re.search(p, q) for p in STREAK_SPECIAL_PATTERNS["made_three"])
+    ):
         q = _A_THREE.sub(r"\1 1+ threes", q)
     q = _CONCEDE.sub(
         lambda m: _CONCEDE_FORMS[m.group(1) if m.group(1) is not None else m.group(2)], q
