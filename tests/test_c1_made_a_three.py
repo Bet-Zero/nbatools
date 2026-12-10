@@ -152,3 +152,36 @@ def test_deciding_shots_get_no_made_three_filter(query):
 def test_in_wins_keeps_the_made_three():
     kwargs = parse_query("how many games has curry made a three in wins")["route_kwargs"]
     assert (kwargs["stat"], kwargs["min_value"], kwargs["wins_only"]) == ("fg3m", 1.0, True)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        # Win/loss filters are not a deciding shot.
+        "curry games with a three in home wins",
+        "curry games with a three in close wins",
+        "curry games with a three in warriors wins",
+        "curry games with a three against winning teams",
+        "curry games with a three vs teams with a winning record",
+    ],
+)
+def test_win_filters_keep_the_made_three(query):
+    kwargs = parse_query(query)["route_kwargs"]
+    assert (kwargs["stat"], kwargs["min_value"]) == ("fg3m", 1.0)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        # "to win" is a verb: still a deciding shot.
+        "curry hit a three in the clutch to win",
+        "curry hit a three in overtime to win",
+        "curry hit a three in time to win",
+        "curry hit a three in the corner to win the game",
+        "curry hit a three in the game to win",
+    ],
+)
+def test_to_win_is_still_a_deciding_shot(query):
+    kwargs = parse_query(query)["route_kwargs"]
+    stats = [kwargs.get("stat")] + [c["stat"] for c in kwargs.get("conditions") or []]
+    assert "fg3m" not in stats
