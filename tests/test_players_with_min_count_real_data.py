@@ -52,3 +52,9 @@ def test_counted_list_is_the_uncounted_list_cut_at_the_count(counted, uncounted,
 def test_list_is_not_cut_at_ten():
     # More than ten players scored 30 at least three times in 2024-25.
     assert len(_board("players with at least 3 30 point games 2024-25")) > 10
+
+
+def test_who_had_wording_matches_players_with():
+    assert _board("who had 30 points and 10 rebounds at least 3 times 2024-25") == _board(
+        "players with 30 points and 10 rebounds in 3 or more games 2024-25"
+    )

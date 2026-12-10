@@ -445,6 +445,13 @@ def extract_compound_occurrence_event(text: str) -> list[dict] | None:
 _PLAYERS_WITH = re.compile(
     r"^(?:(?:show|list|give)(?:\s+me)?\s+)?(?:all\s+)?(?:the\s+)?players\s+with\b"
 )
+# "who had 30 points and 10 rebounds at least 3 times", "which players have 3
+# or more triple doubles": the same list, read only when a count of games is
+# stated (an uncounted "who had a 30 point game" keeps its game list).
+_WHO_HAD = re.compile(
+    r"^(?:who|which\s+players?)\s+(?:(?:has|have)\s+had|had|has|have|recorded|posted"
+    r"|put\s+up)\b"
+)
 
 # A minimum number of qualifying games, before the condition ("players with
 # at least 3 30 point games", "3 or more", "3+") or after it ("... in 3 or
@@ -552,11 +559,17 @@ def _players_with_body(text: str) -> tuple[str, int | None] | None:
     """The words after "players with", less a leading count of games, and
     that count ("at least 3 30 point games" -> "30 point games", 3)."""
     prefix = _PLAYERS_WITH.search(text)
+    counted_only = False
+    if not prefix:
+        prefix = _WHO_HAD.search(text)
+        counted_only = True
     if not prefix:
         return None
     body = text[prefix.end() :].strip(" ?.!")
     count = _MIN_COUNT_BEFORE.match(body)
     if not count:
+        if counted_only and not re.search(rf"(?:^|\s)(?:{_MIN_COUNT_AFTER})(?=\s|$)", body):
+            return None
         return body, None
     rest = body[count.end() :]
     conditions = _GAME_CONDITIONS.match(rest)
@@ -565,7 +578,7 @@ def _players_with_body(text: str) -> tuple[str, int | None] | None:
     if not conditions or not re.search(
         r"\bgames?$|\b(?:triple|double)[\s-]doubles$", conditions.group(0)
     ):
-        return body, None
+        return None if counted_only else (body, None)
     return rest, int(next(g for g in count.groups() if g))
 
 
