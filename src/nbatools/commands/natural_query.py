@@ -3054,6 +3054,12 @@ _DECIDING_SHOT = re.compile(
     r"\b(?:win|won|wins|winning|winner|beat|beats|tie|tied|ties|seal(?:ed|s)?|clinch\w*|"
     r"buzzer|game[\s-]?winn\w*|go[\s-]ahead|series|lead|overtime|ot)\b"
 )
+# Win/loss filters, not a deciding shot: "in home wins", "in a win", "vs
+# winning teams", "with a winning record", "in a winning streak".
+_RESULT_FILTERS = re.compile(
+    r"\b(?:in|during)\s+(?:a\s+|the\s+)?(?:[a-z]+\s+){0,2}(?:wins?|losses|loss)\b"
+    r"|\bwinning\s+(?:records?|teams?|streaks?|seasons?|percentages?)\b"
+)
 _STREAK_WORDS_ANY = re.compile(r"\b(?:streaks?|straight|consecutive|in\s+a\s+row)\b")
 
 
@@ -3064,7 +3070,7 @@ def _stat_spellings(q: str) -> str:
     if not (
         _STREAK_WORDS_ANY.search(q)
         and any(re.search(p, q) for p in STREAK_SPECIAL_PATTERNS["made_three"])
-    ) and not _DECIDING_SHOT.search(re.sub(r"\bin\s+(?:wins|losses|a\s+win|a\s+loss)\b", " ", q)):
+    ) and not _DECIDING_SHOT.search(_RESULT_FILTERS.sub(" ", q)):
         q = _A_THREE.sub(r"\1 1+ threes", q)
     q = _CONCEDE.sub(
         lambda m: _CONCEDE_FORMS[m.group(1) if m.group(1) is not None else m.group(2)], q
