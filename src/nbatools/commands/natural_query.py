@@ -3030,7 +3030,42 @@ _CONCEDE_FORMS = {
 }
 
 
+# "has curry made a three", "games with a made 3": at least one three (the
+# condition was dropped). Not "a three point lead", "a 3 game streak" or "a
+# three pointer percentage".
+_A_THREE = re.compile(
+    # Not "won / lost / beat ... with a three" (a game-winning shot).
+    r"(?<!\bwon\s)(?<!\bwin\s)(?<!\bwins\s)(?<!\blost\s)(?<!\blose\s)(?<!\bbeat\s)(?<!\btied\s)"
+    r"\b(made|make|makes|making|hit|hits|hitting|drain(?:ed|s|ing)?|with|had|has|have|having)"
+    r"\s+(?:a|at\s+least\s+one|one)\s+(?:made\s+)?"
+    r"(?:three|3)(?:[\s-]*pointer|[\s-]*pt(?:r|er)?)?"
+    # Only where the phrase ends its clause: "a three block game", "a 3
+    # seed", "a 3-1 lead", "a three-peat" and "a three guard lineup" are not
+    # made threes.
+    r"(?=\s*(?:$|[?,.!;]|(?:in(?!\s+\d+\s+games?\b)|this|last|since|vs\.?|versus|against|at|on(?!\s+\d)|during|from|before|"
+    r"after|every|each|so|yet|lately|recently|today|tonight|yesterday|when|while|but|or\s+not)\b"
+    r"|(?:19|20)\d{2}\b|and\s+\d+\+?\s+[a-z]))"
+)
+
+
+# A shot that decided a game ("beat the Celtics with a three", "a three for
+# the win", "at the buzzer"): not "games with at least one three".
+_DECIDING_SHOT = re.compile(
+    r"\b(?:win|won|wins|winning|winner|beat|beats|tie|tied|ties|seal(?:ed|s)?|clinch\w*|"
+    r"buzzer|game[\s-]?winn\w*|go[\s-]ahead|series|lead|overtime|ot)\b"
+)
+_STREAK_WORDS_ANY = re.compile(r"\b(?:streaks?|straight|consecutive|in\s+a\s+row)\b")
+
+
 def _stat_spellings(q: str) -> str:
+    from nbatools.commands._parse_helpers import STREAK_SPECIAL_PATTERNS
+
+    # The streak reader's own "made three" wordings keep their condition.
+    if not (
+        _STREAK_WORDS_ANY.search(q)
+        and any(re.search(p, q) for p in STREAK_SPECIAL_PATTERNS["made_three"])
+    ) and not _DECIDING_SHOT.search(re.sub(r"\bin\s+(?:wins|losses|a\s+win|a\s+loss)\b", " ", q)):
+        q = _A_THREE.sub(r"\1 1+ threes", q)
     q = _CONCEDE.sub(
         lambda m: _CONCEDE_FORMS[m.group(1) if m.group(1) is not None else m.group(2)], q
     )
