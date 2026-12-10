@@ -3057,7 +3057,10 @@ _DECIDING_SHOT = re.compile(
 # Win/loss filters, not a deciding shot: "in home wins", "in a win", "vs
 # winning teams", "with a winning record", "in a winning streak".
 _RESULT_FILTERS = re.compile(
-    r"\b(?:in|during)\s+(?:a\s+|the\s+)?(?:[a-z]+\s+){0,2}(?:wins?|losses|loss)\b"
+    # "in the clutch to win", "in overtime to win": "win" is a verb there.
+    r"\b(?:in|during)\s+(?:a\s+|the\s+)?"
+    r"(?:(?!(?:to|overtime|ot|clutch|time|game|corner|final|last|seconds?)\b)[a-z]+\s+){0,2}"
+    r"(?<!\bto\s)(?:wins?|losses|loss)\b"
     r"|\bwinning\s+(?:records?|teams?|streaks?|seasons?|percentages?)\b"
 )
 _STREAK_WORDS_ANY = re.compile(r"\b(?:streaks?|straight|consecutive|in\s+a\s+row)\b")
