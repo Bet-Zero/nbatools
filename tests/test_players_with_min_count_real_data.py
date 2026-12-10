@@ -58,3 +58,9 @@ def test_who_had_wording_matches_players_with():
     assert _board("who had 30 points and 10 rebounds at least 3 times 2024-25") == _board(
         "players with 30 points and 10 rebounds in 3 or more games 2024-25"
     )
+
+
+def test_who_scored_wording_matches_players_with():
+    assert _board("who scored 30 in at least 3 games 2024-25") == _board(
+        "players with at least 3 30 point games 2024-25"
+    )

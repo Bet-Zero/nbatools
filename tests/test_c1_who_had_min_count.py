@@ -79,6 +79,42 @@ def _td(g):
             lambda g: (g.season == "2025-26") & (g.pts >= 30),
             3,
         ),
+        # "scored" with a bare number reads points (#794).
+        (
+            "who scored 30 in at least 3 games 2024-25",
+            lambda g: (g.season == "2024-25") & (g.pts >= 30),
+            3,
+        ),
+        (
+            "who scored 30 or more at least 3 times 2024-25",
+            lambda g: (g.season == "2024-25") & (g.pts >= 30),
+            3,
+        ),
+        (
+            "who scored 30 points in at least 3 games 2024-25",
+            lambda g: (g.season == "2024-25") & (g.pts >= 30),
+            3,
+        ),
+        (
+            "who scored 30+ in 5 or more games",
+            lambda g: (g.season == "2025-26") & (g.pts >= 30),
+            5,
+        ),
+        (
+            "who has scored 40 at least 2 times",
+            lambda g: (g.season == "2025-26") & (g.pts >= 40),
+            2,
+        ),
+        (
+            "who scored 30 at least 3 times at home 2024-25",
+            lambda g: (g.season == "2024-25") & (g.pts >= 30) & (g.is_home == 1),
+            3,
+        ),
+        (
+            "players with 30 or more points 3 or more times 2024-25",
+            lambda g: (g.season == "2024-25") & (g.pts >= 30),
+            3,
+        ),
         (
             "who has 3 or more triple doubles",
             lambda g: (g.season == "2025-26") & _td(g),
@@ -104,6 +140,9 @@ def test_counted_who_had_lists_every_player_with_that_many(query, mask, at_least
         # A ranking or a bound, not a count of games.
         ("who has the most 30 point games", "season_leaders"),
         ("who had at least 30 points", "season_leaders"),
+        ("who scored 30", "top_player_games"),
+        ("who scored 30 in 3 straight games", "player_streak_finder"),
+        ("who has scored the most", "season_leaders"),
     ],
 )
 def test_uncounted_wordings_keep_their_routes(query, route):
