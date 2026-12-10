@@ -149,7 +149,9 @@ in 2019-20` reads LeBron (question words are not a misspelt name). `2015 16`
 is the 2015-16 season unless a stat or bar follows (`2019 20 points` is
 20-point games). `the bubble season` is 2019-20. `30 piece`, `50 bomb` and
 `40 burger` are points bars (`30+ piece`, `thirty piece` too); `10 boards`,
-`10 dimes` and `3 swipes` are rebounds, assists and steals bars, so `LeBron 30
+`10 dimes` and `3 swipes` are rebounds, assists and steals bars, `made a
+three` / `with a 3` is at least one three (`how many consecutive games has
+Curry made a three`), so `LeBron 30
 piece and 10 boards` keeps both. A run of bars joined by spaces (`LeBron 30
 points 10 rebounds`, `Jokic 20 points 10 rebounds 10 assists 2024-25`) is the
 list `with 30 points and 10 rebounds`; with a bound word (`under`, `exactly`,
