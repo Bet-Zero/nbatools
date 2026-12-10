@@ -530,6 +530,24 @@ def _only_game_list_filters(rest: str) -> bool:
     return True
 
 
+_BARE_FOUR_DIGIT_YEAR = re.compile(
+    r"(?<![\w-])(?<!\bin\s)(?<!\bduring\s)(?<!\bthe\s)(?<!\bsince\s)(?<!\bfrom\s)"
+    r"(?<!\bbetween\s)(?<!\bto\s)(?<!\bthrough\s)(?<!\band\s)"
+    r"(?:19|20)\d{2}(?![\w-])(?!\s+(?:to|through)\b)"
+)
+
+
+def _unread_bare_year(text: str, rest: str) -> bool:
+    """A lone four-digit year with no "in" that the season reader does not
+    take ("players with 30 point games 2099", or one mid-question) would be
+    dropped; the list keeps out instead."""
+    if not _BARE_FOUR_DIGIT_YEAR.search(rest):
+        return False
+    from nbatools.commands._parse_helpers import extract_bare_year_season
+
+    return extract_bare_year_season(text) is None
+
+
 def _players_with_body(text: str) -> tuple[str, int | None] | None:
     """The words after "players with", less a leading count of games, and
     that count ("at least 3 30 point games" -> "30 point games", 3)."""
@@ -577,6 +595,8 @@ def wants_players_with_list(text: str) -> bool:
     if count is not None and re.search(f"(?:^|\\s)(?:{filters['min_count']})", body[m.end() :]):
         return False  # two counts of games
     if not _only_game_list_filters(body[m.end() :]):
+        return False
+    if _unread_bare_year(text, body[m.end() :]):
         return False
     conditions = extract_compound_occurrence_event(text) or [extract_occurrence_event(text) or {}]
     for cond in conditions:
@@ -773,7 +793,7 @@ def try_compound_occurrence_route(parsed: dict) -> tuple[str, dict] | None:
             )
             or team_leaderboard_intent
             or (team and not player)
-        )
+        ) and not wants_players_with_list(q)
 
         # Single player compound occurrence count
         if player and not player_a and not player_b and count_intent:
@@ -879,7 +899,7 @@ def try_compound_occurrence_route(parsed: dict) -> tuple[str, dict] | None:
                 and not re.search(r"\bplayer\b|\bplayers?\b", q)
             )
             or team_leaderboard_intent
-        )
+        ) and not wants_players_with_list(q)
 
         if is_team_occurrence:
             occ_stat = occurrence_event.get("stat", "pts")

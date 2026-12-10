@@ -154,6 +154,38 @@ def test_the_count_reaches_the_board(query, count):
     assert kwargs["limit"] is None
 
 
+@pytest.mark.fixture_data
+@pytest.mark.parametrize(
+    "query",
+    [
+        "players with at least 3 30 point games vs winning teams",
+        "players with 30 point games at least 3 times vs winning teams",
+        "players with 3 or more 30 point games vs winning teams",
+    ],
+)
+def test_vs_winning_teams_stays_a_player_list(query):
+    # "teams" in the opponent group once sent the list to a team board.
+    kwargs = parse_query(query)["route_kwargs"]
+    assert parse_query(query)["route"] == "player_occurrence_leaders"
+    assert kwargs["min_occurrences"] == 3
+    assert kwargs["opponent_quality"]["surface_term"] == "winning teams"
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        # No NBA season ended then: the year was dropped and 2025-26 answered.
+        "players with 30 point games 2099",
+        "players with 30 point games 2040",
+        # A year mid-question is not read by the season reader.
+        "players with 30 point games 2024 at home",
+    ],
+)
+def test_an_unread_bare_year_is_not_dropped(query):
+    with pytest.raises(ValueError):
+        parse_query(query)
+
+
 @pytest.mark.parametrize(
     "query",
     [
