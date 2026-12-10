@@ -77,6 +77,11 @@ def _pts30_reb10(g):
         ("players with 30 points and 10 rebounds at least 2 times 2024-25", _pts30_reb10, 2),
         ("players with 30 points and 10 rebounds 2024-25", _pts30_reb10, 1),
         (
+            "players with at least 4 30 point games 2023-24 to 2024-25",
+            lambda g: g.season.isin(["2023-24", "2024-25"]) & (g.pts >= 30),
+            4,
+        ),
+        (
             "players with 3+ 25 point 10 rebound games since 2024",
             lambda g: (g.season >= "2024-25") & (g.pts >= 25) & (g.reb >= 10),
             3,

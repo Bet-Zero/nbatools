@@ -482,8 +482,12 @@ _MONTH = (
 # One filter clause of each kind, at most.
 _GAME_LIST_FILTERS = {
     "span": (
-        rf"(?:this|last)\s+season|since\s+{_YEAR}|(?:(?:in|during)\s+(?:the\s+)?)?{_YEAR}"
-        rf"(?:\s+season)?|(?:from|between)\s+{_YEAR}\s+(?:to|and|through)\s+{_YEAR}"
+        rf"(?:this|last)\s+season|since\s+{_YEAR}"
+        rf"|(?:from|between)\s+{_YEAR}\s+(?:to|and|through)\s+{_YEAR}"
+        # A bare span ("2024-25", "2023-24 to 2025-26"); the range is tried
+        # first so its first year is not read alone.
+        rf"|{_YEAR}\s+(?:to|through)\s+{_YEAR}"
+        rf"|(?:(?:in|during)\s+(?:the\s+)?)?{_YEAR}(?:\s+season)?"
     ),
     "season_type": r"(?:in|during)\s+the\s+(?:playoffs|regular\s+season)",
     "location": r"at\s+home|on\s+the\s+road|away(?:\s+from\s+home)?",
