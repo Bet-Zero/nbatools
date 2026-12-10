@@ -449,9 +449,12 @@ _PLAYERS_WITH = re.compile(
 # or more triple doubles": the same list, read only when a count of games is
 # stated (an uncounted "who had a 30 point game" keeps its game list).
 _WHO_HAD = re.compile(
-    r"^(?:who|which\s+players?)\s+(?:(?:has|have)\s+had|had|has|have|recorded|posted"
-    r"|put\s+up)\b"
+    r"^(?:who|which\s+players?)\s+(?:(?P<scored>(?:has|have)\s+scored|scored)"
+    r"|(?:has|have)\s+had|had|has|have|recorded|posted|put\s+up)\b"
 )
+# "who scored 30 in at least 3 games": after "scored" a bare number is points.
+_SCORED_BARE_NUMBER = re.compile(r"^(\d{1,3}\+?(?:\s+or\s+more)?)(?![\d+]|\s*-?\s*[a-z])")
+_SCORED_NUMBER_IN = re.compile(r"^(\d{1,3}\+?(?:\s+or\s+more)?)(?=\s+(?:in|at|\d)\b)")
 
 # A minimum number of qualifying games, before the condition ("players with
 # at least 3 30 point games", "3 or more", "3+") or after it ("... in 3 or
@@ -566,20 +569,25 @@ def _players_with_body(text: str) -> tuple[str, int | None] | None:
     if not prefix:
         return None
     body = text[prefix.end() :].strip(" ?.!")
-    count = _MIN_COUNT_BEFORE.match(body)
-    if not count:
-        if counted_only and not re.search(rf"(?:^|\s)(?:{_MIN_COUNT_AFTER})(?=\s|$)", body):
+    if counted_only and prefix.group("scored"):
+        bare = _SCORED_BARE_NUMBER.match(body) or _SCORED_NUMBER_IN.match(body)
+        if bare:
+            body = f"{bare.group(1)} points{body[bare.end() :]}"
+        elif not re.match(r"\d{1,3}\+?(?:\s+or\s+more)?\s+(?:points?|pts)\b", body):
             return None
-        return body, None
-    rest = body[count.end() :]
-    conditions = _GAME_CONDITIONS.match(rest)
-    # The count must count games: "at least 3 30 point games", "3 or more
-    # triple doubles", not "at least 30 points" or "3+ threes".
-    if not conditions or not re.search(
-        r"\bgames?$|\b(?:triple|double)[\s-]doubles$", conditions.group(0)
-    ):
-        return None if counted_only else (body, None)
-    return rest, int(next(g for g in count.groups() if g))
+    count = _MIN_COUNT_BEFORE.match(body)
+    if count:
+        rest = body[count.end() :]
+        conditions = _GAME_CONDITIONS.match(rest)
+        # The count must count games: "at least 3 30 point games", "3 or more
+        # triple doubles", not "at least 30 points" or "30 or more points".
+        if conditions and re.search(
+            r"\bgames?$|\b(?:triple|double)[\s-]doubles$", conditions.group(0)
+        ):
+            return rest, int(next(g for g in count.groups() if g))
+    if counted_only and not re.search(rf"(?:^|\s)(?:{_MIN_COUNT_AFTER})(?=\s|$)", body):
+        return None
+    return body, None
 
 
 def players_with_min_count(text: str) -> int | None:
