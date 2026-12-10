@@ -41,7 +41,7 @@ current `main`. Previous checkpoint:
   2. **Data not published yet (1):** "best defensive team this year" says
      defensive rating isn't in the 2026-27 team data (no other stat is
      ranked in its place).
-- **Since the last checkpoint (#767 to #785, 2026-12-08 to 12-10):** "show 10 ...
+- **Since the last checkpoint (#767 to #790, 2026-12-08 to 12-10):** "show 10 ...
   games" lists 10 (#767); "this month" is the 1st through the last loaded day
   (#768, #769); "with stats" is a display ask, not a teammate (#770); "3
   LeBron and Luka games" refuses instead of listing LeBron alone (#771);
@@ -64,7 +64,12 @@ current `main`. Previous checkpoint:
   condition, and "LeBron vs top teams 25 points and 8 rebounds" stays about
   LeBron instead of a league board (#783); "LeBron's first 3 30 point games"
   are his earliest three (#784); "Lakers allowed 110 points 45 rebounds",
-  "conceded" and "surrendered" read the opponents' line (#785). Each had a
+  "conceded" and "surrendered" read the opponents' line (#785); "30 points
+  10 rebounds or more" and "30 points or more 10 rebounds or more" keep both
+  floors (#787, #788); "how many consecutive games has Curry made a three",
+  "has he made a three" and "games with a three in home wins" read at least
+  one three, while "a three block game", "a 3 seed", "a three for the win"
+  and "beat the Celtics with a three" do not (#789, #790). Each had a
   separate review, the real-data check and a live probe; all are live as of
   2026-12-10.
 
@@ -82,14 +87,15 @@ current `main`. Previous checkpoint:
      "but not"; two players
      in one game whose surname the resolver doesn't know ("love", "smart",
      "young") or split by a number ("lebron 30 points and ad 30 points same
-     game") answer for one player; "how many consecutive games has curry made
-     a three" drops the condition; streak filters for opponent quality
+     game") answer for one player; streak filters for opponent quality
      ("vs teams over .500") and coach are dropped; "how many games did the
      knicks play after they lost in a row" and similar side clauses give a
      plain count; "lakers scored 120 opponents 110 points" drops the
      opponents' score; "lakers allowed 110 points 3 times / in 3 straight
-     games" reads the Lakers' own points; "lebron 30 points 10 rebounds or
-     more" keeps only the rebounds.
+     games" reads the Lakers' own points; "or more games / times" and "more
+     than curry" after a stat run are dropped; "curry made a three in 5 of
+     his last 10 games" drops "5 of"; "a three in overtime / in the series /
+     in tie games" and "in games the warriors won" drop the three.
    - Wrong reading: "the Nuggets were beaten by the Lakers" (passive) and
      "eliminated / knocked out" drop the first team; "in the playoffs in the
      2020s" goes to the by-decade board and refuses; "Finals game 7s" ignores
