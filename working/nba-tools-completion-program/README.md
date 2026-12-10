@@ -41,7 +41,7 @@ current `main`. Previous checkpoint:
   2. **Data not published yet (1):** "best defensive team this year" says
      defensive rating isn't in the 2026-27 team data (no other stat is
      ranked in its place).
-- **Since the last checkpoint (#767 to #775, 2026-12-08/09):** "show 10 ...
+- **Since the last checkpoint (#767 to #785, 2026-12-08 to 12-10):** "show 10 ...
   games" lists 10 (#767); "this month" is the 1st through the last loaded day
   (#768, #769); "with stats" is a display ask, not a teammate (#770); "3
   LeBron and Luka games" refuses instead of listing LeBron alone (#771);
@@ -59,8 +59,14 @@ current `main`. Previous checkpoint:
   for one of them (#779); "how many games in a row have the Lakers won /
   lost" gives the current streak, full team names and "most recently"
   included (#780, #781; past seasons, "did", "ever" and player runs still
-  give the longest run). Each had a separate review, the real-data check
-  and a live probe; all are live as of 2026-12-09.
+  give the longest run); "LeBron 30 piece and 10 boards", "10 dimes", "3
+  swipes" and space-joined bars ("LeBron 30 points 10 rebounds") keep every
+  condition, and "LeBron vs top teams 25 points and 8 rebounds" stays about
+  LeBron instead of a league board (#783); "LeBron's first 3 30 point games"
+  are his earliest three (#784); "Lakers allowed 110 points 45 rebounds",
+  "conceded" and "surrendered" read the opponents' line (#785). Each had a
+  separate review, the real-data check and a live probe; all are live as of
+  2026-12-10.
 
 ### Next actions, in order
 
@@ -70,28 +76,36 @@ current `main`. Previous checkpoint:
    - Dropped clauses: "with luka" on achievement and stat-bar lists; "sorted
      by date" keeps stat order; player "in a row" counts ("how many straight
      games has lebron scored 30") give his longest run, not the current one;
-     "by 20+" with no stat; "lebron 30 piece and 10 boards" drops the
-     second condition; "compare A and B with <name>"; "last 5 games lebron
+     "by 20+" with no stat; "compare A and B with <name>"; "last 5 games lebron
      and luka" and "lebron and davis games" (an ambiguous second name) drop
      the second player; "since 2 years ago but not last season" drops the
-     "but not"; "lebron first 3 30 point games" ignores "first"; two players
+     "but not"; two players
      in one game whose surname the resolver doesn't know ("love", "smart",
      "young") or split by a number ("lebron 30 points and ad 30 points same
      game") answer for one player; "how many consecutive games has curry made
      a three" drops the condition; streak filters for opponent quality
      ("vs teams over .500") and coach are dropped; "how many games did the
      knicks play after they lost in a row" and similar side clauses give a
-     plain count.
+     plain count; "lakers scored 120 opponents 110 points" drops the
+     opponents' score; "lakers allowed 110 points 3 times / in 3 straight
+     games" reads the Lakers' own points; "lebron 30 points 10 rebounds or
+     more" keeps only the rebounds.
    - Wrong reading: "the Nuggets were beaten by the Lakers" (passive) and
      "eliminated / knocked out" drop the first team; "in the playoffs in the
      2020s" goes to the by-decade board and refuses; "Finals game 7s" ignores
      the round; "over the last year" answers for the current season; "this
      year vs last year" spans past the data; "a year ago today" answers for
      today; "compare lebron 2023-24 to last season" is read as a span;
+     "lakers opponents 120 points" and "held opponents to 100 points 40
+     rebounds" read the Lakers' own line; "averaging 25 points 8 rebounds"
+     filters games instead of using averages; "lebron first 3 30 point
+     playoff games / wins" and "of his career" rank by points or summarize;
      "since last season ended" starts a season early; "how many seasons /
      road trips have the lakers won in a row" gives a game count.
    - Missing answers: "highest scoring season ever" and decade wordings don't
-     rank per season; "is he averaging 25 points" keeps the game list; "how
+     rank per season; "vs top teams" this season says no data (no 2026-27
+     standings snapshot); "lakers held teams to 100 points and 40 rebounds"
+     refuses (the space-joined wording answers it); "is he averaging 25 points" keeps the game list; "how
      many Finals game MVPs" fails; "who scored the most the last time X
      played Y" gives a season board; "lebron stats when he plays the
      celtics" lists games instead of summarizing; "since the last time ..."
