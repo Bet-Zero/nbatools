@@ -153,7 +153,10 @@ is the 2015-16 season unless a stat or bar follows (`2019 20 points` is
 piece and 10 boards` keeps both. A run of bars joined by spaces (`LeBron 30
 points 10 rebounds`, `Jokic 20 points 10 rebounds 10 assists 2024-25`) is the
 list `with 30 points and 10 rebounds`; with a bound word (`under`, `exactly`,
-`or fewer`) the list reader reads it as before. A player's games or averages against a named
+`or fewer`) the list reader reads it as before. After `allowed`, `gave up`,
+`conceded`, `surrendered` or `held teams to`, the run is the opponents' line
+(`Lakers allowed 110 points 45 rebounds` is `allowed 110 points and 45
+rebounds`); with a trailing cap (`40 rebounds or fewer`) it reads as before. A player's games or averages against a named
 team with no season (`Luka games vs the Celtics`, `Luka stats vs the
 Celtics`) follow "this season, else all", like a stat bar. `<player> stats vs
 <team>` gives his averages against that team (like `averages vs`); `games

@@ -4020,7 +4020,14 @@ def extract_opponent_points_allowed_conditions(text: str) -> list[dict]:
         # "47.5 percent": the "." of a decimal is not the clause's end.
         r"(?=\s*(?:[?!,]|\.(?!\d)|$|\d{4}(?:-\d{2})?\b|\b(?:this|that|in|during|last|"
         r"season|year|record|when|and|or|at|on|vs|versus|against|since|over|from|"
-        r"for|with|without|while|but|after|before|home|away|road|games?)\b))"
+        r"for|with|without|while|but|after|before|home|away|road|games?)\b"
+        # or the next item of a space-joined list ("allowed 110 points 45
+        # rebounds").
+        # A trailing cap ("40 rebounds or fewer") would bind only the last
+        # item: the list is then left as before.
+        rf"|(?<=\s)\d+\+?\s*(?:{STAT_PATTERN})\b"
+        r"(?!(?:\s+(?:\d+\+?\s*)?[a-z%]+)*?\s+(?:or\s+(?:fewer|less|under|below)|max|tops|at\s+most"
+        r"|and\s+(?:under|below|fewer|less))\b)))"
     )
     patterns = [
         r"\b(?:opponents?|(?:the\s+)?(?:other|opposing)\s+team)\s+"
@@ -4327,7 +4334,9 @@ def _opponent_box_stat_conditions(text: str) -> list[dict]:
 # "gave up 15 threes and 50 rebounds": later list items share the opponent
 # subject. Each may carry its own bound; a bare count takes the first one's.
 _OPP_LIST_ITEM = re.compile(
-    r"\s*(?:,\s*(?:and\s+)?|\s+and\s+)"
+    # A plain space joins them too ("allowed 110 points 45 rebounds" read the
+    # rebounds as the team's own).
+    r"\s*(?:,\s*(?:and\s+)?|\s+and\s+|\s+)"
     rf"(?P<pre>{STAT_EQUALITY_OPERATOR}\s*|at\s+least\s+|at\s+most\s+|over\s+|more\s+than\s+|under\s+|below\s+"
     r"|fewer\s+than\s+|less\s+than\s+|no\s+more\s+than\s+)?"
     r"(?P<num>\d+(?:\.\d+)?)(?P<plus>\+)?(?P<mid>\s+or\s+(?:more|fewer|less))?\s*"
