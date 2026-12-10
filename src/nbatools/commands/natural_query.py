@@ -2925,6 +2925,16 @@ _RATE_AFTER = (
 # 3-point attempts" read a 3-point floor). Each is rewritten to the form the
 # readers know.
 _STAT_SPELLINGS = (
+    # "30-plus point games", "30 plus points": the floor "30+" (the bound was
+    # dropped and every game listed). Not "plus minus", or "plus" joining two
+    # amounts ("20 plus 10 rebounds", "2 plus 2").
+    (
+        re.compile(
+            r"(?<![\d.])\b(\d{1,3})\s*-?\s*plus\b(?!\s*[-/]?\s*minus\b)"
+            r"(?!\s+\d+(?:\.\d+)?\+?(?:\s*(?!(?:or|times?|games?)\b)[a-z]|\s*$))"
+        ),
+        r"\1+",
+    ),
     # "best three pointer games": the games ranked by threes (it became "best
     # three games").
     (
