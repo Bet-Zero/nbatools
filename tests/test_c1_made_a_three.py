@@ -128,3 +128,27 @@ def test_games_with_a_three_list_matches_the_fixture():
     expected = int(((games["player_name"] == "Stephen Curry") & (games["fg3m"] >= 1)).sum())
     result = execute_natural_query("curry games with a three 2025-26")
     assert len(result.result.to_dict()["sections"]["finder"]) == expected
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        # A shot that decided a game is not "games with a three".
+        "lakers with a three for the win",
+        "lakers won it with a three",
+        "lakers beat the celtics with a three",
+        "curry hit a three at the buzzer",
+        "curry sealed it with a three",
+        "lakers with a three in the series",
+        "has curry made a three in 5 games",
+    ],
+)
+def test_deciding_shots_get_no_made_three_filter(query):
+    kwargs = parse_query(query)["route_kwargs"]
+    stats = [kwargs.get("stat")] + [c["stat"] for c in kwargs.get("conditions") or []]
+    assert "fg3m" not in stats
+
+
+def test_in_wins_keeps_the_made_three():
+    kwargs = parse_query("how many games has curry made a three in wins")["route_kwargs"]
+    assert (kwargs["stat"], kwargs["min_value"], kwargs["wins_only"]) == ("fg3m", 1.0, True)

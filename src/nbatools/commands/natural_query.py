@@ -3042,12 +3042,18 @@ _A_THREE = re.compile(
     # Only where the phrase ends its clause: "a three block game", "a 3
     # seed", "a 3-1 lead", "a three-peat" and "a three guard lineup" are not
     # made threes.
-    r"(?=\s*(?:$|[?,.!;]|(?:in|this|last|since|vs\.?|versus|against|at|on(?!\s+\d)|during|from|for|before|"
+    r"(?=\s*(?:$|[?,.!;]|(?:in(?!\s+\d+\s+games?\b)|this|last|since|vs\.?|versus|against|at|on(?!\s+\d)|during|from|before|"
     r"after|every|each|so|yet|lately|recently|today|tonight|yesterday|when|while|but|or\s+not)\b"
     r"|(?:19|20)\d{2}\b|and\s+\d+\+?\s+[a-z]))"
 )
 
 
+# A shot that decided a game ("beat the Celtics with a three", "a three for
+# the win", "at the buzzer"): not "games with at least one three".
+_DECIDING_SHOT = re.compile(
+    r"\b(?:win|won|wins|winning|winner|beat|beats|tie|tied|ties|seal(?:ed|s)?|clinch\w*|"
+    r"buzzer|game[\s-]?winn\w*|go[\s-]ahead|series|lead|overtime|ot)\b"
+)
 _STREAK_WORDS_ANY = re.compile(r"\b(?:streaks?|straight|consecutive|in\s+a\s+row)\b")
 
 
@@ -3058,7 +3064,7 @@ def _stat_spellings(q: str) -> str:
     if not (
         _STREAK_WORDS_ANY.search(q)
         and any(re.search(p, q) for p in STREAK_SPECIAL_PATTERNS["made_three"])
-    ):
+    ) and not _DECIDING_SHOT.search(re.sub(r"\bin\s+(?:wins|losses|a\s+win|a\s+loss)\b", " ", q)):
         q = _A_THREE.sub(r"\1 1+ threes", q)
     q = _CONCEDE.sub(
         lambda m: _CONCEDE_FORMS[m.group(1) if m.group(1) is not None else m.group(2)], q
