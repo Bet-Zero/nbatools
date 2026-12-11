@@ -76,6 +76,22 @@ def _pts30_reb10(g):
         ("players with 30 points and 10 rebounds in 3 or more games 2024-25", _pts30_reb10, 3),
         ("players with 30 points and 10 rebounds at least 2 times 2024-25", _pts30_reb10, 2),
         ("players with 30 points and 10 rebounds 2024-25", _pts30_reb10, 1),
+        # The singular "three" (#800).
+        (
+            "players with 5 three games 2024-25",
+            lambda g: (g.season == "2024-25") & (g.fg3m >= 5),
+            1,
+        ),
+        (
+            "players with a 5 three pointer game 2024-25",
+            lambda g: (g.season == "2024-25") & (g.fg3m >= 5),
+            1,
+        ),
+        (
+            "players with 3 three games at least 3 times 2024-25",
+            lambda g: (g.season == "2024-25") & (g.fg3m >= 3),
+            3,
+        ),
         (
             "players with at least 4 30 point games 2023-24 to 2024-25",
             lambda g: g.season.isin(["2023-24", "2024-25"]) & (g.pts >= 30),

@@ -78,6 +78,12 @@ def _answered(query: str) -> list[tuple[str, int]]:
             lambda g: (g.season == "2024-25") & (g.pts >= 120) & (g.is_home == True),  # noqa: E712
             5,
         ),
+        # The singular "three" (#800).
+        (
+            "teams with 20 three games 2024-25",
+            lambda g: (g.season == "2024-25") & (g.fg3m >= 20),
+            1,
+        ),
         (
             "teams with 120 point games since 2024",
             lambda g: (g.season >= "2024-25") & (g.pts >= 120),

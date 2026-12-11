@@ -28,3 +28,9 @@ def test_counted_list_is_the_full_list_cut_at_the_count():
     expected = {team: n for team, n in full.items() if n >= 20}
     assert expected and len(expected) < len(full)
     assert _board("teams with at least 20 120 point games 2024-25") == expected
+
+
+def test_singular_three_reads_like_threes():
+    assert _board("teams with 20 three games 2024-25") == _board(
+        "teams with 20 three pointer games 2024-25"
+    )

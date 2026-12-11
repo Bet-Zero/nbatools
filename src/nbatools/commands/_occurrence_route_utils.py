@@ -475,7 +475,7 @@ _MIN_COUNT_AFTER = (
 # 30 point games", "two seasons ago", "in the finals") keeps its old route.
 _GAME_STAT = (
     r"(?:points?|pts|rebounds?|rebs?|boards|assists?|asts?|steals?|stls?|blocks?|blks?"
-    r"|threes|three[\s-]pointers|3[\s-]pointers|3s|turnovers?|tov)"
+    r"|threes?|three[\s-]pointers?|3[\s-]pointers?|3s|turnovers?|tov)"
 )
 _GAME_ATOM = (
     rf"(?:(?:\d{{1,3}}\+?(?:\s+or\s+more)?|no|zero)[\s-]+{_GAME_STAT}"
