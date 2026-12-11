@@ -31,7 +31,7 @@ current `main`. Previous checkpoint:
   [Ledger](core1-acceptance-map.json) · [Original list](acceptance-baseline-pr582.md)
 - **Question scoreboard** (`make question-scoreboard`, 111 fan-style
   questions, live site): **108 correct, 2 wrong, 1 refused, 0 errors**,
-  re-run 2026-12-09 after #781 (22 also had a number checked against the
+  re-run 2026-12-11 after #806 (22 also had a number checked against the
   public record). Unchanged since #765: the PRs since then fixed wordings
   the scoreboard doesn't ask. The 3 remaining misses are data, not parsing:
   1. **The data says otherwise (2):** "Bucks with Giannis" (the data has him
@@ -85,22 +85,20 @@ current `main`. Previous checkpoint:
   "players with 3 30 point games" list players with at least 3, "exactly 3"
   keeps exactly 3, and the answer says which (#803); "how many players had
   (exactly) 4 30 point games" and "how many teams had 5 120 point games"
-  count that list (#804). Each had a separate review, the real-data check
-  and a live probe; all are live as of 2026-12-11.
+  count that list (#804); "who scored 30 for the lakers at least 3 times",
+  "lakers players with (exactly) 3 30 point games" and "how many lakers
+  players had ..." rank the team's players by games for that team, and
+  "who scored 30 for the lakers" lists their games (#806); "who scored 40
+  on the lakers", "lebron scored 40 on the celtics", "who had 15 assists on
+  the heat" and "most points scored on the lakers" read the team as the
+  opponent, while a team the player has ever played for, "on the lakers
+  bench", "who leads in scoring on the lakers" and a question already naming
+  an opponent keep it as the team (#807, four reviews). Each had a separate
+  review, the real-data check and a live probe; all are live as of
+  2026-12-11.
 
 ### Next actions, in order
 
-0. **Finish open PR #806** (branch `claude/brave-mayer-vtj2kl`, head 842caea0):
-   a team's players with a stated count ("who scored 30 for the lakers at
-   least 3 times", "lakers players with 3 30 point games", "how many lakers
-   players had ...") and "who scored 30 for the lakers". The first review's
-   one HIGH ("on the lakers" is the opponent) is fixed in 842caea0; still
-   needed on that head: the full suite, the real-data chain
-   (`tests/test_team_players_count_real_data.py`), a re-review, then merge
-   and a live probe. If the PR branch can't be pushed from a new session,
-   merge it as is when green, or carry its diff to the new session's branch.
-   Known after it: "who scored 40 on the lakers" still lists the Lakers'
-   team games (wrong before #806 too).
 1. **Product work: a new batch of fan questions, then the known gaps**,
    shared logic first, and report the scoreboard to B weekly in plain
    English. Known gaps (each found and checked, none fixed yet):
@@ -130,11 +128,17 @@ current `main`. Previous checkpoint:
      streak and the count; "how many teams scored 120 in at least 5 games"
      reads 5 as games played, and "scored / allowed 120 points 5 times"
      ignore the count ("allowed" also reads the team's own points); "lebron
-     last 5 points games" loses "last 5".
+     last 5 points games" loses "last 5"; "went for 30", "hung 50", "had
+     30 and 10" and "at least 30 against" lose the bar.
    - Wrong reading: "the Nuggets were beaten by the Lakers" (passive) and
      "eliminated / knocked out" drop the first team; "who scored 30 for the
-     lakers at least 3 times" and "most 30 point games for the lakers" list
-     the Lakers' team games (every game) instead of their players; "in the playoffs in the
+     lakers the most times / at most 3 times", "players with 3 30 point
+     games for the lakers" (team last) and "who on the lakers scored 30"
+     list the Lakers' team games instead of their players; "most points
+     scored on the celtics by tatum" (player after the team) reads his own
+     team as the opponent; "who had 30 on the lakers" (no stat word) lists
+     team games; "which lakers scored 30 against the celtics" lists team
+     games; "since january 2024-25" starts in January 2024; "in the playoffs in the
      2020s" goes to the by-decade board and refuses; "Finals game 7s" ignores
      the round; "over the last year" answers for the current season; "this
      year vs last year" spans past the data; "a year ago today" answers for
@@ -155,7 +159,10 @@ current `main`. Previous checkpoint:
      lists rather than counting games after it; "last time a player scored
      40", "blowouts in 2025-26" (no "biggest"), "opponents 120 points games",
      "teams with a 50 point scorer" and "players with 0 30 point games"
-     (players with none) are unrouted; league-wide
+     (players with none) are unrouted; "who scored 30 against the lakers
+     at least 3 times", "did anyone score 40 against the lakers", "average
+     points scored against the lakers" and "who scored 30 for the lakers
+     three times" (count as a word) refuse or are unrouted; league-wide
      "closest games"; "biggest wins over the last 2 years"; "lebron first
      quarter points" returns nothing; "since the All-Star break 2 years ago"
      ignores "2 years ago".
@@ -197,6 +204,8 @@ current `main`. Previous checkpoint:
   batching merges is B's call.
 
 - Running the branch-cleanup script ([branch-cleanup](branch-cleanup/README.md)).
+  Since it was written, real-data request branches `r2-validation/*p806*`
+  and `r2-validation/scored-on-team-*` (#806, #807) can also go.
 
 Later, once: turning on the routine data lane, after a
 week of shadow runs ([design](routine-data-lane.md)).
