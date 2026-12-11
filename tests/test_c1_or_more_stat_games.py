@@ -23,6 +23,11 @@ pytestmark = [pytest.mark.query]
         ("players with 5 or more three games 2024-25", "players with 5+ three games 2024-25"),
         ("teams with 120 or more point games 2024-25", "teams with 120+ point games 2024-25"),
         ("lebron 30 or more point games 2024-25", "lebron 30+ point games 2024-25"),
+        # Plural "points" before "games" (#802).
+        ("most 30 points games 2024-25", "most 30 point games 2024-25"),
+        ("players with 30+ points games 2024-25", "players with 30+ point games 2024-25"),
+        ("players with 30 or more points games 2024-25", "players with 30+ point games 2024-25"),
+        ("lebron 30 points games 2024-25", "lebron 30 point games 2024-25"),
     ],
 )
 def test_same_reading_as_the_symbol(asked, symbol):
