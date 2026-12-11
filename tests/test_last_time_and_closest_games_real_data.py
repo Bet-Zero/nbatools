@@ -30,17 +30,14 @@ def test_last_time_a_player_scored_40_against_the_lakers():
         frames.append(raw[(raw.opponent_team_abbr == "LAL") & (raw.pts >= 40)])
     hits = pd.concat(frames)
     hits = hits.assign(day=pd.to_datetime(hits.game_date).dt.date.astype(str))
-    expected = hits.sort_values(["day", "game_id"]).iloc[-1]
+    last = hits.sort_values(["day", "game_id"]).iloc[-1].game_id
+    game = hits[hits.game_id == last].sort_values(["pts", "player_name"], ascending=[False, True])
+    expected = [(r.player_name, r.day, int(r.pts)) for r in game.itertuples()]
 
     executed = _execute("last time a player scored 40 against the lakers")
     board = executed.result.to_dict()["sections"]["leaderboard"]
-    assert len(board) == 1
-    game = board[0]
-    assert (game["player_name"], str(game["game_date"])[:10], int(game["pts"])) == (
-        expected.player_name,
-        expected.day,
-        int(expected.pts),
-    )
+    shown = [(r["player_name"], str(r["game_date"])[:10], int(r["pts"])) for r in board]
+    assert shown == expected
 
 
 def test_closest_games_of_2024_25():

@@ -86,7 +86,8 @@ def build_result(
 
     ``most_recent`` lists the qualifying games newest first instead ("the
     last time someone scored 50"): the bar filters first, then the dates
-    order what is left.
+    order what is left, and ``limit`` counts games (every player who cleared
+    the bar in them is listed).
     """
     safe = season_type.lower().replace(" ", "_")
     # "most points in a game since 2000" ranks every game in the span.
@@ -206,9 +207,16 @@ def build_result(
     out_cols = _select_output_columns(df, required_cols, optional_cols)
 
     if most_recent:
+        # ``limit`` counts games here: every player who cleared the bar in
+        # those games, best first ("last time someone scored 35" when two did
+        # in that game).
         order = df[out_cols].sort_values(
-            by=["game_date", "game_id", "player_name"], ascending=[False, False, True]
+            by=["game_date", "game_id", col, "player_name"],
+            ascending=[False, False, False, True],
         )
+        games = order["game_id"].drop_duplicates().head(limit)
+        order = order[order["game_id"].isin(games)]
+        limit = len(order)
     else:
         order = df[out_cols].sort_values(
             by=[col, "game_date", "player_name"],

@@ -33,8 +33,11 @@ def _rows(kind: str) -> pd.DataFrame:
     )
 
 
-def _latest(rows: pd.DataFrame) -> pd.Series:
-    return rows.sort_values(["game_date", "game_id"]).iloc[-1]
+def _latest_game(rows: pd.DataFrame, stat: str) -> list[tuple[str, str, int]]:
+    """Every row of the latest qualifying game, best first."""
+    last = rows.sort_values(["game_date", "game_id"]).iloc[-1]["game_id"]
+    game = rows[rows["game_id"] == last].sort_values([stat, "player_name"], ascending=[False, True])
+    return [(r.player_name, r.game_date, int(getattr(r, stat))) for r in game.itertuples()]
 
 
 def _ok(query: str):
@@ -60,18 +63,39 @@ def test_last_time_anyone_did_it(query, stat, bar, opponent) -> None:
     rows = rows[rows[stat] >= bar]
     if opponent:
         rows = rows[rows["opponent_team_abbr"] == opponent]
-    expected = _latest(rows)
+    expected = _latest_game(rows, stat)
 
     executed = _ok(query)
     assert executed.route == "top_player_games"
     board = executed.to_dict()["sections"]["leaderboard"]
-    assert len(board) == 1
-    game = board[0]
-    assert (game["player_name"], str(game["game_date"])[:10], int(game[stat])) == (
-        expected["player_name"],
-        expected["game_date"],
-        int(expected[stat]),
+    shown = [(r["player_name"], str(r["game_date"])[:10], int(r[stat])) for r in board]
+    assert shown == expected
+
+
+def test_two_players_clearing_the_bar_in_that_game_are_both_listed() -> None:
+    rows = _rows("player_game_stats")
+    expected = _latest_game(rows[rows["pts"] >= 35], "pts")
+    assert len(expected) >= 2
+
+    board = _ok("last time someone scored 35").to_dict()["sections"]["leaderboard"]
+    assert [(r["player_name"], int(r["pts"])) for r in board] == [(n, p) for n, _, p in expected]
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["last time someone scored 30 off the bench", "last time a player scored 30 as a starter"],
+)
+def test_last_time_keeps_a_role_it_cannot_apply(query: str) -> None:
+    plain = parse_query(
+        query.replace("last time someone scored", "who scored").replace(
+            "last time a player scored", "who scored"
+        )
     )
+    parsed = parse_query(query)
+    assert parsed["route_kwargs"].get("unsupported_filters") == plain["route_kwargs"].get(
+        "unsupported_filters"
+    )
+    assert parsed["route_kwargs"].get("unsupported_filters")
 
 
 def test_last_time_a_named_player_did_it_is_unchanged() -> None:

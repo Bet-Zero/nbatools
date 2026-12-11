@@ -13479,15 +13479,16 @@ def _league_last_time(query: str) -> dict | None:
         rest = f"scored {m.group('n')} points{m.group('rest')}"
     else:
         return None
-    with _seasons.request_calendar():
-        parsed = _parse_query_with_calendar(f"who {rest}")
+    # The full outer parse, so role and games-played qualifiers ("off the
+    # bench") are refused here as in "who scored 30 off the bench".
+    parsed = _parse_query_outer(f"who {rest}")
     kwargs = parsed.get("route_kwargs") or {}
-    if (
-        parsed.get("route") != "top_player_games"
-        or kwargs.get("min_value") is None
-        or kwargs.get("unsupported_filters")
-    ):
+    if parsed.get("route") != "top_player_games" or kwargs.get("min_value") is None:
         return None
+    if kwargs.get("unsupported_filters"):
+        # "last time someone scored 30 off the bench": refused as "who scored
+        # 30 off the bench" is, never answered without the filter.
+        return parsed
     from nbatools.commands._seasons import resolve_career
 
     kwargs = dict(kwargs, most_recent=True, limit=1)
