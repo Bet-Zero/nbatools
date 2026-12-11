@@ -792,6 +792,20 @@ def _claimed_ranges(
         # "top scorers 2024": only the closing year the parser read as the
         # season; one it set aside stays residual.
         ranges.append(closing.span())
+    else:
+        # "most points in the 2023 playoffs", "rebounding leaders in the 2019
+        # season": a year written before its season word, naming the season
+        # the parser read (the one ending that year). A year written twice
+        # stays residual.
+        season = str(parsed.get("season") or "")
+        if re.fullmatch(r"\d{4}-\d{2}", season):
+            end_year = int(season[:4]) + 1
+            years = list(re.finditer(rf"(?<![\d/-])\b{end_year}\b(?![\d/-])", text))
+            if len(years) == 1 and re.match(
+                r"\s+(?:playoffs?|postseason|season|regular\s+season)\b",
+                text[years[0].end() :],
+            ):
+                ranges.append(years[0].span())
     # The season-type qualifier is captured separately upstream.
     if str(parsed.get("season_type") or "").lower() != "regular season":
         claim(_SEASON_TYPE)
