@@ -16,10 +16,9 @@ def test_2023_playoffs_points_board_matches_the_box_scores():
 
     executed = execute_natural_query("who scored the most points in the 2023 playoffs")
     assert executed.result_status == "ok", executed.result_reason
-    payload = executed.result.to_dict()
-    assert payload["metadata"]["season"] == "2022-23"
-    assert payload["metadata"]["season_type"] == "Playoffs"
-    rows = payload["sections"]["leaderboard"]
+    assert executed.metadata["season"] == "2022-23"
+    assert executed.metadata["season_type"] == "Playoffs"
+    rows = executed.result.to_dict()["sections"]["leaderboard"]
     assert rows
 
     raw = data_read_csv("raw/player_game_stats/2022-23_playoffs.csv")
