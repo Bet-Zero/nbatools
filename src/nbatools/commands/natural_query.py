@@ -2619,6 +2619,31 @@ def _player_latest_team(name: str) -> str | None:
     return _PLAYER_TEAM_CACHE[key]
 
 
+_PLAYER_TEAMS_EVER_CACHE: dict[tuple[str, str], frozenset[str]] = {}
+
+
+def _player_teams_ever(name: str) -> frozenset[str]:
+    """Every team a player has a regular-season game for, in any season held
+    (empty when nothing can be read)."""
+    from nbatools.commands._seasons import resolve_career, resolve_seasons
+    from nbatools.commands.data_utils import load_player_games_for_seasons
+    from nbatools.data_source import data_source_cache_key
+
+    key = (name, data_source_cache_key())
+    if key not in _PLAYER_TEAMS_EVER_CACHE:
+        start, end = resolve_career("Regular Season")
+        try:
+            games = load_player_games_for_seasons(
+                resolve_seasons(None, start, end), "Regular Season", player=name
+            )
+        except (FileNotFoundError, ValueError, KeyError):
+            return frozenset()
+        _PLAYER_TEAMS_EVER_CACHE[key] = frozenset(
+            games.loc[games["player_name"] == name, "team_abbr"].astype(str)
+        )
+    return _PLAYER_TEAMS_EVER_CACHE[key]
+
+
 # Other seasons than the latest: a player's team there is not looked up.
 _OTHER_SEASON_WORDS = re.compile(
     r"\b(?:(?:19|20)\d{2}|career|all[-\s]?time|ever|since|seasons|last\s+season|"
@@ -3195,6 +3220,67 @@ _HEAD_TO_HEAD_SPELLINGS = (
 )
 
 
+# "scored 40 on the Lakers", "dropped 50 on Boston", "had 15 assists on the
+# Knicks", "most points scored on the Lakers": "on" right after a scoring
+# verb and its bar names the opponent. Left alone: "who on the Lakers scored
+# 30", "LeBron on the Lakers", "40 point games on the Lakers", "who leads in
+# scoring on the Lakers" (no bar), "has 2000 points on the Lakers" (a total
+# with the team), "30 on the Lakers bench", and a question that already names
+# an opponent ("lebron scored 30 on the lakers against the celtics").
+# "went for 30", "hung 50" and "30 and 10" are not read as bars, so they
+# are left alone too rather than answered without the bar.
+_STAT_NOUN = (
+    r"(?:points?|pts|rebounds?|rebs?|boards|assists?|asts?|dimes|threes?|3s|3-pointers?|"
+    r"three[-\s]pointers?|steals?|stls?|blocks?|blks?)"
+)
+# "at least 30" / "over 30" are not kept as bars after "against", so they are
+# left alone.
+_NUMBER_BAR = r"\d+(?:\.\d+)?\+?(?:\s+or\s+more)?"
+_NOUN_BAR = rf"{_NUMBER_BAR}\s+{_STAT_NOUN}"
+_SCORED_ON_HEAD = (
+    r"\b(?:(?:scor(?:ed|es|e|ing)|dropp(?:ed|ing)|drops?|put(?:s|ting)?\s+up)"
+    rf"\s+(?:{_NOUN_BAR}(?:\s+and\s+{_NOUN_BAR})*|{_NUMBER_BAR})"
+    # "most points scored on the Lakers"; a bare "points scored on" is left
+    # alone ("average points scored on the Lakers" is not routed).
+    r"|(?:most|fewest|least|highest|lowest)\s+points?\s+scored"
+    rf"|(?:had|got|recorded)\s+{_NOUN_BAR}(?:\s+and\s+{_NOUN_BAR})*)"
+)
+_NAMES_AN_OPPONENT = re.compile(r"\b(?:against|vs\.?|versus)\b")
+# "did anyone score 40 on the Lakers": the "anyone" form is not routed with
+# "against" either, so it is left alone.
+_ANYONE = re.compile(r"\b(?:anyone|anybody|someone|somebody)\b")
+
+
+def _scored_on_team(q: str) -> str:
+    if " on " not in q or _NAMES_AN_OPPONENT.search(q) or _ANYONE.search(q):
+        return q
+    from nbatools.commands._matchup_utils import detect_player
+    from nbatools.commands.entity_resolution import TEAM_ALIASES
+
+    aliases = "|".join(
+        re.escape(a)
+        for a in sorted(TEAM_ALIASES, key=len, reverse=True)
+        # "scored 30 on was ..." is not Washington.
+        if "'" not in a and len(a) > 2 and a not in {"was", "min", "den"}
+    )
+
+    def _against(m: re.Match) -> str:
+        player = detect_player(q[: m.start()])
+        if player and TEAM_ALIASES.get(m.group("team")) in _player_teams_ever(player):
+            # "lebron scored 40 on the lakers": a team he has played for is
+            # read as his team, as before ("luka scored 40 on the lakers" is
+            # his Lakers games, not his Dallas games against them).
+            return m.group(0)
+        return f"{m.group('head')} against {m.group('the') or ''}{m.group('team')}"
+
+    return re.sub(
+        rf"(?P<head>{_SCORED_ON_HEAD})\s+on\s+(?P<the>the\s+)?(?P<team>{aliases})\b"
+        r"(?!'?\s+(?:bench|roster|starters|team|reserves|lineup|squad|side)\b)",
+        _against,
+        q,
+    )
+
+
 def _canonicalize_opponent_record_bars(q: str) -> str:
     for pattern, replacement in _HEAD_TO_HEAD_SPELLINGS:
         q = pattern.sub(replacement, q)
@@ -3202,6 +3288,7 @@ def _canonicalize_opponent_record_bars(q: str) -> str:
         lambda m: f"have a {'winning' if m.group('over') else 'losing'} record ", q
     )
     q = _FACING.sub("against", q)
+    q = _scored_on_team(q)
     q = _WINS_OVER_QUALITY.sub(r"\1 against ", q)
     return _OPPONENT_RECORD_BAR.sub(
         lambda m: (
