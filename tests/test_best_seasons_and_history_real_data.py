@@ -1,7 +1,7 @@
 """ "highest scoring season ever" and "most points in a game in nba history" on
 the pinned real data, worked out from the raw player game rows: the top
 player season by points per game (James Harden's 2018-19), and the top
-single-game score (Kobe Bryant's 81)."""
+single-game score across every served season."""
 
 from __future__ import annotations
 
@@ -31,8 +31,15 @@ def test_highest_scoring_season_ever_is_a_player_season():
 
 
 def test_most_points_in_a_game_in_nba_history():
-    raw = data_read_csv("raw/player_game_stats/2005-06_regular_season.csv")
-    best = raw.loc[raw.pts.idxmax()]
-    assert (best.player_name, int(best.pts)) == ("Kobe Bryant", 81)
+    from nbatools.commands._seasons import resolve_career
+
+    start, end = resolve_career("Regular Season")
+    best = None
+    for year in range(int(start[:4]), int(end[:4]) + 1):
+        season = f"{year}-{str(year + 1)[-2:]}"
+        raw = data_read_csv(f"raw/player_game_stats/{season}_regular_season.csv")
+        top = raw.loc[raw.pts.idxmax()]
+        if best is None or top.pts > best.pts:
+            best = top
     top = _board("most points in a game in nba history")[0]
-    assert (top["player_name"], int(top["pts"])) == ("Kobe Bryant", 81)
+    assert (top["player_name"], int(top["pts"])) == (best.player_name, int(best.pts))
