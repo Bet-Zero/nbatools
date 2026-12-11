@@ -3303,6 +3303,22 @@ def _leading_words(q: str) -> str:
     return _LEADING_NOUN.sub("the top ", q)
 
 
+# "who scored 30 the most times", "who has scored 30 for the lakers the most
+# often", "who on the lakers has scored 30 the most": the "most 30 point
+# games" board ("who has the most 30 point games for the lakers").
+_SCORED_MOST_TIMES = re.compile(
+    r"\b(?:has\s+|have\s+)?(?:scored|dropped|had|put\s+up)\s+(?P<n>\d+)\+?(?:\s+(?:points?|pts))?"
+    r"(?P<mid>(?:\s+(?:for|from|with)\s+(?:the\s+)?[a-z.' ]+?)?)"
+    r"\s+the\s+most(?:\s+(?:times|often|games))?\b"
+)
+
+
+def _scored_most_times(q: str) -> str:
+    return _SCORED_MOST_TIMES.sub(
+        lambda m: f"has the most {m.group('n')} point games{m.group('mid')}", q
+    )
+
+
 def _canonicalize_opponent_record_bars(q: str) -> str:
     for pattern, replacement in _HEAD_TO_HEAD_SPELLINGS:
         q = pattern.sub(replacement, q)
@@ -3428,9 +3444,13 @@ def _build_parse_state(query: str) -> dict:
 
     q = canonicalize_ranked_stat_games(
         _canonicalize_opponent_record_bars(
-            _leading_words(
-                _yes_no_last_words(
-                    _threshold_game_words(_MONTH_PUNCT_YEAR.sub(r"\1 \2", normalize_text(query)))
+            _scored_most_times(
+                _leading_words(
+                    _yes_no_last_words(
+                        _threshold_game_words(
+                            _MONTH_PUNCT_YEAR.sub(r"\1 \2", normalize_text(query))
+                        )
+                    )
                 )
             )
         )
@@ -12029,10 +12049,9 @@ _TEAM_PLAYERS_SUBJECT = re.compile(
 
 
 def _who_for_team(q: str, team: str) -> bool:
-    """ "who scored 30 for the lakers": the team's players (it listed the
-    team's own games)."""
-    if not re.match(r"^(?:who|which\s+players?)\b", q):
-        return False
+    """ "who scored 30 for the lakers", "who on the lakers scored 30", "which
+    lakers scored 30", "lakers who scored 30": the team's players (these
+    listed the team's own games)."""
     from nbatools.commands.entity_resolution import TEAM_ALIASES
 
     aliases = "|".join(
@@ -12040,8 +12059,22 @@ def _who_for_team(q: str, team: str) -> bool:
         for a, code in sorted(TEAM_ALIASES.items(), key=lambda kv: -len(kv[0]))
         if code == team and "'" not in a
     )
-    # "on the lakers" is against them ("who scored 40 on the lakers").
-    return bool(aliases) and bool(re.search(rf"\b(?:for|from)\s+(?:the\s+)?(?:{aliases})\b", q))
+    if not aliases:
+        return False
+    team_words = rf"(?:the\s+)?(?:{aliases})"
+    # "which lakers games", "lakers who won": the team's games or the team.
+    not_games = r"(?!\s+(?:games?|wins?|losses|record|teams?|won|lost|beat|played)\b)"
+    if re.match(rf"^(?:which|what)\s+{team_words}\b{not_games}", q) or re.match(
+        rf"^{team_words}\s+(?:players?\s+)?(?:who|that)\b{not_games}", q
+    ):
+        return True
+    if not re.match(r"^(?:who|which\s+players?)\b", q):
+        return False
+    if re.match(rf"^(?:who|which\s+players?)\s+(?:on|from|for)\s+{team_words}\b", q):
+        # "who on the lakers scored 30": "on" right after "who" is membership.
+        return True
+    # "on the lakers" later is against them ("who scored 40 on the lakers").
+    return bool(re.search(rf"\b(?:for|from)\s+{team_words}\b", q))
 
 
 def _team_players_threshold(parsed: dict) -> dict | None:
