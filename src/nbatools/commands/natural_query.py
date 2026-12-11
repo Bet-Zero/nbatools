@@ -3438,6 +3438,21 @@ def _history_words(q: str) -> str:
     return _IN_NBA_HISTORY.sub("ever", q)
 
 
+# "lebron stats when he plays the celtics", "curry numbers when playing
+# against boston": his games against that team, as "against the celtics"
+# reads (a summary). These listed the games.
+_WHEN_HE_PLAYS = re.compile(
+    r"\b(?:when|whenever)\s+(?:(?:he|she|they)\s+(?:plays?|faces?|goes\s+up\s+against)"
+    r"|playing|facing)\s+(?:against\s+|vs\.?\s+)?"
+    r"(?!(?:at|on|in|well|badly|with|without|for|home|away|on\s+the\s+road|minutes|starters?"
+    r"|off|bench|back|games?|tonight|today|elimination|a\s+must)\b)(?=(?:the\s+)?[a-z])"
+)
+
+
+def _when_he_plays_words(q: str) -> str:
+    return _WHEN_HE_PLAYS.sub("against ", q)
+
+
 def _leading_words(q: str) -> str:
     q = _IS_LEADING.sub(lambda m: " leads ", q)
     return _LEADING_NOUN.sub("the top ", q)
@@ -3614,10 +3629,12 @@ def _build_parse_state(query: str) -> dict:
                             _threshold_game_words(
                                 _is_averaging_words(
                                     _pair_last_n_words(
-                                        _history_words(
-                                            _time_span_words(
-                                                _MONTH_PUNCT_YEAR.sub(
-                                                    r"\1 \2", normalize_text(query)
+                                        _when_he_plays_words(
+                                            _history_words(
+                                                _time_span_words(
+                                                    _MONTH_PUNCT_YEAR.sub(
+                                                        r"\1 \2", normalize_text(query)
+                                                    )
                                                 )
                                             )
                                         )
