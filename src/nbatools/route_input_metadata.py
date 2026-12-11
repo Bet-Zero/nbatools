@@ -181,6 +181,7 @@ ROUTE_INPUT_METADATA: dict[str, RouteInputMetadata] = {
             "last_n",
             "opponent",
             "series_situation",
+            "most_recent",
         ),
         allowed_values={"season_type": SEASON_TYPE_VALUES},
         examples=(
