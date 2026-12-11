@@ -44,6 +44,8 @@ def _board(query: str) -> list[dict]:
         ("best scoring season of all time", "pts"),
         ("highest scoring seasons in nba history", "pts"),
         ("best rebounding season ever", "reb"),
+        ("top 5 scoring seasons ever", "pts"),
+        ("top 10 scoring seasons of all time", "pts"),
     ],
 )
 def test_best_stat_season_ranks_player_seasons(query: str, stat: str) -> None:

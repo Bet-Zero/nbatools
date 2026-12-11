@@ -2192,7 +2192,7 @@ _SINGLE_SEASON = re.compile(r"\bin\s+(?:a|one|any)\s+(?:single\s+)?season\b|\bsi
 # season is what is ranked, one player season at a time (these ranked career
 # averages).
 _STAT_SEASON_RANKED = re.compile(
-    r"\b(?:best|highest|top|greatest|biggest)\s+(?:individual\s+)?"
+    r"\b(?:best|highest|top|greatest|biggest)\s+(?:\d{1,2}\s+)?(?:individual\s+)?"
     r"(?:scoring|rebounding|passing|assist|playmaking|(?:shot[\s-])?blocking|stealing)\s+"
     r"seasons?\b"
 )
