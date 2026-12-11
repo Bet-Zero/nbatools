@@ -138,3 +138,14 @@ def test_team_closest_games_unchanged() -> None:
     kwargs = parse_query("lakers closest games")["route_kwargs"]
     assert kwargs["team"] == "LAL"
     assert not kwargs.get("wins_only")
+
+
+def test_last_time_anyone_is_labelled_with_the_span_searched() -> None:
+    # Every season is searched, so the answer is not labelled with the
+    # default season.
+    from nbatools.commands._seasons import resolve_career
+
+    executed = _ok("last time a player scored 40 against the lakers")
+    start, end = resolve_career("Regular Season")
+    assert executed.metadata.get("season") is None
+    assert (executed.metadata["start_season"], executed.metadata["end_season"]) == (start, end)
