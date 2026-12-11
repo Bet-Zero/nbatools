@@ -3683,11 +3683,8 @@ def extract_threshold_conditions(
     # Reverse patterns: STAT operator NUMBER (for advanced stats like "TS% over .700")
     reverse_patterns = [
         (
-            # "30 points exactly 3 times" counts games, not a points value;
-            # "assists = 10 games" stays an equality.
-            rf"{STAT_PATTERN}\s*"
-            r"(?!exactly\s*\d+(?:\.\d+)?\s+(?:different\s+|separate\s+)?(?:times?|games?)\b)"
-            rf"{STAT_EQUALITY_OPERATOR}\s*{_NUM}(?![\d.])",
+            # "30 points exactly 3 times" is skipped below.
+            rf"{STAT_PATTERN}\s*{STAT_EQUALITY_OPERATOR}\s*{_NUM}(?![\d.])",
             "eq",
             0.0,
         ),
@@ -3786,6 +3783,15 @@ def extract_threshold_conditions(
             stat_text = m.group(1)
             stat = detect_stat(stat_text)
             if stat is None:
+                continue
+            if (
+                mode == "eq"
+                and _COUNTED_EXACTLY_AFTER.match(text, m.end(1))
+                and _NUMBER_BEFORE_STAT.search(text[: m.start()])
+            ):
+                # "30 points exactly 3 times / games" counts games after a
+                # stated value; "points exactly 30 games" and "assists = 10
+                # games" stay equalities.
                 continue
             if mode == "between":
                 # "5 assists between 2023 and 2025" is a season span after a
@@ -4605,6 +4611,10 @@ def extract_min_value(text: str, stat: str | None) -> float | None:
     return None
 
 
+_COUNTED_EXACTLY_AFTER = re.compile(
+    r"\s*exactly\s*\d+(?:\.\d+)?\s+(?:different\s+|separate\s+)?(?:times?|games?)\b"
+)
+_NUMBER_BEFORE_STAT = re.compile(r"\d\+?\s*-?\s*$")
 _COUNT_NOUN_AFTER = re.compile(r"\s*(?:different\s+|separate\s+)?(?:games?|times?)\b")
 _STATED_FLOOR_BEFORE = re.compile(rf"\b\d+\+?\s*-?\s*{STAT_PATTERN}\b")
 _RANKED_BEFORE = re.compile(r"\b(?:best|worst|highest|lowest|biggest|greatest)\s*$")

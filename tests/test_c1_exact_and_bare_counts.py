@@ -153,7 +153,11 @@ def _lebron(season: str) -> pd.DataFrame:
 
 @pytest.mark.parametrize(
     "query,stat,value",
-    [("lebron assists = 10 games", "ast", 10), ("lebron points = 30 times", "pts", 30)],
+    [
+        ("lebron assists = 10 games", "ast", 10),
+        ("lebron points = 30 times", "pts", 30),
+        ("lebron points exactly 30 games", "pts", 30),
+    ],
 )
 def test_an_equals_sign_before_games_stays_an_equality(query, stat, value):
     executed = execute_natural_query(query)
