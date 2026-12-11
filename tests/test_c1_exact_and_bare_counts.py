@@ -126,3 +126,41 @@ def test_uncounted_list_has_no_count_caveat():
     rows, caveats = _answered("players with 30 point games 2024-25")
     assert rows == _expected("player_game_stats", _pts30, "player_name", 1, None)
     assert not any("qualifying games" in c for c in caveats)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "players with 30 points 0 times 2024-25",
+        "players with 0 30 point games 2024-25",
+        "players with exactly 0 30 point games 2024-25",
+    ],
+)
+def test_a_zero_count_is_not_read_as_a_list(query):
+    # The board lists players with at least one such game; "0 times" asks for
+    # the others, so it must not answer with the players who did it.
+    try:
+        parsed = parse_query(query)
+    except ValueError:
+        return
+    assert parsed["route"] != "player_occurrence_leaders"
+
+
+def _lebron(season: str) -> pd.DataFrame:
+    games = pd.read_csv(_ROOT / "player_game_stats" / f"{season}_regular_season.csv")
+    return games[games.player_name == "LeBron James"]
+
+
+@pytest.mark.parametrize(
+    "query,stat,value",
+    [("lebron assists = 10 games", "ast", 10), ("lebron points = 30 times", "pts", 30)],
+)
+def test_an_equals_sign_before_games_stays_an_equality(query, stat, value):
+    executed = execute_natural_query(query)
+    assert executed.result_status == "ok"
+    rows = executed.to_dict()["sections"]["finder"]
+    games = _lebron("2025-26")
+    expected = int((games[stat] == value).sum())
+    assert expected
+    assert len(rows) == expected
+    assert all(row[stat] == value for row in rows)

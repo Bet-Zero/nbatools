@@ -467,15 +467,18 @@ _SCORED_NUMBER_IN = re.compile(r"^(\d{1,3}\+?(?:\s+or\s+more)?)(?=\s+(?:in|at|\d
 # 3 30 point games", "which player had 30 points 3 times") reads as at least
 # that many; the answer says so and shows each player's count. A bare "in 3
 # games" after the condition is left alone ("in 3 games" can be a window).
+# A count of games is 1 or more: "0 times" / "0 30 point games" asks for
+# players with none, which the board (players with at least one) cannot list.
+_N = r"[1-9]\d{0,2}"
 _COUNT_FLOOR = (
-    r"(?:at\s+least\s+(\d{1,3})|(\d{1,3})\s+or\s+more|(\d{1,3})\s*\+"
-    r"|exactly\s+(?P<exact>\d{1,3}))"
+    rf"(?:at\s+least\s+({_N})|({_N})\s+or\s+more|({_N})\s*\+"
+    rf"|exactly\s+(?P<exact>{_N}))"
 )
-_MIN_COUNT_BEFORE = re.compile(rf"(?:{_COUNT_FLOOR}|(?P<bare>\d{{1,3}}))\s+(?=\S)")
+_MIN_COUNT_BEFORE = re.compile(rf"(?:{_COUNT_FLOOR}|(?P<bare>{_N}))\s+(?=\S)")
 _MIN_COUNT_AFTER = (
     rf"(?:in\s+)?{_COUNT_FLOOR}\s+(?:different\s+|separate\s+)?(?:games|times)"
-    r"|(?:in\s+)?(\d{1,3})\s+(?:different\s+|separate\s+)?(?:games|times)\s+or\s+more"
-    r"|(?P<bare_times>\d{1,3})\s+times"
+    rf"|(?:in\s+)?({_N})\s+(?:different\s+|separate\s+)?(?:games|times)\s+or\s+more"
+    rf"|(?P<bare_times>{_N})\s+times"
 )
 
 
