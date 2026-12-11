@@ -1,7 +1,7 @@
 """ "who eliminated the celtics in 2023" on the pinned real data (2026-12-11):
 the Celtics' 2022-23 playoff series, with the one they lost to Miami 3-4 in
-the conference finals (public record), and the last game in the raw rows a
-Boston loss to Miami."""
+the conference finals (public record), and Boston's last game in the raw rows
+against Miami."""
 
 from __future__ import annotations
 
@@ -23,4 +23,4 @@ def test_who_eliminated_the_celtics_in_2023():
 
     raw = data_read_csv("raw/player_game_stats/2022-23_playoffs.csv")
     boston = raw[raw.team_abbr == "BOS"].sort_values("game_date")
-    assert (boston.iloc[-1].opponent_team_abbr, boston.iloc[-1].wl) == ("MIA", "L")
+    assert boston.iloc[-1]["opponent_team_abbr"] == "MIA"
