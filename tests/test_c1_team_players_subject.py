@@ -89,7 +89,18 @@ def test_league_most_times_is_the_30_point_games_board():
 
 @pytest.mark.parametrize(
     "query",
-    ["which lakers games did they score 130", "lakers who won", "who scored 40 on the lakers"],
+    [
+        "which lakers games did they score 130",
+        "lakers who won",
+        "who scored 40 on the lakers",
+        # Review of #811: a word before "games", or a team-sized total.
+        "which lakers home games had 130 points",
+        "what lakers playoff games had 120 points",
+        "which celtics home wins did they score 120",
+        "which lakers seasons did they score 120",
+        "which lakers scored 130",
+        "lakers who scored 130",
+    ],
 )
 def test_team_games_and_opponents_stay_as_they_were(query):
     assert parse_query(query)["route"] != "player_game_finder"

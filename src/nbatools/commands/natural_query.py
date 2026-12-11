@@ -12062,8 +12062,15 @@ def _who_for_team(q: str, team: str) -> bool:
     if not aliases:
         return False
     team_words = rf"(?:the\s+)?(?:{aliases})"
-    # "which lakers games", "lakers who won": the team's games or the team.
-    not_games = r"(?!\s+(?:games?|wins?|losses|record|teams?|won|lost|beat|played)\b)"
+    # "which lakers (home / playoff) games", "lakers who won", "which lakers
+    # opponents": the team's games or the team.
+    not_games = (
+        r"(?!(?:\s+(?:home|road|away|playoffs?|postseason|regular|season))*\s+"
+        r"(?:games?|wins?|losses|record|teams?|won|lost|beat|played|seasons?|opponents?)\b)"
+    )
+    if any(int(n) >= 90 for n in re.findall(r"(?<![\d-])\b\d{2,3}\b(?![\d-])", q)):
+        # "which lakers scored 130": a team-sized total is the team's games.
+        return False
     if re.match(rf"^(?:which|what)\s+{team_words}\b{not_games}", q) or re.match(
         rf"^{team_words}\s+(?:players?\s+)?(?:who|that)\b{not_games}", q
     ):
