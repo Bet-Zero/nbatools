@@ -82,10 +82,11 @@ def test_seasons_ago_count_from_the_regular_season_like_last_season(monkeypatch)
 
 
 def test_a_year_ago_today_is_a_date_not_a_season():
-    # The season is not changed while the date window stays on today.
-    assert parse_query("lebron stats a year ago today")["route_kwargs"].get("season") == (
-        parse_query("lebron stats today")["route_kwargs"].get("season")
-    )
+    # That calendar day one year back (the fixture clock is 2026-04-12), in
+    # that day's season.
+    kwargs = parse_query("lebron stats a year ago today")["route_kwargs"]
+    assert kwargs["start_date"] == kwargs["end_date"] == "2025-04-12"
+    assert kwargs["season"] == "2024-25"
 
 
 @pytest.mark.parametrize(

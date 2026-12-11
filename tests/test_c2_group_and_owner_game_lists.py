@@ -313,7 +313,6 @@ def test_a_group_after_an_opening_word_refuses(frame, group):
         "since the 2020 season",
         "show stoppers",
         "in the fourth",
-        "in league history",
         "in the fourth game of the season",
         "in the second and third quarter",
         "in the fourth round",
@@ -333,6 +332,16 @@ def test_an_unread_word_after_the_opponent_refuses(tail):
     parsed = parse_query(f"best scoring games vs the Celtics by the Lakers {tail}")
     assert parsed["route"] is None
     assert parsed["route_kwargs"]["unsupported_filters"] == ["team_game_list_words"]
+
+
+def test_in_league_history_after_the_opponent_is_all_time():
+    # "in league history" reads as "ever": every served season.
+    parsed = parse_query("best scoring games vs the Celtics by the Lakers in league history")
+    kwargs = parsed["route_kwargs"]
+    assert parsed["route"] == "game_finder"
+    assert (kwargs["team"], kwargs["opponent"], kwargs["stat"]) == ("LAL", "BOS", "pts")
+    assert kwargs["start_season"] == "1996-97"
+    assert not kwargs.get("unsupported_filters")
 
 
 @pytest.mark.parametrize(
