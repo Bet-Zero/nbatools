@@ -1289,6 +1289,10 @@ def _build_count_phrase(
         ):
             # "1 Los Angeles Lakers player has had a game with 40+ points".
             name = _team_subject(metadata, games) or str(team)
+            if name == f"The {team}":
+                # A players board has no team-name column: "The LAL" ->
+                # "The Los Angeles Lakers".
+                name = _team_full_name(str(team)) or name
             noun = f"{name.removeprefix('The ')} player"
             window = _venue_and_dates(metadata, parsed)
             outcome = (
@@ -1402,6 +1406,16 @@ def _streak_count_phrase(count: int, parsed: dict, metadata: dict, streaks: Any)
     if count != 1:
         noun = noun.replace("streak", "streaks", 1)
     return f"{entity} {verb} {count} {noun} {tail} {context}."
+
+
+def _team_full_name(abbr: str) -> str | None:
+    from nbatools.commands.entity_resolution import TEAM_ALIASES
+
+    names = [a for a, code in TEAM_ALIASES.items() if code == abbr and "'" not in a]
+    if not names:
+        return None
+    longest = max(names, key=len)
+    return "The " + " ".join(w if w[:1].isdigit() else w.capitalize() for w in longest.split())
 
 
 def _team_subject(metadata: dict, games: Any = None) -> str | None:

@@ -11917,12 +11917,27 @@ _TEAM_PLAYERS_SUBJECT = re.compile(
 )
 
 
+def _who_for_team(q: str, team: str) -> bool:
+    """ "who scored 30 for the lakers": the team's players (it listed the
+    team's own games)."""
+    if not re.match(r"^(?:who|which\s+players?)\b", q):
+        return False
+    from nbatools.commands.entity_resolution import TEAM_ALIASES
+
+    aliases = "|".join(
+        re.escape(a)
+        for a, code in sorted(TEAM_ALIASES.items(), key=lambda kv: -len(kv[0]))
+        if code == team and "'" not in a
+    )
+    return bool(aliases) and bool(re.search(rf"\b(?:for|on|from)\s+(?:the\s+)?(?:{aliases})\b", q))
+
+
 def _team_players_threshold(parsed: dict) -> dict | None:
     q = parsed["normalized_query"]
     team = parsed.get("team")
     if not team or parsed.get("player") or parsed.get("team_a") or parsed.get("team_b"):
         return None
-    if not _TEAM_PLAYERS_SUBJECT.search(q):
+    if not (_TEAM_PLAYERS_SUBJECT.search(q) or _who_for_team(q, team)):
         return None
     if parsed.get("count_intent") and (contains_boolean_or(q) or "(" in q or ")" in q):
         # The shared occurrence engine now accepts the complete boolean tree;
@@ -13251,12 +13266,87 @@ def _games_since(query: str) -> dict | None:
 
 
 def parse_query(query: str) -> dict:
+    team_list = _team_counted_list(query)
+    if team_list is not None:
+        return team_list
     counted = _counted_with_list(query)
     if counted is not None:
         return counted
     with _seasons.request_calendar():
         parsed = _parse_query_with_calendar(query)
     return _preserve_sample_qualifiers(query, parsed)
+
+
+# "who scored 30 for the lakers at least 3 times", "lakers players with at
+# least 3 30 point games", "which lakers had 30 points 3 times", "how many
+# lakers players had 3 30 point games": the league list with that count,
+# restricted to games for that team (it listed the team's own games). Only a
+# stated count is read here; "lakers players with 30 point games" keeps its
+# game list.
+def _team_counted_list(query: str) -> dict | None:
+    from nbatools.commands._occurrence_route_utils import players_with_min_count
+    from nbatools.commands.entity_resolution import TEAM_ALIASES
+
+    text = normalize_text(query).strip(" ?.!")
+    aliases = "|".join(
+        re.escape(a) for a in sorted(TEAM_ALIASES, key=len, reverse=True) if "'" not in a
+    )
+    team = rf"(?:the\s+)?(?P<team>{aliases})"
+    rewrites = (
+        # "how many lakers players had ..." / "how many players on the lakers had ...".
+        (rf"^how\s+many\s+{team}\s+players\s+", "how many players "),
+        (rf"^how\s+many\s+players\s+(?:on|for|from)\s+{team}\s+", "how many players "),
+        # "lakers players with ...", "lakers players who had ...".
+        (rf"^{team}\s+players\s+(?=with\b)", "players "),
+        (rf"^{team}\s+players\s+(?:who\s+|that\s+)?(?=(?:has|have|had|scored)\b)", "who "),
+        # "which lakers (players) had ...".
+        (rf"^which\s+{team}(?:\s+players?)?\s+(?=(?:has|have|had|scored)\b)", "who "),
+        # "players on the lakers with ...".
+        (rf"^players\s+(?:on|for|from)\s+{team}\s+(?=with\b)", "players "),
+    )
+    listed = None
+    for pattern, replacement in rewrites:
+        m = re.match(pattern, text)
+        if m:
+            listed = replacement + text[m.end() :]
+            break
+    if listed is None:
+        # "who scored 30 for the lakers at least 3 times".
+        m = re.match(
+            rf"^(?P<head>(?:who|which\s+players?)\s+.*?)\s+(?:for|on|from)\s+{team}(?=\s|$)",
+            text,
+        )
+        if not m:
+            return None
+        listed = m.group("head") + text[m.end() :]
+    abbr = TEAM_ALIASES[m.group("team")]
+    probe = listed.removeprefix("how many players ")
+    if probe != listed:
+        probe = f"who {probe}" if not probe.startswith("with ") else f"players {probe}"
+    if not players_with_min_count(probe):
+        return None
+    try:
+        parsed = parse_query(listed)
+    except ValueError:
+        return None
+    kwargs = dict(parsed.get("route_kwargs") or {})
+    if (
+        parsed.get("route") != "player_occurrence_leaders"
+        or kwargs.get("unsupported_filters")
+        or kwargs.get("team")
+        or not kwargs.get("min_occurrences")
+    ):
+        return None
+    kwargs["team"] = abbr
+    parsed = dict(parsed)
+    parsed.update(
+        query=query,
+        normalized_query=text,
+        team=abbr,
+        route_kwargs=kwargs,
+        notes=[*(parsed.get("notes") or []), f"team_players: {abbr} players"],
+    )
+    return parsed
 
 
 # "how many players had 4 30 point games", "how many players scored 30 in
