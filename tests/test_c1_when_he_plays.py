@@ -53,3 +53,8 @@ def test_when_he_plays_a_team_is_his_summary_against_it(query: str) -> None:
 )
 def test_other_when_clauses_unchanged(query: str, key: str, value) -> None:
     assert parse_query(query)["route_kwargs"][key] == value
+
+
+def test_alongside_a_teammate_is_not_an_opponent() -> None:
+    kwargs = parse_query("lebron stats when he plays alongside ad")["route_kwargs"]
+    assert kwargs.get("opponent") is None

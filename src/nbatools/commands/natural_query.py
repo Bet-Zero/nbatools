@@ -3445,7 +3445,7 @@ _WHEN_HE_PLAYS = re.compile(
     r"\b(?:when|whenever)\s+(?:(?:he|she|they)\s+(?:plays?|faces?|goes\s+up\s+against)"
     r"|playing|facing)\s+(?:against\s+|vs\.?\s+)?"
     r"(?!(?:at|on|in|well|badly|with|without|for|home|away|on\s+the\s+road|minutes|starters?"
-    r"|off|bench|back|games?|tonight|today|elimination|a\s+must)\b)(?=(?:the\s+)?[a-z])"
+    r"|off|bench|back|games?|tonight|today|elimination|a\s+must|alongside|next\s+to|together|each\s+other)\b)(?=(?:the\s+)?[a-z])"
 )
 
 
@@ -13676,7 +13676,18 @@ def _league_last_time(query: str) -> dict | None:
             kwargs.get("season_type") or "Regular Season"
         )
     notes = list(parsed.get("notes") or []) + ["most_recent: the latest qualifying game"]
-    return dict(parsed, route_kwargs=kwargs, notes=notes)
+    out = dict(parsed, route_kwargs=kwargs, notes=notes)
+    if kwargs.get("start_season"):
+        # The answer's season label follows the span searched, not the
+        # default season.
+        from nbatools.commands._seasons import EARLIEST_SEASON
+
+        out["notes"] = [n for n in notes if not n.startswith("no season specified")] + [
+            f"default: every season since {EARLIEST_SEASON}"
+        ]
+        for key in ("season", "start_season", "end_season"):
+            out[key] = kwargs.get(key)
+    return out
 
 
 # "closest games this season", "tightest games of the year": league-wide,
