@@ -16,12 +16,12 @@ def _raw():
     return data_read_csv("raw/player_game_stats/2024-25_regular_season.csv", dtype={"game_id": str})
 
 
-def _rows(query: str) -> list[dict]:
+def _rows(query: str, section: str) -> list[dict]:
     from nbatools.query_service import execute_natural_query
 
     executed = execute_natural_query(query)
     assert executed.result_status == "ok", executed.result_reason
-    return executed.result.to_dict()["sections"]["finder"]
+    return executed.result.to_dict()["sections"][section]
 
 
 def test_who_scored_40_on_the_lakers():
@@ -29,7 +29,7 @@ def test_who_scored_40_on_the_lakers():
     hits = raw[(raw.pts >= 40) & (raw.opponent_team_abbr == "LAL")]
     expected = sorted(zip(hits.player_name, hits.game_id.astype(int)))
     assert expected
-    rows = _rows("who scored 40 on the lakers 2024-25")
+    rows = _rows("who scored 40 on the lakers 2024-25", "leaderboard")
     assert sorted((r["player_name"], int(r["game_id"])) for r in rows) == expected
 
 
@@ -40,5 +40,5 @@ def test_lebron_scored_30_on_the_warriors():
     ]
     expected = sorted(hits.game_id.astype(int))
     assert expected
-    rows = _rows("lebron scored 30 on the warriors 2024-25")
+    rows = _rows("lebron scored 30 on the warriors 2024-25", "finder")
     assert sorted(int(r["game_id"]) for r in rows) == expected
