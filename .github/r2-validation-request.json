@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "reviewed_sha": "2177515544b538cc566c50783f562a2ca5922515",
+  "generation": "qualified-current-core-2026-v2-20261205",
+  "manifest_sha256": "e7197ef1ff629a101af686b2d70618d1cf8f70c7a41de89823e01c1d739b4957",
+  "tests": [
+    "tests/test_team_players_subject_real_data.py",
+    "tests/test_team_players_count_real_data.py",
+    "tests/test_scored_on_team_real_data.py",
+    "tests/test_leading_and_year_playoffs_real_data.py"
+  ],
+  "raw_qa_cases": []
+}
