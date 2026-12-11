@@ -41,7 +41,7 @@ current `main`. Previous checkpoint:
   2. **Data not published yet (1):** "best defensive team this year" says
      defensive rating isn't in the 2026-27 team data (no other stat is
      ranked in its place).
-- **Since the last checkpoint (#767 to #796, 2026-12-08 to 12-11):** "show 10 ...
+- **Since the last checkpoint (#767 to #804, 2026-12-08 to 12-11):** "show 10 ...
   games" lists 10 (#767); "this month" is the 1st through the last loaded day
   (#768, #769); "with stats" is a display ask, not a teammate (#770); "3
   LeBron and Luka games" refuses instead of listing LeBron alone (#771);
@@ -76,9 +76,17 @@ current `main`. Previous checkpoint:
   which players had ... at least 3 times" and "who scored 30 in at least 3
   games" give the same list (#793, #794); "30-plus" and "30 plus points"
   read 30+ (#795); "LeBron 30 points 3+ times" keeps the 30-point floor
-  instead of reading 3 (#796). Each had a
-  separate review, the real-data check and a live probe; all are live as of
-  2026-12-10.
+  instead of reading 3 (#796); "LeBron 25 points plus 8 rebounds" keeps both
+  floors (#798); "teams with 120 point games" lists every team with one,
+  counted ones included (#799); "players with 5 three games" and "teams
+  with 20 three games" read threes (#800); "most 30 or more point games" and
+  "most 30 points games" rank 30+ point games, while "top 5 points games"
+  stays a top 5 (#801, #802); "which player had 30 points 3 times" and
+  "players with 3 30 point games" list players with at least 3, "exactly 3"
+  keeps exactly 3, and the answer says which (#803); "how many players had
+  (exactly) 4 30 point games" and "how many teams had 5 120 point games"
+  count that list (#804). Each had a separate review, the real-data check
+  and a live probe; all are live as of 2026-12-11.
 
 ### Next actions, in order
 
@@ -104,14 +112,18 @@ current `main`. Previous checkpoint:
      his last 10 games" drops "5 of"; "a three in overtime / in the series /
      in tie games" and "in games the warriors won" drop the three; "who had 3
      or more 30 point games and 10 rebounds" and "lebron 30 points 3+ times 5+
-     assists" drop a clause; "which player had 30 points 3 times" (an exact
-     count) ignores the count; "players with at least 3 30 point games in 3
-     or more games" (two counts) answers a top 10; "lebron 20 plus points
-     plus 10 rebounds" reads only the points; "under 30+ points" reads 30 or
-     more; "who scored 30 for the lakers at least 3 times" lists no games;
-     "teams with 120 point games" is unrouted.
+     assists" drop a clause; "players with at least 3 30 point games in 3
+     or more games" (two counts) answers a top 10; "under 30+ points" reads
+     30 or more; "lebron 30 points exactly 3 times" (one player) ignores
+     "exactly 3"; "how many players had 3 30 point games in a row" drops the
+     streak and the count; "how many teams scored 120 in at least 5 games"
+     reads 5 as games played, and "scored / allowed 120 points 5 times"
+     ignore the count ("allowed" also reads the team's own points); "lebron
+     last 5 points games" loses "last 5".
    - Wrong reading: "the Nuggets were beaten by the Lakers" (passive) and
-     "eliminated / knocked out" drop the first team; "in the playoffs in the
+     "eliminated / knocked out" drop the first team; "who scored 30 for the
+     lakers at least 3 times" and "most 30 point games for the lakers" list
+     the Lakers' team games (every game) instead of their players; "in the playoffs in the
      2020s" goes to the by-decade board and refuses; "Finals game 7s" ignores
      the round; "over the last year" answers for the current season; "this
      year vs last year" spans past the data; "a year ago today" answers for
@@ -130,11 +142,16 @@ current `main`. Previous checkpoint:
      played Y" gives a season board; "lebron stats when he plays the
      celtics" lists games instead of summarizing; "since the last time ..."
      lists rather than counting games after it; "last time a player scored
-     40" and "blowouts in 2025-26" (no "biggest") are unrouted; league-wide
+     40", "blowouts in 2025-26" (no "biggest"), "opponents 120 points games",
+     "teams with a 50 point scorer" and "players with 0 30 point games"
+     (players with none) are unrouted; league-wide
      "closest games"; "biggest wins over the last 2 years"; "lebron first
      quarter points" returns nothing; "since the All-Star break 2 years ago"
      ignores "2 years ago".
-   - Upkeep: the two ranking-word regexes (natural_query `_RANKING_WORDS`,
+   - Upkeep: a league count with no season stated ("how many players had a
+     triple double", "5 triple doubles") says "all time" while counting the
+     default season; the
+     count sentence leaves out "vs winning teams" (the caveat keeps it); the two ranking-word regexes (natural_query `_RANKING_WORDS`,
      query_service `_RANKED_LIST_WORDS`) have drifted; the off-topic refusal
      ends with a generic "try removing this filter" line.
 2. **Alignment pass:** steps 1 to 5 are done ([alignment-pass.md](alignment-pass.md)).
