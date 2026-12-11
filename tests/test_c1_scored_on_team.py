@@ -40,6 +40,8 @@ def _kwargs(query: str) -> dict:
         ("who dropped 40 on the lakers 2024-25", "LAL"),
         ("which players scored 40 on the lakers", "LAL"),
         ("who put up 40 on boston", "BOS"),
+        ("who scored 30+ on boston", "BOS"),
+        ("who scored 30 or more on boston", "BOS"),
         ("who had 15 assists on the knicks", "NYK"),
         ("lebron scored 40 on the celtics", "BOS"),
         ("lebron had 30 points and 10 rebounds on the warriors", "GSW"),
@@ -59,12 +61,28 @@ def test_on_after_a_scoring_verb_is_the_opponent(query, opponent):
         ("who on the lakers scored 30", "LAL"),
         ("lebron on the lakers", "LAL"),
         ("who scored 30 for the lakers", "LAL"),
+        # No bar: "scoring" / "score" here is the team's own scoring.
+        ("who leads in scoring on the lakers", "LAL"),
+        ("what did lebron score on the lakers", "LAL"),
+        ("highest game score on the lakers", "LAL"),
+        # A total with the team, not a game against it.
+        ("lebron has 2000 points on the lakers", "LAL"),
+        # Bars that would be dropped after "against" stay as they were.
+        ("jokic went for 30 on the heat", "MIA"),
+        ("lebron had 30 and 10 on the warriors", "GSW"),
+        ("who scored at least 30 on the lakers", "LAL"),
+        ("who scored 30 points on the lakers bench", "LAL"),
     ],
 )
 def test_on_or_for_the_team_without_a_scoring_verb_is_the_team(query, team):
     kwargs = _kwargs(query)
     assert kwargs.get("team") == team
     assert not kwargs.get("opponent")
+
+
+def test_a_named_opponent_keeps_on_the_team_as_the_team():
+    kwargs = _kwargs("lebron scored 30 on the lakers against the celtics")
+    assert (kwargs.get("team"), kwargs.get("opponent")) == ("LAL", "BOS")
 
 
 def test_who_scored_on_the_team_lists_opponents_games():
