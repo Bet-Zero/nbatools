@@ -37,14 +37,21 @@ def test_a_three_is_at_least_one_three(query, route):
 
 
 @pytest.mark.parametrize(
-    "query",
-    ["how many consecutive games has curry made a three", "curry consecutive games with a three"],
+    ("query", "same_as"),
+    [
+        # "has made": the run alive now.
+        (
+            "how many consecutive games has curry made a three",
+            "curry current streak of 1+ threes",
+        ),
+        ("curry consecutive games with a three", "curry longest streak of 1+ threes"),
+    ],
 )
-def test_same_streak_as_one_plus_threes(query):
+def test_same_streak_as_one_plus_threes(query, same_as):
     a = execute_natural_query(query)
-    b = execute_natural_query("curry longest streak of 1+ threes")
+    b = execute_natural_query(same_as)
     assert a.result_status == b.result_status == "ok"
-    # The longest run is the first row of both (its label may say "made_three").
+    # The same run is the first row of both (its label may say "made_three").
     keys = ("player_name", "streak_length", "start_date", "end_date")
     rows = [x.result.to_dict()["sections"]["streak"][0] for x in (a, b)]
     assert [rows[0][k] for k in keys] == [rows[1][k] for k in keys]

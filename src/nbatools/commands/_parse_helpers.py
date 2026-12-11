@@ -2489,6 +2489,16 @@ _HOW_MANY_IN_A_ROW_NOW = re.compile(
 )
 
 
+# "how many straight games has LeBron scored 25", "how many games in a row has
+# Jokic had a triple double": the condition after the verb, the run alive
+# now. ("how many straight 30 point games has LeBron had" names the games
+# first and keeps its longest-run reading.)
+_HOW_MANY_GAMES_HAS_NOW = re.compile(
+    r"\bhow\s+many\s+(?:(?:straight|consecutive)\s+games|games\s+(?:straight|in\s+a\s+row))\s+"
+    r"(?:has|have)\s+.+?\s+(?:scored|had|recorded|made|hit|dropped|put\s+up|grabbed|dished)\b"
+)
+
+
 # A closed or long span, or past tense: the longest run there, not the one
 # alive now ("how many in a row have the Lakers won in 2024-25", "... did they
 # have", "... all time").
@@ -2507,6 +2517,11 @@ def _with_streak_mode(request: dict | None, normalized: str) -> dict | None:
             # LeBron had" keeps its longest-run reading.
             request.get("special_condition") in {"wins", "losses"}
             and _HOW_MANY_IN_A_ROW_NOW.search(normalized)
+            and not request.get("min_streak_length")
+            and not _NOT_NOW.search(normalized)
+        )
+        or (
+            _HOW_MANY_GAMES_HAS_NOW.search(normalized)
             and not request.get("min_streak_length")
             and not _NOT_NOW.search(normalized)
         )
