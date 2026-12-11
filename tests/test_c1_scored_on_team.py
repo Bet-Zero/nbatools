@@ -1,0 +1,85 @@
+"""C1: "on the <team>" right after a scoring verb names the opponent.
+
+"who scored 40 on the lakers" listed the Lakers' own team games with 40+
+points, "lebron scored 40 on the celtics" looked for LeBron games for Boston
+(none) and "most points scored on the lakers" ranked the Lakers' own
+scorers. Each now reads the Lakers (Celtics) as the opponent, as "against"
+does. "who on the lakers scored 30", "players on the lakers" and "lebron on
+the lakers" still name the team.
+
+Expected values come from the raw fixture player game rows, not the engine.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from nbatools.commands.natural_query import parse_query
+from nbatools.query_service import execute_natural_query
+
+pytestmark = [pytest.mark.fixture_data, pytest.mark.query]
+
+_RAW = Path("qa/fixtures/query_engine_sample/data/raw/player_game_stats")
+
+
+def _games() -> pd.DataFrame:
+    return pd.read_csv(_RAW / "2024-25_regular_season.csv")
+
+
+def _kwargs(query: str) -> dict:
+    return parse_query(query)["route_kwargs"]
+
+
+@pytest.mark.parametrize(
+    "query,opponent",
+    [
+        ("who scored 40 on the lakers", "LAL"),
+        ("who dropped 40 on the lakers 2024-25", "LAL"),
+        ("which players scored 40 on the lakers", "LAL"),
+        ("who put up 40 on boston", "BOS"),
+        ("who had 15 assists on the knicks", "NYK"),
+        ("lebron scored 40 on the celtics", "BOS"),
+        ("lebron had 30 points and 10 rebounds on the warriors", "GSW"),
+        ("most points scored on the lakers", "LAL"),
+        ("celtics players who scored 30 on the lakers", "LAL"),
+    ],
+)
+def test_on_after_a_scoring_verb_is_the_opponent(query, opponent):
+    kwargs = _kwargs(query)
+    assert kwargs.get("opponent") == opponent
+    assert kwargs.get("team") == ("BOS" if query.startswith("celtics") else None)
+
+
+@pytest.mark.parametrize(
+    "query,team",
+    [
+        ("who on the lakers scored 30", "LAL"),
+        ("lebron on the lakers", "LAL"),
+        ("who scored 30 for the lakers", "LAL"),
+    ],
+)
+def test_on_or_for_the_team_without_a_scoring_verb_is_the_team(query, team):
+    kwargs = _kwargs(query)
+    assert kwargs.get("team") == team
+    assert not kwargs.get("opponent")
+
+
+def test_who_scored_on_the_team_lists_opponents_games():
+    games = _games()
+    expected = sorted(
+        (row.player_name, row.game_id)
+        for row in games[(games.pts >= 30) & (games.opponent_team_abbr == "LAL")].itertuples()
+    )
+    assert expected
+    executed = execute_natural_query("who scored 30 on the lakers 2024-25")
+    assert executed.result_status == "ok", executed.result_reason
+    rows = next(iter(executed.to_dict()["sections"].values()))
+    assert sorted((r["player_name"], r["game_id"]) for r in rows) == expected
+
+
+def test_scored_on_the_road_is_not_a_team():
+    kwargs = _kwargs("who scored 30 on the road")
+    assert kwargs.get("away_only") and not kwargs.get("opponent") and not kwargs.get("team")

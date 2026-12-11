@@ -3195,6 +3195,38 @@ _HEAD_TO_HEAD_SPELLINGS = (
 )
 
 
+# "scored 40 on the Lakers", "dropped 50 on Boston", "had 15 assists on the
+# Knicks", "most points scored on the Lakers": "on" right after a scoring
+# verb (and its bar) names the opponent. "who on the Lakers scored 30",
+# "players on the Lakers", "LeBron on the Lakers" and "40 point games on the
+# Lakers" are left alone.
+_STAT_NOUN = (
+    r"(?:points?|pts|rebounds?|rebs?|boards|assists?|asts?|dimes|threes?|3s|3-pointers?|"
+    r"three[-\s]pointers?|steals?|stls?|blocks?|blks?)"
+)
+_BAR = rf"\d+(?:\.\d+)?\+?(?:\s+{_STAT_NOUN})?"
+_SCORED_ON_HEAD = (
+    r"\b(?:(?:scor(?:ed|es|e|ing)|dropp(?:ed|ing)|drops?|hung|hang(?:s|ing)?|"
+    r"put(?:s|ting)?\s+up|pour(?:ed|s|ing)?\s+in|(?:went|goes|go|going)\s+for)"
+    rf"(?:\s+{_BAR}(?:\s+and\s+{_BAR})*)?"
+    rf"|(?:had|has|have|having|got|gets|get|recorded|records?)\s+{_BAR}(?:\s+and\s+{_BAR})*)"
+)
+
+
+def _scored_on_team(q: str) -> str:
+    if " on " not in q:
+        return q
+    from nbatools.commands.entity_resolution import TEAM_ALIASES
+
+    aliases = "|".join(
+        re.escape(a)
+        for a in sorted(TEAM_ALIASES, key=len, reverse=True)
+        # "scored 30 on was ..." is not Washington.
+        if "'" not in a and len(a) > 2 and a not in {"was", "min", "den"}
+    )
+    return re.sub(rf"({_SCORED_ON_HEAD})\s+on\s+(?=(?:the\s+)?(?:{aliases})\b)", r"\1 against ", q)
+
+
 def _canonicalize_opponent_record_bars(q: str) -> str:
     for pattern, replacement in _HEAD_TO_HEAD_SPELLINGS:
         q = pattern.sub(replacement, q)
@@ -3202,6 +3234,7 @@ def _canonicalize_opponent_record_bars(q: str) -> str:
         lambda m: f"have a {'winning' if m.group('over') else 'losing'} record ", q
     )
     q = _FACING.sub("against", q)
+    q = _scored_on_team(q)
     q = _WINS_OVER_QUALITY.sub(r"\1 against ", q)
     return _OPPONENT_RECORD_BAR.sub(
         lambda m: (
