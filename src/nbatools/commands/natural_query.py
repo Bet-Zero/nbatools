@@ -2188,6 +2188,14 @@ _TEAM_SEASON_BLOCKERS = re.compile(
 )
 _SINGLE_SEASON_TEAM = re.compile(r"\bby\s+an?\s+team\b|\bwhich\s+teams?\b|\bteams?\b")
 _SINGLE_SEASON = re.compile(r"\bin\s+(?:a|one|any)\s+(?:single\s+)?season\b|\bsingle[\s-]season\b")
+# "highest scoring season ever", "best rebounding seasons of all time": the
+# season is what is ranked, one player season at a time (these ranked career
+# averages).
+_STAT_SEASON_RANKED = re.compile(
+    r"\b(?:best|highest|top|greatest|biggest)\s+(?:individual\s+)?"
+    r"(?:scoring|rebounding|passing|assist|playmaking|(?:shot[\s-])?blocking|stealing)\s+"
+    r"seasons?\b"
+)
 _TITLE_WORD = re.compile(r"\b(?:titles?|championships?|champions?|rings?)\b")
 _TITLE_RELATIVE_YEAR = re.compile(r"\b(this|last|previous)\s+year\b")
 
@@ -3298,6 +3306,19 @@ _LEADING_NOUN = re.compile(
 )
 
 
+# "most points in nba history", "most 3s in a season in league history", "in
+# the history of the nba": all time, as "ever" reads. These were refused
+# ("history" was left over). A team's history ("in lakers history") is not.
+_IN_NBA_HISTORY = re.compile(
+    r"\bin\s+(?:(?:all\s+of\s+)?(?:the\s+)?(?:nba|league)\s+history"
+    r"|(?:all\s+of\s+)?history|the\s+history\s+of\s+the\s+(?:nba|league))\b"
+)
+
+
+def _history_words(q: str) -> str:
+    return _IN_NBA_HISTORY.sub("ever", q)
+
+
 def _leading_words(q: str) -> str:
     q = _IS_LEADING.sub(lambda m: " leads ", q)
     return _LEADING_NOUN.sub("the top ", q)
@@ -3448,7 +3469,7 @@ def _build_parse_state(query: str) -> dict:
                 _leading_words(
                     _yes_no_last_words(
                         _threshold_game_words(
-                            _MONTH_PUNCT_YEAR.sub(r"\1 \2", normalize_text(query))
+                            _history_words(_MONTH_PUNCT_YEAR.sub(r"\1 \2", normalize_text(query)))
                         )
                     )
                 )
@@ -4452,7 +4473,7 @@ def _build_parse_state(query: str) -> dict:
         "series_situation": series_situation,
         "series_comeback": series_comeback,
         "series_situation_career": series_situation_career,
-        "single_season_intent": bool(_SINGLE_SEASON.search(q)),
+        "single_season_intent": bool(_SINGLE_SEASON.search(q) or _STAT_SEASON_RANKED.search(q)),
         "playoff_round_unnamed_span": playoff_round_unnamed_span,
         "stretch_worst": stretch_worst,
         "stretch_player_group": stretch_player_group,
