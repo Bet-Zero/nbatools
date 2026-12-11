@@ -2939,6 +2939,19 @@ _STAT_SPELLINGS = (
         r"\1+",
     ),
     (re.compile(r"\b(scored\s+\d{1,3})\s*-?\s*plus\b"), r"\1+"),
+    # "20 points plus 10 rebounds": "plus" between two stat amounts is "and"
+    # (only the second amount was kept).
+    (
+        re.compile(
+            r"\b(\d{1,3}\+?\s*-?\s*(?:points?|pts|rebounds?|rebs?|boards|assists?|asts?"
+            r"|dimes|steals?|stls?|blocks?|blks?|threes|3s|three[\s-]?pointers|3[\s-]?pointers"
+            r"|turnovers?))\s+plus\s+"
+            r"(?=\d{1,3}\+?\s*-?\s*(?:points?|pts|rebounds?|rebs?|boards|assists?|asts?|dimes"
+            r"|steals?|stls?|blocks?|blks?|threes|3s|three[\s-]?pointers|3[\s-]?pointers"
+            r"|turnovers?)\b)"
+        ),
+        r"\1 and ",
+    ),
     # "best three pointer games": the games ranked by threes (it became "best
     # three games").
     (
