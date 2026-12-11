@@ -13516,7 +13516,91 @@ def _games_since(query: str) -> dict | None:
     return out
 
 
+# "last time a player scored 40 against the lakers", "who was the last player
+# to score 50", "last 50 point game": the most recent qualifying game by
+# anyone, from every season served. These were refused, or ranked one
+# season's games by points.
+_ANY_PLAYER = r"(?:a\s+player|someone|somebody|anyone|anybody|any\s+player|a\s+guy)"
+_LEAGUE_LAST_TIME = re.compile(
+    r"^(?:when\s+was\s+)?(?:the\s+)?last\s+time\s+" + _ANY_PLAYER + r"\s+"
+    r"(?P<rest>(?:scored|had|dropped|put\s+up|recorded|got)\s+.+)$"
+)
+_LEAGUE_LAST_PLAYER_TO = re.compile(
+    r"^who\s+(?:was|is)\s+the\s+(?:last|most\s+recent|latest)\s+(?:player|person|guy|one)\s+"
+    r"to\s+(?P<verb>score|have|drop|put\s+up|record|get)\s+(?P<rest>.+)$"
+)
+_LEAGUE_LAST_POINT_GAME = re.compile(
+    r"^(?:when\s+was\s+)?(?:the\s+)?(?:last|most\s+recent|latest)\s+(?P<n>\d+)[\s-]+point\s+"
+    r"game(?:\s+by\s+" + _ANY_PLAYER + r")?(?P<rest>(?:\s+.+)?)$"
+)
+_PAST_TENSE = {
+    "score": "scored",
+    "have": "had",
+    "drop": "dropped",
+    "record": "recorded",
+    "get": "got",
+}
+
+
+def _league_last_time(query: str) -> dict | None:
+    q = normalize_text(query).rstrip("?").strip()
+    if m := _LEAGUE_LAST_TIME.match(q):
+        rest = m.group("rest")
+    elif m := _LEAGUE_LAST_PLAYER_TO.match(q):
+        verb = m.group("verb")
+        rest = f"{_PAST_TENSE.get(verb, 'put up')} {m.group('rest')}"
+    elif m := _LEAGUE_LAST_POINT_GAME.match(q):
+        rest = f"scored {m.group('n')} points{m.group('rest')}"
+    else:
+        return None
+    # The full outer parse, so role and games-played qualifiers ("off the
+    # bench") are refused here as in "who scored 30 off the bench".
+    parsed = _parse_query_outer(f"who {rest}")
+    kwargs = parsed.get("route_kwargs") or {}
+    if parsed.get("route") != "top_player_games" or kwargs.get("min_value") is None:
+        return None
+    if kwargs.get("unsupported_filters"):
+        # "last time someone scored 30 off the bench": refused as "who scored
+        # 30 off the bench" is, never answered without the filter.
+        return parsed
+    from nbatools.commands._seasons import resolve_career
+
+    kwargs = dict(kwargs, most_recent=True, limit=1)
+    if parsed.get("season_defaulted") or not (
+        extract_season(q) or _NAMED_SEASON_WORDS.search(q) or kwargs.get("start_season")
+    ):
+        kwargs["season"] = None
+        kwargs["start_season"], kwargs["end_season"] = resolve_career(
+            kwargs.get("season_type") or "Regular Season"
+        )
+    notes = list(parsed.get("notes") or []) + ["most_recent: the latest qualifying game"]
+    return dict(parsed, route_kwargs=kwargs, notes=notes)
+
+
+# "closest games this season", "tightest games of the year": league-wide,
+# every close game once, from its winner's side ("closest wins" already
+# reads so). A team's "lakers closest games" keeps its own reading.
+_CLOSEST_GAMES = re.compile(
+    r"\b(?:closest|tightest|most\s+competitive|narrowest)\s+(?:nba\s+)?games\b"
+)
+
+
 def parse_query(query: str) -> dict:
+    last_time = _league_last_time(query)
+    if last_time is not None:
+        return last_time
+    if _CLOSEST_GAMES.search(normalize_text(query)):
+        try:
+            closest = _parse_query_outer(query)
+        except ValueError:
+            closest = None
+        if closest is None or closest.get("route") is None:
+            return _parse_query_outer(_CLOSEST_GAMES.sub("closest wins", normalize_text(query)))
+        return closest
+    return _parse_query_outer(query)
+
+
+def _parse_query_outer(query: str) -> dict:
     team_list = _team_counted_list(query)
     if team_list is not None:
         return team_list
