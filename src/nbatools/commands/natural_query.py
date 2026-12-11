@@ -3298,6 +3298,39 @@ _LEADING_NOUN = re.compile(
 )
 
 
+# Time-span wordings the date and season readers didn't know:
+# "over the last year" / "past 12 months" is a rolling 365-day window, not
+# last season (bare "last year" still is); "a year ago today" is that date;
+# "since last season ended" is this season; "compare X to Y" compares both
+# ("compare lebron to curry" answered for LeBron alone, "compare lebron
+# 2023-24 to last season" summed every season in between).
+_PAST_YEAR = re.compile(
+    r"\b(?:over\s+|in\s+|during\s+|for\s+)?(?:the\s+)?(?:past|last)\s+"
+    r"(?:12\s+months|twelve\s+months|365\s+days)\b"
+    r"|\b(?:over\s+|in\s+|during\s+|for\s+)?the\s+(?:past|last)\s+year\b"
+    r"|\b(?:over\s+|in\s+|during\s+|for\s+)?past\s+year\b"
+)
+_YEAR_AGO_TODAY = re.compile(
+    r"\b(?:on\s+)?(?:(?:a|one)\s+year\s+ago\s+today|this\s+(?:day|date)\s+last\s+year"
+    r"|today\s+(?:a|one)\s+year\s+ago)\b"
+)
+_SINCE_LAST_SEASON_ENDED = re.compile(
+    r"\bsince\s+(?:the\s+end\s+of\s+last\s+season|last\s+season\s+ended)\b"
+)
+_COMPARE_TO = re.compile(r"^(?P<head>compare\s+.+?)\s+(?:to|with)\s+(?P<rest>(?!date\b).+)$")
+
+
+def _time_span_words(q: str) -> str:
+    q = _PAST_YEAR.sub("last 365 days", q)
+    if _YEAR_AGO_TODAY.search(q):
+        day = (pd.Timestamp(current_query_date()) - pd.DateOffset(years=1)).date()
+        q = _YEAR_AGO_TODAY.sub(f"on {day:%B} {day.day} {day.year}".lower(), q)
+    q = _SINCE_LAST_SEASON_ENDED.sub("this season", q)
+    if m := _COMPARE_TO.match(q):
+        q = f"{m.group('head')} and {m.group('rest')}"
+    return q
+
+
 def _leading_words(q: str) -> str:
     q = _IS_LEADING.sub(lambda m: " leads ", q)
     return _LEADING_NOUN.sub("the top ", q)
@@ -3448,7 +3481,7 @@ def _build_parse_state(query: str) -> dict:
                 _leading_words(
                     _yes_no_last_words(
                         _threshold_game_words(
-                            _MONTH_PUNCT_YEAR.sub(r"\1 \2", normalize_text(query))
+                            _time_span_words(_MONTH_PUNCT_YEAR.sub(r"\1 \2", normalize_text(query)))
                         )
                     )
                 )
@@ -4290,7 +4323,16 @@ def _build_parse_state(query: str) -> dict:
                 anchor_date = ct_ts
 
     start_date, end_date = extract_date_range(q, season, anchor_date=anchor_date)
-    if calendar_day is not None and start_date and end_date and start_date < end_date and season:
+    # A window that crosses a season boundary reads both seasons: "last 365
+    # days" in December held only this season's games.
+    rolling_window = bool(re.search(r"\blast\s+\d+\s+days?\b", q)) or uses_fuzzy_date_term(q)
+    if (
+        (calendar_day is not None or rolling_window)
+        and start_date
+        and end_date
+        and start_date < end_date
+        and season
+    ):
         from datetime import date
 
         first_season = _seasons.season_for_date(date.fromisoformat(start_date))
