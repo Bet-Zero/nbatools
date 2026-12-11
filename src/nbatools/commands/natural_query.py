@@ -13251,9 +13251,76 @@ def _games_since(query: str) -> dict | None:
 
 
 def parse_query(query: str) -> dict:
+    counted = _counted_with_list(query)
+    if counted is not None:
+        return counted
     with _seasons.request_calendar():
         parsed = _parse_query_with_calendar(query)
     return _preserve_sample_qualifiers(query, parsed)
+
+
+# "how many players had 4 30 point games", "how many players scored 30 in
+# exactly 6 games", "how many teams had 5 120 point games": the "players with"
+# / "who had" / "teams with" list with that count, counted. Only a stated
+# count is read here; an uncounted "how many players had a 40 point game"
+# keeps its own route.
+_HOW_MANY_WITH = re.compile(r"^how\s+many\s+(?P<subject>players|teams)\s+(?P<rest>\S.*)$")
+_PLAYERS_HAD = re.compile(r"(?:(?:has|have)\s+)?(?:had|scored|recorded|posted|put\s+up)\b")
+_TEAMS_HAD = re.compile(r"(?:with|(?:have\s+|has\s+)?had)\s+")
+
+
+def _counted_with_list(query: str) -> dict | None:
+    from nbatools.commands._occurrence_route_utils import (
+        players_with_max_count,
+        players_with_min_count,
+    )
+
+    text = normalize_text(query).strip(" ?.!")
+    m = _HOW_MANY_WITH.match(text)
+    if not m:
+        return None
+    rest = m.group("rest")
+    if m.group("subject") == "players":
+        if rest.startswith("with "):
+            listed = f"players {rest}"
+        elif _PLAYERS_HAD.match(rest):
+            listed = f"who {rest}"
+        else:
+            return None
+    else:
+        had = _TEAMS_HAD.match(rest)
+        if not had:
+            return None
+        listed = f"teams with {rest[had.end() :]}"
+    minimum = players_with_min_count(listed)
+    if not minimum:
+        return None
+    try:
+        parsed = parse_query(listed)
+    except ValueError:
+        return None
+    teams = parsed.get("route") == "team_occurrence_leaders"
+    kwargs = parsed.get("route_kwargs") or {}
+    if not (teams or parsed.get("route") == "player_occurrence_leaders") or kwargs.get(
+        "unsupported_filters"
+    ):
+        return None
+    parsed = dict(parsed)
+    parsed.update(
+        query=query,
+        normalized_query=text,
+        count_intent=True,
+        distinct_player_count=not teams,
+        distinct_team_count=teams,
+        min_occurrences=minimum,
+        max_occurrences=players_with_max_count(listed),
+        notes=[
+            *(parsed.get("notes") or []),
+            f"distinct_count: counting distinct {'teams' if teams else 'players'} meeting "
+            "condition",
+        ],
+    )
+    return parsed
 
 
 _EXPLICIT_PLAYER_ROLE = re.compile(r"\bas\s+(?:a\s+)?starter\b|\boff\s+the\s+bench\b")

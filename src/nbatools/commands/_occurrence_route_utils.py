@@ -597,7 +597,7 @@ def _players_with_body(text: str) -> tuple[str, int | None] | None:
         # The count must count games: "at least 3 30 point games", "3 or more
         # triple doubles", not "at least 30 points" or "30 or more points".
         if conditions and re.search(
-            r"\bgames?$|\b(?:triple|double)[\s-]doubles$", conditions.group(0)
+            r"\bgames?$|\b(?:triple|double)[\s-]doubles?$", conditions.group(0)
         ):
             return rest, _stated_count(count)
     if counted_only and not re.search(rf"(?:^|\s)(?:{_MIN_COUNT_AFTER})(?=\s|$)", body):
