@@ -4557,8 +4557,14 @@ def extract_min_value(text: str, stat: str | None) -> float | None:
         rf"\b(\d+){_NOT_GAMES}\s+or\s+more\b",
     ]
     for pattern in patterns:
-        m = re.search(pattern, text)
-        if m:
+        for m in re.finditer(pattern, text):
+            # "30 points 3+ times", "30 points in 3 or more games": a count of
+            # games after a stated stat floor, not a 3-point floor (every game
+            # was listed).
+            if _COUNT_NOUN_AFTER.match(text, m.end()) and _STATED_FLOOR_BEFORE.search(
+                text[: m.start()]
+            ):
+                continue
             return float(m.group(1))
 
     if stat is None:
@@ -4591,6 +4597,8 @@ def extract_min_value(text: str, stat: str | None) -> float | None:
     return None
 
 
+_COUNT_NOUN_AFTER = re.compile(r"\s*(?:different\s+|separate\s+)?(?:games?|times?)\b")
+_STATED_FLOOR_BEFORE = re.compile(rf"\b\d+\+?\s*-?\s*{STAT_PATTERN}\b")
 _RANKED_BEFORE = re.compile(r"\b(?:best|worst|highest|lowest|biggest|greatest)\s*$")
 _STAT_ACTIVITY = re.compile(
     r"(?:scoring|rebounding|passing|shooting|assisting|blocking|stealing|playmaking)"
