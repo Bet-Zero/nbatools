@@ -798,7 +798,12 @@ def _claimed_ranges(
         # the parser read (the one ending that year). A year written twice
         # stays residual.
         season = str(parsed.get("season") or "")
-        if re.fullmatch(r"\d{4}-\d{2}", season):
+        # "the 2026 season and playoffs" names both parts; the board reads
+        # one, so the year stays residual and the question refuses.
+        both_parts = re.search(r"\bseason\b", text) and re.search(
+            r"\b(?:playoffs?|postseason)\b", text
+        )
+        if re.fullmatch(r"\d{4}-\d{2}", season) and not both_parts:
             end_year = int(season[:4]) + 1
             years = list(re.finditer(rf"(?<![\d/-])\b{end_year}\b(?![\d/-])", text))
             if len(years) == 1 and re.match(

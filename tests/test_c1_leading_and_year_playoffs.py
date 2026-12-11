@@ -75,6 +75,19 @@ def test_year_before_the_season_word_is_the_season(query, stat, season, season_t
     assert not kwargs.get("unsupported_filters")
 
 
+@pytest.mark.parametrize(
+    "query",
+    [
+        "most points in the 2026 season and playoffs",
+        "most points in the 2026 regular season and playoffs",
+        "who scored the most points in the 2026 season and postseason",
+    ],
+)
+def test_season_and_playoffs_together_still_refuse(query):
+    # The board reads one part only; the review found it answered playoffs.
+    assert _kwargs(query).get("unsupported_filters")
+
+
 def test_a_year_written_twice_still_refuses():
     kwargs = _kwargs("most points in 2023 playoffs vs 2024 playoffs")
     assert kwargs.get("unsupported_filters")
