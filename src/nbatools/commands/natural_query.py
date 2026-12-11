@@ -3303,6 +3303,29 @@ def _leading_words(q: str) -> str:
     return _LEADING_NOUN.sub("the top ", q)
 
 
+# "who eliminated the celtics in 2023", "who knocked out the lakers last
+# season", "when were the celtics eliminated in 2023": the team's playoff
+# series that year, whose answer names the series it lost ("lost to the
+# Miami Heat 3-4 in the conference finals"). These listed the team's
+# regular-season games.
+_WHO_ELIMINATED = re.compile(
+    r"^(?:who|which\s+team|what\s+team)\s+(?:eliminated|knocked\s+out|ousted|bounced)\s+"
+    r"(?P<rest>.+)$"
+)
+_WHEN_ELIMINATED = re.compile(
+    r"^(?:when|where|how)\s+(?:were|was|did)\s+(?P<team>.+?)\s+(?:get\s+)?"
+    r"(?:eliminated|knocked\s+out|ousted|bounced)\b(?P<rest>.*)$"
+)
+
+
+def _eliminated_words(q: str) -> str:
+    m = _WHO_ELIMINATED.match(q) or _WHEN_ELIMINATED.match(q)
+    if not m:
+        return q
+    team = m.group("team") if "team" in m.groupdict() else ""
+    return f"{team} {m.group('rest')} playoff series".strip()
+
+
 def _canonicalize_opponent_record_bars(q: str) -> str:
     for pattern, replacement in _HEAD_TO_HEAD_SPELLINGS:
         q = pattern.sub(replacement, q)
@@ -3430,7 +3453,11 @@ def _build_parse_state(query: str) -> dict:
         _canonicalize_opponent_record_bars(
             _leading_words(
                 _yes_no_last_words(
-                    _threshold_game_words(_MONTH_PUNCT_YEAR.sub(r"\1 \2", normalize_text(query)))
+                    _eliminated_words(
+                        _threshold_game_words(
+                            _MONTH_PUNCT_YEAR.sub(r"\1 \2", normalize_text(query))
+                        )
+                    )
                 )
             )
         )
