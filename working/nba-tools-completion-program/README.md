@@ -90,6 +90,17 @@ current `main`. Previous checkpoint:
 
 ### Next actions, in order
 
+0. **Finish open PR #806** (branch `claude/brave-mayer-vtj2kl`, head 842caea0):
+   a team's players with a stated count ("who scored 30 for the lakers at
+   least 3 times", "lakers players with 3 30 point games", "how many lakers
+   players had ...") and "who scored 30 for the lakers". The first review's
+   one HIGH ("on the lakers" is the opponent) is fixed in 842caea0; still
+   needed on that head: the full suite, the real-data chain
+   (`tests/test_team_players_count_real_data.py`), a re-review, then merge
+   and a live probe. If the PR branch can't be pushed from a new session,
+   merge it as is when green, or carry its diff to the new session's branch.
+   Known after it: "who scored 40 on the lakers" still lists the Lakers'
+   team games (wrong before #806 too).
 1. **Product work: a new batch of fan questions, then the known gaps**,
    shared logic first, and report the scoreboard to B weekly in plain
    English. Known gaps (each found and checked, none fixed yet):
