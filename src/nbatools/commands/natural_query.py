@@ -3301,22 +3301,41 @@ _LEADING_NOUN = re.compile(
 # "is lebron averaging 25 points this season", "is curry shooting 40 percent
 # from three": a question about the season average, answered by the
 # player's summary. These listed his games over the number.
-_IS_AVERAGING = re.compile(
-    r"^(?:is|are)\s+(?P<who>.+?)\s+(?:still\s+|currently\s+)?(?:averaging|shooting)\s+"
+_AVERAGING_STAT = (
     r"(?:over\s+|above\s+|under\s+|below\s+|at\s+least\s+|more\s+than\s+|less\s+than\s+)?"
-    r"\d+(?:\.\d+)?\s*(?:%|percent|pct)?"
+    r"\d+(?:\.\d+)?(?:\s*(?:%|percent|pct))?"
     r"(?:\s+(?:points?|pts|rebounds?|boards|assists?|dimes|steals?|blocks?|threes?|3s"
     r"|ppg|rpg|apg|a\s+game|per\s+game))*"
     r"(?:\s+(?:from\s+(?:three|3|deep|the\s+field|the\s+line|the\s+free\s+throw\s+line)"
     r"|on\s+threes|from\s+3\s+point\s+range))?"
-    r"(?P<rest>.*)$"
+)
+# "25 points and 8 assists", "25 points, 10 rebounds and 10 assists": every
+# number is part of the question, never a game filter (a filter would
+# average only the games over it).
+_IS_AVERAGING = re.compile(
+    r"^(?:is|are)\s+(?P<who>.+?)\s+(?:still\s+|currently\s+)?(?:averaging|shooting)\s+"
+    + _AVERAGING_STAT
+    + r"(?:(?:\s*,\s*|\s+)(?:and\s+)?"
+    + _AVERAGING_STAT
+    + r")*(?P<rest>.*)$"
 )
 
 
 def _is_averaging_words(q: str) -> str:
-    if m := _IS_AVERAGING.match(q.rstrip("?").strip()):
-        return f"{m.group('who')} averages{m.group('rest')}"
-    return q
+    m = _IS_AVERAGING.match(q.rstrip("?").strip())
+    if m is None:
+        return q
+    who = m.group("who")
+    # Only a named player or team ("are any players averaging 30" is a
+    # league question; "the lakers bench" is a part of a team).
+    from nbatools.commands.entity_resolution import resolve_player, resolve_team
+
+    if re.search(r"\b(?:and|bench|starters|reserves|lineup)\b|&", who):
+        # "are lebron and ad averaging 50 combined", "the lakers bench".
+        return q
+    if resolve_player(who).resolved is None and resolve_team(who).resolved is None:
+        return q
+    return f"{who} averages{m.group('rest')}"
 
 
 # "lebron and luka last 5 games", "last 5 games lebron and luka", "lebron and

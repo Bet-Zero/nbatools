@@ -128,3 +128,38 @@ def test_two_players_stats_compared(query: str) -> None:
 
 def test_two_teams_unchanged() -> None:
     assert parse_query("lakers and celtics last 5 games")["route"] == "team_compare"
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "is lebron averaging 25 points and 8 assists in 2024-25",
+        "is lebron averaging 25 points, 7 rebounds and 8 assists in 2024-25",
+    ],
+)
+def test_every_number_in_is_he_averaging_is_the_question(query: str) -> None:
+    # Never a game filter: that would average only the games over it.
+    games = _games("LeBron James", ("2024-25",))
+    executed = _ok(query)
+    assert executed.route == "player_game_summary"
+    assert not executed.metadata.get("min_value")
+    summary = executed.to_dict()["sections"]["summary"][0]
+    assert summary["games"] == len(games)
+    assert summary["ast_avg"] == pytest.approx(games["ast"].mean(), abs=0.05)
+
+
+@pytest.mark.parametrize(
+    ("query", "route"),
+    [
+        ("are any players averaging 30 points", "season_leaders"),
+        ("is any player averaging 30 points", "season_leaders"),
+        ("are any rookies averaging 20 points", "season_leaders"),
+    ],
+)
+def test_league_averaging_questions_unchanged(query: str, route: str) -> None:
+    assert parse_query(query)["route"] == route
+
+
+def test_team_bench_averaging_still_refused() -> None:
+    kwargs = parse_query("is the lakers bench averaging 40 points")["route_kwargs"]
+    assert "team_bench_scoring" in (kwargs.get("unsupported_filters") or [])
