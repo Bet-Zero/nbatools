@@ -2882,6 +2882,16 @@ _WINS_OVER_QUALITY = re.compile(
 
 _GAME_NOUN_AHEAD = r"(?=[\s-]+(?:games?|performances?|outings?)\b)"
 _THRESHOLD_GAME_SPELLINGS = (
+    # "most 30 or more point games", "players with 5 or more three games": the
+    # floor "30+" the event reader knows (it ranked points per game instead).
+    (
+        re.compile(
+            r"\b(\d+)\s+or\s+more\s+(?=(?:points?|pts?|rebounds?|rebs?|assists?|asts?|steals?"
+            r"|blocks?|threes?|3[\s-]?pointers?|three[\s-]?pointers?|turnovers?)"
+            rf"{_GAME_NOUN_AHEAD})"
+        ),
+        r"\1+ ",
+    ),
     # "30 pt game", "5 three pointer game": the spellings the threshold reader
     # knows ("30 point game", "5 three game"). Not the count in "top 5 three
     # pointer games".
