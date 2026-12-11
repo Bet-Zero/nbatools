@@ -62,6 +62,7 @@ from nbatools.commands.format_output import route_to_query_class
 from nbatools.commands.freshness import compute_current_through, compute_current_through_for_seasons
 from nbatools.commands.natural_query import (
     _build_parse_state,
+    _time_span_words,
     _yes_no_last_words,
     detect_season_type,
     names_current_season,
@@ -3659,7 +3660,7 @@ def execute_natural_query(query: str) -> QueryResult:
 def _uncovered_calendar_request(
     query: str, normalized: str, *, grouped_boolean_used: bool, parsed: dict | None = None
 ) -> QueryResult | None:
-    literal_day = literal_query_day(_yes_no_last_words(normalized))
+    literal_day = literal_query_day(_yes_no_last_words(_time_span_words(normalized)))
     if literal_day is None and not names_current_season(normalized):
         return None
     if parsed is None:
