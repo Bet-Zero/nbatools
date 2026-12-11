@@ -6,7 +6,7 @@
 on data paperwork and per-update releases instead of answering more questions.
 `AGENTS.md` and `ROADMAP.md` were rewritten around the main job. Start from
 current `main`. Previous checkpoint:
-[3c34eca8](https://github.com/Bet-Zero/nbatools/blob/3c34eca86bd021baa36fe9deb739ccc43bfab88c/working/nba-tools-completion-program/README.md).
+[d38b06ac](https://github.com/Bet-Zero/nbatools/blob/d38b06ac273a44e4537c636c39958217b565ef5d/working/nba-tools-completion-program/README.md).
 
 **Lead:** whichever agent B is working with (Claude as of 2026-12-06).
 
@@ -30,12 +30,10 @@ current `main`. Previous checkpoint:
   season); the ledger hasn't been re-scored yet.
   [Ledger](core1-acceptance-map.json) · [Original list](acceptance-baseline-pr582.md)
 - **Question scoreboard** (`make question-scoreboard`, live site), run
-  2026-12-11. **Original 111: 108 correct, 2 wrong, 1 refused** (unchanged
-  since #765). **Batch 2** (30 everyday questions added 2026-12-11, ids
-  `sb2_`): **28 correct, 2 refused**, all 8 public-record values right. The
-  batch-2 misses are "who's leading the league in assists" (unrouted; "who
-  leads" works) and "who scored the most points in the 2023 playoffs"
-  (refused). The original 3 misses are data, not parsing:
+  2026-12-11 after #815: **138 of 141 correct**. **Original 111: 108
+  correct, 2 wrong, 1 refused**, unchanged since #765. **Batch 2** (30
+  everyday questions, ids `sb2_`): **30 correct**, all 8 public-record
+  values right. The 3 misses are data, not parsing:
   1. **The data says otherwise (2):** "Bucks with Giannis" (the data has him
      on Miami in 2026-27) and "Nuggets when Jokic doesn't play" (he hasn't
      missed a game this season). Both answers are honest; the cases may need
@@ -43,7 +41,11 @@ current `main`. Previous checkpoint:
   2. **Data not published yet (1):** "best defensive team this year" says
      defensive rating isn't in the 2026-27 team data (no other stat is
      ranked in its place).
-- **Since the last checkpoint (#767 to #804, 2026-12-08 to 12-11):** "show 10 ...
+- **Deploys paused (2026-12-11, about 18:50 UTC):** Vercel answered "Deployment rate
+  limited, retry in 24 hours". Production is at #815; #816 and #817 are
+  merged and go live with the next deploy. The preview deploys from the
+  PR and r2-validation branches appear to use up the daily quota.
+- **Since the previous checkpoint (#767 to #807, 2026-12-08 to 12-11):** "show 10 ...
   games" lists 10 (#767); "this month" is the 1st through the last loaded day
   (#768, #769); "with stats" is a display ask, not a teammate (#770); "3
   LeBron and Luka games" refuses instead of listing LeBron alone (#771);
@@ -98,46 +100,62 @@ current `main`. Previous checkpoint:
   an opponent keep it as the team (#807, four reviews). Each had a separate
   review, the real-data check and a live probe; all are live as of
   2026-12-11.
+- **Common-wordings groups (#808 to #817, 2026-12-11)**, each with one
+  review round, the real-data check and the full suite:
+  - "who's leading the league in assists", "the leading scorer" and "the
+    2023 playoffs" (#810).
+  - "who on the lakers scored 30", "which lakers ..." and "... the most
+    times" read the team's players (#811).
+  - "who eliminated / knocked out the celtics in 2024" gives the playoff
+    series (#812).
+  - "over the last year", "last 12 months", "a year ago today", "since last
+    season ended" and "compare X to Y" (#813). Rolling windows now cross
+    season boundaries, and "days" is no longer read as the surname Days
+    (live, "lakers record last 30 days" answered for Darius Days).
+  - "highest scoring season ever" ranks single seasons, and "in nba
+    history" reads as all time; it was refused (#814).
+  - "last time a player scored 40 against the lakers", "who was the last
+    player to score 50" and "closest games this season" (#815).
+  - "how many straight games has lebron scored 25" (current run), "is
+    lebron averaging 25", and "lebron and luka last 5 games / stats" (#816).
+  - "lebron stats when he plays the celtics" (#817).
+  - "lakers record in finals game 7s" was already right on live.
 
 ### Next actions, in order
 
 1. **Product work (B, 2026-12-11): common fan wordings only, fixed by
    shared cause.** Don't chase rare phrasings; a review's "fix first" is a
-   wrong answer to an ordinary question. Steps: (a) add about 30 fresh fan
-   questions to the scoreboard so progress shows; (b) fix the groups below,
-   one PR each, one review round; (c) report both scoreboard numbers to B.
-   Each item is a full question checked on the live site on 2026-12-11:
-   - **0. Batch-2 misses (quick):** "who's leading the league in assists"
-     and "who scored the most points in the 2023 playoffs".
-   - **A. A team's players vs the team's games:** "who on the lakers scored
-     30 this season" and "who scored 30 for the lakers the most times this
-     season" list all 22 Lakers team games; "which lakers scored 30
-     against the celtics this season" finds nothing.
-   - **B. Time spans:** "lebron points per game over the last year" gives
-     this season only; "lebron stats a year ago today" looks at today;
-     "lakers record since last season ended" includes 2025-26; "compare
-     lebron 2023-24 to last season" averages 2023-24 to 2025-26 together.
-   - **C. Result wording:** "how many times have the nuggets been beaten by
-     the lakers" counts every meeting; "who eliminated the celtics in 2024"
-     lists Boston's regular-season games.
-   - **D. Season rankings:** "highest scoring season ever" ranks career
-     averages, not single seasons.
-   - **E. "Last time" and game context:** "last time a player scored 40
-     against the lakers" and "closest games this season" are unrouted; "who
-     scored the most the last time the lakers played the celtics" gives a
-     season board.
-   - **F. Player questions:** "how many straight games has lebron scored 25"
-     gives his longest run, not the current one; "is lebron averaging 25
-     points this season" lists 25-point games; "last 5 games lebron and
-     luka" drops Luka; "lebron 30 point games with luka" refuses; "lebron
-     stats when he plays the celtics" lists games instead of averages.
-   - **G. Playoff rounds:** "lakers record in finals game 7s" gives every
-     playoff game since 1996-97.
+   wrong answer to an ordinary question. Groups 0 and A to G are done
+   (#810 to #817). The checks to do next:
+   - After the next deploy, live-probe #816 and #817 ("is lebron averaging
+     25 points this season", "lebron and luka last 5 games", "lebron stats
+     when he plays the celtics").
+   - Add a third scoreboard batch of about 30 fresh fan questions before
+     the next round of fixes, so the gain is measured on unseen questions.
+
+   Still wrong (already wrong before; found in this round's reviews). Each
+   is a full question:
+   - **A team's last game:** "who led the lakers in scoring last game" and
+     "who scored the most the last time the lakers played the celtics" rank
+     season averages, not that game.
+   - **Season totals:** "most points in a season ever" and "most 3s in a
+     season ever" rank per-game averages, not totals. "highest scoring team
+     season ever" and "best record in nba history" rank whole spans, not
+     single seasons.
+   - **Franchise history:** "most points in lakers history" lists this
+     season's Lakers games.
+   - **Matchups:** "closest lakers celtics games" drops the opponent.
+   - **Eliminations:** "who eliminated the nuggets" with no year gives the
+     all-time history, not the latest playoffs; "who knocked the nuggets
+     out" and "what round were the nuggets eliminated" list regular-season
+     games.
+   - **Teammates:** "lebron 30 point games with luka" refuses (a filter on a
+     teammate playing).
+   - **Unrouted:** "best passing season ever" and "greatest scoring season".
    - Parked, needs data not held: quarter points, Finals MVPs, and "vs top
      teams" this season (no 2026-27 standings snapshot). Rarer wordings from
-     past reviews are parked in the previous checkpoint
-     ([360d8458](https://github.com/Bet-Zero/nbatools/blob/360d8458a9acbb5369998af6fb24e0d853b91a70/working/nba-tools-completion-program/README.md))
-     and come back only if a fan-style question hits them.
+     past reviews are parked in an older checkpoint
+     ([360d8458](https://github.com/Bet-Zero/nbatools/blob/360d8458a9acbb5369998af6fb24e0d853b91a70/working/nba-tools-completion-program/README.md)).
 2. **Alignment pass:** steps 1 to 5 are done ([alignment-pass.md](alignment-pass.md)).
    Step 5 (the data/question wall) finished with PR #744: every who-played and
    team-on-date decision now comes from box scores (rule in
