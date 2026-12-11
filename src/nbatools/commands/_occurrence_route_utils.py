@@ -443,7 +443,8 @@ def extract_compound_occurrence_event(text: str) -> list[dict] | None:
 # every player who had such a game, most often first. A bare "players with 30
 # points" names no game and stays out (a game or a season total).
 _PLAYERS_WITH = re.compile(
-    r"^(?:(?:show|list|give)(?:\s+me)?\s+)?(?:all\s+)?(?:the\s+)?players\s+with\b"
+    r"^(?:(?:show|list|give)(?:\s+me)?\s+)?(?:all\s+)?(?:the\s+)?(?P<subject>players|teams)"
+    r"\s+with\b"
 )
 # "who had 30 points and 10 rebounds at least 3 times", "which players have 3
 # or more triple doubles": the same list, read only when a count of games is
@@ -513,6 +514,8 @@ _GAME_LIST_FILTERS = {
     "min_count": _MIN_COUNT_AFTER,
 }
 _SINGLE_GAME_CEILING = {"pts": 100, "reb": 55, "ast": 30, "stl": 11, "blk": 17, "fg3m": 14}
+# A team's own single-game line ("teams with 120 point games") runs higher.
+_TEAM_GAME_CEILING = {"pts": 200, "reb": 90, "ast": 60, "stl": 30, "blk": 30, "fg3m": 35}
 
 
 def _game_list_filters() -> dict[str, str]:
@@ -590,9 +593,18 @@ def _players_with_body(text: str) -> tuple[str, int | None] | None:
     return body, None
 
 
+def _with_list_subject(text: str) -> str | None:
+    """ "players" or "teams": whom a "<subject> with ..." list names."""
+    prefix = _PLAYERS_WITH.search(text)
+    if prefix:
+        return prefix.group("subject")
+    return "players" if _WHO_HAD.search(text) else None
+
+
 def players_with_min_count(text: str) -> int | None:
-    """Qualifying games each listed player needs, when the list states one."""
-    if not wants_players_with_list(text):
+    """Qualifying games each listed player (or team) needs, when the list
+    states one."""
+    if not (wants_players_with_list(text) or wants_teams_with_list(text)):
         return None
     body, count = _players_with_body(text)
     if count is not None:
@@ -605,6 +617,15 @@ def players_with_min_count(text: str) -> int | None:
 
 def wants_players_with_list(text: str) -> bool:
     """ "players with 25 points and 10 rebounds": every player with such a game."""
+    return _with_list_subject(text) == "players" and _wants_with_list(text, _SINGLE_GAME_CEILING)
+
+
+def wants_teams_with_list(text: str) -> bool:
+    """ "teams with 120 point games": every team with such a game."""
+    return _with_list_subject(text) == "teams" and _wants_with_list(text, _TEAM_GAME_CEILING)
+
+
+def _wants_with_list(text: str, ceilings: dict[str, int]) -> bool:
     split = _players_with_body(text)
     if split is None:
         return False
@@ -622,7 +643,7 @@ def wants_players_with_list(text: str) -> bool:
     conditions = extract_compound_occurrence_event(text) or [extract_occurrence_event(text) or {}]
     for cond in conditions:
         value = cond.get("min_value")
-        if value is not None and value > _SINGLE_GAME_CEILING.get(cond.get("stat"), 100):
+        if value is not None and value > ceilings.get(cond.get("stat"), 100):
             return False
     return True
 
@@ -654,7 +675,7 @@ def wants_occurrence_leaderboard(text: str) -> bool:
     )
     if event is None:
         return False
-    if wants_players_with_list(text):
+    if wants_players_with_list(text) or wants_teams_with_list(text):
         return True
 
     return bool(
@@ -687,6 +708,14 @@ def _player_board_limit(q: str, top_n: int | None) -> int | None:
     if top_n:
         return top_n
     return None if wants_players_with_list(q) else 10
+
+
+def _team_board_limit(q: str, top_n: int | None) -> int:
+    """ "teams with ...": every team that did it (former franchises included
+    over a span), unless a top N is asked."""
+    if top_n:
+        return top_n
+    return 100 if wants_teams_with_list(q) else 10
 
 
 def try_compound_occurrence_route(parsed: dict) -> tuple[str, dict] | None:
@@ -867,7 +896,8 @@ def try_compound_occurrence_route(parsed: dict) -> tuple[str, dict] | None:
                 "losses_only": losses_only,
                 "start_date": start_date,
                 "end_date": end_date,
-                "limit": top_n or 10,
+                "limit": _team_board_limit(q, top_n),
+                "min_occurrences": players_with_min_count(q),
             }
         # A league-wide count ("how often has a player had ...") counts games,
         # not one row of a top-10 board; the league game finder answers it.
@@ -905,6 +935,7 @@ def try_compound_occurrence_route(parsed: dict) -> tuple[str, dict] | None:
             # "most 30 point games" ranks on the season board; "players with
             # 30 point games" lists every player who had one.
             wants_players_with_list(q)
+            or wants_teams_with_list(q)
             or not re.match(r"games_\d", detect_player_leaderboard_stat(q) or "")
         )
     ):
@@ -940,7 +971,8 @@ def try_compound_occurrence_route(parsed: dict) -> tuple[str, dict] | None:
                 "losses_only": losses_only,
                 "start_date": start_date,
                 "end_date": end_date,
-                "limit": top_n or 10,
+                "limit": _team_board_limit(q, top_n),
+                "min_occurrences": players_with_min_count(q),
             }
         # A named own team restricts the board to its players; it is never
         # dropped ("most double doubles 2026-27 Mavericks").

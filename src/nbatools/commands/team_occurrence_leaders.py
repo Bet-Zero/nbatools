@@ -282,6 +282,7 @@ def build_result(
     limit: int = 10,
     min_games: int = DEFAULT_MIN_GAMES,
     team: str | None = None,
+    min_occurrences: int | None = None,
 ) -> LeaderboardResult | NoResult:
     """Build a team occurrence leaderboard.
 
@@ -316,6 +317,8 @@ def build_result(
         Minimum total games played for a team to be eligible.
     team : str or None
         If provided, filter to only this team (for single-team occurrence counts).
+    min_occurrences : int or None
+        Qualifying games a team needs to be listed (at least one by default).
 
     Returns
     -------
@@ -417,8 +420,9 @@ def build_result(
     # Apply minimum games filter
     grouped = grouped[grouped["games_played"] >= min_games].copy()
 
-    # Remove teams with zero occurrences
-    grouped = grouped[grouped["occurrence_count"] > 0].copy()
+    # Remove teams with zero occurrences, or fewer than a stated count ("teams
+    # with at least 5 120 point games").
+    grouped = grouped[grouped["occurrence_count"] >= max(min_occurrences or 1, 1)].copy()
 
     if grouped.empty:
         return NoResult(query_class="leaderboard", reason="no_match")
