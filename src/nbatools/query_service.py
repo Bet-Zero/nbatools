@@ -1277,7 +1277,9 @@ def _build_count_phrase(
             last_n_scope=parsed.get("last_n_scope"),
         )
         min_occurrences = parsed.get("min_occurrences")
-        if occurrence.startswith("games with ") and not (min_occurrences or 0) > 1:
+        if occurrence.startswith("games with ") and not (
+            (min_occurrences or 0) > 1 and parsed.get("max_occurrences") != 1
+        ):
             occurrence = "game with " + occurrence[len("games with ") :]
         noun = "team" if team_count else "player"
         if (
@@ -1303,7 +1305,13 @@ def _build_count_phrase(
         if team_count and (window := _venue_and_dates(metadata, parsed)):
             # "4 teams have had a game with 130+ points at home in ...".
             context = f"{window} {context}"
-        if (min_occurrences or 0) > 1:
+        max_occurrences = parsed.get("max_occurrences")
+        if max_occurrences is not None and max_occurrences == min_occurrences:
+            # "3 players have had exactly 4 games with 30+ points".
+            article = f"exactly {max_occurrences}"
+            if max_occurrences > 1 and not occurrence.startswith("games"):
+                occurrence = pluralize_occurrence(occurrence)
+        elif (min_occurrences or 0) > 1:
             # "16 players have had 20+ games with at most 10 points".
             article = f"{min_occurrences}+"
             if not occurrence.startswith("games"):
