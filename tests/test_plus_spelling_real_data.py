@@ -41,3 +41,13 @@ def test_or_more_stat_games_counts_games():
     assert a.route == b.route == "player_occurrence_leaders"
     rows = [x.result.to_dict()["sections"]["leaderboard"] for x in (a, b)]
     assert rows[0] == rows[1]
+
+
+def test_points_games_reads_as_point_games():
+    from nbatools.query_service import execute_natural_query
+
+    a = execute_natural_query("most 30 points games 2024-25")
+    b = execute_natural_query("most 30 point games 2024-25")
+    assert a.result_status == b.result_status == "ok", (a.result_reason, b.result_reason)
+    rows = [x.result.to_dict()["sections"]["leaderboard"] for x in (a, b)]
+    assert rows[0] == rows[1]
