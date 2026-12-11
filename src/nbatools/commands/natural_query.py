@@ -3326,7 +3326,14 @@ def _time_span_words(q: str) -> str:
         day = (pd.Timestamp(current_query_date()) - pd.DateOffset(years=1)).date()
         q = _YEAR_AGO_TODAY.sub(f"on {day:%B} {day.day} {day.year}".lower(), q)
     q = _SINCE_LAST_SEASON_ENDED.sub("this season", q)
-    if m := _COMPARE_TO.match(q):
+    if (
+        (m := _COMPARE_TO.match(q))
+        # "compare X and Y head to head" already names both sides, and "from
+        # january to march" is a span, not a second side.
+        and not re.search(r"\b(?:and|vs\.?|versus)\b", m.group("head"))
+        and not re.search(r"\bhead$", m.group("head"))
+        and not re.search(r"\bfrom\s+\S+(?:\s+\S+)?$", m.group("head"))
+    ):
         q = f"{m.group('head')} and {m.group('rest')}"
     return q
 

@@ -1028,6 +1028,12 @@ _PLAYER_REFERENCE_STOPWORDS: set[str] = {
     "from",
     "game",
     "games",
+    # "lakers last 30 days": a time unit, not Darius Days. His full name
+    # still resolves.
+    "days",
+    "weeks",
+    "months",
+    "years",
     "had",
     "has",
     "have",

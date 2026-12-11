@@ -144,3 +144,25 @@ def test_compare_season_to_season_keeps_seasons_apart() -> None:
 
 def test_compare_team_to_team_unchanged() -> None:
     assert parse_query("compare the lakers to the celtics")["route"] == "team_compare"
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["compare lakers and celtics head to head", "compare lebron and curry head to head"],
+)
+def test_compare_head_to_head_keeps_the_filter(query: str) -> None:
+    assert parse_query(query)["route_kwargs"]["head_to_head"] is True
+
+
+def test_compare_from_month_to_month_is_a_span() -> None:
+    kwargs = parse_query("compare lebron from january to march")["route_kwargs"]
+    assert (kwargs["start_date"], kwargs["end_date"]) == ("2026-01-01", "2026-03-31")
+    assert not kwargs.get("unsupported_filters")
+
+
+@pytest.mark.parametrize("unit", ["days", "weeks", "months", "years"])
+def test_a_time_unit_is_not_a_surname(unit: str) -> None:
+    from nbatools.commands.entity_resolution import _player_reference_candidate_words
+
+    # "Days" is a real surname (Darius Days); a time unit is never read as one.
+    assert unit not in _player_reference_candidate_words(f"lakers record last 3 {unit}")
