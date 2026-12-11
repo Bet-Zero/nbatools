@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "reviewed_sha": "5f965437d689a9e9d46e12b3720ceafd150d42be",
+  "generation": "qualified-current-core-2026-v2-20261205",
+  "manifest_sha256": "e7197ef1ff629a101af686b2d70618d1cf8f70c7a41de89823e01c1d739b4957",
+  "tests": [
+    "tests/test_best_seasons_and_history_real_data.py"
+  ],
+  "raw_qa_cases": []
+}
