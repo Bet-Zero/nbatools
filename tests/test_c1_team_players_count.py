@@ -116,3 +116,20 @@ def test_other_team_wordings_keep_their_routes(query):
     parsed = parse_query(query)
     assert parsed["route"] != "player_occurrence_leaders"
     assert "max_occurrences" not in (parsed.get("route_kwargs") or {})
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "who dropped 40 on the lakers 2024-25",
+        "who scored 40 on the lakers 2024-25",
+        "who scored 30 on the lakers 3 times 2024-25",
+    ],
+)
+def test_on_the_team_is_not_its_own_players(query):
+    # "on the Lakers" is against them; it must not list Lakers players.
+    parsed = parse_query(query)
+    assert parsed.get("route_kwargs", {}).get("team") != "LAL" or parsed["route"] not in (
+        "player_occurrence_leaders",
+        "player_game_finder",
+    )

@@ -11929,7 +11929,8 @@ def _who_for_team(q: str, team: str) -> bool:
         for a, code in sorted(TEAM_ALIASES.items(), key=lambda kv: -len(kv[0]))
         if code == team and "'" not in a
     )
-    return bool(aliases) and bool(re.search(rf"\b(?:for|on|from)\s+(?:the\s+)?(?:{aliases})\b", q))
+    # "on the lakers" is against them ("who scored 40 on the lakers").
+    return bool(aliases) and bool(re.search(rf"\b(?:for|from)\s+(?:the\s+)?(?:{aliases})\b", q))
 
 
 def _team_players_threshold(parsed: dict) -> dict | None:
@@ -13313,7 +13314,8 @@ def _team_counted_list(query: str) -> dict | None:
     if listed is None:
         # "who scored 30 for the lakers at least 3 times".
         m = re.match(
-            rf"^(?P<head>(?:who|which\s+players?)\s+.*?)\s+(?:for|on|from)\s+{team}(?=\s|$)",
+            # "on the lakers" is against them ("who dropped 40 on the lakers").
+            rf"^(?P<head>(?:who|which\s+players?)\s+.*?)\s+(?:for|from)\s+{team}(?=\s|$)",
             text,
         )
         if not m:
