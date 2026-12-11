@@ -2619,6 +2619,31 @@ def _player_latest_team(name: str) -> str | None:
     return _PLAYER_TEAM_CACHE[key]
 
 
+_PLAYER_TEAMS_EVER_CACHE: dict[tuple[str, str], frozenset[str]] = {}
+
+
+def _player_teams_ever(name: str) -> frozenset[str]:
+    """Every team a player has a regular-season game for, in any season held
+    (empty when nothing can be read)."""
+    from nbatools.commands._seasons import resolve_career, resolve_seasons
+    from nbatools.commands.data_utils import load_player_games_for_seasons
+    from nbatools.data_source import data_source_cache_key
+
+    key = (name, data_source_cache_key())
+    if key not in _PLAYER_TEAMS_EVER_CACHE:
+        start, end = resolve_career("Regular Season")
+        try:
+            games = load_player_games_for_seasons(
+                resolve_seasons(None, start, end), "Regular Season", player=name
+            )
+        except (FileNotFoundError, ValueError, KeyError):
+            return frozenset()
+        _PLAYER_TEAMS_EVER_CACHE[key] = frozenset(
+            games.loc[games["player_name"] == name, "team_abbr"].astype(str)
+        )
+    return _PLAYER_TEAMS_EVER_CACHE[key]
+
+
 # Other seasons than the latest: a player's team there is not looked up.
 _OTHER_SEASON_WORDS = re.compile(
     r"\b(?:(?:19|20)\d{2}|career|all[-\s]?time|ever|since|seasons|last\s+season|"
@@ -3241,18 +3266,16 @@ def _scored_on_team(q: str) -> str:
 
     def _against(m: re.Match) -> str:
         player = detect_player(q[: m.start()])
-        if (
-            player
-            and not _OTHER_SEASON_WORDS.search(q)
-            and _player_latest_team(player) == TEAM_ALIASES.get(m.group("team"))
-        ):
-            # "lebron scored 40 on the lakers": his own team this season.
+        if player and TEAM_ALIASES.get(m.group("team")) in _player_teams_ever(player):
+            # "lebron scored 40 on the lakers": a team he has played for is
+            # read as his team, as before ("luka scored 40 on the lakers" is
+            # his Lakers games, not his Dallas games against them).
             return m.group(0)
         return f"{m.group('head')} against {m.group('the') or ''}{m.group('team')}"
 
     return re.sub(
         rf"(?P<head>{_SCORED_ON_HEAD})\s+on\s+(?P<the>the\s+)?(?P<team>{aliases})\b"
-        r"(?!\s+(?:bench|roster|starters|team|reserves|lineup))",
+        r"(?!'?\s+(?:bench|roster|starters|team|reserves|lineup|squad|side)\b)",
         _against,
         q,
     )

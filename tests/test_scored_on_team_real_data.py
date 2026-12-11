@@ -42,3 +42,14 @@ def test_lebron_scored_30_on_the_warriors():
     assert expected
     rows = _rows("lebron scored 30 on the warriors 2024-25", "finder")
     assert sorted(int(r["game_id"]) for r in rows) == expected
+
+
+def test_a_team_he_played_for_stays_his_team():
+    # Luka played for Dallas and the Lakers in 2024-25: "on the lakers" is
+    # his Lakers games, not games against them.
+    raw = _raw()
+    hits = raw[(raw.player_name == "Luka Dončić") & (raw.pts >= 30) & (raw.team_abbr == "LAL")]
+    expected = sorted(hits.game_id.astype(int))
+    assert expected
+    rows = _rows("luka scored 30 on the lakers 2024-25", "finder")
+    assert sorted(int(r["game_id"]) for r in rows) == expected

@@ -76,6 +76,12 @@ def test_on_after_a_scoring_verb_is_the_opponent(query, opponent):
         # His own team this season: "on the lakers" is not the opponent.
         ("lebron scored 30 points on the lakers", "LAL"),
         ("luka scored 40 on the lakers", "LAL"),
+        # A team he has played for stays his team, with a season named too.
+        ("lebron scored 30 on the lakers in 2024-25", "LAL"),
+        ("lebron scored 30 on the lakers last season", "LAL"),
+        ("lebron scored 40 on the lakers since 2020", "LAL"),
+        ("who scored 30 on the lakers' bench", "LAL"),
+        ("who scored 30 on the lakers squad", "LAL"),
     ],
 )
 def test_on_or_for_the_team_without_a_scoring_verb_is_the_team(query, team):
