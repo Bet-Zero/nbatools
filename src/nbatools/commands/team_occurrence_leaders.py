@@ -283,6 +283,7 @@ def build_result(
     min_games: int = DEFAULT_MIN_GAMES,
     team: str | None = None,
     min_occurrences: int | None = None,
+    max_occurrences: int | None = None,
 ) -> LeaderboardResult | NoResult:
     """Build a team occurrence leaderboard.
 
@@ -319,6 +320,8 @@ def build_result(
         If provided, filter to only this team (for single-team occurrence counts).
     min_occurrences : int or None
         Qualifying games a team needs to be listed (at least one by default).
+    max_occurrences : int or None
+        The most qualifying games a listed team may have ("exactly 3").
 
     Returns
     -------
@@ -423,6 +426,9 @@ def build_result(
     # Remove teams with zero occurrences, or fewer than a stated count ("teams
     # with at least 5 120 point games").
     grouped = grouped[grouped["occurrence_count"] >= max(min_occurrences or 1, 1)].copy()
+    if max_occurrences is not None:
+        # "exactly 3 30 point games".
+        grouped = grouped[grouped["occurrence_count"] <= max_occurrences].copy()
 
     if grouped.empty:
         return NoResult(query_class="leaderboard", reason="no_match")
@@ -458,6 +464,10 @@ def build_result(
 
     # Caveats
     caveats: list[str] = []
+    if max_occurrences is not None and max_occurrences == min_occurrences:
+        caveats.append(f"teams with exactly {max_occurrences} qualifying games")
+    elif (min_occurrences or 0) > 1:
+        caveats.append(f"teams with at least {min_occurrences} qualifying games")
     if opponent:
         caveats.append(f"filtered to games vs {describe_opponent_filter(opponent)}")
     if len(seasons) > 1:

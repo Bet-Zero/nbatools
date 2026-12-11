@@ -3682,7 +3682,13 @@ def extract_threshold_conditions(
 
     # Reverse patterns: STAT operator NUMBER (for advanced stats like "TS% over .700")
     reverse_patterns = [
-        (rf"{STAT_PATTERN}\s*{STAT_EQUALITY_OPERATOR}\s*{_NUM}(?![\d.])", "eq", 0.0),
+        (
+            # "30 points exactly 3 times" counts games, not a points value.
+            rf"{STAT_PATTERN}\s*{STAT_EQUALITY_OPERATOR}\s*{_NUM}(?![\d.])"
+            r"(?!\s+(?:different\s+|separate\s+)?(?:times?|games?)\b)",
+            "eq",
+            0.0,
+        ),
         (
             rf"{STAT_PATTERN}\s+over\s+{_NUM}",
             "min",

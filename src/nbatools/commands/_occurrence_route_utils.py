@@ -462,11 +462,20 @@ _SCORED_NUMBER_IN = re.compile(r"^(\d{1,3}\+?(?:\s+or\s+more)?)(?=\s+(?:in|at|\d
 # more games", "at least 3 times", "3 times or more"). The board keeps every
 # player with that many, instead of a top 10 that cut the rest off or a
 # refusal.
-_COUNT_FLOOR = r"(?:at\s+least\s+(\d{1,3})|(\d{1,3})\s+or\s+more|(\d{1,3})\s*\+)"
-_MIN_COUNT_BEFORE = re.compile(rf"{_COUNT_FLOOR}\s+(?=\S)")
+#
+# "exactly 3" keeps only players with that many. A bare count ("players with
+# 3 30 point games", "which player had 30 points 3 times") reads as at least
+# that many; the answer says so and shows each player's count. A bare "in 3
+# games" after the condition is left alone ("in 3 games" can be a window).
+_COUNT_FLOOR = (
+    r"(?:at\s+least\s+(\d{1,3})|(\d{1,3})\s+or\s+more|(\d{1,3})\s*\+"
+    r"|exactly\s+(?P<exact>\d{1,3}))"
+)
+_MIN_COUNT_BEFORE = re.compile(rf"(?:{_COUNT_FLOOR}|(?P<bare>\d{{1,3}}))\s+(?=\S)")
 _MIN_COUNT_AFTER = (
     rf"(?:in\s+)?{_COUNT_FLOOR}\s+(?:different\s+|separate\s+)?(?:games|times)"
     r"|(?:in\s+)?(\d{1,3})\s+(?:different\s+|separate\s+)?(?:games|times)\s+or\s+more"
+    r"|(?P<bare_times>\d{1,3})\s+times"
 )
 
 
@@ -587,7 +596,7 @@ def _players_with_body(text: str) -> tuple[str, int | None] | None:
         if conditions and re.search(
             r"\bgames?$|\b(?:triple|double)[\s-]doubles$", conditions.group(0)
         ):
-            return rest, int(next(g for g in count.groups() if g))
+            return rest, _stated_count(count)
     if counted_only and not re.search(rf"(?:^|\s)(?:{_MIN_COUNT_AFTER})(?=\s|$)", body):
         return None
     return body, None
@@ -601,9 +610,14 @@ def _with_list_subject(text: str) -> str | None:
     return "players" if _WHO_HAD.search(text) else None
 
 
-def players_with_min_count(text: str) -> int | None:
-    """Qualifying games each listed player (or team) needs, when the list
-    states one."""
+def _stated_count(m: re.Match) -> tuple[int, bool]:
+    """The count a count match states, and whether it is exact."""
+    if m.groupdict().get("exact"):
+        return int(m.group("exact")), True
+    return int(next(g for g in m.groups() if g)), False
+
+
+def _players_with_count(text: str) -> tuple[int, bool] | None:
     if not (wants_players_with_list(text) or wants_teams_with_list(text)):
         return None
     body, count = _players_with_body(text)
@@ -612,7 +626,21 @@ def players_with_min_count(text: str) -> int | None:
     m = re.search(rf"(?:^|\s)(?:{_MIN_COUNT_AFTER})(?=\s|$)", body)
     if not m:
         return None
-    return int(next(g for g in m.groups() if g))
+    return _stated_count(m)
+
+
+def players_with_min_count(text: str) -> int | None:
+    """Qualifying games each listed player (or team) needs, when the list
+    states one."""
+    count = _players_with_count(text)
+    return count[0] if count else None
+
+
+def players_with_max_count(text: str) -> int | None:
+    """ "exactly 3 30 point games": the most qualifying games a listed player
+    (or team) may have."""
+    count = _players_with_count(text)
+    return count[0] if count and count[1] else None
 
 
 def wants_players_with_list(text: str) -> bool:
@@ -898,6 +926,7 @@ def try_compound_occurrence_route(parsed: dict) -> tuple[str, dict] | None:
                 "end_date": end_date,
                 "limit": _team_board_limit(q, top_n),
                 "min_occurrences": players_with_min_count(q),
+                "max_occurrences": players_with_max_count(q),
             }
         # A league-wide count ("how often has a player had ...") counts games,
         # not one row of a top-10 board; the league game finder answers it.
@@ -919,6 +948,7 @@ def try_compound_occurrence_route(parsed: dict) -> tuple[str, dict] | None:
             "end_date": end_date,
             "limit": _player_board_limit(q, top_n),
             "min_occurrences": players_with_min_count(q),
+            "max_occurrences": players_with_max_count(q),
         }
 
     # -----------------------------------------------------------------------
@@ -973,6 +1003,7 @@ def try_compound_occurrence_route(parsed: dict) -> tuple[str, dict] | None:
                 "end_date": end_date,
                 "limit": _team_board_limit(q, top_n),
                 "min_occurrences": players_with_min_count(q),
+                "max_occurrences": players_with_max_count(q),
             }
         # A named own team restricts the board to its players; it is never
         # dropped ("most double doubles 2026-27 Mavericks").
@@ -993,6 +1024,7 @@ def try_compound_occurrence_route(parsed: dict) -> tuple[str, dict] | None:
                 "end_date": end_date,
                 "limit": _player_board_limit(q, top_n),
                 "min_occurrences": players_with_min_count(q),
+                "max_occurrences": players_with_max_count(q),
             }
         return "player_occurrence_leaders", {
             "stat": occurrence_event.get("stat"),
@@ -1012,6 +1044,7 @@ def try_compound_occurrence_route(parsed: dict) -> tuple[str, dict] | None:
             "end_date": end_date,
             "limit": _player_board_limit(q, top_n),
             "min_occurrences": players_with_min_count(q),
+            "max_occurrences": players_with_max_count(q),
         }
 
     return None

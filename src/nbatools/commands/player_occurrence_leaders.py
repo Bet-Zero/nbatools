@@ -330,6 +330,7 @@ def build_result(
     player: str | None = None,
     role: str | None = None,
     min_occurrences: int | None = None,
+    max_occurrences: int | None = None,
     team: str | None = None,
     **_context_filters: Any,
 ) -> LeaderboardResult | NoResult:
@@ -565,6 +566,9 @@ def build_result(
     # Remove players with zero occurrences, or fewer than asked for ("how many
     # players scored 30 in at least 5 games").
     grouped = grouped[grouped["occurrence_count"] >= max(min_occurrences or 1, 1)].copy()
+    if max_occurrences is not None:
+        # "exactly 3 30 point games".
+        grouped = grouped[grouped["occurrence_count"] <= max_occurrences].copy()
 
     if grouped.empty:
         return NoResult(query_class="leaderboard", reason="no_match")
@@ -611,6 +615,10 @@ def build_result(
 
     # Caveats
     caveats: list[str] = []
+    if max_occurrences is not None and max_occurrences == min_occurrences:
+        caveats.append(f"players with exactly {max_occurrences} qualifying games")
+    elif (min_occurrences or 0) > 1:
+        caveats.append(f"players with at least {min_occurrences} qualifying games")
     if condition_expression is not None:
         caveats.append(f"matching games: {condition_expression}")
     if opponent:
