@@ -41,7 +41,7 @@ current `main`. Previous checkpoint:
   2. **Data not published yet (1):** "best defensive team this year" says
      defensive rating isn't in the 2026-27 team data (no other stat is
      ranked in its place).
-- **Since the last checkpoint (#767 to #790, 2026-12-08 to 12-10):** "show 10 ...
+- **Since the last checkpoint (#767 to #796, 2026-12-08 to 12-11):** "show 10 ...
   games" lists 10 (#767); "this month" is the 1st through the last loaded day
   (#768, #769); "with stats" is a display ask, not a teammate (#770); "3
   LeBron and Luka games" refuses instead of listing LeBron alone (#771);
@@ -69,7 +69,14 @@ current `main`. Previous checkpoint:
   floors (#787, #788); "how many consecutive games has Curry made a three",
   "has he made a three" and "games with a three in home wins" read at least
   one three, while "a three block game", "a 3 seed", "a three for the win"
-  and "beat the Celtics with a three" do not (#789, #790). Each had a
+  and "beat the Celtics with a three" do not (#789, #790); "players with at
+  least 3 30 point games", "in 3 or more games", "at least 3 times", "3 or
+  more triple doubles" and a bare season ("2024-25", "2023-24 to 2025-26")
+  list every player with that many, with no top-10 cut (#792); "who had /
+  which players had ... at least 3 times" and "who scored 30 in at least 3
+  games" give the same list (#793, #794); "30-plus" and "30 plus points"
+  read 30+ (#795); "LeBron 30 points 3+ times" keeps the 30-point floor
+  instead of reading 3 (#796). Each had a
   separate review, the real-data check and a live probe; all are live as of
   2026-12-10.
 
@@ -95,7 +102,14 @@ current `main`. Previous checkpoint:
      games" reads the Lakers' own points; "or more games / times" and "more
      than curry" after a stat run are dropped; "curry made a three in 5 of
      his last 10 games" drops "5 of"; "a three in overtime / in the series /
-     in tie games" and "in games the warriors won" drop the three.
+     in tie games" and "in games the warriors won" drop the three; "who had 3
+     or more 30 point games and 10 rebounds" and "lebron 30 points 3+ times 5+
+     assists" drop a clause; "which player had 30 points 3 times" (an exact
+     count) ignores the count; "players with at least 3 30 point games in 3
+     or more games" (two counts) answers a top 10; "lebron 20 plus points
+     plus 10 rebounds" reads only the points; "under 30+ points" reads 30 or
+     more; "who scored 30 for the lakers at least 3 times" lists no games;
+     "teams with 120 point games" is unrouted.
    - Wrong reading: "the Nuggets were beaten by the Lakers" (passive) and
      "eliminated / knocked out" drop the first team; "in the playoffs in the
      2020s" goes to the by-decade board and refuses; "Finals game 7s" ignores
