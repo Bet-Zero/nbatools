@@ -118,7 +118,6 @@ def test_player_record_against_one_opponent():
     "query",
     [
         "best shooting games by a Laker",
-        "best shooting games in the 2025 playoffs against the Celtics",
         "best shooting games by all-stars",
         "best shooting nights by players over 6 feet",
         "best shooting games in the last 10 games",
@@ -140,6 +139,19 @@ def test_league_game_lists_never_drop_an_unread_filter(query):
     # Rookie and position-group lists are answered with the group applied
     # (tests/test_c2_group_and_owner_game_lists.py).
     assert parse_query(query)["route"] != "player_game_finder"
+
+
+def test_league_game_list_keeps_a_year_before_playoffs_and_the_opponent():
+    # "the 2025 playoffs" names 2024-25, read as "the 2024-25 playoffs" is.
+    kwargs = parse_query("best shooting games in the 2025 playoffs against the Celtics")[
+        "route_kwargs"
+    ]
+    assert (kwargs["season"], kwargs["season_type"], kwargs["opponent"], kwargs["stat"]) == (
+        "2024-25",
+        "Playoffs",
+        "BOS",
+        "fg_pct",
+    )
 
 
 def test_league_game_list_reads_its_own_words():

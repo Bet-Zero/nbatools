@@ -3281,6 +3281,28 @@ def _scored_on_team(q: str) -> str:
     )
 
 
+# "who's leading the league in assists", "who is leading the nba in
+# rebounds", "who was leading the league in scoring in 2019": the "leads"
+# wording ("who leads the league in assists"). "the leading scorer /
+# rebounder" is "the top" one. "who's leading the lakers in scoring" already
+# reads, and "leading by 10" / "leading 3-1" are not boards.
+_IS_LEADING = re.compile(
+    r"(?:\b(?:is|was)|'s|(?<=\bwho)s)\s+(?:currently\s+)?leading\s+"
+    r"(?=(?:the\s+(?:league|nba)\s+)?in\s+[a-z])"
+)
+# Only "the leading scorer": "Lakers leading scorer by month" is a split the
+# routes cannot build and stays refused.
+_LEADING_NOUN = re.compile(
+    r"\bthe\s+leading\s+(?=(?:scorers?|rebounders?|passers?|shot\s+blockers?|"
+    r"three[-\s]point\s+shooters?)\b)"
+)
+
+
+def _leading_words(q: str) -> str:
+    q = _IS_LEADING.sub(lambda m: " leads ", q)
+    return _LEADING_NOUN.sub("the top ", q)
+
+
 def _canonicalize_opponent_record_bars(q: str) -> str:
     for pattern, replacement in _HEAD_TO_HEAD_SPELLINGS:
         q = pattern.sub(replacement, q)
@@ -3406,8 +3428,10 @@ def _build_parse_state(query: str) -> dict:
 
     q = canonicalize_ranked_stat_games(
         _canonicalize_opponent_record_bars(
-            _yes_no_last_words(
-                _threshold_game_words(_MONTH_PUNCT_YEAR.sub(r"\1 \2", normalize_text(query)))
+            _leading_words(
+                _yes_no_last_words(
+                    _threshold_game_words(_MONTH_PUNCT_YEAR.sub(r"\1 \2", normalize_text(query)))
+                )
             )
         )
     )
