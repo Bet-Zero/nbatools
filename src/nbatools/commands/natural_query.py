@@ -2882,6 +2882,18 @@ _WINS_OVER_QUALITY = re.compile(
 
 _GAME_NOUN_AHEAD = r"(?=[\s-]+(?:games?|performances?|outings?)\b)"
 _THRESHOLD_GAME_SPELLINGS = (
+    # "most 30 points games", "players with 30+ points games": the event
+    # reader knows "30 point games" (other plural stats already read).
+    (
+        # Not a list size ("top 5 points games", "best 3 points games").
+        re.compile(
+            r"(?<!\btop\s)(?<!\bbest\s)(?<!\bworst\s)(?<!\bhighest\s)(?<!\blowest\s)"
+            r"(?<!\bbiggest\s)(?<!\bgreatest\s)(?<!\blast\s)(?<!\bfirst\s)(?<!\bpast\s)"
+            r"(?<!\bnext\s)(?<!\brecent\s)"
+            rf"\b(\d+\+?(?:\s+or\s+more)?)\s*-?\s*points{_GAME_NOUN_AHEAD}"
+        ),
+        r"\1 point",
+    ),
     # "most 30 or more point games", "players with 5 or more three games": the
     # floor "30+" the event reader knows (it ranked points per game instead).
     (
