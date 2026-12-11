@@ -29,11 +29,13 @@ current `main`. Previous checkpoint:
   box-score rule (the Lakers' record, and that Davis didn't play for them that
   season); the ledger hasn't been re-scored yet.
   [Ledger](core1-acceptance-map.json) · [Original list](acceptance-baseline-pr582.md)
-- **Question scoreboard** (`make question-scoreboard`, 111 fan-style
-  questions, live site): **108 correct, 2 wrong, 1 refused, 0 errors**,
-  re-run 2026-12-11 after #806 (22 also had a number checked against the
-  public record). Unchanged since #765: the PRs since then fixed wordings
-  the scoreboard doesn't ask. The 3 remaining misses are data, not parsing:
+- **Question scoreboard** (`make question-scoreboard`, live site), run
+  2026-12-11. **Original 111: 108 correct, 2 wrong, 1 refused** (unchanged
+  since #765). **Batch 2** (30 everyday questions added 2026-12-11, ids
+  `sb2_`): **28 correct, 2 refused**, all 8 public-record values right. The
+  batch-2 misses are "who's leading the league in assists" (unrouted; "who
+  leads" works) and "who scored the most points in the 2023 playoffs"
+  (refused). The original 3 misses are data, not parsing:
   1. **The data says otherwise (2):** "Bucks with Giannis" (the data has him
      on Miami in 2026-27) and "Nuggets when Jokic doesn't play" (he hasn't
      missed a game this season). Both answers are honest; the cases may need
@@ -99,79 +101,43 @@ current `main`. Previous checkpoint:
 
 ### Next actions, in order
 
-1. **Product work: a new batch of fan questions, then the known gaps**,
-   shared logic first, and report the scoreboard to B weekly in plain
-   English. Known gaps (each found and checked, none fixed yet):
-   - Dropped clauses: "with luka" on achievement and stat-bar lists; "sorted
-     by date" keeps stat order; player "in a row" counts ("how many straight
-     games has lebron scored 30") give his longest run, not the current one;
-     "by 20+" with no stat; "compare A and B with <name>"; "last 5 games lebron
-     and luka" and "lebron and davis games" (an ambiguous second name) drop
-     the second player; "since 2 years ago but not last season" drops the
-     "but not"; two players
-     in one game whose surname the resolver doesn't know ("love", "smart",
-     "young") or split by a number ("lebron 30 points and ad 30 points same
-     game") answer for one player; streak filters for opponent quality
-     ("vs teams over .500") and coach are dropped; "how many games did the
-     knicks play after they lost in a row" and similar side clauses give a
-     plain count; "lakers scored 120 opponents 110 points" drops the
-     opponents' score; "lakers allowed 110 points 3 times / in 3 straight
-     games" reads the Lakers' own points; "or more games / times" and "more
-     than curry" after a stat run are dropped; "curry made a three in 5 of
-     his last 10 games" drops "5 of"; "a three in overtime / in the series /
-     in tie games" and "in games the warriors won" drop the three; "who had 3
-     or more 30 point games and 10 rebounds" and "lebron 30 points 3+ times 5+
-     assists" drop a clause; "players with at least 3 30 point games in 3
-     or more games" (two counts) answers a top 10; "under 30+ points" reads
-     30 or more; "lebron 30 points exactly 3 times" (one player) ignores
-     "exactly 3"; "how many players had 3 30 point games in a row" drops the
-     streak and the count; "how many teams scored 120 in at least 5 games"
-     reads 5 as games played, and "scored / allowed 120 points 5 times"
-     ignore the count ("allowed" also reads the team's own points); "lebron
-     last 5 points games" loses "last 5"; "went for 30", "hung 50", "had
-     30 and 10" and "at least 30 against" lose the bar.
-   - Wrong reading: "the Nuggets were beaten by the Lakers" (passive) and
-     "eliminated / knocked out" drop the first team; "who scored 30 for the
-     lakers the most times / at most 3 times", "players with 3 30 point
-     games for the lakers" (team last) and "who on the lakers scored 30"
-     list the Lakers' team games instead of their players; "most points
-     scored on the celtics by tatum" (player after the team) reads his own
-     team as the opponent; "who had 30 on the lakers" (no stat word) lists
-     team games; "which lakers scored 30 against the celtics" lists team
-     games; "since january 2024-25" starts in January 2024; "in the playoffs in the
-     2020s" goes to the by-decade board and refuses; "Finals game 7s" ignores
-     the round; "over the last year" answers for the current season; "this
-     year vs last year" spans past the data; "a year ago today" answers for
-     today; "compare lebron 2023-24 to last season" is read as a span;
-     "lakers opponents 120 points" and "held opponents to 100 points 40
-     rebounds" read the Lakers' own line; "averaging 25 points 8 rebounds"
-     filters games instead of using averages; "lebron first 3 30 point
-     playoff games / wins" and "of his career" rank by points or summarize;
-     "since last season ended" starts a season early; "how many seasons /
-     road trips have the lakers won in a row" gives a game count.
-   - Missing answers: "highest scoring season ever" and decade wordings don't
-     rank per season; "vs top teams" this season says no data (no 2026-27
-     standings snapshot); "lakers held teams to 100 points and 40 rebounds"
-     refuses (the space-joined wording answers it); "is he averaging 25 points" keeps the game list; "how
-     many Finals game MVPs" fails; "who scored the most the last time X
-     played Y" gives a season board; "lebron stats when he plays the
-     celtics" lists games instead of summarizing; "since the last time ..."
-     lists rather than counting games after it; "last time a player scored
-     40", "blowouts in 2025-26" (no "biggest"), "opponents 120 points games",
-     "teams with a 50 point scorer" and "players with 0 30 point games"
-     (players with none) are unrouted; "who scored 30 against the lakers
-     at least 3 times", "did anyone score 40 against the lakers", "average
-     points scored against the lakers" and "who scored 30 for the lakers
-     three times" (count as a word) refuse or are unrouted; league-wide
-     "closest games"; "biggest wins over the last 2 years"; "lebron first
-     quarter points" returns nothing; "since the All-Star break 2 years ago"
-     ignores "2 years ago".
-   - Upkeep: a league count with no season stated ("how many players had a
-     triple double", "5 triple doubles") says "all time" while counting the
-     default season; the
-     count sentence leaves out "vs winning teams" (the caveat keeps it); the two ranking-word regexes (natural_query `_RANKING_WORDS`,
-     query_service `_RANKED_LIST_WORDS`) have drifted; the off-topic refusal
-     ends with a generic "try removing this filter" line.
+1. **Product work (B, 2026-12-11): common fan wordings only, fixed by
+   shared cause.** Don't chase rare phrasings; a review's "fix first" is a
+   wrong answer to an ordinary question. Steps: (a) add about 30 fresh fan
+   questions to the scoreboard so progress shows; (b) fix the groups below,
+   one PR each, one review round; (c) report both scoreboard numbers to B.
+   Each item is a full question checked on the live site on 2026-12-11:
+   - **0. Batch-2 misses (quick):** "who's leading the league in assists"
+     and "who scored the most points in the 2023 playoffs".
+   - **A. A team's players vs the team's games:** "who on the lakers scored
+     30 this season" and "who scored 30 for the lakers the most times this
+     season" list all 22 Lakers team games; "which lakers scored 30
+     against the celtics this season" finds nothing.
+   - **B. Time spans:** "lebron points per game over the last year" gives
+     this season only; "lebron stats a year ago today" looks at today;
+     "lakers record since last season ended" includes 2025-26; "compare
+     lebron 2023-24 to last season" averages 2023-24 to 2025-26 together.
+   - **C. Result wording:** "how many times have the nuggets been beaten by
+     the lakers" counts every meeting; "who eliminated the celtics in 2024"
+     lists Boston's regular-season games.
+   - **D. Season rankings:** "highest scoring season ever" ranks career
+     averages, not single seasons.
+   - **E. "Last time" and game context:** "last time a player scored 40
+     against the lakers" and "closest games this season" are unrouted; "who
+     scored the most the last time the lakers played the celtics" gives a
+     season board.
+   - **F. Player questions:** "how many straight games has lebron scored 25"
+     gives his longest run, not the current one; "is lebron averaging 25
+     points this season" lists 25-point games; "last 5 games lebron and
+     luka" drops Luka; "lebron 30 point games with luka" refuses; "lebron
+     stats when he plays the celtics" lists games instead of averages.
+   - **G. Playoff rounds:** "lakers record in finals game 7s" gives every
+     playoff game since 1996-97.
+   - Parked, needs data not held: quarter points, Finals MVPs, and "vs top
+     teams" this season (no 2026-27 standings snapshot). Rarer wordings from
+     past reviews are parked in the previous checkpoint
+     ([360d8458](https://github.com/Bet-Zero/nbatools/blob/360d8458a9acbb5369998af6fb24e0d853b91a70/working/nba-tools-completion-program/README.md))
+     and come back only if a fan-style question hits them.
 2. **Alignment pass:** steps 1 to 5 are done ([alignment-pass.md](alignment-pass.md)).
    Step 5 (the data/question wall) finished with PR #744: every who-played and
    team-on-date decision now comes from box scores (rule in

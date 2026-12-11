@@ -25,7 +25,7 @@ corpus files never depend on those reports.
 
 ## The question scoreboard
 
-`qa/question_scoreboard.yaml` holds about 100 questions written the way fans
+`qa/question_scoreboard.yaml` holds about 140 questions written the way fans
 type them (shorthand, nicknames, typos, slang), across every kind of question
 the product should answer, plus a few it should refuse. It uses the Raw QA
 format and tool, in a separate file because it measures rather than gates:

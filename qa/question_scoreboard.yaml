@@ -1,4 +1,4 @@
-# Question scoreboard: about 100 questions written the way fans type them.
+# Question scoreboard: about 140 questions written the way fans type them.
 # It measures, it doesn't gate: run it against the live site and report
 # correct / wrong / refused / error (see docs/operations/testing_questions.md).
 #
@@ -1329,3 +1329,409 @@ cases:
   category: out_of_scope
   priority: p1
   expected_status: *id001
+# Batch 2 (2026-12-11): 30 everyday fan questions, written from the question
+# alone before any run. Report it separately (ids starting sb2_).
+- id: sb2_ast_leader
+  query: who's leading the league in assists
+  category: leaders
+  priority: p1
+  expected_status: ok
+  expected_route: season_leaders
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+  - path: result.metadata.stat
+    equals: ast
+- id: sb2_blk_leader
+  query: who has the most blocks this season
+  category: leaders
+  priority: p1
+  expected_status: ok
+  expected_route: season_leaders
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+  - path: result.metadata.stat
+    equals: blk
+- id: sb2_playoff_pts_2023
+  query: who scored the most points in the 2023 playoffs
+  category: leaders
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - season_leaders
+  - top_player_games
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2022-23
+  - path: result.metadata.season_type
+    equals: Playoffs
+  - path: result.metadata.stat
+    equals: pts
+- id: sb2_lebron_last_game
+  query: lebron last game
+  category: recent_form
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - player_game_summary
+  - player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: LeBron James
+  - path: result.metadata.last_n
+    equals: 1
+- id: sb2_giannis_last_3
+  query: giannis last 3 games
+  category: recent_form
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Giannis Antetokounmpo
+  - path: result.metadata.last_n
+    equals: 3
+- id: sb2_sga_last_10
+  query: sga last 10
+  category: recent_form
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Shai Gilgeous-Alexander
+  - path: result.metadata.last_n
+    equals: 10
+- id: sb2_celtics_last_5
+  query: celtics last 5 games
+  category: recent_form
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - game_summary
+  - game_finder
+  hard_assertions:
+  - path: result.metadata.team
+    equals: BOS
+  - path: result.metadata.last_n
+    equals: 5
+- id: sb2_tatum_avgs
+  query: tatum averages this season
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Jayson Tatum
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb2_curry_3pg
+  query: steph threes per game this season
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Stephen Curry
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb2_embiid_games
+  query: how many games has embiid played this season
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - player_game_summary
+  - player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Joel Embiid
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb2_kd_career
+  query: kd career stats
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Kevin Durant
+- id: sb2_wemby_vs_lakers
+  query: wemby stats vs the lakers
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - player_game_summary
+  - player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Victor Wembanyama
+  - path: result.metadata.opponent
+    equals: LAL
+- id: sb2_ant_40s
+  query: ant edwards 40 point games
+  category: game_finder
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Anthony Edwards
+  - path: result.metadata.stat
+    equals: pts
+  - path: result.metadata.min_value
+    equals: 40
+- id: sb2_luka_tds
+  query: luka triple doubles this season
+  category: game_finder
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Luka Dončić
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb2_booker_50s
+  query: how many 50 point games has booker had
+  category: game_finder
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Devin Booker
+  - path: result.metadata.stat
+    equals: pts
+  - path: result.metadata.min_value
+    equals: 50
+- id: sb2_reb_game_season
+  query: most rebounds in a game this season
+  category: top_games
+  priority: p1
+  expected_status: ok
+  expected_route: top_player_games
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+  - path: result.metadata.stat
+    equals: reb
+- id: sb2_knicks_home
+  query: knicks record at home
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: NYK
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb2_lakers_vs_celtics
+  query: lakers record against the celtics this season
+  category: team_record
+  priority: p1
+  review_notes: 'Status widened after the first run: the Lakers and Celtics had not met
+    by the 2026-12-04 data cutoff (neither team''s 22 games includes the other), so "no
+    games" is right until they play.'
+  expected_status:
+  - ok
+  - no_result
+  expected_route:
+  - team_record
+  - team_matchup_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: LAL
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb2_east_best
+  query: best record in the east
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record_leaderboard
+  - season_team_leaders
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb2_gsw_no_curry
+  query: warriors record without curry this season
+  category: with_without
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: GSW
+  - path: result.metadata.season
+    equals: 2026-27
+  - path: result.metadata.without_player
+    equals: Stephen Curry
+- id: sb2_brunson_hali
+  query: brunson vs haliburton this season
+  category: comparison
+  priority: p1
+  expected_status: ok
+  expected_route: player_compare
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb2_raptors_2018_19
+  query: raptors record 2018-19
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: TOR
+  - path: result.metadata.season
+    equals: 2018-19
+  - path: result.sections.summary.0.wins
+    equals: 58
+  - path: result.sections.summary.0.losses
+    equals: 24
+  review_notes: 'Value: public record, 58-24.'
+- id: sb2_celtics_2007_08
+  query: celtics 2007-08 record
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: BOS
+  - path: result.metadata.season
+    equals: 2007-08
+  - path: result.sections.summary.0.wins
+    equals: 66
+  - path: result.sections.summary.0.losses
+    equals: 16
+  review_notes: 'Value: public record, 66-16.'
+- id: sb2_spurs_2015_16
+  query: spurs record 2015-16
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: SAS
+  - path: result.metadata.season
+    equals: 2015-16
+  - path: result.sections.summary.0.wins
+    equals: 67
+  - path: result.sections.summary.0.losses
+    equals: 15
+  review_notes: 'Value: public record, 67-15.'
+- id: sb2_rockets_2017_18
+  query: rockets record 2017-18
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: HOU
+  - path: result.metadata.season
+    equals: 2017-18
+  - path: result.sections.summary.0.wins
+    equals: 65
+  - path: result.sections.summary.0.losses
+    equals: 17
+  review_notes: 'Value: public record, 65-17.'
+- id: sb2_suns_2021_22
+  query: suns record 2021-22
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: PHX
+  - path: result.metadata.season
+    equals: 2021-22
+  - path: result.sections.summary.0.wins
+    equals: 64
+  - path: result.sections.summary.0.losses
+    equals: 18
+  review_notes: 'Value: public record, 64-18.'
+- id: sb2_warriors_2017_playoffs
+  query: warriors 2017 playoff record
+  category: playoffs
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - playoff_history
+  hard_assertions:
+  - path: result.metadata.team
+    equals: GSW
+  - path: result.metadata.season
+    equals: 2016-17
+  - path: result.metadata.season_type
+    equals: Playoffs
+  - path: result.sections.summary.0.wins
+    equals: 16
+  - path: result.sections.summary.0.losses
+    equals: 1
+  review_notes: 'Value: public record, 16-1 in the 2017 playoffs.'
+- id: sb2_lakers_2020_playoffs
+  query: lakers playoff record 2020
+  category: playoffs
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - playoff_history
+  hard_assertions:
+  - path: result.metadata.team
+    equals: LAL
+  - path: result.metadata.season
+    equals: 2019-20
+  - path: result.metadata.season_type
+    equals: Playoffs
+  - path: result.sections.summary.0.wins
+    equals: 16
+  - path: result.sections.summary.0.losses
+    equals: 5
+  review_notes: 'Value: public record, 16-5 in the 2020 playoffs.'
+- id: sb2_cavs_2016_playoffs
+  query: cavs 2016 playoff record
+  category: playoffs
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - playoff_history
+  hard_assertions:
+  - path: result.metadata.team
+    equals: CLE
+  - path: result.metadata.season
+    equals: 2015-16
+  - path: result.metadata.season_type
+    equals: Playoffs
+  - path: result.sections.summary.0.wins
+    equals: 16
+  - path: result.sections.summary.0.losses
+    equals: 5
+  review_notes: 'Value: public record, 16-5 in the 2016 playoffs.'
+- id: sb2_lakers_streak
+  query: longest lakers winning streak this season
+  category: streaks
+  priority: p1
+  expected_status: ok
+  expected_route: team_streak_finder
+  hard_assertions:
+  - path: result.metadata.team
+    equals: LAL
+  - path: result.metadata.season
+    equals: 2026-27
