@@ -3215,15 +3215,21 @@ _NOUN_BAR = rf"{_NUMBER_BAR}\s+{_STAT_NOUN}"
 _SCORED_ON_HEAD = (
     r"\b(?:(?:scor(?:ed|es|e|ing)|dropp(?:ed|ing)|drops?|put(?:s|ting)?\s+up)"
     rf"\s+(?:{_NOUN_BAR}(?:\s+and\s+{_NOUN_BAR})*|{_NUMBER_BAR})"
-    r"|points?\s+scored"
+    # "most points scored on the Lakers"; a bare "points scored on" is left
+    # alone ("average points scored on the Lakers" is not routed).
+    r"|(?:most|fewest|least|highest|lowest)\s+points?\s+scored"
     rf"|(?:had|got|recorded)\s+{_NOUN_BAR}(?:\s+and\s+{_NOUN_BAR})*)"
 )
 _NAMES_AN_OPPONENT = re.compile(r"\b(?:against|vs\.?|versus)\b")
+# "did anyone score 40 on the Lakers": the "anyone" form is not routed with
+# "against" either, so it is left alone.
+_ANYONE = re.compile(r"\b(?:anyone|anybody|someone|somebody)\b")
 
 
 def _scored_on_team(q: str) -> str:
-    if " on " not in q or _NAMES_AN_OPPONENT.search(q):
+    if " on " not in q or _NAMES_AN_OPPONENT.search(q) or _ANYONE.search(q):
         return q
+    from nbatools.commands._matchup_utils import detect_player
     from nbatools.commands.entity_resolution import TEAM_ALIASES
 
     aliases = "|".join(
@@ -3232,9 +3238,22 @@ def _scored_on_team(q: str) -> str:
         # "scored 30 on was ..." is not Washington.
         if "'" not in a and len(a) > 2 and a not in {"was", "min", "den"}
     )
+
+    def _against(m: re.Match) -> str:
+        player = detect_player(q[: m.start()])
+        if (
+            player
+            and not _OTHER_SEASON_WORDS.search(q)
+            and _player_latest_team(player) == TEAM_ALIASES.get(m.group("team"))
+        ):
+            # "lebron scored 40 on the lakers": his own team this season.
+            return m.group(0)
+        return f"{m.group('head')} against {m.group('the') or ''}{m.group('team')}"
+
     return re.sub(
-        rf"({_SCORED_ON_HEAD})\s+on\s+(?=(?:the\s+)?(?:{aliases})\b(?!\s+bench))",
-        r"\1 against ",
+        rf"(?P<head>{_SCORED_ON_HEAD})\s+on\s+(?P<the>the\s+)?(?P<team>{aliases})\b"
+        r"(?!\s+(?:bench|roster|starters|team|reserves|lineup))",
+        _against,
         q,
     )
 

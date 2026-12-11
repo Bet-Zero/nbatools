@@ -72,12 +72,29 @@ def test_on_after_a_scoring_verb_is_the_opponent(query, opponent):
         ("lebron had 30 and 10 on the warriors", "GSW"),
         ("who scored at least 30 on the lakers", "LAL"),
         ("who scored 30 points on the lakers bench", "LAL"),
+        ("who scored 30 on the lakers roster", "LAL"),
+        # His own team this season: "on the lakers" is not the opponent.
+        ("lebron scored 30 points on the lakers", "LAL"),
+        ("luka scored 40 on the lakers", "LAL"),
     ],
 )
 def test_on_or_for_the_team_without_a_scoring_verb_is_the_team(query, team):
     kwargs = _kwargs(query)
     assert kwargs.get("team") == team
     assert not kwargs.get("opponent")
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        # Not routed with "against" either: left as they were.
+        "average points scored on the lakers",
+        "points scored on the lakers per game",
+        "did anyone score 40 on the lakers",
+    ],
+)
+def test_wordings_left_alone(query):
+    assert not _kwargs(query).get("opponent")
 
 
 def test_a_named_opponent_keeps_on_the_team_as_the_team():
