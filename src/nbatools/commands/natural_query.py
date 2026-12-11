@@ -3298,6 +3298,66 @@ _LEADING_NOUN = re.compile(
 )
 
 
+# "is lebron averaging 25 points this season", "is curry shooting 40 percent
+# from three": a question about the season average, answered by the
+# player's summary. These listed his games over the number.
+_IS_AVERAGING = re.compile(
+    r"^(?:is|are)\s+(?P<who>.+?)\s+(?:still\s+|currently\s+)?(?:averaging|shooting)\s+"
+    r"(?:over\s+|above\s+|under\s+|below\s+|at\s+least\s+|more\s+than\s+|less\s+than\s+)?"
+    r"\d+(?:\.\d+)?\s*(?:%|percent|pct)?"
+    r"(?:\s+(?:points?|pts|rebounds?|boards|assists?|dimes|steals?|blocks?|threes?|3s"
+    r"|ppg|rpg|apg|a\s+game|per\s+game))*"
+    r"(?:\s+(?:from\s+(?:three|3|deep|the\s+field|the\s+line|the\s+free\s+throw\s+line)"
+    r"|on\s+threes|from\s+3\s+point\s+range))?"
+    r"(?P<rest>.*)$"
+)
+
+
+def _is_averaging_words(q: str) -> str:
+    if m := _IS_AVERAGING.match(q.rstrip("?").strip()):
+        return f"{m.group('who')} averages{m.group('rest')}"
+    return q
+
+
+# "lebron and luka last 5 games", "last 5 games lebron and luka", "lebron and
+# luka stats this season": both
+# players compared, as "compare lebron and luka last 5 games" does. These
+# answered for LeBron alone, or refused.
+_PAIR_SEASON = r"(?:this|last)\s+season|(?:in\s+)?\d{4}-\d{2}"
+_PAIR_LAST_GAMES = (
+    r"(?:in\s+)?(?:the(?:ir)?\s+)?last\s+\d+\s+games?(?:\s+(?:of\s+|in\s+)?(?:"
+    + _PAIR_SEASON
+    + r"))?"
+)
+_PAIR_SPAN = (
+    r"(?:(?:stats|numbers|averages)\s+)?(?:"
+    + _PAIR_LAST_GAMES
+    + r"|"
+    + _PAIR_SEASON
+    + r")|stats|numbers|averages"
+)
+_PAIR_NAME = r"[a-z][a-z.'-]*(?:\s+[a-z][a-z.'-]*)?"
+_PAIR_LAST_N = re.compile(
+    r"^(?:(?P<a>" + _PAIR_NAME + r")\s+(?:and|&)\s+(?P<b>" + _PAIR_NAME + r")\s+"
+    r"(?P<tail>" + _PAIR_SPAN + r")"
+    r"|(?P<tail2>" + _PAIR_LAST_GAMES + r")\s+(?:for\s+)?"
+    r"(?P<a2>" + _PAIR_NAME + r")\s+(?:and|&)\s+(?P<b2>" + _PAIR_NAME + r"))$"
+)
+
+
+def _pair_last_n_words(q: str) -> str:
+    m = _PAIR_LAST_N.match(q.rstrip("?").strip())
+    if m is None:
+        return q
+    a, b = (m.group("a"), m.group("b")) if m.group("a") else (m.group("a2"), m.group("b2"))
+    tail = m.group("tail") or m.group("tail2")
+    from nbatools.commands.entity_resolution import resolve_player
+
+    if any(resolve_player(name).resolved is None for name in (a, b)):
+        return q
+    return f"compare {a} and {b} {tail}"
+
+
 def _leading_words(q: str) -> str:
     q = _IS_LEADING.sub(lambda m: " leads ", q)
     return _LEADING_NOUN.sub("the top ", q)
@@ -3472,7 +3532,11 @@ def _build_parse_state(query: str) -> dict:
                     _yes_no_last_words(
                         _eliminated_words(
                             _threshold_game_words(
-                                _MONTH_PUNCT_YEAR.sub(r"\1 \2", normalize_text(query))
+                                _is_averaging_words(
+                                    _pair_last_n_words(
+                                        _MONTH_PUNCT_YEAR.sub(r"\1 \2", normalize_text(query))
+                                    )
+                                )
                             )
                         )
                     )

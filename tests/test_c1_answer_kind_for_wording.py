@@ -106,9 +106,6 @@ def test_team_summary_list_bar_and_yes_no_keep_their_routes(query):
 @pytest.mark.parametrize(
     "query",
     [
-        # A bar is the question: summarising only the games over it would
-        # report a made-up average (review of PR #749).
-        "is LeBron James averaging 25 points this season",
         "LeBron James averaged 30 points in how many games",
         # Ranking wording ranks his games.
         "LeBron most points this season",
@@ -119,6 +116,15 @@ def test_team_summary_list_bar_and_yes_no_keep_their_routes(query):
 )
 def test_bars_and_rankings_are_not_turned_into_averages(query):
     assert parse_query(query)["route"] == "player_game_finder", query
+
+
+def test_is_he_averaging_a_bar_is_his_whole_season_summary():
+    # The question is his season average, so every game is summarised: never
+    # only the games over the bar, which would report a made-up average
+    # (review of PR #749).
+    parsed = parse_query("is LeBron James averaging 25 points this season")
+    assert parsed["route"] == "player_game_summary"
+    assert parsed["route_kwargs"].get("min_value") is None
 
 
 @pytest.mark.parametrize(
