@@ -161,3 +161,61 @@ def test_clock_evidence_agrees_with_source_rows(restored_data):
         periods[periods.period_family.ne("quarter")].groupby(keys).minutes.sum() * 60
     ).round()
     assert seconds.reindex(pd.MultiIndex.from_frame(others[keys])).between(1, 59).all()
+
+
+@pytest.mark.needs_data
+def test_playoff_appearances_require_independent_clocks_when_periods_repeat(restored_data):
+    import json
+    from hashlib import sha256
+
+    raw = restored_data / "raw"
+    name = "2024-25_playoffs.csv"
+    players = pd.read_csv(
+        raw / "player_game_stats" / name, dtype={"game_id": str}, parse_dates=["game_date"]
+    )
+    players["game_id"] = players.game_id.str.zfill(10)
+    keys = ["game_id", "team_id", "player_id"]
+    zeros = players.loc[players.minutes.eq(0), keys]
+    assert len(zeros) == 11 and zeros.game_id.nunique() == 9
+    periods = pd.read_csv(raw / "player_game_period_stats" / name, dtype={"game_id": str})
+    periods["game_id"] = periods.game_id.str.zfill(10)
+    # This historical acquisition duplicated the same duration in mutually
+    # exclusive windows. A positive number there cannot qualify an appearance.
+    repeated = periods.merge(zeros, on=keys).groupby(keys).minutes
+    assert len(repeated) == 11 and repeated.size().eq(7).all() and repeated.nunique().eq(1).all()
+    result = attach_clocks(players, "2024-25", "Playoffs")
+    selected = result.merge(zeros, on=keys, validate="one_to_one")
+    assert selected.exact_minutes.isna().all()
+    reports = raw / "player_game_availability" / name
+    if not reports.exists():
+        assert selected.participation.eq("unknown").all()
+        return
+
+    # Check the separate qualification against each retained Traditional V3
+    # packet directly, not just the derived participation column.
+    coverage = pd.read_csv(reports, dtype={"game_id": str})
+    coverage["game_id"] = coverage.game_id.str.zfill(10)
+    folder = raw / "player_game_availability_sources"
+
+    def source(digest, suffix):
+        assert len(digest) == 64 and bytes.fromhex(digest)
+        payload = (folder / f"{digest}{suffix}").read_bytes()
+        assert sha256(payload).hexdigest() == digest
+        return json.loads(payload)
+
+    joined = selected.merge(coverage[[*keys, "source_sha256"]], on=keys, validate="one_to_one")
+    assert len(joined) == 11
+    for row in joined.itertuples():
+        packet = source(row.source_sha256, ".structured.json")
+        ref = packet["sources"]["boxscoretraditionalv3"]
+        box = source(ref["sha256"], ".json")["boxScoreTraditional"]
+        assert int(box["gameId"]) == int(row.game_id) == packet["game_id"]
+        (person,) = [
+            p
+            for side in ("homeTeam", "awayTeam")
+            if box[side]["teamId"] == row.team_id
+            for p in box[side]["players"]
+            if p["personId"] == row.player_id
+        ]
+        minutes, seconds = map(int, person["statistics"]["minutes"].split(":"))
+        assert minutes == 0 and 1 <= seconds <= 59 and row.participation == "played"
