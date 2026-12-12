@@ -213,3 +213,25 @@ def extract_context(text: str, notes: list[str]):
     if context.playoffs:
         text += " playoffs"
     return " ".join(text.split()), context
+
+
+_BASIS = re.compile(
+    r"\b(?:(?P<clutch>clutch(?: time)?(?:[ _]events?)?)|"
+    r"(?P<on_off>on(?: */ *| (?:and |vs |versus )?)off(?: (?:the )?court)?)|"
+    r"(?P<lineup>(?:5 (?:man|player) )?line ?ups?))\b"
+)
+
+
+def extract_basis(text: str, game_ids: list[str]):
+    """Choose the evidence source explicitly, independently of participant filters."""
+    basis = unique(
+        (m.lastgroup for m in _BASIS.finditer(text)),
+        "Choose one of clutch events, matched on/off or five-player lineups.",
+        "game",
+    )
+    if basis in {"clutch", "on_off"} and not game_ids:
+        raise Unsupported("Include explicit game IDs to check event or rotation coverage.")
+    if basis == "lineup" and game_ids:
+        raise Unsupported("Lineup data covers season units without individual game IDs.")
+    text = _BASIS.sub(lambda m: "clutch_events" if "event" in m[0] else " ", text)
+    return " ".join(text.split()), basis

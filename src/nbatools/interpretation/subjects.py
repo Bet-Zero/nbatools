@@ -232,12 +232,30 @@ def _mentions(text: str, resolve: Resolver, scope: Subjects, season: str, compet
 
 
 def subjects(
-    text, conditions, season, competition, notes, resolver, *, player_scope=False, team_scope=False
+    text,
+    conditions,
+    season,
+    competition,
+    notes,
+    resolver,
+    *,
+    player_scope=False,
+    team_scope=False,
+    lineup=False,
 ):
     """Keep references and predicate markers in place until their owners are established."""
     scope = Subjects()
     text = _clubs(text, scope, season, notes)
     text, names = _mentions(text, resolver, scope, season, competition)
+    if lineup:
+        scope.team = True
+        scope.players = [pid for pid, _ in names]
+        text = re.sub(
+            r"(?:(?:featuring|including|containing|with) (?:both )?)?@\d+(?: and @\d+)*",
+            " ",
+            text,
+        )
+        return text, scope
     explicit_players = player_scope or bool(re.search(r"\bplayers?\b", text))
     scope.team = not explicit_players and bool(
         team_scope or scope.teams or re.search(r"\b(?:record|teams?)\b", text)

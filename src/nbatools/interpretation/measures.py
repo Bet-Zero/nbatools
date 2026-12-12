@@ -39,6 +39,7 @@ TERMS = {
     "def_rating": "defensive rating|def rating|drtg|defrtg",
     "net_rating": "net rating|netrtg",
     "pace": "pace",
+    "clutch_events": "clutch_events",
     "game_score": "game score|gmsc",
     "double_double": "double double|double doubles",
     "triple_double": "triple double|triple doubles",

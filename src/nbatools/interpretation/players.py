@@ -9,7 +9,7 @@ from nbatools.data.identity.entity_resolution import player_identity_context
 from nbatools.data.ratings import RATINGS
 from nbatools.engine import PlayerGameRequest
 from nbatools.interpretation.calendar import extract_calendar
-from nbatools.interpretation.context import extract_context
+from nbatools.interpretation.context import extract_basis, extract_context
 from nbatools.interpretation.language import (
     Clarification,
     Resolver,
@@ -143,6 +143,7 @@ def interpret(
     if re.search(r"\b(?:(?:point|shooting) guards?|(?:power|small) forwards?)\b", text):
         raise Unsupported("Position evidence covers guards, forwards and centers.")
     text, game_ids = direct_ids(text)
+    text, basis = extract_basis(text, game_ids)
     text = canonicalize(text)
     slots = _Slots()
     individual = re.search(
@@ -240,6 +241,7 @@ def interpret(
             calendar["season_type"],
             slots.notes,
             resolver,
+            lineup=basis == "lineup",
             player_scope=context.players,
             team_scope=context.teams or bool(RATINGS.intersection(remaining.split())),
         )
@@ -284,6 +286,8 @@ def interpret(
         slots.modes.append(count_unit)
         scope.overall = True
     primary = "team" if team_population else scope.subject
+    if basis == "lineup":
+        primary = "lineup"
     if dimensions:
         if primary in dimensions and not scope.overall:
             dimensions.remove(primary)
@@ -309,7 +313,12 @@ def interpret(
     rank = unique(slots.directions, "Rank highest or lowest first?")
     if rank is None and (slots.rank or (not named and not scope.overall)):
         rank = "desc"
-    if len(scope.players) > 1 and not slots.comparison and (conditions or windows):
+    if (
+        basis != "lineup"
+        and len(scope.players) > 1
+        and not slots.comparison
+        and (conditions or windows)
+    ):
         raise Clarification("Do you want a comparison or games when both players qualified?")
     if slots.comparison and max(len(scope.players), len(scope.teams)) < 2:
         raise Clarification("Which players should be compared?")
@@ -336,7 +345,9 @@ def interpret(
         raise Clarification("Do you want a record or a measured statistic?")
     if (mode == "count" or count_unit) and metric:
         raise Clarification("Do you want the number of games or a statistic over those games?")
-    if quantity and not mode:
+    if basis == "on_off" and not metric:
+        raise Clarification("Compare on/off plus-minus or minutes?")
+    if (quantity or (basis != "game" and metric)) and not mode:
         mode = "total"
     if not metric and not slots.steps and not windows and not named and not mode:
         raise Clarification("Which statistic should the answer measure?")
@@ -380,6 +391,7 @@ def interpret(
         request = PlayerGameRequest(
             **calendar,
             **sequence,
+            basis=basis,
             period=context.period,
             game_ids=game_ids or None,
             **scope.fields(),
