@@ -18,6 +18,7 @@ import type {
   QueryFeedbackPayload,
   QueryFeedbackResponse,
 } from "./types";
+import type { GameResult, SearchPage } from "./search";
 import { ApiRequestError, retryAfterSeconds } from "./requestError";
 
 const BASE = "";
@@ -194,4 +195,20 @@ export async function saveAdminFeedbackTriage(
       body: JSON.stringify(payload),
     },
   );
+}
+
+export async function runSearch(page: SearchPage, signal: AbortSignal): Promise<GameResult> {
+  const { result } = await request<{ ok: true; result: GameResult }>("/structured-query", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(page),
+    signal,
+  });
+  if (!result?.request || !result.generation || !Array.isArray(result.rows) || !result.matched || !result.qualified) {
+    throw new ApiRequestError("The service returned an incomplete answer. Please try again.", "invalid_response");
+  }
+  if (page.generation && result.generation !== page.generation) {
+    throw new ApiRequestError("The data changed. Run your search again to see the latest version.", "generation_changed");
+  }
+  return result;
 }

@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { fetchHealth } from "./api/client";
 import AppShell from "./components/AppShell";
-import EmptyState from "./components/EmptyState";
+import ErrorBox from "./components/ErrorBox";
 import FreshnessStatus from "./components/FreshnessStatus";
+import Loading from "./components/Loading";
 import QueryBar from "./components/QueryBar";
-import SampleQueries from "./components/SampleQueries";
+import GameAnswer from "./components/results/patterns/GameAnswer";
 import SavedQueries from "./components/SavedQueries";
 import SaveQueryDialog from "./components/SaveQueryDialog";
-import { Badge } from "./design-system";
+import SearchForm from "./components/SearchForm";
+import { Badge, Button } from "./design-system";
 import useSavedQueries from "./hooks/useSavedQueries";
+import useSearch from "./hooks/useSearch";
+import { newRequest } from "./lib/search";
 import styles from "./App.module.css";
 
 export default function App() {
@@ -17,8 +21,11 @@ export default function App() {
     () => new URLSearchParams(window.location.search).get("q") ?? "",
   );
   const [saving, setSaving] = useState(false);
+  const [initial, setInitial] = useState(newRequest);
   const saved = useSavedQueries();
   const input = useRef<HTMLInputElement>(null);
+  const { current, busy, failure, region, search, reset, retry, back } =
+    useSearch();
 
   useEffect(() => {
     let active = true;
@@ -55,30 +62,52 @@ export default function App() {
           {online === false && <Badge variant="danger">API offline</Badge>}
         </div>
       }
-      status={online && <FreshnessStatus variant="banner" />}
+      status={online && <FreshnessStatus />}
       query={
-        <QueryBar
-          value={draft}
-          onChange={setDraft}
-          onSubmit={() => setSaving(true)}
-          disabled={false}
-          ref={input}
-          label="Draft an NBA question"
-          actionLabel="Save query"
-        />
+        current ? (
+          <Button
+            onClick={() => {
+              setInitial(current.request);
+              reset();
+            }}
+          >
+            Edit search
+          </Button>
+        ) : (
+          <SearchForm
+            busy={busy}
+            initial={initial}
+            onEdit={reset}
+            onSearch={(request) => {
+              setInitial(request);
+              void search({ request });
+            }}
+          />
+        )
       }
       secondary={
-        <SavedQueries
-          queries={saved.queries}
-          onEdit={loadDraft}
-          onSave={saved.add}
-          onUpdate={saved.update}
-          onDelete={saved.remove}
-          onPin={saved.pin}
-          onClearAll={saved.clearAll}
-          onExport={saved.exportJSON}
-          onImport={saved.importJSON}
-        />
+        <>
+          <SavedQueries
+            queries={saved.queries}
+            onEdit={loadDraft}
+            onSave={saved.add}
+            onUpdate={saved.update}
+            onDelete={saved.remove}
+            onPin={saved.pin}
+            onClearAll={saved.clearAll}
+            onExport={saved.exportJSON}
+            onImport={saved.importJSON}
+          />
+          <QueryBar
+            value={draft}
+            onChange={setDraft}
+            onSubmit={() => setSaving(true)}
+            disabled={false}
+            ref={input}
+            label="Draft an NBA question"
+            actionLabel="Save query"
+          />
+        </>
       }
       dialog={
         saving && (
@@ -93,9 +122,27 @@ export default function App() {
         )
       }
     >
-      <div className={styles.stateStack}>
-        <EmptyState />
-        <SampleQueries onSelect={loadDraft} />
+      <div className={styles.stateStack} ref={region} tabIndex={-1}>
+        {busy && <Loading />}
+        {failure && (
+          <ErrorBox
+            message={failure.message}
+            onRetry={retry}
+            retryLabel={
+              failure.code === "generation_changed"
+                ? "Run again with latest data"
+                : "Retry"
+            }
+          />
+        )}
+        {current && !busy && (
+          <GameAnswer
+            result={current}
+            onBack={back}
+            onOpen={(page) => void search(page, "open")}
+            onPage={(page) => void search(page, "page")}
+          />
+        )}
       </div>
     </AppShell>
   );

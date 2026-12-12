@@ -255,11 +255,6 @@
   }
 }
 
-@media (max-width: 420px) {
-  .brandBlock {
-    flex-direction: column;
-  }
-}
 
 @keyframes stateSurfaceEnter {
   from {
@@ -279,3 +274,8 @@
     will-change: auto;
   }
 }
+
+.stateStack {
+  scroll-margin-top: var(--space-3);
+}
+.stateStack:focus { outline: none; }

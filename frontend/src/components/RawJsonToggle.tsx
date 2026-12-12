@@ -1,10 +1,11 @@
 import { useState } from "react";
 import type { QueryResponse } from "../api/types";
+import type { GameResult } from "../api/search";
 import { Button, Card, SectionHeader } from "../design-system";
 import styles from "./RawJsonToggle.module.css";
 
 interface Props {
-  data: QueryResponse;
+  data: QueryResponse | GameResult;
   variant?: "card" | "inline";
 }
 
@@ -14,7 +15,6 @@ export default function RawJsonToggle({ data, variant = "card" }: Props) {
   const content = (
     <>
       <SectionHeader
-        eyebrow="Developer output"
         title="Raw response"
         actions={
           <Button
@@ -28,7 +28,7 @@ export default function RawJsonToggle({ data, variant = "card" }: Props) {
         }
       />
       {open && (
-        <pre className={styles.rawJson}>{JSON.stringify(data, null, 2)}</pre>
+        <pre tabIndex={0} className={styles.rawJson}>{JSON.stringify(data, null, 2)}</pre>
       )}
     </>
   );

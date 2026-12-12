@@ -1,0 +1,260 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, expect, it, vi } from "vitest";
+import App from "../App";
+import type { GameResult, SearchPage } from "../api/search";
+import GameAnswer from "../components/results/patterns/GameAnswer";
+import SearchForm from "../components/SearchForm";
+import { newRequest } from "../lib/search";
+
+const sample = {
+  performances: 20,
+  players: 1,
+  average: 6.95,
+  total: 139,
+  start_date: "2024-01-10",
+  end_date: "2024-04-09",
+};
+const request = {
+  ...newRequest(),
+  season: "2023-24",
+  metric: "ast" as const,
+  minimum: 10,
+  steps: [{ wl: "W" as const }, { stat: "pts" as const, min_value: 30 }],
+};
+function answer(changes: Partial<GameResult> = {}): GameResult {
+  return {
+    request,
+    offset: 0,
+    page_size: 20,
+    drill: null,
+    has_more: true,
+    generation: "local-one",
+    unit: "APG",
+    notes: [],
+    cutoff: "2024-04-12",
+    matched: { ...sample, performances: 940, players: 70 },
+    qualified: { ...sample, performances: 910, players: 50 },
+    group_count: 50,
+    rows: [
+      {
+        player_id: 12,
+        player_name: "Second Player",
+        venue: null,
+        sample: { ...sample, average: 6.4, total: 128 },
+        rank: 3,
+        tied: 1,
+        value: 6.4,
+        game_ids: [],
+      },
+      {
+        tied: 2,
+        value: 6.95,
+        game_ids: [],
+        sample,
+        venue: null,
+        rank: 1,
+        player_name: "First Player",
+        player_id: 9,
+      },
+    ],
+    ...changes,
+  };
+}
+
+afterEach(() => {
+  localStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+it("uses explicit rank, ties, units and full samples regardless of column or row order", () => {
+  const open = vi.fn();
+  const page = vi.fn();
+  const { rerender } = render(
+    <GameAnswer result={answer()} onOpen={open} onPage={page} />,
+  );
+  const result = screen.getByLabelText("Query result");
+  expect(result).toHaveTextContent("First Player6.95 APG Rank 1 · 2 tied");
+  expect(result).toHaveTextContent("50 qualifiers");
+  expect(result).toHaveTextContent("20 games · 139 assists");
+  expect(result).toHaveTextContent("Source through 2024-04-12");
+  expect(screen.getByRole("columnheader", { name: "APG" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  expect(page).toHaveBeenCalledWith({
+    request,
+    generation: "local-one",
+    offset: 20,
+    page_size: 20,
+  });
+  const later = answer({
+    offset: 20,
+    rows: [{ ...answer().rows[1], rank: 21, tied: 1 }],
+  });
+  rerender(<GameAnswer result={later} onOpen={open} onPage={page} />);
+  expect(result).not.toHaveTextContent("Rank 1");
+  fireEvent.click(
+    screen.getByRole("button", { name: "View games for First Player" }),
+  );
+  expect(open).toHaveBeenCalledWith({
+    request,
+    generation: "local-one",
+    drill: 20,
+  });
+});
+
+it("keeps the sample for a partial log and requests a separate split from the same generation", () => {
+  const open = vi.fn();
+  const log = answer({
+    drill: 1,
+    rows: [
+      {
+        ...answer().rows[1],
+        value: [
+          {
+            game_id: "0022300123",
+            game_date: "2024-04-09",
+            team_id: 1,
+            opponent_team_id: 2,
+            team_abbr: "ATL",
+            opponent_team_abbr: "BOS",
+            wl: "W",
+            venue: "home",
+            pts: 31,
+            ast: 6,
+            reb: 0,
+          },
+        ],
+      },
+    ],
+  });
+  render(<GameAnswer result={log} onOpen={open} onPage={vi.fn()} />);
+  expect(screen.getByText("6.95 APG")).toBeVisible();
+  expect(screen.getByText(/20 games · 139 assists/)).toBeVisible();
+  expect(screen.getByText("1–1 of 20")).toBeVisible();
+  expect(screen.getByText("0022300123")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Split by venue" }));
+  expect(open).toHaveBeenCalledWith({
+    generation: "local-one",
+    request: {
+      ...request,
+      rank: null,
+      limit: null,
+      player_ids: [9],
+      group_by: "player_venue",
+    },
+  });
+});
+
+it("sends exact inclusive bounds and preserves ordered steps through editing", async () => {
+  const submit = vi.fn();
+  const user = userEvent.setup();
+  render(
+    <SearchForm
+      initial={{ ...request, steps: [...request.steps, { last: 8 }] }}
+      onEdit={vi.fn()}
+      onSearch={submit}
+      busy={false}
+    />,
+  );
+  await user.selectOptions(
+    screen.getByRole("combobox", { name: "Condition" }),
+    "equal",
+  );
+  await user.click(screen.getByRole("button", { name: "Move step 3 earlier" }));
+  await user.type(screen.getByLabelText("Player IDs (optional)"), "9, 12");
+  await user.click(screen.getByRole("button", { name: "Search" }));
+  expect(submit).toHaveBeenCalledWith({
+    ...request,
+    player_ids: [9, 12],
+    steps: [
+      { wl: "W" },
+      { last: 8 },
+      { stat: "pts", min_value: 30, max_value: 30 },
+    ],
+  });
+});
+
+function mockApi(search: (page: SearchPage) => Promise<Response>) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url, init) => {
+      if (url === "/health") return Response.json({ status: "ok" });
+      if (url === "/freshness")
+        return Response.json({ status: "unknown", seasons: [] });
+      if (url === "/structured-query") return search(JSON.parse(init.body));
+      throw Error("unexpected route");
+    }),
+  );
+}
+
+it("ignores late replies after editing and keeps known zero visible", async () => {
+  let resolve!: (value: Response) => void;
+  const slow = new Promise<Response>((done) => {
+    resolve = done;
+  });
+  const empty = {
+    ...sample,
+    performances: 0,
+    players: 0,
+    total: 0,
+    average: null,
+  };
+  const api = vi
+    .fn()
+    .mockReturnValueOnce(slow)
+    .mockResolvedValueOnce(
+      Response.json({
+        ok: true,
+        result: answer({
+          rows: [],
+          group_count: 0,
+          has_more: false,
+          matched: empty,
+          qualified: empty,
+        }),
+      }),
+    );
+  mockApi(api);
+  const user = userEvent.setup();
+  render(<App />);
+  const form = within(screen.getByRole("form", { name: "Build a search" }));
+  await user.click(form.getByRole("button", { name: "Search" }));
+  await user.selectOptions(
+    form.getByRole("combobox", { name: "Calculation" }),
+    "count",
+  );
+  await user.click(form.getByRole("button", { name: "Search" }));
+  expect(await screen.findByText("0 matching performances")).toBeVisible();
+  await act(async () => resolve(Response.json({ ok: true, result: answer() })));
+  expect(screen.queryByText("6.95 APG")).toBeNull();
+  expect(screen.getByText("0 matching performances")).toBeVisible();
+});
+
+it("refuses a changed version on page two and offers a fresh search", async () => {
+  const api = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ ok: true, result: answer() }))
+    .mockResolvedValueOnce(
+      Response.json({
+        ok: true,
+        result: answer({ offset: 20, generation: "other" }),
+      }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({ ok: true, result: answer({ generation: "other" }) }),
+    );
+  mockApi(api);
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole("button", { name: "Search" }));
+  await user.click(await screen.findByRole("button", { name: "Next" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "The data changed",
+  );
+  expect(screen.queryByText("Data version other")).toBeNull();
+  await user.click(
+    screen.getByRole("button", { name: "Run again with latest data" }),
+  );
+  expect(await screen.findByText("Data version other")).toBeVisible();
+  expect(api).toHaveBeenLastCalledWith({ request });
+});

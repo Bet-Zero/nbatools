@@ -9,8 +9,8 @@ afterEach(() => {
   localStorage.clear();
 });
 
-describe("Search is offline", () => {
-  it("never sends linked, drafted or saved questions to a service", async () => {
+describe("Local drafts", () => {
+  it("does not send private drafts or links just by loading and saving them", async () => {
     window.history.replaceState(
       null,
       "",
@@ -26,10 +26,11 @@ describe("Search is offline", () => {
     vi.stubGlobal("fetch", requests);
     const user = userEvent.setup();
     render(<App />);
-    expect(screen.getByText("Statistical search is unavailable")).toBeVisible();
+    expect(screen.getByRole("form", { name: "Build a search" })).toBeVisible();
     const draft = screen.getByLabelText("Draft an NBA question");
     expect(draft).toHaveValue("LeBron");
-    await user.click(screen.getByRole("button", { name: /Celtics record/ }));
+    await user.clear(draft);
+    await user.type(draft, "Celtics record in 2024–25");
     expect(draft).toHaveValue("Celtics record in 2024–25");
     await user.click(screen.getByRole("button", { name: "Save query" }));
     await user.type(screen.getByLabelText("Label"), "My Celtics question");

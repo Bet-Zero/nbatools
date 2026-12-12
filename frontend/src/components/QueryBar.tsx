@@ -73,7 +73,7 @@ const QueryBar = forwardRef<HTMLInputElement, Props>(function QueryBar(
           onKeyDown={handleKeyDown}
           placeholder='Try "Shai points per game" or "celtics record without tatum"'
           autoComplete="off"
-          autoFocus
+          autoFocus={false}
           disabled={disabled}
         />
         {value && !disabled && (
