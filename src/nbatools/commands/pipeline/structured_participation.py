@@ -163,6 +163,31 @@ def _summary(document, version, game, teams):
     return inactive
 
 
+def _blank_archive_placeholders(traditional, known_ids, inactive):
+    """ID-only legacy rows carry no player, clock, activity or status evidence."""
+    players = [
+        player for side in ("homeTeam", "awayTeam") for player in traditional[side]["players"]
+    ]
+    ids = [_integer(player["personId"]) for player in players]
+    excluded = set(known_ids) | {row["personId"] for row in inactive}
+    return {
+        player_id
+        for player, player_id in zip(players, ids)
+        if player_id > 0
+        and player_id not in excluded
+        and ids.count(player_id) == 1
+        and all(
+            isinstance(player.get(field), str) and not player[field].strip()
+            for field in ("firstName", "familyName", "comment")
+        )
+        and all(not player.get(field) for field in ("nameI", "playerSlug", "position", "jerseyNum"))
+        and all(
+            value in ("", None) or type(value) in (int, float) and value == 0
+            for value in player["statistics"].values()
+        )
+    }
+
+
 def _build(root, packet, source_dir, packet_hash):
     game_id, season, kind = packet["game_id"], packet["season"], packet["season_type"]
     if (
@@ -213,6 +238,8 @@ def _build(root, packet, source_dir, packet_hash):
         ):
             raise ValueError("Structured traditional team score mismatch")
     extra = _summary(json.loads(paths[1].read_bytes()), packet["summary_version"], game, teams)
+    placeholders = _blank_archive_placeholders(traditional, identities.player_id, extra)
+    raw = raw.loc[~pd.to_numeric(raw.personId).isin(placeholders)].copy()
     if extra:
         raw = pd.concat([raw, pd.DataFrame(extra)], ignore_index=True)
     raw.attrs["source_sha256"] = packet_hash
