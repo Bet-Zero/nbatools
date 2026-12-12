@@ -221,6 +221,14 @@ def test_presence_split_and_broadcast(restored_data):
     }
     assert set(tv.rows[0].game_ids) == final & networks
     assert tv.rows[0].value == len(final & networks)
+    other = ask(
+        season="2026-27",
+        steps=[{"field": "national_tv", "side": "opponent", "value": "yes"}],
+        calculation="games",
+        group_by="all",
+    )
+    assert other.rows[0].game_ids == tv.rows[0].game_ids
+    assert all(g.stats["opp_national_tv"] == "yes" for g in other.rows[0].value)
 
 
 @pytest.mark.parametrize(
@@ -716,3 +724,61 @@ def test_standings_and_pregame_measures_count_each_side_once(restored_data):
         for step in (clause, dict(op="not", conditions=[clause])):
             answer = ask(team_ids=[LAL], game_ids=[opening], steps=[step])
             assert answer.complete and not answer.rows
+
+
+def test_rest_measurements_keep_covered_games_and_opener_gaps(restored_data):
+    from datetime import date
+
+    previous, days = {}, {}
+    sides = sorted(
+        records(restored_data, "team_game_stats", "2025-26"), key=itemgetter("game_date")
+    )
+    for row in sides:
+        team = int(row["team_id"])
+        played = date.fromisoformat(row["game_date"])
+        if team in previous:
+            days[row["game_id"], team] = (played - previous[team]).days - 1
+        previous[team] = played
+    for metric in ["rest", "rest_advantage"]:
+        expected = {}
+        for row in sides:
+            gid, team, opponent = row["game_id"], int(row["team_id"]), int(row["opponent_team_id"])
+            if (gid, team) not in days:
+                continue
+            if metric == "rest":
+                expected[gid, team] = days[gid, team]
+            elif (gid, opponent) in days:
+                expected[gid, team] = days[gid, team] - days[gid, opponent]
+        result = ask(metric=metric, calculation="average", rank="desc")
+        assert not result.complete and result.excluded == len(sides) - len(expected)
+        assert result.matched.team_games == len(expected)
+        assert {r.team_id for r in result.rows} == set(previous)
+        for group in result.rows:
+            records_for_team = {
+                gid: v for (gid, team), v in expected.items() if team == group.team_id
+            }
+            assert set(group.game_ids) == set(records_for_team)
+            assert group.value == sum(records_for_team.values()) / len(records_for_team)
+
+
+def test_missing_player_service_cannot_cancel_another_players_measurement(restored_data):
+    ids = [2544, 1628366]
+    service = {
+        int(r["player_id"]): int(r["experience_years"])
+        for r in records(restored_data, "rosters", "2025-26")
+        if int(r["player_id"]) in ids
+    }
+    assert service == {2544: 22}
+    lines = [
+        r
+        for r in records(restored_data, "player_game_stats", "2025-26")
+        if int(r["player_id"]) in ids and int(r["pts"]) >= 5
+    ]
+    options = dict(subject="player", player_ids=ids, steps=[dict(stat="pts", min_value=5)])
+    result = ask(**options, metric="experience_years", calculation="average")
+    (row,) = result.rows
+    assert row.player_id == 2544 and row.value == service[2544]
+    assert set(row.game_ids) == {line["game_id"] for line in lines if line["player_id"] == "2544"}
+    assert not result.complete and result.excluded == len(lines) - len(row.game_ids)
+    counted = ask(**options, metric="experience_years", calculation="count")
+    assert counted.complete and counted.qualified.performances == len(lines)

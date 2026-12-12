@@ -523,6 +523,36 @@ def _row(request, dimensions, group, game_slice):
     )
 
 
+def _measurable(request, rows, selection):
+    """Keep an unmeasurable appearance in its actual place in the ordered window."""
+    if request.calculation in INDEPENDENT or request.basis != "game":
+        return rows
+    metric = request.metric
+    if metric in WIN_CONTEXT and request.calculation == "average":
+        selection.note("Each matching team game contributes one win percentage to the mean.")
+    if metric in CLOCK_RATES | {"minutes", "overtimes"}:
+        missing = rows.overtimes.isna() if metric == "overtimes" else missing_clock(rows)
+        reason = "without verified playing time or game duration."
+    elif metric in {"rest", "rest_advantage", "experience_years", "pregame_pct"}:
+        missing = rows[metric].isna()
+        reason = {
+            "rest": "without an earlier team game in this competition to establish rest.",
+            "rest_advantage": "without earlier games for both sides to compare rest.",
+            "experience_years": "without verified NBA service years for that season.",
+            "pregame_pct": "without a prior record in this competition.",
+        }[metric]
+    else:
+        return rows
+    if not missing.any():
+        return rows
+    # The pregame fraction is undefined for a 0–0 record. Missing evidence
+    # about service, clocks or rest can change the answer and must be flagged.
+    if metric != "pregame_pct":
+        selection.uncertain = True
+    selection.exclude(int(missing.sum()), reason)
+    return rows[~missing].copy(deep=False)
+
+
 def _evaluate(
     request: PlayerGameRequest,
     season: PlayerSeason,
@@ -543,32 +573,7 @@ def _evaluate(
             f"The latest verified final is {season.cutoff}. Later games have no coverage yet."
         )
     matched = selection.select(request, season.rows)
-    if request.metric in WIN_CONTEXT and request.calculation not in INDEPENDENT:
-        if request.calculation == "average":
-            selection.note("Each matching team game contributes one win percentage to the mean.")
-        if request.metric == "pregame_pct":
-            # A first game has no prior record in this competition. Do not
-            # backfill an ordered window or count 0–0 as a zero win rate.
-            defined = matched.pregame_pct.notna()
-            if not defined.all():
-                count = int((~defined).sum())
-                selection.exclude(count, "without a prior record in this competition.")
-                matched = matched[defined].copy(deep=False)
-    # Disputed clocks occupy their actual place in any ordered window. Only
-    # measurements that need the clock can lose this row after selection.
-    if (
-        request.calculation not in INDEPENDENT
-        and request.metric in CLOCK_RATES | {"minutes", "overtimes"}
-        and request.basis == "game"
-    ):
-        missing = (
-            matched.overtimes.isna() if request.metric == "overtimes" else missing_clock(matched)
-        )
-        if missing.any():
-            count = int(missing.sum())
-            selection.uncertain = True
-            selection.exclude(count, "without verified playing time or game duration.")
-            matched = matched[~missing].copy(deep=False)
+    matched = _measurable(request, matched, selection)
     prepare(request, matched)
     key = request.subject + "_id"
     # A minimum qualifies the subject before a split. For a season ranking

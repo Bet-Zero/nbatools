@@ -135,6 +135,8 @@ def attach(rows, season, kind, fields, *, through=None):
             if networks.isna().all():
                 raise CoverageGap("No verified national broadcast schedule for this season.")
             rows["national_tv"] = networks.ne("").map({True: "yes", False: "no"})
+            # The national schedule describes the same game for both sides.
+            rows["opp_national_tv"] = rows.national_tv
             rows["network"] = networks
     except (ValueError, KeyError, OSError, TypeError) as exc:
         raise CoverageGap(f"No complete {source} evidence for {season} {kind}.") from exc

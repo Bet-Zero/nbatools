@@ -24,6 +24,12 @@ SHOTS = set(get_args(Shooting))
 ADVANCED = set(get_args(Advanced))
 RATES = SHOTS | ADVANCED | {"win_pct"}
 WIN_CONTEXT = {"standing_pct": "Standings win %", "pregame_pct": "Pregame win %"}
+CONTEXT_UNITS = {
+    **WIN_CONTEXT,
+    "rest": "Days of rest",
+    "rest_advantage": "Rest advantage (days)",
+    "experience_years": "Years of service",
+}
 INDEPENDENT = {
     *SERIES,
     "appearances",
@@ -57,8 +63,8 @@ LABELS = {
 
 def unit(request: PlayerGameRequest) -> str:
     metric, calc = request.metric, request.calculation
-    if metric in WIN_CONTEXT and calc not in INDEPENDENT:
-        return WIN_CONTEXT[metric]
+    if metric in CONTEXT_UNITS and calc not in INDEPENDENT:
+        return CONTEXT_UNITS[metric]
     if request.basis == "clutch" and calc in ("games", "count"):
         return "games with credited actions"
     if request.basis == "on_off" and calc == "total":
