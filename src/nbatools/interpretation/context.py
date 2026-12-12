@@ -3,7 +3,7 @@
 import re
 from dataclasses import dataclass, field
 
-from nbatools.interpretation.language import Clarification
+from nbatools.interpretation.language import Clarification, Unsupported, unique
 from nbatools.interpretation.measures import STAT
 
 
@@ -14,6 +14,7 @@ class Context:
     playoffs: bool = False
     players: bool = False
     teams: bool = False
+    period: str | None = None
 
     def mark(self, **condition):
         # A separate marker prevents a nearby player from taking ownership of a
@@ -166,8 +167,45 @@ def _population(text: str, context: Context):
     return _ALIGNMENT.sub(alignment, text)
 
 
+_PERIODS = {
+    "Q1": "1st quarter|first quarter|q1|1q",
+    "Q2": "2nd quarter|second quarter|q2|2q",
+    "Q3": "3rd quarter|third quarter|q3|3q",
+    "Q4": "4th quarter|fourth quarter|q4|4q",
+    "H1": "1st half|first half|1h|h1",
+    "H2": "2nd half|second half|2h|h2",
+    "OT": "overtime|ot",
+}
+_PERIOD = re.compile(r"\b(?:" + "|".join(f"(?P<{k}>{v})" for k, v in _PERIODS.items()) + r")s?\b")
+
+
+def _period(text: str, context: Context):
+    if re.search(r"\bhalf of (?:the )?(?:season|year|(?:19|20)\d\d)\b", text):
+        raise Unsupported("Give a date range to select part of a season.")
+
+    # Overtime games use complete boxes, while scoring in OT uses a period box.
+    def extra(match):
+        count = {None: 1, "double": 2, "triple": 3}[match[1]]
+        return context.mark(
+            stat="overtimes", min_value=count, max_value=count if count > 1 else None
+        )
+
+    text = re.sub(
+        r"\b(?:(double|triple) )?(?:(?:went|go|going) to (?:overtime|ot)|"
+        r"(?:overtime|ot)(?= (?:games?|wins?|losses|loss)\b))",
+        extra,
+        text,
+    )
+    context.period = unique(
+        (m.lastgroup for m in _PERIOD.finditer(text)),
+        "Select one quarter, one half or overtime.",
+    )
+    return _PERIOD.sub(" ", text)
+
+
 def extract_context(text: str):
     context = Context()
+    text = _period(text, context)
     text = _population(text, context)
     text = _postseason(text, context)
     if context.playoffs:

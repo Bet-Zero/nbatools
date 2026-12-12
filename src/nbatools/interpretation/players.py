@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from pydantic import ValidationError
 
 from nbatools.data.identity.entity_resolution import player_identity_context
+from nbatools.data.ratings import RATINGS
 from nbatools.engine import PlayerGameRequest
 from nbatools.interpretation.calendar import extract_calendar
 from nbatools.interpretation.context import extract_context
@@ -23,6 +24,7 @@ from nbatools.interpretation.measures import (
 )
 from nbatools.interpretation.measures import (
     PER_GAME,
+    PLAYER_RATES,
     RATES,
     canonicalize,
     extract_conditions,
@@ -238,7 +240,7 @@ def interpret(
             slots.notes,
             resolver,
             player_scope=context.players,
-            team_scope=context.teams,
+            team_scope=context.teams or bool(RATINGS.intersection(remaining.split())),
         )
     text = re.sub(r"\( *\)", " ", text)
     text = context.bind(text, conditions)
@@ -284,6 +286,10 @@ def interpret(
         else:
             slots.steps.append(step)
 
+    if "def_rating" in slots.metrics and {"best", "worst"}.intersection(text.split()):
+        if len(slots.directions) > 1:
+            raise Clarification("Should defensive rating rank highest or lowest first?")
+        slots.directions = ["asc" if "best" in text.split() else "desc"]
     rank = unique(slots.directions, "Rank highest or lowest first?")
     if rank is None and (slots.rank or (not named and not scope.overall)):
         rank = "desc"
@@ -327,6 +333,10 @@ def interpret(
     if mode in {"average", "total"} and not metric:
         raise Clarification("Which statistic should the answer measure?")
     verify_basis(metric, attempts, attempt_basis)
+    if metric in PLAYER_RATES and scope.team:
+        raise Clarification("Give a player or player population for this rate.")
+    if metric in RATINGS and not scope.team:
+        raise Unsupported("Ratings and pace use team results.")
     if metric in RATES:
         if "total" in slots.modes:
             raise Clarification("Rates cannot be added. Which measurement should be totalled?")
@@ -345,6 +355,7 @@ def interpret(
         request = PlayerGameRequest(
             **calendar,
             **sequence,
+            period=context.period,
             **scope.fields(),
             steps=slots.steps,
             metric=metric or "pts",

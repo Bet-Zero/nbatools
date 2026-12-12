@@ -3,6 +3,7 @@
 import re
 from typing import get_args
 
+from nbatools.data.ratings import RATINGS
 from nbatools.engine.models import Advanced, Shooting
 from nbatools.interpretation.language import Clarification, Unsupported
 
@@ -30,6 +31,14 @@ TERMS = {
     "ft_pct": "ft%|free throw percentage|free throw %|free throw%",
     "efg_pct": "effective field goal percentage|effective fg%|efg%|efg",
     "ts_pct": "true shooting percentage|true shooting %|true shooting%|true shooting|ts%",
+    "usg_pct": "usage percentage|usage rate|usg%|usage%|usage",
+    "ast_pct": "assist percentage|assist rate|ast%|assist%",
+    "reb_pct": "rebound percentage|rebounding percentage|rebound rate|reb%|trb%",
+    "tov_pct": "turnover percentage|turnover rate|tov%|to%",
+    "off_rating": "offensive rating|off rating|ortg|offrtg",
+    "def_rating": "defensive rating|def rating|drtg|defrtg",
+    "net_rating": "net rating|netrtg",
+    "pace": "pace",
     "game_score": "game score|gmsc",
     "double_double": "double double|double doubles",
     "triple_double": "triple double|triple doubles",
@@ -48,7 +57,8 @@ PER_GAME = {
     "spg": "stl",
     "mpg": "minutes",
 }
-RATES = {*get_args(Shooting), "win_pct"}
+PLAYER_RATES = set(get_args(Advanced))
+RATES = {*get_args(Shooting), "win_pct", *PLAYER_RATES, *RATINGS}
 ATTEMPTS = {"fg_pct": "fga", "efg_pct": "fga", "fg3_pct": "fg3a", "ft_pct": "fta"}
 ALIASES = {term: metric for metric, terms in TERMS.items() for term in terms.split("|")}
 _ALIASES = re.compile(
@@ -98,7 +108,7 @@ def _condition(match: re.Match):
     if middle and suffix:
         raise Clarification("Choose one comparison for the game threshold.")
     after = middle or suffix
-    if stat in PER_GAME or stat in get_args(Advanced):
+    if stat in PER_GAME or stat in PLAYER_RATES or stat in RATINGS:
         raise Clarification("Do you mean a single-game threshold or a per-game average?")
     if before and after or number == "no" and (before or after):
         raise Clarification("Choose one comparison for the game threshold.")
