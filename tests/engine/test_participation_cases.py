@@ -251,3 +251,86 @@ def test_moving_season_separate_from_dated_examples(restored_data):
     phi.check(missed, [presence(JAMES, "missed")], calculation="count")
     phi.context_only(played, player=JAMES)
     phi.check(played, [presence(DAVIS)], JAMES, "average")
+
+
+def test_nested_absence_conjunction_keeps_sibling_context(lakers):
+    conditions = [presence(DAVIS, "missed"), presence(REAVES, "missed")]
+    flat = lakers.run(conditions)
+    nested = lakers.run([{"op": "and", "conditions": conditions}])
+    assert flat.matched == nested.matched and flat.excluded == nested.excluded > 0
+    for result in [flat, nested]:
+        assert not result.rows and any("17–14" in n and "context" in n for n in result.notes)
+
+
+def test_missed_seasons_without_a_team_filter(restored_data):
+    # No games for Thompson between the 2019 Finals and his return in 2022.
+    # The team-selection shortcut must not drop either complete missed season.
+    warriors, thompson = 1610612744, 202691
+    ids, wins = set(), set()
+    for year in ("2019-20", "2020-21", "2021-22"):
+        b = Boxes(restored_data, warriors, year, {thompson})
+        missed = b.ids - b.played[warriors, thompson].keys()
+        ids.update(missed)
+        wins.update(missed & b.wins)
+    assert (len(ids), len(wins)) == (187, 90)
+    result = execute(
+        PlayerGameRequest(
+            season="2019-20",
+            end_season="2021-22",
+            season_type="Regular Season",
+            subject="team",
+            group_by="all",
+            metric="pts",
+            calculation="count",
+            steps=[presence(thompson, "missed")],
+        )
+    )
+    assert result.complete and not result.excluded
+    assert result.rows[0].value == len(ids) and set(result.rows[0].game_ids) == ids
+    assert result.matched.wins == len(wins)
+
+
+def test_clock_boundary_uses_only_qualified_precision(restored_data):
+    def count(player, gid, **bounds):
+        return execute(
+            PlayerGameRequest(
+                season="2025-26",
+                season_type="Regular Season",
+                metric="pts",
+                calculation="count",
+                player_ids=[player],
+                game_ids=[gid],
+                steps=[{"stat": "minutes", **bounds}],
+            )
+        )
+
+    raw = restored_data / "raw"
+    with (raw / "player_game_availability" / "2025-26_regular_season.csv").open() as f:
+        reports = {(int(r["player_id"]), r["game_id"].zfill(10)): r for r in csv.DictReader(f)}
+    exact = {(JAMES, "0022500823"): 2069 / 60, (1630208, "0022500564"): 0.1 / 60}
+    for key, minutes in exact.items():
+        assert reports[key]["source"].startswith("nba_official_finalbox:")
+        assert float(reports[key]["source_minutes"]) == pytest.approx(minutes)
+    if (
+        raw / "rotation_evidence" / "2025-26_regular_season" / "0022500568-gamerotation.json"
+    ).exists():
+        exact[203482, "0022500568"] = 0
+    for (player, gid), minutes in exact.items():
+        for bound in ("min", "max"):
+            for strict in (False, True):
+                result = count(
+                    player, gid, **{f"{bound}_value": minutes, f"strict_{bound}": strict}
+                )
+                assert result.complete and not result.excluded
+                assert result.matched.games == int(not strict)
+
+    # A structured report proves an appearance, but not exact MM:SS equality.
+    kleber = (1628467, "0022500855")
+    assert reports[kleber]["source"].startswith("nba_stats_structured_archive:")
+    uncertain = count(*kleber, min_value=1 / 60, max_value=1 / 60)
+    assert not uncertain.complete and uncertain.excluded == 1 and not uncertain.rows
+    # Even a rounded-zero duration cannot be negative.
+    inclusive = count(*kleber, min_value=0)
+    impossible = count(*kleber, max_value=0, strict_max=True)
+    assert inclusive.complete and inclusive.matched.games == 1
+    assert impossible.complete and not impossible.matched.games
