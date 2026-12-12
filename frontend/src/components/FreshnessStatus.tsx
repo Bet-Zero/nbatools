@@ -285,6 +285,19 @@ export default function FreshnessStatus({
               Last verified: {info.checked_at ?? "time unavailable"}
             </div>
           )}
+          {info.missing_due_game_ids != null && (
+            <div>
+              {info.missing_due_game_ids.length} overdue{" "}
+              {info.missing_due_game_ids.length === 1 ? "game" : "games"}
+              {info.max_active_lag_hours != null &&
+                " · " + info.max_active_lag_hours + "-hour update policy"}
+            </div>
+          )}
+          {info.active_generation && (
+            <div className={styles.refreshRow}>
+              Data version {info.active_generation}
+            </div>
+          )}
           {info.seasons.map((s) => (
             <div
               key={`${s.season}-${s.season_type}`}
@@ -310,12 +323,15 @@ export default function FreshnessStatus({
                 title={s.validation_errors.join("; ") || undefined}
               >
                 validation {s.validation_state}
-                {s.generation_id ? ` · ${s.generation_id.slice(0, 8)}` : ""}
+                {!info.active_generation && s.generation_id ? ` · ${s.generation_id.slice(0, 8)}` : ""}
               </span>
             </div>
           ))}
 
-          {info.last_refresh_at && (
+          {info.active_generation && info.checked_at && !isUnverified && (
+            <div className={styles.refreshRow}>Checked {info.checked_at}</div>
+          )}
+          {!info.active_generation && info.last_refresh_at && (
             <div className={styles.refreshRow}>
               {isUnverified ? "Last-known refresh" : "Last refresh"}:{" "}
               {info.last_refresh_ok ? "✅" : "❌"} {" "}

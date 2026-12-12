@@ -365,6 +365,9 @@ export interface SeasonFreshness {
 }
 
 export interface FreshnessResponse {
+  active_generation?: string | null;
+  missing_due_game_ids?: string[] | null;
+  max_active_lag_hours?: number | null;
   status: FreshnessStatusValue;
   current_through: string | null;
   checked_at: string | null;
