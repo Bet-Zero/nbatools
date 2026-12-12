@@ -47,8 +47,7 @@ is JSON with `Retry-After`. These counters are per instance, not a global quota.
 
 ## How code deploys
 
-Vercel builds every push to `main` (production) and to feature branches
-(previews) with `npm --prefix frontend ci && npm --prefix frontend run build`.
+Vercel builds intentional releases with `npm --prefix frontend ci && npm --prefix frontend run build`.
 The Vite bundle lands in `src/nbatools/ui/dist/`, the static output directory.
 Python runs on 3.12 with the versions pinned in `uv.lock`. Anything a Vercel
 entrypoint imports must be a core dependency in `pyproject.toml`, not an extra.
@@ -63,12 +62,32 @@ evidence, AGENTS/ROADMAP/the checkpoint, Markdown under `docs/operations`,
 mixed changes and unclear history all build. If the build starts reading one of
 those paths, remove it from the list in the same change. Set the build variable
 `NBATOOLS_FORCE_BUILD=1` to force an environment-only redeploy.
-`vercel.json` turns off automatic deployments for `r2-validation/**`,
-`claude/**` and `codex/*-production-gate` branches. Agent PR previews were
-turned off on 2026-12-12: no check used them, and they used up most of the
-Hobby plan's 100 deploys a day, which stopped production deploys on
-2026-12-11. A build that only fails on Vercel now first shows on `main`;
-Vercel then keeps the previous production version live.
+**Intentional releases (owner decision, 2026-12-12).** The Git integration is
+retained but `git.deploymentEnabled: false` disables automatic deployments.
+The Hobby deployment allowance is shared across projects. Do not deploy for
+docs, intermediate commits, routine data refreshes or unused previews.
+
+1. Merge independently reviewed changes through normal blocking CI on main.
+   Keep developing and testing locally or in GitHub Actions even if Vercel is
+   quota-blocked. Record merged versus live separately in the existing checkpoint.
+2. The lead groups ready changes, pins the exact main commit, verifies its CI
+   and the existing full real-data release checks, and checks the current
+   production deployment and account quota before requesting one deployment.
+3. Create a production deployment explicitly from that Git SHA on main using
+   Vercel's Create Deployment action or authenticated deployment API. Do not
+   redeploy an older build by accident, force retries, or deploy unreviewed code.
+   Confirm the served SHA, run deployment smoke and desktop/mobile checks, and
+   retain the last good deployment on failure. A quota error means defer, not
+   retry repeatedly. No new credential is required for the connected Vercel
+   route; if unavailable, use the dashboard or seek the smallest access fix.
+4. Aim for 2–5 intentional production deployments per active day at most, fewer
+   when practical; coordinate with other projects sharing the allowance. A
+   genuine urgent fix can be released separately. Keep daily data publication
+   independent of Vercel builds. No paid upgrade or quota bypass.
+
+No new secret-bearing GitHub workflow is necessary: existing CI and R2 validation
+are the release checks; the explicit Vercel action is the deployment step.
+
 
 Keep the Vercel function entrypoints (10 in `vercel.json` today) under the
 Hobby plan's 12-function limit.
