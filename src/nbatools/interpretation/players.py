@@ -281,7 +281,7 @@ def interpret(
             slots.metrics.append("pts")
             slots.notes.append("Points per game shown with totals for other available box scores.")
     _consume(text.split(), slots)
-    named = bool(scope.players or scope.teams)
+    named = bool(scope.teams if scope.team or team_population else scope.players)
     if count_unit:
         slots.modes.append(count_unit)
         scope.overall = True

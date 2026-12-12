@@ -256,7 +256,13 @@ def subjects(
             text,
         )
         return text, scope
-    explicit_players = player_scope or bool(re.search(r"\bplayers?\b", text))
+    # A club can delimit a pool of players without becoming the ranked subject.
+    asks_who = "who" in text.split() or ("which" in text.split() and len(scope.teams) == 1)
+    explicit_players = (
+        player_scope
+        or bool(re.search(r"\bplayers?\b", text))
+        or (asks_who and not team_scope and not re.search(r"\b(?:teams?|record|win_pct)\b", text))
+    )
     scope.team = not explicit_players and bool(
         team_scope or scope.teams or re.search(r"\b(?:record|teams?)\b", text)
     )

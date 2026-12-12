@@ -248,3 +248,17 @@ def test_head_to_head_requires_an_opponent_appearance_for_both_players():
         ("opponent", 1),
         ("opponent", 8),
     ]
+
+
+def test_named_team_can_restrict_an_unnamed_player_population():
+    from nbatools.data.identity.alignment import GSW, HOU
+
+    q = ask("Who scored the most points for Golden State against Boston in 2024–25?")
+    assert q == ask("Which Warriors players had the most points against Boston in 2024–25?")
+    assert q.team_ids == (GSW,) and q.opponent_ids == (BOS,) and q.player_ids is None
+    assert q.subject == "player" and q.group_by == "player" and q.calculation == "total"
+    assert q.rank == "desc" and q.metric == "pts"
+    q = ask("Who averaged the most assists for the Rockets in 2025-26?")
+    assert q.team_ids == (HOU,) and q.group_by == "player" and q.calculation == "average"
+    assert ask("Who had the best record against Boston in 2024–25?").subject == "team"
+    assert ask("Who had the best defensive rating this season?").subject == "team"
