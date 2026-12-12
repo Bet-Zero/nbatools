@@ -62,9 +62,9 @@ def test_invalid_or_unbounded_scope_cannot_hit_sources():
         clutch(games)
 
 
-def boxes(root, kind):
+def boxes(root, kind, *ids):
     frame = pd.read_csv(root / f"raw/{kind}/{SUFFIX}.csv", dtype={"game_id": str})
-    return frame[frame.game_id.eq(GAME)].copy()
+    return frame[frame.game_id.isin(ids or (GAME,))].copy()
 
 
 @pytest.mark.needs_data
@@ -165,3 +165,66 @@ def test_bounded_game_readers(restored_data):
         validate_units(pd.concat([units, units.iloc[:1]]), players)
     with pytest.raises(ValueError, match="inconsistent"):
         validate_units(units.assign(net_rating=100), players)
+
+
+@pytest.mark.needs_data
+def test_no_clutch_game_and_double_overtime_have_separate_rotation_coverage(restored_data):
+    directory = restored_data / f"raw/court_sources/{SUFFIX}"
+    blowout, overtime = "0022500622", "0022500726"
+    games = boxes(restored_data, "team_game_stats", blowout, overtime)
+    if not (directory / f"{blowout}-cdn.csv").is_file():
+        with pytest.raises(ValueError):
+            clutch(games)
+        return
+    # Reconstruct the complete qualifying interval directly from source clocks.
+    with (directory / f"{blowout}-cdn.csv").open() as stream:
+        rows = list(csv.DictReader(stream))
+    margins = [
+        abs(int(r["scoreHome"]) - int(r["scoreAway"]))
+        for r in rows
+        if int(r["period"]) >= 4
+        and float(r["clock"][2:].split("M")[0]) * 60 + float(r["clock"].split("M")[1][:-1]) <= 300
+    ]
+    assert len(rows) == 499 and min(margins) == 45
+    assert clutch(games[games.game_id.eq(blowout)]).empty
+    assert clutch(boxes(restored_data, "player_game_stats", blowout)).empty
+    results = clutch(games)
+    assert set(results.game_id) == {overtime}
+    columns = ["clutch_events", "pts", "fgm", "fga", "ftm", "fta", "tov"]
+    assert results.set_index("team_id").loc[NYK, columns].tolist() == [86, 28, 11, 25, 3, 4, 1]
+    assert results.set_index("team_id").loc[1610612743, columns].tolist() == [
+        78,
+        25,
+        9,
+        30,
+        4,
+        4,
+        1,
+    ]
+    rotations = on_off(*SCOPE, [GAME, blowout])
+    assert len(rotations) == 96
+    brunson = rotations[rotations.player_id.eq(1628973)].groupby("presence_state")
+    assert brunson.plus_minus.sum().to_dict() == {"on": 33, "off": 29}
+    assert brunson.minutes.sum().sum() == pytest.approx(96)
+    with pytest.raises(ValueError, match="Missing rotation evidence"):
+        on_off(*SCOPE, [GAME, blowout, overtime])
+
+
+def test_rotations_require_complete_binding_to_both_boxes_and_original(monkeypatch, tmp_path):
+    from nbatools.data import optional
+
+    source = tmp_path / "receipt.json"
+    monkeypatch.setattr(optional, "data_exists", lambda name: True)
+    monkeypatch.setattr(optional, "verify", lambda name: source)
+    dependencies = {
+        f"raw/court_sources/{SUFFIX}/{GAME}-rotation.json": "0" * 64,
+        f"raw/team_game_stats/{SUFFIX}.csv": "0" * 64,
+    }
+    item = {"rotations": {"game_ids": [GAME], "dependencies": dependencies}}
+    source.write_text(json.dumps(item))
+    with pytest.raises(ValueError, match="Incomplete court evidence dependencies"):
+        optional._proof(SUFFIX, "rotations")
+    dependencies[f"raw/player_game_stats/{SUFFIX}.csv"] = "0" * 64
+    source.write_text(json.dumps(item))
+    with pytest.raises(ValueError, match="Stale court evidence"):
+        optional._proof(SUFFIX, "rotations")

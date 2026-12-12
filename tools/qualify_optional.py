@@ -1,7 +1,10 @@
 """Build a separate, immutable local generation with a bounded court evidence replay.
 
 Usage: python -m tools.qualify_optional --base GENERATION_DIR --manifest-sha256 SHA
---work NEW_DIR [--rotation RETAINED_JSON]. Only the omitted rotation uses the network.
+--work NEW_DIR [--captures DIR | --rotation RETAINED_JSON]. Omit both options to
+fetch the pinned archive (20 MB bound) and two 100 KB rotation captures. Supply
+the resulting captures directory for offline replay, or one original rotation
+for the smaller retained 0022500003-only replay.
 """
 
 from __future__ import annotations
@@ -30,11 +33,18 @@ from nbatools.pipeline.local_snapshot import check_tree, digest
 from nbatools.pipeline.pull_league_lineup_viz import normalize_league_lineup_viz
 from nbatools.pipeline.pull_play_by_play_events import normalize_play_by_play_events
 from nbatools.pipeline.structured_participation import _table
+from tools.cloud_cdn_archive import ARCHIVE_SHA256, ARCHIVE_URL, _download, selected_sources
 from tools.cloud_nba_archive import MIRROR, fetch_capture
 
 SOURCE_DIR = Path(__file__).resolve().parents[1] / "data/reference/cloud-operations"
 REVISION = "8f7471992ca43b66f31830cd3f5a8ae6f207c17f"
-ROTATION_SHA = "b46fb13dde0ea9b2aaf288f862007553c659fd76aa36f04ed142d39418768359"
+ROTATION_SHA = {
+    "0022500003": "b46fb13dde0ea9b2aaf288f862007553c659fd76aa36f04ed142d39418768359",
+    "0022500622": "d413a081e7037e993bc6ac65164d7c72a2489f69b963f2dcdc36dceb8f6da379",
+}
+# The double-overtime game also has a rotation capture, but the sum of credited
+# stint differentials disagrees with both player boxes. It qualifies for events only.
+EVENT_ROWS = {"0022500003": 605, "0022500622": 499, "0022500726": 646}
 SEASON, KIND = "2025-26", "Regular Season"
 SUFFIX = "2025-26_regular_season"
 GAME_ID = "0022500003"
@@ -60,7 +70,7 @@ def write(stage, name, content):
         stream.write(content)
 
 
-def stage_inputs(stage: Path, rotation: Path) -> dict:
+def stage_inputs(stage: Path, rotation: Path | None, captures: Path | None) -> dict:
     """Recompute both normalized tables and bind all inputs to the paired original boxes."""
 
     def boxes(name):
@@ -72,8 +82,6 @@ def stage_inputs(stage: Path, rotation: Path) -> dict:
 
     players = boxes(PLAYER_PATH)
     teams = boxes(TEAM_PATH)
-    group = players[players.game_id.eq(GAME_ID)]
-    sides = teams[teams.game_id.eq(GAME_ID)]
 
     def binding(*names):
         return {name: digest(stage / name) for name in (TEAM_PATH, PLAYER_PATH, *names)}
@@ -107,47 +115,75 @@ def stage_inputs(stage: Path, rotation: Path) -> dict:
     )
 
     original_name = "data/raw/play_by_play_events_sources/cdn-game-original.csv"
-    cdn_raw = f"{SOURCE_ROOT}/{GAME_ID}-cdn.csv"
     events_csv = f"raw/play_by_play_events/{SUFFIX}.csv"
     receipt, (original,) = retained("cdn", [original_name])
-    inputs = pd.read_csv(io.BytesIO(original), dtype=str, keep_default_na=False)
-    if receipt["game_id"] != GAME_ID or not inputs.gameId.str.zfill(10).eq(GAME_ID).all():
-        raise ValueError("Retained timeline has unexpected game IDs")
-    table = normalize_play_by_play_events(
-        inputs,
-        season=SEASON,
-        season_type=KIND,
-        source=CDN_PBP_SOURCE,
-        source_schema_version=receipt["schema"],
-        source_pull_date=receipt["collected_at"][:10],
-    )
+    if receipt["game_id"] != GAME_ID or receipt["archive_sha256"] != ARCHIVE_SHA256:
+        raise ValueError("Unexpected retained CDN archive")
+    if captures is None:
+        originals = {GAME_ID: original}
+        files = {GAME_ID: rotation}
+    else:
+        archive = captures / "cdnnba_2025.tar.xz"
+        if archive.is_symlink() or archive.stat().st_size > 20_000_000:
+            raise ValueError("Oversized or linked archive")
+        originals = selected_sources(archive.read_bytes(), EVENT_ROWS)
+        if originals[GAME_ID] != original:
+            raise ValueError("Archived game differs from the retained capture")
+        files = {gid: captures / f"{gid}-rotation.json" for gid in ROTATION_SHA}
+
+    tables = []
+    for gid, content in originals.items():
+        inputs = pd.read_csv(io.BytesIO(content), dtype=str, keep_default_na=False)
+        if not inputs.gameId.str.zfill(10).eq(gid).all() or len(inputs) != EVENT_ROWS[gid]:
+            raise ValueError("Retained timeline has unexpected game IDs or row count")
+        tables.append(
+            normalize_play_by_play_events(
+                inputs,
+                season=SEASON,
+                season_type=KIND,
+                source=CDN_PBP_SOURCE,
+                source_schema_version=receipt["schema"],
+                source_pull_date=receipt["collected_at"][:10] if gid == GAME_ID else "2026-12-12",
+            )
+        )
+        write(stage, f"{SOURCE_ROOT}/{gid}-cdn.csv", content)
+    sides = teams[teams.game_id.isin(originals)]
     table, decisions = apply_play_by_play_trust_decisions(
-        table, expected_game_terminal_states(sides)
+        pd.concat(tables, ignore_index=True), expected_game_terminal_states(sides)
     )
     table["game_id"] = table.game_id.str.zfill(10)
-    if len(table) != receipt["rows"] or any(decisions.values()):
+    if any(decisions.values()):
         raise ValueError("Missing events or incomplete game")
-    validate_events(table, sides, group)
-    write(stage, cdn_raw, original)
+    validate_events(table, sides, players[players.game_id.isin(originals)])
     write(stage, events_csv, table.to_csv(index=False).encode())
     events = dict(
-        dependencies=binding(cdn_raw, events_csv),
+        dependencies=binding(events_csv, *(f"{SOURCE_ROOT}/{gid}-cdn.csv" for gid in originals)),
         source=receipt["archive_url"],
         attribution=receipt["attribution"],
         rows=len(table),
-        game_ids=[GAME_ID],
+        game_ids=list(originals),
     )
 
-    rotation_raw = f"{SOURCE_ROOT}/{GAME_ID}-rotation.json"
-    if rotation.is_symlink() or digest(rotation) != ROTATION_SHA:
-        raise ValueError("GameRotation source SHA-256 differs")
-    stints = matched_stints(json.loads(rotation.read_bytes()), sides, group)
-    write(stage, rotation_raw, rotation.read_bytes())
+    sources = {}
+    row_count = 0
+    for gid, file in files.items():
+        if file.is_symlink() or digest(file) != ROTATION_SHA[gid]:
+            raise ValueError("GameRotation source SHA-256 differs")
+        stints = matched_stints(
+            json.loads(file.read_bytes()),
+            teams[teams.game_id.eq(gid)],
+            players[players.game_id.eq(gid)],
+        )
+        write(stage, f"{SOURCE_ROOT}/{gid}-rotation.json", file.read_bytes())
+        sources[gid] = (
+            f"https://raw.githubusercontent.com/{MIRROR}/{REVISION}/nba_stats/json/gamerotation/2026/{gid}.json"
+        )
+        row_count += len(stints)
     rotations = dict(
-        dependencies=binding(rotation_raw),
-        game_ids=[GAME_ID],
-        rows=len(stints),
-        source=f"https://raw.githubusercontent.com/{MIRROR}/{REVISION}/nba_stats/json/gamerotation/2026/{GAME_ID}.json",
+        dependencies=binding(*(f"{SOURCE_ROOT}/{gid}-rotation.json" for gid in files)),
+        game_ids=list(files),
+        rows=row_count,
+        source=sources if len(files) > 1 else sources[GAME_ID],
         attribution="SportsDataverse, CC BY 4.0, from NBA Stats",
     )
     proof = dict(lineups=lineups, events=events, rotations=rotations)
@@ -159,23 +195,31 @@ def stage_inputs(stage: Path, rotation: Path) -> dict:
     return proof
 
 
-def qualify(base: Path, manifest_sha256: str, work: Path, rotation: Path | None = None) -> dict:
+def qualify(
+    base: Path,
+    manifest_sha256: str,
+    work: Path,
+    rotation: Path | None = None,
+    captures: Path | None = None,
+) -> dict:
     previous = check_tree(base, manifest_sha256)
     if work.resolve().is_relative_to(base.resolve()):
         raise ValueError("Work directory must be outside the original snapshot")
     work.mkdir(parents=True, exist_ok=False)
-    if rotation is None:
-        rotation = work / "rotation.json"
-        fetch_capture(
-            f"nba_stats/json/gamerotation/2026/{GAME_ID}.json",
-            rotation,
-            REVISION,
-            direct_200=True,
-            max_body_bytes=100_000,
-        )
+    if rotation is None and captures is None:
+        captures = work / "captures"
+        write(captures, "cdnnba_2025.tar.xz", _download(ARCHIVE_URL, 20_000_000))
+        for gid in ROTATION_SHA:
+            fetch_capture(
+                f"nba_stats/json/gamerotation/2026/{gid}.json",
+                captures / f"{gid}-rotation.json",
+                REVISION,
+                direct_200=True,
+                max_body_bytes=100_000,
+            )
     stage = work / "unvalidated"
     shutil.copytree(base, stage)
-    proof = stage_inputs(stage, rotation)
+    proof = stage_inputs(stage, rotation, captures)
     (stage / MANIFEST_PATH).unlink()
     path = _write_generation_manifest(stage, "court-unvalidated")
     candidate = json.loads(path.read_bytes())
@@ -200,8 +244,11 @@ def qualify(base: Path, manifest_sha256: str, work: Path, rotation: Path | None 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for key in ("base", "work", "rotation"):
-        parser.add_argument("--" + key, type=Path, required=key != "rotation")
+    for key in ("base", "work"):
+        parser.add_argument("--" + key, type=Path, required=True)
+    choice = parser.add_mutually_exclusive_group()
+    choice.add_argument("--captures", type=Path)
+    choice.add_argument("--rotation", type=Path)
     parser.add_argument("--manifest-sha256", required=True)
     print(json.dumps(qualify(**vars(parser.parse_args()))["candidate"], indent=2))
 
