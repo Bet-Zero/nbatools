@@ -296,7 +296,7 @@ def subjects(
         or (asks_who and not team_scope and not re.search(r"\b(?:teams?|record|win_pct)\b", text))
     )
     scope.team = not explicit_players and bool(
-        team_scope or scope.teams or re.search(r"\b(?:record|teams?)\b", text)
+        team_scope or scope.teams or re.search(r"\b(?:record|win_pct|teams?)\b", text)
     )
 
     def presence_split(match):

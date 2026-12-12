@@ -36,7 +36,7 @@ from nbatools.interpretation.measures import (
 )
 from nbatools.interpretation.sequences import extract_sequence, extract_window
 from nbatools.interpretation.subjects import direct_ids, full_names, subjects
-from nbatools.interpretation.views import extract_view
+from nbatools.interpretation.views import count_games, extract_view
 
 _GAMES = r"(?:(?:such|qualifying|matching) )?(?:games?|appearances?|gp|meetings?)\b"
 _FLOOR = re.compile(
@@ -207,24 +207,12 @@ def _translate(query: str, resolver: Resolver):
         team_scope=context.teams or bool(RATINGS.intersection(remaining.split())),
     )
     text = re.sub(r"\( *\)", " ", text)
-    # A game-level question with no player or team named counts NBA games once.
-    league_games = (
-        context.steps
-        and not context.players
-        and not conditions
-        and not scope.players
-        and not scope.teams
-        and not individual
-    )
     text = context.bind(text, conditions)
     words, conditions = compile_conditions(text, conditions)
     text = " ".join(words)
-    if league_games and (
-        count_unit == "distinct_games" or re.search(r"\bhow many (?:nba )?games\b", text)
-    ):
-        scope.team = True
-        count_unit = "distinct_games"
-        text = re.sub(r"\bhow many (?:nba )?games\b", " ", text)
+    text, count_unit = count_games(
+        text, count_unit, scope, conditions, player_population=context.players
+    )
     team_population = (
         context.players and scope.teams and not scope.players and not individual and not count_unit
     )

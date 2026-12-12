@@ -331,3 +331,34 @@ def test_washington_abbreviation_is_not_the_question_verb():
     assert ask("WAS record in 2025-26").team_ids == (WAS,)
     assert ask("Luka total points against WAS in 2025-26").opponent_ids == (WAS,)
     assert ask("What was Luka's scoring average in 2025-26?").team_ids is None
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "games were played",
+        "NBA games were played",
+        "distinct games had a combined score over 250",
+        "games had both teams score 120+ points",
+        "games had a combined score over 250",
+    ],
+)
+def test_league_game_counts_do_not_rank_player_appearances(words):
+    q = ask(f"How many {words} in 2025–26?")
+    assert q.calculation == "distinct_games" and q.group_by == "all"
+    assert q.subject == "team" and q.rank is None
+    if "both" in words:
+        assert [s.owner for s in q.steps] == ["team", "opponent"]
+
+
+def test_event_owner_is_independent_of_distinct_game_count():
+    q = ask("How many NBA games had at least one player score 30+ points?")
+    assert q.subject == "player" and q.calculation == "distinct_games"
+    assert q.steps[0].min_value == 30 and q.steps[0].owner == "subject"
+    q = ask("How many games had a reserve score 20+ points?")
+    assert q.subject == "player" and q.calculation == "distinct_games"
+    assert q.steps[0].value == "bench"
+    assert ask("Who has the best winning percentage?").subject == "team"
+    assert ask("Which player has the best winning percentage?").subject == "player"
+    with pytest.raises(Clarification):
+        ask("How many games had 30+ points?")

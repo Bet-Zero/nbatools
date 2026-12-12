@@ -3,6 +3,7 @@
 import re
 from dataclasses import dataclass
 
+from nbatools.data.basketball import CALENDAR, QUALITY
 from nbatools.interpretation.language import Clarification
 from nbatools.interpretation.measures import STAT
 
@@ -45,6 +46,46 @@ class View:
         return dimensions[0] if len(dimensions) == 1 and not overall else tuple(dimensions)
 
 
+_GAME_STATS = {
+    *CALENDAR,
+    *QUALITY,
+    "margin",
+    "abs_margin",
+    "final_margin",
+    "final_abs_margin",
+    "combined_pts",
+    "opp_pts",
+    "series_game",
+}
+
+
+def _game_only(condition):
+    if "op" in condition:
+        return all(_game_only(child) for child in condition["conditions"])
+    return (
+        "stat" not in condition
+        or condition.get("owner") in {"team", "opponent"}
+        or condition["stat"] in _GAME_STATS
+    )
+
+
+def count_games(text, unit, scope, conditions, *, player_population: bool):
+    """Count NBA games once without inventing a dependence on player appearances."""
+    players = player_population or scope.players or re.search(r"\bplayers?\b", text)
+    game_level = all(_game_only(condition) for condition in conditions)
+    question = re.search(r"\bhow many (?:nba )?games\b", text)
+    if question and not (scope.players or scope.teams or scope.overall):
+        if re.search(r"\b(?:he|his)\b", text):
+            raise Clarification("Whose games should be counted?")
+        if not (players or game_level or scope.team):
+            raise Clarification("Count NBA games, team games or player performances?")
+        text = text[: question.start()] + " " + text[question.end() :]
+        unit = "distinct_games"
+    if unit in {"distinct_games", "team_games"} and game_level and not players:
+        scope.team = True
+    return text, unit
+
+
 def extract_view(text: str):
     seasonal = bool(_SEASON_RANK.search(text))
     view = View(["season"] if seasonal else [], seasonal)
@@ -66,6 +107,11 @@ def extract_view(text: str):
         view.count = _UNITS[match[1]]
         return " players " if match[1] == "players" else " "
 
+    text = re.sub(
+        r"\b(how many|count) (?:distinct|different|unique) games\b", r"\1 nba games", text
+    )
+    if re.search(r"\b(?:how many|count) (?:nba )?games\b", text):
+        text = re.sub(r"\bat least 1 player\b", "a player", text)
     text = re.sub(
         r"\b(?:how many|count) (?:distinct |different |unique )?(" + "|".join(_UNITS) + r")\b",
         count,
