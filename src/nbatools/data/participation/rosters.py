@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+
 import numpy as np
 import pandas as pd
 
@@ -13,8 +16,69 @@ from nbatools.data.data_source import (
 )
 from nbatools.data.dataframe_cache import FRAME_CACHE
 from nbatools.data.seasons import int_to_season
-from nbatools.data.verified import read_csv
+from nbatools.data.verified import read_csv, verify
 from nbatools.deadlines import remaining_query_work
+
+SEASON = "2026-27"
+KIND = "Regular Season"
+SUFFIX = "2026-27_regular_season"
+SLICE = f"qualified_slices/{SUFFIX}"
+RECEIPT = f"{SLICE}/receipt.json"
+ROSTER = f"{SLICE}/raw/rosters/{SEASON}.csv"
+BOXES = f"{SLICE}/raw/player_game_stats/{SUFFIX}.csv"
+SERVICE = f"raw/player_service/{SEASON}.csv"
+ROLES = f"raw/player_game_starter_roles/{SUFFIX}.csv"
+ROLE_SOURCES = f"raw/player_role_sources/{SUFFIX}.json"
+SOURCES = f"metadata/roster-sources/{SUFFIX}.json"
+
+
+def _matches_current(path: str) -> bool:
+    """A subsequent daily switch may leave the old supplement stored but inactive."""
+    if not data_exists(SOURCES):
+        return False
+    proof = json.loads(verify(SOURCES).read_bytes())
+    pins = proof["dependencies"]
+    if (
+        proof["schema_version"] != 1
+        or proof["season"] != SEASON
+        or proof["season_type"] != KIND
+        or set(pins) != {RECEIPT, ROSTER, BOXES, SERVICE, ROLES, ROLE_SOURCES}
+        or not all(isinstance(pin, str) and len(pin) == 64 for pin in pins.values())
+    ):
+        raise ValueError("Mismatched roster evidence scope")
+    if hashlib.sha256(verify(RECEIPT).read_bytes()).hexdigest() != pins[RECEIPT]:
+        return False
+    for name in (BOXES, ROSTER if path == SERVICE else ROLE_SOURCES, path):
+        verify(name, expected_sha256=pins[name])
+    return True
+
+
+def require_role_evidence(season: str, kind: str) -> None:
+    """Require the supplemental starter file to match the current official slate."""
+    if (season, kind) == (SEASON, KIND) and not _matches_current(ROLES):
+        raise ValueError("Matching starter evidence unavailable")
+
+
+def _with_service(traits: pd.DataFrame, service: pd.DataFrame) -> pd.DataFrame:
+    """Use official EXP across same-season teams without modifying game membership."""
+    values = service.set_index("player_id").experience_years
+    if (
+        service.empty
+        or not values.index.is_unique
+        or not service.season.eq(SEASON).all()
+        or not values.index.isin(traits.index).all()
+        or not values.notna().all()
+        or not (values.ge(0) & values.mod(1).eq(0)).all()
+    ):
+        raise ValueError("Invalid service-year identities or values")
+    existing = traits.loc[values.index]
+    if (
+        existing.experience_years.astype("Int64").ne(values).fillna(False).any()
+        or existing.rookie.isna().any()
+        or existing.rookie.ne(values.eq(0)).any()
+    ):
+        raise ValueError("Service years conflict with season roster")
+    return traits.assign(experience_years=traits.experience_years.fillna(values))
 
 
 def _attributes(roster: pd.DataFrame, season: str) -> pd.DataFrame:
@@ -122,8 +186,11 @@ def attach_population(
         raise ValueError("Roster and game seasons differ")
     with data_generation_context():
         traits = _attributes(read_csv(f"raw/rosters/{season}.csv"), season)
-        traits = traits.reindex(pd.Index(rows.player_id.unique(), name="player_id"))
         notes = ["Player attributes use each season’s roster, including players who changed teams."]
+        if "experience_years" in requested and season == SEASON and _matches_current(SERVICE):
+            traits = _with_service(traits, read_csv(SERVICE))
+            notes.append("Service years include earlier official rosters from the same season.")
+        traits = traits.reindex(pd.Index(rows.player_id.unique(), name="player_id"))
         if requested & {"rookie", "experience_years"}:
             possible = traits.rookie.fillna("rookie" in requested)
             prior = _prior_players(set(traits.index[possible]), season)

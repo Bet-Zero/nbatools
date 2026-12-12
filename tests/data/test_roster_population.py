@@ -1,6 +1,8 @@
 """Independent season-specific position, rookie and service coverage checks."""
 
 import csv
+import hashlib
+import json
 from collections import Counter
 from contextlib import nullcontext
 
@@ -11,6 +13,81 @@ from nbatools.data.dataframe_cache import BoundedDataFrameCache
 from nbatools.data.participation import rosters
 
 FIELDS = {"rookie", "position", "experience_years"}
+
+# Direct 2026–27 CommonTeamRoster EXP. These players left the roster before
+# the December snapshot. No service time is extrapolated from appearances.
+DEPARTED = {
+    1642400: 1,
+    1642434: 2,
+    1631104: 4,
+    1643133: 1,
+    203486: 13,
+    1631207: 4,
+    1628396: 8,
+    1641736: 1,
+}
+
+
+def test_service_year_supplement_rejects_inconsistent_or_duplicate_ids():
+    traits = pd.DataFrame(
+        dict(player_id=[1, 2], experience_years=[4, pd.NA], rookie=[False, False])
+    ).set_index("player_id")
+    service = pd.DataFrame(dict(season=rosters.SEASON, player_id=[1, 2], experience_years=[4, 3]))
+    assert rosters._with_service(traits, service).experience_years.tolist() == [4, 3]
+    for damaged in (
+        service.assign(season="2025-26"),
+        service.assign(player_id=[1, 1]),
+        service.assign(player_id=[1, 3]),
+        service.assign(experience_years=[3, 3]),
+        service.assign(experience_years=[4, 0]),
+        service.assign(experience_years=[4, 1.5]),
+        service.assign(experience_years=[4, -1]),
+    ):
+        with pytest.raises(ValueError):
+            rosters._with_service(traits, damaged)
+
+
+def test_new_receipt_cannot_use_prior_roles_or_service(tmp_path, monkeypatch):
+    paths = (
+        rosters.RECEIPT,
+        rosters.ROSTER,
+        rosters.BOXES,
+        rosters.SERVICE,
+        rosters.ROLES,
+        rosters.ROLE_SOURCES,
+    )
+    files = {key: tmp_path / str(index) for index, key in enumerate((*paths, rosters.SOURCES))}
+    for key in paths:
+        files[key].write_text(key)
+    pins = {key: hashlib.sha256(files[key].read_bytes()).hexdigest() for key in paths}
+    files[rosters.SOURCES].write_text(
+        json.dumps(
+            dict(
+                schema_version=1, season=rosters.SEASON, season_type=rosters.KIND, dependencies=pins
+            )
+        )
+    )
+
+    def verify(path, *, expected_sha256=None):
+        if (
+            expected_sha256 is not None
+            and hashlib.sha256(files[path].read_bytes()).hexdigest() != expected_sha256
+        ):
+            raise ValueError("Changed dependency")
+        return files[path]
+
+    monkeypatch.setattr(rosters, "data_exists", lambda path: path in files)
+    monkeypatch.setattr(rosters, "verify", verify)
+    rosters.require_role_evidence(rosters.SEASON, rosters.KIND)
+    files[rosters.ROLES].write_text("wrong roles")
+    with pytest.raises(ValueError, match="dependency"):
+        rosters.require_role_evidence(rosters.SEASON, rosters.KIND)
+    assert rosters._matches_current(rosters.SERVICE)
+    files[rosters.RECEIPT].write_text("changed receipt")
+    with pytest.raises(ValueError, match="unavailable"):
+        rosters.require_role_evidence(rosters.SEASON, rosters.KIND)
+    assert not rosters._matches_current(rosters.SERVICE)
+    rosters.require_role_evidence("2025-26", rosters.KIND)
 
 
 @pytest.fixture
@@ -124,6 +201,11 @@ def test_every_season_and_team_stint_against_raw_appearances(restored_data):
             raw = list(csv.DictReader(stream))
         listed = {(int(r["team_id"]), int(r["player_id"])) for r in raw}
         by_id = {int(r["player_id"]): r for r in raw}
+        supplement = (
+            DEPARTED
+            if season == rosters.SEASON and rosters._matches_current(rosters.SERVICE)
+            else {}
+        )
         result, _ = rosters.attach_population(games, season, FIELDS)
         pd.testing.assert_frame_equal(result[games.columns], games)
         totals["stints"] += len(result)
@@ -135,7 +217,7 @@ def test_every_season_and_team_stint_against_raw_appearances(restored_data):
             pid = r.player_id
             record = by_id.get(pid, {})
             service = record.get("experience_years")
-            years = int(float(service)) if service else None
+            years = int(float(service)) if service else supplement.get(pid)
             position = record.get("position")
             rookie = record.get("is_rookie")
             if pid in prior:
@@ -168,5 +250,6 @@ def test_every_season_and_team_stint_against_raw_appearances(restored_data):
                 int(by_id[pid]["is_rookie"]) for pid in population.player_id
             )
             assert population.experience_years.isna().sum() == sum(
-                not by_id[pid]["experience_years"] for pid in population.player_id
+                not by_id[pid]["experience_years"] and pid not in supplement
+                for pid in population.player_id
             )
