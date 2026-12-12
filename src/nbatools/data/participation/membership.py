@@ -86,7 +86,10 @@ def _history(player_id: int, games: pd.DataFrame, evidence: MembershipEvidence) 
             partitions.setdefault(match[1], set()).add(kind)
     years = sorted(partitions)
     if "season" in games:
-        start, end = games.season.min(), games.season.max()
+        # Multi-season frames hold nominal categories. Use the observed
+        # season labels in this scope, regardless of their storage codes.
+        observed = games.season.unique()
+        start, end = min(observed), max(observed)
     else:
         # Both season labels can occur in the same calendar year, including
         # the delayed end to 2019–20. Actual game dates determine the anchors.

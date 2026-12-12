@@ -449,3 +449,54 @@ def test_negating_a_named_player_measure_cannot_admit_an_undefined_rate(restored
     known_absence = dict(player_id=AD, conditions=[dict(field="role", value="starter")])
     inverse = team(game_ids=["0022500078"], steps=[dict(op="not", conditions=[known_absence])])
     assert inverse.complete and inverse.matched.games == 1
+
+
+def test_player_board_for_missed_games_over_a_trade_and_three_seasons(restored_data):
+    seasons = ("2023-24", "2024-25", "2025-26")
+    appearances, sides, scoring = [], [], []
+    for season in seasons:
+        for kind in ("regular_season", "playoffs"):
+            for r in raw(restored_data, "player_game_stats", season, kind):
+                if int(r["player_id"]) == AD:
+                    assert float(r["minutes"]) > 0
+                    appearances.append((r["game_date"], int(r["team_id"])))
+                if kind == "regular_season" and int(r["team_id"]) == LAL and int(r["pts"]) > 0:
+                    assert float(r["minutes"]) > 0
+                    scoring.append(r)
+        sides.extend(
+            r for r in raw(restored_data, "team_game_stats", season) if int(r["team_id"]) == LAL
+        )
+    # Use the nearest real appearances on the calendar in either competition.
+    eligible, unresolved = set(), set()
+    for game in sides:
+        date, gid = game["game_date"], game["game_id"]
+        if (date, LAL) in appearances:
+            continue
+        prior = max((a for a in appearances if a[0] <= date), default=None)
+        following = min((a for a in appearances if a[0] >= date), default=None)
+        if not prior or not following or prior[1] != following[1]:
+            unresolved.add(gid)
+        elif prior[1] == LAL:
+            eligible.add(gid)
+    expected = defaultdict(dict)
+    for row in scoring:
+        if row["game_id"] in eligible:
+            expected[int(row["player_id"])][row["game_id"]] = int(row["pts"])
+    output = ask(
+        season=seasons[0],
+        end_season=seasons[-1],
+        calculation="total",
+        team_ids=[LAL],
+        steps=[dict(player_id=AD, state="missed"), dict(stat="pts", min_value=1)],
+        rank="desc",
+    )
+    assert len(eligible) == output.matched.games == 9
+    assert not output.complete and output.excluded == sum(
+        r["game_id"] in unresolved for r in scoring
+    )
+    assert {r.player_id for r in output.rows} == set(expected)
+    ordered = sorted((sum(group.values()) for group in expected.values()), reverse=True)
+    for row in output.rows:
+        assert set(row.game_ids) == set(expected[row.player_id])
+        assert row.value == sum(expected[row.player_id].values())
+        assert (row.rank, row.tied) == (1 + ordered.index(row.value), ordered.count(row.value))
