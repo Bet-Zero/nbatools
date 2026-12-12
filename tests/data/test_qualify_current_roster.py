@@ -1,0 +1,157 @@
+"""Roster qualification keeps service, appearances, role and clock sources distinct."""
+
+import hashlib
+import json
+
+import pandas as pd
+import pytest
+
+from tools import qualify_current_roster as roster
+
+
+def test_pins_checked_before_any_acquisition(tmp_path, monkeypatch):
+    monkeypatch.setattr(roster, "fetch_capture", lambda *_a, **_kw: pytest.fail("unexpected fetch"))
+    with pytest.raises(ValueError, match="predecessor"):
+        roster.qualify(tmp_path, "0" * 64, tmp_path / "staging")
+    receipt = tmp_path / roster.RECEIPT
+    receipt.parent.mkdir(parents=True)
+    receipt.write_text("{}")
+    with pytest.raises(ValueError, match="receipt"):
+        roster.stage_inputs(tmp_path, tmp_path, collect=True)
+    with pytest.raises(ValueError, match="scope"):
+        roster._captures({"0022600309"}, tmp_path, collect=True)
+    ids = {f"00226{i:05d}" for i in range(1, 54)}
+    for gid in ids:
+        (tmp_path / (gid + ".json")).write_text("{}")
+    with pytest.raises(ValueError, match="differ"):
+        roster._captures(ids, tmp_path, collect=False)
+
+
+def test_authenticate_team_league_and_season_for_each_original():
+    rows = [
+        dict(
+            name="CommonTeamRoster",
+            headers=["PLAYER_ID", "TeamID", "SEASON", "LeagueID", "EXP"],
+            rowSet=[[1, 20, "2026", "00", "R"]],
+        )
+    ]
+
+    def source(team=20, year="2026"):
+        raw = json.dumps(
+            dict(parameters=dict(TeamID=team, LeagueID="00", Season=year), resultSets=rows)
+        ).encode()
+        return team, raw, hashlib.sha256(raw).hexdigest()
+
+    with pytest.raises(ValueError, match="row"):
+        roster._snapshot([source(team=21)])
+    with pytest.raises(ValueError, match="parameters"):
+        roster._snapshot([source(year="2025")])
+    with pytest.raises(ValueError, match="duplicate"):
+        roster._snapshot([source(), source()])
+    with pytest.raises(ValueError, match="Changed"):
+        roster._snapshot([(20, source()[1], "0" * 64)])
+    with pytest.raises(ValueError, match="Incomplete"):
+        roster._snapshot([source()])
+
+
+def test_experience_survives_trades_but_requires_direct_consistent_evidence():
+    players = pd.DataFrame(dict(player_id=[1, 2], team_id=[10, 20], is_rookie=[0, 1]))
+    first = players.assign(experience_years=[4, "R"])
+    later = players.assign(team_id=[20, 10], experience_years=["4", "0"])
+    result = roster.service_years([("a", first), ("b", later)], players, players)
+    assert result.experience_years.tolist() == [4, 0]
+    assert result.source_team_id.tolist() == [20, 10]
+    assert players.team_id.tolist() == [10, 20]
+
+    for bad in (
+        later.assign(experience_years=[5, 0]),
+        later.assign(experience_years=[4.5, 0]),
+        later.assign(experience_years=[-1, 0]),
+        later.assign(experience_years=[None, 0]),
+        later.assign(player_id=[1, 1]),
+        later.assign(team_id=[20, 20]),
+    ):
+        with pytest.raises(ValueError):
+            roster.service_years([("a", first), ("b", bad)], players, players)
+    with pytest.raises(ValueError, match="lacks"):
+        roster.service_years([("a", first.assign(player_id=[3, 2]))], players, players)
+    with pytest.raises(ValueError, match="Rookie"):
+        roster.service_years([("a", first)], players, players.assign(is_rookie=1))
+
+
+def test_traditional_only_supplies_roles_for_players_in_the_canonical_game():
+    gid = "0022600309"
+    players = pd.DataFrame(
+        dict(
+            game_id=gid,
+            player_id=[1, 2],
+            team_id=[10, 20],
+            team_abbr=["A", "B"],
+            is_home=[1, 0],
+            pts=[8, 0],
+        )
+    )
+
+    def entry(pid, position, minutes, pts):
+        return dict(personId=pid, position=position, statistics=dict(minutes=minutes, points=pts))
+
+    home = dict(
+        teamId=10, teamTricode="A", statistics=dict(points=8), players=[entry(1, "F", "5:00", 8)]
+    )
+    away = dict(
+        teamId=20,
+        teamTricode="B",
+        statistics=dict(points=0),
+        players=[entry(2, "", "0:00", 0), entry(3, "", "", 0)],
+    )
+    box = dict(gameId=gid, homeTeamId=10, awayTeamId=20, homeTeam=home, awayTeam=away)
+
+    def parse(**updates):
+        return roster._traditional({"boxScoreTraditional": box | updates}, players)
+
+    assert parse() == {1: ("F", roster.ROLE_SOURCE), 2: ("", roster.ROLE_SOURCE)}
+    for change in (
+        dict(gameId="0022600308"),
+        dict(awayTeamId=10),
+        dict(homeTeam=home | {"statistics": {"points": 7}}),
+        dict(awayTeam=away | {"players": []}),
+        dict(awayTeam=away | {"players": [entry(2, "", "", 0)]}),
+        dict(awayTeam=away | {"players": [entry(2, "X", "0:00", 0)]}),
+        dict(awayTeam=away | {"players": [entry(2, "", "0:00", 1)]}),
+        dict(awayTeam=away | {"players": [entry(3, "", "0:00", 0)]}),
+    ):
+        with pytest.raises(ValueError):
+            parse(**change)
+
+
+def test_require_complete_paired_five_player_lineups():
+    gid = "0022600001"
+    players = pd.DataFrame(
+        dict(
+            game_id=gid,
+            player_id=range(12),
+            team_id=[10] * 6 + [20] * 6,
+            season=roster.SEASON,
+            season_type=roster.KIND,
+            team_abbr=["A"] * 6 + ["B"] * 6,
+            player_name="Name",
+        )
+    )
+    roles = {
+        (gid, r.team_id, r.player_id): ("G" if r.player_id % 6 < 5 else "", roster.ROLE_SOURCE)
+        for r in players.itertuples()
+    }
+    assert roster._validate_roles(players, roles).starter_flag.sum() == 10
+    for altered in (
+        roles | {(gid, 10, 1): ("", roster.ROLE_SOURCE)},
+        roles | {(gid, 10, 5): ("F", roster.ROLE_SOURCE)},
+        roles | {(gid, 10, 1): ("F", "projected")},
+        roles | {(gid, 10, 1): ("X", roster.SCORER)},
+        {k: v for k, v in roles.items() if k[2] != 5},
+    ):
+        with pytest.raises(ValueError):
+            roster._validate_roles(players, altered)
+    with pytest.raises(ValueError, match="Duplicate"):
+        roster._validate_roles(pd.concat([players, players]), roles)
+    with pytest.raises(ValueError, match="Each team"):
+        roster._validate_roles(players.iloc[:6], {k: v for k, v in roles.items() if k[1] == 10})
