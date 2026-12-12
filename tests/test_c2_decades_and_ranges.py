@@ -20,8 +20,22 @@ pytestmark = [pytest.mark.query]
 @pytest.mark.parametrize(
     ("query", "route", "stat", "start", "per_season", "ascending"),
     [
-        ("most points in a season in the 2010s", "season_leaders", "pts", "2010-11", True, False),
-        ("most threes in a season in the 2010s", "season_leaders", "fg3m", "2010-11", True, False),
+        (
+            "most points in a season in the 2010s",
+            "season_leaders",
+            "pts_total",
+            "2010-11",
+            True,
+            False,
+        ),
+        (
+            "most threes in a season in the 2010s",
+            "season_leaders",
+            "fg3m_total",
+            "2010-11",
+            True,
+            False,
+        ),
         (
             "most points by a team in a season in the 2010s",
             "season_team_leaders",
@@ -102,7 +116,7 @@ def test_year_ranges_pass_the_leaderboard_check(query, start, end):
 @pytest.mark.parametrize(
     ("query", "route", "stat"),
     [
-        ("most points in a season this decade", "season_leaders", "pts"),
+        ("most points in a season this decade", "season_leaders", "pts_total"),
         ("Lakers best offensive season this decade", "season_team_leaders", "off_rating"),
         ("Lakers best seasons this decade", "team_record_leaderboard", "win_pct"),
     ],

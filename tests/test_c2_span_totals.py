@@ -2,8 +2,9 @@
 
 "most career points", "most playoff points all time" and "most points since
 2000" ranked the best scoring average; over a span the most points is the
-cumulative list. "per game" / "average" keeps the rate, and single-season
-boards and one-season questions are unchanged. Expected totals come from the
+cumulative list. "per game" / "average" keeps the rate. A single-season
+board's "most points in a season" is that season's total; one-season
+questions are unchanged. Expected totals come from the
 fixture CSVs.
 """
 
@@ -41,12 +42,22 @@ def test_span_most_is_a_total(query, stat):
 
 
 @pytest.mark.parametrize(
-    "query",
-    ["most points in a single season since 2000", "most points in any season since 2023"],
+    ("query", "stat"),
+    [
+        # "most points in a season" is the season total (the NBA record).
+        ("most points in a single season since 2000", "pts_total"),
+        ("most points in any season since 2023", "pts_total"),
+        ("most points in a season ever", "pts_total"),
+        ("most 3s in a season ever", "fg3m_total"),
+        # A rate stays a rate.
+        ("most points per game in a season ever", "pts"),
+        ("who averaged the most points in a season", "pts"),
+        ("highest scoring season ever", "pts"),
+    ],
 )
-def test_single_season_board_is_unchanged(query):
+def test_single_season_board(query, stat):
     kwargs = parse_query(query)["route_kwargs"]
-    assert kwargs["stat"] == "pts" and kwargs["per_season"] is True
+    assert kwargs["stat"] == stat and kwargs["per_season"] is True
 
 
 @pytest.mark.fixture_data
