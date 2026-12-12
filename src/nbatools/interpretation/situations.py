@@ -31,7 +31,7 @@ _SEED = re.compile(
     r"(?P<level>conference|division)(?: teams?| seeds?)?\b"
 )
 _MARGIN = re.compile(
-    r"\b(?:(non|excluding|outside of) )?(?:(?:decided )?within )?"
+    r"\b(?:(non) )?(?:(?:decided )?within )?"
     r"(close|1 possession|blowout)(?= (?:(?:away|road|neutral|home) )?"
     r"(?:games?|wins?|losses|record)\b)"
 )
@@ -61,7 +61,11 @@ def _schedule(text, context, notes):
         value, op = {"close": (5, "<="), "1 possession": (3, "<="), "blowout": (15, ">=")}[m[2]]
         if m[1]:
             op = ">" if op == "<=" else "<"
-        notes.append(f"Final scoring margin {op} {value} points.")
+        label = "one-possession" if m[2] == "1 possession" else m[2]
+        label = "non-" + label if m[1] else label
+        notes.append(
+            f"{label.capitalize()} games use a final scoring margin of {op} {value} points."
+        )
         stat = "final_abs_margin" if context.period else "abs_margin"
         return context.mark(**threshold(stat, str(value), op))
 

@@ -122,7 +122,6 @@ def _tree(tokens: list[str], conditions: list[dict], depth=1):
 
 def compile_conditions(text: str, conditions: list[dict]):
     """Consume only complete predicates. Unread words must still pass intent validation."""
-    text = re.sub(r"\b(?:except|excluding) (?:in |on )?", "not ", text)
     tokens = []
     for word in text.split():
         if word in _OUTCOME or word in _VENUE:
@@ -132,6 +131,13 @@ def compile_conditions(text: str, conditions: list[dict]):
             )
         else:
             tokens.append(word)
+    # "Excluding home wins" rejects only the intersection, leaving road wins
+    # and every loss. Explicit Boolean NOT keeps its ordinary precedence.
+    expression = re.sub(
+        r"\b(?:except|excluding|outside of) (?:in |on )?(!\d+(?: !\d+)+)?",
+        lambda m: f"not ( {m[1]} )" if m[1] else "not ",
+        " ".join(tokens),
+    )
     words = []
     steps = []
     part = []
@@ -155,7 +161,7 @@ def compile_conditions(text: str, conditions: list[dict]):
             steps.append(tree)
         part.clear()
 
-    for word in tokens:
+    for word in expression.split():
         if word.startswith("!") or word in _OPERATORS:
             if (
                 part

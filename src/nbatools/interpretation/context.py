@@ -193,7 +193,7 @@ def _period(text: str, context: Context):
 
     text = re.sub(
         r"\b(?:(double|triple) )?(?:(?:went|go|going) to (?:overtime|ot)|"
-        r"(?:overtime|ot)(?= (?:games?|wins?|losses|loss)\b))",
+        r"(?:overtime|ot)(?= (?:(?:home|road|away|neutral) )?(?:games?|wins?|losses|loss)\b))",
         extra,
         text,
     )

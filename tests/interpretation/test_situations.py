@@ -23,7 +23,11 @@ def ask(text):
         ("in one-possession games", {"stat": "abs_margin", "max_value": 3}),
         ("in close games", {"stat": "abs_margin", "max_value": 5}),
         ("in blowout games", {"stat": "abs_margin", "min_value": 15}),
-        ("excluding close games", {"stat": "abs_margin", "min_value": 5, "strict_min": True}),
+        ("non-close games", {"stat": "abs_margin", "min_value": 5, "strict_min": True}),
+        (
+            "excluding close games",
+            {"op": "not", "conditions": ({"stat": "abs_margin", "max_value": 5},)},
+        ),
     ],
 )
 def test_schedule_and_final_margin(phrase, step):
@@ -98,3 +102,22 @@ def test_final_game_margin_is_independent_of_period_credits():
     assert q.steps[1].stat == "final_abs_margin" and q.steps[1].min_value == 10
     q = ask("Luka first half points with absolute margin under 5")
     assert q.period == "H1" and q.steps[0].stat == "abs_margin"
+
+
+def test_compound_exclusion_preserves_a_single_boolean_scope():
+    q = ask("Luka total points excluding home wins")
+    (exclude,) = q.steps
+    (group,) = exclude.conditions
+    assert exclude.op == "not" and group.op == "and"
+    assert group.conditions[0].venue == "home" and group.conditions[1].wl == "W"
+    q = ask("Denver record excluding overtime road games")
+    assert q.period is None and q.steps[0].op == "not"
+    (group,) = q.steps[0].conditions
+    assert group.conditions[0].stat == "overtimes" and group.conditions[1].venue == "away"
+    q = ask("Denver record except in close home losses")
+    assert len(q.steps) == 1 and q.steps[0].op == "not"
+    (group,) = q.steps[0].conditions
+    assert group.op == "and" and len(group.conditions) == 3
+    assert group.conditions[0].stat == "abs_margin" and group.conditions[2].wl == "L"
+    q = ask("Luka total points excluding (home or losses)")
+    assert q.steps[0].op == "not" and q.steps[0].conditions[0].op == "or"
