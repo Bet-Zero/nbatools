@@ -84,6 +84,38 @@ class Subjects:
         )
 
 
+_FRANCHISE_NAMES = {
+    franchise_team_id(code): name
+    for name, code in sorted(TEAM_ALIASES.items(), key=lambda item: len(item[0]))
+    if franchise_team_id(code)
+}
+
+
+def direct_ids(text: str):
+    """Recognize labelled IDs before extracting years or other numbers."""
+    text = re.sub(r"\bplayer (?:id |#)([1-9][0-9]{0,8})\b", r"@p\1", text)
+
+    def club(match):
+        name = _FRANCHISE_NAMES.get(int(match[1]))
+        if not name:
+            raise Clarification("Choose an NBA team ID or team name.")
+        return name
+
+    text = re.sub(r"\bteam (?:id |#)([0-9]{10})\b", club, text)
+    games = []
+
+    def game(match):
+        games.extend(re.findall(r"[0-9]{10}", match[1]))
+        return " "
+
+    text = re.sub(
+        r"\bgames? (?:ids? |#)?(00[24][0-9]{7}(?: (?:and )?00[24][0-9]{7})*)\b", game, text
+    )
+    if re.search(r"\d{10}", text):
+        raise Clarification("Label each game or team ID and use ten digits.")
+    return " ".join(text.split()), games
+
+
 def _clubs(text: str, scope: Subjects, season: str, notes: list[str]):
     """Resolve current franchise aliases and retain unions of opponent teams."""
     year = int(season[:4])
@@ -162,6 +194,14 @@ def _mentions(text: str, resolve: Resolver, scope: Subjects, season: str, compet
     i = 0
     lookup = partial(player_id, season=season) if resolve is player_id else resolve
     while i < len(words):
+        if words[i].startswith("@p") and words[i][2:].isnumeric():
+            pid = int(words[i][2:])
+            output.append(f"@{len(names)}")
+            names.append((pid, words[i]))
+            if not scope.teams and len(names) == 1:
+                scope.players.append(pid)
+            i += 1
+            continue
         if words[i] in _RESERVED or not words[i][0].isalpha():
             output.append(words[i])
             i += 1

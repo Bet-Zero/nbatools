@@ -144,13 +144,16 @@ def _bounds(match, tokens, now, span, latest):
     return start, end
 
 
-def extract_calendar(text: str, notes: list[str]):
+def extract_calendar(text: str, notes: list[str], game_ids: list[str]):
     now = today()
     current = int(season_for_date(now)[:4])
     competitions = [
         "Regular Season" if m[0] == "regular season" else "Playoffs"
         for m in _COMPETITION.finditer(text)
     ]
+    competitions.extend(
+        "Playoffs" if gid.startswith("004") else "Regular Season" for gid in game_ids
+    )
     competition = unique(competitions, "Choose regular season or playoffs.", "Regular Season")
     if not competitions:
         notes.append("Regular season by default.")
@@ -193,6 +196,13 @@ def extract_calendar(text: str, notes: list[str]):
         if span and (inferred[0] < span[0] or inferred[1] > span[1]):
             raise Clarification("Choose calendar dates within the requested season range.")
         span = span or inferred
+    if game_ids:
+        # NBA game IDs encode the competition and two-digit season start.
+        years = [int(gid[3:5]) for gid in game_ids]
+        years = [y + (1900 if y >= 96 else 2000) for y in years]
+        if span and (min(years) < span[0] or max(years) > span[1]):
+            raise Clarification("Check the season or game IDs.")
+        span = span or (min(years), max(years))
     if not span:
         notes.append(f"Default season: {int_to_season(latest)}.")
         span = latest, latest

@@ -80,3 +80,31 @@ def test_overtime_boxes_and_whole_games_are_distinct():
 def test_incompatible_scope(text):
     with pytest.raises((Unsupported, Clarification)):
         ask(text)
+
+
+def test_explicit_ids_keep_game_leading_zeros_and_determine_the_default_scope():
+    q = ask("Player ID 1626168 total rebounds in overtime in game ID 0022400143")
+    assert q.player_ids == (1626168,) and q.game_ids == ("0022400143",)
+    assert q.season == "2024-25" and q.period == "OT"
+    q = ask("Team ID 1610612741 record vs team ID 1610612762 in games 0049600088 and 0049600087")
+    assert q.season_type == "Playoffs" and q.season == "1996-97"
+    assert q.team_ids == (1610612741,) and q.opponent_ids == (1610612762,)
+    assert q.game_ids == ("0049600088", "0049600087")
+    q = ask("Denver record without player #203999 in 2025-26")
+    assert q.steps[0].player_id == 203999 and q.steps[0].state == "without"
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "in December 2025 in game 0022400143",
+        "in games 0022400143 and 0042400412",
+        "in the playoffs in game 0022400143",
+        "in game 00224001434",
+        "in game 0052400101",
+        "for team ID 9999999999",
+    ],
+)
+def test_invalid_ids_or_conflicting_scope(words):
+    with pytest.raises(Clarification):
+        ask(f"Luka points {words}")

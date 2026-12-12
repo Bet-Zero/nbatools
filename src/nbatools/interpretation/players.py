@@ -35,7 +35,7 @@ from nbatools.interpretation.measures import (
     STAT as _METRIC,
 )
 from nbatools.interpretation.sequences import extract_sequence
-from nbatools.interpretation.subjects import subjects
+from nbatools.interpretation.subjects import direct_ids, subjects
 
 _GAMES = r"(?:(?:such|qualifying|matching) )?(?:games?|appearances?|gp|meetings?)\b"
 _FLOOR = re.compile(
@@ -134,7 +134,7 @@ def interpret(
 ) -> tuple[PlayerGameRequest, tuple[str, ...]]:
     """Translate the complete question and report applied defaults without querying statistics."""
     text = normalize(query)
-    if not text or len(text.split()) > 128 or re.search(r"\d{10}", text):
+    if not text or len(text.split()) > 128:
         raise Clarification("Ask a single basketball question.")
     if text.count("(") != text.count(")") or text.count("(") > 8:
         raise Clarification("Check the parentheses around the conditions.")
@@ -142,6 +142,7 @@ def interpret(
         raise Unsupported("Use names and write against to identify an opponent.")
     if re.search(r"\b(?:(?:point|shooting) guards?|(?:power|small) forwards?)\b", text):
         raise Unsupported("Position evidence covers guards, forwards and centers.")
+    text, game_ids = direct_ids(text)
     text = canonicalize(text)
     slots = _Slots()
     individual = re.search(
@@ -150,7 +151,7 @@ def interpret(
     text, context = extract_context(text)
     if context.calculation:
         slots.modes.append(context.calculation)
-    text, calendar = extract_calendar(text, slots.notes)
+    text, calendar = extract_calendar(text, slots.notes, game_ids)
     minimum = unique(
         (int(next(g for g in m.groups() if g)) for m in _FLOOR.finditer(text)),
         "Choose one minimum number of games.",
@@ -356,6 +357,7 @@ def interpret(
             **calendar,
             **sequence,
             period=context.period,
+            game_ids=game_ids or None,
             **scope.fields(),
             steps=slots.steps,
             metric=metric or "pts",
