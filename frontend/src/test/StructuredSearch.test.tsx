@@ -202,6 +202,36 @@ function mockApi(search: (page: SearchPage) => Promise<Response>) {
   );
 }
 
+it("resumes both unfinished drafts when switching between search modes", async () => {
+  const api = vi.fn();
+  mockApi(api);
+  const user = userEvent.setup();
+  render(<App />);
+  await user.type(screen.getByLabelText("Ask an NBA question"), "Luka in");
+  await user.click(screen.getByRole("button", { name: "Builder" }));
+  await user.selectOptions(
+    screen.getByRole("combobox", { name: "Season" }),
+    "2024-25",
+  );
+  await user.type(screen.getByLabelText("Player IDs (optional)"), "Luka Don");
+  await user.click(screen.getByRole("button", { name: "+ Last games" }));
+  fireEvent.change(screen.getByLabelText("Last games per player"), {
+    target: { value: "12" },
+  });
+  await user.click(screen.getByRole("button", { name: "Ask a question" }));
+  expect(screen.getByLabelText("Ask an NBA question")).toHaveValue("Luka in");
+  expect(screen.queryByRole("form", { name: "Build a search" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Builder" }));
+  expect(screen.getByRole("combobox", { name: "Season" })).toHaveValue(
+    "2024-25",
+  );
+  expect(screen.getByLabelText("Player IDs (optional)")).toHaveValue(
+    "Luka Don",
+  );
+  expect(screen.getByLabelText("Last games per player")).toHaveValue(12);
+  expect(api).not.toHaveBeenCalled();
+});
+
 it("ignores late replies after editing and keeps known zero visible", async () => {
   let resolve!: (value: Response) => void;
   const slow = new Promise<Response>((done) => {

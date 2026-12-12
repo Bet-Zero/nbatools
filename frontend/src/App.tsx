@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Activity, useEffect, useRef, useState } from "react";
 import { fetchHealth } from "./api/client";
 import type { Question, SavedQuery } from "./api/savedQueryTypes";
 import type { GameRequest } from "./api/search";
@@ -49,8 +49,10 @@ export default function App() {
     restore(input) {
       setBuilder("request" in input);
       setLoaded(null);
-      if ("request" in input) setInitial(input.request);
-      else setDraft(input.query);
+      if ("request" in input) {
+        setInitial(input.request);
+        setFormKey((key) => key + 1);
+      } else setDraft(input.query);
     },
   });
 
@@ -75,10 +77,12 @@ export default function App() {
     requestAnimationFrame(() => input.current?.focus());
   }
 
-  function editSearch(request: GameRequest) {
+  function editSearch(request?: GameRequest) {
     reset();
-    setInitial(request);
-    setFormKey((k) => k + 1);
+    // Switching modes resumes an unfinished form, including unresolved names.
+    // Editing a specific answer or saved search starts from its own scope.
+    if (request) setInitial(request);
+    if (request || !formKey) setFormKey((key) => key + 1);
     setBuilder(true);
     requestAnimationFrame(() => {
       controls.current?.querySelector("select")?.focus({ preventScroll: true });
@@ -159,7 +163,7 @@ export default function App() {
                 size="sm"
                 onClick={() => {
                   setLoaded(null);
-                  editSearch(initial);
+                  editSearch();
                 }}
               >
                 Builder
@@ -192,17 +196,19 @@ export default function App() {
               </Button>
             )}
           </div>
-          {builder && !current && (
-            <SearchForm
-              key={formKey}
-              busy={busy}
-              initial={initial}
-              onEdit={reset}
-              onSearch={(request) => {
-                setInitial(request);
-                void search({ request });
-              }}
-            />
+          {formKey > 0 && (
+            <Activity mode={builder && !current ? "visible" : "hidden"}>
+              <SearchForm
+                key={formKey}
+                busy={busy}
+                initial={initial}
+                onEdit={reset}
+                onSearch={(request) => {
+                  setInitial(request);
+                  void search({ request });
+                }}
+              />
+            </Activity>
           )}
         </div>
       }
