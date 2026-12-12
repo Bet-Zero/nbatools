@@ -353,6 +353,7 @@ def prepare_candidate(
         latest_complete_slate=through,
         yesterday=yesterday,
         yesterday_games=yesterday_games,
+        finals_by_date=finals.game_date.value_counts().to_dict(),
         added_game_ids=sorted(final_games - old_games),
     )
     # The calendar can be unchanged on an off day, but do not let a quiet

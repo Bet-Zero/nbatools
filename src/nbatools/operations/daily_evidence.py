@@ -11,7 +11,8 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from nbatools.data.generation_manifest import manifest_bytes, parse_generation_files
 from nbatools.data.qualified_slices import RECEIPT, _validate_receipt, directory
@@ -53,6 +54,10 @@ class DailyAuthority:
     base_generation: str
     base_manifest_sha256: str
     base_receipt_sha256: str
+    # Computed by reading retained originals and the independently stored archive.
+    # They never come from the receipt being checked.
+    sources_sha256: str
+    archive_sha256: str
 
 
 def sha(raw: bytes) -> str:
@@ -65,6 +70,7 @@ def _require(condition, reason):
 
 
 def _time(value):
+    _require(isinstance(value, str), "invalid timestamp")
     stamp = datetime.fromisoformat(value)
     _require(stamp.utcoffset() is not None, "timestamp requires a timezone")
     return stamp
@@ -97,7 +103,21 @@ def _scope(manifest, generation, digest, raw):
     return entries, scope
 
 
-def _sources(receipt, scope):
+def source_fingerprint(observed):
+    body = {
+        key: observed.get(key, {})
+        for key in (
+            "source_revision",
+            "source_committed_at",
+            "sources",
+            "exact_boxes",
+            "finals_by_date",
+        )
+    }
+    return sha(json.dumps(body, sort_keys=True, allow_nan=False).encode())
+
+
+def _sources(receipt, scope, authority):
     report = receipt["observation"]
     revision = report["source_revision"]
     sources = report["sources"]
@@ -126,20 +146,52 @@ def _sources(receipt, scope):
             and 0 < item["bytes"] <= 100000,
             "exact box source",
         )
+    _require(source_fingerprint(report) == authority.sources_sha256, "source capture differs")
     schedule = sources["schedule"]
     checked = _time(receipt["checked_at"])
     capture = _time(schedule["source_as_of"])
     _require(
         capture <= _time(report["source_committed_at"]) <= checked
         and checked == _time(schedule["checked_at"])
-        and checked - capture <= timedelta(hours=24 if report["yesterday_games"] else 72)
+        and checked - capture <= timedelta(hours=24)
         and schedule["source_as_of"] == scope["source_as_of"]
         and schedule["sha256"] == scope["source_schedule_sha256"],
         "schedule cutoff or stale observation",
     )
+    today = checked.astimezone(ZoneInfo("America/Detroit")).date()
+    yesterday = str(today - timedelta(days=1))
+    dates = report["finals_by_date"]
+    _require(
+        isinstance(dates, dict)
+        and bool(dates)
+        and all(
+            isinstance(day, str)
+            and str(date.fromisoformat(day)) == day <= str(today)
+            and type(count) is int
+            and 1 <= count <= 15
+            for day, count in dates.items()
+        )
+        and max(dates) == scope["through"]
+        and sum(dates.values()) == report["finals"]
+        and report["yesterday"] == yesterday
+        and type(report["yesterday_games"]) is int
+        and report["yesterday_games"] == dates.get(yesterday, 0),
+        "scheduled finals by date",
+    )
     sizes = {d["name"]: d["row_count"] for d in scope["validation"]["datasets"]}
     _require(
-        sizes["games"] == schedule["reported_finals"] == report["finals"]
+        all(
+            type(value) is int
+            for value in (
+                *sizes.values(),
+                schedule["reported_finals"],
+                schedule["scheduled_rows"],
+                report["finals"],
+                report["team_rows"],
+                report["player_rows"],
+            )
+        )
+        and sizes["games"] == schedule["reported_finals"] == report["finals"]
         and sizes["team_game_stats"] == report["team_rows"] == sizes["games"] * 2
         and sizes["player_game_stats"] == report["player_rows"]
         and sizes["schedule"] == schedule["scheduled_rows"]
@@ -192,7 +244,7 @@ def verify_transition(receipt: dict, authority: DailyAuthority):
     )
     inputs = {path: after[str(SLICE / path)].sha256 for path in (*FILES, RECEIPT)}
     _require(generation == candidate_name(inputs, authority.base_manifest_sha256), "candidate ID")
-    _sources(receipt, new)
+    _sources(receipt, new, authority)
     return new
 
 
@@ -209,7 +261,10 @@ def verify_daily_receipt(receipt: dict, authority: DailyAuthority, *, rehearsal:
         and pointer["previous_generation_id"] == authority.base_generation
         and pointer["manifest_sha256"] == manifest
         and type(pointer["schema_version"]) is int
-        and pointer["schema_version"] == 1,
+        and pointer["schema_version"] == 1
+        and _time(receipt["checked_at"])
+        <= _time(pointer["published_at"])
+        <= _time(scope["source_as_of"]) + timedelta(hours=24),
         "target or pointer",
     )
     backup = receipt["backup"]
@@ -217,6 +272,8 @@ def verify_daily_receipt(receipt: dict, authority: DailyAuthority, *, rehearsal:
         backup["generation_id"] == generation
         and backup["manifest_sha256"] == manifest
         and SHA.fullmatch(backup["archive_sha256"])
+        and backup["archive_sha256"] == authority.archive_sha256
+        and type(backup["files"]) is int
         and backup["files"] == len(receipt["manifest"]["files"])
         and backup["verified"] is True,
         "independent backup",
@@ -225,6 +282,8 @@ def verify_daily_receipt(receipt: dict, authority: DailyAuthority, *, rehearsal:
     after = receipt["served_probe"]
     _require(
         before == after
+        and after["ready"] is True
+        and after["monitor"] is True
         and before["generation"] == generation
         and before["cutoff"] == scope["through"]
         and before["health"] == "ok"

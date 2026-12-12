@@ -1,7 +1,10 @@
 """Scheduled evidence is checked separately from registered manual activations."""
 
+import csv
 import json
+from collections import Counter
 from copy import deepcopy
+from dataclasses import replace
 
 import pytest
 
@@ -22,7 +25,9 @@ def transition(restored_data):
     base = json.loads(raw)
     old = (restored_data / evidence.SLICE / evidence.RECEIPT).read_text()
     prior = json.loads(old)
-    approved = evidence.DailyAuthority("a" * 40, restored_data.name, evidence.sha(raw), "e" * 64)
+    approved = evidence.DailyAuthority(
+        "a" * 40, restored_data.name, evidence.sha(raw), "e" * 64, "", "f" * 64
+    )
     after = deepcopy(prior)
     records = {r["name"]: r for r in after["validation"]["datasets"]}
     assert set(records) == evidence.DAILY_DATASETS
@@ -58,6 +63,8 @@ def transition(restored_data):
         scheduled_rows=records["schedule"]["row_count"],
         reported_finals=records["games"]["row_count"],
     )
+    with (restored_data / evidence.SLICE / records["games"]["path"]).open() as stream:
+        dates = Counter(row["game_date"] for row in csv.DictReader(stream))
     answers = {
         key: evidence.sha(key.encode())
         for key in ("historical", "current_record", "current_blocks", "current_assists")
@@ -93,7 +100,9 @@ def transition(restored_data):
             source_committed_at=checked,
             sources=sources,
             changed_files=sorted(changed),
-            yesterday_games=1,
+            finals_by_date=dict(dates),
+            yesterday=after["through"],
+            yesterday_games=dates[after["through"]],
             latest_complete_slate=after["through"],
             finals=records["games"]["row_count"],
             team_rows=records["team_game_stats"]["row_count"],
@@ -117,7 +126,9 @@ def transition(restored_data):
         served_probe=deepcopy(probe),
         reference_answers=deepcopy(answers),
     )
-    return approved, receipt
+    return replace(
+        approved, sources_sha256=evidence.source_fingerprint(receipt["observation"])
+    ), receipt
 
 
 @pytest.mark.needs_data
@@ -135,6 +146,17 @@ def test_receipt_and_tampering(transition):
         ("manifest.generation_id", "forged"),
         ("base_slice", "{}"),
         ("verified_pointer.previous_generation_id", "other"),
+        ("verified_pointer.published_at", None),
+        ("verified_pointer.published_at", "1990-01-01T00:00:00Z"),
+        ("verified_pointer.published_at", "2026-12-07T00:00:00Z"),
+        ("served_probe.ready", 1),
+        ("served_probe.monitor", 1),
+        ("observation.yesterday_games", False),
+        ("observation.yesterday_games", -1),
+        ("observation.yesterday_games", 0),
+        ("observation.sources.finder.sha256", "b" * 64),
+        ("observation.sources.player_logs.blob", "a" * 40),
+        ("backup.archive_sha256", "a" * 64),
         ("observation.source_revision", "d" * 40),
         ("observation.sources.finder.path", "raw/other.csv"),
         ("observation.sources.schedule.source_as_of", "2026-11-01T00:00:00Z"),
