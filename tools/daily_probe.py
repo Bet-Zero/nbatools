@@ -1,0 +1,221 @@
+"""Probe the local API in a fresh process and compare it with raw-score calculations."""
+
+from __future__ import annotations
+
+import csv
+import json
+import os
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from nbatools.operations.daily_evidence import KIND, SEASON, SLICE, sha
+from nbatools.operations.deployment_monitoring import SmokeCase
+from nbatools.operations.production_monitoring import (
+    ProductionMonitorCase,
+    default_production_monitor_cases,
+    run_production_monitor,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+SAMPLES = {
+    "historical": dict(player_ids=[203999], calculation="total", metric="pts", season="2023-24"),
+    "current_record": dict(
+        subject="team", team_ids=[1610612747], calculation="record", metric="pts"
+    ),
+    "current_blocks": dict(player_ids=[1641705], calculation="total", metric="blk"),
+    "current_assists": dict(player_ids=[203076], calculation="total", metric="ast"),
+}
+QUERIES = {key: {"season": SEASON, "season_type": KIND, **case} for key, case in SAMPLES.items()}
+
+
+def _rows(root, season, dataset):
+    folder = root / SLICE if season == SEASON else root
+    with (folder / "raw" / dataset / f"{season}_regular_season.csv").open() as stream:
+        yield from csv.DictReader(stream)
+
+
+def reference_samples(root: Path):
+    """No engine imports. Compute each sample directly from both scores and the source box."""
+    expected = {}
+    for key, query in QUERIES.items():
+        season = query["season"]
+        team = query.get("subject") == "team"
+        identity = "team_id" if team else "player_id"
+        who = query[f"{identity}s"][0]
+        scores = {
+            (r["game_id"], r["team_id"]): int(r["pts"])
+            for r in _rows(root, season, "team_game_stats")
+        }
+        games = []
+        total = wins = 0
+        for row in _rows(root, season, "team_game_stats" if team else "player_game_stats"):
+            if int(row[identity]) == who:
+                gid = row["game_id"]
+                games.append(gid)
+                total += int(row[query["metric"]])
+                wins += scores[gid, row["team_id"]] > scores[gid, row["opponent_team_id"]]
+        if not games or len(games) != len(set(games)):
+            raise ValueError(f"Missing or duplicate sample games for {key}")
+        expected[key] = dict(
+            game_ids=sorted(games),
+            total=total,
+            games=len(games),
+            wins=wins,
+            losses=len(games) - wins,
+            value=wins / len(games) if team else total,
+            cutoff=max(r["game_date"] for r in _rows(root, season, "games")),
+        )
+    return expected
+
+
+def answer_hashes(samples):
+    return {key: sha(json.dumps(row, sort_keys=True).encode()) for key, row in samples.items()}
+
+
+def _check_answer(document, sample, name, generation):
+    result = document["result"]
+    (row,) = result["rows"]
+    query = QUERIES[name]
+    identity = "team_id" if "team_ids" in query else "player_id"
+    observed = {field: result["matched"][field] for field in ("games", "total", "wins", "losses")}
+    observed.update(game_ids=sorted(row["game_ids"]), value=row["value"], cutoff=result["cutoff"])
+    if (
+        document["ok"] is not True
+        or result["generation"] != generation
+        or result["complete"] is not True
+        or row[identity] != query[f"{identity}s"][0]
+        or any(type(value) is bool for value in observed.values())
+        or observed != sample
+        or name == "current_record"
+        and result["matched"]["totals"]["tov"] is not None
+    ):
+        raise ValueError(f"Served answer differs from the independent raw check for {name}")
+    return observed
+
+
+def _exercise(client, generation, checked, expected):
+    responses = {}
+
+    def fetch(url, method, body, timeout):
+        path = urlsplit(url).path
+        response = client.request(method, path, json=body)
+        name = path if body is None else next(k for k, q in QUERIES.items() if q == body)
+        responses[name] = response.json()
+        return response.status_code, dict(response.headers), response.content
+
+    cutoff = expected["current_record"]["cutoff"]
+    cases = default_production_monitor_cases()
+    cases.append(
+        ProductionMonitorCase(
+            SmokeCase(
+                "freshness",
+                "/freshness",
+                expected_json_fields={
+                    "status": "fresh",
+                    "current_through": cutoff,
+                    "active_generation": generation,
+                    "missing_due_game_ids.__len__": 0,
+                    "max_active_lag_hours": 24,
+                },
+            ),
+            10_000,
+        )
+    )
+    for key, query in QUERIES.items():
+        cases.append(
+            ProductionMonitorCase(
+                SmokeCase(
+                    key,
+                    "/structured-query",
+                    "POST",
+                    query,
+                    expected_json_fields={
+                        "ok": True,
+                        "result.generation": generation,
+                        "result.matched.games": expected[key]["games"],
+                        "result.matched.total": expected[key]["total"],
+                    },
+                ),
+                17_000,
+            )
+        )
+    report = run_production_monitor(
+        "http://isolated.invalid", expected_generation=generation, cases=cases, fetcher=fetch
+    )
+    failures = set(report.failures) - {"freshness", "readiness"}
+    if failures:
+        raise ValueError(f"API checks failed: {sorted(failures)}")
+    answers = {
+        key: _check_answer(responses[key], sample, key, generation)
+        for key, sample in expected.items()
+    }
+    status, ready = responses["/freshness"], responses["/readiness"]
+    active = ready["slices"][-1]
+    if not (
+        status["active_generation"] == ready["active_generation"] == generation
+        and status["current_through"] == active["current_through"] == cutoff
+        and status["checked_at"] == ready["checked_at"]
+        and datetime.fromisoformat(ready["checked_at"]) == checked.replace(microsecond=0)
+        and status["missing_due_game_ids"] == active["missing_due_game_ids"]
+        and status["max_active_lag_hours"] == ready["max_active_lag_hours"] == 24
+        and (status["status"] == "fresh") is ready["ready"]
+        and report.ok is ready["ready"]
+    ):
+        raise ValueError(f"Freshness, readiness or monitor disagreement: {report.failures}")
+    return dict(
+        generation=generation,
+        cutoff=cutoff,
+        health=responses["/health"]["status"],
+        ready=ready["ready"],
+        freshness=status["status"],
+        monitor=report.ok,
+        missing_due_games=active["missing_due_game_ids"],
+        checked_at=checked.isoformat(),
+        answers=answer_hashes(answers),
+    )
+
+
+def local_probe(store: Path, generation: str, checked: datetime, *, direct=False):
+    """Select the candidate explicitly before switching, then require active-pointer reads."""
+    env = {
+        "PATH": os.defpath,
+        "PYTHONPATH": str(ROOT / "src"),
+        "DATA_SOURCE": "local",
+        "NBATOOLS_DATA_ROOT": str(store.resolve()),
+    }
+    if direct:
+        env["NBATOOLS_DATA_GENERATION"] = generation
+    result = subprocess.run(
+        [sys.executable, "-m", "tools.daily_probe", generation, checked.isoformat()],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        timeout=150,
+        text=True,
+    )
+    if result.returncode != 0:
+        raise ValueError(f"Local API probe failed: {result.stderr.strip().splitlines()[-1:]}")
+    return json.loads(result.stdout)
+
+
+def main():
+    if os.environ.get("DATA_SOURCE") != "local" or not os.environ.get("NBATOOLS_DATA_ROOT"):
+        raise ValueError("Probe requires an isolated local root")
+    from fastapi.testclient import TestClient
+
+    from nbatools.http.api import app
+    from nbatools.operations.readiness import replay_time
+
+    generation, stamp = sys.argv[1:]
+    checked = datetime.fromisoformat(stamp)
+    root = Path(os.environ["NBATOOLS_DATA_ROOT"]) / "data/generations" / generation
+    expected = reference_samples(root)
+    with replay_time(checked), TestClient(app) as client:
+        print(json.dumps(_exercise(client, generation, checked, expected)))
+
+
+if __name__ == "__main__":
+    main()
