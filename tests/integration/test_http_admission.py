@@ -189,9 +189,12 @@ def test_fastapi_rejects_body_before_json_parsing() -> None:
     assert response.json()["error"] == "payload_too_large"
 
 
-def test_league_history_waits_within_the_existing_deadline_without_blocking_small_queries():
+def test_league_history_waits_within_deadline_and_keeps_small_queries_available(monkeypatch):
+    from contextvars import ContextVar
+
     from nbatools.engine import PlayerGameRequest
-    from nbatools.http.search import history_capacity
+    from nbatools.engine.page import Page
+    from nbatools.http import search
 
     base = dict(
         season="1996-97",
@@ -200,20 +203,35 @@ def test_league_history_waits_within_the_existing_deadline_without_blocking_smal
         metric="pts",
         calculation="total",
     )
-    full = PlayerGameRequest(**base)
+    full = Page(request=PlayerGameRequest(**base))
+    marker = ContextVar("marker", default=None)
+    called = []
+    current = threading.get_ident()
 
-    def run(request):
-        with history_capacity(request):
-            return True
+    def observed(page):
+        called.append(page)
+        return marker.get(), threading.get_ident()
 
-    immediate = AdmissionController(query_timeout_seconds=0.1)
-    with history_capacity(full):
-        for small in [dict(player_ids=[2544]), dict(subject="team"), dict(end_season=None)]:
-            assert immediate.run_query("small", lambda: run(PlayerGameRequest(**(base | small))))
+    monkeypatch.setattr(search, "answer", observed)
+    gate = threading.Event()
+    blocker = search._HISTORY.submit(gate.wait, 5)
+    try:
+        for small in (dict(player_ids=[2544]), dict(subject="team"), dict(end_season=None)):
+            page = Page(request=PlayerGameRequest(**(base | small)))
+            assert search._serve_page(page) == (None, current)
+        immediate = AdmissionController(query_timeout_seconds=0.1)
         with pytest.raises(AdmissionRejected) as caught:
-            immediate.run_query("large", lambda: run(full))
+            immediate.run_query("large", lambda: search._serve_page(full))
         assert caught.value.error == "execution_timeout"
-    # A failing calculation also releases its reserved capacity.
-    with pytest.raises(ValueError), history_capacity(full):
-        raise ValueError("missing measure")
-    assert immediate.run_query("second", lambda: run(full))
+    finally:
+        gate.set()
+        blocker.result(timeout=5)
+
+    token = marker.set("caller")
+    try:
+        value, worker = search._serve_page(full)
+        assert value == "caller" and worker != current
+    finally:
+        marker.reset(token)
+    assert called.count(full) == 1  # An expired job never enters the engine.
+    assert search._serve_page(full) == (None, worker)
