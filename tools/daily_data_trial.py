@@ -237,6 +237,14 @@ def reconcile_boxes(
         lost = prior.index.difference(current.index)
         if len(lost):
             raise ValueError(f"Published {label} rows disappeared: {lost.tolist()[:20]}")
+        old_games = prior.index.get_level_values(0)
+        old_keys = current.index[current.index.get_level_values(0).isin(old_games)]
+        added = old_keys.difference(prior.index)
+        if len(added) or old_keys.has_duplicates:
+            raise ValueError(
+                f"Changed published {label} identities require separate qualification: "
+                f"{added.tolist()[:20]}"
+            )
         fields = list(ADDITIVE)
         before = prior[[field.lower() for field in fields]].set_axis(fields, axis=1)
         after = current.loc[before.index, fields]

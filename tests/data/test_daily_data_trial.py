@@ -41,7 +41,9 @@ def test_partial_slate_and_lost_game_hold_until_complete():
     assert check_slate(recovered, recovered, observed, day_off) == pending.game_date.item()
 
 
-@pytest.mark.parametrize("damage", ["duplicate", "missing_side", "new_revision", None])
+@pytest.mark.parametrize(
+    "damage", ["duplicate", "missing_side", "new_revision", "extra_person", None]
+)
 def test_box_score_failures_and_confirmed_correction(tmp_path, damage):
     stats = dict.fromkeys(ADDITIVE, 0)
     team, player, prior_team, prior_player = [], [], [], []
@@ -61,6 +63,10 @@ def test_box_score_failures_and_confirmed_correction(tmp_path, damage):
     if damage == "duplicate":
         player = pd.concat([player, player.iloc[:1]], ignore_index=True)
         error = "Duplicate player"
+    elif damage == "extra_person":
+        extra = player.iloc[:1].assign(TOV=0, PLAYER_ID=9999999, MIN=99)
+        player = pd.concat([player, extra], ignore_index=True)
+        error = "Changed published player identities"
     elif damage == "missing_side":
         team = team.iloc[1:]
         error = "sides differ"
