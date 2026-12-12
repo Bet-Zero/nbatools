@@ -26,8 +26,8 @@ describe("Local drafts", () => {
     vi.stubGlobal("fetch", requests);
     const user = userEvent.setup();
     render(<App />);
-    expect(screen.getByRole("form", { name: "Build a search" })).toBeVisible();
-    const draft = screen.getByLabelText("Draft an NBA question");
+    expect(screen.getByRole("button", { name: "Builder" })).toBeVisible();
+    const draft = screen.getByLabelText("Ask an NBA question");
     expect(draft).toHaveValue("LeBron");
     await user.clear(draft);
     await user.type(draft, "Celtics record in 2024–25");
@@ -40,7 +40,6 @@ describe("Local drafts", () => {
       screen.getByRole("button", { name: /Load saved query into query bar/ }),
     );
     expect(draft).toHaveValue("Celtics record in 2024–25");
-    expect(screen.queryByRole("button", { name: /Run/ })).toBeNull();
     await waitFor(() =>
       expect(requests.mock.calls.map(([url]) => url)).toEqual([
         "/health",
@@ -53,6 +52,6 @@ describe("Local drafts", () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Offline")));
     render(<App />);
     expect(await screen.findByText("API offline")).toBeVisible();
-    expect(screen.getByLabelText("Draft an NBA question")).toBeEnabled();
+    expect(screen.getByLabelText("Ask an NBA question")).toBeEnabled();
   });
 });

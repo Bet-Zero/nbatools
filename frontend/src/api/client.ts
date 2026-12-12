@@ -18,7 +18,7 @@ import type {
   QueryFeedbackPayload,
   QueryFeedbackResponse,
 } from "./types";
-import type { GameResult, SearchPage } from "./search";
+import type { GameResult, SearchInput } from "./search";
 import { ApiRequestError, retryAfterSeconds } from "./requestError";
 
 const BASE = "";
@@ -197,8 +197,8 @@ export async function saveAdminFeedbackTriage(
   );
 }
 
-export async function runSearch(page: SearchPage, signal: AbortSignal): Promise<GameResult> {
-  const { result } = await request<{ ok: true; result: GameResult }>("/structured-query", {
+export async function runSearch(page: SearchInput, signal: AbortSignal): Promise<GameResult> {
+  const { result } = await request<{ ok: true; result: GameResult }>("query" in page ? "/query" : "/structured-query", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(page),
@@ -207,7 +207,7 @@ export async function runSearch(page: SearchPage, signal: AbortSignal): Promise<
   if (!result?.request || !result.generation || !Array.isArray(result.rows) || !result.matched || !result.qualified) {
     throw new ApiRequestError("The service returned an incomplete answer. Please try again.", "invalid_response");
   }
-  if (page.generation && result.generation !== page.generation) {
+  if ("generation" in page && page.generation && result.generation !== page.generation) {
     throw new ApiRequestError("The data changed. Run your search again to see the latest version.", "generation_changed");
   }
   return result;

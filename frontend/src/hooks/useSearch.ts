@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { runSearch } from "../api/client";
 import { ApiRequestError } from "../api/requestError";
-import type { GameResult, SearchPage } from "../api/search";
+import type { GameResult, SearchInput } from "../api/search";
 
 interface Snapshot {
   result: GameResult;
@@ -11,7 +11,7 @@ interface Snapshot {
 interface Failure {
   message: string;
   code: string;
-  page: SearchPage;
+  page: SearchInput;
   action: Action;
 }
 
@@ -57,7 +57,7 @@ export default function useSearch() {
     focus(prior.scroll);
   }
 
-  async function search(page: SearchPage, action: Action = "new") {
+  async function search(page: SearchInput, action: Action = "new") {
     const scroll = window.scrollY;
     if (action === "new") reset();
     else stop();
@@ -104,7 +104,7 @@ export default function useSearch() {
 
   function retry() {
     if (!failure) return;
-    if (failure.code === "generation_changed") {
+    if (failure.code === "generation_changed" && "request" in failure.page) {
       void search({
         request: parents[0]?.result.request ?? failure.page.request,
       });

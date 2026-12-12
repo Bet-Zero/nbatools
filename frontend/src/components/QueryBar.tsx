@@ -9,6 +9,7 @@ interface Props {
   onHistoryPrevious?: () => boolean;
   onHistoryNext?: () => boolean;
   disabled: boolean;
+  busy?: boolean;
   label?: string;
   actionLabel?: string;
 }
@@ -21,6 +22,7 @@ const QueryBar = forwardRef<HTMLInputElement, Props>(function QueryBar(
     onHistoryPrevious,
     onHistoryNext,
     disabled,
+    busy = false,
     label = "Ask an NBA question",
     actionLabel = "Query",
   },
@@ -29,7 +31,7 @@ const QueryBar = forwardRef<HTMLInputElement, Props>(function QueryBar(
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     const q = value.trim();
-    if (q) onSubmit(q);
+    if (q && !busy && !disabled) onSubmit(q);
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
@@ -71,9 +73,9 @@ const QueryBar = forwardRef<HTMLInputElement, Props>(function QueryBar(
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder='Try "Shai points per game" or "celtics record without tatum"'
+          placeholder="Ask about players, games or rankings"
           autoComplete="off"
-          autoFocus={false}
+          maxLength={4000}
           disabled={disabled}
         />
         {value && !disabled && (
@@ -92,11 +94,11 @@ const QueryBar = forwardRef<HTMLInputElement, Props>(function QueryBar(
         type="submit"
         className={styles.submitButton}
         disabled={disabled || !value.trim()}
-        loading={disabled}
+        loading={busy}
         variant="primary"
         size="md"
       >
-        {disabled ? "Running…" : actionLabel}
+        {busy ? "Searching…" : actionLabel}
       </Button>
     </form>
   );

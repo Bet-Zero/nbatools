@@ -83,3 +83,5 @@ export interface GameResult {
   unit: string;
   notes: string[];
 }
+
+export type SearchInput = SearchPage | { query: string };

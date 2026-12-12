@@ -2,9 +2,9 @@ import { Button } from "../design-system";
 import styles from "./SampleQueries.module.css";
 
 const EXAMPLES = [
-  "Nikola Jokić’s last 10 games",
-  "Celtics record in 2024–25",
-  "Warriors playoff record in 2015–16",
+  "Who averaged the most points in wins with at least five assists in 2025–26, minimum 10 such games?",
+  "Show Luka Dončić’s points per game in 2025-26 wins with 5+ assists, home vs away",
+  "How many times did Nikola Jokić score 30+ points in his last ten games in 2024?",
 ];
 
 export default function SampleQueries({
@@ -18,7 +18,7 @@ export default function SampleQueries({
       aria-labelledby="example-questions"
     >
       <h2 id="example-questions" className={styles.panelTitle}>
-        Start a draft
+        Try a question
       </h2>
       <div className={styles.samples}>
         {EXAMPLES.map((query) => (

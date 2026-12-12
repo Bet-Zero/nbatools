@@ -100,3 +100,9 @@
     padding-inline: var(--space-2);
   }
 }
+
+.message h2 {
+  font-size: var(--font-h3);
+  margin-bottom: var(--space-2);
+  color: var(--accent-hover);
+}

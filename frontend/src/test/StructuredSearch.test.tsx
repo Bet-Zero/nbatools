@@ -217,6 +217,7 @@ it("ignores late replies after editing and keeps known zero visible", async () =
   mockApi(api);
   const user = userEvent.setup();
   render(<App />);
+  await user.click(screen.getByRole("button", { name: "Builder" }));
   const form = within(screen.getByRole("form", { name: "Build a search" }));
   await user.click(form.getByRole("button", { name: "Search" }));
   await user.selectOptions(
@@ -246,6 +247,7 @@ it("refuses a changed version on page two and offers a fresh search", async () =
   mockApi(api);
   const user = userEvent.setup();
   render(<App />);
+  await user.click(screen.getByRole("button", { name: "Builder" }));
   await user.click(screen.getByRole("button", { name: "Search" }));
   await user.click(await screen.findByRole("button", { name: "Next" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -258,3 +260,76 @@ it("refuses a changed version on page two and offers a fresh search", async () =
   expect(await screen.findByText("Data version other")).toBeVisible();
   expect(api).toHaveBeenLastCalledWith({ request });
 });
+
+it("translates only on natural submit and reuses its resolved request when editing", async () => {
+  const question =
+    "Who averaged the most assists in wins with 30+ points in 2024, minimum ten games?";
+  const posts: [string, unknown][] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url, init) => {
+      if (url === "/health") return Response.json({ status: "ok" });
+      if (url === "/freshness")
+        return Response.json({ status: "unknown", seasons: [] });
+      posts.push([url, JSON.parse(init.body)]);
+      return Response.json({ ok: true, result: answer() });
+    }),
+  );
+  const user = userEvent.setup();
+  render(<App />);
+  await user.type(
+    screen.getByLabelText("Ask an NBA question"),
+    question + "{Enter}",
+  );
+  expect(await screen.findByText("6.95 APG")).toBeVisible();
+  expect(posts).toEqual([["/query", { query: question }]]);
+  await user.click(screen.getByRole("button", { name: "Edit search" }));
+  expect(screen.queryByText("6.95 APG")).toBeNull();
+  expect(screen.getByRole("combobox", { name: "Measure" })).toHaveValue("ast");
+  expect(screen.getByRole("combobox", { name: "Outcome" })).toHaveValue("W");
+  expect(screen.getByRole("combobox", { name: "Stat" })).toHaveValue("pts");
+  await user.selectOptions(
+    screen.getByRole("combobox", { name: "Condition" }),
+    "equal",
+  );
+  await user.click(screen.getByRole("button", { name: "Search" }));
+  expect(posts[1]).toEqual([
+    "/structured-query",
+    {
+      request: {
+        ...request,
+        player_ids: null,
+        steps: [{ wl: "W" }, { stat: "pts", min_value: 30, max_value: 30 }],
+      },
+    },
+  ]);
+});
+
+it.each([
+  ["clarification", "Which did you mean?"],
+  ["unsupported", "That search isn’t supported"],
+  ["missing_evidence", "Coverage is incomplete"],
+])(
+  "preserves the question on %s and never shows a zero result",
+  async (error, heading) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url) => {
+        if (url === "/health") return Response.json({ status: "ok" });
+        if (url === "/freshness")
+          return Response.json({ status: "unknown", seasons: [] });
+        return Response.json(
+          { ok: false, error, detail: "Check the player." },
+          { status: 422 },
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    render(<App />);
+    const field = screen.getByLabelText("Ask an NBA question");
+    await user.type(field, "Smith in wins{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent(heading);
+    expect(field).toHaveValue("Smith in wins");
+    expect(screen.queryByLabelText("Query result")).toBeNull();
+  },
+);

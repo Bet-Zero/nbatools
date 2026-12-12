@@ -91,6 +91,7 @@
   }
 
   .queryBar input {
+    font-size: 16px;
     min-height: var(--space-12);
   }
 
