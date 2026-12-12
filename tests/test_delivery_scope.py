@@ -353,6 +353,7 @@ def test_existing_deployment_suppression_and_build_inputs_are_preserved():
     assert config["ignoreCommand"] == "node tools/delivery_scope.mjs vercel"
     assert config["git"]["deploymentEnabled"] == {
         "r2-validation/**": False,
+        "claude/**": False,
         "codex/*-production-gate": False,
     }
     assert config["buildCommand"] == "npm --prefix frontend ci && npm --prefix frontend run build"

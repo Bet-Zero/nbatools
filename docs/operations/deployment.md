@@ -63,8 +63,12 @@ evidence, AGENTS/ROADMAP/the checkpoint, Markdown under `docs/operations`,
 mixed changes and unclear history all build. If the build starts reading one of
 those paths, remove it from the list in the same change. Set the build variable
 `NBATOOLS_FORCE_BUILD=1` to force an environment-only redeploy.
-`vercel.json` turns off automatic deployments for `r2-validation/**` and
-`codex/*-production-gate` branches.
+`vercel.json` turns off automatic deployments for `r2-validation/**`,
+`claude/**` and `codex/*-production-gate` branches. Agent PR previews were
+turned off on 2026-12-12: no check used them, and they used up most of the
+Hobby plan's 100 deploys a day, which stopped production deploys on
+2026-12-11. A build that only fails on Vercel now first shows on `main`;
+Vercel then keeps the previous production version live.
 
 Keep the Vercel function entrypoints (10 in `vercel.json` today) under the
 Hobby plan's 12-function limit.
