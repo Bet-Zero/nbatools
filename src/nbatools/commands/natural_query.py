@@ -3514,8 +3514,26 @@ def _team_history_words(q: str) -> str:
     return f"{q[: m.start()]}by a {team} player ever{q[m.end() :]}"
 
 
+# "greatest scoring season", "best passing season ever": the ranked player
+# seasons, as "best scoring season" and "best assist season" read (these were
+# not understood).
+_SEASON_RANK_WORDS = re.compile(
+    r"\b(?P<rank>greatest|best|top)\s+(?P<n>\d{1,2}\s+)?(?:(?P<pass>passing|playmaking)|"
+    r"(?P<stat>scoring|rebounding|assist|blocking|shot[\s-]blocking))\s+(?P<s>seasons?)\b"
+)
+
+
+def _season_rank_words(q: str) -> str:
+    def repl(m: re.Match) -> str:
+        rank = "best" if m.group("rank") == "greatest" else m.group("rank")
+        stat = "assist" if m.group("pass") else m.group("stat")
+        return f"{rank} {m.group('n') or ''}{stat} {m.group('s')}"
+
+    return _SEASON_RANK_WORDS.sub(repl, q)
+
+
 def _history_words(q: str) -> str:
-    return _team_pair_words(_team_history_words(_IN_NBA_HISTORY.sub("ever", q)))
+    return _season_rank_words(_team_pair_words(_team_history_words(_IN_NBA_HISTORY.sub("ever", q))))
 
 
 # "lebron stats when he plays the celtics", "curry numbers when playing

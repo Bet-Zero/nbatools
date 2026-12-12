@@ -20,10 +20,11 @@ def _board(query: str) -> list[dict]:
     return executed.result.to_dict()["sections"]["leaderboard"]
 
 
-def test_highest_scoring_season_ever_is_a_player_season():
+@pytest.mark.parametrize("query", ["highest scoring season ever", "greatest scoring season ever"])
+def test_highest_scoring_season_ever_is_a_player_season(query):
     raw = data_read_csv("raw/player_game_stats/2018-19_regular_season.csv")
     harden = raw[raw.player_name == "James Harden"]
-    board = _board("highest scoring season ever")
+    board = _board(query)
     top = board[0]
     assert (top["player_name"], top["season"]) == ("James Harden", "2018-19")
     assert top["pts_per_game"] == pytest.approx(harden.pts.mean(), abs=0.01)
