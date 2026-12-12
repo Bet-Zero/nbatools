@@ -514,7 +514,34 @@ def test_presence_condition_resolves_its_own_pregame_basis(restored_data):
     assert set(actual.rows[0].game_ids) == expected
 
 
-def test_missing_position_is_unranked_and_visible():
+def test_missing_position_is_unranked_and_visible(restored_data):
+    import json
+    from collections import Counter
+
+    positions = {
+        r["player_id"]: r["position"] for r in records(restored_data, "rosters", "2025-26")
+    }
+    source = restored_data / "raw/player_directory/playerindex-2027.json"
+    if source.is_file():
+        table = json.loads(source.read_bytes())["resultSets"][0]
+        for raw in table["rowSet"]:
+            player = dict(zip(table["headers"], raw, strict=True))
+            if player["TO_YEAR"] == "2025" and player["POSITION"]:
+                positions.setdefault(str(player["PERSON_ID"]), player["POSITION"])
+    games = [
+        r for r in records(restored_data, "player_game_stats", "2025-26") if int(r["pts"]) >= 7
+    ]
+    frequency = Counter(r["player_id"] for r in games)
+    totals, counts = Counter(), Counter()
+    for game in games:
+        pid = game["player_id"]
+        if frequency[pid] >= 3:
+            position = positions.get(pid)
+            totals[position] += int(game["ast"])
+            counts[position] += 1
+    missing = counts.pop(None)
+    totals.pop(None)
+    assert missing == (42 if source.is_file() else 202)
     result = ask(
         subject="player",
         steps=[{"stat": "pts", "min_value": 7}],
@@ -524,9 +551,11 @@ def test_missing_position_is_unranked_and_visible():
         rank="asc",
         minimum=3,
     )
-    assert not result.complete and result.excluded == 202
-    assert all(r.group["position"] and r.rank for r in result.rows)
-    assert any("202" in n and "position" in n for n in result.notes)
+    assert not result.complete and result.excluded == missing
+    assert {r.group["position"]: r.value for r in result.rows} == totals
+    assert {r.group["position"]: r.sample.performances for r in result.rows} == counts
+    assert all(r.rank == 1 + sum(t < r.value for t in totals.values()) for r in result.rows)
+    assert any(str(missing) in n and "position" in n for n in result.notes)
     assert sum(r.sample.performances for r in result.rows) == result.qualified.performances
 
 
