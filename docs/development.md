@@ -24,6 +24,23 @@ website, run `.venv/bin/nbatools-api` for the local website and API. For
 frontend development, use `npm --prefix frontend run dev` alongside the API.
 Search stays unavailable. Exercise result layouts in tests only.
 
+## Player-game checks
+
+Run the offline examples and negative controls with
+`.venv/bin/python -m pytest -q tests/engine tests/statistics`.
+After [restoring the pinned generation](data.md#reproduce-the-held-generation),
+keep the three exported variables in the same shell and run both commands.
+
+```sh
+.venv/bin/python -m tools.player_game_examples
+.venv/bin/python -m pytest -q -m needs_data -s tests/engine
+```
+
+The [independent check](../tests/engine/test_real_games.py) derives winners from
+final scores and orders exact fractions from raw player rows. Review the shared
+selection path and independently check another compatible combination of
+inputs before accepting this milestone. Automatic CI currently targets main.
+
 ## Release safeguards
 
 CI uses locked installations, static checks, offline tests, website tests,

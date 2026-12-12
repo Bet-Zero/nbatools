@@ -1,0 +1,185 @@
+"""Controlled player games and the retained window example, without a data root."""
+
+from datetime import date
+from pathlib import Path
+
+import pandas as pd
+import pytest
+from pydantic import ValidationError
+
+from nbatools.data.player_games import PlayerSeason, _join_boxes
+from nbatools.engine import EvidenceUnavailable, PlayerGameRequest, execute
+from nbatools.engine.player_games import _evaluate
+
+
+def request(**changes):
+    fields = dict(
+        season="2023-24", season_type="Regular Season", metric="pts", calculation="average"
+    )
+    return PlayerGameRequest(**(fields | changes))
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"season": "2025-27"},
+        {"season_type": "All"},
+        {"player_ids": []},
+        {"player_ids": [1, 1]},
+        {"player_ids": [True]},
+        {"metric": "usg_pct"},
+        {"steps": [{"stat": "pts"}]},
+        {"steps": [{"stat": "ast", "min_value": 6, "max_value": 5}]},
+        {"steps": [{"last": 0}]},
+        {"steps": [{"wl": "unknown"}]},
+        {"limit": -1},
+        {"minimum": 0},
+        {"rank": "desc", "calculation": "games"},
+        {"minimun": 1},
+    ],
+)
+def test_invalid_request(changes):
+    with pytest.raises(ValidationError):
+        request(**changes)
+
+
+def test_unavailable_generation(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_SOURCE", "local")
+    monkeypatch.setenv("NBATOOLS_DATA_ROOT", str(tmp_path))
+    monkeypatch.setenv("NBATOOLS_DATA_GENERATION", "missing")
+    with pytest.raises(EvidenceUnavailable):
+        execute(request())
+
+
+def sample(*scores):
+    return PlayerSeason(
+        "example",
+        date(2024, 1, 1),
+        pd.DataFrame(
+            [
+                dict(
+                    player_id=player,
+                    player_name=str(player),
+                    game_id=f"{i:010}",
+                    pts=pts,
+                    game_date=pd.Timestamp("2024-01-01"),
+                    participation="played",
+                    ast=i,
+                    reb=0,
+                    wl="W" if i % 2 else "L",
+                    venue="home" if i % 2 else "away",
+                )
+                for player, values in enumerate(scores, 1)
+                for i, pts in enumerate(values, 1)
+            ]
+        ),
+    )
+
+
+def test_unrounded_ranks_competition_ties_and_cutoff():
+    # 1/22 and 1/21 both display as 0.05. Player 1 must still rank third.
+    season = sample([1] + [0] * 21, [1] + [0] * 20, [2] + [0] * 41, [99])
+    result = _evaluate(request(rank="desc", minimum=2), season)
+    assert [(r.player_id, r.rank, r.tied) for r in result.rows] == [(2, 1, 2), (3, 1, 2), (1, 3, 1)]
+    first = _evaluate(request(rank="desc", minimum=2, limit=1), season)
+    assert first.rows == result.rows[:1] and first.qualified == result.qualified
+    assert (first.matched.players, first.qualified.players) == (4, 3)
+
+
+def test_window_per_player_then_minimum_before_split():
+    season = sample([1, 2, 3, 4], [5, 6, 7], [8])
+    result = _evaluate(
+        request(
+            steps=[{"last": 2}], group_by="player_venue", minimum=2, calculation="total", rank="asc"
+        ),
+        season,
+    )
+    assert [(r.player_id, r.venue, r.value) for r in result.rows] == [
+        (1, "home", 3),
+        (1, "away", 4),
+        (2, "away", 6),
+        (2, "home", 7),
+    ]
+    assert result.matched.performances == 5 and result.qualified.performances == 4
+
+
+def test_no_matches_vs_missing_evidence():
+    season = sample([0, 1])
+    result = _evaluate(request(steps=[{"stat": "pts", "min_value": 2}]), season)
+    assert result.rows == () and result.matched == result.qualified
+    assert (result.matched.performances, result.matched.total, result.matched.average) == (
+        0,
+        0,
+        None,
+    )
+    with pytest.raises(EvidenceUnavailable, match="IDs"):
+        _evaluate(request(player_ids=[1, 2]), season)
+    season.rows.loc[1, "ast"] = None
+    with pytest.raises(EvidenceUnavailable, match="ast"):
+        _evaluate(request(steps=[{"stat": "ast", "max_value": 0}]), season)
+    with pytest.raises(EvidenceUnavailable, match="ast"):
+        _evaluate(request(metric="ast"), season)
+
+
+def test_unresolved_appearance_before_and_after_window():
+    season = sample([7, 0, 0])
+    season.rows["participation"] = ["played", "unknown", "did_not_play"]
+    scored, last = {"stat": "pts", "min_value": 1}, {"last": 1}
+    with pytest.raises(EvidenceUnavailable, match="1 unresolved"):
+        _evaluate(request(steps=[last, scored]), season)
+    (row,) = _evaluate(request(steps=[scored, last]), season).rows
+    assert row.game_ids == ("0000000001",) and row.value == 7
+
+
+def test_retained_jokic_windows():
+    path = Path(__file__).parents[1] / "fixtures/verified/jokic_2023-24.csv"
+    rows = pd.read_csv(path, dtype={"game_id": str}, parse_dates=["game_date"])
+    # The extract consists of known appearances and lacks display names.
+    season = PlayerSeason(
+        "extract",
+        rows.game_date.max().date(),
+        rows.assign(participation="played", player_name="Nikola Jokić"),
+    )
+    threshold, last = {"stat": "pts", "min_value": 30}, {"last": 10}
+    for steps, games, points in [([last, threshold], 4, 151), ([threshold, last], 10, 349)]:
+        (row,) = _evaluate(request(steps=steps, calculation="total"), season).rows
+        assert (len(row.game_ids), row.value) == (games, points)
+
+
+def test_join_requires_the_correct_side_and_complete_boxes():
+    games = pd.DataFrame(
+        [
+            dict(
+                game_id="0022300001",
+                is_final=1,
+                game_date="2023-12-12",
+                home_team_id=10,
+                away_team_id=20,
+            )
+        ]
+    )
+    teams = pd.DataFrame(
+        dict(
+            game_id=["0022300001"] * 2,
+            game_date=["2023-12-12"] * 2,
+            team_id=[10, 20],
+            opponent_team_id=[20, 10],
+            pts=[80, 90],
+            is_home=[1, 0],
+            is_away=[0, 1],
+            wl=["L", "W"],
+            plus_minus=[-10, 10],
+        )
+    )
+    players = teams.iloc[::-1].assign(
+        player_id=[1, 2], player_name=["A", "B"], wl=["L", "W"], minutes=30, ast=1, reb=1
+    )
+    assert list(_join_boxes(games, teams, players).wl) == ["W", "L"]
+    with pytest.raises(EvidenceUnavailable, match="reconcile"):
+        _join_boxes(games, teams, players.assign(pts=0))
+    with pytest.raises(EvidenceUnavailable, match="outcome"):
+        _join_boxes(games, teams, players.assign(opponent_team_id=10))
+    with pytest.raises(ValueError, match="duplicate"):
+        _join_boxes(games, pd.concat([teams, teams]), players)
+    with pytest.raises(ValueError, match="wl mismatch"):
+        _join_boxes(games, teams.assign(wl=["W", "L"]), players)

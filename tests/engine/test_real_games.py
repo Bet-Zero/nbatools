@@ -1,0 +1,223 @@
+"""Independent proof from raw CSVs. Run with pytest -m needs_data -s."""
+
+import csv
+from collections import Counter, defaultdict
+from datetime import date
+from fractions import Fraction
+from pathlib import Path
+
+import pytest
+
+from nbatools.engine import EvidenceUnavailable, PlayerGameRequest, execute
+
+pytestmark = pytest.mark.needs_data
+LUKA, MAXEY, JOKIC = 1629029, 1630178, 203999
+
+
+def read(path):
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        yield from csv.DictReader(stream)
+
+
+@pytest.fixture(scope="module")
+def boxes(restored_data):
+    raw = restored_data / "raw"
+    file = "2025-26_regular_season.csv"
+    finals = {r["game_id"] for r in read(raw / "games" / file) if r["is_final"] == "1"}
+    scores = defaultdict(dict)
+    for row in read(raw / "team_game_stats" / file):
+        teams = scores[row["game_id"]]
+        assert row["team_id"] not in teams
+        teams[row["team_id"]] = int(row["pts"])
+    assert scores.keys() == finals and len(finals) == 1230
+    winners = {}
+    for game, teams in scores.items():
+        assert len(teams) == len(set(teams.values())) == 2
+        winners[game] = max(teams, key=teams.get)
+    players = list(read(raw / "player_game_stats" / file))
+    assert len({(r["game_id"], r["player_id"]) for r in players}) == len(players)
+    players.sort(key=lambda r: (r["game_date"], r["game_id"]), reverse=True)
+    return players, winners
+
+
+def reference(boxes, outcome, assists):
+    players, winners = boxes
+    groups = defaultdict(list)
+    for row in players:
+        won = winners[row["game_id"]] == row["team_id"]
+        if won == (outcome == "W") and int(row["ast"]) >= assists:
+            # No rounded-zero appearance can change any of these boards.
+            assert float(row["minutes"]) > 0
+            groups[int(row["player_id"])].append(row)
+    return groups
+
+
+def check_sample(sample, records, metric):
+    total = sum(int(r[metric]) for r in records)
+    assert sample.players == len({r["player_id"] for r in records})
+    assert sample.performances == len(records)
+    assert sample.total == total
+    assert sample.average == total / len(records)
+
+
+def check_row(row, records, metric):
+    assert row.game_ids == tuple(r["game_id"] for r in records)
+    check_sample(row.sample, records, metric)
+
+
+def request(**changes):
+    fields = dict(
+        season="2025-26",
+        season_type="Regular Season",
+        metric="pts",
+        calculation="average",
+        steps=[{"wl": "W"}, {"stat": "ast", "min_value": 5}],
+        minimum=10,
+    )
+    return PlayerGameRequest(**(fields | changes))
+
+
+@pytest.mark.parametrize(
+    "outcome,assists,minimum,metric,qualifiers,leader,total,games,average",
+    [
+        ("W", 5, 10, "pts", 91, LUKA, 1344, 38, 35.37),
+        ("W", 6, 10, "pts", 59, LUKA, 1276, 36, 35.44),
+        ("W", 5, 10, "ast", 91, JOKIC, 480, 42, 11.43),
+        ("L", 5, 15, "reb", 44, JOKIC, 281, 21, 13.38),
+    ],
+)
+def test_entire_board(
+    boxes,
+    restored_data,
+    outcome,
+    assists,
+    minimum,
+    metric,
+    qualifiers,
+    leader,
+    total,
+    games,
+    average,
+):
+    groups = reference(boxes, outcome, assists)
+    means = {
+        pid: Fraction(sum(int(r[metric]) for r in rows), len(rows))
+        for pid, rows in groups.items()
+        if len(rows) >= minimum
+    }
+    order = sorted(means, key=lambda pid: (-means[pid], pid))
+    ties = Counter(means.values())
+    result = execute(
+        request(
+            steps=[{"wl": outcome}, {"stat": "ast", "min_value": assists}],
+            metric=metric,
+            minimum=minimum,
+            rank="desc",
+        )
+    )
+    assert result.generation == restored_data.name
+    assert result.cutoff == date(2026, 4, 12)
+    check_sample(result.matched, [r for rows in groups.values() for r in rows], metric)
+    check_sample(result.qualified, [r for pid in order for r in groups[pid]], metric)
+    assert [r.player_id for r in result.rows] == order
+    assert result.group_count == len(order) == qualifiers
+    for row in result.rows:
+        mean = means[row.player_id]
+        check_row(row, groups[row.player_id], metric)
+        assert row.value == float(mean)
+        assert row.rank == 1 + sum(v > mean for v in means.values())
+        assert row.tied == ties[mean]
+    first = result.rows[0]
+    assert (first.player_id, first.sample.total, first.sample.performances) == (
+        leader,
+        total,
+        games,
+    )
+    assert round(first.value, 2) == average
+    print(outcome, assists, minimum, metric, qualifiers, first.player_name, total, games, average)
+
+
+def test_shared_sample_across_views(boxes):
+    groups = reference(boxes, "W", 5)
+    board = execute(request(rank="desc"))
+    assert (board.matched.performances, board.matched.players) == (2638, 320)
+    limited = execute(request(rank="desc", limit=1))
+    assert limited.rows == board.rows[:1] and limited.group_count == 91
+    assert limited.matched == board.matched and limited.qualified == board.qualified
+
+    comparison = execute(request(player_ids=[LUKA, MAXEY]))
+    assert [row.player_id for row in comparison.rows] == [LUKA, MAXEY]
+    for row in comparison.rows:
+        ranked = next(r for r in board.rows if r.player_id == row.player_id)
+        check_row(row, groups[row.player_id], "pts")
+        assert (row.value, row.game_ids, row.sample) == (
+            ranked.value,
+            ranked.game_ids,
+            ranked.sample,
+        )
+    luka, maxey = comparison.rows
+    assert (maxey.sample.performances, maxey.sample.total, round(maxey.value, 2)) == (
+        30,
+        932,
+        31.07,
+    )
+    for calculation in ("games", "count", "average"):
+        result = execute(request(player_ids=[LUKA], calculation=calculation))
+        (row,) = result.rows
+        assert row.sample == luka.sample == result.qualified == result.matched
+        check_row(row, groups[LUKA], "pts")
+        if calculation == "games":
+            assert [(g.game_id, g.pts, g.ast, g.wl) for g in row.value] == [
+                (r["game_id"], int(r["pts"]), int(r["ast"]), "W") for r in groups[LUKA]
+            ]
+            (short,) = execute(request(player_ids=[LUKA], calculation="games", limit=2)).rows
+            assert short.value == row.value[:2] and short.game_ids == row.game_ids
+            assert short.sample == row.sample
+        else:
+            assert row.value == (38 if calculation == "count" else 1344 / 38)
+
+    split = execute(request(player_ids=[LUKA], group_by="player_venue"))
+    assert split.qualified == luka.sample
+    assert {r.venue: (r.sample.performances, r.sample.total) for r in split.rows} == {
+        "home": (20, 709),
+        "away": (18, 635),
+    }
+    for row in split.rows:
+        check_row(row, [r for r in groups[LUKA] if r[f"is_{row.venue}"] == "1"], "pts")
+        assert row.value == row.sample.average
+
+
+def test_windows_against_retained_extract():
+    fixture = Path(__file__).parents[1] / "fixtures/verified/jokic_2023-24.csv"
+    games = list(read(fixture))
+    threshold, window = {"stat": "pts", "min_value": 30}, {"last": 10}
+    for steps, expected, count, total in [
+        ([window, threshold], [r for r in games[-10:] if int(r["pts"]) >= 30], 4, 151),
+        ([threshold, window], [r for r in games if int(r["pts"]) >= 30][-10:], 10, 349),
+    ]:
+        result = execute(
+            request(
+                season="2023-24", player_ids=[JOKIC], steps=steps, minimum=1, calculation="total"
+            )
+        )
+        (row,) = result.rows
+        check_row(row, expected[::-1], "pts")
+        assert (row.sample.performances, row.value) == (count, total)
+
+
+def test_appearance_evidence():
+    (kleber,) = execute(
+        request(player_ids=[1628467], steps=[], minimum=1, calculation="count")
+    ).rows
+    assert kleber.value == 43
+    assert {"0022500855", "0022501038"} <= set(kleber.game_ids)
+    with pytest.raises(EvidenceUnavailable, match="unresolved appearances"):
+        execute(request(steps=[]))
+
+
+def test_empty_scope_and_absent_season():
+    empty = execute(request(player_ids=[LUKA], steps=[{"stat": "pts", "min_value": 200}]))
+    assert empty.matched.performances == 0 and empty.matched.average is None
+    assert empty.rows == ()
+    with pytest.raises(EvidenceUnavailable):
+        execute(request(season="1990-91"))
