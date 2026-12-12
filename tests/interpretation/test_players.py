@@ -348,3 +348,22 @@ def test_single_subject_extreme_uses_the_game_grain():
     q = ask("Luka season high points in 2025-26")
     assert q.group_by == ("player", "game") and q.metric == "pts" and q.limit == 1
     assert ask("Luka highest average Game Score by month").group_by == ("player", "month")
+
+
+def test_ambiguous_name_never_offers_a_truncated_league_list(monkeypatch):
+    from types import SimpleNamespace
+
+    from nbatools.interpretation.language import entity_resolution, player_id
+
+    names = ["A Green", "B Green", "C Green", "D Green"]
+    monkeypatch.setattr(
+        entity_resolution, "resolve_player", lambda _: SimpleNamespace(candidates=names)
+    )
+    monkeypatch.setattr(entity_resolution, "player_last_name_candidates", lambda _: names)
+    with pytest.raises(Clarification, match="full name") as large:
+        player_id("green")
+    assert all(name not in str(large.value) for name in names)
+    names.pop()
+    with pytest.raises(Clarification) as small:
+        player_id("green")
+    assert all(name in str(small.value) for name in names)

@@ -30,10 +30,11 @@ def player_id(phrase: str, *, season: str | None = None) -> int | None:
         covered = [n for n in candidates if entity_resolution.player_seasons_for_name(n, [season])]
         candidates = covered or candidates
     if len(candidates) > 1 or phrase in NEVER_AUTO_RESOLVE_LAST_NAMES:
-        examples = ", ".join(candidates[:3])
+        # An arbitrary prefix of the league directory may omit every match on
+        # the requested team. Only show examples when the whole list fits.
         message = "Which player? Please give the full name."
-        if examples:
-            message += f" Possible matches include {examples}."
+        if 1 < len(candidates) <= 3:
+            message += f" Possible matches include {', '.join(candidates)}."
         raise Clarification(message)
     if not candidates and phrase.count(" ") == 1:
         # A retained first-name alias can be paired with its full surname.
