@@ -566,32 +566,17 @@ def _played_in(game, name: str, season: str, season_type: str) -> tuple[bool | N
     from nbatools.commands import _box_score_participation as box
 
     try:
-        chosen = box.select_games(game, [(name, True)], [season], season_type, side="auto")
+        chosen = box.select_games(game, [(name, True)], [season], season_type, side="game")
     except ValueError as exc:
         return None, str(exc)
     if not chosen.games.empty:
         return True, None
-    unknown = [note for note in chosen.notes if "left out" in note]
-    listed_team = _listed_without_minutes(game, name, season, season_type)
-    if listed_team is not None:
-        # Box-score minutes are rounded: a row with 0 may be a few seconds, so
-        # only the official report's exact time, for the same team, can say he played.
-        from nbatools.commands import _participation_observations as reports
-
-        try:
-            reports.qualified_report_seconds(game.iloc[0], name, [season], season_type, played=True)
-            report = reports.qualified_report_observation(game.iloc[0], name, [season], season_type)
-            if int(report.team_id) != listed_team:
-                raise ValueError("The report and the box score list him for different teams")
-        except (FileNotFoundError, ValueError):
-            return None, unknown[0] if unknown else (
-                f"{name} is listed in that game's box score with 0 minutes (rounded to the "
-                "minute), so whether he played isn't known"
-            )
-        return True, None
-    if unknown:
-        return None, unknown[0]
-    return _ruled_out(game, name, season, season_type)
+    for note in chosen.notes:
+        if box.CLOCK_NOTE in note:
+            return None, note
+    if chosen.left_out:
+        return _ruled_out(game, name, season, season_type)
+    return False, None
 
 
 def _ruled_out(game, name: str, season: str, season_type: str) -> tuple[bool | None, str | None]:
@@ -608,36 +593,21 @@ def _ruled_out(game, name: str, season: str, season_type: str) -> tuple[bool | N
     if not open_teams:
         return False, None
     try:
-        player_id = box.player_id_for(
-            name, box._identity_rows([season], season_type), [season], season_type, set(teams)
-        )
+        rows = box._identity_rows([season], season_type)
+        player_id = box.player_id_for(name, rows, [season], season_type, set(teams))
     except ValueError as exc:
         return None, str(exc)
     history = box._history(player_id, [season])
     dates = pd.Series([pd.to_datetime(row.game_date, errors="coerce")])
+    dnp_teams = set(
+        box._player_rows([season], season_type).loc[
+            lambda rows: (
+                rows.player_id.eq(player_id) & rows.game_id.eq(int(row.game_id)) & rows.explicit_dnp
+            ),
+            "team_id",
+        ]
+    )
     for team in open_teams:
-        if box._team_on_dates(history, dates, team).iloc[0] is not False:
+        if team not in dnp_teams and box._team_on_dates(history, dates, team).iloc[0] is not False:
             return None, ("1 game left out: the box score is incomplete, so who played is unknown.")
     return False, None
-
-
-def _listed_without_minutes(game, name: str, season: str, season_type: str) -> int | None:
-    """The team whose box score lists him in this game, only ever with 0 minutes."""
-    from nbatools.commands import _box_score_participation as box
-
-    row = game.iloc[0]
-    teams = {int(row.team_id), int(row.opponent_team_id)}
-    rows = box._player_rows([season], season_type)
-    try:
-        player_id = box.player_id_for(
-            name, box._identity_rows([season], season_type), [season], season_type, teams
-        )
-    except ValueError:
-        return None
-    listed = rows.loc[
-        rows.player_id.eq(player_id) & rows.game_id.eq(int(row.game_id)) & rows.team_id.isin(teams)
-    ]
-    if listed.empty or listed.played.any():
-        return None
-    # Listed for both teams is contradictory: 0 matches no team, so never confirmed.
-    return int(listed.team_id.iloc[0]) if listed.team_id.nunique() == 1 else 0

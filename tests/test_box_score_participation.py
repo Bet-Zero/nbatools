@@ -138,6 +138,94 @@ def test_mixed_conditions_all_hold(data):
     assert ids == [2, 4, 5]
 
 
+def test_rounded_zero_needs_a_same_side_report_even_in_a_complete_box(data, tmp_path):
+    raw = tmp_path / "data/raw"
+    path = raw / "player_game_stats/2025-26_regular_season.csv"
+    players = pd.read_csv(path)
+    listed = players.loc[players.player_id.eq(BOB) & players.game_id.isin([2, 4, 5])].assign(
+        player_id=ANN, player_name=NAMES[ANN], minutes=0, pts=0
+    )
+    pd.concat([players, listed]).to_csv(path, index=False)
+    columns = [
+        "game_id",
+        "team_id",
+        "player_id",
+        "player_name",
+        "game_date",
+        "season",
+        "season_type",
+    ]
+    report = listed[columns].assign(
+        participation_state=["played", "did_not_play", "played"],
+        source_minutes=[1 / 60, 0, 9 / 60],
+        coverage_scope="listed_player_rows_only",
+        source="nba_official_finalbox:20251003_AAACCC",
+        source_sha256="a" * 64,
+    )
+    report.loc[report.game_id.eq(5), "team_id"] = 3
+    folder = raw / "player_game_availability"
+    folder.mkdir()
+    report.to_csv(folder / path.name, index=False)
+
+    ids, notes = games("AAA", with_="Ann Able and Bob Bell")
+    assert ids == [1, 2, 3]
+    assert any(box.CLOCK_NOTE in note for note in notes)
+    ids, notes = games("AAA", without="Ann Able")
+    assert ids == [4]
+    assert any(box.CLOCK_NOTE in note for note in notes)
+    assert any("box score is incomplete" in note for note in notes)
+    ids, _ = games("CCC", with_="Ann Able", side="opponent")
+    assert ids == [1, 2, 3, 7, 8]
+
+
+def test_unresolved_appearance_keeps_its_side_and_does_not_prove_never_on_team(data, tmp_path):
+    from nbatools.commands.data_utils import load_team_games_for_seasons
+
+    path = tmp_path / "data/raw/player_game_stats/2025-26_regular_season.csv"
+    players = pd.read_csv(path)
+    # Ann played for BBB. Her only AAA rows are rounded-zero minutes without reports.
+    on_a = players.player_id.eq(ANN) & players.team_id.eq(1)
+    players.loc[on_a, "minutes"] = 0
+    players.to_csv(path, index=False)
+    teams = load_team_games_for_seasons(["2025-26"], "Regular Season")
+    one_game = teams.loc[teams.team_abbr.eq("CCC") & teams.game_id.astype(int).eq(1)]
+
+    chosen = box.select_games(
+        one_game, [("Ann Able", False)], ["2025-26"], "Regular Season", side="auto"
+    )
+    assert chosen.games.empty and chosen.left_out == 1
+    assert box.CLOCK_NOTE in chosen.notes[0]
+
+    aaa = teams.loc[teams.team_abbr.eq("AAA")]
+    with box.collecting_notes() as notes:
+        missed = box.missed_games(aaa, "Ann Able", ["2025-26"], "Regular Season", team_named=True)
+    assert missed.empty
+    assert any(box.CLOCK_NOTE in note for note in notes)
+    assert all("didn't play for AAA" not in note for note in notes)
+
+
+def test_unresolved_appearance_on_other_side_after_a_proven_appearance(data, tmp_path):
+    from nbatools.commands.data_utils import load_team_games_for_seasons
+
+    path = tmp_path / "data/raw/player_game_stats/2025-26_regular_season.csv"
+    players = pd.read_csv(path)
+    first_game = players.game_id.eq(1)
+    players.loc[first_game & players.player_id.eq(BOB), "pts"] = 100
+    players = players.loc[~(first_game & players.player_id.eq(ANN))].copy()
+    cal = first_game & players.player_id.eq(CAL)
+    players.loc[cal, ["player_id", "player_name"]] = [ANN, NAMES[ANN]]
+    players.loc[players.game_id.eq(7) & players.player_id.eq(ANN), "minutes"] = 0
+    players.to_csv(path, index=False)
+    teams = load_team_games_for_seasons(["2025-26"], "Regular Season")
+    candidates = teams.loc[teams.team_abbr.eq("CCC") & teams.game_id.astype(int).isin([1, 7])]
+
+    chosen = box.select_games(
+        candidates, [("Ann Able", False)], ["2025-26"], "Regular Season", side="auto"
+    )
+    assert chosen.games.empty and chosen.left_out == 1
+    assert box.CLOCK_NOTE in chosen.notes[0]
+
+
 def test_team_record_uses_box_scores_for_any_team(data):
     result = build_team_record_result(
         team="AAA", season="2025-26", without_player="Ann Able", participation_scope="team"
