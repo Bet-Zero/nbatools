@@ -805,8 +805,8 @@ Leaderboard no-match behavior:
   team's players for the stat per game, leader first ("best" a game:
   `which Lakers player had the highest scoring game` lists player games;
   `best scoring season by a Lakers player` is not this board). The
-  subjective `best player on the Lakers` is not supported (no objective
-  metric) and refuses
+  subjective `best player on the Lakers` (or `best players on the
+  Lakers`) is not supported (no objective metric) and refuses
 - two-player combined totals (`luka and kyrie combined points`) are not
   supported and refuse rather than answer for one player
 - league-wide starter/bench player leaderboards (`most points off the
