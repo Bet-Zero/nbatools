@@ -3,6 +3,7 @@
 import numpy as np
 
 from nbatools.engine.groups import Batch
+from nbatools.engine.summary import ATTEMPTS
 
 
 def sequence_batch(request, rows):
@@ -17,15 +18,27 @@ def sequence_batch(request, rows):
         breaks |= season[1:] != season[:-1]
     starts = np.r_[0, np.flatnonzero(breaks) + 1]
     lengths = np.diff(np.r_[starts, len(order)])
+
+    def meets_attempts(begin, end):
+        # Sum only the attempts inside the contiguous run/window. A high-volume
+        # season cannot qualify a particular stretch with fewer attempts.
+        attempts = rows[ATTEMPTS[request.metric]].to_numpy(dtype=np.int64)[order]
+        cumulative = np.r_[0, np.cumsum(attempts)]
+        return cumulative[end] - cumulative[begin] >= request.min_attempts
+
     if request.sequence == "rolling":
         width = request.width
         # A run of length n has n-width+1 eligible starts. A failed or
         # uncertain condition splits the run before any windows are scored.
         valid = np.maximum(lengths - width + 1, 0)
         starts = np.repeat(starts - (valid.cumsum() - valid), valid) + np.arange(valid.sum())
+        if request.min_attempts:
+            starts = starts[meets_attempts(starts, starts + width)]
         return Batch(order, starts, np.full(len(starts), width), width=width)
 
     keep = lengths >= request.minimum
+    if request.min_attempts:
+        keep &= meets_attempts(starts, starts + lengths)
     if request.sequence == "current":
         keep &= chronology[starts] == 0
     if request.sequence == "longest":
@@ -33,7 +46,7 @@ def sequence_batch(request, rows):
         # among equal lengths to prefer the most recent maximal run.
         first = np.flatnonzero(np.r_[True, np.diff(subject[starts]) != 0])
         counts = np.diff(np.r_[first, len(starts)])
-        longest = np.repeat(np.maximum.reduceat(lengths, first), counts)
+        longest = np.repeat(np.maximum.reduceat(np.where(keep, lengths, 0), first), counts)
         candidates = np.flatnonzero(keep & (lengths == longest))
         _, which = np.unique(subject[starts[candidates]], return_index=True)
         keep = candidates[which]

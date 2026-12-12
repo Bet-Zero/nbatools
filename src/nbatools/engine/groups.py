@@ -101,14 +101,25 @@ class Batch:
             order = np.argsort(priority.to_numpy(), kind="stable")
         return order, None, None
 
+    def covered(self, rows, order):
+        """Unique games in eligible runs, counted once even if windows overlap."""
+        marks = np.zeros(len(self.index) + 1, dtype=np.int32)
+        start = self.starts[order]
+        np.add.at(marks, start, 1)
+        np.add.at(marks, start + self.lengths[order], -1)
+        used = np.zeros(len(rows), dtype=bool)
+        used[self.index] = marks[:-1].cumsum() > 0
+        return rows if used.all() else rows[used]
+
     def select(self, request, rows, view, drill):
         remaining_query_work()
         if not len(self.starts):
             if drill is not None:
                 raise MissingGroup("No such group")
-            return 0, []
+            return 0, [], rows.iloc[:0]
         order, ranked, counts = self.order(request, rows)
         group_count = len(order)
+        coverage = self.covered(rows, order) if request.sequence else rows
         remaining_query_work()
         if request.calculation != "games":
             order = order[: request.limit]
@@ -128,7 +139,7 @@ class Batch:
                 rank = int(ranked[idx])
                 tied = int(counts[rank])
             entries.append((idx, rank, tied))
-        return group_count, entries
+        return group_count, entries, coverage
 
 
 def can_batch(request):

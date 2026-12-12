@@ -164,3 +164,78 @@ def test_ranked_windows_never_cross_a_person_or_failed_threshold(restored_data, 
     (row,) = logged["rows"]
     assert tuple(g["game_id"] for g in row["value"]) == windows[index][2]
     assert sum(g["ast"] for g in row["value"]) == windows[index][0]
+
+
+@pytest.mark.parametrize("overlap", [True, False])
+def test_attempt_minimum_is_per_window_before_overlap_rank_or_page(restored_data, overlap):
+    from collections import defaultdict
+    from fractions import Fraction
+
+    players = defaultdict(list)
+    opponent_attempts = {}
+    for year in ("2023-24", "2024-25", "2025-26"):
+        with (restored_data / f"raw/team_game_stats/{year}_playoffs.csv").open() as games:
+            for line in csv.DictReader(games):
+                opponent_attempts[line["game_id"], line["team_id"]] = int(line["fga"])
+        with (restored_data / f"raw/player_game_stats/{year}_playoffs.csv").open() as games:
+            for line in csv.DictReader(games):
+                if not line["game_id"].startswith("005"):
+                    players[int(line["player_id"])].append(line)
+    options = dict(
+        season="2023-24",
+        end_season="2025-26",
+        season_type="Playoffs",
+        metric="fg3_pct",
+        calculation="rate",
+        rank="desc",
+        min_attempts=20,
+        sequence="rolling",
+        width=3,
+        steps=[
+            {"stat": "pts", "min_value": 8},
+            {"stat": "fga", "owner": "opponent", "min_value": 70},
+        ],
+        overlap=overlap,
+    )
+    windows = []
+    for player, lines in sorted(players.items()):
+        lines.sort(key=lambda x: (x["game_date"], x["game_id"]), reverse=True)
+        for start in range(len(lines) - 2):
+            block = lines[start : start + 3]
+            if not all(
+                int(g["pts"]) >= 8 and opponent_attempts[g["game_id"], g["opponent_team_id"]] >= 70
+                for g in block
+            ):
+                continue
+            attempts = sum(int(g["fg3a"]) for g in block)
+            makes = sum(int(g["fg3m"]) for g in block)
+            if attempts >= 20:
+                windows.append(
+                    (
+                        Fraction(makes, attempts),
+                        player,
+                        tuple(g["game_id"] for g in block),
+                        makes,
+                        attempts,
+                    )
+                )
+    occupied = defaultdict(set)
+    chosen = []
+    for entry in sorted(windows, key=lambda w: -w[0]):
+        _, pid, ids, _, _ = entry
+        if overlap or occupied[pid].isdisjoint(ids):
+            chosen.append(entry)
+            occupied[pid].update(ids)
+    expected_count = sum(len(ids) for ids in occupied.values())
+    result = execute(PlayerGameRequest(**options))
+    assert result.group_count == len(result.rows) == len(chosen) > 100
+    assert result.qualified.performances == expected_count
+    ties = Counter(entry[0] for entry in chosen)
+    for row, (ratio, pid, ids, made, attempted) in zip(result.rows, chosen):
+        assert (row.player_id, row.game_ids, row.value) == (pid, ids, float(ratio))
+        assert (row.sample.numerator, row.sample.denominator) == (made, attempted)
+        assert row.tied == ties[ratio]
+        assert row.rank == 1 + sum(c for v, c in ties.items() if v > ratio)
+    limited = answer(Page(request=PlayerGameRequest(**options, limit=1)))
+    assert limited["qualified"]["performances"] == expected_count
+    assert limited["group_count"] == len(chosen) and not limited["has_more"]

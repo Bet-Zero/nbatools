@@ -448,7 +448,15 @@ def _evaluate(
                 f"Excluded {missing} rows with unknown {', '.join(attributes)} from groups."
             )
             qualified = qualified[~unknown].copy(deep=False)
-    rows, group_count = _materialize(request, qualified, population, drill, game_slice, group_slice)
+    rows, group_count, qualified = _materialize(
+        request, qualified, population, drill, game_slice, group_slice
+    )
+    if request.sequence:
+        selection.note(
+            "Qualified totals count each appearance in the selected runs or windows once."
+        )
+        if request.min_attempts:
+            selection.note("The shot attempt minimum applies to each run or window before ranking.")
     if request.rank and selection.uncertain:
         selection.note("Ranks cover verified rows only. Missing games could change the order.")
     all_sample = sample(matched, request.metric)
@@ -475,7 +483,7 @@ def _materialize(request, qualified, population, drill, game_slice, group_slice)
             else Batch.grouped(qualified, list(dims.values()))
         )
         result = []
-        count, entries = groups.select(request, qualified, group_slice, drill)
+        count, entries, coverage = groups.select(request, qualified, group_slice, drill)
         for idx, rank, tied in entries:
             remaining_query_work()
             group = qualified.iloc[groups.positions(idx)]
@@ -486,13 +494,13 @@ def _materialize(request, qualified, population, drill, game_slice, group_slice)
             if drill is not None:
                 row = replace(row, value=games(group.iloc[game_slice or slice(None)]))
             result.append(replace(row, rank=rank, tied=tied))
-        return result, count
+        return result, count, coverage
     rows = []
     indices = {}
     for dimensions, group in _groups(request, qualified):
         row = _row(request, dimensions, group, game_slice)
         rows.append(row)
-        if drill is not None:
+        if drill is not None or request.sequence:
             indices[tuple(dimensions.values())] = group.index
     # A team with no playoff appearances has a real zero and a measurable
     # drought. Do not invent games for these rows or include them in totals.
@@ -535,6 +543,12 @@ def _materialize(request, qualified, population, drill, game_slice, group_slice)
         rows.sort(key=lambda r: request.team_ids.index(r.team_id))
     if request.sequence == "rolling" and not request.overlap:
         rows = _rank(nonoverlapping(rows), request.rank == "desc")
+    coverage = qualified
+    if request.sequence and rows:
+        used = set().union(*(indices[tuple(row.group.values())] for row in rows))
+        coverage = qualified[qualified.index.isin(used)]
+    elif request.sequence:
+        coverage = qualified.iloc[:0]
     group_count = len(rows)
     if request.calculation != "games":
         rows = rows[: request.limit]
@@ -546,4 +560,4 @@ def _materialize(request, qualified, population, drill, game_slice, group_slice)
         rows = [replace(row, value=games(part.iloc[game_slice or slice(None)]))]
     elif group_slice is not None:
         rows = rows[group_slice]
-    return rows, group_count
+    return rows, group_count, coverage
