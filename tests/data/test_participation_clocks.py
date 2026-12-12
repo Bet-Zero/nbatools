@@ -117,16 +117,25 @@ def test_clock_evidence_agrees_with_source_rows(restored_data):
     assert result.game_id.equals(players.game_id)
     assert result.minutes.equals(players.minutes)
     unknown = result[result.participation.eq("unknown")]
-    assert set(zip(unknown.game_id, unknown.player_id)) == {
+    rotation = {
+        f.name[:10]
+        for f in (raw / "rotation_evidence" / "2025-26_regular_season").glob("*-gamerotation.json")
+    }
+    expected_unresolved = {
         ("0022500568", 203482),
         ("0022500641", 1628396),
     }
+    assert set(zip(unknown.game_id, unknown.player_id)) == {
+        k for k in expected_unresolved if k[0] not in rotation
+    }
+    verified = result[result.game_id.isin(rotation) & result.minutes.eq(0)]
+    assert verified.exact_minutes.eq(0).all() and verified.participation.eq("played").all()
     keys = ["game_id", "team_id", "player_id", "game_date"]
     reports = pd.read_csv(
         raw / "player_game_availability" / name, dtype={"game_id": str}, parse_dates=["game_date"]
     )
     reports.game_id = reports.game_id.str.zfill(10)
-    exact = result[result.exact_minutes.notna()].merge(
+    exact = result[result.exact_minutes.notna() & ~result.game_id.isin(rotation)].merge(
         reports, on=keys, how="left", validate="one_to_one"
     )
     assert exact.source.str.startswith("nba_official_finalbox:").all()
@@ -139,7 +148,7 @@ def test_clock_evidence_agrees_with_source_rows(restored_data):
         "0022501038": 9,
     }
     # Independent half+overtime check for clocks without whole-game reports.
-    others = zeros[~zeros.game_id.isin(reports.game_id)]
+    others = zeros[~zeros.game_id.isin(reports.game_id) & ~zeros.game_id.isin(rotation)]
     assert len(others) > 40
     periods = pd.read_csv(
         raw / "player_game_period_stats" / name,

@@ -9,6 +9,7 @@ from nbatools.data.data_source import data_exists, data_generation_context, data
 from nbatools.data.dataframe_cache import FRAME_CACHE
 from nbatools.data.freshness import manifest_entry
 from nbatools.data.participation.observations import _OFFICIAL_REPORT, load_observations
+from nbatools.data.participation.rotations import resolve_rotations
 from nbatools.data.qualified_slices import served_slices
 from nbatools.data.schemas import PERIOD_DESCRIPTOR_LOOKUP, normalize_season_type
 from nbatools.data.verified import read_csv, verify
@@ -151,4 +152,6 @@ def attach_clocks(rows: pd.DataFrame, season: str, season_type: str) -> pd.DataF
                     pd.MultiIndex.from_frame(witnesses)
                 )
                 out.loc[candidates.index[found], "participation"] = "played"
+        if out.participation.eq("unknown").any():
+            resolve_rotations(out, suffix)
         return out
