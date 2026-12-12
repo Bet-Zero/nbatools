@@ -60,15 +60,15 @@ export function seasonName(year: number) {
   return String(year) + "-" + String(year + 1).slice(-2);
 }
 
-export function currentSeasonYear() {
+export function currentSeasonYear(nowAt = new Date()) {
   const now = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/Detroit",
     year: "numeric",
     month: "numeric",
-  }).formatToParts(new Date());
+  }).formatToParts(nowAt);
   const part = (key: string) =>
     Number(now.find((item) => item.type === key)?.value);
-  return part("year") - (part("month") < 10 ? 1 : 0);
+  return part("year") - (part("month") < 8 ? 1 : 0);
 }
 
 export function newRequest(): GameRequest {

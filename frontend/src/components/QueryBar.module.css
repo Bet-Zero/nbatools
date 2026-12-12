@@ -29,7 +29,11 @@
   overflow-wrap: anywhere;
 }
 
-.queryBar input {
+.queryBar textarea {
+  resize: vertical;
+  field-sizing: content;
+  max-height: 12em;
+  line-height: 1.45;
   flex: 1;
   min-height: var(--space-12);
   padding: var(--space-4) var(--space-5);
@@ -46,12 +50,12 @@
     box-shadow var(--transition-fast);
 }
 
-.queryBar input:focus {
+.queryBar textarea:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 var(--space-1) var(--accent-glow);
 }
 
-.queryBar input::placeholder {
+.queryBar textarea::placeholder {
   color: var(--text-secondary);
 }
 
@@ -62,7 +66,7 @@
   display: flex;
 }
 
-.inputWrapper input {
+.inputWrapper textarea {
   width: 100%;
   padding-right: var(--space-12);
 }
@@ -90,7 +94,7 @@
     grid-template-columns: 1fr;
   }
 
-  .queryBar input {
+  .queryBar textarea {
     font-size: 16px;
     min-height: var(--space-12);
   }

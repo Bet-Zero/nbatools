@@ -26,10 +26,16 @@ export default function App() {
   const [builder, setBuilder] = useState(false);
   const [initial, setInitial] = useState(newRequest);
   const saved = useSavedQueries();
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const controls = useRef<HTMLDivElement>(null);
   const { current, busy, failure, region, search, reset, retry, back } =
-    useSearch();
+    useSearch({
+      restore(input) {
+        setBuilder("request" in input);
+        if ("request" in input) setInitial(input.request);
+        else setDraft(input.query);
+      },
+    });
 
   useEffect(() => {
     let active = true;

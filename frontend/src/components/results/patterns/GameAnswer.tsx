@@ -8,6 +8,7 @@ import {
 } from "../../../api/search";
 import { Button } from "../../../design-system";
 import { describeScope } from "../../../lib/search";
+import ResultActions from "../../ResultActions";
 import RawJsonToggle from "../../RawJsonToggle";
 import ResultHero from "../primitives/ResultHero";
 import ResultShell from "../primitives/ResultShell";
@@ -294,6 +295,7 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
           </p>
         ))}
 
+        <ResultActions result={result} />
         {opened && request.group_by === "player" && (
           <div>
             <Button

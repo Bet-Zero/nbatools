@@ -1,0 +1,126 @@
+import type { GameResult, ResultRow } from "../api/search";
+import { describeRequest } from "./search";
+
+type Field = string | number | null;
+type ReportRow = Record<string, Field>;
+
+export function exportScope(result: GameResult) {
+  const { rows, drill, offset, has_more, group_count } = result;
+  const log =
+    drill != null && Array.isArray(rows[0]?.value) ? rows[0].value : null;
+  const count = log ? log.length : rows.length;
+  const total = log ? rows[0].sample.performances : group_count;
+  const scope = log ? "games" : "groups";
+  if (!total) return "No qualifying " + scope;
+  if (!offset && !has_more && count === total)
+    return "All " + total + " " + scope;
+  return (
+    "Only " +
+    scope +
+    " " +
+    (offset + 1) +
+    "–" +
+    (offset + count) +
+    " of " +
+    total
+  );
+}
+
+function fields(row: ResultRow): ReportRow {
+  return {
+    player_id: row.player_id,
+    player: row.player_name,
+    venue: row.venue,
+    rank: row.rank,
+    tied: row.tied,
+    performances: row.sample.performances,
+    total: row.sample.total,
+    average: row.sample.average,
+    first_game: row.sample.start_date,
+    last_game: row.sample.end_date,
+  };
+}
+
+function exportRows(result: GameResult): ReportRow[] {
+  const { rows, drill, request } = result;
+  if (drill == null) {
+    return rows.map((row) => ({
+      ...fields(row),
+      value: Array.isArray(row.value) ? row.sample.performances : row.value,
+    }));
+  }
+  const group = rows[0];
+  if (!group || !Array.isArray(group.value)) return [];
+  return group.value.map((game) => ({
+    ...fields(group),
+    ...game,
+    metric: request.metric,
+  }));
+}
+
+// Quote cells for CSV and neutralize formula-style text in spreadsheet readers.
+function csvCell(value: Field): string {
+  if (value == null) return "";
+  if (typeof value === "number") return String(value);
+  const escaped = (/^\s*[=+@-]/.test(value) ? "'" : "") + value;
+  return '"' + escaped.replaceAll('"', '""') + '"';
+}
+
+export function report(
+  result: GameResult,
+  format: "csv" | "txt" | "json",
+): string {
+  const export_scope = exportScope(result);
+  if (format === "json")
+    return JSON.stringify({ export_scope, result }, null, 2);
+  const context = {
+    export_scope,
+    metric: result.request.metric,
+    unit: result.unit,
+    query: describeRequest(result.request),
+    matched_performances: result.matched.performances,
+    qualified_performances: result.qualified.performances,
+    through: result.cutoff,
+    generation: result.generation,
+    notes: result.notes.join(" · "),
+  };
+  const rows = exportRows(result);
+  if (format === "txt")
+    return [
+      context.query,
+      export_scope,
+      "Source through " + result.cutoff + " · " + result.generation,
+      context.notes,
+      ...rows.map((row) =>
+        Object.entries(row)
+          .filter(([, value]) => value != null)
+          .map(
+            ([key, value]) =>
+              (key === "value" ? result.unit : key.replaceAll("_", " ")) +
+              " " +
+              value,
+          )
+          .join(" · "),
+      ),
+    ]
+      .filter(Boolean)
+      .join("\n");
+  const records: ReportRow[] = rows.length
+    ? rows.map((row) => ({ ...row, ...context }))
+    : [context];
+  const keys = [...new Set(records.flatMap((row) => Object.keys(row)))];
+  return [keys, ...records.map((row) => keys.map((key) => row[key]))]
+    .map((line) => line.map(csvCell).join(","))
+    .join("\r\n");
+}
+
+export function download(content: string, filename: string, type: string) {
+  const objectUrl = URL.createObjectURL(
+    new Blob([content], { type: type + ";charset=utf-8" }),
+  );
+  const anchor = document.createElement("a");
+  anchor.href = objectUrl;
+  anchor.download = filename;
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+}

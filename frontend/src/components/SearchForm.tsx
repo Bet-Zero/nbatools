@@ -5,6 +5,7 @@ import {
   type Step,
   type Threshold,
 } from "../api/search";
+import { validIds, validRequest } from "../lib/answerLink";
 import { Button, IconButton } from "../design-system";
 import {
   calculationLabels,
@@ -199,18 +200,18 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
   function submit(event: FormEvent) {
     event.preventDefault();
     const ids = players.trim() ? players.split(",").map(Number) : null;
-    if (
-      ids &&
-      (ids.length > 64 ||
-        ids.some((id) => !Number.isSafeInteger(id) || id <= 0) ||
-        new Set(ids).size !== ids.length)
-    ) {
+    if (ids && !validIds(ids)) {
       setError(
         "Enter up to 64 distinct positive player IDs separated by commas.",
       );
       return;
     }
-    onSearch({ ...request, player_ids: ids, steps: steps.map(toStep) });
+    const resolved = { ...request, player_ids: ids, steps: steps.map(toStep) };
+    if (!validRequest(resolved)) {
+      setError("Check your filters and ranking settings.");
+      return;
+    }
+    onSearch(resolved);
   }
 
   return (

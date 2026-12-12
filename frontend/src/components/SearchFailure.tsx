@@ -7,7 +7,7 @@ const titles = {
   unsupported: "That search isn’t supported",
   missing_evidence: "Coverage is incomplete",
   validation_error: "Check your search",
-  generation_changed: "The data version changed",
+  invalid_link: "This link can’t be opened",
 };
 
 interface Props {

@@ -1,0 +1,48 @@
+import type { GameResult } from "../api/search";
+import { Button } from "../design-system";
+import { shareUrl } from "../lib/answerLink";
+import { download, exportScope, report } from "../lib/resultExport";
+import CopyButton from "./CopyButton";
+import styles from "./ResultActions.module.css";
+
+const formats = {
+  csv: { label: "CSV", type: "text/csv" },
+  txt: { label: "Text", type: "text/plain" },
+  json: { label: "JSON", type: "application/json" },
+};
+
+export default function ResultActions({ result }: { result: GameResult }) {
+  const link = shareUrl(result);
+  return (
+    <div className={styles.actions}>
+      {link && (
+        <CopyButton key={link} text={link} label="Copy link" variant="share" />
+      )}
+      <details>
+        <summary>Export</summary>
+        <div className={styles.export}>
+          <p>{exportScope(result)}. Full sample figures are retained.</p>
+          {result.drill == null && (
+            <p>Open a group to export individual games.</p>
+          )}
+          {Object.entries(formats).map(([ext, { label, type }]) => (
+            <Button
+              key={ext}
+              size="sm"
+              aria-label={"Export " + label}
+              onClick={() =>
+                download(
+                  report(result, ext as keyof typeof formats),
+                  "nbatools-" + result.cutoff + "." + ext,
+                  type,
+                )
+              }
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+      </details>
+    </div>
+  );
+}

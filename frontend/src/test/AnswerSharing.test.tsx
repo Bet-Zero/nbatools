@@ -1,0 +1,157 @@
+import { render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import App from "../App";
+import type { GameResult } from "../api/search";
+import { shareUrl, sharedPage } from "../lib/answerLink";
+import { report } from "../lib/resultExport";
+import { currentSeasonYear, newRequest } from "../lib/search";
+
+const sample = {
+  players: 1,
+  performances: 38,
+  total: 1344,
+  average: 1344 / 38,
+  start_date: "2025-10-27",
+  end_date: "2026-04-10",
+};
+const result: GameResult = {
+  request: {
+    ...newRequest(),
+    season: "2025-26",
+    player_ids: [123],
+    rank: null,
+    steps: [{ wl: "W" }],
+  },
+  generation: "approved-local",
+  cutoff: "2026-04-12",
+  offset: 0,
+  drill: 0,
+  page_size: 1,
+  has_more: true,
+  unit: "PPG",
+  matched: sample,
+  qualified: sample,
+  notes: [],
+  group_count: 1,
+  rows: [
+    {
+      player_name: "Test Player",
+      venue: null,
+      rank: null,
+      tied: 1,
+      game_ids: ["0022500033"],
+      player_id: 123,
+      sample,
+      value: [
+        {
+          game_id: "0022500033",
+          game_date: "2026-04-10",
+          team_id: 1,
+          team_abbr: "BOS",
+          opponent_team_id: 2,
+          opponent_team_abbr: "CLE",
+          pts: 22,
+          ast: 7,
+          reb: 8,
+          wl: "W",
+          venue: "away",
+        },
+      ],
+    },
+  ],
+};
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+  window.history.replaceState(null, "", "/");
+});
+
+it("uses the same Detroit August season boundary as the engine", () => {
+  expect(currentSeasonYear(new Date("2026-08-01T03:59:59Z"))).toBe(2025);
+  expect(currentSeasonYear(new Date("2026-08-01T04:00:00Z"))).toBe(2026);
+  expect(currentSeasonYear(new Date("2026-09-02T04:00:00Z"))).toBe(2026);
+});
+
+it("reopens a shared drill from its resolved settings and generation, omitting private state", async () => {
+  window.history.replaceState(null, "", "/?q=secret&debug=1");
+  const url = new URL(shareUrl(result));
+  expect(url.search).toBe("");
+  expect(decodeURIComponent(url.href)).not.toMatch(
+    /secret|debug|Test Player|0022500033|1344/,
+  );
+  const page = sharedPage(url.hash);
+  expect(page).toEqual({
+    request: result.request,
+    generation: result.generation,
+    offset: 0,
+    drill: 0,
+    page_size: 1,
+  });
+  window.history.replaceState(null, "", url);
+  const submit = vi.fn();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url, init) => {
+      if (url === "/health") return Response.json({ status: "ok" });
+      if (url === "/freshness")
+        return Response.json({ status: "unknown", seasons: [] });
+      submit(url, JSON.parse(init.body));
+      return Response.json({ ok: true, result });
+    }),
+  );
+  render(<App />);
+  expect(await screen.findByText("35.37 PPG")).toBeVisible();
+  expect(submit).toHaveBeenCalledExactlyOnceWith("/structured-query", page);
+});
+
+it("rejects malformed, private and unbounded links before submitting a search", async () => {
+  const page = sharedPage(new URL(shareUrl(result)).hash)!;
+  for (const corrupt of [
+    { ...page, request: { ...page.request, player_ids: [0] } },
+    {
+      ...page,
+      request: {
+        ...page.request,
+        steps: [{ stat: "ast", min_value: 5, max_value: 3 }],
+      },
+    },
+    {
+      ...page,
+      request: { ...page.request, steps: Array(40).fill({ last: 1 }) },
+    },
+    { ...page, page_size: 100000 },
+    { ...page, generation: "../../elsewhere" },
+    { ...page, query: "secret" },
+    { ...page, admin: true },
+    { ...page, offset: -1 },
+  ]) {
+    expect(
+      sharedPage("#answer=" + encodeURIComponent(JSON.stringify(corrupt))),
+    ).toBeNull();
+  }
+  window.history.replaceState(null, "", "/#answer=%x");
+  const requests = vi.fn(async () => Response.json({ status: "unknown" }));
+  vi.stubGlobal("fetch", requests);
+  render(<App />);
+  expect(await screen.findByText("This link can’t be opened")).toBeVisible();
+  expect(requests.mock.calls).toEqual([["/health", undefined]]);
+});
+
+it("labels limited exports and preserves game IDs, full samples and CSV text safety", () => {
+  const fixture = {
+    ...result,
+    rows: [{ ...result.rows[0], player_name: '=TEST("x")' }],
+  };
+  const json = JSON.parse(report(fixture, "json"));
+  expect(json.export_scope).toBe("Only games 1–1 of 38");
+  expect(json.result.rows[0].sample).toEqual(sample);
+  for (const format of ["txt", "csv"] as const) {
+    const data = report(fixture, format);
+    expect(data).toContain("0022500033");
+    expect(data).toContain("Only games 1–1 of 38");
+    expect(data).toContain("1344");
+    expect(data).toContain("approved-local");
+  }
+  expect(report(fixture, "csv")).toContain('"\'=TEST(""x"")"');
+});

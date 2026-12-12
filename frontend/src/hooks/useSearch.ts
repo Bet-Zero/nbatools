@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { runSearch } from "../api/client";
 import { ApiRequestError } from "../api/requestError";
 import type { GameResult, SearchInput } from "../api/search";
+import { sharedPage } from "../lib/answerLink";
 
 interface Snapshot {
   result: GameResult;
+  source: SearchInput;
   scroll: number;
+  parent?: string;
 }
 
 interface Failure {
@@ -16,18 +19,22 @@ interface Failure {
 }
 
 type Action = "new" | "open" | "page";
+interface Options {
+  restore: (input: SearchInput) => void;
+  record?: (input: SearchInput, result: GameResult) => void;
+}
 
-export default function useSearch() {
-  const [current, setCurrent] = useState<GameResult | null>(null);
-  const [parents, setParents] = useState<Snapshot[]>([]);
+export default function useSearch({ restore, record }: Options) {
+  const [view, setView] = useState<Snapshot | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const active = useRef<AbortController | null>(null);
   const region = useRef<HTMLDivElement>(null);
-
-  useEffect(() => () => active.current?.abort(), []);
+  const trail = useRef(new Map<string, Snapshot>());
+  const frame = useRef<number>(0);
 
   function stop() {
+    cancelAnimationFrame(frame.current);
     active.current?.abort();
     active.current = null;
     setBusy(false);
@@ -36,25 +43,57 @@ export default function useSearch() {
 
   function reset() {
     stop();
-    setParents([]);
-    setCurrent(null);
+    setView(null);
+    if (window.location.hash.startsWith("#answer=")) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
   }
 
   function focus(scroll?: number) {
-    requestAnimationFrame(() => {
+    frame.current = requestAnimationFrame(() => {
       region.current?.focus({ preventScroll: true });
       if (scroll != null) window.scrollTo?.(0, scroll);
       else region.current?.scrollIntoView?.({ block: "start" });
     });
   }
 
-  function back() {
-    const prior = parents.at(-1);
-    if (!prior) return;
-    stop();
-    setParents(parents.slice(0, -1));
-    setCurrent(prior.result);
-    focus(prior.scroll);
+  function show(
+    result: GameResult,
+    page: SearchInput,
+    action: Action,
+    scroll: number,
+  ) {
+    const opening = action === "open" && view !== null;
+    const entry: Snapshot = {
+      result,
+      scroll: 0,
+      source: action === "new" || !view ? page : view.source,
+      parent: opening
+        ? window.history.state?.nbaView
+        : action === "page"
+          ? view?.parent
+          : undefined,
+    };
+    // Browser history holds only an opaque key. Drafts and data stay in memory.
+    const key = crypto.randomUUID();
+    if (opening && entry.parent) {
+      trail.current.set(entry.parent, { ...view, scroll });
+      window.history.pushState({ nbaView: key }, "", window.location.pathname);
+    } else {
+      window.history.replaceState(
+        { nbaView: key },
+        "",
+        window.location.pathname,
+      );
+    }
+    trail.current.set(key, entry);
+    if (trail.current.size > 30) {
+      const oldest = trail.current.keys().next();
+      if (!oldest.done) trail.current.delete(oldest.value);
+    }
+    setView(entry);
+    if (action === "new") record?.(page, result);
+    focus();
   }
 
   async function search(page: SearchInput, action: Action = "new") {
@@ -68,10 +107,7 @@ export default function useSearch() {
     try {
       const result = await runSearch(page, controller.signal);
       if (active.current !== controller) return;
-      if (action === "open" && current)
-        setParents([...parents, { result: current, scroll }]);
-      setCurrent(result);
-      focus();
+      show(result, page, action, scroll);
     } catch (error) {
       if (active.current !== controller) return;
       const problem =
@@ -102,25 +138,64 @@ export default function useSearch() {
     }
   }
 
+  const navigate = useEffectEvent(() => {
+    if (window.location.hash.startsWith("#answer=")) {
+      const link = sharedPage(window.location.hash);
+      if (link) {
+        restore(link);
+        void search(link);
+      } else {
+        reset();
+        setFailure({
+          code: "invalid_link",
+          message:
+            "The shared answer has invalid settings. Start a new search or ask for another link.",
+          action: "new",
+          page: { query: "" },
+        });
+      }
+      return;
+    }
+
+    const snapshot = trail.current.get(window.history.state?.nbaView);
+    if (!snapshot) return;
+    stop();
+    restore(snapshot.source);
+    setView(snapshot);
+    focus(snapshot.scroll);
+  });
+
+  useEffect(() => {
+    const onNavigation = () => navigate();
+    const initial = requestAnimationFrame(onNavigation);
+    window.addEventListener("popstate", onNavigation);
+    return () => {
+      window.removeEventListener("popstate", onNavigation);
+      cancelAnimationFrame(initial);
+      cancelAnimationFrame(frame.current);
+      active.current?.abort();
+      active.current = null;
+    };
+  }, []);
+
   function retry() {
     if (!failure) return;
     if (failure.code === "generation_changed" && "request" in failure.page) {
-      void search({
-        request: parents[0]?.result.request ?? failure.page.request,
-      });
+      void search({ request: failure.page.request });
     } else {
       void search(failure.page, failure.action);
     }
   }
 
   return {
-    current,
+    current: view?.result,
+    source: view?.source,
     busy,
     failure,
     region,
     search,
     reset,
     retry,
-    back: parents.length ? back : undefined,
+    back: view?.parent ? () => window.history.back() : undefined,
   };
 }

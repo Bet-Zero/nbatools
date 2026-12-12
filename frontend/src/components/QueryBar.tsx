@@ -14,7 +14,7 @@ interface Props {
   actionLabel?: string;
 }
 
-const QueryBar = forwardRef<HTMLInputElement, Props>(function QueryBar(
+const QueryBar = forwardRef<HTMLTextAreaElement, Props>(function QueryBar(
   {
     value,
     onChange,
@@ -34,10 +34,15 @@ const QueryBar = forwardRef<HTMLInputElement, Props>(function QueryBar(
     if (q && !busy && !disabled) onSubmit(q);
   }
 
-  function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+  function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.nativeEvent.isComposing) return;
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
 
+    if (e.key === "Enter") {
+      e.preventDefault();
+      e.currentTarget.form?.requestSubmit();
+      return;
+    }
     if (e.key === "Escape" && value) {
       e.preventDefault();
       onChange("");
@@ -66,14 +71,14 @@ const QueryBar = forwardRef<HTMLInputElement, Props>(function QueryBar(
         </label>
       </div>
       <div className={styles.inputWrapper}>
-        <input
+        <textarea
           id="nba-query-input"
           ref={ref}
-          type="text"
+          rows={1}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Ask about players, games or rankings"
+          placeholder="Ask about players or teams"
           autoComplete="off"
           maxLength={4000}
           disabled={disabled}
@@ -98,7 +103,7 @@ const QueryBar = forwardRef<HTMLInputElement, Props>(function QueryBar(
         variant="primary"
         size="md"
       >
-        {busy ? "Searching…" : actionLabel}
+        {disabled ? "Running…" : busy ? "Searching…" : actionLabel}
       </Button>
     </form>
   );
