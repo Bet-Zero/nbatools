@@ -3437,6 +3437,57 @@ _IN_NBA_HISTORY = re.compile(
 )
 
 
+# "closest lakers celtics games", "lakers celtics games", "closest games between
+# the lakers and celtics": the first team's games against the second, as
+# "lakers closest games against the celtics" reads. Only the second team was
+# kept. "lakers vs celtics" keeps its own reading.
+_TEAM_PAIR_BETWEEN = re.compile(r"\bbetween\s+(?:the\s+)?(\w+)\s+and\s+(?:the\s+)?(\w+)\b")
+_TEAM_PAIR_ADJACENT = re.compile(r"(\w+)\s+(\w+)(\s+games\b)?")
+_TEAM_PAIR_HISTORY = re.compile(
+    r"\b(?:playoffs?|postseason|series|finals|history|matchups?|rivalry|h2h)\b"
+    r"|\bhead\s+to\s+head\b"
+)
+_CLOSEST_TEAM_GAMES = re.compile(
+    r"\b(closest|tightest|most\s+competitive|narrowest)\s+(?:the\s+)?(\w+)\s+games\b"
+)
+
+
+def _team_pair_words(q: str) -> str:
+    from nbatools.commands.entity_resolution import TEAM_ALIASES
+
+    if _TEAM_PAIR_HISTORY.search(q):
+        # "heat knicks playoff history" already reads as their matchup.
+        return q
+
+    def pair(a: str, b: str) -> bool:
+        # Nicknames only: "was" and "nyk" are also aliases.
+        return (
+            len(a) > 3
+            and len(b) > 3
+            and a in TEAM_ALIASES
+            and b in TEAM_ALIASES
+            and TEAM_ALIASES[a] != TEAM_ALIASES[b]
+        )
+
+    m = _TEAM_PAIR_BETWEEN.search(q)
+    if m and pair(m.group(1), m.group(2)):
+        q = f"{q[: m.start()]}{m.group(1)} against the {m.group(2)}{q[m.end() :]}"
+    else:
+        # Every word start, so "closest lakers celtics" tries "lakers celtics".
+        for word in re.finditer(r"\b\w", q):
+            if re.search(r"\bvs?\.?\s+$", q[: word.start()]):
+                continue
+            m = _TEAM_PAIR_ADJACENT.match(q, word.start())
+            if m and pair(m.group(1), m.group(2)):
+                games = " games" if m.group(3) else ""
+                q = f"{q[: m.start()]}{m.group(1)}{games} against the {m.group(2)}{q[m.end() :]}"
+                break
+    m = _CLOSEST_TEAM_GAMES.search(q)
+    if m and m.group(2) in TEAM_ALIASES:
+        q = f"{q[: m.start()]}{m.group(2)} {m.group(1)} games{q[m.end() :]}"
+    return q
+
+
 # "most points in lakers history", "most 3s in warriors franchise history": the
 # team's players over every season served, as "by a lakers player ever"
 # reads (it answered this season's team games). A team's own record, wins,
@@ -3464,7 +3515,7 @@ def _team_history_words(q: str) -> str:
 
 
 def _history_words(q: str) -> str:
-    return _team_history_words(_IN_NBA_HISTORY.sub("ever", q))
+    return _team_pair_words(_team_history_words(_IN_NBA_HISTORY.sub("ever", q)))
 
 
 # "lebron stats when he plays the celtics", "curry numbers when playing
