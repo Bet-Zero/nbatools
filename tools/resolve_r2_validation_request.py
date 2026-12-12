@@ -64,6 +64,7 @@ def resolve_request(env: dict[str, str]) -> dict[str, str]:
         raise ValueError("Checkout has no resolved candidate SHA")
     event_name = env.get("GITHUB_EVENT_NAME")
     manifest_sha256 = ""
+    core1_acceptance = "false"
     if generation := env.get("BACKUP_GENERATION", ""):
         if (
             event_name != "workflow_dispatch"
@@ -146,6 +147,11 @@ def resolve_request(env: dict[str, str]) -> dict[str, str]:
         scope = env.get("SCOPE", "")
         if scope not in {"full", "targeted"}:
             raise ValueError("scope must be full or targeted")
+        core1_acceptance = env.get("CORE1_ACCEPTANCE") or "false"
+        if core1_acceptance not in {"true", "false"} or (
+            core1_acceptance == "true" and scope != "full"
+        ):
+            raise ValueError("Core-1 acceptance requires a full manual run")
         values = [env.get("TESTS", ""), env.get("RAW_QA_CASES", "")]
         if scope == "targeted" and (
             not any(value.strip() for value in values)
@@ -173,6 +179,7 @@ def resolve_request(env: dict[str, str]) -> dict[str, str]:
         "generation": generation,
         "manifest_sha256": manifest_sha256,
         "scope": scope,
+        "core1_acceptance": core1_acceptance,
         "tests": " ".join(tests),
         "raw_qa_cases": " ".join(cases),
         "automatic": automatic,

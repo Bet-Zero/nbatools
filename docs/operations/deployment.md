@@ -103,7 +103,9 @@ runs Raw QA, the filter sweep and `needs_data` tests against a pinned
 generation with the read-only key.
 
 - **Full** (manual dispatch, `scope: full`): everything, about 45 minutes. Once
-  per release.
+  per release. Select `core1_acceptance` for the completion-program release.
+  The run logs every original case and keeps the numerical ledger alongside the
+  required tests. Pending cases keep this release check open.
 - **Targeted**, for one change: push a new branch
   `r2-validation/<task>-<short-sha>` whose only extra commit changes
   `.github/r2-validation-request.json`, with the parent being the reviewed

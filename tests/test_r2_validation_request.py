@@ -95,11 +95,31 @@ def test_valid_push_binds_reviewed_parent_exact_request_sha_and_generation(repo)
         "generation": "controlled-immutable-fixture",
         "manifest_sha256": "",
         "scope": "targeted",
+        "core1_acceptance": "false",
         "tests": "tests/test_reviewed.py::test_reviewed",
         "raw_qa_cases": "controlled-case",
         "automatic": "true",
     }
     assert outputs["candidate_sha"] != outputs["reviewed_sha"]
+
+
+@pytest.mark.parametrize(("scope", "valid"), [("full", True), ("targeted", False)])
+def test_core1_acceptance_is_only_available_in_a_full_manual_run(repo, scope, valid):
+    result, outputs = run_request(
+        repo,
+        env_changes={
+            "GITHUB_EVENT_NAME": "workflow_dispatch",
+            "SCOPE": scope,
+            "CORE1_ACCEPTANCE": "true",
+            "RAW_QA_CASES": "controlled-case",
+        },
+    )
+    if valid:
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert outputs["core1_acceptance"] == "true"
+    else:
+        assert result.returncode != 0
+        assert not outputs
 
 
 def test_valid_push_can_bind_the_exact_generation_manifest(repo):
