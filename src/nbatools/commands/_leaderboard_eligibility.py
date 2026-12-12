@@ -632,6 +632,8 @@ _LAST_N = (
     r"(?:two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty)\s*(?:games?)?\b",
     r"\b(?:recently|lately|right\s+now|of\s+late)\b",
     r"\brecent\s+form\b",
+    # "Lakers leading scorer last game".
+    r"\b(?:in\s+)?(?:the\s+)?(?:his|her|their|its)?\s*(?:last|previous|most\s+recent)\s+game\b",
 )
 _DATES = (
     # The trailing \b on the day stops "january 2024" reading as "january 20"

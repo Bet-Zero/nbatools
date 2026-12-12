@@ -242,6 +242,7 @@ ROUTE_INPUT_METADATA: dict[str, RouteInputMetadata] = {
             "wins_only",
             "losses_only",
             "last_n",
+            "team_last_n",
             "clutch",
             "rookies_only",
             "role",

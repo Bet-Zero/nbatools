@@ -6913,7 +6913,8 @@ def _route_parsed_query(parsed: dict) -> dict:
             "team": team,
             # "Lakers best three point shooters vs the Celtics" (it was dropped).
             "opponent": opponent,
-            "last_n": last_n,
+            # "Lakers leading scorer last 5 games": the team's last 5 games.
+            "team_last_n": last_n,
         }
     elif (
         sophomore_leaderboard_boundary
@@ -12002,7 +12003,14 @@ def _team_player_board(parsed: dict, out: dict) -> dict | None:
                 return None
             new_route = "season_leaders"
             base.update(stat=stat, min_games=1)
+            if parsed.get("last_n"):
+                # "who led the Lakers in scoring last game": the team's last
+                # game, not its players' season.
+                base["team_last_n"] = parsed["last_n"]
     else:
+        return None
+    if parsed.get("last_n") and not base.get("team_last_n"):
+        # The other boards would drop "last game": keep the team's games.
         return None
     result = dict(out)
     result.update(route=new_route, intent="leaderboard", route_kwargs=base)
