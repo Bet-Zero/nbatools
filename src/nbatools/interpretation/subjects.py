@@ -31,6 +31,7 @@ _NAMES = {
     "charlotte bobcats": "CHA",
     **{code.lower(): code for code in _HISTORICAL},
 }
+_CLUB_LINKS = {"", "the", "and", "or", "and the", "or the", "&", "/"}
 _TEAM = re.compile(
     r"(?<!\w)(?P<vs>(?:against|vs|versus|facing) (?:the )?)?(?P<name>"
     + "|".join(map(re.escape, sorted(set(TEAM_ALIASES) | set(_NAMES), key=len, reverse=True)))
@@ -144,8 +145,12 @@ def _clubs(text: str, scope: Subjects, season: str, notes: list[str]):
     for match in _TEAM.finditer(text):
         name = match["name"]
         before = text[previous or 0 : match.start()]
+        # Punctuation and spaces are normalized before the franchise lookup.
+        # Consecutive clubs in one list inherit its side until an explicit switch.
+        linked = previous is not None and before.strip() in _CLUB_LINKS
         if name == "was" and not (
             match["vs"]
+            or (linked and (before.strip() or target is scope.opponents))
             or before.endswith("for ")
             or (
                 not before
@@ -168,12 +173,10 @@ def _clubs(text: str, scope: Subjects, season: str, notes: list[str]):
             abbr = "NOP"
         if abbr == "OKC" and year < 2008:
             notes.append("The Thunder franchise played in Seattle that season.")
-        if match["vs"]:
-            target = scope.opponents
-        elif previous is not None and before.strip() in {"and", "or", "and the", "or the"}:
+        if linked and (not match["vs"] or target is scope.opponents):
             before = " "
         else:
-            target = scope.teams
+            target = scope.opponents if match["vs"] else scope.teams
         if abbr not in target:
             target.append(abbr)
         pieces.append(before)

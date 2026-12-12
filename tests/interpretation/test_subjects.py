@@ -106,6 +106,28 @@ def test_scope_can_restrict_both_sides_without_changing_subject():
     assert opponent.steps[0].side == "opponent" and opponent.steps[0].state == "with"
 
 
+@pytest.mark.parametrize(
+    "clubs",
+    [
+        "Boston, New York and Chicago",
+        "the Celtics, the Knicks, or the Bulls",
+        "BOS, NYK, CHI",
+        "Boston, Celtics, NYK and Chicago",
+        "Boston or against New York or against Chicago",
+        "BOS/NYK/CHI",
+    ],
+)
+def test_opponent_lists_share_one_side_until_a_new_scope(clubs):
+    for actor, subject, ids in (
+        ("Luka total points", "player", None),
+        ("Denver record", "team", (DEN,)),
+    ):
+        q = ask(f"{actor} against {clubs} in 2025-26")
+        assert q.opponent_ids == (BOS, NYK, CHI) and q.team_ids == ids and q.subject == subject
+    q = ask(f"Luka total points against {clubs} for Dallas in 2023-24")
+    assert q.team_ids == (DAL,) and q.opponent_ids == (BOS, NYK, CHI)
+
+
 def test_missed_games_and_explicit_home_games():
     q = ask("How many home games has LeBron missed this season?")
     assert q.subject == "team" and q.group_by == "all" and q.season == "2026-27"
@@ -330,6 +352,7 @@ def test_washington_abbreviation_is_not_the_question_verb():
 
     assert ask("WAS record in 2025-26").team_ids == (WAS,)
     assert ask("Luka total points against WAS in 2025-26").opponent_ids == (WAS,)
+    assert ask("Luka PPG vs BOS, WAS and UTA in 2025-26").opponent_ids == (BOS, WAS, UTA)
     assert ask("What was Luka's scoring average in 2025-26?").team_ids is None
 
 
