@@ -362,3 +362,23 @@ def test_event_owner_is_independent_of_distinct_game_count():
     assert ask("Which player has the best winning percentage?").subject == "player"
     with pytest.raises(Clarification):
         ask("How many games had 30+ points?")
+
+
+@pytest.mark.parametrize(
+    "clause", ["turnovers != 0", "turnovers ≠ 0", "turnovers not equal to zero"]
+)
+def test_inequality_is_not_lost_with_punctuation(clause):
+    q = ask(f"Luka points with {clause}")
+    assert q.steps[0].op == "not"
+    (bound,) = q.steps[0].conditions
+    assert bound.stat == "tov" and bound.min_value == bound.max_value == 0
+
+
+def test_excluding_a_stat_does_not_allow_missing_participants():
+    q = ask("Denver record when Jokic had rebounds != 10")
+    assert q.steps[0].player_id == 7 and q.steps[0].state == "with"
+    assert q.steps[1].op == "not" and q.steps[1].conditions[0].player_id == 7
+    q = ask("Denver record excluding overtime games")
+    assert q.steps[0].op == "not" and q.steps[0].conditions[0].stat == "overtimes"
+    q = ask("LeBron points except in wins")
+    assert q.steps[0].op == "not" and q.steps[0].conditions[0].wl == "W"

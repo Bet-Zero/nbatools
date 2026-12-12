@@ -72,7 +72,6 @@ _LINKS = set(
 @dataclass
 class _Slots:
     notes: list[str] = field(default_factory=list)
-    steps: list[dict] = field(default_factory=list)
     directions: list[str] = field(default_factory=list)
     metrics: list[str] = field(default_factory=list)
     modes: list[str] = field(default_factory=list)
@@ -82,9 +81,7 @@ class _Slots:
 
 
 def _consume(words: list[str], slots: _Slots):
-    i = 0
-    while i < len(words):
-        word = words[i]
+    for word in words:
         if word == "record":
             slots.modes.append("record")
         elif word in _STATS:
@@ -118,7 +115,6 @@ def _consume(words: list[str], slots: _Slots):
             slots.comparison = True
         elif word not in _LINKS:
             raise Unsupported("Check the name or enter the conditions in the builder.")
-        i += 1
 
 
 def interpret(
@@ -240,7 +236,7 @@ def _translate(query: str, resolver: Resolver):
     group = view.grouping(primary, scope.overall)
     if len(scope.players) > 1 and {"combined", "combined_pts"}.intersection(text.split()):
         raise Unsupported("A combined total across different players is unavailable.")
-    slots.steps = window.apply(conditions) if window else conditions
+    steps = window.apply(conditions) if window else conditions
 
     if "def_rating" in slots.metrics and {"best", "worst"}.intersection(text.split()):
         if len(slots.directions) > 1:
@@ -285,7 +281,7 @@ def _translate(query: str, resolver: Resolver):
         raise Clarification("Compare on/off plus-minus or minutes?")
     if (quantity or (basis != "game" and metric)) and not mode:
         mode = "total"
-    if not metric and not slots.steps and not window and not named and not mode:
+    if not metric and not steps and not named and not mode:
         raise Clarification("Which statistic should the answer measure?")
     if mode is None:
         if slots.list_games and metric and not rank and "games" in text.split():
@@ -340,7 +336,7 @@ def _translate(query: str, resolver: Resolver):
             period=context.period,
             game_ids=game_ids or None,
             **scope.fields(),
-            steps=slots.steps,
+            steps=steps,
             metric=metric or "pts",
             calculation=mode,
             minimum=minimum,

@@ -3,6 +3,7 @@
 import re
 
 from nbatools.interpretation.language import Clarification
+from nbatools.interpretation.logic import owned
 from nbatools.interpretation.measures import COMPARISON, STAT, threshold
 
 _OTHER = (
@@ -51,7 +52,7 @@ def _schedule(text, context, notes):
             op = m["op"] or (None if m["plus"] or m["days"] == "no" else "=")
             step = threshold("rest", m["days"], op, m["plus"])
         if _owner(m) == "opponent":
-            step["owner"] = "opponent"
+            step = owned(step, "opponent")
         return context.mark(**step)
 
     text = _REST.sub(rest, text)
@@ -95,7 +96,7 @@ def _quality(text, context, notes):
         owner = "opponent" if "opponent" in m[0] else _owner(m)
         if owner == "team":
             context.teams = True
-        return context.mark(**threshold(stat, value, op), owner=owner)
+        return context.mark(**owned(threshold(stat, value, op), owner))
 
     text = _STANDING.sub(standing, text)
 

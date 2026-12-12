@@ -68,9 +68,11 @@ _BY_NAME = {word: str(n) for n, word in _NUMBERS.items()}
 
 
 def normalize(query: str) -> str:
-    text = unicodedata.normalize("NFKD", query.casefold())
+    # NFKD decomposes ≠ into "=" and a combining slash, which accent removal erases.
+    text = unicodedata.normalize("NFKD", query.casefold().replace("≠", "!="))
     text = "".join(c for c in text if not unicodedata.combining(c))
     text = re.sub("[‐‑‒–—−]", "-", text).replace("’", "'").replace("≥", ">=").replace("≤", "<=")
+    text = text.replace("!=", "≠")
     text = re.sub(r"(?<=[a-z])\.", "", text)
     text = re.sub(r"'s\b|[!?,:;]|\.(?!\d)", " ", text)
     text = text.replace("(", " ( ").replace(")", " ) ")

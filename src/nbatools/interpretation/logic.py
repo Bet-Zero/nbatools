@@ -25,9 +25,9 @@ _OPERATORS = {"and", "or", "not", "(", ")"}
 _PREDICATES = re.compile(r"\( ((?:not )?!\d+(?: (?:and|or) (?:not )?!\d+)*) \)")
 
 
-def _owned(tree, side):
+def owned(tree, side):
     if "op" in tree:
-        return dict(tree, conditions=[_owned(child, side) for child in tree["conditions"]])
+        return dict(tree, conditions=[owned(child, side) for child in tree["conditions"]])
     if tree["stat"] == "opp_pts":
         raise Clarification("Which side does the scoring condition describe?")
     return dict(tree, owner=side)
@@ -50,10 +50,10 @@ def bind_owners(text, conditions):
             if owner.startswith("both"):
                 conditions[index] = {
                     "op": "and",
-                    "conditions": [_owned(condition, s) for s in ("team", "opponent")],
+                    "conditions": [owned(condition, s) for s in ("team", "opponent")],
                 }
             else:
-                conditions[index] = _owned(condition, "team" if owner == "team" else "opponent")
+                conditions[index] = owned(condition, "team" if owner == "team" else "opponent")
         if owner == "team" and (
             match.start() == 0 or text[: match.start()].endswith(("which ", "what "))
         ):
@@ -75,7 +75,9 @@ def player_predicate(step, expression, conditions):
                 raise Clarification("State the player and team filters separately.")
             return dict(step, conditions=[tree])
         if tree["op"] == "not":
-            raise Clarification("Use an explicit comparison for this player’s statistic.")
+            # Negating a player statistic still requires that player to appear.
+            negative = {"op": "not", "conditions": [qualify(tree["conditions"][0])]}
+            return {"op": "and", "conditions": [step, negative]}
         children = [qualify(child) for child in tree["conditions"]]
         if tree["op"] == "and" and all("player_id" in child for child in children):
             return dict(step, conditions=[c for child in children for c in child["conditions"]])
@@ -120,6 +122,7 @@ def _tree(tokens: list[str], conditions: list[dict], depth=1):
 
 def compile_conditions(text: str, conditions: list[dict]):
     """Consume only complete predicates. Unread words must still pass intent validation."""
+    text = re.sub(r"\b(?:except|excluding) (?:in |on )?", "not ", text)
     tokens = []
     for word in text.split():
         if word in _OUTCOME or word in _VENUE:

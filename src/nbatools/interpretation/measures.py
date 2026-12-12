@@ -1,10 +1,11 @@
 """Basketball vocabulary and explicit comparison bounds, independent of data access."""
 
 import re
-from typing import get_args
 
 from nbatools.data.ratings import RATINGS
-from nbatools.engine.models import Advanced, Shooting
+from nbatools.engine.summary import ADVANCED as PLAYER_RATES
+from nbatools.engine.summary import ATTEMPTS
+from nbatools.engine.summary import RATES as GAME_RATES
 from nbatools.interpretation.language import Clarification, Unsupported
 
 # Lexical aliases only. Formulas, input availability and aggregation belong to the engine.
@@ -60,9 +61,7 @@ PER_GAME = {
     "spg": "stl",
     "mpg": "minutes",
 }
-PLAYER_RATES = set(get_args(Advanced))
-RATES = {*get_args(Shooting), "win_pct", *PLAYER_RATES, *RATINGS}
-ATTEMPTS = {"fg_pct": "fga", "efg_pct": "fga", "fg3_pct": "fg3a", "ft_pct": "fta"}
+RATES = GAME_RATES | RATINGS
 ALIASES = {term: metric for metric, terms in TERMS.items() for term in terms.split("|")}
 _ALIASES = re.compile(
     r"(?<!\w)(?:" + "|".join(map(re.escape, sorted(ALIASES, key=len, reverse=True))) + r")(?!\w)"
@@ -74,6 +73,7 @@ BOUNDS = {
     r"more than|over|above|greater than|>": ">",
     r"at most|no more than|up to|<=": "<=",
     r"fewer than|less than|below|under|<": "<",
+    r"not equal to|≠": "!=",
     r"exactly|equal to|=": "=",
 }
 COMPARISON = "|".join(BOUNDS)
@@ -137,6 +137,8 @@ def threshold(stat, number, before=None, after=None):
         condition["strict_min"] = True
     if comparator == "<":
         condition["strict_max"] = True
+    if comparator == "!=":
+        return {"op": "not", "conditions": [condition]}
     return condition
 
 
