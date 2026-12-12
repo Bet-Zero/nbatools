@@ -375,6 +375,9 @@ def test_monitor_cli_binds_scheduled_receipt_and_actual_answers(
     args = [*base, "--daily-authority", str(path), "--daily-authority-sha256", evidence.sha(raw)]
     seen = []
     cutoff = samples["current_record"]["cutoff"]
+    checked = datetime.fromisoformat(receipt["checked_at"])
+    monkeypatch.setattr(daily_probe, "_now", lambda: checked)
+    stamps = {"/freshness": checked.isoformat(), "/readiness": checked.isoformat()}
 
     def fetch(url, method, body, timeout):
         route = url.removeprefix("https://isolated.invalid")
@@ -386,6 +389,7 @@ def test_monitor_cli_binds_scheduled_receipt_and_actual_answers(
         elif route == "/readiness":
             value = dict(
                 **status,
+                checked_at=stamps[route],
                 ready=True,
                 status="ready",
                 immutable_generation=True,
@@ -393,7 +397,7 @@ def test_monitor_cli_binds_scheduled_receipt_and_actual_answers(
                 slices=[current],
             )
         elif route == "/freshness":
-            value = dict(**status, **current, status="fresh")
+            value = dict(**status, **current, status="fresh", checked_at=stamps[route])
         else:
             key = next(name for name, query in daily_probe.QUERIES.items() if query == body)
             sample = samples[key]
@@ -426,6 +430,15 @@ def test_monitor_cli_binds_scheduled_receipt_and_actual_answers(
         result = run(invalid, 1)
         assert result["notification_required"] and not result["cases"] and not seen
     assert run(args, 0)["policy"]["normal_requests_per_run"] == len(seen) == 7
+    for path_name in stamps:
+        for invalid in (
+            None,
+            checked.replace(tzinfo=None).isoformat(),
+            (checked - timedelta(days=7)).isoformat(),
+        ):
+            stamps[path_name] = invalid
+            assert run(args, 1)["notification_required"]
+        stamps[path_name] = checked.isoformat()
     samples["current_assists"]["total"] += 1
     result = run(args, 1)
     assert result["notification_required"] and result["failures"] == ["scheduled_answer_or_cutoff"]

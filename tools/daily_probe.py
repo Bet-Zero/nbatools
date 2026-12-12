@@ -7,13 +7,14 @@ import json
 import os
 import subprocess
 import sys
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from nbatools.operations.daily_evidence import KIND, RECEIPT, SEASON, SLICE, answer_fingerprint, sha
 from nbatools.operations.deployment_monitoring import SmokeCase, fetch_http
 from nbatools.operations.production_monitoring import (
+    NETWORK_TIMEOUT_GRACE_SECONDS,
     ProductionMonitorCase,
     default_production_monitor_cases,
     run_production_monitor,
@@ -175,8 +176,13 @@ def _monitor(base_url, generation, fetcher):
     return report, responses
 
 
+def _now():
+    return datetime.now(UTC)
+
+
 def scheduled_monitor(base_url, generation, answers_sha256):
     """Compare actual HTTP results with the digest from the independently opened backup."""
+    started = _now()
     report, responses = _monitor(base_url, generation, fetch_http)
     result = report.to_dict()
     result["policy"].update(
@@ -192,8 +198,14 @@ def scheduled_monitor(base_url, generation, answers_sha256):
         cutoff = answers["current_record"]["cutoff"]
         fresh, ready = responses["/freshness"], responses["/readiness"]
         current = ready["slices"][-1]
+        # A cached green status can outlive a newly due game. Each endpoint must
+        # identify a check from this run, allowing for clock skew and a retry.
+        grace = timedelta(seconds=NETWORK_TIMEOUT_GRACE_SECONDS)
+        stamps = [datetime.fromisoformat(item["checked_at"]) for item in (fresh, ready)]
         if (
             report.live_readiness != "passed"
+            or not started - grace <= min(stamps) <= max(stamps) <= _now() + grace
+            or max(stamps) - min(stamps) > timedelta(minutes=1)
             or current["current_through"] != cutoff
             or fresh["current_through"] != cutoff
             or current["missing_due_game_ids"] != []
