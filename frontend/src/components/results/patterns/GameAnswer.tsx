@@ -443,19 +443,28 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
       drill: drill ?? undefined,
     });
   }
+  // Player windows and minimums can span more than one team. Restricting
+  // the team before those operations would change the drilled sample.
+  const canNarrowTeam =
+    subject === "team" ||
+    request.team_ids?.length === 1 ||
+    (request.minimum === 1 &&
+      !request.min_attempts &&
+      !request.steps.some((step) => "last" in step));
   const split =
     !opened?.sample.performances ||
+    by.length !== 1 ||
     request.sequence ||
     (rating && opened.sample.denominator == null) ||
     postseason.has(calculation) ||
     calculation === "appearances"
       ? null
-      : request.group_by === "player" && opened.player_id
+      : by[0] === "player" && opened.player_id
         ? {
             player_ids: [opened.player_id],
             group_by: "player_venue" as const,
           }
-        : request.group_by === "team" && opened?.team_id
+        : by[0] === "team" && opened.team_id && canNarrowTeam
           ? {
               team_ids: [opened.team_id],
               group_by: ["team", "venue"] as ("team" | "venue")[],
@@ -570,7 +579,11 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
                   })
                 }
               >
-                Split by venue
+                {onOff
+                  ? "Compare on/off by venue"
+                  : request.split_by_player
+                    ? "Compare both groups by venue"
+                    : "Split by venue"}
               </Button>
             )}
           </div>

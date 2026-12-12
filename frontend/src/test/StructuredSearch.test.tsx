@@ -155,6 +155,44 @@ it("keeps the sample for a partial log and requests a separate split from the sa
   });
 });
 
+it("never narrows players to one team before an ordered window or group minimum", () => {
+  const open = vi.fn();
+  const team = {
+    ...answer().rows[0],
+    label: "LAL",
+    team_id: 1,
+    player_id: null,
+    value: [],
+  };
+  const log = answer({
+    request: { ...request, group_by: "team" },
+    drill: 0,
+    rows: [team],
+  });
+  const { rerender } = render(
+    <GameAnswer result={log} onOpen={open} onPage={vi.fn()} />,
+  );
+  expect(screen.queryByText("Split by venue")).toBeNull();
+  log.request = { ...log.request, minimum: 1, steps: [{ last: 10 }] };
+  rerender(<GameAnswer result={log} onOpen={open} onPage={vi.fn()} />);
+  expect(screen.queryByText("Split by venue")).toBeNull();
+  log.request = { ...log.request, subject: "team", split_by_player: 2 };
+  rerender(<GameAnswer result={log} onOpen={open} onPage={vi.fn()} />);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Compare both groups by venue" }),
+  );
+  expect(open).toHaveBeenCalledWith({
+    generation: log.generation,
+    request: {
+      ...log.request,
+      team_ids: [1],
+      group_by: ["team", "venue"],
+      rank: null,
+      limit: null,
+    },
+  });
+});
+
 it("sends exact inclusive bounds and preserves ordered steps through editing", async () => {
   const submit = vi.fn();
   const user = userEvent.setup();
