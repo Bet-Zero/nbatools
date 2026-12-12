@@ -23,11 +23,25 @@ current `main`. Previous checkpoint:
   can't settle are left out and counted in the answer. The official reports
   still supply reported reasons (Rest) and the exact MM:SS behind a minutes
   bound. A "rested" question whose rows span two teams refuses.
-- **Original Core-1 list:** K08 is 17 answered / 25 missing data / 4 current
-  season. 24 of the 25 are one question in different wordings ("Lakers record
-  with Anthony Davis out", 2025-26). The live site now answers it under the
-  box-score rule (the Lakers' record, and that Davis didn't play for them that
-  season); the ledger hasn't been re-scored yet.
+- **Original Core-1 list:** K08 is 17 answered / 25 open / 4 current
+  season. **Corrected 2026-12-12 after a live run:** an earlier note said the
+  live site answers the 25 open questions. Nobody had run them, and it was
+  wrong. Run on live 2026-12-12: 2 answer and 23 refuse. The 23 come from 3
+  software gaps, not data:
+  1. Two missing players in one question ("Lakers record with Davis and
+     Reaves out", "LeBron stats without Davis and Reaves"): 11 questions,
+     refused as multi-player availability.
+  2. A one-word name for a player no longer on the team ("Lakers record with
+     Davis out", "LeBron 30 point games without Davis"): 11 questions. "Davis"
+     doesn't resolve now that he isn't a Laker; "Anthony Davis" does.
+  3. A missing player on the opponent's side across two opponents ("Lakers
+     record vs Celtics and Knicks without Tatum"): 1 question.
+
+  The ledger's reasons ("needs dated official Davis club membership") predate
+  the box-score rule and are out of date. The questions are pinned to 2025-26,
+  the season they were written for. None of the 3 gaps is in the query docs
+  yet. Rule from here: a checkpoint says "answers" only with a named run behind
+  it.
   [Ledger](core1-acceptance-map.json) · [Original list](acceptance-baseline-pr582.md)
 - **Question scoreboard** (`make question-scoreboard`, live site), run
   2026-12-12 after #836: **256 of 261 correct**. Original 111: 108 correct.
@@ -175,10 +189,9 @@ current `main`. Previous checkpoint:
    lakers" lists games, "stats ... by game" summarizes, "closest lakers
    celtics games" with no meeting yet this season, "lakers celtics head to
    head", and the other items in the previous checkpoint.
-2. **Re-score the Core-1 ledger (K08).** The live site answers the 24
-   "Lakers record with Anthony Davis out" wordings under the box-score rule;
-   the ledger still counts them as missing data. Re-score and close the
-   original list.
+2. **Close the Core-1 list (K08)**, unless B relaxes the "nothing in Core-1 is
+   dropped" rule. Fix the 3 gaps above by shared cause, then re-score the
+   ledger with expected answers computed from the 2025-26 raw box scores.
 3. **Routine data lane** (roadmap milestone 2, [design](routine-data-lane.md)):
    new games arrive daily with automatic checks, keep-last-good and backup;
    B turns it on once. This fixes the "last night" kind of question, which
