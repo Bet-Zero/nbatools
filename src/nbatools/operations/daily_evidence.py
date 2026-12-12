@@ -58,10 +58,16 @@ class DailyAuthority:
     # They never come from the receipt being checked.
     sources_sha256: str
     archive_sha256: str
+    prepared_manifest_sha256: str
+    answers_sha256: str
 
 
 def sha(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
+
+
+def answer_fingerprint(answers):
+    return sha(json.dumps(answers, sort_keys=True, allow_nan=False).encode())
 
 
 def _require(condition, reason):
@@ -235,6 +241,7 @@ def verify_transition(receipt: dict, authority: DailyAuthority):
         and receipt["schema_version"] == 1
         and GIT.fullmatch(authority.code_sha)
         and receipt["workflow_sha"] == authority.code_sha
+        and receipt["prepared_manifest_sha256"] == authority.prepared_manifest_sha256
         and receipt["base_generation"] == base
         and receipt["base_manifest_sha256"] == authority.base_manifest_sha256
         and SHA.fullmatch(authority.base_receipt_sha256)
@@ -330,7 +337,8 @@ def verify_daily_receipt(receipt: dict, authority: DailyAuthority, *, rehearsal:
         and set(before["answers"])
         == {"historical", "current_record", "current_blocks", "current_assists"}
         and all(SHA.fullmatch(value) for value in before["answers"].values())
-        and before["answers"] == receipt["reference_answers"],
+        and before["answers"] == receipt["reference_answers"]
+        and answer_fingerprint(before["answers"]) == authority.answers_sha256,
         "serving, snapshot freshness or answer evidence",
     )
     return generation

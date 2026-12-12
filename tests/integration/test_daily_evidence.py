@@ -28,7 +28,7 @@ def transition(restored_data):
     old = (restored_data / evidence.SLICE / evidence.RECEIPT).read_text()
     prior = json.loads(old)
     approved = evidence.DailyAuthority(
-        "a" * 40, restored_data.name, evidence.sha(raw), "e" * 64, "", "f" * 64
+        "a" * 40, restored_data.name, evidence.sha(raw), "e" * 64, "", "f" * 64, "", ""
     )
     after = deepcopy(prior)
     records = {r["name"]: r for r in after["validation"]["datasets"]}
@@ -135,7 +135,10 @@ def transition(restored_data):
         reference_answers=deepcopy(answers),
     )
     return replace(
-        approved, sources_sha256=evidence.source_fingerprint(receipt["observation"])
+        approved,
+        sources_sha256=evidence.source_fingerprint(receipt["observation"]),
+        prepared_manifest_sha256=digest,
+        answers_sha256=evidence.answer_fingerprint(answers),
     ), receipt
 
 
@@ -201,7 +204,10 @@ def test_rehashing_a_historical_replacement_or_repointing_a_borrow_fails(transit
             historical.pop("storage_generation")
         altered["prepared_manifest_sha256"] = evidence.sha(manifest_bytes(altered["manifest"]))
         with pytest.raises(ValueError, match="reuse origin|out-of-scope"):
-            evidence.verify_transition(altered, approval)
+            evidence.verify_transition(
+                altered,
+                replace(approval, prepared_manifest_sha256=altered["prepared_manifest_sha256"]),
+            )
 
 
 @pytest.mark.needs_data
@@ -247,3 +253,21 @@ def test_github_schedule_requires_external_revision_and_success(transition):
         client.run[key] = invalid
         with pytest.raises(production.PublicationEvidenceError):
             verify()
+
+
+@pytest.mark.needs_data
+def test_rehashing_both_probes_and_the_reference_does_not_replace_independent_answers(transition):
+    authority, receipt = transition
+    altered = deepcopy(receipt)
+    for answer in (
+        altered["reference_answers"],
+        altered["served_probe"]["answers"],
+        altered["candidate_probe"]["answers"],
+    ):
+        answer["historical"] = "e" * 64
+    with pytest.raises(ValueError, match="answer evidence"):
+        evidence.verify_daily_receipt(altered, authority, rehearsal=True)
+    with pytest.raises(ValueError, match="authority"):
+        evidence.verify_daily_receipt(
+            receipt, replace(authority, prepared_manifest_sha256="f" * 64), rehearsal=True
+        )

@@ -162,7 +162,13 @@ def _advance(store, code, work, old, replay, exact):
     backup = local.archive_candidate(store, target, manifest, checked)
     archive = store / "backups" / target.name / "generation.zip"
     authority = DailyAuthority(
-        code, parent.name, old["manifest_sha256"], old["receipt_sha256"], captured, digest(archive)
+        code,
+        parent.name,
+        old["manifest_sha256"],
+        old["receipt_sha256"],
+        captured,
+        digest(archive),
+        *local.archive_pins(archive),
     )
     verify_transition(evidence, authority)
     before = local_probe(store, target.name, checked, direct=True)

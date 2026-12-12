@@ -22,6 +22,7 @@ from nbatools.data.generation_manifest import (
 from nbatools.operations.daily_evidence import (
     SHA,
     DailyAuthority,
+    answer_fingerprint,
     sha,
     source_fingerprint,
     verify_daily_receipt,
@@ -33,7 +34,13 @@ from nbatools.pipeline.generation_publication import (
 )
 from nbatools.pipeline.local_snapshot import check_tree, digest
 from nbatools.pipeline.official_schedule import official_final_rows
-from tools.cloud_backup import BACKUP_MAX_MANIFEST_BYTES, MAX_ARCHIVE, inventory, restore_backup
+from tools.cloud_backup import (
+    BACKUP_MAX_MANIFEST_BYTES,
+    MAX_ARCHIVE,
+    MAX_BYTES,
+    inventory,
+    restore_backup,
+)
 from tools.cloud_refresh import _inspect_mirror_core
 from tools.daily_data_trial import BACKUP_RECEIPT
 from tools.daily_probe import answer_hashes, reference_samples
@@ -206,6 +213,21 @@ def archive_candidate(store, target, manifest, checked):
             _write_once(bundle / "backup-receipt.json", encode(receipt))
             bundle.rename(dest)
     return verify_archive(dest, target.name, digest(target / MANIFEST_PATH))
+
+
+def archive_pins(path):
+    """Calculate result and identity pins from the independent copy, outside the receipt."""
+    if path.stat().st_size > MAX_ARCHIVE or not zipfile.is_zipfile(path):
+        raise ValueError("Independent backup identity mismatch")
+    with zipfile.ZipFile(path) as zipped:
+        if (
+            zipped.getinfo(MANIFEST_PATH).file_size > BACKUP_MAX_MANIFEST_BYTES
+            or sum(item.file_size for item in zipped.infolist())
+            > MAX_BYTES + BACKUP_MAX_MANIFEST_BYTES
+        ):
+            raise ValueError("Independent archive exceeds bound")
+        answers = answer_hashes(reference_samples(zipfile.Path(zipped)))
+        return sha(zipped.read(MANIFEST_PATH)), answer_fingerprint(answers)
 
 
 def verify_archive(dest, generation, manifest_sha):
@@ -420,6 +442,7 @@ def verified_active(store, code, *, pointer=None, verify_tree=True):
             previous["receipt_sha256"],
             captured,
             archive["archive_sha256"],
+            *archive_pins(store / "backups" / generation / "generation.zip"),
         )
         verify_daily_receipt(receipt, authority, rehearsal=True)
         current = previous
