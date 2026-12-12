@@ -12,7 +12,13 @@ from zipfile import BadZipFile, ZipFile
 import numpy as np
 import pandas as pd
 
-from nbatools.data.data_source import data_source_cache_key
+from nbatools.data.data_source import (
+    data_prefetch,
+    data_source_cache_key,
+    verified_generation_files,
+)
+from nbatools.data.schemas import normalize_season_type
+from nbatools.data.seasons import int_to_season
 from nbatools.data.verified import inventory, verify
 
 RECEIPT = "metadata/player-game-index.json"
@@ -79,22 +85,54 @@ def _proof(source_key: str):
     return document["partitions"]
 
 
-def indexed_rows(suffix):
-    """Use a bound, verified projection or defer to the original loader."""
-    files = inventory()
+def _entry(files, suffix):
     if RECEIPT not in files:
         return None
-    try:
-        proof = _proof(data_source_cache_key()).get(suffix)
-        if (
-            not proof
-            or not proof["input_sha256"]
-            or proof["input_sha256"] != source_digest(files, suffix)
-        ):
-            return None
-        path = path_for(suffix)
-        if path not in files or files[path].sha256 != proof["sha256"]:
-            return None
-        return decode(verify(path), proof["rows"])
-    except (BadZipFile, ValueError, KeyError, TypeError, OSError, EOFError):
+    proof = _proof(data_source_cache_key()).get(suffix)
+    path = path_for(suffix)
+    if (
+        not proof
+        or path not in files
+        or files[path].sha256 != proof["sha256"]
+        or not proof["input_sha256"]
+        or proof["input_sha256"] != source_digest(files, suffix)
+    ):
         return None
+    return path, proof["rows"]
+
+
+def prefetch_seasons(start: int, end: int, kind: str) -> None:
+    """Overlap only authenticated index reads for the requested competition."""
+    if start >= end:
+        return
+    files = verified_generation_files()
+    if not files or RECEIPT not in files:
+        return
+    suffix = normalize_season_type(kind)
+    paths = []
+    for year in range(start, end + 1):
+        try:
+            entry = _entry(files, f"{int_to_season(year)}_{suffix}")
+        except TimeoutError:
+            raise
+        except (ValueError, KeyError, TypeError, OSError, EOFError):
+            # An acceleration failure cannot change the original reader's result.
+            continue
+        if entry:
+            paths.append(entry[0])
+    if len(paths) > 1:
+        data_prefetch(paths)
+
+
+def indexed_rows(suffix):
+    """Use a bound, verified projection or defer to the original loader."""
+    try:
+        entry = _entry(inventory(), suffix)
+        if entry is not None:
+            path, count = entry
+            return decode(verify(path), count)
+    except TimeoutError:
+        raise
+    except (BadZipFile, ValueError, KeyError, TypeError, OSError, EOFError):
+        pass
+    return None

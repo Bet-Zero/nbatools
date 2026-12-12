@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from nbatools.data.basketball import POPULATION, SERIES, attach, franchise_population
+from nbatools.data.box_index import prefetch_seasons
 from nbatools.data.data_source import data_generation_context
 from nbatools.data.participation.membership import MembershipEvidence
 from nbatools.data.period_samples import period_rows
@@ -251,6 +252,7 @@ def execute(
             notes.append("Playoff history includes active franchises that missed the postseason.")
 
         missing_games = set(request.game_ids or ())
+        prefetch_seasons(start, end, request.season_type)
         for year in range(start, end + 1):
             remaining_query_work()
             part = load_player_season(int_to_season(year), request.season_type)

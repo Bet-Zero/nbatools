@@ -934,3 +934,44 @@ def test_query_stream_preserves_eof_validation_and_closes_socket():
         assert stream.eof_reads == 1 and stream.closed
     finally:
         controller._executor.shutdown(wait=True)
+
+
+def test_search_prefetch_uses_only_currently_bound_requested_seasons(tmp_path, monkeypatch):
+    from nbatools.data import box_index
+    from nbatools.data.generation_manifest import GenerationFile
+
+    bound, raw, proof = [], {}, {}
+    for suffix in (
+        "2021-22_regular_season",
+        "2022-23_regular_season",
+        "2023-24_regular_season",
+        "2024-25_regular_season",
+        "2024-25_playoffs",
+    ):
+        path = box_index.path_for(suffix)
+        for dataset in ("games", "player_game_stats", "team_game_stats"):
+            raw[f"raw/{dataset}/{suffix}.csv"] = b"original"
+        raw[path] = b"index"
+        digests = {k: GenerationFile(len(b), hashlib.sha256(b).hexdigest()) for k, b in raw.items()}
+        proof[suffix] = dict(
+            sha256=digests[path].sha256,
+            rows=1,
+            input_sha256=box_index.source_digest(digests, suffix),
+        )
+        if suffix in ("2022-23_regular_season", "2024-25_regular_season"):
+            bound.append(path)
+    raw[box_index.RECEIPT] = json.dumps(dict(format=1, partitions=proof)).encode()
+    raw["raw/player_game_stats/2023-24_regular_season.csv"] = b"changed"
+    objects, _ = published_generation_objects("generation-first", raw)
+    client = FakeR2Client(objects)
+    _configure_r2(monkeypatch, tmp_path, client)
+    with data_generation_context():
+        client.objects[ACTIVE_GENERATION_PATH.as_posix()] = b'{"generation_id":"changed"}'
+        client.get_calls.clear()
+        box_index.prefetch_seasons(2022, 2024, "Regular Season")
+        reads = [k for k in client.get_calls if k.endswith(".npz")]
+        assert sorted(reads) == ["generations/generation-first/" + p for p in bound]
+        assert all(data_path(path).read_bytes() == b"index" for path in bound)
+        box_index.prefetch_seasons(2022, 2024, "Regular Season")
+        assert [k for k in client.get_calls if k.endswith(".npz")] == reads
+        assert not client.head_calls
