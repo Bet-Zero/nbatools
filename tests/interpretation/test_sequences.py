@@ -68,3 +68,32 @@ def test_rolling_stretches_have_rank_width_and_overlap():
 def test_incomplete_sequences(words):
     with pytest.raises((Clarification, Unsupported)):
         ask("Luka " + words)
+
+
+def test_qualifying_event_and_outer_sample_window_retain_order():
+    q = ask("Luka 30+ in his last ten")
+    assert [s.model_dump(exclude_defaults=True) for s in q.steps] == [
+        {"last": 10},
+        {"stat": "pts", "min_value": 30},
+    ]
+    q = ask("Luka last ten 30+ point games")
+    assert [s.model_dump(exclude_defaults=True) for s in q.steps] == [
+        {"stat": "pts", "min_value": 30},
+        {"last": 10},
+    ]
+    q = ask("How many times did Luka score over 30 points in his last five home wins?")
+    assert q.steps[0].venue == "home" and q.steps[1].wl == "W"
+    assert q.steps[2].last == 5 and q.steps[3].stat == "pts" and q.steps[3].strict_min
+    q = ask("Luka last five wins with at least 10 assists")
+    assert q.steps[0].wl == "W" and q.steps[1].stat == "ast" and q.steps[2].last == 5
+    q = ask("Jokic PPG in his last 4 triple-double games")
+    assert q.steps[0].stat == "triple_double" and q.steps[1].last == 4
+    assert ask("Jokic total assists in his last game").steps[0].last == 1
+
+
+def test_window_game_grain_is_not_an_attempt_floor_or_calendar_period():
+    q = ask("Luka 3P% in his last 5 home games with 7+ threes attempted")
+    assert q.min_attempts is None and q.steps[0].venue == "home"
+    assert q.steps[1].last == 5 and q.steps[2].stat == "fg3a"
+    with pytest.raises(Clarification):
+        ask("Luka PPG in his last 5 games and his last 10 wins")

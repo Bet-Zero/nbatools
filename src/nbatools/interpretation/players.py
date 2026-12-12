@@ -34,7 +34,7 @@ from nbatools.interpretation.measures import (
 from nbatools.interpretation.measures import (
     STAT as _METRIC,
 )
-from nbatools.interpretation.sequences import extract_sequence
+from nbatools.interpretation.sequences import extract_sequence, extract_window
 from nbatools.interpretation.subjects import direct_ids, subjects
 
 _GAMES = r"(?:(?:such|qualifying|matching) )?(?:games?|appearances?|gp|meetings?)\b"
@@ -42,10 +42,6 @@ _FLOOR = re.compile(
     rf"\b(?:min(?:imum)?(?: of)?|at least) (\d+) {_GAMES}|"
     rf"\b(\d+)(?:\+| or more) {_GAMES}|"
     rf"\b(\d+) {_GAMES} min(?:imum)?\b"
-)
-_WINDOW = re.compile(
-    rf"\b(?:(in|over|during|of|from|within|among) (?:(?:his|their|the) )?)?"
-    rf"(?:last|most recent|past) (\d+) {_GAMES}"
 )
 _DIRECTION = {
     "most": "desc",
@@ -223,10 +219,7 @@ def interpret(
             + (" players " if unit[1] == "players" else " ")
             + text[unit.end() :]
         )
-    windows = list(_WINDOW.finditer(text))
-    if len(windows) > 1:
-        raise Clarification("Choose one recent-game window.")
-    text = _WINDOW.sub(" ", text)
+    text, window = extract_window(text, slots.notes)
     if (sequence and not rolling) or re.search(r"\b(?:when|where|with|record)\b", text):
         text = re.sub(r"(?<!\d )(double_double|triple_double)\b", r"1+ \1", text)
     remaining, conditions = extract_conditions(" ".join(text.split()), period=context.period)
@@ -297,14 +290,7 @@ def interpret(
         group = "all" if scope.overall else primary
     if len(scope.players) > 1 and {"combined", "combined_pts"}.intersection(text.split()):
         raise Unsupported("A combined total across different players is unavailable.")
-    slots.steps.extend(conditions)
-    if windows:
-        m = windows[0]
-        step = {"last": int(m[2])}
-        if m[1] and not {"such", "qualifying", "matching"}.intersection(m[0].split()):
-            slots.steps.insert(0, step)
-        else:
-            slots.steps.append(step)
+    slots.steps = window.apply(conditions) if window else conditions
 
     if "def_rating" in slots.metrics and {"best", "worst"}.intersection(text.split()):
         if len(slots.directions) > 1:
@@ -317,7 +303,7 @@ def interpret(
         basis != "lineup"
         and len(scope.players) > 1
         and not slots.comparison
-        and (conditions or windows)
+        and (conditions or window)
     ):
         raise Clarification("Do you want a comparison or games when both players qualified?")
     if slots.comparison and max(len(scope.players), len(scope.teams)) < 2:
@@ -349,7 +335,7 @@ def interpret(
         raise Clarification("Compare on/off plus-minus or minutes?")
     if (quantity or (basis != "game" and metric)) and not mode:
         mode = "total"
-    if not metric and not slots.steps and not windows and not named and not mode:
+    if not metric and not slots.steps and not window and not named and not mode:
         raise Clarification("Which statistic should the answer measure?")
     if mode is None:
         if slots.list_games and metric and not rank and "games" in text.split():
