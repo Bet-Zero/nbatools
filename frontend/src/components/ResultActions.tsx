@@ -23,7 +23,10 @@ export default function ResultActions({ result }: { result: GameResult }) {
         <div className={styles.export}>
           <p>{exportScope(result)}. Full sample figures are retained.</p>
           {result.drill == null && (
-            <p>Open a group to export individual games.</p>
+            <p>
+              Open a group to export individual{" "}
+              {result.request.period ? "periods" : "games"}.
+            </p>
           )}
           {Object.entries(formats).map(([ext, { label, type }]) => (
             <Button

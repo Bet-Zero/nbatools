@@ -10,7 +10,7 @@ export function exportScope(result: GameResult) {
     drill != null && Array.isArray(rows[0]?.value) ? rows[0].value : null;
   const count = log ? log.length : rows.length;
   const total = log ? rows[0].sample.performances : group_count;
-  const scope = log ? "games" : "groups";
+  const scope = log ? (result.request.period ? "periods" : "games") : "groups";
   if (!total) return "No qualifying " + scope;
   if (!offset && !has_more && count === total)
     return "All " + total + " " + scope;
@@ -94,6 +94,7 @@ export function report(
     qualified_performances: result.qualified.performances,
     through: result.cutoff,
     generation: result.generation,
+    period: result.request.period ?? "Full game",
     coverage: result.complete === false ? "Partial" : "Complete",
     excluded: result.excluded ?? 0,
     notes: result.notes.join(" · "),

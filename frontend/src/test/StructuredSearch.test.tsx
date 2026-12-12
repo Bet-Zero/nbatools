@@ -480,3 +480,40 @@ it("identifies both sides of a with/without split even if their order changes", 
     "With and without Split Player",
   );
 });
+
+it("keeps periods and ratings on their own units and constrains incompatible controls", async () => {
+  const user = userEvent.setup();
+  const { rerender } = render(
+    <SearchForm
+      initial={request}
+      onSearch={vi.fn()}
+      onEdit={vi.fn()}
+      busy={false}
+    />,
+  );
+  await user.selectOptions(
+    screen.getByRole("combobox", { name: "Period" }),
+    "H2",
+  );
+  expect(screen.getByRole("combobox", { name: "Sequence" })).toBeDisabled();
+  expect(
+    screen.getByRole("button", { name: "+ Participation" }),
+  ).toBeDisabled();
+  expect(screen.getByLabelText("Minimum periods")).toHaveValue(10);
+  const pace = answer({
+    unit: "possessions / 48 min",
+    request: {
+      ...request,
+      subject: "team",
+      group_by: "team",
+      metric: "pace",
+      calculation: "rate",
+    },
+    rows: [{ ...answer().rows[1], value: 95.43 }],
+  });
+  rerender(<GameAnswer result={pace} onOpen={vi.fn()} onPage={vi.fn()} />);
+  const result = screen.getByLabelText("Query result");
+  expect(result).toHaveTextContent("95.43 Pace");
+  expect(result).toHaveTextContent("possessions / 48 min");
+  expect(result).not.toHaveTextContent("95.43%");
+});

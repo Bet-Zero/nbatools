@@ -1,5 +1,6 @@
 import {
   contexts,
+  periods,
   sequences,
   dimensions,
   metricLabels,
@@ -36,12 +37,31 @@ export const groupLabels = {
   all: "All matches",
 };
 
+export const ratings = new Set<Metric>([
+  "off_rating",
+  "def_rating",
+  "net_rating",
+  "pace",
+]);
 export const advanced = new Set<Metric>([
   "usg_pct",
   "ast_pct",
   "reb_pct",
   "tov_pct",
 ]);
+// Show the basis of the returned rate. Only the engine evaluates these measures.
+export const rateBasis: Partial<Record<Metric, string>> = {
+  fg_pct: "Field goals made / attempted",
+  fg3_pct: "Threes made / attempted",
+  ft_pct: "Free throws made / attempted",
+  efg_pct: "Field goals made plus half of threes made / field goal attempts",
+  ts_pct: "Points / twice the sum of FGA and 0.44 × FTA",
+  win_pct: "Wins / decided team games",
+  usg_pct: "Player actions / team actions adjusted for minutes",
+  ast_pct: "Assists / teammate field goals estimated from minute share",
+  reb_pct: "Rebounds / rebounds by both teams adjusted for minutes",
+  tov_pct: "Turnovers / player actions",
+};
 export const canSetAttempts = new Set<Metric>([
   "fg_pct",
   "fg3_pct",
@@ -87,6 +107,7 @@ export const negative = new Set<Metric>([
   "margin",
   "plus_minus",
   "rest_advantage",
+  "net_rating",
 ]);
 
 export function groups(request: GameRequest) {
@@ -175,6 +196,7 @@ export function describeScope(request: GameRequest, names?: Names): string {
     [request.season, request.end_season].filter(Boolean).join(" through ") +
       " " +
       request.season_type.toLowerCase(),
+    request.period && periods[request.period],
     request.start_date && "From " + request.start_date,
     request.end_date && "Through " + request.end_date,
     request.player_ids?.length
@@ -226,7 +248,9 @@ export function describeScope(request: GameRequest, names?: Names): string {
 export function describeRequest(request: GameRequest) {
   return [
     metricLabels[request.metric],
-    calculationLabels[request.calculation],
+    request.period && request.calculation === "average"
+      ? "Per period"
+      : calculationLabels[request.calculation],
     describeScope(request),
   ].join(" · ");
 }

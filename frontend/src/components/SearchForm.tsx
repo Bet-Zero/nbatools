@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from "react";
 import {
+  periods,
   sequences,
   dimensions,
   metricLabels,
   type GameRequest,
   type Metric,
+  type Step,
   type Dimension,
 } from "../api/search";
 import { Button } from "../design-system";
@@ -20,6 +22,7 @@ import {
   individual,
   playerOnly,
   rates,
+  ratings,
   seasonName,
 } from "../lib/search";
 import Filters from "./builder/Filters";
@@ -34,11 +37,20 @@ interface Props {
   busy: boolean;
 }
 
+function hasParticipation(step: Step): boolean {
+  return (
+    "player_id" in step ||
+    ("op" in step && step.conditions.some(hasParticipation))
+  );
+}
+
 function compatible(
   name: GameRequest["calculation"],
   metric: Metric,
   team: boolean,
 ) {
+  if (ratings.has(metric))
+    return team && (name === "rate" || name === "average");
   if (name === "distinct_players") return !team;
   if (postseason.has(name)) return team;
   if (independent.has(name)) return true;
@@ -65,6 +77,12 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
     seasonName(season - index),
   );
   const team = request.subject === "team";
+  const rating = ratings.has(request.metric);
+  const periodAllowed =
+    !rating &&
+    !request.sequence &&
+    !compare.trim() &&
+    !request.steps.some(hasParticipation);
   const streak = request.sequence && request.sequence !== "rolling";
   const rolling = request.sequence === "rolling";
   const playoffs = request.season_type === "Playoffs";
@@ -99,7 +117,8 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
         ? subject
         : request.group_by;
     const metric =
-      subject === "team" && playerOnly.has(request.metric)
+      (subject === "team" && playerOnly.has(request.metric)) ||
+      (subject === "player" && rating)
         ? "pts"
         : request.metric;
     const calculation = compatible(
@@ -134,7 +153,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
   function setMeasure(metric: Metric) {
     const calculation = streak
       ? "count"
-      : rates.has(metric)
+      : rates.has(metric) || ratings.has(metric)
         ? "rate"
         : compatible(request.calculation, metric, team)
           ? request.calculation
@@ -212,7 +231,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
             ))}
           </select>
         </label>
-        <label className={styles.span}>
+        <label>
           Competition
           <select
             value={request.season_type}
@@ -224,6 +243,25 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
           >
             <option>Regular Season</option>
             <option>Playoffs</option>
+          </select>
+        </label>
+        <label>
+          Period
+          <select
+            value={request.period ?? ""}
+            disabled={!periodAllowed}
+            onChange={(e) =>
+              patch({
+                period: (e.target.value || null) as GameRequest["period"],
+              })
+            }
+          >
+            <option value="">Full game</option>
+            {Object.entries(periods).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
           </select>
         </label>
       </div>
@@ -325,6 +363,12 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
           </label>
         </div>
       </details>
+      {request.period && (
+        <p className={styles.hint}>
+          Periods can’t be combined with full-game participation, ratings or
+          sequences. Wins and losses use the final score.
+        </p>
+      )}
       <fieldset className={styles.filters}>
         <legend>Filter games</legend>
         {request.steps.length > 1 && (
@@ -334,6 +378,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
           steps={request.steps}
           names={names}
           subject={request.subject}
+          period={request.period}
           onChange={(steps) => patch({ steps })}
         />
       </fieldset>
@@ -348,7 +393,11 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
               <option
                 key={key}
                 value={key}
-                disabled={team && playerOnly.has(key as Metric)}
+                disabled={
+                  (team && playerOnly.has(key as Metric)) ||
+                  (ratings.has(key as Metric) &&
+                    (!team || !!request.period || !!streak))
+                }
               >
                 {label}
               </option>
@@ -383,13 +432,17 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
                   )
                 }
               >
-                {label}
+                {request.period && key === "average" ? "Per period" : label}
               </option>
             ))}
           </select>
         </label>
         <label>
-          {streak ? "Minimum streak" : "Minimum games"}
+          {streak
+            ? "Minimum streak"
+            : request.period
+              ? "Minimum periods"
+              : "Minimum games"}
           <input
             type="number"
             min="1"
@@ -436,6 +489,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
         <label>
           Sequence
           <select
+            disabled={!!request.period || rating || !!compare.trim()}
             value={request.sequence ?? ""}
             onChange={(e) =>
               setSequence((e.target.value || null) as GameRequest["sequence"])
@@ -551,16 +605,18 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
               </select>
             </label>
           )}
-          <IdentityInput
-            label="With vs. without"
-            names={names?.players}
-            text={compare}
-            setText={(text) => {
-              setCompare(text);
-              edit();
-            }}
-            placeholder="Optional player"
-          />
+          {!request.period && (
+            <IdentityInput
+              label="With vs. without"
+              names={names?.players}
+              text={compare}
+              setText={(text) => {
+                setCompare(text);
+                edit();
+              }}
+              placeholder="Optional player"
+            />
+          )}
         </div>
       )}
       {error && <p role="alert">{error}</p>}

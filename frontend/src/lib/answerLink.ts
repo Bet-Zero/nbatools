@@ -1,6 +1,7 @@
 import {
   metricLabels,
   contexts,
+  periods,
   sequences,
   dimensions,
   type Metric,
@@ -198,6 +199,7 @@ export function validRequest(value: unknown): value is GameRequest {
       "start_date",
       "end_date",
       "subject",
+      "period",
       "sequence",
       "width",
       "split_by_player",
@@ -236,6 +238,10 @@ export function validRequest(value: unknown): value is GameRequest {
     (value.season_type === "Regular Season" ||
       value.season_type === "Playoffs") &&
     optional(value.subject, ["player", "team"]) &&
+    (value.period == null ||
+      (choice(value.period, periods) &&
+        !value.sequence &&
+        !value.split_by_player)) &&
     (value.split_by_player == null ||
       (!value.sequence && between(value.split_by_player, 1, 2147483647))) &&
     (value.sequence == null ||

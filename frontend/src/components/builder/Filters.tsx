@@ -14,6 +14,7 @@ import {
   negative,
   playerOnly,
   rates,
+  ratings,
 } from "../../lib/search";
 import IdentityInput from "./IdentityInput";
 import type { Comparison, Draft } from "./inputs";
@@ -37,6 +38,7 @@ interface Props {
   depth?: number;
   single?: boolean;
   forPlayer?: boolean;
+  period?: GameRequest["period"];
 }
 
 function StatFields({
@@ -82,7 +84,8 @@ function StatFields({
           {Object.entries(metricLabels).map(([name, label]) => {
             const key = name as Metric;
             return (
-              !advanced.has(key) && (
+              !advanced.has(key) &&
+              !ratings.has(key) && (
                 <option
                   key={key}
                   value={key}
@@ -197,6 +200,7 @@ function Editor({
   names,
   subject,
   forPlayer,
+  period,
   depth = 1,
 }: Omit<Props, "steps" | "onChange"> & {
   step: Draft;
@@ -231,6 +235,7 @@ function Editor({
         </label>
         <Filters
           steps={step.conditions}
+          period={period}
           single={step.op === "not"}
           names={names}
           subject={subject}
@@ -432,6 +437,7 @@ export default function Filters({
   depth = 1,
   single,
   forPlayer,
+  period,
 }: Props) {
   const full =
     steps.length >= (single ? 1 : forPlayer ? 8 : depth === 1 ? 32 : 16);
@@ -456,6 +462,7 @@ export default function Filters({
             subject={subject}
             names={names}
             depth={depth}
+            period={period}
             forPlayer={forPlayer}
           />
           <div className={styles.buttons}>
@@ -496,7 +503,11 @@ export default function Filters({
                   + Last games
                 </Button>
               )}
-              <Button size="sm" onClick={() => add({ player_id: 0 })}>
+              <Button
+                size="sm"
+                disabled={!!period}
+                onClick={() => add({ player_id: 0 })}
+              >
                 + Participation
               </Button>
               <Button size="sm" onClick={() => add({ venue: "home" })}>

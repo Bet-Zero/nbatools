@@ -43,6 +43,10 @@ export const metricLabels = {
   conference_rank: "Conference rank",
   division_rank: "Division rank",
   series_game: "Series game number",
+  off_rating: "Offensive rating",
+  def_rating: "Defensive rating",
+  net_rating: "Net rating",
+  pace: "Pace",
 } as const;
 export const dimensions = {
   player: "Player",
@@ -60,6 +64,16 @@ export const dimensions = {
   division: "Division",
   role: "Starter / bench",
   position: "Position",
+} as const;
+
+export const periods = {
+  Q1: "1st quarter",
+  Q2: "2nd quarter",
+  Q3: "3rd quarter",
+  Q4: "4th quarter",
+  H1: "1st half",
+  H2: "2nd half",
+  OT: "Overtime",
 } as const;
 
 export const sequences = {
@@ -139,6 +153,7 @@ export interface GameRequest {
   start_date?: string | null;
   end_date?: string | null;
   subject?: "player" | "team";
+  period?: keyof typeof periods | null;
   sequence?: keyof typeof sequences | null;
   split_by_player?: number | null;
   width?: number | null;
