@@ -1,4 +1,4 @@
-# Question scoreboard: about 200 questions written the way fans type them.
+# Question scoreboard: about 230 questions written the way fans type them.
 # It measures, it doesn't gate: run it against the live site and report
 # correct / wrong / refused / error (see docs/operations/testing_questions.md).
 #
@@ -2447,6 +2447,368 @@ cases:
     First written as a ranked team board; corrected to the documented meaning.'
 - id: sb4_roy_prediction
   query: who will win rookie of the year
+  category: out_of_scope
+  priority: p1
+  expected_status:
+  - no_result
+  - error
+- id: sb5_giannis_ppg
+  query: giannis ppg this season
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Giannis Antetokounmpo
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb5_wemby_reb_avg
+  query: how many rebounds is wemby averaging
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Victor Wembanyama
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb5_ant_last10
+  query: ant edwards points last 10 games
+  category: recent_form
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - player_game_summary
+  - player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Anthony Edwards
+  - path: result.metadata.last_n
+    equals: 10
+- id: sb5_curry_3s_last_game
+  query: how many 3s did curry hit last game
+  category: recent_form
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - player_game_summary
+  - player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Stephen Curry
+  - path: result.metadata.last_n
+    equals: 1
+- id: sb5_kobe_high
+  query: kobe highest scoring game
+  category: top_games
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - player_game_finder
+  - top_player_games
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Kobe Bryant
+  - path: result.sections.finder.0.pts
+    equals: 81
+  review_notes: 'Value: public record, Kobe Bryant scored 81 vs TOR on 2006-01-22.'
+- id: sb5_ast_leader
+  query: who leads the nba in assists
+  category: leaders
+  priority: p1
+  expected_status: ok
+  expected_route: season_leaders
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+  - path: result.metadata.stat
+    equals: ast
+- id: sb5_top5_scorers
+  query: top 5 scorers in the league
+  category: leaders
+  priority: p1
+  expected_status: ok
+  expected_route: season_leaders
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+  - path: result.metadata.stat
+    equals: pts
+- id: sb5_blk_leader
+  query: who averages the most blocks
+  category: leaders
+  priority: p1
+  expected_status: ok
+  expected_route: season_leaders
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+  - path: result.metadata.stat
+    equals: blk
+- id: sb5_celtics_home
+  query: celtics home record
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: BOS
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb5_gsw_1617
+  query: warriors record 2016-17
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: GSW
+  - path: result.metadata.season
+    equals: 2016-17
+  - path: result.sections.summary.0.wins
+    equals: 67
+  - path: result.sections.summary.0.losses
+    equals: 15
+  review_notes: 'Value: public record, Golden State went 67-15 in 2016-17.'
+- id: sb5_lakers_wins_count
+  query: how many games have the lakers won this season
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - game_finder
+  hard_assertions:
+  - path: result.metadata.team
+    equals: LAL
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb5_knicks_last10
+  query: knicks record last 10 games
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: NYK
+  - path: result.metadata.last_n
+    equals: 10
+- id: sb5_lakers_vs_warriors
+  query: lakers vs warriors this season
+  category: team_record
+  priority: p1
+  expected_status:
+  - ok
+  - no_result
+  expected_route:
+  - team_record
+  - team_matchup_record
+  - team_compare
+  - game_finder
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+  review_notes: 'Meaning: the Lakers games against the Warriors this season (no_result is right if they have not met yet).'
+- id: sb5_finals_2014
+  query: who won the 2014 finals
+  category: playoffs
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - playoff_round_record
+  - playoff_history
+  - playoff_matchup_history
+  - playoff_appearances
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2013-14
+  - path: result.sections.leaderboard.0.team_abbr
+    equals: SAS
+  review_notes: 'Value: public record, San Antonio won the 2014 Finals over Miami.'
+- id: sb5_champions_2021
+  query: 2021 nba champions
+  category: playoffs
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - playoff_round_record
+  - playoff_history
+  - playoff_matchup_history
+  - playoff_appearances
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2020-21
+  - path: result.sections.leaderboard.0.team_abbr
+    equals: MIL
+  review_notes: 'Value: public record, Milwaukee won the 2021 Finals over Phoenix.'
+- id: sb5_lebron_playoff_high
+  query: lebron playoff career high
+  category: top_games
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - player_game_finder
+  - top_player_games
+  hard_assertions:
+  - path: result.metadata.player
+    equals: LeBron James
+  - path: result.metadata.season_type
+    equals: Playoffs
+  - path: result.sections.finder.0.pts
+    equals: 51
+  review_notes: 'Value: public record, LeBron James scored 51 vs GSW in Game 1 of the 2018 Finals (2018-05-31).'
+- id: sb5_curry_10_threes
+  query: steph curry 10 three games
+  category: finder
+  priority: p1
+  expected_status:
+  - ok
+  - no_result
+  expected_route: player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Stephen Curry
+  - path: result.metadata.stat
+    equals: fg3m
+  - path: result.metadata.min_value
+    equals: 10
+- id: sb5_jokic_td_last_season
+  query: jokic triple doubles last season
+  category: finder
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Nikola Jokić
+  - path: result.metadata.season
+    equals: 2025-26
+- id: sb5_tatum_vs_brown
+  query: compare tatum and brown this season
+  category: compare
+  priority: p1
+  expected_status: ok
+  expected_route: player_compare
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb5_luka_or_shai
+  query: luka or shai who's better
+  category: compare
+  priority: p1
+  expected_status: ok
+  expected_route: player_compare
+- id: sb5_kd_vs_warriors
+  query: how many points does kd average against the warriors
+  category: player_split
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Kevin Durant
+  - path: result.metadata.opponent
+    equals: GSW
+- id: sb5_embiid_home
+  query: embiid stats at home this season
+  category: player_split
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - player_game_summary
+  - player_split_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Joel Embiid
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb5_thunder_streak
+  query: thunder longest win streak
+  category: streaks
+  priority: p1
+  expected_status: ok
+  expected_route: team_streak_finder
+  hard_assertions:
+  - path: result.metadata.team
+    equals: OKC
+- id: sb5_most_team_pts_game
+  query: most points scored by a team in a game this season
+  category: top_games
+  priority: p1
+  expected_status: ok
+  expected_route: top_team_games
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+  - path: result.metadata.stat
+    equals: pts
+- id: sb5_lakers_biggest_win
+  query: lakers biggest win this season
+  category: top_games
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - top_team_games
+  - game_finder
+  hard_assertions:
+  - path: result.metadata.team
+    equals: LAL
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb5_celtics_top_scorer_last_game
+  query: who scored the most for the celtics last game
+  category: leaders
+  priority: p1
+  expected_status: ok
+  expected_route: season_leaders
+  hard_assertions:
+  - path: result.metadata.team
+    equals: BOS
+- id: sb5_harden_career_ast
+  query: harden assists per game in his career
+  category: player_career
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: James Harden
+- id: sb5_spurs_b2b
+  query: spurs record on back to backs
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: SAS
+- id: sb5_lakers_2020_playoffs
+  query: lakers record in the 2020 playoffs
+  category: playoffs
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - playoff_history
+  hard_assertions:
+  - path: result.metadata.team
+    equals: LAL
+  - path: result.metadata.season
+    equals: 2019-20
+  - path: result.metadata.season_type
+    equals: Playoffs
+  - path: result.sections.summary.0.wins
+    equals: 16
+  - path: result.sections.summary.0.losses
+    equals: 5
+  review_notes: 'Value: public record, the Lakers went 16-5 in the 2020 playoffs (4-1 POR, 4-1 HOU, 4-1 DEN, 4-2 MIA).'
+- id: sb5_mvp_this_year
+  query: who's the mvp this year
   category: out_of_scope
   priority: p1
   expected_status:
