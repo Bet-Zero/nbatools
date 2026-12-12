@@ -259,9 +259,9 @@ def test_dry_run_keeps_four_versions_and_every_borrowed_object():
         modified=start,
         activate=False,
     )
-    for day, name in enumerate(("rollback", "expired", "recent-a", "recent-b"), 1):
+    for day, name in enumerate(("rollback", "expired", "recent-a", "recent-b", "recent-c"), 1):
         _publish(client, name, {orphan: b"unused\n"}, modified=start + timedelta(days=day))
-    date = start + timedelta(days=5)
+    date = start + timedelta(days=6)
     active = _publish(client, "active", {retained: b"shared\n"}, modified=date, previous="rollback")
     raw, _ = plan_object_reuse(active, archive)
     client.objects.pop(f"generations/active/{retained}")
@@ -274,7 +274,7 @@ def test_dry_run_keeps_four_versions_and_every_borrowed_object():
     )
 
     result = prune_r2_generations(keep=4, dry_run=True, client=client, bucket_name=BUCKET)
-    assert result.kept == ["active", "recent-b", "recent-a", "rollback"]
+    assert result.kept == ["active", "recent-c", "recent-b", "recent-a", "rollback"]
     assert result.deleted == ["expired"]
     assert result.retained_sources == ["source"]
     assert result.proposed_deletions[f"generations/source/{orphan}"] == len(b"unused\n")

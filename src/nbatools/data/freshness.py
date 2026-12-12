@@ -571,10 +571,12 @@ def build_freshness_info(
     else:
         overall = FreshnessStatus.FRESH
 
+    checked_at = datetime.now().isoformat(timespec="seconds")
     if public_current and current_data_generation() != LEGACY_GENERATION:
         from nbatools.operations.readiness import build_readiness_info
 
         readiness = build_readiness_info(data_root=data_root)
+        checked_at = readiness.checked_at
         blockers = {blocker.code for blocker in readiness.blockers}
         if "last_refresh_failed" in blockers or overall is FreshnessStatus.FAILED:
             overall = FreshnessStatus.FAILED
@@ -605,7 +607,7 @@ def build_freshness_info(
     return FreshnessInfo(
         status=overall,
         current_through=overall_ct,
-        checked_at=datetime.now().isoformat(timespec="seconds"),
+        checked_at=checked_at,
         seasons=season_details,
         last_refresh_ok=last_ok,
         last_refresh_at=last_at,

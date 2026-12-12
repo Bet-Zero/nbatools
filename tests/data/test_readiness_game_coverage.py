@@ -171,3 +171,39 @@ def test_eastern_date_and_blank_legacy_fallback_are_preserved(monkeypatch):
     schedule["game_datetime"] = ""
     assert collect(monkeypatch, schedule, games).missing_due_game_ids == ()
     assert collect(monkeypatch, schedule, games.iloc[1:]).missing_due_game_ids == ("0022600001",)
+
+
+def test_replay_time_restores_existing_clock_even_on_error():
+    with pytest.raises(ValueError, match="timezone"):
+        with readiness.replay_time(NOW.replace(tzinfo=None)):
+            pass
+    with readiness.replay_time(NOW):
+        with pytest.raises(RuntimeError), readiness.replay_time(NOW.replace(hour=13)):
+            assert readiness._OBSERVED_AT.get().hour == 13
+            raise RuntimeError("simulated failed probe")
+        assert readiness._OBSERVED_AT.get() == NOW
+    assert readiness._OBSERVED_AT.get() is None
+
+
+@pytest.mark.needs_data
+def test_off_day_and_overdue_status_use_the_identical_replay_instant(restored_data):
+    from nbatools.data.freshness import build_freshness_info
+
+    # Use the selected schedule independently of the actual wall clock.
+    schedule = pd.read_csv(
+        restored_data
+        / "qualified_slices/2026-27_regular_season/raw/schedule/2026-27_regular_season.csv"
+    )
+    first_pending = pd.to_datetime(
+        schedule.loc[schedule.status.ne("Final"), "game_datetime"], utc=True, format="ISO8601"
+    ).min()
+    due = first_pending + pd.Timedelta(hours=24)
+    for checked, expected in ((due - pd.Timedelta(seconds=1), True), (due, False)):
+        with readiness.replay_time(checked.to_pydatetime()):
+            ready = readiness.build_readiness_info(env={})
+            status = build_freshness_info()
+        assert ready.ready is expected
+        assert bool(ready.slices[0].missing_due_game_ids) is not expected
+        assert status.checked_at == ready.checked_at
+        assert status.current_through == ready.slices[0].current_through
+        assert status.status == ("fresh" if expected else "stale")

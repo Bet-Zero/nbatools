@@ -149,6 +149,48 @@ def changed_data_files(source: Path, manifest: Mapping[str, Any]) -> list[str]:
     return sorted(changed)
 
 
+def plan_retention(ordered, inventories, manifest_sizes, *, protected, keep=4, ignored=()):
+    """Read-only reachability simulation. Protect newest N plus active and rollback."""
+    if (
+        keep < 2
+        or set(ordered) != set(inventories)
+        or len(ordered) != len(inventories)
+        or set(ordered) != set(manifest_sizes)
+        or not (set(protected) - {None}) <= set(ordered)
+    ):
+        raise GenerationPublicationError("Retention requires a complete generation inventory")
+    result = PruneResult(dry_run=True, ignored=list(ignored))
+    keep_ids = set(ordered[:keep]) | set(protected)
+    result.kept = [generation for generation in ordered if generation in keep_ids]
+    reachable = {
+        item.object_key(generation, path)
+        for generation in result.kept
+        for path, item in inventories[generation].items()
+    }
+    for generation in ordered:
+        if generation in keep_ids:
+            continue
+        prefix = f"{GENERATIONS_DIR}/{generation}/"
+        owned = {
+            item.object_key(generation, path): item.size_bytes
+            for path, item in inventories[generation].items()
+            if item.storage_generation is None
+        }
+        result.proposed_deletions.update(
+            (key, size) for key, size in owned.items() if key not in reachable
+        )
+        if any(key.startswith(prefix) for key in reachable):
+            # Keep the owning manifest for a future plan after the final
+            # reference expires. Readers do not need to follow it today.
+            result.retained_sources.append(generation)
+        else:
+            result.deleted.append(generation)
+            result.proposed_deletions[prefix + GENERATION_MANIFEST_PATH.as_posix()] = (
+                manifest_sizes[generation]
+            )
+    return result
+
+
 def prune_r2_generations(
     *,
     keep: int,
@@ -222,38 +264,14 @@ def prune_r2_generations(
     published.sort(reverse=True)
     if dry_run:
         ordered = [generation for _, generation in published]
-        keep_ids = {generation for generation in ordered if generation in protected}
-        for generation in ordered:
-            if len(keep_ids) >= keep:
-                break
-            keep_ids.add(generation)
-        result.kept = [generation for generation in ordered if generation in keep_ids]
-        reachable = {
-            item.object_key(generation, path)
-            for generation in result.kept
-            for path, item in inventories[generation].items()
-        }
-        for generation in ordered:
-            if generation in keep_ids:
-                continue
-            prefix = f"{GENERATIONS_DIR}/{generation}/"
-            owned = {
-                item.object_key(generation, path): item.size_bytes
-                for path, item in inventories[generation].items()
-                if item.storage_generation is None
-            }
-            result.proposed_deletions.update(
-                (key, size) for key, size in owned.items() if key not in reachable
-            )
-            if any(key.startswith(prefix) for key in reachable):
-                # Keep the owning manifest for a future plan after the final
-                # reference expires. Readers do not need to follow it today.
-                result.retained_sources.append(generation)
-            else:
-                result.deleted.append(generation)
-                result.proposed_deletions[prefix + GENERATION_MANIFEST_PATH.as_posix()] = (
-                    manifest_sizes[generation]
-                )
+        result = plan_retention(
+            ordered,
+            inventories,
+            manifest_sizes,
+            protected=protected,
+            keep=keep,
+            ignored=result.ignored,
+        )
         if _read_r2_pointer(s3_client, bucket).etag != pointer.etag:
             raise GenerationConflictError("Active generation pointer changed during dry run")
         return result

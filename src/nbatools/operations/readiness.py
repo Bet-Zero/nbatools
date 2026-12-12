@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 import os
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
@@ -284,6 +286,22 @@ def evaluate_readiness(
     )
 
 
+_OBSERVED_AT: ContextVar[datetime | None] = ContextVar("readiness_observed_at", default=None)
+
+
+@contextmanager
+def replay_time(observed_at: datetime):
+    """Use a recorded observation instant inside an isolated offline request context."""
+    if observed_at.utcoffset() is None:
+        raise ValueError("A replay timestamp must include a timezone")
+    token = _OBSERVED_AT.set(observed_at.astimezone(UTC))
+    try:
+        with _seasons.request_calendar(observed_at.astimezone(_seasons._DETROIT).date()):
+            yield
+    finally:
+        _OBSERVED_AT.reset(token)
+
+
 def build_readiness_info(
     *,
     season: str | None = None,
@@ -292,7 +310,7 @@ def build_readiness_info(
     env: dict[str, str] | None = None,
 ) -> ReadinessInfo:
     """Collect one pinned runtime snapshot and evaluate release readiness."""
-    now = _as_utc(checked_at or datetime.now(UTC))
+    now = _as_utc(checked_at or _OBSERVED_AT.get() or datetime.now(UTC))
     try:
         with data_generation_context() as generation:
             missing_current = None
