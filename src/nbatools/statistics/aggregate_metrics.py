@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
@@ -150,43 +150,17 @@ def _safe_ratio(numerator: float | None, denominator: float | None) -> float | N
     return float(value) if math.isfinite(value) else None
 
 
-def _fg_pct(df: pd.DataFrame) -> float | None:
-    return _safe_ratio(_numeric_sum(df, "fgm"), _numeric_sum(df, "fga"))
-
-
-def _fg3_pct(df: pd.DataFrame) -> float | None:
-    return _safe_ratio(_numeric_sum(df, "fg3m"), _numeric_sum(df, "fg3a"))
-
-
-def _ft_pct(df: pd.DataFrame) -> float | None:
-    return _safe_ratio(_numeric_sum(df, "ftm"), _numeric_sum(df, "fta"))
-
-
-def _efg_pct(df: pd.DataFrame) -> float | None:
-    fgm = _numeric_sum(df, "fgm")
-    fg3m = _numeric_sum(df, "fg3m")
-    fga = _numeric_sum(df, "fga")
-    if fgm is None or fg3m is None:
-        return None
-    return _safe_ratio(fgm + 0.5 * fg3m, fga)
-
-
-def _ts_pct(df: pd.DataFrame) -> float | None:
-    pts = _numeric_sum(df, "pts")
-    fga = _numeric_sum(df, "fga")
-    fta = _numeric_sum(df, "fta")
-    if fga is None or fta is None:
-        return None
-    return _safe_ratio(pts, 2.0 * (fga + 0.44 * fta))
-
-
-_RATE_FORMULAS: dict[str, Callable[[pd.DataFrame], float | None]] = {
-    "fg_pct": _fg_pct,
-    "fg3_pct": _fg3_pct,
-    "ft_pct": _ft_pct,
-    "efg_pct": _efg_pct,
-    "ts_pct": _ts_pct,
-}
+def shooting_basis(totals: dict, metric: str) -> tuple[float | None, float | None]:
+    """Expose the same numerator and denominator used to calculate a shooting rate."""
+    required = METRIC_DESCRIPTORS[metric].required_columns
+    if any(totals.get(k) is None for k in required):
+        return None, None
+    if metric == "efg_pct":
+        return totals["fgm"] + 0.5 * totals["fg3m"], totals["fga"]
+    if metric == "ts_pct":
+        return totals["pts"], 2 * (totals["fga"] + 0.44 * totals["fta"])
+    made, attempts = required
+    return totals[made], totals[attempts]
 
 
 def aggregate_metric_value(df: pd.DataFrame, metric: str) -> float | None:
@@ -197,7 +171,9 @@ def aggregate_metric_value(df: pd.DataFrame, metric: str) -> float | None:
     if not set(descriptor.required_columns).issubset(df.columns):
         return None
     if descriptor.kind == AggregationKind.RATE_OF_TOTALS:
-        return _RATE_FORMULAS[metric](df)
+        return _safe_ratio(
+            *shooting_basis({k: _numeric_sum(df, k) for k in descriptor.required_columns}, metric)
+        )
     if metric not in df.columns:
         return None
     values = pd.to_numeric(df[metric], errors="coerce")

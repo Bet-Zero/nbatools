@@ -1,6 +1,8 @@
-"""Structured player-game inputs and presentation-independent results."""
+"""Typed ordered selection, grouping and presentation-independent results."""
 
-from dataclasses import dataclass
+from __future__ import annotations
+
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Annotated, Literal, Self
 
@@ -8,10 +10,50 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from nbatools.data.seasons import int_to_season
 
-Metric = Literal["pts", "ast", "reb"]
+BoxMetric = Literal[
+    "pts",
+    "ast",
+    "reb",
+    "oreb",
+    "dreb",
+    "stl",
+    "blk",
+    "tov",
+    "pf",
+    "minutes",
+    "plus_minus",
+    "fgm",
+    "fga",
+    "fg3m",
+    "fg3a",
+    "ftm",
+    "fta",
+]
+Shooting = Literal["fg_pct", "fg3_pct", "ft_pct", "efg_pct", "ts_pct"]
+Advanced = Literal["usg_pct", "ast_pct", "reb_pct", "tov_pct"]
+Metric = (
+    BoxMetric
+    | Shooting
+    | Advanced
+    | Literal[
+        "game_score",
+        "double_double",
+        "triple_double",
+        "margin",
+        "abs_margin",
+        "combined_pts",
+        "opp_pts",
+        "win_pct",
+    ]
+)
 Venue = Literal["home", "away", "neutral"]
 Positive = Annotated[int, Field(strict=True, gt=0, le=2147483647)]
-Bound = Annotated[int, Field(strict=True, ge=0)]
+Bound = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-100000, le=100000)]
+Season = Annotated[str, Field(pattern=r"^[0-9]{4}-[0-9]{2}$")]
+Group = Literal[
+    "player", "team", "opponent", "venue", "outcome", "month", "season", "decade", "game"
+]
+Side = Literal["team", "opponent"]
 
 
 class _Input(BaseModel):
@@ -22,22 +64,72 @@ class Outcome(_Input):
     wl: Literal["W", "L"]
 
 
+class Location(_Input):
+    venue: Venue
+
+
 class Threshold(_Input):
     stat: Metric
     min_value: Bound | None = None
     max_value: Bound | None = None
+    owner: Literal["subject", "team", "opponent"] = "subject"
+    strict_min: bool = Field(default=False, strict=True)
+    strict_max: bool = Field(default=False, strict=True)
 
     @model_validator(mode="after")
     def check_bounds(self) -> Self:
         if self.min_value is None and self.max_value is None:
             raise ValueError("A threshold requires a bound")
+        if (self.strict_min and self.min_value is None) or (
+            self.strict_max and self.max_value is None
+        ):
+            raise ValueError("Exclusive comparison needs a bound")
         if (
             self.min_value is not None
             and self.max_value is not None
             and self.min_value > self.max_value
         ):
             raise ValueError("Minimum exceeds maximum")
+        if self.stat not in ("margin", "plus_minus", "game_score") and any(
+            v is not None and v < 0 for v in (self.min_value, self.max_value)
+        ):
+            raise ValueError("Expected a nonnegative bound")
         return self
+
+
+class Presence(_Input):
+    player_id: Positive
+    side: Side = "team"
+    state: Literal["with", "without", "missed"] = "with"
+    conditions: tuple[Threshold, ...] = Field(default=(), max_length=8)
+
+    @model_validator(mode="after")
+    def check_player(self) -> Self:
+        if self.conditions and (
+            self.state != "with" or any(c.owner != "subject" for c in self.conditions)
+        ):
+            raise ValueError("Only an appearing player can have player conditions")
+        return self
+
+
+class Teams(_Input):
+    side: Side
+    ids: tuple[Positive, ...] = Field(min_length=1, max_length=36)
+
+
+class Logic(_Input):
+    op: Literal["and", "or", "not"]
+    conditions: tuple[Condition, ...] = Field(min_length=1, max_length=16)
+
+    @model_validator(mode="after")
+    def check_not(self) -> Self:
+        if self.op == "not" and len(self.conditions) != 1:
+            raise ValueError("Negation takes one condition")
+        return self
+
+
+Condition = Outcome | Location | Threshold | Presence | Teams | Logic
+Logic.model_rebuild()
 
 
 class Last(_Input):
@@ -45,26 +137,76 @@ class Last(_Input):
 
 
 class PlayerGameRequest(_Input):
-    season: str = Field(pattern=r"^[0-9]{4}-[0-9]{2}$")
+    season: Season
     season_type: Literal["Regular Season", "Playoffs"]
+    end_season: Season | None = None
+    start_date: date | None = None
+    end_date: date | None = None
+    subject: Literal["player", "team"] = "player"
     player_ids: tuple[Positive, ...] | None = None
-    steps: tuple[Outcome | Threshold | Last, ...] = ()
+    team_ids: tuple[Positive, ...] | None = None
+    opponent_ids: tuple[Positive, ...] | None = None
+    game_ids: tuple[Annotated[str, Field(pattern=r"^[0-9]{10}$")], ...] | None = None
+    steps: tuple[Condition | Last, ...] = ()
     metric: Metric
-    calculation: Literal["games", "count", "total", "average"]
-    group_by: Literal["player", "player_venue"] = "player"
+    calculation: Literal[
+        "games",
+        "count",
+        "total",
+        "average",
+        "high",
+        "low",
+        "record",
+        "rate",
+        "distinct_games",
+        "distinct_players",
+        "team_games",
+        "wins",
+        "losses",
+    ]
+    group_by: Group | Literal["player_venue", "all"] | tuple[Group, ...] = "player"
     minimum: Positive = Field(default=1, le=100000)
+    min_attempts: Positive | None = None
     rank: Literal["asc", "desc"] | None = None
     limit: Positive | None = Field(default=None, le=100000)
 
+    @property
+    def groups(self) -> tuple[str, ...]:
+        if isinstance(self.group_by, tuple):
+            return self.group_by
+        if self.group_by == "player_venue":
+            return ("player", "venue")
+        return () if self.group_by == "all" else (self.group_by,)
+
     @model_validator(mode="after")
     def check_scope(self) -> Self:
-        if self.season != int_to_season(int(self.season[:4])):
-            raise ValueError("Expected consecutive season years")
-        ids = self.player_ids
-        if len(self.steps) > 32 or (ids and len(ids) > 64):
-            raise ValueError("Use at most 32 steps and 64 players")
-        if ids is not None and (not ids or len(set(ids)) != len(ids)):
-            raise ValueError("Specify distinct players or omit player_ids for the league")
+        for season in (self.season, self.end_season):
+            if season and season != int_to_season(int(season[:4])):
+                raise ValueError("Expected consecutive season years")
+        if self.end_season and not 0 <= int(self.end_season[:4]) - int(self.season[:4]) <= 34:
+            raise ValueError("Invalid season range")
+        if self.start_date and self.end_date and self.start_date > self.end_date:
+            raise ValueError("Reversed dates")
+        for ids in (self.player_ids, self.team_ids, self.opponent_ids, self.game_ids):
+            if ids is not None and (not 1 <= len(ids) <= 64 or len(set(ids)) != len(ids)):
+                raise ValueError("Specify distinct IDs or omit for the league")
+        if self.subject == "team":
+            if "group_by" not in self.model_fields_set:
+                object.__setattr__(self, "group_by", "team")
+            if self.player_ids or "player" in self.groups or self.calculation == "distinct_players":
+                raise ValueError("Use presence conditions on team rows")
+        if isinstance(self.group_by, tuple) and not 1 <= len(self.groups) <= 4:
+            raise ValueError("Specify up to four grouping dimensions")
+        if len(set(self.groups)) != len(self.groups):
+            raise ValueError("Repeated dimension")
+
+        def cost(step, depth):
+            if depth > 4:
+                raise ValueError("Condition tree is too deep")
+            return 1 + sum(cost(child, depth + 1) for child in getattr(step, "conditions", ()))
+
+        if len(self.steps) > 32 or sum(cost(s, 1) for s in self.steps) > 48:
+            raise ValueError("Too many conditions")
         if self.rank and self.calculation == "games":
             raise ValueError("Ranking needs a numeric calculation")
         return self
@@ -78,33 +220,48 @@ class Game:
     opponent_team_id: int
     wl: str
     venue: Venue
-    pts: int
-    ast: int
-    reb: int
+    pts: int | None
+    ast: int | None
+    reb: int | None
     team_abbr: str
     opponent_team_abbr: str
+    player_id: int | None = None
+    player_name: str | None = None
+    stats: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
 class Sample:
     performances: int
     players: int
-    total: int
+    total: int | float | None
     average: float | None
     start_date: date | None
     end_date: date | None
+    games: int = 0
+    team_games: int = 0
+    wins: int = 0
+    losses: int = 0
+    numerator: float | None = None
+    denominator: float | None = None
+    totals: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
 class PlayerRow:
-    player_id: int
-    player_name: str
+    player_id: int | None
+    player_name: str | None
     venue: Venue | None
     sample: Sample
     game_ids: tuple[str, ...]
-    value: int | float | tuple[Game, ...]
+    value: int | float | tuple[Game, ...] | None
     rank: int | None = None
     tied: int = 1
+    team_id: int | None = None
+    team_name: str | None = None
+    group: dict = field(default_factory=dict)
+    label: str = ""
+    answer_value: float | int | None = None
 
 
 @dataclass(frozen=True)
@@ -116,3 +273,6 @@ class PlayerGameResult:
     qualified: Sample
     group_count: int
     rows: tuple[PlayerRow, ...]
+    notes: tuple[str, ...] = ()
+    excluded: int = 0
+    complete: bool = True

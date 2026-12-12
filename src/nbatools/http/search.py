@@ -6,6 +6,7 @@ from nbatools.data.data_source import data_generation_context
 from nbatools.data.seasons import request_calendar
 from nbatools.engine import EvidenceUnavailable
 from nbatools.engine.page import GenerationChanged, Page, answer
+from nbatools.engine.selection import UnsupportedOperation
 
 
 def failure(status: int, code: str, detail: str) -> tuple[int, dict]:
@@ -50,6 +51,8 @@ def run_search(endpoint: str, body: dict) -> tuple[int, dict]:
                 "generation_changed",
                 "Data changed. Rerun the question to see the latest version.",
             )
+        except UnsupportedOperation as exc:
+            return failure(422, "unsupported", str(exc))
         except EvidenceUnavailable:
             return failure(
                 422, "missing_evidence", "The selected games or statistics lack verified coverage."

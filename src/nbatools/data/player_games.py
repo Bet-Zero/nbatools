@@ -8,14 +8,14 @@ import pandas as pd
 from nbatools.data.data_source import (
     LEGACY_GENERATION,
     DataSourceError,
-    data_exists,
     data_generation_context,
     data_source_cache_key,
 )
 from nbatools.data.dataframe_cache import FRAME_CACHE
 from nbatools.data.freshness import manifest_entry
 from nbatools.data.game_logs import score_margin_plus_minus
-from nbatools.data.participation.observations import rounded_zero_participation
+from nbatools.data.participation.clocks import attach_clocks
+from nbatools.data.qualified_slices import served_slices
 from nbatools.data.schemas import normalize_season_type
 from nbatools.data.validation.source_invariants import validate_team_game_pair_invariants
 from nbatools.data.verified import read_csv, verify
@@ -72,26 +72,60 @@ def _read_season(generation: str, season: str, season_type: str) -> pd.DataFrame
 
     if entry["validation_state"] == "legacy_unverified":
         verify("metadata/backfill_manifest.csv")
-    for extra in (
-        f"raw/player_game_availability/{suffix}.csv",
-        f"raw/player_game_inactive/{suffix}.csv",
-        f"raw/player_game_inactive/{suffix}.source.json",
-    ):
-        if data_exists(extra):
-            verify(extra)
-    rows = _join_boxes(read("games"), read("team_game_stats"), read("player_game_stats"))
-    zero = rows.minutes.eq(0)
-    rows["participation"] = "played"
-    if zero.any():
-        listed = rows.loc[zero].assign(game_id=rows.loc[zero, "game_id"].astype(int))
-        rows.loc[zero, "participation"] = rounded_zero_participation(listed, [season], season_type)
+    teams = read("team_game_stats")
+    players = read("player_game_stats")
+    restrictions = served_slices().get((season, season_type), {}).get("unqualified_metrics", {})
+    for name, frame in (("team_game_stats", teams), ("player_game_stats", players)):
+        for col in restrictions.get(name, []):
+            frame[col] = float("nan")
+    rows = _join_boxes(read("games"), teams, players)
+    rows = attach_clocks(rows, season, season_type)
+    rows["reported_minutes"] = rows.minutes
+    rows["minutes"] = rows.exact_minutes.fillna(rows.minutes)
     return rows
+
+
+BOX = (
+    "pts",
+    "reb",
+    "ast",
+    "minutes",
+    "stl",
+    "blk",
+    "oreb",
+    "dreb",
+    "tov",
+    "pf",
+    "plus_minus",
+    "fgm",
+    "fga",
+    "fg3m",
+    "fg3a",
+    "ftm",
+    "fta",
+)
+
+
+def team_rows(players: pd.DataFrame) -> pd.DataFrame:
+    """Project one row per reconciled team side, never sum repeated team scores."""
+    teams = players.drop_duplicates(["game_id", "team_id"]).drop(
+        columns=[
+            "player_id",
+            "player_name",
+            "exact_minutes",
+            "minutes_resolution",
+            "reported_minutes",
+        ]
+    )
+    teams = teams.assign(**{key: teams["team_" + key] for key in BOX}, participation="played")
+    return teams.reset_index(drop=True)
 
 
 def _join_boxes(games: pd.DataFrame, teams: pd.DataFrame, players: pd.DataFrame) -> pd.DataFrame:
     if not games["is_final"].eq(1).all():
         raise EvidenceUnavailable("Expected completed games")
-    validate_team_game_pair_invariants(score_margin_plus_minus(teams), games=games)
+    teams = score_margin_plus_minus(teams)
+    validate_team_game_pair_invariants(teams, games=games)
     dates = games.set_index("game_id").game_date
     if not teams.game_date.eq(teams.game_id.map(dates)).all():
         raise EvidenceUnavailable("Team dates disagree with finals")
@@ -124,20 +158,29 @@ def _join_boxes(games: pd.DataFrame, teams: pd.DataFrame, players: pd.DataFrame)
     # Take outcome and venue only from the paired team rows. Require the same
     # matchup and date even when the two numeric join keys match.
     identity = [*keys, "game_date", "opponent_team_id"]
-    rows = players[[*identity, "player_id", "player_name", "minutes", "pts", "reb", "ast"]].merge(
-        teams[
-            [
-                *identity,
-                "wl",
-                "is_home",
-                "is_away",
-                *[k for k in ("team_abbr", "opponent_team_abbr") if k in teams],
-            ]
-        ],
-        on=identity,
-        how="left",
-        validate="many_to_one",
+    measures = [k for k in BOX if k in teams]
+    labels = [
+        k
+        for k in ("team_abbr", "team_name", "opponent_team_abbr", "opponent_team_name")
+        if k in teams
+    ]
+    own = teams[[*identity, "wl", "is_home", "is_away", *labels, *measures]].rename(
+        columns={k: "team_" + k for k in measures}
     )
+    other = teams[[*keys, *measures]].rename(
+        columns={"team_id": "opponent_team_id", **{k: "opp_" + k for k in measures}}
+    )
+    paired = own.merge(other, on=["game_id", "opponent_team_id"], how="left", validate="one_to_one")
+    columns = [
+        *identity,
+        "player_id",
+        "player_name",
+        *[k for k in (*BOX, "season", "season_type") if k in players],
+    ]
+    rows = players[columns].merge(paired, on=identity, how="left", validate="many_to_one")
+    rows["margin"] = rows.team_pts - rows.opp_pts
+    rows["abs_margin"] = rows.margin.abs()
+    rows["combined_pts"] = rows.team_pts + rows.opp_pts
     if not rows.wl.isin(["W", "L"]).all():
         raise EvidenceUnavailable("Missing player team outcome")
     rows["venue"] = "neutral"

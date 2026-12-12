@@ -9,6 +9,7 @@ from pydantic_core import to_jsonable_python
 from nbatools.data.data_source import data_generation_context
 from nbatools.engine.models import PlayerGameRequest
 from nbatools.engine.player_games import execute
+from nbatools.engine.summary import unit
 
 
 class GenerationChanged(Exception):
@@ -31,14 +32,6 @@ class Page(BaseModel):
         return self
 
 
-def unit(request: PlayerGameRequest) -> str:
-    if request.calculation in ("games", "count"):
-        return "games"
-    if request.calculation == "average":
-        return {"pts": "PPG", "ast": "APG", "reb": "RPG"}[request.metric]
-    return request.metric.upper()
-
-
 def answer(page: Page) -> dict:
     # Client versions are preconditions only. They never select a storage path.
     with data_generation_context() as active:
@@ -55,7 +48,9 @@ def answer(page: Page) -> dict:
         rows = tuple(
             replace(
                 row,
-                game_ids=row.game_ids[:5] if isinstance(row.value, tuple) else row.game_ids[:100],
+                game_ids=row.game_ids[: len(row.value)]
+                if isinstance(row.value, tuple)
+                else row.game_ids[:100],
             )
             for row in result.rows[start:stop]
         )
@@ -63,12 +58,16 @@ def answer(page: Page) -> dict:
         row = result.rows[0]
         more = len(row.game_ids) > stop
         rows = (replace(row, game_ids=row.game_ids[start:stop]),)
+    content = to_jsonable_python(replace(result, rows=rows))
+    # Keep predicates compact so a valid request can be inspected and paged.
+    content["request"]["steps"] = [
+        s.model_dump(mode="json", exclude_defaults=True) for s in page.request.steps
+    ]
     return dict(
-        to_jsonable_python(replace(result, rows=rows)),
+        content,
         offset=start,
         page_size=page.page_size,
         drill=page.drill,
         has_more=more,
         unit=unit(page.request),
-        notes=[],
     )

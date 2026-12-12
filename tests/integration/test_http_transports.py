@@ -539,3 +539,49 @@ def test_english_replays_the_same_request(monkeypatch):
         assert english["group_count"] == count
         for key in ["matched", "qualified", "generation", "rows", "unit", "cutoff"]:
             assert english[key] == direct[key]
+
+
+@pytest.mark.needs_data
+def test_nested_group_roundtrip(monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    body = {
+        "season": "2022-23",
+        "season_type": "Regular Season",
+        "metric": "pts",
+        "calculation": "total",
+        "rank": "desc",
+        "group_by": ["player", "team"],
+        "steps": [
+            {
+                "op": "and",
+                "conditions": [
+                    {
+                        "op": "or",
+                        "conditions": [
+                            {"stat": "pts", "min_value": 37, "strict_min": True},
+                            {"stat": "ast", "min_value": 10, "strict_min": True},
+                        ],
+                    },
+                    {"stat": "pts", "owner": "opponent", "max_value": 110, "strict_max": True},
+                ],
+            }
+        ],
+    }
+    result = both("/structured-query", {"request": body})["result"]
+    assert result["matched"]["performances"] == 176
+    opened = both(
+        "/structured-query",
+        {"request": result["request"], "drill": 0, "generation": result["generation"]},
+    )["result"]
+    assert opened["rows"][0]["sample"] == result["rows"][0]["sample"]
+    body["steps"] = [{"stat": "pts", "min_value": 10}] * 32
+    result = both("/structured-query", body)["result"]
+    assert (
+        both(
+            "/structured-query",
+            {"request": result["request"], "generation": result["generation"], "offset": 1},
+        )["result"]["rows"][0]
+        == result["rows"][1]
+    )

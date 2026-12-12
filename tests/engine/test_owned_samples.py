@@ -1,0 +1,187 @@
+"""Independent paired-score and player CSV checks across grains and scopes."""
+
+import csv
+from collections import defaultdict
+
+import pytest
+
+from nbatools.engine import EvidenceUnavailable, PlayerGameRequest, execute
+
+pytestmark = pytest.mark.needs_data
+LAL, LBJ, AD, LUKA, KLEBER = 1610612747, 2544, 203076, 1629029, 1628467
+
+
+def raw(root, folder, year="2025-26", kind="regular_season"):
+    if year == "2026-27":
+        root = root / "qualified_slices" / f"{year}_{kind}"
+    with (root / "raw" / folder / f"{year}_{kind}.csv").open() as stream:
+        return list(csv.DictReader(stream))
+
+
+def ask(**options):
+    fields = {
+        "season": "2025-26",
+        "season_type": "Regular Season",
+        "calculation": "average",
+        "metric": "pts",
+    }
+    return execute(PlayerGameRequest(**(fields | options)))
+
+
+@pytest.mark.parametrize(
+    "side,numbers", [("team", (263, 82, 228, 195)), ("opponent", (176, 63, 166, 164))]
+)
+def test_owner_union(restored_data, side, numbers):
+    scores = {
+        (r["game_id"], r["team_id"]): int(r["pts"])
+        for r in raw(restored_data, "team_game_stats", "2022-23")
+    }
+    rows = raw(restored_data, "player_game_stats", "2022-23")
+    condition = {"min_value": 125} if side == "team" else {"max_value": 110, "strict_max": True}
+    result = ask(
+        season="2022-23",
+        steps=[
+            {
+                "op": "or",
+                "conditions": [
+                    {"stat": "pts", "min_value": 37, "strict_min": True},
+                    {"stat": "ast", "min_value": 10, "strict_min": True},
+                ],
+            },
+            {"stat": "pts", "owner": side, **condition},
+        ],
+    )
+    expected = defaultdict(set)
+    for row in rows:
+        key = "team_id" if side == "team" else "opponent_team_id"
+        score = scores[row["game_id"], row[key]]
+        meets = score >= 125 if side == "team" else score < 110
+        if meets and (int(row["pts"]) > 37 or int(row["ast"]) > 10):
+            expected[int(row["player_id"])].add(row["game_id"])
+    assert result.complete and expected == {r.player_id: set(r.game_ids) for r in result.rows}
+    s = result.matched
+    assert (s.performances, s.players, s.team_games, s.games) == numbers
+
+
+def team(**options):
+    return ask(**({"subject": "team", "team_ids": [LAL], "calculation": "record"} | options))
+
+
+def test_participation_both_sides(restored_data):
+    players = raw(restored_data, "player_game_stats")
+    scores = {
+        (r["game_id"], int(r["team_id"])): int(r["pts"])
+        for r in raw(restored_data, "team_game_stats")
+    }
+    boxes = defaultdict(dict)
+    for p in players:
+        if int(p["team_id"]) == LAL:
+            boxes[p["game_id"]][int(p["player_id"])] = int(p["pts"])
+    assert len(boxes) == 82 and all(sum(row.values()) == scores[g, LAL] for g, row in boxes.items())
+    both = team(
+        steps=[
+            {"player_id": p, "conditions": [{"stat": "pts", "min_value": 30}]} for p in [LBJ, LUKA]
+        ]
+    )
+    selected = {g for g, box in boxes.items() if min(box.get(LBJ, 0), box.get(LUKA, 0)) >= 30}
+    assert set(both.rows[0].game_ids) == selected == {"0022500485", "0022500514", "0022501007"}
+    assert both.matched.wins == 3 and both.matched.losses == 0
+    for state, wins, losses in [("with", 20, 23), ("without", 33, 6)]:
+        expected = {g for g, box in boxes.items() if (KLEBER in box) == (state == "with")}
+        selected = team(steps=[{"player_id": KLEBER, "state": state}])
+        assert selected.complete and set(selected.rows[0].game_ids) == expected
+        assert (selected.matched.wins, selected.matched.losses) == (wins, losses)
+    assert set(
+        ask(player_ids=[LBJ], steps=[{"player_id": AD, "side": "opponent"}]).rows[0].game_ids
+    ) == {
+        g
+        for g, b in boxes.items()
+        if LBJ in b
+        and (g, 1610612742) in scores
+        and any(r["game_id"] == g and int(r["player_id"]) == AD for r in players)
+    }
+
+
+@pytest.mark.parametrize(
+    "season,expected", [("2025-26", (60, 1256, 364, 432)), ("2026-27", (18, 326, 122, 120))]
+)
+def test_absence_is_on_requested_side(restored_data, season, expected):
+    players = raw(restored_data, "player_game_stats", season)
+    davis = {(r["game_id"], r["team_id"]) for r in players if int(r["player_id"]) == AD}
+    rows = [
+        r
+        for r in players
+        if int(r["player_id"]) == LBJ and (r["game_id"], r["team_id"]) not in davis
+    ]
+    request = ask(player_ids=[LBJ], season=season, steps=[{"player_id": AD, "state": "without"}])
+    assert (
+        request.complete
+        and request.notes
+        and set(request.rows[0].game_ids) == {r["game_id"] for r in rows}
+    )
+    assert (len(rows), *(sum(int(r[k]) for r in rows) for k in ["pts", "reb", "ast"])) == expected
+    assert (
+        request.matched.performances,
+        *(request.matched.totals[k] for k in ["pts", "reb", "ast"]),
+    ) == expected
+    if season == "2025-26":
+        assert "0022500078" in request.rows[0].game_ids
+
+
+def test_denver_and_shooting(restored_data):
+    rows = raw(restored_data, "player_game_stats")
+    triple = {
+        r["game_id"]
+        for r in rows
+        if r["player_id"] == "203999"
+        and sum(int(r[k]) >= 10 for k in ["pts", "ast", "reb", "stl", "blk"]) >= 3
+    }
+    result = team(
+        team_ids=[1610612743],
+        steps=[{"player_id": 203999, "conditions": [{"stat": "triple_double", "min_value": 1}]}],
+    )
+    assert set(result.rows[0].game_ids) == triple
+    assert (result.matched.wins, result.matched.losses) == (24, 10)
+    result = ask(
+        player_ids=[LUKA],
+        steps=[{"wl": "W"}, {"stat": "ast", "min_value": 5}],
+        metric="fg_pct",
+        calculation="rate",
+    )
+    winners = {
+        r["game_id"]
+        for r in raw(restored_data, "team_game_stats")
+        if int(r["team_id"]) == LAL and r["wl"] == "W"
+    }
+    subset = [
+        r
+        for r in rows
+        if int(r["player_id"]) == LUKA and int(r["ast"]) >= 5 and r["game_id"] in winners
+    ]
+    assert set(result.rows[0].game_ids) == {r["game_id"] for r in subset}
+    assert (
+        (result.matched.numerator, result.matched.denominator)
+        == tuple(sum(int(r[k]) for r in subset) for k in ("fgm", "fga"))
+        == (414, 872)
+    )
+    assert result.rows[0].value == 414 / 872
+
+
+def test_endpoints_of_coverage(restored_data):
+    games = raw(restored_data, "team_game_stats", "1996-97", "playoffs")
+    for opponents, record in [(None, (15, 4)), ([1610612762], (4, 2))]:
+        chi = team(
+            season="1996-97", season_type="Playoffs", team_ids=[1610612741], opponent_ids=opponents
+        )
+        assert (chi.matched.wins, chi.matched.losses) == record
+        assert set(chi.rows[0].game_ids) == {
+            r["game_id"]
+            for r in games
+            if r["team_abbr"] == "CHI" and (not opponents or r["opponent_team_abbr"] == "UTA")
+        }
+    result = ask(season="2026-27", player_ids=[1641705], calculation="total", metric="blk")
+    assert (result.matched.performances, result.rows[0].value) == (22, 82)
+    with pytest.raises(EvidenceUnavailable):
+        team(season="2026-27", calculation="total", metric="tov")
+    with pytest.raises(EvidenceUnavailable):
+        ask(season="2026-27", player_ids=[1641705], calculation="rate", metric="usg_pct")

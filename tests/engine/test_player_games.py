@@ -27,7 +27,7 @@ def request(**changes):
         {"player_ids": []},
         {"player_ids": [1, 1]},
         {"player_ids": [True]},
-        {"metric": "usg_pct"},
+        {"metric": "invented_pct"},
         {"steps": [{"stat": "pts"}]},
         {"steps": [{"stat": "ast", "min_value": 6, "max_value": 5}]},
         {"steps": [{"last": 0}]},
@@ -115,8 +115,10 @@ def test_no_matches_vs_missing_evidence():
     with pytest.raises(EvidenceUnavailable, match="IDs"):
         _evaluate(request(player_ids=[1, 2]), season)
     season.rows.loc[1, "ast"] = None
-    with pytest.raises(EvidenceUnavailable, match="ast"):
-        _evaluate(request(steps=[{"stat": "ast", "max_value": 0}]), season)
+    partial = _evaluate(request(steps=[{"stat": "ast", "max_value": 0}]), season)
+    assert partial.excluded == 1 and not partial.complete and partial.notes
+    counted = _evaluate(request(metric="ast", calculation="count"), season)
+    assert counted.rows[0].value == 2 and counted.matched.total is None
     with pytest.raises(EvidenceUnavailable, match="ast"):
         _evaluate(request(metric="ast"), season)
 
@@ -125,8 +127,8 @@ def test_unresolved_appearance_before_and_after_window():
     season = sample([7, 0, 0])
     season.rows["participation"] = ["played", "unknown", "did_not_play"]
     scored, last = {"stat": "pts", "min_value": 1}, {"last": 1}
-    with pytest.raises(EvidenceUnavailable, match="1 unresolved"):
-        _evaluate(request(steps=[last, scored]), season)
+    partial = _evaluate(request(steps=[last, scored]), season)
+    assert not partial.complete and not partial.rows and "window" in partial.notes[0]
     (row,) = _evaluate(request(steps=[scored, last]), season).rows
     assert row.game_ids == ("0000000001",) and row.value == 7
 

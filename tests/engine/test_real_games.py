@@ -211,8 +211,11 @@ def test_appearance_evidence():
     ).rows
     assert kleber.value == 43
     assert {"0022500855", "0022501038"} <= set(kleber.game_ids)
-    with pytest.raises(EvidenceUnavailable, match="unresolved appearances"):
-        execute(request(steps=[]))
+    partial = execute(request(steps=[], rank="desc"))
+    assert not partial.complete and partial.excluded == 2 and partial.notes
+    assert partial.matched.performances == 26649
+    sums = execute(request(steps=[], minimum=1, rank="desc", calculation="total"))
+    assert sums.complete and sums.excluded == 2 and sums.rows[0].value == 2143
 
 
 def test_empty_scope_and_absent_season():

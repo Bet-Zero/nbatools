@@ -133,82 +133,56 @@ def build_player_team_context(player_df: pd.DataFrame, team_df: pd.DataFrame) ->
     return out
 
 
-def compute_sample_usg_pct(df: pd.DataFrame) -> float | None:
+ADVANCED_INPUTS = {
+    "usg_pct": ("minutes", "fga", "fta", "tov", "team_minutes", "team_fga", "team_fta", "team_tov"),
+    "ast_pct": ("minutes", "ast", "fgm", "team_minutes", "team_fgm"),
+    "reb_pct": ("minutes", "reb", "team_minutes", "team_reb", "opp_reb"),
+    "tov_pct": ("tov", "fga", "fta"),
+}
+
+
+def advanced_basis(totals: dict, metric: str) -> tuple[float | None, float | None]:
+    """Percentage-point rates use the paired totals for the same appearances."""
+    if any(totals.get(key) is None for key in ADVANCED_INPUTS[metric]):
+        return None, None
+
+    def actions(prefix):
+        return totals[prefix + "fga"] + 0.44 * totals[prefix + "fta"] + totals[prefix + "tov"]
+
+    if metric == "tov_pct":
+        return totals["tov"], actions("")
+    share = _safe_divide(totals["minutes"], totals["team_minutes"] / 5)
+    if share is None:
+        return None, None
+    if metric == "usg_pct":
+        return actions(""), share * actions("team_")
+    if metric == "ast_pct":
+        return totals["ast"], share * totals["team_fgm"] - totals["fgm"]
+    return totals["reb"], share * (totals["team_reb"] + totals["opp_reb"])
+
+
+def _rounded_pct(df: pd.DataFrame, metric: str) -> float | None:
     if df.empty:
         return None
-
-    player_fga = _sum_col(df, "fga")
-    player_fta = _sum_col(df, "fta")
-    player_tov = _sum_col(df, "tov")
-    player_minutes = _sum_col(df, "minutes")
-
-    team_fga = _sum_col(df, "team_fga")
-    team_fta = _sum_col(df, "team_fta")
-    team_tov = _sum_col(df, "team_tov")
-    team_minutes = _sum_col(df, "team_minutes")
-
-    player_actions = player_fga + 0.44 * player_fta + player_tov
-    team_actions = team_fga + 0.44 * team_fta + team_tov
-
-    numer = player_actions * (team_minutes / 5.0)
-    denom = player_minutes * team_actions
-    value = _safe_divide(numer, denom)
+    numer, denom = advanced_basis({k: _sum_col(df, k) for k in ADVANCED_INPUTS[metric]}, metric)
+    value = None if numer is None else _safe_divide(numer, denom)
     return None if value is None else round(100.0 * value, 3)
+
+
+def compute_sample_usg_pct(df: pd.DataFrame) -> float | None:
+    return _rounded_pct(df, "usg_pct")
 
 
 def compute_sample_ast_pct(df: pd.DataFrame) -> float | None:
-    if df.empty:
-        return None
-
-    player_ast = _sum_col(df, "ast")
-    player_fgm = _sum_col(df, "fgm")
-    player_minutes = _sum_col(df, "minutes")
-
-    team_fgm = _sum_col(df, "team_fgm")
-    team_minutes = _sum_col(df, "team_minutes")
-
-    team_unit_minutes = team_minutes / 5.0
-    minute_share = _safe_divide(player_minutes, team_unit_minutes)
-    if minute_share is None:
-        return None
-
-    denom = (minute_share * team_fgm) - player_fgm
-    value = _safe_divide(player_ast, denom)
-    return None if value is None else round(100.0 * value, 3)
+    return _rounded_pct(df, "ast_pct")
 
 
 def compute_sample_reb_pct(df: pd.DataFrame) -> float | None:
-    if df.empty:
-        return None
-
-    player_reb = _sum_col(df, "reb")
-    player_minutes = _sum_col(df, "minutes")
-
-    team_minutes = _sum_col(df, "team_minutes")
-    team_reb = _sum_col(df, "team_reb")
-    opp_reb = _sum_col(df, "opp_reb")
-
-    numer = player_reb * (team_minutes / 5.0)
-    denom = player_minutes * (team_reb + opp_reb)
-    value = _safe_divide(numer, denom)
-    return None if value is None else round(100.0 * value, 3)
+    return _rounded_pct(df, "reb_pct")
 
 
 def compute_sample_tov_pct(df: pd.DataFrame) -> float | None:
-    """Compute turnover percentage over a filtered sample.
-
-    TOV% = 100 * TOV / (FGA + 0.44 * FTA + TOV)
-    """
-    if df.empty:
-        return None
-
-    player_fga = _sum_col(df, "fga")
-    player_fta = _sum_col(df, "fta")
-    player_tov = _sum_col(df, "tov")
-
-    denom = player_fga + 0.44 * player_fta + player_tov
-    value = _safe_divide(player_tov, denom)
-    return None if value is None else round(100.0 * value, 3)
+    return _rounded_pct(df, "tov_pct")
 
 
 def compute_sample_advanced_metrics(df: pd.DataFrame) -> dict[str, float | None]:
