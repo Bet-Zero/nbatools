@@ -44,6 +44,19 @@ Metric = (
         "combined_pts",
         "opp_pts",
         "win_pct",
+        "rest",
+        "rest_advantage",
+        "overtimes",
+        "experience_years",
+        "standing_pct",
+        "pregame_pct",
+        "conference_rank",
+        "division_rank",
+        "series_game",
+        "off_rating",
+        "def_rating",
+        "net_rating",
+        "pace",
     ]
 )
 Venue = Literal["home", "away", "neutral"]
@@ -51,7 +64,21 @@ Positive = Annotated[int, Field(strict=True, gt=0, le=2147483647)]
 Bound = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-100000, le=100000)]
 Season = Annotated[str, Field(pattern=r"^[0-9]{4}-[0-9]{2}$")]
 Group = Literal[
-    "player", "team", "opponent", "venue", "outcome", "month", "season", "decade", "game"
+    "player",
+    "team",
+    "opponent",
+    "venue",
+    "outcome",
+    "month",
+    "season",
+    "decade",
+    "game",
+    "round",
+    "series",
+    "conference",
+    "division",
+    "role",
+    "position",
 ]
 Side = Literal["team", "opponent"]
 
@@ -90,9 +117,13 @@ class Threshold(_Input):
             and self.min_value > self.max_value
         ):
             raise ValueError("Minimum exceeds maximum")
-        if self.stat not in ("margin", "plus_minus", "game_score") and any(
-            v is not None and v < 0 for v in (self.min_value, self.max_value)
-        ):
+        if self.stat not in (
+            "margin",
+            "plus_minus",
+            "game_score",
+            "rest_advantage",
+            "net_rating",
+        ) and any(v is not None and v < 0 for v in (self.min_value, self.max_value)):
             raise ValueError("Expected a nonnegative bound")
         return self
 
@@ -101,10 +132,13 @@ class Presence(_Input):
     player_id: Positive
     side: Side = "team"
     state: Literal["with", "without", "missed"] = "with"
+    reason: Literal["reported_rest"] | None = None
     conditions: tuple[Threshold, ...] = Field(default=(), max_length=8)
 
     @model_validator(mode="after")
     def check_player(self) -> Self:
+        if self.reason and self.state != "missed":
+            raise ValueError("An absence reason requires missed games")
         if self.conditions and (
             self.state != "with" or any(c.owner != "subject" for c in self.conditions)
         ):
@@ -115,6 +149,49 @@ class Presence(_Input):
 class Teams(_Input):
     side: Side
     ids: tuple[Positive, ...] = Field(min_length=1, max_length=36)
+
+
+class Context(_Input):
+    field: Literal[
+        "role",
+        "position",
+        "rookie",
+        "conference",
+        "division",
+        "playoff_team",
+        "national_tv",
+        "round",
+        "situation",
+    ]
+    value: Annotated[str, Field(min_length=1, max_length=32)]
+    side: Side = "team"
+
+    @model_validator(mode="after")
+    def valid_value(self) -> Self:
+        choices = {
+            "role": {"starter", "bench"},
+            "position": {"G", "F", "C"},
+            "rookie": {"yes", "no"},
+            "national_tv": {"yes", "no"},
+            "playoff_team": {"yes", "no"},
+            "conference": {"East", "West"},
+            "division": {
+                "Atlantic",
+                "Central",
+                "Midwest",
+                "Pacific",
+                "Northwest",
+                "Southeast",
+                "Southwest",
+            },
+            "round": {"First Round", "Second Round", "Conference Finals", "Finals"},
+            "situation": {"elimination", "closeout", "deciding", "comeback", "clincher"},
+        }
+        if self.value not in choices[self.field]:
+            raise ValueError("Invalid context value")
+        if self.field in ("role", "position", "rookie") and self.side != "team":
+            raise ValueError("This requires an individual player")
+        return self
 
 
 class Logic(_Input):
@@ -128,7 +205,7 @@ class Logic(_Input):
         return self
 
 
-Condition = Outcome | Location | Threshold | Presence | Teams | Logic
+Condition = Outcome | Location | Threshold | Presence | Teams | Context | Logic
 Logic.model_rebuild()
 
 
@@ -149,6 +226,10 @@ class PlayerGameRequest(_Input):
     game_ids: tuple[Annotated[str, Field(pattern=r"^[0-9]{10}$")], ...] | None = None
     steps: tuple[Condition | Last, ...] = ()
     metric: Metric
+    split_by_player: Positive | None = None
+    sequence: Literal["longest", "current", "runs", "run_count", "rolling"] | None = None
+    width: Positive | None = Field(default=None, le=100)
+    overlap: bool = Field(default=True, strict=True)
     calculation: Literal[
         "games",
         "count",
@@ -163,6 +244,12 @@ class PlayerGameRequest(_Input):
         "team_games",
         "wins",
         "losses",
+        "series_wins",
+        "series_losses",
+        "series_count",
+        "titles",
+        "appearances",
+        "drought",
     ]
     group_by: Group | Literal["player_venue", "all"] | tuple[Group, ...] = "player"
     minimum: Positive = Field(default=1, le=100000)
@@ -209,6 +296,26 @@ class PlayerGameRequest(_Input):
         if len(set(self.groups)) != len(self.groups):
             raise ValueError("Repeated dimension")
 
+        if self.split_by_player and self.sequence:
+            raise ValueError("Separate presence groups and runs")
+        if self.subject == "player" and self.calculation in (
+            "titles",
+            "series_count",
+            "series_wins",
+            "series_losses",
+        ):
+            raise ValueError("Team series results do not establish player titles")
+        if self.sequence:
+            if self.groups != (self.subject,):
+                raise ValueError("Sequences group by subject")
+            if self.sequence == "rolling":
+                if self.width is None or not self.rank:
+                    raise ValueError("Ranked stretches require width and rank")
+            elif self.calculation != "count" or self.width or not self.overlap:
+                raise ValueError("Use count for runs, width and overlap only for rolling")
+        elif self.width or not self.overlap:
+            raise ValueError("Window options require rolling")
+
         def cost(step, depth):
             if depth > 4:
                 raise ValueError("Condition tree is too deep")
@@ -254,6 +361,7 @@ class Sample:
     numerator: float | None = None
     denominator: float | None = None
     totals: dict = field(default_factory=dict)
+    teams: int = 0
 
 
 @dataclass(frozen=True)
@@ -285,3 +393,4 @@ class PlayerGameResult:
     notes: tuple[str, ...] = ()
     excluded: int = 0
     complete: bool = True
+    identities: dict = field(default_factory=dict)

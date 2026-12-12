@@ -11,6 +11,7 @@ from nbatools.deadlines import remaining_query_work
 from nbatools.engine.models import (
     Advanced,
     Condition,
+    Context,
     Last,
     Location,
     Logic,
@@ -57,6 +58,17 @@ def measure(rows: pd.DataFrame, stat: str, prefix: str = "") -> pd.Series:
         return rows[stat]
     if stat in get_args(Advanced):
         raise UnsupportedOperation("Use an advanced rate as a sample measure.")
+    if prefix == "team_" and stat in (
+        "rest",
+        "rest_advantage",
+        "overtimes",
+        "standing_pct",
+        "pregame_pct",
+        "conference_rank",
+        "division_rank",
+        "series_game",
+    ):
+        prefix = ""
     if prefix + stat not in rows:
         raise EvidenceUnavailable(f"No coverage for {stat}")
     return rows[prefix + stat]
@@ -79,7 +91,7 @@ def threshold(rows: pd.DataFrame, step: Threshold) -> pd.Series:
     if step.stat == "minutes" and not prefix and "exact_minutes" in rows:
         # A rounded clock touching a boundary cannot resolve it. In particular,
         # equality may hold inside the interval even when neither endpoint matches.
-        radius = rows.minutes_resolution / 2
+        radius = rows.minutes_resolution
         lower, upper = values - radius, values + radius
         certain = bounds(lower) & bounds(upper)
         impossible = pd.Series(False, index=rows.index)
@@ -97,6 +109,7 @@ class Selection:
     notes: list[str] = field(default_factory=list)
     excluded: int = 0
     uncertain: bool = False
+    no_roster: set[int] = field(default_factory=set)
 
     def note(self, message: str):
         if message not in self.notes:
@@ -135,12 +148,15 @@ class Selection:
             games = rows.assign(team_id=rows[side])
             on_team = membership(step.player_id, games)
             absent &= on_team
+            if step.reason:
+                from nbatools.data.participation.absence_reasons import reported_rest
+
+                reason = reported_rest(step.player_id, games)
+                if (absent.fillna(False) & reason.isna()).any():
+                    raise EvidenceUnavailable("Missing reported absence reasons")
+                absent &= reason
             if not on_team.fillna(False).any() and rows[side].nunique() == 1:
-                wins = int(rows.wl.eq("W").sum())
-                self.note(
-                    f"No verified roster dates. Overall scope {wins}–{len(rows) - wins}, "
-                    "shown for context only."
-                )
+                self.no_roster.add(step.player_id)
         return absent
 
     def predicate(self, rows: pd.DataFrame, step: Condition) -> pd.Series:
@@ -158,6 +174,15 @@ class Selection:
             return rows.wl.eq(step.wl)
         if isinstance(step, Location):
             return rows.venue.eq(step.venue)
+        if isinstance(step, Context):
+            prefix = "opp_" if step.side == "opponent" else ""
+            col = prefix + (step.value if step.field == "situation" else step.field)
+            if col not in rows:
+                raise UnsupportedOperation("Context is unavailable for this subject.")
+            values = rows[col].astype("string")
+            if step.field == "position":
+                return values.str.contains(step.value, regex=False)
+            return values.eq("yes" if step.field == "situation" else step.value)
         if isinstance(step, Teams):
             return rows["team_id" if step.side == "team" else "opponent_team_id"].isin(step.ids)
         if isinstance(step, Presence):
@@ -166,6 +191,18 @@ class Selection:
 
     def select(self, request: PlayerGameRequest, rows: pd.DataFrame) -> pd.DataFrame:
         key = "team_id" if request.subject == "team" else "player_id"
+        if request.subject == "team" and not request.team_ids and request.group_by == "all":
+            missed = [
+                s
+                for s in request.steps
+                if isinstance(s, Presence) and s.state == "missed" and s.side == "team"
+            ]
+            if len(missed) == 1:
+                appearances = self.players[self.players.player_id.eq(missed[0].player_id)]
+                if not appearances.empty:
+                    candidates = appearances[["season", "team_id"]].drop_duplicates()
+                    rows = rows.merge(candidates, on=["season", "team_id"], validate="many_to_one")
+                    self.note("Missed games use the teams represented by the player each season.")
         for field_name, ids in [
             ("player_id", request.player_ids),
             ("team_id", request.team_ids),
@@ -187,17 +224,41 @@ class Selection:
         mask = (
             rows.participation.eq("played").astype("boolean").mask(rows.participation.eq("unknown"))
         )
+        if request.split_by_player:
+            played = self.presence(rows, Presence(player_id=request.split_by_player))
+            rows = rows.assign(presence=played.map({True: "with", False: "without"}))
+            mask &= played.notna().astype("boolean").mask(played.isna())
+        if request.sequence:
+            # Opponent, venue and score misses break a run even when unselected.
+            rows = rows.copy()
+            rows["_order"] = rows.groupby(key, sort=False).cumcount()
+        context_mask = mask.copy()
         for step in request.steps:
             if isinstance(step, Last):
                 # Unknowns occupy a possible slot. Never pull an older game into
                 # a window on the assumption that a missing appearance failed.
                 rows = rows[mask.fillna(True)].groupby(key, sort=False).head(step.last)
                 mask = mask.loc[rows.index]
+                context_mask = context_mask.loc[rows.index]
                 if mask.isna().any():
                     self.uncertain = True
                     self.note("Uncertain games may affect the ordered window.")
             else:
-                mask &= self.predicate(rows, step)
+                predicate = self.predicate(rows, step)
+                mask &= predicate
+                if not (
+                    isinstance(step, Presence)
+                    and step.state == "missed"
+                    and step.player_id in self.no_roster
+                ):
+                    context_mask &= predicate
+        if self.no_roster:
+            scope = rows[context_mask.fillna(False)].drop_duplicates(["game_id", "team_id"])
+            wins = int(scope.wl.eq("W").sum())
+            self.note(
+                f"No verified roster dates. Other filters give {wins}–{len(scope) - wins} "
+                "for context only, not a missed-game record."
+            )
         uncertain = rows[mask.isna()]
         self.excluded += len(uncertain)
         if len(uncertain):
@@ -216,4 +277,4 @@ class Selection:
                 self.note("Excluded rows add zero. Appearance counts may be incomplete.")
             else:
                 self.uncertain = True
-        return rows[mask.fillna(False)].copy()
+        return rows[mask.fillna(False)].copy(deep=False)

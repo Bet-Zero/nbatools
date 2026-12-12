@@ -1,0 +1,223 @@
+"""Compare derived context to original score chronology, role and roster rows."""
+
+import csv
+from itertools import groupby
+from operator import itemgetter
+
+import pytest
+
+from nbatools.engine import EvidenceUnavailable, PlayerGameRequest, execute
+
+pytestmark = pytest.mark.needs_data
+MIA, CHI, LAL = 1610612748, 1610612741, 1610612747
+
+
+def ask(**options):
+    fields = dict(
+        subject="team",
+        season="2025-26",
+        season_type="Regular Season",
+        metric="pts",
+        calculation="count",
+    )
+    return execute(PlayerGameRequest(**(fields | options)))
+
+
+def records(root, folder, season, kind="regular_season"):
+    suffix = season if folder == "rosters" else season + "_" + kind
+    if season == "2026-27":
+        root = root / "qualified_slices" / (season + "_" + kind)
+    with (root / "raw" / folder / (suffix + ".csv")).open() as stream:
+        yield from csv.DictReader(stream)
+
+
+def test_maximal_runs_and_ranked_nonoverlap(restored_data):
+    games = sorted(
+        [
+            r
+            for r in records(restored_data, "team_game_stats", "2012-13")
+            if r["team_abbr"] == "MIA"
+        ],
+        key=itemgetter("game_date", "game_id"),
+    )
+    runs = [list(run) for flag, run in groupby(games, key=itemgetter("wl")) if flag == "W"]
+    options = dict(season="2012-13", team_ids=[MIA], steps=[{"wl": "W"}])
+    result = ask(**options, sequence="runs")
+    assert [r.game_ids for r in result.rows] == [
+        tuple(g["game_id"] for g in run[::-1]) for run in runs[::-1]
+    ]
+    longest = ask(**options, sequence="longest").rows[0]
+    assert (
+        longest.value == 27
+        and str(longest.sample.start_date) == "2013-02-03"
+        and str(longest.sample.end_date) == "2013-03-25"
+    )
+    assert ask(**options, sequence="current").rows[0].value == len(runs[-1]) == 8
+    assert ask(**options, sequence="run_count", minimum=3).rows[0].value == sum(
+        len(r) >= 3 for r in runs
+    )
+    windows = [run[i : i + 3] for run in runs for i in range(len(run) - 2)]
+    windows.sort(key=lambda w: (sum(int(g["pts"]) for g in w), w[-1]["game_date"]), reverse=True)
+    occupied = set()
+    expected = []
+    for window in windows:
+        ids = tuple(g["game_id"] for g in reversed(window))
+        if occupied.isdisjoint(ids):
+            occupied.update(ids)
+            expected.append(ids)
+    actual = ask(
+        **options, sequence="rolling", width=3, rank="desc", calculation="total", overlap=False
+    )
+    assert [r.game_ids for r in actual.rows] == expected
+
+
+def test_playoff_series_and_situations(restored_data):
+    options = dict(season="1996-97", season_type="Playoffs", team_ids=[CHI])
+    games = [
+        r
+        for r in records(restored_data, "team_game_stats", "1996-97", "playoffs")
+        if r["team_abbr"] == "CHI"
+    ]
+    games.sort(key=itemgetter("game_date", "game_id"))
+    closeouts = []
+    for i, (_, series) in enumerate(groupby(games, key=itemgetter("opponent_team_id"))):
+        wins = 0
+        for g in series:
+            if wins == (2 if i == 0 else 3):
+                closeouts.append(g["game_id"])
+            wins += g["wl"] == "W"
+        assert wins == (3 if i == 0 else 4)
+    assert ask(**options, steps=[{"field": "situation", "value": "closeout"}]).rows[
+        0
+    ].game_ids == tuple(reversed(closeouts))
+    assert ask(**options, calculation="series_wins").rows[0].value == 4
+    assert ask(**options, steps=[{"field": "round", "value": "Finals"}]).rows[0].value == 6
+    for calc, value in [("titles", 2), ("series_count", 8), ("appearances", 2), ("drought", 1)]:
+        assert ask(**options, end_season="1998-99", calculation=calc).rows[0].value == value
+    recent = ask(season="2025-26", season_type="Playoffs", calculation="titles", rank="desc")
+    assert sum(r.value for r in recent.rows) == 1
+    deciding = ask(
+        season="2025-26",
+        season_type="Playoffs",
+        steps=[{"field": "situation", "value": "deciding"}],
+    )
+    assert {g for r in deciding.rows for g in r.game_ids} == {
+        g["game_id"]
+        for g in records(restored_data, "games", "2025-26", "playoffs")
+        if g["game_id"].endswith("7")
+    }
+
+
+def test_verified_reserves_and_grains(restored_data):
+    roles = {
+        (r["game_id"].zfill(10), r["team_id"], r["player_id"]): int(r["starter_flag"])
+        for r in records(restored_data, "player_game_starter_roles", "2025-26")
+        if r["role_source_trusted"] == "1"
+    }
+    assert sum(roles.values()) == 12300
+    rows = [
+        r
+        for r in records(restored_data, "player_game_stats", "2025-26")
+        if r["team_abbr"] == "BOS"
+        and int(r["pts"]) >= 20
+        and not roles[(r["game_id"], r["team_id"], r["player_id"])]
+    ]
+    result = ask(
+        subject="player",
+        team_ids=[1610612738],
+        steps=[{"field": "role", "value": "bench"}, {"stat": "pts", "min_value": 20}],
+        calculation="total",
+        group_by="team",
+    )
+    s = result.matched
+    assert (s.performances, s.players, s.games, s.wins, s.losses, s.total) == (
+        26,
+        7,
+        24,
+        20,
+        4,
+        652,
+    )
+    assert sorted(r["game_id"] for r in rows) == sorted(result.rows[0].game_ids)
+    with pytest.raises(EvidenceUnavailable):
+        ask(subject="player", season="1996-97", steps=[{"field": "role", "value": "bench"}])
+
+
+@pytest.mark.parametrize("season", ["1996-97", "2025-26", "2026-27"])
+def test_pregame_quality_and_rest(restored_data, season):
+    games = sorted(
+        records(restored_data, "team_game_stats", season), key=itemgetter("game_date", "game_id")
+    )
+    prior = {}
+    rest = set()
+    from datetime import date
+
+    for r in games:
+        team = r["team_id"]
+        day = date.fromisoformat(r["game_date"])
+        if team == str(LAL):
+            if team in prior and (day - prior[team]).days == 1:
+                rest.add(r["game_id"])
+        prior[team] = day
+    # Evaluate from complete earlier dates to avoid any dependence on CSV side order.
+    quality = {
+        r["game_id"]
+        for r in games
+        if r["team_id"] == str(LAL)
+        and (
+            past := [
+                p
+                for p in games
+                if p["team_id"] == r["opponent_team_id"] and p["game_date"] < r["game_date"]
+            ]
+        )
+        and sum(p["wl"] == "W" for p in past) * 2 >= len(past)
+    }
+    for condition, expected in [
+        ({"stat": "rest", "max_value": 0}, rest),
+        ({"stat": "pregame_pct", "owner": "opponent", "min_value": 0.5}, quality),
+    ]:
+        result = ask(season=season, team_ids=[LAL], steps=[condition])
+        assert set(result.rows[0].game_ids) == expected
+    if season == "2026-27" and restored_data.name.startswith("qualified-current-core"):
+        with pytest.raises(EvidenceUnavailable):
+            ask(season=season, steps=[{"stat": "standing_pct", "min_value": 0.5}])
+        return
+    standings = {
+        r["team_id"]
+        for r in records(restored_data, "standings_snapshots", season)
+        if int(r["wins"]) >= int(r["losses"])
+    }
+    result = ask(
+        season=season,
+        team_ids=[LAL],
+        steps=[{"stat": "standing_pct", "owner": "opponent", "min_value": 0.5}],
+    )
+    assert set(result.rows[0].game_ids) == {
+        r["game_id"]
+        for r in games
+        if r["team_id"] == str(LAL) and r["opponent_team_id"] in standings
+    }
+    assert any("standings" in n for n in result.notes)
+
+
+def test_presence_split_and_broadcast(restored_data):
+    split = ask(team_ids=[LAL], calculation="record", split_by_player=1628467)
+    assert [(r.group["presence"], r.sample.wins, r.sample.losses) for r in split.rows] == [
+        ("with", 20, 23),
+        ("without", 33, 6),
+    ]
+    tv = ask(
+        season="2026-27",
+        steps=[{"field": "national_tv", "value": "yes"}],
+        calculation="distinct_games",
+        group_by="all",
+    )
+    final = {r["game_id"].zfill(10) for r in records(restored_data, "games", "2026-27")}
+    networks = {
+        r["game_id"].zfill(10)
+        for r in records(restored_data, "schedule", "2026-27")
+        if r["national_tv"].strip()
+    }
+    assert set(tv.rows[0].game_ids) == final & networks
+    assert tv.rows[0].value == len(final & networks)

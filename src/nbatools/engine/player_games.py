@@ -6,6 +6,7 @@ from operator import attrgetter
 
 import pandas as pd
 
+from nbatools.data.basketball import POPULATION, attach
 from nbatools.data.data_source import data_generation_context
 from nbatools.data.player_games import (
     EvidenceUnavailable,
@@ -16,15 +17,19 @@ from nbatools.data.player_games import (
 from nbatools.data.seasons import int_to_season
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.models import (
+    Context,
     Logic,
     PlayerGameRequest,
     PlayerGameResult,
     PlayerRow,
     Presence,
     Teams,
+    Threshold,
 )
 from nbatools.engine.selection import Selection, UnsupportedOperation
+from nbatools.engine.sequences import nonoverlapping, sequence_groups
 from nbatools.engine.summary import ATTEMPTS, games, number, prepare, result_value, sample
+from nbatools.statistics.player_advanced_metrics import ADVANCED_INPUTS
 
 GROUP_FIELDS = {
     "player": "player_id",
@@ -43,6 +48,31 @@ def _conditions(steps):
             yield from _conditions(step.conditions)
 
 
+def _project(rows, request, conditions):
+    """Do not carry a league's paired boxes into a career query for a single stat."""
+    fields = {
+        "team_id",
+        "team_name",
+        "team_abbr",
+        "team_pts",
+        "opp_pts",
+        *ADVANCED_INPUTS.get(request.metric, ()),
+    }
+    for step in conditions:
+        if isinstance(step, Context):
+            fields.add("opp_" + (step.value if step.field == "situation" else step.field))
+        if isinstance(step, Threshold) and step.owner != "subject":
+            prefix = "opp_" if step.owner == "opponent" else "team_"
+            fields.add(prefix + step.stat)
+            if step.stat.endswith("_pct"):
+                fields.update(
+                    prefix + k for k in ("pts", "fga", "fgm", "fta", "ftm", "fg3m", "fg3a")
+                )
+    return rows.drop(
+        columns=[k for k in rows if k.startswith(("team_", "opp_")) and k not in fields]
+    )
+
+
 def execute(
     request: PlayerGameRequest, *, drill: int | None = None, game_slice: slice | None = None
 ) -> PlayerGameResult:
@@ -54,15 +84,42 @@ def execute(
         witnesses = []
         conditions = list(_conditions(request.steps))
         people = {step.player_id for step in conditions if isinstance(step, Presence)}
+        if request.split_by_player:
+            people.add(request.split_by_player)
+        fields = {request.metric, request.calculation, *request.groups}
+        fields.update(s.stat for s in conditions if isinstance(s, Threshold))
+        fields.update(s.field for s in conditions if isinstance(s, Context))
+        if request.subject == "team" and fields & (POPULATION | {"role"}):
+            raise UnsupportedOperation("Player attributes require a player sample.")
+        notes = []
         missing_teams = set(request.team_ids or ()) | set(request.opponent_ids or ())
         for step in conditions:
             if isinstance(step, Teams):
                 missing_teams.update(step.ids)
+        requested_teams = missing_teams.copy()
+        requested_players = people.union(request.player_ids or ())
+        player_labels = {}
+        team_labels = {}
         missing_games = set(request.game_ids or ())
         for year in range(start, end + 1):
             remaining_query_work()
             part = load_player_season(int_to_season(year), request.season_type)
-            rows = part.rows
+            rows, scope_notes = attach(part.rows, int_to_season(year), request.season_type, fields)
+            notes.extend(scope_notes)
+            if request.season_type == "Playoffs":
+                rows = rows[~rows.game_id.str.startswith("005")]
+            if requested_players:
+                for r in (
+                    rows[rows.player_id.isin(requested_players)]
+                    .drop_duplicates("player_id")
+                    .itertuples()
+                ):
+                    player_labels[r.player_id] = dict(id=r.player_id, name=r.player_name)
+            if requested_teams:
+                for r in (
+                    rows[rows.team_id.isin(requested_teams)].drop_duplicates("team_id").itertuples()
+                ):
+                    team_labels[r.team_id] = dict(id=r.team_id, name=r.team_name, abbr=r.team_abbr)
             if missing_teams:
                 missing_teams.difference_update(rows.team_id.unique())
             if missing_games:
@@ -74,17 +131,25 @@ def execute(
             elif request.player_ids:
                 parts.append(rows[rows.player_id.isin(people.union(request.player_ids))])
             else:
-                parts.append(rows)
+                parts.append(_project(rows, request, conditions))
         if missing_games or missing_teams:
             raise EvidenceUnavailable("Unknown team or game in this competition")
         combined = parts[0] if len(parts) == 1 else pd.concat(parts, ignore_index=True)
         source = pd.concat(witnesses, ignore_index=True) if witnesses else combined
-        return _evaluate(
+        result = _evaluate(
             request,
             replace(part, rows=combined),
             drill=drill,
             game_slice=game_slice,
             players=source,
+        )
+        return replace(
+            result,
+            notes=tuple(dict.fromkeys([*notes, *result.notes])),
+            identities={
+                "players": list(player_labels.values()),
+                "teams": list(team_labels.values()),
+            },
         )
 
 
@@ -103,21 +168,25 @@ def _rank(rows: list[PlayerRow], descending: bool) -> list[PlayerRow]:
 def _groups(request, rows):
     if rows.empty:
         return
-    if not request.groups:
+    if request.sequence:
+        yield from sequence_groups(request, rows)
+        return
+    dimensions = (*request.groups, "presence") if request.split_by_player else request.groups
+    if not dimensions:
         yield {}, rows
         return
     if "month" in request.groups:
         rows["month"] = rows.game_date.dt.strftime("%Y-%m")
     if "decade" in request.groups:
         rows["decade"] = rows.season.str[:3] + "0s"
-    keys = [GROUP_FIELDS.get(k, k) for k in request.groups]
+    keys = [GROUP_FIELDS.get(k, k) for k in dimensions]
     grouped = rows.groupby(keys, dropna=False, observed=True)
     if grouped.ngroups > 5000:
         raise UnsupportedOperation("Too many groups. Narrow the subjects, dates or grouping.")
     for _, group in grouped:
         remaining_query_work()
         first = group.iloc[0]
-        yield {k: number(first[c]) for k, c in zip(request.groups, keys)}, group
+        yield {k: number(first[c]) for k, c in zip(dimensions, keys)}, group
 
 
 def _row(request, dimensions, group, game_slice):
@@ -126,8 +195,11 @@ def _row(request, dimensions, group, game_slice):
     label = " · ".join(
         str(first[LABEL_FIELDS[k]]) if k in LABEL_FIELDS else str(value)
         for k, value in dimensions.items()
+        if k not in ("window", "run", "runs")
     )
     value = result_value(request, group, summary, game_slice)
+    if request.sequence == "run_count":
+        value = dimensions["runs"]
     return PlayerRow(
         player_id=dimensions.get("player"),
         player_name=first.player_name if "player" in dimensions else None,
@@ -170,7 +242,7 @@ def _evaluate(
         if matched[attempts].isna().any():
             raise EvidenceUnavailable("Incomplete attempts")
         eligible &= by_subject[attempts].transform("sum").ge(request.min_attempts)
-    qualified = matched[eligible].copy()
+    qualified = matched if eligible.all() else matched[eligible].copy(deep=False)
     rows = []
     indices = {}
     for dimensions, group in _groups(request, qualified):
@@ -186,6 +258,8 @@ def _evaluate(
         rows.sort(key=lambda r: request.player_ids.index(r.player_id))
     elif request.team_ids and "team" in request.groups:
         rows.sort(key=lambda r: request.team_ids.index(r.team_id))
+    if request.sequence == "rolling" and not request.overlap:
+        rows = nonoverlapping(rows)
     group_count = len(rows)
     if request.calculation != "games":
         rows = rows[: request.limit]
@@ -195,12 +269,13 @@ def _evaluate(
         row = rows[drill]
         part = qualified.loc[indices[tuple(row.group.values())]]
         rows = [replace(row, value=games(part.iloc[game_slice or slice(None)]))]
+    all_sample = sample(matched, request.metric)
     return PlayerGameResult(
         request,
         season.generation,
         season.cutoff,
-        sample(matched, request.metric),
-        sample(qualified, request.metric),
+        all_sample,
+        all_sample if matched is qualified else sample(qualified, request.metric),
         group_count,
         tuple(rows),
         tuple(selection.notes),

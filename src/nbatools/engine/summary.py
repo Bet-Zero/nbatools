@@ -5,16 +5,23 @@ from typing import get_args
 import numpy as np
 import pandas as pd
 
+from nbatools.data.basketball import SERIES
+from nbatools.data.identity.alignment import historical_alignment
 from nbatools.data.player_games import BOX, EvidenceUnavailable
+from nbatools.data.seasons import int_to_season
 from nbatools.engine.models import Advanced, Game, PlayerGameRequest, Sample, Shooting
 from nbatools.engine.selection import UnsupportedOperation, measure
 from nbatools.statistics.aggregate_metrics import shooting_basis
 from nbatools.statistics.player_advanced_metrics import ADVANCED_INPUTS, advanced_basis
+from nbatools.statistics.playoffs import appearance_runs
 
 SHOTS = set(get_args(Shooting))
 ADVANCED = set(get_args(Advanced))
 RATES = SHOTS | ADVANCED | {"win_pct"}
 INDEPENDENT = {
+    *SERIES,
+    "appearances",
+    "drought",
     "count",
     "games",
     "record",
@@ -44,6 +51,8 @@ LABELS = {
 
 def unit(request: PlayerGameRequest) -> str:
     metric, calc = request.metric, request.calculation
+    if request.sequence == "run_count":
+        return "runs"
     if calc in INDEPENDENT:
         return {
             "games": "games",
@@ -115,9 +124,7 @@ def sample(rows: pd.DataFrame, metric: str) -> Sample:
         totals = dict.fromkeys(columns, 0)
     players = rows.player_id.nunique() if "player_id" in rows else 0
     sides = (
-        rows.drop_duplicates(["game_id", "team_id"])
-        if "team_id" in rows and "player_id" in rows
-        else rows
+        rows.drop_duplicates(["game_id", "team_id"]) if "team_id" in rows and players > 1 else rows
     )
     wins = int(sides.wl.eq("W").sum()) if "wl" in sides else 0
     losses = int(sides.wl.eq("L").sum()) if "wl" in sides else 0
@@ -166,6 +173,7 @@ def sample(rows: pd.DataFrame, metric: str) -> Sample:
         numerator,
         denominator,
         totals,
+        rows.team_id.nunique() if "team_id" in rows else 0,
     )
 
 
@@ -177,6 +185,25 @@ def games(group: pd.DataFrame) -> tuple[Game, ...]:
             "margin",
             "opp_pts",
             "team_pts",
+            "combined_pts",
+            "abs_margin",
+            "rest",
+            "rest_advantage",
+            "overtimes",
+            "role",
+            "series_game",
+            "round",
+            "pregame_pct",
+            "standing_pct",
+            "network",
+            "experience_years",
+            "rookie",
+            "position",
+            "conference",
+            "division",
+            "opp_conference",
+            "opp_division",
+            *SHOTS,
             "triple_double",
             "double_double",
             "game_score",
@@ -208,6 +235,24 @@ def result_value(
     request: PlayerGameRequest, group: pd.DataFrame, summary: Sample, game_slice: slice | None
 ):
     calc = request.calculation
+    if calc == "appearances":
+        return group.season.nunique()
+    if calc == "drought":
+        if request.subject != "team" or group.team_id.nunique() != 1:
+            raise UnsupportedOperation("Droughts require one team per group.")
+        team = int(group.team_id.iloc[0])
+        years = range(int(request.season[:4]), int((request.end_season or request.season)[:4]) + 1)
+        played = [int_to_season(y) for y in years if team in historical_alignment(int_to_season(y))]
+        return appearance_runs(sorted(group.season.unique()), played)["longest_drought"]
+    if calc in SERIES:
+        completed = group[group.series_won | group.series_lost]
+        if calc in ("titles", "series_wins"):
+            completed = completed[completed.series_won]
+        elif calc == "series_losses":
+            completed = completed[completed.series_lost]
+        if calc == "titles":
+            completed = completed[completed["round"].eq("Finals")]
+        return completed.series.nunique()
     if calc == "games":
         return games(group.iloc[: request.limit].iloc[game_slice or slice(None)])
     if calc in ("high", "low"):
