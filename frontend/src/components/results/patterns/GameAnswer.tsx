@@ -132,6 +132,112 @@ function counts(result: GameResult, sample: Sample, qualifier = false) {
     .join(" · ");
 }
 
+function headlineValue(result: GameResult, named: ResultRow) {
+  const { request } = result;
+  const unit = displayUnit(result);
+  const rate =
+    rates.has(request.metric) && !independent.has(request.calculation);
+  const rating =
+    ratings.has(request.metric) && !independent.has(request.calculation);
+  const value = valueText(result, named);
+  const countUnit =
+    value === "1"
+      ? unit
+          .replace(
+            /(game|period|performance|player|season|run|win|title|appearance|minute)s\b/,
+            "$1",
+          )
+          .replace(/\blosses\b/, "loss")
+      : unit;
+  const label = rating
+    ? metricLabels[request.metric]
+    : rate
+      ? unit.replace("%", "").trim()
+      : countUnit.replaceAll("_", " ");
+  const kind =
+    request.calculation === "high" || request.calculation === "low"
+      ? request.calculation + " "
+      : "";
+  return (
+    <strong className={styles.measure}>
+      {value} {kind}
+      {label.includes(" ") ? (
+        <span className={styles.unit}>{label}</span>
+      ) : (
+        label
+      )}
+    </strong>
+  );
+}
+
+function pairTitle(result: GameResult) {
+  const { request, rows, group_count, drill } = result;
+  const court = request.basis === "on_off";
+  const by = groups(request);
+  const subject = request.subject ?? "player";
+  if (
+    drill != null ||
+    (!court && !request.split_by_player) ||
+    group_count !== 2 ||
+    rows.length !== 2 ||
+    by.length !== 1 ||
+    by[0] !== subject ||
+    (court && request.calculation === "games")
+  )
+    return null;
+  const field = court ? "presence_state" : "presence";
+  const yes = court ? "on" : "with";
+  const no = court ? "off" : "without";
+  const present = rows.find((row) => row.group?.[field] === yes);
+  const absent = rows.find((row) => row.group?.[field] === no);
+  const id = subject === "team" ? "team_id" : "player_id";
+  if (!present || !absent || !present[id] || present[id] !== absent[id])
+    return null;
+  const player = subject === "player";
+  const showSize =
+    request.calculation !== "games" && request.calculation !== "count";
+  return (
+    <>
+      <span className={styles.name}>
+        {player ? present.player_name : present.team_name}
+        {player &&
+          present.team_abbrs?.join() === absent.team_abbrs?.join() &&
+          playerTeams(present)}
+      </span>
+      {court || request.calculation === "record" ? (
+        <>
+          <strong className={styles.measure}>
+            {valueText(result, present)}
+          </strong>{" "}
+          {yes}
+          {" · "}
+          <strong className={styles.measure}>
+            {valueText(result, absent)}
+          </strong>{" "}
+          {no}
+          {court && (
+            <span className={styles.detail}>
+              {metricLabels[request.metric]} · {displayUnit(result)}
+            </span>
+          )}
+        </>
+      ) : (
+        <span className={styles.comparison}>
+          {[present, absent].map((row) => (
+            <span key={row.group?.presence}>
+              <span className={styles.detail}>
+                {row === present ? "With" : "Without"}
+                {showSize && " · " + plural(row.sample.performances, "game")}
+              </span>
+              {headlineValue(result, row)}
+            </span>
+          ))}
+        </span>
+      )}
+    </>
+  );
+}
+
 function title(result: GameResult) {
   const { rows, matched, qualified, request, drill, group_count, complete } =
     result;
@@ -166,63 +272,8 @@ function title(result: GameResult) {
       return "No defined rate in this sample";
     return "No matches met the minimum";
   }
-  if (
-    drill == null &&
-    request.basis === "on_off" &&
-    group_count === 2 &&
-    rows.length === 2 &&
-    request.calculation !== "games"
-  ) {
-    const on = rows.find((row) => row.group?.presence_state === "on");
-    const off = rows.find((row) => row.group?.presence_state === "off");
-    if (on && off && on.player_id && on.player_id === off.player_id)
-      return (
-        <>
-          <span className={styles.name}>
-            {on.player_name}
-            {playerTeams(on)}
-          </span>
-          <strong className={styles.measure}>{valueText(result, on)}</strong> on
-          {" · "}
-          <strong className={styles.measure}>
-            {valueText(result, off)}
-          </strong>{" "}
-          off
-          <span className={styles.detail}>
-            {metricLabels[request.metric]} · {unit}
-          </span>
-        </>
-      );
-  }
-  if (
-    drill == null &&
-    request.split_by_player &&
-    group_count === 2 &&
-    request.calculation === "record" &&
-    rows.length === 2
-  ) {
-    const present = rows.find((row) => row.group?.presence === "with");
-    const absent = rows.find((row) => row.group?.presence === "without");
-    if (
-      present &&
-      absent &&
-      present.team_id &&
-      present.team_id === absent.team_id
-    )
-      return (
-        <>
-          <span className={styles.name}>{present.team_name || "Record"}</span>
-          <strong className={styles.measure}>
-            {valueText(result, present)}
-          </strong>{" "}
-          with{" · "}
-          <strong className={styles.measure}>
-            {valueText(result, absent)}
-          </strong>{" "}
-          without
-        </>
-      );
-  }
+  const pair = pairTitle(result);
+  if (pair) return pair;
   if (
     !named &&
     qualified.players === 1 &&
@@ -242,29 +293,6 @@ function title(result: GameResult) {
         {unit}
       </>
     );
-  const rate =
-    rates.has(request.metric) && !independent.has(request.calculation);
-  const rating =
-    ratings.has(request.metric) && !independent.has(request.calculation);
-  const value = valueText(result, named);
-  const countUnit =
-    value === "1"
-      ? unit
-          .replace(
-            /(game|period|performance|player|season|run|win|title|appearance|minute)s\b/,
-            "$1",
-          )
-          .replace(/\blosses\b/, "loss")
-      : unit;
-  const label = rating
-    ? metricLabels[request.metric]
-    : rate
-      ? unit.replace("%", "").trim()
-      : countUnit.replaceAll("_", " ");
-  const kind =
-    request.calculation === "high" || request.calculation === "low"
-      ? request.calculation + " "
-      : "";
   return (
     <>
       <span className={styles.name}>
@@ -273,14 +301,7 @@ function title(result: GameResult) {
         {request.sequence && " · " + sequences[request.sequence]}
         {request.calculation === "drought" && " · " + calculationLabels.drought}
       </span>
-      <strong className={styles.measure}>
-        {value} {kind}
-        {label.includes(" ") ? (
-          <span className={styles.unit}>{label}</span>
-        ) : (
-          label
-        )}
-      </strong>
+      {headlineValue(result, named)}
       {named.rank != null && complete !== false && (
         <span className={styles.rank}>
           {" Rank " + named.rank}

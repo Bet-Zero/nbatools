@@ -620,6 +620,40 @@ it("identifies both sides of a with/without split even if their order changes", 
   );
 });
 
+it("shows both player comparison samples and never pairs different subjects", () => {
+  const result = answer({
+    request: {
+      ...request,
+      group_by: "player",
+      metric: "pts",
+      calculation: "total",
+      split_by_player: 88,
+    },
+    unit: "PTS",
+    group_count: 2,
+    rows: ["without", "with"].map((presence, index) => ({
+      ...answer().rows[0],
+      group: { presence },
+      label: "Second Player · " + presence,
+      rank: index ? 1 : 2,
+      sample: { ...sample, performances: index ? 17 : 7 },
+      value: index ? 398 : 189,
+    })),
+  });
+  const { rerender } = render(
+    <GameAnswer result={result} onOpen={vi.fn()} onPage={vi.fn()} />,
+  );
+  const card = screen.getByLabelText("Query result");
+  expect(card).toHaveTextContent("With · 17 games398 PTS");
+  expect(card).toHaveTextContent("Without · 7 games189 PTS");
+  const unmatched = {
+    ...result,
+    rows: [{ ...result.rows[0], player_id: 22 }, result.rows[1]],
+  };
+  rerender(<GameAnswer result={unmatched} onOpen={vi.fn()} onPage={vi.fn()} />);
+  expect(card).not.toHaveTextContent("Without · 7 games");
+});
+
 it("keeps periods and ratings on their own units and constrains incompatible controls", async () => {
   const user = userEvent.setup();
   const { rerender } = render(
@@ -655,6 +689,47 @@ it("keeps periods and ratings on their own units and constrains incompatible con
   expect(result).toHaveTextContent("95.43 Pace");
   expect(result).toHaveTextContent("possessions / 48 min");
   expect(result).not.toHaveTextContent("95.43%");
+});
+
+it("waits for the selected competition when resolving names but accepts direct IDs immediately", async () => {
+  let finish!: (data: Response) => void;
+  const ready = new Promise<Response>((resolve) => {
+    finish = resolve;
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => ready),
+  );
+  const submit = vi.fn();
+  render(
+    <SearchForm
+      initial={{ ...request, season: "1996-97", season_type: "Playoffs" }}
+      onSearch={submit}
+      onEdit={vi.fn()}
+      busy={false}
+    />,
+  );
+  const field = screen.getByLabelText("Teams");
+  const search = screen.getByRole("button", { name: "Search" });
+  fireEvent.change(field, { target: { value: "1610612741" } });
+  expect(search).toBeEnabled();
+  fireEvent.change(field, { target: { value: "CHI" } });
+  expect(search).toBeDisabled();
+  fireEvent.submit(screen.getByRole("form", { name: "Build a search" }));
+  expect(submit).not.toHaveBeenCalled();
+  await act(async () =>
+    finish(
+      Response.json({
+        players: [],
+        teams: [{ id: 1610612741, name: "Chicago Bulls", abbr: "CHI" }],
+      }),
+    ),
+  );
+  expect(search).toBeEnabled();
+  fireEvent.click(search);
+  expect(submit).toHaveBeenCalledWith(
+    expect.objectContaining({ team_ids: [1610612741] }),
+  );
 });
 
 it("retries a failed name lookup without losing the typed name", async () => {

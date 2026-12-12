@@ -64,6 +64,12 @@ export function identify(
 export type Comparison = "min" | "max" | "equal" | "range" | "over" | "under";
 export type Draft = Step & { comparison?: Comparison; text?: string };
 
+export function needsNames(value: string | Draft): boolean {
+  if (typeof value === "string") return /[^0-9,\s]/.test(value);
+  if ("op" in value) return value.conditions.some(needsNames);
+  return value.text != null && needsNames(value.text);
+}
+
 // Make the comparison explicit before sending it. Draft-only labels and name
 // fragments never enter the structured request.
 export function resolveStep(draft: Draft, names?: Identities | null): Step {

@@ -34,7 +34,12 @@ import {
   startSource,
 } from "./builder/sources";
 import IdentityInput from "./builder/IdentityInput";
-import { identify, resolveStep, useIdentities } from "./builder/inputs";
+import {
+  identify,
+  needsNames,
+  resolveStep,
+  useIdentities,
+} from "./builder/inputs";
 import styles from "./SearchForm.module.css";
 
 interface Props {
@@ -105,6 +110,11 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
         ? request.group_by
         : [request.group_by];
   const needsParticipation = team && !lineup && !!players.trim();
+  const resolvingNames =
+    names === undefined &&
+    [players, teams, lineup ? "" : opponents, compare, ...request.steps].some(
+      needsNames,
+    );
   const incompatibleAttempts =
     request.min_attempts != null && !canSetAttempts.has(request.metric);
 
@@ -183,6 +193,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
   }
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (resolvingNames) return;
     if (needsParticipation) {
       setError(
         "Team searches use participation for player filters. Clear the player list or switch back to Players.",
@@ -780,7 +791,15 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
         </div>
       )}
       {error && <p role="alert">{error}</p>}
-      <Button variant="primary" type="submit" loading={busy}>
+      {resolvingNames && (
+        <p role="status">Loading names for this competition…</p>
+      )}
+      <Button
+        variant="primary"
+        type="submit"
+        loading={busy}
+        disabled={resolvingNames}
+      >
         {busy ? "Searching…" : "Search"}
       </Button>
     </form>
