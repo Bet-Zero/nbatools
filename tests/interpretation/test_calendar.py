@@ -91,3 +91,14 @@ def test_calendar_replay_keeps_explicit_days_and_moves_relative_dates():
 def test_non_contiguous_or_invalid_calendar_scope(words):
     with pytest.raises((Clarification, Unsupported)):
         parse(words)
+
+
+def test_unspecified_year_uses_the_competition_scope_without_losing_repeated_months():
+    q = parse("in the playoffs in May")
+    assert q.season == "2025-26" and q.start_date == date(2026, 5, 1)
+    q = parse("since January 2020 in the playoffs")
+    assert q.start_date == date(2020, 1, 1) and q.end_season == "2025-26" and q.end_date is None
+    q = parse("since January")
+    assert q.start_date == date(2026, 1, 1) and q.end_season == "2026-27"
+    with pytest.raises(Clarification):
+        parse("in May in the last 2 seasons")

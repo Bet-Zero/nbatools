@@ -109,9 +109,15 @@ def _period(token: str, now: date, anchor: int) -> tuple[date, date]:
     return first, first if numbers else first.replace(day=monthrange(year, month)[1])
 
 
-def _bounds(match, tokens, now, span):
+def _bounds(match, tokens, now, span, latest):
     prefix, _, link, _ = match.groups()
-    anchor = span[0] if span else int(season_for_date(now)[:4])
+    anchor = span[0] if span else latest
+    if (
+        span
+        and span[0] != span[1]
+        and any(token.split()[0] in _MONTHS and not re.search(_YEAR, token) for token in tokens)
+    ):
+        raise Clarification("Include the year of each calendar date across multiple seasons.")
     if len(tokens) == 2 and not span:
         # "November through January 2025" shares a basketball season.
         for token in tokens:
@@ -132,7 +138,9 @@ def _bounds(match, tokens, now, span):
     if prefix == "after":
         return end + _DAY, None
     if prefix in {"since", "from"}:
-        return start, None if span else now
+        if not span and start > now and not re.search(_YEAR, tokens[0]):
+            start = _period(tokens[0], now, anchor - 1)[0]
+        return start, None
     return start, end
 
 
@@ -173,11 +181,15 @@ def extract_calendar(text: str, notes: list[str]):
         if not match or len(tokens) != (2 if match[3] else 1):
             raise Clarification("Give a single date or one continuous calendar period.")
         try:
-            first, last = _bounds(match, tokens, now, span)
+            first, last = _bounds(match, tokens, now, span, latest)
+        except Clarification:
+            raise
         except (OverflowError, ValueError) as exc:
             raise Clarification("Check the calendar day and date range.") from exc
         text = _DATES.sub(" ", text)
         inferred = tuple(int(season_for_date(day)[:4]) for day in (first or last, last or first))
+        if match[1] in {"since", "from"} and not last and not span:
+            inferred = (inferred[0], latest)
         if span and (inferred[0] < span[0] or inferred[1] > span[1]):
             raise Clarification("Choose calendar dates within the requested season range.")
         span = span or inferred
