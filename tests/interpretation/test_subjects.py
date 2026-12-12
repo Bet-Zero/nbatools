@@ -271,3 +271,45 @@ def test_nested_dimensions_preserve_primary_and_venue():
     q = ask("Lakers record by team and decade")
     assert q.groups == ("team", "decade") and q.season == "1996-97"
     assert ask("Luka PPG by player and venue").group_by == "player_venue"
+
+
+def test_side_scope_follows_each_branch_of_a_boolean_group():
+    base = ask("Who averaged most points when their team had 50+ rebounds?")
+    assert base.subject == "player" and base.steps[0].owner == "team"
+    q = ask("Who averaged most points when their team scored 125+ points or had 50+ rebounds?")
+    assert q == ask(
+        "Who averaged most points when their team (scored 125+ points or had 50+ rebounds)?"
+    )
+    assert q.subject == "player" and q.steps[0].op == "or"
+    assert [s.owner for s in q.steps[0].conditions] == ["team", "team"]
+    q = ask(
+        "Luka PPG when the opponent had (10+ blocked shots or (50+ rebounds and over 25 assists))"
+    )
+    assert q.steps[0].op == "or" and q.steps[0].conditions[1].op == "and"
+    assert all(s.owner == "opponent" for s in q.steps[0].conditions[1].conditions)
+    assert ask("Which team with 30+ assists averaged the most points?").subject == "team"
+
+
+def test_participant_scope_survives_alternatives():
+    q = ask("Denver record when Jokic had (30+ points or 12+ rebounds)")
+    assert q == ask("Denver record when Jokic had 30+ points or 12+ rebounds")
+    assert q.subject == "team" and q.steps[0].op == "or"
+    assert [(s.player_id, s.conditions[0].stat) for s in q.steps[0].conditions] == [
+        (7, "pts"),
+        (7, "reb"),
+    ]
+    q = ask("Lakers games when LeBron scored 30+ points or Luka scored 35+ points")
+    assert q.subject == "team" and q.steps[0].op == "or"
+    assert [(s.player_id, s.conditions[0].min_value) for s in q.steps[0].conditions] == [
+        (1, 30),
+        (4, 35),
+    ]
+    with pytest.raises(Clarification):
+        ask("Lakers games where LeBron or Luka scored 30+")
+    with pytest.raises(Clarification):
+        ask("Who scored the most points when LeBron had a triple-double?")
+
+
+def test_single_game_threshold_can_qualify_a_count():
+    q = ask("How many players had 20 points in a game in 2025-26?")
+    assert q.calculation == "distinct_players" and q.steps[0].min_value == 20

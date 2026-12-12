@@ -329,7 +329,7 @@ def interpret(
             mode = "total"
         if named and not limits:
             limits.append(1)
-    if game_extreme:
+    if game_extreme and (metric or rank):
         if not metric or not rank or group != scope.subject:
             raise Clarification("Which statistic and direction for the game ranking?")
         if named:

@@ -6,7 +6,7 @@ from nbatools.interpretation.language import Clarification, Unsupported
 
 _OWNER = re.compile(
     r"\b(?:(?:the|their|his) )?(team|opponents?|opp|both teams(?: each)?) "
-    r"(!\d+(?: and !\d+)*)"
+    r"(?:(?:has|have|had|made|with|recorded) )?(!\d+(?: (?:and|or) !\d+)*)"
 )
 _OUTCOME = {
     "wins": "W",
@@ -22,27 +22,66 @@ _VENUE = {"home": "home", "away": "away", "road": "away", "neutral": "neutral"}
 _OPERATORS = {"and", "or", "not", "(", ")"}
 
 
+_PREDICATES = re.compile(r"\( ((?:not )?!\d+(?: (?:and|or) (?:not )?!\d+)*) \)")
+
+
+def _owned(tree, side):
+    if "op" in tree:
+        return dict(tree, conditions=[_owned(child, side) for child in tree["conditions"]])
+    if tree["stat"] == "opp_pts":
+        raise Clarification("Which side does the scoring condition describe?")
+    return dict(tree, owner=side)
+
+
 def bind_owners(text, conditions):
-    """Resolve modifiers before person references so an external filter stays external."""
+    """An owner on a group scopes each statistical leaf, including either OR branch."""
+
+    def group(match):
+        conditions.append(_tree(match[1].split(), conditions))
+        return f"!{len(conditions) - 1}"
+
+    while _PREDICATES.search(text):
+        text = _PREDICATES.sub(group, text)
 
     def qualify(match):
         owner, refs = match.groups()
-        both = owner.startswith("both")
-        side = "team" if owner == "team" else "opponent"
         for index in map(int, re.findall(r"!(\d+)", refs)):
             condition = conditions[index]
-            if condition["stat"] == "opp_pts":
-                raise Clarification("Which side does the scoring condition describe?")
-            if both:
+            if owner.startswith("both"):
                 conditions[index] = {
                     "op": "and",
-                    "conditions": [dict(condition, owner=s) for s in ("team", "opponent")],
+                    "conditions": [_owned(condition, s) for s in ("team", "opponent")],
                 }
             else:
-                condition["owner"] = side
+                conditions[index] = _owned(condition, "team" if owner == "team" else "opponent")
+        if owner == "team" and (
+            match.start() == 0 or text[: match.start()].endswith(("which ", "what "))
+        ):
+            return "team " + refs
         return refs
 
-    return _OWNER.sub(qualify, text)
+    text = _OWNER.sub(qualify, text)
+    if re.search(r"\b(?:team|opponent|both teams) (?:had |has |have )?\( ", text):
+        raise Clarification("Identify the owner of each condition in the group.")
+    return text
+
+
+def player_predicate(step, expression, conditions):
+    """Conjunctions share an appearance. Alternatives must still belong to that player."""
+
+    def qualify(tree):
+        if "op" not in tree:
+            if tree.get("owner") or tree["stat"] == "opp_pts":
+                raise Clarification("State the player and team filters separately.")
+            return dict(step, conditions=[tree])
+        if tree["op"] == "not":
+            raise Clarification("Use an explicit comparison for this player’s statistic.")
+        children = [qualify(child) for child in tree["conditions"]]
+        if tree["op"] == "and" and all("player_id" in child for child in children):
+            return dict(step, conditions=[c for child in children for c in child["conditions"]])
+        return dict(tree, conditions=children)
+
+    return qualify(_tree(expression.split(), conditions))
 
 
 def _tree(tokens: list[str], conditions: list[dict], depth=1):

@@ -13,6 +13,7 @@ from nbatools.data.identity.entity_resolution import (
 from nbatools.data.identity.franchise import franchise_team_id
 from nbatools.data.identity.teammates import resolve_teammate
 from nbatools.interpretation.language import Clarification, Resolver, player_id
+from nbatools.interpretation.logic import player_predicate
 from nbatools.interpretation.measures import METRICS
 
 _HISTORICAL = {
@@ -41,7 +42,7 @@ _PERSON = re.compile(
     r"(?: (both|each))?"
     r"(?: (not playing|did not play|dnp|out|miss(?:ing|ed)?|sitting|sits|sat|"
     r"rest|rested|rests|played|plays|playing|play|have|had|has|recorded))?"
-    r"(?: (?:a |an )?(!\d+(?: and !\d+)*))?(?: (each))?"
+    r"(?: (?:a |an )?(!\d+(?: (?:and|or) !\d+)*))?(?: (each))?"
     r"(?: (as (?:an? )?(?:teammate|opponent)|on his team|while rostered))?(?!\S)"
 )
 # Grammar terms never initiate a name lookup. Unknown tokens remain for validation.
@@ -300,6 +301,15 @@ def subjects(
         connector, role, both, group, each, action, predicate, post, as_role = m.groups()
         if as_role and as_role != "while rostered":
             role = "opponent" if as_role.endswith("opponent") else "teammate"
+        if re.match(r" or @\d+", text[m.end() :]) and not predicate:
+            raise Clarification("Give a separate condition for each player.")
+        if (
+            connector in {"with", "when", "where", "while"}
+            and not role
+            and asks_who
+            and (not scope.players and not scope.team)
+        ):
+            raise Clarification("Is the named player a teammate or opponent?")
         each = each or post
         references = [names[int(index)] for index in re.findall(r"@(\d+)", group)]
         reported_rest = action in {"rests", "rested", "rest"}
@@ -322,7 +332,10 @@ def subjects(
             or (
                 scope.team
                 and predicate
-                and (connector == "in" or (not connector and text[: m.start()].endswith("and ")))
+                and (
+                    connector == "in"
+                    or (not connector and text[: m.start()].endswith(("and ", "or ")))
+                )
             )
             or (scope.players and connector in {"against", "vs", "versus"})
         )
@@ -339,6 +352,8 @@ def subjects(
             scope.team = False
             scope.players.extend(pid for pid, _ in references)
             return " " + (predicate or "") + " "
+        if not predicate and text[m.end() :].startswith(" ( "):
+            raise Clarification("Give the named player’s condition separately.")
         if as_role == "while rostered" and connector == "without":
             state = "missed"
         elif connector == "without" or action in {"not playing", "did not play", "dnp"}:
@@ -368,7 +383,7 @@ def subjects(
             if predicate:
                 if state != "with":
                     raise Clarification("Whose statistic should be filtered during the absence?")
-                step["conditions"] = [conditions[int(x)] for x in re.findall(r"!(\d+)", predicate)]
+                step = player_predicate(step, predicate, conditions)
             markers.append(f"!{len(conditions)}")
             conditions.append(step)
         return " " + " and ".join(markers) + " "
