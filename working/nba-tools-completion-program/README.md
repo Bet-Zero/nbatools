@@ -6,7 +6,7 @@
 on data paperwork and per-update releases instead of answering more questions.
 `AGENTS.md` and `ROADMAP.md` were rewritten around the main job. Start from
 current `main`. Previous checkpoint:
-[7eea255d](https://github.com/Bet-Zero/nbatools/blob/7eea255d206aee51b54d972eb7929762cafc35f2/working/nba-tools-completion-program/README.md).
+[e36ea1b5](https://github.com/Bet-Zero/nbatools/blob/e36ea1b55ffa55f09ee5c6aac92e14a2b9d191bf/working/nba-tools-completion-program/README.md).
 
 **Lead:** whichever agent B is working with (Claude as of 2026-12-06).
 
@@ -30,13 +30,17 @@ current `main`. Previous checkpoint:
   season); the ledger hasn't been re-scored yet.
   [Ledger](core1-acceptance-map.json) · [Original list](acceptance-baseline-pr582.md)
 - **Question scoreboard** (`make question-scoreboard`, live site), run
-  2026-12-12 after #831: **196 of 201 correct**. Original 111: 108 correct.
-  Batches 2 and 3 (`sb2_`, `sb3_`): 60 of 60. **Batch 4** (30 fresh
-  everyday questions, ids `sb4_`, #828): **28 of 30**. Its first run scored 24.
-  Three wording misses were fixed in #829 to #831. Two cases were corrected
-  with a note: "best players on the warriors" expects the documented
-  subjective refusal, and "wemby blocks last 5 games" also accepts the
-  game list. All 5 misses are data, not parsing:
+  2026-12-12 after #836: **256 of 261 correct**. Original 111: 108 correct.
+  Batches 2 to 6 (`sb2_` to `sb6_`): 148 of 150. **Wording work is done**
+  under B's stopping rule (`ROADMAP.md`). Two fresh batches in a row each had
+  at most one real wording miss on their first live run:
+  - **Batch 5:** 29 of 30. The one miss, "kobe highest scoring game", was
+    fixed in #835.
+  - **Batch 6:** 27 of 30, with no wording misses. All three were right
+    answers in another form and were widened with a note.
+
+  From here, a wording is fixed only when a real user's question fails. All 5
+  remaining misses are data, not parsing:
   1. **The data says otherwise (2):** "Bucks with Giannis" (the data has him
      on Miami in 2026-27) and "Nuggets when Jokic doesn't play" (he hasn't
      missed a game this season). Both answers are honest; the cases may need
@@ -49,7 +53,7 @@ current `main`. Previous checkpoint:
   production deploys; 53 of that day's 73 deploys were agent PR previews that
   no check used. #819 turned off deploys for `claude/**` branches (as
   `r2-validation/**` already was). Production deploys resumed on 2026-12-12
-  and everything through #831 is live.
+  and everything through #836 is live.
 - **Since the previous checkpoint (#767 to #807, 2026-12-08 to 12-11):** "show 10 ...
   games" lists 10 (#767); "this month" is the 1st through the last loaded day
   (#768, #769); "with stats" is a display ask, not a teammate (#770); "3
@@ -158,48 +162,28 @@ current `main`. Previous checkpoint:
     to march" summarize the window, like "stats this season", instead of
     listing the games (#831).
 
+- **Batches 5 and 6 (#833 to #836, 2026-12-12):** B set the stopping rule
+  (#833). A player's single best game with no season named ("kobe highest
+  scoring game", "curry most threes in a game") now reads his career, like
+  "career high" (#835).
+
 ### Next actions, in order
 
-1. **Product work (B, 2026-12-11): common fan wordings only, fixed by
-   shared cause.** Don't chase rare phrasings; a review's "fix first" is a
-   wrong answer to an ordinary question.
-
-   Three rounds are done (#810 to #831). Batch 4's wording misses are fixed
-   (first run: 3 real wording misses).
-
-   **Stopping rule (B, 2026-12-12, in `ROADMAP.md`):** wording work is done
-   when two fresh batches in a row each have at most one real wording miss on
-   their first live run (data gaps and case errors don't count). Then:
-   re-score the Core-1 ledger (K08), then build the routine data lane.
-
-   Next: add batch 5 (about 30 fresh fan questions), score its first run,
-   and fix what it finds by shared cause. Smaller items from the
-   third round's reviews:
-   - "top players on the lakers" still lists Lakers games (only "best
-     players" refuses).
-   - "lebron stats this season by game" / "in march by game" summarize; "by
-     game" may mean the game list.
-   From the second round's reviews (none is a confident
-   wrong answer to a common question unless noted):
-   - "closest lakers celtics games" with no season says no games when they
-     haven't met yet this season; it could reach back to their recent
-     meetings, as "lakers vs celtics last 10 games" does.
-   - "lakers celtics head to head" and "lakers celtics rivalry" still keep
-     only Boston (as before #824).
-   - "who led the lakers in scoring last home game" has no window (season
-     home averages); "lakers top scorer last night" can pick a date with no
-     Lakers game.
-   - "highest scoring game in lakers history" lists player games; a fan may
-     mean the team's game ("lakers highest scoring game ever" answers that).
-   - Per game where a total may be meant: "lebron most points in a season",
-     "most threes in a season by a team", and free throws or minutes.
-   - "who knocked lebron out" (a player's elimination) and "who has
-     eliminated the lakers the most".
-   - Parked, needs data not held: quarter points, Finals MVPs, and "vs top
-     teams" this season (no 2026-27 standings snapshot). Rarer wordings from
-     past reviews are parked in an older checkpoint
-     ([360d8458](https://github.com/Bet-Zero/nbatools/blob/360d8458a9acbb5369998af6fb24e0d853b91a70/working/nba-tools-completion-program/README.md)).
-2. **Alignment pass:** steps 1 to 5 are done ([alignment-pass.md](alignment-pass.md)).
+1. **Wording work is done (stopping rule met 2026-12-12).** Fix a wording
+   only when a real user's question fails, by shared cause. The small
+   leftovers from reviews are parked, not queued: "top players on the
+   lakers" lists games, "stats ... by game" summarizes, "closest lakers
+   celtics games" with no meeting yet this season, "lakers celtics head to
+   head", and the other items in the previous checkpoint.
+2. **Re-score the Core-1 ledger (K08).** The live site answers the 24
+   "Lakers record with Anthony Davis out" wordings under the box-score rule;
+   the ledger still counts them as missing data. Re-score and close the
+   original list.
+3. **Routine data lane** (roadmap milestone 2, [design](routine-data-lane.md)):
+   new games arrive daily with automatic checks, keep-last-good and backup;
+   B turns it on once. This fixes the "last night" kind of question, which
+   the data ending on December 4 blocks. Retire the source packs there.
+4. **Alignment pass:** steps 1 to 5 are done ([alignment-pass.md](alignment-pass.md)).
    Step 5 (the data/question wall) finished with PR #744: every who-played and
    team-on-date decision now comes from box scores (rule in
    `docs/reference/query_guide.md`), and the ledger filters, appearance
@@ -210,8 +194,6 @@ current `main`. Previous checkpoint:
    cleanup): B approved on 2026-12-07. Agent sessions can't delete branches,
    so the reviewed list and a script are in [branch-cleanup](branch-cleanup/README.md)
    for B to run once.
-3. **Routine data lane** (roadmap milestone 2) can be built now that step 5
-   is done ([design](routine-data-lane.md)); retire the source packs there.
 
 ### Parked (don't work on these unless they cause a wrong answer on the site)
 
