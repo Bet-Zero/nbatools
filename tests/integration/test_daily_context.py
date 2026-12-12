@@ -119,6 +119,51 @@ def test_context_changes_only_when_its_population_moves():
     assert after()[1] == inactive
 
 
+def test_separate_renewal_binds_only_the_verified_successor_and_its_sources(tmp_path, monkeypatch):
+    from tools import daily_store as store
+    from tools import qualify_current_context as context
+
+    root = tmp_path / "store"
+    root.mkdir()
+    code = "c" * 40
+    monkeypatch.setenv("DATA_SOURCE", "local")
+    monkeypatch.setattr(store, "code_revision", lambda: code)
+    (root / store.MARKER).write_bytes(store.encode(dict(root=str(root), isolated=True, code=code)))
+    receipt = dict(
+        observation=dict(source_revision="e" * 40),
+        verified_pointer=dict(generation_id="next", manifest_sha256="d" * 64),
+    )
+    active = store.publication_pointer(receipt)
+    calls = []
+    monkeypatch.setattr(store, "verified_active", lambda folder, revision: active)
+    monkeypatch.setattr(context, "qualify", lambda *a, **kw: calls.append((a, kw)))
+    base = root / store.TREES / "next"
+    work, inputs = tmp_path / "new", tmp_path / "captures"
+    path = root / "receipts" / f"{active['receipt_sha256']}.json"
+    path.parent.mkdir()
+    path.write_bytes(store.encode(receipt))
+    with pytest.raises(ValueError, match="separate"):
+        context.renew(root, root / "nested", inputs)
+    with pytest.raises(ValueError, match="first qualification"):
+        context.renew(root, work, inputs)
+    (base / "metadata").mkdir(parents=True)
+    (base / "metadata/context-sources.json").write_bytes(b"{}")
+    context.renew(root, work, inputs, source_pin="f" * 64)
+    path.write_bytes(store.encode(dict(receipt, observation=dict(source_revision="a" * 40))))
+    with pytest.raises(ValueError, match="receipt changed"):
+        context.renew(root, work, inputs)
+    assert calls == [
+        (
+            (base, "d" * 64, work, inputs, "e" * 40),
+            dict(source_pin="f" * 64, renewal=active["receipt_sha256"]),
+        )
+    ]
+    active["receipt_sha256"] = store.SEED_RECEIPT
+    with pytest.raises(ValueError, match="transition"):
+        context.renew(root, work, inputs)
+    assert not work.exists() and not (root / store.POINTER).exists()
+
+
 @pytest.mark.needs_data
 def test_verified_inactive_context_cannot_fall_back_to_arbitrary_ordinary_bytes(
     tmp_path,

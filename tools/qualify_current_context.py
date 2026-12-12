@@ -1,7 +1,9 @@
 """Qualify matching roster, standings and ratings captures in a NEW local generation.
 
 This is a separate, explicit source qualification. The daily updater never calls it.
-No current context file may be carried onto a different box score population.
+Use --renew-from STORE --work NEW_DIR --captures NEW_INPUTS to recheck the latest
+verified successor's standings, ratings and roster from its exact archive revision.
+Provide --source-pin for an offline replay of retained inputs. Nothing is activated.
 """
 
 from __future__ import annotations
@@ -16,8 +18,12 @@ from pathlib import Path
 
 import pandas as pd
 
-from nbatools.data.generation_manifest import MANIFEST_PATH, plan_object_reuse
-from nbatools.data.qualified_slices import RECEIPT, build_receipt, directory
+from nbatools.data.generation_manifest import (
+    MANIFEST_PATH,
+    parse_generation_files,
+    plan_object_reuse,
+)
+from nbatools.data.qualified_slices import CONTEXT_TABLES, RECEIPT, build_receipt, directory
 from nbatools.data.validation.validation_control import (
     DATASET_SPECS,
     TEAM_GAME_ADVANCED,
@@ -74,7 +80,15 @@ def _previous_players(root: Path) -> set[int]:
     return ids
 
 
-def qualify_context(stage, read):
+def _context_paths(root):
+    return {
+        spec.name: dataset_path(root, spec, SEASON, KIND)
+        for spec in (*DATASET_SPECS, TEAM_GAME_ADVANCED)
+        if spec.name in CONTEXT_TABLES
+    }
+
+
+def qualify_context(stage, read, *, renew=False):
     root = stage / directory(SEASON, KIND)
     receipt = json.loads((root / RECEIPT).read_bytes())
     through = receipt["through"]
@@ -151,13 +165,22 @@ def qualify_context(stage, read):
         "standings_snapshots": standings,
         "rosters": rosters,
     }
-    specs = {spec.name: spec for spec in (*DATASET_SPECS, TEAM_GAME_ADVANCED)}
+    paths = _context_paths(root)
+    inactive = dict(receipt.get("withheld_files", {}))
+    active = {r["name"]: r for r in receipt["validation"]["datasets"]}
+    if renew:
+        for name, path in paths.items():
+            original = inactive.pop(path.relative_to(root).as_posix(), None)
+            if name in active:
+                original = active[name]["file_sha256"]
+            if not original or digest(path) != original:
+                raise ValueError(f"Unverified prior context table {name}")
     for name, frame in tables.items():
-        path = dataset_path(root, specs[name], SEASON, KIND)
+        path = paths[name]
         path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("x") as output:
+        with path.open("w" if renew else "x") as output:
             frame.to_csv(output, index=False)
-    names = [record["name"] for record in receipt["validation"]["datasets"]]
+    names = [name for name in active if name not in tables]
     updated = build_receipt(
         root,
         season=SEASON,
@@ -168,6 +191,7 @@ def qualify_context(stage, read):
         source_schedule_sha256=receipt["source_schedule_sha256"],
         datasets=tuple([*names, *tables]),
         unqualified_metrics=receipt["unqualified_metrics"],
+        withheld_files=inactive,
     )
     (root / RECEIPT).write_text(json.dumps(updated, sort_keys=True) + "\n")
     eligible = rosters.loc[rosters.player_id.isin(players.player_id)].drop_duplicates("player_id")
@@ -249,9 +273,14 @@ def qualify(
     rotations=(),
     source_pin=None,
     replay_original=False,
+    renewal=None,
 ):
     if not re.fullmatch("[0-9a-f]{40}", revision):
         raise ValueError("A full immutable source revision is required")
+    if any(path.resolve().is_relative_to(base.resolve()) for path in (work, captures)):
+        raise ValueError("Keep work and captures outside the original generation")
+    if renewal and (not re.fullmatch("[0-9a-f]{64}", renewal) or appearances or rotations):
+        raise ValueError("A context renewal cannot add historical or appearance packets")
     before = check_tree(base, manifest_sha256)
     work.mkdir(parents=True)
     stage = work / "unvalidated"
@@ -271,7 +300,7 @@ def qualify(
         paths[name] = digest(path)
         return path if path_only else path.read_bytes()
 
-    summary = qualify_context(stage, read)
+    summary = qualify_context(stage, read, renew=bool(renewal))
     replay_original = replay_original or source_pin == CONTEXT_PIN
     summary["short_appearances"] = qualify_clocks(
         stage, read, revision, appearances, rotations, replay_original=replay_original
@@ -281,11 +310,24 @@ def qualify(
     pin = sha256(raw).hexdigest()
     if (source_pin is not None and source_pin != pin) or (replay_original and pin != CONTEXT_PIN):
         raise ValueError("Retained context captures differ from the approved inventory")
-    with (stage / "metadata/context-sources.json").open("xb") as output:
+    proof = (
+        f"metadata/context-renewals/{renewal}.json" if renewal else "metadata/context-sources.json"
+    )
+    (stage / proof).parent.mkdir(parents=True, exist_ok=True)
+    with (stage / proof).open("xb") as output:
         output.write(raw)
     (stage / MANIFEST_PATH).unlink()
     path = _write_generation_manifest(stage, "context-unvalidated")
     candidate = json.loads(path.read_bytes())
+    if renewal:
+        previous = parse_generation_files(before, base.name)
+        fresh = parse_generation_files(candidate, candidate["generation_id"])
+        root = directory(SEASON, KIND)
+        allowed = {str(root / RECEIPT), *map(str, _context_paths(root).values())}
+        if set(fresh) != {*previous, proof} or any(
+            fresh[key].sha256 != item.sha256 for key, item in previous.items() if key not in allowed
+        ):
+            raise ValueError("Context renewal changed protected files")
     generation = "context-" + digest(path)[:24]
     candidate["generation_id"] = generation
     manifest, footprint = plan_object_reuse(candidate, before)
@@ -303,22 +345,65 @@ def qualify(
         candidate=footprint,
         production_writes=0,
     )
+    if renewal:
+        report["renewed_from_receipt_sha256"] = renewal
     (work / "qualification.json").write_text(json.dumps(report, sort_keys=True, indent=2) + "\n")
     return report
 
 
+def renew(store, work, captures, *, source_pin=None):
+    """A separate review candidate tied to the verified local successor and its official inputs."""
+    from tools import daily_store as local
+
+    store = store.absolute()
+    if any(path.resolve().is_relative_to(store) for path in (work, captures)):
+        raise ValueError("Renewal work and inputs must be separate from the isolated active store")
+    with local.exclusive(store) as code:
+        active = local.verified_active(store, code)
+        key = active["receipt_sha256"]
+        if key in {local.SEED_RECEIPT, *local.QUALIFIED}:
+            raise ValueError("Renewal requires a verified daily transition")
+        receipt = local.read(store / "receipts" / f"{key}.json")
+        if local.publication_pointer(receipt) != active:
+            raise ValueError("Active daily receipt changed before renewal")
+        base = store / local.TREES / active["generation_id"]
+        if not (base / "metadata/context-sources.json").is_file():
+            raise ValueError("No prior context to renew. Use --base for the first qualification.")
+        return qualify(
+            base,
+            active["manifest_sha256"],
+            work,
+            captures,
+            receipt["observation"]["source_revision"],
+            source_pin=source_pin,
+            renewal=key,
+        )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for key in ("base", "work", "captures"):
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--base", type=Path)
+    source.add_argument("--renew-from", type=Path)
+    for key in ("work", "captures"):
         parser.add_argument("--" + key, type=Path, required=True)
-    parser.add_argument("--manifest-sha256", required=True)
-    parser.add_argument("--revision", required=True)
+    parser.add_argument("--manifest-sha256")
+    parser.add_argument("--revision")
     parser.add_argument(
         "--source-pin", help="Replay existing captures offline with this inventory hash."
     )
     for key in ("appearances", "rotations"):
         parser.add_argument("--" + key, nargs="+", default=[])
-    report = qualify(**vars(parser.parse_args()))
+    args = vars(parser.parse_args())
+    store = args.pop("renew_from")
+    if store is not None:
+        if any(args[k] for k in ("manifest_sha256", "revision", "appearances", "rotations")):
+            parser.error("Renewal uses only the verified active manifest and source revision")
+        report = renew(store, args["work"], args["captures"], source_pin=args["source_pin"])
+    else:
+        if not args["manifest_sha256"] or not args["revision"]:
+            parser.error("An initial qualification needs --manifest-sha256 and --revision")
+        report = qualify(**args)
     print(json.dumps({k: v for k, v in report.items() if k != "inputs"}, indent=2))
 
 
