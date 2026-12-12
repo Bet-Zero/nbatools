@@ -164,9 +164,16 @@ current `main`. Previous checkpoint:
    shared cause.** Don't chase rare phrasings; a review's "fix first" is a
    wrong answer to an ordinary question.
 
-   Three rounds are done (#810 to #831). Batch 4's wording misses are fixed.
-   Next: add a fifth batch of about 30 fresh fan questions to measure unseen
-   wordings, then fix what it finds by shared cause. Smaller items from the
+   Three rounds are done (#810 to #831). Batch 4's wording misses are fixed
+   (first run: 3 real wording misses).
+
+   **Stopping rule (B, 2026-12-12, in `ROADMAP.md`):** wording work is done
+   when two fresh batches in a row each have at most one real wording miss on
+   their first live run (data gaps and case errors don't count). Then:
+   re-score the Core-1 ledger (K08), then build the routine data lane.
+
+   Next: add batch 5 (about 30 fresh fan questions), score its first run,
+   and fix what it finds by shared cause. Smaller items from the
    third round's reviews:
    - "top players on the lakers" still lists Lakers games (only "best
      players" refuses).
