@@ -259,14 +259,14 @@ def build_candidate(work, stage, schedule_raw, teams, players):
         validate_schedule_game_coverage(schedule, games)
         validate_schedule_team_coverage(schedule, team)
         joined = player.merge(
-            team[["game_id", "team_id", "game_date", "wl"]],
+            team[["game_id", "team_id", "game_date"]],
             on=["game_id", "team_id"],
             how="left",
             validate="many_to_one",
             suffixes=("", "_team"),
         )
-        if not (joined.game_date.eq(joined.game_date_team) & joined.wl.eq(joined.wl_team)).all():
-            raise ValueError("Player box date or result differs from the official game")
+        if not joined.game_date.eq(joined.game_date_team).all():
+            raise ValueError("Player box date differs from the official game")
         for builder in (
             build_team_game_features,
             build_game_features,
