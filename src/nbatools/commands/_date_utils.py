@@ -708,7 +708,7 @@ def extract_date_range(
 
     month_only = _month_only_range(text, season)
     if month_only is not None:
-        return month_only
+        return _clip_to_loaded(month_only, anchor_date)
 
     # The optional trailing year mirrors the month-day forms above. Without it
     # "in January 2024" matched only "in january" and the year was dropped on
@@ -735,6 +735,18 @@ def extract_date_range(
         last_day = monthrange(year, month_num)[1]
         start = f"{year}-{month_num:02d}-01"
         end = f"{year}-{month_num:02d}-{last_day:02d}"
-        return start, end
+        return _clip_to_loaded((start, end), anchor_date)
 
     return None, None
+
+
+def _clip_to_loaded(
+    window: tuple[str | None, str | None], anchor: pd.Timestamp | None
+) -> tuple[str | None, str | None]:
+    """A named month the loaded data ends inside ends at its last loaded day,
+    as "this month" does: "in December" with games through December 4 is
+    December 1 to 4."""
+    start, end = window
+    if anchor is not None and start and end and start <= anchor.date().isoformat() < end:
+        return start, anchor.date().isoformat()
+    return window

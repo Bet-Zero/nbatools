@@ -4610,6 +4610,34 @@ def _build_parse_state(query: str) -> dict:
                 anchor_date = ct_ts
 
     start_date, end_date = extract_date_range(q, season, anchor_date=anchor_date)
+    # A month or date with no year and no season named that would start in
+    # the future is its most recent one: "since January" in December is this
+    # past January, not next.
+    if (
+        season_defaulted
+        and season
+        and start_date
+        and not names_current_season(q)
+        and start_date > (anchor_date or current_query_date()).date().isoformat()
+    ):
+        start_date, end_date = extract_date_range(q, None, anchor_date=anchor_date)
+        reread_season = season
+    else:
+        reread_season = None
+    if start_date and reread_season:
+        from datetime import date
+
+        first_season = _seasons.season_for_date(date.fromisoformat(start_date))
+        last_season = (
+            _seasons.season_for_date(date.fromisoformat(end_date))
+            if end_date
+            else max(season, first_season)
+        )
+        if (first_season, last_season) != (season, season):
+            if first_season == last_season:
+                season = first_season
+            else:
+                season, start_season, end_season = None, first_season, last_season
     # A window that crosses a season boundary reads both seasons: "last 365
     # days" in December held only this season's games.
     rolling_window = bool(re.search(r"\blast\s+\d+\s+days?\b", q)) or uses_fuzzy_date_term(q)
