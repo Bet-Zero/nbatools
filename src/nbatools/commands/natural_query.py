@@ -2007,6 +2007,12 @@ __all__ = [
 
 
 _EVER_WORDS = re.compile(r"\bever\b|\bin\s+(?:nba\s+)?history\b|\bof\s+all\s+time\b")
+# A player's single best game: "highest scoring game", "best game", "most
+# points in a game".
+_PLAYER_BEST_GAME = re.compile(
+    r"\b(?:highest|best|biggest)\s+(?:(?!\d)[a-z-]+\s+)?game\b(?!\s+(?:stretch|span|run|streak))"
+    r"|\bmost\s+(?:[a-z-]+\s+){1,2}in\s+(?:a|one|any)\s+(?:single\s+)?game\b"
+)
 _NAMED_SEASON_WORDS = re.compile(
     r"(?<!\d)(?:19|20)\d{2}(?!\d)|'\d{2}\b"
     r"|\b(?:this|these|last|current|previous)\s+(?:season|year|postseason|playoffs)\b"
@@ -4597,6 +4603,22 @@ def _build_parse_state(query: str) -> dict:
         ):
             season = default_season_for_context(season_type)
             season_defaulted = True
+
+    if (
+        season_defaulted
+        and player
+        and not (team or player_a or player_b or team_a or team_b)
+        and last_n is None
+        and _PLAYER_BEST_GAME.search(q)
+        and not _NAMED_SEASON_WORDS.search(q)
+        and not re.search(r"\b(?:seasons?|since|last\s+\d+|rookie|sophomore|and|with)\b", q)
+    ):
+        # "Kobe highest scoring game", "LeBron most points in a game": his
+        # best game of all, like "career high", not this season's.
+        from nbatools.commands._seasons import resolve_career
+
+        season, season_defaulted, career_intent = None, False, True
+        start_season, end_season = resolve_career(season_type)
 
     # Anchor rolling date windows to the data end date when data is stale.
     # Without this, a 14-day window ("last couple weeks") computed from
