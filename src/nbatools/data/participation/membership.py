@@ -9,12 +9,13 @@ import pandas as pd
 
 from nbatools.data.data_source import (
     PLAYER_NAMES_PATH,
+    current_data_generation,
     data_generation_context,
     data_glob,
     data_source_cache_key,
 )
 from nbatools.data.dataframe_cache import FRAME_CACHE
-from nbatools.data.player_games import load_player_season
+from nbatools.data.player_games import EvidenceUnavailable, PlayerSeason, load_player_season
 from nbatools.data.qualified_slices import served_slices
 from nbatools.data.schemas import normalize_season_type
 from nbatools.data.verified import read_csv
@@ -45,7 +46,37 @@ def known_player(player_id: int) -> bool:
         return bool(_known_seasons(player_id))
 
 
-def _history(player_id: int, games: pd.DataFrame) -> pd.DataFrame:
+class MembershipEvidence:
+    """Hold full-season appearance columns for missed predicates in one pinned request."""
+
+    def __init__(self, player_ids: set[int]):
+        self.players = frozenset(player_ids)
+        self._source = data_source_cache_key() if self.players else None
+        self._parts: dict[tuple[str, str], pd.DataFrame] = {}
+
+    def add(self, part: PlayerSeason) -> None:
+        """Take the verified loader result before any team, date or subject filtering."""
+        if not self.players:
+            return
+        if part.generation != current_data_generation() or self._source != data_source_cache_key():
+            raise EvidenceUnavailable("Membership requires a single verified generation")
+        rows = part.rows
+        key = (rows.season.iat[0], rows.season_type.iat[0])
+        self._parts[key] = rows.loc[
+            rows.player_id.isin(self.players), ["player_id", *_COLUMNS]
+        ].copy()
+
+    def read(self, season: str, kind: str, player_id: int) -> pd.DataFrame:
+        if player_id not in self.players or self._source != data_source_cache_key():
+            raise EvidenceUnavailable("Player or generation outside this membership scope")
+        key = (season, kind)
+        if key not in self._parts:
+            self.add(load_player_season(season, kind))
+        rows = self._parts[key]
+        return rows.loc[rows.player_id.eq(player_id), _COLUMNS]
+
+
+def _history(player_id: int, games: pd.DataFrame, evidence: MembershipEvidence) -> pd.DataFrame:
     """Read both competitions, crossing any number of seasons until bracketed."""
     partitions = {}
     for path in data_glob("raw/games/*.csv"):
@@ -67,8 +98,7 @@ def _history(player_id: int, games: pd.DataFrame) -> pd.DataFrame:
         found = False
         for kind in sorted(partitions[year]):
             remaining_query_work()
-            rows = load_player_season(year, kind).rows
-            mine = rows.loc[rows.player_id.eq(player_id), _COLUMNS]
+            mine = evidence.read(year, kind, player_id)
             if not mine.empty:
                 frames.append(mine)
                 found |= bool(mine.participation.eq("played").any())
@@ -116,9 +146,12 @@ def _on_dates(history: pd.DataFrame, games: pd.DataFrame) -> pd.Series:
     return result.mask(~stable)
 
 
-def membership(player_id: int, games: pd.DataFrame) -> pd.Series:
+def membership(
+    player_id: int, games: pd.DataFrame, *, evidence: MembershipEvidence | None = None
+) -> pd.Series:
     """Nullable boolean for the row's team, aligned to the original game index."""
     if games.empty:
         return pd.Series(index=games.index, dtype="boolean")
     with data_generation_context():
-        return _on_dates(_history(player_id, games), games)
+        history = _history(player_id, games, evidence or MembershipEvidence({player_id}))
+        return _on_dates(history, games)

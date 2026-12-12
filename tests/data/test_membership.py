@@ -129,3 +129,38 @@ def test_trade_intervals_and_current_membership_from_raw_appearances(restored_da
         )
         if pid == 1629029:
             assert (actual.sum(), actual.isna().sum(), (~actual).sum()) == (32, 20, 30)
+
+
+@pytest.mark.needs_data
+def test_request_reuses_complete_seasons_for_all_missed_predicates(restored_data, monkeypatch):
+    from dataclasses import replace
+
+    from nbatools.data.participation import membership as roster
+    from nbatools.data.player_games import EvidenceUnavailable, load_player_season
+
+    season = "2025-26"
+    teams = raw_games(restored_data, season, "LAL")
+    ids = {2544, 1629029}
+    evidence = roster.MembershipEvidence(ids)
+    part = load_player_season(season, "Regular Season")
+    with pytest.raises(EvidenceUnavailable, match="generation"):
+        evidence.add(replace(part, generation="unrelated"))
+    evidence.add(part)
+    expected = {player: membership(player, teams) for player in ids}
+    reads = []
+
+    def spy(year, kind):
+        reads.append((year, kind))
+        return load_player_season(year, kind)
+
+    monkeypatch.setattr(roster, "load_player_season", spy)
+    for player in ids:
+        result = membership(player, teams, evidence=evidence)
+        pd.testing.assert_series_equal(result, expected[player])
+    assert (season, "Regular Season") not in reads
+    assert (season, "Playoffs") in reads and len(set(reads)) == len(reads)
+    with pytest.raises(EvidenceUnavailable, match="scope"):
+        membership(1630559, teams, evidence=evidence)
+    monkeypatch.setattr(roster, "data_source_cache_key", lambda: "unrelated source")
+    with pytest.raises(EvidenceUnavailable, match="scope"):
+        membership(2544, teams, evidence=evidence)
