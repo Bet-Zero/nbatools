@@ -174,3 +174,23 @@ def test_controlled_seed_requires_reviewed_receipt_and_matching_manifest(tmp_pat
     receipt.write_bytes(store.encode(dict(doc, production_writes=1)))
     with pytest.raises(ValueError, match="qualification"):
         store.previous_pointer(tmp_path, dict(base_receipt_sha256=key))
+
+
+def test_interrupted_switch_recovers_only_the_verified_predecessor(tmp_path, monkeypatch):
+    current = _pointer("next", "old")
+    prior = _pointer("old", None)
+    path = tmp_path / store.POINTER
+    path.parent.mkdir(parents=True)
+    path.write_bytes(store.encode(dict(current, pending_rollback=prior)))
+    with pytest.raises(ValueError, match="recover-pending"):
+        store.verified_active(tmp_path, "c" * 40)
+
+    def verify(root, code, *, pointer):
+        assert root == tmp_path and code == "c" * 40 and pointer == prior
+        return pointer
+
+    monkeypatch.setattr(store, "verified_active", verify)
+    assert store.recover_pending(tmp_path, "c" * 40) == prior
+    assert path.read_bytes() == store.encode(prior)
+    with pytest.raises(ValueError, match="No interrupted"):
+        store.recover_pending(tmp_path, "c" * 40)

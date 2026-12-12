@@ -329,6 +329,9 @@ def build_candidate(work, stage, schedule_raw, teams, players):
             builder.run(SEASON, KIND)
     finally:
         os.chdir(previous)
+        # A later process interruption must not leave a dangling staging link
+        # that prevents the next isolated recovery from opening its store.
+        (pipeline / "data").unlink()
 
 
 def _header(path):

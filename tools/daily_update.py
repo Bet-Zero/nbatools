@@ -313,7 +313,21 @@ def main():
             result = monitor(store, checked=args.replay_at)
         else:
             with local.exclusive(store) as code:
-                result = local.recover_pending(store, code)
+                pointer = local.recover_pending(store, code)
+                probe = local_probe(
+                    store, pointer["generation_id"], datetime.fromisoformat(pointer["published_at"])
+                )
+                _probe_required(probe)
+                local.check_answers(store, pointer, probe["answers"])
+                result = dict(
+                    state="recovered",
+                    target="isolated",
+                    production_writes=0,
+                    code_sha=code,
+                    pointer=pointer,
+                    probe=probe,
+                    replay=True,
+                )
     except Exception as error:
         result = dict(
             state="failed",

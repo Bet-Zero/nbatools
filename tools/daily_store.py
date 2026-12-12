@@ -405,6 +405,8 @@ def verified_active(store, code, *, pointer=None, verify_tree=True):
     """Verify the complete receipt chain to the reviewed seed and re-open active evidence."""
     if pointer is None:
         pointer = read(store / POINTER)
+    if "pending_rollback" in pointer:
+        raise ValueError("Interrupted switch. Verify the prior version with recover-pending.")
     current = pointer
     seen = set()
     expected_backup = read(BACKUP_RECEIPT)
@@ -495,6 +497,8 @@ def recover_pending(store, code):
     path = store / POINTER
     current = _read_local_pointer(path)
     pending = read(path)
+    if "pending_rollback" not in pending:
+        raise ValueError("No interrupted switch to recover")
     prior = verified_active(store, code, pointer=pending["pending_rollback"])
     if current.previous_generation_id != prior["generation_id"]:
         raise ValueError("Pending pointer does not identify this rollback target")

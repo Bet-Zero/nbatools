@@ -116,6 +116,7 @@ def test_replay_retained_core_through_all_daily_builders(tmp_path):
     stage = tmp_path / "snapshot"
     stage.mkdir()
     build_candidate(tmp_path, stage, schedule, team, players)
+    assert not (tmp_path / "pipeline/data").is_symlink()
 
     def processed(name):
         return pd.read_csv(stage / "processed" / name / "2026-27_regular_season.csv")

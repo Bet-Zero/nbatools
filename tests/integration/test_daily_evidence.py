@@ -226,7 +226,25 @@ def test_github_schedule_requires_external_revision_and_success(transition):
         receipt, target="r2", publication_state=evidence.SWITCH, production_writes=4, replay=False
     )
     tag = "data-publication-23"
-    release = {"tag_name": tag, "published_at": receipt["checked_at"]}
+    hosted["workflow_run_id"] = "23"
+    body = json.dumps(hosted).encode()
+    bot = {"login": "github-actions[bot]"}
+    asset = dict(
+        name="receipt.json",
+        state="uploaded",
+        size=len(body),
+        uploader=bot,
+        digest=f"sha256:{evidence.sha(body)}",
+    )
+    release = dict(
+        tag_name=tag,
+        published_at=receipt["checked_at"],
+        target_commitish=approval.code_sha,
+        draft=False,
+        prerelease=False,
+        author=bot,
+        assets=[asset],
+    )
 
     class Client:
         def __init__(self):
@@ -244,7 +262,13 @@ def test_github_schedule_requires_external_revision_and_success(transition):
                 updated_at=receipt["checked_at"],
             )
 
+        def receipt(self, name):
+            assert name == tag
+            return body
+
         def api(self, path, **kwargs):
+            if "releases" in path:
+                return [release]
             if "actions" in path:
                 return self.run
             return dict(ref=f"refs/tags/{tag}", object=dict(type="commit", sha=approval.code_sha))
@@ -252,9 +276,15 @@ def test_github_schedule_requires_external_revision_and_success(transition):
     client = Client()
 
     def verify():
-        return production._verified_daily(client, release, "23", hosted, "a" * 64, approval)
+        return production.resolve_verified_publication(client, daily=approval)
 
     assert verify().generation_id == hosted["generation_id"]
+    with pytest.raises(production.PublicationEvidenceError, match="no approved authority"):
+        production.resolve_verified_publication(client)
+    asset["digest"] = "sha256:" + "0" * 64
+    with pytest.raises(production.PublicationEvidenceError, match="digest"):
+        verify()
+    asset["digest"] = f"sha256:{evidence.sha(body)}"
     for contradictory in (
         dict(replay=True),
         dict(production_writes=0),
