@@ -90,6 +90,14 @@ def test_spelled_day_window_is_distinct_from_the_last_seven_games():
     assert (games.get("start_date"), games.get("end_date"), games["last_n"]) == (None, None, 7)
 
 
+def test_compound_day_count_and_invalid_window():
+    with request_calendar(date(2026, 4, 30)):
+        days = parse_query("Lakers record over the past twenty-one days")["route_kwargs"]
+        invalid = parse_query("Lakers record last 0 days")["route_kwargs"]
+    assert (days["start_date"], days["end_date"]) == ("2026-04-10", "2026-04-30")
+    assert "invalid_date" in invalid["unsupported_filters"]
+
+
 @pytest.mark.needs_data
 def test_natural_player_since_january_raw_smoke():
     out = _capture_output(

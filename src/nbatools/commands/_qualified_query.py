@@ -212,6 +212,10 @@ def query_scope(route, kwargs, extra=None):
             f"{detail} ({receipt['season']} data through {receipt['through']}).", coverage
         )
 
+    start, end = kwargs.get("start_date"), kwargs.get("end_date")
+    if start and end and start <= receipt["through"] < end:
+        refuse(f"Only part of the requested {start} to {end} date range is covered")
+
     if any(
         date.fromisoformat(value).isoformat() > receipt["through"]
         for value in (
