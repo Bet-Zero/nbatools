@@ -53,6 +53,7 @@ Metric = (
         "conference_rank",
         "division_rank",
         "series_game",
+        "clutch_events",
         "off_rating",
         "def_rating",
         "net_rating",
@@ -79,6 +80,7 @@ Group = Literal[
     "division",
     "role",
     "position",
+    "lineup",
 ]
 Side = Literal["team", "opponent"]
 
@@ -220,6 +222,7 @@ class PlayerGameRequest(_Input):
     start_date: date | None = None
     end_date: date | None = None
     subject: Literal["player", "team"] = "player"
+    basis: Literal["game", "clutch", "on_off", "lineup"] = "game"
     period: Literal["Q1", "Q2", "Q3", "Q4", "H1", "H2", "OT"] | None = None
     player_ids: tuple[Positive, ...] | None = None
     team_ids: tuple[Positive, ...] | None = None
@@ -287,7 +290,16 @@ class PlayerGameRequest(_Input):
         for ids in (self.player_ids, self.team_ids, self.opponent_ids, self.game_ids):
             if ids is not None and (not 1 <= len(ids) <= 64 or len(set(ids)) != len(ids)):
                 raise ValueError("Specify distinct IDs or omit for the league")
-        if self.subject == "team":
+        if self.basis == "lineup":
+            if "subject" not in self.model_fields_set:
+                object.__setattr__(self, "subject", "team")
+            if "group_by" not in self.model_fields_set:
+                object.__setattr__(self, "group_by", "lineup")
+            if self.subject != "team" or self.groups != ("lineup",):
+                raise ValueError("Group team units by lineup")
+        elif "lineup" in self.groups:
+            raise ValueError("Lineup grouping requires lineup evidence")
+        elif self.subject == "team":
             if "group_by" not in self.model_fields_set:
                 object.__setattr__(self, "group_by", "team")
             if self.player_ids or "player" in self.groups or self.calculation == "distinct_players":
@@ -380,6 +392,7 @@ class PlayerRow:
     group: dict = field(default_factory=dict)
     label: str = ""
     answer_value: float | int | None = None
+    team_abbrs: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

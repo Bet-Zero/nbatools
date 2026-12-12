@@ -283,7 +283,12 @@ def test_filtered_advanced_inputs(restored_data, season, person):
 def test_ratings_basis(restored_data, season):
     options = dict(season=season, team_ids=[LAL], calculation="rate")
     raw = list(records(restored_data, "team_game_stats", season))
-    if season != "2026-27":
+    if (
+        season != "2026-27"
+        and not (
+            restored_data / "raw/team_game_advanced" / f"{season}_regular_season.csv"
+        ).is_file()
+    ):
         source = next(
             r
             for r in records(restored_data, "team_season_advanced", season)
@@ -487,3 +492,47 @@ def test_presence_condition_resolves_its_own_pregame_basis(restored_data):
         steps=[{"player_id": 203999, "conditions": [{"stat": "pregame_pct", "min_value": 0.5}]}],
     )
     assert set(actual.rows[0].game_ids) == expected
+
+
+def test_missing_position_is_unranked_and_visible():
+    result = ask(
+        subject="player",
+        steps=[{"stat": "pts", "min_value": 7}],
+        metric="ast",
+        group_by="position",
+        calculation="total",
+        rank="asc",
+        minimum=3,
+    )
+    assert not result.complete and result.excluded == 202
+    assert all(r.group["position"] and r.rank for r in result.rows)
+    assert any("202" in n and "position" in n for n in result.notes)
+    assert sum(r.sample.performances for r in result.rows) == result.qualified.performances
+
+
+def test_period_measurement_precision_and_equal_fractions():
+    known = dict(
+        season="2025-26",
+        period="OT",
+        subject="player",
+        game_ids=["0022500013"],
+        player_ids=[202685],
+    )
+    assert ask(**known, metric="plus_minus", calculation="total").rows[0].value == 2
+    zero = ask(**known, steps=[{"stat": "minutes", "max_value": 0}])
+    assert not zero.complete and zero.excluded == 1
+    assert ask(**known, metric="pace").matched.performances == 1
+    result = ask(
+        subject="player",
+        season_type="Playoffs",
+        period="Q4",
+        metric="usg_pct",
+        calculation="rate",
+        rank="desc",
+        group_by=["player", "game"],
+    )
+    tied = [r for r in result.rows if r.value == 180 / 7]
+    assert len(tied) == 4 and all((r.rank, r.tied) == (448, 4) for r in tied)
+    assert {(1631199, "0042500112"), (1642278, "0042500213")} <= {
+        (r.player_id, r.game_ids[0]) for r in tied
+    }

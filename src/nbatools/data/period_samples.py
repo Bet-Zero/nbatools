@@ -100,7 +100,8 @@ def period_rows(rows, season, kind, period, *, player):
             # when the period clock itself displays zero.
             appeared = out[list(BOX)].ne(0).any(axis=1)
             out = out[appeared].copy()
-            out["exact_minutes"] = out.minutes
+            out["exact_minutes"] = out.minutes.where(out.minutes.gt(0))
+            out["minutes_resolution"] = 1 / 60
             out["participation"] = "played"
         return out
     except (ValueError, KeyError, OSError, TypeError) as exc:

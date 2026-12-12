@@ -1,0 +1,223 @@
+"""Select event credits, rotation intervals and season units at source grain."""
+
+from typing import get_args
+
+import pandas as pd
+
+from nbatools.data.court_evidence import EVENT_STATS
+from nbatools.data.optional import clutch, lineups, on_off
+from nbatools.data.player_games import EvidenceUnavailable
+from nbatools.data.ratings import RATINGS
+from nbatools.engine.models import Context, PlayerRow, Presence, Sample, Shooting, Threshold
+from nbatools.engine.selection import UnsupportedOperation, threshold
+
+CREDITS = {*EVENT_STATS, "clutch_events"}
+ROTATION = {"minutes", "plus_minus"}
+LABELS = [
+    "season",
+    "season_type",
+    "game_id",
+    "game_date",
+    "team_id",
+    "team_name",
+    "team_abbr",
+    "opponent_team_id",
+    "opponent_team_abbr",
+    "wl",
+    "venue",
+    "participation",
+]
+
+
+def validate_basis(request, conditions, drill):
+    if request.basis == "game":
+        return
+    if request.period or request.sequence or request.end_season or request.split_by_player:
+        raise UnsupportedOperation(
+            "Use one competition for this source without other windows or splits."
+        )
+    if request.basis == "lineup":
+        if (
+            drill is not None
+            or request.start_date
+            or request.end_date
+            or request.game_ids
+            or request.minimum != 1
+            or request.min_attempts
+            or request.opponent_ids
+            or len(request.player_ids or ()) > 5
+            or any(
+                not isinstance(s, Threshold) or s.owner != "subject" or s.stat != "minutes"
+                for s in request.steps
+            )
+        ):
+            raise UnsupportedOperation(
+                "Filter season lineups by team, members and unit minutes only."
+            )
+        if not (
+            (request.metric in RATINGS | {"ts_pct"} and request.calculation == "rate")
+            or (request.metric == "minutes" and request.calculation == "total")
+        ):
+            raise UnsupportedOperation("Choose lineup minutes or a published lineup rate.")
+        return
+    if set(request.groups) - {
+        "player",
+        "team",
+        "venue",
+        "opponent",
+        "game",
+        "month",
+        "outcome",
+        "season",
+        "decade",
+    }:
+        raise UnsupportedOperation("Use game, subject, venue, opponent, outcome or date groups.")
+    if not request.game_ids:
+        raise UnsupportedOperation("Select explicit game IDs with event or rotation evidence.")
+    if any(isinstance(s, (Context, Presence)) for s in conditions):
+        raise UnsupportedOperation("Use only event or interval measurements with this source.")
+    if request.basis == "clutch":
+        if (
+            request.metric not in CREDITS | set(get_args(Shooting))
+            or any(
+                isinstance(step, Threshold)
+                and (step.owner != "subject" or step.stat not in CREDITS | set(get_args(Shooting)))
+                for step in conditions
+            )
+            or request.calculation
+            not in {
+                "games",
+                "count",
+                "rate",
+                "average",
+                "high",
+                "low",
+                "total",
+                "distinct_games",
+                "distinct_players",
+                "team_games",
+                "record",
+                "wins",
+                "losses",
+            }
+        ):
+            raise UnsupportedOperation(
+                "Use credited shots, points, turnovers or events for clutch games."
+            )
+    elif (
+        request.subject != "player"
+        or request.metric not in ROTATION
+        or request.calculation not in {"total", "average", "games"}
+        or "player" not in request.groups
+        or request.min_attempts
+        or any(isinstance(s, Threshold) for s in conditions)
+    ):
+        raise UnsupportedOperation("Compare matched on/off minutes or differentials by player.")
+
+
+def court_rows(request, rows):
+    """Replace the entire statistical basis. Preserve final outcome and identities only."""
+    games = rows[rows.game_id.isin(request.game_ids)]
+    if set(games.game_id) != set(request.game_ids):
+        raise EvidenceUnavailable("Missing games for this court sample")
+    keys = ["game_id", "team_id"]
+    labels = LABELS.copy()
+    if request.subject == "player":
+        keys.append("player_id")
+        labels.extend(["player_id", "player_name"])
+    try:
+        if request.basis == "clutch":
+            events = clutch(games)
+            derived = games[labels].merge(events, on=keys, validate="one_to_one")
+            return derived, (
+                f"Checked {games.game_id.nunique()} games. Only credited clutch actions count. "
+                "Q4 and overtime, 5:00 or less, within five points after the action. "
+                "Wins and losses are final outcomes."
+            )
+        intervals = on_off(request.season, request.season_type, request.game_ids)
+        stats = [*keys, "presence_state", "minutes", "plus_minus"]
+        derived = games[labels].merge(intervals[stats], on=keys, validate="one_to_many")
+        if (
+            len(derived) != len(games) * 2
+            or not derived.groupby(keys).presence_state.nunique().eq(2).all()
+        ):
+            raise ValueError("Unpaired rotation measurements")
+        return derived, (
+            "On and off use matched NBA rotation intervals from the same games. "
+            "Plus/minus is the team scoring differential in those intervals."
+        )
+    except (ValueError, TypeError, KeyError, OSError) as exc:
+        raise EvidenceUnavailable("No matching verified event or rotation coverage") from exc
+
+
+def _unit_sample(units):
+    players = {p for ids in units.player_ids for p in ids.split("|")}
+    minutes = float(units.minutes.sum())
+    return Sample(
+        len(units),
+        len(players),
+        None,
+        None,
+        None,
+        None,
+        totals={"minutes": minutes},
+        teams=units.team_id.nunique(),
+    )
+
+
+def lineup_rows(request, part):
+    try:
+        units = lineups(request.season, request.season_type)
+    except (ValueError, TypeError, KeyError, OSError) as exc:
+        raise EvidenceUnavailable("No matching five-player lineup capture") from exc
+    if request.team_ids:
+        units = units[units.team_id.isin(request.team_ids)]
+    if request.player_ids:
+        members = set(map(str, request.player_ids))
+        units = units[
+            units.player_ids.map(lambda ids: members.issubset(ids.split("|"))).astype(bool)
+        ]
+    for step in request.steps:
+        if any(v is not None and v < 10 for v in (step.min_value, step.max_value)):
+            raise UnsupportedOperation("This source begins at ten lineup minutes.")
+        units = units[threshold(units, step)]
+    teams = part.rows.drop_duplicates("team_id").set_index("team_id").team_name
+    selected = []
+    for unit in units.sort_values(["team_id", "lineup_id"]).itertuples():
+        value = float(getattr(unit, request.metric))
+        if not pd.notna(value):
+            raise EvidenceUnavailable("Missing lineup measure")
+        sample = Sample(
+            1,
+            5,
+            unit.minutes if request.metric == "minutes" else None,
+            value if request.metric != "minutes" else None,
+            None,
+            None,
+            teams=1,
+            totals={"minutes": unit.minutes},
+        )
+        selected.append(
+            PlayerRow(
+                None,
+                None,
+                None,
+                sample,
+                (),
+                value,
+                team_id=unit.team_id,
+                team_name=teams.loc[unit.team_id],
+                group={"lineup": unit.lineup_id, "team": unit.team_id},
+                team_abbrs=(unit.team_abbr,),
+                label=unit.team_abbr + " · " + unit.lineup_name,
+                answer_value=value,
+            )
+        )
+    return (
+        selected,
+        _unit_sample(units),
+        (
+            "NBA LeagueLineupViz season figures for five-player units with at least 10 minutes. "
+            "The source contains no individual game logs."
+        ),
+    )

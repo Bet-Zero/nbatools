@@ -59,6 +59,8 @@ def answer(page: Page) -> dict:
         more = len(row.game_ids) > stop
         rows = (replace(row, game_ids=row.game_ids[start:stop]),)
     content = to_jsonable_python(replace(result, rows=rows))
+    if page.request.basis == "game":
+        content["request"].pop("basis", None)
     # Keep predicates compact so a valid request can be inspected and paged.
     content["request"]["steps"] = [
         s.model_dump(mode="json", exclude_defaults=True) for s in page.request.steps

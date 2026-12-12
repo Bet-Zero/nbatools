@@ -4,17 +4,9 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable
+from fractions import Fraction
 
 import pandas as pd
-
-
-def _safe_divide(numer: float, denom: float) -> float | None:
-    if denom is None or pd.isna(denom) or denom == 0:
-        return None
-    value = numer / denom
-    if not math.isfinite(value):
-        return None
-    return float(value)
 
 
 def _sum_col(df: pd.DataFrame, col: str) -> float:
@@ -141,32 +133,48 @@ ADVANCED_INPUTS = {
 }
 
 
-def advanced_basis(totals: dict, metric: str) -> tuple[float | None, float | None]:
-    """Percentage-point rates use the paired totals for the same appearances."""
-    if any(totals.get(key) is None for key in ADVANCED_INPUTS[metric]):
-        return None, None
+def advanced_measure(totals: dict, metric: str):
+    """Keep source clock ticks and 11/25 free-throw weight exact through division."""
+    if any(totals.get(k) is None or not math.isfinite(totals[k]) for k in ADVANCED_INPUTS[metric]):
+        return None, None, None
 
     def actions(prefix):
-        return totals[prefix + "fga"] + 0.44 * totals[prefix + "fta"] + totals[prefix + "tov"]
+        return Fraction(
+            25 * int(totals[prefix + "fga"] + totals[prefix + "tov"])
+            + 11 * int(totals[prefix + "fta"]),
+            25,
+        )
 
     if metric == "tov_pct":
-        return totals["tov"], actions("")
-    share = _safe_divide(totals["minutes"], totals["team_minutes"] / 5)
-    if share is None:
-        return None, None
-    if metric == "usg_pct":
-        return actions(""), share * actions("team_")
-    if metric == "ast_pct":
-        return totals["ast"], share * totals["team_fgm"] - totals["fgm"]
-    return totals["reb"], share * (totals["team_reb"] + totals["opp_reb"])
+        numerator, denominator = totals["tov"], actions("")
+    else:
+        # The finest available source is the NBA rotation decisecond. Source
+        # clocks of lower precision remain at their own reported resolution.
+        team_ticks = round(totals["team_minutes"] * 600)
+        if not team_ticks:
+            return None, None, None
+        share = Fraction(5 * round(totals["minutes"] * 600), team_ticks)
+        if metric == "usg_pct":
+            numerator, denominator = actions(""), share * actions("team_")
+        elif metric == "ast_pct":
+            numerator, denominator = (
+                totals["ast"],
+                share * int(totals["team_fgm"]) - int(totals["fgm"]),
+            )
+        else:
+            numerator, denominator = (
+                totals["reb"],
+                share * int(totals["team_reb"] + totals["opp_reb"]),
+            )
+    value = float(Fraction(numerator) * 100 / denominator) if denominator > 0 else None
+    return value, float(numerator), float(denominator)
 
 
 def _rounded_pct(df: pd.DataFrame, metric: str) -> float | None:
     if df.empty:
         return None
-    numer, denom = advanced_basis({k: _sum_col(df, k) for k in ADVANCED_INPUTS[metric]}, metric)
-    value = None if numer is None else _safe_divide(numer, denom)
-    return None if value is None else round(100.0 * value, 3)
+    value, _, _ = advanced_measure({k: _sum_col(df, k) for k in ADVANCED_INPUTS[metric]}, metric)
+    return None if value is None else round(value, 3)
 
 
 def compute_sample_usg_pct(df: pd.DataFrame) -> float | None:

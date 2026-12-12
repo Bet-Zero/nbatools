@@ -224,6 +224,7 @@ class Selection:
         if (
             subject_ids
             and not request.period
+            and request.basis == "game"
             and not (key == "team_id" and request.season_type == "Playoffs")
             and not set(subject_ids) <= set(rows[key])
         ):
@@ -260,7 +261,8 @@ class Selection:
                 # a window on the assumption that a missing appearance failed.
                 def window(current):
                     potential = rows[current.fillna(True)]
-                    keep = potential.groupby(key, sort=False).head(step.last).index
+                    dimensions = [key, "presence_state"] if request.basis == "on_off" else key
+                    keep = potential.groupby(dimensions, sort=False).head(step.last).index
                     return current & rows.index.isin(keep)
 
                 mask = window(mask)

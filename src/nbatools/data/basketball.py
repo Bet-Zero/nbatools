@@ -2,6 +2,7 @@
 
 from nbatools.data.identity.alignment import historical_alignment
 from nbatools.data.optional import national_tv
+from nbatools.data.participation.rosters import attach_population
 from nbatools.data.player_games import EvidenceUnavailable, team_rows
 from nbatools.data.schemas import normalize_season_type
 from nbatools.data.verified import read_csv
@@ -40,20 +41,6 @@ def _roles(rows, season, kind):
     roles["role"] = roles.starter_flag.map({0: "bench", 1: "starter"})
     keys = [*KEY, "player_id"]
     return rows.merge(roles[[*keys, "role"]], on=keys, how="left", validate="one_to_one")
-
-
-def _population(rows, season):
-    roster = _read("rosters", season, "Regular Season")
-    if "is_rookie" not in roster:
-        roster["is_rookie"] = (
-            roster.experience_years.eq(0).astype("Int64").where(roster.experience_years.notna())
-        )
-    roster["rookie"] = roster.is_rookie.map({1: "yes", 0: "no"})
-    # A traded player can have multiple team rows. Keep an attribute only
-    # when season evidence agrees across the player's stints.
-    attributes = roster.groupby("player_id")[sorted(POPULATION)]
-    unique = attributes.first().where(attributes.nunique().eq(1))
-    return rows.join(unique, on="player_id", validate="many_to_one")
 
 
 def _calendar(teams):
@@ -97,8 +84,8 @@ def attach(rows, season, kind, fields, *, through=None):
             rows = _roles(rows, season, kind)
             notes.append("Roles use trusted starters on each game date.")
         if fields & POPULATION:
-            rows = _population(rows, season)
-            notes.append("Player attributes use the selected season’s roster evidence.")
+            rows, population_notes = attach_population(rows, season, fields)
+            notes.extend(population_notes)
         if fields & {"conference", "division"}:
             alignment = historical_alignment(season)
             for index, key in enumerate(["conference", "division"]):

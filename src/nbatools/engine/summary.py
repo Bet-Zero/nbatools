@@ -13,7 +13,7 @@ from nbatools.data.seasons import int_to_season
 from nbatools.engine.models import Advanced, Game, PlayerGameRequest, Sample, Shooting
 from nbatools.engine.selection import UnsupportedOperation, measure
 from nbatools.statistics.aggregate_metrics import shooting_basis
-from nbatools.statistics.player_advanced_metrics import ADVANCED_INPUTS, advanced_basis
+from nbatools.statistics.player_advanced_metrics import ADVANCED_INPUTS, advanced_measure
 from nbatools.statistics.playoffs import appearance_runs
 
 SHOTS = set(get_args(Shooting))
@@ -52,6 +52,14 @@ LABELS = {
 
 def unit(request: PlayerGameRequest) -> str:
     metric, calc = request.metric, request.calculation
+    if request.basis == "clutch" and calc in ("games", "count"):
+        return "games with credited actions"
+    if request.basis == "on_off" and calc == "total":
+        return "minutes" if metric == "minutes" else "points"
+    if request.period == "OT" and calc in ("games", "count"):
+        return "overtime games"
+    if request.period == "OT" and calc == "average" and metric not in RATES:
+        return f"{metric.upper()} / overtime game"
     if request.period and calc in ("games", "count"):
         return "periods"
     if request.period and calc == "average" and metric not in RATES:
@@ -119,6 +127,7 @@ def sample(rows: pd.DataFrame, metric: str) -> Sample:
             k
             for k in (
                 *BOX,
+                "clutch_events",
                 "margin",
                 "opp_pts",
                 "combined_pts",
@@ -138,7 +147,9 @@ def sample(rows: pd.DataFrame, metric: str) -> Sample:
         totals = dict.fromkeys(columns, 0)
     players = rows.player_id.nunique() if "player_id" in rows else 0
     sides = (
-        rows.drop_duplicates(["game_id", "team_id"]) if "team_id" in rows and players > 1 else rows
+        rows.drop_duplicates(["game_id", "team_id"])
+        if "team_id" in rows and (players > 1 or "presence_state" in rows)
+        else rows
     )
     wins = int(sides.wl.eq("W").sum()) if "wl" in sides else 0
     losses = int(sides.wl.eq("L").sum()) if "wl" in sides else 0
@@ -158,21 +169,25 @@ def sample(rows: pd.DataFrame, metric: str) -> Sample:
     numerator = denominator = None
     divisor = len(sides) if metric in side_measures else n
     average = total / divisor if divisor and total is not None else None
+    if metric == "minutes" and total is not None and n:
+        ticks = round(total * 600)
+        total = totals[metric] = ticks / 600
+        average = ticks / (600 * n)
     if metric == "game_score" and total is not None and n:
         tenths = int(np.rint(rows[metric].to_numpy() * 10).sum())
         total = totals[metric] = tenths / 10
         average = tenths / (10 * n)
     if metric in RATINGS:
         average, numerator, denominator = rating_value(rows, metric)
-    if metric in RATES:
+    if metric in ADVANCED:
+        average, numerator, denominator = advanced_measure(totals, metric)
+    elif metric in RATES:
         if metric in SHOTS:
             numerator, denominator = shooting_basis(totals, metric)
-        elif metric in ADVANCED:
-            numerator, denominator = advanced_basis(totals, metric)
         else:
             numerator, denominator = wins, wins + losses
         if numerator is not None and denominator and denominator > 0:
-            average = numerator / denominator * (100 if metric in ADVANCED else 1)
+            average = numerator / denominator
             if metric == "ts_pct":
                 average = 25 * numerator / (50 * totals["fga"] + 22 * totals["fta"])
     return Sample(
@@ -199,6 +214,8 @@ def games(group: pd.DataFrame) -> tuple[Game, ...]:
         for k in (
             *BOX,
             "margin",
+            "presence_state",
+            "clutch_events",
             "opp_pts",
             "team_pts",
             "combined_pts",
@@ -237,9 +254,9 @@ def games(group: pd.DataFrame) -> tuple[Game, ...]:
             r.opponent_team_id,
             r.wl,
             r.venue,
-            number(r.pts),
-            number(r.ast),
-            number(r.reb),
+            number(getattr(r, "pts", None)),
+            number(getattr(r, "ast", None)),
+            number(getattr(r, "reb", None)),
             r.team_abbr,
             r.opponent_team_abbr,
             getattr(r, "player_id", None),

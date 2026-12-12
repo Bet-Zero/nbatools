@@ -19,6 +19,7 @@ from nbatools.data.player_games import (
 from nbatools.data.ratings import RATINGS, ratings
 from nbatools.data.seasons import int_to_season
 from nbatools.deadlines import remaining_query_work
+from nbatools.engine.court import court_rows, lineup_rows, validate_basis
 from nbatools.engine.models import (
     Context,
     Logic,
@@ -95,6 +96,7 @@ def execute(
         parts = []
         witnesses = []
         conditions = list(_conditions(request.steps))
+        validate_basis(request, conditions, drill)
         people = {step.player_id for step in conditions if isinstance(step, Presence)}
         history = MembershipEvidence(
             {s.player_id for s in conditions if isinstance(s, Presence) and s.state == "missed"}
@@ -110,7 +112,11 @@ def execute(
             raise UnsupportedOperation("Player attributes require a player sample.")
         notes = []
         if request.period:
-            if people or request.metric in RATINGS or request.sequence:
+            if (
+                people
+                or (request.metric in RATINGS and request.calculation not in INDEPENDENT)
+                or request.sequence
+            ):
                 raise UnsupportedOperation(
                     "Separate period boxes from full-game presence, ratings and runs."
                 )
@@ -119,6 +125,8 @@ def execute(
                 "Individual stat credits can differ from later full-game corrections. "
                 "Wins and losses refer to the final game outcome."
             )
+        if request.period == "OT":
+            notes.append("Overtime combines every extra period in a game.")
         missing_teams = set(request.team_ids or ()) | set(request.opponent_ids or ())
         for step in conditions:
             if isinstance(step, Teams):
@@ -194,21 +202,49 @@ def execute(
                 )
             if request.subject == "team":
                 teams = team_rows(rows)
-                if request.metric in RATINGS and request.calculation in ("rate", "average"):
+                if (
+                    request.basis == "game"
+                    and request.metric in RATINGS
+                    and request.calculation in ("rate", "average")
+                ):
                     teams, basis = ratings(teams, int_to_season(year), request.season_type)
                     notes.append(basis)
                 parts.append(teams)
                 if people:
                     witnesses.append(rows[rows.player_id.isin(people)])
-            elif request.player_ids:
+            elif request.player_ids and request.basis == "game":
                 parts.append(rows[rows.player_id.isin(people.union(request.player_ids))])
             else:
                 parts.append(_project(rows, request, conditions))
-        if request.period and set(request.player_ids or ()) - set(player_labels):
+        if (request.period or request.basis != "game") and set(request.player_ids or ()) - set(
+            player_labels
+        ):
             raise EvidenceUnavailable("No boxes for selected player IDs")
         if missing_games or missing_teams:
             raise EvidenceUnavailable("Unknown team or game in this competition")
+        identities = {
+            "players": list(player_labels.values()),
+            "teams": list(team_labels.values()),
+        }
+        if request.basis == "lineup":
+            units, summary, credit = lineup_rows(request, part)
+            if request.rank:
+                units = _rank(units, request.rank == "desc")
+            return PlayerGameResult(
+                request,
+                part.generation,
+                part.cutoff,
+                summary,
+                summary,
+                len(units),
+                tuple(units[: request.limit]),
+                (credit,),
+                identities=identities,
+            )
         combined = parts[0] if len(parts) == 1 else pd.concat(parts, ignore_index=True)
+        if request.basis != "game":
+            combined, credit = court_rows(request, combined)
+            notes.append(credit)
         source = pd.concat(witnesses, ignore_index=True) if witnesses else combined
         result = _evaluate(
             request,
@@ -222,10 +258,7 @@ def execute(
         return replace(
             result,
             notes=tuple(dict.fromkeys([*notes, *result.notes])),
-            identities={
-                "players": list(player_labels.values()),
-                "teams": list(team_labels.values()),
-            },
+            identities=identities,
         )
 
 
@@ -248,6 +281,8 @@ def _groups(request, rows):
         yield from sequence_groups(request, rows)
         return
     dimensions = (*request.groups, "presence") if request.split_by_player else request.groups
+    if request.basis == "on_off":
+        dimensions = (*dimensions, "presence_state")
     if not dimensions:
         yield {}, rows
         return
@@ -286,6 +321,7 @@ def _row(request, dimensions, group, game_slice):
         venue=dimensions.get("venue"),
         group=dimensions,
         label=label or "All matches",
+        team_abbrs=tuple(group.team_abbr.unique()) if "team_abbr" in group else (),
         sample=summary,
         game_ids=tuple(group.game_id),
         value=value,
@@ -315,6 +351,8 @@ def _evaluate(
     # A minimum qualifies the subject before a split. For a season ranking
     # qualification is by subject-season, never by the entire career.
     grain = [key] + (["season"] if "season" in request.groups else [])
+    if request.basis == "on_off":
+        grain.append("presence_state")
     by_subject = matched.groupby(grain)
     eligible = by_subject.game_id.transform("size").ge(request.minimum)
     if request.min_attempts:
@@ -323,6 +361,21 @@ def _evaluate(
             raise EvidenceUnavailable("Incomplete attempts")
         eligible &= by_subject[attempts].transform("sum").ge(request.min_attempts)
     qualified = matched if eligible.all() else matched[eligible].copy(deep=False)
+    # Preserve the full matched sample, but never promote an unresolved
+    # attribute to a ranked group (or claim that all groups are complete).
+    attributes = sorted(
+        set(request.groups) & {"role", "position", "division", "conference", "round", "series"}
+    )
+    if attributes:
+        unknown = qualified[attributes].isna().any(axis=1)
+        if unknown.any():
+            missing = int(unknown.sum())
+            selection.uncertain = True
+            selection.excluded += missing
+            selection.note(
+                f"Excluded {missing} rows with unknown {', '.join(attributes)} from groups."
+            )
+            qualified = qualified[~unknown].copy(deep=False)
     rows = []
     indices = {}
     for dimensions, group in _groups(request, qualified):
