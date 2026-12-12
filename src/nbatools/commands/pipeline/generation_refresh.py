@@ -184,6 +184,8 @@ def prune_r2_generations(
     manifest_sizes: dict[str, int] = {}
     result = PruneResult(dry_run=dry_run)
     candidates = set(_list_generation_ids(s3_client, bucket)) | {pointer.generation_id}
+    if dry_run and pointer.previous_generation_id:
+        candidates.add(pointer.previous_generation_id)
     for generation in sorted(candidates):
         manifest_key = f"{GENERATIONS_DIR}/{generation}/{GENERATION_MANIFEST_PATH}"
         head = _head_r2_object(s3_client, bucket, manifest_key)
