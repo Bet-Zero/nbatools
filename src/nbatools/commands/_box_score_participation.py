@@ -395,6 +395,9 @@ def select_games(
             if side == "auto"
             else _side_teams(candidates, player_side)
         )
+        clock_sides = (
+            [own + other for own, other in zip(own_sides, other_sides)] if side == "auto" else sides
+        )
 
         # The one team whose box score this condition reads, if there is one.
         side_ids = {t for teams in sides for t in teams}
@@ -428,7 +431,7 @@ def select_games(
                 raise ValueError(f"{name} played on both sides of game {game}")
             if matches:
                 state = HOLDS if played else FAILS
-            elif any((game, t) in unresolved for t in teams):
+            elif any((game, t) in unresolved for t in clock_sides[i]):
                 state = UNKNOWN_CLOCK
             elif all((game, t) in complete or (game, t) in dnp for t in teams):
                 state = FAILS if played else HOLDS

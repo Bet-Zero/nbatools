@@ -204,6 +204,28 @@ def test_unresolved_appearance_keeps_its_side_and_does_not_prove_never_on_team(d
     assert all("didn't play for AAA" not in note for note in notes)
 
 
+def test_unresolved_appearance_on_other_side_after_a_proven_appearance(data, tmp_path):
+    from nbatools.commands.data_utils import load_team_games_for_seasons
+
+    path = tmp_path / "data/raw/player_game_stats/2025-26_regular_season.csv"
+    players = pd.read_csv(path)
+    first_game = players.game_id.eq(1)
+    players.loc[first_game & players.player_id.eq(BOB), "pts"] = 100
+    players = players.loc[~(first_game & players.player_id.eq(ANN))].copy()
+    cal = first_game & players.player_id.eq(CAL)
+    players.loc[cal, ["player_id", "player_name"]] = [ANN, NAMES[ANN]]
+    players.loc[players.game_id.eq(7) & players.player_id.eq(ANN), "minutes"] = 0
+    players.to_csv(path, index=False)
+    teams = load_team_games_for_seasons(["2025-26"], "Regular Season")
+    candidates = teams.loc[teams.team_abbr.eq("CCC") & teams.game_id.astype(int).isin([1, 7])]
+
+    chosen = box.select_games(
+        candidates, [("Ann Able", False)], ["2025-26"], "Regular Season", side="auto"
+    )
+    assert chosen.games.empty and chosen.left_out == 1
+    assert box.CLOCK_NOTE in chosen.notes[0]
+
+
 def test_team_record_uses_box_scores_for_any_team(data):
     result = build_team_record_result(
         team="AAA", season="2025-26", without_player="Ann Able", participation_scope="team"
