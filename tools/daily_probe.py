@@ -7,7 +7,7 @@ import json
 import os
 import subprocess
 import sys
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -180,6 +180,37 @@ def _now():
     return datetime.now(UTC)
 
 
+def _require_current(fresh, ready, cutoff):
+    """Top-level success must describe the same trusted, unwaived current slice."""
+    current, badge = ready["slices"][-1], fresh["seasons"][-1]
+    if (
+        ready["season"] != SEASON
+        or ready["season_state"] != "active_season"
+        or ready["exception"]["applied"] is not False
+        or ready["exception"].get("error") is not None
+        or current["trusted"] is not True
+        or current["errors"] != []
+        or date.fromisoformat(current["expected_current_through"]) > date.fromisoformat(cutoff)
+        or current["missing_due_game_ids"] != []
+        or fresh["missing_due_game_ids"] != []
+        or fresh["current_through"] != cutoff
+        or badge["status"] != "fresh"
+        or badge["raw_complete"] is not True
+        or badge["processed_complete"] is not True
+        or badge["validation_errors"] != []
+        or not current["generation_id"]
+        or current["generation_id"] != badge["generation_id"]
+        or any(
+            item["season"] != SEASON
+            or item["season_type"] != KIND
+            or item["validation_state"] != "passed"
+            or item["current_through"] != cutoff
+            for item in (current, badge)
+        )
+    ):
+        raise ValueError("Active schedule, validation or badge evidence disagrees")
+
+
 def scheduled_monitor(base_url, generation, answers_sha256):
     """Compare actual HTTP results with the digest from the independently opened backup."""
     started = _now()
@@ -197,7 +228,7 @@ def scheduled_monitor(base_url, generation, answers_sha256):
         answers = {name: _check_answer(responses[name], None, name, generation) for name in QUERIES}
         cutoff = answers["current_record"]["cutoff"]
         fresh, ready = responses["/freshness"], responses["/readiness"]
-        current = ready["slices"][-1]
+        _require_current(fresh, ready, cutoff)
         # A cached green status can outlive a newly due game. Each endpoint must
         # identify a check from this run, allowing for clock skew and a retry.
         grace = timedelta(seconds=NETWORK_TIMEOUT_GRACE_SECONDS)
@@ -206,10 +237,6 @@ def scheduled_monitor(base_url, generation, answers_sha256):
             report.live_readiness != "passed"
             or not started - grace <= min(stamps) <= max(stamps) <= _now() + grace
             or max(stamps) - min(stamps) > timedelta(minutes=1)
-            or current["current_through"] != cutoff
-            or fresh["current_through"] != cutoff
-            or current["missing_due_game_ids"] != []
-            or fresh["missing_due_game_ids"] != []
             or ready["max_active_lag_hours"] != 24
             or answer_fingerprint(answer_hashes(answers)) != answers_sha256
         ):
@@ -240,6 +267,8 @@ def _exercise(client, generation, checked, expected):
         for key, sample in expected.items()
     }
     status, ready = responses["/freshness"], responses["/readiness"]
+    if report.ok:
+        _require_current(status, ready, cutoff)
     active = ready["slices"][-1]
     if not (
         status["active_generation"] == ready["active_generation"] == generation

@@ -378,11 +378,24 @@ def test_monitor_cli_binds_scheduled_receipt_and_actual_answers(
     checked = datetime.fromisoformat(receipt["checked_at"])
     monkeypatch.setattr(daily_probe, "_now", lambda: checked)
     stamps = {"/freshness": checked.isoformat(), "/readiness": checked.isoformat()}
+    scope = dict(
+        season=evidence.SEASON,
+        season_type=evidence.KIND,
+        generation_id="verified-slice",
+        validation_state="passed",
+        current_through=cutoff,
+    )
+    active = dict(
+        **scope, expected_current_through=cutoff, missing_due_game_ids=[], trusted=True, errors=[]
+    )
+    badge = dict(
+        **scope, status="fresh", raw_complete=True, processed_complete=True, validation_errors=[]
+    )
+    exception = dict(applied=False)
 
     def fetch(url, method, body, timeout):
         route = url.removeprefix("https://isolated.invalid")
         seen.append(route)
-        current = dict(current_through=cutoff, missing_due_game_ids=[])
         status = dict(active_generation=generation, max_active_lag_hours=24)
         if route == "/health":
             value = dict(status="ok")
@@ -394,10 +407,20 @@ def test_monitor_cli_binds_scheduled_receipt_and_actual_answers(
                 status="ready",
                 immutable_generation=True,
                 blockers=[],
-                slices=[current],
+                slices=[active],
+                season=evidence.SEASON,
+                season_state="active_season",
+                exception=exception,
             )
         elif route == "/freshness":
-            value = dict(**status, **current, status="fresh", checked_at=stamps[route])
+            value = dict(
+                **status,
+                status="fresh",
+                checked_at=stamps[route],
+                current_through=cutoff,
+                missing_due_game_ids=[],
+                seasons=[badge],
+            )
         else:
             key = next(name for name, query in daily_probe.QUERIES.items() if query == body)
             sample = samples[key]
@@ -439,6 +462,18 @@ def test_monitor_cli_binds_scheduled_receipt_and_actual_answers(
             stamps[path_name] = invalid
             assert run(args, 1)["notification_required"]
         stamps[path_name] = checked.isoformat()
+    for item, name, invalid in (
+        (badge, "status", "stale"),
+        (badge, "generation_id", "other"),
+        (active, "trusted", False),
+        (active, "errors", ["invalid"]),
+        (active, "expected_current_through", "2027-01-08"),
+        (active, "season_type", "Playoffs"),
+        (exception, "applied", True),
+    ):
+        with monkeypatch.context() as check:
+            check.setitem(item, name, invalid)
+            assert run(args, 1)["notification_required"]
     samples["current_assists"]["total"] += 1
     result = run(args, 1)
     assert result["notification_required"] and result["failures"] == ["scheduled_answer_or_cutoff"]
