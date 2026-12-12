@@ -1,5 +1,7 @@
 """Validate either input and dispatch to one engine under a pinned generation and date."""
 
+import json
+
 from pydantic import ValidationError
 
 from nbatools.data.basketball import franchise_population
@@ -8,8 +10,13 @@ from nbatools.data.player_games import CoverageGap, load_player_season
 from nbatools.data.seasons import request_calendar
 from nbatools.engine import EvidenceUnavailable, PlayerGameRequest
 from nbatools.engine.models import MissingGroup
-from nbatools.engine.page import GenerationChanged, Page, answer
+from nbatools.engine.page import GenerationChanged, Page, answer, resolved_request
 from nbatools.engine.selection import UnsupportedOperation
+from nbatools.http.admission_control import (
+    AdmissionRejected,
+    validate_body_size,
+    validate_json_budget,
+)
 
 
 def failure(status: int, code: str, detail: str) -> tuple[int, dict]:
@@ -17,7 +24,7 @@ def failure(status: int, code: str, detail: str) -> tuple[int, dict]:
 
 
 def run_search(endpoint: str, body: dict) -> tuple[int, dict]:
-    with request_calendar(), data_generation_context():
+    with request_calendar(), data_generation_context() as active:
         if endpoint == "/structured-query" and set(body) == {"identities"}:
             return identities(body["identities"])
         notes = ()
@@ -46,6 +53,26 @@ def run_search(endpoint: str, body: dict) -> tuple[int, dict]:
                     "validation_error",
                     "Check the season, conditions, metric and page settings.",
                 )
+        # A first page is useful only if the same normalized request can be
+        # drilled or paged. Reserve all navigation fields before doing the work.
+        envelope = dict(
+            request=resolved_request(page.request),
+            generation=active,
+            drill=1000000,
+            offset=1000000,
+            page_size=50,
+        )
+        try:
+            validate_json_budget(envelope, structured=True)
+            validate_body_size(
+                len(json.dumps(envelope, separators=(",", ":")).encode()), "/structured-query"
+            )
+        except AdmissionRejected:
+            return failure(
+                422,
+                "json_budget_exceeded",
+                "The resolved search is too large to page. Use fewer conditions or IDs.",
+            )
         try:
             result = answer(page)
             result["notes"] = [*notes, *result["notes"]]

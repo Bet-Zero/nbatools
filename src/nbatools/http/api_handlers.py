@@ -5,7 +5,14 @@ from __future__ import annotations
 from typing import Any
 
 from nbatools import __version__
-from nbatools.http.admission_control import ADMISSION_CONTROLLER
+from nbatools.http.admission_control import (
+    ADMISSION_CONTROLLER,
+    BODY_LIMITS,
+    MAX_JSON_ARRAY_ELEMENTS,
+    MAX_JSON_DEPTH,
+    MAX_JSON_OBJECT_MEMBERS,
+    STRUCTURED_JSON_LIMITS,
+)
 from nbatools.http.query_feedback import handle_feedback_submission
 
 
@@ -15,10 +22,36 @@ def health_payload() -> dict[str, str]:
 
 def routes_payload() -> dict[str, Any]:
     from nbatools.engine.models import PlayerGameRequest
+    from nbatools.engine.page import Page
 
+    def limits(path, maxima):
+        depth, members, items = maxima
+        return dict(bytes=BODY_LIMITS[path], depth=depth, object_members=members, array_items=items)
+
+    page = Page.model_json_schema()["properties"]
+    page["request"] = {"description": "The resolved statistical request in request_schema."}
+    schema = PlayerGameRequest.model_json_schema()
     return {
         "routes": ["structured-query", "query"],
-        "request_schema": PlayerGameRequest.model_json_schema(),
+        "request_schema": schema,
+        "operations": {
+            "query": {
+                "method": "POST",
+                "body": {"query": "One basketball question"},
+                "limits": limits(
+                    "/query", (MAX_JSON_DEPTH, MAX_JSON_OBJECT_MEMBERS, MAX_JSON_ARRAY_ELEMENTS)
+                ),
+            },
+            "structured-query": {
+                "method": "POST",
+                "body": "Send request_schema directly, a page, or an identities lookup.",
+                "page": page,
+                "pagination": "Send the result generation with offsets and zero-based drills. "
+                "In a drill, offset counts games. A changed generation returns HTTP 409.",
+                "identities": {k: schema["properties"][k] for k in ("season", "season_type")},
+                "limits": limits("/structured-query", STRUCTURED_JSON_LIMITS),
+            },
+        },
     }
 
 

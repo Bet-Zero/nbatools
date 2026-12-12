@@ -34,6 +34,7 @@ QUERY_FEEDBACK_BODY_MAX_BYTES = 8 * 1024
 MAX_JSON_DEPTH = 4
 MAX_JSON_OBJECT_MEMBERS = 64
 MAX_JSON_ARRAY_ELEMENTS = 20
+STRUCTURED_JSON_LIMITS = (12, 192, 128)
 MAX_CONCURRENT_QUERIES = 3
 QUERY_REQUESTS_PER_MINUTE = 10
 QUERY_RATE_WINDOW_SECONDS = 60
@@ -109,7 +110,7 @@ def parse_and_validate_json_body(raw: bytes, path: str) -> dict[str, Any]:
 def validate_json_budget(payload: Any, *, structured: bool = False) -> None:
     """Enforce aggregate JSON nesting, object-member, and array-element limits."""
     depth_limit, member_limit, item_limit = (
-        (12, 192, 128)
+        STRUCTURED_JSON_LIMITS
         if structured
         else (MAX_JSON_DEPTH, MAX_JSON_OBJECT_MEMBERS, MAX_JSON_ARRAY_ELEMENTS)
     )

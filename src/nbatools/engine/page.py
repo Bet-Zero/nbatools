@@ -32,6 +32,18 @@ class Page(BaseModel):
         return self
 
 
+def resolved_request(request: PlayerGameRequest) -> dict:
+    """Compact optional properties while keeping resolved groups and rank explicit."""
+    data = request.model_dump(mode="json", exclude_none=True, exclude={"steps"})
+    data["rank"] = request.rank
+    if request.basis == "game":
+        data.pop("basis")
+    if request.sequence != "rolling":
+        data.pop("overlap")
+    data["steps"] = [s.model_dump(mode="json", exclude_defaults=True) for s in request.steps]
+    return data
+
+
 def answer(page: Page) -> dict:
     # Client versions are preconditions only. They never select a storage path.
     with data_generation_context() as active:
@@ -63,12 +75,7 @@ def answer(page: Page) -> dict:
         more = len(row.game_ids) > stop
         rows = (replace(row, game_ids=row.game_ids[start:stop]),)
     content = to_jsonable_python(replace(result, rows=rows))
-    if page.request.basis == "game":
-        content["request"].pop("basis", None)
-    # Keep predicates compact so a valid request can be inspected and paged.
-    content["request"]["steps"] = [
-        s.model_dump(mode="json", exclude_defaults=True) for s in page.request.steps
-    ]
+    content["request"] = resolved_request(page.request)
     return dict(
         content,
         offset=start,

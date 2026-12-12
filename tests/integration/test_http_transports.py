@@ -369,6 +369,17 @@ def test_operational_endpoints_remain_available(path):
     if path == "/routes":
         assert payload["routes"] == ["structured-query", "query"]
         assert "steps" in payload["request_schema"]["properties"]
+        operations = payload["operations"]
+        structured = operations["structured-query"]
+        assert structured["method"] == operations["query"]["method"] == "POST"
+        assert set(structured["identities"]) == {"season", "season_type"}
+        assert structured["page"]["page_size"]["maximum"] == 50
+        assert structured["limits"] == dict(
+            bytes=8192, depth=12, object_members=192, array_items=128
+        )
+        assert operations["query"]["limits"] == dict(
+            bytes=4096, depth=4, object_members=64, array_items=20
+        )
     else:
         assert payload["status"] == "ok" and payload["version"]
 
@@ -664,3 +675,28 @@ def test_shared_unavailable_scope_and_bad_drill(monkeypatch, restored_data):
     assert count["complete"] and count["rows"][0]["value"] > 0
     bad_drill = both(path, dict(request=current, drill=1001, generation=count["generation"]), 422)
     assert bad_drill["error"] == "validation_error" and "group" in bad_drill["detail"]
+
+
+def test_search_with_no_room_for_paging_rejected_before_execution(monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+
+    def unexpected(*_):
+        raise AssertionError("Never start statistical work for an unpageable result")
+
+    monkeypatch.setattr("nbatools.http.search.answer", unexpected)
+    step = dict(
+        stat="pts", min_value=10, max_value=130, strict_min=True, strict_max=True, owner="team"
+    )
+    body = dict(
+        season="2025-26",
+        season_type="Regular Season",
+        calculation="count",
+        metric="pts",
+        steps=[step] * 31,
+    )
+    # 190 original fields. This fits the raw transport, but the resolved
+    # groups and mandatory navigation fields together would exceed the cap.
+    refused = both("/structured-query", body, 422)
+    assert refused["error"] == "json_budget_exceeded" and "page" in refused["detail"]
