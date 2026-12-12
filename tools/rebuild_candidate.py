@@ -17,6 +17,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
+from nbatools.data.generation_manifest import MANIFEST_PATH, manifest_bytes, parse_generation_files
 from tools import daily_store as store
 from tools import daily_update as update
 from tools import qualify_current_context as context
@@ -56,9 +57,50 @@ def _core(root, archive, observations):
 
 def _check_qualification(layer, generation, pin):
     identity = store.digest(layer / "qualification.json")
-    if identity not in store.QUALIFIED or store.QUALIFIED[identity][:2] != (generation.name, pin):
+    if (
+        not generation.name.startswith(f"{layer.name}-")
+        or identity not in store.QUALIFIED
+        or store.QUALIFIED[identity][:2] != (generation.name, pin)
+    ):
         raise ValueError("Rebuilt generation differs from approved product qualification")
-    store.check_tree(generation, pin)
+    return store.check_tree(generation, pin)
+
+
+def _initial_storage(seed, candidate):
+    """Size the exact product against the reviewed seed, including intermediate object keys."""
+    previous = seed["generation_id"]
+    current = candidate["generation_id"]
+    present = {
+        item.object_key(previous, name): (item.size_bytes, item.sha256)
+        for name, item in parse_generation_files(seed, previous).items()
+    }
+    additions = {}
+    shared_files = shared_bytes = 0
+    for name, item in parse_generation_files(candidate, current).items():
+        key = item.object_key(current, name)
+        if key in present:
+            if present[key] != (item.size_bytes, item.sha256):
+                raise ValueError("Reused physical object differs from the registered seed")
+            shared_files += 1
+            shared_bytes += item.size_bytes
+        else:
+            origin = item.storage_generation or current
+            row = additions.setdefault(origin, dict(files=0, bytes=0))
+            row["files"] += 1
+            row["bytes"] += item.size_bytes
+    return dict(
+        state="simulation",
+        seed=previous,
+        generation=current,
+        additional_data_by_origin=additions,
+        reused_files=shared_files,
+        reused_bytes=shared_bytes,
+        data_and_manifest_puts=1 + sum(row["files"] for row in additions.values()),
+        data_and_manifest_bytes=len(manifest_bytes(candidate))
+        + sum(row["bytes"] for row in additions.values()),
+        remote_state_checked=False,
+        production_writes=0,
+    )
 
 
 def _turnover_captures(sources, *, retained):
@@ -120,6 +162,10 @@ def rebuild(work, archive, *, retained=None, with_turnovers=False):
         layer = Path(context_work) / "context"
         with tempfile.TemporaryDirectory(dir=work) as core_work:
             core = _core(Path(core_work) / "core", archive, sources / "daily")
+            seed = core.parent / store.SEED / MANIFEST_PATH
+            if store.digest(seed) != store.read(store.BACKUP_RECEIPT)["manifest_sha256"]:
+                raise ValueError("Registered seed manifest changed during reconstruction")
+            seed_manifest = store.read(seed)
             report["core"] = dict(generation=core.name, manifest_sha256=CORE)
             _write(work / "result.json", report)
             proof = context.qualify(
@@ -155,7 +201,7 @@ def rebuild(work, archive, *, retained=None, with_turnovers=False):
             if not retained:
                 shutil.copytree(final / "captures", sources / "ratings")
             generation, pin = record("ratings", final, proof)
-    _check_qualification(final, generation, pin)
+    manifest = _check_qualification(final, generation, pin)
     if with_turnovers:
         final = work / "turnovers"
         with tempfile.TemporaryDirectory(dir=work) as captures:
@@ -163,9 +209,15 @@ def rebuild(work, archive, *, retained=None, with_turnovers=False):
                 shutil.copyfile(source, Path(captures) / source.name)
             proof = qualify_team_turnovers.qualify(generation, pin, final, captures=Path(captures))
         generation, pin = record("turnovers", final, proof)
-        _check_qualification(final, generation, pin)
+        manifest = _check_qualification(final, generation, pin)
+    if store.code_revision() != report["code_sha"]:
+        raise ValueError("Code changed during the isolated product rebuild")
     report.update(
-        state="verified", data_root=str(final), generation=generation.name, manifest_sha256=pin
+        state="verified",
+        data_root=str(final),
+        generation=generation.name,
+        manifest_sha256=pin,
+        initial_storage=_initial_storage(seed_manifest, manifest),
     )
     _write(work / "result.json", report)
     return report

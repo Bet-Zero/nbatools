@@ -223,3 +223,50 @@ def test_controlled_turnover_replay_reuses_only_pinned_originals(tmp_path, monke
     with pytest.raises(ValueError, match="turnover capture"):
         rebuild._turnover_captures(tmp_path, retained=True)
     assert calls == [files[0]]
+
+
+def test_an_earlier_approved_product_cannot_claim_a_later_qualification(tmp_path, monkeypatch):
+    from tools.rebuild_candidate import _check_qualification
+
+    receipt = b"approved ratings evidence"
+    pin = "a" * 64
+    identity = store.sha(receipt)
+    generation = "ratings-valid"
+    monkeypatch.setitem(store.QUALIFIED, identity, (generation, pin, NOW.isoformat()))
+    seen = []
+    monkeypatch.setattr(store, "check_tree", lambda root, digest: seen.append((root, digest)))
+    for name in ("ratings", "turnovers", "roster"):
+        layer = tmp_path / name
+        layer.mkdir()
+        (layer / "qualification.json").write_bytes(receipt)
+        root = layer / store.TREES / generation
+        if name == "ratings":
+            _check_qualification(layer, root, pin)
+        else:
+            with pytest.raises(ValueError, match="qualification"):
+                _check_qualification(layer, root, pin)
+    assert seen == [(tmp_path / "ratings" / store.TREES / generation, pin)]
+
+
+def test_initial_storage_sizes_physical_keys_including_unpublished_intermediate_origins():
+    from tools.rebuild_candidate import _initial_storage
+
+    old = dict(path="prior", storage_generation="archive", size_bytes=17, sha256="1" * 64)
+    seed = dict(schema_version=2, generation_id="seed", files=[old])
+    intermediate = dict(
+        path="games", storage_generation="daily-intermediate", size_bytes=93, sha256="2" * 64
+    )
+    extra = dict(path="supplement", size_bytes=33, sha256="3" * 64)
+    candidate = dict(schema_version=2, generation_id="final", files=[old, intermediate, extra])
+    result = _initial_storage(seed, candidate)
+    assert result["reused_files"] == 1 and result["reused_bytes"] == 17
+    assert result["additional_data_by_origin"] == {
+        "daily-intermediate": dict(files=1, bytes=93),
+        "final": dict(files=1, bytes=33),
+    }
+    assert result["data_and_manifest_puts"] == 3
+    assert result["data_and_manifest_bytes"] == len(manifest_bytes(candidate)) + 126
+    assert result["production_writes"] == 0 and result["remote_state_checked"] is False
+    candidate["files"][0] = dict(old, sha256="9" * 64)
+    with pytest.raises(ValueError, match="physical object"):
+        _initial_storage(seed, candidate)

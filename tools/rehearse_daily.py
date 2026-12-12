@@ -248,6 +248,15 @@ def exercise_qualified(root, qualified, observations, record):
         require(
             initial == store.read(root / store.POINTER), "Simulation touched the active pointer"
         )
+    with tempfile.TemporaryDirectory(prefix="nba-qualified-restore-") as temporary:
+        restored = update.clean_restore(root, Path(temporary) / "restored")
+        require(
+            restored["state"] == "restored"
+            and restored["backup"]["manifest_sha256"] == initial["manifest_sha256"]
+            and restored["probe"] == prior["probe"],
+            "Qualified restore changed the approved data or answers",
+        )
+        record("qualified_restore", restored)
 
 
 def run(work, archive, *, retained=None, qualified=None):
@@ -273,6 +282,7 @@ def run(work, archive, *, retained=None, qualified=None):
     if qualified:
         with tempfile.TemporaryDirectory(prefix="nba-composed-") as temp:
             exercise_qualified(Path(temp) / "store", qualified, observations, record)
+    require(store.code_revision() == report["code_sha"], "Code changed during rehearsal")
     record("state", "verified")
     return report
 
