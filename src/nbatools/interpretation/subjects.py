@@ -14,7 +14,7 @@ from nbatools.data.identity.entity_resolution import (
 from nbatools.data.identity.franchise import franchise_team_id
 from nbatools.data.identity.teammates import resolve_teammate
 from nbatools.interpretation.language import Clarification, Resolver, player_id
-from nbatools.interpretation.logic import player_predicate
+from nbatools.interpretation.logic import bind_owners, player_predicate
 from nbatools.interpretation.measures import METRICS
 
 _HISTORICAL = {
@@ -39,6 +39,8 @@ _TEAM = re.compile(
     + "|".join(map(re.escape, sorted(set(TEAM_ALIASES) | set(_NAMES), key=len, reverse=True)))
     + r")(?!\w)"
 )
+_CLUB_ACTION = re.compile(r" (?:(had|has|have|made|recorded|allowed) )?(?=!|\()")
+_CONDITIONAL = re.compile(r"\b(?:when|where|while|and|or) (?:the )?$")
 _PERSON = re.compile(
     r"(?<!\S)(?:(without|with|alongside|while|when|in|where|vs|against|versus) )?"
     r"(?:(?:the |an? )?(opponent|opposing|teammate) )?(both )?"
@@ -183,10 +185,21 @@ def _clubs(text: str, scope: Subjects, season: str, notes: list[str], end_season
             before = " "
         else:
             target = scope.opponents if match["vs"] else scope.teams
-        if abbr not in target:
-            target.append(abbr)
         pieces.append(before)
         previous = match.end()
+        action = _CLUB_ACTION.match(text, previous)
+        # A scoring verb was already folded into the threshold marker. Keep
+        # "when Boston scored ..." distinct from "for Boston when he scored ...".
+        if action and (action[1] or _CONDITIONAL.search(before)):
+            if abbr in scope.opponents:
+                target = scope.opponents
+            if target and abbr not in target:
+                raise Clarification("Identify which team owns each scoring condition.")
+            opponent = (target is scope.opponents) != (action[1] == "allowed")
+            pieces.append("opponent" if opponent else "team")
+            previous = action.end()
+        if abbr not in target:
+            target.append(abbr)
     pieces.append(text[previous or 0 :])
     if set(scope.teams) & set(scope.opponents):
         raise Clarification("Name different teams on the two sides.")
@@ -284,6 +297,7 @@ def subjects(
     """Keep references and predicate markers in place until their owners are established."""
     scope = Subjects()
     text = _clubs(text, scope, season, notes, end_season)
+    text = bind_owners(text, conditions)
     # The first year of a range cannot disambiguate a shared surname for the range.
     if end_season:
         season = None

@@ -423,3 +423,20 @@ def test_excluding_a_stat_does_not_allow_missing_participants():
     assert q.steps[0].op == "not" and q.steps[0].conditions[0].stat == "overtimes"
     q = ask("LeBron points except in wins")
     assert q.steps[0].op == "not" and q.steps[0].conditions[0].wl == "W"
+
+
+def test_named_club_statements_preserve_team_and_opponent_ownership():
+    q = ask("How many assists did Tatum average when the Celtics scored at least 120 points?")
+    assert q.player_ids == (6,) and q.team_ids == (BOS,)
+    assert q.steps[0].owner == "team" and q.steps[0].stat == "pts"
+    q = ask("How many assists did Tatum average for Boston when he scored 30+ points?")
+    assert q.team_ids == (BOS,) and q.steps[0].owner == "subject"
+    q = ask("Tatum points in wins where Boston had 10+ threes and opponents had under 12 turnovers")
+    assert q.steps[0].wl == "W"
+    assert [(s.owner, s.stat) for s in q.steps[1:]] == [("team", "fg3m"), ("opponent", "tov")]
+    q = ask("Tatum PPG when Boston allowed at least 115 points")
+    assert q.steps[0].owner == "opponent" and q.team_ids == (BOS,)
+    q = ask("Tatum total points against the Knicks when New York had at least 12 turnovers")
+    assert q.team_ids is None and q.opponent_ids == (NYK,) and q.steps[0].owner == "opponent"
+    with pytest.raises(Clarification):
+        ask("Denver record when Boston had at least 12 turnovers")

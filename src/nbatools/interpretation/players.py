@@ -18,7 +18,7 @@ from nbatools.interpretation.language import (
     player_id,
     unique,
 )
-from nbatools.interpretation.logic import bind_owners, compile_conditions
+from nbatools.interpretation.logic import compile_conditions
 from nbatools.interpretation.measures import (
     METRICS as _STATS,
 )
@@ -189,7 +189,6 @@ def _translate(query: str, resolver: Resolver):
     remaining, conditions = extract_conditions(" ".join(text.split()), period=context.period)
     markers = iter(range(len(conditions)))
     remaining = re.sub("!", lambda m: f"!{next(markers)}", remaining)
-    remaining = bind_owners(remaining, conditions)
     text, scope = subjects(
         remaining,
         conditions,
