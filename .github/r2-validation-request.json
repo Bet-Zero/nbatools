@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "reviewed_sha": "90325f47fcfb09157e511d4b9a094f80701ac7b8",
+  "generation": "qualified-current-core-2026-v2-20261205",
+  "manifest_sha256": "e7197ef1ff629a101af686b2d70618d1cf8f70c7a41de89823e01c1d739b4957",
+  "tests": [
+    "tests/test_core1_acceptance_view.py::test_original_davis_and_tatum_samples_from_published_box_scores",
+    "tests/test_core1_acceptance_view.py::test_literal_current_variants_use_the_published_current_sample"
+  ],
+  "raw_qa_cases": []
+}
