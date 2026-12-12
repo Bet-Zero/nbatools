@@ -2143,7 +2143,11 @@ cases:
   category: recent_form
   priority: p1
   expected_status: ok
-  expected_route: player_game_summary
+  expected_route:
+  - player_game_summary
+  - player_game_finder
+  review_notes: 'Widened: the game list of his last 5 games with blocks per game also
+    answers the question.'
   hard_assertions:
   - path: result.metadata.player
     equals: Victor Wembanyama
@@ -2437,13 +2441,10 @@ cases:
   query: best players on the warriors this season
   category: leaders
   priority: p1
-  expected_status: ok
-  expected_route: season_leaders
-  hard_assertions:
-  - path: result.metadata.season
-    equals: 2026-27
-  - path: result.metadata.team
-    equals: GSW
+  expected_status: no_result
+  review_notes: 'Meaning: "best player(s) on a team" names no stat and the query
+    catalog documents it as a subjective refusal (ask for a stat leader instead).
+    First written as a ranked team board; corrected to the documented meaning.'
 - id: sb4_roy_prediction
   query: who will win rookie of the year
   category: out_of_scope
