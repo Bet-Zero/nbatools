@@ -12009,9 +12009,6 @@ def _team_player_board(parsed: dict, out: dict) -> dict | None:
                 base["team_last_n"] = parsed["last_n"]
     else:
         return None
-    if parsed.get("last_n") and not base.get("team_last_n"):
-        # The other boards would drop "last game": keep the team's games.
-        return None
     result = dict(out)
     result.update(route=new_route, intent="leaderboard", route_kwargs=base)
     result["notes"] = list(out.get("notes") or []) + [f"team_players: {team} players"]

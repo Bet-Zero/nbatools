@@ -96,3 +96,22 @@ def test_season_board_unchanged():
     parsed = parse_query("who led the lakers in scoring this season")
     assert parsed["route"] == "season_leaders"
     assert not parsed["route_kwargs"].get("team_last_n")
+
+
+@pytest.mark.parametrize(
+    ("query", "route"),
+    [
+        # Player boards keep their players (the team's game list is wrong).
+        ("most points by a laker in a game last 10 games", "player_game_finder"),
+        ("which laker has the most 30 point games last 10 games", "player_occurrence_leaders"),
+    ],
+)
+def test_other_team_player_boards_keep_players(query, route):
+    assert parse_query(query)["route"] == route
+
+
+def test_league_last_game_stays_unclear():
+    # No team: "last game" is the most recent night, which this board can't
+    # read, so it is refused rather than mixing each player's last game.
+    parsed = parse_query("who scored the most points last game")
+    assert "leaderboard_request_unclear" in parsed["route_kwargs"].get("unsupported_filters", [])
