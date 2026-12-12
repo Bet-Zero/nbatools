@@ -44,6 +44,33 @@ const FORCE_ONE_DECIMAL_PATTERNS = [
   /^stretch_value$/,
 ];
 
+const COUNT_STAT_LABELS: Record<string, string> = {
+  ast: "assists",
+  blk: "blocks",
+  dreb: "defensive rebounds",
+  fg3a: "three-point attempts",
+  fg3m: "threes",
+  fga: "field goal attempts",
+  fgm: "field goals",
+  fta: "free throw attempts",
+  ftm: "free throws",
+  minutes: "minutes",
+  oreb: "offensive rebounds",
+  pf: "personal fouls",
+  pts: "points",
+  reb: "rebounds",
+  stl: "steals",
+  tov: "turnovers",
+};
+
+export function countStatLabel(stat: string): string | undefined {
+  return COUNT_STAT_LABELS[stat];
+}
+
+export function formatGameCount(games: number): string {
+  return `${formatValue(games, "games")} ${games === 1 ? "game" : "games"}`;
+}
+
 /** Format a cell value for display. */
 export function formatValue(val: unknown, col: string): string {
   if (val === null || val === undefined) return "—";

@@ -8,9 +8,12 @@ import type {
 import { Stat } from "../../../design-system";
 import type { DisplayMode } from "../../../displayMode";
 import {
+  countStatLabel,
   formatAverageValue,
   formatCompactDate,
   formatColHeader,
+  formatLongDate,
+  formatProseValue,
   formatValue,
   trimProseTrailingZeroes,
 } from "../../tableFormatting";
@@ -172,7 +175,8 @@ export default function GameLogResult({
       })
     : contextItems(data, rows);
   const answerSentence = answerHeadline(data.result?.metadata);
-  const finderSentence = finderCountHeadline(data, rows, resolvedMode);
+  const finderSentence = rankedPlayerHeadline(data, rows, resolvedMode)
+    ?? finderCountHeadline(data, rows, resolvedMode);
   const heroSentence = proseHeadline(
     countSentence ?? answerSentence ?? finderSentence,
   );
@@ -264,6 +268,34 @@ function answerHeadline(metadata: ResultMetadata | undefined): string | null {
   return typeof phrase === "string" && phrase.trim() ? phrase.trim() : null;
 }
 
+function rankedPlayerHeadline(
+  data: QueryResponse,
+  rows: SectionRow[],
+  mode: Exclude<GameLogMode, "auto">,
+): string | null {
+  const metadata = data.result?.metadata;
+  const row = rows[0];
+  const stat = metadataText(metadata, "stat");
+  if (
+    data.result?.query_class !== "finder" ||
+    mode !== "player" ||
+    !row ||
+    !stat ||
+    metadata?.sort_by !== "stat" ||
+    !hasPinnedEntity(metadata, "player")
+  ) return null;
+  const value = numericValue(row, stat);
+  const label = countStatLabel(stat);
+  const date = textValue(row, "game_date");
+  const opponent = textValue(row, "opponent_team_name") ?? textValue(row, "opponent_team_abbr");
+  if (value === null || !label || !date || !opponent) return null;
+
+  const player = playerNameForRows(metadata, row);
+  const direction = metadata.ascending ? "lowest" : "highest";
+  const scope = finderTimeframe(data.query, row, metadata);
+  return `${player} had ${formatProseValue(value, stat)} ${label} vs. ${opponent} on ${formatLongDate(date)}, the ${direction} in the searched games${scope}.`;
+}
+
 function finderCountHeadline(
   data: QueryResponse,
   rows: SectionRow[],
@@ -346,6 +378,10 @@ function finderTimeframe(
     // A row belongs to one branch; its season cannot describe the union.
     return metadata.season ? ` in ${metadata.season}` : "";
   }
+  if (metadata?.scope_kind === "career") return " across his covered career";
+  if (metadata?.start_season && metadata.end_season && metadata.start_season !== metadata.end_season) {
+    return ` from ${metadata.start_season} to ${metadata.end_season}`;
+  }
   if (/\bthis\s+(?:season|year)\b/i.test(query)) return " this season";
   const season = textValue(row, "season") ?? metadata?.season;
   return typeof season === "string" && season.trim() ? ` in ${season}` : "";
@@ -361,6 +397,14 @@ function tableColumns(
   mode: Exclude<GameLogMode, "auto">,
   primaryMetricKeys: string[] = [],
 ): Array<ResultTableColumn<SectionRow>> {
+  const metadata = data.result?.metadata;
+  const useYear = metadata?.scope_kind === "career"
+    || (
+      metadata?.start_season && metadata.end_season &&
+      metadata.start_season !== metadata.end_season
+    )
+    || new Set(rows.map((row) => textValue(row, "season")).filter(Boolean)).size > 1;
+  const dateFormatter = useYear ? formatLongDate : formatCompactDate;
   const hidePinnedPlayerColumn =
     mode === "player" && hasPinnedEntity(data.result?.metadata, "player");
   const primaryMetrics = new Set(primaryMetricKeys);
@@ -391,7 +435,7 @@ function tableColumns(
         sourceKeys: ["game_date"],
         header: TABLE_LABELS.date,
         mobilePriority: "primary",
-        render: (row) => formatCompactDate(textValue(row, "game_date")),
+        render: (row) => dateFormatter(textValue(row, "game_date")),
       },
       {
         key: "team",
@@ -408,7 +452,7 @@ function tableColumns(
         sourceKeys: ["game_date"],
         header: TABLE_LABELS.date,
         mobilePriority: "primary",
-        render: (row) => formatCompactDate(textValue(row, "game_date")),
+        render: (row) => dateFormatter(textValue(row, "game_date")),
       },
       {
         key: "team",

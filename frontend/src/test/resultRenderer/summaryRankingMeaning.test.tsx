@@ -5,6 +5,55 @@ import { formatValue, formatAverageValue, formatProseValue } from "../../compone
 import { makeResponse } from "./helpers";
 
 describe("summary and ranking display meaning", () => {
+  it("leads with the requested average and its published sample", () => {
+    render(<ResultRenderer data={makeResponse({
+      query: "Wemby blocks per game this season", route: "player_game_summary",
+      result: {
+        query_class: "summary", result_status: "ok", notes: [], caveats: [],
+        metadata: {
+          stat: "blk", season: "2026-27", current_through: "2026-12-04",
+          data_scope: { kind: "qualified_snapshot", through: "2026-12-04", full_season: false, live: false },
+        },
+        sections: { summary: [{ player_name: "Victor Wembanyama", pts_avg: 31.409, blk_avg: 3.727, blk_sum: 82, games: 22 }] },
+      },
+    })} />);
+    expect(screen.getByText(/3\.7 blocks per game this season \(82 blocks in 22 games through Dec 4, 2026\)/)).toBeVisible();
+  });
+
+  it("headlines both scoring samples instead of their wins", () => {
+    render(<ResultRenderer data={makeResponse({
+      query: "Compare Luka and Shai scoring in 2023-24", route: "player_compare",
+      result: {
+        query_class: "comparison", result_status: "ok", notes: [], caveats: [],
+        metadata: { stat: "pts", season: "2023-24", season_type: "Regular Season" },
+        sections: { summary: [
+          { player_name: "Luka Dončić", pts_avg: 33.857, games: 70, wins: 46 },
+          { player_name: "Shai Gilgeous-Alexander", pts_avg: 30.053, games: 75, wins: 55 },
+        ] },
+      },
+    })} />);
+    expect(screen.getByText(/Luka Dončić averaged 33\.9 points per game in 70 games and Shai Gilgeous-Alexander averaged 30\.1 points per game in 75 games/)).toBeVisible();
+  });
+
+  it("shows the top game and labels dates across the covered career", () => {
+    render(<ResultRenderer data={makeResponse({
+      query: "Kobe highest scoring game", route: "player_game_finder",
+      result: {
+        query_class: "finder", result_status: "ok", notes: [], caveats: [],
+        metadata: {
+          stat: "pts", sort_by: "stat", scope_kind: "career",
+          player_context: { player_name: "Kobe Bryant", player_id: 977 },
+        },
+        sections: { finder: [
+          { game_id: 20500591, game_date: "2006-01-22", pts: 81, season: "2005-06", opponent_team_name: "Toronto Raptors" },
+          { game_id: 20600977, game_date: "2007-03-16", pts: 65, season: "2006-07", opponent_team_name: "Portland Trail Blazers" },
+        ] },
+      },
+    })} />);
+    expect(screen.getByText(/81 points vs\. Toronto Raptors on Jan 22, 2006.*covered career/)).toBeVisible();
+    expect(within(screen.getByRole("table", { name: "Game log" })).getByText("Mar 16, 2007")).toBeVisible();
+  });
+
   it("names every opponent in a union without a singleton identity", () => {
     render(<ResultRenderer data={makeResponse({ route: "team_record", result: {
       query_class: "summary", result_status: "ok", notes: [], caveats: [],

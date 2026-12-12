@@ -7,6 +7,9 @@ import type {
 } from "../../../api/types";
 import { Stat } from "../../../design-system";
 import {
+  countStatLabel,
+  formatGameCount,
+  formatLongDate,
   formatLongDateRange,
   formatProseValue,
   formatValue,
@@ -331,6 +334,27 @@ function summarySentence(
   }
 
   const name = playerName(row, metadata);
+  const stat = metadataText(metadata, "requested_stat") ?? metadataText(metadata, "stat");
+  const label = stat && countStatLabel(stat);
+  if (stat && label && metadata?.min_value == null && metadata?.max_value == null) {
+    const average = numericValue(row, `${stat}_avg`);
+    if (average !== null) {
+      const scope = summaryContext(row, metadata, query, false);
+      const games = numericValue(row, "games") ?? numericValue(row, "games_played");
+      const total = numericValue(row, `${stat}_sum`);
+      const cutoff = metadata?.data_scope?.kind === "qualified_snapshot"
+        ? metadataText(metadata, "current_through")
+        : null;
+      const sample = games === null
+        ? ""
+        : [
+            total === null ? null : `${formatProseValue(total, stat)} ${label}`,
+            `in ${formatGameCount(games)}`,
+            cutoff && `through ${formatLongDate(cutoff)}`,
+          ].filter(Boolean).join(" ");
+      return `${name} has averaged ${formatProseValue(average, `${stat}_avg`)} ${label} per game${scope}${sample ? ` (${sample})` : ""}.`;
+    }
+  }
   const averages = averagePhrase(row);
   const context = summaryContext(row, metadata, query);
 
@@ -548,6 +572,7 @@ function summaryContext(
   row: SectionRow,
   metadata: ResultMetadata | undefined,
   query: string,
+  includeGameCount = true,
 ): string {
   const lastN = lastNWindow(query, metadata);
   const filters = filterPhrases(metadata);
@@ -558,7 +583,7 @@ function summaryContext(
     const parts = [
       lastN
         ? `in his last ${lastN} games`
-        : typeof games === "number" && Number.isFinite(games)
+        : includeGameCount && typeof games === "number" && Number.isFinite(games)
           ? `in ${formatValue(games, "games")} games`
           : null,
       ...filters,
@@ -570,7 +595,7 @@ function summaryContext(
 
   if (timeframe) return ` ${timeframe}`;
 
-  if (typeof games === "number" && Number.isFinite(games)) {
+  if (includeGameCount && typeof games === "number" && Number.isFinite(games)) {
     return ` in ${formatValue(games, "games")} games`;
   }
 
