@@ -136,15 +136,26 @@ def test_fewest_team_points_in_a_game():
 
 @pytest.mark.fixture_data
 def test_best_single_seasons_rank_each_season_on_its_own():
-    best = {
+    # "most points in a season" is the season total, each season on its own.
+    games = pd.concat(
+        pd.read_csv(RAW / "player_game_stats" / f"{season}_regular_season.csv").assign(
+            season=season
+        )
+        for season in SEASONS
+    )
+    totals = games.groupby(["player_name", "season"])["pts"].sum().sort_values(ascending=False)
+    result = _ok("most points in a season since 2023")
+    leaders = result["sections"]["leaderboard"]
+    assert leaders[0]["pts_total"] == totals.iloc[0]
+    assert (leaders[0]["player_name"], leaders[0]["season"]) == totals.index[0]
+    best_avg = {
         season: season_leaders(season=season, stat="pts", limit=1).leaders.iloc[0]
         for season in SEASONS
     }
-    top = max(best.values(), key=lambda row: row["pts_per_game"])
-    result = _ok("most points in a season since 2023")
-    leaders = result["sections"]["leaderboard"]
-    assert leaders[0]["pts_per_game"] == pytest.approx(top["pts_per_game"])
-    assert leaders[0]["season"] == top["season"]
+    top = max(best_avg.values(), key=lambda row: row["pts_per_game"])
+    per_game = _ok("most points per game in a season since 2023")["sections"]["leaderboard"]
+    assert per_game[0]["pts_per_game"] == pytest.approx(top["pts_per_game"])
+    assert per_game[0]["season"] == top["season"]
     keys = [(row["player_name"], row["season"]) for row in leaders]
     assert len(keys) == len(set(keys))
     assert any("single seasons ranked across 2023-24 to 2025-26" in c for c in result["caveats"])

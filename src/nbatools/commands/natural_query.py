@@ -2194,7 +2194,10 @@ _SINGLE_SEASON = re.compile(r"\bin\s+(?:a|one|any)\s+(?:single\s+)?season\b|\bsi
 _STAT_SEASON_RANKED = re.compile(
     r"\b(?:best|highest|top|greatest|biggest)\s+(?:\d{1,2}\s+)?(?:individual\s+)?"
     r"(?:scoring|rebounding|passing|assist|playmaking|(?:shot[\s-])?blocking|stealing)\s+"
-    r"seasons?\b"
+    r"(?:team\s+)?seasons?\b"
+    # "best record ever", "best record in nba history": one season's record.
+    r"|\b(?:best|worst)\s+(?:regular[\s-]season\s+)?records?\s+"
+    r"(?:ever|of\s+all[\s-]time|all[\s-]time)\b"
 )
 _TITLE_WORD = re.compile(r"\b(?:titles?|championships?|champions?|rings?)\b")
 _TITLE_RELATIVE_YEAR = re.compile(r"\b(this|last|previous)\s+year\b")
@@ -8797,6 +8800,25 @@ def _series_situation_totals(out: dict, q: str) -> None:
     ]
 
 
+def _single_season_totals(out: dict, q: str) -> None:
+    """ "most points in a season ever": the season total (Kobe's 2,832), not
+    the best scoring average; a stated "per game" or "average" keeps the rate,
+    and "highest scoring season" stays the scoring average."""
+    route_kwargs = out.get("route_kwargs") or {}
+    if out.get("route") != "season_leaders" or not route_kwargs.get("per_season"):
+        return
+    if route_kwargs.get("stat") not in _SITUATION_TOTAL_STATS or _PER_GAME_WORDS.search(q):
+        return
+    if not re.search(r"\bmost\b", q):
+        return
+    out["route_kwargs"] = {**route_kwargs, "stat": f"{route_kwargs['stat']}_total"}
+    out["stat"] = out["route_kwargs"]["stat"]
+    out["notes"] = [
+        *(out.get("notes") or []),
+        "default: season totals; ask per game for averages",
+    ]
+
+
 _SPAN_MOST = re.compile(r"\bmost\b|\b(?:all[\s-]?time|career)\b[\w\s]*\bleaders?\b")
 _SINGLE_SEASON_WORDS = re.compile(
     r"\b(?:single|one)\s+season\b|\bin\s+(?:a|any|one)\s+season\b|\bper\s+season\b|\bseason\s+high"
@@ -13074,6 +13096,7 @@ def _finalize_route_unchecked(parsed: dict) -> dict:
     for key in ("season", "start_season", "end_season"):
         out[key] = route_kwargs.get(key)
     out["notes"] = notes
+    _single_season_totals(out, q)
     return out
 
 
