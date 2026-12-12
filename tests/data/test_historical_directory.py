@@ -182,3 +182,48 @@ def test_closed_season_rookie_totals_and_conflicting_service(restored_data):
             answer = query(season, step, player_ids=[pid])
             assert not answer.rows and not answer.complete and answer.excluded == listed
             assert sum("Conflicting roster service" in note for note in answer.notes) == 1
+
+
+@pytest.mark.needs_data
+def test_nullable_service_survives_multi_season_filters(restored_data):
+    import csv
+    from collections import defaultdict
+
+    from nbatools.engine import PlayerGameRequest, execute
+
+    # Three source seasons use compacted arrays. The date selects the last
+    # two, with complete appearance evidence but departed players in both.
+    result = execute(
+        PlayerGameRequest(
+            season="2023-24",
+            end_season="2025-26",
+            start_date="2024-10-22",
+            season_type="Regular Season",
+            metric="pts",
+            calculation="total",
+            steps=[{"stat": "experience_years", "max_value": 1}],
+        )
+    )
+    raw = restored_data / "raw"
+    unknown = 0
+    expected = defaultdict(dict)
+    for season in ("2024-25", "2025-26"):
+        with (raw / f"rosters/{season}.csv").open() as stream:
+            years = {
+                row["player_id"]: int(float(row["experience_years"]))
+                for row in csv.DictReader(stream)
+            }
+        with (raw / f"player_game_stats/{season}_regular_season.csv").open() as stream:
+            for game in csv.DictReader(stream):
+                pid = game["player_id"]
+                if pid not in years:
+                    unknown += 1
+                elif years[pid] <= 1:
+                    expected[int(pid)][game["game_id"]] = int(game["pts"])
+    assert not result.complete and result.excluded == unknown == 1147
+    assert result.group_count == len(expected) == 255 and result.matched.performances == 13143
+    assert {r.player_id: r.value for r in result.rows} == {
+        pid: sum(scores.values()) for pid, scores in expected.items()
+    }
+    for row in result.rows:
+        assert set(row.game_ids) == set(expected[row.player_id])
