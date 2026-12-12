@@ -102,31 +102,36 @@ def parse_and_validate_json_body(raw: bytes, path: str) -> dict[str, Any]:
         raise ValueError("Request body must be valid JSON") from exc
     if not isinstance(payload, dict):
         raise ValueError("Request body must be a JSON object")
-    validate_json_budget(payload)
+    validate_json_budget(payload, structured=path == "/structured-query")
     return payload
 
 
-def validate_json_budget(payload: Any) -> None:
+def validate_json_budget(payload: Any, *, structured: bool = False) -> None:
     """Enforce aggregate JSON nesting, object-member, and array-element limits."""
+    depth_limit, member_limit, item_limit = (
+        (12, 192, 128)
+        if structured
+        else (MAX_JSON_DEPTH, MAX_JSON_OBJECT_MEMBERS, MAX_JSON_ARRAY_ELEMENTS)
+    )
     members = 0
     array_elements = 0
 
     def visit(value: Any, depth: int) -> None:
         nonlocal members, array_elements
         if isinstance(value, dict):
-            if depth > MAX_JSON_DEPTH:
-                _budget_error("JSON nesting exceeds the maximum depth of 4.")
+            if depth > depth_limit:
+                _budget_error(f"JSON nesting exceeds the maximum depth of {depth_limit}.")
             members += len(value)
-            if members > MAX_JSON_OBJECT_MEMBERS:
-                _budget_error("JSON objects exceed 64 total members.")
+            if members > member_limit:
+                _budget_error(f"JSON objects exceed {member_limit} total members.")
             for nested in value.values():
                 visit(nested, depth + 1 if isinstance(nested, dict | list) else depth)
         elif isinstance(value, list):
-            if depth > MAX_JSON_DEPTH:
-                _budget_error("JSON nesting exceeds the maximum depth of 4.")
+            if depth > depth_limit:
+                _budget_error(f"JSON nesting exceeds the maximum depth of {depth_limit}.")
             array_elements += len(value)
-            if array_elements > MAX_JSON_ARRAY_ELEMENTS:
-                _budget_error("JSON arrays exceed 20 total elements.")
+            if array_elements > item_limit:
+                _budget_error(f"JSON arrays exceed {item_limit} total elements.")
             for nested in value:
                 visit(nested, depth + 1 if isinstance(nested, dict | list) else depth)
 
@@ -235,7 +240,7 @@ class AdmissionController:
 
     def run_query(
         self,
-        client_id: str,
+        client_id: str | None,
         callback: Callable[[], T],
         *,
         now: float | None = None,
@@ -247,7 +252,12 @@ class AdmissionController:
         with self._lock:
             if time.monotonic() >= work_deadline:
                 raise query_timeout()
-            self._record_request(client_id, now)
+            if client_id is not None:
+                self._record_request(client_id, now)
+            elif self._active_queries >= self.max_concurrent_queries:
+                raise AdmissionRejected(
+                    429, "concurrency_limited", "All query slots are in use.", 1
+                )
             self._active_queries += 1
 
         def run_with_budget() -> T:

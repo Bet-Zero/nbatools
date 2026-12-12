@@ -140,7 +140,15 @@ def _join_boxes(games: pd.DataFrame, teams: pd.DataFrame, players: pd.DataFrame)
     # matchup and date even when the two numeric join keys match.
     identity = [*keys, "game_date", "opponent_team_id"]
     rows = players[[*identity, "player_id", "player_name", "minutes", "pts", "reb", "ast"]].merge(
-        teams[[*identity, "wl", "is_home", "is_away"]],
+        teams[
+            [
+                *identity,
+                "wl",
+                "is_home",
+                "is_away",
+                *[k for k in ("team_abbr", "opponent_team_abbr") if k in teams],
+            ]
+        ],
         on=identity,
         how="left",
         validate="many_to_one",

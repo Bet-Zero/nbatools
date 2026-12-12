@@ -15,7 +15,7 @@ from nbatools.http.admission_control import (
     query_timeout,
     validate_body_size,
 )
-from nbatools.http.api_handlers import engine_unavailable
+from nbatools.http.api_handlers import search_response
 from nbatools.http.public_errors import (
     PUBLIC_INTERNAL_ERROR_CODE,
     PUBLIC_INTERNAL_ERROR_DETAIL,
@@ -276,8 +276,8 @@ class JsonHandler(BaseHTTPRequestHandler):
         )
 
 
-class DisabledSearchHandler(JsonHandler):
-    """Shared limits and response for the reserved search endpoints."""
+class SearchHandler(JsonHandler):
+    """Shared limits and response for the statistical search endpoints."""
 
     allowed_method = "POST"
     endpoint: str
@@ -287,7 +287,7 @@ class DisabledSearchHandler(JsonHandler):
 
     def do_POST(self) -> None:
         try:
-            self.read_json_body(self.endpoint, deadline=self.query_work_deadline())
+            body = self.read_json_body(self.endpoint, deadline=self.query_work_deadline())
         except AdmissionRejected as exc:
             self.send_json(exc.payload(), status=exc.status, headers=exc.headers())
             return
@@ -298,7 +298,9 @@ class DisabledSearchHandler(JsonHandler):
             self.send_unexpected_error(exc, endpoint=self.endpoint)
             return
         try:
-            status, payload = engine_unavailable(self.client_identifier())
+            status, payload = search_response(
+                self.endpoint, body, self.client_identifier(), self.query_work_deadline()
+            )
         except AdmissionRejected as exc:
             self.send_json(exc.payload(), status=exc.status, headers=exc.headers())
             return

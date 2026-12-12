@@ -28,8 +28,15 @@ from nbatools.statistics.samples import select_most_recent_games
 _STATS = {stat: stat for stat in get_args(Metric)}
 
 
-def execute(request: PlayerGameRequest) -> PlayerGameResult:
-    return _evaluate(request, load_player_season(request.season, request.season_type))
+def execute(
+    request: PlayerGameRequest, *, drill: int | None = None, game_slice: slice | None = None
+) -> PlayerGameResult:
+    return _evaluate(
+        request,
+        load_player_season(request.season, request.season_type),
+        drill=drill,
+        game_slice=game_slice,
+    )
 
 
 def _require_appearances(rows: pd.DataFrame) -> None:
@@ -72,10 +79,14 @@ def _sample(rows: pd.DataFrame, metric: Metric) -> Sample:
         players=rows.player_id.nunique(),
         total=int(rows[metric].sum()),
         average=aggregate_metric_value(rows, metric),
+        start_date=None if rows.empty else rows.game_date.min().date(),
+        end_date=None if rows.empty else rows.game_date.max().date(),
     )
 
 
-def _summarize(request: PlayerGameRequest, group: pd.DataFrame) -> PlayerRow:
+def _summarize(
+    request: PlayerGameRequest, group: pd.DataFrame, game_slice: slice | None = None
+) -> PlayerRow:
     sample = _sample(group, request.metric)
     if request.calculation == "games":
         value = tuple(
@@ -89,8 +100,10 @@ def _summarize(request: PlayerGameRequest, group: pd.DataFrame) -> PlayerRow:
                 r.pts,
                 r.ast,
                 r.reb,
+                r.team_abbr,
+                r.opponent_team_abbr,
             )
-            for r in group.iloc[: request.limit].itertuples()
+            for r in group.iloc[: request.limit].iloc[game_slice or slice(None)].itertuples()
         )
     elif request.calculation == "count":
         value = sample.performances
@@ -119,7 +132,13 @@ def _rank(rows: list[PlayerRow], descending: bool) -> list[PlayerRow]:
     return ranked
 
 
-def _evaluate(request: PlayerGameRequest, season: PlayerSeason) -> PlayerGameResult:
+def _evaluate(
+    request: PlayerGameRequest,
+    season: PlayerSeason,
+    *,
+    drill: int | None = None,
+    game_slice: slice | None = None,
+) -> PlayerGameResult:
     try:
         matched = _select(request, season.rows)
     except ValueError as exc:
@@ -129,17 +148,29 @@ def _evaluate(request: PlayerGameRequest, season: PlayerSeason) -> PlayerGameRes
     keys = ["player_id"]
     if request.group_by == "player_venue":
         keys.append("venue")
-    rows = [_summarize(request, group) for _, group in qualified.groupby(keys)]
+    rows = [_summarize(request, group, game_slice) for _, group in qualified.groupby(keys)]
     if request.rank:
         rows = _rank(rows, request.rank == "desc")
     elif request.player_ids:
         rows.sort(key=lambda r: request.player_ids.index(r.player_id))
+    group_count = len(rows)
+    if request.calculation != "games":
+        rows = rows[: request.limit]
+    if drill is not None:
+        if not 0 <= drill < len(rows):
+            raise IndexError("No such group")
+        row = rows[drill]
+        group = qualified[
+            qualified.player_id.eq(row.player_id) & qualified.game_id.isin(row.game_ids)
+        ]
+        games = request.model_copy(update={"calculation": "games", "limit": None, "rank": None})
+        rows = [replace(row, value=_summarize(games, group, game_slice).value)]
     return PlayerGameResult(
         request=request,
         generation=season.generation,
         cutoff=season.cutoff,
         matched=_sample(matched, request.metric),
         qualified=_sample(qualified, request.metric),
-        group_count=len(rows),
-        rows=tuple(rows if request.calculation == "games" else rows[: request.limit]),
+        group_count=group_count,
+        rows=tuple(rows),
     )

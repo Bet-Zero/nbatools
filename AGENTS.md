@@ -3,7 +3,7 @@
 Read the relevant guide linked from README.md. Keep the code that owns a behavior
 and its focused tests together in the same change.
 
-- Statistical search is intentionally unavailable. Keep statistical requests
+- Keep statistical requests
   structured and composable from the first implementation. Interpretation only
   translates intent. It must be testable without NBA data.
 - Keep calculations independent of transport, language and display. Verify

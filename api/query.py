@@ -1,7 +1,7 @@
-"""Reserved search endpoint."""
+"""Statistical search endpoint."""
 
-from nbatools.http.vercel_http import DisabledSearchHandler
+from nbatools.http.vercel_http import SearchHandler
 
 
-class handler(DisabledSearchHandler):
+class handler(SearchHandler):
     endpoint = "/query"

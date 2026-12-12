@@ -26,10 +26,10 @@ from nbatools.http.admission_control import (
     client_identifier,
 )
 from nbatools.http.api_handlers import (
-    engine_unavailable,
     health_payload,
     query_feedback_response,
     routes_payload,
+    search_response,
 )
 from nbatools.http.public_errors import (
     PUBLIC_INTERNAL_ERROR_CODE,
@@ -73,7 +73,7 @@ ADMIN_TOKEN_ENV = "NBATOOLS_ADMIN_TOKEN"
 app = FastAPI(
     title="nbatools API",
     version=__version__,
-    description="Website, data status and feedback API. Statistical search is unavailable.",
+    description="Structured basketball statistics, data status and feedback.",
 )
 
 # Body budgets sit inside CORS so even early admission rejections retain the
@@ -467,13 +467,16 @@ def routes() -> RoutesResponse:
     return RoutesResponse(**routes_payload())
 
 
-@app.post("/query", response_model=ErrorResponse, status_code=503)
-@app.post("/structured-query", response_model=ErrorResponse, status_code=503)
-def reserved_search(request: Request) -> JSONResponse:
+@app.post("/query", response_model=None)
+@app.post("/structured-query", response_model=None)
+def search(request: Request, body: dict[str, Any]) -> JSONResponse:
     """Body and JSON limits are enforced by RequestBodyBudgetMiddleware."""
     try:
-        status, payload = engine_unavailable(
-            _client_id(request) if admission_controls_enabled() else None
+        status, payload = search_response(
+            request.url.path,
+            body,
+            _client_id(request) if admission_controls_enabled() else None,
+            request.state.request_started_at + 16.5,
         )
     except AdmissionRejected as exc:
         return _admission_response(request, exc)

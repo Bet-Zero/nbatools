@@ -6,7 +6,7 @@ The earlier product returned filtered game logs, counts of games and distinct pe
 or teams, totals, averages, comparisons, splits, records, rankings, milestones, streaks,
 rolling stretches and playoff history. Some combinations required specific sources.
 The [product roadmap](product.md) calls for these operations to compose across subjects
-and contexts. No statistical questions are served by this branch.
+and contexts. Structured player games are available for points, rebounds and assists.
 
 The [December backup](https://github.com/Bet-Zero/nbatools/releases/tag/cloud-backup-47599250351)
 contains generation `qualified-current-core-2026-v2-20261205`. This is a reproducible

@@ -22,7 +22,14 @@ access. Integration tests may use an isolated restored generation.
 Run `.venv/bin/nbatools-cli --help` for data operations. After building the
 website, run `.venv/bin/nbatools-api` for the local website and API. For
 frontend development, use `npm --prefix frontend run dev` alongside the API.
-Search stays unavailable. Exercise result layouts in tests only.
+With a selected generation, the CLI accepts JSON directly or on stdin.
+
+```sh
+echo '{"season":"2025-26","season_type":"Regular Season","steps":[{"wl":"W"},{"stat":"ast","min_value":5}],"metric":"pts","calculation":"average","rank":"desc","minimum":10}' | .venv/bin/nbatools-cli structured-query -
+```
+
+Pipe the same JSON into `.venv/bin/python -m tools.measure_search` for local cold
+and warm response time, file opens, peak RSS and uncompressed response bytes.
 
 ## Player-game checks
 
@@ -39,7 +46,7 @@ keep the three exported variables in the same shell and run both commands.
 The [independent check](../tests/engine/test_real_games.py) derives winners from
 final scores and orders exact fractions from raw player rows. Review the shared
 selection path and independently check another compatible combination of
-inputs before accepting this milestone. Automatic CI currently targets main.
+inputs before accepting this milestone. Routine CI checks main and the reset branch on pushes and incoming PRs.
 
 ## Release safeguards
 

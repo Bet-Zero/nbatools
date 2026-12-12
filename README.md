@@ -2,7 +2,7 @@
 
 This branch is the foundation for a structured, composable NBA statistics product.
 It preserves the website, independent calculations, data acquisition and recovery.
-**Statistical search is unavailable.** The site can save drafts locally.
+Structured search requires a [verified local generation](docs/data.md#reproduce-the-held-generation).
 
 Use a full Git clone, Python 3.12, uv, Node 22, npm and Make. Run these commands
 from the repository root. Setup [restores the reference files](docs/data.md#restore-reference-files)

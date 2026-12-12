@@ -56,9 +56,14 @@ Both transports share safe errors, deadlines, input limits and rate controls.
 
 - `GET /health` reports the running service version. `/freshness` and `/readiness`
   evaluate data separately. A healthy service can have overdue games.
-- `GET /routes` returns an empty list in the routes field.
-- Valid, admitted POSTs to `/query` and `/structured-query` return HTTP 503
-  with `engine_unavailable`. Invalid or excessive requests can be rejected earlier.
+- `GET /routes` lists available search operations.
+- `POST /structured-query` accepts the typed request directly or inside
+  `{"request": ..., "page_size": 20}`. The `result` includes its resolved request,
+  generation, cutoff, full samples and at most 50 groups. Pass the generation
+  back for a subsequent offset or a zero-based group index in `drill`. In a
+  drill, offset pages the supporting games. Ordinary pages include at most
+  five games per log and 100 IDs per numeric row. A changed generation gives
+  HTTP 409. A version never selects storage. `/query` remains disabled.
 - Stored feedback uses separate credentials and is disabled by default. Admin
   review requires an explicit local opt-in and authentication. No public admin
   endpoint or development fixtures are exposed.

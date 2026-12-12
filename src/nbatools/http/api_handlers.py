@@ -15,7 +15,19 @@ def health_payload() -> dict[str, str]:
 
 
 def routes_payload() -> dict[str, list[str]]:
-    return {"routes": []}
+    return {"routes": ["structured-query"]}
+
+
+def search_response(
+    endpoint: str, body: dict[str, Any], client_id: str | None, deadline: float
+) -> tuple[int, dict]:
+    if endpoint == "/query":
+        return engine_unavailable(client_id)
+    from nbatools.http.search import run_search
+
+    return ADMISSION_CONTROLLER.run_query(
+        client_id, lambda: run_search(endpoint, body), deadline=deadline
+    )
 
 
 def engine_unavailable(client_id: str | None) -> tuple[int, dict[str, Any]]:

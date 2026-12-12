@@ -10,7 +10,7 @@ from nbatools.data.seasons import int_to_season
 
 Metric = Literal["pts", "ast", "reb"]
 Venue = Literal["home", "away", "neutral"]
-Positive = Annotated[int, Field(strict=True, gt=0)]
+Positive = Annotated[int, Field(strict=True, gt=0, le=2147483647)]
 Bound = Annotated[int, Field(strict=True, ge=0)]
 
 
@@ -41,7 +41,7 @@ class Threshold(_Input):
 
 
 class Last(_Input):
-    last: Positive
+    last: Positive = Field(le=100000)
 
 
 class PlayerGameRequest(_Input):
@@ -52,15 +52,17 @@ class PlayerGameRequest(_Input):
     metric: Metric
     calculation: Literal["games", "count", "total", "average"]
     group_by: Literal["player", "player_venue"] = "player"
-    minimum: Positive = 1
+    minimum: Positive = Field(default=1, le=100000)
     rank: Literal["asc", "desc"] | None = None
-    limit: Positive | None = None
+    limit: Positive | None = Field(default=None, le=100000)
 
     @model_validator(mode="after")
     def check_scope(self) -> Self:
         if self.season != int_to_season(int(self.season[:4])):
             raise ValueError("Expected consecutive season years")
         ids = self.player_ids
+        if len(self.steps) > 32 or (ids and len(ids) > 64):
+            raise ValueError("Use at most 32 steps and 64 players")
         if ids is not None and (not ids or len(set(ids)) != len(ids)):
             raise ValueError("Specify distinct players or omit player_ids for the league")
         if self.rank and self.calculation == "games":
@@ -79,6 +81,8 @@ class Game:
     pts: int
     ast: int
     reb: int
+    team_abbr: str
+    opponent_team_abbr: str
 
 
 @dataclass(frozen=True)
@@ -87,6 +91,8 @@ class Sample:
     players: int
     total: int
     average: float | None
+    start_date: date | None
+    end_date: date | None
 
 
 @dataclass(frozen=True)

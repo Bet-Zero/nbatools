@@ -57,3 +57,29 @@ def serve(
         print("uvicorn is required. Install with: pip install 'nbatools[api]'")
         raise typer.Exit(code=1)
     uvicorn.run("nbatools.http.api:app", host=host, port=port, reload=reload)
+
+
+@app.command("structured-query")
+def structured_query(request: str):
+    """Execute a JSON request or read it from stdin with '-'."""
+    import sys
+
+    _search(
+        "/structured-query", sys.stdin.buffer.read(8193) if request == "-" else request.encode()
+    )
+
+
+def _search(endpoint: str, raw: bytes):
+    import json
+
+    from nbatools.http.admission_control import AdmissionRejected, parse_and_validate_json_body
+    from nbatools.http.search import run_search
+
+    try:
+        body = parse_and_validate_json_body(raw, endpoint)
+    except (ValueError, AdmissionRejected) as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    status, result = run_search(endpoint, body)
+    print(json.dumps(result, ensure_ascii=False, allow_nan=False))
+    if status != 200:
+        raise typer.Exit(1)

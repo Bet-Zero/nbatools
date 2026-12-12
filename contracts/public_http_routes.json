@@ -30,6 +30,16 @@
       "code": "validation_error",
       "content_type": "application/json"
     },
+    "generation_changed": {
+      "status": 409,
+      "code": "generation_changed",
+      "content_type": "application/json"
+    },
+    "missing_evidence": {
+      "status": 422,
+      "code": "missing_evidence",
+      "content_type": "application/json"
+    },
     "engine_unavailable": {
       "status": 503,
       "code": "engine_unavailable",

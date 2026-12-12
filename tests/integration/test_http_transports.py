@@ -335,9 +335,9 @@ def test_contract_records_intentional_local_only_route_differences() -> None:
 
 
 @pytest.mark.parametrize("path", ["/query", "/structured-query"])
-def test_search_disabled_across_transports(path: str, caplog: pytest.LogCaptureFixture):
+def test_invalid_search_across_transports(path: str, caplog: pytest.LogCaptureFixture):
     body = {"query": "private user request", "route": "irrelevant"}
-    expected = CONTRACT["errors"]["engine_unavailable"]
+    expected = CONTRACT["errors"]["engine_unavailable" if path == "/query" else "validation_error"]
     response = CLIENT.post(path, json=body)
     assert response.status_code == expected["status"]
     payload = response.json()
@@ -367,7 +367,7 @@ def test_operational_endpoints_remain_available(path):
     payload = json.loads(handler.wfile.getvalue())
     assert response.json() == payload
     if path == "/routes":
-        assert payload == {"routes": []}
+        assert payload == {"routes": ["structured-query"]}
     else:
         assert payload["status"] == "ok" and payload["version"]
 
@@ -378,7 +378,7 @@ def test_search_quota_still_shared_between_endpoints(monkeypatch):
     monkeypatch.setenv("NBATOOLS_ADMISSION_CONTROLS", "true")
     controller = AdmissionController(query_limit=1)
     monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", controller)
-    assert CLIENT.post("/structured-query", json={}).status_code == 503
+    assert CLIENT.post("/structured-query", json={}).status_code == 422
     rejected = CLIENT.post("/query", json={})
     assert rejected.status_code == 429
     assert rejected.json()["error"] == "rate_limited"
@@ -426,3 +426,96 @@ def test_ui_assets_in_local_server(tmp_path, monkeypatch, filename):
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("image/svg+xml")
     assert response.text == "<svg/>"
+
+
+def both(path, body, status=200):
+    response = CLIENT.post(path, json=body)
+    handler = _new_vercel_handler(path, method="POST")
+    raw = json.dumps(body).encode()
+    handler.headers["Content-Length"] = str(len(raw))
+    handler.rfile = BytesIO(raw)
+    handler.do_POST()
+    handler.send_response.assert_called_once_with(status)
+    assert response.status_code == status, response.text[:200]
+    hosted = json.loads(handler.wfile.getvalue())
+    local = response.json()
+    for payload in (hosted, local):
+        payload.pop("request_id", None)
+    assert hosted == local
+    return local
+
+
+def test_search_budgets_and_strict_ids():
+    base = {
+        "season": "2025-26",
+        "season_type": "Regular Season",
+        "calculation": "count",
+        "metric": "pts",
+    }
+    for ids in ([True], ["1"], [0], [1, 1]):
+        assert (
+            both("/structured-query", dict(base, player_ids=ids), 422)["error"]
+            == "validation_error"
+        )
+    assert (
+        both("/structured-query", {"request": base, "offset": 10}, 422)["error"]
+        == "validation_error"
+    )
+    assert (
+        both("/structured-query", {"request": base, "drill": 0}, 422)["error"] == "validation_error"
+    )
+    assert (
+        both("/structured-query", {"request": base, "page_size": 51}, 422)["error"]
+        == "validation_error"
+    )
+
+
+@pytest.mark.needs_data
+def test_structured_journey(restored_data, monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    path = "/structured-query"
+
+    def board(minimum=5, maximum=None, metric="pts", **changes):
+        return dict(
+            {
+                "season": "2025-26",
+                "season_type": "Regular Season",
+                "steps": [{"wl": "W"}, {"stat": "ast", "min_value": minimum, "max_value": maximum}],
+                "metric": metric,
+                "calculation": "average",
+                "rank": "desc",
+                "minimum": 10,
+            },
+            **changes,
+        )
+
+    for request, count, leader, games, total, unit in [
+        (board(6), 59, 1629029, 36, 1276, "PPG"),
+        (board(5, 5), 9, 1628983, 10, 311, "PPG"),
+        (board(metric="ast"), 91, 203999, 42, 480, "APG"),
+        (board(), 91, 1629029, 38, 1344, "PPG"),
+    ]:
+        result = both(path, request)["result"]
+        top = result["rows"][0]
+        assert result["group_count"] == count and result["unit"] == unit
+        assert (top["rank"], top["player_id"], top["value"]) == (1, leader, total / games)
+        assert (top["sample"]["performances"], top["sample"]["total"]) == (games, total)
+    assert result["generation"] == restored_data.name
+    page = {"request": result["request"], "generation": result["generation"], "page_size": 7}
+    later = both(path, dict(page, offset=7))["result"]
+    assert later["rows"] == result["rows"][7:14] and later["qualified"] == result["qualified"]
+    assert both(path, dict(page, generation="different"), 409)["error"] == "generation_changed"
+    log = []
+    page["page_size"] = 13
+    for offset in range(0, games, 13):
+        detail = both(path, dict(page, offset=offset, drill=0))["result"]
+        row = detail["rows"][0]
+        assert detail["has_more"] == (offset + 13 < games)
+        assert row["sample"] == top["sample"] and row["rank"] == 1
+        log.extend(row["value"])
+    assert [r["game_id"] for r in log] == top["game_ids"]
+    for side, n, points in [("home", 20, 709), ("away", 18, 635)]:
+        values = [g["pts"] for g in log if g["venue"] == side]
+        assert (len(values), sum(values)) == (n, points)
