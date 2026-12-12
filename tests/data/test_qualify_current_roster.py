@@ -1,5 +1,6 @@
 """Roster qualification keeps service, appearances, role and clock sources distinct."""
 
+import csv
 import hashlib
 import json
 
@@ -155,3 +156,62 @@ def test_require_complete_paired_five_player_lineups():
         roster._validate_roles(pd.concat([players, players]), roles)
     with pytest.raises(ValueError, match="Each team"):
         roster._validate_roles(players.iloc[:6], {k: v for k, v in roles.items() if k[1] == 10})
+
+
+@pytest.mark.needs_data
+def test_official_role_packets_do_not_override_corrected_stats_or_dnp(restored_data):
+    proof = restored_data / roster.SOURCES
+    if not proof.exists():
+        assert not (restored_data / roster.ROLE_SOURCES).exists()
+        assert not (restored_data / roster.ROLES).exists()
+        return
+    pins = json.loads(proof.read_text())["dependencies"]
+    assert pins[roster.RECEIPT] == roster.RECEIPT_SHA256
+    if (
+        hashlib.sha256((restored_data / roster.RECEIPT).read_bytes()).hexdigest()
+        != roster.RECEIPT_SHA256
+    ):
+        return
+    for key, checksum in pins.items():
+        assert hashlib.sha256((restored_data / key).read_bytes()).hexdigest() == checksum
+
+    def by_game(name):
+        with (restored_data / name).open() as stream:
+            rows = list(csv.DictReader(stream))
+        result = {(r["game_id"], int(r["player_id"])): r for r in rows}
+        assert len(result) == len(rows) == 7844
+        return result
+
+    games, roles = by_game(roster.BOXES), by_game(roster.ROLES)
+    assert games.keys() == roles.keys()
+    sources = json.loads((restored_data / roster.ROLE_SOURCES).read_bytes())
+    assert len(sources) == len({r["boxScoreTraditional"]["gameId"] for r in sources}) == 53
+    played = dnp = 0
+    for item in sources:
+        box = item["boxScoreTraditional"]
+        game = box["gameId"]
+        for side in ("awayTeam", "homeTeam"):
+            starters = 0
+            for p in box[side]["players"]:
+                key = game, p["personId"]
+                if not p["statistics"]["minutes"]:
+                    dnp += 1
+                    assert key not in roles
+                    continue
+                played += 1
+                assert (
+                    int(roles[key]["team_id"]) == int(games[key]["team_id"]) == box[side]["teamId"]
+                )
+                assert roles[key]["starter_position_raw"] == p["position"]
+                assert int(roles[key]["starter_flag"]) == bool(p["position"])
+                starters += bool(p["position"])
+            assert starters == 5
+    assert (played, dnp) == (1142, 221)
+
+    # The Traditional role sources predate corrected assists in one game and
+    # disagree on overtime allocations in another. Retain the player log values.
+    assert games["0022601218", 203076]["ast"] == "6"
+    assert games["0022601218", 1642273]["ast"] == "3"
+    seconds = {1630530: 2031.3, 1642274: 1194.4, 1630570: 838.7, 1630224: 1882.6}
+    for pid, actual in seconds.items():
+        assert float(games["0022601219", pid]["minutes"]) * 60 == pytest.approx(actual)

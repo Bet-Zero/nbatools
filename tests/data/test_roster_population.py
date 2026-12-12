@@ -253,3 +253,72 @@ def test_every_season_and_team_stint_against_raw_appearances(restored_data):
                 not by_id[pid]["experience_years"] and pid not in supplement
                 for pid in population.player_id
             )
+
+
+@pytest.mark.needs_data
+def test_direct_service_filters_for_the_eight_departures(restored_data, monkeypatch, tmp_path):
+    from nbatools.engine import PlayerGameRequest, execute
+
+    if not (restored_data / rosters.SOURCES).is_file():
+        assert not (restored_data / rosters.SERVICE).exists()
+        return
+    if not rosters._matches_current(rosters.SERVICE):
+        assert not rosters._matches_current(rosters.ROLES)
+        return
+
+    with (restored_data / rosters.BOXES).open() as stream:
+        games = list(csv.DictReader(stream))
+    with (restored_data / rosters.SERVICE).open() as stream:
+        services = list(csv.DictReader(stream))
+    assert len(services) == len({r["player_id"] for r in games}) == 492
+    assert {r["player_id"] for r in games} == {r["player_id"] for r in services}
+    assert sum(r["experience_years"] == "0" for r in services) == 63
+    with (restored_data / rosters.ROSTER).open() as stream:
+        latest = {int(r["player_id"]): r for r in csv.DictReader(stream)}
+    expected = {}
+    for row in services:
+        pid = int(row["player_id"])
+        years = int(row["experience_years"])
+        if latest[pid]["experience_years"]:
+            assert years == int(float(latest[pid]["experience_years"]))
+        else:
+            expected[pid] = years
+    assert expected == DEPARTED
+
+    def request(pid, years):
+        return PlayerGameRequest(
+            season=rosters.SEASON,
+            season_type=rosters.KIND,
+            player_ids=[pid],
+            metric="pts",
+            calculation="total",
+            steps=[dict(stat="experience_years", min_value=years, max_value=years)],
+        )
+
+    recovered = 0
+    for pid, years in DEPARTED.items():
+        raw = {r["game_id"]: int(r["pts"]) for r in games if int(r["player_id"]) == pid}
+        result = execute(request(pid, years))
+        assert result.complete and result.excluded == 0
+        (row,) = result.rows
+        assert row.player_id == pid and set(row.game_ids) == set(raw)
+        assert row.value == sum(raw.values())
+        recovered += len(raw)
+        if pid == 1631207:
+            assert set(raw) == {"0022600192", "0022600029"} and row.value == 2
+    assert recovered == 30
+    # A valid zero is distinct from missing evidence after the daily receipt changes.
+    before = execute(request(1631207, 5))
+    assert before.complete and not before.rows and before.excluded == 0
+    verify = rosters.verify
+    changed = tmp_path / "receipt.json"
+    changed.write_text("{}")
+    monkeypatch.setattr(
+        rosters,
+        "verify",
+        lambda key, **options: changed if key == rosters.RECEIPT else verify(key, **options),
+    )
+    after = execute(request(1631207, 4))
+    assert not after.complete and not after.rows and after.excluded == 2
+    with pytest.raises(ValueError, match="unavailable"):
+        rosters.require_role_evidence(rosters.SEASON, rosters.KIND)
