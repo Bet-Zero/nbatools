@@ -1,7 +1,5 @@
 """One season of player boxes with verified team outcomes and appearance evidence."""
 
-import hashlib
-import json
 from dataclasses import dataclass
 from datetime import date
 
@@ -12,20 +10,15 @@ from nbatools.data.data_source import (
     DataSourceError,
     data_exists,
     data_generation_context,
-    data_path,
-    data_read_csv,
-    data_read_text,
     data_source_cache_key,
-    verified_generation_files,
 )
 from nbatools.data.dataframe_cache import FRAME_CACHE
 from nbatools.data.freshness import manifest_entry
 from nbatools.data.game_logs import score_margin_plus_minus
-from nbatools.data.generation_manifest import MANIFEST_PATH, parse_generation_files
 from nbatools.data.participation.observations import rounded_zero_participation
-from nbatools.data.qualified_slices import served_paths
 from nbatools.data.schemas import normalize_season_type
 from nbatools.data.validation.source_invariants import validate_team_game_pair_invariants
+from nbatools.data.verified import read_csv, verify
 
 
 class EvidenceUnavailable(Exception):
@@ -60,24 +53,11 @@ def _read_season(generation: str, season: str, season_type: str) -> pd.DataFrame
     if not entry or not entry["raw_complete"]:
         raise EvidenceUnavailable(f"No complete raw coverage for {season} {season_type}")
 
-    # Local restores, including historical partitions with only a completion flag,
-    # must still match the selected generation's inventory.
-    inventory = verified_generation_files()
-    if inventory is None:
-        inventory = parse_generation_files(json.loads(data_read_text(MANIFEST_PATH)), generation)
-    paths = served_paths()
     suffix = f"{season}_{normalize_season_type(season_type)}"
-
-    def verify(path: str) -> None:
-        record = inventory[paths.get(path, path)]
-        with data_path(path).open("rb") as stream:
-            if hashlib.file_digest(stream, "sha256").hexdigest() != record.sha256:
-                raise EvidenceUnavailable(f"Generation checksum mismatch for {path}")
 
     def read(dataset: str) -> pd.DataFrame:
         path = f"raw/{dataset}/{suffix}.csv"
-        verify(path)
-        rows = data_read_csv(path, dtype={"game_id": str})
+        rows = read_csv(path, dtype={"game_id": str})
         rows["game_date"] = pd.to_datetime(rows["game_date"])
         if (
             rows.empty
