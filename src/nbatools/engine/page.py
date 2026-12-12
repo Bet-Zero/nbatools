@@ -41,10 +41,14 @@ def answer(page: Page) -> dict:
         result = execute(
             page.request,
             drill=page.drill,
+            group_slice=slice(start, stop),
             game_slice=slice(start, stop) if page.drill is not None else slice(0, 5),
         )
     if page.drill is None:
-        more = len(result.rows) > stop
+        visible = result.group_count
+        if page.request.calculation != "games" and page.request.limit:
+            visible = min(visible, page.request.limit)
+        more = visible > stop
         rows = tuple(
             replace(
                 row,
@@ -52,7 +56,7 @@ def answer(page: Page) -> dict:
                 if isinstance(row.value, tuple)
                 else row.game_ids[:100],
             )
-            for row in result.rows[start:stop]
+            for row in result.rows
         )
     else:
         row = result.rows[0]

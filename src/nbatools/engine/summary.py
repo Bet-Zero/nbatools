@@ -120,6 +120,44 @@ def number(value):
     return value.item() if isinstance(value, np.generic) else value
 
 
+def measurement(metric, totals, divisor, wins, losses):
+    """Aggregate a metric at source precision for one sample or a batch of groups."""
+    total = totals.get(metric)
+    average = numerator = denominator = None
+    if metric in ADVANCED:
+        if isinstance(divisor, np.ndarray):
+            keys = ADVANCED_INPUTS[metric]
+            values = zip(*(totals[k] for k in keys))
+            average = np.fromiter(
+                (advanced_measure(dict(zip(keys, x)), metric)[0] for x in values), dtype=float
+            )
+        else:
+            average, numerator, denominator = advanced_measure(totals, metric)
+    elif metric in RATES:
+        if metric in SHOTS:
+            numerator, denominator = shooting_basis(totals, metric)
+        else:
+            numerator, denominator = wins, wins + losses
+        num, den = numerator, denominator
+        if metric == "ts_pct" and num is not None:
+            num, den = 25 * num, 50 * totals["fga"] + 22 * totals["fta"]
+        if isinstance(den, np.ndarray):
+            average = np.divide(num, den, out=np.full(len(den), np.nan), where=den > 0)
+        elif num is not None and den and den > 0:
+            average = num / den
+    elif total is not None and (isinstance(divisor, np.ndarray) or divisor):
+        scale = {"minutes": 600, "game_score": 10}.get(metric, 1)
+        if scale == 1:
+            average = total / divisor
+        else:
+            ticks = (
+                np.rint(total * scale) if isinstance(total, np.ndarray) else round(total * scale)
+            )
+            total = ticks / scale
+            average = ticks / (scale * divisor)
+    return total, average, numerator, denominator
+
+
 def sample(rows: pd.DataFrame, metric: str) -> Sample:
     n = len(rows)
     columns = list(
@@ -138,7 +176,11 @@ def sample(rows: pd.DataFrame, metric: str) -> Sample:
         )
     )
     if n:
-        values = rows[columns].to_numpy(dtype=float, na_value=np.nan).sum(axis=0)
+        # Keep memory proportional to a column for multi-decade samples.
+        if n > 10000:
+            values = (float(rows[k].to_numpy(dtype=float, na_value=np.nan).sum()) for k in columns)
+        else:
+            values = rows[columns].to_numpy(dtype=float, na_value=np.nan).sum(axis=0)
         totals = {
             k: None if np.isnan(v) else int(v) if v.is_integer() else float(v)
             for k, v in zip(columns, values)
@@ -167,31 +209,12 @@ def sample(rows: pd.DataFrame, metric: str) -> Sample:
     if len(sides) != n:
         for field in side_measures.intersection(totals):
             totals[field] = number(sides[field].sum(min_count=len(sides)))
-    total = totals.get(metric)
-    numerator = denominator = None
     divisor = len(sides) if metric in side_measures else n
-    average = total / divisor if divisor and total is not None else None
-    if metric == "minutes" and total is not None and n:
-        ticks = round(total * 600)
-        total = totals[metric] = ticks / 600
-        average = ticks / (600 * n)
-    if metric == "game_score" and total is not None and n:
-        tenths = int(np.rint(rows[metric].to_numpy() * 10).sum())
-        total = totals[metric] = tenths / 10
-        average = tenths / (10 * n)
+    total, average, numerator, denominator = measurement(metric, totals, divisor, wins, losses)
+    if total is not None:
+        totals[metric] = total
     if metric in RATINGS:
         average, numerator, denominator = rating_value(rows, metric)
-    if metric in ADVANCED:
-        average, numerator, denominator = advanced_measure(totals, metric)
-    elif metric in RATES:
-        if metric in SHOTS:
-            numerator, denominator = shooting_basis(totals, metric)
-        else:
-            numerator, denominator = wins, wins + losses
-        if numerator is not None and denominator and denominator > 0:
-            average = numerator / denominator
-            if metric == "ts_pct":
-                average = 25 * numerator / (50 * totals["fga"] + 22 * totals["fta"])
     return Sample(
         n,
         players,

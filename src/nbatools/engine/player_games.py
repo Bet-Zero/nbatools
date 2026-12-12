@@ -4,6 +4,7 @@ from dataclasses import replace
 from itertools import groupby
 from operator import attrgetter
 
+import numpy as np
 import pandas as pd
 
 from nbatools.data.basketball import POPULATION, SERIES, attach, franchise_population
@@ -20,6 +21,7 @@ from nbatools.data.ratings import RATINGS, ratings
 from nbatools.data.seasons import int_to_season
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.court import court_rows, lineup_rows, validate_basis
+from nbatools.engine.groups import Batch, can_batch
 from nbatools.engine.models import (
     Context,
     Logic,
@@ -81,13 +83,54 @@ def _project(rows, request, conditions):
                 fields.update(
                     prefix + k for k in ("pts", "fga", "fgm", "fta", "ftm", "fg3m", "fg3a")
                 )
-    return rows.drop(
-        columns=[k for k in rows if k.startswith(("team_", "opp_")) and k not in fields]
+    unused = {"is_home", "is_away", "reported_minutes", "opponent_team_name"}
+    if not any(isinstance(s, Threshold) and s.stat == "minutes" for s in conditions):
+        unused.update({"exact_minutes", "minutes_resolution"})
+    result = rows.drop(
+        columns=[
+            k for k in rows if k in unused or (k.startswith(("team_", "opp_")) and k not in fields)
+        ]
     )
+    return result
+
+
+def _compact(rows):
+    """Release wide box blocks before holding several decades of data in memory."""
+    casts = {}
+    for col in rows.select_dtypes(include="int64"):
+        target = "int32" if col.endswith("_id") else "int16"
+        bounds = np.iinfo(target)
+        if rows[col].min() >= bounds.min and rows[col].max() <= bounds.max:
+            casts[col] = target
+    for col in rows.select_dtypes(include=["object", "string"]):
+        casts[col] = "category"
+    return rows.astype(casts)
+
+
+def _combine(parts):
+    if len(parts) == 1:
+        return parts[0]
+    # Concatenate recurring labels as integer codes. The sorted common
+    # dictionary preserves deterministic ties across seasons and renames.
+    for k in parts[0].select_dtypes(include="category"):
+        if not all(
+            k in table and isinstance(table[k].dtype, pd.CategoricalDtype) for table in parts
+        ):
+            continue
+        labels = sorted({v for table in parts for v in table[k].cat.categories})
+        for table in parts:
+            table[k] = table[k].cat.set_categories(labels)
+    joined = pd.concat(parts, ignore_index=True)
+    parts.clear()
+    return joined
 
 
 def execute(
-    request: PlayerGameRequest, *, drill: int | None = None, game_slice: slice | None = None
+    request: PlayerGameRequest,
+    *,
+    drill: int | None = None,
+    game_slice: slice | None = None,
+    group_slice: slice | None = None,
 ) -> PlayerGameResult:
     """Read only the pinned generation across the entire calculation."""
     with data_generation_context():
@@ -215,7 +258,8 @@ def execute(
             elif request.player_ids and request.basis == "game":
                 parts.append(rows[rows.player_id.isin(people.union(request.player_ids))])
             else:
-                parts.append(_project(rows, request, conditions))
+                projection = _project(rows, request, conditions)
+                parts.append(_compact(projection) if end - start >= 2 else projection)
         if (request.period or request.basis != "game") and set(request.player_ids or ()) - set(
             player_labels
         ):
@@ -237,11 +281,11 @@ def execute(
                 summary,
                 summary,
                 len(units),
-                tuple(units[: request.limit]),
+                tuple(units[: request.limit][group_slice or slice(None)]),
                 (credit,),
                 identities=identities,
             )
-        combined = parts[0] if len(parts) == 1 else pd.concat(parts, ignore_index=True)
+        combined = _combine(parts)
         if request.basis != "game":
             combined, credit = court_rows(request, combined)
             notes.append(credit)
@@ -251,6 +295,7 @@ def execute(
             replace(part, rows=combined),
             drill=drill,
             game_slice=game_slice,
+            group_slice=group_slice,
             players=source,
             history=history,
             population=population if postseason_history else None,
@@ -274,30 +319,39 @@ def _rank(rows: list[PlayerRow], descending: bool) -> list[PlayerRow]:
     return ranked + [r for r in rows if r.value is None]
 
 
+def _dimensions(request, rows):
+    dimensions = (*request.groups, "presence") if request.split_by_player else request.groups
+    if request.basis == "on_off":
+        dimensions = (*dimensions, "presence_state")
+    if "month" in request.groups:
+        rows["month"] = rows.game_date.dt.strftime("%Y-%m")
+    if "decade" in request.groups:
+        rows["decade"] = rows.season.str[:3] + "0s"
+    return {k: GROUP_FIELDS.get(k, k) for k in dimensions}
+
+
+def _labels(dims, group):
+    first = group.iloc[0]
+    return {k: number(first[c]) for k, c in dims.items()}
+
+
 def _groups(request, rows):
     if rows.empty:
         return
     if request.sequence:
         yield from sequence_groups(request, rows)
         return
-    dimensions = (*request.groups, "presence") if request.split_by_player else request.groups
-    if request.basis == "on_off":
-        dimensions = (*dimensions, "presence_state")
-    if not dimensions:
+    dims = _dimensions(request, rows)
+    if not dims:
         yield {}, rows
         return
-    if "month" in request.groups:
-        rows["month"] = rows.game_date.dt.strftime("%Y-%m")
-    if "decade" in request.groups:
-        rows["decade"] = rows.season.str[:3] + "0s"
-    keys = [GROUP_FIELDS.get(k, k) for k in dimensions]
+    keys = list(dims.values())
     grouped = rows.groupby(keys, dropna=False, observed=True)
     if grouped.ngroups > 5000:
         raise UnsupportedOperation("Too many groups. Narrow the subjects, dates or grouping.")
     for _, group in grouped:
         remaining_query_work()
-        first = group.iloc[0]
-        yield {k: number(first[c]) for k, c in zip(dimensions, keys)}, group
+        yield _labels(dims, group), group
 
 
 def _row(request, dimensions, group, game_slice):
@@ -335,6 +389,7 @@ def _evaluate(
     *,
     drill: int | None = None,
     game_slice: slice | None = None,
+    group_slice: slice | None = None,
     players: pd.DataFrame | None = None,
     history: MembershipEvidence | None = None,
     population: dict | None = None,
@@ -376,6 +431,35 @@ def _evaluate(
                 f"Excluded {missing} rows with unknown {', '.join(attributes)} from groups."
             )
             qualified = qualified[~unknown].copy(deep=False)
+    rows, group_count = _materialize(request, qualified, population, drill, game_slice, group_slice)
+    if request.rank and selection.uncertain:
+        selection.note("Ranks cover verified rows only. Missing games could change the order.")
+    all_sample = sample(matched, request.metric)
+    return PlayerGameResult(
+        request,
+        season.generation,
+        season.cutoff,
+        all_sample,
+        all_sample if matched is qualified else sample(qualified, request.metric),
+        group_count,
+        tuple(rows),
+        tuple(selection.notes),
+        selection.excluded,
+        not selection.uncertain,
+    )
+
+
+def _materialize(request, qualified, population, drill, game_slice, group_slice):
+    if can_batch(request) and not qualified.empty:
+        dims = _dimensions(request, qualified)
+        groups = Batch.grouped(qualified, list(dims.values()))
+        result = []
+        for group, rank, tied in groups.select(request, qualified, group_slice, drill):
+            row = _row(request, _labels(dims, group), group, game_slice)
+            if drill is not None:
+                row = replace(row, value=games(group.iloc[game_slice or slice(None)]))
+            result.append(replace(row, rank=rank, tied=tied))
+        return result, len(groups.starts)
     rows = []
     indices = {}
     for dimensions, group in _groups(request, qualified):
@@ -418,8 +502,6 @@ def _evaluate(
                 indices[(team,)] = empty.index
     if request.rank:
         rows = _rank(rows, request.rank == "desc")
-        if selection.uncertain:
-            selection.note("Ranks cover verified rows only. Missing games could change the order.")
     elif request.player_ids and "player" in request.groups:
         rows.sort(key=lambda r: request.player_ids.index(r.player_id))
     elif request.team_ids and "team" in request.groups:
@@ -435,16 +517,6 @@ def _evaluate(
         row = rows[drill]
         part = qualified.loc[indices[tuple(row.group.values())]]
         rows = [replace(row, value=games(part.iloc[game_slice or slice(None)]))]
-    all_sample = sample(matched, request.metric)
-    return PlayerGameResult(
-        request,
-        season.generation,
-        season.cutoff,
-        all_sample,
-        all_sample if matched is qualified else sample(qualified, request.metric),
-        group_count,
-        tuple(rows),
-        tuple(selection.notes),
-        selection.excluded,
-        not selection.uncertain,
-    )
+    elif group_slice is not None:
+        rows = rows[group_slice]
+    return rows, group_count
