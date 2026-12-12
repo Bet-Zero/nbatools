@@ -47,7 +47,6 @@ _DATASET_NAMES = {
     "player_game_starter_roles": "starter and bench roles",
     "schedule_context_features": "rest and schedule details",
     "player_game_stats": "player box scores",
-    "player_game_availability": "who missed games",
     "player_game_absence_reasons": "why players missed games",
     "player_season_advanced": "usage, assist, rebound and turnover rates",
 }
@@ -59,8 +58,8 @@ _FEATURES = {
     "nationally_televised": "schedule_context_features",
     "with_player": "player_game_stats",
     "opponent_player": "player_game_stats",
-    "without_player": "player_game_availability",
-    "membership_player": "player_game_availability",
+    "without_player": "player_game_stats",
+    "membership_player": "player_game_stats",
     "without_player_reason": "player_game_absence_reasons",
 }
 

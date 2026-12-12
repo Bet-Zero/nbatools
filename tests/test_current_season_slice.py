@@ -6,8 +6,13 @@ import pandas as pd
 import pytest
 
 from nbatools import qualified_slices
+from nbatools.commands import _qualified_query as query
 from nbatools.commands import _seasons
-from nbatools.commands.freshness import compute_current_through, manifest_entry
+from nbatools.commands.freshness import (
+    build_freshness_info,
+    compute_current_through,
+    manifest_entry,
+)
 from nbatools.data_source import (
     data_exists,
     data_glob,
@@ -65,9 +70,11 @@ def generation(tmp_path, monkeypatch):
                     ("games", GAMES, "raw"),
                     ("schedule", SCHEDULE, "raw"),
                     ("game_features", "processed/game_features/x.csv", "processed"),
+                    ("player_game_stats", "raw/player_game_stats/x.csv", "raw"),
                 )
             ],
         },
+        "source_as_of": "2026-12-05T12:00:00+00:00",
     }
     (root / SLICE / "receipt.json").write_text(json.dumps(receipt))
     (data / "metadata").mkdir(parents=True)
@@ -113,6 +120,49 @@ def test_receipt_is_checked_once_per_generation_not_per_read(generation):
         assert data_exists(GAMES)
         data_read_csv(GAMES)
     assert len(checks) <= 2  # Reading the receipt, then mapping its files.
+
+
+def test_current_box_score_absences_do_not_require_optional_reports(generation):
+    scope = {"season": "2026-27", "season_type": "Regular Season"}
+    for route, kwargs in (
+        ("team_record", {"without_player": "Example Player"}),
+        ("player_game_summary", {"without_player": "Example Player"}),
+        ("game_finder", {"membership_player": "Example Player"}),
+    ):
+        coverage = query.query_scope(route, {**scope, **kwargs})
+        assert coverage["through"] == "2026-12-04"
+        assert "player_game_availability" not in coverage["qualified_datasets"]
+
+    with pytest.raises(query.UnqualifiedRequest, match="Why players missed games"):
+        query.query_scope(
+            "team_record",
+            {**scope, "without_player": "Example Player", "without_player_reason": "reported_rest"},
+        )
+
+
+@pytest.mark.parametrize(("missing", "status"), [((), "fresh"), (("0022601234",), "stale")])
+def test_current_freshness_agrees_with_due_games(generation, monkeypatch, missing, status):
+    from datetime import UTC, datetime
+
+    from nbatools import readiness
+
+    regular = readiness.SliceEvidence(
+        season="2026-27",
+        season_type="Regular Season",
+        trusted=True,
+        validation_state="passed",
+        generation_id="gen-a",
+        current_through="2026-12-04",
+        expected_current_through="2026-12-04",
+        schedule_complete=False,
+        missing_due_game_ids=missing,
+    )
+    snapshot = readiness.ReadinessSnapshot("gen-a", True, None, regular, None)
+    result = readiness.evaluate_readiness(snapshot, checked_at=datetime(2026, 12, 8, tzinfo=UTC))
+    monkeypatch.setattr(readiness, "build_readiness_info", lambda **kwargs: result)
+    info = build_freshness_info()
+    assert info.status == info.seasons[0].status == status
+    assert info.current_through == "2026-12-04"
 
 
 def test_slice_with_a_failing_receipt_is_not_served(generation):
