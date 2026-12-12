@@ -223,6 +223,7 @@ def monitor(store, *, checked=None):
         if stamp < datetime.fromisoformat(active["published_at"]):
             raise ValueError("Cannot probe before the active generation was available")
         probe = local_probe(store, active["generation_id"], stamp)
+        local.check_answers(store, active, probe["answers"])
         return dict(
             state="healthy" if probe["monitor"] else "failed",
             target="isolated",

@@ -135,3 +135,26 @@ def test_independent_archive_rehashes_every_member_and_detects_wrong_manifest(tm
     )
     with pytest.raises(ValueError, match="member verification"):
         store.archive_candidate(tmp_path, target, manifest, NOW)
+
+
+def test_invalid_archive_stays_invalid_after_rehash(tmp_path):
+    path = tmp_path / "generation.zip"
+    path.write_bytes(b"deliberately invalid ZIP")
+    receipt = dict(
+        generation_id="daily",
+        manifest_sha256="f" * 64,
+        archive_sha256=store.digest(path),
+        archive_bytes=path.stat().st_size,
+    )
+    (tmp_path / "backup-receipt.json").write_bytes(store.encode(receipt))
+    with pytest.raises(ValueError, match="backup identity"):
+        store.verify_archive(tmp_path, "daily", "f" * 64)
+
+
+def test_bare_generation_and_manifest_cannot_masquerade_as_predecessor(tmp_path):
+    raw = store.encode(dict(verified_pointer=dict(generation_id="fake", manifest_sha256="a" * 64)))
+    digest = store.sha(raw)
+    (tmp_path / "receipts").mkdir()
+    (tmp_path / "receipts" / f"{digest}.json").write_bytes(raw)
+    with pytest.raises(ValueError, match="Incomplete predecessor"):
+        store.previous_pointer(tmp_path, dict(base_receipt_sha256=digest))

@@ -32,9 +32,10 @@ from nbatools.pipeline.generation_publication import (
 )
 from nbatools.pipeline.local_snapshot import check_tree, digest
 from nbatools.pipeline.official_schedule import official_final_rows
-from tools.cloud_backup import MAX_ARCHIVE, inventory, restore_backup
+from tools.cloud_backup import BACKUP_MAX_MANIFEST_BYTES, MAX_ARCHIVE, inventory, restore_backup
 from tools.cloud_refresh import _inspect_mirror_core
 from tools.daily_data_trial import BACKUP_RECEIPT
+from tools.daily_probe import answer_hashes, reference_samples
 from tools.readiness_refresh import SourceCache
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -164,24 +165,40 @@ def archive_candidate(store, target, manifest, checked):
             )
             _write_once(bundle / "backup-receipt.json", encode(receipt))
             bundle.rename(dest)
+    return verify_archive(dest, target.name, digest(target / MANIFEST_PATH))
+
+
+def verify_archive(dest, generation, manifest_sha):
     receipt = read(dest / "backup-receipt.json")
     path = dest / "generation.zip"
     if (
-        digest(path) != receipt["archive_sha256"]
+        path.stat().st_size > MAX_ARCHIVE
         or path.stat().st_size != receipt["archive_bytes"]
-        or receipt["manifest_sha256"] != digest(target / MANIFEST_PATH)
-        or receipt["data_bytes"] != sum(row.size_bytes for row in files.values())
-        or receipt["files"] != len(files)
-        or receipt["generation_id"] != target.name
+        or digest(path) != receipt["archive_sha256"]
+        or receipt["manifest_sha256"] != manifest_sha
+        or receipt["generation_id"] != generation
+        or not zipfile.is_zipfile(path)
     ):
         raise ValueError("Independent backup identity mismatch")
     with zipfile.ZipFile(path) as zipped:
-        if sorted(zipped.namelist()) != sorted([MANIFEST_PATH, *files]):
+        if zipped.getinfo(MANIFEST_PATH).file_size > BACKUP_MAX_MANIFEST_BYTES:
+            raise ValueError("Backup manifest too large")
+        raw = zipped.read(MANIFEST_PATH)
+        if sha(raw) != manifest_sha:
+            raise ValueError("Independent backup failed member verification for manifest")
+        manifest = json.loads(raw)
+        files = inventory(manifest)
+        if (
+            manifest["generation_id"] != generation
+            or sorted(zipped.namelist()) != sorted([MANIFEST_PATH, *files])
+            or receipt["data_bytes"] != sum(row.size_bytes for row in files.values())
+            or receipt["files"] != len(files)
+        ):
             raise ValueError("Independent backup inventory mismatch")
-        for key in (MANIFEST_PATH, *files):
-            item = zipped.getinfo(key)
-            if item.file_size != (target / key).stat().st_size or sha(zipped.read(item)) != digest(
-                target / key
+        for key, item in files.items():
+            if (
+                zipped.getinfo(key).file_size != item.size_bytes
+                or sha(zipped.read(key)) != item.sha256
             ):
                 raise ValueError(f"Independent backup failed member verification for {key}")
     return receipt
@@ -285,6 +302,18 @@ def previous_pointer(store, receipt):
             receipt_sha256=key,
         )
     prior = read(store / "receipts" / f"{key}.json")
+    if (
+        not {
+            "base_receipt_sha256",
+            "verified_pointer",
+            "workflow_sha",
+            "backup",
+            "observation",
+            "manifest",
+        }
+        <= prior.keys()
+    ):
+        raise ValueError("Incomplete predecessor receipt")
     pointer = publication_pointer(prior)
     if pointer["receipt_sha256"] != key:
         raise ValueError("Predecessor receipt changed")
@@ -292,54 +321,64 @@ def previous_pointer(store, receipt):
 
 
 def verified_active(store, code, *, pointer=None, verify_tree=True):
-    """Verify the pointer, matching publication, saved captures, backup and current bytes."""
+    """Verify the complete receipt chain to the reviewed seed and re-open active evidence."""
     if pointer is None:
         pointer = read(store / POINTER)
-    key = pointer["receipt_sha256"]
-    if not SHA.fullmatch(key):
-        raise ValueError("Invalid active receipt pin")
-    if key == SEED_RECEIPT:
-        if encode(pointer) != encode(
-            previous_pointer(store, {"base_receipt_sha256": SEED_RECEIPT})
-        ):
-            raise ValueError("Seed identity changed")
-        backup = read(BACKUP_RECEIPT)
-    else:
+    current = pointer
+    seen = set()
+    expected_backup = read(BACKUP_RECEIPT)
+    while current["receipt_sha256"] != SEED_RECEIPT:
+        key = current["receipt_sha256"]
+        if not SHA.fullmatch(key) or key in seen:
+            raise ValueError("Invalid or cyclic receipt chain")
+        seen.add(key)
         receipt = read(store / "receipts" / f"{key}.json")
-        if encode(publication_pointer(receipt)) != encode(pointer):
-            raise ValueError("Pointer differs from the active receipt")
-        previous = previous_pointer(store, receipt)
-        proof = source_fingerprint(receipt["observation"])
-        captured = capture_proof(
-            store, store / "captures" / proof, datetime.fromisoformat(receipt["checked_at"])
-        )
-        generation = pointer["generation_id"]
-        if (
-            generation != receipt["manifest"]["generation_id"]
-            or not generation.startswith("daily-shadow-")
-            or Path(generation).name != generation
-        ):
+        if encode(publication_pointer(receipt)) != encode(current):
+            raise ValueError("Pointer differs from its receipt")
+        generation = current["generation_id"]
+        if not generation.startswith("daily-shadow-") or Path(generation).name != generation:
             raise ValueError("Unexpected daily generation")
+        previous = previous_pointer(store, receipt)
+        checked = datetime.fromisoformat(receipt["checked_at"])
+        if datetime.fromisoformat(previous["published_at"]) > checked:
+            raise ValueError("Receipt predates its predecessor")
+        captured = source_fingerprint(receipt["observation"])
+        archive = read(store / "backups" / generation / "backup-receipt.json")
+        if encode(archive) != encode(receipt["backup"]):
+            raise ValueError("Backup receipt does not match the publication")
+        if current is pointer:
+            # Recheck full external bodies for the active generation only. Older
+            # links are pinned by their successor and their retained receipts.
+            captured = capture_proof(store, store / "captures" / captured, checked)
+            expected_backup = archive
         authority = DailyAuthority(
             code,
             previous["generation_id"],
             previous["manifest_sha256"],
             previous["receipt_sha256"],
             captured,
-            digest(store / "backups" / generation / "generation.zip"),
+            archive["archive_sha256"],
         )
         verify_daily_receipt(receipt, authority, rehearsal=True)
-        backup = receipt["backup"]
+        current = previous
+    if encode(current) != encode(previous_pointer(store, {"base_receipt_sha256": SEED_RECEIPT})):
+        raise ValueError("Seed identity changed")
     root = store / TREES / pointer["generation_id"]
-    bundle = store / "backups" / root.name
-    if (
-        read(bundle / "backup-receipt.json") != backup
-        or digest(bundle / "generation.zip") != backup["archive_sha256"]
-    ):
+    actual = verify_archive(store / "backups" / root.name, root.name, pointer["manifest_sha256"])
+    if encode(actual) != encode(expected_backup):
         raise ValueError("Independent backup was lost or changed")
     if verify_tree:
         check_tree(root, pointer["manifest_sha256"])
+        check_answers(store, pointer, answer_hashes(reference_samples(root)))
     return pointer
+
+
+def check_answers(store, pointer, answers):
+    key = pointer["receipt_sha256"]
+    if key != SEED_RECEIPT:
+        prior = read(store / "receipts" / f"{key}.json")
+        if prior["reference_answers"] != answers:
+            raise ValueError("Current answers differ from the verified receipt")
 
 
 def switch_checked(store, old, pointer, verify):
