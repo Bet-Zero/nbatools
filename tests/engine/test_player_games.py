@@ -185,3 +185,28 @@ def test_join_requires_the_correct_side_and_complete_boxes():
         _join_boxes(games, pd.concat([teams, teams]), players)
     with pytest.raises(ValueError, match="wl mismatch"):
         _join_boxes(games, teams.assign(wl=["W", "L"]), players)
+
+
+@pytest.mark.parametrize("metric", ["fg_pct", "fg3_pct", "ft_pct", "efg_pct", "ts_pct"])
+def test_zero_attempts_are_undefined_under_nested_logic_but_missing_is_unknown(metric):
+    season = sample([0, 0, 2, 0])
+    for name in ("fga", "fg3a", "fta"):
+        season.rows[name] = [0, 2, 2, None]
+    for name in ("fgm", "fg3m", "ftm"):
+        season.rows[name] = [0, 0, 1, 0]
+    comparison = {"stat": metric, "min_value": 0.3}
+    negated = {"op": "not", "conditions": [comparison]}
+    either = {"op": "or", "conditions": [comparison, negated]}
+    inverse = {"op": "not", "conditions": [{"op": "or", "conditions": [comparison, {"wl": "L"}]}]}
+    for condition, ids in ((comparison, [3]), (negated, [2]), (either, [3, 2]), (inverse, [])):
+        result = _evaluate(request(steps=[condition]), season)
+        actual = [int(g) for r in result.rows for g in r.game_ids]
+        assert actual == ids
+        if condition != inverse:
+            assert not result.complete and result.excluded == 1
+    # An independent condition can establish a match for either kind of row.
+    through = _evaluate(
+        request(steps=[{"op": "or", "conditions": [either, {"stat": "pts", "max_value": 0}]}]),
+        season,
+    )
+    assert through.complete and through.matched.performances == 4

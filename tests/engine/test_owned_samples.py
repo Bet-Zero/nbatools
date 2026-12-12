@@ -238,3 +238,25 @@ def test_mathematical_ties_survive_fractional_weights(pid, metric, ids, expected
     )
     assert len(result.rows) == 2
     assert all((r.rank, r.tied, r.value) == (1, 2, expected) for r in result.rows)
+
+
+def test_verified_zero_attempts_do_not_make_a_rate_filter_incomplete(restored_data):
+    expected = defaultdict(dict)
+    for row in raw(restored_data, "player_game_stats", "2026-27"):
+        shots = int(row["fg3a"])
+        if int(row["pts"]) >= 5 and shots > 0 and 5 * int(row["fg3m"]) >= 2 * shots:
+            expected[int(row["player_id"])][row["game_id"]] = int(row["pts"])
+    result = ask(
+        season="2026-27",
+        steps=[dict(stat="pts", min_value=5), dict(stat="fg3_pct", min_value=0.40)],
+        calculation="total",
+        rank="desc",
+    )
+    assert result.complete and not result.excluded
+    assert result.group_count == len(expected)
+    totals = {pid: sum(log.values()) for pid, log in expected.items()}
+    for row in result.rows:
+        assert set(row.game_ids) == set(expected[row.player_id])
+        assert row.value == totals[row.player_id]
+        assert row.rank == 1 + sum(n > row.value for n in totals.values())
+        assert row.tied == sum(n == row.value for n in totals.values())

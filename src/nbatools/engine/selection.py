@@ -22,8 +22,9 @@ from nbatools.engine.models import (
     Teams,
     Threshold,
 )
+from nbatools.statistics.aggregate_metrics import METRIC_DESCRIPTORS, shooting_basis
 from nbatools.statistics.box_scores import double_digit_event, game_score
-from nbatools.statistics.shooting import add_advanced_pct_columns
+from nbatools.statistics.shooting import safe_divide
 
 
 class UnsupportedOperation(ValueError):
@@ -40,14 +41,7 @@ def measure(rows: pd.DataFrame, stat: str, prefix: str = "") -> pd.Series:
             else double_digit_event(rows, stat).astype("Int64")
         )
     if stat in get_args(Shooting):
-        source = (
-            rows
-            if not prefix
-            else rows.filter(regex="^" + prefix).rename(
-                columns=lambda col: col.removeprefix(prefix)
-            )
-        )
-        return add_advanced_pct_columns(source, zero_attempts=None)[stat]
+        return safe_divide(*shot_inputs(rows, stat, prefix))
     if stat == "win_pct":
         return rows.wl.eq("L" if prefix == "opp_" else "W").astype(int)
     if stat in ("final_margin", "final_abs_margin"):
@@ -77,9 +71,23 @@ def measure(rows: pd.DataFrame, stat: str, prefix: str = "") -> pd.Series:
     return rows[prefix + stat]
 
 
-def threshold(rows: pd.DataFrame, step: Threshold) -> pd.Series:
+def shot_inputs(rows, stat, prefix):
+    # Avoid copying all team boxes to evaluate a single row-level measurement.
+    inputs = {key: rows[prefix + key] for key in METRIC_DESCRIPTORS[stat].required_columns}
+    if stat == "ts_pct":
+        return 25 * inputs["pts"], 50 * inputs["fga"] + 22 * inputs["fta"]
+    return shooting_basis(inputs, stat)
+
+
+def threshold(rows: pd.DataFrame, step: Threshold, *, negate=False) -> pd.Series:
     prefix = {"team": "team_", "opponent": "opp_", "subject": ""}[step.owner]
-    values = measure(rows, step.stat, prefix)
+    no_attempts = None
+    if step.stat in get_args(Shooting):
+        made, attempts = shot_inputs(rows, step.stat, prefix)
+        no_attempts = attempts.eq(0).fillna(False)
+        values = safe_divide(made, attempts)
+    else:
+        values = measure(rows, step.stat, prefix)
     mask = pd.Series(True, index=rows.index, dtype="boolean")
 
     def bounds(v):
@@ -103,7 +111,11 @@ def threshold(rows: pd.DataFrame, step: Threshold) -> pd.Series:
         if step.max_value is not None:
             impossible |= lower.ge(step.max_value) if step.strict_max else lower.gt(step.max_value)
         result = result.mask(rows.exact_minutes.isna() & ~certain & ~impossible)
-    return result
+    if negate:
+        result = ~result
+    # A known zero denominator has no numerical value. Neither a comparison
+    # nor its inverse can match. A genuinely missing attempt count stays unknown.
+    return result if no_attempts is None else result.mask(no_attempts, False)
 
 
 @dataclass
@@ -163,17 +175,26 @@ class Selection:
                 self.no_roster.add(step.player_id)
         return absent
 
-    def predicate(self, rows: pd.DataFrame, step: Condition) -> pd.Series:
+    def predicate(self, rows: pd.DataFrame, step: Condition, *, negate=False) -> pd.Series:
         remaining_query_work()
         if isinstance(step, Logic):
-            parts = iter(step.conditions)
-            mask = self.predicate(rows, next(parts)).astype("boolean")
             if step.op == "not":
-                return ~mask
+                return self.predicate(rows, step.conditions[0], negate=not negate)
+            # Push negation down to each comparison so undefined rates never
+            # turn into successes, including under a nested NOT.
+            require_all = (step.op == "and") != negate
+            parts = iter(step.conditions)
+            mask = self.predicate(rows, next(parts), negate=negate).astype("boolean")
             for child in parts:
-                other = self.predicate(rows, child)
-                mask = mask & other if step.op == "and" else mask | other
+                other = self.predicate(rows, child, negate=negate)
+                mask = mask & other if require_all else mask | other
             return mask
+        if isinstance(step, Threshold):
+            return threshold(rows, step, negate=negate)
+        match = self.match(rows, step)
+        return ~match if negate else match
+
+    def match(self, rows, step):
         if isinstance(step, Outcome):
             return rows.wl.eq(step.wl)
         if isinstance(step, Location):
@@ -191,7 +212,7 @@ class Selection:
             return rows["team_id" if step.side == "team" else "opponent_team_id"].isin(step.ids)
         if isinstance(step, Presence):
             return self.presence(rows, step)
-        return threshold(rows, step)
+        raise UnsupportedOperation("Unknown game condition.")
 
     @staticmethod
     def conjunctions(steps):
