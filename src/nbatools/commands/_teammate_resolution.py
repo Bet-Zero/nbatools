@@ -389,12 +389,7 @@ def requested_scalar_absence(text: str) -> AvailabilityClause | None:
         r"(?:out|not\s+playing|did\s+not\s+play|dnp|sitting)\b"
     )
     rest_pattern = rf"\b(?:when|while|and)\s+{name}\s+(?:rests?|rested|(?:is|was)\s+resting)\b"
-    sits_pattern = (
-        rf"\b(?:when|while)\s+{name}\s+(?:sits?|sat)(?:\s+out)?\b"
-        r"(?!\s+(?:atop|at|in the (?:paint|lane)|on|near|behind|ahead)\b)"
-    )
     matches = [(m, None) for m in re.finditer(pattern, text)]
-    matches += [(m, None) for m in re.finditer(sits_pattern, text)]
     matches += [(m, "reported_rest") for m in re.finditer(rest_pattern, text)]
     if len(matches) != 1:
         return None

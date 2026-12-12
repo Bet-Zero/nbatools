@@ -4321,6 +4321,24 @@ def _build_parse_state(query: str) -> dict:
             without_player, q_without_absence = detect_without_player(
                 presence_q, resolve_name=resolve_condition_name
             )
+            if without_player is None and (team or player):
+                # Keep the existing absence reader's whole clause and tail
+                # guards when an actor needs teammate context to resolve.
+                def resolve_absent_teammate(phrase):
+                    name = resolve_teammate(
+                        phrase,
+                        team=team,
+                        player=player,
+                        season=season,
+                        start_season=start_season,
+                        end_season=end_season,
+                        season_type=season_type,
+                    )
+                    return name if name and exact_condition_name(phrase, name) else None
+
+                without_player, q_without_absence = detect_without_player(
+                    presence_q, resolve_name=resolve_absent_teammate
+                )
         unresolved_with_player = (
             raw_pair.players
             if raw_pair and raw_pair.mode == "with"
