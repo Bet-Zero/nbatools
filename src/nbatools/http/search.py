@@ -1,6 +1,8 @@
 """Validate either input and dispatch to one engine under a pinned generation and date."""
 
 import json
+from contextlib import contextmanager
+from threading import Lock
 
 from pydantic import ValidationError
 
@@ -8,6 +10,7 @@ from nbatools.data.basketball import franchise_population
 from nbatools.data.data_source import data_generation_context
 from nbatools.data.player_games import CoverageGap, load_player_season
 from nbatools.data.seasons import request_calendar
+from nbatools.deadlines import QueryWorkExpired, remaining_query_work
 from nbatools.engine import EvidenceUnavailable, PlayerGameRequest
 from nbatools.engine.models import MissingGroup
 from nbatools.engine.page import GenerationChanged, Page, answer, resolved_request
@@ -17,6 +20,26 @@ from nbatools.http.admission_control import (
     validate_body_size,
     validate_json_budget,
 )
+
+# Keep the three general admission slots, but avoid materializing multiple
+# league-wide histories at once inside one 1 GiB query process.
+_HISTORY_SLOT = Lock()
+
+
+@contextmanager
+def history_capacity(request: PlayerGameRequest):
+    years = int((request.end_season or request.season)[:4]) - int(request.season[:4]) + 1
+    if request.subject != "player" or request.player_ids or years <= 8:
+        yield
+        return
+    budget = remaining_query_work()
+    if not _HISTORY_SLOT.acquire(timeout=budget if budget is not None else -1):
+        raise QueryWorkExpired("History query exceeded its original deadline")
+    try:
+        remaining_query_work()
+        yield
+    finally:
+        _HISTORY_SLOT.release()
 
 
 def failure(status: int, code: str, detail: str) -> tuple[int, dict]:
@@ -74,7 +97,8 @@ def run_search(endpoint: str, body: dict) -> tuple[int, dict]:
                 "The resolved search is too large to page. Use fewer conditions or IDs.",
             )
         try:
-            result = answer(page)
+            with history_capacity(page.request):
+                result = answer(page)
             result["notes"] = [*notes, *result["notes"]]
             return 200, {"ok": True, "result": result}
         except GenerationChanged:

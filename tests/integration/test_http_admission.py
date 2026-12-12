@@ -187,3 +187,33 @@ def test_fastapi_rejects_body_before_json_parsing() -> None:
 
     assert response.status_code == HTTPStatus.REQUEST_ENTITY_TOO_LARGE
     assert response.json()["error"] == "payload_too_large"
+
+
+def test_league_history_waits_within_the_existing_deadline_without_blocking_small_queries():
+    from nbatools.engine import PlayerGameRequest
+    from nbatools.http.search import history_capacity
+
+    base = dict(
+        season="1996-97",
+        end_season="2025-26",
+        season_type="Regular Season",
+        metric="pts",
+        calculation="total",
+    )
+    full = PlayerGameRequest(**base)
+
+    def run(request):
+        with history_capacity(request):
+            return True
+
+    immediate = AdmissionController(query_timeout_seconds=0.1)
+    with history_capacity(full):
+        for small in [dict(player_ids=[2544]), dict(subject="team"), dict(end_season=None)]:
+            assert immediate.run_query("small", lambda: run(PlayerGameRequest(**(base | small))))
+        with pytest.raises(AdmissionRejected) as caught:
+            immediate.run_query("large", lambda: run(full))
+        assert caught.value.error == "execution_timeout"
+    # A failing calculation also releases its reserved capacity.
+    with pytest.raises(ValueError), history_capacity(full):
+        raise ValueError("missing measure")
+    assert immediate.run_query("second", lambda: run(full))
