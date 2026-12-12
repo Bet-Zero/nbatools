@@ -144,7 +144,7 @@ def _bounds(match, tokens, now, span, latest):
     return start, end
 
 
-def extract_calendar(text: str, notes: list[str], game_ids: list[str]):
+def extract_calendar(text: str, notes: list[str], game_ids: list[str], *, historical=False):
     now = today()
     current = int(season_for_date(now)[:4])
     competitions = [
@@ -203,6 +203,9 @@ def extract_calendar(text: str, notes: list[str], game_ids: list[str]):
         if span and (min(years) < span[0] or max(years) > span[1]):
             raise Clarification("Check the season or game IDs.")
         span = span or (min(years), max(years))
+    if not span and historical:
+        notes.append(f"Season comparisons use available history from {EARLIEST_SEASON}.")
+        span = int(EARLIEST_SEASON[:4]), latest
     if not span:
         notes.append(f"Default season: {int_to_season(latest)}.")
         span = latest, latest

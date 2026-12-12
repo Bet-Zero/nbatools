@@ -158,7 +158,7 @@ def _clubs(text: str, scope: Subjects, season: str, notes: list[str]):
 
 def _same_side(fragment: str, scope: Subjects, season: str, competition: str):
     """Use the retained team identity resolver, never a player's statistics."""
-    if " " in fragment:
+    if not season or " " in fragment:
         return {}
     player = (
         canonical_player_names_by_id().get(str(scope.players[0]))
@@ -239,6 +239,7 @@ def subjects(
     notes,
     resolver,
     *,
+    end_season=None,
     player_scope=False,
     team_scope=False,
     lineup=False,
@@ -246,6 +247,9 @@ def subjects(
     """Keep references and predicate markers in place until their owners are established."""
     scope = Subjects()
     text = _clubs(text, scope, season, notes)
+    # The first year of a range cannot disambiguate a shared surname for the range.
+    if end_season:
+        season = None
     text, names = _mentions(text, resolver, scope, season, competition)
     if lineup:
         scope.team = True

@@ -36,6 +36,7 @@ from nbatools.interpretation.measures import (
 )
 from nbatools.interpretation.sequences import extract_sequence, extract_window
 from nbatools.interpretation.subjects import direct_ids, subjects
+from nbatools.interpretation.views import extract_view
 
 _GAMES = r"(?:(?:such|qualifying|matching) )?(?:games?|appearances?|gp|meetings?)\b"
 _FLOOR = re.compile(
@@ -57,11 +58,6 @@ _DIRECTION = {
     "bottom": "asc",
     "worst": "asc",
 }
-_GROUP = (
-    r"\b(?:(?:split |grouped )?by (?:venue|location)|"
-    r"home (?:and |vs |versus |/ )?(?:away|road)(?: split)?)\b"
-)
-
 # Leave negation, alternatives and unsupported modifiers unconsumed.
 _LINKS = set(
     (
@@ -148,7 +144,8 @@ def interpret(
     text, context = extract_context(text, slots.notes)
     if context.calculation:
         slots.modes.append(context.calculation)
-    text, calendar = extract_calendar(text, slots.notes, game_ids)
+    text, view = extract_view(text)
+    text, calendar = extract_calendar(text, slots.notes, game_ids, historical=view.historical)
     minimum = unique(
         (int(next(g for g in m.groups() if g)) for m in _FLOOR.finditer(text)),
         "Choose one minimum number of games.",
@@ -177,48 +174,13 @@ def interpret(
         re.search(
             rf"\b(?:in|for) (?:a|1) (?:single )?game\b|"
             rf"\b(?:highest|lowest|best|worst|top|bottom) (?:{_METRIC}) games?\b|"
-            rf"\b(?:{_METRIC}) (?:high|low)\b|\b(?:high|low) (?:{_METRIC})\b",
+            rf"\b(?:{_METRIC}) (?:high|low)\b|\b(?:high|low)s? (?:in )?(?:{_METRIC})\b",
             text,
         )
     )
     text = re.sub(r"\bsingle game\b", "game", text)
-    text = re.sub(r"\b(high|low)\b", lambda m: "highest" if m[0] == "high" else "lowest", text)
-    group = "player_venue" if re.search(_GROUP, text) else "player"
-    dimensions = []
-    count_unit = None
-    text = re.sub(_GROUP, " ", text)
-    if group == "player_venue":
-        dimensions.append("venue")
-    if re.search(r"\bwins (?:vs|versus) losses\b", text):
-        dimensions.append("outcome")
-        text = re.sub(r"\bwins (?:vs|versus) losses\b", " ", text)
-    split = (
-        r"(?:team|opponent|outcome|month|season|decade|round|series|"
-        r"conference|division|role|position)"
-    )
-
-    def by(m):
-        dimensions.extend(m[1].split(" and "))
-        return " "
-
-    text = re.sub(rf"\b(?:(?:split|grouped) )?by ({split}(?: and {split})*)\b", by, text)
-    unit = re.search(
-        r"\b(?:how many|count) (?:distinct |different |unique )?"
-        r"(players|nba games|team games|performances)\b",
-        text,
-    )
-    if unit:
-        count_unit = {
-            "players": "distinct_players",
-            "nba games": "distinct_games",
-            "team games": "team_games",
-            "performances": "count",
-        }[unit[1]]
-        text = (
-            text[: unit.start()]
-            + (" players " if unit[1] == "players" else " ")
-            + text[unit.end() :]
-        )
+    text = re.sub(r"\b(high|low)s?\b", lambda m: "highest" if m[1] == "high" else "lowest", text)
+    count_unit = view.count
     text, window = extract_window(text, slots.notes)
     if (sequence and not rolling) or re.search(r"\b(?:when|where|with|record)\b", text):
         text = re.sub(r"(?<!\d )(double_double|triple_double)\b", r"1+ \1", text)
@@ -234,6 +196,7 @@ def interpret(
             calendar["season_type"],
             slots.notes,
             resolver,
+            end_season=calendar["end_season"],
             lineup=basis == "lineup",
             player_scope=context.players,
             team_scope=context.teams or bool(RATINGS.intersection(remaining.split())),
@@ -281,13 +244,7 @@ def interpret(
     primary = "team" if team_population else scope.subject
     if basis == "lineup":
         primary = "lineup"
-    if dimensions:
-        if primary in dimensions and not scope.overall:
-            dimensions.remove(primary)
-        if group != "player_venue" or primary == "team" or len(dimensions) != 1:
-            group = tuple(dimensions if scope.overall else [primary, *dimensions])
-    else:
-        group = "all" if scope.overall else primary
+    group = view.grouping(primary, scope.overall)
     if len(scope.players) > 1 and {"combined", "combined_pts"}.intersection(text.split()):
         raise Unsupported("A combined total across different players is unavailable.")
     slots.steps = window.apply(conditions) if window else conditions
@@ -363,6 +320,15 @@ def interpret(
         if "total" in slots.modes:
             raise Clarification("Rates cannot be added. Which measurement should be totalled?")
         mode = "rate"
+    if view.season_ranking:
+        if not rank or not (metric or conditions or mode == "record"):
+            raise Clarification("Choose a measure and sort direction for the seasons.")
+        if metric and metric not in RATES and not slots.modes:
+            if not {"most", "fewest"}.intersection(text.split()):
+                raise Clarification("Rank seasons by total or per-game average?")
+            mode = "total"
+        if named and not limits:
+            limits.append(1)
     if game_extreme:
         if not metric or not rank or group != scope.subject:
             raise Clarification("Which statistic and direction for the game ranking?")

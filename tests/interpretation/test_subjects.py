@@ -262,3 +262,12 @@ def test_named_team_can_restrict_an_unnamed_player_population():
     assert q.team_ids == (HOU,) and q.group_by == "player" and q.calculation == "average"
     assert ask("Who had the best record against Boston in 2024–25?").subject == "team"
     assert ask("Who had the best defensive rating this season?").subject == "team"
+
+
+def test_nested_dimensions_preserve_primary_and_venue():
+    assert ask("Luka total points by venue and month").groups == ("player", "venue", "month")
+    q = ask("Celtics record by opponent and location")
+    assert q.groups == ("team", "opponent", "venue")
+    q = ask("Lakers record by team and decade")
+    assert q.groups == ("team", "decade") and q.season == "1996-97"
+    assert ask("Luka PPG by player and venue").group_by == "player_venue"

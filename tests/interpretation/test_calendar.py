@@ -102,3 +102,19 @@ def test_unspecified_year_uses_the_competition_scope_without_losing_repeated_mon
     assert q.start_date == date(2026, 1, 1) and q.end_season == "2026-27"
     with pytest.raises(Clarification):
         parse("in May in the last 2 seasons")
+
+
+def test_single_season_records_rank_the_subject_season():
+    with request_calendar(date(2026, 12, 12)):
+        q = translate("Who had the most assists in a season since 2015?", resolver=lambda _: None)
+        assert q.season == "2015-16" and q.end_season == "2026-27"
+        assert q.groups == ("player", "season") and q.calculation == "total"
+        q = translate("Luka's highest PPG season", resolver={"luka": 1}.get)
+        assert q.season == "1996-97" and q.end_season == "2026-27"
+        assert q.groups == ("player", "season") and q.calculation == "average" and q.limit == 1
+        q = translate("Top 3 seasons by total rebounds since 2023–24", resolver=lambda _: None)
+        assert q.groups == ("player", "season") and q.rank == "desc" and q.limit == 3
+        q = translate("Luka career highs in points", resolver={"luka": 1}.get)
+        assert q.groups == ("player", "game") and q.limit == 1
+        with pytest.raises(Clarification):
+            translate("Luka best scoring season", resolver={"luka": 1}.get)
