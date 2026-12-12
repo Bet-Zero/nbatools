@@ -98,3 +98,19 @@ def test_additional_combinations(restored_data):
         assert row.value == float(value) and row.rank == 1 + sum(v < value for v in values.values())
         assert row.tied == sum(v == value for v in values.values())
     print(result.qualified, "tied rows", sum(r.tied > 1 for r in result.rows))
+
+
+@pytest.mark.needs_data
+def test_historical_missing_labels_preserve_player_ids(restored_data):
+    result = execute(
+        PlayerGameRequest(
+            season="1996-97",
+            season_type="Regular Season",
+            player_ids=[2179],
+            metric="pts",
+            calculation="count",
+            steps=[{"stat": "pts", "min_value": 0}],
+        )
+    )
+    assert result.rows[0].player_id == 2179
+    assert result.rows[0].game_ids == ("0029600272", "0029600229", "0029600039")

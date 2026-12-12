@@ -99,12 +99,17 @@ def _join_boxes(games: pd.DataFrame, teams: pd.DataFrame, players: pd.DataFrame)
         players.duplicated(["game_id", "player_id"]).any()
         or not players["player_id"].gt(0).all()
         or not players.player_id.mod(1).eq(0).all()
-        or players["player_name"].isna().any()
         or not players["minutes"].ge(0).all()
         or not players["pts"].ge(0).all()
     ):
         raise EvidenceUnavailable("Incomplete or duplicate player boxes")
 
+    if players.player_name.isna().any():
+        # A missing label cannot erase a verified appearance or invent a name.
+        players = players.copy()
+        players["player_name"] = players.player_name.fillna(
+            "Player #" + players.player_id.astype(str)
+        )
     for stat in ("pts", "reb", "ast"):
         values = players[stat].dropna()
         if not (values.ge(0) & values.mod(1).eq(0)).all():

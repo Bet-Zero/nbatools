@@ -266,43 +266,47 @@ def validate_team_game_pair_invariants(
             f"missing={missing[:5]} unexpected={unexpected[:5]}"
         )
 
-    for game_key, team_group in paired.groupby("_game_key", sort=False):
-        game = game_lookup.loc[game_key]
-        participant_values = (game["home_team_id"], game["away_team_id"])
-        if any(pd.isna(value) for value in participant_values):
-            if not {"team_a_id", "team_b_id"}.issubset(game.index):
-                raise ValueError(f"games participant identity is incomplete for game_id={game_key}")
-            participant_values = (game["team_a_id"], game["team_b_id"])
-        expected_team_ids = {_id_key(value) for value in participant_values}
-        observed_team_ids = {_id_key(value) for value in team_group["team_id"]}
-        if observed_team_ids != expected_team_ids:
-            raise ValueError(
-                f"team_game_stats participant identity mismatch for game_id={game_key}"
-            )
-
-        if not {"is_home", "is_away"}.issubset(team_group.columns):
-            continue
-        trusted = True
-        if "home_away_designation_trusted" in game.index:
-            trusted_value = pd.to_numeric(
-                pd.Series([game["home_away_designation_trusted"]]), errors="coerce"
-            ).iloc[0]
-            trusted = bool(trusted_value == 1)
-        if trusted:
-            home_id = _id_key(game["home_team_id"])
-            for row in team_group.itertuples(index=False):
-                is_home = int(getattr(row, "is_home"))
-                is_away = int(getattr(row, "is_away"))
-                expected_home = int(_id_key(getattr(row, "team_id")) == home_id)
-                if (is_home, is_away) != (expected_home, 1 - expected_home):
-                    raise ValueError(
-                        f"team_game_stats trusted venue identity mismatch for game_id={game_key}"
-                    )
-        elif not team_group[["is_home", "is_away"]].eq(0).all().all():
-            raise ValueError(
-                "team_game_stats untrusted venue identity must use neutral flags "
-                f"for game_id={game_key}"
-            )
+    # Align in bulk. The pair checks above already guarantee two distinct,
+    # reciprocal sides. Each must belong to the same two participants.
+    aligned = game_lookup.reindex(paired["_game_key"]).reset_index(drop=True)
+    home, away = aligned["home_team_id"], aligned["away_team_id"]
+    missing = home.isna() | away.isna()
+    if missing.any():
+        if not {"team_a_id", "team_b_id"}.issubset(aligned.columns):
+            raise ValueError("games participant identity is incomplete")
+        home = home.mask(missing, aligned["team_a_id"])
+        away = away.mask(missing, aligned["team_b_id"])
+    own = paired["team_id"].map(_id_key)
+    home_key = home.map(_id_key)
+    away_key = away.map(_id_key)
+    invalid = (
+        home.isna() | away.isna() | home_key.eq(away_key) | ~(own.eq(home_key) | own.eq(away_key))
+    )
+    if invalid.any():
+        key = paired.loc[invalid, "_game_key"].iloc[0]
+        raise ValueError(f"team_game_stats participant identity mismatch for game_id={key}")
+    if not {"is_home", "is_away"}.issubset(paired.columns):
+        return
+    trusted = pd.Series(True, index=paired.index)
+    if "home_away_designation_trusted" in aligned:
+        trusted = (
+            pd.to_numeric(aligned.home_away_designation_trusted, errors="coerce")
+            .eq(1)
+            .fillna(False)
+        )
+    wrong = trusted & (
+        paired.is_home.ne(own.eq(aligned.home_team_id.map(_id_key)))
+        | paired.is_away.ne(own.ne(aligned.home_team_id.map(_id_key)))
+    )
+    if wrong.any():
+        key = paired.loc[wrong, "_game_key"].iloc[0]
+        raise ValueError(f"team_game_stats trusted venue identity mismatch for game_id={key}")
+    invalid = ~trusted & (paired.is_home.ne(0) | paired.is_away.ne(0))
+    if invalid.any():
+        key = paired.loc[invalid, "_game_key"].iloc[0]
+        raise ValueError(
+            f"team_game_stats untrusted venue identity must use neutral flags for game_id={key}"
+        )
 
 
 def expected_game_terminal_states(
