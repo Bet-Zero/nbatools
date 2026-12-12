@@ -50,6 +50,7 @@ def _participants(players, games, people):
                 r.team_abbr,
                 r.participation,
                 stats,
+                getattr(r, "side_disputed", False) is True,
             )
 
     def lookup(game):
@@ -58,7 +59,9 @@ def _participants(players, games, people):
             box = played.get((game.game_id, pid))
             state, stats, actual = "did_not_play", {}, None
             if box is not None:
-                team_id, abbr, participation, values = box
+                team_id, abbr, participation, values, disputed = box
+                if disputed:
+                    state = "unknown"
                 if participation == "played":
                     actual = abbr
                 if team_id == team:

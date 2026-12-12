@@ -257,6 +257,15 @@ def execute(
             remaining_query_work()
             part = load_player_season(int_to_season(year), request.season_type)
             history.add(part)
+            if part.clock_note and (
+                team_clock
+                or player_clock
+                or "minutes" in fields
+                or "overtimes" in fields
+                or request.calculation == "games"
+                or drill is not None
+            ):
+                notes.append(part.clock_note)
             if "team_credited_tov" in part.rows and start != end:
                 # Historical team boxes contain only turnovers charged to a
                 # player. Align the current slice to that basis before filters.
@@ -506,6 +515,22 @@ def _evaluate(
             f"The latest verified final is {season.cutoff}. Later games have no coverage yet."
         )
     matched = selection.select(request, season.rows)
+    # Disputed clocks occupy their actual place in any ordered window. Only
+    # measurements that need the clock can lose this row after selection.
+    if (
+        request.calculation not in INDEPENDENT
+        and request.metric in {"minutes", "usg_pct", "ast_pct", "reb_pct", "overtimes"}
+        and request.basis == "game"
+        and not request.period
+    ):
+        column = "overtimes" if request.metric == "overtimes" else "minutes"
+        missing = matched[column].isna()
+        if missing.any():
+            count = int(missing.sum())
+            selection.uncertain = True
+            selection.excluded += count
+            selection.note(f"Excluded {count} rows with unreconciled game clocks.")
+            matched = matched[~missing].copy(deep=False)
     prepare(request, matched)
     key = request.subject + "_id"
     # A minimum qualifies the subject before a split. For a season ranking

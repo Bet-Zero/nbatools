@@ -109,7 +109,10 @@ def attach_game_clocks(players, season, kind):
     """Use five players times the verified duration, never the sum of rounded logs."""
     suffix = f"{season}_{normalize_season_type(kind)}.csv"
     if not data_exists(f"raw/team_game_advanced/{suffix}"):
-        return players, "Without a verified game clock, team minutes use the reported box totals."
+        return (
+            players,
+            "Team minutes use reported box totals where a verified clock is unavailable.",
+        )
     sides, _ = ratings(team_rows(players), season, kind)
     keys = ["game_id", "team_id"]
     context = sides[[*keys, "possessions", "opp_possessions", "elapsed"]]

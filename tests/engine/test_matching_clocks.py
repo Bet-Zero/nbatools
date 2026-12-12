@@ -305,3 +305,77 @@ def test_role_player_predicate_and_grouped_game_rates(restored_data):
         assert proof.player_id == subject and proof.stats["usg_pct"] >= 30
         assert proof.stats["experience_years"] <= 5
         assert "experience_years" not in g.stats
+
+
+def test_historical_clock_resolution_and_participation_are_shared(restored_data):
+    from nbatools.data.participation.historical_clocks import PROOF
+
+    supplement = (restored_data / PROOF).exists()
+
+    def result(season, game, **options):
+        args = dict(
+            season=season,
+            season_type="Regular Season",
+            game_ids=[game],
+            calculation="total",
+            metric="minutes",
+        )
+        return execute(PlayerGameRequest(**(args | options)))
+
+    target = ("2005-06", "0020500347")
+    bosh = result(*target, player_ids=[2547])
+    assert bosh.complete is supplement
+    assert bosh.excluded == int(not supplement)
+    team = result(*target, subject="team", group_by="all")
+    if supplement:
+        assert bosh.rows[0].value == 41.25
+        assert team.complete and team.rows[0].value == 480
+        assert any("traditional" in note for note in bosh.notes)
+        settled = result(
+            "2006-07",
+            "0020600111",
+            calculation="games",
+            group_by="all",
+            steps=[dict(stat="minutes", max_value=1, strict_max=True)],
+        )
+        assert settled.complete and len(settled.rows[0].value) == 5
+        assert all(g.stats["minutes"] == 59 / 60 for g in settled.rows[0].value)
+    else:
+        assert not bosh.rows and not team.complete and team.excluded == 2
+    # Counts and scoring are available independently of clock qualification.
+    assert result(*target, player_ids=[2547], metric="pts").rows[0].value == 19
+    assert result(*target, player_ids=[2547], calculation="count").rows[0].value == 1
+    bad = ("1996-97", "0029600070")
+    for tid, score in ((1610612739, 108), (1610612743, 79)):
+        scope = dict(subject="team", team_ids=[tid])
+        clock = result(*bad, **scope)
+        assert not clock.complete and clock.excluded == 1 and not clock.rows
+        scored = result(*bad, metric="pts", **scope)
+        assert scored.complete and scored.rows[0].value == score
+        if supplement:
+            ambiguous = result(*bad, player_ids=[36], team_ids=[tid], calculation="count")
+            assert not ambiguous.complete and not ambiguous.rows and ambiguous.excluded == 1
+            for state in ("with", "without"):
+                presence = result(
+                    *bad, calculation="record", **scope, steps=[dict(player_id=36, state=state)]
+                )
+                assert not presence.complete and presence.excluded == 1 and not presence.rows
+            # An independent fact can settle a disjunction, but the drill must
+            # still distinguish the disputed side from a known absence.
+            either = result(
+                *bad,
+                **scope,
+                calculation="games",
+                steps=[
+                    dict(
+                        op="or",
+                        conditions=[
+                            dict(player_id=36, state="without"),
+                            dict(stat="pts", min_value=1),
+                        ],
+                    )
+                ],
+            )
+            assert either.complete
+            (proof,) = either.rows[0].value[0].participants
+            assert proof.participation == "unknown" and not proof.stats

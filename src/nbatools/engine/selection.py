@@ -11,6 +11,7 @@ from nbatools.data.ratings import RATINGS, possession_rate
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.models import (
     Advanced,
+    BoxMetric,
     Condition,
     Context,
     Last,
@@ -29,6 +30,17 @@ from nbatools.statistics.player_advanced_metrics import ADVANCED_INPUTS, advance
 from nbatools.statistics.shooting import safe_divide
 
 OWNER_PREFIX = {"team": "team_", "opponent": "opp_", "subject": ""}
+
+
+PERSONAL = {
+    *get_args(BoxMetric),
+    *get_args(Shooting),
+    "experience_years",
+    "tov_pct",
+    "double_double",
+    "triple_double",
+    "game_score",
+}
 
 
 class UnsupportedOperation(ValueError):
@@ -165,8 +177,14 @@ class Selection:
             .astype("boolean")
             .mask(player.participation.eq("unknown"))
         )
+        disputed = (
+            player.loc[player.side_disputed.eq(True), "game_id"]
+            if "side_disputed" in player
+            else ()
+        )
         if (
             rows[side].nunique() == 1
+            and not rows.game_id.isin(disputed).any()
             and not player.loc[played.fillna(True), "team_id"].isin(rows[side]).any()
         ):
             name = player.player_name.iloc[0] if len(player) else f"Player #{step.player_id}"
@@ -181,6 +199,9 @@ class Selection:
         # establishes nonparticipation, including a game played on the other side.
         state = pd.Series(played.array, index=index).reindex(lookup, fill_value=False)
         state.index = rows.index
+        if len(disputed):
+            # A conflicting team assignment cannot establish absence on the other side.
+            state = state.mask(rows.game_id.isin(disputed))
         if step.state == "with":
             return state
         absent = ~state
@@ -213,9 +234,16 @@ class Selection:
                 mask = mask & other if require_all else mask | other
             return mask
         if isinstance(step, Threshold):
-            return threshold(rows, step, negate=negate)
-        match = self.match(rows, step)
-        return ~match if negate else match
+            match = threshold(rows, step, negate=negate)
+            if step.owner == "subject" and step.stat in PERSONAL:
+                return match
+        else:
+            match = self.match(rows, step)
+            if negate:
+                match = ~match
+        if "player_id" in rows and "side_disputed" in rows:
+            match = match.astype("boolean").mask(rows.side_disputed.eq(True))
+        return match
 
     def match(self, rows, step):
         if isinstance(step, Outcome):
@@ -297,7 +325,15 @@ class Selection:
             rows["_order"] = rows.groupby(key, sort=False).cumcount()
         for column, ids in identifiers:
             if ids and column != key:
-                rows = rows[rows[column].isin(ids)]
+                allowed = rows[column].isin(ids)
+                if (
+                    key == "player_id"
+                    and "side_disputed" in rows
+                    and column in ("team_id", "opponent_team_id")
+                ):
+                    other = "opponent_team_id" if column == "team_id" else "team_id"
+                    allowed |= rows.side_disputed.eq(True) & rows[other].isin(ids)
+                rows = rows[allowed]
         mask = mask.loc[rows.index]
         if request.split_by_player:
             played = self.presence(rows, Presence(player_id=request.split_by_player))

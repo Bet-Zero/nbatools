@@ -62,9 +62,10 @@ class MembershipEvidence:
             raise EvidenceUnavailable("Membership requires a single verified generation")
         rows = part.rows
         key = (rows.season.iat[0], rows.season_type.iat[0])
-        self._parts[key] = rows.loc[
-            rows.player_id.isin(self.players), ["player_id", *_COLUMNS]
-        ].copy()
+        include = ["player_id", *_COLUMNS]
+        if "side_disputed" in rows:
+            include.append("side_disputed")
+        self._parts[key] = rows.loc[rows.player_id.isin(self.players), include].copy()
 
     def read(self, season: str, kind: str, player_id: int) -> pd.DataFrame:
         if player_id not in self.players or self._source != data_source_cache_key():
@@ -73,7 +74,7 @@ class MembershipEvidence:
         if key not in self._parts:
             self.add(load_player_season(season, kind))
         rows = self._parts[key]
-        return rows.loc[rows.player_id.eq(player_id), _COLUMNS]
+        return rows.loc[rows.player_id.eq(player_id)].drop(columns="player_id")
 
 
 def _history(player_id: int, games: pd.DataFrame, evidence: MembershipEvidence) -> pd.DataFrame:
@@ -138,7 +139,9 @@ def _on_dates(history: pd.DataFrame, games: pd.DataFrame) -> pd.Series:
     for row in unknown.itertuples():
         when = np.datetime64(row.game_date, "D")
         stable &= ~(
-            (dates[before] <= when) & (when <= dates[after]) & (teams[before] != row.team_id)
+            (dates[before] <= when)
+            & (when <= dates[after])
+            & ((teams[before] != row.team_id) | (getattr(row, "side_disputed", False) is True))
         )
     result = pd.Series(
         teams[before] == games.team_id.to_numpy(), index=games.index, dtype="boolean"

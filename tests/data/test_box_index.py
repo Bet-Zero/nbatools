@@ -10,6 +10,7 @@ import pytest
 
 from nbatools.data import box_index
 from nbatools.data.generation_manifest import GenerationFile
+from nbatools.data.participation.historical_clocks import apply_historical_clocks
 from nbatools.data.player_games import load_player_season, original_rows
 from nbatools.data.schemas import normalize_season_type
 from nbatools.data.seasons import int_to_season
@@ -94,7 +95,8 @@ def test_historical_projection_matches_verified_originals(restored_data):
                 selected = box_index.indexed_rows(suffix)
                 assert selected is not None
                 actual = load_player_season(season, kind).rows
-                pd.testing.assert_frame_equal(original, actual, check_exact=True)
+                corrected, _ = apply_historical_clocks(original, season, kind)
+                pd.testing.assert_frame_equal(corrected, actual, check_exact=True)
             else:
                 assert box_index.indexed_rows(suffix) is None
                 selected = box_index.decode(io.BytesIO(encode(original)), len(original))

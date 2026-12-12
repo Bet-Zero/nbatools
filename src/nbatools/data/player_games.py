@@ -16,6 +16,7 @@ from nbatools.data.dataframe_cache import FRAME_CACHE
 from nbatools.data.freshness import manifest_entry
 from nbatools.data.game_logs import score_margin_plus_minus
 from nbatools.data.participation.clocks import attach_clocks
+from nbatools.data.participation.historical_clocks import apply_historical_clocks
 from nbatools.data.qualified_slices import served_slices
 from nbatools.data.schemas import normalize_season_type
 from nbatools.data.team_turnovers import approved_turnovers
@@ -37,6 +38,7 @@ class PlayerSeason:
     cutoff: date
     rows: pd.DataFrame
     ongoing: bool = True
+    clock_note: str | None = None
 
 
 def load_player_season(season: str, season_type: str) -> PlayerSeason:
@@ -48,11 +50,15 @@ def load_player_season(season: str, season_type: str) -> PlayerSeason:
                 ("player-season", data_source_cache_key(), season, season_type),
                 lambda: _read_season(season, season_type),
             )
+            # Keep the original and indexed paths equivalent. A separately
+            # qualified correction overlays either one in this request only.
+            selected, note = apply_historical_clocks(rows.copy(), season, season_type)
             return PlayerSeason(
                 generation,
-                rows.game_date.max().date(),
-                rows.copy(),
+                selected.game_date.max().date(),
+                selected,
                 (season, season_type) in served_slices(),
+                note,
             )
     except (DataSourceError, OSError, KeyError, TypeError, ValueError) as exc:
         raise EvidenceUnavailable(
