@@ -585,3 +585,16 @@ def test_nested_group_roundtrip(monkeypatch):
         )["result"]["rows"][0]
         == result["rows"][1]
     )
+
+
+@pytest.mark.needs_data
+def test_builder_identity_directory(monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    result = both(
+        "/structured-query", {"identities": {"season": "2025-26", "season_type": "Regular Season"}}
+    )
+    assert len(result["teams"]) == 30 and len(result["players"]) == 582
+    assert {"id": 1629029, "name": "Luka Dončić"} in result["players"]
+    assert {"id": 1610612747, "name": "Los Angeles Lakers", "abbr": "LAL"} in result["teams"]

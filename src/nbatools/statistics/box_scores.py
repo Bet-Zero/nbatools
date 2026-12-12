@@ -5,22 +5,23 @@ import pandas as pd
 
 def game_score(frame: pd.DataFrame) -> pd.Series:
     """Hollinger Game Score. A missing component leaves the score unknown."""
+    # Box counts are integers. Keep exact tenths until the final division.
     weights = {
-        "pts": 1.0,
-        "fgm": 0.4,
-        "fga": -0.7,
-        "fta": -0.4,
-        "ftm": 0.4,
-        "oreb": 0.7,
-        "dreb": 0.3,
-        "stl": 1.0,
-        "ast": 0.7,
-        "blk": 0.7,
-        "pf": -0.4,
-        "tov": -1.0,
+        "pts": 10,
+        "fgm": 4,
+        "fga": -7,
+        "fta": -4,
+        "ftm": 4,
+        "oreb": 7,
+        "dreb": 3,
+        "stl": 10,
+        "ast": 7,
+        "blk": 7,
+        "pf": -4,
+        "tov": -10,
     }
     values = frame.reindex(columns=list(weights)).apply(pd.to_numeric, errors="coerce")
-    return values.mul(pd.Series(weights)).sum(axis=1, min_count=len(weights))
+    return values.mul(pd.Series(weights)).sum(axis=1, min_count=len(weights)) / 10
 
 
 def double_digit_event(frame: pd.DataFrame, event: str) -> pd.Series:

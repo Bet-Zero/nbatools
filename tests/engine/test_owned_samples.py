@@ -185,3 +185,38 @@ def test_endpoints_of_coverage(restored_data):
         team(season="2026-27", calculation="total", metric="tov")
     with pytest.raises(EvidenceUnavailable):
         ask(season="2026-27", player_ids=[1641705], calculation="rate", metric="usg_pct")
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"team_ids": [LAL, 123]},
+        {"opponent_ids": [123]},
+        {"game_ids": ["0000001234"]},
+        {"steps": [{"side": "team", "ids": [123]}]},
+    ],
+)
+def test_unknown_identity_never_becomes_empty(extra):
+    with pytest.raises(EvidenceUnavailable):
+        ask(player_ids=[LBJ], **extra)
+    assert ask(player_ids=[LBJ], team_ids=[1610612738]).matched.performances == 0
+
+
+def test_cutoff_is_not_a_completed_range():
+    r = ask(season="2026-27", player_ids=[LBJ], end_date="2026-12-08")
+    assert r.notes and not r.complete
+
+
+@pytest.mark.parametrize(
+    "pid,metric,ids,expected",
+    [
+        (203999, "game_score", {"0022500340", "0022501147"}, 35),
+        (1630202, "ts_pct", {"0022500106", "0022500338"}, 15 / 26),
+    ],
+)
+def test_mathematical_ties_survive_fractional_weights(pid, metric, ids, expected):
+    result = ask(
+        player_ids=[pid], metric=metric, game_ids=sorted(ids), group_by="game", rank="desc"
+    )
+    assert len(result.rows) == 2
+    assert all((r.rank, r.tied, r.value) == (1, 2, expected) for r in result.rows)

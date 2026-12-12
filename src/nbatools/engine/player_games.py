@@ -15,7 +15,14 @@ from nbatools.data.player_games import (
 )
 from nbatools.data.seasons import int_to_season
 from nbatools.deadlines import remaining_query_work
-from nbatools.engine.models import Logic, PlayerGameRequest, PlayerGameResult, PlayerRow, Presence
+from nbatools.engine.models import (
+    Logic,
+    PlayerGameRequest,
+    PlayerGameResult,
+    PlayerRow,
+    Presence,
+    Teams,
+)
 from nbatools.engine.selection import Selection, UnsupportedOperation
 from nbatools.engine.summary import ATTEMPTS, games, number, prepare, result_value, sample
 
@@ -29,12 +36,11 @@ GROUP_FIELDS = {
 LABEL_FIELDS = {"player": "player_name", "team": "team_abbr", "opponent": "opponent_team_abbr"}
 
 
-def _people(steps):
+def _conditions(steps):
     for step in steps:
-        if isinstance(step, Presence):
-            yield step.player_id
+        yield step
         if isinstance(step, Logic):
-            yield from _people(step.conditions)
+            yield from _conditions(step.conditions)
 
 
 def execute(
@@ -46,11 +52,21 @@ def execute(
         end = int((request.end_season or request.season)[:4])
         parts = []
         witnesses = []
-        people = set(_people(request.steps))
+        conditions = list(_conditions(request.steps))
+        people = {step.player_id for step in conditions if isinstance(step, Presence)}
+        missing_teams = set(request.team_ids or ()) | set(request.opponent_ids or ())
+        for step in conditions:
+            if isinstance(step, Teams):
+                missing_teams.update(step.ids)
+        missing_games = set(request.game_ids or ())
         for year in range(start, end + 1):
             remaining_query_work()
             part = load_player_season(int_to_season(year), request.season_type)
             rows = part.rows
+            if missing_teams:
+                missing_teams.difference_update(rows.team_id.unique())
+            if missing_games:
+                missing_games.difference_update(rows.game_id.unique())
             if request.subject == "team":
                 parts.append(team_rows(rows))
                 if people:
@@ -59,6 +75,8 @@ def execute(
                 parts.append(rows[rows.player_id.isin(people.union(request.player_ids))])
             else:
                 parts.append(rows)
+        if missing_games or missing_teams:
+            raise EvidenceUnavailable("Unknown team or game in this competition")
         combined = parts[0] if len(parts) == 1 else pd.concat(parts, ignore_index=True)
         source = pd.concat(witnesses, ignore_index=True) if witnesses else combined
         return _evaluate(
@@ -134,11 +152,8 @@ def _evaluate(
     players: pd.DataFrame | None = None,
 ) -> PlayerGameResult:
     selection = Selection(players if players is not None else season.rows)
-    if (
-        request.end_date
-        and request.end_date > season.cutoff
-        and request.end_date.year <= int((request.end_season or request.season)[:4]) + 1
-    ):
+    if request.end_date and request.end_date > season.cutoff:
+        selection.uncertain = True
         selection.note(f"Only finals through {season.cutoff} are included.")
     if request.start_date and request.start_date > season.cutoff:
         raise EvidenceUnavailable("Requested dates follow the last available final")

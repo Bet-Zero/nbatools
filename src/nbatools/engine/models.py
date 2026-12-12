@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from nbatools.data.seasons import int_to_season
 
@@ -169,6 +169,15 @@ class PlayerGameRequest(_Input):
     min_attempts: Positive | None = None
     rank: Literal["asc", "desc"] | None = None
     limit: Positive | None = Field(default=None, le=100000)
+
+    @field_validator("start_date", "end_date", mode="before")
+    @classmethod
+    def iso_day(cls, value):
+        if value is None or type(value) is date:
+            return value
+        if not isinstance(value, str) or date.fromisoformat(value).isoformat() != value:
+            raise ValueError("Use YYYY-MM-DD")
+        return value
 
     @property
     def groups(self) -> tuple[str, ...]:

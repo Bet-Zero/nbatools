@@ -121,9 +121,26 @@ def sample(rows: pd.DataFrame, metric: str) -> Sample:
     )
     wins = int(sides.wl.eq("W").sum()) if "wl" in sides else 0
     losses = int(sides.wl.eq("L").sum()) if "wl" in sides else 0
+    side_measures = {
+        "margin",
+        "abs_margin",
+        "combined_pts",
+        "opp_pts",
+        "rest",
+        "rest_advantage",
+        "overtimes",
+    }
+    if len(sides) != n:
+        for field in side_measures.intersection(totals):
+            totals[field] = number(sides[field].sum(min_count=len(sides)))
     total = totals.get(metric)
     numerator = denominator = None
-    average = total / n if n and total is not None else None
+    divisor = len(sides) if metric in side_measures else n
+    average = total / divisor if divisor and total is not None else None
+    if metric == "game_score" and total is not None and n:
+        tenths = int(np.rint(rows[metric].to_numpy() * 10).sum())
+        total = totals[metric] = tenths / 10
+        average = tenths / (10 * n)
     if metric in RATES:
         if metric in SHOTS:
             numerator, denominator = shooting_basis(totals, metric)
@@ -133,6 +150,8 @@ def sample(rows: pd.DataFrame, metric: str) -> Sample:
             numerator, denominator = wins, wins + losses
         if numerator is not None and denominator and denominator > 0:
             average = numerator / denominator * (100 if metric in ADVANCED else 1)
+            if metric == "ts_pct":
+                average = 25 * numerator / (50 * totals["fga"] + 22 * totals["fta"])
     return Sample(
         n,
         players,

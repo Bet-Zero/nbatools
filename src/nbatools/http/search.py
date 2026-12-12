@@ -3,8 +3,9 @@
 from pydantic import ValidationError
 
 from nbatools.data.data_source import data_generation_context
+from nbatools.data.player_games import load_player_season
 from nbatools.data.seasons import request_calendar
-from nbatools.engine import EvidenceUnavailable
+from nbatools.engine import EvidenceUnavailable, PlayerGameRequest
 from nbatools.engine.page import GenerationChanged, Page, answer
 from nbatools.engine.selection import UnsupportedOperation
 
@@ -15,6 +16,8 @@ def failure(status: int, code: str, detail: str) -> tuple[int, dict]:
 
 def run_search(endpoint: str, body: dict) -> tuple[int, dict]:
     with request_calendar(), data_generation_context():
+        if endpoint == "/structured-query" and set(body) == {"identities"}:
+            return identities(body["identities"])
         notes = ()
         if endpoint == "/query":
             from nbatools.interpretation import Clarification, Unsupported, interpret
@@ -59,3 +62,27 @@ def run_search(endpoint: str, body: dict) -> tuple[int, dict]:
             )
         except IndexError:
             return failure(422, "validation_error", "That group is outside the result.")
+
+
+def identities(scope) -> tuple[int, dict]:
+    """Bounded public labels from this season's verified boxes for the builder."""
+    if not isinstance(scope, dict) or set(scope) != {"season", "season_type"}:
+        return failure(422, "validation_error", "Specify season and competition.")
+    try:
+        request = PlayerGameRequest(**scope, metric="pts", calculation="count")
+        part = load_player_season(request.season, request.season_type)
+    except (ValidationError, EvidenceUnavailable):
+        return failure(422, "missing_evidence", "No roster for this competition.")
+    labels = part.rows.sort_values("game_date")
+    result = {"ok": True, "generation": part.generation}
+    for key, cap in (("team", 40), ("player", 1200)):
+        fields = [key + "_id", key + "_name"]
+        if key == "team":
+            fields.append("team_abbr")
+        unique = labels[fields].drop_duplicates(fields[0], keep="last").sort_values(fields[1])
+        if len(unique) > cap:
+            return failure(422, "missing_evidence", "Too many identities in this competition.")
+        result[key + "s"] = unique.rename(columns=lambda k: k.removeprefix(key + "_")).to_dict(
+            "records"
+        )
+    return 200, result

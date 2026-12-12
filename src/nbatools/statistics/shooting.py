@@ -50,7 +50,7 @@ def add_advanced_pct_columns(
         out["efg_pct"] = ratio(out["fgm"] + 0.5 * out["fg3m"], out["fga"])
 
     if {"pts", "fga", "fta"}.issubset(out.columns):
-        out["ts_pct"] = ratio(out["pts"], 2 * (out["fga"] + 0.44 * out["fta"]))
+        out["ts_pct"] = ratio(25 * out["pts"], 50 * out["fga"] + 22 * out["fta"])
 
     if {"tov", "fga", "fta"}.issubset(out.columns) and "tov_pct" not in out.columns:
         out["tov_pct"] = ratio(out["tov"], out["fga"] + 0.44 * out["fta"] + out["tov"]) * 100.0
