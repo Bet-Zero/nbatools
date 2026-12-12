@@ -2010,7 +2010,7 @@ _EVER_WORDS = re.compile(r"\bever\b|\bin\s+(?:nba\s+)?history\b|\bof\s+all\s+tim
 # A player's single best game: "highest scoring game", "best game", "most
 # points in a game".
 _PLAYER_BEST_GAME = re.compile(
-    r"\b(?:highest|best|biggest)\s+(?:(?!\d)[a-z-]+\s+)?game\b(?!\s+(?:stretch|span|run|streak))"
+    r"\b(?:highest|best|biggest)\s+(?:(?!\d)[a-z-]+\s+){0,2}game\b(?!\s+(?:stretch|span|run|streak))"
     r"|\bmost\s+(?:[a-z-]+\s+){1,2}in\s+(?:a|one|any)\s+(?:single\s+)?game\b"
 )
 _NAMED_SEASON_WORDS = re.compile(
@@ -4611,7 +4611,10 @@ def _build_parse_state(query: str) -> dict:
         and last_n is None
         and _PLAYER_BEST_GAME.search(q)
         and not _NAMED_SEASON_WORDS.search(q)
-        and not re.search(r"\b(?:seasons?|since|last\s+\d+|rookie|sophomore|and|with)\b", q)
+        and not re.search(
+            r"\b(?:seasons?|since|last\s+\d+|rookie|sophomore|and|with|so\s+far|of\s+the\s+year)\b",
+            q,
+        )
     ):
         # "Kobe highest scoring game", "LeBron most points in a game": his
         # best game of all, like "career high", not this season's.

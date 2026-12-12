@@ -19,12 +19,14 @@ pytestmark = [pytest.mark.query, pytest.mark.fixture_data]
         "lebron most points in a game",
         "curry most threes in a game",
         "lebron highest scoring game vs the celtics",
+        "lebron highest scoring playoff game",
     ],
 )
 def test_a_players_best_game_is_his_career(query):
     kw = parse_query(query)["route_kwargs"]
     assert kw.get("season") is None
-    assert (kw["start_season"], kw["end_season"]) == resolve_career("Regular Season")
+    season_type = kw.get("season_type") or "Regular Season"
+    assert (kw["start_season"], kw["end_season"]) == resolve_career(season_type)
 
 
 @pytest.mark.parametrize(
@@ -33,6 +35,8 @@ def test_a_players_best_game_is_his_career(query):
         ("lebron highest scoring game this season", "2025-26"),
         ("lebron highest scoring game in 2024-25", "2024-25"),
         ("lebron best games last season", "2024-25"),
+        ("lebron highest scoring game of the year", "2025-26"),
+        ("jokic best game so far", "2025-26"),
     ],
 )
 def test_a_named_season_keeps_its_scope(query, season):
