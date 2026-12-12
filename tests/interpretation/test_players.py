@@ -74,7 +74,7 @@ def test_recombination_and_direction():
         season_type="Playoffs",
         steps=[
             {"wl": "L"},
-            {"stat": "pts", "min_value": 19},
+            {"stat": "pts", "min_value": 18, "strict_min": True},
             {"stat": "ast", "min_value": 0, "max_value": 0},
         ],
         metric="reb",
@@ -95,7 +95,7 @@ def test_last_qualifiers_and_last_appearances_are_different():
     ] == [{"last": 10}, {"stat": "pts", "min_value": 30}]
     listed = ask("Show the Joker's last 10 games with over 30 points in 2023–24")
     assert [s.model_dump(exclude_none=True, exclude_defaults=True) for s in listed.steps] == [
-        {"stat": "pts", "min_value": 31},
+        {"stat": "pts", "min_value": 30, "strict_min": True},
         {"last": 10},
     ]
     assert listed.calculation == "games" and listed.player_ids == (2,)
@@ -147,7 +147,6 @@ def test_ambiguity(query):
         "except Mondays",
         "before kickoff",
         "while injured",
-        "with no turnovers",
         "or six assists",
         "by quarter",
         "not in wins",
@@ -164,7 +163,6 @@ def test_unknown_condition_does_not_weaken_answer(clause):
 @pytest.mark.parametrize(
     "clause",
     [
-        "more than 4 assists",
         "at least 5 assists",
         "assists >= 5",
         "five assists or more",
@@ -184,7 +182,6 @@ def test_equivalent_comparison_order(clause):
 @pytest.mark.parametrize(
     "query",
     [
-        "Who scored the most points in a game?",
         "Luka PPG while averaging 10+ assists",
         "Who led the league in average rebounds with 5+ APG?",
         "Joker and SGA combined points this season",
@@ -270,3 +267,72 @@ def test_window_filters_first_for_matching_appearances(adjective):
 )
 def test_question_words_do_not_override_explicit_unit(phrase):
     assert ask(f"How many {phrase} in 2024?").calculation == "average"
+
+
+def test_highest_scoring_game_and_highest_average_are_distinct():
+    game = ask("What is Nikola Jokic’s highest scoring game in 2024–25?")
+    assert (game.group_by, game.rank, game.calculation, game.metric, game.limit) == (
+        ("player", "game"),
+        "desc",
+        "total",
+        "pts",
+        1,
+    )
+    assert ask("Joker's top 5 scoring games in 2024").limit == 5
+    high = ask("Who scored the most points in a game?")
+    assert high.group_by == "player" and high.calculation == "high"
+    assert ask("Who averaged the most points per game?").calculation == "average"
+
+
+def test_zero_and_strict_conditions():
+    query = ask("How many games did Luka have with no turnovers and more than 4 assists?")
+    assert (
+        query.steps[0].stat == "tov" and query.steps[0].min_value == query.steps[0].max_value == 0
+    )
+    assert (
+        query.steps[1].stat == "ast" and query.steps[1].min_value == 4 and query.steps[1].strict_min
+    )
+
+
+@pytest.mark.parametrize(
+    ("phrase", "metric"),
+    [
+        ("field goal percentage", "fg_pct"),
+        ("FG%", "fg_pct"),
+        ("3P%", "fg3_pct"),
+        ("three-point percentage", "fg3_pct"),
+        ("free throw percentage", "ft_pct"),
+        ("true shooting", "ts_pct"),
+        ("effective FG%", "efg_pct"),
+    ],
+)
+def test_rate_and_attempt_qualifiers(phrase, metric):
+    q = ask(f"Luka {phrase} in wins with 5+ assists in 2025–26")
+    assert q.metric == metric and q.calculation == "rate"
+    assert q.steps[1].stat == "ast"
+    assert ask("Highest FG% in wins, minimum 200 FGA").min_attempts == 200
+    with pytest.raises(Unsupported):
+        ask("Highest 3P% with at least 10 FTA")
+
+
+@pytest.mark.parametrize(
+    ("phrase", "metric"),
+    [
+        ("offensive rebounds", "oreb"),
+        ("defensive rebounds", "dreb"),
+        ("steals", "stl"),
+        ("blocks", "blk"),
+        ("fouls", "pf"),
+        ("minutes", "minutes"),
+        ("plus/minus", "plus_minus"),
+        ("game score", "game_score"),
+        ("made threes", "fg3m"),
+        ("three point attempts", "fg3a"),
+        ("free throws made", "ftm"),
+        ("turnovers", "tov"),
+    ],
+)
+def test_box_measures(phrase, metric):
+    q = ask(f"Who had the most total {phrase} in wins with over 5.5 assists?")
+    assert q.metric == metric and q.calculation == "total"
+    assert q.steps[-1].min_value == 5.5 and q.steps[-1].strict_min

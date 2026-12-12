@@ -17,36 +17,21 @@ from nbatools.interpretation.language import (
     player_id,
     unique,
 )
+from nbatools.interpretation.measures import (
+    METRICS as _STATS,
+)
+from nbatools.interpretation.measures import (
+    PER_GAME,
+    RATES,
+    canonicalize,
+    extract_conditions,
+    extract_floor,
+    verify_basis,
+)
+from nbatools.interpretation.measures import (
+    STAT as _METRIC,
+)
 
-_STATS = {
-    "pts": "pts",
-    "pt": "pts",
-    "point": "pts",
-    "points": "pts",
-    "scoring": "pts",
-    "ppg": "pts",
-    "reb": "reb",
-    "rebs": "reb",
-    "rebound": "reb",
-    "rebounds": "reb",
-    "boards": "reb",
-    "rpg": "reb",
-    "ast": "ast",
-    "asts": "ast",
-    "assist": "ast",
-    "assists": "ast",
-    "dimes": "ast",
-    "apg": "ast",
-}
-_METRIC = r"(?:" + "|".join(_STATS) + r")"
-_BOUNDS = {
-    r"at least|>=|minimum(?: of)?|min(?:imum)?": ">=",
-    r"more than|over|above|greater than|>": ">",
-    r"at most|no more than|up to|<=": "<=",
-    r"fewer than|less than|below|under|<": "<",
-    r"exactly|equal to|=": "=",
-}
-_COMPARISON = "|".join(_BOUNDS)
 _SEASON = re.compile(
     r"\b(?:(?:this|current|last|previous) season|(?:19|20)\d\d(?:[-/](?:\d{2}|\d{4}))?)\b"
 )
@@ -60,22 +45,19 @@ _WINDOW = re.compile(
     rf"\b(?:(in|over|during|of|from) (?:(?:his|their|the) )?)?"
     rf"(?:last|most recent|past) (\d+) {_GAMES}"
 )
-_CONDITION = re.compile(
-    rf"(?<!\S)(?:(score|scored|scoring|recorded|recording) )?"
-    rf"(?:({_COMPARISON}) *)?(no|\d+)(\+| or more| or fewer)? ({_METRIC})\b"
-    r"( or more| or fewer)?"
-)
 _DIRECTION = {
     "most": "desc",
     "highest": "desc",
     "descending": "desc",
     "desc": "desc",
     "top": "desc",
+    "best": "desc",
     "fewest": "asc",
     "lowest": "asc",
     "ascending": "asc",
     "asc": "asc",
     "bottom": "asc",
+    "worst": "asc",
 }
 _GROUP = (
     r"\b(?:(?:split |grouped )?by (?:venue|location)|"
@@ -137,33 +119,6 @@ def _season(text: str, notes: list[str]):
     )
 
 
-def _condition(match: re.Match):
-    verb, before, number, middle, stat, suffix = match.groups()
-    if verb in {"score", "scoring", "scored"} and _STATS[stat] != "pts":
-        raise Clarification("Which statistic applies to the scoring condition?")
-    if middle and suffix:
-        raise Clarification("Choose one comparison for the game threshold.")
-    after = middle or suffix
-    if stat in {"ppg", "apg", "rpg"}:
-        raise Clarification("Do you mean a single-game threshold or a per-game average?")
-    if before and after or number == "no" and (before or after):
-        raise Clarification("Choose one comparison for the game threshold.")
-    comparator = next((v for k, v in _BOUNDS.items() if before and re.fullmatch(k, before)), None)
-    if after:
-        comparator = "<=" if after == " or fewer" else ">="
-    n = 0 if number == "no" else int(number)
-    # This slice deals in integral box counts and the contract has inclusive bounds.
-    if comparator == ">":
-        return {"stat": _STATS[stat], "min_value": n + 1}
-    if comparator == "<":
-        return {"stat": _STATS[stat], "max_value": n - 1}
-    if comparator == ">=":
-        return {"stat": _STATS[stat], "min_value": n}
-    if comparator == "<=":
-        return {"stat": _STATS[stat], "max_value": n}
-    return {"stat": _STATS[stat], "min_value": n, "max_value": n}
-
-
 def _consume(words: list[str], slots: _Slots, resolve: Resolver):
     i = 0
     while i < len(words):
@@ -172,7 +127,7 @@ def _consume(words: list[str], slots: _Slots, resolve: Resolver):
             slots.steps.append({"wl": "W" if word in {"wins", "win", "won", "victories"} else "L"})
         elif word in _STATS:
             slots.metrics.append(_STATS[word])
-            if word in {"ppg", "apg", "rpg"}:
+            if word in PER_GAME:
                 slots.modes.append("average")
         elif word in _DIRECTION:
             slots.directions.append(_DIRECTION[word])
@@ -228,8 +183,7 @@ def interpret(
     text = normalize(query)
     if not text or len(text.split()) > 128 or re.search(r"\d{10}", text):
         raise Clarification("Ask a single basketball question.")
-    if re.search(r"\b(?:in|for) (?:a|one|1) (?:single )?game\b", text):
-        raise Unsupported("Single-game rankings are unavailable.")
+    text = canonicalize(text)
     if re.search(rf"\b(?:19|20)\d\d(?:\+)? {_METRIC}\b", text):
         raise Clarification(
             "State the season as two years and give single-game filters separately."
@@ -244,36 +198,32 @@ def interpret(
         1,
     )
     text = _FLOOR.sub(" ", text)
+    text, attempts, attempt_basis = extract_floor(text)
     limits = []
 
     def limit(m):
         slots.directions.append(_DIRECTION[m[1]])
         limits.append(int(m[2]))
-        return " "
+        return m[1]
 
     text = re.sub(r"\b(top|bottom) (\d+)\b", limit, text)
+    game_extreme = bool(
+        re.search(
+            rf"\b(?:in|for) (?:a|1) (?:single )?game\b|"
+            rf"\b(?:highest|lowest|best|worst|top|bottom) (?:{_METRIC}) games?\b|"
+            rf"\b(?:{_METRIC}) (?:high|low)\b",
+            text,
+        )
+    )
+    text = re.sub(r"\bsingle game\b", "game", text)
+    text = re.sub(r"\b(high|low)\b", lambda m: "highest" if m[0] == "high" else "lowest", text)
     group = "player_venue" if re.search(_GROUP, text) else "player"
     text = re.sub(_GROUP, " ", text)
     windows = list(_WINDOW.finditer(text))
     if len(windows) > 1:
         raise Clarification("Choose one recent-game window.")
     text = _WINDOW.sub(" ", text)
-    # Keep a reversed comparison attached to its own measure.
-    text = re.sub(
-        rf"\b({_METRIC}) *({_COMPARISON}) *(\d+)\b(?! (?:{_METRIC})\b)",
-        r"\2 \3 \1",
-        text,
-    )
-    conditions = []
-    for m in _CONDITION.finditer(text):
-        if re.search(r"\b(?:averaging|averages?|averaged|total) $", text[: m.start()]) or text[
-            m.end() :
-        ].startswith(" per game"):
-            raise Clarification("Do you mean a game threshold or a group average?")
-        conditions.append(_condition(m))
-    remaining = _CONDITION.sub("!", text)
-    if re.search(rf"\b{_METRIC} and !|! and {_METRIC}\b", remaining):
-        raise Clarification("Give a separate threshold for each statistic.")
+    remaining, conditions = extract_conditions(text)
     text = remaining.replace("!", " ")
     text = re.sub(r"\bper game\b", "average", text)
     quantity = bool(re.search(rf"\bhow many (?:total )?{_METRIC}\b", text))
@@ -281,7 +231,7 @@ def interpret(
     with player_identity_context():
         resolve = partial(player_id, season=season) if resolver is player_id else resolver
         _consume(text.split(), slots, resolve)
-    if len(slots.players) > 1 and "combined" in text.split():
+    if len(slots.players) > 1 and {"combined", "combined_pts"}.intersection(text.split()):
         raise Unsupported("A combined total across different players is unavailable.")
     if len({step["wl"] for step in slots.steps}) > 1:
         raise Clarification("Choose wins or losses.")
@@ -318,6 +268,21 @@ def interpret(
             mode = "count" if rank else "games"
     if mode in {"average", "total"} and not metric:
         raise Clarification("Which statistic should the answer measure?")
+    verify_basis(metric, attempts, attempt_basis)
+    if metric in RATES:
+        if "total" in slots.modes:
+            raise Clarification("Rates cannot be added. Which measurement should be totalled?")
+        mode = "rate"
+    if game_extreme:
+        if not metric or not rank or group != "player":
+            raise Clarification("Which statistic and direction for the game ranking?")
+        if slots.players:
+            group = ("player", "game")
+            mode = "rate" if metric in RATES else "total"
+            if not limits:
+                limits.append(1)
+        else:
+            mode = "high" if rank == "desc" else "low"
     try:
         request = PlayerGameRequest(
             season=season,
@@ -327,6 +292,7 @@ def interpret(
             metric=metric or "pts",
             calculation=mode,
             minimum=minimum,
+            min_attempts=attempts,
             group_by=group,
             rank=rank,
             limit=unique(limits, "Choose one result limit."),

@@ -1,0 +1,157 @@
+"""Basketball vocabulary and explicit comparison bounds, independent of data access."""
+
+import re
+from typing import get_args
+
+from nbatools.engine.models import Advanced, Shooting
+from nbatools.interpretation.language import Clarification, Unsupported
+
+# Lexical aliases only. Formulas, input availability and aggregation belong to the engine.
+TERMS = {
+    "pts": "points|point|pt|scoring|scorers|scorer",
+    "reb": "rebounds|rebound|rebs|boards|board|rebounding",
+    "ast": "assists|assist|asts|dimes|dime",
+    "oreb": "offensive rebounds|offensive boards|off rebounds|orb",
+    "dreb": "defensive rebounds|defensive boards|def rebounds|drb",
+    "stl": "steals|steal|stls",
+    "blk": "blocks|block|blocked shots|blks",
+    "tov": "turnovers|turnover|tos",
+    "pf": "personal fouls|fouls|foul",
+    "minutes": "minute|mins",
+    "plus_minus": "plus minus|plus/minus|+/-|±",
+    "fgm": "field goals made|made field goals|field goals|field goal",
+    "fga": "field goal attempts|field goals attempted|shots attempted",
+    "fg3m": "3pm|3ptm|threes made|made threes|3 pointers made|3 pointers|threes",
+    "fg3a": "3pa|3pta|3 point attempts|3 pointers attempted|threes attempted",
+    "ftm": "free throws made|made free throws|free throws|free throw",
+    "fta": "free throw attempts|free throws attempted",
+    "fg_pct": "field goal percentage|field goal %|field goal%|fg%|fg percentage",
+    "fg3_pct": "3p%|3pt%|3 point percentage|3 point %|3 point%",
+    "ft_pct": "ft%|free throw percentage|free throw %|free throw%",
+    "efg_pct": "effective field goal percentage|effective fg%|efg%|efg",
+    "ts_pct": "true shooting percentage|true shooting %|true shooting%|true shooting|ts%",
+    "game_score": "game score|gmsc",
+    "double_double": "double double|double doubles",
+    "triple_double": "triple double|triple doubles",
+    "margin": "margin of victory|point differential|scoring margin|net points",
+    "abs_margin": "absolute margin|score gap",
+    "combined_pts": "combined points|combined score",
+    "opp_pts": "points allowed|opponent points|opponents points",
+    "win_pct": "winning percentage|win percentage|win%|win pct",
+}
+PER_GAME = {
+    "ppg": "pts",
+    "apg": "ast",
+    "rpg": "reb",
+    "bpg": "blk",
+    "spg": "stl",
+    "mpg": "minutes",
+}
+RATES = {*get_args(Shooting), "win_pct"}
+ATTEMPTS = {"fg_pct": "fga", "efg_pct": "fga", "fg3_pct": "fg3a", "ft_pct": "fta"}
+ALIASES = {term: metric for metric, terms in TERMS.items() for term in terms.split("|")}
+_ALIASES = re.compile(
+    r"(?<!\w)(?:" + "|".join(map(re.escape, sorted(ALIASES, key=len, reverse=True))) + r")(?!\w)"
+)
+METRICS = {**{x: x for x in TERMS}, **PER_GAME}
+STAT = r"(?:" + "|".join(METRICS) + r")"
+BOUNDS = {
+    r"at least|>=|minimum(?: of)?|min": ">=",
+    r"more than|over|above|greater than|>": ">",
+    r"at most|no more than|up to|<=": "<=",
+    r"fewer than|less than|below|under|<": "<",
+    r"exactly|equal to|=": "=",
+}
+COMPARISON = "|".join(BOUNDS)
+NUMBER = r"(?:no|[+-]?(?:\d+(?:\.\d+)?|\.\d+)%?)"
+_CONDITION = re.compile(
+    rf"(?<!\S)(?:(score|scored|scoring|recorded|recording) )?"
+    rf"(?:({COMPARISON}) *)?({NUMBER})(\+| or more| or fewer)? ({STAT})\b"
+    r"( or more| or fewer)?"
+)
+_FLOOR = re.compile(
+    r"\b(?:min(?:imum)?(?: of)?|at least) (\d+) (attempts|fga|fg3a|fta)\b|"
+    r"\b(\d+)\+ (attempts|fga|fg3a|fta)\b"
+)
+
+
+def canonicalize(text: str) -> str:
+    # Descriptive verbs remain attached to the following condition.
+    text = re.sub(r"\bscoring (?=(?:(?:" + COMPARISON + r") )?" + NUMBER + r")", "scored ", text)
+    return _ALIASES.sub(lambda m: ALIASES[m[0]], text)
+
+
+def _value(number: str, stat: str):
+    value = 0 if number == "no" else float(number.removesuffix("%"))
+    if number.endswith("%") and stat not in RATES:
+        raise Clarification("Which percentage is the threshold for?")
+    if stat in RATES and (number.endswith("%") or value > 1):
+        value /= 100
+    return value
+
+
+def _condition(match: re.Match):
+    verb, before, number, middle, stat, suffix = match.groups()
+    if verb in {"score", "scoring", "scored"} and METRICS[stat] != "pts":
+        raise Clarification("Which statistic applies to the scoring condition?")
+    if middle and suffix:
+        raise Clarification("Choose one comparison for the game threshold.")
+    after = middle or suffix
+    if stat in PER_GAME or stat in get_args(Advanced):
+        raise Clarification("Do you mean a single-game threshold or a per-game average?")
+    if before and after or number == "no" and (before or after):
+        raise Clarification("Choose one comparison for the game threshold.")
+    comparator = next((v for k, v in BOUNDS.items() if before and re.fullmatch(k, before)), None)
+    if after:
+        comparator = "<=" if after == " or fewer" else ">="
+    value = _value(number, stat)
+    condition = {"stat": stat}
+    if comparator not in ("<", "<="):
+        condition["min_value"] = value
+    if comparator not in (">", ">="):
+        condition["max_value"] = value
+    if comparator == ">":
+        condition["strict_min"] = True
+    if comparator == "<":
+        condition["strict_max"] = True
+    return condition
+
+
+def extract_floor(text: str):
+    floors = list(_FLOOR.finditer(text))
+    if len(floors) > 1:
+        raise Clarification("Choose one attempt minimum.")
+    if not floors:
+        return text, None, None
+    first, unit, second, other = floors[0].groups()
+    return _FLOOR.sub(" ", text), int(first or second), unit or other
+
+
+def extract_conditions(text: str):
+    """Replace each threshold with an ordered marker, preserving its owner and connectives."""
+    text = re.sub(
+        rf"\b({STAT}) *({COMPARISON}) *({NUMBER})(?![\w.%])(?! (?:{STAT})\b)",
+        r"\2 \3 \1",
+        text,
+    )
+    text = re.sub(
+        rf"\bbetween ({NUMBER}) and ({NUMBER}) ({STAT})\b",
+        r"at least \1 \3 and at most \2 \3",
+        text,
+    )
+    conditions = []
+    for m in _CONDITION.finditer(text):
+        if re.search(r"\b(?:averaging|averages?|averaged|total) $", text[: m.start()]) or text[
+            m.end() :
+        ].startswith(" per game"):
+            raise Clarification("Do you mean a game threshold or a group average?")
+        conditions.append(_condition(m))
+    remaining = _CONDITION.sub("!", text)
+    if re.search(rf"\b{STAT} and !|! and {STAT}\b", remaining):
+        raise Clarification("Give a separate threshold for each statistic.")
+    return remaining, conditions
+
+
+def verify_basis(metric, minimum, unit):
+    if minimum and (metric not in ATTEMPTS or unit not in ("attempts", ATTEMPTS[metric])):
+        raise Unsupported("Use an attempt minimum matching the shooting percentage.")
