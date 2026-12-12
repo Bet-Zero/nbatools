@@ -387,3 +387,65 @@ def test_named_players_explain_selection_on_the_correct_side(restored_data):
         (0, 1),
     ]
     assert all(game.participants[0].participation == "did_not_play" for game in present["without"])
+
+
+def test_named_participant_context_attaches_to_the_correct_side(restored_data):
+    harper = 1642844
+    with (restored_data / "raw/rosters/2025-26.csv").open() as file:
+        roster = [r for r in csv.DictReader(file) if int(r["player_id"]) == harper]
+    assert {(r["position"], r["experience_years"]) for r in roster} == {("G", "0")}
+    roles = {
+        r["game_id"].zfill(10): (int(r["team_id"]), int(r["starter_flag"]))
+        for r in raw(restored_data, "player_game_starter_roles")
+        if int(r["player_id"]) == harper and r["role_source_trusted"] == "1"
+    }
+    lines = {
+        r["game_id"]: r
+        for r in raw(restored_data, "player_game_stats")
+        if int(r["player_id"]) == harper and int(r["pts"]) >= 14
+    }
+    scores = {
+        gid: int(r["pts"]) for gid, r in lines.items() if roles[gid] == (int(r["team_id"]), 0)
+    }
+    assert len(scores) == 23
+    conditions = [
+        dict(field="role", value="bench"),
+        dict(field="position", value="G"),
+        dict(field="rookie", value="yes"),
+        dict(stat="pts", min_value=14),
+    ]
+    teams = raw(restored_data, "team_game_stats")
+    for side, column in [("team", "team_id"), ("opponent", "opponent_team_id")]:
+        step = dict(player_id=harper, side=side, conditions=conditions)
+        expected = {
+            g["game_id"]: g
+            for g in teams
+            if g["game_id"] in scores and g[column] == lines[g["game_id"]]["team_id"]
+        }
+        answer = team(team_ids=None, group_by="all", calculation="games", steps=[step])
+        assert answer.complete and answer.matched.games == answer.matched.team_games == 23
+        assert answer.matched.wins == sum(g["wl"] == "W" for g in expected.values())
+        assert set(answer.rows[0].game_ids) == set(expected)
+        for g in answer.rows[0].value:
+            assert str(g.team_id) == expected[g.game_id]["team_id"]
+            assert not {"role", "position", "rookie"}.intersection(g.stats)
+            (participant,) = g.participants
+            assert participant.player_id == harper and participant.side == side
+            for key, value in [
+                ("role", "bench"),
+                ("position", "G"),
+                ("rookie", "yes"),
+                ("pts", scores[g.game_id]),
+            ]:
+                assert participant.stats[key] == value
+
+
+def test_negating_a_named_player_measure_cannot_admit_an_undefined_rate(restored_data):
+    step = dict(player_id=KLEBER, conditions=[dict(stat="fg_pct", min_value=0.5)])
+    for predicate in (step, dict(op="not", conditions=[step])):
+        result = team(game_ids=["0022500855"], steps=[predicate])
+        assert result.complete and not result.matched.games
+    # A verified absence still fails the positive participation condition.
+    known_absence = dict(player_id=AD, conditions=[dict(field="role", value="starter")])
+    inverse = team(game_ids=["0022500078"], steps=[dict(op="not", conditions=[known_absence])])
+    assert inverse.complete and inverse.matched.games == 1

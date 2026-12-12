@@ -86,7 +86,9 @@ def explain(request, result, selected, players):
         people["team", request.split_by_player] = set()
     for step in walk_conditions(request.steps):
         if isinstance(step, Presence):
-            people[step.side, step.player_id].update(("", c.stat) for c in step.conditions)
+            people[step.side, step.player_id].update(
+                ("", c.field if isinstance(c, Context) else c.stat) for c in step.conditions
+            )
         elif isinstance(step, Threshold):
             fields.add((OWNER_PREFIX[step.owner], step.stat))
         elif isinstance(step, Context):

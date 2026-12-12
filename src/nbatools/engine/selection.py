@@ -185,7 +185,7 @@ class Selection:
         self.excluded += count
         self.note(f"Excluded {count} {'row' if count == 1 else 'rows'} {reason}")
 
-    def presence(self, rows: pd.DataFrame, step: Presence) -> pd.Series:
+    def presence(self, rows: pd.DataFrame, step: Presence, *, negate=False) -> pd.Series:
         side = "team_id" if step.side == "team" else "opponent_team_id"
         player = self.players[self.players.player_id.eq(step.player_id)]
         if player.empty and not known_player(step.player_id):
@@ -209,13 +209,18 @@ class Selection:
             self.note(f"{name} has no appearance on that side in this scope.")
             if step.state == "without":
                 self.note("Without includes all eligible games on that side.")
+        invert = negate and step.state == "with"
+        if invert:
+            played = ~played
         for predicate in step.conditions:
-            played &= threshold(player, predicate)
+            # Apply negation at each leaf, including undefined shooting rates.
+            match = self.predicate(player, predicate, negate=invert)
+            played = played | match if invert else played & match
         index = pd.MultiIndex.from_frame(player[["game_id", "team_id"]])
         lookup = pd.MultiIndex.from_arrays([rows.game_id, rows[side]])
         # Complete boxes have been reconciled. Omission on this specific side
         # establishes nonparticipation, including a game played on the other side.
-        state = pd.Series(played.array, index=index).reindex(lookup, fill_value=False)
+        state = pd.Series(played.array, index=index).reindex(lookup, fill_value=invert)
         state.index = rows.index
         if len(disputed):
             # A conflicting team assignment cannot establish absence on the other side.
@@ -235,7 +240,7 @@ class Selection:
                 absent &= reason
             if not on_team.fillna(False).any() and rows[side].nunique() == 1:
                 self.no_roster.add(step.player_id)
-        return absent
+        return ~absent if negate else absent
 
     def predicate(self, rows: pd.DataFrame, step: Condition, *, negate=False) -> pd.Series:
         remaining_query_work()
@@ -255,6 +260,8 @@ class Selection:
             match = threshold(rows, step, negate=negate)
             if step.owner == "subject" and step.stat in PERSONAL:
                 return match
+        elif isinstance(step, Presence):
+            match = self.presence(rows, step, negate=negate)
         else:
             match = self.match(rows, step)
             if negate:
@@ -279,8 +286,6 @@ class Selection:
             return values.eq("yes" if step.field == "situation" else step.value)
         if isinstance(step, Teams):
             return rows["team_id" if step.side == "team" else "opponent_team_id"].isin(step.ids)
-        if isinstance(step, Presence):
-            return self.presence(rows, step)
         raise UnsupportedOperation("Unknown game condition.")
 
     @staticmethod

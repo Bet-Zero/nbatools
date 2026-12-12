@@ -137,24 +137,6 @@ class Threshold(_Input):
         return self
 
 
-class Presence(_Input):
-    player_id: Positive
-    side: Side = "team"
-    state: Literal["with", "without", "missed"] = "with"
-    reason: Literal["reported_rest"] | None = None
-    conditions: tuple[Threshold, ...] = Field(default=(), max_length=8)
-
-    @model_validator(mode="after")
-    def check_player(self) -> Self:
-        if self.reason and self.state != "missed":
-            raise ValueError("An absence reason requires missed games")
-        if self.conditions and (
-            self.state != "with" or any(c.owner != "subject" for c in self.conditions)
-        ):
-            raise ValueError("Only an appearing player can have player conditions")
-        return self
-
-
 class Teams(_Input):
     side: Side
     ids: tuple[Positive, ...] = Field(min_length=1, max_length=36)
@@ -200,6 +182,28 @@ class Context(_Input):
             raise ValueError("Invalid context value")
         if self.field in ("role", "position", "rookie") and self.side != "team":
             raise ValueError("This requires an individual player")
+        return self
+
+
+class Presence(_Input):
+    player_id: Positive
+    side: Side = "team"
+    state: Literal["with", "without", "missed"] = "with"
+    reason: Literal["reported_rest"] | None = None
+    conditions: tuple[Threshold | Context, ...] = Field(default=(), max_length=8)
+
+    @model_validator(mode="after")
+    def check_player(self) -> Self:
+        if self.reason and self.state != "missed":
+            raise ValueError("An absence reason requires missed games")
+        if self.conditions and self.state != "with":
+            raise ValueError("Only an appearing player can have player conditions")
+        for condition in self.conditions:
+            if isinstance(condition, Context):
+                if condition.field not in {"role", "position", "rookie"}:
+                    raise ValueError("Use game and team context outside player conditions")
+            elif condition.owner != "subject":
+                raise ValueError("A named player's conditions describe that player")
         return self
 
 

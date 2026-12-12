@@ -223,3 +223,18 @@ def test_advanced_rate_threshold_preserves_undefined_and_unknown_under_negation(
         result = _evaluate(request(steps=[step]), season)
         assert not result.complete and result.excluded == 1
         assert [int(g) for r in result.rows for g in r.game_ids] == [expected]
+
+
+@pytest.mark.parametrize(
+    "state, condition",
+    [
+        ("without", dict(field="position", value="G")),
+        ("missed", dict(field="role", value="bench")),
+        ("with", dict(field="rookie", value="yes", side="opponent")),
+        ("with", dict(field="situation", value="deciding")),
+        ("with", dict(stat="ast", min_value=7, owner="team")),
+    ],
+)
+def test_keep_games_and_player_conditions_separate(state, condition):
+    with pytest.raises(ValidationError):
+        request(steps=[dict(player_id=1, state=state, conditions=[condition])])

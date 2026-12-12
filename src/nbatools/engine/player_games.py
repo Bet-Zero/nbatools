@@ -191,7 +191,7 @@ def execute(
                 )
             )
             or any(
-                c.stat in clock_fields
+                isinstance(c, Threshold) and c.stat in clock_fields
                 for s in conditions
                 if isinstance(s, Presence)
                 for c in s.conditions

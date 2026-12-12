@@ -153,6 +153,9 @@ def team_rows(players: pd.DataFrame) -> pd.DataFrame:
             "exact_minutes",
             "minutes_resolution",
             "reported_minutes",
+            # Attributes loaded for a named participant must stay on that
+            # participant. No single player's role describes the entire team.
+            *(k for k in ("role", "position", "rookie", "experience_years") if k in players),
         ]
     )
     teams = teams.assign(**{key: teams["team_" + key] for key in BOX}, participation="played")
