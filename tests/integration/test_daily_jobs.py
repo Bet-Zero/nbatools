@@ -98,3 +98,55 @@ def test_monthly_clean_restore_reports_eight_hour_miss(rehearsal, monkeypatch):
     report = jobs.run(rehearsal, "restore", at=at("2026-12-01T11:44"))
     assert report["state"] == "failed" and report["notification_required"]
     assert "Eight-hour" in report["result"]["error"]
+
+
+def test_simulated_slots_cannot_suppress_actual_checks_or_retries(rehearsal, monkeypatch):
+    class Clock(datetime):
+        current = at("2026-12-12T14:20")
+
+        @classmethod
+        def now(cls, tz):
+            return cls.current
+
+    monkeypatch.setattr(jobs, "datetime", Clock)
+    monkeypatch.setattr(
+        jobs.update, "monitor", lambda _, checked: dict(state="healthy" if checked else "failed")
+    )
+    monkeypatch.setattr(
+        jobs.update,
+        "advance",
+        lambda _, replay, exact: dict(state="verified" if replay else "failed"),
+    )
+    assert jobs.run(rehearsal, "monitor", at=Clock.current)["state"] == "healthy"
+    assert jobs.run(rehearsal, "monitor")["state"] == "failed"
+    assert jobs.run(rehearsal, "update", at=Clock.current, replay=rehearsal)["state"] == "verified"
+    assert jobs.run(rehearsal, "update")["state"] == "failed"
+    Clock.current = at("2026-12-12T18:20")
+    retry = jobs.run(rehearsal, "update")
+    assert retry["state"] == "failed" and retry["notification_required"]
+    assert (
+        jobs.run(rehearsal, "update", at=Clock.current, replay=rehearsal)["state"]
+        == "retry_unnecessary"
+    )
+
+
+def test_malformed_claim_alerts_instead_of_returning_success(rehearsal, monkeypatch):
+    morning = at("2026-12-12T14:20")
+    monkeypatch.setattr(jobs.update, "advance", lambda *a, **kw: dict(state="unchanged"))
+    valid = jobs.run(rehearsal, "update", at=morning, replay=rehearsal)
+    path = jobs._record(rehearsal, "update", jobs.slot("update", morning)[0], replay=True)
+    for broken in (
+        dict(state="verified"),
+        dict(valid, target="r2"),
+        dict(valid, task="restore"),
+        dict(valid, code="b" * 40),
+        dict(valid, slot=morning.isoformat()),
+        dict(valid, replay=1),
+        dict(valid, result=dict(state="failed")),
+        dict(valid, checked_at="unknown"),
+    ):
+        path.write_bytes(store.encode(broken))
+        for stamp in (morning, at("2026-12-12T18:20")):
+            result = jobs.run(rehearsal, "update", at=stamp, replay=rehearsal)
+            assert result["state"] == "failed" and result["notification_required"]
+            assert "claim" in result["action"] and store.read(path) == broken

@@ -47,8 +47,9 @@ def slot(task, now):
     raise ValueError("Unknown isolated responsibility")
 
 
-def _record(root, task, stamp):
-    return root / "runs" / f"{task}-{stamp.astimezone(UTC):%Y%m%dT%H%M}.json"
+def _record(root, task, stamp, *, replay=False):
+    folder = "replays" if replay else "runs"
+    return root / folder / f"{task}-{stamp.astimezone(UTC):%Y%m%dT%H%M}.json"
 
 
 def _incident(task, retry, result):
@@ -66,6 +67,39 @@ def _incident(task, retry, result):
     return "Inspect the active receipt, health, missing games and backup immediately."
 
 
+def _claim(path, base, due):
+    if not path.exists():
+        return None
+    saved = store.read(path)
+    checked = datetime.fromisoformat(saved["checked_at"])
+    task = base["task"]
+    stamp, first = slot(task, checked)
+    expected = dict(base, checked_at=checked.isoformat(), slot=due.isoformat())
+    if (
+        store.encode({key: saved[key] for key in expected}) != store.encode(expected)
+        or stamp != due
+        or checked > datetime.fromisoformat(base["checked_at"])
+    ):
+        raise ValueError("Claim identity changed")
+    state = saved["state"]
+    if state == "pending":
+        return saved
+    valid = {"update": {"verified", "unchanged"}, "monitor": {"healthy"}, "restore": {"restored"}}
+    action = _incident(task, first is not None, saved)
+    notify = bool(action) and (task != "update" or first is not None)
+    if (
+        state not in valid[task] | {"failed"}
+        or saved["result"]["state"] != state
+        or saved["action"] != action
+        or saved["notification_required"] is not notify
+        or saved["max_loss_hours"] != LIMIT_HOURS
+        or saved["max_recovery_hours"] != RECOVERY_HOURS
+        or saved["verified_loss_hours"] != (None if state == "failed" else 0)
+    ):
+        raise ValueError("Claim outcome changed")
+    return saved
+
+
 def run(root, task, *, at=None, replay=None, exact=None):
     """One claim and receipt per due slot. Real scheduling and notification delivery are absent."""
     now = at or datetime.now(UTC)
@@ -74,21 +108,8 @@ def run(root, task, *, at=None, replay=None, exact=None):
         return {"state": "not_due"}
     if (replay is not None) != (task == "update" and at is not None):
         raise ValueError("Simulated update slots require retained observations")
-    path = _record(root, task, due)
+    path = _record(root, task, due, replay=at is not None)
     with store.exclusive(root) as code:
-        if path.exists():
-            previous = store.read(path)
-            if previous["state"] == "pending":
-                return dict(
-                    previous,
-                    action=_incident(task, first is not None, previous),
-                    notification_required=True,
-                )
-            return previous
-        if first is not None:
-            morning = _record(root, task, first)
-            if morning.exists() and store.read(morning)["state"] in {"unchanged", "verified"}:
-                return {"state": "retry_unnecessary"}
         base = dict(
             target="isolated",
             production_writes=0,
@@ -98,6 +119,28 @@ def run(root, task, *, at=None, replay=None, exact=None):
             replay=at is not None,
             code=code,
         )
+        try:
+            previous = _claim(path, base, due)
+            if previous:
+                if previous["state"] == "pending":
+                    return dict(
+                        previous,
+                        action=_incident(task, first is not None, previous),
+                        notification_required=True,
+                    )
+                return previous
+            if first is not None:
+                morning = _record(root, task, first, replay=at is not None)
+                prior = _claim(morning, base, first)
+                if prior and prior["state"] in {"unchanged", "verified"}:
+                    return {"state": "retry_unnecessary"}
+        except (KeyError, OSError, TypeError, ValueError):
+            return dict(
+                base,
+                state="failed",
+                notification_required=True,
+                action="Inspect the invalid saved job claim and verified pointer before retrying.",
+            )
         store._write_once(path, store.encode(dict(base, state="pending")))
     started = monotonic()
     try:
