@@ -62,3 +62,15 @@ def test_lebron_points_per_game_in_march():
     summary = executed.result.to_dict()["sections"]["summary"][0]
     assert summary["games"] == len(lebron)
     assert summary["pts_avg"] == pytest.approx(lebron["pts"].mean(), abs=0.05)
+
+
+def test_lebron_stats_in_march_are_his_march_averages():
+    # "stats", not "points per game": still his March summary, not a game list.
+    executed = _execute("lebron stats in march 2025")
+    assert executed.route == "player_game_summary"
+    rows = _rows("player_game_stats", ("2024-25",), "2025-03-01", "2025-03-31")
+    lebron = rows[rows["player_name"] == "LeBron James"]
+    assert len(lebron)
+    summary = executed.result.to_dict()["sections"]["summary"][0]
+    assert summary["games"] == len(lebron)
+    assert summary["pts_avg"] == pytest.approx(lebron["pts"].mean(), abs=0.05)
