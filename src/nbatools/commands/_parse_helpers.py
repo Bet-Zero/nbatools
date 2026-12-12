@@ -5481,6 +5481,16 @@ def wants_summary(text: str) -> bool:
     # stats, like "stats in wins" (it listed the games).
     if re.search(r"\bstats\s+in\s+(?:close\s+games|blowouts|games\b)", text):
         return True
+    # "LeBron stats in December", "stats this month", "stats from January to
+    # March": the window's stats, as "stats this season" is (it listed the
+    # games).
+    if re.search(
+        r"\b(?:stats|numbers)\s+(?:(?:so\s+far\s+)?this\s+month|last\s+month"
+        r"|(?:in|during|for|over|from|between|since)\s+(?:the\s+months?\s+of\s+)?"
+        r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b(?!\.?\s+\d{1,2}\b))",
+        text,
+    ):
+        return True
     # Per-game-average phrasing ("points per game", "Jokic ppg") asks for
     # averages, not a game list.
     if re.search(r"\bper\s+game\b|\bppg\b|\brpg\b|\bapg\b", text):
