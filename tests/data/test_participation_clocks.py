@@ -219,3 +219,30 @@ def test_playoff_appearances_require_independent_clocks_when_periods_repeat(rest
         ]
         minutes, seconds = map(int, person["statistics"]["minutes"].split(":"))
         assert minutes == 0 and 1 <= seconds <= 59 and row.participation == "played"
+
+
+def test_current_player_log_needs_a_matching_clock_on_both_sides():
+    from nbatools.data.ratings import precise_player_clocks
+
+    values = [48.0, 48, 48, 48, 33, 15, 0] + [48] * 5
+    frame = pd.DataFrame(
+        dict(
+            game_id="g",
+            team_id=[1] * 7 + [2] * 5,
+            reported_minutes=values,
+            minutes=values,
+            exact_minutes=float("nan"),
+            elapsed=48,
+        )
+    )
+    frame.loc[0, "exact_minutes"] = 47 + 59 / 60
+    matched, changed = precise_player_clocks(frame)
+    assert changed and matched.loc[0, "minutes"] == frame.loc[0, "exact_minutes"]
+    assert matched.loc[5, "exact_minutes"] == 15
+    assert pd.isna(matched.loc[6, "exact_minutes"])
+    assert pd.isna(frame.loc[5, "exact_minutes"])
+    for value in (47.9, 47.99999):
+        inconsistent = frame.copy()
+        inconsistent.loc[11, "reported_minutes"] = value
+        unchanged, changed = precise_player_clocks(inconsistent)
+        assert not changed and unchanged.exact_minutes.isna().sum() == len(frame) - 1

@@ -116,3 +116,28 @@ def attach_game_clocks(players, season, kind):
     rows = players.merge(context, on=keys, how="left", validate="many_to_one")
     rows["team_minutes"] = rows["opp_minutes"] = 5 * rows.elapsed
     return rows, "Team minutes use five times the verified game duration."
+
+
+def precise_player_clocks(rows):
+    """Qualify reported NBA PlayerGameLogs ticks against independent game durations.
+
+    Use only on the current slice, whose source retains fractional player minutes.
+    A matching sum cannot resolve a rounded zero or override a scorer clock.
+    """
+    ticks = rows.reported_minutes * 600
+    keys = [rows.game_id, rows.team_id]
+    valid_tick = ticks.sub(ticks.round()).abs().le(1e-7) & ticks.between(
+        0, rows.elapsed * 600 + 1e-7
+    )
+    side = ticks.round().groupby(keys).transform("sum")
+    matches = valid_tick & side.eq((rows.elapsed * 3000).round())
+    pair = (
+        matches.groupby(rows.game_id).transform("all")
+        & rows.groupby("game_id").team_id.transform("nunique").eq(2)
+        & rows.groupby("game_id").elapsed.transform("nunique").eq(1)
+    )
+    precise = pair & rows.reported_minutes.gt(0) & rows.exact_minutes.isna()
+    if not precise.any():
+        return rows, False
+    values = rows.exact_minutes.where(~precise, ticks.round() / 600)
+    return rows.assign(exact_minutes=values, minutes=values.fillna(rows.minutes)), True

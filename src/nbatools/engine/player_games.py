@@ -17,14 +17,19 @@ from nbatools.data.player_games import (
     load_player_season,
     team_rows,
 )
-from nbatools.data.ratings import POSSESSION_BASIS, RATINGS, attach_game_clocks, ratings
+from nbatools.data.ratings import (
+    POSSESSION_BASIS,
+    RATINGS,
+    attach_game_clocks,
+    precise_player_clocks,
+    ratings,
+)
 from nbatools.data.seasons import int_to_season
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.court import court_rows, lineup_rows, validate_basis
 from nbatools.engine.groups import Batch, can_batch
 from nbatools.engine.models import (
     Context,
-    Logic,
     MissingGroup,
     PlayerGameRequest,
     PlayerGameResult,
@@ -32,6 +37,7 @@ from nbatools.engine.models import (
     Presence,
     Teams,
     Threshold,
+    walk_conditions,
 )
 from nbatools.engine.selection import Selection, UnsupportedOperation
 from nbatools.engine.sequences import nonoverlapping, sequence_batch
@@ -58,13 +64,6 @@ GROUP_FIELDS = {
 LABEL_FIELDS = {"player": "player_name", "team": "team_abbr", "opponent": "opponent_team_abbr"}
 
 
-def _conditions(steps):
-    for step in steps:
-        yield step
-        if isinstance(step, (Logic, Presence)):
-            yield from _conditions(step.conditions)
-
-
 def _project(rows, request, conditions):
     """Do not carry a league's paired boxes into a career query for a single stat."""
     fields = {
@@ -78,6 +77,10 @@ def _project(rows, request, conditions):
     for step in conditions:
         if isinstance(step, Context):
             fields.add("opp_" + (step.value if step.field == "situation" else step.field))
+        if isinstance(step, Threshold):
+            fields.update(ADVANCED_INPUTS.get(step.stat, ()))
+            if step.stat in RATINGS:
+                fields.add("opp_possessions")
         if isinstance(step, Threshold) and step.owner != "subject":
             prefix = "opp_" if step.owner == "opponent" else "team_"
             fields.add(prefix + step.stat)
@@ -100,6 +103,10 @@ def _compact(rows):
     """Release wide box blocks before holding several decades of data in memory."""
     casts = {}
     for col in rows.select_dtypes(include="int64"):
+        # Preserve nullable service years and any other partially observed
+        # integer column. Missing evidence must survive until selection.
+        if rows.empty or rows[col].hasnans:
+            continue
         target = "int32" if col.endswith("_id") else "int16"
         bounds = np.iinfo(target)
         if rows[col].min() >= bounds.min and rows[col].max() <= bounds.max:
@@ -140,7 +147,7 @@ def execute(
         end = int((request.end_season or request.season)[:4])
         parts = []
         witnesses = []
-        conditions = list(_conditions(request.steps))
+        conditions = list(walk_conditions(request.steps, include_players=True))
         validate_basis(request, conditions, drill)
         people = {step.player_id for step in conditions if isinstance(step, Presence)}
         history = MembershipEvidence(
@@ -151,12 +158,28 @@ def execute(
         fields = {request.calculation, *request.groups}
         if request.calculation not in INDEPENDENT:
             fields.add(request.metric)
+        if request.subject == "team":
+            subject_fields = fields.union(
+                s.field if isinstance(s, Context) else s.stat
+                for s in walk_conditions(request.steps)
+                if isinstance(s, (Context, Threshold))
+            )
+            if subject_fields & (POPULATION | {"role"}):
+                raise UnsupportedOperation("Player attributes require a player sample.")
         fields.update(s.stat for s in conditions if isinstance(s, Threshold))
         fields.update(s.field for s in conditions if isinstance(s, Context))
-        if request.subject == "team" and fields & (POPULATION | {"role"}):
-            raise UnsupportedOperation("Player attributes require a player sample.")
+        game_possessions = (
+            request.metric in RATINGS
+            and request.calculation in ("high", "low")
+            or any(isinstance(s, Threshold) and s.stat in RATINGS for s in conditions)
+        )
+        player_clock = any(
+            isinstance(s, Threshold) and s.stat == "minutes" and s.owner == "subject"
+            for s in conditions
+        )
         team_clock = bool(
-            fields & {"usg_pct", "ast_pct", "reb_pct"}
+            game_possessions
+            or fields & {"usg_pct", "ast_pct", "reb_pct"}
             or (
                 request.subject == "team"
                 and ("minutes" in fields or request.calculation == "games" or drill is not None)
@@ -167,7 +190,7 @@ def execute(
             )
         )
         notes = []
-        if request.metric == "usg_pct" and request.calculation not in INDEPENDENT:
+        if "usg_pct" in fields:
             notes.append(
                 "Estimated usage uses player and team FGA + 0.44 × FTA + TOV and minutes played."
             )
@@ -175,8 +198,7 @@ def execute(
             (
                 request.subject == "team"
                 and (request.metric == "tov" or request.calculation == "games" or drill is not None)
-                or request.metric == "usg_pct"
-                and request.calculation not in INDEPENDENT
+                or "usg_pct" in fields
                 or any(
                     isinstance(s, Threshold)
                     and s.stat == "tov"
@@ -188,11 +210,7 @@ def execute(
             and not request.period
         )
         if request.period:
-            if (
-                people
-                or (request.metric in RATINGS and request.calculation not in INDEPENDENT)
-                or request.sequence
-            ):
+            if people or fields & RATINGS or request.sequence:
                 raise UnsupportedOperation(
                     "Separate period boxes from full-game presence, ratings and runs."
                 )
@@ -257,9 +275,27 @@ def execute(
                 through=request.end_date,
             )
             notes.extend(scope_notes)
-            if request.basis == "game" and not request.period and team_clock:
+            if (
+                request.basis == "game"
+                and not request.period
+                and (team_clock or (player_clock and part.ongoing))
+            ):
                 rows, basis = attach_game_clocks(rows, int_to_season(year), request.season_type)
-                notes.append(basis)
+                if team_clock:
+                    notes.append(basis)
+                if player_clock and part.ongoing and "elapsed" in rows:
+                    rows, verified = precise_player_clocks(rows)
+                    if verified:
+                        notes.append(
+                            "Player minutes use the NBA log clock where both team totals "
+                            "match the verified game duration."
+                        )
+                if game_possessions:
+                    if "possessions" not in rows:
+                        raise CoverageGap(
+                            f"{int_to_season(year)} game ratings need possessions and clocks."
+                        )
+                    notes.append(POSSESSION_BASIS)
             if request.season_type == "Playoffs":
                 rows = rows[~rows.game_id.str.startswith("005")]
                 if postseason_history or missing_teams - set(rows.team_id.unique()):
@@ -292,7 +328,7 @@ def execute(
                     player=request.subject == "player",
                 )
             if request.subject == "team":
-                teams = team_rows(rows)
+                teams = team_rows(rows).drop(columns=[*POPULATION, "role"], errors="ignore")
                 if (
                     request.basis == "game"
                     and request.metric in RATINGS

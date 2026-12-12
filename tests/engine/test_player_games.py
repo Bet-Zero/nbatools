@@ -210,3 +210,16 @@ def test_zero_attempts_are_undefined_under_nested_logic_but_missing_is_unknown(m
         season,
     )
     assert through.complete and through.matched.performances == 4
+
+
+def test_advanced_rate_threshold_preserves_undefined_and_unknown_under_negation():
+    season = sample([0, 0, 2, 0])
+    season.rows["fga"] = [0, 2, 2, None]
+    season.rows["fta"] = [0, 2, 0, 0]
+    season.rows["tov"] = [0, 0, 1, 0]
+    comparison = dict(stat="tov_pct", min_value=30)
+    inverse = dict(op="not", conditions=[comparison])
+    for step, expected in ((comparison, 3), (inverse, 2)):
+        result = _evaluate(request(steps=[step]), season)
+        assert not result.complete and result.excluded == 1
+        assert [int(g) for r in result.rows for g in r.game_ids] == [expected]

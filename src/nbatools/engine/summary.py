@@ -96,8 +96,10 @@ def prepare(request: PlayerGameRequest, rows: pd.DataFrame):
     if request.min_attempts and stat not in ATTEMPTS:
         raise UnsupportedOperation("Select a shooting rate with an attempt basis.")
     if stat in RATINGS and calc not in INDEPENDENT:
-        if request.subject != "team" or calc not in ("average", "rate"):
-            raise UnsupportedOperation("Use team rate for ratings and pace.")
+        if request.subject != "team" or calc not in ("average", "rate", "high", "low"):
+            raise UnsupportedOperation("Use a team rate or game high or low for ratings and pace.")
+        if calc in ("high", "low"):
+            rows[stat] = measure(rows, stat)
         return
     if calc == "rate" and stat not in RATES:
         raise UnsupportedOperation("Choose a rate metric.")
@@ -107,8 +109,6 @@ def prepare(request: PlayerGameRequest, rows: pd.DataFrame):
         if request.subject == "team" and stat in ADVANCED:
             raise UnsupportedOperation("This measure requires player and team boxes.")
         if stat in ADVANCED:
-            if calc in ("high", "low"):
-                raise UnsupportedOperation("Use a grouped rate for advanced metrics.")
             if rows[list(ADVANCED_INPUTS[stat])].isna().any().any():
                 if stat == "usg_pct" and rows.team_tov.isna().any():
                     raise CoverageGap(
@@ -118,6 +118,8 @@ def prepare(request: PlayerGameRequest, rows: pd.DataFrame):
                 raise CoverageGap(
                     "The advanced rate needs a complete set of matching team and player inputs."
                 )
+            if calc in ("high", "low"):
+                rows[stat] = measure(rows, stat)
         else:
             if stat not in rows:
                 rows[stat] = measure(rows, stat)
@@ -181,7 +183,7 @@ def sample(rows: pd.DataFrame, metric: str) -> Sample:
                 metric,
                 *ADVANCED_INPUTS.get(metric, ()),
             )
-            if k in rows and k not in RATES
+            if k in rows and k not in RATES and k not in RATINGS
         )
     )
     if n:
@@ -222,7 +224,7 @@ def sample(rows: pd.DataFrame, metric: str) -> Sample:
     total, average, numerator, denominator = measurement(metric, totals, divisor, wins, losses)
     if total is not None:
         totals[metric] = total
-    if metric in RATINGS:
+    if metric in RATINGS and "player_id" not in rows:
         average, numerator, denominator = rating_value(rows, metric)
     return Sample(
         n,

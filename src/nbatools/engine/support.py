@@ -4,20 +4,11 @@ from collections import defaultdict
 from dataclasses import replace
 
 from nbatools.data.participation.clocks import short_appearances
-from nbatools.data.ratings import RATINGS, possession_rate
-from nbatools.engine.models import Context, Logic, Participant, Presence, Threshold
+from nbatools.data.ratings import RATINGS
+from nbatools.engine.models import Context, Participant, Presence, Threshold, walk_conditions
 from nbatools.engine.selection import OWNER_PREFIX, measure
 from nbatools.engine.summary import ADVANCED, INDEPENDENT, SHOTS, number
-from nbatools.statistics.player_advanced_metrics import ADVANCED_INPUTS, advanced_measure
-
-
-def conditions(steps):
-    """Walk all game conditions, keeping named players' own filters with them."""
-    for step in steps:
-        if isinstance(step, Logic):
-            yield from conditions(step.conditions)
-        else:
-            yield step
+from nbatools.statistics.player_advanced_metrics import ADVANCED_INPUTS
 
 
 def _observations(frame, fields):
@@ -26,20 +17,11 @@ def _observations(frame, fields):
     for prefix, stat in sorted(fields):
         key = prefix + stat
         if stat in ADVANCED:
-            inputs = ADVANCED_INPUTS[stat]
-            observations.update({k: frame[k] for k in inputs})
-            observations[key] = [
-                advanced_measure(record, stat)[0]
-                for record in frame[list(inputs)].to_dict("records")
-            ]
-        elif stat in RATINGS:
-            if "possessions" in frame:
-                cols = ("possessions", "opp_possessions", "team_pts", "opp_pts", "elapsed")
-                observations[key] = possession_rate(stat, *(frame[k].astype(float) for k in cols))[
-                    0
-                ]
-        else:
-            observations[key] = measure(frame, stat, prefix)
+            observations.update({k: frame[k] for k in ADVANCED_INPUTS[stat]})
+        if stat in RATINGS and "possessions" not in frame:
+            # A verified whole-season rating cannot explain an individual game.
+            continue
+        observations[key] = measure(frame, stat, prefix)
     return {k: list(v) for k, v in observations.items()}
 
 
@@ -99,7 +81,7 @@ def explain(request, result, selected, players):
     people = defaultdict(set)
     if request.split_by_player:
         people["team", request.split_by_player] = set()
-    for step in conditions(request.steps):
+    for step in walk_conditions(request.steps):
         if isinstance(step, Presence):
             people[step.side, step.player_id].update(("", c.stat) for c in step.conditions)
         elif isinstance(step, Threshold):

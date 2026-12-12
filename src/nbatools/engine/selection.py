@@ -7,6 +7,7 @@ import pandas as pd
 
 from nbatools.data.participation.membership import MembershipEvidence, known_player, membership
 from nbatools.data.player_games import CoverageGap, EvidenceUnavailable
+from nbatools.data.ratings import RATINGS, possession_rate
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.models import (
     Advanced,
@@ -24,6 +25,7 @@ from nbatools.engine.models import (
 )
 from nbatools.statistics.aggregate_metrics import METRIC_DESCRIPTORS, shooting_basis
 from nbatools.statistics.box_scores import double_digit_event, game_score
+from nbatools.statistics.player_advanced_metrics import ADVANCED_INPUTS, advanced_rates
 from nbatools.statistics.shooting import safe_divide
 
 OWNER_PREFIX = {"team": "team_", "opponent": "opp_", "subject": ""}
@@ -56,7 +58,21 @@ def measure(rows: pd.DataFrame, stat: str, prefix: str = "") -> pd.Series:
             return rows.team_pts
         return rows[stat]
     if stat in get_args(Advanced):
-        raise UnsupportedOperation("Use an advanced rate as a sample measure.")
+        if prefix or "player_id" not in rows:
+            raise UnsupportedOperation("Player rates require individual player games.")
+        return pd.Series(advanced_rates(rows, stat), index=rows.index)
+    if stat in RATINGS:
+        if not prefix and "player_id" in rows:
+            raise UnsupportedOperation("Choose team or opponent for a possession measure.")
+        if "possessions" not in rows:
+            raise CoverageGap("Game ratings and pace require matching possessions and clocks.")
+        own, other, scored, allowed, elapsed = (
+            rows[k].astype(float)
+            for k in ("possessions", "opp_possessions", "team_pts", "opp_pts", "elapsed")
+        )
+        if prefix == "opp_":
+            own, other, scored, allowed = other, own, allowed, scored
+        return possession_rate(stat, own, other, scored, allowed, elapsed)[0]
     if prefix == "team_" and stat in (
         "rest",
         "rest_advantage",
@@ -90,6 +106,11 @@ def threshold(rows: pd.DataFrame, step: Threshold, *, negate=False) -> pd.Series
         values = safe_divide(made, attempts)
     else:
         values = measure(rows, step.stat, prefix)
+        if step.stat in ADVANCED_INPUTS:
+            # A defined set of inputs with a nonpositive denominator is outside
+            # either comparison. Missing inputs remain unknown under negation.
+            complete = rows[list(ADVANCED_INPUTS[step.stat])].notna().all(axis=1)
+            no_attempts = values.isna() & complete
     mask = pd.Series(True, index=rows.index, dtype="boolean")
 
     def bounds(v):

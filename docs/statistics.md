@@ -101,6 +101,17 @@ Use five times the verified elapsed game clock for team minutes in player rates,
 team-minute measures and filters on either side. Without a verified game clock
 we expose the reported team box total and label its basis. It can include rounding
 from the individual player logs. A period has its own box and clock.
+The current player log retains deciseconds. Before using them for a minute boundary,
+verify that both sides sum to five times the independently observed duration. Keep
+a separate scorer clock when available. A zero entry still needs participation evidence.
+
+A rate in a game condition, high or low uses that game's inputs. A grouped rate
+uses the sums for the selected games, even when the same rate helped select them.
+Player usage, assist, rebound and turnover filters take percentage points. Shooting
+and win-rate filters take fractions. Team and opponent rating filters require game
+possessions. Neither a comparison nor its negation matches an undefined rate.
+An unknown input stays unknown until another condition settles the result.
+
 Offensive and defensive ratings are points scored and allowed per 100 possessions.
 Net rating is their difference before rounding. Pace measures possessions per 48
 minutes. Use the qualified source basis and time span for each. Points allowed per

@@ -159,3 +159,149 @@ def test_filtered_usage_leaderboard_with_verified_clocks(restored_data):
         assert stats["usg_pct"] == float(
             100 * actions([box]) * ticks[key] / (actions([teams[key]]) * time)
         )
+
+
+def test_single_game_rating_predicates_and_extremes(restored_data):
+    from nbatools.data.player_games import CoverageGap
+
+    lookup = dict(
+        subject="team",
+        metric="pace",
+        calculation="low",
+        rank="desc",
+        steps=[
+            dict(stat="net_rating", min_value=0, strict_min=True),
+            dict(stat="def_rating", owner="opponent", max_value=120),
+        ],
+    )
+    folder = restored_data / "qualified_slices" / SCOPE
+    if not (folder / "raw/team_game_advanced" / (SCOPE + ".csv")).exists():
+        with pytest.raises(CoverageGap, match="possessions"):
+            ask(**lookup)
+        return
+    game_data = list(rows(folder, "team_game_advanced"))
+    possessions = {(r["game_id"], r["team_id"]): int(r["possessions"]) for r in game_data}
+    clocks = box_time(rows(folder, "player_game_stats"))
+    teams = {(r["game_id"], r["team_id"]): r for r in rows(folder, "team_game_stats")}
+    expected = defaultdict(dict)
+    for (gid, tid), box in teams.items():
+        opp = gid, box["opponent_team_id"]
+        n, m = possessions[gid, tid], possessions[opp]
+        own, their = int(box["pts"]), int(teams[opp]["pts"])
+        if own * m > their * n and 100 * own <= 120 * n:
+            expected[int(tid)][gid] = Fraction(24 * (n + m) * 5 * 600, clocks[gid, tid])
+    result = ask(**lookup)
+    values = sorted((min(v.values()) for v in expected.values()), reverse=True)
+    assert result.complete and result.matched.team_games == sum(map(len, expected.values()))
+    assert {r.team_id for r in result.rows} == set(expected)
+    for row in result.rows:
+        answers = expected[row.team_id]
+        assert set(row.game_ids) == set(answers)
+        assert row.value == float(min(answers.values()))
+        assert row.rank == 1 + values.index(min(answers.values()))
+        assert row.tied == values.count(min(answers.values()))
+    drill = execute(result.request, drill=0).rows[0]
+    for g in drill.value:
+        assert g.stats["net_rating"] > 0 and g.stats["opp_def_rating"] <= 120
+        assert g.stats["pace"] == float(expected[drill.team_id][g.game_id])
+
+
+def test_game_rates_as_conditions_with_opponent_measure_and_tied_clocks(restored_data):
+    folder = restored_data / "qualified_slices" / SCOPE
+    if not (restored_data / "metadata/team-turnovers" / (SCOPE + ".json")).exists():
+        # A missing input cannot turn into a match, even via negation.
+        result = ask(
+            calculation="count",
+            metric="pts",
+            steps=[dict(op="not", conditions=[dict(stat="usg_pct", min_value=10)])],
+        )
+        assert not result.complete and not result.matched.games and result.excluded > 0
+        return
+    people = list(rows(folder, "player_game_stats"))
+    teams = {(r["game_id"], r["team_id"]): r for r in rows(folder, "team_game_stats")}
+    possessions = {
+        (r["game_id"], r["team_id"]): int(r["possessions"])
+        for r in rows(folder, "team_game_advanced")
+    }
+    turnovers = {
+        (r["game_id"], r["team_id"]): int(r["tov"])
+        for r in rows(restored_data, "team_game_turnovers")
+    }
+    ticks = box_time(people)
+
+    def actions(box, turnovers):
+        return int(box["fga"]) + Fraction(11, 25) * int(box["fta"]) + turnovers
+
+    expected = defaultdict(dict)
+    for r in people:
+        time = round(600 * float(r["minutes"]))
+        if time < 15 * 600:
+            continue
+        gid, pid = r["game_id"], int(r["player_id"])
+        side, opp = (gid, r["team_id"]), (gid, r["opponent_team_id"])
+        share = Fraction(5 * time, ticks[side])
+        usage = 100 * actions(r, int(r["tov"])) / (share * actions(teams[side], turnovers[side]))
+        rating = Fraction(100 * int(teams[opp]["pts"]), possessions[opp])
+        if usage >= 20 and rating >= 108:
+            expected[pid][gid] = usage
+    result = ask(
+        metric="usg_pct",
+        calculation="high",
+        rank="desc",
+        steps=[
+            dict(stat="usg_pct", min_value=20),
+            dict(stat="minutes", min_value=15),
+            dict(stat="off_rating", owner="opponent", min_value=108),
+        ],
+    )
+    assert result.complete and result.matched.performances == sum(map(len, expected.values()))
+    assert {r.player_id for r in result.rows} == set(expected)
+    values = sorted((max(g.values()) for g in expected.values()), reverse=True)
+    for row in result.rows:
+        games = expected[row.player_id]
+        high = max(games.values())
+        assert set(row.game_ids) == set(games)
+        assert row.value == float(high)
+        assert row.rank == 1 + values.index(high) and row.tied == values.count(high)
+    for exclusive in (True, False):
+        actual = ask(
+            calculation="games",
+            metric="pts",
+            group_by="all",
+            steps=[dict(stat="minutes", min_value=15, max_value=15, strict_min=exclusive)],
+        )
+        expected_games = {
+            (r["game_id"], int(r["player_id"]))
+            for r in people
+            if not exclusive and float(r["minutes"]) == 15
+        }
+        assert actual.complete
+        assert {
+            (g.game_id, g.player_id) for row in actual.rows for g in row.value
+        } == expected_games
+
+
+def test_role_player_predicate_and_grouped_game_rates(restored_data):
+    if not (restored_data / "metadata/team-turnovers" / (SCOPE + ".json")).exists():
+        # Missing game possessions can never use a team-season fallback.
+        from nbatools.data.player_games import CoverageGap
+
+        with pytest.raises(CoverageGap, match="possessions"):
+            ask(subject="team", metric="off_rating", calculation="high")
+        return
+    subject = 1641705
+    conditions = [dict(stat="usg_pct", min_value=30), dict(stat="experience_years", max_value=5)]
+    mine = ask(player_ids=[subject], calculation="rate", metric="usg_pct", steps=conditions)
+    team = ask(
+        subject="team",
+        calculation="games",
+        metric="pts",
+        steps=[dict(player_id=subject, conditions=conditions)],
+    )
+    assert team.complete and mine.complete
+    assert len(team.rows) == 1 and team.rows[0].game_ids == mine.rows[0].game_ids
+    for g in team.rows[0].value:
+        (proof,) = g.participants
+        assert proof.player_id == subject and proof.stats["usg_pct"] >= 30
+        assert proof.stats["experience_years"] <= 5
+        assert "experience_years" not in g.stats

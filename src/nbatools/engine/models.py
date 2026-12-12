@@ -218,6 +218,17 @@ Condition = Outcome | Location | Threshold | Presence | Teams | Context | Logic
 Logic.model_rebuild()
 
 
+def walk_conditions(steps, *, include_players=False):
+    """Expose clause dependencies without moving an ordered game window."""
+    for step in steps:
+        if isinstance(step, Logic):
+            yield from walk_conditions(step.conditions, include_players=include_players)
+        else:
+            yield step
+            if include_players and isinstance(step, Presence):
+                yield from step.conditions
+
+
 class Last(_Input):
     last: Positive = Field(le=100000)
 
