@@ -203,7 +203,11 @@ def _translate(query: str, resolver: Resolver):
     )
     text = re.sub(r"\( *\)", " ", text)
     text = context.bind(text, conditions)
-    words, conditions = compile_conditions(text, conditions)
+    if window:
+        words, conditions, steps = window.compile(text, conditions)
+    else:
+        words, conditions = compile_conditions(text, conditions)
+        steps = conditions
     text = " ".join(words)
     text, count_unit = count_games(
         text, count_unit, scope, conditions, player_population=context.players
@@ -235,7 +239,6 @@ def _translate(query: str, resolver: Resolver):
     group = view.grouping(primary, scope.overall)
     if len(scope.players) > 1 and {"combined", "combined_pts"}.intersection(text.split()):
         raise Unsupported("A combined total across different players is unavailable.")
-    steps = window.apply(conditions) if window else conditions
 
     if "def_rating" in slots.metrics and {"best", "worst"}.intersection(text.split()):
         if len(slots.directions) > 1:

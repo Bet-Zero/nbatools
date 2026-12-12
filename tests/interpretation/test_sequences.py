@@ -1,6 +1,6 @@
 import pytest
 
-from nbatools.data.identity.alignment import MIA
+from nbatools.data.identity.alignment import BOS, MIA, NYK
 from nbatools.engine import PlayerGameRequest
 from nbatools.interpretation import Clarification, Unsupported, translate
 
@@ -94,6 +94,91 @@ def test_qualifying_event_and_outer_sample_window_retain_order():
 def test_window_game_grain_is_not_an_attempt_floor_or_calendar_period():
     q = ask("Luka 3P% in his last 5 home games with 7+ threes attempted")
     assert q.min_attempts is None and q.steps[0].venue == "home"
-    assert q.steps[1].last == 5 and q.steps[2].stat == "fg3a"
+    assert q.steps[1].stat == "fg3a" and q.steps[2].last == 5
+    original = ask("Luka 3P% in his last 5 original home games with 7+ threes attempted")
+    assert original.steps == (q.steps[0], q.steps[2], q.steps[1])
     with pytest.raises(Clarification):
         ask("Luka PPG in his last 5 games and his last 10 wins")
+
+
+def steps(text):
+    return [s.model_dump(exclude_defaults=True) for s in ask(text).steps]
+
+
+def test_question_about_an_opening_window_tests_its_games_after_the_cut():
+    road = {"venue": "away"}
+    last = {"last": 8}
+    assert steps("How many points did Luka score in his last 8 road games?") == [road, last]
+    assert steps(
+        "In Luka’s last 8 games this season, how many points did he score on the road?"
+    ) == [
+        last,
+        road,
+    ]
+    assert steps(
+        "Among his last 8 games with 20+ points, how many assists did Luka average on the road?"
+    ) == [
+        {"stat": "pts", "min_value": 20},
+        last,
+        road,
+    ]
+    cut = {"last": 5}
+    scored = {"stat": "pts", "min_value": 25}
+    assert steps("What was Jokic's assist average in his last 5 games with 25+ points?") == [
+        scored,
+        cut,
+    ]
+    assert steps(
+        "In Jokic's last 5 games of 2025-26, how many assists did he average when he scored 25+ points?"
+    ) == [cut, scored]
+
+
+def test_window_modifiers_and_outer_predicates_are_separate_scopes():
+    east = {"field": "conference", "value": "East", "side": "opponent"}
+    last = {"last": 10}
+    win = {"wl": "W"}
+    road = {"venue": "away"}
+    assert steps(
+        "What was the Knicks' record in their last 10 games against Eastern Conference teams?"
+    ) == [east, last]
+    assert steps(
+        "What was the Knicks' record against Eastern Conference teams in their last 10 games?"
+    ) == [last, east]
+    assert steps(
+        "In Luka's last 10 wins against Eastern Conference teams, how many points did he score on the road?"
+    ) == [win, east, last, road]
+    assert steps(
+        "How many points did Luka score on the road in his last 10 wins against Eastern Conference teams?"
+    ) == [win, east, last, road]
+    assert steps(
+        "How many times did Luka score 30+ points in his last 10 qualifying games with 7+ assists?"
+    ) == [
+        {"stat": "ast", "min_value": 7},
+        last,
+        {"stat": "pts", "min_value": 30},
+    ]
+
+
+def test_named_opponents_use_ordered_filters_for_recent_games():
+    boston = {"side": "opponent", "ids": (BOS,)}
+    last = {"last": 10}
+    q = ask("How many of the Knicks' last 10 games in 2025-26 were against the Celtics?")
+    assert q.team_ids == (NYK,) and q.opponent_ids is None and q.calculation == "count"
+    assert [s.model_dump(exclude_defaults=True) for s in q.steps] == [last, boston]
+    assert steps("Knicks record in their last 10 games against the Celtics") == [boston, last]
+    assert steps("Knicks record in their last 10 games excluding the Celtics") == [
+        last,
+        {"op": "not", "conditions": (boston,)},
+    ]
+    assert steps("Luka points in his last 10 games against Boston and New York") == [
+        {"side": "opponent", "ids": (BOS, NYK)},
+        last,
+    ]
+
+
+def test_player_presence_is_qualified_or_checked_within_the_requested_games():
+    last = {"last": 10}
+    presence = {"player_id": 2}
+    assert steps("Denver record in their last 10 games with Jokic") == [presence, last]
+    assert steps("Denver record within their last 10 games with Jokic") == [last, presence]
+    assert steps("In Denver's last 10 games, what was their record with Jokic?") == [last, presence]

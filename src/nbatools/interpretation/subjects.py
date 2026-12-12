@@ -145,6 +145,7 @@ def _clubs(text: str, scope: Subjects, season: str, notes: list[str], end_season
     year, last = int(season[:4]), int((end_season or season)[:4])
     previous = None
     target = None
+    ordered = "@recent" in text
     pieces = []
     for match in _TEAM.finditer(text):
         name = match["name"]
@@ -181,13 +182,17 @@ def _clubs(text: str, scope: Subjects, season: str, notes: list[str], end_season
                 raise Clarification("Which franchise do you mean, Charlotte or New Orleans?")
         if abbr == "OKC" and year < 2008:
             notes.append("The Thunder franchise played in Seattle through 2007–08.")
-        if linked and (not match["vs"] or target is scope.opponents):
+        if ordered and scope.teams and re.search(r"\b(?:excluding|except) (?:the )?$", before):
+            target = scope.opponents
+            before = before.removesuffix("the ")
+        elif linked and (not match["vs"] or target is scope.opponents):
             before = " "
         else:
             target = scope.opponents if match["vs"] else scope.teams
         pieces.append(before)
         previous = match.end()
         action = _CLUB_ACTION.match(text, previous)
+        owner = None
         # A scoring verb was already folded into the threshold marker. Keep
         # "when Boston scored ..." distinct from "for Boston when he scored ...".
         if action and (action[1] or _CONDITIONAL.search(before)):
@@ -196,10 +201,17 @@ def _clubs(text: str, scope: Subjects, season: str, notes: list[str], end_season
             if target and abbr not in target:
                 raise Clarification("Identify which team owns each scoring condition.")
             opponent = (target is scope.opponents) != (action[1] == "allowed")
-            pieces.append("opponent" if opponent else "team")
+            owner = "opponent" if opponent else "team"
             previous = action.end()
         if abbr not in target:
+            if ordered and target is scope.opponents:
+                if not target:
+                    pieces.append("@opponents")
+                elif not linked:
+                    raise Clarification("Give one opponent list for the recent games.")
             target.append(abbr)
+        if owner:
+            pieces.append(owner)
     pieces.append(text[previous or 0 :])
     if set(scope.teams) & set(scope.opponents):
         raise Clarification("Name different teams on the two sides.")
@@ -441,6 +453,12 @@ def subjects(
         return " " + " and ".join(markers) + " "
 
     text = _PERSON.sub(participant, text)
+    if "@opponents" in text:
+        # A global opponent_ids filter would always run before the last-N cut.
+        text = text.replace("@opponents", f"!{len(conditions)}")
+        ids = [franchise_team_id(name) for name in scope.opponents]
+        conditions.append({"side": "opponent", "ids": ids})
+        scope.opponents.clear()
     if scope.split_by_player in scope.players:
         raise Clarification("Whose results should be compared with and without that player?")
     return " ".join(text.split()), scope

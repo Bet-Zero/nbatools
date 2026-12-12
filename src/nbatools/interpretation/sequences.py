@@ -75,18 +75,34 @@ _RECENT = re.compile(
 )
 
 
+# A new question or assertion describes results inside the selected games.
+# A trailing noun modifier ("games with ...", "wins against ...") defines them.
+_CLAUSE = re.compile(
+    r"\b(?:how many|which|what|who|except|excluding|outside of)\b|"
+    r"^(?:(?:in|of|the) )*(?:were|was|did|do|does|have|has|are|is)\b"
+)
+
+
 @dataclass(frozen=True)
 class Window:
     count: int
     population: list[dict]
     original: bool
 
-    def apply(self, conditions: list[dict]) -> list[dict]:
-        """The event in 'last five wins' always precedes the chronological cut."""
+    def compile(self, text: str, predicates: list[dict]):
+        """Bind the two scopes only after all names and game conditions resolve."""
+        before, start, rest = text.partition("@recent")
+        modifier, end, after = rest.partition("@end")
+        if not start or not end:
+            raise Clarification("Separate the recent games from the conditions to check.")
+        outer_words, outer = compile_conditions(before + " " + after, predicates)
+        inner_words, inner = compile_conditions(modifier, predicates)
         last = {"last": self.count}
         if self.original:
-            return [*self.population, last, *conditions]
-        return [*self.population, *conditions, last]
+            steps = [*self.population, *inner, last, *outer]
+        else:
+            steps = [*self.population, *outer, *inner, last]
+        return [*outer_words, *inner_words], [*outer, *inner], steps
 
 
 def extract_window(text: str, notes: list[str]):
@@ -108,9 +124,20 @@ def extract_window(text: str, notes: list[str]):
         if marker != "!":
             raise Clarification("Identify the threshold for those recent games.")
         steps.extend(filters)
-    original = m["qualifier"] == "original" or (m["within"] is not None and not m["qualifier"])
     before = text[: m.start()].rstrip()
+    tail = text[m.end() :].strip()
+    clause = _CLAUSE.search(tail)
+    explicit = m["qualifier"] == "original" or (
+        not clause and not m["qualifier"] and m["within"] in {"within", "among", "of"}
+    )
+    original = explicit or bool(clause) or bool(m["within"])
+    split = clause.start() if clause else len(tail)
+    if explicit:
+        split = 0
     if m["within"] and re.search(r"\b\d+\+$", before):
         before += " pts"
         notes.append("Unlabelled scoring threshold interpreted as points.")
-    return before + " " + text[m.end() :], Window(int(m["count"] or 1), steps, original)
+    # Preserve attachment through identity resolution. User-supplied @ tokens
+    # are rejected before any internal markers are created.
+    text = f"{before} @recent {tail[:split]} @end {tail[split:]}"
+    return text, Window(int(m["count"] or 1), steps, original)
