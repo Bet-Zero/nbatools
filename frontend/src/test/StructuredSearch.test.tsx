@@ -713,3 +713,97 @@ it("returns keyboard focus to the selected row after opening supporting games", 
   );
   await waitFor(() => expect(screen.getByRole("button", choice)).toHaveFocus());
 });
+
+it("shows playoff droughts and zero appearances for franchises without playoff games", () => {
+  const absent = {
+    ...sample,
+    performances: 0,
+    players: 0,
+    teams: 0,
+    team_games: 0,
+    games: 0,
+    start_date: null,
+    end_date: null,
+    total: 0,
+    average: null,
+  };
+  const franchise = {
+    ...answer().rows[0],
+    player_name: null,
+    player_id: null,
+    label: "SAC",
+    team_id: 28,
+    sample: absent,
+    rank: 1,
+    value: 2,
+  };
+  const league = {
+    ...absent,
+    teams: 20,
+    team_games: 332,
+    games: 166,
+    performances: 332,
+  };
+  const board = answer({
+    request: {
+      ...request,
+      subject: "team",
+      group_by: "team",
+      season_type: "Playoffs",
+      end_season: "2024-25",
+      calculation: "drought",
+      steps: [],
+      minimum: 1,
+    },
+    unit: "seasons",
+    group_count: 30,
+    matched: league,
+    qualified: league,
+    rows: [
+      franchise,
+      {
+        ...franchise,
+        label: "DEN",
+        team_id: 9,
+        sample: league,
+        rank: 11,
+        value: 0,
+      },
+    ],
+  });
+  const card = (result: GameResult) => (
+    <GameAnswer result={result} onOpen={vi.fn()} onPage={vi.fn()} />
+  );
+  const { rerender } = render(card(board));
+  const output = screen.getByLabelText("Query result");
+  expect(output).toHaveTextContent("30 franchises · 20 teams with games");
+  expect(
+    screen.queryByRole("button", { name: "View games for SAC" }),
+  ).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "View games for DEN" }),
+  ).toBeVisible();
+
+  const single = {
+    ...board,
+    request: { ...board.request, team_ids: [28] },
+    matched: absent,
+    qualified: absent,
+    group_count: 1,
+    rows: [franchise],
+    has_more: false,
+  };
+  rerender(card(single));
+  expect(output).toHaveTextContent("2 seasons");
+  expect(output).not.toHaveTextContent("0 matching");
+  rerender(
+    card({
+      ...single,
+      unit: "appearances",
+      rows: [{ ...franchise, value: 0 }],
+      request: { ...single.request, calculation: "appearances" },
+    }),
+  );
+  expect(output).toHaveTextContent("0 appearances");
+  expect(output).not.toHaveTextContent("0 matching");
+});

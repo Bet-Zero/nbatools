@@ -23,15 +23,17 @@ export default function ResultActions({ result }: { result: GameResult }) {
         <summary>Export</summary>
         <div className={styles.export}>
           <p>{exportScope(result)}. Full sample figures are retained.</p>
-          {result.request.basis !== "lineup" && !shownLog(result) && (
-            <p>
-              Open a group to export individual{" "}
-              {result.request.period && result.request.period !== "OT"
-                ? "periods"
-                : "games"}
-              .
-            </p>
-          )}
+          {result.request.basis !== "lineup" &&
+            !shownLog(result) &&
+            result.rows.some((row) => row.sample.performances > 0) && (
+              <p>
+                Open a group to export individual{" "}
+                {result.request.period && result.request.period !== "OT"
+                  ? "periods"
+                  : "games"}
+                .
+              </p>
+            )}
           {Object.entries(formats).map(([ext, { label, type }]) => (
             <Button
               key={ext}

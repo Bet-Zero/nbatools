@@ -9,6 +9,8 @@ import {
 import { Button } from "../../../design-system";
 import {
   describeScope,
+  calculationLabels,
+  postseason,
   groupLabels,
   metricLabel,
   groups,
@@ -104,15 +106,23 @@ function counts(result: GameResult, sample: Sample, qualifier = false) {
       plural(sample.players, "player"),
       plural(sample.games ?? 0, "matched game"),
     ].join(" · ");
+  const { request, group_count } = result;
+  const franchises =
+    qualifier &&
+    request.subject === "team" &&
+    request.season_type === "Playoffs" &&
+    (request.calculation === "appearances" ||
+      postseason.has(request.calculation));
+  const population = request.subject === "team" ? sample.teams : sample.players;
   return [
-    qualifier
-      ? plural(
-          result.request.subject === "team" ? sample.teams! : sample.players,
-          "qualifier",
-        )
-      : result.request.subject === "team"
-        ? sample.teams != null && plural(sample.teams, "team")
-        : plural(sample.players, "player"),
+    franchises && plural(group_count, "franchise"),
+    population != null &&
+      (franchises
+        ? plural(population, "team") + " with games"
+        : plural(
+            population,
+            qualifier ? "qualifier" : (request.subject ?? "player"),
+          )),
     result.request.subject !== "team" &&
       plural(sample.performances, "performance"),
     sample.team_games != null && plural(sample.team_games, "team game"),
@@ -132,7 +142,9 @@ function title(result: GameResult) {
       : complete === false
         ? undefined
         : rows.find((row) => row.rank === 1);
-  if (matched.performances === 0) {
+  // Playoff history can include a franchise with no games and a measured
+  // drought or an explicit zero. Use those answers whenever they exist.
+  if (matched.performances === 0 && !group_count) {
     if (complete === false) return "No confirmed matches";
     if (request.basis === "lineup") return "0 matching lineups";
     if (request.basis === "clutch")
@@ -242,6 +254,7 @@ function title(result: GameResult) {
         {identity(named)}
         {playerTeams(named)}
         {request.sequence && " · " + sequences[request.sequence]}
+        {request.calculation === "drought" && " · " + calculationLabels.drought}
       </span>
       <strong className={styles.measure}>
         {valueText(result, named)} {kind}
@@ -329,7 +342,7 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
     minWidth: "0",
     nowrap: false,
     render: (row, i) =>
-      lineup ? (
+      lineup || !row.sample.performances ? (
         identity(row)
       ) : (
         <button
@@ -421,17 +434,23 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
     });
   }
   const split =
-    request.group_by === "player" && opened?.player_id
-      ? {
-          player_ids: [opened.player_id],
-          group_by: "player_venue" as const,
-        }
-      : request.group_by === "team" && opened?.team_id
+    !opened?.sample.performances ||
+    request.sequence ||
+    rating ||
+    postseason.has(calculation) ||
+    calculation === "appearances"
+      ? null
+      : request.group_by === "player" && opened.player_id
         ? {
-            team_ids: [opened.team_id],
-            group_by: ["team", "venue"] as ("team" | "venue")[],
+            player_ids: [opened.player_id],
+            group_by: "player_venue" as const,
           }
-        : null;
+        : request.group_by === "team" && opened?.team_id
+          ? {
+              team_ids: [opened.team_id],
+              group_by: ["team", "venue"] as ("team" | "venue")[],
+            }
+          : null;
   const qualifiedCount =
     subject === "team" ? qualified.teams : qualified.players;
 
@@ -516,7 +535,7 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
         />
         <ResultActions result={result} />
         {((log?.preview && log.games.length < log.group.sample.performances) ||
-          (split && !request.sequence && !rating)) && (
+          split) && (
           <div className={styles.controls}>
             {log?.preview &&
               log.games.length < log.group.sample.performances && (
@@ -528,7 +547,7 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
                   Open full log
                 </Button>
               )}
-            {split && !request.sequence && !rating && (
+            {split && (
               <Button
                 size="sm"
                 onClick={() =>
@@ -552,9 +571,11 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
                     ? "Supporting periods"
                     : "Supporting games"
                   : ranked
-                    ? (rating
-                        ? metricLabels[metric]
-                        : unit.replaceAll("_", " ")) + " rankings"
+                    ? (calculation === "drought"
+                        ? calculationLabels.drought
+                        : rating
+                          ? metricLabels[metric]
+                          : unit.replaceAll("_", " ")) + " rankings"
                     : group + " results"}
               </h2>
               <span>
@@ -568,9 +589,9 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
               <SupportingGames result={result} games={games} />
             ) : (
               <>
-                {!lineup && (
+                {!lineup && rows.some((row) => row.sample.performances > 0) && (
                   <p className={styles.hint}>
-                    Select a row to inspect supporting{" "}
+                    Select an underlined name to inspect supporting{" "}
                     {request.period && request.period !== "OT"
                       ? "periods"
                       : "games"}

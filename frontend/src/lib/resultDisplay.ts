@@ -6,6 +6,7 @@ export function displayUnit(result: GameResult) {
     if (result.unit === "periods") return "overtime games";
     return result.unit.replace(" / OT", " / OT game");
   }
+  if (result.unit === "series_count") return "series";
   return result.unit;
 }
 
