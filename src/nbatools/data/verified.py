@@ -22,8 +22,8 @@ def _local_manifest(path: Path, generation: str, modified_ns: int):
     return parse_generation_files(json.loads(path.read_text()), generation)
 
 
-def verify(path: str, *, expected_sha256: str | None = None) -> Path:
-    """Require a pinned version and match bytes before parsing even on local restores."""
+def inventory():
+    """Return the selected local inventory or the authenticated R2 manifest."""
     generation = current_data_generation()
     if generation == LEGACY_GENERATION:
         raise ValueError("Statistics require an immutable generation")
@@ -31,7 +31,12 @@ def verify(path: str, *, expected_sha256: str | None = None) -> Path:
     if inventory is None:
         manifest = data_path(MANIFEST_PATH)
         inventory = _local_manifest(manifest, generation, manifest.stat().st_mtime_ns)
-    record = inventory.get(served_paths().get(path, path))
+    return inventory
+
+
+def verify(path: str, *, expected_sha256: str | None = None) -> Path:
+    """Require a pinned version and match bytes before parsing even on local restores."""
+    record = inventory().get(served_paths().get(path, path))
     if record is None:
         raise ValueError("Input absent from the generation inventory")
     if expected_sha256 is not None and record.sha256 != expected_sha256:

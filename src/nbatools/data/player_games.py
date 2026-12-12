@@ -5,6 +5,7 @@ from datetime import date
 
 import pandas as pd
 
+from nbatools.data.box_index import indexed_rows
 from nbatools.data.data_source import (
     LEGACY_GENERATION,
     DataSourceError,
@@ -45,7 +46,7 @@ def load_player_season(season: str, season_type: str) -> PlayerSeason:
                 raise EvidenceUnavailable("Player games require an immutable generation")
             rows = FRAME_CACHE.get_or_load(
                 ("player-season", data_source_cache_key(), season, season_type),
-                lambda: _read_season(generation, season, season_type),
+                lambda: _read_season(season, season_type),
             )
             return PlayerSeason(
                 generation,
@@ -59,7 +60,16 @@ def load_player_season(season: str, season_type: str) -> PlayerSeason:
         ) from exc
 
 
-def _read_season(generation: str, season: str, season_type: str) -> pd.DataFrame:
+def _read_season(season: str, season_type: str) -> pd.DataFrame:
+    if (season, season_type) not in served_slices():
+        indexed = indexed_rows(f"{season}_{normalize_season_type(season_type)}")
+        if indexed is not None:
+            return indexed
+    return original_rows(season, season_type)
+
+
+def original_rows(season: str, season_type: str) -> pd.DataFrame:
+    """Reconcile raw boxes and participation, also used to qualify historical indexes."""
     entry = manifest_entry(season, season_type)
     if not entry or not entry["raw_complete"]:
         raise CoverageGap(f"No complete box scores for {season} {season_type}.")
