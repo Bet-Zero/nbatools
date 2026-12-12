@@ -16,6 +16,7 @@ from nbatools.data_source import data_exists, data_read_csv, data_source_cache_k
 from nbatools.dataframe_cache import FRAME_CACHE
 
 _KEYS = ["game_id", "team_id", "player_id"]
+_OFFICIAL_REPORT = r"nba_official_finalbox:[0-9]{8}_[A-Z]{4,6}"
 _REQUIRED = [
     *_KEYS,
     "game_date",
@@ -60,7 +61,7 @@ def load_observations(seasons: list[str], season_type: str) -> pd.DataFrame:
             if not (
                 rows.coverage_scope.eq("listed_player_rows_only")
                 & rows.source.astype(str).str.fullmatch(
-                    r"(?:nba_official_finalbox:[0-9]{8}_[A-Z]{4,6}|nba_stats_structured_archive:[a-f0-9]{40}:[0-9]{10})"
+                    rf"(?:{_OFFICIAL_REPORT}|nba_stats_structured_archive:[a-f0-9]{{40}}:[0-9]{{10}})"
                 )
                 & rows.source_sha256.astype(str).str.fullmatch(r"[0-9a-f]{64}")
             ).all():
@@ -148,6 +149,48 @@ def qualified_report_observation(
     return rows.iloc[0]
 
 
+def rounded_zero_participation(
+    listed: pd.DataFrame, seasons: list[str], season_type: str
+) -> pd.Series:
+    """Resolve rounded-zero rows against qualified reports for the same side and date."""
+    states = pd.Series("unknown", index=listed.index)
+    try:
+        reports = load_observations(seasons, season_type)
+    except (FileNotFoundError, ValueError):
+        return states
+    if reports.empty:
+        return states
+    if "source_minutes" not in reports:
+        reports = reports.assign(source_minutes=None)
+    keys = [*_KEYS, "game_date"]
+    reports = reports.assign(
+        game_date=pd.to_datetime(reports.game_date, errors="coerce").dt.normalize()
+    ).dropna(subset=["game_date"])
+    reports = reports.drop_duplicates(keys, keep=False)
+    matching = listed.assign(game_date=listed.game_date.dt.normalize()).join(
+        reports.set_index(keys)[["participation_state", "source_minutes"]],
+        on=keys,
+    )
+    minutes = pd.to_numeric(matching.source_minutes, errors="coerce")
+    seconds = minutes * 60
+    played = (
+        matching.participation_state.eq("played")
+        & seconds.round().between(1, 59)
+        & (seconds - seconds.round()).abs().le(1e-8)
+    )
+    blank_time = matching.source_minutes.isna() | matching.source_minutes.astype(
+        str
+    ).str.strip().eq("")
+    dnp = (
+        matching.participation_state.eq("did_not_play")
+        & (blank_time | minutes.eq(0))
+        & matching.pts.eq(0)
+    )
+    states.loc[played] = "played"
+    states.loc[dnp] = "did_not_play"
+    return states
+
+
 def qualified_report_seconds(
     candidate: pd.Series, player: str, seasons: list[str], season_type: str, *, played: bool
 ) -> int | None:
@@ -172,7 +215,7 @@ def qualified_report_seconds(
         if not math.isfinite(value) or value != 0:
             raise ValueError(f"DNP conflicts with report time for {player}")
         return None
-    if not re.fullmatch(r"nba_official_finalbox:[0-9]{8}_[A-Z]{4,6}", str(row.get("source", ""))):
+    if not re.fullmatch(_OFFICIAL_REPORT, str(row.get("source", ""))):
         # Positive structured participation does not certify original-scorer
         # MM:SS precision. Explicit DNP above needs no clock to prove No.
         raise ValueError(f"No qualified precise report time for {player} on the original game")

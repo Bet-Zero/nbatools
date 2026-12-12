@@ -138,6 +138,46 @@ def test_mixed_conditions_all_hold(data):
     assert ids == [2, 4, 5]
 
 
+def test_rounded_zero_needs_a_same_side_report_even_in_a_complete_box(data, tmp_path):
+    raw = tmp_path / "data/raw"
+    path = raw / "player_game_stats/2025-26_regular_season.csv"
+    players = pd.read_csv(path)
+    listed = players.loc[players.player_id.eq(BOB) & players.game_id.isin([2, 4, 5])].assign(
+        player_id=ANN, player_name=NAMES[ANN], minutes=0, pts=0
+    )
+    pd.concat([players, listed]).to_csv(path, index=False)
+    columns = [
+        "game_id",
+        "team_id",
+        "player_id",
+        "player_name",
+        "game_date",
+        "season",
+        "season_type",
+    ]
+    report = listed[columns].assign(
+        participation_state=["played", "did_not_play", "played"],
+        source_minutes=[1 / 60, 0, 9 / 60],
+        coverage_scope="listed_player_rows_only",
+        source="nba_official_finalbox:20251003_AAACCC",
+        source_sha256="a" * 64,
+    )
+    report.loc[report.game_id.eq(5), "team_id"] = 3
+    folder = raw / "player_game_availability"
+    folder.mkdir()
+    report.to_csv(folder / path.name, index=False)
+
+    ids, notes = games("AAA", with_="Ann Able and Bob Bell")
+    assert ids == [1, 2, 3]
+    assert any(box.CLOCK_NOTE in note for note in notes)
+    ids, notes = games("AAA", without="Ann Able")
+    assert ids == [4]
+    assert any(box.CLOCK_NOTE in note for note in notes)
+    assert any("box score is incomplete" in note for note in notes)
+    ids, _ = games("CCC", with_="Ann Able", side="opponent")
+    assert ids == [1, 2, 3, 7, 8]
+
+
 def test_team_record_uses_box_scores_for_any_team(data):
     result = build_team_record_result(
         team="AAA", season="2025-26", without_player="Ann Able", participation_scope="team"

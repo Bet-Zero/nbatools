@@ -1,10 +1,9 @@
 """Who played in a game, from the box scores (query guide, "Who played").
 
-- A player played for a team in a game when the team's box score lists him with
-  minutes. That needs nothing else.
+- Positive box-score minutes prove an appearance. A listed rounded-zero row
+  needs the same game's qualified report to settle play or explicit DNP.
 - A team's box score is complete when its players' points add up to the team's
-  points. In a complete box score, a player who isn't listed with minutes did
-  not play for that team in that game, whatever the reason.
+  points. In a complete box score an omitted player did not play for that team.
 - A player's team on a date is the team of his nearest game before and nearest
   game after that date, when the two agree. Otherwise that stretch is unknown.
 
@@ -29,10 +28,21 @@ from nbatools.dataframe_cache import FRAME_CACHE
 
 SIDES = ("team", "opponent", "game", "auto")
 # One condition's state in one game. Lower is decided first when combining:
-# a box-score unknown outranks a team unknown.
-HOLDS, FAILS, UNKNOWN_TEAM, UNKNOWN_BOX = 2, 3, 1, 0
+# a clock or box-score unknown outranks a team unknown.
+UNKNOWN_CLOCK, UNKNOWN_BOX, UNKNOWN_TEAM, HOLDS, FAILS = range(5)
+CLOCK_NOTE = "listed with rounded zero minutes and the available report cannot settle who played."
 _EMPTY = pd.DataFrame(
-    columns=["game_id", "team_id", "player_id", "player_name", "game_date", "played"]
+    columns=[
+        "game_id",
+        "team_id",
+        "player_id",
+        "player_name",
+        "game_date",
+        "pts",
+        "played",
+        "unresolved",
+        "explicit_dnp",
+    ]
 )
 
 
@@ -66,6 +76,7 @@ def _player_rows(seasons: list[str], season_type: str) -> pd.DataFrame:
             return _EMPTY.copy()
         if not {"game_id", "team_id", "player_id", "minutes"}.issubset(rows.columns):
             raise ValueError("Box scores lack game, team, player or minutes")
+        minutes = pd.to_numeric(rows.minutes, errors="coerce")
         frame = pd.DataFrame(
             {
                 "game_id": pd.to_numeric(rows.game_id).astype("int64"),
@@ -73,10 +84,27 @@ def _player_rows(seasons: list[str], season_type: str) -> pd.DataFrame:
                 "player_id": pd.to_numeric(rows.player_id).astype("int64"),
                 "player_name": rows.get("player_name", pd.Series("", index=rows.index)),
                 "game_date": pd.to_datetime(rows.get("game_date"), errors="coerce"),
-                "played": pd.to_numeric(rows.minutes, errors="coerce").gt(0),
+                "played": minutes.gt(0),
+                "unresolved": ~minutes.gt(0),
+                "explicit_dnp": False,
                 "pts": pd.to_numeric(rows.get("pts"), errors="coerce"),
             }
         )
+        rounded_zero = minutes.eq(0)
+        if rounded_zero.any():
+            from nbatools.commands._participation_observations import rounded_zero_participation
+
+            report_seasons = (
+                sorted(set(rows.loc[rounded_zero, "season"].dropna()) & set(seasons))
+                if "season" in rows
+                else seasons
+            )
+            states = rounded_zero_participation(
+                frame.loc[rounded_zero], report_seasons, season_type
+            )
+            frame.loc[rounded_zero, "played"] = states.eq("played")
+            frame.loc[rounded_zero, "unresolved"] = states.eq("unknown")
+            frame.loc[rounded_zero, "explicit_dnp"] = states.eq("did_not_play")
         return frame.reset_index(drop=True)
 
     return FRAME_CACHE.get_or_load(
@@ -340,6 +368,12 @@ def select_games(
         )
         mine = rows.loc[rows.player_id.eq(player_id)]
         appeared = set(zip(mine.loc[mine.played, "game_id"], mine.loc[mine.played, "team_id"]))
+        unresolved = set(
+            mine.loc[mine.unresolved, ["game_id", "team_id"]].itertuples(index=False, name=None)
+        )
+        dnp = set(
+            mine.loc[mine.explicit_dnp, ["game_id", "team_id"]].itertuples(index=False, name=None)
+        )
         player_side = side
         if side == "auto":
             on_own = any((g, t) in appeared for g, (t,) in zip(games, own_sides))
@@ -348,7 +382,7 @@ def select_games(
                 raise ValueError(f"{name} played on both sides of these games")
             if not (on_own or on_other):
                 # Not in these games: read him on the side he played for this season.
-                his_teams = set(mine.loc[mine.played, "team_id"])
+                his_teams = set(mine.loc[mine.played | mine.unresolved, "team_id"])
                 on_other = bool(his_teams & other_ids) and not his_teams & own_ids
             player_side = "opponent" if on_other else "team"
         sides = (
@@ -374,7 +408,7 @@ def select_games(
             never = _never_on(history, one_team, seasons, season_type)
         else:
             never = one_team is not None and not ((mine.team_id == one_team) & mine.played).any()
-        if never:
+        if never and not mine.loc[mine.unresolved, "team_id"].eq(one_team).any():
             # Never on the team: every game is one he didn't play for it, so
             # "without" holds and "with" fails in each, whatever the box.
             label = team_label
@@ -388,7 +422,9 @@ def select_games(
         for i, (game, teams) in enumerate(zip(games, sides)):
             if any((game, t) in appeared for t in teams):
                 state = HOLDS if played else FAILS
-            elif all((game, t) in complete for t in teams):
+            elif any((game, t) in unresolved for t in teams):
+                state = UNKNOWN_CLOCK
+            elif all((game, t) in complete or (game, t) in dnp for t in teams):
                 state = FAILS if played else HOLDS
             else:
                 state = UNKNOWN_BOX
@@ -404,7 +440,12 @@ def select_games(
     result.games = candidates.loc[[v == HOLDS for v in verdicts]].copy()
     dropped_box = verdicts.count(UNKNOWN_BOX)
     dropped_team = verdicts.count(UNKNOWN_TEAM)
-    result.left_out = dropped_box + dropped_team
+    dropped_clock = verdicts.count(UNKNOWN_CLOCK)
+    result.left_out = dropped_box + dropped_team + dropped_clock
+    if dropped_clock:
+        result.notes.append(
+            f"{dropped_clock} game{'s' if dropped_clock != 1 else ''} left out: {CLOCK_NOTE}"
+        )
     if dropped_box:
         result.notes.append(
             f"{dropped_box} game{'s' if dropped_box != 1 else ''} left out: the box score "

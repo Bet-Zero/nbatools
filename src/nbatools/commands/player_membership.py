@@ -90,7 +90,12 @@ def build_result(
         elif target is not None and member_team is not None:
             if member_team != target:
                 participation = "not_member"
-            elif (game_id, target) in box._complete_boxes([season], season_type):
+            elif mine.loc[mine.team_id.eq(target), "unresolved"].any():
+                participation = "unknown"
+            elif mine.loc[mine.team_id.eq(target), "explicit_dnp"].any() or (
+                game_id,
+                target,
+            ) in box._complete_boxes([season], season_type):
                 participation, basis = "did_not_play", BASIS_GAME
         known_club = games.loc[pd.to_numeric(games.team_id).eq(member_team)]
         if not known_club.empty and "team_abbr" in known_club:
