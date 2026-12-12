@@ -27,7 +27,6 @@
   font-size: var(--font-micro);
   font-weight: var(--weight-regular);
   color: var(--text-secondary);
-  opacity: 0.7;
   text-transform: none;
   letter-spacing: 0;
 }
@@ -112,7 +111,7 @@
 .tagFilter.active {
   background: var(--accent-muted);
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-hover);
 }
 
 .empty {
@@ -193,7 +192,7 @@
 }
 
 .itemLabel {
-  min-height: var(--space-8);
+  min-height: var(--space-10);
   display: inline-flex;
   align-items: center;
   font-size: var(--font-small);
@@ -252,7 +251,6 @@
 .date {
   font-size: var(--font-micro);
   color: var(--text-secondary);
-  opacity: 0.7;
   white-space: nowrap;
   overflow-wrap: anywhere;
 }
@@ -267,8 +265,7 @@
 }
 
 .itemActionButton {
-  min-height: var(--space-8);
-  font-size: var(--font-micro);
+  font-size: var(--font-small);
 }
 
 @media (max-width: 640px) {
@@ -302,7 +299,7 @@
 }
 
 .savedQueries button {
-  min-height: 38px;
+  min-height: var(--space-10);
 }
 .savedQueries .itemLabel,
 .savedQueries .itemQuery {

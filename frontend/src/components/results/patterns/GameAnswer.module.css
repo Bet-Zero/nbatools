@@ -68,6 +68,7 @@
 }
 .player {
   display: block;
+  width: 100%;
   font: inherit;
   font-weight: var(--weight-semibold);
   background: transparent;
@@ -113,7 +114,7 @@
     font-size: var(--font-small);
   }
   .table table thead th {
-    font-size: 10px;
+    font-size: var(--font-micro);
     letter-spacing: 0;
   }
   .table small.detail {

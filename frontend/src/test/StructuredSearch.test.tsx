@@ -1,4 +1,11 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import App from "../App";
@@ -132,6 +139,9 @@ it("keeps the sample for a partial log and requests a separate split from the sa
   expect(screen.getByText(/20 games · 139 assists/)).toBeVisible();
   expect(screen.getByText("1–1 of 20")).toBeVisible();
   expect(screen.getByText("0022300123")).toBeVisible();
+  expect(screen.getByText("0022300123").closest("td")).toHaveTextContent(
+    "2024-04-09",
+  );
   fireEvent.click(screen.getByRole("button", { name: "Split by venue" }));
   expect(open).toHaveBeenCalledWith({
     generation: "local-one",
@@ -676,4 +686,30 @@ it("keeps game margin and period margin distinct through edits, sharing and scop
     "3rd quarter · All players · Game margin ≥ -5 → Period margin (absolute) ≤ 4 · Min. 10 periods per player",
   );
   expect(screen.getByRole("button", { name: "Copy link" })).toBeEnabled();
+});
+
+it("returns keyboard focus to the selected row after opening supporting games", async () => {
+  mockApi(async (page) => {
+    const result =
+      page.drill == null
+        ? answer()
+        : answer({
+            drill: page.drill,
+            has_more: false,
+            rows: [{ ...answer().rows[1], value: [] }],
+          });
+    return Response.json({ ok: true, result });
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole("button", { name: "Builder" }));
+  await user.click(screen.getByRole("button", { name: "Search" }));
+  const choice = { name: "View games for First Player" };
+  const first = await screen.findByRole("button", choice);
+  first.focus();
+  await user.keyboard("{Enter}");
+  await user.click(
+    await screen.findByRole("button", { name: "← Back to results" }),
+  );
+  await waitFor(() => expect(screen.getByRole("button", choice)).toHaveFocus());
 });

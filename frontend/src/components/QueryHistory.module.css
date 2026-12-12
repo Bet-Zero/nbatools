@@ -60,7 +60,7 @@
 
 .query {
   min-width: 0;
-  min-height: var(--space-8);
+  min-height: var(--space-10);
   display: inline-flex;
   align-items: center;
   overflow: hidden;
@@ -123,7 +123,7 @@
     flex: 1 1 calc(var(--space-16) * 1.5);
   }
 }
-.queryHistory button { min-height: 38px; }
+.queryHistory button { min-height: var(--space-10); }
 .queryHistory .query {
   white-space: normal;
   overflow-wrap: anywhere;
@@ -133,6 +133,7 @@
   gap: 0;
 }
 .queryHistory .actionButton {
+  min-width: var(--space-10);
   padding-inline: 6px;
   font-size: var(--font-small);
 }

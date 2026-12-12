@@ -8,6 +8,7 @@ interface Snapshot {
   result: GameResult;
   source: SearchInput;
   scroll?: number;
+  focusIndex?: number;
   parent?: string;
 }
 
@@ -53,10 +54,19 @@ export default function useSearch({ restore, record }: Options) {
   useEffect(() => {
     if (busy || (!view && !failure)) return;
     const frame = requestAnimationFrame(() => {
-      region.current?.focus({ preventScroll: true });
+      const prior = view?.focusIndex;
+      const origin =
+        !failure && prior != null && prior >= 0
+          ? region.current?.querySelectorAll("button")[prior]
+          : undefined;
+      (origin ?? region.current)?.focus({ preventScroll: true });
       if (!failure && view?.scroll != null) window.scrollTo?.(0, view.scroll);
-      else if (!failure && window.innerHeight >= 660)
-        controls.current?.scrollIntoView?.({ block: "start" });
+      else if (
+        !failure &&
+        controls.current &&
+        controls.current.offsetHeight < window.innerHeight / 5
+      )
+        controls.current.scrollIntoView?.({ block: "start" });
       else region.current?.scrollIntoView?.({ block: "start" });
     });
     return () => cancelAnimationFrame(frame);
@@ -67,6 +77,7 @@ export default function useSearch({ restore, record }: Options) {
     page: SearchInput,
     action: Action,
     scroll: number,
+    focusIndex: number,
   ) {
     const opening = action === "open" && view !== null;
     const entry: Snapshot = {
@@ -81,7 +92,7 @@ export default function useSearch({ restore, record }: Options) {
     // Browser history holds only an opaque key. Drafts and data stay in memory.
     const key = crypto.randomUUID();
     if (opening && entry.parent) {
-      trail.current.set(entry.parent, { ...view, scroll });
+      trail.current.set(entry.parent, { ...view, scroll, focusIndex });
       window.history.pushState({ nbaView: key }, "", window.location.pathname);
     } else {
       window.history.replaceState(
@@ -101,6 +112,9 @@ export default function useSearch({ restore, record }: Options) {
 
   async function search(page: SearchInput, action: Action = "new") {
     const scroll = window.scrollY;
+    const focusIndex = Array.from(
+      region.current?.querySelectorAll("button") ?? [],
+    ).findIndex((button) => button === document.activeElement);
     if (action === "new") reset();
     else stop();
     setBusy(true);
@@ -112,7 +126,7 @@ export default function useSearch({ restore, record }: Options) {
       if (active.current !== controller) return;
       if (controller.signal.aborted)
         throw new DOMException("Timed out", "AbortError");
-      show(result, page, action, scroll);
+      show(result, page, action, scroll, focusIndex);
     } catch (error) {
       if (active.current !== controller) return;
       const problem =

@@ -76,12 +76,7 @@
   right: var(--space-2);
   top: 50%;
   transform: translateY(-50%);
-  opacity: 0.4;
-  transition: opacity var(--transition-fast);
-}
-
-.clearButton:hover {
-  opacity: 1;
+  color: var(--text-secondary);
 }
 
 .submitButton {

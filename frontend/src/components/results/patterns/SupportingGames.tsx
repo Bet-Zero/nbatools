@@ -39,11 +39,12 @@ export default function SupportingGames({
   const columns: ResultTableColumn<Game>[] = [
     {
       key: "date",
-      header: "Date",
+      header: "Date · ID",
       minWidth: "0",
       render: (game) => (
         <>
           <time dateTime={game.game_date}>{game.game_date}</time>
+          <small className={styles.detail}>{game.game_id}</small>
           {mixed && <small className={styles.detail}>{game.player_name}</small>}
         </>
       ),
@@ -110,12 +111,6 @@ export default function SupportingGames({
           : amount(stat);
       },
     })),
-    {
-      key: "game_id",
-      header: "Game ID",
-      mobilePriority: "secondary",
-      render: (game) => game.game_id,
-    },
   ];
   return (
     <ResultTable
