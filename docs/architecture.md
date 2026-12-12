@@ -1,7 +1,7 @@
 # Architecture
 
 The website, data tools and HTTP status endpoints work independently.
-The player-game engine runs in Python. Interpretation remains unavailable.
+The player-game engine runs in Python. Local English interpretation produces a typed request or asks for clarification.
 
 ## Responsibilities
 
@@ -11,7 +11,7 @@ The player-game engine runs in Python. Interpretation remains unavailable.
 | `pipeline/` | Source acquisition, processing, staging, generation management and recovery drills |
 | `statistics/` | Reusable measurements, sample selection, conditions, streaks and playoff rules |
 | `engine/` | Structured player-game requests, execution and results |
-| `interpretation/` | Future translation of human questions into those requests |
+| `interpretation/` | Local translation of human questions into those requests |
 | `http/` and root `api/` | Common HTTP handlers and protections, local FastAPI and Vercel adapters |
 | `cli/` | Data and operational commands and local server startup |
 | `operations/` and root `tools/` | Readiness, monitoring, recovery, source captures and offline maintenance |
@@ -63,7 +63,10 @@ Both transports share safe errors, deadlines, input limits and rate controls.
   back for a subsequent offset or a zero-based group index in `drill`. In a
   drill, offset pages the supporting games. Ordinary pages include at most
   five games per log and 100 IDs per numeric row. A changed generation gives
-  HTTP 409. A version never selects storage. `/query` remains disabled.
+  HTTP 409. A version never selects storage.
+- `POST /query` takes `{"query":"…"}`. Both modes share the generation,
+  Detroit request day, execution, deadline and response. Unresolved meaning
+  returns `clarification` or `unsupported`. See `/routes` for the request schema.
 - Stored feedback uses separate credentials and is disabled by default. Admin
   review requires an explicit local opt-in and authentication. No public admin
   endpoint or development fixtures are exposed.

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from http import HTTPStatus
 from typing import Any
 
 from nbatools import __version__
@@ -14,31 +13,23 @@ def health_payload() -> dict[str, str]:
     return {"status": "ok", "version": __version__}
 
 
-def routes_payload() -> dict[str, list[str]]:
-    return {"routes": ["structured-query"]}
+def routes_payload() -> dict[str, Any]:
+    from nbatools.engine.models import PlayerGameRequest
+
+    return {
+        "routes": ["structured-query", "query"],
+        "request_schema": PlayerGameRequest.model_json_schema(),
+    }
 
 
 def search_response(
     endpoint: str, body: dict[str, Any], client_id: str | None, deadline: float
 ) -> tuple[int, dict]:
-    if endpoint == "/query":
-        return engine_unavailable(client_id)
     from nbatools.http.search import run_search
 
     return ADMISSION_CONTROLLER.run_query(
         client_id, lambda: run_search(endpoint, body), deadline=deadline
     )
-
-
-def engine_unavailable(client_id: str | None) -> tuple[int, dict[str, Any]]:
-    """Do not dispatch, log, or echo the request while search is disabled."""
-    if client_id is not None:
-        ADMISSION_CONTROLLER.record_request(client_id)
-    return HTTPStatus.SERVICE_UNAVAILABLE, {
-        "ok": False,
-        "error": "engine_unavailable",
-        "detail": "Statistical search is unavailable.",
-    }
 
 
 def query_feedback_response(

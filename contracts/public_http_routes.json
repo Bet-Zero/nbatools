@@ -40,9 +40,14 @@
       "code": "missing_evidence",
       "content_type": "application/json"
     },
-    "engine_unavailable": {
-      "status": 503,
-      "code": "engine_unavailable",
+    "clarification": {
+      "status": 422,
+      "code": "clarification",
+      "content_type": "application/json"
+    },
+    "unsupported": {
+      "status": 422,
+      "code": "unsupported",
       "content_type": "application/json"
     },
     "unexpected_error": {

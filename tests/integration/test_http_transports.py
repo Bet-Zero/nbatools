@@ -337,7 +337,7 @@ def test_contract_records_intentional_local_only_route_differences() -> None:
 @pytest.mark.parametrize("path", ["/query", "/structured-query"])
 def test_invalid_search_across_transports(path: str, caplog: pytest.LogCaptureFixture):
     body = {"query": "private user request", "route": "irrelevant"}
-    expected = CONTRACT["errors"]["engine_unavailable" if path == "/query" else "validation_error"]
+    expected = CONTRACT["errors"]["validation_error"]
     response = CLIENT.post(path, json=body)
     assert response.status_code == expected["status"]
     payload = response.json()
@@ -367,7 +367,8 @@ def test_operational_endpoints_remain_available(path):
     payload = json.loads(handler.wfile.getvalue())
     assert response.json() == payload
     if path == "/routes":
-        assert payload == {"routes": ["structured-query"]}
+        assert payload["routes"] == ["structured-query", "query"]
+        assert "steps" in payload["request_schema"]["properties"]
     else:
         assert payload["status"] == "ok" and payload["version"]
 
@@ -519,3 +520,22 @@ def test_structured_journey(restored_data, monkeypatch):
     for side, n, points in [("home", 20, 709), ("away", 18, 635)]:
         values = [g["pts"] for g in log if g["venue"] == side]
         assert (len(values), sum(values)) == (n, points)
+
+
+@pytest.mark.needs_data
+def test_english_replays_the_same_request(monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    question = "Who averaged the most points in wins with at least five assists in 2025–26, minimum 10 such games?"
+    for text, count in [
+        (question, 91),
+        (question.replace("at least", "exactly"), 9),
+        (question.replace("five", "six"), 59),
+        (question.replace("points", "assists"), 91),
+    ]:
+        english = both("/query", {"query": text})["result"]
+        direct = both("/structured-query", english["request"])["result"]
+        assert english["group_count"] == count
+        for key in ["matched", "qualified", "generation", "rows", "unit", "cutoff"]:
+            assert english[key] == direct[key]

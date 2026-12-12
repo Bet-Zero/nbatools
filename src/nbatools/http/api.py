@@ -234,6 +234,7 @@ class HealthResponse(BaseModel):
 
 class RoutesResponse(BaseModel):
     routes: list[str]
+    request_schema: dict[str, Any]
 
 
 class SeasonFreshnessResponse(BaseModel):

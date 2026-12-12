@@ -28,6 +28,9 @@ With a selected generation, the CLI accepts JSON directly or on stdin.
 echo '{"season":"2025-26","season_type":"Regular Season","steps":[{"wl":"W"},{"stat":"ast","min_value":5}],"metric":"pts","calculation":"average","rank":"desc","minimum":10}' | .venv/bin/nbatools-cli structured-query -
 ```
 
+The equivalent English request is
+`.venv/bin/nbatools-cli query "Who averaged the most points in wins with at least five assists in 2025–26, minimum 10 such games?"`.
+
 Pipe the same JSON into `.venv/bin/python -m tools.measure_search` for local cold
 and warm response time, file opens, peak RSS and uncompressed response bytes.
 

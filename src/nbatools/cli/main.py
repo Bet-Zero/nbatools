@@ -83,3 +83,11 @@ def _search(endpoint: str, raw: bytes):
     print(json.dumps(result, ensure_ascii=False, allow_nan=False))
     if status != 200:
         raise typer.Exit(1)
+
+
+@app.command("query")
+def query(question: str):
+    """Translate a basketball question and run its resolved request."""
+    import json
+
+    _search("/query", json.dumps({"query": question}, ensure_ascii=False).encode())

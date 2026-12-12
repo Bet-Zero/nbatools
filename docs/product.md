@@ -8,7 +8,7 @@ why a game counted.
 The full Phase 1 entry check passed on PR #853 (3396ec81) with generation
 `qualified-current-core-2026-v2-20261205`. All eight proofs and two new raw
 comparisons passed, including 75 qualifiers ranked by assists in 18-point,
-six-rebound games (12-game minimum). Next, verify structured website search.
+six-rebound games (12-game minimum). Structured browser search passed at 375 and 1366 px. English and direct requests agree across both HTTP adapters. Next, extend participation and shared calculations.
 See the [statistical reference](statistics.md) for coverage and defaults.
 
 ## What counts as a completed answer
