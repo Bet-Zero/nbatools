@@ -159,7 +159,7 @@ describe("FreshnessStatus", () => {
     [
       "stale",
       "awaiting refresh",
-      "Stats run through the date shown — new games arrive with the next refresh.",
+      "Some scheduled games are overdue. Stats run through the date shown.",
     ],
     ["unknown", "unknown", "Freshness is not confirmed."],
     [

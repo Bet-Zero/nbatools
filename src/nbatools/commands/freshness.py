@@ -34,6 +34,7 @@ from nbatools.commands import validation_control
 from nbatools.commands.data_utils import normalize_season_type
 from nbatools.data_source import (
     LEGACY_GENERATION,
+    current_data_generation,
     data_exists,
     data_generation_context,
     data_prefetch,
@@ -508,6 +509,7 @@ def build_freshness_info(
 
     from nbatools.commands._seasons import default_end_season
 
+    public_current = seasons is None and reference_date is None
     if seasons is None:
         seasons = [default_end_season("Regular Season")]
 
@@ -568,6 +570,24 @@ def build_freshness_info(
         overall = FreshnessStatus.STALE
     else:
         overall = FreshnessStatus.FRESH
+
+    if public_current and current_data_generation() != LEGACY_GENERATION:
+        from nbatools.readiness import build_readiness_info
+
+        readiness = build_readiness_info(data_root=data_root)
+        blockers = {blocker.code for blocker in readiness.blockers}
+        if "last_refresh_failed" in blockers or overall is FreshnessStatus.FAILED:
+            overall = FreshnessStatus.FAILED
+        elif blockers & {"active_season_lag", "new_season_not_loaded"}:
+            overall = FreshnessStatus.STALE
+        elif blockers:
+            overall = FreshnessStatus.UNKNOWN
+        else:
+            overall = FreshnessStatus.FRESH
+        if season_details:
+            # The badge and the newest served slice describe the same current status.
+            latest = max(season_details, key=lambda row: row.current_through or "")
+            latest.status = overall
 
     # Incorporate refresh log
     log = read_refresh_log(data_root)
