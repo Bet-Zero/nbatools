@@ -948,7 +948,7 @@ cases:
   review_notes: Luka was traded to the Lakers in February 2025, so the answer is every Mavericks game,
     said plainly (query guide, Who played).
 - id: sb_nuggets_no_jokic
-  query: how do the nuggets do when jokic doesn't play
+  query: how did the nuggets do when jokic didn't play in 2023-24
   category: with_without
   priority: p1
   expected_status: ok
@@ -958,6 +958,11 @@ cases:
     equals: DEN
   - path: result.metadata.without_player
     equals: Nikola Jokić
+  - path: result.metadata.season
+    equals: 2023-24
+  - path: result.sections.summary.0.games
+    equals: 3
+  review_notes: 'Re-scoped 2026-12-12: the original (no season) asked about 2026-27, where Jokic had not missed a game, so there was nothing to answer. Value: public record, Jokic played 79 of 82 games in 2023-24.'
 - id: sb_warriors_curry_no_klay
   query: Warriors record with Curry and without Klay 2019-20
   category: with_without
@@ -987,7 +992,7 @@ cases:
   review_notes: 'A summary of Tatum''s 30-point games carries the team''s W-L in them. Route widened after
     the 2026-12-06 baseline: this route''s answer was right.'
 - id: sb_bucks_with_giannis
-  query: Bucks with Giannis this season
+  query: Bucks with Giannis in 2023-24
   category: with_without
   priority: p1
   expected_status: ok
@@ -996,9 +1001,12 @@ cases:
   - path: result.metadata.team
     equals: MIL
   - path: result.metadata.season
-    equals: 2026-27
+    equals: 2023-24
   - path: result.metadata.with_player
     equals: Giannis Antetokounmpo
+  - path: result.sections.summary.0.games
+    equals: 73
+  review_notes: 'Re-scoped 2026-12-12: the original asked about 2026-27, where the data has Giannis on Miami. Value: public record, Giannis played 73 games in 2023-24.'
 - id: sb_lakers_without_ad_2025_26
   query: how did the lakers do without anthony davis in 2025-26
   category: with_without
