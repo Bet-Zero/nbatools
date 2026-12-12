@@ -138,13 +138,23 @@ def threshold(stat, number, before=None, after=None):
 
 
 def extract_floor(text: str):
-    floors = list(_FLOOR.finditer(text))
+    """An explicit minimum qualifies the sample. Attempts can also filter games."""
+    floors = []
+    has_rate = bool(ATTEMPTS.keys() & set(text.split()))
+
+    def floor(m):
+        first, unit, second, other = m.groups()
+        basis = unit or other
+        if not (m[0].startswith("min") or basis == "attempts"):
+            if not has_rate or re.search(r"\b(?:games?|appearances?)\b", text[: m.start()]):
+                return m[0]
+        floors.append((int(first or second), basis))
+        return " "
+
+    text = _FLOOR.sub(floor, text)
     if len(floors) > 1:
         raise Clarification("Choose one attempt minimum.")
-    if not floors:
-        return text, None, None
-    first, unit, second, other = floors[0].groups()
-    return _FLOOR.sub(" ", text), int(first or second), unit or other
+    return (text, *floors[0]) if floors else (text, None, None)
 
 
 def extract_conditions(text: str):

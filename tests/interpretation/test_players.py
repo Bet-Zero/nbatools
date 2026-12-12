@@ -329,3 +329,22 @@ def test_box_measures(phrase, metric):
     q = ask(f"Who had the most total {phrase} in wins with over 5.5 assists?")
     assert q.metric == metric and q.calculation == "total"
     assert q.steps[-1].min_value == 5.5 and q.steps[-1].strict_min
+
+
+def test_attempt_filter_is_distinct_from_group_attempt_floor():
+    q = ask(
+        "SGA eFG% in his last six qualifying games with 7+ threes attempted, minimum 50 FGA in 2024-25"
+    )
+    assert q.metric == "efg_pct" and q.min_attempts == 50
+    assert q.steps[0].stat == "fg3a" and q.steps[0].min_value == 7 and q.steps[1].last == 6
+    q = ask("Luka total assists with 10+ free throws attempted")
+    assert q.min_attempts is None and q.steps[0].stat == "fta"
+
+
+def test_single_subject_extreme_uses_the_game_grain():
+    q = ask("Luka highest Game Score this season")
+    assert q.group_by == ("player", "game") and q.metric == "game_score"
+    assert q.calculation == "total" and q.limit == 1
+    q = ask("Luka season high points in 2025-26")
+    assert q.group_by == ("player", "game") and q.metric == "pts" and q.limit == 1
+    assert ask("Luka highest average Game Score by month").group_by == ("player", "month")

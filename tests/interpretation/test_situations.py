@@ -79,3 +79,11 @@ def test_explicit_margin_units_and_game_percentages_do_not_change_grain():
     assert q.steps[0].stat == "abs_margin" and q.steps[0].max_value == 5
     q = ask("Luka points in wins with FG% over .500")
     assert q.steps[1].stat == "fg_pct" and q.steps[1].min_value == 0.5
+
+
+def test_close_games_can_be_qualified_by_venue():
+    q = ask(
+        "Which teams had the best defensive rating in close road games in November 2026, minimum two games?"
+    )
+    assert q.rank == "asc" and q.minimum == 2 and q.metric == "def_rating"
+    assert q.steps[0].stat == "abs_margin" and q.steps[1].venue == "away"

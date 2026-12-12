@@ -31,7 +31,8 @@ _SEED = re.compile(
 )
 _MARGIN = re.compile(
     r"\b(?:(non|excluding|outside of) )?(?:(?:decided )?within )?"
-    r"(close|1 possession|blowout)(?= (?:games?|wins?|losses|record)\b)"
+    r"(close|1 possession|blowout)(?= (?:(?:away|road|neutral|home) )?"
+    r"(?:games?|wins?|losses|record)\b)"
 )
 
 

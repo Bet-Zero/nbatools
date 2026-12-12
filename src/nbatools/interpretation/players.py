@@ -180,7 +180,7 @@ def interpret(
         re.search(
             rf"\b(?:in|for) (?:a|1) (?:single )?game\b|"
             rf"\b(?:highest|lowest|best|worst|top|bottom) (?:{_METRIC}) games?\b|"
-            rf"\b(?:{_METRIC}) (?:high|low)\b",
+            rf"\b(?:{_METRIC}) (?:high|low)\b|\b(?:high|low) (?:{_METRIC})\b",
             text,
         )
     )
@@ -315,6 +315,15 @@ def interpret(
         raise Clarification("Which players should be compared?")
     metric = unique(slots.metrics, "Which statistic should the answer measure?")
     mode = unique(slots.modes, "Do you want a total, a per-game average, or a game count?")
+    if (
+        named
+        and metric == "game_score"
+        and rank
+        and not mode
+        and not sequence
+        and group == scope.subject
+    ):
+        game_extreme = True
     if sequence and not rolling and not conditions:
         raise Clarification("What has to happen each game for the streak to continue?")
     if rolling and not (rank and metric):
