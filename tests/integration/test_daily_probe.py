@@ -17,6 +17,11 @@ def test_daily_reference_samples_use_raw_box_lines_and_opposing_scores(restored_
         assert actual["current_record"]["wins"] == 17
         assert actual["current_record"]["losses"] == 5
         assert actual["current_assists"]["total"] == 45
+        assert "turnovers" not in actual["current_record"]
+    if restored_data.name.startswith("ratings-"):
+        assert "turnovers" not in actual["current_record"]
+    if (restored_data / "metadata/team-turnovers/2026-27_regular_season.json").is_file():
+        assert actual["current_record"]["turnovers"] == 390
 
 
 def test_probe_verifies_every_id_qualification_and_answer():
@@ -50,3 +55,48 @@ def test_probe_verifies_every_id_qualification_and_answer():
         target[path[-1]] = wrong
         with pytest.raises(ValueError, match="Served answer"):
             _check_answer(document, expected, "current_record", "current")
+
+    qualified = dict(expected, turnovers=21)
+    for value in (None, 0, True, 20, "21", 21):
+        response["result"]["matched"]["totals"]["tov"] = value
+        if value == 21:
+            assert _check_answer(response, qualified, "current_record", "current") == qualified
+        else:
+            with pytest.raises(ValueError, match="Served answer"):
+                _check_answer(response, qualified, "current_record", "current")
+
+
+def test_official_turnovers_require_the_exact_slice_and_sampled_games(tmp_path, monkeypatch):
+    import json
+    from zipfile import Path as ZipPath
+    from zipfile import ZipFile
+
+    from tools import daily_probe as probe
+
+    receipt = tmp_path / probe.SLICE / probe.RECEIPT
+    receipt.parent.mkdir(parents=True)
+    receipt.write_bytes(b"original receipt")
+    key = probe.sha(receipt.read_bytes())
+    evidence = tmp_path / f"metadata/team-turnovers/{probe.SLICE.name}.json"
+    original = tmp_path / f"raw/team_turnover_sources/{probe.SLICE.name}/base.json"
+    assert probe._team_turnovers(tmp_path, 1, ["a"]) is None
+    evidence.parent.mkdir(parents=True)
+    evidence.write_text(json.dumps(dict(receipt_sha256=key)))
+    source = dict(headers=["GAME_ID", "TEAM_ID", "TOV"], rowSet=[["a", 1, 13.0], ["a", 2, 14]])
+    original.parent.mkdir(parents=True)
+    original.write_text(json.dumps(dict(resultSets=[source])))
+    monkeypatch.setattr(probe, "TURNOVER_SOURCE", probe.sha(original.read_bytes()))
+    monkeypatch.setattr(probe, "TURNOVER_SLICE", key)
+    assert probe._team_turnovers(tmp_path, 1, ["a"]) == 13
+    with ZipFile(tmp_path / "sample.zip", "w") as archive:
+        for path in (receipt, original, evidence):
+            archive.write(path, path.relative_to(tmp_path))
+    with ZipFile(tmp_path / "sample.zip") as archive:
+        assert probe._team_turnovers(ZipPath(archive), 1, ["a"]) == 13
+    with pytest.raises(ValueError, match="sampled games"):
+        probe._team_turnovers(tmp_path, 1, ["b"])
+    original.write_bytes(b"changed official archive")
+    with pytest.raises(ValueError, match="Unverified"):
+        probe._team_turnovers(tmp_path, 1, ["a"])
+    receipt.write_bytes(b"new schedule receipt")
+    assert probe._team_turnovers(tmp_path, 1, ["a"]) is None

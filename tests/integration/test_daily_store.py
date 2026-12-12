@@ -194,3 +194,32 @@ def test_interrupted_switch_recovers_only_the_verified_predecessor(tmp_path, mon
     assert path.read_bytes() == store.encode(prior)
     with pytest.raises(ValueError, match="No interrupted"):
         store.recover_pending(tmp_path, "c" * 40)
+
+
+def test_controlled_turnover_replay_reuses_only_pinned_originals(tmp_path, monkeypatch):
+    from tools import rebuild_candidate as rebuild
+
+    calls = []
+    content = b"verified team game log"
+
+    def fetch(path, dest, revision, **options):
+        assert path == "nba_stats/json/teamgamelogs/2027/regular-season_base_totals.json"
+        assert revision == rebuild.replay.OBSERVATIONS[12][0]
+        assert options == {"direct_200": True, "max_body_bytes": 1_200_000}
+        calls.append(dest)
+        dest.write_bytes(content)
+
+    monkeypatch.setattr(rebuild, "TURNOVER_SOURCE", sha(content))
+    monkeypatch.setattr(rebuild, "fetch_capture", fetch)
+    with pytest.raises(ValueError, match="turnover capture"):
+        rebuild._turnover_captures(tmp_path, retained=True)
+    files = rebuild._turnover_captures(tmp_path, retained=False)
+    assert len(files) == 4
+    assert files[-1].name == "boxscoretraditionalv3-2027-0022600299.json"
+    assert files[-1].parent.name == rebuild.replay.OBSERVATIONS[12][0]
+    assert files[1].parent == files[2].parent == tmp_path / "context"
+    assert rebuild._turnover_captures(tmp_path, retained=True) == files
+    files[0].write_bytes(b"not the official capture")
+    with pytest.raises(ValueError, match="turnover capture"):
+        rebuild._turnover_captures(tmp_path, retained=True)
+    assert calls == [files[0]]

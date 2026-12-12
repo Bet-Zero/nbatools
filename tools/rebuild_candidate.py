@@ -4,6 +4,8 @@
 
 The first run reads pinned public archives. Add --retained /tmp/product/inputs
 to a subsequent run with a new work directory for a completely offline rebuild.
+Use --with-turnovers to qualify the separate official team turnover evidence
+after reproducing the ratings baseline. Both product versions remain available.
 Neither this command nor the daily replay activates a live version.
 """
 
@@ -19,6 +21,8 @@ from tools import daily_store as store
 from tools import daily_update as update
 from tools import qualify_current_context as context
 from tools import rehearse_daily as replay
+from tools.cloud_nba_archive import fetch_capture
+from tools.daily_probe import TURNOVER_SOURCE
 from tools.readiness_refresh import _write
 
 ROTATIONS = (
@@ -31,6 +35,7 @@ ROTATIONS = (
     "0022600309",
 )
 CORE = "f01ea6edac04ae04a7b998f704438de34a25ec093b0503120b14b64ddade7dfa"
+TEAM_LOG = "teamgamelogs-2027-regular-season_base_totals.json"
 
 
 def _core(root, archive, observations):
@@ -49,7 +54,43 @@ def _core(root, archive, observations):
     return root / store.TREES / pointer["generation_id"]
 
 
-def rebuild(work, archive, *, retained=None):
+def _check_qualification(layer, generation, pin):
+    identity = store.digest(layer / "qualification.json")
+    if identity not in store.QUALIFIED or store.QUALIFIED[identity][:2] != (generation.name, pin):
+        raise ValueError("Rebuilt generation differs from approved product qualification")
+    store.check_tree(generation, pin)
+
+
+def _turnover_captures(sources, *, retained):
+    """Reuse the exact box and advanced captures already required by earlier layers."""
+    revision = replay.OBSERVATIONS[12][0]
+    folder = sources / "turnovers"
+    base = folder / TEAM_LOG
+    if not retained:
+        folder.mkdir(parents=True)
+        fetch_capture(
+            "nba_stats/json/teamgamelogs/2027/regular-season_base_totals.json",
+            base,
+            revision,
+            direct_200=True,
+            max_body_bytes=1_200_000,
+        )
+    if (
+        base.is_symlink()
+        or not base.is_file()
+        or base.stat().st_size > 1_200_000
+        or store.digest(base) != TURNOVER_SOURCE
+    ):
+        raise ValueError("Missing or changed official turnover capture")
+    return (
+        base,
+        sources / "context/teamgamelogs-2027-regular-season_advanced_totals.json",
+        sources / "context/leaguedashteamstats-2027-regular-season_advanced_pergame.json",
+        sources / "daily" / revision / "boxscoretraditionalv3-2027-0022600299.json",
+    )
+
+
+def rebuild(work, archive, *, retained=None, with_turnovers=False):
     from tools import qualify_archived_ratings, qualify_optional
 
     store._local(work)
@@ -66,6 +107,10 @@ def rebuild(work, archive, *, retained=None):
             "reuse_manifest_sha256"
         ]
 
+    if with_turnovers:
+        from tools import qualify_team_turnovers
+
+        official = _turnover_captures(sources, retained=retained is not None)
     if retained is None:
         replay.collect(sources / "daily")
 
@@ -110,10 +155,15 @@ def rebuild(work, archive, *, retained=None):
             if not retained:
                 shutil.copytree(final / "captures", sources / "ratings")
             generation, pin = record("ratings", final, proof)
-    identity = store.digest(final / "qualification.json")
-    if identity not in store.QUALIFIED or store.QUALIFIED[identity][:2] != (generation.name, pin):
-        raise ValueError("Rebuilt generation differs from approved product qualification")
-    store.check_tree(generation, pin)
+    _check_qualification(final, generation, pin)
+    if with_turnovers:
+        final = work / "turnovers"
+        with tempfile.TemporaryDirectory(dir=work) as captures:
+            for source in official:
+                shutil.copyfile(source, Path(captures) / source.name)
+            proof = qualify_team_turnovers.qualify(generation, pin, final, captures=Path(captures))
+        generation, pin = record("turnovers", final, proof)
+        _check_qualification(final, generation, pin)
     report.update(
         state="verified", data_root=str(final), generation=generation.name, manifest_sha256=pin
     )
@@ -126,8 +176,14 @@ def main():
     parser.add_argument("--archive", type=Path, required=True)
     parser.add_argument("--work", type=Path, required=True)
     parser.add_argument("--retained", type=Path)
+    parser.add_argument("--with-turnovers", action="store_true")
     args = parser.parse_args()
-    result = rebuild(args.work.absolute(), args.archive, retained=args.retained)
+    result = rebuild(
+        args.work.absolute(),
+        args.archive,
+        retained=args.retained,
+        with_turnovers=args.with_turnovers,
+    )
     print(json.dumps(result, indent=2, sort_keys=True))
 
 

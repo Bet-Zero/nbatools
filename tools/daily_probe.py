@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from nbatools.operations.daily_evidence import KIND, SEASON, SLICE, sha
+from nbatools.operations.daily_evidence import KIND, RECEIPT, SEASON, SLICE, sha
 from nbatools.operations.deployment_monitoring import SmokeCase
 from nbatools.operations.production_monitoring import (
     ProductionMonitorCase,
@@ -29,12 +29,35 @@ SAMPLES = {
     "current_assists": dict(player_ids=[203076], calculation="total", metric="ast"),
 }
 QUERIES = {key: {"season": SEASON, "season_type": KIND, **case} for key, case in SAMPLES.items()}
+# The separately reviewed turnover layer requires these exact original bytes.
+# The routine updater cannot renew either pin, including after a schedule change.
+TURNOVER_SLICE = "57af3cbea681a3dc77fe3c1f10dfc4d83a4d4d9cea658e76de964b7e99fe5d8a"
+TURNOVER_SOURCE = "3a453aec51e5d5f46857dd76fecbce31dc0d80e86780bfda10c17585ee0ac1aa"
 
 
 def _rows(root, season, dataset):
     folder = root / SLICE if season == SEASON else root
     with (folder / "raw" / dataset / f"{season}_regular_season.csv").open() as stream:
         yield from csv.DictReader(stream)
+
+
+def _team_turnovers(root, team_id, games):
+    """Cross-check the served total directly against the official TeamGameLogs archive."""
+    evidence = root / f"metadata/team-turnovers/{SLICE.name}.json"
+    if not evidence.is_file() or sha((root / SLICE / RECEIPT).read_bytes()) != TURNOVER_SLICE:
+        return None
+    raw = (root / f"raw/team_turnover_sources/{SLICE.name}/base.json").read_bytes()
+    if (
+        sha(raw) != TURNOVER_SOURCE
+        or json.loads(evidence.read_bytes())["receipt_sha256"] != TURNOVER_SLICE
+    ):
+        raise ValueError("Unverified turnover evidence")
+    original = json.loads(raw)["resultSets"][0]
+    rows = [dict(zip(original["headers"], values, strict=True)) for values in original["rowSet"]]
+    matching = [row for row in rows if row["TEAM_ID"] == team_id]
+    if sorted(row["GAME_ID"] for row in matching) != sorted(games):
+        raise ValueError("Official turnovers differ from the sampled games")
+    return sum(int(row["TOV"]) for row in matching)
 
 
 def reference_samples(root: Path):
@@ -68,6 +91,10 @@ def reference_samples(root: Path):
             value=wins / len(games) if team else total,
             cutoff=max(r["game_date"] for r in _rows(root, season, "games")),
         )
+        if team:
+            turnovers = _team_turnovers(root, who, games)
+            if turnovers is not None:
+                expected[key]["turnovers"] = turnovers
     return expected
 
 
@@ -82,6 +109,10 @@ def _check_answer(document, sample, name, generation):
     identity = "team_id" if "team_ids" in query else "player_id"
     observed = {field: result["matched"][field] for field in ("games", "total", "wins", "losses")}
     observed.update(game_ids=sorted(row["game_ids"]), value=row["value"], cutoff=result["cutoff"])
+    if name == "current_record":
+        turnovers = result["matched"]["totals"]["tov"]
+        if turnovers is not None:
+            observed["turnovers"] = turnovers
     if (
         document["ok"] is not True
         or result["generation"] != generation
@@ -89,8 +120,6 @@ def _check_answer(document, sample, name, generation):
         or row[identity] != query[f"{identity}s"][0]
         or any(type(value) is bool for value in observed.values())
         or observed != sample
-        or name == "current_record"
-        and result["matched"]["totals"]["tov"] is not None
     ):
         raise ValueError(f"Served answer differs from the independent raw check for {name}")
     return observed

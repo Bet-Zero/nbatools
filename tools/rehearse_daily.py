@@ -11,12 +11,18 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import patch
 
-from nbatools.pipeline.generation_publication import GenerationConflictError
+from nbatools.data.generation_manifest import MANIFEST_PATH
+from nbatools.operations.daily_evidence import RECEIPT, SLICE
+from nbatools.pipeline.generation_publication import (
+    GenerationConflictError,
+    _write_generation_manifest,
+)
 from tools import daily_jobs as jobs
 from tools import daily_store as store
 from tools import daily_update as update
@@ -194,6 +200,56 @@ def exercise(root, archive, observations, record):
     record("simulated_monthly_restore", restored)
 
 
+def _changed_receipt(original, checked):
+    """On an unactivated copy, change only observation time. Old TOV evidence must stop serving."""
+    with tempfile.TemporaryDirectory(prefix="nba-simulated-") as directory:
+        service = Path(directory)
+        target = service / store.TREES / "simulated-new-receipt"
+        shutil.copytree(original, target)
+        receipt = target / SLICE / RECEIPT
+        body = store.read(receipt)
+        body["observed_at"] = checked.isoformat()
+        receipt.write_bytes(store.encode(body))
+        require(
+            store.digest(receipt) != store.digest(original / SLICE / RECEIPT),
+            "Simulation did not change the slice receipt",
+        )
+        (target / MANIFEST_PATH).unlink()
+        manifest = _write_generation_manifest(target, target.name)
+        store.check_tree(target, store.digest(manifest))
+        probe = update.local_probe(service, target.name, checked, direct=True)
+        update._probe_required(probe)
+        expected = update.reference_samples(original)
+        require(expected["current_record"].pop("turnovers") == 390, "Team turnover total")
+        require(
+            probe["answers"] == update.answer_hashes(expected),
+            "Stale team turnovers or changed unrelated answers",
+        )
+        return probe
+
+
+def exercise_qualified(root, qualified, observations, record):
+    initial = store.seed_qualified(root, qualified, cache=observations / "sources")
+    checked, args = inputs(observations, 12)
+    prior = update.monitor(root, checked=checked)
+    unchanged = update.advance(root, **args)
+    target = root / store.TREES / initial["generation_id"]
+    samples = update.reference_samples(target)
+    require(
+        initial == store.read(root / store.POINTER)
+        and unchanged["state"] == "unchanged"
+        and prior["probe"] == unchanged["probe"]
+        and prior["probe"]["answers"] == update.answer_hashes(samples),
+        "Qualified product changed",
+    )
+    record("qualified", dict(unchanged, samples=update._samples(target)))
+    if (target / f"metadata/team-turnovers/{SLICE.name}.json").is_file():
+        record("simulated_new_receipt", _changed_receipt(target, checked))
+        require(
+            initial == store.read(root / store.POINTER), "Simulation touched the active pointer"
+        )
+
+
 def run(work, archive, *, retained=None, qualified=None):
     store._local(work)
     work.mkdir(mode=0o700)
@@ -216,18 +272,7 @@ def run(work, archive, *, retained=None, qualified=None):
         exercise(Path(temp) / "core", archive, observations, record)
     if qualified:
         with tempfile.TemporaryDirectory(prefix="nba-composed-") as temp:
-            root = Path(temp) / "store"
-            initial = store.seed_qualified(root, qualified, cache=observations / "sources")
-            checked, args = inputs(observations, 12)
-            prior = update.monitor(root, checked=checked)
-            unchanged = update.advance(root, **args)
-            require(
-                initial == store.read(root / store.POINTER)
-                and unchanged["state"] == "unchanged"
-                and prior["probe"] == unchanged["probe"],
-                "Qualified product changed",
-            )
-            record("qualified", unchanged)
+            exercise_qualified(Path(temp) / "store", qualified, observations, record)
     record("state", "verified")
     return report
 
