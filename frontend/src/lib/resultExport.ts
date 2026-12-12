@@ -28,6 +28,10 @@ export function exportScope(result: GameResult) {
 
 function fields(row: ResultRow): ReportRow {
   return {
+    group: row.label ?? null,
+    ...row.group,
+    team_id: row.team_id ?? null,
+    team: row.team_name ?? null,
     player_id: row.player_id,
     player: row.player_name,
     venue: row.venue,
@@ -36,6 +40,13 @@ function fields(row: ResultRow): ReportRow {
     performances: row.sample.performances,
     total: row.sample.total,
     average: row.sample.average,
+    numerator: row.sample.numerator ?? null,
+    denominator: row.sample.denominator ?? null,
+    wins: row.sample.wins ?? null,
+    losses: row.sample.losses ?? null,
+    games: row.sample.games ?? null,
+    team_games: row.sample.team_games ?? null,
+    players: row.sample.players,
     first_game: row.sample.start_date,
     last_game: row.sample.end_date,
   };
@@ -51,9 +62,10 @@ function exportRows(result: GameResult): ReportRow[] {
   }
   const group = rows[0];
   if (!group || !Array.isArray(group.value)) return [];
-  return group.value.map((game) => ({
+  return group.value.map(({ stats, ...game }) => ({
     ...fields(group),
     ...game,
+    ...stats,
     metric: request.metric,
   }));
 }
@@ -82,6 +94,8 @@ export function report(
     qualified_performances: result.qualified.performances,
     through: result.cutoff,
     generation: result.generation,
+    coverage: result.complete === false ? "Partial" : "Complete",
+    excluded: result.excluded ?? 0,
     notes: result.notes.join(" · "),
   };
   const rows = exportRows(result);
@@ -90,6 +104,7 @@ export function report(
       context.query,
       export_scope,
       "Source through " + result.cutoff + " · " + result.generation,
+      context.coverage + " · Excluded " + context.excluded,
       context.notes,
       ...rows.map((row) =>
         Object.entries(row)

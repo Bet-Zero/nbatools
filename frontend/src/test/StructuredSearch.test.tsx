@@ -181,7 +181,12 @@ function mockApi(search: (page: SearchPage) => Promise<Response>) {
       if (url === "/health") return Response.json({ status: "ok" });
       if (url === "/freshness")
         return Response.json({ status: "unknown", seasons: [] });
-      if (url === "/structured-query") return search(JSON.parse(init.body));
+      if (url === "/structured-query") {
+        const body = JSON.parse(init.body);
+        if (body.identities)
+          return Response.json({ ok: true, players: [], teams: [] });
+        return search(body);
+      }
       throw Error("unexpected route");
     }),
   );
@@ -271,6 +276,8 @@ it("translates only on natural submit and reuses its resolved request when editi
       if (url === "/health") return Response.json({ status: "ok" });
       if (url === "/freshness")
         return Response.json({ status: "unknown", seasons: [] });
+      if (JSON.parse(init.body).identities)
+        return Response.json({ ok: true, players: [], teams: [] });
       posts.push([url, JSON.parse(init.body)]);
       return Response.json({ ok: true, result: answer() });
     }),
@@ -333,3 +340,74 @@ it.each([
     expect(screen.queryByLabelText("Query result")).toBeNull();
   },
 );
+
+it("does not present an uncertain sample as a leader or a definitive zero", () => {
+  const missing = {
+    complete: false,
+    excluded: 3,
+    notes: ["Unresolved minutes."],
+  };
+  const { rerender } = render(
+    <GameAnswer result={answer(missing)} onOpen={vi.fn()} onPage={vi.fn()} />,
+  );
+  const result = screen.getByLabelText("Query result");
+  expect(result).toHaveTextContent("Partial coverage");
+  expect(result).toHaveTextContent("3 rows excluded.");
+  expect(result).toHaveTextContent("Unresolved minutes.");
+  expect(result).not.toHaveTextContent("Rank 1");
+  expect(screen.queryByRole("columnheader", { name: "Rank" })).toBeNull();
+  rerender(
+    <GameAnswer
+      result={answer({
+        ...missing,
+        matched: { ...sample, performances: 0 },
+        group_count: 0,
+        rows: [],
+      })}
+      onOpen={vi.fn()}
+      onPage={vi.fn()}
+    />,
+  );
+  expect(result).toHaveTextContent("No confirmed matches");
+  expect(result).not.toHaveTextContent("0 matching performances");
+});
+
+it("displays the grouped basis, identity, and percentage without re-averaging rows", () => {
+  const shooting = answer({
+    request: {
+      ...request,
+      metric: "fg_pct",
+      calculation: "rate",
+      steps: [{ player_id: 10, state: "without" }],
+    },
+    unit: "FG%",
+    identities: { players: [{ id: 10, name: "Another Player" }], teams: [] },
+    rows: [
+      {
+        ...answer().rows[1],
+        sample: { ...sample, total: null, numerator: 7, denominator: 12 },
+        value: 7 / 12,
+      },
+    ],
+  });
+  const { rerender } = render(
+    <GameAnswer result={shooting} onOpen={vi.fn()} onPage={vi.fn()} />,
+  );
+  const result = screen.getByLabelText("Query result");
+  expect(result).toHaveTextContent("58.33% FG");
+  expect(result).toHaveTextContent("7/12");
+  expect(result).toHaveTextContent("Team without Another Player");
+  rerender(
+    <GameAnswer
+      result={{
+        ...shooting,
+        unit: "AST%",
+        request: { ...shooting.request, metric: "ast_pct" },
+        rows: [{ ...shooting.rows[0], value: 31.42 }],
+      }}
+      onOpen={vi.fn()}
+      onPage={vi.fn()}
+    />,
+  );
+  expect(result).toHaveTextContent("31.42% AST");
+});

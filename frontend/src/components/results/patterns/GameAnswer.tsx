@@ -2,12 +2,20 @@ import {
   metricLabels,
   type Game,
   type GameResult,
+  type Metric,
   type ResultRow,
   type Sample,
   type SearchPage,
 } from "../../../api/search";
 import { Button } from "../../../design-system";
-import { describeScope } from "../../../lib/search";
+import {
+  advanced,
+  describeScope,
+  groupLabels,
+  groups,
+  independent,
+  rates,
+} from "../../../lib/search";
 import ResultActions from "../../ResultActions";
 import RawJsonToggle from "../../RawJsonToggle";
 import ResultHero from "../primitives/ResultHero";
@@ -16,59 +24,122 @@ import ResultTable, { type ResultTableColumn } from "../primitives/ResultTable";
 import styles from "./GameAnswer.module.css";
 
 const integer = new Intl.NumberFormat("en-US");
-function amount(value: number | null) {
+function amount(value?: number | null) {
   return value == null ? "—" : integer.format(value);
+}
+function plural(value: number, singular: string) {
+  return amount(value) + " " + singular + (value === 1 ? "" : "s");
+}
+
+function percentage(metric: Metric, value?: number | null) {
+  if (value == null) return "—";
+  return (value * (advanced.has(metric) ? 1 : 100)).toFixed(2) + "%";
 }
 
 function valueText(result: GameResult, row: ResultRow) {
-  const { calculation } = result.request;
+  const { calculation, metric } = result.request;
   if (calculation === "games") return amount(row.sample.performances);
-  const value = Array.isArray(row.value)
-    ? calculation === "average"
-      ? row.sample.average
-      : calculation === "count"
-        ? row.sample.performances
-        : row.sample.total
-    : row.value;
+  if (calculation === "record")
+    return amount(row.sample.wins) + "–" + amount(row.sample.losses);
+  const value =
+    row.answer_value !== undefined
+      ? row.answer_value
+      : Array.isArray(row.value)
+        ? calculation === "average" || calculation === "rate"
+          ? row.sample.average
+          : calculation === "count"
+            ? row.sample.performances
+            : row.sample.total
+        : row.value;
   if (value == null) return "—";
+  if (rates.has(metric) && !independent.has(calculation))
+    return percentage(metric, value);
   return calculation === "average" ? value.toFixed(2) : amount(value);
 }
 
 function identity(row: ResultRow) {
-  return row.venue ? row.player_name + " · " + row.venue : row.player_name;
+  return (
+    row.label ||
+    [row.player_name || row.team_name, row.venue].filter(Boolean).join(" · ") ||
+    "All matches"
+  );
 }
-
 function dateRange(sample: Sample) {
   if (!sample.start_date || !sample.end_date) return "";
   return sample.start_date === sample.end_date
     ? sample.start_date
     : sample.start_date + " to " + sample.end_date;
 }
-
+function rowNoun(result: GameResult, sample: Sample) {
+  if (sample.games == null || sample.games === sample.performances)
+    return "game";
+  return result.request.subject === "team" ? "team game" : "performance";
+}
 function sampleText(result: GameResult, sample: Sample) {
+  const { metric } = result.request;
   return [
-    amount(sample.performances) +
-      (sample.performances === 1 ? " game" : " games"),
+    plural(sample.performances, rowNoun(result, sample)),
     sample.total == null
       ? ""
-      : amount(sample.total) +
-        " " +
-        metricLabels[result.request.metric].toLowerCase(),
+      : amount(sample.total) + " " + metricLabels[metric].toLowerCase(),
+    sample.numerator == null || sample.denominator == null
+      ? ""
+      : amount(sample.numerator) +
+        "/" +
+        amount(sample.denominator) +
+        (sample.denominator ? "" : " · rate undefined"),
     dateRange(sample),
   ]
     .filter(Boolean)
     .join(" · ");
 }
 
+function counts(result: GameResult, sample: Sample, qualifier = false) {
+  return [
+    qualifier
+      ? plural(
+          result.request.subject === "team" ? sample.teams! : sample.players,
+          "qualifier",
+        )
+      : result.request.subject === "team"
+        ? sample.teams != null && plural(sample.teams, "team")
+        : plural(sample.players, "player"),
+    result.request.subject !== "team" &&
+      plural(sample.performances, "performance"),
+    sample.team_games != null && plural(sample.team_games, "team game"),
+    sample.games != null && plural(sample.games, "NBA game"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 function title(result: GameResult) {
-  const { rows, matched, qualified, request, unit, drill, group_count } =
-    result;
+  const {
+    rows,
+    matched,
+    qualified,
+    request,
+    unit,
+    drill,
+    group_count,
+    complete,
+  } = result;
   const named =
     drill != null || group_count === 1
       ? rows[0]
-      : rows.find((row) => row.rank === 1);
-  if (matched.performances === 0) return "0 matching performances";
-  if (group_count === 0) return "No players met the game minimum";
+      : complete === false
+        ? undefined
+        : rows.find((row) => row.rank === 1);
+  if (matched.performances === 0) {
+    if (complete === false) return "No confirmed matches";
+    return request.subject === "team"
+      ? "0 matching team games"
+      : "0 matching performances";
+  }
+  if (group_count === 0)
+    return complete === false
+      ? "No confirmed qualifiers"
+      : "No matches met the minimum";
   if (
     !named &&
     qualified.players === 1 &&
@@ -84,38 +155,64 @@ function title(result: GameResult) {
   if (!named)
     return (
       <>
-        {amount(qualified.players)} qualifying{" "}
-        {qualified.players === 1 ? "player" : "players"} · {unit}
+        {plural(group_count, "group")} · {unit}
       </>
     );
+  const rate =
+    rates.has(request.metric) && !independent.has(request.calculation);
+  const kind =
+    request.calculation === "high" || request.calculation === "low"
+      ? request.calculation + " "
+      : "";
   return (
     <>
       <span className={styles.name}>{identity(named)}</span>
       <strong className={styles.measure}>
-        {valueText(result, named)} {unit}
+        {valueText(result, named)} {kind}
+        {rate ? unit.replace("%", "").trim() : unit}
       </strong>
-      {named.rank != null && (
+      {named.rank != null && complete !== false && (
         <span className={styles.rank}>
           {" Rank " + named.rank}
           {named.tied > 1 && " · " + named.tied + " tied"}
         </span>
       )}
       <span className={styles.detail}>{sampleText(result, named.sample)}</span>
-      {request.calculation === "games" && drill == null && (
-        <span className={styles.detail}>Open a player for the full log.</span>
-      )}
     </>
   );
 }
 
 function Log({ result, games }: { result: GameResult; games: Game[] }) {
   const metric = result.request.metric;
+  const shotBasis = {
+    fg_pct: ["fgm", "fga"],
+    fg3_pct: ["fg3m", "fg3a"],
+    ft_pct: ["ftm", "fta"],
+    efg_pct: ["fgm", "fga", "fg3m"],
+    ts_pct: ["pts", "fga", "fta"],
+  };
+  const focus = Object.hasOwn(shotBasis, metric)
+    ? shotBasis[metric as keyof typeof shotBasis]
+    : [metric];
+  const extras = games.some((g) => g.stats)
+    ? focus.filter((k) => games.some((g) => k in (g.stats ?? {})))
+    : [];
+  const keys = Array.from(new Set([...extras, "pts", "reb", "ast"])).slice(
+    0,
+    3,
+  );
+  const mixed = result.request.subject !== "team" && !result.rows[0]?.player_id;
   const columns: ResultTableColumn<Game>[] = [
     {
       key: "date",
       header: "Date",
       minWidth: "0",
-      render: (game) => <time dateTime={game.game_date}>{game.game_date}</time>,
+      render: (game) => (
+        <>
+          <time dateTime={game.game_date}>{game.game_date}</time>
+          {mixed && <small className={styles.detail}>{game.player_name}</small>}
+        </>
+      ),
     },
     {
       key: "matchup",
@@ -135,17 +232,30 @@ function Log({ result, games }: { result: GameResult; games: Game[] }) {
       header: "W/L",
       minWidth: "0",
       render: (game) => (
-        <strong className={game.wl === "W" ? styles.win : styles.loss}>
-          {game.wl}
-        </strong>
+        <>
+          <strong className={game.wl === "W" ? styles.win : styles.loss}>
+            {game.wl}
+          </strong>
+          {game.stats?.team_pts != null && game.stats.opp_pts != null && (
+            <small className={styles.detail}>
+              {game.stats.team_pts}–{game.stats.opp_pts}
+            </small>
+          )}
+        </>
       ),
     },
-    ...(["pts", "reb", "ast"] as const).map((key) => ({
+    ...keys.map((key) => ({
       key,
-      header: key.toUpperCase(),
+      header: key.toUpperCase().replaceAll("_", " "),
       minWidth: "0",
       numeric: true,
-      render: (game: Game) => amount(game[key]),
+      render: (game: Game) =>
+        amount(
+          game.stats?.[key] ??
+            (key === "pts" || key === "reb" || key === "ast"
+              ? game[key]
+              : null),
+        ),
     })),
     {
       key: "game_id",
@@ -161,7 +271,7 @@ function Log({ result, games }: { result: GameResult; games: Game[] }) {
       className={styles.table}
       ariaLabel="Supporting games"
       highlightColumnKey={metric}
-      getRowKey={(row) => row.game_id}
+      getRowKey={(row) => [row.game_id, row.team_id, row.player_id].join("-")}
     />
   );
 }
@@ -185,13 +295,18 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
     page_size,
     has_more,
     unit,
+    complete,
+    excluded,
   } = result;
   const opened = drill == null ? null : rows[0];
   const games = opened && Array.isArray(opened.value) ? opened.value : null;
-  const stat = metricLabels[request.metric].toLowerCase();
+  const { metric, calculation, subject } = request;
   const count = games ? games.length : rows.length;
+  const by = groups(request);
+  const group = by.length === 1 ? groupLabels[by[0]] : "Group";
+  const ranked = request.rank && complete !== false;
   const columns: ResultTableColumn<ResultRow>[] = [];
-  if (request.rank)
+  if (ranked)
     columns.push({
       key: "rank",
       header: "Rank",
@@ -207,7 +322,7 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
     });
   columns.push({
     key: "name",
-    header: "Player",
+    header: group,
     minWidth: "0",
     nowrap: false,
     render: (row, i) => (
@@ -221,21 +336,34 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
       </button>
     ),
   });
-  if (request.calculation !== "count" && request.calculation !== "games")
+  if (calculation !== "count" && calculation !== "games")
     columns.push({
       key: "performances",
-      header: "GP",
+      header: by.some((dim) => dim === (subject ?? "player")) ? "GP" : "Rows",
       minWidth: "0",
       numeric: true,
       render: (row) => amount(row.sample.performances),
     });
-  if (request.calculation !== "total")
+  if (
+    calculation !== "total" &&
+    !independent.has(calculation) &&
+    !rates.has(metric)
+  )
     columns.push({
       key: "total",
-      header: "Total " + request.metric.toUpperCase(),
+      header: "Total " + metric.toUpperCase().replaceAll("_", " "),
       minWidth: "0",
       numeric: true,
       render: (row) => amount(row.sample.total),
+    });
+  if (rates.has(metric) && !independent.has(calculation))
+    columns.push({
+      key: "basis",
+      header: "Basis",
+      minWidth: "0",
+      numeric: true,
+      render: (row) =>
+        amount(row.sample.numerator) + "/" + amount(row.sample.denominator),
     });
   columns.push({
     key: "value",
@@ -254,6 +382,20 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
       drill: drill ?? undefined,
     });
   }
+  const split =
+    request.group_by === "player" && opened?.player_id
+      ? {
+          player_ids: [opened.player_id],
+          group_by: "player_venue" as const,
+        }
+      : request.group_by === "team" && opened?.team_id
+        ? {
+            team_ids: [opened.team_id],
+            group_by: ["team", "venue"] as ("team" | "venue")[],
+          }
+        : null;
+  const qualifiedCount =
+    subject === "team" ? qualified.teams : qualified.players;
 
   return (
     <ResultShell>
@@ -265,51 +407,59 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
             </Button>
           </div>
         )}
+        {(complete === false || !!excluded || result.notes.length > 0) && (
+          <div role="note" className={styles.notice}>
+            {complete === false && (
+              <strong>
+                Partial coverage · Confirmed matches only. Rankings and totals
+                may change.
+              </strong>
+            )}
+            {!!excluded && <p>{plural(excluded, "row")} excluded.</p>}
+            {result.notes.map((note, index) => (
+              <p key={index}>{note}</p>
+            ))}
+          </div>
+        )}
         <ResultHero
           tone="accent"
           sentence={title(result)}
           disambiguationNote={
             <>
-              {!opened && (
+              {!opened && matched.performances > 0 && (
                 <span className={styles.summary}>
-                  {amount(qualified.players)}{" "}
-                  {qualified.players === 1 ? "qualifier" : "qualifiers"}
-                  {" · " + amount(qualified.performances)} qualifying
-                  performances
-                  {matched.players !== qualified.players &&
-                    " from " +
-                      amount(matched.players) +
-                      " players before the minimum"}
+                  {counts(
+                    result,
+                    qualified,
+                    qualifiedCount != null &&
+                      by.length === 1 &&
+                      by[0] === (subject ?? "player"),
+                  )}
+                  {matched.performances !== qualified.performances && (
+                    <span className={styles.detail}>
+                      Before minimum · {counts(result, matched)}
+                    </span>
+                  )}
                 </span>
               )}
-              <span className={styles.detail}>{describeScope(request)}</span>
+              <span className={styles.detail}>
+                {describeScope(request, result.identities)}
+              </span>
               <span className={styles.detail}>
                 Source through {result.cutoff}
               </span>
             </>
           }
         />
-        {result.notes.map((note, index) => (
-          <p key={index} className={styles.notice}>
-            {note}
-          </p>
-        ))}
-
         <ResultActions result={result} />
-        {opened && request.group_by === "player" && (
+        {split && (
           <div>
             <Button
               size="sm"
               onClick={() =>
                 onOpen({
                   generation,
-                  request: {
-                    ...request,
-                    player_ids: [opened.player_id],
-                    group_by: "player_venue",
-                    rank: null,
-                    limit: null,
-                  },
+                  request: { ...request, ...split, rank: null, limit: null },
                 })
               }
             >
@@ -323,9 +473,9 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
               <h2>
                 {opened
                   ? "Supporting games"
-                  : request.rank
+                  : ranked
                     ? unit + " rankings"
-                    : "Player results"}
+                    : group + " results"}
               </h2>
               <span>
                 {offset + 1}–{offset + count} of{" "}
@@ -339,15 +489,17 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
             ) : (
               <>
                 <p className={styles.hint}>
-                  Select a player to inspect games and {stat}.
+                  Select a row to inspect supporting games.
                 </p>
                 <ResultTable
                   columns={columns}
                   rows={rows}
                   className={styles.table}
-                  ariaLabel="Player results"
+                  ariaLabel={group + " results"}
                   highlightColumnKey="value"
-                  getRowKey={(row) => row.player_id + "-" + row.venue}
+                  getRowKey={(row) =>
+                    row.group ? JSON.stringify(row.group) : identity(row)
+                  }
                 />
               </>
             )}

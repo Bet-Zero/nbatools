@@ -106,3 +106,64 @@
   margin-bottom: var(--space-2);
   color: var(--accent-hover);
 }
+.subjects {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: var(--space-3);
+  min-width: 0;
+}
+.identity {
+  min-width: 0;
+}
+.identity small {
+  display: block;
+  font-size: var(--font-small);
+  color: var(--accent-hover);
+  overflow-wrap: anywhere;
+}
+.range summary {
+  font-size: var(--font-small);
+  padding-block: var(--space-2);
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+.hint {
+  margin-top: calc(-1 * var(--space-2));
+  color: var(--text-secondary);
+  font-size: var(--font-small);
+}
+.nested {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2) 0 var(--space-2) var(--space-2);
+  border-left: 2px solid var(--border-strong);
+}
+.step {
+  align-items: start;
+}
+.step > :first-child {
+  min-width: 0;
+  flex: 1;
+}
+.step > .buttons {
+  margin-top: var(--space-5);
+  flex-direction: column;
+}
+.step .buttons button:not([aria-label]) {
+  font-size: var(--font-small);
+}
+@media (max-width: 640px) {
+  .step .nested .step {
+    flex-wrap: wrap;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .step .nested .step > .buttons {
+    margin-top: 0;
+  }
+  .step .buttons:not(:last-child),
+  .nested .buttons {
+    flex-direction: row;
+  }
+}

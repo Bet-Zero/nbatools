@@ -18,7 +18,7 @@ import type {
   QueryFeedbackPayload,
   QueryFeedbackResponse,
 } from "./types";
-import type { GameResult, SearchInput } from "./search";
+import type { GameResult, SearchInput, GameRequest, Identities } from "./search";
 import { ApiRequestError, retryAfterSeconds } from "./requestError";
 
 const BASE = "";
@@ -211,4 +211,31 @@ export async function runSearch(page: SearchInput, signal: AbortSignal): Promise
     throw new ApiRequestError("The data changed. Run your search again to see the latest version.", "generation_changed");
   }
   return result;
+}
+
+const identities = new Map<string, Promise<Identities>>();
+
+export function seasonIdentities(
+  season: string,
+  season_type: GameRequest["season_type"],
+) {
+  const key = season + season_type;
+  const cached = identities.get(key);
+  if (cached) return cached;
+  const load = request<Identities>("/structured-query", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ identities: { season, season_type } }),
+  })
+    .then((data) => {
+      if (!Array.isArray(data.players) || !Array.isArray(data.teams))
+        throw Error("Missing names");
+      return data;
+    })
+    .catch((error) => {
+      identities.delete(key);
+      throw error;
+    });
+  identities.set(key, load);
+  return load;
 }

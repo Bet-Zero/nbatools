@@ -1,11 +1,13 @@
 import {
   metricLabels,
+  dimensions,
+  type Metric,
   type GameRequest,
   type GameResult,
   type SearchPage,
   type Step,
 } from "../api/search";
-import { calculationLabels, groupLabels, seasonName } from "./search";
+import { calculationLabels, groupLabels, seasonName, negative } from "./search";
 
 export function record(
   value: unknown,
@@ -32,66 +34,211 @@ function choice(value: unknown, options: object) {
   return typeof value === "string" && Object.hasOwn(options, value);
 }
 
-function validStep(step: unknown): step is Step {
-  if (!record(step)) return false;
-  if ("wl" in step)
-    return record(step, ["wl"]) && (step.wl === "W" || step.wl === "L");
-  if ("last" in step)
-    return record(step, ["last"]) && between(step.last, 1, 100000);
-  const { min_value: min, max_value: max } = step;
+function optional(value: unknown, values: string[]) {
   return (
-    record(step, ["stat", "min_value", "max_value"]) &&
+    value === undefined || (typeof value === "string" && values.includes(value))
+  );
+}
+
+function validThreshold(step: unknown, presence = false) {
+  if (
+    !record(step, [
+      "stat",
+      "min_value",
+      "max_value",
+      "strict_min",
+      "strict_max",
+      "owner",
+    ])
+  )
+    return false;
+  const { min_value: min, max_value: max } = step;
+  const minimum = negative.has(step.stat as Metric) ? -100000 : 0;
+  return (
     choice(step.stat, metricLabels) &&
+    optional(
+      step.owner,
+      presence ? ["subject"] : ["subject", "team", "opponent"],
+    ) &&
     (min != null || max != null) &&
-    (min == null || between(min, 0, Number.MAX_SAFE_INTEGER)) &&
-    (max == null || between(max, 0, Number.MAX_SAFE_INTEGER)) &&
+    (min == null ||
+      (typeof min === "number" && min >= minimum && min <= 100000)) &&
+    (max == null ||
+      (typeof max === "number" && max >= minimum && max <= 100000)) &&
+    [step.strict_min, step.strict_max].every(
+      (x) => x === undefined || typeof x === "boolean",
+    ) &&
+    (!step.strict_min || min != null) &&
+    (!step.strict_max || max != null) &&
     (min == null || max == null || min <= max)
   );
 }
 
-export function validIds(ids: unknown) {
+function validSteps(steps: unknown) {
+  let remaining = 48;
+  function valid(step: unknown, depth: number): step is Step {
+    if (!record(step) || depth > 4 || --remaining < 0) return false;
+    if ("wl" in step)
+      return record(step, ["wl"]) && (step.wl === "W" || step.wl === "L");
+    if ("last" in step)
+      return (
+        depth === 1 && record(step, ["last"]) && between(step.last, 1, 100000)
+      );
+    if ("venue" in step)
+      return (
+        record(step, ["venue"]) &&
+        typeof step.venue === "string" &&
+        ["home", "away", "neutral"].includes(step.venue)
+      );
+    if ("ids" in step)
+      return (
+        record(step, ["ids", "side"]) &&
+        validIds(step.ids, 36) &&
+        (step.side === "team" || step.side === "opponent")
+      );
+    if ("op" in step)
+      return (
+        record(step, ["op", "conditions"]) &&
+        typeof step.op === "string" &&
+        ["and", "or", "not"].includes(step.op) &&
+        Array.isArray(step.conditions) &&
+        step.conditions.length >= 1 &&
+        step.conditions.length <= (step.op === "not" ? 1 : 16) &&
+        step.conditions.every((item) => valid(item, depth + 1))
+      );
+    if ("player_id" in step) {
+      if (
+        !record(step, ["player_id", "side", "state", "conditions"]) ||
+        !between(step.player_id, 1, 2147483647) ||
+        !optional(step.state, ["with", "without", "missed"]) ||
+        !optional(step.side, ["team", "opponent"])
+      )
+        return false;
+      return (
+        step.conditions === undefined ||
+        (Array.isArray(step.conditions) &&
+          step.conditions.length <= 8 &&
+          (!step.conditions.length ||
+            (depth < 4 && (!step.state || step.state === "with"))) &&
+          step.conditions.every(
+            (item) => --remaining >= 0 && validThreshold(item, true),
+          ))
+      );
+    }
+    return validThreshold(step);
+  }
+  return (
+    Array.isArray(steps) &&
+    steps.length <= 32 &&
+    steps.every((step) => valid(step, 1))
+  );
+}
+
+export function validIds(ids: unknown, limit = 64) {
   return (
     Array.isArray(ids) &&
     ids.length > 0 &&
-    ids.length <= 64 &&
+    ids.length <= limit &&
     ids.every((id) => between(id, 1, 2147483647)) &&
     new Set(ids).size === ids.length
   );
 }
 
-/** Validate only the public shape shared by links and saved questions.
- * All requests still go through server-side validation and coverage checks.
+function validSeason(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^\d{4}-\d\d$/.test(value) &&
+    value === seasonName(Number(value.slice(0, 4)))
+  );
+}
+function validDay(value: unknown) {
+  return (
+    value == null ||
+    (typeof value === "string" &&
+      /^\d{4}-\d\d-\d\d$/.test(value) &&
+      Number.isFinite(Date.parse(value)) &&
+      new Date(value).toISOString().slice(0, 10) === value)
+  );
+}
+
+/** Only public fields can cross the saved-file or share boundary.
+ * Server validation and statistical checks still apply to every submission.
  */
 export function validRequest(value: unknown): value is GameRequest {
   if (
     !record(value, [
       "season",
+      "end_season",
       "season_type",
+      "start_date",
+      "end_date",
+      "subject",
+      "sequence",
+      "width",
+      "split_by_player",
+      "overlap",
       "player_ids",
+      "team_ids",
+      "opponent_ids",
+      "game_ids",
       "steps",
       "metric",
       "calculation",
       "group_by",
       "minimum",
+      "min_attempts",
       "rank",
       "limit",
     ])
   )
     return false;
+  const by = value.group_by;
+  const grouped = Array.isArray(by)
+    ? by.length > 0 &&
+      by.length <= 4 &&
+      by.every((key) => choice(key, dimensions)) &&
+      new Set(by).size === by.length
+    : choice(by, groupLabels);
   return (
-    typeof value.season === "string" &&
-    /^\d{4}-\d\d$/.test(value.season) &&
-    value.season === seasonName(Number(value.season.slice(0, 4))) &&
+    validSeason(value.season) &&
+    (value.end_season == null ||
+      (validSeason(value.end_season) && value.end_season >= value.season)) &&
+    validDay(value.start_date) &&
+    validDay(value.end_date) &&
+    (!value.start_date ||
+      !value.end_date ||
+      value.end_date >= value.start_date) &&
     (value.season_type === "Regular Season" ||
       value.season_type === "Playoffs") &&
-    (value.player_ids == null || validIds(value.player_ids)) &&
-    Array.isArray(value.steps) &&
-    value.steps.length <= 32 &&
-    value.steps.every(validStep) &&
+    optional(value.subject, ["player", "team"]) &&
+    value.sequence == null &&
+    value.width == null &&
+    value.split_by_player == null &&
+    (value.overlap === undefined || value.overlap === true) &&
+    [value.player_ids, value.team_ids, value.opponent_ids].every(
+      (ids) => ids == null || validIds(ids),
+    ) &&
+    (value.game_ids == null ||
+      (Array.isArray(value.game_ids) &&
+        value.game_ids.length > 0 &&
+        value.game_ids.length <= 64 &&
+        value.game_ids.every(
+          (id) => typeof id === "string" && /^\d{10}$/.test(id),
+        ) &&
+        new Set(value.game_ids).size === value.game_ids.length)) &&
+    grouped &&
+    (value.subject !== "team" ||
+      (!value.player_ids &&
+        value.calculation !== "distinct_players" &&
+        by !== "player" &&
+        by !== "player_venue" &&
+        (!Array.isArray(by) || !by.includes("player")))) &&
+    validSteps(value.steps) &&
     choice(value.metric, metricLabels) &&
     choice(value.calculation, calculationLabels) &&
-    choice(value.group_by, groupLabels) &&
     between(value.minimum, 1, 100000) &&
+    (value.min_attempts == null ||
+      between(value.min_attempts, 1, 2147483647)) &&
     (value.limit == null || between(value.limit, 1, 100000)) &&
     (value.rank === null ||
       (value.calculation !== "games" &&

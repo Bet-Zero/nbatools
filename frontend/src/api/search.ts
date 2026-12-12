@@ -1,27 +1,112 @@
-/** The same structured request is used for a new search, paging and inspection. */
+/** Shared JSON contract for the compact form, resolved English, saving and paging. */
 export const metricLabels = {
   pts: "Points",
   ast: "Assists",
   reb: "Rebounds",
+  oreb: "Offensive rebounds",
+  dreb: "Defensive rebounds",
+  stl: "Steals",
+  blk: "Blocks",
+  tov: "Turnovers",
+  pf: "Personal fouls",
+  minutes: "Minutes",
+  plus_minus: "Plus/minus",
+  fgm: "Field goals made",
+  fga: "Field goal attempts",
+  fg3m: "Threes made",
+  fg3a: "Three-point attempts",
+  ftm: "Free throws made",
+  fta: "Free throw attempts",
+  fg_pct: "Field goal %",
+  fg3_pct: "Three-point %",
+  ft_pct: "Free throw %",
+  efg_pct: "Effective FG %",
+  ts_pct: "True shooting %",
+  game_score: "Game Score",
+  double_double: "Double-doubles",
+  triple_double: "Triple-doubles",
+  margin: "Score margin",
+  abs_margin: "Absolute margin",
+  combined_pts: "Combined points",
+  opp_pts: "Opponent points",
+  win_pct: "Win %",
+  usg_pct: "Usage %",
+  ast_pct: "Assist %",
+  reb_pct: "Rebound %",
+  tov_pct: "Turnover %",
+} as const;
+export const dimensions = {
+  player: "Player",
+  team: "Team",
+  opponent: "Opponent",
+  venue: "Venue",
+  outcome: "Outcome",
+  month: "Month",
+  season: "Season",
+  decade: "Decade",
+  game: "Game",
 } as const;
 
 export type Metric = keyof typeof metricLabels;
+export type Dimension = keyof typeof dimensions;
+export type Side = "team" | "opponent";
 export type Threshold = {
   stat: Metric;
   min_value?: number | null;
   max_value?: number | null;
+  owner?: "subject" | Side;
+  strict_min?: boolean;
+  strict_max?: boolean;
 };
-export type Step = { wl: "W" | "L" } | { last: number } | Threshold;
+export type Presence = {
+  player_id: number;
+  side?: Side;
+  state?: "with" | "without" | "missed";
+  conditions?: Threshold[];
+};
+export type Condition =
+  | { wl: "W" | "L" }
+  | { venue: "home" | "away" | "neutral" }
+  | { side: Side; ids: number[] }
+  | Threshold
+  | Presence
+  | { op: "and" | "or" | "not"; conditions: Condition[] };
+export type Step = Condition | { last: number };
 
 export interface GameRequest {
   season: string;
   season_type: "Regular Season" | "Playoffs";
+  end_season?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  subject?: "player" | "team";
+  sequence?: null;
+  split_by_player?: null;
+  width?: null;
+  overlap?: boolean;
   player_ids?: number[] | null;
+  team_ids?: number[] | null;
+  opponent_ids?: number[] | null;
+  game_ids?: string[] | null;
   steps: Step[];
   metric: Metric;
-  calculation: "average" | "total" | "count" | "games";
-  group_by: "player" | "player_venue";
+  calculation:
+    | "average"
+    | "total"
+    | "count"
+    | "games"
+    | "high"
+    | "low"
+    | "record"
+    | "rate"
+    | "distinct_games"
+    | "distinct_players"
+    | "team_games"
+    | "wins"
+    | "losses";
+  group_by: Dimension | "player_venue" | "all" | Dimension[];
   minimum: number;
+  min_attempts?: number | null;
   rank: "desc" | "asc" | null;
   limit?: number | null;
 }
@@ -41,6 +126,14 @@ export interface Sample {
   players: number;
   total: number | null;
   average: number | null;
+  games?: number;
+  team_games?: number;
+  teams?: number;
+  wins?: number;
+  losses?: number;
+  numerator?: number | null;
+  denominator?: number | null;
+  totals?: Record<string, number | null>;
 }
 
 export interface Game {
@@ -55,17 +148,25 @@ export interface Game {
   pts: number | null;
   ast: number | null;
   reb: number | null;
+  player_id?: number | null;
+  player_name?: string | null;
+  stats?: Record<string, number | null>;
 }
 
 export interface ResultRow {
-  player_id: number;
-  player_name: string;
+  player_id: number | null;
+  player_name: string | null;
   venue: string | null;
   sample: Sample;
   game_ids: string[];
   value: number | null | Game[];
+  answer_value?: number | null;
   rank: number | null;
   tied: number;
+  team_id?: number | null;
+  team_name?: string | null;
+  group?: Record<string, string | number>;
+  label?: string;
 }
 
 export interface GameResult {
@@ -82,6 +183,19 @@ export interface GameResult {
   has_more: boolean;
   unit: string;
   notes: string[];
+  complete?: boolean;
+  excluded?: number;
+  identities?: Pick<Identities, "players" | "teams">;
 }
-
 export type SearchInput = SearchPage | { query: string };
+
+export interface Identity {
+  id: number;
+  name: string;
+  abbr?: string;
+}
+export interface Identities {
+  generation: string;
+  players: Identity[];
+  teams: Identity[];
+}
