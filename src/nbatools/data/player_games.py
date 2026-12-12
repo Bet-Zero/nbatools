@@ -25,6 +25,10 @@ class EvidenceUnavailable(Exception):
     """The requested sample cannot be established from the selected generation."""
 
 
+class CoverageGap(EvidenceUnavailable):
+    """A safe explanation containing only statistic labels and public game scope."""
+
+
 @dataclass(frozen=True)
 class PlayerSeason:
     generation: str
@@ -57,7 +61,7 @@ def load_player_season(season: str, season_type: str) -> PlayerSeason:
 def _read_season(generation: str, season: str, season_type: str) -> pd.DataFrame:
     entry = manifest_entry(season, season_type)
     if not entry or not entry["raw_complete"]:
-        raise EvidenceUnavailable(f"No complete raw coverage for {season} {season_type}")
+        raise CoverageGap(f"No complete box scores for {season} {season_type}.")
 
     suffix = f"{season}_{normalize_season_type(season_type)}"
 

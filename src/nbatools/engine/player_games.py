@@ -12,7 +12,7 @@ from nbatools.data.data_source import data_generation_context
 from nbatools.data.participation.membership import MembershipEvidence
 from nbatools.data.period_samples import period_rows
 from nbatools.data.player_games import (
-    EvidenceUnavailable,
+    CoverageGap,
     PlayerSeason,
     load_player_season,
     team_rows,
@@ -25,6 +25,7 @@ from nbatools.engine.groups import Batch, can_batch
 from nbatools.engine.models import (
     Context,
     Logic,
+    MissingGroup,
     PlayerGameRequest,
     PlayerGameResult,
     PlayerRow,
@@ -263,9 +264,9 @@ def execute(
         if (request.period or request.basis != "game") and set(request.player_ids or ()) - set(
             player_labels
         ):
-            raise EvidenceUnavailable("No boxes for selected player IDs")
+            raise CoverageGap("No boxes for selected player IDs in this season and competition.")
         if missing_games or missing_teams:
-            raise EvidenceUnavailable("Unknown team or game in this competition")
+            raise CoverageGap("A team or game ID is outside the selected season and competition.")
         identities = {
             "players": list(player_labels.values()),
             "teams": list(team_labels.values()),
@@ -375,7 +376,10 @@ def _row(request, dimensions, group, game_slice):
     )
     value = result_value(request, group, summary, game_slice)
     if request.metric in RATINGS and request.calculation not in INDEPENDENT and value is None:
-        raise EvidenceUnavailable("This rating requires matching possessions or a full team season")
+        raise CoverageGap(
+            "Only full-season ratings are verified here. Filtered ratings and pace need "
+            "matching game possessions and clocks."
+        )
     if request.sequence == "run_count":
         value = dimensions["runs"]
     return PlayerRow(
@@ -410,7 +414,9 @@ def _evaluate(
         selection.uncertain = True
         selection.note(f"Only finals through {season.cutoff} are included.")
     if season.ongoing and request.start_date and request.start_date > season.cutoff:
-        raise EvidenceUnavailable("Requested dates follow the last available final")
+        raise CoverageGap(
+            f"The latest verified final is {season.cutoff}. Later games have no coverage yet."
+        )
     matched = selection.select(request, season.rows)
     prepare(request, matched)
     key = request.subject + "_id"
@@ -424,7 +430,7 @@ def _evaluate(
     if request.min_attempts:
         attempts = ATTEMPTS[request.metric]
         if matched[attempts].isna().any():
-            raise EvidenceUnavailable("Incomplete attempts")
+            raise CoverageGap("Missing shot attempts prevent testing the requested minimum.")
         eligible &= by_subject[attempts].transform("sum").ge(request.min_attempts)
     qualified = matched if eligible.all() else matched[eligible].copy(deep=False)
     # Preserve the full matched sample, but never promote an unresolved
@@ -534,7 +540,7 @@ def _materialize(request, qualified, population, drill, game_slice, group_slice)
         rows = rows[: request.limit]
     if drill is not None:
         if not 0 <= drill < len(rows):
-            raise IndexError("No such group")
+            raise MissingGroup("No such group")
         row = rows[drill]
         part = qualified.loc[indices[tuple(row.group.values())]]
         rows = [replace(row, value=games(part.iloc[game_slice or slice(None)]))]

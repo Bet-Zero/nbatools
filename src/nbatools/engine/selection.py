@@ -6,7 +6,7 @@ from typing import get_args
 import pandas as pd
 
 from nbatools.data.participation.membership import MembershipEvidence, known_player, membership
-from nbatools.data.player_games import EvidenceUnavailable
+from nbatools.data.player_games import CoverageGap, EvidenceUnavailable
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.models import (
     Advanced,
@@ -124,7 +124,7 @@ class Selection:
         side = "team_id" if step.side == "team" else "opponent_team_id"
         player = self.players[self.players.player_id.eq(step.player_id)]
         if player.empty and not known_player(step.player_id):
-            raise EvidenceUnavailable("Player identity has no boxes in this competition")
+            raise CoverageGap("Player identity has no verified box scores.")
         played = (
             player.participation.eq("played")
             .astype("boolean")
@@ -231,7 +231,9 @@ class Selection:
             and not (key == "team_id" and request.season_type == "Playoffs")
             and not set(subject_ids) <= set(rows[key])
         ):
-            raise EvidenceUnavailable(f"No boxes for selected {key} IDs")
+            raise CoverageGap(
+                f"No boxes for selected {request.subject} IDs in this season and competition."
+            )
         if subject_ids:
             rows = rows[rows[key].isin(subject_ids)]
         if request.start_date:
@@ -274,7 +276,7 @@ class Selection:
                 mask = mask.loc[rows.index]
                 context_mask = context_mask.loc[rows.index]
                 if self.missing_reports.intersection(rows.index[mask.isna()]):
-                    raise EvidenceUnavailable("Missing reported absence reasons in the window")
+                    raise CoverageGap("Missing reported absence reasons in the selected window.")
                 if mask.isna().any():
                     self.uncertain = True
                     self.note("Uncertain games may affect the ordered window.")
@@ -296,7 +298,7 @@ class Selection:
             )
         uncertain = rows[mask.isna()]
         if self.missing_reports.intersection(uncertain.index):
-            raise EvidenceUnavailable("Missing reported absence reasons")
+            raise CoverageGap("Missing reported absence reasons for some eligible games.")
         self.excluded += len(uncertain)
         if len(uncertain):
             self.note(f"Excluded {len(uncertain)} rows with unresolved appearances or conditions.")

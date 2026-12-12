@@ -2,10 +2,12 @@
 
 from pydantic import ValidationError
 
+from nbatools.data.basketball import franchise_population
 from nbatools.data.data_source import data_generation_context
-from nbatools.data.player_games import load_player_season
+from nbatools.data.player_games import CoverageGap, load_player_season
 from nbatools.data.seasons import request_calendar
 from nbatools.engine import EvidenceUnavailable, PlayerGameRequest
+from nbatools.engine.models import MissingGroup
 from nbatools.engine.page import GenerationChanged, Page, answer
 from nbatools.engine.selection import UnsupportedOperation
 
@@ -56,11 +58,13 @@ def run_search(endpoint: str, body: dict) -> tuple[int, dict]:
             )
         except UnsupportedOperation as exc:
             return failure(422, "unsupported", str(exc))
+        except CoverageGap as exc:
+            return failure(422, "missing_evidence", str(exc))
         except EvidenceUnavailable:
             return failure(
                 422, "missing_evidence", "The selected games or statistics lack verified coverage."
             )
-        except IndexError:
+        except MissingGroup:
             return failure(422, "validation_error", "That group is outside the result.")
 
 
@@ -71,18 +75,23 @@ def identities(scope) -> tuple[int, dict]:
     try:
         request = PlayerGameRequest(**scope, metric="pts", calculation="count")
         part = load_player_season(request.season, request.season_type)
+        teams = franchise_population(request.season)
     except (ValidationError, EvidenceUnavailable):
         return failure(422, "missing_evidence", "No roster for this competition.")
-    labels = part.rows.sort_values("game_date")
-    result = {"ok": True, "generation": part.generation}
-    for key, cap in (("team", 40), ("player", 1200)):
-        fields = [key + "_id", key + "_name"]
-        if key == "team":
-            fields.append("team_abbr")
-        unique = labels[fields].drop_duplicates(fields[0], keep="last").sort_values(fields[1])
-        if len(unique) > cap:
-            return failure(422, "missing_evidence", "Too many identities in this competition.")
-        result[key + "s"] = unique.rename(columns=lambda k: k.removeprefix(key + "_")).to_dict(
-            "records"
-        )
-    return 200, result
+    labels = part.rows
+    if request.season_type == "Playoffs":
+        labels = labels[~labels.game_id.str.startswith("005")]
+    players = (
+        labels.sort_values("game_date")[["player_id", "player_name"]]
+        .drop_duplicates("player_id", keep="last")
+        .sort_values("player_name")
+        .rename(columns={"player_id": "id", "player_name": "name"})
+    )
+    if len(teams) > 40 or len(players) > 1200:
+        return failure(422, "missing_evidence", "Too many identities in this competition.")
+    return 200, {
+        "ok": True,
+        "generation": part.generation,
+        "players": players.to_dict("records"),
+        "teams": sorted(teams.values(), key=lambda t: t["name"]),
+    }

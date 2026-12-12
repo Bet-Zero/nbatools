@@ -8,6 +8,7 @@ import pandas as pd
 from nbatools.data.basketball import SERIES
 from nbatools.data.ratings import RATINGS
 from nbatools.deadlines import remaining_query_work
+from nbatools.engine.models import MissingGroup
 from nbatools.engine.selection import UnsupportedOperation
 from nbatools.engine.summary import ADVANCED, SHOTS, measurement
 from nbatools.statistics.aggregate_metrics import METRIC_DESCRIPTORS
@@ -104,7 +105,7 @@ class Batch:
         remaining_query_work()
         if not len(self.starts):
             if drill is not None:
-                raise IndexError("No such group")
+                raise MissingGroup("No such group")
             return 0, []
         order, ranked, counts = self.order(request, rows)
         group_count = len(order)
@@ -113,7 +114,7 @@ class Batch:
             order = order[: request.limit]
         if drill is not None:
             if not 0 <= drill < len(order):
-                raise IndexError("No such group")
+                raise MissingGroup("No such group")
             order = order[drill : drill + 1]
         elif view:
             order = order[view]

@@ -7,7 +7,7 @@ import pandas as pd
 
 from nbatools.data.basketball import SERIES
 from nbatools.data.identity.alignment import historical_alignment
-from nbatools.data.player_games import BOX, EvidenceUnavailable
+from nbatools.data.player_games import BOX, CoverageGap
 from nbatools.data.ratings import RATINGS, rating_value
 from nbatools.data.seasons import int_to_season
 from nbatools.engine.models import Advanced, Game, PlayerGameRequest, Sample, Shooting
@@ -106,12 +106,21 @@ def prepare(request: PlayerGameRequest, rows: pd.DataFrame):
             if calc in ("high", "low"):
                 raise UnsupportedOperation("Use a grouped rate for advanced metrics.")
             if rows[list(ADVANCED_INPUTS[stat])].isna().any().any():
-                raise EvidenceUnavailable("Unqualified advanced rate inputs")
+                if stat == "usg_pct" and rows.team_tov.isna().any():
+                    raise CoverageGap(
+                        "Usage rate requires verified team turnovers for every game. "
+                        "They are unavailable for part of this sample."
+                    )
+                raise CoverageGap(
+                    "The advanced rate needs a complete set of matching team and player inputs."
+                )
         else:
             if stat not in rows:
                 rows[stat] = measure(rows, stat)
             if stat not in RATES and rows[stat].isna().any():
-                raise EvidenceUnavailable(f"Missing {stat} inputs")
+                if stat == "tov" and request.subject == "team":
+                    raise CoverageGap("Team turnovers are unqualified for this sample.")
+                raise CoverageGap(f"Missing {stat} inputs for one or more selected games.")
 
 
 def number(value):

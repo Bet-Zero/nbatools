@@ -598,3 +598,62 @@ def test_builder_identity_directory(monkeypatch):
     assert len(result["teams"]) == 30 and len(result["players"]) == 582
     assert {"id": 1629029, "name": "Luka Dončić"} in result["players"]
     assert {"id": 1610612747, "name": "Los Angeles Lakers", "abbr": "LAL"} in result["teams"]
+
+
+@pytest.mark.needs_data
+def test_playoff_directory_includes_teams_that_missed_the_playoffs(monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    result = both(
+        "/structured-query", {"identities": {"season": "2023-24", "season_type": "Playoffs"}}
+    )
+    assert len(result["teams"]) == 30
+    assert {"id": 1610612758, "name": "Sacramento Kings", "abbr": "SAC"} in result["teams"]
+    players = {p["id"] for p in result["players"]}
+    assert 1629029 in players and 1627734 not in players  # Luka played, Sabonis did not.
+
+
+def test_unreviewed_source_errors_stay_private(monkeypatch):
+    from nbatools.engine import EvidenceUnavailable
+
+    def bad_input(*_):
+        raise EvidenceUnavailable("private source /some/path, player X")
+
+    monkeypatch.setattr("nbatools.http.search.answer", bad_input)
+    result = both(
+        "/structured-query",
+        {
+            "season": "2025-26",
+            "season_type": "Regular Season",
+            "metric": "pts",
+            "calculation": "count",
+        },
+        422,
+    )
+    assert result["error"] == "missing_evidence"
+    assert "private" not in result["detail"] and "/some/path" not in result["detail"]
+
+
+@pytest.mark.needs_data
+def test_shared_unavailable_scope_and_bad_drill(monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    path = "/structured-query"
+    current = dict(
+        season="2026-27", season_type="Regular Season", metric="pts", calculation="count"
+    )
+    for changes, note in (
+        (dict(start_date="2026-12-31"), "latest verified final"),
+        (dict(metric="usg_pct", calculation="rate"), "team turnovers"),
+        (dict(season="2024-25", season_type="Playoffs", period="Q1"), "Q1 boxes"),
+    ):
+        rejected = both(path, {**current, **changes}, 422)
+        assert rejected["error"] == "missing_evidence"
+        assert note in rejected["detail"]
+    # Counting appearances does not need team turnovers.
+    count = both(path, dict(current, metric="usg_pct", player_ids=[1641705]))["result"]
+    assert count["complete"] and count["rows"][0]["value"] > 0
+    bad_drill = both(path, dict(request=current, drill=1001, generation=count["generation"]), 422)
+    assert bad_drill["error"] == "validation_error" and "group" in bad_drill["detail"]

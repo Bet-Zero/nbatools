@@ -6,7 +6,7 @@ from nbatools.data.periods import (
     load_player_game_period_stats_for_seasons,
     load_team_game_period_stats_for_seasons,
 )
-from nbatools.data.player_games import BOX, EvidenceUnavailable
+from nbatools.data.player_games import BOX, CoverageGap
 from nbatools.data.schemas import normalize_season_type
 from nbatools.data.verified import verify
 
@@ -107,4 +107,6 @@ def period_rows(rows, season, kind, period, *, player):
             out["participation"] = "played"
         return out
     except (ValueError, KeyError, OSError, TypeError) as exc:
-        raise EvidenceUnavailable("No reconciled period boxes") from exc
+        raise CoverageGap(
+            f"No verified {period} boxes reconcile with the {season} {kind} finals."
+        ) from exc

@@ -3,7 +3,7 @@
 from nbatools.data.identity.alignment import historical_alignment
 from nbatools.data.optional import national_tv
 from nbatools.data.participation.rosters import attach_population
-from nbatools.data.player_games import EvidenceUnavailable, team_rows
+from nbatools.data.player_games import CoverageGap, EvidenceUnavailable, team_rows
 from nbatools.data.schemas import normalize_season_type
 from nbatools.data.verified import read_csv
 from nbatools.statistics.postseason import postseason_context
@@ -79,11 +79,14 @@ def attach(rows, season, kind, fields, *, through=None):
         | {"role", "conference", "division", "playoff_team", "national_tv"}
     ):
         return rows, notes
+    source = "basketball"
     try:
         if "role" in fields:
+            source = "starting lineup"
             rows = _roles(rows, season, kind)
             notes.append("Roles use trusted starters on each game date.")
         if fields & POPULATION:
+            source = "roster"
             rows, population_notes = attach_population(rows, season, fields)
             notes.extend(population_notes)
         if fields & {"conference", "division"}:
@@ -93,6 +96,7 @@ def attach(rows, season, kind, fields, *, through=None):
                 rows[key] = rows.team_id.map(labels)
                 rows["opp_" + key] = rows.opponent_team_id.map(labels)
         if "playoff_team" in fields:
+            source = "playoff entrants"
             games = _read("team_game_stats", season, "Playoffs")
             entrants = games.loc[~games.game_id.str.startswith("005"), "team_id"].unique()
             if len(entrants) != 16:
@@ -102,6 +106,7 @@ def attach(rows, season, kind, fields, *, through=None):
                     rows[key].isin(entrants).map({True: "yes", False: "no"})
                 )
         if fields & QUALITY:
+            source = "standings"
             standings = _read("standings_snapshots", season, "Regular Season")
             stamp = standings.snapshot_date.max()
             standings = standings[standings.snapshot_date.eq(stamp)].set_index("team_id")
@@ -113,22 +118,25 @@ def attach(rows, season, kind, fields, *, through=None):
                 rows["opp_" + col] = rows.opponent_team_id.map(standings[col])
             notes.append(f"Regular-season standings as of {stamp}.")
         if fields & CALENDAR:
+            source = "schedule"
             rows = _paired(rows, _calendar(team_rows(rows)))
             rows["rest_advantage"] = rows.rest - rows.opp_rest
             rows["opp_rest_advantage"] = -rows.rest_advantage
             notes.append("Pregame context uses earlier games in this competition only.")
         if fields & PLAYOFF:
+            source = "postseason"
             if kind != "Playoffs":
                 raise EvidenceUnavailable("Select playoffs for postseason context")
             rows = _paired(rows, postseason_context(team_rows(rows), through))
         if "national_tv" in fields:
+            source = "broadcast"
             networks = national_tv(rows)
             if networks.isna().all():
-                raise EvidenceUnavailable("No national broadcast evidence")
+                raise CoverageGap("No verified national broadcast schedule for this season.")
             rows["national_tv"] = networks.ne("").map({True: "yes", False: "no"})
             rows["network"] = networks
     except (ValueError, KeyError, OSError, TypeError) as exc:
-        raise EvidenceUnavailable("Unavailable or inconsistent basketball context") from exc
+        raise CoverageGap(f"No complete {source} evidence for {season} {kind}.") from exc
     return rows, notes
 
 

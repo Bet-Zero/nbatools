@@ -87,6 +87,10 @@ Group = Literal[
 Side = Literal["team", "opponent"]
 
 
+class MissingGroup(IndexError):
+    """Requested drill lies outside the ranked result or explicit display limit."""
+
+
 class _Input(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 

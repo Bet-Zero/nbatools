@@ -3,7 +3,7 @@
 import pandas as pd
 
 from nbatools.data.data_source import data_exists
-from nbatools.data.player_games import EvidenceUnavailable
+from nbatools.data.player_games import CoverageGap
 from nbatools.data.schemas import normalize_season_type
 from nbatools.data.verified import read_csv
 
@@ -66,7 +66,9 @@ def ratings(rows, season, kind):
             raise ValueError("Season wins differ")
         return result, "NBA season ratings cover complete team seasons only, at source precision."
     except (ValueError, KeyError, OSError, TypeError) as exc:
-        raise EvidenceUnavailable("Missing qualified team ratings or possessions") from exc
+        raise CoverageGap(
+            f"Team ratings and possessions are unverified for {season} {kind}."
+        ) from exc
 
 
 def rating_value(rows, metric):

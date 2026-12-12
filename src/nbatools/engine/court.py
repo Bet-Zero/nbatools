@@ -6,7 +6,7 @@ import pandas as pd
 
 from nbatools.data.court_evidence import EVENT_STATS
 from nbatools.data.optional import clutch, lineups, on_off
-from nbatools.data.player_games import EvidenceUnavailable
+from nbatools.data.player_games import CoverageGap
 from nbatools.data.ratings import RATINGS
 from nbatools.engine.models import Context, PlayerRow, Presence, Sample, Shooting, Threshold
 from nbatools.engine.selection import UnsupportedOperation, threshold
@@ -119,7 +119,7 @@ def court_rows(request, rows):
     """Replace the entire statistical basis. Preserve final outcome and identities only."""
     games = rows[rows.game_id.isin(request.game_ids)]
     if set(games.game_id) != set(request.game_ids):
-        raise EvidenceUnavailable("Missing games for this court sample")
+        raise CoverageGap("Missing games for this court sample")
     keys = ["game_id", "team_id"]
     labels = LABELS.copy()
     if request.subject == "player":
@@ -147,7 +147,10 @@ def court_rows(request, rows):
             "Plus/minus is the team scoring differential in those intervals."
         )
     except (ValueError, TypeError, KeyError, OSError) as exc:
-        raise EvidenceUnavailable("No matching verified event or rotation coverage") from exc
+        source = "play-by-play" if request.basis == "clutch" else "on/off rotation"
+        raise CoverageGap(
+            f"Verified {source} coverage is missing for one or more requested games."
+        ) from exc
 
 
 def _unit_sample(units):
@@ -169,7 +172,9 @@ def lineup_rows(request, part):
     try:
         units = lineups(request.season, request.season_type)
     except (ValueError, TypeError, KeyError, OSError) as exc:
-        raise EvidenceUnavailable("No matching five-player lineup capture") from exc
+        raise CoverageGap(
+            "No verified five-player lineup data for that season and competition."
+        ) from exc
     if request.team_ids:
         units = units[units.team_id.isin(request.team_ids)]
     if request.player_ids:
@@ -186,7 +191,7 @@ def lineup_rows(request, part):
     for unit in units.sort_values(["team_id", "lineup_id"]).itertuples():
         value = float(getattr(unit, request.metric))
         if not pd.notna(value):
-            raise EvidenceUnavailable("Missing lineup measure")
+            raise CoverageGap("Missing lineup measure")
         sample = Sample(
             1,
             5,
