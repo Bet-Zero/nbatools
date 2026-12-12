@@ -38,6 +38,7 @@ TERMS = {
     "combined_pts": "combined points|combined score",
     "opp_pts": "points allowed|opponent points|opponents points",
     "win_pct": "winning percentage|win percentage|win%|win pct",
+    "experience_years": "years of experience|years in the league|years of nba experience",
 }
 PER_GAME = {
     "ppg": "pts",

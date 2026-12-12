@@ -12,6 +12,8 @@ class Context:
     steps: list[dict] = field(default_factory=list)
     calculation: str | None = None
     playoffs: bool = False
+    players: bool = False
+    teams: bool = False
 
     def mark(self, **condition):
         # A separate marker prevents a nearby player from taking ownership of a
@@ -78,7 +80,7 @@ def _postseason(text: str, context: Context):
             text = re.sub(r"\b(?:make|made)\b", " ", text)
         text = re.sub(r"\b(?:how many|number of|total|count)\b", " ", text)
         if context.calculation != "appearances":
-            text += " teams"
+            context.teams = True
 
     def round_name(match):
         context.playoffs = True
@@ -108,8 +110,65 @@ def _postseason(text: str, context: Context):
     return text
 
 
+_PLAYERS = {
+    (
+        "role",
+        "bench",
+    ): r"(?:coming )?off (?:the )?bench|(?:as )?(?:a )?(?:bench(?: players?)?|reserves?)",
+    ("role", "starter"): r"(?:as )?(?:a )?starters?|(?:when )?(?:he )?started",
+    ("position", "G"): r"guards?",
+    ("position", "F"): r"forwards?",
+    ("position", "C"): r"centers?|centres?",
+    ("rookie", "no"): r"non rookies?",
+    ("rookie", "yes"): r"(?:as )?(?:a )?rookies?",
+}
+_SIDE = r"(?:(against|versus|vs|facing|opposing|opponents?) (?:the )?)?"
+_ALIGNMENT = re.compile(
+    rf"\b{_SIDE}(?:"
+    r"(east|west)(?:ern)?(?: conference)?|"
+    r"(atlantic|central|midwest|pacific|northwest|southeast|southwest) division|"
+    r"(non )?(?:playoff|postseason) (?:teams?|entrants?|opponents?)"
+    r")(?: teams?| opponents?)?\b"
+)
+
+
+def _population(text: str, context: Context):
+    text = re.sub(
+        r"\b(?:starters? (?:vs|versus|and) (?:bench|reserves?)|bench (?:vs|versus) starters?)\b",
+        "by role",
+        text,
+    )
+    if re.search(r"\bby (?:role|position)\b|\bexperience_years\b", text):
+        context.players = True
+    for (kind, value), pattern in _PLAYERS.items():
+
+        def actor(_match, field=kind, value=value):
+            context.players = True
+            return context.mark(field=field, value=value)
+
+        text = re.sub(rf"\b(?:{pattern})\b", actor, text)
+
+    def alignment(match):
+        side, conference, division, missed = match.groups()
+        if match[0] in {"east", "west"} and not text[: match.start()].endswith("the "):
+            return match[0]
+        if conference:
+            field, value = "conference", conference.title()
+        elif division:
+            field, value = "division", division.title()
+        else:
+            field, value = "playoff_team", "no" if missed else "yes"
+        opponent = side or "opponent" in match[0]
+        if not opponent and "team" in match[0]:
+            context.teams = True
+        return context.mark(field=field, value=value, side="opponent" if opponent else "team")
+
+    return _ALIGNMENT.sub(alignment, text)
+
+
 def extract_context(text: str):
     context = Context()
+    text = _population(text, context)
     text = _postseason(text, context)
     if context.playoffs:
         text += " playoffs"

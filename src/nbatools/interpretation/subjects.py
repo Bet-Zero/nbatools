@@ -191,14 +191,16 @@ def _mentions(text: str, resolve: Resolver, scope: Subjects, season: str, compet
     return " ".join(output), names
 
 
-def subjects(text, conditions, season, competition, notes, resolver):
+def subjects(
+    text, conditions, season, competition, notes, resolver, *, player_scope=False, team_scope=False
+):
     """Keep references and predicate markers in place until their owners are established."""
     scope = Subjects()
     text = _clubs(text, scope, season, notes)
     text, names = _mentions(text, resolver, scope, season, competition)
-    explicit_players = bool(re.search(r"\bplayers?\b", text))
+    explicit_players = player_scope or bool(re.search(r"\bplayers?\b", text))
     scope.team = not explicit_players and bool(
-        scope.teams or re.search(r"\b(?:record|teams?)\b", text)
+        team_scope or scope.teams or re.search(r"\b(?:record|teams?)\b", text)
     )
 
     def presence_split(match):

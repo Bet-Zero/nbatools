@@ -73,3 +73,65 @@ def test_playoff_game_number_has_exact_bounds_and_round_groups():
     assert q.groups == ("team", "series")
     with pytest.raises(Clarification):
         ask("Lakers regular season record in the Finals")
+
+
+@pytest.mark.parametrize(
+    ("population", "field", "value"),
+    [
+        ("bench players", "role", "bench"),
+        ("starters", "role", "starter"),
+        ("rookies", "rookie", "yes"),
+        ("non-rookies", "rookie", "no"),
+        ("guards", "position", "G"),
+        ("centers", "position", "C"),
+        ("forwards", "position", "F"),
+    ],
+)
+def test_player_population_is_not_an_opponent_or_measure(population, field, value):
+    q = ask(f"Highest PPG among {population} in 2025-26 with at least 5 assists")
+    assert q.subject == "player" and q.metric == "pts" and q.calculation == "average"
+    assert (q.steps[0].field, q.steps[0].value) == (field, value)
+    assert q.steps[1].stat == "ast" and q.steps[1].min_value == 5
+
+
+def test_player_grain_team_summary_and_distinct_game_count():
+    q = ask("2025–26 Boston games with a reserve scoring 20+")
+    assert q == ask("2025–26 Boston games with a reserve scoring 20+ points")
+    assert q.subject == "player" and q.group_by == "team" and q.calculation == "games"
+    assert q.steps[0].value == "bench" and q.steps[1].stat == "pts" and q.steps[1].min_value == 20
+    q = ask("How many games did Boston have with a bench player scoring 20+ in 2025-26?")
+    assert q.group_by == "team" and q.calculation == "distinct_games"
+    q = ask("Who had the most total points off the bench for Boston in 2025-26?")
+    assert q.group_by == "player" and q.rank == "desc" and q.calculation == "total"
+    assert ask("Luka PPG by role").groups == ("player", "role")
+    assert ask("Luka total points as a starter").steps[0].value == "starter"
+    assert (
+        ask("Top players by assists with at least 3 years of experience").steps[0].stat
+        == "experience_years"
+    )
+    with pytest.raises(Unsupported):
+        ask("Highest PPG among point guards")
+
+
+@pytest.mark.parametrize(
+    ("predicate", "field", "value"),
+    [
+        ("against the East", "conference", "East"),
+        ("vs Western Conference teams", "conference", "West"),
+        ("against Atlantic division", "division", "Atlantic"),
+        ("vs Southwest Division teams", "division", "Southwest"),
+        ("against playoff teams", "playoff_team", "yes"),
+        ("vs non-playoff teams", "playoff_team", "no"),
+    ],
+)
+def test_opponent_populations_do_not_change_competition(predicate, field, value):
+    q = ask(f"Lakers record {predicate} in 2025–26")
+    assert q.subject == "team" and q.calculation == "record"
+    assert q.season_type == "Regular Season"
+    assert (q.steps[0].side, q.steps[0].field, q.steps[0].value) == ("opponent", field, value)
+
+
+def test_historical_grouping_and_population():
+    q = ask("Best record among Western Conference teams by division in 1996-97")
+    assert q.groups == ("team", "division") and q.steps[0].side == "team"
+    assert q.steps[0].value == "West"

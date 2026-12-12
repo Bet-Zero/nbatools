@@ -138,8 +138,13 @@ def interpret(
         raise Clarification("Check the parentheses around the conditions.")
     if "@" in text:
         raise Unsupported("Use names and write against to identify an opponent.")
+    if re.search(r"\b(?:(?:point|shooting) guards?|(?:power|small) forwards?)\b", text):
+        raise Unsupported("Position evidence covers guards, forwards and centers.")
     text = canonicalize(text)
     slots = _Slots()
+    individual = re.search(
+        r"\b(?:who|which player|leaders?|players|rank(?:ed)?|top|bottom)\b", text
+    )
     text, context = extract_context(text)
     if context.calculation:
         slots.modes.append(context.calculation)
@@ -220,7 +225,7 @@ def interpret(
     text = _WINDOW.sub(" ", text)
     if (sequence and not rolling) or re.search(r"\b(?:when|where|with|record)\b", text):
         text = re.sub(r"(?<!\d )(double_double|triple_double)\b", r"1+ \1", text)
-    remaining, conditions = extract_conditions(text)
+    remaining, conditions = extract_conditions(" ".join(text.split()))
     markers = iter(range(len(conditions)))
     remaining = re.sub("!", lambda m: f"!{next(markers)}", remaining)
     remaining = bind_owners(remaining, conditions)
@@ -232,11 +237,19 @@ def interpret(
             calendar["season_type"],
             slots.notes,
             resolver,
+            player_scope=context.players,
+            team_scope=context.teams,
         )
     text = re.sub(r"\( *\)", " ", text)
     text = context.bind(text, conditions)
     words, conditions = compile_conditions(text, conditions)
     text = " ".join(words)
+    team_population = (
+        context.players and scope.teams and not scope.players and not individual and not count_unit
+    )
+    if team_population and re.search(r"\bhow many games\b", text):
+        slots.modes.append("distinct_games")
+        text = re.sub(r"\bhow many games\b", " ", text)
     text = re.sub(r"\bper game\b", "average", text)
     quantity = bool(re.search(rf"\bhow many (?:total )?{_METRIC}\b", text))
     text = re.sub(r"\bhow many\b", " " if quantity else "count", text)
@@ -252,13 +265,14 @@ def interpret(
     if count_unit:
         slots.modes.append(count_unit)
         scope.overall = True
+    primary = "team" if team_population else scope.subject
     if dimensions:
-        if scope.subject in dimensions and not scope.overall:
-            dimensions.remove(scope.subject)
-        if group != "player_venue" or scope.team or len(dimensions) != 1:
-            group = tuple(dimensions if scope.overall else [scope.subject, *dimensions])
+        if primary in dimensions and not scope.overall:
+            dimensions.remove(primary)
+        if group != "player_venue" or primary == "team" or len(dimensions) != 1:
+            group = tuple(dimensions if scope.overall else [primary, *dimensions])
     else:
-        group = "all" if scope.overall else scope.subject
+        group = "all" if scope.overall else primary
     if len(scope.players) > 1 and {"combined", "combined_pts"}.intersection(text.split()):
         raise Unsupported("A combined total across different players is unavailable.")
     slots.steps.extend(conditions)
