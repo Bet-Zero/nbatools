@@ -495,3 +495,45 @@ it("shows reported seconds in short appearances without inventing clocks from ze
     screen.getByRole("region", { name: "Game details" }),
   ).toHaveTextContent("1s reported");
 });
+
+it("keeps verified subsecond minutes distinct from a true zero in the answer and export", () => {
+  const minute = 1 / 600;
+  const subsecond: GameResult = {
+    ...result,
+    request: { ...result.request, metric: "minutes", calculation: "average" },
+    drill: null,
+    unit: "MPG",
+    rows: [
+      {
+        ...result.rows[0],
+        sample: { ...sample, total: minute, average: minute, performances: 1 },
+        value: minute,
+      },
+    ],
+  };
+  const { rerender } = render(
+    <GameAnswer result={subsecond} onOpen={vi.fn()} onPage={vi.fn()} />,
+  );
+  expect(screen.getByLabelText("Query result")).toHaveTextContent(
+    "0.001667 MPG",
+  );
+  expect(screen.getByLabelText("Query result")).toHaveTextContent(
+    "1 game · 0.001667 minutes",
+  );
+  expect(report(subsecond, "csv")).toContain("0.001667");
+  expect(JSON.parse(report(subsecond, "json")).result.rows[0].value).toEqual(
+    minute,
+  );
+  const zero = {
+    ...subsecond,
+    rows: [
+      {
+        ...subsecond.rows[0],
+        value: 0,
+        sample: { ...sample, total: 0, average: 0 },
+      },
+    ],
+  };
+  rerender(<GameAnswer result={zero} onOpen={vi.fn()} onPage={vi.fn()} />);
+  expect(screen.getByLabelText("Query result")).toHaveTextContent("0.00 MPG");
+});

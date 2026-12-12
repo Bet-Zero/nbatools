@@ -20,9 +20,18 @@ export function displayUnit(result: GameResult) {
   return result.unit;
 }
 
-const integer = new Intl.NumberFormat("en-US");
+const standard = new Intl.NumberFormat("en-US");
+const small = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 4 });
+
+function displayNumber(value: number, fixed = false) {
+  // A verified tenth of a second is 1/600 minute. Keep positive playing
+  // time and other small nonzero values distinct from a measured zero.
+  if (value !== 0 && Math.abs(value) < 0.01) return small.format(value);
+  return fixed ? value.toFixed(2) : standard.format(value);
+}
+
 export function amount(value?: number | null) {
-  return value == null ? "—" : integer.format(value);
+  return value == null ? "—" : displayNumber(value);
 }
 export function plural(value: number, singular: string) {
   return amount(value) + " " + singular + (value === 1 ? "" : "s");
@@ -30,13 +39,13 @@ export function plural(value: number, singular: string) {
 
 export function percentage(metric: Metric, value?: number | null) {
   if (value == null) return "—";
-  return (value * (advanced.has(metric) ? 1 : 100)).toFixed(2) + "%";
+  return displayNumber(value * (advanced.has(metric) ? 1 : 100), true) + "%";
 }
 
 export function gameStat(key: string, value?: string | number | null) {
   if (typeof value === "string") return value;
   const metric = key.replace(/^(opp|team)_/, "") as Metric;
-  if (value != null && ratings.has(metric)) return value.toFixed(2);
+  if (value != null && ratings.has(metric)) return displayNumber(value, true);
   return percentages.has(metric) ? percentage(metric, value) : amount(value);
 }
 
@@ -64,9 +73,10 @@ export function valueText(result: GameResult, row: ResultRow) {
     return (value > 0 ? "+" : "") + amount(value);
   if (percentages.has(metric) && !independent.has(calculation))
     return percentage(metric, value);
-  return calculation === "average" ||
-    calculation === "rate" ||
-    (ratings.has(metric) && !independent.has(calculation))
-    ? value.toFixed(2)
-    : amount(value);
+  return displayNumber(
+    value,
+    calculation === "average" ||
+      calculation === "rate" ||
+      (ratings.has(metric) && !independent.has(calculation)),
+  );
 }
