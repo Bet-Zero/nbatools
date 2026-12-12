@@ -226,6 +226,7 @@ def test_float_ids_match_the_index(roster_index):
 def _patch_source(monkeypatch, published: pd.DataFrame | None, season_rows: list[pd.DataFrame]):
     entity_resolution.reset_player_index()
     monkeypatch.setattr(entity_resolution, "data_source_cache_key", lambda: "published-test")
+    monkeypatch.setattr(entity_resolution, "served_paths", lambda: {})
     globbed: list[bool] = []
 
     def fake_exists(path):
@@ -452,3 +453,69 @@ def test_single_season_player_load_does_not_consult_membership(roster_index, mon
         )
         == 1
     )
+
+
+def test_verified_slice_adds_labels_once_without_excluding_historical_names(monkeypatch, request):
+    request.addfinalizer(entity_resolution.reset_player_index)
+    closed = pd.DataFrame(
+        {
+            "player_id": ["1", "2"],
+            "player_name": ["Avery Riley", "Al Taylor"],
+            "season": ["2025-26", "2025-26"],
+            "first_seen": [0, 1],
+        }
+    )
+    scans = _patch_source(monkeypatch, closed, [])
+    path = "raw/player_game_stats/2026-27_regular_season.csv"
+    monkeypatch.setattr(
+        entity_resolution,
+        "served_paths",
+        lambda: {path: "checked", "raw/rosters/2026-27.csv": "other"},
+    )
+    reads = []
+
+    def labels(source, usecols, dtype):
+        reads.append(source)
+        assert set(usecols) == {"season", "season_type", "player_id", "player_name"}
+        assert dtype is str
+        return pd.DataFrame(
+            {
+                "player_id": ["3", "3", "4", "5"],
+                "player_name": ["New Player Jr.", "New Player Jr.", "Casey Riley", "Al Taylor"],
+                "season": "2026-27",
+                "season_type": "Regular Season",
+            }
+        )
+
+    monkeypatch.setattr(entity_resolution, "read_verified_csv", labels)
+    assert entity_resolution.resolve_player("new player jr").resolved == "New Player Jr."
+    assert entity_resolution.player_ids_for_name("New Player") == {"3"}
+    assert entity_resolution.player_ids_for_name("Al Taylor") == {"2", "5"}
+    assert entity_resolution.resolve_player("riley").is_ambiguous
+    assert set(entity_resolution.player_last_name_candidates("riley")) == {
+        "Avery Riley",
+        "Casey Riley",
+    }
+    assert entity_resolution.player_seasons_for_name("Avery Riley", ["2026-27"]) is None
+    assert entity_resolution.player_seasons_for_name("Al Taylor", ["2025-26"]) is None
+    assert reads == [path] and not scans
+
+
+@pytest.mark.parametrize("field", ["season", "season_type", "player_name", "player_id"])
+def test_slice_labels_require_matching_scope_and_verified_identity(monkeypatch, field):
+    path = "raw/player_game_stats/2026-27_regular_season.csv"
+    monkeypatch.setattr(entity_resolution, "served_paths", lambda: {path: "checked"})
+    frame = pd.DataFrame(
+        [
+            dict(
+                season="2026-27",
+                season_type="Regular Season",
+                player_id="1",
+                player_name="First Last",
+            )
+        ]
+    )
+    frame[field] = ""
+    monkeypatch.setattr(entity_resolution, "read_verified_csv", lambda *a, **kw: frame)
+    with pytest.raises(entity_resolution.DataSourceError):
+        list(entity_resolution._slice_labels())

@@ -48,6 +48,8 @@ from nbatools.data.identity.aliases import (
     PLAYER_NICKNAME_ALIASES,
     TEAM_ALIASES,
 )
+from nbatools.data.qualified_slices import SEASON_TYPES, served_paths
+from nbatools.data.verified import read_csv as read_verified_csv
 
 # ---------------------------------------------------------------------------
 # Resolution result types
@@ -162,13 +164,37 @@ def _read_identity_rows() -> tuple[Iterable[pd.DataFrame], pd.DataFrame | None]:
     verified = verified_generation_files() is not None
     published = _read_published_player_names(verified=verified)
     if published is not None:
-        return [published], published
+        # The closed-season name ledger predates qualified daily slices.
+        # Their labels extend the index without treating an incomplete
+        # competition as an exhaustive list for excluding ambiguous names.
+        return [published, *_slice_labels()], published
 
     csv_paths = sorted(data_glob("raw/player_game_stats/*.csv"), key=season_file_order)
     if verified and not csv_paths:
         raise DataSourceError("Authenticated generation has no player identity inputs")
     data_prefetch(csv_paths)
     return _iter_identity_seasons(csv_paths, verified=verified), None
+
+
+def _slice_labels() -> Iterator[pd.DataFrame]:
+    """Use only player identities from receipt-bound, verified player boxes."""
+    columns = ["season", "season_type", "player_id", "player_name"]
+    for path in sorted(served_paths(), key=season_file_order):
+        if not path.startswith("raw/player_game_stats/"):
+            continue
+        try:
+            frame = read_verified_csv(path, usecols=columns, dtype=str)
+        except (OSError, ValueError) as exc:
+            raise DataSourceError("Qualified identity rows are unavailable") from exc
+        season = Path(path).name[:7]
+        if not _valid_identity_rows(frame, verified=True) or not any(
+            path == f"raw/player_game_stats/{season}_{kind}.csv"
+            and frame.season.eq(season).all()
+            and frame.season_type.eq(competition).all()
+            for competition, kind in SEASON_TYPES.items()
+        ):
+            raise DataSourceError("Qualified identity rows differ from their scope")
+        yield frame[["player_id", "player_name"]].drop_duplicates()
 
 
 def _iter_identity_seasons(
