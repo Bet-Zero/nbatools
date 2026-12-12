@@ -57,7 +57,10 @@ Locally: `nbatools-cli pipeline rollback-generation --target local`.
 A backup is a GitHub release named `cloud-backup-<run-id>` holding
 `generation.zip` and `backup-receipt.json`. A separate machine without R2 keys
 restores each one to prove it works. Protected publication makes one after
-every switch. To restore on any clean checkout:
+every switch. The Monthly Clean Backup Restore workflow also checks the most
+recent retained backup on the first of each month at 11:43 UTC. Its run
+summary identifies the backup and restored manifest. To restore on any clean
+checkout:
 
 ```bash
 gh release download cloud-backup-<run-id> --repo Bet-Zero/nbatools \
