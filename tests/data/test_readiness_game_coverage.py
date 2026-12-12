@@ -211,3 +211,13 @@ def test_off_day_and_overdue_status_use_the_identical_replay_instant(restored_da
         assert status.to_dict()["missing_due_game_ids"] == status.missing_due_game_ids
         assert status.current_through == ready.slices[0].current_through
         assert status.status == ("fresh" if expected else "stale")
+
+
+def test_november_rollover_uses_the_nba_calendar(monkeypatch, tmp_path):
+    monkeypatch.setattr(readiness._seasons, "default_end_season", lambda kind: "2025-26")
+    midnight = pd.Timestamp("2026-11-01T04:00:00Z")
+    assert readiness._readiness_season(midnight - pd.Timedelta(seconds=1), tmp_path) == (
+        "2025-26",
+        None,
+    )
+    assert readiness._readiness_season(midnight, tmp_path) == ("2025-26", "2026-27")

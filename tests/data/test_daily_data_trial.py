@@ -192,3 +192,60 @@ def test_previous_day_postponement_cannot_silently_remove_a_due_game():
     observed = {"games_due": {"missing_due_game_ids": []}, "missing_team_or_player_sides": []}
     with pytest.raises(ValueError, match="moved out"):
         check_slate(shifted, prior, observed, day)
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        None,
+        "overtime",
+        "nan",
+        "infinity",
+        "negative",
+        "offset_minutes",
+        "different_sides",
+        "team_minutes",
+        "rebounds",
+        "threes",
+        "attempts",
+        "twos",
+    ],
+)
+def test_new_box_minutes_and_offsetting_counts(damage):
+    from tools.daily_data_trial import validate_reconciled_lines
+
+    minutes = 53 if damage == "overtime" else 48
+    sides = [
+        dict(dict.fromkeys(ADDITIVE, 0), GAME_ID="0022601216", TEAM_ID=i, MIN=5 * minutes)
+        for i in (1, 2)
+    ]
+    rows = [
+        dict(side, PLAYER_ID=k + 10 * side["TEAM_ID"], MIN=float(minutes))
+        for side in sides
+        for k in range(5)
+    ]
+    if damage in {"nan", "infinity", "negative"}:
+        rows[0]["MIN"] = -1 if damage == "negative" else float(damage)
+    elif damage == "offset_minutes":
+        rows[0]["MIN"], rows[1]["MIN"] = 49, 47
+    elif damage == "different_sides":
+        sides[0]["MIN"] = 265
+        for row in rows[:5]:
+            row["MIN"] = 53
+    elif damage == "team_minutes":
+        sides[1]["MIN"] = 244
+    elif damage == "rebounds":
+        rows[0].update(OREB=3, DREB=6, REB=10)
+    elif damage == "threes":
+        rows[0].update(FG3M=1, FG3A=1, FGA=1, PTS=1)
+    elif damage == "attempts":
+        rows[0].update(FG3A=1, FGA=0)
+    elif damage == "twos":
+        rows[0].update(FGM=1, FGA=1, FG3A=1, PTS=2)
+    team = pd.DataFrame(sides).set_index(SIDE)
+    player = pd.DataFrame(rows).set_index(PLAYER)
+    if damage in (None, "overtime"):
+        validate_reconciled_lines(team, player, team.iloc[:0])
+    else:
+        with pytest.raises(ValueError, match="minutes|rebound"):
+            validate_reconciled_lines(team, player, team.iloc[:0])

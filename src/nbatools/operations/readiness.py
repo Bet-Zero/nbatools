@@ -366,11 +366,12 @@ def _readiness_season(checked_at: datetime, data_root: Path) -> tuple[str, str |
     """
     del data_root
     served = _seasons.default_end_season("Regular Season")
-    calendar = _seasons.season_for_date(checked_at.date())
+    day = checked_at.astimezone(_seasons._DETROIT).date()
+    calendar = _seasons.season_for_date(day)
     if _seasons.season_to_int(calendar) <= _seasons.season_to_int(served):
         return served, None
     due = date(_seasons.season_to_int(calendar), *_NEW_SEASON_DUE)
-    return served, calendar if checked_at.date() >= due else None
+    return served, calendar if day >= due else None
 
 
 def _collect_slice(

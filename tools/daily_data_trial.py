@@ -8,6 +8,7 @@ import os
 import sys
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
+from math import isfinite
 from pathlib import Path
 from time import monotonic
 from zoneinfo import ZoneInfo
@@ -115,6 +116,44 @@ def box_disagreements(team, player):
     return team[list(ADDITIVE)].compare(sums.reindex(team.index), result_names=("team", "players"))
 
 
+def validate_reconciled_lines(team, player, prior_team):
+    # Recheck exact-box substitutions too. Sums alone miss two offsetting bad lines.
+    for frame in (team, player):
+        counts = frame[list(ADDITIVE)]
+        if not (counts.notna() & counts.ge(0) & counts.mod(1).eq(0)).all().all():
+            raise ValueError("Invalid counting statistic after box reconciliation")
+        if not (
+            frame.REB.eq(frame.OREB + frame.DREB)
+            & frame.FG3M.le(frame.FGM)
+            & frame.FG3A.le(frame.FGA)
+            & frame.FG3M.le(frame.FG3A)
+            & (frame.FGM - frame.FG3M).le(frame.FGA - frame.FG3A)
+            & frame.FTM.le(frame.FTA)
+            & frame.PTS.eq(2 * frame.FGM + frame.FG3M + frame.FTM)
+        ).all():
+            raise ValueError("Inconsistent rebound, field goal or point totals")
+        if not (frame.MIN.map(isfinite) & frame.MIN.ge(0)).all():
+            raise ValueError("Invalid archived minutes")
+    # Prior minutes have their own checks against verified scorer precision.
+    old = prior_team.index.get_level_values(0)
+    new = team.loc[~team.index.get_level_values(0).isin(old)]
+    if new.empty:
+        return
+    lines = player.loc[~player.index.get_level_values(0).isin(old), "MIN"]
+    totals = lines.groupby(level=SIDE).sum().reindex(new.index)
+    overtime = ((totals - 240) / 25).round()
+    expected = 240 + 25 * overtime
+    if (
+        not totals.sub(expected).abs().le(1e-7).all()
+        or not overtime.ge(0).all()
+        or not overtime.groupby(level=0).nunique().eq(1).all()
+        or not new.groupby(level=0).size().eq(2).all()
+        or not new.MIN.sub(expected).abs().le(3).all()
+        or not lines.groupby(level=SIDE).max().reindex(new.index).le(expected / 5 + 1e-7).all()
+    ):
+        raise ValueError("New game minutes disagree across players, sides or overtime")
+
+
 def reconcile_boxes(
     teams, players, prior_team, prior_player, revision, work, report, *, capture=fetch_capture
 ):
@@ -193,6 +232,7 @@ def reconcile_boxes(
     if not box_disagreements(team, player).empty:
         raise ValueError("Player counts do not sum to the team box")
 
+    validate_reconciled_lines(team, player, prior_team)
     for label, current, prior in (("team", team, prior_team), ("player", player, prior_player)):
         lost = prior.index.difference(current.index)
         if len(lost):
