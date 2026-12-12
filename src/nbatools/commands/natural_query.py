@@ -3502,12 +3502,42 @@ _WHEN_ELIMINATED = re.compile(
 )
 
 
+# "who knocked the nuggets out", "what round were the nuggets eliminated",
+# "what round did the nuggets lose in": the same question (these listed the
+# team's regular-season games).
+_WHO_KNOCKED_OUT = re.compile(
+    r"^(?:who|which\s+team|what\s+team)\s+(?:knocked|bounced)\s+(?P<team>.+?)\s+out\b"
+    r"(?P<rest>.*)$"
+)
+_WHAT_ROUND_ELIMINATED = re.compile(
+    r"^(?:what|which)\s+round\s+(?:were|was|did)\s+(?P<team>.+?)\s+(?:get\s+)?"
+    r"(?:eliminated|knocked\s+out|ousted|bounced|lose|lost)(?:\s+in)?\b(?P<rest>.*)$"
+)
+# A year, season or span named: "in 2024", "last year", "ever", "since 2010".
+_ELIMINATION_WHEN = re.compile(
+    r"\b\d{4}\b|\b(?:this|last|previous)\s+(?:year|season|postseason|playoffs?)\b|"
+    r"\b(?:ever|all[\s-]time|history|since|times|most|how\s+many)\b"
+)
+
+
 def _eliminated_words(q: str) -> str:
-    m = _WHO_ELIMINATED.match(q) or _WHEN_ELIMINATED.match(q)
+    m = (
+        _WHO_ELIMINATED.match(q)
+        or _WHEN_ELIMINATED.match(q)
+        or _WHO_KNOCKED_OUT.match(q)
+        or _WHAT_ROUND_ELIMINATED.match(q)
+    )
     if not m:
         return q
     team = m.group("team") if "team" in m.groupdict() else ""
-    return f"{team} {m.group('rest')} playoff series".strip()
+    rest = m.group("rest")
+    if not _ELIMINATION_WHEN.search(f"{team} {rest}"):
+        # "who eliminated the nuggets": their latest playoffs, not every
+        # series they ever lost.
+        from nbatools.commands._seasons import default_end_season
+
+        rest = f"{rest} {default_end_season('Playoffs')}"
+    return f"{team} {rest} playoff series".strip()
 
 
 # "who scored 30 the most times", "who has scored 30 for the lakers the most
