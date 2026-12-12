@@ -47,3 +47,38 @@ def test_who_eliminated_names_the_series_lost():
     series = executed.to_dict()["sections"]["series"]
     lost = [s for s in series if s["result"] == "Lost"]
     assert [s["opponent_team_abbr"] for s in lost] == [last.opponent_team_abbr]
+
+
+# With no year, "who eliminated the nuggets" is their latest playoffs (the
+# fixture's 2025-26), not every series they lost; "who knocked the nuggets
+# out" and "what round were the nuggets eliminated" ask the same.
+@pytest.mark.parametrize(
+    "query",
+    [
+        "who eliminated the nuggets",
+        "who knocked the nuggets out",
+        "who knocked out the nuggets",
+        "what round were the nuggets eliminated",
+        "what round did the nuggets lose in",
+        "who knocked the nuggets out of the playoffs",
+    ],
+)
+def test_no_year_is_the_latest_playoffs(query):
+    games = pd.read_csv(_RAW / "2025-26_playoffs.csv")
+    nuggets = games[games.team_abbr == "DEN"].drop_duplicates("game_id").sort_values("game_date")
+    last = nuggets.iloc[-1]
+    parsed = parse_query(query)
+    assert parsed["route"] == "playoff_history"
+    assert (parsed["route_kwargs"]["team"], parsed["route_kwargs"]["season"]) == (
+        "DEN",
+        "2025-26",
+    )
+    executed = execute_natural_query(query)
+    assert executed.result_status == "ok", executed.result_reason
+    lost = [s for s in executed.to_dict()["sections"]["series"] if s["result"] == "Lost"]
+    assert [s["opponent_team_abbr"] for s in lost] == [last.opponent_team_abbr]
+
+
+def test_a_named_year_still_wins():
+    parsed = parse_query("what round were the nuggets eliminated in 2024")
+    assert parsed["route_kwargs"]["season"] == "2023-24"
