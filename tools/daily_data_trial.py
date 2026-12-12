@@ -362,7 +362,6 @@ def run(work, archive, checked_at, replay, report):
     hashed_inputs = {
         path: sha256((slice_root / path).read_bytes()).hexdigest() for path in sorted(paths)
     }
-    generation = f"daily-shadow-{sha256(json.dumps(hashed_inputs).encode()).hexdigest()[:24]}"
     if all(
         hashed_inputs[row["path"]] == row["file_sha256"] for row in prior["validation"]["datasets"]
     ):
@@ -374,13 +373,19 @@ def run(work, archive, checked_at, replay, report):
             season=SEASON,
             kind=KIND,
             through=through,
-            observed_at=commit_time.isoformat(),
+            # The NBA capture clock stays the same if a later archive commit
+            # reuses these exact sources. The report records our actual check.
+            observed_at=proof["source_as_of"],
             source_as_of=proof["source_as_of"],
             source_schedule_sha256=proof["sha256"],
             datasets=datasets,
             unqualified_metrics=prior.get("unqualified_metrics"),
         )
         _write(slice_root / RECEIPT, refreshed)
+        hashed_inputs[RECEIPT] = sha256((slice_root / RECEIPT).read_bytes()).hexdigest()
+        hashed_inputs["base"] = receipt["manifest_sha256"]
+        fingerprint = sha256(json.dumps(hashed_inputs, sort_keys=True).encode()).hexdigest()
+        generation = f"daily-shadow-{fingerprint[:24]}"
         (stage / MANIFEST_PATH).unlink()
         _write_generation_manifest(stage, generation)
         candidate_manifest = validate_staged_generation(stage, generation)
