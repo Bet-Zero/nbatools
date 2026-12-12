@@ -68,6 +68,25 @@ def test_update_slots_stagger_monitor_and_report_retryable_lock_conflicts(
     assert jobs.run(rehearsal, "monitor", at=when)["state"] == "healthy"
 
 
+def test_late_contention_only_retries_the_unstarted_operation(rehearsal, monkeypatch):
+    calls = []
+
+    def attempt(root, checked):
+        calls.append(checked)
+        if len(calls) == 1:
+            with store.exclusive(root), store.exclusive(root):
+                pytest.fail("overlap")
+        return dict(state="healthy")
+
+    monkeypatch.setattr(jobs.update, "monitor", attempt)
+    stamp = at("2026-12-12T14:47")
+    delayed = jobs.run(rehearsal, "monitor", at=stamp)
+    assert delayed["state"] == "busy" and delayed["retryable"]
+    for _ in range(2):
+        assert jobs.run(rehearsal, "monitor", at=stamp)["state"] == "healthy"
+    assert calls == [stamp, stamp]
+
+
 @pytest.mark.parametrize("recover", [True, False])
 def test_late_source_retry_when_needed_and_deduplicated(rehearsal, monkeypatch, recover):
     calls = []

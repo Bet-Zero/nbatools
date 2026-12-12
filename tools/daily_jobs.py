@@ -68,6 +68,16 @@ def _incident(task, retry, result):
     return "Inspect the active receipt, health, missing games and backup immediately."
 
 
+def _deferred(base):
+    return dict(
+        base,
+        state="busy",
+        retryable=True,
+        notification_required=True,
+        action="Retry this slot after the active operation finishes.",
+    )
+
+
 def _claim(path, base, due):
     if not path.exists():
         return None
@@ -84,6 +94,8 @@ def _claim(path, base, due):
         raise ValueError("Claim identity changed")
     state = saved["state"]
     if state == "pending":
+        return saved
+    if state == "busy" and store.encode(saved) == store.encode(_deferred(expected)):
         return saved
     valid = {"update": {"verified", "unchanged"}, "monitor": {"healthy"}, "restore": {"restored"}}
     action = _incident(task, first is not None, saved)
@@ -106,15 +118,8 @@ def run(root, task, *, at=None, replay=None, exact=None):
     try:
         return _run(root, task, at=at, replay=replay, exact=exact)
     except store.StoreBusy:
-        return dict(
-            state="busy",
-            task=task,
-            target="isolated",
-            production_writes=0,
-            replay=at is not None,
-            retryable=True,
-            notification_required=True,
-            action="Retry this unclaimed slot after the active operation finishes.",
+        return _deferred(
+            dict(task=task, target="isolated", production_writes=0, replay=at is not None)
         )
 
 
@@ -138,7 +143,7 @@ def _run(root, task, *, at, replay, exact):
         )
         try:
             previous = _claim(path, base, due)
-            if previous:
+            if previous and previous["state"] != "busy":
                 if previous["state"] == "pending":
                     return dict(
                         previous,
@@ -158,7 +163,10 @@ def _run(root, task, *, at, replay, exact):
                 notification_required=True,
                 action="Inspect the invalid saved job claim and verified pointer before retrying.",
             )
-        store._write_once(path, store.encode(dict(base, state="pending")))
+        if previous:
+            _write(path, dict(base, state="pending"))
+        else:
+            store._write_once(path, store.encode(dict(base, state="pending")))
     started = monotonic()
     try:
         if task == "update":
@@ -176,6 +184,12 @@ def _run(root, task, *, at, replay, exact):
         else:
             with tempfile.TemporaryDirectory(prefix="nba-monthly-") as temp:
                 result = update.clean_restore(root, Path(temp) / "restore")
+    except store.StoreBusy:
+        # The protected operation never acquired its lock. Only this explicit
+        # outcome can be reclaimed. A crashed pending operation stays blocked.
+        deferred = _deferred(base)
+        _write(path, deferred)
+        return deferred
     except Exception as error:
         result = dict(state="failed", error=f"{type(error).__name__}: {error}"[:500])
     elapsed = round(monotonic() - started, 3)
