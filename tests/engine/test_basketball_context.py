@@ -650,3 +650,66 @@ def test_current_roles_and_service_are_bound_to_actual_player_games(restored_dat
             assert row.value == totals[row.player_id]
             assert row.rank == 1 + sum(n > row.value for n in totals.values())
             assert row.tied == sum(n == row.value for n in totals.values())
+
+
+def test_standings_and_pregame_measures_count_each_side_once(restored_data):
+    from collections import defaultdict
+    from fractions import Fraction
+
+    from nbatools.engine.selection import UnsupportedOperation
+    from nbatools.engine.summary import unit
+
+    season = "2025-26"
+    standings = {
+        int(row["team_id"]): Fraction(int(row["wins"]), int(row["wins"]) + int(row["losses"]))
+        for row in records(restored_data, "standings_snapshots", season)
+    }
+    games = sorted(records(restored_data, "team_game_stats", season), key=itemgetter("game_date"))
+    prior = defaultdict(list)
+    percentages = {}
+    for row in games:
+        team = int(row["team_id"])
+        if prior[team]:
+            percentages[team, row["game_id"]] = Fraction(sum(prior[team]), len(prior[team]))
+        prior[team].append(row["wl"] == "W")
+    # Uneven player weights would change the answer to the same question.
+    selected = [
+        (int(r["team_id"]), r["game_id"])
+        for r in records(restored_data, "player_game_stats", season)
+        if int(r["pts"]) >= 26
+    ]
+    options = dict(
+        subject="player",
+        group_by="all",
+        calculation="average",
+        steps=[dict(stat="pts", min_value=26)],
+    )
+    for metric, label in [
+        ("standing_pct", "Standings win %"),
+        ("pregame_pct", "Pregame win %"),
+    ]:
+        answer = ask(**options, metric=metric)
+        assert answer.complete and unit(answer.request) == label
+        (row,) = answer.rows
+        eligible = [s for s in selected if metric == "standing_pct" or s in percentages]
+        expected = [
+            standings[s[0]] if metric == "standing_pct" else percentages[s] for s in set(eligible)
+        ]
+        assert answer.excluded == len(selected) - len(eligible)
+        assert row.sample.performances == len(eligible) > row.sample.team_games == len(expected)
+        assert row.value == pytest.approx(float(sum(expected) / len(expected)))
+        assert row.sample.total is None and metric not in row.sample.totals
+        for calc in ("rate", "total"):
+            with pytest.raises(UnsupportedOperation, match="average"):
+                ask(metric=metric, calculation=calc)
+    board = ask(metric="standing_pct", calculation="average", rank="desc")
+    order = sorted(standings.values(), reverse=True)
+    for row in board.rows:
+        value = standings[row.team_id]
+        assert row.value == float(value)
+        assert (row.rank, row.tied) == (1 + order.index(value), order.count(value))
+    opening = next(g["game_id"] for g in games if int(g["team_id"]) == LAL)
+    for clause in (dict(stat="pregame_pct", min_value=0), dict(stat="pregame_pct", max_value=0)):
+        for step in (clause, dict(op="not", conditions=[clause])):
+            answer = ask(team_ids=[LAL], game_ids=[opening], steps=[step])
+            assert answer.complete and not answer.rows

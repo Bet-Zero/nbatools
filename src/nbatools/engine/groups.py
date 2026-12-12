@@ -10,7 +10,7 @@ from nbatools.data.ratings import RATINGS, possession_rate
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.models import MissingGroup
 from nbatools.engine.selection import UnsupportedOperation
-from nbatools.engine.summary import ADVANCED, SHOTS, measurement
+from nbatools.engine.summary import ADVANCED, SHOTS, WIN_CONTEXT, measurement
 from nbatools.statistics.aggregate_metrics import METRIC_DESCRIPTORS
 from nbatools.statistics.player_advanced_metrics import ADVANCED_INPUTS
 
@@ -55,6 +55,9 @@ class Batch:
         if calc in ("high", "low"):
             values = rows[metric].to_numpy(dtype=float, na_value=np.nan)
             return self.reduce(values, np.fmax if calc == "high" else np.fmin)
+        if metric in WIN_CONTEXT and calc == "average":
+            values = rows[metric].to_numpy(dtype=np.longdouble, na_value=np.nan)
+            return (self.reduce(values) / self.lengths).astype(float)
         if calc in {"wins", "losses", "record"} or metric == "win_pct":
             wins = self.reduce(rows.wl.eq("W").to_numpy(dtype=np.int64))
             if calc == "wins":

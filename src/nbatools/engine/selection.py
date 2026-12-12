@@ -118,6 +118,9 @@ def threshold(rows: pd.DataFrame, step: Threshold, *, negate=False) -> pd.Series
         values = safe_divide(made, attempts)
     else:
         values = measure(rows, step.stat, prefix)
+        if step.stat == "pregame_pct":
+            # The first game of the competition has zero earlier games.
+            no_attempts = values.isna()
         if step.stat in ADVANCED_INPUTS:
             # A defined set of inputs with a nonpositive denominator is outside
             # either comparison. Missing inputs remain unknown under negation.
@@ -166,6 +169,10 @@ class Selection:
     def note(self, message: str):
         if message not in self.notes:
             self.notes.append(message)
+
+    def exclude(self, count: int, reason: str):
+        self.excluded += count
+        self.note(f"Excluded {count} {'row' if count == 1 else 'rows'} {reason}")
 
     def presence(self, rows: pd.DataFrame, step: Presence) -> pd.Series:
         side = "team_id" if step.side == "team" else "opponent_team_id"
@@ -379,9 +386,8 @@ class Selection:
         uncertain = rows[mask.isna()]
         if self.missing_reports.intersection(uncertain.index):
             raise CoverageGap("Missing reported absence reasons for some eligible games.")
-        self.excluded += len(uncertain)
         if len(uncertain):
-            self.note(f"Excluded {len(uncertain)} rows with unresolved appearances or conditions.")
+            self.exclude(len(uncertain), "with unresolved appearances or conditions.")
             zero_sum = (
                 request.calculation == "total"
                 and request.minimum == 1

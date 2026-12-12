@@ -23,6 +23,7 @@ from nbatools.statistics.playoffs import appearance_runs
 SHOTS = set(get_args(Shooting))
 ADVANCED = set(get_args(Advanced))
 RATES = SHOTS | ADVANCED | {"win_pct"}
+WIN_CONTEXT = {"standing_pct": "Standings win %", "pregame_pct": "Pregame win %"}
 INDEPENDENT = {
     *SERIES,
     "appearances",
@@ -56,6 +57,8 @@ LABELS = {
 
 def unit(request: PlayerGameRequest) -> str:
     metric, calc = request.metric, request.calculation
+    if metric in WIN_CONTEXT and calc not in INDEPENDENT:
+        return WIN_CONTEXT[metric]
     if request.basis == "clutch" and calc in ("games", "count"):
         return "games with credited actions"
     if request.basis == "on_off" and calc == "total":
@@ -95,6 +98,10 @@ def prepare(request: PlayerGameRequest, rows: pd.DataFrame):
     stat, calc = request.metric, request.calculation
     if request.min_attempts and stat not in ATTEMPTS:
         raise UnsupportedOperation("Select a shooting rate with an attempt basis.")
+    if stat in WIN_CONTEXT and calc in ("total", "rate"):
+        raise UnsupportedOperation(
+            "Use an average, high or low for standings or pregame win percentages."
+        )
     if stat in RATINGS and calc not in INDEPENDENT:
         if request.subject != "team" or calc not in ("average", "rate", "high", "low"):
             raise UnsupportedOperation("Use a team rate or game high or low for ratings and pace.")
@@ -183,7 +190,7 @@ def sample(rows: pd.DataFrame, metric: str) -> Sample:
                 metric,
                 *ADVANCED_INPUTS.get(metric, ()),
             )
-            if k in rows and k not in RATES and k not in RATINGS
+            if k in rows and k not in RATES and k not in RATINGS and k not in WIN_CONTEXT
         )
     )
     if n:
@@ -222,6 +229,12 @@ def sample(rows: pd.DataFrame, metric: str) -> Sample:
             totals[field] = number(sides[field].sum(min_count=len(sides)))
     divisor = len(sides) if metric in side_measures else n
     total, average, numerator, denominator = measurement(metric, totals, divisor, wins, losses)
+    if metric in WIN_CONTEXT and metric in sides and n:
+        # These values describe the team at a point in time. Average them
+        # once per team-game even when several of its players qualify.
+        average = number(sides[metric].to_numpy(dtype=np.longdouble, na_value=np.nan).mean())
+        if average is not None:
+            average = float(average)
     if total is not None:
         totals[metric] = total
     if metric in RATINGS and "player_id" not in rows:

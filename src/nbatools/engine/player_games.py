@@ -45,6 +45,7 @@ from nbatools.engine.sequences import nonoverlapping, sequence_batch
 from nbatools.engine.summary import (
     ATTEMPTS,
     INDEPENDENT,
+    WIN_CONTEXT,
     drought,
     games,
     number,
@@ -515,6 +516,17 @@ def _evaluate(
             f"The latest verified final is {season.cutoff}. Later games have no coverage yet."
         )
     matched = selection.select(request, season.rows)
+    if request.metric in WIN_CONTEXT and request.calculation not in INDEPENDENT:
+        if request.calculation == "average":
+            selection.note("Each matching team game contributes one win percentage to the mean.")
+        if request.metric == "pregame_pct":
+            # A first game has no prior record in this competition. Do not
+            # backfill an ordered window or count 0–0 as a zero win rate.
+            defined = matched.pregame_pct.notna()
+            if not defined.all():
+                count = int((~defined).sum())
+                selection.exclude(count, "without a prior record in this competition.")
+                matched = matched[defined].copy(deep=False)
     # Disputed clocks occupy their actual place in any ordered window. Only
     # measurements that need the clock can lose this row after selection.
     if (
@@ -528,8 +540,7 @@ def _evaluate(
         if missing.any():
             count = int(missing.sum())
             selection.uncertain = True
-            selection.excluded += count
-            selection.note(f"Excluded {count} rows with unreconciled game clocks.")
+            selection.exclude(count, "with unreconciled game clocks.")
             matched = matched[~missing].copy(deep=False)
     prepare(request, matched)
     key = request.subject + "_id"
@@ -556,10 +567,7 @@ def _evaluate(
         if unknown.any():
             missing = int(unknown.sum())
             selection.uncertain = True
-            selection.excluded += missing
-            selection.note(
-                f"Excluded {missing} rows with unknown {', '.join(attributes)} from groups."
-            )
+            selection.exclude(missing, f"with unknown {', '.join(attributes)} from groups.")
             qualified = qualified[~unknown].copy(deep=False)
     rows, group_count, qualified = _materialize(
         request, qualified, population, drill, game_slice, group_slice
