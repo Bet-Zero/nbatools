@@ -45,6 +45,7 @@ from nbatools.engine.summary import (
     result_value,
     sample,
 )
+from nbatools.engine.support import explain
 from nbatools.statistics.player_advanced_metrics import ADVANCED_INPUTS
 
 GROUP_FIELDS = {
@@ -500,6 +501,8 @@ def _evaluate(
     rows, group_count, qualified = _materialize(
         request, qualified, population, drill, game_slice, group_slice
     )
+    if drill is not None or request.calculation == "games":
+        rows = explain(request, rows, qualified, selection.players)
     if request.sequence:
         selection.note(
             "Qualified totals count each appearance in the selected runs or windows once."

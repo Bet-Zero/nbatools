@@ -26,6 +26,8 @@ from nbatools.statistics.aggregate_metrics import METRIC_DESCRIPTORS, shooting_b
 from nbatools.statistics.box_scores import double_digit_event, game_score
 from nbatools.statistics.shooting import safe_divide
 
+OWNER_PREFIX = {"team": "team_", "opponent": "opp_", "subject": ""}
+
 
 class UnsupportedOperation(ValueError):
     """A valid operation on an incompatible grain or measure."""
@@ -80,7 +82,7 @@ def shot_inputs(rows, stat, prefix):
 
 
 def threshold(rows: pd.DataFrame, step: Threshold, *, negate=False) -> pd.Series:
-    prefix = {"team": "team_", "opponent": "opp_", "subject": ""}[step.owner]
+    prefix = OWNER_PREFIX[step.owner]
     no_attempts = None
     if step.stat in get_args(Shooting):
         made, attempts = shot_inputs(rows, step.stat, prefix)

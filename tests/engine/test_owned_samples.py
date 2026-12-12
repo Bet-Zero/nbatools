@@ -321,3 +321,61 @@ def test_full_team_turnovers_are_bound_to_the_qualified_slice(restored_data):
     receipt = json.loads((folder / "receipt.json").read_bytes())
     receipt["source_schedule_sha256"] = "0" * 64
     assert approved_turnovers("2026-27", "Regular Season", receipt, None, None) is None
+
+
+def test_named_players_explain_selection_on_the_correct_side(restored_data):
+    log = team(
+        calculation="games",
+        steps=[
+            dict(
+                op="and",
+                conditions=[
+                    dict(player_id=p, conditions=[dict(stat="pts", min_value=30)])
+                    for p in (LBJ, LUKA)
+                ],
+            )
+        ],
+    )
+    scores = {
+        (r["game_id"], int(r["player_id"])): int(r["pts"])
+        for r in raw(restored_data, "player_game_stats")
+        if int(r["team_id"]) == LAL
+    }
+    assert len(log.rows[0].value) == 3
+    for game in log.rows[0].value:
+        assert [r.player_id for r in game.participants] == [LBJ, LUKA]
+        for player in game.participants:
+            assert player.side == "team" and player.appearance_team_abbr == "LAL"
+            assert player.participation == "played"
+            assert player.stats["pts"] == scores[game.game_id, player.player_id] >= 30
+    game = (
+        ask(
+            player_ids=[LBJ],
+            game_ids=["0022500078"],
+            calculation="games",
+            steps=[
+                dict(player_id=AD, state="without"),
+                dict(player_id=AD, side="opponent"),
+            ],
+        )
+        .rows[0]
+        .value[0]
+    )
+    absent, opponent = game.participants
+    assert absent.player_id == opponent.player_id == AD
+    assert absent.side == "team" and absent.participation == "did_not_play" and not absent.stats
+    assert opponent.side == "opponent" and opponent.participation == "played"
+    assert opponent.appearance_team_abbr == absent.appearance_team_abbr == "DAL"
+    split = team(calculation="games", split_by_player=KLEBER)
+    present = {row.group["presence"]: row.value for row in split.rows}
+    assert {
+        g.game_id: g.participants[0].stats["appearance_seconds"]
+        for g in present["with"]
+        if "appearance_seconds" in g.participants[0].stats
+    } == {"0022500855": 1, "0022501038": 9}
+    short = ask(calculation="games", player_ids=[KLEBER], game_ids=["0022500855", "0022501038"])
+    assert [(g.stats["minutes"], g.stats["appearance_seconds"]) for g in short.rows[0].value] == [
+        (0, 9),
+        (0, 1),
+    ]
+    assert all(game.participants[0].participation == "did_not_play" for game in present["without"])

@@ -55,7 +55,12 @@ The owner's December 6, 2026 rule uses a team's complete box score as evidence.
 The team's listed player points must reconcile to its score. An unlisted player
 then did not play for that side. Resolve rounded zero minutes with an official
 same-team report. Use exact time when rounding could change a threshold result.
-Leave unknown games out and disclose how many.
+Leave unknown games out and disclose how many. A listed whole-second report may
+prove a short appearance without qualifying as a scorer's exact clock. The game
+log shows that evidence separately as `appearance_seconds`. Named players are
+listed on the requested side with their actual playing team when known, including
+an opposing appearance during a “without” game. When no roster date is verified,
+`context_only` distinguishes the team's comparison record from a missed-game count.
 
 “Without X” covers team games X did not play for that team. If X never played for
 the team that season, state that and give the full record. “Missed” and “out”

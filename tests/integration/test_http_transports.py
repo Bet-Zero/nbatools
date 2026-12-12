@@ -700,3 +700,38 @@ def test_search_with_no_room_for_paging_rejected_before_execution(monkeypatch):
     # groups and mandatory navigation fields together would exceed the cap.
     refused = both("/structured-query", body, 422)
     assert refused["error"] == "json_budget_exceeded" and "page" in refused["detail"]
+
+
+@pytest.mark.needs_data
+def test_side_evidence_is_the_same_in_both_adapters(monkeypatch, restored_data):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    request = {
+        "season": "2025-26",
+        "season_type": "Regular Season",
+        "subject": "team",
+        "team_ids": [1610612747],
+        "metric": "pts",
+        "calculation": "record",
+        "steps": [
+            {"player_id": p, "conditions": [{"stat": "pts", "min_value": 30}]}
+            for p in [2544, 1629029]
+        ],
+    }
+    response = both(
+        "/structured-query",
+        dict(request=request, generation=restored_data.name, drill=0, page_size=2),
+    )["result"]
+    assert not response["context_only"] and response["has_more"]
+    row = response["rows"][0]
+    assert row["sample"]["wins"] == 3 and len(row["value"]) == 2
+    for game in row["value"]:
+        assert [p["player_id"] for p in game["participants"]] == [2544, 1629029]
+        assert all(
+            p["stats"]["pts"] >= 30 and p["appearance_team_abbr"] == "LAL"
+            for p in game["participants"]
+        )
+    request["steps"] = [{"player_id": 203076, "state": "missed"}]
+    context = both("/structured-query", request)["result"]
+    assert context["context_only"] and not context["rows"]

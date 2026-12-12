@@ -138,3 +138,24 @@ def test_filtered_usage_leaderboard_with_verified_clocks(restored_data):
         assert answer.sample.numerator == float(numerator)
         assert answer.sample.denominator == float(denominator)
         assert answer.sample.totals["team_minutes"] == time
+
+    # Follow an actual later page into a small log. The full group is unchanged.
+    checked = result.rows[22]
+    page = execute(result.request, drill=22, game_slice=slice(1, 3)).rows[0]
+    assert page.sample == checked.sample
+    assert [game.game_id for game in page.value] == list(checked.game_ids[1:3])
+    for game in page.value:
+        gid = game.game_id
+        box = next(r for r in expected[page.player_id] if r["game_id"] == gid)
+        key = gid, box["team_id"]
+        stats = game.stats
+        opponent = teams[gid, box["opponent_team_id"]]
+        assert stats["opp_tov"] == int(opponent["tov"]) >= 15
+        assert stats["team_tov"] == int(teams[key]["tov"])
+        assert "G" in stats["position"] and stats["role"] == "bench"
+        assert stats["experience_years"] <= 2
+        assert stats["team_minutes"] == ticks[key] / 600
+        time = 5 * round(600 * float(box["minutes"]))
+        assert stats["usg_pct"] == float(
+            100 * actions([box]) * ticks[key] / (actions([teams[key]]) * time)
+        )

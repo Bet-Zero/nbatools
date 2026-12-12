@@ -155,3 +155,32 @@ def attach_clocks(rows: pd.DataFrame, season: str, season_type: str) -> pd.DataF
         if out.participation.eq("unknown").any():
             resolve_rotations(out, suffix)
         return out
+
+
+def short_appearances(rows: pd.DataFrame) -> dict:
+    """Show listed whole-second appearances without promoting them to scorer time."""
+    if "player_id" not in rows or rows.empty:
+        return {}
+    short = rows[rows.minutes.eq(0) & rows.participation.eq("played")]
+    reports = {}
+    for (season, kind), group in short.groupby(["season", "season_type"], observed=True):
+        path = f"raw/player_game_availability/{season}_{normalize_season_type(kind)}.csv"
+        if not data_exists(path):
+            continue
+        verify(path)
+        available = load_observations([season], kind, include_inactive=False)
+        if available.empty or "source_minutes" not in available:
+            continue
+        matched = _keyed(group[_KEYS]).merge(
+            _keyed(available), on=_KEYS, how="inner", validate="one_to_one"
+        )
+        seconds = pd.to_numeric(matched.source_minutes, errors="coerce") * 60
+        valid = (
+            matched.participation_state.eq("played")
+            & matched.source.str.startswith("nba_stats_structured_archive:")
+            & seconds.round().between(1, 59)
+            & seconds.sub(seconds.round()).abs().le(1e-8)
+        )
+        for r in matched.loc[valid].itertuples():
+            reports[str(r.game_id).zfill(10), r.team_id, r.player_id] = round(seconds[r.Index])
+    return reports

@@ -349,6 +349,16 @@ class PlayerGameRequest(_Input):
 
 
 @dataclass(frozen=True)
+class Participant:
+    player_id: int
+    player_name: str | None
+    side: Side
+    participation: Literal["played", "did_not_play", "unknown"]
+    stats: dict
+    appearance_team_abbr: str | None
+
+
+@dataclass(frozen=True)
 class Game:
     game_id: str
     game_date: date
@@ -364,6 +374,7 @@ class Game:
     player_id: int | None = None
     player_name: str | None = None
     stats: dict = field(default_factory=dict)
+    participants: tuple[Participant, ...] = ()
 
 
 @dataclass(frozen=True)
