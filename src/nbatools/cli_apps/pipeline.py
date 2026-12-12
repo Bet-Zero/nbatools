@@ -408,7 +408,16 @@ def prune_generations(
     verb = "Would delete" if dry_run else "Deleted"
     print(f"Kept: {', '.join(result.kept) or '-'}")
     print(f"{verb}: {', '.join(result.deleted) or '-'}")
-    if not dry_run:
+    if dry_run:
+        proposed = result.proposed_deletions
+        print(
+            f"Would delete {len(proposed)} inventoried objects ({sum(proposed.values()):,} bytes)"
+        )
+        if result.retained_sources:
+            print(
+                f"Older prefixes still serving retained files: {', '.join(result.retained_sources)}"
+            )
+    else:
         print(f"Objects deleted: {result.deleted_objects}")
     if result.ignored:
         print(f"Left alone (no generation manifest): {', '.join(result.ignored)}")

@@ -29,7 +29,12 @@ from nbatools.commands.pipeline.generation_publication import (
     _resolve_r2_target,
 )
 from nbatools.data_source import GENERATIONS_DIR, LEGACY_GENERATION, PLAYER_NAMES_PATH
-from nbatools.generation_manifest import REUSE_SCHEMA, STANDALONE_SCHEMA, parse_generation_files
+from nbatools.generation_manifest import (
+    REUSE_SCHEMA,
+    STANDALONE_SCHEMA,
+    GenerationFile,
+    parse_generation_files,
+)
 from nbatools.r2_errors import format_client_error
 
 # Files publication derives itself; downloading them would only be overwritten.
@@ -54,6 +59,8 @@ class PruneResult:
     ignored: list[str] = field(default_factory=list)
     deleted_objects: int = 0
     dry_run: bool = False
+    retained_sources: list[str] = field(default_factory=list)
+    proposed_deletions: dict[str, int] = field(default_factory=dict)
 
 
 def download_active_generation(
@@ -173,12 +180,18 @@ def prune_r2_generations(
     protected = {pointer.generation_id, pointer.previous_generation_id}
 
     published: list[tuple[Any, str]] = []
+    inventories: dict[str, dict[str, GenerationFile]] = {}
+    manifest_sizes: dict[str, int] = {}
     result = PruneResult(dry_run=dry_run)
     candidates = set(_list_generation_ids(s3_client, bucket)) | {pointer.generation_id}
     for generation in sorted(candidates):
         manifest_key = f"{GENERATIONS_DIR}/{generation}/{GENERATION_MANIFEST_PATH}"
         head = _head_r2_object(s3_client, bucket, manifest_key)
         if head is None and generation != pointer.generation_id:
+            if dry_run and generation in protected:
+                raise GenerationPublicationError(
+                    f"Missing retained rollback manifest for pruning: {generation}"
+                )
             result.ignored.append(generation)
             continue
         if head is None or head.get("LastModified") is None:
@@ -194,24 +207,59 @@ def prune_r2_generations(
         ):
             raise GenerationPublicationError(f"Manifest checksum differs for pruning: {generation}")
         document = json.loads(raw)
-        if document.get("schema_version") != STANDALONE_SCHEMA:
+        if not dry_run and document.get("schema_version") != STANDALONE_SCHEMA:
             raise GenerationPublicationError(
                 "Pruning requires a reviewed reachability and retention policy for shared objects"
             )
-        # A v1 manifest cannot carry reuse references. Reject corrupt inventories
-        # before inferring that an older prefix is unreferenced.
-        parse_generation_files(document, generation)
+        inventories[generation] = parse_generation_files(document, generation)
+        manifest_sizes[generation] = len(raw)
         published.append((head["LastModified"], generation))
 
     published.sort(reverse=True)
+    if dry_run:
+        ordered = [generation for _, generation in published]
+        keep_ids = {generation for generation in ordered if generation in protected}
+        for generation in ordered:
+            if len(keep_ids) >= keep:
+                break
+            keep_ids.add(generation)
+        result.kept = [generation for generation in ordered if generation in keep_ids]
+        reachable = {
+            item.object_key(generation, path)
+            for generation in result.kept
+            for path, item in inventories[generation].items()
+        }
+        for generation in ordered:
+            if generation in keep_ids:
+                continue
+            prefix = f"{GENERATIONS_DIR}/{generation}/"
+            owned = {
+                item.object_key(generation, path): item.size_bytes
+                for path, item in inventories[generation].items()
+                if item.storage_generation is None
+            }
+            result.proposed_deletions.update(
+                (key, size) for key, size in owned.items() if key not in reachable
+            )
+            if any(key.startswith(prefix) for key in reachable):
+                # Keep the owning manifest for a future plan after the final
+                # reference expires. Readers do not need to follow it today.
+                result.retained_sources.append(generation)
+            else:
+                result.deleted.append(generation)
+                result.proposed_deletions[prefix + GENERATION_MANIFEST_PATH.as_posix()] = (
+                    manifest_sizes[generation]
+                )
+        if _read_r2_pointer(s3_client, bucket).etag != pointer.etag:
+            raise GenerationConflictError("Active generation pointer changed during dry run")
+        return result
+
     newest = {generation for _, generation in published[:keep]}
     for _, generation in published:
         if generation in protected or generation in newest:
             result.kept.append(generation)
             continue
         result.deleted.append(generation)
-        if dry_run:
-            continue
         if _read_r2_pointer(s3_client, bucket).etag != pointer.etag:
             raise GenerationConflictError(
                 "Active generation pointer changed during pruning; stopped before "
