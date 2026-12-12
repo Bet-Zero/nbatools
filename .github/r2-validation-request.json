@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "reviewed_sha": "b5bb2da5901193c08b69d65430c2dd1c3f3a3d8c",
+  "generation": "qualified-current-core-2026-v2-20261205",
+  "manifest_sha256": "e7197ef1ff629a101af686b2d70618d1cf8f70c7a41de89823e01c1d739b4957",
+  "tests": [
+    "tests/test_player_best_game_career_real_data.py",
+    "tests/test_month_without_year_real_data.py"
+  ],
+  "raw_qa_cases": []
+}
