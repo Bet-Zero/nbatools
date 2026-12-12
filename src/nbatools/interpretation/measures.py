@@ -67,7 +67,7 @@ NUMBER = r"(?:no|[+-]?(?:\d+(?:\.\d+)?|\.\d+)%?)"
 _CONDITION = re.compile(
     rf"(?<!\S)(?:(score|scored|scoring|recorded|recording) )?"
     rf"(?:({COMPARISON}) *)?({NUMBER})(\+| or more| or fewer)? ({STAT})\b"
-    r"( or more| or fewer)?"
+    r"( or more(?! than)| or fewer(?! than))?"
 )
 _FLOOR = re.compile(
     r"\b(?:min(?:imum)?(?: of)?|at least) (\d+) (attempts|fga|fg3a|fta)\b|"
@@ -131,10 +131,16 @@ def extract_floor(text: str):
 
 def extract_conditions(text: str):
     """Replace each threshold with an ordered marker, preserving its owner and connectives."""
+    text = re.sub(
+        rf"\b(wins?|won|losses|loss|lost|victories|defeats?) by ((?:(?:{COMPARISON}) )?"
+        rf"{NUMBER}\+?)(?: pts)?(?=$| )",
+        r"\1 \2 abs_margin",
+        text,
+    )
     # Scoring verbs carry the points unit even when the noun is omitted.
     text = re.sub(
         rf"\b(?:score|scored|scoring) (?:(?:{COMPARISON}) )?{NUMBER}\+?"
-        rf"(?=$| (?:each|and|or(?! more| fewer)|in|with|against|vs|when|where|per)\b)",
+        rf"(?=$| (?:each|and|or(?! more| fewer)|in|with|against|vs|when|where|per|while)\b)",
         lambda m: m[0] + " pts",
         text,
     )
@@ -156,6 +162,12 @@ def extract_conditions(text: str):
             raise Clarification("Do you mean a game threshold or a group average?")
         conditions.append(_condition(m))
     remaining = _CONDITION.sub("!", text)
+    remaining = re.sub(
+        r"(?<=!) (and|or) (?:had|recorded|with|has|have|in) (?=!)",
+        r" \1 ",
+        remaining,
+    )
+    remaining = re.sub(r"(?<=!) with (?=!)", " and ", remaining)
     if re.search(rf"\b{STAT} and !|! and {STAT}\b", remaining):
         raise Clarification("Give a separate threshold for each statistic.")
     return remaining, conditions

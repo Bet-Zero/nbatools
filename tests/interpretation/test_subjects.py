@@ -151,3 +151,67 @@ def test_historical_franchise_and_opponent_scopes():
 def test_unverified_reason_is_not_an_absence(words):
     with pytest.raises((Unsupported, Clarification)):
         ask(f"Lakers record without Davis {words}")
+
+
+@pytest.mark.parametrize(
+    "owner,predicate",
+    [
+        ("team", "their team scored at least 125"),
+        ("opponent", "the opponent scored under 110"),
+        ("opponent", "opponent scoring under 110"),
+    ],
+)
+def test_owner_and_nested_logic(owner, predicate):
+    q = ask(f"2022–23 players with (more than 37 points OR more than 10 assists) when {predicate}")
+    assert q.subject == "player" and q.steps[0].op == "or"
+    left, right = q.steps[0].conditions
+    assert (left.stat, left.min_value, left.strict_min) == ("pts", 37, True)
+    assert (right.stat, right.min_value, right.strict_min) == ("ast", 10, True)
+    bound = q.steps[1]
+    assert bound.owner == owner
+    if owner == "team":
+        assert bound.min_value == 125 and not bound.strict_min
+    else:
+        assert bound.max_value == 110 and bound.strict_max
+
+
+def test_multilevel_boolean_trees_and_qualified_view():
+    q = ask(
+        "Who led in assists per game with (30+ points OR 12+ rebounds) AND (5+ steals OR 5+ blocks) in wins during 2023–24?"
+    )
+    assert [s.op for s in q.steps[:2]] == ["or", "or"]
+    assert q.steps[-1].wl == "W" and q.metric == "ast" and q.calculation == "average"
+    q = ask("LeBron PPG in (wins or away) and not (over 30 points and no turnovers)")
+    assert q.steps[0].op == "or" and q.steps[1].op == "not" and q.steps[1].conditions[0].op == "and"
+
+
+def test_scoring_margin_and_plus_minus_are_not_individual_points():
+    count = ask("How many games did Luka win by over 30 points in 2025-26?")
+    wl, bound = count.steps
+    assert wl.wl == "W" and bound.stat == "abs_margin" and bound.strict_min
+    q = ask("What was Luka's scoring average in losses by fewer than 10 points?")
+    assert q.steps[1].stat == "abs_margin" and q.steps[1].strict_max and q.metric == "pts"
+    assert ask("Luka plus/minus in wins").metric == "plus_minus"
+
+
+@pytest.mark.parametrize(
+    "unit,calc",
+    [
+        ("different players", "distinct_players"),
+        ("NBA games", "distinct_games"),
+        ("team games", "team_games"),
+        ("performances", "count"),
+    ],
+)
+def test_distinct_units(unit, calc):
+    q = ask(f"How many {unit} with 30+ points in 2022-23?")
+    assert (q.group_by, q.calculation, q.rank) == ("all", calc, None)
+
+
+def test_split_dimensions():
+    q = ask("Lakers record by opponent and month in 2025-26")
+    assert q.groups == ("team", "opponent", "month")
+    q = ask("Jokić average points by team and season in 2024-25")
+    assert q.groups == ("player", "team", "season")
+    q = ask("LeBron scoring average in wins vs losses")
+    assert q.groups == ("player", "outcome")

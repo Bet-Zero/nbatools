@@ -145,7 +145,6 @@ def test_ambiguity(query):
         "except Mondays",
         "before kickoff",
         "while injured",
-        "or six assists",
         "by quarter",
         "not in wins",
         "when the score was tied",
@@ -233,8 +232,6 @@ def test_time_and_slots_survive_scope_changes():
 @pytest.mark.parametrize(
     "query",
     [
-        "How many games did Luka win by over 30 points in 2025-26?",
-        "What was Luka's scoring average in losses by fewer than 10 points?",
         "How many times did Nikola Jokić have at least ten points and rebounds in 2024–25?",
         "How many games did Nikola Jokić have rebounds and ten points?",
         "Who averaged the most assists with 10+ rebounds per game in 2024–25?",

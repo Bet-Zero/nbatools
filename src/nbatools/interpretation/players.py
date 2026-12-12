@@ -16,6 +16,7 @@ from nbatools.interpretation.language import (
     player_id,
     unique,
 )
+from nbatools.interpretation.logic import bind_owners, compile_conditions
 from nbatools.interpretation.measures import (
     METRICS as _STATS,
 )
@@ -67,7 +68,8 @@ _GROUP = (
 # Leave negation, alternatives and unsupported modifiers unconsumed.
 _LINKS = set(
     (
-        "in for by of the a an nba league player players among did do does on what which who "
+        "in for by of the a an nba league during someone player players team teams "
+        "among did do does on what which who "
         "when where had have has with they he his their was were is are and such qualifying "
         "matching season please me tell get score scored games game times appearances play played "
     ).split()
@@ -121,11 +123,7 @@ def _consume(words: list[str], slots: _Slots):
     i = 0
     while i < len(words):
         word = words[i]
-        if word in {"wins", "win", "won", "victories", "losses", "loss", "lost", "defeats"}:
-            slots.steps.append({"wl": "W" if word in {"wins", "win", "won", "victories"} else "L"})
-        elif word in {"home", "away", "road", "neutral"}:
-            slots.steps.append({"venue": "away" if word == "road" else word})
-        elif word == "record":
+        if word == "record":
             slots.modes.append("record")
         elif word in _STATS:
             slots.metrics.append(_STATS[word])
@@ -168,6 +166,8 @@ def interpret(
     text = normalize(query)
     if not text or len(text.split()) > 128 or re.search(r"\d{10}", text):
         raise Clarification("Ask a single basketball question.")
+    if text.count("(") != text.count(")") or text.count("(") > 8:
+        raise Clarification("Check the parentheses around the conditions.")
     if "@" in text:
         raise Unsupported("Use names and write against to identify an opponent.")
     text = canonicalize(text)
@@ -175,8 +175,6 @@ def interpret(
         raise Clarification(
             "State the season as two years and give single-game filters separately."
         )
-    if re.search(r"\b(?:wins?|won|losses|loss|lost|victories|defeats?) by\b", text):
-        raise Unsupported("Winning and losing margins need team scores.")
     slots = _Slots()
     text, season, competition = _season(text, slots.notes)
     minimum = unique(
@@ -205,7 +203,38 @@ def interpret(
     text = re.sub(r"\bsingle game\b", "game", text)
     text = re.sub(r"\b(high|low)\b", lambda m: "highest" if m[0] == "high" else "lowest", text)
     group = "player_venue" if re.search(_GROUP, text) else "player"
+    dimensions = []
+    count_unit = None
     text = re.sub(_GROUP, " ", text)
+    if group == "player_venue":
+        dimensions.append("venue")
+    if re.search(r"\bwins (?:vs|versus) losses\b", text):
+        dimensions.append("outcome")
+        text = re.sub(r"\bwins (?:vs|versus) losses\b", " ", text)
+    split = r"(?:team|opponent|outcome|month|season|decade)"
+
+    def by(m):
+        dimensions.extend(m[1].split(" and "))
+        return " "
+
+    text = re.sub(rf"\b(?:(?:split|grouped) )?by ({split}(?: and {split})*)\b", by, text)
+    unit = re.search(
+        r"\b(?:how many|count) (?:distinct |different |unique )?"
+        r"(players|nba games|team games|performances)\b",
+        text,
+    )
+    if unit:
+        count_unit = {
+            "players": "distinct_players",
+            "nba games": "distinct_games",
+            "team games": "team_games",
+            "performances": "count",
+        }[unit[1]]
+        text = (
+            text[: unit.start()]
+            + (" players " if unit[1] == "players" else " ")
+            + text[unit.end() :]
+        )
     windows = list(_WINDOW.finditer(text))
     if len(windows) > 1:
         raise Clarification("Choose one recent-game window.")
@@ -215,10 +244,12 @@ def interpret(
     remaining, conditions = extract_conditions(text)
     markers = iter(range(len(conditions)))
     remaining = re.sub("!", lambda m: f"!{next(markers)}", remaining)
+    remaining = bind_owners(remaining, conditions)
     with player_identity_context():
         text, scope = subjects(remaining, conditions, season, competition, slots.notes, resolver)
-    conditions = [conditions[int(index)] for index in re.findall(r"!(\d+)", text)]
-    text = re.sub(r"!\d+", " ", text)
+    text = re.sub(r"\( *\)", " ", text)
+    words, conditions = compile_conditions(text, conditions)
+    text = " ".join(words)
     text = re.sub(r"\bper game\b", "average", text)
     quantity = bool(re.search(rf"\bhow many (?:total )?{_METRIC}\b", text))
     text = re.sub(r"\bhow many\b", " " if quantity else "count", text)
@@ -231,16 +262,18 @@ def interpret(
             slots.notes.append("Points per game shown with totals for other available box scores.")
     _consume(text.split(), slots)
     named = bool(scope.players or scope.teams)
-    if scope.team:
-        group = (
-            ("team", "venue") if group == "player_venue" else ("all" if scope.overall else "team")
-        )
+    if count_unit:
+        slots.modes.append(count_unit)
+        scope.overall = True
+    if dimensions:
+        if scope.subject in dimensions and not scope.overall:
+            dimensions.remove(scope.subject)
+        if group != "player_venue" or scope.team or len(dimensions) != 1:
+            group = tuple(dimensions if scope.overall else [scope.subject, *dimensions])
+    else:
+        group = "all" if scope.overall else scope.subject
     if len(scope.players) > 1 and {"combined", "combined_pts"}.intersection(text.split()):
         raise Unsupported("A combined total across different players is unavailable.")
-    if len({step["venue"] for step in slots.steps if "venue" in step}) > 1:
-        raise Clarification("Choose a venue or a split.")
-    if len({step["wl"] for step in slots.steps if "wl" in step}) > 1:
-        raise Clarification("Choose wins or losses.")
     slots.steps.extend(conditions)
     if windows:
         m = windows[0]
@@ -261,7 +294,7 @@ def interpret(
     mode = unique(slots.modes, "Do you want a total, a per-game average, or a game count?")
     if mode == "record" and metric:
         raise Clarification("Do you want a record or a measured statistic?")
-    if mode == "count" and metric:
+    if (mode == "count" or count_unit) and metric:
         raise Clarification("Do you want the number of games or a statistic over those games?")
     if quantity and not mode:
         mode = "total"
