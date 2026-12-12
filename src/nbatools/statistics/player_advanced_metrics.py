@@ -6,6 +6,7 @@ import math
 from collections.abc import Iterable
 from fractions import Fraction
 
+import numpy as np
 import pandas as pd
 
 
@@ -133,41 +134,51 @@ ADVANCED_INPUTS = {
 }
 
 
-def advanced_measure(totals: dict, metric: str):
-    """Keep source clock ticks and 11/25 free-throw weight exact through division."""
-    if any(totals.get(k) is None or not math.isfinite(totals[k]) for k in ADVANCED_INPUTS[metric]):
-        return None, None, None
+def _parts(values, metric, ticks):
+    """Return numerator, denominator and their common scale for scalar or array inputs."""
 
     def actions(prefix):
-        return Fraction(
-            25 * int(totals[prefix + "fga"] + totals[prefix + "tov"])
-            + 11 * int(totals[prefix + "fta"]),
-            25,
-        )
+        return 25 * (values[prefix + "fga"] + values[prefix + "tov"]) + 11 * values[prefix + "fta"]
 
     if metric == "tov_pct":
-        numerator, denominator = totals["tov"], actions("")
-    else:
-        # The finest available source is the NBA rotation decisecond. Source
-        # clocks of lower precision remain at their own reported resolution.
-        team_ticks = round(totals["team_minutes"] * 600)
-        if not team_ticks:
-            return None, None, None
-        share = Fraction(5 * round(totals["minutes"] * 600), team_ticks)
-        if metric == "usg_pct":
-            numerator, denominator = actions(""), share * actions("team_")
-        elif metric == "ast_pct":
-            numerator, denominator = (
-                totals["ast"],
-                share * int(totals["team_fgm"]) - int(totals["fgm"]),
-            )
-        else:
-            numerator, denominator = (
-                totals["reb"],
-                share * int(totals["team_reb"] + totals["opp_reb"]),
-            )
-    value = float(Fraction(numerator) * 100 / denominator) if denominator > 0 else None
-    return value, float(numerator), float(denominator)
+        return 25 * values["tov"], actions(""), 25
+    # A decisecond is the finest source tick. A coarser report remains
+    # at its original precision after conversion to the common tick scale.
+    team = ticks(values["team_minutes"] * 600)
+    player = ticks(values["minutes"] * 600) * 5
+    if metric == "usg_pct":
+        return actions("") * team, player * actions("team_"), 25 * team
+    if metric == "ast_pct":
+        denominator = player * values["team_fgm"] - values["fgm"] * team
+        return values["ast"] * team, denominator, team
+    return values["reb"] * team, player * (values["team_reb"] + values["opp_reb"]), team
+
+
+def advanced_measure(totals: dict, metric: str):
+    """Keep clock ticks and the 11/25 free-throw weight exact through division."""
+    fields = ADVANCED_INPUTS[metric]
+    if any(totals.get(k) is None or not math.isfinite(totals[k]) for k in fields):
+        return None, None, None
+    values = {k: float(totals[k]) if k.endswith("minutes") else int(totals[k]) for k in fields}
+    n, d, scale = _parts(values, metric, round)
+    if not scale:
+        return None, None, None
+    value = float(Fraction(100 * n, d)) if d > 0 else None
+    return value, n / scale, d / scale
+
+
+def advanced_rates(totals: dict, metric: str) -> np.ndarray:
+    """Evaluate a batch in one pass, preserving scalar ties for very large totals."""
+    fields = ADVANCED_INPUTS[metric]
+    values = {k: np.asarray(totals[k], dtype=float) for k in fields}
+    n, d, scale = _parts(values, metric, np.rint)
+    valid = (d > 0) & (scale > 0) & np.isfinite(n) & np.isfinite(d)
+    result = np.divide(100 * n, d, out=np.full(len(n), np.nan), where=valid)
+    # All products above are integral. Outside float64's exact integer range
+    # use the same unbounded integer calculation as a single displayed group.
+    for i in np.flatnonzero(valid & ((100 * np.abs(n) >= 2**53) | (d >= 2**53))):
+        result[i] = advanced_measure({k: values[k][i] for k in fields}, metric)[0]
+    return result
 
 
 def _rounded_pct(df: pd.DataFrame, metric: str) -> float | None:

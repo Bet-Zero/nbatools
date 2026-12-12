@@ -396,3 +396,53 @@ def test_compute_season_grouped_sample_advanced_metrics_returns_per_season_value
     assert list(out["season"]) == ["2024-25", "2025-26"]
     assert len(out) == 2
     assert out.loc[0, "usg_pct_avg"] != out.loc[1, "usg_pct_avg"]
+
+
+def test_array_and_scalar_rates_keep_exact_ties_and_unequal_clocks():
+    from fractions import Fraction
+
+    import numpy as np
+
+    from nbatools.statistics.player_advanced_metrics import advanced_measure, advanced_rates
+
+    raw = dict(
+        minutes=31 + 59 / 60,
+        team_minutes=265,
+        ast=7,
+        fgm=5,
+        fga=17,
+        fta=10,
+        tov=3,
+        reb=4,
+        team_fgm=49,
+        team_fga=93,
+        team_fta=19,
+        team_tov=14,
+        team_reb=43,
+        opp_reb=40,
+    )
+    # Include a stress case in which the integer products exceed 2**53.
+    observations = [{k: v * size for k, v in raw.items()} for size in (1, 217, 150001, 0)]
+    observations.extend((dict(raw, minutes=0), dict(raw, minutes=1 / 600, fgm=0, ast=0)))
+    for metric in ("usg_pct", "ast_pct", "reb_pct", "tov_pct"):
+        vector = advanced_rates({k: [r[k] for r in observations] for k in raw}, metric)
+        assert vector[0] == vector[1] == vector[2]
+        for r, value in zip(observations, vector, strict=True):
+            ticks = round(600 * r["team_minutes"])
+            share = Fraction(5 * round(600 * r["minutes"]), ticks or 1)
+
+            def actions(p):
+                return r[p + "fga"] + r[p + "tov"] + Fraction(44, 100) * r[p + "fta"]
+
+            n, d = {
+                "usg_pct": (actions(""), share * actions("team_")),
+                "ast_pct": (r["ast"], share * r["team_fgm"] - r["fgm"]),
+                "reb_pct": (r["reb"], share * (r["team_reb"] + r["opp_reb"])),
+                "tov_pct": (r["tov"], actions("")),
+            }[metric]
+            result, numerator, denominator = advanced_measure(r, metric)
+            if d > 0:
+                assert result == value == float(100 * n / d)
+                assert numerator == float(n) and denominator == float(d)
+            else:
+                assert result is None and np.isnan(value)

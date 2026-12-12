@@ -13,7 +13,11 @@ from nbatools.data.seasons import int_to_season
 from nbatools.engine.models import Advanced, Game, PlayerGameRequest, Sample, Shooting
 from nbatools.engine.selection import UnsupportedOperation, measure
 from nbatools.statistics.aggregate_metrics import shooting_basis
-from nbatools.statistics.player_advanced_metrics import ADVANCED_INPUTS, advanced_measure
+from nbatools.statistics.player_advanced_metrics import (
+    ADVANCED_INPUTS,
+    advanced_measure,
+    advanced_rates,
+)
 from nbatools.statistics.playoffs import appearance_runs
 
 SHOTS = set(get_args(Shooting))
@@ -135,11 +139,7 @@ def measurement(metric, totals, divisor, wins, losses):
     average = numerator = denominator = None
     if metric in ADVANCED:
         if isinstance(divisor, np.ndarray):
-            keys = ADVANCED_INPUTS[metric]
-            values = zip(*(totals[k] for k in keys))
-            average = np.fromiter(
-                (advanced_measure(dict(zip(keys, x)), metric)[0] for x in values), dtype=float
-            )
+            average = advanced_rates(totals, metric)
         else:
             average, numerator, denominator = advanced_measure(totals, metric)
     elif metric in RATES:
