@@ -33,7 +33,7 @@ export const metricLabels = {
   combined_pts: "Combined points",
   opp_pts: "Opponent points",
   win_pct: "Win %",
-  usg_pct: "Usage %",
+  usg_pct: "Estimated usage %",
   ast_pct: "Assist %",
   reb_pct: "Rebound %",
   tov_pct: "Turnover %",

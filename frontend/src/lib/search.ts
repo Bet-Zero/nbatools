@@ -58,7 +58,8 @@ export const rateBasis: Partial<Record<Metric, string>> = {
   efg_pct: "Field goals made plus half of threes made / field goal attempts",
   ts_pct: "Points / twice the sum of FGA and 0.44 × FTA",
   win_pct: "Wins / decided team games",
-  usg_pct: "Player actions / team actions adjusted for minutes",
+  usg_pct:
+    "Player actions / (minute share × team actions). Minute share is player minutes / (team minutes ÷ 5)",
   ast_pct: "Assists / teammate field goals estimated from minute share",
   reb_pct: "Rebounds / rebounds by both teams adjusted for minutes",
   tov_pct: "Turnovers / player actions",

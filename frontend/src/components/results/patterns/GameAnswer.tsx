@@ -244,6 +244,11 @@ function title(result: GameResult) {
   const rate =
     rates.has(request.metric) && !independent.has(request.calculation);
   const rating = ratings.has(request.metric);
+  const label = rating
+    ? metricLabels[request.metric]
+    : rate
+      ? unit.replace("%", "").trim()
+      : unit.replaceAll("_", " ");
   const kind =
     request.calculation === "high" || request.calculation === "low"
       ? request.calculation + " "
@@ -258,11 +263,11 @@ function title(result: GameResult) {
       </span>
       <strong className={styles.measure}>
         {valueText(result, named)} {kind}
-        {rating
-          ? metricLabels[request.metric]
-          : rate
-            ? unit.replace("%", "").trim()
-            : unit.replaceAll("_", " ")}
+        {label.includes(" ") ? (
+          <span className={styles.unit}>{label}</span>
+        ) : (
+          label
+        )}
       </strong>
       {named.rank != null && complete !== false && (
         <span className={styles.rank}>
@@ -339,7 +344,7 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
   columns.push({
     key: "name",
     header: group,
-    minWidth: "0",
+    minWidth: "7rem",
     nowrap: false,
     render: (row, i) =>
       lineup || !row.sample.performances ? (
@@ -408,8 +413,12 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
       header: "Basis",
       minWidth: "0",
       numeric: true,
-      render: (row) =>
-        amount(row.sample.numerator) + "/" + amount(row.sample.denominator),
+      render: (row) => (
+        <span className={styles.basis}>
+          {amount(row.sample.numerator)}/<wbr />
+          {amount(row.sample.denominator)}
+        </span>
+      ),
     });
   columns.push({
     key: "value",

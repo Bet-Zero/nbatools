@@ -420,6 +420,24 @@ it("displays the grouped basis, identity, and percentage without re-averaging ro
     />,
   );
   expect(result).toHaveTextContent("31.42% AST");
+  rerender(
+    <GameAnswer
+      result={{
+        ...shooting,
+        unit: "USG%",
+        request: { ...shooting.request, metric: "usg_pct" },
+        rows: [{ ...shooting.rows[0], value: 37.87 }],
+      }}
+      onOpen={vi.fn()}
+      onPage={vi.fn()}
+    />,
+  );
+  expect(result).toHaveTextContent("37.87% Estimated usage");
+  expect(result).toHaveTextContent("0.44 × FTA");
+  expect(result).toHaveTextContent("minute share × team actions");
+  expect(
+    screen.getByRole("columnheader", { name: "Estimated usage %" }),
+  ).toBeVisible();
 });
 
 it("sends ranked rolling windows and retains the ordered filters", async () => {

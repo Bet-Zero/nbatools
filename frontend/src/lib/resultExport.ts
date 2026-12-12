@@ -106,7 +106,11 @@ export function report(
 ): string {
   const export_scope = exportScope(result);
   if (format === "json")
-    return JSON.stringify({ export_scope, result }, null, 2);
+    return JSON.stringify(
+      { export_scope, display_unit: displayUnit(result), result },
+      null,
+      2,
+    );
   const context = {
     export_scope,
     metric: result.request.metric,

@@ -1,7 +1,17 @@
-import type { GameResult, Metric, ResultRow } from "../api/search";
+import {
+  metricLabels,
+  type GameResult,
+  type Metric,
+  type ResultRow,
+} from "../api/search";
 import { advanced, independent, rates } from "./search";
 
 export function displayUnit(result: GameResult) {
+  if (
+    result.request.metric === "usg_pct" &&
+    !independent.has(result.request.calculation)
+  )
+    return metricLabels.usg_pct;
   if (result.request.period === "OT") {
     if (result.unit === "periods") return "overtime games";
     return result.unit.replace(" / OT", " / OT game");
