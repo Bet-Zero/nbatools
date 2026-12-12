@@ -22,6 +22,7 @@ from nbatools.commands.pipeline.generation_refresh import (
     prune_r2_generations,
 )
 from nbatools.data_source import ACTIVE_GENERATION_PATH
+from nbatools.generation_manifest import plan_object_reuse
 
 pytestmark = pytest.mark.engine
 
@@ -247,6 +248,43 @@ def test_prune_dry_run_deletes_nothing(tmp_path: Path) -> None:
 
     assert result.deleted == ["a"]
     assert client.deleted == []
+
+
+def test_dry_run_keeps_four_versions_and_every_borrowed_object():
+    client = FakeR2Client()
+    start = datetime(2026, 10, 1, tzinfo=UTC)
+    retained, orphan = "raw/retained.csv", "raw/orphan.csv"
+    archive = _publish(
+        client,
+        "source",
+        {retained: b"shared\n", orphan: b"unused\n"},
+        modified=start,
+        activate=False,
+    )
+    for day, name in enumerate(("rollback", "expired", "recent-a", "recent-b"), 1):
+        _publish(client, name, {orphan: b"unused\n"}, modified=start + timedelta(days=day))
+    date = start + timedelta(days=5)
+    active = _publish(client, "active", {retained: b"shared\n"}, modified=date, previous="rollback")
+    raw, _ = plan_object_reuse(active, archive)
+    client.objects.pop(f"generations/active/{retained}")
+    client.put(f"generations/active/{GENERATION_MANIFEST_PATH}", raw, date)
+    pointer_key = ACTIVE_GENERATION_PATH.as_posix()
+    pointer = json.loads(client.objects[pointer_key])
+    client.put(
+        pointer_key,
+        json.dumps(dict(pointer, manifest_sha256=hashlib.sha256(raw).hexdigest())).encode(),
+    )
+
+    result = prune_r2_generations(keep=4, dry_run=True, client=client, bucket_name=BUCKET)
+    assert result.kept == ["active", "recent-b", "recent-a", "rollback"]
+    assert result.deleted == ["expired"]
+    assert result.retained_sources == ["source"]
+    assert result.proposed_deletions[f"generations/source/{orphan}"] == len(b"unused\n")
+    assert f"generations/source/{retained}" not in result.proposed_deletions
+    assert f"generations/source/{GENERATION_MANIFEST_PATH}" not in result.proposed_deletions
+    assert not client.deleted
+    with pytest.raises(GenerationPublicationError, match="shared objects"):
+        prune_r2_generations(keep=4, client=client, bucket_name=BUCKET)
 
 
 def test_prune_refuses_to_keep_fewer_than_two(tmp_path: Path) -> None:
