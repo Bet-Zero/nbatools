@@ -4,7 +4,7 @@ import {
   type Metric,
   type ResultRow,
 } from "../api/search";
-import { advanced, independent, percentages, rates, ratings } from "./search";
+import { advanced, independent, percentages, ratings } from "./search";
 
 export function displayUnit(result: GameResult) {
   if (
@@ -62,7 +62,7 @@ export function valueText(result: GameResult, row: ResultRow) {
     calculation === "total"
   )
     return (value > 0 ? "+" : "") + amount(value);
-  if (rates.has(metric) && !independent.has(calculation))
+  if (percentages.has(metric) && !independent.has(calculation))
     return percentage(metric, value);
   return calculation === "average" ||
     calculation === "rate" ||

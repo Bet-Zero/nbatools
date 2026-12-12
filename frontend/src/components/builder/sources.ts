@@ -4,6 +4,7 @@ import {
   ratings,
   independent,
   rates,
+  percentages,
   playerOnly,
   postseason,
 } from "../../lib/search";
@@ -70,7 +71,7 @@ export function calculationAllowed(
   if (ratings.has(metric))
     return team && ["rate", "average", "high", "low"].includes(name);
   if (name === "rate") return rates.has(metric);
-  if (name === "total") return !rates.has(metric);
+  if (name === "total") return !percentages.has(metric);
   return true;
 }
 

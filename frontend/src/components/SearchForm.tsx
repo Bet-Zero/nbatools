@@ -579,6 +579,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
                 {calculationLabel(
                   key as GameRequest["calculation"],
                   request.period,
+                  request.metric,
                 )}
               </option>
             ))}

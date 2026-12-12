@@ -1331,3 +1331,80 @@ it("shows percentage conditions consistently while retaining their different wir
     "Estimated usage % ≥ 20.5% → Field goal % > 50% → True shooting % [29%, 112.5%) → Opponent Standings win % ≤ 37.5%",
   );
 });
+
+it("allows averages and extremes but no sums or pooled rates for contextual win percentages", () => {
+  const onSearch = vi.fn();
+  render(
+    <SearchForm
+      initial={{ ...newRequest(), calculation: "total" }}
+      onEdit={vi.fn()}
+      onSearch={onSearch}
+      busy={false}
+    />,
+  );
+  const change = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const option = (name: string) =>
+    within(screen.getByLabelText("Calculation")).getByRole("option", { name });
+  for (const metric of ["standing_pct", "pregame_pct"]) {
+    change("Measure", metric);
+    expect(option("Average per team game")).toBeEnabled();
+    expect(option("Game high")).toBeEnabled();
+    expect(option("Game low")).toBeEnabled();
+    expect(option("Total")).toBeDisabled();
+    expect(option("Rate")).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(onSearch).toHaveBeenLastCalledWith(
+      expect.objectContaining({ metric, calculation: "average" }),
+    );
+  }
+  change("Measure", "pts");
+  expect(option("Total")).toBeEnabled();
+  change("Measure", "fg_pct");
+  expect(option("Rate")).toBeEnabled();
+});
+
+it("reports contextual win percentages without a totals column or a fake opening-game rate", () => {
+  const record = answer({
+    request: { ...request, metric: "pregame_pct" },
+    unit: "Pregame win %",
+    excluded: 1,
+    complete: true,
+    notes: ["Excluded 1 row without a prior record in this competition."],
+    rows: [
+      {
+        ...answer().rows[0],
+        value: 0.546875,
+        rank: 1,
+        sample: { ...sample, total: null, average: 0.546875 },
+      },
+    ],
+  });
+  const { rerender } = render(
+    <GameAnswer result={record} onPage={vi.fn()} onOpen={vi.fn()} />,
+  );
+  const card = screen.getByLabelText("Query result");
+  expect(card).toHaveTextContent("Average per team game");
+  expect(card).toHaveTextContent("54.69% Pregame win rate");
+  expect(card).toHaveTextContent("Rank 1");
+  expect(card).not.toHaveTextContent("Partial coverage");
+  expect(
+    screen.queryByRole("columnheader", { name: /Total|Basis/ }),
+  ).not.toBeInTheDocument();
+  rerender(
+    <GameAnswer
+      result={{
+        ...record,
+        matched: { ...record.matched, performances: 0 },
+        qualified: { ...record.qualified, performances: 0 },
+        rows: [],
+        group_count: 0,
+        has_more: false,
+      }}
+      onPage={vi.fn()}
+      onOpen={vi.fn()}
+    />,
+  );
+  expect(card).toHaveTextContent("No defined pregame win percentage");
+  expect(card).not.toHaveTextContent("0 matching");
+});

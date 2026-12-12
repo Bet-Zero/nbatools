@@ -36,7 +36,10 @@ export const calculationLabels = {
 export function calculationLabel(
   calculation: GameRequest["calculation"],
   period?: GameRequest["period"],
+  metric?: Metric,
 ) {
+  if (calculation === "average" && metric && winContext.has(metric))
+    return "Average per team game";
   if (calculation === "high" || calculation === "low") {
     const basis =
       period === "OT" ? "Overtime game" : period ? "Period" : "Game";
@@ -90,11 +93,8 @@ export const rates = new Set<Metric>([
   "ts_pct",
   "win_pct",
 ]);
-export const percentages = new Set<Metric>([
-  ...rates,
-  "standing_pct",
-  "pregame_pct",
-]);
+export const winContext = new Set<Metric>(["standing_pct", "pregame_pct"]);
+export const percentages = new Set<Metric>([...rates, ...winContext]);
 export const playerOnly = new Set<Metric>([
   "plus_minus",
   "game_score",
@@ -329,7 +329,7 @@ export function describeScope(request: GameRequest, names?: Names): string {
 export function describeRequest(request: GameRequest) {
   return [
     metricLabel(request.metric, request.period),
-    calculationLabel(request.calculation, request.period),
+    calculationLabel(request.calculation, request.period, request.metric),
     describeScope(request),
   ].join(" · ");
 }

@@ -17,6 +17,8 @@ import {
   groups,
   independent,
   rates,
+  percentages,
+  winContext,
   shownLog,
   rateBasis,
   ratings,
@@ -137,7 +139,7 @@ function headlineValue(result: GameResult, named: ResultRow) {
   const { request } = result;
   const unit = displayUnit(result);
   const rate =
-    rates.has(request.metric) && !independent.has(request.calculation);
+    percentages.has(request.metric) && !independent.has(request.calculation);
   const rating =
     ratings.has(request.metric) && !independent.has(request.calculation);
   const value = valueText(result, named);
@@ -153,7 +155,7 @@ function headlineValue(result: GameResult, named: ResultRow) {
   const label = rating
     ? metricLabels[request.metric]
     : rate
-      ? unit.replace("%", "").trim()
+      ? unit.replace("%", winContext.has(request.metric) ? "rate" : "").trim()
       : countUnit.replaceAll("_", " ");
   return (
     <strong className={styles.measure}>
@@ -250,6 +252,12 @@ function title(result: GameResult) {
   if (matched.performances === 0 && !group_count) {
     if (result.context_only) return "No verified roster dates";
     if (complete === false) return "No confirmed matches";
+    if (
+      result.excluded &&
+      request.metric === "pregame_pct" &&
+      !independent.has(request.calculation)
+    )
+      return "No defined pregame win percentage";
     if (request.basis === "lineup") return "0 matching lineups";
     if (request.basis === "clutch")
       return "0 matching rows with credited clutch actions";
@@ -265,7 +273,7 @@ function title(result: GameResult) {
       return "No current streak meets the minimum";
     if (request.sequence === "rolling")
       return "No complete window in this sample";
-    if (qualified.performances > 0 && rates.has(request.metric))
+    if (qualified.performances > 0 && percentages.has(request.metric))
       return "No defined rate in this sample";
     return "No matches met the minimum";
   }
@@ -312,7 +320,7 @@ function title(result: GameResult) {
         (drill != null ||
           (group_count === 1 &&
             request.player_ids?.length === 1 &&
-            !rates.has(request.metric))) && (
+            !percentages.has(request.metric))) && (
           <span className={styles.detail}>
             Totals · {amount(named.sample.totals.pts)} PTS ·{" "}
             {amount(named.sample.totals.reb)} REB ·{" "}
@@ -423,7 +431,7 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
   if (
     calculation !== "total" &&
     !independent.has(calculation) &&
-    !rates.has(metric) &&
+    !percentages.has(metric) &&
     !rating
   )
     columns.push({
@@ -536,9 +544,11 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
           tone="accent"
           sentence={
             <>
-              {(calculation === "high" || calculation === "low") && (
+              {(calculation === "high" ||
+                calculation === "low" ||
+                (calculation === "average" && winContext.has(metric))) && (
                 <span className={styles.detail}>
-                  {calculationLabel(calculation, request.period)}
+                  {calculationLabel(calculation, request.period, metric)}
                 </span>
               )}
               {title(result)}

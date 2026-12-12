@@ -13,6 +13,8 @@ const headers: Record<string, string> = {
   ast_pct: "AST%",
   reb_pct: "REB%",
   tov_pct: "TOV%",
+  standing_pct: "Standings %",
+  pregame_pct: "Pregame %",
   fg_pct: "FG%",
   fg3_pct: "3P%",
   ft_pct: "FT%",
