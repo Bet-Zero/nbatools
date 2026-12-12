@@ -239,3 +239,88 @@ def test_attempt_minimum_is_per_window_before_overlap_rank_or_page(restored_data
     limited = answer(Page(request=PlayerGameRequest(**options, limit=1)))
     assert limited["qualified"]["performances"] == expected_count
     assert limited["group_count"] == len(chosen) and not limited["has_more"]
+
+
+def test_paged_possession_metrics_rank_the_whole_field(restored_data):
+    from collections import defaultdict
+    from fractions import Fraction
+
+    request = dict(
+        season="2024-25",
+        end_season="2026-27",
+        season_type="Regular Season",
+        subject="team",
+        rank="desc",
+        calculation="rate",
+    )
+    if not (restored_data / "raw/team_game_advanced/2024-25_regular_season.csv").exists():
+        from nbatools.engine import EvidenceUnavailable
+
+        with pytest.raises(EvidenceUnavailable):
+            execute(PlayerGameRequest(**request, metric="pace", sequence="rolling", width=6))
+        return
+    grouped = defaultdict(list)
+    for season in ("2024-25", "2025-26", "2026-27"):
+        root = (
+            restored_data / "qualified_slices/2026-27_regular_season"
+            if season == "2026-27"
+            else restored_data
+        )
+        name = season + "_regular_season.csv"
+
+        def key(line):
+            return line["game_id"], line["team_id"]
+
+        with (root / "raw/team_game_advanced" / name).open() as stream:
+            possessions = {
+                key(row): (int(row["possessions"]), int(float(row["minutes"])))
+                for row in csv.DictReader(stream)
+            }
+        with (root / "raw/team_game_stats" / name).open() as stream:
+            games = {key(row): row for row in csv.DictReader(stream)}
+        for (gid, team), game in games.items():
+            opp = gid, game["opponent_team_id"]
+            own, minutes = possessions[gid, team]
+            grouped[int(team), season].append(
+                (
+                    game["game_date"],
+                    gid,
+                    int(game["pts"]),
+                    int(games[opp]["pts"]),
+                    own,
+                    possessions[opp][0],
+                    minutes,
+                )
+            )
+    for metric, width in (("pace", 6), ("net_rating", 6), ("off_rating", 6), ("def_rating", 1)):
+        candidates = []
+        for (team, season), games in sorted(grouped.items()):
+            games = sorted(games, reverse=width > 1)
+            for i in range(len(games) - width + 1):
+                block = games[i : i + width]
+                pts, allowed, own, other, minutes = (sum(col) for col in list(zip(*block))[2:])
+                offense, defense = Fraction(pts * 100, own), Fraction(allowed * 100, other)
+                value = dict(
+                    pace=Fraction(24 * (own + other), minutes),
+                    off_rating=offense,
+                    def_rating=defense,
+                    net_rating=offense - defense,
+                )[metric]
+                candidates.append((value, team, tuple(g[1] for g in block)))
+        candidates.sort(key=lambda x: -x[0])
+        ties = Counter(c[0] for c in candidates)
+        options = (
+            dict(sequence="rolling", width=width)
+            if width > 1
+            else dict(group_by=["team", "season", "game"])
+        )
+        q = PlayerGameRequest(**request, metric=metric, **options)
+        assert len(candidates) > 5000
+        for start in (0, len(candidates) - 19):
+            response = answer(Page(request=q, offset=start, generation=restored_data.name))
+            assert response["group_count"] == len(candidates)
+            for row, (value, team, ids) in zip(response["rows"], candidates[start:]):
+                assert row["value"] == float(value)
+                assert row["team_id"] == team and row["game_ids"] == list(ids)
+                assert row["rank"] == 1 + sum(n for level, n in ties.items() if level > value)
+                assert row["tied"] == ties[value]

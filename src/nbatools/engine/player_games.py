@@ -475,7 +475,7 @@ def _evaluate(
 
 
 def _materialize(request, qualified, population, drill, game_slice, group_slice):
-    if can_batch(request) and not qualified.empty:
+    if not qualified.empty and can_batch(request, qualified):
         dims = _dimensions(request, qualified)
         groups = (
             sequence_batch(request, qualified)

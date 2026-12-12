@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from nbatools.data.basketball import SERIES
-from nbatools.data.ratings import RATINGS
+from nbatools.data.ratings import RATINGS, possession_rate
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.models import MissingGroup
 from nbatools.engine.selection import UnsupportedOperation
@@ -62,6 +62,10 @@ class Batch:
             if calc == "losses":
                 return self.lengths - wins
             return wins / self.lengths
+        if metric in RATINGS:
+            columns = ("possessions", "opp_possessions", "pts", "opp_pts", "elapsed")
+            totals = (self.reduce(rows[key].to_numpy(dtype=float)) for key in columns)
+            return possession_rate(metric, *totals)[0]
         if metric in SHOTS:
             fields = METRIC_DESCRIPTORS[metric].required_columns
         elif metric in ADVANCED:
@@ -142,11 +146,15 @@ class Batch:
         return group_count, entries, coverage
 
 
-def can_batch(request):
+def can_batch(request, rows):
     """Permit additive, numeric and rate measures over unique subject games."""
     return (
         request.subject in request.groups
         and request.basis == "game"
-        and request.metric not in RATINGS
+        and (
+            request.metric not in RATINGS
+            or request.calculation not in {"average", "rate"}
+            or ("possessions" in rows and rows.possessions.notna().all())
+        )
         and request.calculation not in {*SERIES, "drought", "appearances"}
     )

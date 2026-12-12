@@ -87,8 +87,12 @@ def rating_value(rows, metric):
         return (float(value) if pd.notna(value) else None), None, None
     own, other = int(rows.possessions.sum()), int(rows.opp_possessions.sum())
     scored, allowed = int(rows.pts.sum()), int(rows.opp_pts.sum())
+    return possession_rate(metric, own, other, scored, allowed, float(rows.elapsed.sum()))
+
+
+def possession_rate(metric, own, other, scored, allowed, minutes):
+    """Compute one exact group or parallel group totals on the same basis."""
     if metric == "pace":
-        minutes = float(rows.elapsed.sum())
         return 24 * (own + other) / minutes, (own + other) / 2, minutes
     if metric == "off_rating":
         return 100 * scored / own, scored, own
