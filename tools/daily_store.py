@@ -46,9 +46,9 @@ SEED = "qualified-current-core-2026-v2-20261205"
 # Approved *rehearsal* baselines only. A qualification is an independent operation
 # and never enters a daily switch or a hosted activation.
 QUALIFIED = {
-    "36b55eedfda5ac0df36d1521f15ae945f835e136475a6e46310594d0e43caaa1": (
-        "court-0bf6ae8c7550a13dc6c2aa38",
-        "99a2e209916ddbc4868cd1e6e64b71cc0d2756da0cceeb6682f56be115c5dfaf",
+    "033e0f6f4be224f92849590fa7ecde6a429e778853f07f0953ccd01ac52e614f": (
+        "ratings-3e5b09aafa7aff4dcd867b41",
+        "5079408c5b2d7c04b8ab39edd5389646db450c24af020f538d7af6c03cc3e7ba",
         "2026-12-12T13:47:00+00:00",
     ),
 }
