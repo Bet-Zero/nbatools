@@ -6,7 +6,7 @@
 on data paperwork and per-update releases instead of answering more questions.
 `AGENTS.md` and `ROADMAP.md` were rewritten around the main job. Start from
 current `main`. Previous checkpoint:
-[f413940e](https://github.com/Bet-Zero/nbatools/blob/f413940e1ccc97418cb55c74b1ba6ff1f5fddef1/working/nba-tools-completion-program/README.md).
+[7eea255d](https://github.com/Bet-Zero/nbatools/blob/7eea255d206aee51b54d972eb7929762cafc35f2/working/nba-tools-completion-program/README.md).
 
 **Lead:** whichever agent B is working with (Claude as of 2026-12-06).
 
@@ -30,25 +30,26 @@ current `main`. Previous checkpoint:
   season); the ledger hasn't been re-scored yet.
   [Ledger](core1-acceptance-map.json) · [Original list](acceptance-baseline-pr582.md)
 - **Question scoreboard** (`make question-scoreboard`, live site), run
-  2026-12-12 after #826: **168 of 171 correct**. **Original 111: 108
-  correct, 2 wrong, 1 refused**, unchanged since #765. **Batch 2** (30
-  everyday questions, ids `sb2_`): **30 correct**. **Batch 3** (30 more,
-  ids `sb3_`, #820, written before #821 to #826): **30 correct**, all 4
-  public-record values right. Its first run scored 26: four value checks
-  looked in metadata while the right answer was in a section; the paths
-  were fixed with a note in each case. The 3 misses are data, not parsing:
+  2026-12-12 after #831: **196 of 201 correct**. Original 111: 108 correct.
+  Batches 2 and 3 (`sb2_`, `sb3_`): 60 of 60. **Batch 4** (30 fresh
+  everyday questions, ids `sb4_`, #828): **28 of 30**. Its first run scored 24.
+  Three wording misses were fixed in #829 to #831. Two cases were corrected
+  with a note: "best players on the warriors" expects the documented
+  subjective refusal, and "wemby blocks last 5 games" also accepts the
+  game list. All 5 misses are data, not parsing:
   1. **The data says otherwise (2):** "Bucks with Giannis" (the data has him
      on Miami in 2026-27) and "Nuggets when Jokic doesn't play" (he hasn't
      missed a game this season). Both answers are honest; the cases may need
      re-scoping.
-  2. **Data not published yet (1):** "best defensive team this year" says
-     defensive rating isn't in the 2026-27 team data (no other stat is
-     ranked in its place).
+  2. **Data not published yet (3):** "best defensive team this year"
+     (defensive rating isn't in the 2026-27 team data), "who scored the most
+     points last night" (the data ends December 4), and "rookie scoring
+     leaders this season" (no 2026-27 roster experience data).
 - **Deploys:** on 2026-12-11 Vercel's Hobby limit (100 deploys a day) paused
   production deploys; 53 of that day's 73 deploys were agent PR previews that
   no check used. #819 turned off deploys for `claude/**` branches (as
   `r2-validation/**` already was). Production deploys resumed on 2026-12-12
-  and everything through #826 is live.
+  and everything through #831 is live.
 - **Since the previous checkpoint (#767 to #807, 2026-12-08 to 12-11):** "show 10 ...
   games" lists 10 (#767); "this month" is the 1st through the last loaded day
   (#768, #769); "with stats" is a display ask, not a teammate (#770); "3
@@ -145,16 +146,33 @@ current `main`. Previous checkpoint:
     works, and in the data LeBron plays for Philadelphia in 2026-27, so this
     season has no such games. With 2025-26 named it answers.
 
+- **Third round (#828 to #831, 2026-12-12)**, from batch 4:
+  - A month named with no year is its most recent one: "pistons record
+    since january" in December reads January 2026 onward, not 2027. A month
+    the loaded data ends inside ends at its last loaded day, as "this month"
+    does: "lebron stats in december" is December 1 to 4 (#829).
+  - "best players on the warriors" refuses like "best player on the Lakers"
+    (documented: no stat named). With a stat it still ranks the team's
+    players (#830).
+  - "lebron stats in december", "stats this month" and "stats from january
+    to march" summarize the window, like "stats this season", instead of
+    listing the games (#831).
+
 ### Next actions, in order
 
 1. **Product work (B, 2026-12-11): common fan wordings only, fixed by
    shared cause.** Don't chase rare phrasings; a review's "fix first" is a
-   wrong answer to an ordinary question. Both rounds are done (#810 to #817,
-   #821 to #826); the first round's still-wrong list is cleared.
+   wrong answer to an ordinary question.
 
-   Next: add a fourth scoreboard batch of about 30 fresh fan questions to
-   measure on unseen wordings, then fix what it finds by shared cause.
-   Smaller items the second round's reviews found (none is a confident
+   Three rounds are done (#810 to #831). Batch 4's wording misses are fixed.
+   Next: add a fifth batch of about 30 fresh fan questions to measure unseen
+   wordings, then fix what it finds by shared cause. Smaller items from the
+   third round's reviews:
+   - "top players on the lakers" still lists Lakers games (only "best
+     players" refuses).
+   - "lebron stats this season by game" / "in march by game" summarize; "by
+     game" may mean the game list.
+   From the second round's reviews (none is a confident
    wrong answer to a common question unless noted):
    - "closest lakers celtics games" with no season says no games when they
      haven't met yet this season; it could reach back to their recent
