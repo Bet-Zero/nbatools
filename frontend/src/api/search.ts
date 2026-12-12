@@ -245,6 +245,7 @@ export interface ResultRow {
   tied: number;
   team_id?: number | null;
   team_name?: string | null;
+  team_abbrs?: string[];
   group?: Record<string, string | number>;
   label?: string;
 }

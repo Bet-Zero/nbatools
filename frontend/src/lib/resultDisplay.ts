@@ -1,0 +1,46 @@
+import type { GameResult, Metric, ResultRow } from "../api/search";
+import { advanced, independent, rates } from "./search";
+
+export function displayUnit(result: GameResult) {
+  if (result.request.period === "OT") {
+    if (result.unit === "periods") return "overtime games";
+    return result.unit.replace(" / OT", " / OT game");
+  }
+  return result.unit;
+}
+
+const integer = new Intl.NumberFormat("en-US");
+export function amount(value?: number | null) {
+  return value == null ? "—" : integer.format(value);
+}
+export function plural(value: number, singular: string) {
+  return amount(value) + " " + singular + (value === 1 ? "" : "s");
+}
+
+export function percentage(metric: Metric, value?: number | null) {
+  if (value == null) return "—";
+  return (value * (advanced.has(metric) ? 1 : 100)).toFixed(2) + "%";
+}
+
+export function valueText(result: GameResult, row: ResultRow) {
+  const { calculation, metric } = result.request;
+  if (calculation === "games") return amount(row.sample.performances);
+  if (calculation === "record")
+    return amount(row.sample.wins) + "–" + amount(row.sample.losses);
+  const value =
+    row.answer_value !== undefined
+      ? row.answer_value
+      : Array.isArray(row.value)
+        ? calculation === "average" || calculation === "rate"
+          ? row.sample.average
+          : calculation === "count"
+            ? row.sample.performances
+            : row.sample.total
+        : row.value;
+  if (value == null) return "—";
+  if (rates.has(metric) && !independent.has(calculation))
+    return percentage(metric, value);
+  return calculation === "average" || calculation === "rate"
+    ? value.toFixed(2)
+    : amount(value);
+}

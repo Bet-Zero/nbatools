@@ -226,6 +226,7 @@ export function seasonIdentities(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ identities: { season, season_type } }),
+    signal: AbortSignal.timeout(15_000),
   })
     .then((data) => {
       if (!Array.isArray(data.players) || !Array.isArray(data.teams))

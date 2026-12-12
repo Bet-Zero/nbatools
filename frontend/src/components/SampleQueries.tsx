@@ -3,7 +3,10 @@ import styles from "./SampleQueries.module.css";
 
 const EXAMPLES = [
   "Who averaged the most points in wins with at least five assists in 2025–26, minimum 10 such games?",
-  "Show Luka Dončić’s points per game in 2025-26 wins with 5+ assists, home vs away",
+  "2025–26 Lakers games where LeBron James and Luka Dončić each scored at least 30",
+  "Lakers record with and without Maxi Kleber in 2025-26",
+  "2012–13 Miami longest winning streak",
+  "Luka FG% in wins with 5+ assists in 2025–26",
   "How many times did Nikola Jokić score 30+ points in his last ten games in 2024?",
 ];
 

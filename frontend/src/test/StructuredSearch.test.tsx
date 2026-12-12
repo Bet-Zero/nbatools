@@ -517,3 +517,37 @@ it("keeps periods and ratings on their own units and constrains incompatible con
   expect(result).toHaveTextContent("possessions / 48 min");
   expect(result).not.toHaveTextContent("95.43%");
 });
+
+it("retries a failed name lookup without losing the typed name", async () => {
+  const api = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("Unavailable"))
+    .mockResolvedValueOnce(
+      Response.json({
+        ok: true,
+        generation: "known",
+        teams: [],
+        players: [{ id: 33, name: "Test Player" }],
+      }),
+    );
+  vi.stubGlobal("fetch", api);
+  const submit = vi.fn();
+  const user = userEvent.setup();
+  render(
+    <SearchForm
+      initial={{ ...request, season: "2004-05" }}
+      onSearch={submit}
+      onEdit={vi.fn()}
+      busy={false}
+    />,
+  );
+  const field = screen.getByLabelText("Player IDs (optional)");
+  await user.type(field, "Test Player");
+  await user.click(await screen.findByRole("button", { name: "Retry names" }));
+  expect(await screen.findByText(/Enter names or IDs/)).toBeVisible();
+  expect(field).toHaveValue("Test Player");
+  await user.click(screen.getByRole("button", { name: "Search" }));
+  expect(submit).toHaveBeenCalledWith(
+    expect.objectContaining({ player_ids: [33] }),
+  );
+});

@@ -276,7 +276,8 @@
 }
 
 .stateStack {
-  scroll-margin-top: var(--space-3);
+  /* Keep the action row reachable alongside a freshly loaded answer. */
+  scroll-margin-top: calc(var(--space-16) * 2);
 }
 .stateStack:focus { outline: none; }
 .controls {

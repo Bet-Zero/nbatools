@@ -46,7 +46,11 @@ export default function useQueryHistory() {
     }
   }
   function addEntry(input: SearchInput, result: GameResult) {
-    const question = questionFor(input);
+    // The engine returns canonical settings including defaults. A rerun from
+    // storage must deduplicate with the original form submission.
+    const question = questionFor(
+      "query" in input ? input : { request: result.request },
+    );
     const now = Date.now();
     const entry: QueryHistoryEntry = {
       ...question,

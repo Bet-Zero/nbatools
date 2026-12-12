@@ -121,6 +121,20 @@ export function groups(request: GameRequest) {
         : [by];
 }
 
+/** Group rows page independently of supporting game logs. A single requested
+ * game list already contains a bounded first slice supplied by the server. */
+export function shownLog(result: GameResult) {
+  const group = result.rows[0];
+  const preview = result.drill == null;
+  if (
+    preview &&
+    (result.request.calculation !== "games" || result.group_count !== 1)
+  )
+    return null;
+  if (!group || !Array.isArray(group.value)) return null;
+  return { group, games: group.value, preview };
+}
+
 type Names = GameResult["identities"];
 function namesFor(ids: number[], kind: "players" | "teams", names?: Names) {
   return ids
@@ -196,7 +210,9 @@ export function describeScope(request: GameRequest, names?: Names): string {
     [request.season, request.end_season].filter(Boolean).join(" through ") +
       " " +
       request.season_type.toLowerCase(),
-    request.period && periods[request.period],
+    request.period === "OT"
+      ? "All overtime periods per game"
+      : request.period && periods[request.period],
     request.start_date && "From " + request.start_date,
     request.end_date && "Through " + request.end_date,
     request.player_ids?.length

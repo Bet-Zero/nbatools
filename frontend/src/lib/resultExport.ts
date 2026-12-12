@@ -1,16 +1,20 @@
 import type { GameResult, ResultRow } from "../api/search";
-import { describeRequest } from "./search";
+import { displayUnit, valueText } from "./resultDisplay";
+import { describeRequest, shownLog } from "./search";
 
 type Field = string | number | null;
 type ReportRow = Record<string, Field>;
 
 export function exportScope(result: GameResult) {
-  const { rows, drill, offset, has_more, group_count } = result;
-  const log =
-    drill != null && Array.isArray(rows[0]?.value) ? rows[0].value : null;
+  const { rows, offset, has_more, group_count } = result;
+  const log = shownLog(result)?.games;
   const count = log ? log.length : rows.length;
   const total = log ? rows[0].sample.performances : group_count;
-  const scope = log ? (result.request.period ? "periods" : "games") : "groups";
+  const scope = log
+    ? result.request.period && result.request.period !== "OT"
+      ? "periods"
+      : "games"
+    : "groups";
   if (!total) return "No qualifying " + scope;
   if (!offset && !has_more && count === total)
     return "All " + total + " " + scope;
@@ -32,6 +36,7 @@ function fields(row: ResultRow): ReportRow {
     ...row.group,
     team_id: row.team_id ?? null,
     team: row.team_name ?? null,
+    team_abbrs: row.team_abbrs?.join(" · ") ?? null,
     player_id: row.player_id,
     player: row.player_name,
     venue: row.venue,
@@ -49,21 +54,29 @@ function fields(row: ResultRow): ReportRow {
     players: row.sample.players,
     first_game: row.sample.start_date,
     last_game: row.sample.end_date,
+    ...Object.fromEntries(
+      Object.entries(row.sample.totals ?? {}).map(([key, value]) => [
+        "sample_" + key,
+        value,
+      ]),
+    ),
   };
 }
 
 function exportRows(result: GameResult): ReportRow[] {
-  const { rows, drill, request } = result;
-  if (drill == null) {
+  const { rows, request } = result;
+  const log = shownLog(result);
+  if (!log) {
     return rows.map((row) => ({
       ...fields(row),
+      displayed_value: valueText(result, row),
       value: Array.isArray(row.value) ? row.sample.performances : row.value,
     }));
   }
-  const group = rows[0];
-  if (!group || !Array.isArray(group.value)) return [];
-  return group.value.map(({ stats, ...game }) => ({
+  const { group, games } = log;
+  return games.map(({ stats, ...game }) => ({
     ...fields(group),
+    group_answer: valueText(result, group),
     ...game,
     ...stats,
     metric: request.metric,
@@ -88,7 +101,7 @@ export function report(
   const context = {
     export_scope,
     metric: result.request.metric,
-    unit: result.unit,
+    unit: displayUnit(result),
     query: describeRequest(result.request),
     matched_performances: result.matched.performances,
     qualified_performances: result.qualified.performances,
@@ -112,7 +125,9 @@ export function report(
           .filter(([, value]) => value != null)
           .map(
             ([key, value]) =>
-              (key === "value" ? result.unit : key.replaceAll("_", " ")) +
+              (key === "displayed_value"
+                ? context.unit
+                : key.replaceAll("_", " ")) +
               " " +
               value,
           )

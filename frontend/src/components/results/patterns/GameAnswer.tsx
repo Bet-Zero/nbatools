@@ -3,64 +3,34 @@ import {
   sequences,
   type Game,
   type GameResult,
-  type Metric,
   type ResultRow,
   type Sample,
   type SearchPage,
 } from "../../../api/search";
 import { Button } from "../../../design-system";
 import {
-  advanced,
   describeScope,
   groupLabels,
   groups,
   independent,
   rates,
+  shownLog,
   rateBasis,
   ratings,
 } from "../../../lib/search";
+import {
+  amount,
+  plural,
+  percentage,
+  valueText,
+  displayUnit,
+} from "../../../lib/resultDisplay";
 import ResultActions from "../../ResultActions";
 import RawJsonToggle from "../../RawJsonToggle";
 import ResultHero from "../primitives/ResultHero";
 import ResultShell from "../primitives/ResultShell";
 import ResultTable, { type ResultTableColumn } from "../primitives/ResultTable";
 import styles from "./GameAnswer.module.css";
-
-const integer = new Intl.NumberFormat("en-US");
-function amount(value?: number | null) {
-  return value == null ? "—" : integer.format(value);
-}
-function plural(value: number, singular: string) {
-  return amount(value) + " " + singular + (value === 1 ? "" : "s");
-}
-
-function percentage(metric: Metric, value?: number | null) {
-  if (value == null) return "—";
-  return (value * (advanced.has(metric) ? 1 : 100)).toFixed(2) + "%";
-}
-
-function valueText(result: GameResult, row: ResultRow) {
-  const { calculation, metric } = result.request;
-  if (calculation === "games") return amount(row.sample.performances);
-  if (calculation === "record")
-    return amount(row.sample.wins) + "–" + amount(row.sample.losses);
-  const value =
-    row.answer_value !== undefined
-      ? row.answer_value
-      : Array.isArray(row.value)
-        ? calculation === "average" || calculation === "rate"
-          ? row.sample.average
-          : calculation === "count"
-            ? row.sample.performances
-            : row.sample.total
-        : row.value;
-  if (value == null) return "—";
-  if (rates.has(metric) && !independent.has(calculation))
-    return percentage(metric, value);
-  return calculation === "average" || calculation === "rate"
-    ? value.toFixed(2)
-    : amount(value);
-}
 
 function identity(row: ResultRow) {
   return (
@@ -69,6 +39,10 @@ function identity(row: ResultRow) {
     "All matches"
   );
 }
+function playerTeams(row: ResultRow) {
+  if (!row.player_id || row.team_id || !row.team_abbrs?.length) return null;
+  return <small className={styles.teams}>{row.team_abbrs.join(" · ")}</small>;
+}
 function dateRange(sample: Sample) {
   if (!sample.start_date || !sample.end_date) return "";
   return sample.start_date === sample.end_date
@@ -76,6 +50,7 @@ function dateRange(sample: Sample) {
     : sample.start_date + " to " + sample.end_date;
 }
 function rowNoun(result: GameResult, sample: Sample) {
+  if (result.request.period === "OT") return "overtime game";
   if (result.request.period) return "period";
   if (sample.games == null || sample.games === sample.performances)
     return "game";
@@ -127,16 +102,9 @@ function counts(result: GameResult, sample: Sample, qualifier = false) {
 }
 
 function title(result: GameResult) {
-  const {
-    rows,
-    matched,
-    qualified,
-    request,
-    unit,
-    drill,
-    group_count,
-    complete,
-  } = result;
+  const { rows, matched, qualified, request, drill, group_count, complete } =
+    result;
+  const unit = displayUnit(result);
   const named =
     drill != null || group_count === 1
       ? rows[0]
@@ -145,6 +113,7 @@ function title(result: GameResult) {
         : rows.find((row) => row.rank === 1);
   if (matched.performances === 0) {
     if (complete === false) return "No confirmed matches";
+    if (request.period === "OT") return "0 matching overtime games";
     if (request.period) return "0 matching periods";
     return request.subject === "team"
       ? "0 matching team games"
@@ -218,6 +187,7 @@ function title(result: GameResult) {
     <>
       <span className={styles.name}>
         {identity(named)}
+        {playerTeams(named)}
         {request.sequence && " · " + sequences[request.sequence]}
       </span>
       <strong className={styles.measure}>
@@ -235,6 +205,18 @@ function title(result: GameResult) {
         </span>
       )}
       <span className={styles.detail}>{sampleText(result, named.sample)}</span>
+      {named.sample.totals &&
+        request.subject !== "team" &&
+        (drill != null ||
+          (group_count === 1 &&
+            request.player_ids?.length === 1 &&
+            !rates.has(request.metric))) && (
+          <span className={styles.detail}>
+            Totals · {amount(named.sample.totals.pts)} PTS ·{" "}
+            {amount(named.sample.totals.reb)} REB ·{" "}
+            {amount(named.sample.totals.ast)} AST
+          </span>
+        )}
     </>
   );
 }
@@ -343,7 +325,9 @@ function Log({ result, games }: { result: GameResult; games: Game[] }) {
       rows={games}
       className={styles.table}
       ariaLabel={
-        result.request.period ? "Supporting periods" : "Supporting games"
+        result.request.period && result.request.period !== "OT"
+          ? "Supporting periods"
+          : "Supporting games"
       }
       highlightColumnKey={metric}
       getRowKey={(row) => [row.game_id, row.team_id, row.player_id].join("-")}
@@ -369,12 +353,13 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
     offset,
     page_size,
     has_more,
-    unit,
     complete,
     excluded,
   } = result;
-  const opened = drill == null ? null : rows[0];
-  const games = opened && Array.isArray(opened.value) ? opened.value : null;
+  const unit = displayUnit(result);
+  const log = shownLog(result);
+  const opened = log?.group;
+  const games = log?.games;
   const { metric, calculation, subject } = request;
   const rating = ratings.has(metric);
   const count = games ? games.length : rows.length;
@@ -413,6 +398,7 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
         }
       >
         {identity(row)}
+        {playerTeams(row)}
         {request.sequence && (
           <small className={styles.detail}>{dateRange(row.sample)}</small>
         )}
@@ -423,7 +409,9 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
     columns.push({
       key: "performances",
       header: request.period
-        ? "Periods"
+        ? request.period === "OT"
+          ? "OT GP"
+          : "Periods"
         : by.some((dim) => dim === (subject ?? "player"))
           ? "GP"
           : "Rows",
@@ -566,19 +554,32 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
           }
         />
         <ResultActions result={result} />
-        {split && !request.sequence && !rating && (
-          <div>
-            <Button
-              size="sm"
-              onClick={() =>
-                onOpen({
-                  generation,
-                  request: { ...request, ...split, rank: null, limit: null },
-                })
-              }
-            >
-              Split by venue
-            </Button>
+        {((log?.preview && log.games.length < log.group.sample.performances) ||
+          (split && !request.sequence && !rating)) && (
+          <div className={styles.controls}>
+            {log?.preview &&
+              log.games.length < log.group.sample.performances && (
+                <Button
+                  size="sm"
+                  aria-label={"View games for " + identity(log.group)}
+                  onClick={() => onOpen({ request, generation, drill: 0 })}
+                >
+                  Open full log
+                </Button>
+              )}
+            {split && !request.sequence && !rating && (
+              <Button
+                size="sm"
+                onClick={() =>
+                  onOpen({
+                    generation,
+                    request: { ...request, ...split, rank: null, limit: null },
+                  })
+                }
+              >
+                Split by venue
+              </Button>
+            )}
           </div>
         )}
         {count > 0 && (
@@ -586,7 +587,7 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
             <div className={styles.head}>
               <h2>
                 {opened
-                  ? request.period
+                  ? request.period && request.period !== "OT"
                     ? "Supporting periods"
                     : "Supporting games"
                   : ranked
@@ -608,7 +609,10 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
               <>
                 <p className={styles.hint}>
                   Select a row to inspect supporting{" "}
-                  {request.period ? "periods" : "games"}.
+                  {request.period && request.period !== "OT"
+                    ? "periods"
+                    : "games"}
+                  .
                 </p>
                 <ResultTable
                   columns={columns}

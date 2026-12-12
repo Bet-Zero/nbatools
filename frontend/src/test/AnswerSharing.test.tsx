@@ -1,6 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import App from "../App";
+import GameAnswer from "../components/results/patterns/GameAnswer";
 import type { GameResult } from "../api/search";
 import { shareUrl, sharedPage } from "../lib/answerLink";
 import { report } from "../lib/resultExport";
@@ -186,4 +187,47 @@ it("retains valid context and sequences and rejects unsupported combinations in 
       );
     expect(sharedPage(hash)).toBeNull();
   }
+});
+
+it("shows a bounded first log inline and describes that same slice in every export", () => {
+  const fixture: GameResult = {
+    ...result,
+    request: { ...result.request, calculation: "games", period: "OT" },
+    unit: "periods",
+    drill: null,
+    has_more: false,
+    rows: [
+      {
+        ...result.rows[0],
+        team_abbrs: ["BOS", "NYK"],
+        sample: { ...sample, totals: { pts: 1344, reb: 351, ast: 120 } },
+      },
+    ],
+  };
+  const open = vi.fn();
+  render(<GameAnswer result={fixture} onOpen={open} onPage={vi.fn()} />);
+  expect(screen.getByLabelText("Query result")).toHaveTextContent(
+    "38 overtime games",
+  );
+  expect(screen.getByLabelText("Query result")).toHaveTextContent("BOS · NYK");
+  expect(screen.getByLabelText("Query result")).toHaveTextContent(
+    "1,344 PTS · 351 REB · 120 AST",
+  );
+  expect(
+    screen.getByRole("table", { name: "Supporting games" }),
+  ).toHaveTextContent("0022500033");
+  for (const kind of ["csv", "txt", "json"] as const) {
+    const exported = report(fixture, kind);
+    expect(exported).toContain("Only games 1–1 of 38");
+    expect(exported).toContain("0022500033");
+    expect(exported).toContain("351");
+  }
+  fireEvent.click(
+    screen.getByRole("button", { name: "View games for Test Player" }),
+  );
+  expect(open).toHaveBeenCalledWith({
+    request: fixture.request,
+    generation: fixture.generation,
+    drill: 0,
+  });
 });

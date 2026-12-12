@@ -7,7 +7,7 @@ import { sharedPage } from "../lib/answerLink";
 interface Snapshot {
   result: GameResult;
   source: SearchInput;
-  scroll: number;
+  scroll?: number;
   parent?: string;
 }
 
@@ -30,11 +30,10 @@ export default function useSearch({ restore, record }: Options) {
   const [failure, setFailure] = useState<Failure | null>(null);
   const active = useRef<AbortController | null>(null);
   const region = useRef<HTMLDivElement>(null);
+  const controls = useRef<HTMLDivElement>(null);
   const trail = useRef(new Map<string, Snapshot>());
-  const frame = useRef<number>(0);
 
   function stop() {
-    cancelAnimationFrame(frame.current);
     active.current?.abort();
     active.current = null;
     setBusy(false);
@@ -49,13 +48,19 @@ export default function useSearch({ restore, record }: Options) {
     }
   }
 
-  function focus(scroll?: number) {
-    frame.current = requestAnimationFrame(() => {
+  // React may commit a tall table after the frame in which a fetch resolves.
+  // Move focus only after the current answer or error has reached the DOM.
+  useEffect(() => {
+    if (busy || (!view && !failure)) return;
+    const frame = requestAnimationFrame(() => {
       region.current?.focus({ preventScroll: true });
-      if (scroll != null) window.scrollTo?.(0, scroll);
+      if (!failure && view?.scroll != null) window.scrollTo?.(0, view.scroll);
+      else if (!failure && window.innerHeight >= 660)
+        controls.current?.scrollIntoView?.({ block: "start" });
       else region.current?.scrollIntoView?.({ block: "start" });
     });
-  }
+    return () => cancelAnimationFrame(frame);
+  }, [busy, view, failure]);
 
   function show(
     result: GameResult,
@@ -66,7 +71,6 @@ export default function useSearch({ restore, record }: Options) {
     const opening = action === "open" && view !== null;
     const entry: Snapshot = {
       result,
-      scroll: 0,
       source: action === "new" || !view ? page : view.source,
       parent: opening
         ? window.history.state?.nbaView
@@ -93,7 +97,6 @@ export default function useSearch({ restore, record }: Options) {
     }
     setView(entry);
     if (action === "new") record?.(page, result);
-    focus();
   }
 
   async function search(page: SearchInput, action: Action = "new") {
@@ -107,6 +110,8 @@ export default function useSearch({ restore, record }: Options) {
     try {
       const result = await runSearch(page, controller.signal);
       if (active.current !== controller) return;
+      if (controller.signal.aborted)
+        throw new DOMException("Timed out", "AbortError");
       show(result, page, action, scroll);
     } catch (error) {
       if (active.current !== controller) return;
@@ -128,7 +133,6 @@ export default function useSearch({ restore, record }: Options) {
         page,
         action,
       });
-      focus();
     } finally {
       window.clearTimeout(timer);
       if (active.current === controller) {
@@ -158,11 +162,13 @@ export default function useSearch({ restore, record }: Options) {
     }
 
     const snapshot = trail.current.get(window.history.state?.nbaView);
-    if (!snapshot) return;
+    if (!snapshot) {
+      if (window.history.state?.nbaView) reset();
+      return;
+    }
     stop();
     restore(snapshot.source);
     setView(snapshot);
-    focus(snapshot.scroll);
   });
 
   useEffect(() => {
@@ -172,7 +178,6 @@ export default function useSearch({ restore, record }: Options) {
     return () => {
       window.removeEventListener("popstate", onNavigation);
       cancelAnimationFrame(initial);
-      cancelAnimationFrame(frame.current);
       active.current?.abort();
       active.current = null;
     };
@@ -193,6 +198,7 @@ export default function useSearch({ restore, record }: Options) {
     busy,
     failure,
     region,
+    controls,
     search,
     reset,
     retry,

@@ -71,7 +71,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
     initial.split_by_player ? String(initial.split_by_player) : "",
   );
   const [error, setError] = useState("");
-  const names = useIdentities(request);
+  const { names, retry } = useIdentities(request);
   const season = currentSeasonYear();
   const seasons = Array.from({ length: season - 1995 }, (_, index) =>
     seasonName(season - index),
@@ -300,11 +300,18 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
         />
       </div>
       <p className={styles.hint}>
-        {names === null
-          ? "Name suggestions unavailable. Enter IDs."
-          : names
-            ? "Enter names or IDs separated by commas. Suggestions use the selected season."
-            : "Loading names… You can also enter IDs."}
+        {names === null ? (
+          <>
+            Name suggestions unavailable. Enter IDs or{" "}
+            <Button size="sm" onClick={retry}>
+              Retry names
+            </Button>
+          </>
+        ) : names ? (
+          "Enter names or IDs separated by commas. Suggestions use the selected season."
+        ) : (
+          "Loading names… You can also enter IDs."
+        )}
       </p>
 
       <details
@@ -365,6 +372,8 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
       </details>
       {request.period && (
         <p className={styles.hint}>
+          {request.period === "OT" &&
+            "All overtime periods in a game count together. "}
           Periods can’t be combined with full-game participation, ratings or
           sequences. Wins and losses use the final score.
         </p>
@@ -432,7 +441,11 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
                   )
                 }
               >
-                {request.period && key === "average" ? "Per period" : label}
+                {request.period && key === "average"
+                  ? request.period === "OT"
+                    ? "Per OT game"
+                    : "Per period"
+                  : label}
               </option>
             ))}
           </select>
@@ -441,7 +454,9 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
           {streak
             ? "Minimum streak"
             : request.period
-              ? "Minimum periods"
+              ? request.period === "OT"
+                ? "Min. OT games"
+                : "Minimum periods"
               : "Minimum games"}
           <input
             type="number"

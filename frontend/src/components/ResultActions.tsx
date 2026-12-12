@@ -1,5 +1,6 @@
 import type { GameResult } from "../api/search";
 import { Button } from "../design-system";
+import { shownLog } from "../lib/search";
 import { shareUrl } from "../lib/answerLink";
 import { download, exportScope, report } from "../lib/resultExport";
 import CopyButton from "./CopyButton";
@@ -22,10 +23,13 @@ export default function ResultActions({ result }: { result: GameResult }) {
         <summary>Export</summary>
         <div className={styles.export}>
           <p>{exportScope(result)}. Full sample figures are retained.</p>
-          {result.drill == null && (
+          {!shownLog(result) && (
             <p>
               Open a group to export individual{" "}
-              {result.request.period ? "periods" : "games"}.
+              {result.request.period && result.request.period !== "OT"
+                ? "periods"
+                : "games"}
+              .
             </p>
           )}
           {Object.entries(formats).map(([ext, { label, type }]) => (

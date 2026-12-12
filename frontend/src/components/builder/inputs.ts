@@ -14,7 +14,8 @@ export function useIdentities({ season, season_type }: GameRequest) {
     key: string;
     data: Identities | null;
   }>();
-  const key = season + season_type;
+  const [attempt, setAttempt] = useState(0);
+  const key = season + season_type + attempt;
   useEffect(() => {
     let active = true;
     seasonIdentities(season, season_type).then(
@@ -29,7 +30,10 @@ export function useIdentities({ season, season_type }: GameRequest) {
       active = false;
     };
   }, [key, season, season_type]);
-  return loaded?.key === key ? loaded.data : undefined;
+  return {
+    names: loaded?.key === key ? loaded.data : undefined,
+    retry: () => setAttempt((number) => number + 1),
+  };
 }
 
 export function normalize(name: string) {
