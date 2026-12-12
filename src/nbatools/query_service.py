@@ -959,11 +959,11 @@ def _build_query_metadata(
     if alternates:
         meta["alternates"] = alternates
 
-    # Some rolling windows explicitly use the snapshot's latest available day.
-    if parsed.get("fuzzy_date_window") and meta.get("current_through"):
+    cutoff, requested_end = meta.get("current_through"), meta.get("end_date")
+    if parsed.get("fuzzy_date_window") and cutoff and requested_end and cutoff < requested_end:
         existing = meta.get("notes") or []
         meta["notes"] = list(existing) + [
-            f"This rolling window ends at the snapshot cutoff, {meta['current_through']}."
+            f"The requested window ends {requested_end}. Games are loaded through {cutoff}."
         ]
 
     return meta

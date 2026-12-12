@@ -5,10 +5,8 @@ from io import StringIO
 import pandas as pd
 import pytest
 
-from nbatools.commands._date_utils import current_query_date
 from nbatools.commands._seasons import request_calendar
 from nbatools.commands.format_output import METADATA_LABEL, parse_labeled_sections
-from nbatools.commands.freshness import compute_current_through
 from nbatools.commands.natural_query import (
     parse_query,
 )
@@ -71,19 +69,33 @@ def test_qualified_current_season_win_board_keeps_one_calendar_season(qualifier)
 
 
 def test_parse_matchup_last_30_days():
-    parsed = parse_query("Jokic vs Lakers last 30 days")
-    # Anchor to data end date when data is stale, otherwise the request day
-    ct = compute_current_through("2025-26", "Regular Season")
-    anchor = (
-        pd.Timestamp(ct) if ct and pd.Timestamp(ct) < current_query_date() else current_query_date()
-    )
-    expected_start = (anchor - pd.Timedelta(days=29)).date().isoformat()
-    expected_end = anchor.date().isoformat()
+    with request_calendar(date(2026, 4, 30)):
+        parsed = parse_query("Jokic vs Lakers last 30 days")
 
     assert parsed["season"] == "2025-26"
     assert parsed["route"] == "player_game_finder"
-    assert parsed["route_kwargs"]["start_date"] == expected_start
-    assert parsed["route_kwargs"]["end_date"] == expected_end
+    assert parsed["route_kwargs"]["start_date"] == "2026-04-01"
+    assert parsed["route_kwargs"]["end_date"] == "2026-04-30"
+
+
+def test_spelled_day_window_is_distinct_from_the_last_seven_games():
+    with request_calendar(date(2026, 4, 30)):
+        days = parse_query("Lakers record last seven days")["route_kwargs"]
+        games = parse_query("Lakers record last seven games")["route_kwargs"]
+    assert (days["start_date"], days["end_date"], days.get("last_n")) == (
+        "2026-04-24",
+        "2026-04-30",
+        None,
+    )
+    assert (games.get("start_date"), games.get("end_date"), games["last_n"]) == (None, None, 7)
+
+
+def test_compound_day_count_and_invalid_window():
+    with request_calendar(date(2026, 4, 30)):
+        days = parse_query("Lakers record over the past twenty-one days")["route_kwargs"]
+        invalid = parse_query("Lakers record last 0 days")["route_kwargs"]
+    assert (days["start_date"], days["end_date"]) == ("2026-04-10", "2026-04-30")
+    assert "invalid_date" in invalid["unsupported_filters"]
 
 
 @pytest.mark.needs_data
