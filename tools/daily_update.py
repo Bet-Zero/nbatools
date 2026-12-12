@@ -16,6 +16,7 @@ import re
 import shutil
 import sys
 import tempfile
+from contextlib import redirect_stdout
 from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
@@ -115,7 +116,8 @@ def _advance(store, code, work, old, replay, exact):
     cache = SourceCache(store / "cache")
     cache.require_transport_unblocked()
     report = {}
-    prepare_candidate(work, stage, old, checked, cache, inventory, report, capture=capture)
+    with redirect_stdout(sys.stderr):
+        prepare_candidate(work, stage, old, checked, cache, inventory, report, capture=capture)
     summary = dict(
         target="isolated",
         production_writes=0,

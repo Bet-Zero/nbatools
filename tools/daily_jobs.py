@@ -1,0 +1,217 @@
+"""Exercise one disabled production responsibility against isolated storage.
+
+Invoke manually. Nothing registers a schedule, sends notifications or deletes objects.
+The cutover owner must retire the matching trial/monitor/restore job before enabling
+its replacement. The trial's two slots are Eastern; monitoring and restore use UTC.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import tempfile
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from time import monotonic
+
+from nbatools.data.generation_manifest import MANIFEST_PATH, parse_generation_files
+from nbatools.pipeline.generation_refresh import plan_retention
+from tools import daily_store as store
+from tools import daily_update as update
+from tools.daily_data_trial import EASTERN
+from tools.readiness_refresh import _write
+
+LIMIT_HOURS = 24
+RECOVERY_HOURS = 8
+
+
+def slot(task, now):
+    """Return the due time and, for a retry, the matching first attempt."""
+    if now.utcoffset() is None:
+        raise ValueError("A timezone is required")
+    utc = now.astimezone(UTC).replace(second=0, microsecond=0)
+    if task == "update":
+        eastern = utc.astimezone(EASTERN)
+        first = eastern.replace(hour=9, minute=17)
+        retry = eastern.replace(hour=13, minute=17)
+        if eastern >= retry:
+            return retry, first
+        return (first if eastern >= first else None), None
+    if task == "monitor":
+        eligible = utc - timedelta(minutes=17)
+        return eligible.replace(hour=eligible.hour - eligible.hour % 2, minute=17), None
+    if task == "restore":
+        first = utc.replace(day=1, hour=11, minute=43)
+        return (first if utc >= first else None), None
+    raise ValueError("Unknown isolated responsibility")
+
+
+def _record(root, task, stamp):
+    return root / "runs" / f"{task}-{stamp.astimezone(UTC):%Y%m%dT%H%M}.json"
+
+
+def _incident(task, retry, result):
+    if result["state"] not in {"failed", "pending"}:
+        return None
+    if task == "update":
+        return (
+            "Keep the last verified generation. Inspect missing games, source captures, "
+            "backup and probes before retrying."
+            if retry
+            else "Leave the active version unchanged. Retry at 13:17 Eastern."
+        )
+    if task == "restore":
+        return "Check the archive and receipt. Preserve both active and rollback versions."
+    return "Inspect the active receipt, health, missing games and backup immediately."
+
+
+def run(root, task, *, at=None, replay=None, exact=None):
+    """One claim and receipt per due slot. Real scheduling and notification delivery are absent."""
+    now = at or datetime.now(UTC)
+    due, first = slot(task, now)
+    if due is None:
+        return {"state": "not_due"}
+    if (replay is not None) != (task == "update" and at is not None):
+        raise ValueError("Simulated update slots require retained observations")
+    path = _record(root, task, due)
+    with store.exclusive(root) as code:
+        if path.exists():
+            previous = store.read(path)
+            if previous["state"] == "pending":
+                return dict(
+                    previous,
+                    action=_incident(task, first is not None, previous),
+                    notification_required=True,
+                )
+            return previous
+        if first is not None:
+            morning = _record(root, task, first)
+            if morning.exists() and store.read(morning)["state"] in {"unchanged", "verified"}:
+                return {"state": "retry_unnecessary"}
+        base = dict(
+            target="isolated",
+            production_writes=0,
+            task=task,
+            slot=due.isoformat(),
+            checked_at=now.isoformat(),
+            replay=at is not None,
+            code=code,
+        )
+        store._write_once(path, store.encode(dict(base, state="pending")))
+    started = monotonic()
+    try:
+        if task == "update":
+            if replay is not None:
+                observed = store.read(replay / "core-observation.json")["games_due"]["checked_at"]
+                if (
+                    not timedelta(0)
+                    <= now - datetime.fromisoformat(observed)
+                    <= timedelta(hours=LIMIT_HOURS)
+                ):
+                    raise ValueError("Retained evidence is outside the simulated slot")
+            result = update.advance(root, replay=replay, exact=exact)
+        elif task == "monitor":
+            result = update.monitor(root, checked=at)
+        else:
+            with tempfile.TemporaryDirectory(prefix="nba-monthly-") as temp:
+                result = update.clean_restore(root, Path(temp) / "restore")
+    except Exception as error:
+        result = dict(state="failed", error=f"{type(error).__name__}: {error}"[:500])
+    elapsed = round(monotonic() - started, 3)
+    if task == "restore" and elapsed > RECOVERY_HOURS * 3600:
+        result.update(state="failed", error="Eight-hour recovery target missed")
+    action = _incident(task, first is not None, result)
+    # A successful restore or monitor checks a full matching archive. Identical
+    # unchanged snapshots can be older than 24 hours without losing any bytes.
+    response = dict(
+        base,
+        state=result["state"],
+        elapsed_seconds=elapsed,
+        result=result,
+        action=action,
+        notification_required=bool(action) and (task != "update" or first is not None),
+        max_loss_hours=LIMIT_HOURS,
+        max_recovery_hours=RECOVERY_HOURS,
+        verified_loss_hours=0
+        if result["state"] in {"verified", "healthy", "unchanged", "restored"}
+        else None,
+    )
+    _write(path, response)
+    return response
+
+
+def retention(root):
+    """Size the immutable objects and simulate only. Never infer external usage."""
+    with store.exclusive(root) as code:
+        current = store.verified_active(root, code)
+        pointer = current
+        ordered = []
+        manifests = {}
+        sizes = {}
+        objects = {}
+        backups = 0
+        while True:
+            generation = pointer["generation_id"]
+            ordered.append(generation)
+            path = root / store.TREES / generation / MANIFEST_PATH
+            if store.digest(path) != pointer["manifest_sha256"]:
+                raise ValueError("Retention needs every original manifest")
+            sizes[generation] = path.stat().st_size
+            entries = parse_generation_files(store.read(path), generation)
+            manifests[generation] = entries
+            for name, item in entries.items():
+                key = item.object_key(generation, name)
+                identity = (item.size_bytes, item.sha256)
+                if objects.setdefault(key, identity) != identity:
+                    raise ValueError("Conflicting reused bytes")
+            backups += (root / "backups" / generation / "generation.zip").stat().st_size
+            if pointer["previous_generation_id"] is None:
+                break
+            record = store.read(root / "receipts" / f"{pointer['receipt_sha256']}.json")
+            pointer = store.previous_pointer(root, record)
+        keep = {current["generation_id"], current["previous_generation_id"]}
+        planned = plan_retention(ordered, manifests, sizes, protected=keep, keep=4)
+        external = sorted(
+            {
+                item.storage_generation
+                for generation in planned.kept
+                for item in manifests[generation].values()
+                if item.storage_generation and item.storage_generation not in manifests
+            }
+        )
+        bytes_known = sum(size for size, _ in objects.values()) + sum(sizes.values())
+        return dict(
+            state="simulation",
+            production_writes=0,
+            deleted_objects=0,
+            retained=planned.kept,
+            protected_origins=sorted(planned.retained_sources + external),
+            known_data_and_manifest_bytes=bytes_known,
+            known_objects=len(objects) + len(sizes),
+            backup_archive_bytes=backups,
+            proposed_objects=len(planned.proposed_deletions),
+            proposed_bytes=sum(planned.proposed_deletions.values()),
+            external_usage_and_origin_manifest_bytes_unknown=True,
+        )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("task", choices=("update", "monitor", "restore", "retention"))
+    parser.add_argument("store", type=Path)
+    parser.add_argument("--at", type=datetime.fromisoformat, help="Explicit rehearsal instant")
+    parser.add_argument("--replay", type=Path)
+    parser.add_argument("--exact", type=Path)
+    args = parser.parse_args()
+    root = args.store.absolute()
+    if args.task == "retention":
+        result = retention(root)
+    else:
+        result = run(root, args.task, at=args.at, replay=args.replay, exact=args.exact)
+    print(json.dumps(result, sort_keys=True, indent=2))
+    return int(result["state"] in {"failed", "pending"})
+
+
+if __name__ == "__main__":
+    sys.exit(main())
