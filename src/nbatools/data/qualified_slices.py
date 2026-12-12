@@ -35,6 +35,9 @@ logger = logging.getLogger(__name__)
 ROOT = Path("qualified_slices")
 RECEIPT = "receipt.json"
 SEASON_TYPES = {"Regular Season": "regular_season", "Playoffs": "playoffs"}
+CONTEXT_TABLES = frozenset(
+    {"team_game_advanced", "team_season_advanced", "standings_snapshots", "rosters"}
+)
 ANCHORS = frozenset({"games", "schedule", "team_game_stats"})
 _DIGEST = re.compile(r"[0-9a-f]{64}")
 
@@ -123,7 +126,26 @@ def _validate_receipt(receipt: dict, season: str, kind: str) -> dict[str, str]:
         ) or not _DIGEST.fullmatch(digest):
             raise ValueError("Unexpected qualified availability source path")
         bound[path] = digest
+    withheld = receipt.get("withheld_files", {})
+    # These immutable context files can survive a daily advance. They cannot serve
+    # against a changed population until separately requalified.
+    optional = {
+        f"raw/{name}/{season if name == 'rosters' else suffix}.csv" for name in CONTEXT_TABLES
+    }
+    if not isinstance(withheld, dict) or set(withheld) & set(bound):
+        raise ValueError("Invalid inactive slice files")
+    for path, digest in withheld.items():
+        if (
+            path not in optional
+            and path not in {f"{availability}.csv", f"{availability}.imports.json"}
+            and not re.fullmatch(r"raw/player_game_availability_sources/[A-Za-z0-9._-]+", path)
+        ) or not _DIGEST.fullmatch(digest):
+            raise ValueError("Unexpected inactive context file")
     return bound
+
+
+def _all_files(receipt, season, kind):
+    return {**_validate_receipt(receipt, season, kind), **receipt.get("withheld_files", {})}
 
 
 def read_slice(season: str, kind: str) -> dict | None:
@@ -138,7 +160,7 @@ def read_slice(season: str, kind: str) -> dict | None:
         return None
     try:
         receipt = json.loads(data_read_text(path))
-        bound = _validate_receipt(receipt, season, kind)
+        bound = _all_files(receipt, season, kind)
         inventory = verified_generation_files()
         if inventory is not None and any(
             (entry := inventory.get((root / path).as_posix())) is None or entry.sha256 != digest
@@ -151,7 +173,7 @@ def read_slice(season: str, kind: str) -> dict | None:
 
 
 _SERVED: dict[str, dict[tuple[str, str], dict]] = {}
-_SERVED_PATHS: dict[str, dict[str, str]] = {}
+_SERVED_PATHS: dict[str, dict[str, str | None]] = {}
 _SERVED_LOCK = Lock()
 _SLICE_DIR = re.compile(r"(\d{4}-\d{2})_(regular_season|playoffs)")
 _KINDS = {value: key for key, value in SEASON_TYPES.items()}
@@ -188,8 +210,8 @@ def served_slices() -> dict[tuple[str, str], dict]:
     return slices
 
 
-def served_paths() -> dict[str, str]:
-    """Map each served slice file's ordinary logical path to where it is stored."""
+def logical_slice_paths() -> dict[str, str | None]:
+    """Resolve active paths and explicitly block fallback for inactive context files."""
     if current_data_generation() == LEGACY_GENERATION:
         return {}
     key = data_source_cache_key()
@@ -201,9 +223,16 @@ def served_paths() -> dict[str, str]:
         root = directory(season, kind)
         for path in _validate_receipt(receipt, season, kind):
             paths[path] = (root / path).as_posix()
+        for path in receipt.get("withheld_files", {}):
+            paths[path] = None
     with _SERVED_LOCK:
         _SERVED_PATHS[key] = paths
     return paths
+
+
+def served_paths() -> dict[str, str]:
+    """Map each served slice file's ordinary logical path to where it is stored."""
+    return {key: value for key, value in logical_slice_paths().items() if value is not None}
 
 
 def reset_served_slices_cache() -> None:
@@ -239,7 +268,7 @@ def validate_staged_slices(stage: Path) -> None:
         season, kind = receipt["season"], receipt["season_type"]
         if slice_dir != stage / directory(season, kind):
             raise ValueError("Qualified slice path does not match its receipt")
-        bound = _validate_receipt(receipt, season, kind)
+        bound = _all_files(receipt, season, kind)
         parts = {
             p.relative_to(slice_dir).as_posix(): p for p in slice_dir.rglob("*") if p.is_file()
         }
@@ -296,6 +325,7 @@ def build_receipt(
     source_schedule_sha256: str,
     datasets: tuple[str, ...],
     unqualified_metrics: dict[str, list[str]] | None = None,
+    withheld_files: dict[str, str] | None = None,
 ) -> dict:
     """Build a checked receipt for the selected files without changing full-slice acceptance."""
     receipt = {
@@ -316,7 +346,9 @@ def build_receipt(
     if unqualified_metrics:
         receipt["unqualified_metrics"] = unqualified_metrics
     availability = f"raw/player_game_availability/{directory(season, kind).name}.csv"
-    if (root / availability).is_file():
+    if withheld_files:
+        receipt["withheld_files"] = dict(withheld_files)
+    if (root / availability).is_file() and availability not in (withheld_files or {}):
         from nbatools.pipeline.pull_player_game_availability import validate_publication
 
         validate_publication(root)

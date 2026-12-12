@@ -85,16 +85,16 @@ def stored_paths_only() -> Iterator[None]:
         _STORED_PATHS_ONLY.reset(token)
 
 
-def _slice_paths() -> Mapping[str, str]:
+def _slice_paths() -> Mapping[str, str | None]:
     if _STORED_PATHS_ONLY.get():
         return {}
-    from nbatools.data.qualified_slices import served_paths
+    from nbatools.data.qualified_slices import logical_slice_paths
 
     with stored_paths_only():
-        return served_paths()
+        return logical_slice_paths()
 
 
-def _stored_path(path: str | Path) -> str | Path:
+def _stored_path(path: str | Path) -> str | Path | None:
     """Return where a logical path is stored: a current-season slice file, or itself."""
     if Path(path).is_absolute():
         return path
@@ -228,19 +228,29 @@ def reset_data_source_cache() -> None:
 
 def data_exists(path: str | Path) -> bool:
     """Return whether a logical data path exists in the configured source."""
-    return _get_data_source().exists(_stored_path(path))
+    stored = _stored_path(path)
+    return stored is not None and _get_data_source().exists(stored)
 
 
 def data_path(path: str | Path) -> Path:
     """Resolve a logical data path to a local filesystem path."""
-    return _get_data_source().resolve_path(_stored_path(path))
+    stored = _stored_path(path)
+    if stored is None:
+        raise FileNotFoundError(f"Awaiting matching qualification for {path}")
+    return _get_data_source().resolve_path(stored)
 
 
 def data_glob(pattern: str | Path) -> list[Path]:
     """Return logical data paths matching ``pattern``, current-season slices included."""
     matches = _get_data_source().glob(pattern)
     rel_pattern = _logical_relative_path(pattern).as_posix()
-    served = [Path("data") / path for path in _slice_paths() if fnmatch.fnmatch(path, rel_pattern)]
+    index = _slice_paths()
+    matches = [p for p in matches if index.get(_logical_relative_path(p).as_posix(), p) is not None]
+    served = [
+        Path("data") / path
+        for path, stored in index.items()
+        if stored is not None and fnmatch.fnmatch(path, rel_pattern)
+    ]
     if not served:
         return matches
     return sorted(set(matches) | set(served))
@@ -254,7 +264,7 @@ def data_prefetch(paths: Iterable[str | Path]) -> None:
     """
     source = _get_data_source()
     if isinstance(source, _R2DataSource):
-        source.prefetch(_stored_path(path) for path in paths)
+        source.prefetch(item for path in paths if (item := _stored_path(path)) is not None)
 
 
 def data_read_csv(path: str | Path, *args: Any, **kwargs: Any) -> pd.DataFrame:

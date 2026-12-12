@@ -5,6 +5,8 @@ import json
 from collections import Counter
 from copy import deepcopy
 from dataclasses import replace
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -30,10 +32,14 @@ def transition(restored_data):
     )
     after = deepcopy(prior)
     records = {r["name"]: r for r in after["validation"]["datasets"]}
-    assert set(records) == evidence.DAILY_DATASETS
+    assert set(records) >= evidence.DAILY_DATASETS
     records["player_game_stats"]["file_sha256"] = "1" * 64
     revised = json.dumps(after, sort_keys=True)
-    inputs = {row["path"]: row["file_sha256"] for row in records.values()}
+    inputs = {
+        row["path"]: row["file_sha256"]
+        for row in records.values()
+        if row["name"] in evidence.DAILY_DATASETS
+    }
     inputs[evidence.RECEIPT] = evidence.sha(revised.encode())
     generation = evidence.candidate_name(inputs, approved.base_manifest_sha256)
     changed = {
@@ -65,6 +71,8 @@ def transition(restored_data):
     )
     with (restored_data / evidence.SLICE / records["games"]["path"]).open() as stream:
         dates = Counter(row["game_date"] for row in csv.DictReader(stream))
+    day = datetime.fromisoformat(checked).astimezone(ZoneInfo("America/Detroit")).date()
+    yesterday = str(day - timedelta(days=1))
     answers = {
         key: evidence.sha(key.encode())
         for key in ("historical", "current_record", "current_blocks", "current_assists")
@@ -101,8 +109,8 @@ def transition(restored_data):
             sources=sources,
             changed_files=sorted(changed),
             finals_by_date=dict(dates),
-            yesterday=after["through"],
-            yesterday_games=dates[after["through"]],
+            yesterday=yesterday,
+            yesterday_games=dates[yesterday],
             latest_complete_slate=after["through"],
             finals=records["games"]["row_count"],
             team_rows=records["team_game_stats"]["row_count"],
@@ -153,7 +161,7 @@ def test_receipt_and_tampering(transition):
         ("served_probe.monitor", 1),
         ("observation.yesterday_games", False),
         ("observation.yesterday_games", -1),
-        ("observation.yesterday_games", 0),
+        ("observation.yesterday_games", 92),
         ("observation.sources.finder.sha256", "b" * 64),
         ("observation.sources.player_logs.blob", "a" * 40),
         ("backup.archive_sha256", "a" * 64),

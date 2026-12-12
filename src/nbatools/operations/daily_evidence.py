@@ -15,7 +15,7 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from nbatools.data.generation_manifest import manifest_bytes, parse_generation_files
-from nbatools.data.qualified_slices import RECEIPT, _validate_receipt, directory
+from nbatools.data.qualified_slices import CONTEXT_TABLES, RECEIPT, _all_files, directory
 
 SEASON = "2026-27"
 KIND = "Regular Season"
@@ -81,6 +81,32 @@ def candidate_name(hashes: dict, base_sha256: str) -> str:
     return f"daily-shadow-{fingerprint[:24]}"
 
 
+def context_after(prior, inputs, player_rows, *, drop_availability=False):
+    """Preserve approved extra tables only when their original inputs still apply."""
+    records = {row["name"]: row for row in prior["validation"]["datasets"]}
+    _require(DAILY_DATASETS <= records.keys() <= DAILY_DATASETS | CONTEXT_TABLES, "daily scope")
+    changed = {
+        name for name in RAW if records[name]["file_sha256"] != inputs[records[name]["path"]]
+    }
+    inactive = set()
+    if changed & {"team_game_stats", "games"}:
+        inactive.update(CONTEXT_TABLES - {"rosters"})
+    if player_rows != records["player_game_stats"]["row_count"]:
+        inactive.add("rosters")
+    withheld = dict(prior.get("withheld_files", {}))
+    for name in inactive & records.keys():
+        source = records[name]
+        withheld[source["path"]] = source["file_sha256"]
+    if drop_availability:
+        _require(
+            changed & {"games", "team_game_stats", "player_game_stats"}
+            and prior.get("supplemental_files"),
+            "unrelated availability change",
+        )
+        withheld.update(prior["supplemental_files"])
+    return tuple(name for name in records if name not in inactive), withheld
+
+
 def _scope(manifest, generation, digest, raw):
     _require(sha(manifest_bytes(manifest)) == digest, "manifest identity")
     entries = parse_generation_files(manifest, generation)
@@ -89,12 +115,12 @@ def _scope(manifest, generation, digest, raw):
         sha(raw.encode()) == item.sha256 and len(raw.encode()) == item.size_bytes, "slice body"
     )
     scope = json.loads(raw)
-    bound = _validate_receipt(scope, SEASON, KIND)
+    bound = _all_files(scope, SEASON, KIND)
     datasets = scope["validation"]["datasets"]
     _require(
-        {row["path"] for row in datasets} == FILES
-        and {row["name"] for row in datasets} == DAILY_DATASETS
-        and len(datasets) == len(DAILY_DATASETS)
+        {row["path"] for row in datasets if row["name"] in DAILY_DATASETS} == FILES
+        and DAILY_DATASETS <= {row["name"] for row in datasets} <= DAILY_DATASETS | CONTEXT_TABLES
+        and len({row["name"] for row in datasets}) == len(datasets)
         and scope["unqualified_metrics"] == {"team_game_stats": ["tov"]},
         "season, dataset or metric scope",
     )
@@ -237,12 +263,21 @@ def verify_transition(receipt: dict, authority: DailyAuthority):
         and len(changed) > 1
         and str(SLICE / RECEIPT) in changed
         and sorted(changed) == receipt["observation"]["changed_files"]
-        and old.get("supplemental_files") == new.get("supplemental_files")
         and new["through"] >= old["through"]
         and _time(new["source_as_of"]) >= _time(old["source_as_of"]),
         "out-of-scope or stale candidate",
     )
     inputs = {path: after[str(SLICE / path)].sha256 for path in (*FILES, RECEIPT)}
+    dropped = bool(old.get("supplemental_files")) and not new.get("supplemental_files")
+    names, withheld = context_after(
+        old, inputs, receipt["observation"]["player_rows"], drop_availability=dropped
+    )
+    _require(
+        set(names) == {item["name"] for item in new["validation"]["datasets"]}
+        and new.get("withheld_files", {}) == withheld
+        and (dropped or old.get("supplemental_files") == new.get("supplemental_files")),
+        "inactive context or supplemental files",
+    )
     _require(generation == candidate_name(inputs, authority.base_manifest_sha256), "candidate ID")
     _sources(receipt, new, authority)
     return new

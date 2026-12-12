@@ -22,7 +22,7 @@ from nbatools.data.generation_manifest import (
     plan_object_reuse,
 )
 from nbatools.data.qualified_slices import RECEIPT, build_receipt, directory
-from nbatools.operations.daily_evidence import DAILY_DATASETS, candidate_name
+from nbatools.operations.daily_evidence import DAILY_DATASETS, candidate_name, context_after
 from nbatools.pipeline import (
     build_game_features,
     build_league_season_stats,
@@ -413,19 +413,28 @@ def prepare_candidate(
     proof = observed["sources"]["schedule"]
     schedule_raw, _ = _read_retained_original(cache, revision, proof["blob"], proof["path"])
     build_candidate(work, slice_root, schedule_raw, teams, players)
-    paths = [row["path"] for row in prior["validation"]["datasets"]]
-    datasets = tuple(row["name"] for row in prior["validation"]["datasets"])
+    core = [row for row in prior["validation"]["datasets"] if row["name"] in DAILY_DATASETS]
+    paths = [row["path"] for row in core]
+    datasets = tuple(row["name"] for row in core)
     require_daily_schema(datasets, expected_headers, slice_root)
     # Stable across reruns of identical inputs. Observations still record their actual run time.
     hashed_inputs = {
         path: sha256((slice_root / path).read_bytes()).hexdigest() for path in sorted(paths)
     }
-    if all(
-        hashed_inputs[row["path"]] == row["file_sha256"] for row in prior["validation"]["datasets"]
-    ):
+    active, withheld = context_after(prior, hashed_inputs, len(players))
+    if all(hashed_inputs[row["path"]] == row["file_sha256"] for row in core):
         generation = receipt["generation_id"]
         footprint = {"planned_candidate_puts": 0, "planned_candidate_write_bytes": 0}
     else:
+        if prior.get("supplemental_files"):
+            from nbatools.pipeline.pull_player_game_availability import validate_publication
+
+            try:
+                validate_publication(slice_root)
+            except ValueError:
+                active, withheld = context_after(
+                    prior, hashed_inputs, len(players), drop_availability=True
+                )
         refreshed = build_receipt(
             slice_root,
             season=SEASON,
@@ -436,7 +445,8 @@ def prepare_candidate(
             observed_at=proof["source_as_of"],
             source_as_of=proof["source_as_of"],
             source_schedule_sha256=proof["sha256"],
-            datasets=datasets,
+            datasets=active,
+            withheld_files=withheld,
             unqualified_metrics=prior.get("unqualified_metrics"),
         )
         _write(slice_root / RECEIPT, refreshed)
@@ -461,7 +471,9 @@ def prepare_candidate(
         _, footprint = plan_object_reuse(candidate_manifest, base_manifest)
     report.update(candidate=generation, object_reuse=footprint)
     # The candidate is staged locally. It cannot authorize production publication.
-    report["validated_datasets"] = sorted(datasets)
+    report["validated_datasets"] = sorted(active)
+    if withheld:
+        report["withheld_context"] = sorted(withheld)
     report["production_writes"] = 0
 
 
