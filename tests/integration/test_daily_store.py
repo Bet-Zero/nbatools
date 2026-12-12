@@ -158,3 +158,19 @@ def test_bare_generation_and_manifest_cannot_masquerade_as_predecessor(tmp_path)
     (tmp_path / "receipts" / f"{digest}.json").write_bytes(raw)
     with pytest.raises(ValueError, match="Incomplete predecessor"):
         store.previous_pointer(tmp_path, dict(base_receipt_sha256=digest))
+
+
+def test_controlled_seed_requires_reviewed_receipt_and_matching_manifest(tmp_path, monkeypatch):
+    doc = dict(
+        production_writes=0,
+        candidate=dict(candidate_generation="court-test", reuse_manifest_sha256="a" * 64),
+    )
+    receipt = tmp_path / "qualification.json"
+    receipt.write_bytes(store.encode(doc))
+    key = store.digest(receipt)
+    monkeypatch.setitem(store.QUALIFIED, key, ("court-test", "a" * 64, NOW.isoformat()))
+    pointer = store.previous_pointer(tmp_path, dict(base_receipt_sha256=key))
+    assert pointer["manifest_sha256"] == "a" * 64
+    receipt.write_bytes(store.encode(dict(doc, production_writes=1)))
+    with pytest.raises(ValueError, match="qualification"):
+        store.previous_pointer(tmp_path, dict(base_receipt_sha256=key))

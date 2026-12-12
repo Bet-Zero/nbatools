@@ -29,6 +29,7 @@ from nbatools.operations.daily_evidence import (
 from nbatools.pipeline.generation_publication import (
     _read_local_pointer,
     _write_local_pointer_atomic,
+    validate_staged_generation,
 )
 from nbatools.pipeline.local_snapshot import check_tree, digest
 from nbatools.pipeline.official_schedule import official_final_rows
@@ -42,6 +43,15 @@ ROOT = Path(__file__).resolve().parents[1]
 # Original public backup receipt for registered activation 47599250351.
 SEED_RECEIPT = "75ee953c5f251ad777e9e9f1b8ecd40099be00ce9d9daf520eed6b3626358e76"
 SEED = "qualified-current-core-2026-v2-20261205"
+# Approved *rehearsal* baselines only. A qualification is an independent operation
+# and never enters a daily switch or a hosted activation.
+QUALIFIED = {
+    "36b55eedfda5ac0df36d1521f15ae945f835e136475a6e46310594d0e43caaa1": (
+        "court-0bf6ae8c7550a13dc6c2aa38",
+        "99a2e209916ddbc4868cd1e6e64b71cc0d2756da0cceeb6682f56be115c5dfaf",
+        "2026-12-12T13:47:00+00:00",
+    ),
+}
 MARKER = ".isolated-daily"
 POINTER = Path("data") / ACTIVE_GENERATION_PATH
 TREES = Path("data/generations")
@@ -104,6 +114,50 @@ def exclusive(store):
         yield code
 
 
+def _new_store(store, cache):
+    store.mkdir(mode=0o700)
+    if cache is not None:
+        if (
+            not (cache / "ledger.json").is_file()
+            or cache.resolve() in store.parents
+            or any(p.is_symlink() for p in cache.rglob("*"))
+        ):
+            raise ValueError("Expected an existing isolated archive cache")
+        shutil.copytree(cache, store / "cache")
+        SourceCache(store / "cache").require_transport_unblocked()
+
+
+def _finish_seed(store, code, pointer):
+    _write_local_pointer_atomic(store / POINTER, encode(pointer), expected_fingerprint=None)
+    _write_once(store / MARKER, encode({"isolated": True, "code": code, "root": str(store)}))
+    return pointer
+
+
+def seed_qualified(store: Path, source: Path, *, cache: Path | None = None):
+    """Initialize an isolated store from the exact separately checked product variant."""
+    _local(store)
+    code = code_revision()
+    report = source / "qualification.json"
+    key = digest(report)
+    if key not in QUALIFIED:
+        raise ValueError("Unrecognized isolated source qualification")
+    generation, pin, stamp = QUALIFIED[key]
+    original = source / TREES / generation
+    if original.resolve() in store.parents:
+        raise ValueError("The rehearsal cannot be created inside the qualified tree")
+    check_tree(original, pin)
+    _new_store(store, cache)
+    target = store / TREES / generation
+    shutil.copytree(original, target)
+    check_tree(target, pin)
+    manifest = validate_staged_generation(target, generation)
+    (store / "backups").mkdir()
+    archive_candidate(store, target, manifest, datetime.fromisoformat(stamp))
+    _write_once(store / "qualification.json", report.read_bytes())
+    pointer = previous_pointer(store, {"base_receipt_sha256": key})
+    return _finish_seed(store, code, pointer)
+
+
 def seed(store: Path, archive: Path, *, cache: Path | None = None):
     """Restore the reviewed archive to a fresh, dedicated directory. Never attach to live data."""
     _local(store)
@@ -113,29 +167,15 @@ def seed(store: Path, archive: Path, *, cache: Path | None = None):
     backup = read(BACKUP_RECEIPT)
     if backup["generation_id"] != SEED or digest(archive) != backup["archive_sha256"]:
         raise ValueError("Seed archive differs from registered backup")
-    store.mkdir(mode=0o700)
-    if cache is not None:
-        if not (cache / "ledger.json").is_file() or any(p.is_symlink() for p in cache.rglob("*")):
-            raise ValueError("Expected an existing isolated archive cache")
-        shutil.copytree(cache, store / "cache")
-        SourceCache(store / "cache").require_transport_unblocked()
+    _new_store(store, cache)
     backup_dir = store / "backups" / SEED
     backup_dir.mkdir(parents=True)
     local = backup_dir / "generation.zip"
     shutil.copyfile(archive, local)
     restore_backup(local, backup, store / TREES / SEED, verify_inventory_only=True)
     _write_once(backup_dir / "backup-receipt.json", BACKUP_RECEIPT.read_bytes())
-    pointer = dict(
-        schema_version=1,
-        generation_id=SEED,
-        previous_generation_id=None,
-        manifest_sha256=backup["manifest_sha256"],
-        published_at=backup["captured_at"],
-        receipt_sha256=SEED_RECEIPT,
-    )
-    _write_local_pointer_atomic(store / POINTER, encode(pointer), expected_fingerprint=None)
-    _write_once(store / MARKER, encode({"isolated": True, "code": code, "root": str(store)}))
-    return pointer
+    pointer = previous_pointer(store, {"base_receipt_sha256": SEED_RECEIPT})
+    return _finish_seed(store, code, pointer)
 
 
 def archive_candidate(store, target, manifest, checked):
@@ -301,6 +341,25 @@ def previous_pointer(store, receipt):
             published_at=backup["captured_at"],
             receipt_sha256=key,
         )
+    if key in QUALIFIED:
+        generation, pin, stamp = QUALIFIED[key]
+        report = store / "qualification.json"
+        source = read(report)
+        if (
+            digest(report) != key
+            or source["production_writes"] != 0
+            or source["candidate"]["candidate_generation"] != generation
+            or source["candidate"]["reuse_manifest_sha256"] != pin
+        ):
+            raise ValueError("Independent qualification no longer matches the isolated baseline")
+        return dict(
+            schema_version=1,
+            generation_id=generation,
+            previous_generation_id=None,
+            manifest_sha256=pin,
+            published_at=stamp,
+            receipt_sha256=key,
+        )
     prior = read(store / "receipts" / f"{key}.json")
     if (
         not {
@@ -327,7 +386,10 @@ def verified_active(store, code, *, pointer=None, verify_tree=True):
     current = pointer
     seen = set()
     expected_backup = read(BACKUP_RECEIPT)
-    while current["receipt_sha256"] != SEED_RECEIPT:
+    if current["receipt_sha256"] in QUALIFIED:
+        generation = QUALIFIED[current["receipt_sha256"]][0]
+        expected_backup = read(store / "backups" / generation / "backup-receipt.json")
+    while current["receipt_sha256"] not in {SEED_RECEIPT, *QUALIFIED}:
         key = current["receipt_sha256"]
         if not SHA.fullmatch(key) or key in seen:
             raise ValueError("Invalid or cyclic receipt chain")
@@ -361,7 +423,9 @@ def verified_active(store, code, *, pointer=None, verify_tree=True):
         )
         verify_daily_receipt(receipt, authority, rehearsal=True)
         current = previous
-    if encode(current) != encode(previous_pointer(store, {"base_receipt_sha256": SEED_RECEIPT})):
+    if encode(current) != encode(
+        previous_pointer(store, {"base_receipt_sha256": current["receipt_sha256"]})
+    ):
         raise ValueError("Seed identity changed")
     root = store / TREES / pointer["generation_id"]
     actual = verify_archive(store / "backups" / root.name, root.name, pointer["manifest_sha256"])
@@ -375,7 +439,7 @@ def verified_active(store, code, *, pointer=None, verify_tree=True):
 
 def check_answers(store, pointer, answers):
     key = pointer["receipt_sha256"]
-    if key != SEED_RECEIPT:
+    if key not in {SEED_RECEIPT, *QUALIFIED}:
         prior = read(store / "receipts" / f"{key}.json")
         if prior["reference_answers"] != answers:
             raise ValueError("Current answers differ from the verified receipt")

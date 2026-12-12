@@ -247,12 +247,13 @@ def clean_restore(store, destination):
         restored = restore_backup(folder / "generation.zip", backup, target)
         check_tree(target, active["manifest_sha256"])
         checked = datetime.fromisoformat(active["published_at"])
-        if generation != local.SEED:
+        daily = active["receipt_sha256"] not in {local.SEED_RECEIPT, *local.QUALIFIED}
+        if daily:
             receipt = local.read(store / "receipts" / f"{active['receipt_sha256']}.json")
             checked = datetime.fromisoformat(receipt["checked_at"])
         probe = local_probe(destination, generation, checked, direct=True)
         _probe_required(probe)
-        if generation != local.SEED and probe != receipt["served_probe"]:
+        if daily and probe != receipt["served_probe"]:
             raise ValueError("Clean restore differs from the previously verified service")
         seconds = round(monotonic() - started, 3)
         return dict(
@@ -274,6 +275,9 @@ def main():
     seed = actions.add_parser("seed")
     seed.add_argument("--archive", type=Path, required=True)
     seed.add_argument("--cache", type=Path)
+    qualified = actions.add_parser("seed-qualified")
+    qualified.add_argument("--source", type=Path, required=True)
+    qualified.add_argument("--cache", type=Path)
     update = actions.add_parser("advance")
     update.add_argument("--replay", type=Path, help="Retained core observation directory")
     update.add_argument("--exact", type=Path, help="Exact box captures for that replay revision")
@@ -281,7 +285,7 @@ def main():
     health.add_argument("--replay-at", type=datetime.fromisoformat)
     recover = actions.add_parser("recover-pending")
     restore = actions.add_parser("restore")
-    for action in (seed, update, health, restore, recover):
+    for action in (seed, qualified, update, health, restore, recover):
         action.add_argument("store", type=Path)
     restore.add_argument("destination", type=Path)
     args = parser.parse_args()
@@ -289,6 +293,8 @@ def main():
     try:
         if args.command == "seed":
             result = local.seed(store, args.archive, cache=args.cache)
+        elif args.command == "seed-qualified":
+            result = local.seed_qualified(store, args.source, cache=args.cache)
         elif args.command == "advance":
             result = advance(store, replay=args.replay, exact=args.exact)
         elif args.command == "restore":
