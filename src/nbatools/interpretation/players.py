@@ -156,6 +156,7 @@ def _translate(query: str, resolver: Resolver):
         1,
     )
     text = _FLOOR.sub(" ", text)
+    single_stretch = bool(re.search(r"\b(?:stretch|window|span)\b", text))
     text, sequence, length = extract_sequence(text, slots.notes)
     text = " ".join(text.split())
     rolling = sequence.get("sequence") == "rolling"
@@ -272,8 +273,18 @@ def _translate(query: str, resolver: Resolver):
         game_extreme = True
     if sequence and not rolling and not conditions:
         raise Clarification("What has to happen each game for the streak to continue?")
-    if rolling and not (rank and metric):
-        raise Clarification("Give a statistic and direction for the ranked stretches.")
+    if rolling:
+        if not (rank and metric):
+            raise Clarification("Give a statistic and direction for the ranked stretches.")
+        candidates = scope.teams if scope.team else scope.players
+        if (
+            single_stretch
+            and len(candidates) == 1
+            and group == scope.subject
+            and not (limits or slots.rank or slots.comparison)
+            and re.search(r"\b(?:best|worst|highest|lowest|most|fewest)\b", text)
+        ):
+            limits.append(1)
     if context.calculation and metric:
         raise Clarification("Choose a playoff result or a statistical measure.")
     if context.calculation and not scope.team and context.calculation != "appearances":

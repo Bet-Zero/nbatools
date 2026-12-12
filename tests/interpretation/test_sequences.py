@@ -191,3 +191,18 @@ def test_record_as_a_verb_keeps_a_count_and_its_measured_statistic():
     assert q.subject == "player" and q.calculation == "count" and q.metric == "ast"
     assert q.steps[0].last == 8 and q.steps[1].stat == "ast" and q.steps[2].wl == "W"
     assert ask("Denver record in games when Jokic recorded 10+ assists").calculation == "record"
+
+
+def test_one_named_extreme_stretch_does_not_limit_lists_or_leaderboards():
+    q = ask(
+        "What was the best 5-game stretch by three-point percentage for Luka in 2024-25, minimum 35 attempts?"
+    )
+    assert (q.width, q.metric, q.min_attempts, q.rank, q.limit) == (5, "fg3_pct", 35, "desc", 1)
+    assert ask("Miami worst three-game scoring stretch").limit == 1
+    assert ask("Jokic lowest PPG over a rolling 5-game window").limit == 1
+    assert ask("Jokic highest PPG over rolling 5-game windows").limit is None
+    assert ask("Luka best five-game scoring stretches").limit is None
+    assert ask("Which teams had the best three-game stretch by total points?").limit is None
+    assert ask("Who had the most assists in a 3-game span?").limit is None
+    assert ask("Rank Luka by highest points over a rolling five-game window").limit is None
+    assert ask("Luka top 3 five-game stretches by total assists").limit == 3
