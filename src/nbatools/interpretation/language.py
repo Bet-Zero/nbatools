@@ -18,19 +18,33 @@ class Unsupported(ValueError):
     """An expressed condition cannot be represented safely."""
 
 
-def player_id(phrase: str) -> int | None:
+def player_id(phrase: str, *, season: str | None = None) -> int | None:
     """Resolve a complete mention without choosing among people with the same name."""
     name = entity_resolution.resolve_player(phrase)
-    if name.is_ambiguous or phrase in NEVER_AUTO_RESOLVE_LAST_NAMES:
-        candidates = name.candidates or entity_resolution.player_last_name_candidates(phrase)
+    candidates = name.candidates
+    surname = entity_resolution.player_last_name_candidates(phrase) if " " not in phrase else []
+    if surname and (len(surname) > 1 or phrase in NEVER_AUTO_RESOLVE_LAST_NAMES):
+        candidates = surname
+    if len(candidates) > 1 and season:
+        # Some active slices predate the ledger. Absence there cannot resolve a collision.
+        covered = [n for n in candidates if entity_resolution.player_seasons_for_name(n, [season])]
+        candidates = covered or candidates
+    if len(candidates) > 1 or phrase in NEVER_AUTO_RESOLVE_LAST_NAMES:
         examples = ", ".join(candidates[:3])
         message = "Which player? Please give the full name."
         if examples:
             message += f" Possible matches include {examples}."
         raise Clarification(message)
-    if not name.is_confident:
+    if not candidates and phrase.count(" ") == 1:
+        # A retained first-name alias can be paired with its full surname.
+        first, last = phrase.split()
+        alias = entity_resolution.resolve_player(first)
+        if alias.is_confident and alias.source in {"nickname", "alias"}:
+            if alias.resolved in entity_resolution.player_last_name_candidates(last):
+                candidates = [alias.resolved]
+    if not candidates:
         return None
-    ids = entity_resolution.player_ids_for_name(name.resolved)
+    ids = entity_resolution.player_ids_for_name(candidates[0])
     if len(ids) > 1:
         raise Clarification("Several players share that name. Use a player ID in the builder.")
     return int(next(iter(ids))) if ids else None
@@ -60,6 +74,7 @@ def normalize(query: str) -> str:
     text = re.sub(r"(?<=[a-z])\.", "", text)
     text = re.sub(r"'s\b|[!?,():;]|\.(?!\d)", " ", text)
     text = re.sub(r"(?<=\w)\s*-\s*(?=[a-z])", " ", text)
+    text = re.sub(r"\b((?:19|20)\d\d) *[-/] *(\d{2}|\d{4})\b", r"\1-\2", text)
     # Hyphenated and written compound numerals are one value.
     text = re.sub(
         r"\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety) "

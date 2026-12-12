@@ -60,7 +60,7 @@ def test_metric_is_distinct_from_condition_and_minimum(words):
         10,
         "average",
     )
-    assert [s.model_dump(exclude_none=True) for s in result.steps] == [
+    assert [s.model_dump(exclude_none=True, exclude_defaults=True) for s in result.steps] == [
         {"wl": "W"},
         {"stat": "ast", "min_value": 5},
     ]
@@ -90,10 +90,11 @@ def test_recombination_and_direction():
 def test_last_qualifiers_and_last_appearances_are_different():
     base = "How many times did Nikola Jokić score 30+ points"
     assert [
-        s.model_dump(exclude_none=True) for s in ask(base + " in his last ten games in 2024?").steps
+        s.model_dump(exclude_none=True, exclude_defaults=True)
+        for s in ask(base + " in his last ten games in 2024?").steps
     ] == [{"last": 10}, {"stat": "pts", "min_value": 30}]
     listed = ask("Show the Joker's last 10 games with over 30 points in 2023–24")
-    assert [s.model_dump(exclude_none=True) for s in listed.steps] == [
+    assert [s.model_dump(exclude_none=True, exclude_defaults=True) for s in listed.steps] == [
         {"stat": "pts", "min_value": 31},
         {"last": 10},
     ]
@@ -158,3 +159,78 @@ def test_ambiguity(query):
 def test_unknown_condition_does_not_weaken_answer(clause):
     with pytest.raises((Unsupported, Clarification)):
         ask("Luka total points in games with 5+ assists " + clause)
+
+
+@pytest.mark.parametrize(
+    "clause",
+    [
+        "more than 4 assists",
+        "at least 5 assists",
+        "assists >= 5",
+        "five assists or more",
+        "five or more assists",
+    ],
+)
+def test_equivalent_comparison_order(clause):
+    q = ask(f"Highest PPG in wins with {clause}, min 10 games in 2024")
+    assert (q.metric, q.calculation, q.steps[-1].stat, q.steps[-1].min_value) == (
+        "pts",
+        "average",
+        "ast",
+        5,
+    )
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "Who scored the most points in a game?",
+        "Luka PPG while averaging 10+ assists",
+        "Who led the league in average rebounds with 5+ APG?",
+        "Joker and SGA combined points this season",
+        "Who scored 5+ assists in wins?",
+        "Which players with 2000 points in 2024 averaged 5 rebounds?",
+        "Who had at least 2000 points in 2024?",
+    ],
+)
+def test_do_not_confuse_grains_or_unrelated_metrics(query):
+    with pytest.raises((Unsupported, Clarification)):
+        ask(query)
+
+
+def test_names_that_can_refer_to_multiple_people(monkeypatch):
+    from nbatools.data.identity import entity_resolution as entities
+    from nbatools.interpretation.language import player_id
+
+    monkeypatch.setattr(
+        entities,
+        "resolve_player",
+        lambda phrase: entities.ResolutionResult(
+            resolved="Player Green",
+            candidates=["Player Green"],
+            confidence="confident",
+            source="alias",
+        ),
+    )
+    monkeypatch.setattr(
+        entities, "player_last_name_candidates", lambda phrase: ["Player Green", "Another Green"]
+    )
+    monkeypatch.setattr(
+        entities,
+        "player_ids_for_name",
+        lambda name: frozenset({"1"}) if name == "Player Green" else frozenset({"2"}),
+    )
+    monkeypatch.setattr(
+        entities, "player_seasons_for_name", lambda name, available: frozenset(available)
+    )
+    with pytest.raises(Clarification, match="Another Green"):
+        player_id("green", season="2024-25")
+
+
+def test_time_and_slots_survive_scope_changes():
+    result = ask(
+        "Which players had the fewest APG in losses when scoring twenty-five or more points, at least 10 games?"
+    )
+    assert result.rank == "asc" and result.metric == "ast"
+    assert result.steps[1].stat == "pts" and result.steps[1].min_value == 25
+    assert ask("How many games did SGA play in the 2025–26 season?").calculation == "count"

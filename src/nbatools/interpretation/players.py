@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass, field
+from functools import partial
 
 from pydantic import ValidationError
 
@@ -60,7 +61,9 @@ _WINDOW = re.compile(
     rf"(?:last|most recent|past) (\d+) {_GAMES}"
 )
 _CONDITION = re.compile(
-    rf"(?<!\S)(?:({_COMPARISON}) *)?(no|\d+)(\+| or more| or fewer)? ({_METRIC})\b"
+    rf"(?<!\S)(?:(score|scored|scoring|recorded|recording) )?"
+    rf"(?:({_COMPARISON}) *)?(no|\d+)(\+| or more| or fewer)? ({_METRIC})\b"
+    r"( or more| or fewer)?"
 )
 _DIRECTION = {
     "most": "desc",
@@ -84,7 +87,7 @@ _LINKS = set(
     (
         "in for by of the a an nba league player players among did do does on what which who "
         "when where had have has with they he his their was were is are and such qualifying "
-        "matching season please me tell get score scored games game times appearances"
+        "matching season please me tell get score scored games game times appearances play played "
     ).split()
 )
 
@@ -135,7 +138,12 @@ def _season(text: str, notes: list[str]):
 
 
 def _condition(match: re.Match):
-    before, number, after, stat = match.groups()
+    verb, before, number, middle, stat, suffix = match.groups()
+    if verb in {"score", "scoring", "scored"} and _STATS[stat] != "pts":
+        raise Clarification("Which statistic applies to the scoring condition?")
+    if middle and suffix:
+        raise Clarification("Choose one comparison for the game threshold.")
+    after = middle or suffix
     if stat in {"ppg", "apg", "rpg"}:
         raise Clarification("Do you mean a single-game threshold or a per-game average?")
     if before and after or number == "no" and (before or after):
@@ -220,6 +228,12 @@ def interpret(
     text = normalize(query)
     if not text or len(text.split()) > 128 or re.search(r"\d{10}", text):
         raise Clarification("Ask a single basketball question.")
+    if re.search(r"\b(?:in|for) (?:a|one|1) (?:single )?game\b", text):
+        raise Unsupported("Single-game rankings are unavailable.")
+    if re.search(rf"\b(?:19|20)\d\d(?:\+)? {_METRIC}\b", text):
+        raise Clarification(
+            "State the season as two years and give single-game filters separately."
+        )
     slots = _Slots()
     text, season, competition = _season(text, slots.notes)
     minimum = unique(
@@ -242,12 +256,27 @@ def interpret(
     if len(windows) > 1:
         raise Clarification("Choose one recent-game window.")
     text = _WINDOW.sub(" ", text)
-    conditions = [_condition(m) for m in _CONDITION.finditer(text)]
+    # Keep a reversed comparison attached to its own measure.
+    text = re.sub(
+        rf"\b({_METRIC}) *({_COMPARISON}) *(\d+)\b(?! (?:{_METRIC})\b)",
+        r"\2 \3 \1",
+        text,
+    )
+    conditions = []
+    for m in _CONDITION.finditer(text):
+        if re.search(r"\b(?:averaging|averages?|averaged|total) $", text[: m.start()]) or text[
+            m.end() :
+        ].startswith(" per game"):
+            raise Clarification("Do you mean a game threshold or a group average?")
+        conditions.append(_condition(m))
     text = _CONDITION.sub(" ", text)
     text = re.sub(r"\bper game\b", "average", text)
     text = re.sub(r"\bhow many\b", "count", text)
     with player_identity_context():
-        _consume(text.split(), slots, resolver)
+        resolve = partial(player_id, season=season) if resolver is player_id else resolver
+        _consume(text.split(), slots, resolve)
+    if len(slots.players) > 1 and "combined" in text.split():
+        raise Unsupported("A combined total across different players is unavailable.")
     if len({step["wl"] for step in slots.steps}) > 1:
         raise Clarification("Choose wins or losses.")
     slots.steps.extend(conditions)
