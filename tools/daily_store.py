@@ -73,6 +73,11 @@ QUALIFIED = {
         "32f9a33d1912e0b261ae92d2dfcc3552ce76824b2998e32ac768a9f2ff318cbf",
         "2026-12-12T13:47:00+00:00",
     ),
+    "bb155bc7dc67f10dba9846dab0635031c5dc0b1a789fafff509aa3d38e144c8b": (
+        "directory-e83a08f390561c6a656b55c5",
+        "801da27613d6fcf9fc57d7e851f85625d74dc2cf706037e7576d97df2f460028",
+        "2026-12-12T13:47:00+00:00",
+    ),
 }
 MARKER = ".isolated-daily"
 POINTER = Path("data") / ACTIVE_GENERATION_PATH

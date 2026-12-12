@@ -235,7 +235,7 @@ def test_an_earlier_approved_product_cannot_claim_a_later_qualification(tmp_path
     monkeypatch.setitem(store.QUALIFIED, identity, (generation, pin, NOW.isoformat()))
     seen = []
     monkeypatch.setattr(store, "check_tree", lambda root, digest: seen.append((root, digest)))
-    for name in ("ratings", "turnovers", "roster"):
+    for name in ("ratings", "turnovers", "roster", "boxes", "directory"):
         layer = tmp_path / name
         layer.mkdir()
         (layer / "qualification.json").write_bytes(receipt)
