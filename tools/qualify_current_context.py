@@ -35,6 +35,24 @@ from tools.cloud_nba_archive import MIRROR, fetch_capture
 from tools.daily_data_trial import KIND, SEASON, read_table
 from tools.season_rollover_source_stats import _scoped
 
+# Reproduce the original packet metadata only when all 73 original hashes and
+# the exact NBA archive revision match. New qualifications keep their real times.
+CONTEXT_PIN = "dc8c1f3d06ba4e32edeb2999f4aec682fa763d8278360fa99bb8b6533fe273b5"
+ORIGINAL_RETRIEVALS = {
+    "0022100604": "2026-12-12T13:48:56.326172+00:00",
+    "0022400596": "2026-12-12T13:48:55.820059+00:00",
+    "0042400135": "2026-12-12T14:21:27.852287+00:00",
+    "0042400143": "2026-12-12T14:21:28.109591+00:00",
+    "0042400144": "2026-12-12T14:21:28.480758+00:00",
+    "0042400157": "2026-12-12T14:21:28.763402+00:00",
+    "0042400205": "2026-12-12T14:21:29.032221+00:00",
+    "0042400234": "2026-12-12T14:21:29.259731+00:00",
+    "0042400301": "2026-12-12T14:21:29.546981+00:00",
+    "0042400314": "2026-12-12T14:21:29.826458+00:00",
+    "0042400403": "2026-12-12T14:21:30.070733+00:00",
+    "0049600008": "2026-12-12T13:48:56.820475+00:00",
+}
+
 # Paths are relative to the immutable mirror revision's nba_stats/json/.
 SOURCES = {
     "advanced": "teamgamelogs/2027/regular-season_advanced_totals.json",
@@ -175,7 +193,7 @@ def _game(gid):
     )
 
 
-def qualify_clocks(stage, read, revision, appearances, rotations):
+def qualify_clocks(stage, read, revision, appearances, rotations, *, replay_original=False):
     counts = {}
     for gid in appearances:
         season, kind, year = _game(gid)
@@ -191,7 +209,11 @@ def qualify_clocks(stage, read, revision, appearances, rotations):
             summary=paths[1],
             summary_version=2,
             revision=revision,
-            retrieved_at=datetime.fromtimestamp(paths[1].stat().st_mtime, UTC).isoformat(),
+            retrieved_at=(
+                ORIGINAL_RETRIEVALS[gid]
+                if replay_original
+                else datetime.fromtimestamp(paths[1].stat().st_mtime, UTC).isoformat()
+            ),
         )
         counts[gid] = int(rows.source_minutes.between(1 / 60, 59 / 60).sum())
     for gid in rotations:
@@ -226,6 +248,7 @@ def qualify(
     appearances=(),
     rotations=(),
     source_pin=None,
+    replay_original=False,
 ):
     if not re.fullmatch("[0-9a-f]{40}", revision):
         raise ValueError("A full immutable source revision is required")
@@ -249,11 +272,14 @@ def qualify(
         return path if path_only else path.read_bytes()
 
     summary = qualify_context(stage, read)
-    summary["short_appearances"] = qualify_clocks(stage, read, revision, appearances, rotations)
+    replay_original = replay_original or source_pin == CONTEXT_PIN
+    summary["short_appearances"] = qualify_clocks(
+        stage, read, revision, appearances, rotations, replay_original=replay_original
+    )
     binding = dict(repository=MIRROR, revision=revision, files=paths)
     raw = (json.dumps(binding, sort_keys=True, indent=2) + "\n").encode()
     pin = sha256(raw).hexdigest()
-    if source_pin is not None and source_pin != pin:
+    if (source_pin is not None and source_pin != pin) or (replay_original and pin != CONTEXT_PIN):
         raise ValueError("Retained context captures differ from the approved inventory")
     with (stage / "metadata/context-sources.json").open("xb") as output:
         output.write(raw)
