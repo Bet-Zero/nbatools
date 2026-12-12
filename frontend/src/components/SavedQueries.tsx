@@ -6,7 +6,7 @@ import styles from "./SavedQueries.module.css";
 
 interface Props {
   queries: SavedQuery[];
-  onRun: (query: string) => void;
+  onRun?: (query: string) => void;
   onEdit: (query: string) => void;
   onSave: (input: SavedQueryInput) => void;
   onUpdate: (id: string, updates: Partial<SavedQueryInput>) => void;
@@ -263,17 +263,17 @@ export default function SavedQueries({
                 <div className={styles.itemInfo}>
                   <span
                     className={styles.itemLabel}
-                    aria-label={`Run saved query from label: ${sq.label}`}
-                    onClick={() => onRun(sq.query)}
+                    aria-label={`${onRun ? "Run" : "Load"} saved query from label: ${sq.label}`}
+                    onClick={() => (onRun ?? onEdit)(sq.query)}
                     role="button"
                     tabIndex={0}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
-                        onRun(sq.query);
+                        (onRun ?? onEdit)(sq.query);
                       }
                     }}
-                    title="Run saved query"
+                    title={onRun ? "Run saved query" : "Load saved query"}
                   >
                     {sq.label}
                   </span>
@@ -296,17 +296,19 @@ export default function SavedQueries({
               </div>
 
               <div className={styles.itemActions}>
-                <Button
-                  type="button"
-                  className={styles.itemActionButton}
-                  onClick={() => onRun(sq.query)}
-                  aria-label={`Run saved query: ${sq.label}`}
-                  title="Run query"
-                  size="sm"
-                  variant="ghost"
-                >
-                  Run
-                </Button>
+                {onRun && (
+                  <Button
+                    type="button"
+                    className={styles.itemActionButton}
+                    onClick={() => onRun(sq.query)}
+                    aria-label={`Run saved query: ${sq.label}`}
+                    title="Run query"
+                    size="sm"
+                    variant="ghost"
+                  >
+                    Run
+                  </Button>
+                )}
                 <Button
                   type="button"
                   className={styles.itemActionButton}

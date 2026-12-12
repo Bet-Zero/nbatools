@@ -170,7 +170,6 @@ export default function GameLogResult({
   const items = summary
     ? summaryItems(summary, {
         hideMinutes:
-          (data.route ?? data.result?.metadata?.route) === "game_summary" &&
           resolvedMode === "team",
       })
     : contextItems(data, rows);
@@ -292,7 +291,7 @@ function rankedPlayerHeadline(
 
   const player = playerNameForRows(metadata, row);
   const direction = metadata.ascending ? "lowest" : "highest";
-  const scope = finderTimeframe(data.query, row, metadata);
+  const scope = finderTimeframe(row, metadata);
   return `${player} had ${formatProseValue(value, stat)} ${label} vs. ${opponent} on ${formatLongDate(date)}, the ${direction} in the searched games${scope}.`;
 }
 
@@ -305,8 +304,7 @@ function finderCountHeadline(
   if (rows.length === 0) return null;
 
   const player = playerNameForRows(data.result?.metadata, rows[0]);
-  const condition = thresholdPhraseFromQuery(data.query);
-  const timeframe = finderTimeframe(data.query, rows[0], data.result?.metadata);
+  const timeframe = finderTimeframe(rows[0], data.result?.metadata);
   const gameNoun = rows.length === 1 ? "game" : "games";
   const branchCount = data.result.metadata.boolean_filter_branches?.length;
   const disjunction = data.result.metadata.boolean_filter_mode === "any"
@@ -335,8 +333,7 @@ function finderCountHeadline(
     const direction = data.result.metadata.ascending === true ? "lowest" : "highest";
     return `${player}'s ${rows.length} ${direction}-scoring ${gameNoun}${timeframe}.`;
   }
-  const conditionPhrase = condition ? ` with ${condition}` : " matching";
-  return `${player} had ${rows.length} ${gameNoun}${conditionPhrase}${timeframe}.`;
+  return `${player} had ${rows.length} matching ${gameNoun}${timeframe}.`;
 }
 
 function playerNameForRows(
@@ -351,26 +348,7 @@ function playerNameForRows(
   );
 }
 
-function thresholdPhraseFromQuery(query: string): string | null {
-  const match = query.match(
-    /\b(\d+)\s*\+\s*(threes?|3s|three[- ]pointers?|points?|pts|rebounds?|rebs?|assists?|asts?|steals?|blocks?|turnovers?)\b/i,
-  );
-  if (!match) return null;
-
-  return `${match[1]}+ ${thresholdNoun(match[2])}`;
-}
-
-function thresholdNoun(value: string): string {
-  const normalized = value.toLowerCase();
-  if (normalized === "3s" || normalized.startsWith("three")) return "threes";
-  if (normalized === "pts") return "points";
-  if (normalized === "reb" || normalized === "rebs") return "rebounds";
-  if (normalized === "ast" || normalized === "asts") return "assists";
-  return normalized.endsWith("s") ? normalized : `${normalized}s`;
-}
-
 function finderTimeframe(
-  query: string,
   row: SectionRow | undefined,
   metadata: ResultMetadata | undefined,
 ): string {
@@ -382,7 +360,6 @@ function finderTimeframe(
   if (metadata?.start_season && metadata.end_season && metadata.start_season !== metadata.end_season) {
     return ` from ${metadata.start_season} to ${metadata.end_season}`;
   }
-  if (/\bthis\s+(?:season|year)\b/i.test(query)) return " this season";
   const season = textValue(row, "season") ?? metadata?.season;
   return typeof season === "string" && season.trim() ? ` in ${season}` : "";
 }

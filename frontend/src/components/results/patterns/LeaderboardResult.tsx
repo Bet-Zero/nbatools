@@ -16,6 +16,7 @@ import ResultTable, { type ResultTableColumn } from "../primitives/ResultTable";
 import styles from "./LeaderboardResult.module.css";
 
 interface Props {
+  layout?: LeaderboardLayout;
   data: QueryResponse;
   sectionKey?: string;
   metricKey?: string;
@@ -27,15 +28,15 @@ interface Props {
 }
 
 type EntityKind = "player" | "team" | "unknown";
-type LeaderboardRoute =
-  | "season_leaders"
-  | "season_team_leaders"
-  | "team_record_leaderboard"
-  | "player_occurrence_leaders"
-  | "team_occurrence_leaders"
-  | "team_stretch_leaderboard"
+export type LeaderboardLayout =
+  | "player_season"
+  | "team_season"
+  | "team_records"
+  | "player_events"
+  | "team_events"
+  | "team_windows"
   | "playoff_appearances"
-  | "lineup_leaderboard";
+  | "lineups";
 
 const ENTITY_COLUMNS = new Set([
   "player_name",
@@ -244,6 +245,7 @@ const SENTENCE_LABELS: Record<string, string> = {
 
 export default function LeaderboardResult({
   data,
+  layout,
   sectionKey = "leaderboard",
   metricKey,
   metricLabel,
@@ -258,8 +260,7 @@ export default function LeaderboardResult({
   const metric = metricColumn(rows, data, metricKey);
   const firstRow = rows[0];
   const entityKind = rowEntityKind(firstRow);
-  const route = leaderboardRoute(data);
-  const columns = tableColumns(rows, metric, entityKind, metricLabel, route);
+  const columns = tableColumns(rows, metric, entityKind, metricLabel, layout ?? null);
   const metadata = data.result?.metadata;
   const answerSentence = answerHeadline(metadata);
   const answerSubjectRow = answerSentence
@@ -369,7 +370,7 @@ function tableColumns(
   metric: string | null,
   entityKind: EntityKind,
   metricLabel: string | undefined,
-  route: LeaderboardRoute | null,
+  layout: LeaderboardLayout | null,
 ): Array<ResultTableColumn<SectionRow>> {
   const columns: Array<ResultTableColumn<SectionRow>> = [
     {
@@ -380,16 +381,16 @@ function tableColumns(
     },
     {
       key: "entity",
-      header: entityHeader(route, entityKind),
+      header: entityHeader(layout, entityKind),
       render: entityCell,
     },
   ];
 
-  const configuredColumns = routeSpecificColumns(
+  const configuredColumns = layoutColumns(
     rows,
     metric,
     metricLabel,
-    route,
+    layout,
   );
   if (configuredColumns) {
     columns.push(...configuredColumns);
@@ -407,55 +408,38 @@ function tableColumns(
   return columns;
 }
 
-function leaderboardRoute(data: QueryResponse): LeaderboardRoute | null {
-  const route = data.route ?? data.result?.metadata?.route;
-  switch (route) {
-    case "season_leaders":
-    case "season_team_leaders":
-    case "team_record_leaderboard":
-    case "player_occurrence_leaders":
-    case "team_occurrence_leaders":
-    case "team_stretch_leaderboard":
-    case "playoff_appearances":
-    case "lineup_leaderboard":
-      return route;
-    default:
-      return null;
-  }
-}
-
 function entityHeader(
-  route: LeaderboardRoute | null,
+  layout: LeaderboardLayout | null,
   entityKind: EntityKind,
 ): string {
-  if (route === "lineup_leaderboard") return "Lineup";
+  if (layout === "lineups") return "Lineup";
   if (entityKind === "team") return "Team";
   if (entityKind === "player") return "Player";
   return "Name";
 }
 
-function routeSpecificColumns(
+function layoutColumns(
   rows: SectionRow[],
   metric: string | null,
   metricLabel: string | undefined,
-  route: LeaderboardRoute | null,
+  layout: LeaderboardLayout | null,
 ): Array<ResultTableColumn<SectionRow>> | null {
-  switch (route) {
-    case "season_leaders":
+  switch (layout) {
+    case "player_season":
       return seasonLeaderColumns(rows, metric, metricLabel);
-    case "season_team_leaders":
+    case "team_season":
       return seasonTeamLeaderColumns(rows, metric, metricLabel);
-    case "team_record_leaderboard":
+    case "team_records":
       return teamRecordLeaderboardColumns(rows, metric, metricLabel);
-    case "player_occurrence_leaders":
+    case "player_events":
       return playerOccurrenceColumns(rows, metric, metricLabel);
-    case "team_occurrence_leaders":
+    case "team_events":
       return teamOccurrenceColumns(rows, metric, metricLabel);
-    case "team_stretch_leaderboard":
+    case "team_windows":
       return teamStretchColumns(rows);
     case "playoff_appearances":
       return playoffAppearanceColumns(rows, metric, metricLabel);
-    case "lineup_leaderboard":
+    case "lineups":
       return lineupLeaderboardColumns(rows, metric, metricLabel);
     default:
       return null;
@@ -777,7 +761,7 @@ function metricColumn(
     return metricKey;
   }
 
-  const hinted = queryMetricHint(data);
+  const hinted = metricHint(data);
   if (hinted && rows.some((row) => hasValue(row[hinted]))) {
     return hinted;
   }
@@ -799,7 +783,7 @@ function metricColumn(
   );
 }
 
-function queryMetricHint(data: QueryResponse): string | null {
+function metricHint(data: QueryResponse): string | null {
   const metadata = data.result?.metadata ?? {};
   for (const key of ["stat", "metric", "target_stat", "target_metric"]) {
     const value = metadata[key];
@@ -808,20 +792,6 @@ function queryMetricHint(data: QueryResponse): string | null {
     }
   }
 
-  const query =
-    `${data.query ?? ""} ${metadata.query_text ?? ""}`.toLowerCase();
-  if (
-    /\b(win pct|winning percentage|winning pct|best record|record)\b/.test(
-      query,
-    )
-  ) {
-    return "win_pct";
-  }
-  if (/\b(most wins|wins|won)\b/.test(query)) return "wins";
-  if (/\b(losses|worst record)\b/.test(query)) return "losses";
-  if (/\b(ppg|points per game|scoring)\b/.test(query)) return "pts_per_game";
-  if (/\b(rpg|rebounds per game|rebounds)\b/.test(query)) return "reb_per_game";
-  if (/\b(apg|assists per game|assists)\b/.test(query)) return "ast_per_game";
   return null;
 }
 
@@ -860,7 +830,7 @@ function heroSentence(
   },
 ): string {
   const leader = entityLabel(row);
-  const context = contextPhrase(row, data.result?.metadata, data.query);
+  const context = contextPhrase(row, data.result?.metadata);
   const leadScope = playerLeaderboardLeadScope(data.result?.metadata);
 
   if (!metric) {
@@ -966,11 +936,7 @@ function metricLeaderValuePhrase(row: SectionRow, metric: string): string {
 function contextPhrase(
   row: SectionRow,
   metadata: ResultMetadata | undefined,
-  query: string,
 ): string {
-  const since = query.match(/\bsince\s+(\d{4})\b/i);
-  if (since) return ` since ${since[1]}`;
-
   const seasonType =
     textValue(row, "season_type") ?? metadataText(metadata, "season_type");
   const season = textValue(row, "season") ?? metadataText(metadata, "season");

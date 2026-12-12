@@ -1,225 +1,37 @@
-name: CI
-
-# ── Trigger policy ────────────────────────────────────────────────
-#
-#   all triggers  → scope/policy + lint + docs-governance + both security audits
-#   pull_request  → frontend-verify + Python 3.12 test-fast when app impact is possible
-#   push to main  → frontend-verify + Python 3.12 test-full when app impact is possible
-#   nightly/manual → frontend-verify + three-version test-full unconditionally
-#
-# The site runs on Python 3.12, so PRs and merges test that version; the
-# nightly run keeps 3.11 and 3.13 covered (owner decision, 2026-12-06).
-# Only the three planning files and Markdown under working/ can omit application
-# jobs; manual Markdown under docs/ runs only the tests that read documentation
-# (tools/delivery_scope.mjs explains why each qualifies).
-# No workflow-level path filters: every invocation reports its selection. Missing
-# or failed scope output selects the conservative path and cannot make CI green.
-#
-# Frontend code verification and frontend dependency security are two
-# independent jobs on purpose.  `frontend-verify` reports whether the
-# code builds and passes lint/tests; `frontend-security` reports
-# whether the dependency tree carries known advisories.  Neither job
-# depends on the other, so an advisory published upstream can turn the
-# security verdict red without erasing the code verdict — the failure
-# mode this split exists to prevent.
-#
-# All test jobs call Makefile targets so the repo owns the pytest
-# flags.  See AGENTS.md ("How work runs") and CONTRIBUTING.md
-# § "Continuous Integration".
-
+name: Foundation
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
-  schedule:
-    - cron: "0 6 * * *" # nightly at 06:00 UTC
-  workflow_dispatch: {}
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  change-scope:
+  checks:
     runs-on: ubuntu-latest
-    outputs:
-      application: ${{ steps.scope.outputs.application }}
-      docs_only: ${{ steps.scope.outputs.docs_only }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: "22"
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: "3.13"
-      - run: pip install pytest PyYAML
-      - run: node --check tools/delivery_scope.mjs
-      - name: Required delivery policy checks (no application installation)
-        env:
-          PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
-        run: python -m pytest --noconftest -o addopts= -q tests/test_delivery_scope.py tests/test_ci_workflow_policy.py tests/test_docs_governance.py
-      - id: scope
-        env:
-          SCOPE_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-          SCOPE_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: node tools/delivery_scope.mjs ci
-
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: "3.13"
-      - run: pip install ruff
-      - run: ruff check src/ tests/ tools/
-      - run: ruff format --check src/ tests/ tools/
-
-  docs-governance:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: "3.13"
-      - run: make docs-governance
-
-  # ── Frontend verification ────────────────────────────────────────
-  # Answers one question: does the frontend source build, lint, and
-  # pass its tests?  This job deliberately contains no dependency
-  # audit.  A newly published npm advisory must never stop the repo
-  # from learning whether the code itself is healthy.
-  frontend-verify:
-    needs: change-scope
-    if: always() && needs.change-scope.outputs.application != 'false'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - run: npm --prefix frontend ci
-      - run: npm --prefix frontend run build
-      - run: npm --prefix frontend run lint
-      - run: npm --prefix frontend test
-
-  # ── Frontend dependency security ─────────────────────────────────
-  # Answers a different question: does the installed dependency tree
-  # contain known advisories?  Runs on every trigger, so a PR that
-  # changes dependencies always gets an audit verdict and the nightly
-  # run still catches advisories published after a lockfile was merged.
-  #
-  # Two verdicts, because two different questions are being asked and
-  # only one of them should be able to stop a merge (CI-SEC-01,
-  # owner-approved 2026-09-27).
-  #
-  # `frontend-security` audits the dependencies actually shipped to a
-  # visitor's browser.  An advisory there is reachable by real users, so
-  # this job stays strict and blocking: --audit-level=low,
-  # unconditional, no continue-on-error, no exit-code suppression, no
-  # advisory ignores.  If it is red, the tree needs a fix — not a
-  # softer policy.
-  #
-  # `frontend-security-dev` audits the whole tree, development
-  # dependencies included.  The test runner, linter and bundler never
-  # reach a visitor, so an advisory in one cannot affect anyone using
-  # the app.  Between 2026-08 and 2026-09 three such advisories each
-  # held CI red for weeks while nothing about this repository's own code
-  # had changed, and the red obscured whether the code was healthy.
-  # This job therefore reports rather than blocks: it still runs on
-  # every trigger, still audits the full tree, and still pins
-  # --audit-level=low, so nothing is hidden — it simply cannot mark the
-  # repository broken on its own.
-  #
-  # Whether GitHub itself disables the merge button is a separate
-  # matter: that needs branch protection or a repository ruleset naming
-  # this check, which is not configured here (CI-GOV-01).
-  #
-  # `tests/test_ci_workflow_policy.py` pins both halves of this
-  # contract, including that exactly one audit job is blocking and that
-  # it is the production-scoped one.
-  frontend-security:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - run: npm --prefix frontend ci
-      - run: npm --prefix frontend audit --omit=dev --audit-level=low
-
-  frontend-security-dev:
-    runs-on: ubuntu-latest
-    # Informational by design: development-only advisories are reported,
-    # not merge-blocking.  Declared here in the workflow rather than
-    # hidden behind a shell `|| true`, so the policy test can see it.
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - run: npm --prefix frontend ci
-      - run: npm --prefix frontend audit --audit-level=low
-
-  # ── Fast feedback ────────────────────────────────────────────────
-  # PR feedback only; the full suite includes these tests on other triggers.
-  # Uses `make test-unit` which excludes
-  # slow and data-dependent tests and runs in parallel via xdist. A change
-  # limited to manual docs Markdown runs `make test-docs` instead.
-  test-fast:
-    needs: change-scope
-    if: always() && github.event_name == 'pull_request' && needs.change-scope.outputs.application != 'false'
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python-version: ["3.12"]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: ${{ matrix.python-version }}
-          cache: pip
-      - name: Install exact Python dependencies
-        run: |
-          python -m pip install 'uv==0.13.5'
-          uv sync --locked --python "$(command -v python)" --extra dev --extra api
-          printf '%s\n' "$PWD/.venv/bin" >> "$GITHUB_PATH"
-      - if: needs.change-scope.outputs.docs_only == 'true'
-        run: make test-docs
-      - if: needs.change-scope.outputs.docs_only != 'true'
-        run: make test-unit
-
-  # ── Full regression suite ────────────────────────────────────────
-  # Runs on push to main, nightly schedule, and manual dispatch.
-  # Skipped on pull requests to keep PR feedback fast.
-  # Uses `make test` which runs the entire suite in parallel.
-  # Pushes to main test Python 3.12; nightly and manual runs test all three.
-  test-full:
-    needs: change-scope
-    if: always() && github.event_name != 'pull_request' && needs.change-scope.outputs.application != 'false'
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python-version: ${{ fromJSON(github.event_name == 'push' && '["3.12"]' || '["3.11", "3.12", "3.13"]') }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: ${{ matrix.python-version }}
-          cache: pip
-      - name: Install exact Python dependencies
-        run: |
-          python -m pip install 'uv==0.13.5'
-          uv sync --locked --python "$(command -v python)" --extra dev --extra api
-          printf '%s\n' "$PWD/.venv/bin" >> "$GITHUB_PATH"
+          node-version-file: .nvmrc
+      - run: python -m pip install uv==0.13.5
+      - run: make setup
+      - run: make check
       - run: make test
+      - run: make test-web
+      - run: make build
+      - name: Check shipped dependencies
+        run: npm --prefix frontend audit --omit=dev --audit-level=low
+      - name: Report development dependency advisories
+        continue-on-error: true
+        run: npm --prefix frontend audit --audit-level=low

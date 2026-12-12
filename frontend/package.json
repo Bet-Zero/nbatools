@@ -8,20 +8,14 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "qa:frontend-copy": "FRONTEND_COPY_QA_WRITE=1 vitest run src/test/frontendCopyQaReport.test.tsx --no-file-parallelism",
-    "qa:browser-release-review": "node tools/captureBrowserReleaseReview.mjs",
-    "qa:visual-screenshots": "node tools/captureVisualQaScreenshots.mjs",
     "test": "vitest run --no-file-parallelism",
     "test:watch": "vitest"
   },
   "dependencies": {
-    "html-to-image": "^1.11.13",
-    "jszip": "^3.10.1",
     "react": "^19.2.4",
     "react-dom": "^19.2.4"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.12.1",
     "@eslint/js": "^9.39.5",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
@@ -35,7 +29,6 @@
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.4.0",
     "jsdom": "^29.1.1",
-    "playwright": "^1.60.0",
     "prettier": "^3.8.2",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.74.0",

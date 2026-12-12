@@ -15,13 +15,13 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from nbatools.data_source import create_r2_client  # noqa: E402
-from nbatools.query_feedback import (  # noqa: E402
+from nbatools.data.data_source import create_r2_client  # noqa: E402
+from nbatools.http.query_feedback import (  # noqa: E402
     DEFAULT_QUERY_FEEDBACK_PREFIX,
     QUERY_FEEDBACK_BUCKET_ENV,
     load_feedback_r2_config,
 )
-from nbatools.query_feedback_privacy import (  # noqa: E402
+from nbatools.http.query_feedback_privacy import (  # noqa: E402
     delete_feedback_by_receipt,
     verify_feedback_lifecycle,
 )

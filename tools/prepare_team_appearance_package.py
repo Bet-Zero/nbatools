@@ -6,7 +6,7 @@ per scope; each proof is named ``<season>_<type>-<team_id>.json`` (use
 ``regular_season`` or ``playoffs``). ``overlays`` maps ZIP filenames to SHA256s.
 An explicit ``pack_sources: true`` compacts loose originals. A packed base
 keeps its existing packs and appends new ones for additional originals.
-The existing publication workflow still owns protected approval.
+Only isolated package preparation is allowed here. Publishing is disabled.
 """
 
 from __future__ import annotations
@@ -232,13 +232,13 @@ def _install_proofs(data, before, scopes):
 
 
 def prepare(artifact_dir: Path, code_root: Path, work: Path, generation: str, base_data=None):
-    from nbatools.commands.pipeline.generation_publication import publish_local_generation
-    from nbatools.commands.pipeline.generation_refresh import download_active_generation
-    from nbatools.participation_source_packs import (
+    from nbatools.data.participation_source_packs import (
         pack_sources,
         packed_sources_from_manifest,
         read_disk,
     )
+    from nbatools.pipeline.generation_publication import publish_local_generation
+    from nbatools.pipeline.generation_refresh import download_active_generation
     from tools.compose_participation_overlays import compose_overlays
 
     started = perf_counter()

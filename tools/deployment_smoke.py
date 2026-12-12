@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from nbatools.deployment_monitoring import run_deployment_smoke
+from nbatools.operations.deployment_monitoring import run_deployment_smoke
 
 
 def build_parser() -> argparse.ArgumentParser:

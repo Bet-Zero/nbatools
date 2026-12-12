@@ -32,7 +32,7 @@ const BADGE_VARIANTS: Record<FreshnessStatusValue, BadgeVariant> = {
 };
 
 const BANNER_MESSAGES: Record<FreshnessStatusValue, string> = {
-  fresh: "Ready for a first query.",
+  fresh: "The latest scheduled games are covered.",
   stale: "Some scheduled games are overdue. Stats run through the date shown.",
   unknown: "Freshness is not confirmed.",
   failed: "Refresh needs attention before results are trusted.",

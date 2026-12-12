@@ -18,23 +18,23 @@ from pathlib import Path
 import pandas as pd
 import requests
 
-from nbatools.commands.pipeline.generation_publication import (
-    GENERATION_MANIFEST_PATH,
-    _build_staged_generation,
-    validate_staged_generation,
-)
-from nbatools.commands.pipeline.pull_play_by_play_events import normalize_play_by_play_events
-from nbatools.commands.pipeline.validate_raw import validate_play_by_play_events_df
-from nbatools.commands.source_invariants import (
+from nbatools.data.validation.source_invariants import (
     apply_play_by_play_trust_decisions,
     expected_game_terminal_states,
 )
-from nbatools.commands.validation_control import (
+from nbatools.data.validation.validation_control import (
     DATASET_SPECS,
     build_slice_manifest,
     validate_manifest_document,
     write_slice_manifest,
 )
+from nbatools.pipeline.generation_publication import (
+    GENERATION_MANIFEST_PATH,
+    _build_staged_generation,
+    validate_staged_generation,
+)
+from nbatools.pipeline.pull_play_by_play_events import normalize_play_by_play_events
+from nbatools.pipeline.validate_raw import validate_play_by_play_events_df
 
 REVISION = "e829d4678be1e075f99e5d41a1c5f97089be446b"
 ARCHIVE_URL = (
@@ -116,7 +116,7 @@ def prepare(destination: Path) -> dict:
     license_url = f"https://raw.githubusercontent.com/shufinskiy/nba_data/{REVISION}/LICENSE"
     (sources / "LICENSE").write_bytes(_download(license_url, 100_000))
     core_bundle = Path(__file__).resolve().parents[1] / (
-        "working/nba-tools-completion-program/cloud-operations/core-archive-staging.zip"
+        "data/reference/cloud-operations/core-archive-staging.zip"
     )
     payload = core_bundle.read_bytes()
     if hashlib.sha256(payload).hexdigest() != CORE_SHA256:

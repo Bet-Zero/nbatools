@@ -17,13 +17,13 @@ import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
 
-from nbatools.commands.pipeline.generation_publication import (
+from nbatools.data.generation_manifest import GENERATIONS_DIR, parse_generation_files
+from nbatools.pipeline.generation_publication import (
     GENERATION_MANIFEST_PATH,
     _resolve_r2_target,
     _safe_relative_path,
     validate_staged_generation,
 )
-from nbatools.generation_manifest import GENERATIONS_DIR, parse_generation_files
 from tools.r2_publication import (
     BACKUP_MAX_ARCHIVE as MAX_ARCHIVE,
 )
@@ -50,13 +50,8 @@ def sha(path):
 
 def qualified_activation_manifest(generation, manifest_sha256):
     """Match only an exact independently qualified generation in the reviewed registry."""
-    packages = json.loads(REGISTRY.read_bytes())["packages"]
-    return any(
-        package["generation_id"] == generation
-        and "activate_candidate" in package.get("operations", [])
-        and package["activation"]["manifest_sha256"] == manifest_sha256
-        for package in packages.values()
-    )
+    pins = json.loads(REGISTRY.read_bytes())["qualified_backups"]
+    return bool(manifest_sha256) and pins.get(generation) == manifest_sha256
 
 
 def inventory(manifest):
@@ -165,7 +160,7 @@ def export_backup(output, generation, *, client=None, bucket=None, expected_poin
     (stage / key).write_bytes(raw_manifest)
     # Every body and the complete inventory above are authenticated by the
     # exact independently qualified manifest. Other backups still replay.
-    from nbatools.participation_source_packs import PACK_DIR
+    from nbatools.data.participation_source_packs import PACK_DIR
 
     qualified = not any(name.startswith(PACK_DIR + "/") for name in files) and (
         qualified_activation_manifest(generation, manifest_sha)
@@ -292,7 +287,7 @@ def restore_backup(archive, receipt, destination, *, verify_inventory_only=False
             if expected and item.file_size != expected.size_bytes:
                 raise ValueError("Backup member size mismatch")
         destination.mkdir(parents=True)
-        from nbatools.participation_source_packs import PACK_DIR
+        from nbatools.data.participation_source_packs import PACK_DIR
 
         registered = qualified_activation_manifest(
             receipt["generation_id"], receipt["manifest_sha256"]

@@ -12,7 +12,7 @@ describe("Dated membership rendering", () => {
   ])(
     "preserves membership %s and participation %s",
     (membership, participation, text) => {
-      const data = makeResponse({ route: "player_membership" });
+      const data = makeResponse({});
       data.result!.sections.summary = [
         {
           date: "2023-12-29",
@@ -23,7 +23,9 @@ describe("Dated membership rendering", () => {
           member_team_abbr: membership === "unknown" ? null : "TOR",
         },
       ];
-      render(<ResultRenderer data={data} />);
+      render(
+        <ResultRenderer patterns={[{ type: "membership" }]} data={data} />,
+      );
       const table = screen.getByRole("table", {
         name: "Membership and participation",
       });

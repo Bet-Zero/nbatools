@@ -9,6 +9,8 @@ interface Props {
   onHistoryPrevious?: () => boolean;
   onHistoryNext?: () => boolean;
   disabled: boolean;
+  label?: string;
+  actionLabel?: string;
 }
 
 const QueryBar = forwardRef<HTMLInputElement, Props>(function QueryBar(
@@ -19,6 +21,8 @@ const QueryBar = forwardRef<HTMLInputElement, Props>(function QueryBar(
     onHistoryPrevious,
     onHistoryNext,
     disabled,
+    label = "Ask an NBA question",
+    actionLabel = "Query",
   },
   ref,
 ) {
@@ -56,7 +60,7 @@ const QueryBar = forwardRef<HTMLInputElement, Props>(function QueryBar(
     <form className={styles.queryBar} onSubmit={handleSubmit}>
       <div className={styles.queryIntro}>
         <label className={styles.label} htmlFor="nba-query-input">
-          Ask an NBA question
+          {label}
         </label>
       </div>
       <div className={styles.inputWrapper}>
@@ -92,7 +96,7 @@ const QueryBar = forwardRef<HTMLInputElement, Props>(function QueryBar(
         variant="primary"
         size="md"
       >
-        {disabled ? "Running…" : "Query"}
+        {disabled ? "Running…" : actionLabel}
       </Button>
     </form>
   );

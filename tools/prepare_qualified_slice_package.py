@@ -44,9 +44,9 @@ def unpack_slice(archive: Path, data: Path, prefix: str, expected_sha256: str) -
 
 
 def prepare(artifacts: Path, work: Path, generation: str, *, base_data: Path | None = None):
-    from nbatools.commands.pipeline.generation_publication import publish_local_generation
-    from nbatools.commands.pipeline.generation_refresh import download_active_generation
-    from nbatools.qualified_slices import RECEIPT, directory
+    from nbatools.data.qualified_slices import RECEIPT, directory
+    from nbatools.pipeline.generation_publication import publish_local_generation
+    from nbatools.pipeline.generation_refresh import download_active_generation
 
     packet = json.loads((artifacts / "package.json").read_bytes())
     prefix = directory(packet["season"], packet["season_type"]).as_posix()

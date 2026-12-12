@@ -717,7 +717,7 @@ function buildContextItems(
     metadataText(metadata, "metric") ??
     metadataText(metadata, "target_stat") ??
     metadataText(metadata, "target_metric");
-  if (metric) addContextItem(items, "Metric", contextMetricLabel(metric, metadata));
+  if (metric) addContextItem(items, "Metric", statLabel(metric));
 
   for (const filter of appliedFilters) {
     if (
@@ -1102,19 +1102,6 @@ function dateFilterValue(value: string): string | null {
   );
   if (!match) return null;
   return formatReadableDateRange(match[1], match[2] ?? match[1]);
-}
-
-function contextMetricLabel(
-  metric: string,
-  metadata: QueryResponse["result"]["metadata"] | undefined,
-): string {
-  if (
-    metadata?.route === "player_stretch_leaderboard" &&
-    metric.trim().toLowerCase() === "pts"
-  ) {
-    return "PPG";
-  }
-  return statLabel(metric);
 }
 
 function includedOpponentsLabel(value: string): string {

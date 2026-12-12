@@ -22,18 +22,18 @@ import requests
 from nba_api.stats.endpoints import BoxScoreTraditionalV3, PlayByPlayV3
 from nba_api.stats.library.http import NBAStatsResponse
 
-from nbatools.commands.pipeline.pull_play_by_play_events import normalize_play_by_play_events
-from nbatools.commands.pipeline.pull_player_game_starter_roles import (
+from nbatools.data.validation.source_invariants import (
+    apply_play_by_play_trust_decisions,
+    expected_game_terminal_states,
+)
+from nbatools.pipeline.pull_play_by_play_events import normalize_play_by_play_events
+from nbatools.pipeline.pull_player_game_starter_roles import (
     add_trust_validation,
     normalize_boxscore_player_roles,
 )
-from nbatools.commands.pipeline.validate_raw import (
+from nbatools.pipeline.validate_raw import (
     validate_play_by_play_events_df,
     validate_team_game_stats_df,
-)
-from nbatools.commands.source_invariants import (
-    apply_play_by_play_trust_decisions,
-    expected_game_terminal_states,
 )
 
 MIRROR = "sportsdataverse/hoopR-nba-stats-raw"
@@ -177,9 +177,9 @@ def prepare(destination: Path, *, revision: str = PIN) -> dict:
     env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1] / "src")
     script = """
 import pandas as pd
-from nbatools.commands.pipeline import pull_games, pull_team_game_stats, pull_player_game_stats
-from nbatools.commands.pipeline import build_player_game_features, build_team_game_features
-from nbatools.commands.pipeline import build_game_features
+from nbatools.pipeline import pull_games, pull_team_game_stats, pull_player_game_stats
+from nbatools.pipeline import build_player_game_features, build_team_game_features
+from nbatools.pipeline import build_game_features
 t = pd.read_json('sources/selected-teams.json', orient='table')
 p = pd.read_json('sources/selected-players.json', orient='table')
 for module, frame in [(pull_games,t), (pull_team_game_stats,t), (pull_player_game_stats,p)]:

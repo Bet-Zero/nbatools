@@ -12,14 +12,11 @@ import type {
   AdminFeedbackGroupsResponse,
   AdminFeedbackTriagePayload,
   AdminFeedbackTriageResponse,
-  DevFixturesResponse,
   ErrorResponse,
   FreshnessResponse,
   HealthResponse,
   QueryFeedbackPayload,
   QueryFeedbackResponse,
-  QueryResponse,
-  RoutesResponse,
 } from "./types";
 import { ApiRequestError, retryAfterSeconds } from "./requestError";
 
@@ -125,41 +122,6 @@ export async function fetchHealth(): Promise<HealthResponse> {
   return request<HealthResponse>("/health");
 }
 
-export async function fetchRoutes(): Promise<RoutesResponse> {
-  return request<RoutesResponse>("/routes");
-}
-
-export async function postQuery(
-  query: string,
-  options?: { signal?: AbortSignal; sourcePage?: string },
-): Promise<QueryResponse> {
-  return request<QueryResponse>("/query", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-NBATools-Source-Page": options?.sourcePage ?? currentSourcePage(),
-    },
-    signal: options?.signal,
-    body: JSON.stringify({ query }),
-  });
-}
-
-export async function postStructuredQuery(
-  route: string,
-  kwargs: Record<string, unknown>,
-  options?: { signal?: AbortSignal; sourcePage?: string },
-): Promise<QueryResponse> {
-  return request<QueryResponse>("/structured-query", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-NBATools-Source-Page": options?.sourcePage ?? currentSourcePage(),
-    },
-    signal: options?.signal,
-    body: JSON.stringify({ route, kwargs }),
-  });
-}
-
 export async function postQueryFeedback(
   payload: QueryFeedbackPayload,
 ): Promise<QueryFeedbackResponse> {
@@ -187,10 +149,6 @@ export async function fetchFreshness(options?: {
     "/freshness",
     options?.signal ? { signal: options.signal } : undefined,
   );
-}
-
-export async function fetchDevFixtures(): Promise<DevFixturesResponse> {
-  return request<DevFixturesResponse>("/api/dev/fixtures");
 }
 
 export async function fetchAdminFeedbackGroups(

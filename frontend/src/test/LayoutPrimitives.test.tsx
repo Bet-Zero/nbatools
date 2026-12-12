@@ -663,8 +663,7 @@ describe("migrated result envelope", () => {
         query_class: "leaderboard",
         result_status: "ok",
         metadata: {
-          route: "player_stretch_leaderboard",
-          stat: "pts",
+          stat: "pts_per_game",
           start_season: "2023-24",
           end_season: "2025-26",
           applied_filters: [

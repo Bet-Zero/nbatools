@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { QueryResponse } from "../../api/types";
 import {
   normalizeDisplayMode,
@@ -6,12 +6,15 @@ import {
   type DisplayModeInput,
 } from "../../displayMode";
 import NoResultDisplay from "../NoResultDisplay";
-import { routeToPattern, type PatternConfig } from "./config/routeToPattern";
+import { resolveScopedTeamTheme } from "../../lib/identity";
+import styles from "../../App.module.css";
 import ComparisonResult from "./patterns/ComparisonResult";
 import EntitySummaryResult from "./patterns/EntitySummaryResult";
 import FallbackTableResult from "./patterns/FallbackTableResult";
 import GameLogResult from "./patterns/GameLogResult";
-import LeaderboardResult from "./patterns/LeaderboardResult";
+import LeaderboardResult, {
+  type LeaderboardLayout,
+} from "./patterns/LeaderboardResult";
 import MembershipResult from "./patterns/MembershipResult";
 import PlayoffHistoryResult from "./patterns/PlayoffHistoryResult";
 import RecordResult from "./patterns/RecordResult";
@@ -21,126 +24,127 @@ import StreakResult from "./patterns/StreakResult";
 import TopPerformancesResult from "./patterns/TopPerformancesResult";
 import ResultShell from "./primitives/ResultShell";
 
+export type PatternConfig =
+  | { type: "entity_summary"; sectionKey?: string }
+  | { type: "membership" }
+  | {
+      type: "game_log";
+      sectionKey?: string;
+      summaryKey?: string;
+      fallbackSectionKey?: string;
+      mode?: "auto" | "player" | "team";
+      metricKey?: string;
+      preserveOrder?: boolean;
+      showSummaryStrip?: boolean;
+      rawDetailTitle?: string;
+      detailSectionKeys?: string[];
+      collapseToDetail?: boolean;
+    }
+  | {
+      type: "leaderboard";
+      layout?: LeaderboardLayout;
+      sectionKey?: string;
+      metricKey?: string;
+      metricLabel?: string;
+      sentenceMetricLabel?: string;
+      valueSuffix?: string;
+      verb?: string;
+    }
+  | {
+      type: "top_performances";
+      sectionKey?: string;
+      subject: "player" | "team";
+    }
+  | { type: "rolling_stretch"; sectionKey?: string }
+  | {
+      type: "split";
+      sectionKey?: string;
+      summaryKey?: string | null;
+      subject?: "player" | "team";
+      bucketKey?: string;
+      splitLabelOverride?: string;
+      primaryDetailTitle?: string;
+      summaryDetailTitle?: string | null;
+    }
+  | { type: "streak"; sectionKey?: string }
+  | {
+      type: "playoff_history";
+      mode?: "history" | "round_record" | "matchup" | "appearances";
+    }
+  | { type: "comparison"; subject?: "player" | "team"; headToHead?: boolean }
+  | {
+      type: "record";
+      mode:
+        | "team_record"
+        | "record_by_decade"
+        | "record_by_decade_leaderboard"
+        | "matchup_by_decade";
+    }
+  | { type: "fallback_table" };
+
 interface Props {
+  patterns?: readonly PatternConfig[];
   data: QueryResponse;
   displayMode?: DisplayModeInput;
   feedbackAction?: ReactNode;
   resultContext?: ReactNode;
 }
 
-/**
- * The single entry point for rendering a query result. Reads the
- * route, asks `routeToPattern` which patterns to compose, and stacks
- * them vertically inside a `ResultShell`.
- *
- * This is the only route-aware result display entry point; route-specific
- * presentation lives in reusable pattern components under `patterns/`.
- */
+/** The caller chooses presentation explicitly, independent of question text. */
 export default function ResultRenderer({
   data,
+  patterns = [],
   displayMode,
   feedbackAction,
   resultContext,
 }: Props) {
   const normalizedDisplayMode = normalizeDisplayMode(displayMode);
   const result = data.result;
-  const noResultNotes = [...data.notes, ...(data.result?.notes ?? [])];
-  const noResultCaveats = [...data.caveats, ...(data.result?.caveats ?? [])];
-
-  if (!result?.sections || Object.keys(result.sections).length === 0) {
-    if (data.result_status === "no_result" || data.result_status === "error") {
-      return (
-        <NoResultDisplay
-          reason={data.result_reason}
-          status={data.result_status}
-          metadata={data.result?.metadata}
-          notes={noResultNotes}
-          caveats={noResultCaveats}
-          feedbackAction={feedbackAction}
-          resultContext={resultContext}
-          displayMode={normalizedDisplayMode}
-          route={data.route}
-          queryClass={data.result?.query_class}
-          currentThrough={data.current_through}
-          query={data.query}
-        />
-      );
-    }
-    if (data.result_status === "ok") {
-      return (
-        <NoResultDisplay
-          reason="empty_sections"
-          status={data.result_status}
-          metadata={data.result?.metadata}
-          notes={noResultNotes}
-          caveats={noResultCaveats}
-          feedbackAction={feedbackAction}
-          resultContext={resultContext}
-          displayMode={normalizedDisplayMode}
-          route={data.route}
-          queryClass={data.result?.query_class}
-          currentThrough={data.current_through}
-          query={data.query}
-        />
-      );
-    }
-    return null;
-  }
-
-  const hasSections = Object.values(result.sections).some(
-    (rows) => rows && rows.length > 0,
+  const hasRows = Object.values(result?.sections ?? {}).some(
+    (rows) => rows?.length,
   );
-
-  if (!hasSections) {
-    if (data.result_status !== "ok") {
-      return (
-        <NoResultDisplay
-          reason={data.result_reason}
-          status={data.result_status}
-          metadata={data.result?.metadata}
-          notes={noResultNotes}
-          caveats={noResultCaveats}
-          feedbackAction={feedbackAction}
-          resultContext={resultContext}
-          displayMode={normalizedDisplayMode}
-          route={data.route}
-          queryClass={data.result?.query_class}
-          currentThrough={data.current_through}
-          query={data.query}
-        />
-      );
-    }
+  if (!hasRows || data.result_status !== "ok") {
     return (
       <NoResultDisplay
-        reason="empty_sections"
+        reason={
+          data.result_status === "ok" ? "empty_sections" : data.result_reason
+        }
         status={data.result_status}
-        metadata={data.result?.metadata}
-        notes={noResultNotes}
-        caveats={noResultCaveats}
+        metadata={result?.metadata}
+        notes={[...data.notes, ...(result?.notes ?? [])]}
+        caveats={[...data.caveats, ...(result?.caveats ?? [])]}
+        feedbackAction={feedbackAction}
         resultContext={resultContext}
         displayMode={normalizedDisplayMode}
-        route={data.route}
-        queryClass={data.result?.query_class}
         currentThrough={data.current_through}
-        query={data.query}
       />
     );
   }
 
-  const patterns = routeToPattern(data);
+  const theme = resolveScopedTeamTheme(result.metadata);
+  const views: readonly PatternConfig[] = patterns.length
+    ? patterns
+    : [{ type: "fallback_table" }];
 
   return (
-    <ResultShell>
-      {patterns.map((pattern, index) => (
-        <PatternBlock
-          key={`${pattern.type}-${index}`}
-          data={data}
-          pattern={pattern}
-          displayMode={normalizedDisplayMode}
-          afterHero={index === 0 ? resultContext : null}
-        />
-      ))}
-    </ResultShell>
+    <section
+      aria-label="Query result"
+      className={theme ? styles.teamThemedResultArea : undefined}
+      data-team-theme={theme?.team.teamAbbr}
+      style={theme?.styleVars as CSSProperties | undefined}
+    >
+      <ResultShell>
+        {views.map((pattern, index) => (
+          <PatternBlock
+            key={`${pattern.type}-${index}`}
+            data={data}
+            pattern={pattern}
+            displayMode={normalizedDisplayMode}
+            afterHero={index === 0 ? resultContext : null}
+          />
+        ))}
+      </ResultShell>
+    </section>
   );
 }
 
@@ -189,6 +193,7 @@ function PatternBlock({
     case "leaderboard":
       return (
         <LeaderboardResult
+          layout={pattern.layout}
           data={data}
           sectionKey={pattern.sectionKey}
           metricKey={pattern.metricKey}

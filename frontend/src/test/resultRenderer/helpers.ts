@@ -4,7 +4,7 @@ export function makeResponse(overrides: Partial<QueryResponse> = {}): QueryRespo
   return {
     ok: true,
     query: "test query",
-    route: "player_game_summary",
+    route: null,
     result_status: "ok",
     result_reason: null,
     current_through: "2025-04-01",

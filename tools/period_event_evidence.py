@@ -42,8 +42,8 @@ def event_clock(value):
 
 def rotation_clock_facts(rotation_raw, whole_raw, summary_raw):
     """Prove elapsed player clocks from the scorer's own stints, with no event credits."""
-    from nbatools.commands.pipeline.player_game_availability_report import _rotation_side
-    from nbatools.commands.pipeline.structured_participation import _table
+    from nbatools.pipeline.player_game_availability_report import _rotation_side
+    from nbatools.pipeline.structured_participation import _table
     from tools.readiness_refresh import period_count
 
     rotation = json.loads(rotation_raw)

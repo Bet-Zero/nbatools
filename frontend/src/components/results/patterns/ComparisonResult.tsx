@@ -175,8 +175,8 @@ export default function ComparisonResult({
   const sections = data.result?.sections ?? {};
   const summary = sections.summary ?? [];
   const comparison = comparisonDisplayRows(summary, sections.comparison ?? []);
-  const kind = subject ?? subjectKind(data);
-  const isHeadToHead = headToHead ?? isHeadToHeadResult(data);
+  const kind = subject ?? "team";
+  const isHeadToHead = headToHead ?? data.result?.metadata?.head_to_head_used === true;
   const entities = summary.map((row, index) =>
     entityDisplay(kind, data.result?.metadata, row, index),
   );
@@ -376,7 +376,7 @@ function requestedStatSentence(
   if (!samples[0] || !samples[1]) return null;
   return withComparisonContext(
     `${sentenceSubject(entities[0])} averaged ${samples[0]} and ${sentenceObject(entities[1])} averaged ${samples[1]}`,
-    comparisonContextPhrase(metadata, data.query),
+    comparisonContextPhrase(metadata),
   );
 }
 
@@ -391,7 +391,7 @@ function comparisonWinsSentence(
   const secondWins = numericValue(summary[1], "wins");
   if (firstWins === null || secondWins === null) return null;
 
-  const context = comparisonContextPhrase(data.result?.metadata, data.query);
+  const context = comparisonContextPhrase(data.result?.metadata);
   const [first, second] = entities;
 
   if (Math.abs(firstWins - secondWins) < 1e-9) {
@@ -427,13 +427,13 @@ function recentFormSentence(
   summary: SectionRow[],
 ): string | null {
   if (entities.length < 2 || summary.length < 2) return null;
-  if (!isRecentFormQuery(data)) return null;
+  if (!hasRecentWindow(data)) return null;
 
   const firstStats = pointsReboundsAssists(summary[0]);
   const secondStats = pointsReboundsAssists(summary[1]);
   if (!firstStats || !secondStats) return null;
 
-  const context = comparisonContextPhrase(data.result?.metadata, data.query);
+  const context = comparisonContextPhrase(data.result?.metadata);
   const prefix = context?.startsWith("over ")
     ? `${capitalize(context)}, `
     : context
@@ -458,10 +458,8 @@ function pointsReboundsAssists(row: SectionRow): string | null {
     .replace(/, ([^,]*)$/, " and $1");
 }
 
-function isRecentFormQuery(data: QueryResponse): boolean {
-  const query = `${data.query ?? ""} ${data.result?.metadata?.query_text ?? ""}`;
-  if (/\b(recent form|last\s+\d+|past\s+\d+)\b/i.test(query)) return true;
-  return lastNWindow(data.query, data.result?.metadata) !== null;
+function hasRecentWindow(data: QueryResponse): boolean {
+  return lastNWindow(data.result?.metadata) !== null;
 }
 
 function edgeSentence(
@@ -477,7 +475,7 @@ function edgeSentence(
     : "the field";
   const delta = formatProseValue(leader.delta, leader.metric);
   const metric = proseMetricLabel(leader.metric);
-  const context = comparisonContextPhrase(data.result?.metadata, data.query);
+  const context = comparisonContextPhrase(data.result?.metadata);
   const direction = metricDirection(leader.metric);
   const base =
     direction === "lower"
@@ -501,9 +499,8 @@ function withComparisonContext(
 
 function comparisonContextPhrase(
   metadata: ResultMetadata | undefined,
-  query: string,
 ): string | null {
-  const lastN = lastNWindow(query, metadata);
+  const lastN = lastNWindow(metadata);
   if (lastN) return `over their last ${lastN} games`;
 
   const season = seasonLabel(metadata);
@@ -517,7 +514,6 @@ function comparisonContextPhrase(
 }
 
 function lastNWindow(
-  query: string,
   metadata: ResultMetadata | undefined,
 ): number | null {
   const windowSize = metadata?.window_size;
@@ -533,9 +529,7 @@ function lastNWindow(
     const value = Number(filterWindow.value);
     if (Number.isFinite(value)) return value;
   }
-  const queryText = `${query} ${metadata?.query_text ?? ""}`;
-  const match = queryText.match(/\blast\s+(\d+)\s*(?:games?|gms?)?\b/i);
-  return match ? Number(match[1]) : null;
+  return null;
 }
 
 function entityFromColumn(
@@ -950,20 +944,6 @@ function contextLabel(metadata: ResultMetadata | undefined): string | null {
 function subjectGridLabel(kind: SubjectKind, headToHead: boolean): string {
   if (headToHead) return "Head-to-head participants";
   return kind === "player" ? "Compared players" : "Compared teams";
-}
-
-function subjectKind(data: QueryResponse): SubjectKind {
-  const route = data.route ?? data.result?.metadata?.route;
-  if (route === "player_compare") return "player";
-  return "team";
-}
-
-function isHeadToHeadResult(data: QueryResponse): boolean {
-  const route = data.route ?? data.result?.metadata?.route;
-  return (
-    route === "team_matchup_record" ||
-    data.result?.metadata?.head_to_head_used === true
-  );
 }
 
 function metricRowKey(row: SectionRow, index: number): string {

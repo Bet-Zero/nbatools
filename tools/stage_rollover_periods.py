@@ -13,12 +13,12 @@ import pandas as pd
 from nba_api.stats.endpoints import BoxScoreAdvancedV3, BoxScoreTraditionalV3
 from nba_api.stats.library.http import NBAStatsResponse
 
-from nbatools.commands.data_utils import add_advanced_pct_columns
-from nbatools.commands.pipeline import pull_game_period_stats as importer
-from nbatools.commands.pipeline.validate_raw import (
+from nbatools.pipeline import pull_game_period_stats as importer
+from nbatools.pipeline.validate_raw import (
     validate_player_game_period_stats_df,
     validate_team_game_period_stats_df,
 )
+from nbatools.statistics.shooting import add_advanced_pct_columns
 from tools.season_rollover_core_bridge import FIELDS, _integer, _literal_clock_seconds
 
 

@@ -515,9 +515,7 @@ function heroIdentity(
 }
 
 function entityKind(data: QueryResponse, row: SectionRow): EntityKind {
-  const route = data.route ?? data.result?.metadata?.route;
-  if (route === "team_streak_finder") return "team";
-  if (route === "player_streak_finder") return "player";
+  if (data.result?.metadata?.player_context || textValue(row, "player_name")) return "player";
   return textValue(row, "team_name") || textValue(row, "team_abbr")
     ? "team"
     : "player";

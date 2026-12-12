@@ -115,7 +115,7 @@ export default function RollingStretchResult({
   if (rows.length === 0) return null;
 
   const metadata = data.result?.metadata;
-  const metric = stretchMetric(rows, metadata, data.query);
+  const metric = stretchMetric(rows, metadata);
   const namedPlayer = namedPlayerContext(metadata);
   const isNamedPlayer = Boolean(namedPlayer);
   const displayMode = stretchDisplayMode(metadata, isNamedPlayer);
@@ -461,7 +461,7 @@ function leagueSentence(
   data: QueryResponse,
   displayMode: StretchDisplayMode,
 ): string {
-  const scope = scopePhrase(row, data.result?.metadata, data.query);
+  const scope = scopePhrase(row, data.result?.metadata);
   if (displayMode === "players") {
     return `${playerName(row)} had the hottest ${windowSize(
       row,
@@ -488,7 +488,7 @@ function namedPlayerSentence(
   player: PlayerIdentityContext | null,
 ): string {
   const name = player?.player_name ?? playerName(row);
-  const scope = scopePhrase(row, data.result?.metadata, data.query);
+  const scope = scopePhrase(row, data.result?.metadata);
   return `${name}'s best ${windowSize(row, data.result?.metadata)}-game ${metricPhrase(
     metric,
   )}${scope ? ` ${scope}` : ""}: averaging ${stretchValue(
@@ -602,7 +602,6 @@ function gameLogHighlightKey(
 function stretchMetric(
   rows: SectionRow[],
   metadata: ResultMetadata | undefined,
-  query: string,
 ): string {
   const rowMetric = textValue(rows[0], "stretch_metric");
   if (rowMetric) return rowMetric;
@@ -612,12 +611,6 @@ function stretchMetric(
     if (typeof value === "string" && value.trim()) return value.trim();
   }
 
-  const lower = `${query ?? ""} ${metadata?.query_text ?? ""}`.toLowerCase();
-  if (/\b(points?|scoring|score)\b/.test(lower)) return "pts";
-  if (/\b(rebounds?|boards?)\b/.test(lower)) return "reb";
-  if (/\b(assists?|passing)\b/.test(lower)) return "ast";
-  if (/\b(true shooting|ts%)\b/.test(lower)) return "ts_pct";
-  if (/\b(game score)\b/.test(lower)) return "game_score";
   return "stretch_value";
 }
 
@@ -657,11 +650,7 @@ function windowSize(
 function scopePhrase(
   row: SectionRow,
   metadata: ResultMetadata | undefined,
-  query: string,
 ): string {
-  const combinedQuery = `${query ?? ""} ${metadata?.query_text ?? ""}`;
-  if (/\b(this season|this year)\b/i.test(combinedQuery)) return "this season";
-
   const season =
     textValue(row, "window_end_season") ??
     textValue(row, "season") ??
@@ -671,8 +660,6 @@ function scopePhrase(
     return `in the ${season}${seasonType ? ` ${seasonType.toLowerCase()}` : ""}`;
   }
 
-  const since = combinedQuery.match(/\bsince\s+(\d{4})\b/i);
-  if (since) return `since ${since[1]}`;
   return "";
 }
 

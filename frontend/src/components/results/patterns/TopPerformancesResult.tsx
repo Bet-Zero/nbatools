@@ -361,7 +361,7 @@ function supportingStatKeys(rows: SectionRow[], metric: string): string[] {
 
 function primaryMetric(rows: SectionRow[], data: QueryResponse): string {
   if (
-    isTripleDoubleIntent(data.result?.metadata, data.query) &&
+    isTripleDoubleIntent(data.result?.metadata) &&
     rows.some(
       (row) => hasValue(row.pts) && hasValue(row.reb) && hasValue(row.ast),
     )
@@ -376,28 +376,9 @@ function primaryMetric(rows: SectionRow[], data: QueryResponse): string {
     }
   }
 
-  const queryMetric = metricFromQuery(
-    `${data.query ?? ""} ${data.result?.metadata?.query_text ?? ""}`,
-  );
-  if (queryMetric && rows.some((row) => hasValue(row[queryMetric]))) {
-    return queryMetric;
-  }
-
   return (
     STAT_ORDER.find((key) => rows.some((row) => hasValue(row[key]))) ?? "pts"
   );
-}
-
-function metricFromQuery(query: string): string | null {
-  const lower = query.toLowerCase();
-  if (/\b(points?|scoring|score)\b/.test(lower)) return "pts";
-  if (/\b(rebounds?|boards?)\b/.test(lower)) return "reb";
-  if (/\b(assists?|passing)\b/.test(lower)) return "ast";
-  if (/\b(steals?)\b/.test(lower)) return "stl";
-  if (/\b(blocks?)\b/.test(lower)) return "blk";
-  if (/\b(threes?|three-pointers?|3pm|fg3m)\b/.test(lower)) return "fg3m";
-  if (/\bplus[- ]minus|\+\/-\b/.test(lower)) return "plus_minus";
-  return null;
 }
 
 function heroSentence(
@@ -407,7 +388,7 @@ function heroSentence(
   subject: "player" | "team",
 ): string {
   const leader = subject === "team" ? teamLabel(row) : entityLabel(row);
-  const scope = scopePhrase(row, data.result?.metadata, data.query);
+  const scope = scopePhrase(row, data.result?.metadata);
   const context = gameContextPhrase(row, data, subject);
   return `${leader} had the top ${singleGameMetricPhrase(metric)}${
     scope ? ` ${scope}` : ""
@@ -509,20 +490,13 @@ function opponentLabel(row: SectionRow, data: QueryResponse): string | null {
 function scopePhrase(
   row: SectionRow,
   metadata: ResultMetadata | undefined,
-  query: string,
 ): string {
-  const combinedQuery = `${query ?? ""} ${metadata?.query_text ?? ""}`;
-  if (/\b(this season|this year)\b/i.test(combinedQuery)) return "this season";
-
   const season = textValue(row, "season") ?? metadataText(metadata, "season");
   const seasonType =
     textValue(row, "season_type") ?? metadataText(metadata, "season_type");
   if (season) {
     return `in the ${season}${seasonType ? ` ${seasonType.toLowerCase()}` : ""}`;
   }
-
-  const since = combinedQuery.match(/\bsince\s+(\d{4})\b/i);
-  if (since) return `since ${since[1]}`;
 
   return "";
 }
@@ -586,7 +560,6 @@ function topCountNote(
 
 function isTripleDoubleIntent(
   metadata: ResultMetadata | undefined,
-  query: string,
 ): boolean {
   const occurrence = metadata?.occurrence_event;
   if (
@@ -600,17 +573,7 @@ function isTripleDoubleIntent(
 
   if (metadata?.special_event === "triple_double") return true;
 
-  const notes = metadata?.notes;
-  const unsupportedFallback =
-    Array.isArray(notes) &&
-    notes.some(
-      (note) =>
-        typeof note === "string" && note.includes("unsupported_boundary"),
-    );
-  return (
-    !unsupportedFallback &&
-    /\btriple[- ]double\b/i.test(`${query ?? ""} ${metadata?.query_text ?? ""}`)
-  );
+  return false;
 }
 
 function statLabel(key: string): string {

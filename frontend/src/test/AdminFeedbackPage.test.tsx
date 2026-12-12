@@ -11,13 +11,6 @@ vi.mock("../api/client", () => ({
   fetchAdminFeedbackGroupDetail: vi.fn(),
   fetchAdminFeedbackTriage: vi.fn(),
   saveAdminFeedbackTriage: vi.fn(),
-  fetchDevFixtures: vi.fn(),
-  fetchFreshness: vi.fn(),
-  fetchHealth: vi.fn(),
-  fetchRoutes: vi.fn(),
-  postQuery: vi.fn(),
-  postQueryFeedback: vi.fn(),
-  postStructuredQuery: vi.fn(),
 }));
 
 import AdminFeedbackPage from "../AdminFeedbackPage";

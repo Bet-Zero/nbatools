@@ -17,7 +17,11 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 import pandas as pd
 
-from nbatools.commands.pipeline import (
+from nbatools.data.generation_manifest import MANIFEST_PATH, plan_object_reuse
+from nbatools.data.qualified_slices import RECEIPT, build_receipt, directory
+from nbatools.data.validation.source_invariants import expected_game_terminal_states
+from nbatools.operations.readiness import MAX_ACTIVE_LAG_HOURS
+from nbatools.pipeline import (
     build_game_features,
     build_league_season_stats,
     build_player_game_features,
@@ -28,14 +32,10 @@ from nbatools.commands.pipeline import (
     pull_schedule,
     pull_team_game_stats,
 )
-from nbatools.commands.pipeline.official_schedule import (
+from nbatools.pipeline.official_schedule import (
     normalize_official_schedule,
     official_final_rows,
 )
-from nbatools.commands.source_invariants import expected_game_terminal_states
-from nbatools.generation_manifest import MANIFEST_PATH, plan_object_reuse
-from nbatools.qualified_slices import RECEIPT, build_receipt, directory
-from nbatools.readiness import MAX_ACTIVE_LAG_HOURS
 from tools.cloud_refresh import (
     CORE_BOX_SCORE_COLUMNS,
     _inspect_mirror_core,

@@ -36,7 +36,6 @@ export default function EntitySummaryResult({
   const recordWhenSummary = recordWhenPlayerConditionSummary(
     row,
     metadata,
-    data.query,
   );
   const bySeasonRows = sortedBySeasonRows(
     data.result?.sections?.by_season ?? [],
@@ -49,7 +48,7 @@ export default function EntitySummaryResult({
       <ResultHero
         sentence={
           recordWhenSummary?.sentence ??
-          summarySentence(row, metadata, data.query)
+          summarySentence(row, metadata)
         }
         subjectIllustration={
           recordWhenSummary?.subjectIllustration ?? heroIdentity(row, metadata)
@@ -326,11 +325,10 @@ function bySeasonRowKey(row: SectionRow, index: number): string {
 function summarySentence(
   row: SectionRow,
   metadata: ResultMetadata | undefined,
-  query: string,
 ): string {
   const lineup = lineupName(row, metadata);
   if (lineup) {
-    return lineupSummarySentence(lineup, row, metadata, query);
+    return lineupSummarySentence(lineup, row, metadata);
   }
 
   const name = playerName(row, metadata);
@@ -339,7 +337,7 @@ function summarySentence(
   if (stat && label && metadata?.min_value == null && metadata?.max_value == null) {
     const average = numericValue(row, `${stat}_avg`);
     if (average !== null) {
-      const scope = summaryContext(row, metadata, query, false);
+      const scope = summaryContext(row, metadata, false);
       const games = numericValue(row, "games") ?? numericValue(row, "games_played");
       const total = numericValue(row, `${stat}_sum`);
       const cutoff = metadata?.data_scope?.kind === "qualified_snapshot"
@@ -356,7 +354,7 @@ function summarySentence(
     }
   }
   const averages = averagePhrase(row);
-  const context = summaryContext(row, metadata, query);
+  const context = summaryContext(row, metadata);
 
   if (!averages) {
     return `${name} has a summary available${context}.`;
@@ -374,13 +372,8 @@ type RecordWhenPlayerConditionSummary = {
 function recordWhenPlayerConditionSummary(
   row: SectionRow,
   metadata: ResultMetadata | undefined,
-  query: string,
 ): RecordWhenPlayerConditionSummary | null {
-  const route = metadataText(metadata, "route");
-  const queryText = `${query} ${metadataText(metadata, "query_text") ?? ""}`;
-  if (route !== "player_game_summary" || !/\brecord\b/i.test(queryText)) {
-    return null;
-  }
+  if (metadata?.requested_stat !== "record") return null;
 
   const record = recordValue(row);
   const team = recordWhenTeam(metadata, row);
@@ -388,7 +381,7 @@ function recordWhenPlayerConditionSummary(
   if (record === "—" || !team || !condition) return null;
 
   const player = playerName(row, metadata);
-  const context = recordWhenContext(row, metadata, query);
+  const context = recordWhenContext(row, metadata);
 
   return {
     sentence: `${teamSubject(team.name)} are ${record} when ${player} ${condition}${context}.`,
@@ -464,21 +457,8 @@ function recordWhenConditionPhrase(
 function recordWhenContext(
   row: SectionRow,
   metadata: ResultMetadata | undefined,
-  query: string,
 ): string {
-  const queryText = `${query} ${metadataText(metadata, "query_text") ?? ""}`;
-  if (/\bthis\s+(?:season|year)\b/i.test(queryText)) return " this season";
-
-  const hasExplicitSeason = /\b\d{4}(?:-\d{2})?\b/.test(queryText);
-  if (
-    !hasExplicitSeason &&
-    metadata?.scope_kind === "single_season" &&
-    (metadataText(metadata, "season") || textValue(row, "season_start"))
-  ) {
-    return " this season";
-  }
-
-  const timeframe = timeframePhrase(row, metadata, query);
+  const timeframe = timeframePhrase(row, metadata);
   return timeframe ? ` ${timeframe}` : "";
 }
 
@@ -509,10 +489,9 @@ function lineupSummarySentence(
   lineup: string,
   row: SectionRow,
   metadata: ResultMetadata | undefined,
-  query: string,
 ): string {
   const metrics = lineupMetricPhrase(row);
-  const context = summaryContext(row, metadata, query);
+  const context = summaryContext(row, metadata);
   if (!metrics) return `${lineup} has a lineup summary available${context}.`;
   return `${lineup} posted ${metrics}${context}.`;
 }
@@ -571,12 +550,11 @@ function statPhrase(
 function summaryContext(
   row: SectionRow,
   metadata: ResultMetadata | undefined,
-  query: string,
   includeGameCount = true,
 ): string {
-  const lastN = lastNWindow(query, metadata);
+  const lastN = lastNWindow(metadata);
   const filters = filterPhrases(metadata);
-  const timeframe = lastN ? "" : timeframePhrase(row, metadata, query);
+  const timeframe = lastN ? "" : timeframePhrase(row, metadata);
   const games = numericValue(row, "games");
 
   if (lastN || filters.length > 0) {
@@ -605,7 +583,6 @@ function summaryContext(
 function timeframePhrase(
   row: SectionRow,
   metadata: ResultMetadata | undefined,
-  query: string,
 ): string {
   const dateRange = formatLongDateRange(
     metadataText(metadata, "start_date"),
@@ -613,8 +590,7 @@ function timeframePhrase(
   );
   if (dateRange) return dateRange;
 
-  if (/\bthis\s+(?:season|year)\b/i.test(query)) return "this season";
-  if (/\bcareer\b/i.test(query)) {
+  if (metadata?.scope_kind === "career") {
     if (careerCoverageNote(metadata)) {
       const start = textValue(row, "season_start");
       const end = textValue(row, "season_end");
@@ -865,7 +841,6 @@ function disambiguationNote(
 }
 
 function lastNWindow(
-  query: string,
   metadata: ResultMetadata | undefined,
 ): number | null {
   const windowSize = metadata?.window_size;
@@ -873,9 +848,7 @@ function lastNWindow(
     return windowSize;
   }
 
-  const queryText = `${query} ${metadata?.query_text ?? ""}`;
-  const match = queryText.match(/\blast\s+(\d+)\s*(?:games?|gms?)?\b/i);
-  return match ? Number(match[1]) : null;
+  return null;
 }
 
 function textValue(row: SectionRow, key: string): string | null {

@@ -1,66 +1,47 @@
-# Python
 __pycache__/
 *.py[cod]
-*$py.class
 *.so
 *.egg-info/
 *.egg
 dist/
 build/
 *.whl
-
-# Virtual environments
 .venv/
 venv/
 env/
-
-# IDE / Editors
-.vscode/.history/
+node_modules/
 .idea/
+.vscode/
 *.swp
-*.swo
 *~
 .DS_Store
 
-# Data & outputs (large, local-only by default)
-data/*
-!data/raw/
-data/raw/*
-!data/raw/teams/
-data/raw/teams/*
-!data/raw/teams/team_conference_membership.csv
+# Only reference inputs are versioned. Working datasets stay local.
+/data/*
+!/data/reference-inputs.tsv
+!/data/raw/
+/data/raw/*
+!/data/raw/teams/
+/data/raw/teams/*
+!/data/raw/teams/team_conference_membership.csv
 outputs/
 return_packages/
 archive/
+working/
+*.bundle
+restore-receipt.json
 
-# Legacy standalone scripts (retired — see docs/audits/scripts_retirement.md)
-scripts/
-
-# Secrets & config
-.env
+.env*
+!.env.example
 tokens.txt
 *.secret
-
-# Testing & linting caches
+*.pem
+.vercel/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
-.testmondata
 htmlcov/
 .coverage
 coverage.xml
-
-# Backup files
 *.bak
-*.bak_*
 *.backup
-*.broken_backup
-*.bad_backup
-*.pre_cleanup
-
-# Rich Text Format notes (local reference)
-*.rtf
-KICKOFF.md
-graphify-out/
-.vercel
-.env*

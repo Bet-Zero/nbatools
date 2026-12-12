@@ -20,8 +20,8 @@ import pandas as pd
 import requests
 from nba_api.stats.static import teams
 
-from nbatools.commands.pipeline import pull_player_season_advanced as player_advanced
-from nbatools.commands.pipeline import (
+from nbatools.pipeline import pull_player_season_advanced as player_advanced
+from nbatools.pipeline import (
     pull_rosters,
     pull_standings_snapshots,
     pull_team_season_advanced,
@@ -101,7 +101,7 @@ def qualify(destination: Path, *, revision: str = PIN) -> dict:
     captures["LICENSE.md"] = fetch_capture("LICENSE.md", sources / "LICENSE.md", revision)
     # Reuse the accepted original season Finder capture for independent standings
     # reconciliation and as-of date, without repeating its acquisition audit.
-    old = ROOT / "working/nba-tools-completion-program/cloud-operations"
+    old = ROOT / "data/reference/cloud-operations"
     expected = json.loads((old / "core-archive-receipt.json").read_text())["durable_bundle"]
     bundle = (old / "core-archive-staging.zip").read_bytes()
     if hashlib.sha256(bundle).hexdigest() != expected["sha256"]:

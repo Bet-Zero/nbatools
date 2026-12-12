@@ -1,0 +1,40 @@
+# Development and release
+
+Use Python 3.12, uv, Make and the Node version in `.nvmrc`. Run commands from
+the repository root. `make setup` installs locked dependencies into `.venv`
+and `frontend/node_modules`. Never commit local environments or data outputs.
+
+| Command | What it verifies |
+| --- | --- |
+| `make check` | Python lint and formatting, frontend lint |
+| `make test` | Offline source replay, data integrity, independent calculations, HTTP protections and integration |
+| `make test-data` | Historical coverage, real answers, source consistency and temporary rebuilds using a [restored generation](data.md) |
+| `make test-web` | React behavior including drafts, error states and result layouts with isolated inputs |
+| `make build` | TypeScript and the production frontend bundle |
+
+For a focused check run `.venv/bin/python -m pytest tests/statistics` or
+`npm --prefix frontend test -- src/test/resultRenderer`. Keep real source
+checks marked `needs_data`. Use controlled rows for calculations and
+small independent source extracts for known answers. Keep future pure
+interpretation tests in `tests/interpretation/` free of NBA files and network
+access. Integration tests may use an isolated restored generation.
+
+Run `.venv/bin/nbatools-cli --help` for data operations. After building the
+website, run `.venv/bin/nbatools-api` for the local website and API. For
+frontend development, use `npm --prefix frontend run dev` alongside the API.
+Search stays unavailable. Exercise result layouts in tests only.
+
+## Release safeguards
+
+CI uses locked installations, static checks, offline tests, website tests,
+a build and dependency audits. Runtime npm advisories block CI. Development
+advisories are reported separately. The data trial and clean restore are
+separate, manually invoked operations on this branch. Neither publishes data.
+
+Git deployments are disabled here. The production monitor and scheduled trial
+continue under the existing main branch. Keep deployment settings, active data,
+credentials and production jobs unchanged. A future release requires owner
+approval, passing checks on the proposed revision, independent answer verification,
+readiness, tested rollback and a verified backup. Restore protected publication
+and monitoring checks before enabling any writer. Retain the last good version
+when any check fails.

@@ -1,14 +1,10 @@
-/** Typed API response interfaces matching the nbatools API envelope. */
+/** HTTP responses and display-only shapes for the retained result components. */
 
 // --- Health / Routes ---
 
 export interface HealthResponse {
   status: string;
   version: string;
-}
-
-export interface RoutesResponse {
-  routes: string[];
 }
 
 // --- Result status / reason ---
@@ -35,43 +31,6 @@ export type QueryClass =
   | "leaderboard"
   | "streak"
   | "count";
-
-// --- Route names ---
-
-export type RouteName =
-  | "player_game_finder"
-  | "game_finder"
-  | "player_game_summary"
-  | "player_membership"
-  | "game_summary"
-  | "player_compare"
-  | "team_compare"
-  | "player_split_summary"
-  | "team_split_summary"
-  | "season_leaders"
-  | "season_team_leaders"
-  | "top_player_games"
-  | "top_team_games"
-  | "player_streak_finder"
-  | "team_streak_finder"
-  | "team_record"
-  | "team_matchup_record"
-  | "team_record_leaderboard"
-  | "player_occurrence_leaders"
-  | "team_occurrence_leaders"
-  | "player_on_off"
-  | "player_stretch_leaderboard"
-  | "team_stretch_leaderboard"
-  | "playoff_history"
-  | "playoff_appearances"
-  | "playoff_matchup_history"
-  | "playoff_round_record"
-  | "playoff_series_comebacks"
-  | "record_by_decade"
-  | "record_by_decade_leaderboard"
-  | "matchup_by_decade"
-  | "lineup_summary"
-  | "lineup_leaderboard";
 
 // --- Result metadata ---
 
@@ -159,32 +118,11 @@ export interface ResultMetadata {
   answer_phrase?: string | null;
   record_never_played?: string[];
   stretch_display_mode?: "named_player" | "players" | "windows" | null;
-  // What a refused ranking asked for. A refusal publishes no `stat` - nothing
-  // ran - so these carry the request itself instead.
   requested_stat?: string | null;
-  requested_metrics?: string[] | null;
-  // Both sides of an aggregation mismatch, so the copy can name the direction.
-  requested_aggregation?: string | null;
-  available_aggregation?: string | null;
-  // What a refused compound/event request asked for: every stated event
-  // condition, the availability clause no route could apply, and what the
-  // route would have ranked by instead.
-  requested_event_conditions?: RequestedEventCondition[] | null;
-  unsupported_availability?: Record<string, string> | null;
-  unsupported_scope?: string | null;
-  // What a result that did run is ordered by.
-  ranking_key?: "occurrence_count" | "season_aggregate" | "single_game" | null;
   candidates?: DisambiguationCandidate[];
   suggested_queries?: string[];
   notes?: string[];
   [key: string]: unknown;
-}
-
-export interface RequestedEventCondition {
-  stat?: string | null;
-  min_value?: number | null;
-  max_value?: number | null;
-  special_event?: string | null;
 }
 
 // --- Section row types ---
@@ -218,7 +156,7 @@ export interface AlternateParse {
 export interface QueryResponse {
   ok: boolean;
   query: string;
-  route: RouteName | string | null;
+  route: string | null;
   result_status: ResultStatus;
   result_reason: string | null;
   current_through: string | null;
@@ -297,7 +235,7 @@ export type AdminFeedbackTriageDecision =
   | "duplicate"
   | "no_action"
   | "needs_more_data"
-  | "parser_routing_risk"
+  | "interpretation_risk"
   | "ui_copy_issue";
 
 export interface AdminFeedbackTriageOverlay {
@@ -395,27 +333,6 @@ export interface AdminFeedbackTriagePayload {
   review_notes: string;
   linked_case_or_issue: string;
   reviewer_source?: string | null;
-}
-
-// --- Request bodies ---
-
-export interface NaturalQueryRequest {
-  query: string;
-}
-
-export interface StructuredQueryRequest {
-  route: string;
-  kwargs: Record<string, unknown>;
-}
-
-export interface DevFixture {
-  case_id: string;
-  query: string;
-}
-
-export interface DevFixturesResponse {
-  source_path: string;
-  fixtures: DevFixture[];
 }
 
 // --- Query history ---

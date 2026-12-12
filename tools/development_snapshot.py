@@ -17,22 +17,14 @@ from pathlib import Path
 
 import pandas as pd
 
-from nbatools.commands.validation_control import DATASET_SPECS, build_slice_manifest
-from nbatools.development_data import (
+from nbatools.data.development_data import (
     MANIFEST,
     DevelopmentSnapshot,
     explicit_neutral_games,
     safe_file,
     sha256,
 )
-
-BUILDERS = (
-    "build_game_features",
-    "build_team_game_features",
-    "build_player_game_features",
-    "build_league_season_stats",
-    "build_schedule_context_features",
-)
+from nbatools.data.validation.validation_control import DATASET_SPECS, build_slice_manifest
 
 
 def write_json(path: Path, value) -> str:
@@ -43,11 +35,7 @@ def write_json(path: Path, value) -> str:
 
 
 def intake(backlog: Path, failure: dict) -> str:
-    """Write one immutable failure identity; reruns retain its claim/resolution.
-
-    The caller owns this backlog branch. A changed source gets a new linked item;
-    rerunning the same source/check/scope cannot reset an investigation's state.
-    """
+    """Deduplicate local findings by source, scope and validation check."""
     required = (
         "dataset",
         "source_sha256",
@@ -71,13 +59,9 @@ def intake(backlog: Path, failure: dict) -> str:
         id=item_id,
         fingerprint=fingerprint,
         status="open",
-        owner_role="agent_2_data_quality",
-        claim=None,
         created_at=datetime.now(UTC).isoformat(),
         observations=[{"snapshot": failure.get("snapshot"), "evidence": failure["evidence"]}],
         last_attempt={"snapshot": failure.get("snapshot"), "evidence": failure["evidence"]},
-        resolution=None,
-        independent_review=None,
         **failure,
     )
     backlog.mkdir(parents=True, exist_ok=True)
@@ -305,7 +289,7 @@ def prepare(
             frame.to_csv(path, index=False)
             # No process-wide cwd mutation; existing pure builders run in isolated work.
             code = (
-                "from nbatools.commands.pipeline.build_player_game_features import run; "
+                "from nbatools.pipeline.build_player_game_features import run; "
                 "import sys; run(sys.argv[1],sys.argv[2])"
             )
             env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[1] / "src"))

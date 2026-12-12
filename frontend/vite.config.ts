@@ -11,8 +11,7 @@ export default defineConfig({
       allow: [fileURLToPath(new URL("..", import.meta.url))],
     },
     port: 5173,
-    // Public routes come from the cross-transport contract. Two operator
-    // routes remain explicit local-development extensions in this exact map.
+    // Public routes come from the cross-transport contract. The feedback console stays local.
     proxy: VITE_API_PROXY,
   },
   build: {

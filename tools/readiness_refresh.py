@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from nbatools.readiness import _missing_due_game_ids
+from nbatools.operations.readiness import _missing_due_game_ids
 from tools.cloud_nba_archive import MAX_CAPTURE_BYTES, MIRROR, _DirectArchiveSession, fetch_capture
 from tools.collect_rollover_readiness_laptop import build_owner_bundle, validate_request
 from tools.collection_bundle import unpack
@@ -1388,7 +1388,7 @@ def build_reusable_bundle(
     import base64
     import zlib
 
-    from tools.build_readiness_recovery import MAC_LAUNCHER, WINDOWS_LAUNCHER
+    from tools.capture_launchers import MAC_LAUNCHER, WINDOWS_LAUNCHER
 
     if (
         git_blob(schedule_raw) != schedule_blob

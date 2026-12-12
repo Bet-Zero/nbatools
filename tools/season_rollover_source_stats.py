@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pandas as pd
 
-from nbatools.commands.pipeline import pull_player_season_advanced as player_advanced
-from nbatools.commands.pipeline import pull_standings_snapshots, pull_team_season_advanced
-from nbatools.commands.pipeline.structured_participation import _table
+from nbatools.pipeline import pull_player_season_advanced as player_advanced
+from nbatools.pipeline import pull_standings_snapshots, pull_team_season_advanced
+from nbatools.pipeline.structured_participation import _table
 from tools.cloud_season_sources import check_parameters
 from tools.collect_season_rollover import BLOB, BYTES, REVISION, SEASON, schedule_population
 

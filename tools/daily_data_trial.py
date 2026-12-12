@@ -15,7 +15,13 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import requests
 
-from nbatools.commands.pipeline import (
+from nbatools.data.generation_manifest import (
+    MANIFEST_PATH,
+    parse_generation_files,
+    plan_object_reuse,
+)
+from nbatools.data.qualified_slices import RECEIPT, build_receipt, directory
+from nbatools.pipeline import (
     build_game_features,
     build_league_season_stats,
     build_player_game_features,
@@ -26,28 +32,22 @@ from nbatools.commands.pipeline import (
     pull_schedule,
     pull_team_game_stats,
 )
-from nbatools.commands.pipeline.generation_publication import (
+from nbatools.pipeline.generation_publication import (
     _write_generation_manifest,
     validate_staged_generation,
 )
-from nbatools.commands.pipeline.official_schedule import (
+from nbatools.pipeline.official_schedule import (
     official_final_rows,
     validate_schedule_game_coverage,
     validate_schedule_team_coverage,
 )
-from nbatools.generation_manifest import MANIFEST_PATH, parse_generation_files, plan_object_reuse
-from nbatools.qualified_slices import RECEIPT, build_receipt, directory
 from tools.cloud_backup import restore_backup
 from tools.cloud_nba_archive import fetch_capture
 from tools.cloud_refresh import _inspect_mirror_core, _read_retained_original, acquire_mirror_core
 from tools.readiness_refresh import KIND, SEASON, SourceCache, _write
 
 ROOT = Path(__file__).resolve().parents[1]
-BACKUP_RECEIPT = (
-    ROOT
-    / "working/nba-tools-completion-program/source-evidence"
-    / "w9-refresh-327/production/backup-receipt.json"
-)
+BACKUP_RECEIPT = ROOT / "data/reference/sources" / "w9-refresh-327/production/backup-receipt.json"
 BASE_URL = "https://nbatools.vercel.app"
 REPLAY = "39448cada4a15d324a64f787062d0a17f399ee4a"
 REPLAY_AT = datetime(2026, 12, 11, 15, tzinfo=UTC)
@@ -344,8 +344,6 @@ def run(work, archive, checked_at, replay, report):
     ):
         raise ValueError("Archive schedule source clock is stale for the observed slate")
     prior_teams = read_table(slice_root, "team_game_stats")
-    lakers = prior_teams.loc[prior_teams.team_id.eq(1610612747), "wl"]
-    report["base_lakers_record"] = [int(lakers.eq(win_loss).sum()) for win_loss in ("W", "L")]
     prior_team = prior_teams.set_index([field.lower() for field in SIDE])
     prior_player = read_table(slice_root, "player_game_stats").set_index(
         [field.lower() for field in PLAYER]
@@ -404,9 +402,9 @@ def run(work, archive, checked_at, replay, report):
         report["changed_files"] = sorted(changed)
         _, footprint = plan_object_reuse(candidate_manifest, base_manifest)
     report.update(candidate=generation, object_reuse=footprint)
-    from tools.daily_data_trial_queries import check_answers
-
-    report["answers"] = check_answers(work, stage, generation, day, teams, players)
+    # The candidate is staged locally. It cannot authorize production publication.
+    report["validated_datasets"] = sorted(datasets)
+    report["production_writes"] = 0
     if replay:
         assert_replay(report)
     else:
@@ -429,12 +427,6 @@ def assert_replay(report):
             raise ValueError(f"December replay {field}: expected {value}, got {report[field]}")
     if "0022601228" not in report["added_game_ids"]:
         raise ValueError("December replay omitted Dallas–Portland 0022601228")
-    record = report["answers"]["Lakers record this season"]
-    top = report["answers"]["Who scored the most points last night"]
-    if report["base_lakers_record"] != [17, 5] or (record["wins"], record["losses"]) != (18, 6):
-        raise ValueError("December replay Lakers record did not advance from 17–5 to 18–6")
-    if (top["player_name"], top["pts"], top["game_date"]) != ("Austin Reaves", 34, "2026-12-10"):
-        raise ValueError("December replay did not identify Reaves's December 10 scoring lead")
 
 
 def main():

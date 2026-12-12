@@ -146,7 +146,7 @@ describe("FreshnessStatus", () => {
 
     await waitFor(() => {
       expect(screen.getByText("Data freshness")).toBeInTheDocument();
-      expect(screen.getByText("Ready for a first query.")).toBeInTheDocument();
+      expect(screen.getByText("The latest scheduled games are covered.")).toBeInTheDocument();
     });
     expect(
       screen.getByRole("button", {
@@ -484,7 +484,7 @@ describe("FreshnessStatus", () => {
       "Data freshness: 2025-26 data through 2026-04-13",
     );
     expect(screen.getByRole("status")).not.toHaveTextContent(
-      "Ready for a first query",
+      "The latest scheduled games are covered",
     );
 
     await act(async () => {
@@ -501,7 +501,7 @@ describe("FreshnessStatus", () => {
       "Data freshness: 2025-26 data through 2026-04-20",
     );
     expect(screen.getByRole("status")).not.toHaveTextContent(
-      "Ready for a first query",
+      "The latest scheduled games are covered",
     );
   });
 });

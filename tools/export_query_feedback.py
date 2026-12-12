@@ -17,7 +17,7 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from nbatools.query_feedback_review import (  # noqa: E402
+from nbatools.http.query_feedback_review import (  # noqa: E402
     FeedbackReviewFilters,
     group_records,
     load_local_records,
@@ -408,9 +408,9 @@ def write_review_markdown(
 
 def candidate_sections(groups: list[dict[str, Any]]) -> list[str]:
     sections = [
-        ("Candidate raw QA cases", {"raw_qa_case", "parser_issue"}),
-        ("Candidate frontend-copy QA cases", {"frontend_copy_case"}),
-        ("Candidate visual QA cases", {"visual_qa_case"}),
+        ("Statistical and interpretation issues", {"statistical_correctness", "interpretation"}),
+        ("Wording issues", {"wording"}),
+        ("Presentation issues", {"presentation"}),
         ("Unsupported-family candidates", {"unsupported_family"}),
         ("Data issue candidates", {"data_issue"}),
         ("Expected unsupported / no-action candidates", {"no_action"}),

@@ -8,7 +8,6 @@ describe("ResultRenderer substrate and empty states", () => {
     const data = makeResponse({
       ok: false,
       query: "How many Jokic games were clutch in 2025-26?",
-      route: "player_game_finder",
       result_status: "no_result",
       result_reason: "filter_not_supported",
       result: {
@@ -39,7 +38,6 @@ describe("ResultRenderer substrate and empty states", () => {
     const data = makeResponse({
       ok: false,
       query: "Tatum clutch stats",
-      route: "player_game_summary",
       result_status: "no_result",
       result_reason: "filter_not_supported",
       notes: [detail],
@@ -61,9 +59,8 @@ describe("ResultRenderer substrate and empty states", () => {
     expect(screen.getByText(detail)).toBeInTheDocument();
   });
 
-  it("routes every result through the fallback table by default", () => {
+  it("defaults to the fallback table", () => {
     const data = makeResponse({
-      route: "unmapped_route",
       result: {
         query_class: "summary",
         result_status: "ok",
@@ -85,8 +82,7 @@ describe("ResultRenderer substrate and empty states", () => {
     expect(screen.getByText("Jokic")).toBeInTheDocument();
   });
 
-
-  it("renders nothing for fully empty results", () => {
+  it("shows an empty state when there are no rows", () => {
     const data = makeResponse({
       result: {
         query_class: "summary",
@@ -105,10 +101,8 @@ describe("ResultRenderer substrate and empty states", () => {
     expect(container.firstChild).not.toBeNull();
   });
 
-
   it("renders a fallback for every non-empty section", () => {
     const data = makeResponse({
-      route: "unmapped_route",
       result: {
         query_class: "summary",
         result_status: "ok",
@@ -128,12 +122,10 @@ describe("ResultRenderer substrate and empty states", () => {
     expect(screen.getByText("By Season")).toBeInTheDocument();
   });
 
-
   it("renders public ambiguity copy without leaking internal reason labels", () => {
     const data = makeResponse({
       ok: false,
       query: "LeBron vs KD",
-      route: "player_compare",
       result_status: "no_result",
       result_reason: "ambiguous_query",
       result: {

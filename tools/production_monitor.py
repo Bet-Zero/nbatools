@@ -10,11 +10,11 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 
-from nbatools.production_monitoring import (
+from nbatools.operations.production_monitoring import (
     run_production_monitor,
     synthetic_notification_failure,
 )
-from nbatools.production_publication_evidence import (
+from nbatools.operations.production_publication_evidence import (
     GitHubPublicationEvidence,
     PublicationEvidenceError,
     resolve_verified_publication,
