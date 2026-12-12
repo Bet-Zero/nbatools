@@ -1,0 +1,116 @@
+"""Game context, kept separate from identity, measurement and calendar resolution."""
+
+import re
+from dataclasses import dataclass, field
+
+from nbatools.interpretation.language import Clarification
+from nbatools.interpretation.measures import STAT
+
+
+@dataclass
+class Context:
+    steps: list[dict] = field(default_factory=list)
+    calculation: str | None = None
+    playoffs: bool = False
+
+    def mark(self, **condition):
+        # A separate marker prevents a nearby player from taking ownership of a
+        # game-level condition, e.g. "without Davis in elimination games".
+        self.steps.append(condition)
+        return f" @c{len(self.steps) - 1} "
+
+    def bind(self, text: str, conditions: list[dict]):
+        start = len(conditions)
+        conditions.extend(self.steps)
+        return re.sub(r"@c(\d+)", lambda m: f"!{start + int(m[1])}", text)
+
+
+_ROUNDS = {
+    "1st round": "First Round",
+    "first round": "First Round",
+    "round 1": "First Round",
+    "2nd round": "Second Round",
+    "second round": "Second Round",
+    "round 2": "Second Round",
+    "conference semifinals": "Second Round",
+    "conference finals": "Conference Finals",
+    "nba finals": "Finals",
+    "finals": "Finals",
+}
+_PLAYOFF_MEASURES = {
+    "drought": r"(?:longest )?(?:playoff|postseason) droughts?",
+    "appearances": r"(?:playoff|postseason|finals) appearances?",
+    "series_wins": r"series (?:wins|won)|won (?:the )?series",
+    "series_losses": r"series (?:losses|lost)|lost (?:the )?series",
+    "series_count": r"(?<!by )(?<!in )(?<!per )(?<!and )series(?! clinching)(?: count| played)?",
+    "titles": r"(?:nba )?(?:titles?|championships?|rings?)",
+}
+_PLAYOFF_MEASURE = re.compile(
+    r"\b(?:" + "|".join(f"(?P<{key}>{v})" for key, v in _PLAYOFF_MEASURES.items()) + r")\b"
+)
+_SITUATION = re.compile(
+    r"\b(?:(opponent|opposing) )?(?:facing )?"
+    r"(elimination|close ?out|deciding|winner take all|clincher|series clinching|comeback)s?\b"
+)
+
+
+def _postseason(text: str, context: Context):
+    def measure(match):
+        if context.calculation:
+            raise Clarification("Choose a single playoff measure.")
+        context.calculation = match.lastgroup
+        return " finals " if match[0].startswith("finals") else " "
+
+    text = _PLAYOFF_MEASURE.sub(measure, text)
+    if context.calculation:
+        context.playoffs = True
+        text = " ".join(text.split())
+        if context.calculation == "series_count":
+            if re.search(r"\b(?:win|won)\b", text):
+                context.calculation = "series_wins"
+            elif re.search(r"\b(?:lose|lost)\b", text):
+                context.calculation = "series_losses"
+        if context.calculation in {"titles", "series_wins"}:
+            text = re.sub(r"\b(?:win|won)\b", " ", text)
+        elif context.calculation == "series_losses":
+            text = re.sub(r"\b(?:lose|lost)\b", " ", text)
+        elif context.calculation == "appearances":
+            text = re.sub(r"\b(?:make|made)\b", " ", text)
+        text = re.sub(r"\b(?:how many|number of|total|count)\b", " ", text)
+        if context.calculation != "appearances":
+            text += " teams"
+
+    def round_name(match):
+        context.playoffs = True
+        return context.mark(field="round", value=_ROUNDS[match[0]])
+
+    text = re.sub(r"\b(?:" + "|".join(_ROUNDS) + r")\b", round_name, text)
+
+    def situation(match):
+        context.playoffs = True
+        value = {
+            "winner take all": "deciding",
+            "series clinching": "clincher",
+            "close out": "closeout",
+        }.get(match[2], match[2])
+        return context.mark(field="situation", value=value, side="opponent" if match[1] else "team")
+
+    text = _SITUATION.sub(situation, text)
+
+    def numbered(match):
+        context.playoffs = True
+        number = int(match[1])
+        return " games " + context.mark(stat="series_game", min_value=number, max_value=number)
+
+    text = re.sub(rf"(?<!per )\bgame ([1-7])s?\b(?!\+| {STAT}\b)", numbered, text)
+    if re.search(r"\bby (?:round|series)\b", text):
+        context.playoffs = True
+    return text
+
+
+def extract_context(text: str):
+    context = Context()
+    text = _postseason(text, context)
+    if context.playoffs:
+        text += " playoffs"
+    return " ".join(text.split()), context

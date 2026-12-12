@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from nbatools.data.identity.entity_resolution import player_identity_context
 from nbatools.engine import PlayerGameRequest
 from nbatools.interpretation.calendar import extract_calendar
+from nbatools.interpretation.context import extract_context
 from nbatools.interpretation.language import (
     Clarification,
     Resolver,
@@ -139,6 +140,9 @@ def interpret(
         raise Unsupported("Use names and write against to identify an opponent.")
     text = canonicalize(text)
     slots = _Slots()
+    text, context = extract_context(text)
+    if context.calculation:
+        slots.modes.append(context.calculation)
     text, calendar = extract_calendar(text, slots.notes)
     minimum = unique(
         (int(next(g for g in m.groups() if g)) for m in _FLOOR.finditer(text)),
@@ -183,7 +187,10 @@ def interpret(
     if re.search(r"\bwins (?:vs|versus) losses\b", text):
         dimensions.append("outcome")
         text = re.sub(r"\bwins (?:vs|versus) losses\b", " ", text)
-    split = r"(?:team|opponent|outcome|month|season|decade)"
+    split = (
+        r"(?:team|opponent|outcome|month|season|decade|round|series|"
+        r"conference|division|role|position)"
+    )
 
     def by(m):
         dimensions.extend(m[1].split(" and "))
@@ -227,6 +234,7 @@ def interpret(
             resolver,
         )
     text = re.sub(r"\( *\)", " ", text)
+    text = context.bind(text, conditions)
     words, conditions = compile_conditions(text, conditions)
     text = " ".join(words)
     text = re.sub(r"\bper game\b", "average", text)
@@ -275,6 +283,10 @@ def interpret(
         raise Clarification("What has to happen each game for the streak to continue?")
     if rolling and not (rank and metric):
         raise Clarification("Give a statistic and direction for the ranked stretches.")
+    if context.calculation and metric:
+        raise Clarification("Choose a playoff result or a statistical measure.")
+    if context.calculation and not scope.team and context.calculation != "appearances":
+        raise Unsupported("A team result cannot establish a player’s titles or series wins.")
     if mode == "record" and metric:
         raise Clarification("Do you want a record or a measured statistic?")
     if (mode == "count" or count_unit) and metric:
