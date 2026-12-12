@@ -6,9 +6,15 @@ import type {
   Presence,
   Threshold,
 } from "../../api/search";
-import { metricLabels } from "../../api/search";
+import { metricLabels, contexts } from "../../api/search";
 import { Button, IconButton } from "../../design-system";
-import { advanced, negative, playerOnly, rates } from "../../lib/search";
+import {
+  individual,
+  advanced,
+  negative,
+  playerOnly,
+  rates,
+} from "../../lib/search";
 import IdentityInput from "./IdentityInput";
 import type { Comparison, Draft } from "./inputs";
 import styles from "../SearchForm.module.css";
@@ -115,7 +121,9 @@ function StatFields({
       <label>
         {op === "range"
           ? "From"
-          : rates.has(step.stat)
+          : rates.has(step.stat) ||
+              step.stat === "standing_pct" ||
+              step.stat === "pregame_pct"
             ? "Fraction (0–1)"
             : "Value"}
         <input
@@ -291,6 +299,49 @@ function Editor({
       </select>
     </label>
   );
+  if ("field" in step)
+    return (
+      <div className={styles.fields}>
+        <label>
+          Context
+          <select
+            value={step.field}
+            onChange={(e) => {
+              const field = e.target.value as typeof step.field;
+              update({
+                field,
+                value: contexts[field].values[0],
+                side: individual.has(field) ? undefined : step.side,
+              });
+            }}
+          >
+            {Object.entries(contexts).map(([field, item]) => (
+              <option
+                key={field}
+                value={field}
+                disabled={subject === "team" && individual.has(field)}
+              >
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Matches
+          <select
+            value={step.value}
+            onChange={(e) => update({ ...step, value: e.target.value })}
+          >
+            {contexts[step.field].values.map((value) => (
+              <option key={value} value={value}>
+                {value.charAt(0).toUpperCase() + value.slice(1)}
+              </option>
+            ))}
+          </select>
+        </label>
+        {!individual.has(step.field) && side}
+      </div>
+    );
   if ("ids" in step)
     return (
       <div className={styles.fields}>
@@ -311,7 +362,11 @@ function Editor({
           <select
             value={step.state ?? "with"}
             onChange={(e) =>
-              update({ ...step, state: e.target.value as Presence["state"] })
+              update({
+                ...step,
+                state: e.target.value as Presence["state"],
+                reason: undefined,
+              })
             }
           >
             <option value="with">With</option>
@@ -331,7 +386,28 @@ function Editor({
           setText={(text) => update({ ...step, text })}
         />
         {side}
+        {step.state === "missed" && (
+          <label>
+            Reported reason
+            <select
+              value={step.reason ?? ""}
+              onChange={(e) =>
+                update({
+                  ...step,
+                  reason: e.target.value ? "reported_rest" : undefined,
+                })
+              }
+            >
+              <option value="">Any</option>
+              <option value="reported_rest">Rest</option>
+            </select>
+          </label>
+        )}
       </div>
+      {step.state === "without" && (
+        <p>Includes games before joining or after leaving that side.</p>
+      )}
+      {step.state === "missed" && <p>Counts verified roster dates only.</p>}
       {(!step.state || step.state === "with") && depth < 4 && (
         <Filters
           forPlayer
@@ -425,6 +501,18 @@ export default function Filters({
               </Button>
               <Button size="sm" onClick={() => add({ venue: "home" })}>
                 + Venue
+              </Button>
+              <Button
+                size="sm"
+                onClick={() =>
+                  add(
+                    subject === "team"
+                      ? { field: "conference", value: "East" }
+                      : { field: "role", value: "starter" },
+                  )
+                }
+              >
+                + Context
               </Button>
               {depth > 1 && (
                 <Button

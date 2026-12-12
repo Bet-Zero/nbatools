@@ -155,3 +155,35 @@ it("labels limited exports and preserves game IDs, full samples and CSV text saf
   }
   expect(report(fixture, "csv")).toContain('"\'=TEST(""x"")"');
 });
+
+it("retains valid context and sequences and rejects unsupported combinations in links", () => {
+  const request = {
+    ...result.request,
+    sequence: "rolling" as const,
+    overlap: false,
+    width: 4,
+    rank: "desc" as const,
+    steps: [
+      { field: "role" as const, value: "bench" },
+      { stat: "pts" as const, min_value: 20 },
+    ],
+  };
+  const page = sharedPage(new URL(shareUrl({ ...result, request })).hash)!;
+  expect(page.request).toEqual(request);
+  for (const change of [
+    { steps: [{ field: "role", value: "reserve" }] },
+    { split_by_player: 1 },
+    { group_by: "team" },
+    { rank: null },
+    { width: 0 },
+    { width: 101 },
+    { sequence: "longest" },
+  ]) {
+    const hash =
+      "#answer=" +
+      encodeURIComponent(
+        JSON.stringify({ ...page, request: { ...request, ...change } }),
+      );
+    expect(sharedPage(hash)).toBeNull();
+  }
+});

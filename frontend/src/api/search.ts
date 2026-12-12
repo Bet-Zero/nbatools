@@ -34,6 +34,15 @@ export const metricLabels = {
   ast_pct: "Assist %",
   reb_pct: "Rebound %",
   tov_pct: "Turnover %",
+  rest: "Rest days",
+  rest_advantage: "Rest advantage",
+  overtimes: "Overtimes",
+  experience_years: "Experience (years)",
+  standing_pct: "Standings win %",
+  pregame_pct: "Pregame win %",
+  conference_rank: "Conference rank",
+  division_rank: "Division rank",
+  series_game: "Series game number",
 } as const;
 export const dimensions = {
   player: "Player",
@@ -45,8 +54,56 @@ export const dimensions = {
   season: "Season",
   decade: "Decade",
   game: "Game",
+  round: "Playoff round",
+  series: "Series",
+  conference: "Conference",
+  division: "Division",
+  role: "Starter / bench",
+  position: "Position",
 } as const;
 
+export const sequences = {
+  longest: "Longest streak",
+  current: "Current streak",
+  runs: "All streaks",
+  run_count: "Streak count",
+  rolling: "Rolling windows",
+} as const;
+
+export const contexts = {
+  role: { label: "Role", values: ["starter", "bench"] },
+  position: { label: "Position", values: ["G", "F", "C"] },
+  rookie: { label: "Rookie", values: ["yes", "no"] },
+  conference: { label: "Conference", values: ["East", "West"] },
+  division: {
+    label: "Division",
+    values: [
+      "Atlantic",
+      "Central",
+      "Midwest",
+      "Pacific",
+      "Northwest",
+      "Southeast",
+      "Southwest",
+    ],
+  },
+  playoff_team: { label: "Playoff entrant", values: ["yes", "no"] },
+  national_tv: { label: "National TV", values: ["yes", "no"] },
+  round: {
+    label: "Playoff round",
+    values: ["First Round", "Second Round", "Conference Finals", "Finals"],
+  },
+  situation: {
+    label: "Series situation",
+    values: ["elimination", "closeout", "deciding", "comeback", "clincher"],
+  },
+} as const;
+
+export type Context = {
+  field: keyof typeof contexts;
+  value: string;
+  side?: Side;
+};
 export type Metric = keyof typeof metricLabels;
 export type Dimension = keyof typeof dimensions;
 export type Side = "team" | "opponent";
@@ -63,6 +120,7 @@ export type Presence = {
   side?: Side;
   state?: "with" | "without" | "missed";
   conditions?: Threshold[];
+  reason?: "reported_rest" | null;
 };
 export type Condition =
   | { wl: "W" | "L" }
@@ -70,6 +128,7 @@ export type Condition =
   | { side: Side; ids: number[] }
   | Threshold
   | Presence
+  | Context
   | { op: "and" | "or" | "not"; conditions: Condition[] };
 export type Step = Condition | { last: number };
 
@@ -80,9 +139,9 @@ export interface GameRequest {
   start_date?: string | null;
   end_date?: string | null;
   subject?: "player" | "team";
-  sequence?: null;
-  split_by_player?: null;
-  width?: null;
+  sequence?: keyof typeof sequences | null;
+  split_by_player?: number | null;
+  width?: number | null;
   overlap?: boolean;
   player_ids?: number[] | null;
   team_ids?: number[] | null;
@@ -103,7 +162,13 @@ export interface GameRequest {
     | "distinct_players"
     | "team_games"
     | "wins"
-    | "losses";
+    | "losses"
+    | "series_wins"
+    | "series_losses"
+    | "series_count"
+    | "titles"
+    | "appearances"
+    | "drought";
   group_by: Dimension | "player_venue" | "all" | Dimension[];
   minimum: number;
   min_attempts?: number | null;
@@ -150,7 +215,7 @@ export interface Game {
   reb: number | null;
   player_id?: number | null;
   player_name?: string | null;
-  stats?: Record<string, number | null>;
+  stats?: Record<string, number | string | null>;
 }
 
 export interface ResultRow {

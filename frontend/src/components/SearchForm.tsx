@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import {
+  sequences,
   dimensions,
   metricLabels,
   type GameRequest,
@@ -15,6 +16,8 @@ import {
   currentSeasonYear,
   groupLabels,
   independent,
+  postseason,
+  individual,
   playerOnly,
   rates,
   seasonName,
@@ -37,6 +40,7 @@ function compatible(
   team: boolean,
 ) {
   if (name === "distinct_players") return !team;
+  if (postseason.has(name)) return team;
   if (independent.has(name)) return true;
   if (name === "rate") return rates.has(metric);
   if (name === "total") return !rates.has(metric);
@@ -51,6 +55,9 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
     initial.opponent_ids?.join(", ") ?? "",
   );
   const [games, setGames] = useState(initial.game_ids?.join(", ") ?? "");
+  const [compare, setCompare] = useState(
+    initial.split_by_player ? String(initial.split_by_player) : "",
+  );
   const [error, setError] = useState("");
   const names = useIdentities(request);
   const season = currentSeasonYear();
@@ -58,9 +65,19 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
     seasonName(season - index),
   );
   const team = request.subject === "team";
+  const streak = request.sequence && request.sequence !== "rolling";
+  const rolling = request.sequence === "rolling";
+  const playoffs = request.season_type === "Playoffs";
   const by = Array.isArray(request.group_by)
     ? request.group_by
     : [request.group_by];
+
+  function canGroup(key: string) {
+    return (
+      !(team && (key.startsWith("player") || individual.has(key))) &&
+      (playoffs || (key !== "round" && key !== "series"))
+    );
+  }
 
   function edit() {
     setError("");
@@ -71,7 +88,16 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
     edit();
   }
   function setSubject(subject: "player" | "team") {
-    const group_by = subject === "team" ? "team" : "player";
+    const group_by =
+      request.sequence ||
+      by.some(
+        (dim) =>
+          dim === (request.subject ?? "player") ||
+          dim === "player_venue" ||
+          (subject === "team" && individual.has(dim)),
+      )
+        ? subject
+        : request.group_by;
     const metric =
       subject === "team" && playerOnly.has(request.metric)
         ? "pts"
@@ -85,12 +111,34 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
       : "average";
     patch({ subject, group_by, metric, calculation });
   }
+  function setSequence(sequence: GameRequest["sequence"]) {
+    if (!sequence) {
+      patch({ sequence: null, width: null, overlap: true });
+      return;
+    }
+    const window = sequence === "rolling";
+    patch({
+      sequence,
+      width: window ? (request.width ?? 5) : null,
+      overlap: true,
+      group_by: request.subject ?? "player",
+      split_by_player: null,
+      calculation: window
+        ? request.calculation === "games"
+          ? "average"
+          : request.calculation
+        : "count",
+      rank: window ? (request.rank ?? "desc") : request.rank,
+    });
+  }
   function setMeasure(metric: Metric) {
-    const calculation = rates.has(metric)
-      ? "rate"
-      : compatible(request.calculation, metric, team)
-        ? request.calculation
-        : "average";
+    const calculation = streak
+      ? "count"
+      : rates.has(metric)
+        ? "rate"
+        : compatible(request.calculation, metric, team)
+          ? request.calculation
+          : "average";
     patch({
       metric,
       calculation,
@@ -109,6 +157,11 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
     const ids = team ? null : identify(players, names?.players);
     const teamIds = identify(teams, names?.teams);
     const opponentIds = identify(opponents, names?.teams);
+    const split = request.sequence ? null : identify(compare, names?.players);
+    if (split && !validIds(split, 1)) {
+      setError("Choose one player to compare games with and without them.");
+      return;
+    }
     if ([ids, teamIds, opponentIds].some((list) => list && !validIds(list))) {
       setError(
         "Select a unique name or enter up to 64 distinct positive IDs separated by commas.",
@@ -118,6 +171,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
     const resolved: GameRequest = {
       ...request,
       player_ids: ids,
+      split_by_player: split?.[0],
       team_ids: teamIds ?? undefined,
       opponent_ids: opponentIds ?? undefined,
       game_ids: games.trim()
@@ -304,6 +358,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
         <label>
           Calculation
           <select
+            disabled={!!streak}
             value={request.calculation}
             onChange={(e) => {
               const calculation = e.target.value as GameRequest["calculation"];
@@ -318,6 +373,9 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
                 key={key}
                 value={key}
                 disabled={
+                  (key === "games" && rolling) ||
+                  (!playoffs &&
+                    postseason.has(key as GameRequest["calculation"])) ||
                   !compatible(
                     key as GameRequest["calculation"],
                     request.metric,
@@ -331,7 +389,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
           </select>
         </label>
         <label>
-          Minimum games
+          {streak ? "Minimum streak" : "Minimum games"}
           <input
             type="number"
             min="1"
@@ -353,7 +411,9 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
           >
             <option value="desc">Highest first</option>
             <option value="asc">Lowest first</option>
-            <option value="">Unranked</option>
+            <option value="" disabled={rolling}>
+              Unranked
+            </option>
           </select>
         </label>
         {canSetAttempts.has(request.metric) && (
@@ -374,6 +434,48 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
           </label>
         )}
         <label>
+          Sequence
+          <select
+            value={request.sequence ?? ""}
+            onChange={(e) =>
+              setSequence((e.target.value || null) as GameRequest["sequence"])
+            }
+          >
+            <option value="">All matches</option>
+            {Object.entries(sequences).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {rolling && (
+          <>
+            <label>
+              Window games
+              <input
+                type="number"
+                min="1"
+                max="100"
+                inputMode="numeric"
+                required
+                value={request.width || ""}
+                onChange={(e) => patch({ width: Number(e.target.value) })}
+              />
+            </label>
+            <label>
+              Overlap
+              <select
+                value={request.overlap === false ? "no" : "yes"}
+                onChange={(e) => patch({ overlap: e.target.value === "yes" })}
+              >
+                <option value="yes">Allow</option>
+                <option value="no">Disallow</option>
+              </select>
+            </label>
+          </>
+        )}
+        <label>
           Display limit
           <input
             type="number"
@@ -388,63 +490,79 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
           />
         </label>
       </div>
-      <div className={styles.subjects}>
-        {by.map((dim, index) => (
-          <label key={index}>
-            {index === 0 ? "Group by" : "Then by"}
-            <select
-              value={dim}
-              onChange={(e) =>
-                groupBy(
-                  e.target.value
-                    ? by.with(index, e.target.value as Dimension)
-                    : by.filter((_, i) => i !== index),
-                )
-              }
-            >
-              {index > 0 && <option value="">Remove</option>}
-              {Object.entries(by.length === 1 ? groupLabels : dimensions).map(
-                ([key, label]) => (
+      {request.sequence && (
+        <p className={styles.hint}>
+          Sequences group by {team ? "team" : "player"}. A failed or unknown
+          condition breaks the run.
+        </p>
+      )}
+      {!request.sequence && (
+        <div className={styles.subjects}>
+          {by.map((dim, index) => (
+            <label key={index}>
+              {index === 0 ? "Group by" : "Then by"}
+              <select
+                value={dim}
+                onChange={(e) =>
+                  groupBy(
+                    e.target.value
+                      ? by.with(index, e.target.value as Dimension)
+                      : by.filter((_, i) => i !== index),
+                  )
+                }
+              >
+                {index > 0 && <option value="">Remove</option>}
+                {Object.entries(by.length === 1 ? groupLabels : dimensions).map(
+                  ([key, label]) => (
+                    <option
+                      key={key}
+                      value={key}
+                      disabled={
+                        !canGroup(key) ||
+                        (dim !== key && by.some((x) => x === key))
+                      }
+                    >
+                      {label}
+                    </option>
+                  ),
+                )}
+              </select>
+            </label>
+          ))}
+          {by.length < 4 && by[0] !== "player_venue" && by[0] !== "all" && (
+            <label>
+              Add split
+              <select
+                value=""
+                onChange={(e) => groupBy([...by, e.target.value as Dimension])}
+              >
+                <option value="" disabled>
+                  Choose split…
+                </option>
+                {Object.entries(dimensions).map(([key, label]) => (
                   <option
                     key={key}
                     value={key}
-                    disabled={
-                      (team && key.startsWith("player")) ||
-                      (dim !== key && by.some((x) => x === key))
-                    }
+                    disabled={!canGroup(key) || by.some((x) => x === key)}
                   >
                     {label}
                   </option>
-                ),
-              )}
-            </select>
-          </label>
-        ))}
-        {by.length < 4 && by[0] !== "player_venue" && by[0] !== "all" && (
-          <label>
-            Add split
-            <select
-              value=""
-              onChange={(e) => groupBy([...by, e.target.value as Dimension])}
-            >
-              <option value="" disabled>
-                Choose split…
-              </option>
-              {Object.entries(dimensions).map(([key, label]) => (
-                <option
-                  key={key}
-                  value={key}
-                  disabled={
-                    (team && key === "player") || by.some((x) => x === key)
-                  }
-                >
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-      </div>
+                ))}
+              </select>
+            </label>
+          )}
+          <IdentityInput
+            label="With vs. without"
+            names={names?.players}
+            text={compare}
+            setText={(text) => {
+              setCompare(text);
+              edit();
+            }}
+            placeholder="Optional player"
+          />
+        </div>
+      )}
       {error && <p role="alert">{error}</p>}
       <Button variant="primary" type="submit" loading={busy}>
         {busy ? "Searching…" : "Search"}

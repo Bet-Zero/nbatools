@@ -1,5 +1,6 @@
 import {
   metricLabels,
+  sequences,
   type Game,
   type GameResult,
   type Metric,
@@ -76,13 +77,20 @@ function rowNoun(result: GameResult, sample: Sample) {
   return result.request.subject === "team" ? "team game" : "performance";
 }
 function sampleText(result: GameResult, sample: Sample) {
-  const { metric } = result.request;
+  const { metric, calculation } = result.request;
   return [
     plural(sample.performances, rowNoun(result, sample)),
-    sample.total == null
+    calculation !== "record" &&
+      sample.wins != null &&
+      sample.losses != null &&
+      (calculation === "games" || sample.players > 1) &&
+      amount(sample.wins) + "–" + amount(sample.losses) + " W–L",
+    sample.total == null || independent.has(calculation)
       ? ""
       : amount(sample.total) + " " + metricLabels[metric].toLowerCase(),
-    sample.numerator == null || sample.denominator == null
+    independent.has(calculation) ||
+    sample.numerator == null ||
+    sample.denominator == null
       ? ""
       : amount(sample.numerator) +
         "/" +
@@ -136,10 +144,45 @@ function title(result: GameResult) {
       ? "0 matching team games"
       : "0 matching performances";
   }
-  if (group_count === 0)
-    return complete === false
-      ? "No confirmed qualifiers"
-      : "No matches met the minimum";
+  if (group_count === 0) {
+    if (complete === false) return "No confirmed qualifiers";
+    if (request.sequence === "current")
+      return "No current streak meets the minimum";
+    if (request.sequence === "rolling")
+      return "No complete window in this sample";
+    if (qualified.performances > 0 && rates.has(request.metric))
+      return "No defined rate in this sample";
+    return "No matches met the minimum";
+  }
+  if (
+    drill == null &&
+    request.split_by_player &&
+    group_count === 2 &&
+    request.calculation === "record" &&
+    rows.length === 2
+  ) {
+    const present = rows.find((row) => row.group?.presence === "with");
+    const absent = rows.find((row) => row.group?.presence === "without");
+    if (
+      present &&
+      absent &&
+      present.team_id &&
+      present.team_id === absent.team_id
+    )
+      return (
+        <>
+          <span className={styles.name}>{present.team_name || "Record"}</span>
+          <strong className={styles.measure}>
+            {valueText(result, present)}
+          </strong>{" "}
+          with{" · "}
+          <strong className={styles.measure}>
+            {valueText(result, absent)}
+          </strong>{" "}
+          without
+        </>
+      );
+  }
   if (
     !named &&
     qualified.players === 1 &&
@@ -166,10 +209,13 @@ function title(result: GameResult) {
       : "";
   return (
     <>
-      <span className={styles.name}>{identity(named)}</span>
+      <span className={styles.name}>
+        {identity(named)}
+        {request.sequence && " · " + sequences[request.sequence]}
+      </span>
       <strong className={styles.measure}>
         {valueText(result, named)} {kind}
-        {rate ? unit.replace("%", "").trim() : unit}
+        {rate ? unit.replace("%", "").trim() : unit.replaceAll("_", " ")}
       </strong>
       {named.rank != null && complete !== false && (
         <span className={styles.rank}>
@@ -223,7 +269,16 @@ function Log({ result, games }: { result: GameResult; games: Game[] }) {
         <>
           {game.team_abbr} {game.venue === "away" ? "@" : "vs"}{" "}
           {game.opponent_team_abbr}
-          <small className={styles.detail}>{game.venue}</small>
+          <small className={styles.detail}>
+            {[
+              game.venue,
+              game.stats?.role,
+              game.stats?.round,
+              game.stats?.network,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </small>
         </>
       ),
     },
@@ -249,13 +304,15 @@ function Log({ result, games }: { result: GameResult; games: Game[] }) {
       header: key.toUpperCase().replaceAll("_", " "),
       minWidth: "0",
       numeric: true,
-      render: (game: Game) =>
-        amount(
+      render: (game: Game) => {
+        const stat =
           game.stats?.[key] ??
-            (key === "pts" || key === "reb" || key === "ast"
-              ? game[key]
-              : null),
-        ),
+          (key === "pts" || key === "reb" || key === "ast" ? game[key] : null);
+        if (typeof stat === "string") return stat;
+        return key === "standing_pct" || key === "pregame_pct"
+          ? percentage("win_pct", stat)
+          : amount(stat);
+      },
     })),
     {
       key: "game_id",
@@ -330,9 +387,16 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
         type="button"
         className={styles.player}
         onClick={() => onOpen({ request, generation, drill: offset + i })}
-        aria-label={"View games for " + identity(row)}
+        aria-label={
+          "View games for " +
+          identity(row) +
+          (request.sequence ? " " + dateRange(row.sample) : "")
+        }
       >
         {identity(row)}
+        {request.sequence && (
+          <small className={styles.detail}>{dateRange(row.sample)}</small>
+        )}
       </button>
     ),
   });
@@ -367,7 +431,7 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
     });
   columns.push({
     key: "value",
-    header: unit,
+    header: unit.replaceAll("_", " "),
     minWidth: "0",
     numeric: true,
     render: (row) => valueText(result, row),
@@ -426,22 +490,28 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
           sentence={title(result)}
           disambiguationNote={
             <>
-              {!opened && matched.performances > 0 && (
-                <span className={styles.summary}>
-                  {counts(
-                    result,
-                    qualified,
-                    qualifiedCount != null &&
-                      by.length === 1 &&
-                      by[0] === (subject ?? "player"),
-                  )}
-                  {matched.performances !== qualified.performances && (
-                    <span className={styles.detail}>
-                      Before minimum · {counts(result, matched)}
-                    </span>
-                  )}
-                </span>
-              )}
+              {!opened &&
+                matched.performances > 0 &&
+                (result.group_count !== 1 ||
+                  qualified.players > 1 ||
+                  matched.performances !== qualified.performances ||
+                  !!request.sequence) && (
+                  <span className={styles.summary}>
+                    {request.sequence && "Across matching games · "}
+                    {counts(
+                      result,
+                      qualified,
+                      qualifiedCount != null &&
+                        by.length === 1 &&
+                        by[0] === (subject ?? "player"),
+                    )}
+                    {matched.performances !== qualified.performances && (
+                      <span className={styles.detail}>
+                        Before minimum · {counts(result, matched)}
+                      </span>
+                    )}
+                  </span>
+                )}
               <span className={styles.detail}>
                 {describeScope(request, result.identities)}
               </span>
@@ -452,7 +522,7 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
           }
         />
         <ResultActions result={result} />
-        {split && (
+        {split && !request.sequence && (
           <div>
             <Button
               size="sm"
@@ -474,7 +544,7 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
                 {opened
                   ? "Supporting games"
                   : ranked
-                    ? unit + " rankings"
+                    ? unit.replaceAll("_", " ") + " rankings"
                     : group + " results"}
               </h2>
               <span>

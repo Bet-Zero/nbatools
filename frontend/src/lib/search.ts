@@ -1,4 +1,6 @@
 import {
+  contexts,
+  sequences,
   dimensions,
   metricLabels,
   type GameRequest,
@@ -21,6 +23,12 @@ export const calculationLabels = {
   distinct_games: "Distinct NBA games",
   team_games: "Team games",
   distinct_players: "Distinct players",
+  series_wins: "Series won",
+  series_losses: "Series lost",
+  series_count: "Completed series",
+  titles: "Championships",
+  appearances: "Seasons with appearances",
+  drought: "Longest playoff drought",
 };
 export const groupLabels = {
   ...dimensions,
@@ -51,8 +59,17 @@ export const playerOnly = new Set<Metric>([
   "game_score",
   "double_double",
   "triple_double",
+  "experience_years",
   ...advanced,
 ]);
+export const postseason = new Set<GameRequest["calculation"]>([
+  "series_wins",
+  "series_losses",
+  "series_count",
+  "titles",
+  "drought",
+]);
+export const individual = new Set(["role", "position", "rookie"]);
 export const independent = new Set<GameRequest["calculation"]>([
   "games",
   "count",
@@ -62,8 +79,15 @@ export const independent = new Set<GameRequest["calculation"]>([
   "distinct_games",
   "team_games",
   "distinct_players",
+  "appearances",
+  ...postseason,
 ]);
-export const negative = new Set<Metric>(["game_score", "margin", "plus_minus"]);
+export const negative = new Set<Metric>([
+  "game_score",
+  "margin",
+  "plus_minus",
+  "rest_advantage",
+]);
 
 export function groups(request: GameRequest) {
   const by = request.group_by;
@@ -86,6 +110,14 @@ function namesFor(ids: number[], kind: "players" | "teams", names?: Names) {
 }
 
 export function describeStep(step: Step, names?: Names): string {
+  if ("field" in step)
+    return [
+      step.side === "opponent" && "Opponent",
+      contexts[step.field].label,
+      step.value,
+    ]
+      .filter(Boolean)
+      .join(" ");
   if ("wl" in step) return step.wl === "W" ? "Wins" : "Losses";
   if ("last" in step)
     return "Last " + step.last + (step.last === 1 ? " game" : " games");
@@ -107,8 +139,9 @@ export function describeStep(step: Step, names?: Names): string {
   if ("player_id" in step)
     return [
       step.side === "opponent" ? "Opponent" : "Team",
-      step.state ?? "with",
+      step.state === "missed" ? "games missed by" : (step.state ?? "with"),
       namesFor([step.player_id], "players", names),
+      step.reason === "reported_rest" && "(reported rest)",
       step.conditions?.map((child) => describeStep(child, names)).join(" AND "),
     ]
       .filter(Boolean)
@@ -156,8 +189,22 @@ export function describeScope(request: GameRequest, names?: Names): string {
       "vs " + namesFor(request.opponent_ids, "teams", names),
     request.game_ids?.length && "Games " + request.game_ids.join(", "),
     request.steps.map((step) => describeStep(step, names)).join(" → "),
+    request.sequence && sequences[request.sequence],
+    request.width &&
+      request.width +
+        " games · " +
+        (request.overlap === false ? "No overlap" : "Overlap allowed"),
+    request.split_by_player &&
+      "With and without " +
+        namesFor([request.split_by_player], "players", names),
     request.minimum > 1
-      ? "Min. " + request.minimum + " games per " + (team ? "team" : "player")
+      ? "Min. " +
+        request.minimum +
+        " games per " +
+        (request.sequence && request.sequence !== "rolling"
+          ? "streak"
+          : (team ? "team" : "player") +
+            (by.some((k) => k === "season") ? " per season" : ""))
       : "",
     request.min_attempts && "Min. " + request.min_attempts + " attempts",
     request.group_by !== (request.subject ?? "player")

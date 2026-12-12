@@ -411,3 +411,72 @@ it("displays the grouped basis, identity, and percentage without re-averaging ro
   );
   expect(result).toHaveTextContent("31.42% AST");
 });
+
+it("sends ranked rolling windows and retains the ordered filters", async () => {
+  const submit = vi.fn();
+  const user = userEvent.setup();
+  render(
+    <SearchForm
+      initial={request}
+      onEdit={vi.fn()}
+      onSearch={submit}
+      busy={false}
+    />,
+  );
+  const choice = (name: string) => screen.getByRole("combobox", { name });
+  await user.selectOptions(choice("Sequence"), "longest");
+  expect(choice("Calculation")).toHaveValue("count");
+  expect(screen.queryByLabelText("With vs. without")).toBeNull();
+  await user.selectOptions(choice("Sequence"), "rolling");
+  await user.selectOptions(choice("Calculation"), "total");
+  await user.selectOptions(choice("Overlap"), "no");
+  fireEvent.change(screen.getByLabelText("Window games"), {
+    target: { value: "3" },
+  });
+  await user.click(screen.getByRole("button", { name: "Search" }));
+  expect(submit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      steps: request.steps,
+      sequence: "rolling",
+      width: 3,
+      overlap: false,
+      calculation: "total",
+      rank: "desc",
+    }),
+  );
+});
+
+it("identifies both sides of a with/without split even if their order changes", () => {
+  const result = answer({
+    request: {
+      ...request,
+      subject: "team",
+      group_by: "team",
+      calculation: "record",
+      split_by_player: 78,
+      rank: null,
+    },
+    unit: "W–L",
+    group_count: 2,
+    identities: { players: [{ id: 78, name: "Split Player" }], teams: [] },
+    rows: [
+      ["without", 8, 2],
+      ["with", 6, 5],
+    ].map(([presence, wins, losses]) => ({
+      ...answer().rows[0],
+      rank: null,
+      group: { presence },
+      label: "Team · " + presence,
+      team_id: 9,
+      team_name: "Test Team",
+      sample: { ...sample, wins: Number(wins), losses: Number(losses) },
+    })),
+  });
+  render(<GameAnswer result={result} onOpen={vi.fn()} onPage={vi.fn()} />);
+  expect(screen.getByLabelText("Query result")).toHaveTextContent(
+    "6–5 with · 8–2 without",
+  );
+  expect(screen.getByLabelText("Query result")).toHaveTextContent(
+    "With and without Split Player",
+  );
+});

@@ -1,5 +1,7 @@
 import {
   metricLabels,
+  contexts,
+  sequences,
   dimensions,
   type Metric,
   type GameRequest,
@@ -7,7 +9,14 @@ import {
   type SearchPage,
   type Step,
 } from "../api/search";
-import { calculationLabels, groupLabels, seasonName, negative } from "./search";
+import {
+  calculationLabels,
+  groupLabels,
+  seasonName,
+  negative,
+  individual,
+  postseason,
+} from "./search";
 
 export function record(
   value: unknown,
@@ -78,6 +87,20 @@ function validSteps(steps: unknown) {
   let remaining = 48;
   function valid(step: unknown, depth: number): step is Step {
     if (!record(step) || depth > 4 || --remaining < 0) return false;
+    if ("field" in step) {
+      if (
+        !record(step, ["field", "value", "side"]) ||
+        !choice(step.field, contexts)
+      )
+        return false;
+      const key = step.field as keyof typeof contexts;
+      return (
+        optional(
+          step.side,
+          individual.has(key) ? ["team"] : ["team", "opponent"],
+        ) && contexts[key].values.some((value) => value === step.value)
+      );
+    }
     if ("wl" in step)
       return record(step, ["wl"]) && (step.wl === "W" || step.wl === "L");
     if ("last" in step)
@@ -108,7 +131,9 @@ function validSteps(steps: unknown) {
       );
     if ("player_id" in step) {
       if (
-        !record(step, ["player_id", "side", "state", "conditions"]) ||
+        !record(step, ["player_id", "side", "state", "conditions", "reason"]) ||
+        (step.reason != null &&
+          (step.state !== "missed" || step.reason !== "reported_rest")) ||
         !between(step.player_id, 1, 2147483647) ||
         !optional(step.state, ["with", "without", "missed"]) ||
         !optional(step.side, ["team", "opponent"])
@@ -211,10 +236,22 @@ export function validRequest(value: unknown): value is GameRequest {
     (value.season_type === "Regular Season" ||
       value.season_type === "Playoffs") &&
     optional(value.subject, ["player", "team"]) &&
-    value.sequence == null &&
-    value.width == null &&
-    value.split_by_player == null &&
-    (value.overlap === undefined || value.overlap === true) &&
+    (value.split_by_player == null ||
+      (!value.sequence && between(value.split_by_player, 1, 2147483647))) &&
+    (value.sequence == null ||
+      (choice(value.sequence, sequences) &&
+        (Array.isArray(by)
+          ? by.length === 1 && by[0] === (value.subject ?? "player")
+          : by === (value.subject ?? "player")) &&
+        (value.sequence === "rolling" || value.calculation === "count"))) &&
+    (value.sequence === "rolling"
+      ? between(value.width, 1, 100) &&
+        !!value.rank &&
+        (value.overlap === undefined || typeof value.overlap === "boolean")
+      : value.width == null &&
+        (value.overlap === undefined || value.overlap === true)) &&
+    (value.subject === "team" ||
+      !postseason.has(value.calculation as GameRequest["calculation"])) &&
     [value.player_ids, value.team_ids, value.opponent_ids].every(
       (ids) => ids == null || validIds(ids),
     ) &&
