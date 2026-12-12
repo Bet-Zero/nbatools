@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "reviewed_sha": "919d2b3949ecc252590c6d67464aa34835f51f16",
+  "generation": "qualified-current-core-2026-v2-20261205",
+  "manifest_sha256": "e7197ef1ff629a101af686b2d70618d1cf8f70c7a41de89823e01c1d739b4957",
+  "tests": [
+    "tests/test_team_last_game_leaders_real_data.py"
+  ],
+  "raw_qa_cases": []
+}
