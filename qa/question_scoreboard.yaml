@@ -1,4 +1,4 @@
-# Question scoreboard: about 170 questions written the way fans type them.
+# Question scoreboard: about 200 questions written the way fans type them.
 # It measures, it doesn't gate: run it against the live site and report
 # correct / wrong / refused / error (see docs/operations/testing_questions.md).
 #
@@ -2093,6 +2093,360 @@ cases:
     equals: Playoffs
 - id: sb3_finals_prediction
   query: who will win the finals this year
+  category: out_of_scope
+  priority: p1
+  expected_status:
+  - no_result
+  - error
+# Batch 4 (2026-12-12): 30 more everyday fan questions, written from the
+# question alone before any run. Report it separately (ids starting sb4_).
+- id: sb4_most_pts_last_night
+  query: who scored the most points last night
+  category: top_games
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - top_player_games
+  - season_leaders
+  hard_assertions:
+  - path: result.metadata.stat
+    equals: pts
+- id: sb4_luka_last_night
+  query: luka stats last night
+  category: recent_form
+  priority: p1
+  expected_status:
+  - ok
+  - no_result
+  expected_route:
+  - player_game_summary
+  - player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Luka Dončić
+  review_notes: 'no_result allowed: Luka may not have played last night.'
+- id: sb4_luka_last_game_pts
+  query: how many points did luka score last game
+  category: recent_form
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - player_game_summary
+  - player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Luka Dončić
+  - path: result.metadata.last_n
+    equals: 1
+- id: sb4_wemby_blk_last5
+  query: wemby blocks last 5 games
+  category: recent_form
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - player_game_summary
+  - player_game_finder
+  review_notes: 'Widened: the game list of his last 5 games with blocks per game also
+    answers the question.'
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Victor Wembanyama
+  - path: result.metadata.last_n
+    equals: 5
+- id: sb4_curry_career_high
+  query: curry career high
+  category: top_games
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - player_game_finder
+  - top_player_games
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Stephen Curry
+  - path: result.sections.finder.0.pts
+    equals: 62
+  review_notes: 'Value: public record, Stephen Curry scored 62 vs POR on 2021-01-03.'
+- id: sb4_booker_career_high
+  query: devin booker career high points
+  category: top_games
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - player_game_finder
+  - top_player_games
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Devin Booker
+  - path: result.sections.finder.0.pts
+    equals: 70
+  review_notes: 'Value: public record, Devin Booker scored 70 at BOS on 2017-03-24.'
+- id: sb4_sga_30_games
+  query: sga 30 point games this season
+  category: game_finder
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Shai Gilgeous-Alexander
+  - path: result.metadata.season
+    equals: 2026-27
+  - path: result.metadata.stat
+    equals: pts
+  - path: result.metadata.min_value
+    equals: 30
+- id: sb4_most_td_season
+  query: who has the most triple doubles this season
+  category: leaders
+  priority: p1
+  expected_status: ok
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb4_most_40pt_games
+  query: most 40 point games this season
+  category: leaders
+  priority: p1
+  expected_status: ok
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb4_most_dd_season
+  query: who has the most double doubles this season
+  category: leaders
+  priority: p1
+  expected_status: ok
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb4_tatum_vs_knicks
+  query: tatum stats vs the knicks
+  category: player_split
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - player_game_summary
+  - player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Jayson Tatum
+  - path: result.metadata.opponent
+    equals: NYK
+- id: sb4_jokic_home_away
+  query: jokic home vs away this season
+  category: player_split
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - player_split_summary
+  - player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Nikola Jokić
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb4_lebron_december
+  query: lebron stats in december
+  category: player_split
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - player_game_summary
+  - player_split_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: LeBron James
+- id: sb4_lakers_close_games
+  query: lakers record in close games
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: LAL
+- id: sb4_warriors_curry_30
+  query: warriors record when curry scores 30
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - player_game_summary
+  hard_assertions:
+  - path: result.metadata.team
+    equals: GSW
+- id: sb4_knicks_losing_streak
+  query: knicks longest losing streak this season
+  category: streaks
+  priority: p1
+  expected_status: ok
+  expected_route: team_streak_finder
+  hard_assertions:
+  - path: result.metadata.team
+    equals: NYK
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb4_pistons_since_jan
+  query: pistons record since january
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: DET
+- id: sb4_lakers_ppg_last10
+  query: lakers points per game last 10 games
+  category: team_stats
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - game_summary
+  - game_finder
+  hard_assertions:
+  - path: result.metadata.team
+    equals: LAL
+  - path: result.metadata.last_n
+    equals: 10
+- id: sb4_fewest_ppg_team
+  query: which team scores the fewest points per game
+  category: team_stats
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - season_team_leaders
+  - team_record_leaderboard
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb4_finals_2023
+  query: who won the 2023 finals
+  category: playoffs
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - playoff_round_record
+  - playoff_history
+  - playoff_matchup_history
+  - playoff_appearances
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2022-23
+  - path: result.sections.leaderboard.0.team_abbr
+    equals: DEN
+  review_notes: 'Value: public record, Denver won the 2023 Finals over Miami 4-1.'
+- id: sb4_heat_2023_playoffs
+  query: heat playoff record 2023
+  category: playoffs
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - playoff_history
+  hard_assertions:
+  - path: result.metadata.team
+    equals: MIA
+  - path: result.metadata.season
+    equals: 2022-23
+  - path: result.metadata.season_type
+    equals: Playoffs
+  - path: result.sections.summary.0.wins
+    equals: 13
+  - path: result.sections.summary.0.losses
+    equals: 10
+  review_notes: 'Value: public record, Miami went 13-10 in the 2023 playoffs (4-1 MIL, 4-2
+    NYK, 4-3 BOS, 1-4 DEN; the play-in is not playoffs).'
+- id: sb4_most_playoff_pts_game
+  query: most points in a playoff game ever
+  category: top_games
+  priority: p1
+  expected_status: ok
+  expected_route: top_player_games
+  hard_assertions:
+  - path: result.metadata.season_type
+    equals: Playoffs
+  - path: result.metadata.stat
+    equals: pts
+  - path: result.sections.leaderboard.0.pts
+    equals: 57
+  review_notes: 'Value: public record, Donovan Mitchell''s 57 vs DEN on 2020-08-17 is the
+    most in a playoff game since 1996-97 (the first season served).'
+- id: sb4_jokic_vs_embiid_career
+  query: compare jokic and embiid career
+  category: compare
+  priority: p1
+  expected_status: ok
+  expected_route: player_compare
+- id: sb4_curry_or_lillard
+  query: who's better this season curry or lillard
+  category: compare
+  priority: p1
+  expected_status: ok
+  expected_route: player_compare
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb4_celtics_knicks_last5
+  query: celtics vs knicks last 5 games
+  category: compare
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_compare
+  - team_record
+  - game_finder
+  - team_matchup_record
+  hard_assertions:
+  - path: result.metadata.last_n
+    equals: 5
+- id: sb4_ft_pct_leader
+  query: highest free throw percentage this season
+  category: leaders
+  priority: p1
+  expected_status: ok
+  expected_route: season_leaders
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+  - path: result.metadata.stat
+    equals: ft_pct
+- id: sb4_tov_leader
+  query: most turnovers this season
+  category: leaders
+  priority: p1
+  expected_status: ok
+  expected_route: season_leaders
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+  - path: result.metadata.stat
+    equals: tov
+- id: sb4_rookie_scoring
+  query: rookie scoring leaders this season
+  category: leaders
+  priority: p1
+  expected_status: ok
+  expected_route: season_leaders
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+  - path: result.metadata.stat
+    equals: pts
+  - path: result.metadata.rookies_only
+    equals: true
+- id: sb4_warriors_best_players
+  query: best players on the warriors this season
+  category: leaders
+  priority: p1
+  expected_status: no_result
+  review_notes: 'Meaning: "best player(s) on a team" names no stat and the query
+    catalog documents it as a subjective refusal (ask for a stat leader instead).
+    First written as a ranked team board; corrected to the documented meaning.'
+- id: sb4_roy_prediction
+  query: who will win rookie of the year
   category: out_of_scope
   priority: p1
   expected_status:
