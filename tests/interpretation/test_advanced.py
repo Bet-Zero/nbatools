@@ -70,7 +70,10 @@ def test_overtime_boxes_and_whole_games_are_distinct():
     "text",
     [
         "Luka offensive rating in wins",
-        "Jokic assists with 10+ USG%",
+        "Jokic assists when team usage was above 30%",
+        "Jokic assists with 105+ offensive rating",
+        "Denver record with usage rate above 20%",
+        "Denver pace with offensive rating over 120%",
         "Luka pace and field goals in 2025-26",
         "Jokic points in the first and fourth quarters",
         "Jokic points in Q1 and Q4",
@@ -108,3 +111,50 @@ def test_explicit_ids_keep_game_leading_zeros_and_determine_the_default_scope():
 def test_invalid_ids_or_conflicting_scope(words):
     with pytest.raises(Clarification):
         ask(f"Luka points {words}")
+
+
+@pytest.mark.parametrize(
+    "constraint,stat",
+    [
+        ("at least 20% usage", "usg_pct"),
+        ("usage was at least 20", "usg_pct"),
+        ("usage of 20% or more", "usg_pct"),
+        ("20+ USG%", "usg_pct"),
+        ("assist rate >=20%", "ast_pct"),
+        ("20%+ rebound rate", "reb_pct"),
+        ("turnover percentage of at least 20%", "tov_pct"),
+    ],
+)
+def test_player_game_rates_stay_in_percentage_points(constraint, stat):
+    q = ask(f"Jokic assists with {constraint} and FG% above 50%")
+    assert q.metric == "ast" and q.calculation == "average"
+    assert q.steps[0].stat == stat and q.steps[0].min_value == 20
+    assert q.steps[1].stat == "fg_pct" and q.steps[1].min_value == 0.5
+
+
+def test_advanced_extremes_separate_the_measured_rate_and_eligibility():
+    q = ask(
+        "Who had the highest single-game usage rate with at least 20% usage, 15+ minutes and opponent offensive rating at least 108?"
+    )
+    assert q.metric == "usg_pct" and q.calculation == "high" and q.rank == "desc"
+    assert [(s.owner, s.stat, s.min_value) for s in q.steps] == [
+        ("subject", "usg_pct", 20),
+        ("subject", "minutes", 15),
+        ("opponent", "off_rating", 108),
+    ]
+    q = ask(
+        "Which teams had the lowest pace in a game with net rating over zero and opponent defensive rating at most 120?"
+    )
+    assert q.subject == "team" and q.metric == "pace" and q.calculation == "low" and q.rank == "asc"
+    assert q.steps[0].min_value == 0 and q.steps[0].strict_min
+    assert q.steps[1].owner == "opponent" and q.steps[1].max_value == 120
+
+
+def test_rating_and_player_rate_thresholds_remain_on_the_named_side():
+    q = ask("Jokic total points when his team had an offensive rating over 110")
+    assert q.steps[0].owner == "team" and q.steps[0].min_value == 110 and q.steps[0].strict_min
+    q = ask("Denver record when Jokic had a usage rate over 25%")
+    assert q.steps[0].player_id == 2 and q.steps[0].conditions[0].stat == "usg_pct"
+    assert q.steps[0].conditions[0].min_value == 25 and q.steps[0].conditions[0].strict_min
+    q = ask("Denver record with net rating above -5 and pace of 98 or more")
+    assert [s.min_value for s in q.steps] == [-5, 98]

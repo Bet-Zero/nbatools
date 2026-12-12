@@ -30,6 +30,7 @@ from nbatools.interpretation.measures import (
     extract_conditions,
     extract_floor,
     verify_basis,
+    verify_rate_owners,
 )
 from nbatools.interpretation.measures import (
     STAT as _METRIC,
@@ -175,6 +176,7 @@ def _translate(query: str, resolver: Resolver):
     game_extreme = bool(
         re.search(
             rf"\b(?:in|for) (?:a|1) (?:single )?game\b|"
+            rf"\bsingle game (?:{_METRIC})\b|"
             rf"\b(?:highest|lowest|best|worst|top|bottom) (?:{_METRIC}) games?\b|"
             rf"\b(?:{_METRIC}) (?:high|low)\b|\b(?:high|low)s? (?:in )?(?:{_METRIC})\b",
             text,
@@ -303,6 +305,7 @@ def _translate(query: str, resolver: Resolver):
     if mode in {"average", "total"} and not metric:
         raise Clarification("Which statistic should the answer measure?")
     verify_basis(metric, attempts, attempt_basis)
+    verify_rate_owners(steps, scope.subject)
     if metric in PLAYER_RATES and scope.team:
         raise Clarification("Give a player or player population for this rate.")
     if metric in RATINGS and not scope.team:

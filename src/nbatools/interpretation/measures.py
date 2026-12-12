@@ -4,7 +4,7 @@ import re
 
 from nbatools.data.ratings import RATINGS
 from nbatools.engine.summary import ADVANCED as PLAYER_RATES
-from nbatools.engine.summary import ATTEMPTS
+from nbatools.engine.summary import ATTEMPTS, SHOTS
 from nbatools.engine.summary import RATES as GAME_RATES
 from nbatools.interpretation.language import Clarification, Unsupported
 
@@ -97,8 +97,10 @@ def canonicalize(text: str) -> str:
 
 def _value(number: str, stat: str):
     value = 0 if number == "no" else float(number.removesuffix("%"))
-    fractional = stat in RATES or stat in {"standing_pct", "pregame_pct"}
-    if number.endswith("%") and not fractional:
+    # Shooting and standings are fractions. Player rates already use percentage
+    # points, and team ratings and pace are counts per 100 possessions or 48 min.
+    fractional = stat in SHOTS or stat in {"standing_pct", "pregame_pct"}
+    if number.endswith("%") and not fractional and stat not in PLAYER_RATES:
         raise Clarification("Which percentage is the threshold for?")
     if fractional and (number.endswith("%") or value > 1):
         value /= 100
@@ -112,7 +114,7 @@ def _condition(match: re.Match):
     if middle and suffix:
         raise Clarification("Choose one comparison for the game threshold.")
     after = middle or suffix
-    if stat in PER_GAME or stat in PLAYER_RATES or stat in RATINGS:
+    if stat in PER_GAME:
         raise Clarification("Do you mean a single-game threshold or a per-game average?")
     if stat == "win_pct":
         raise Clarification("Specify a team’s standings or its record entering the game.")
@@ -188,8 +190,13 @@ def extract_conditions(text: str, *, period: str | None = None):
         text,
     )
     text = re.sub(
-        rf"\b({STAT}) *({COMPARISON}) *({NUMBER})(?![\w.%])(?! (?:{STAT})\b)",
+        rf"\b({STAT})(?: of| was| is)? *({COMPARISON}) *({NUMBER})(?![\w.%])(?! (?:{STAT})\b)",
         r"\2 \3 \1",
+        text,
+    )
+    text = re.sub(
+        rf"\b({STAT})(?: of| was| is)? ({NUMBER})(\+| or more| or fewer)(?=$| )(?! {STAT}\b)",
+        r"\2\3 \1",
         text,
     )
     text = re.sub(
@@ -219,3 +226,18 @@ def extract_conditions(text: str, *, period: str | None = None):
 def verify_basis(metric, minimum, unit):
     if minimum and (metric not in ATTEMPTS or unit not in ("attempts", ATTEMPTS[metric])):
         raise Unsupported("Use an attempt minimum matching the shooting percentage.")
+
+
+def verify_rate_owners(steps, subject):
+    """A named participant has player-game inputs, even in a team record."""
+    for step in steps:
+        stat = step.get("stat")
+        individual = subject == "player" and step.get("owner", "subject") == "subject"
+        if stat in PLAYER_RATES and not individual:
+            raise Clarification("Which player should meet the rate condition?")
+        if stat in RATINGS and individual:
+            raise Clarification(
+                "Should the rating or pace condition apply to the team or its opponent?"
+            )
+        if children := step.get("conditions"):
+            verify_rate_owners(children, "player" if "player_id" in step else subject)

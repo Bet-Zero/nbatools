@@ -39,7 +39,7 @@ _TEAM = re.compile(
     + "|".join(map(re.escape, sorted(set(TEAM_ALIASES) | set(_NAMES), key=len, reverse=True)))
     + r")(?!\w)"
 )
-_CLUB_ACTION = re.compile(r" (?:(had|has|have|made|recorded|allowed) )?(?=!|\()")
+_CLUB_ACTION = re.compile(r" (?:(had|has|have|made|recorded|allowed) )?(?:an? )?(?=!|\()")
 _CONDITIONAL = re.compile(r"\b(?:when|where|while|and|or) (?:the )?$")
 _PERSON = re.compile(
     r"(?<!\S)(?:(without|with|alongside|while|when|in|where|vs|against|versus) )?"

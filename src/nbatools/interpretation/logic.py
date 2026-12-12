@@ -6,7 +6,7 @@ from nbatools.interpretation.language import Clarification, Unsupported
 
 _OWNER = re.compile(
     r"\b(?:(?:the|their|his) )?(team|opponents?|opp|both teams(?: each)?) "
-    r"(?:(?:has|have|had|made|with|recorded) )?(!\d+(?: (?:and|or) !\d+)*)"
+    r"(?:(?:has|have|had|made|with|recorded) )?(?:an? )?(!\d+(?: (?:and|or) !\d+)*)"
 )
 _OUTCOME = {
     "wins": "W",
