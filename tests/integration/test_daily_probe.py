@@ -100,3 +100,31 @@ def test_official_turnovers_require_the_exact_slice_and_sampled_games(tmp_path, 
         probe._team_turnovers(tmp_path, 1, ["a"])
     receipt.write_bytes(b"new schedule receipt")
     assert probe._team_turnovers(tmp_path, 1, ["a"]) is None
+
+
+@pytest.mark.parametrize("approved", [True, False])
+def test_roster_probe_rejects_stale_and_incomplete_answers(approved):
+    from types import SimpleNamespace
+
+    from tools.daily_probe import _check_roster
+
+    class Client:
+        def post(self, path, *, json):
+            assert path == "/structured-query"
+            starter = json["player_ids"] == [203076]
+            if starter and not approved:
+                return SimpleNamespace(
+                    status_code=422, json=lambda: dict(ok=False, error="missing_evidence")
+                )
+            ids = ["0022601218"] if starter else ["0022600192", "0022600029"]
+            result = dict(
+                generation="current",
+                complete=approved,
+                matched=dict(games=len(ids) if approved else 0, total=6 if starter else 2),
+                rows=[dict(game_ids=ids)] if approved else [],
+            )
+            return SimpleNamespace(status_code=200, json=lambda: dict(ok=True, result=result))
+
+    _check_roster(Client(), "current", approved=approved)
+    with pytest.raises(ValueError, match="starter or service"):
+        _check_roster(Client(), "current", approved=not approved)

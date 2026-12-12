@@ -200,7 +200,7 @@ def exercise(root, archive, observations, record):
     record("simulated_monthly_restore", restored)
 
 
-def _changed_receipt(original, checked):
+def _changed_receipt(original, checked, *, roster):
     """On an unactivated copy, change only observation time. Old TOV evidence must stop serving."""
     with tempfile.TemporaryDirectory(prefix="nba-simulated-") as directory:
         service = Path(directory)
@@ -217,7 +217,9 @@ def _changed_receipt(original, checked):
         (target / MANIFEST_PATH).unlink()
         manifest = _write_generation_manifest(target, target.name)
         store.check_tree(target, store.digest(manifest))
-        probe = update.local_probe(service, target.name, checked, direct=True)
+        probe = update.local_probe(
+            service, target.name, checked, direct=True, roster=False if roster else None
+        )
         update._probe_required(probe)
         expected = update.reference_samples(original)
         require(expected["current_record"].pop("turnovers") == 390, "Team turnover total")
@@ -243,8 +245,14 @@ def exercise_qualified(root, qualified, observations, record):
         "Qualified product changed",
     )
     record("qualified", dict(unchanged, samples=update._samples(target)))
+    roster = (target / f"metadata/roster-sources/{SLICE.name}.json").is_file()
+    if roster:
+        require(
+            update.local_probe(root, target.name, checked, roster=True) == prior["probe"],
+            "Roster checks changed the other answers",
+        )
     if (target / f"metadata/team-turnovers/{SLICE.name}.json").is_file():
-        record("simulated_new_receipt", _changed_receipt(target, checked))
+        record("simulated_new_receipt", _changed_receipt(target, checked, roster=roster))
         require(
             initial == store.read(root / store.POINTER), "Simulation touched the active pointer"
         )

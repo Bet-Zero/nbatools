@@ -207,7 +207,57 @@ def _exercise(client, generation, checked, expected):
     )
 
 
-def local_probe(store: Path, generation: str, checked: datetime, *, direct=False):
+def _check_roster(client, generation, *, approved):
+    """Rehearsal-only checks for one departed player's EXP and the late assist correction."""
+    cases = (
+        (
+            dict(
+                player_ids=[1631207],
+                steps=[dict(stat="experience_years", min_value=4, max_value=4)],
+                metric="pts",
+            ),
+            ["0022600029", "0022600192"],
+            2,
+        ),
+        (
+            dict(
+                player_ids=[203076],
+                game_ids=["0022601218"],
+                steps=[dict(field="role", value="starter")],
+                metric="ast",
+            ),
+            ["0022601218"],
+            6,
+        ),
+    )
+    for query, games, total in cases:
+        body = dict(season=SEASON, season_type=KIND, calculation="total", **query)
+        response = client.post("/structured-query", json=body)
+        document = response.json()
+        if (
+            not approved
+            and response.status_code == 422
+            and document["ok"] is False
+            and document["error"] == "missing_evidence"
+        ):
+            continue
+        result = document.get("result", {})
+        if (
+            response.status_code != 200
+            or document["ok"] is not True
+            or result["generation"] != generation
+            or result["complete"] is not approved
+            or result["matched"]["games"] != (len(games) if approved else 0)
+            or approved
+            and (
+                result["matched"]["total"] != total
+                or sorted(result["rows"][0]["game_ids"]) != games
+            )
+        ):
+            raise ValueError("Served starter or service evidence differs from the verified slice")
+
+
+def local_probe(store: Path, generation: str, checked: datetime, *, direct=False, roster=None):
     """Select the candidate explicitly before switching, then require active-pointer reads."""
     env = {
         "PATH": os.defpath,
@@ -217,8 +267,11 @@ def local_probe(store: Path, generation: str, checked: datetime, *, direct=False
     }
     if direct:
         env["NBATOOLS_DATA_GENERATION"] = generation
+    args = [sys.executable, "-m", "tools.daily_probe", generation, checked.isoformat()]
+    if roster is not None:
+        args.append("current-roster" if roster else "expired-roster")
     result = subprocess.run(
-        [sys.executable, "-m", "tools.daily_probe", generation, checked.isoformat()],
+        args,
         cwd=ROOT,
         env=env,
         capture_output=True,
@@ -238,11 +291,15 @@ def main():
     from nbatools.http.api import app
     from nbatools.operations.readiness import replay_time
 
-    generation, stamp = sys.argv[1:]
+    generation, stamp, *checks = sys.argv[1:]
     checked = datetime.fromisoformat(stamp)
     root = Path(os.environ["NBATOOLS_DATA_ROOT"]) / "data/generations" / generation
     expected = reference_samples(root)
     with replay_time(checked), TestClient(app) as client:
+        if checks:
+            if checks not in (["current-roster"], ["expired-roster"]):
+                raise ValueError("Unknown rehearsal check")
+            _check_roster(client, generation, approved=checks == ["current-roster"])
         print(json.dumps(_exercise(client, generation, checked, expected)))
 
 
