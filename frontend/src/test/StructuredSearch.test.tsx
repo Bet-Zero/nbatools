@@ -425,6 +425,9 @@ it("displays the grouped basis, identity, and percentage without re-averaging ro
       result={{
         ...shooting,
         unit: "USG%",
+        notes: [
+          "Estimated usage uses player and team FGA + 0.44 × FTA + TOV and minutes played.",
+        ],
         request: { ...shooting.request, metric: "usg_pct" },
         rows: [{ ...shooting.rows[0], value: 37.87 }],
       }}
@@ -706,7 +709,10 @@ it("keeps game margin and period margin distinct through edits, sharing and scop
   expect(screen.getByRole("button", { name: "Copy link" })).toBeEnabled();
 });
 
-it("returns keyboard focus to the selected row after opening supporting games", async () => {
+it("restores keyboard focus and scroll position after opening supporting games", async () => {
+  const restoreScroll = vi.fn();
+  vi.stubGlobal("scrollTo", restoreScroll);
+  vi.stubGlobal("scrollY", 436);
   mockApi(async (page) => {
     const result =
       page.drill == null
@@ -730,6 +736,7 @@ it("returns keyboard focus to the selected row after opening supporting games", 
     await screen.findByRole("button", { name: "← Back to results" }),
   );
   await waitFor(() => expect(screen.getByRole("button", choice)).toHaveFocus());
+  expect(restoreScroll).toHaveBeenLastCalledWith(0, 436);
 });
 
 it("shows playoff droughts and zero appearances for franchises without playoff games", () => {
@@ -861,4 +868,120 @@ it("keeps malformed and mismatched pages out of results and local history", asyn
     await user.click(screen.getByRole("button", { name: "Retry" }));
   }
   expect(await screen.findByText("6.95 APG")).toBeVisible();
+});
+
+it("keeps selected players, secondary splits and attempt floors visible across measure and subject changes", () => {
+  const submit = vi.fn();
+  render(
+    <SearchForm
+      initial={{
+        ...request,
+        player_ids: [9],
+        group_by: "player_venue",
+        metric: "fg_pct",
+        calculation: "rate",
+        min_attempts: 20,
+      }}
+      onEdit={vi.fn()}
+      onSearch={submit}
+      busy={false}
+    />,
+  );
+  const change = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const search = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  change("Subject", "team");
+  expect(screen.getByLabelText("Then by")).toHaveValue("venue");
+  expect(screen.getByLabelText("Player IDs (optional)")).toHaveValue("9");
+  search();
+  expect(submit).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert")).toHaveTextContent("Clear the player list");
+  change("Player IDs (optional)", "");
+  change("Measure", "pts");
+  expect(screen.getByLabelText("Minimum attempts")).toHaveValue(20);
+  search();
+  expect(submit).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert")).toHaveTextContent("attempt minimum");
+  change("Measure", "fg3_pct");
+  search();
+  expect(submit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      subject: "team",
+      group_by: ["team", "venue"],
+      min_attempts: 20,
+      metric: "fg3_pct",
+    }),
+  );
+});
+
+it("adds an ordered team condition after a recent-games step and sends rolling team ratings", () => {
+  const submit = vi.fn();
+  render(
+    <SearchForm
+      initial={{
+        ...newRequest(),
+        subject: "team",
+        group_by: ["team", "venue"],
+        metric: "pace",
+        calculation: "rate",
+      }}
+      onEdit={vi.fn()}
+      onSearch={submit}
+      busy={false}
+    />,
+  );
+  const change = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const click = (name: string) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+  click("+ Last games");
+  click("+ Teams");
+  change("Step teams", "1,2");
+  change("Sequence", "rolling");
+  change("Window games", "6");
+  expect(screen.getByText(/Other groupings are paused/)).toBeVisible();
+  click("Search");
+  expect(submit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      metric: "pace",
+      calculation: "rate",
+      sequence: "rolling",
+      width: 6,
+      group_by: "team",
+      steps: [{ last: 10 }, { side: "opponent", ids: [1, 2] }],
+    }),
+  );
+  change("Sequence", "");
+  expect(screen.getByLabelText("Then by")).toHaveValue("venue");
+});
+
+it("shows the attempt floor per rolling window in both the editor and resolved scope", () => {
+  const search = {
+    ...request,
+    metric: "fg3_pct" as const,
+    calculation: "rate" as const,
+    min_attempts: 20,
+    sequence: "rolling" as const,
+    width: 3,
+  };
+  const { rerender } = render(
+    <SearchForm
+      initial={search}
+      onEdit={vi.fn()}
+      onSearch={vi.fn()}
+      busy={false}
+    />,
+  );
+  expect(screen.getByLabelText("Minimum attempts per window")).toHaveValue(20);
+  rerender(
+    <GameAnswer
+      result={answer({ request: search, unit: "3P%" })}
+      onPage={vi.fn()}
+      onOpen={vi.fn()}
+    />,
+  );
+  expect(screen.getByLabelText("Query result")).toHaveTextContent(
+    "Min. 20 attempts per window",
+  );
 });

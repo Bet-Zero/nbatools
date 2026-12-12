@@ -65,14 +65,29 @@ export function calculationAllowed(
     return name === "total" || name === "average" || name === "games";
   if (basis === "clutch" && (postseason.has(name) || name === "appearances"))
     return false;
-  if (ratings.has(metric))
-    return team && (name === "rate" || name === "average");
   if (name === "distinct_players") return !team;
   if (postseason.has(name)) return team;
   if (independent.has(name)) return true;
+  if (ratings.has(metric))
+    return team && (name === "rate" || name === "average");
   if (name === "rate") return rates.has(metric);
   if (name === "total") return !rates.has(metric);
   return !advanced.has(metric) || name === "average";
+}
+
+export function calculationForMeasure(request: GameRequest, metric: Metric) {
+  const { calculation, sequence, subject, basis = "game" } = request;
+  if (basis === "lineup") return metric === "minutes" ? "total" : "rate";
+  if (sequence && sequence !== "rolling") return "count";
+  const keep = calculationAllowed(
+    calculation,
+    metric,
+    subject === "team",
+    basis,
+  );
+  if (keep && independent.has(calculation)) return calculation;
+  if (rates.has(metric) || ratings.has(metric)) return "rate";
+  return keep ? calculation : "average";
 }
 
 export function startSource(basis: Basis, current: GameRequest): GameRequest {

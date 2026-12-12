@@ -22,13 +22,13 @@ import {
   postseason,
   individual,
   playerOnly,
-  rates,
   ratings,
   seasonName,
 } from "../lib/search";
 import Filters from "./builder/Filters";
 import {
   calculationAllowed,
+  calculationForMeasure,
   groupAllowed,
   measureAllowed,
   startSource,
@@ -98,9 +98,15 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
   const streak = request.sequence && request.sequence !== "rolling";
   const rolling = request.sequence === "rolling";
   const playoffs = request.season_type === "Playoffs";
-  const by = Array.isArray(request.group_by)
-    ? request.group_by
-    : [request.group_by];
+  const by =
+    request.group_by === "player_venue"
+      ? (["player", "venue"] as Dimension[])
+      : Array.isArray(request.group_by)
+        ? request.group_by
+        : [request.group_by];
+  const needsParticipation = team && !lineup && !!players.trim();
+  const incompatibleAttempts =
+    request.min_attempts != null && !canSetAttempts.has(request.metric);
 
   function canGroup(key: string) {
     return (
@@ -137,29 +143,17 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
     edit();
   }
   function setSubject(subject: "player" | "team") {
-    const group_by =
-      request.sequence ||
-      by.some(
-        (dim) =>
-          dim === (request.subject ?? "player") ||
-          dim === "player_venue" ||
-          (subject === "team" && individual.has(dim)),
-      )
-        ? subject
-        : request.group_by;
-    const metric =
-      (subject === "team" && playerOnly.has(request.metric)) ||
-      (subject === "player" && rating)
-        ? "pts"
-        : request.metric;
-    const calculation = compatible(
-      request.calculation,
-      metric,
-      subject === "team",
-    )
-      ? request.calculation
-      : "average";
-    patch({ subject, group_by, metric, calculation });
+    const mapped = [
+      ...new Set(
+        by.map((key) =>
+          key === (request.subject ?? "player") ? subject : key,
+        ),
+      ),
+    ];
+    patch({
+      subject,
+      group_by: mapped.length === 1 ? mapped[0] : (mapped as Dimension[]),
+    });
   }
   function setSequence(sequence: GameRequest["sequence"]) {
     if (!sequence) {
@@ -171,8 +165,6 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
       sequence,
       width: window ? (request.width ?? 5) : null,
       overlap: true,
-      group_by: request.subject ?? "player",
-      split_by_player: null,
       calculation: window
         ? request.calculation === "games"
           ? "average"
@@ -182,24 +174,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
     });
   }
   function setMeasure(metric: Metric) {
-    const calculation = lineup
-      ? metric === "minutes"
-        ? "total"
-        : "rate"
-      : streak
-        ? "count"
-        : rates.has(metric) || ratings.has(metric)
-          ? "rate"
-          : compatible(request.calculation, metric, team)
-            ? request.calculation
-            : "average";
-    patch({
-      metric,
-      calculation,
-      min_attempts: canSetAttempts.has(metric)
-        ? request.min_attempts
-        : undefined,
-    });
+    patch({ metric, calculation: calculationForMeasure(request, metric) });
   }
   function groupBy(values: typeof by) {
     patch({
@@ -208,6 +183,38 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
   }
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (needsParticipation) {
+      setError(
+        "Team searches use participation for player filters. Clear the player list or switch back to Players.",
+      );
+      return;
+    }
+    if (incompatibleAttempts) {
+      setError(
+        "Clear the attempt minimum or choose a shooting measure with an attempt count.",
+      );
+      return;
+    }
+    if (request.calculation === "games" && request.limit != null) {
+      setError(
+        "Clear the display limit for a game log. Add Last games to limit each subject’s sample.",
+      );
+      return;
+    }
+    if (
+      !compatible(request.calculation, request.metric, team) ||
+      (team && playerOnly.has(request.metric)) ||
+      (!playoffs && postseason.has(request.calculation))
+    ) {
+      setError(
+        "Choose a measure and calculation supported by this subject and competition.",
+      );
+      return;
+    }
+    if (!request.sequence && by.some((dim) => !canGroup(dim))) {
+      setError("Choose groupings supported by this subject and competition.");
+      return;
+    }
     const ids = team && !lineup ? null : identify(players, names?.players);
     const teamIds = identify(teams, names?.teams);
     const opponentIds = lineup ? null : identify(opponents, names?.teams);
@@ -243,6 +250,9 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
     }
     const resolved: GameRequest = {
       ...request,
+      group_by: request.sequence
+        ? (request.subject ?? "player")
+        : request.group_by,
       player_ids: ids,
       split_by_player: split?.[0],
       team_ids: teamIds ?? undefined,
@@ -317,6 +327,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
       </div>
       {!game && (
         <p className={styles.hint}>
+          Each source keeps its own filters.{" "}
           {lineup
             ? "Season lineups have at least 10 minutes. You can filter by team, members and lineup minutes."
             : rotation
@@ -346,7 +357,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
             </select>
           </label>
         )}
-        {(!team || lineup) && (
+        {(!team || lineup || needsParticipation) && (
           <IdentityInput
             label={lineup ? "Lineup members" : "Player IDs (optional)"}
             placeholder="All players"
@@ -381,6 +392,12 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
           />
         )}
       </div>
+      {needsParticipation && (
+        <p role="status" className={styles.hint}>
+          The player list still has names or IDs. To filter team games by
+          player, use + Participation and clear the list.
+        </p>
+      )}
       <p className={styles.hint}>
         {names === null ? (
           <>
@@ -591,12 +608,17 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
             </option>
           </select>
         </label>
-        {canSetAttempts.has(request.metric) && (
+        {(canSetAttempts.has(request.metric) || incompatibleAttempts) && (
           <label>
-            Minimum attempts
+            {rolling
+              ? "Minimum attempts per window"
+              : streak
+                ? "Minimum attempts per streak"
+                : "Minimum attempts"}
             <input
               type="number"
               min="1"
+              max="2147483647"
               inputMode="numeric"
               placeholder="None"
               value={request.min_attempts ?? ""}
@@ -612,7 +634,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
           <label>
             Sequence
             <select
-              disabled={!!request.period || rating || !!compare.trim()}
+              disabled={!!request.period || !!compare.trim()}
               value={request.sequence ?? ""}
               onChange={(e) =>
                 setSequence((e.target.value || null) as GameRequest["sequence"])
@@ -620,7 +642,11 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
             >
               <option value="">All matches</option>
               {Object.entries(sequences).map(([key, label]) => (
-                <option key={key} value={key}>
+                <option
+                  key={key}
+                  value={key}
+                  disabled={rating && key !== "rolling"}
+                >
                   {label}
                 </option>
               ))}
@@ -660,6 +686,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
             min="1"
             max="100000"
             inputMode="numeric"
+            disabled={request.calculation === "games" && request.limit == null}
             placeholder="All"
             value={request.limit ?? ""}
             onChange={(e) =>
@@ -668,10 +695,18 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
           />
         </label>
       </div>
+      {incompatibleAttempts && (
+        <p role="status" className={styles.hint}>
+          The attempt minimum only applies to shooting measures with an attempt
+          count.
+        </p>
+      )}
       {request.sequence && (
         <p className={styles.hint}>
           Sequences group by {team ? "team" : "player"}. A failed or unknown
           condition breaks the run.
+          {(by.length !== 1 || by[0] !== (request.subject ?? "player")) &&
+            " Other groupings are paused. Choose All matches to restore them."}
         </p>
       )}
       {!request.sequence && !lineup && (
@@ -708,7 +743,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
               </select>
             </label>
           ))}
-          {by.length < 4 && by[0] !== "player_venue" && by[0] !== "all" && (
+          {by.length < 4 && by[0] !== "all" && (
             <label>
               Add split
               <select

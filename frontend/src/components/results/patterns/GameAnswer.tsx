@@ -243,7 +243,8 @@ function title(result: GameResult) {
     );
   const rate =
     rates.has(request.metric) && !independent.has(request.calculation);
-  const rating = ratings.has(request.metric);
+  const rating =
+    ratings.has(request.metric) && !independent.has(request.calculation);
   const label = rating
     ? metricLabels[request.metric]
     : rate
@@ -321,7 +322,7 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
   const { metric, calculation, subject } = request;
   const lineup = request.basis === "lineup";
   const onOff = request.basis === "on_off";
-  const rating = ratings.has(metric);
+  const rating = ratings.has(metric) && !independent.has(calculation);
   const count = games ? games.length : rows.length;
   const by = groups(request);
   const group = by.length === 1 ? groupLabels[by[0]] : "Group";
@@ -445,7 +446,7 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
   const split =
     !opened?.sample.performances ||
     request.sequence ||
-    rating ||
+    (rating && opened.sample.denominator == null) ||
     postseason.has(calculation) ||
     calculation === "appearances"
       ? null
@@ -514,7 +515,10 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
                     )}
                     {matched.performances !== qualified.performances && (
                       <span className={styles.detail}>
-                        Before minimum · {counts(result, matched)}
+                        {request.sequence || excluded
+                          ? "All matches"
+                          : "Before minimum"}{" "}
+                        · {counts(result, matched)}
                       </span>
                     )}
                   </span>
@@ -524,7 +528,7 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
                 !independent.has(calculation) && (
                   <span className={styles.detail}>
                     {rateBasis[metric]}
-                    {(metric === "tov_pct" || metric === "usg_pct") &&
+                    {metric === "tov_pct" &&
                       ". Actions count FGA + 0.44 × FTA + turnovers."}
                   </span>
                 )}

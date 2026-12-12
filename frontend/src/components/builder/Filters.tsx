@@ -133,11 +133,13 @@ function StatFields({
       <label>
         {op === "range"
           ? "From"
-          : rates.has(step.stat) ||
-              step.stat === "standing_pct" ||
-              step.stat === "pregame_pct"
-            ? "Fraction (0–1)"
-            : "Value"}
+          : step.stat === "efg_pct" || step.stat === "ts_pct"
+            ? "Fraction (1 = 100%)"
+            : rates.has(step.stat) ||
+                step.stat === "standing_pct" ||
+                step.stat === "pregame_pct"
+              ? "Fraction (0–1)"
+              : "Value"}
         <input
           type="number"
           step="any"
@@ -337,7 +339,10 @@ function Editor({
               <option
                 key={field}
                 value={field}
-                disabled={subject === "team" && individual.has(field)}
+                disabled={
+                  (subject === "team" || step.side === "opponent") &&
+                  individual.has(field)
+                }
               >
                 {item.label}
               </option>
@@ -365,7 +370,7 @@ function Editor({
       <div className={styles.fields}>
         {side}
         <IdentityInput
-          label="Teams"
+          label="Step teams"
           text={step.text ?? step.ids.join(", ")}
           names={names?.teams}
           setText={(text) => update({ ...step, text })}
@@ -556,14 +561,12 @@ export default function Filters({
                   + Context
                 </Button>
               )}
-              {depth > 1 && (
-                <Button
-                  size="sm"
-                  onClick={() => add({ side: "opponent", ids: [] })}
-                >
-                  + Teams
-                </Button>
-              )}
+              <Button
+                size="sm"
+                onClick={() => add({ side: "opponent", ids: [] })}
+              >
+                + Teams
+              </Button>
               {depth < 4 && (
                 <Button
                   size="sm"

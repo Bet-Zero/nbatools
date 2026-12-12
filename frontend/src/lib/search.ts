@@ -268,7 +268,15 @@ export function describeScope(request: GameRequest, names?: Names): string {
             (by.some((k) => k === "season") ? " per season" : "") +
             (request.basis === "on_off" ? " on and off" : ""))
       : "",
-    request.min_attempts && "Min. " + request.min_attempts + " attempts",
+    request.min_attempts &&
+      "Min. " +
+        request.min_attempts +
+        " attempts" +
+        (request.sequence === "rolling"
+          ? " per window"
+          : request.sequence
+            ? " per streak"
+            : ""),
     request.group_by !== (request.subject ?? "player")
       ? by.length
         ? "By " + by.map((dim) => dimensions[dim].toLowerCase()).join(" and ")
