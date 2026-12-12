@@ -85,15 +85,19 @@ class Batch:
             ascending = request.rank == "asc"
             order = values.sort_values(ascending=ascending, kind="stable").index.to_numpy()
             if self.width and not request.overlap:
-                occupied = np.zeros(len(rows), dtype=bool)
+                # All windows have the same width. Two can intersect only if
+                # one contains an endpoint of the other. Avoid allocating and
+                # reducing a new slice for every rejected stretch.
+                occupied = bytearray(len(rows))
+                taken = b"\x01" * self.width
                 chosen = []
                 for pos, idx in enumerate(order):
                     if pos % 1024 == 0:
                         remaining_query_work()
-                    start = self.starts[idx]
-                    slots = occupied[start : start + self.width]
-                    if not slots.any():
-                        slots[:] = True
+                    start = int(self.starts[idx])
+                    stop = start + self.width
+                    if not occupied[start] and not occupied[stop - 1]:
+                        occupied[start:stop] = taken
                         chosen.append(idx)
                 order = np.asarray(chosen, dtype=int)
                 values = values.loc[order].reindex(values.index)

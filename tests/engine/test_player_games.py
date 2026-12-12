@@ -238,3 +238,36 @@ def test_advanced_rate_threshold_preserves_undefined_and_unknown_under_negation(
 def test_keep_games_and_player_conditions_separate(state, condition):
     with pytest.raises(ValidationError):
         request(steps=[dict(player_id=1, state=state, conditions=[condition])])
+
+
+@pytest.mark.parametrize("width", [1, 2, 7, 21, 100])
+@pytest.mark.parametrize("rank", ["asc", "desc"])
+def test_disjoint_ranked_stretches_match_full_interval_comparison(width, rank):
+    # Deliberately many ties. Test an omitted start along with adjacent windows.
+    from random import Random
+
+    import numpy as np
+
+    from nbatools.engine.groups import Batch
+
+    rng = Random(3)
+    scores = [rng.randrange(6) for _ in range(400)]
+    starts = [i for i in range(len(scores) - width + 1) if i % 11 != 6]
+    totals = [sum(scores[s : s + width]) for s in starts]
+    expected = []
+    used = set()
+    for i in sorted(range(len(starts)), key=totals.__getitem__, reverse=rank == "desc"):
+        span = range(starts[i], starts[i] + width)
+        if used.isdisjoint(span):
+            used.update(span)
+            expected.append(i)
+    windows = Batch(
+        np.arange(len(scores)), np.array(starts), np.full(len(starts), width), width=width
+    )
+    query = request(sequence="rolling", rank=rank, width=width, overlap=False, calculation="total")
+    order, ranks, counts = windows.order(query, pd.DataFrame({"pts": scores}))
+    assert order.tolist() == expected
+    selected = [totals[i] for i in expected]
+    for i in expected:
+        position = selected.index(totals[i]) + 1
+        assert (ranks[i], counts[position]) == (position, selected.count(totals[i]))
