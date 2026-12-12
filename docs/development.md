@@ -15,7 +15,7 @@ and `frontend/node_modules`. Never commit local environments or data outputs.
 For a focused check run `.venv/bin/python -m pytest tests/statistics` or
 `npm --prefix frontend test -- src/test/resultRenderer`. Keep real source
 checks marked `needs_data`. Use controlled rows for calculations and
-small independent source extracts for known answers. Keep future pure
+small independent source extracts for known answers. Keep pure
 interpretation tests in `tests/interpretation/` free of NBA files and network
 access. Integration tests may use an isolated restored generation.
 
@@ -47,21 +47,68 @@ keep the three exported variables in the same shell and run both commands.
 ```
 
 The [independent check](../tests/engine/test_real_games.py) derives winners from
-final scores and orders exact fractions from raw player rows. Review the shared
-selection path and independently check another compatible combination of
-inputs before accepting this milestone. Routine CI checks main and the reset branch on pushes and incoming PRs.
+final scores and orders exact fractions from raw player rows.
+[Additional combinations](../tests/engine/test_combinations.py) check game IDs,
+window order, group limits and ties. Test supported and missing sources on the
+[held and rebuilt generations](data.md). Compare the two HTTP adapters and
+both inputs. In Chromium at 375 and 1366 px, verify answers, keyboard and touch,
+paging, log inspection, edits, saved questions, reopened links, export scope,
+zero matches, ambiguity, timeout and stale-response recovery.
+
+## Performance and costs
+
+Measure in fresh processes after a change to readers, selection, ranking or
+serialization. Include the opening leaderboard, a multi-season participation
+filter and a career. Use `tools.measure_search` with the same JSON the client
+sends. The first call includes application imports. The second reuses process
+caches. File opens include verification. Local timings cannot establish network
+or platform latency.
+
+The query functions have 1,024 MiB and 20 seconds. The native handler allows
+17 seconds including a 0.5-second response reserve. Keep serialized replies
+below the [platform limit](https://vercel.com/docs/functions/limitations) and
+measure actual hosted cold and warm queries before switching. Confirm the
+account's remaining function, build and bandwidth allowances. Local checks
+cannot verify billing headroom.
+
+For this data build the initial object comparison against the held generation
+projects 212 additional data and manifest writes, 41,887,328 bytes. It reuses
+779 existing objects. Check origin availability, backup and pointer costs
+separately. The largest core replay step needed 11 changed data and manifest
+objects, about 4 MB. At two full attempts per day for 31 days, allowing two
+extra writes each, that is 806 Class A operations. Three full 990-object read
+passes per attempt would be 184,140 Class B operations, before monitoring,
+failures and website traffic. The [R2 Standard free tier](https://developers.cloudflare.com/r2/pricing/)
+includes 10 GB-month, one million A and ten million B operations per month.
+Recheck existing usage and retention before authorization. Do not assume that
+a local projection or a previous inventory represents current free capacity.
 
 ## Release safeguards
 
-CI uses locked installations, static checks, offline tests, website tests,
-a build and dependency audits. Runtime npm advisories block CI. Development
-advisories are reported separately. The data trial and clean restore are
-separate, manually invoked operations on this branch. Neither publishes data.
+Routine CI checks pushes and incoming PRs for `main` and the clean successor.
+The workflow uses full history and read-only permissions. Run `make setup`,
+`make check`, `make test`, `make test-data` with the selected root and generation,
+`make test-web`, `make build` and both audits on the integrated commit.
 
-Git deployments are disabled here. The production monitor and scheduled trial
-continue under the existing main branch. Keep deployment settings, active data,
-credentials and production jobs unchanged. A future release requires owner
-approval, passing checks on the proposed revision, independent answer verification,
-readiness, tested rollback and a verified backup. Restore protected publication
-and monitoring checks before enabling any writer. Retain the last good version
-when any check fails.
+```sh
+npm --prefix frontend audit --omit=dev --audit-level=low
+npm --prefix frontend audit --audit-level=low
+```
+
+Runtime advisories block CI. Development advisories are reported separately.
+The public repository uses standard GitHub-hosted runners. Recheck costs if
+visibility, runner type or stored artifacts change. Git deployments and stored
+feedback stay off. Acquisition and restore workflows on this branch are manual.
+
+Run the [isolated update and recovery checks](data.md#rehearse-updates-and-recovery)
+and have an independent reviewer verify a new combination on the exact candidate.
+Owner authorization must cover a specific revision and generation, cost checks,
+the protected backup, rollback and the single scheduler responsible for each job.
+Keep the existing monitor and recovery path until their replacements are verified.
+Authorization to build does not permit publishing, activating a writer or deleting
+objects. Hold or restore the previous compatible code and data on failure.
+
+After separately authorized deployment, verify both screen sizes, both input
+paths, readiness, source identity, latency, a clean backup and rollback. Require
+a subsequent real automatic slate on the website within 24 hours of game completion
+before calling the replacement live.

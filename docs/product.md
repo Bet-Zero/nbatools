@@ -1,46 +1,50 @@
 # NBA Tools
 
-A fan should be able to ask an ordinary NBA statistics question and get the answer
-they asked for, including every condition. The website should show the answer first,
-then the sample, source dates and supporting rows. A fan should be able to check
-why a game counted.
+Ask an NBA statistics question in ordinary English or enter the same conditions
+in the compact builder. The answer shows who qualified, which games counted,
+how the statistic was measured and where the evidence ends.
 
-PR #853 passed the independent full-data check at `3396ec81`. Both inputs, the
-HTTP adapters, the browser journeys at 375 and 1366 px and consecutive isolated
-updates have passed focused checks. The December 10 slate includes 355 finals.
-Next, verify game-level evidence and the clean recovery run against the integrated
-candidate. Production is unchanged.
-See the [statistical reference](statistics.md) for coverage and defaults.
+**Status** · The full-data check passed on PR #853 at `3396ec81`. Both search
+paths and the isolated updater run on this branch. The local candidate has 355
+finals through December 10, 2026. Production is unchanged.
+
+**Next** · Review the candidate, evidence gaps and recovery checks for the
+owner's release decision. Deployment and scheduled writes require separate authorization.
+
+## Use the website
+
+1. Try “Who averaged the most points in wins with at least five assists in
+   2025–26, minimum 10 such games?” Luka Dončić leads 91 qualifiers at
+   35.37 PPG. His 38 games and 1,344 points stay visible while paging his log.
+2. Select a name to inspect individual games. Look for the score, the player's
+   team that night, the facts behind each filter and any exclusions. Return to
+   the same question, page and scroll position.
+3. Edit the resolved conditions. Raising five to six leaves 59 players. Exactly
+   five leaves nine. Restore the five-assist floor and rank by assists to see Nikola
+   Jokić lead at 11.43 APG. The builder also accepts direct IDs.
+4. Save the question privately on this browser. History and saved questions
+   support rerunning, editing and removal. Pin favorites, export a backup before
+   clearing local data and import validated files to move between browsers.
+   A saved English “this season” follows the calendar on rerun.
+5. Copy a link for a reproducible question. It includes resolved dates and IDs.
+   The website checks the data version when reopening the link. Inspect the raw
+   answer or export JSON, text or CSV. Check the scope on the export before
+   treating a page as the entire log.
 
 ## What counts as a completed answer
 
-- Preserve the subject, opponent, statistic, period, conditions, grouping and requested
-  order. Ask for clarification if different readings would materially change the answer.
-- Calculate from qualified NBA data. Show the cutoff, sample size, relevant exclusions,
-  units and any ranking minimum. Distinguish zero matches from incomplete coverage.
-- Make totals, supporting rows, labels and saved views agree. Verify against source
-  arithmetic or controlled examples independent of the implementation.
-- Explain missing data or unsupported combinations. A valid question remains unfinished
-  until it can be answered correctly. Never substitute a broader question.
+- Preserve the subject, opponent, statistic, competition, time, conditions,
+  grouping and order. Ask for clarification when different readings matter.
+  Unsupported clauses remain visible. Editing a question invalidates its old answer.
+- Show the source cutoff, units, sample, qualification minimum, ties and
+  exclusions. A partial answer can help explore the available evidence.
+  Missing games can change the order of a leaderboard.
+- Separate a valid zero from an unavailable measurement. An unsupported
+  question remains unanswered. Keep the input through clarification, service
+  failures and timeouts.
+- Verify answers against source arithmetic or independent examples. See the
+  [basketball rules and coverage](statistics.md), [data guide](data.md) and
+  [release checks](development.md).
 
-## Roadmap
-
-1. **Recoverable data.** Restore a verified backup on a clean machine, replay acquisition
-   inputs, rebuild derived tables and detect bad or missing rows without a query engine.
-2. **Composable statistics from the first implementation.** Use one structured
-   player-game selection for lists, counts, aggregates, comparisons, splits and
-   league rankings. Apply the minimum per player, rank before rounding and show
-   ties. Keep the full sample and supporting game IDs when limiting results.
-   Distinguish matches within the last ten games from the last ten matches.
-   Verify every qualifier against raw scores and require independent review
-   with a new combination of inputs before expanding coverage.
-3. **Wider basketball coverage.** Recombine those operations for periods,
-   participation and historical questions. Prove a new combination works across
-   eligible seasons and reports any coverage gaps without adding a handler for that question.
-4. **Natural language.** Translate familiar and unfamiliar wording into the same validated
-   requests. Test meaning without NBA files. Check separately that equivalent requests
-   produce the same results. A language model may propose a request but cannot supply
-   statistics or execute unrestricted code or SQL.
-5. **Release readiness.** Verify the answers, filters and supporting rows on phone and
-   desktop, including reopened links. Show completed games within 24 hours, safe errors, recovery and
-   rollback before seeking release approval.
+The product covers search and saved questions. Player profiles, salary and trade
+tools, scouting and simulations are outside this release.

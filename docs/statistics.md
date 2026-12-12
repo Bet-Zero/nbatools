@@ -2,23 +2,22 @@
 
 ## Capabilities and data coverage
 
-The earlier product returned filtered game logs, counts of games and distinct people
-or teams, totals, averages, comparisons, splits, records, rankings, milestones, streaks,
-rolling stretches and playoff history. Some combinations required specific sources.
-The [product roadmap](product.md) calls for these operations to compose across subjects
-and contexts. Structured player games are available for points, rebounds and assists.
+The same ordered selection supports logs, counts, comparisons, splits, records,
+sums, averages, highs and lows, rankings, streaks, rolling stretches, postseason
+history and filtered rates. Inspect the returned sample and exclusions before
+drawing a conclusion. The [data guide](data.md) distinguishes the held backup
+from the separately built local candidate.
 
-The [December backup](https://github.com/Bet-Zero/nbatools/releases/tag/cloud-backup-47599250351)
-contains generation `qualified-current-core-2026-v2-20261205`. This is a reproducible
-snapshot. Check the active manifest and [data guide](data.md) for current coverage.
-
-| Evidence in that snapshot | What it can establish |
+| Evidence in the candidate | Supported scope and limits |
 | --- | --- |
-| 1996–97 through 2025–26, regular season and playoffs | Game, player and team box scores and season advanced files. Standings cover regular seasons. |
-| 2024–25 and 2025–26 | Additional period, starter and schedule context files. Check each requested window, game and trust flag. |
-| 2026–27 regular season | 327 distinct final games through December 4, 2026. Schedule and partial participation evidence exist. Current ratings and rookie eligibility require further sources. |
-| Official participation and absence reports | Coverage varies by game, team and player. A verified appearance does not establish everyone else's status. |
-| Clutch, lineup and on/off | Earlier software supported these with trusted event, unit or on/off data. This backup lacks broad coverage for them. |
+| Historical games | Regular seasons and playoffs from 1996–97 through 2025–26. Exclude play-ins. Career and all-time mean the covered years only. |
+| Current regular season | 2026–27 through December 10, 2026. All 355 finals have paired teams, player scores, standings, possessions and starter roles. The 492 participants include 63 rookies. |
+| Positions and service | Season rosters include traded players. Use the historical NBA directory for first-season evidence and missing positions only in the last listed season. Some historical player-seasons lack position (697), exact service (1,555) or rookie evidence (93). |
+| Participation and playing time | The 60 completed competitions still contain 3,586 unresolved appearances. Uncertainty can affect counts, averages, eligibility and ordering. The current slice has verified participation. |
+| Game ratings and pace | Regular season 2024–25, both 2025–26 competitions and current regular season. Other seasons require the complete team sample and a matching published season statistic. |
+| Periods and roles | Concentrated in 2024–25 and 2025–26. Reject inconsistent 2024–25 playoff period boxes. Current starter evidence is separate from period scores. |
+| National broadcasts and reported rest | The qualified schedule lists 306 regular-season and 85 playoff games in 2025–26 and 76 current games. Reported rest needs case-specific official reasons. Unreported absences cannot supply a reason. |
+| Clutch, on/off and lineups | The limited real samples below require their own evidence. They never inherit league-wide box coverage. |
 
 ## Whose games count?
 
@@ -43,15 +42,14 @@ Orleans even when both used the Hornets name.
   Check “in his last ten” within those appearances. For “last ten qualifying games”
   filter first. A team's last ten can include games a named player missed.
 - A failed or unknown condition breaks a streak. Count maximal consecutive runs.
-  A current run reaches the latest eligible game. For equally long runs the earlier
-  product preferred the more recent one. A rolling stretch uses adjacent games.
+  A current run reaches the latest eligible game. For equally long runs prefer
+  the more recent one. A rolling stretch uses adjacent games.
   Compare team stretches within one season. Ranked non-overlapping stretches
   discard lower-ranked windows sharing games with a higher-ranked selection.
   Pregame features can only use earlier games. Rest counts intervening days.
 
 ## Participation decisions
 
-The owner's December 6, 2026 rule uses a team's complete box score as evidence.
 The team's listed player points must reconcile to its score. An unlisted player
 then did not play for that side. Resolve rounded zero minutes with an official
 same-team report. Use exact time when rounding could change a threshold result.
@@ -67,7 +65,8 @@ the team that season, state that and give the full record. “Missed” and “o
 also require membership on that date. Use the nearest earlier and later appearances
 across seasons and competitions. If either is missing or the teams differ, require
 official transaction evidence or leave membership unknown. Evaluate each player
-on the correct side of the matchup. Whole-game presence cannot establish shared
+on the correct side of the matchup. A named player's thresholds, role, position
+and rookie status must all match that appearance. Whole-game presence cannot establish shared
 court time, rest, injury or suspension. A reported-reason total needs complete
 reason evidence for the relevant absences.
 
@@ -105,6 +104,13 @@ The current player log retains deciseconds. Before using them for a minute bound
 verify that both sides sum to five times the independently observed duration. Keep
 a separate scorer clock when available. A zero entry still needs participation evidence.
 
+For older games use the reported precision unless a verified clock supersedes
+it. Never promote a rounded zero to exact playing time. A verified rotation
+can contain an actual zero-tick substitution. A disputed appearance stays out
+of both “with” and “without” on an uncertain side. The historical clock
+supplement recovers 800 player times across 38 games. Two other games still
+have 43 unresolved times and two disputed appearances.
+
 A rate in a game condition, high or low uses that game's inputs. A grouped rate
 uses the sums for the selected games, even when the same rate helped select them.
 Player usage, assist, rebound and turnover filters take percentage points. Shooting
@@ -117,28 +123,54 @@ Net rating is their difference before rounding. Pace measures possessions per 48
 minutes. Use the qualified source basis and time span for each. Points allowed per
 game cannot substitute for defensive rating.
 
-## Defaults worth preserving
+The official 2026–27 TeamGameLogs total includes team-only turnovers. The
+candidate reconciles 10,729 turnovers including 559 team-only. Historical
+team boxes count turnovers assigned to players. A mixed historical and current
+sample consistently uses player credits. On the held generation, team turnovers
+and any rate that needs them are unavailable for the current slice.
 
-These are historical product choices. State any applied defaults and honor explicit scope.
+## Situations and sources
 
-- A player's stat over a time span defaults to an average with supporting games.
-  A team's plain recent games default to a record with its log. Recent form used
-  ten games. A bare comparison of two resolved players used this season, widening
-  to covered careers if either had no game and no additional filters were given.
-- A player's unscoped threshold or opponent search started this season. With no
-  matches it searched the same competition since 1996–97 and disclosed the change.
-  Never expand an explicit window. Show the full matching count even if the displayed
-  list is limited. Career and all-time claims must disclose the historical cutoff.
-- Rank totals, per-game figures and single performances separately. Disclose tie
-  handling and minimums. Historical player shooting boards generally required
-  200 field goal, 100 three-point or 50 free throw attempts per regular season,
-  scaled down for small samples. A named attempt floor took priority. Best-season
-  per-game comparisons generally required half the largest games sample. Avoid
-  assuming 82 games in a shortened season.
-- The former “winning teams” filter included .500. “Over .500” excluded it.
-  Standings used the selected season's latest snapshot. Historical “playoff teams”
-  used the conference top ten, which includes play-in contenders. Use actual
-  postseason participation when a question asks who made the playoffs.
+- Regular-season standings use the selected season's latest qualified snapshot.
+  The response gives its date. “Winning teams” includes .500. “Over .500”
+  excludes it. Pregame percentages use earlier games in that competition.
+  A first game has no prior percentage. A descriptive mean of standing or
+  pregame percentages weights each selected team game once. The win percentage
+  of the matching games themselves is wins divided by decisions. Rest requires
+  an earlier game for the relevant side and a rest advantage requires both.
+  Exclude and disclose missing dates or service years when measuring them.
+- Identify playoff teams by postseason participation. Build rounds and historical
+  series lengths from the whole postseason before filtering. Apply date limits
+  to series completion. Starter roles use the trusted file containing 12,300
+  starts in the 2025–26 regular season. The player log's zero flags cannot
+  identify reserves.
+- Quarters, halves and combined overtime use time or credited activity in
+  that period. Report the period margin separately from the final margin.
+  Wins and losses always use final scores. A correction to the full-game box
+  may differ from period credits.
+- For 2025–26 regular-season event measures, select explicit game IDs
+  `0022500003`, `0022500622` or `0022500726`. Count clutch credits from the
+  qualifying events. The second game has no such events. Matched on/off
+  intervals are available in the first two games. The double-overtime game's
+  stint differentials disagree with the player boxes, so withhold on/off there.
+  Season lineup comparisons use actual five-player units, unit minutes and
+  published rates. A unit's game log cannot be derived from its season totals.
+
+## Search defaults
+
+English uses one America/Detroit request date. Without a season, use the
+current regular season. An unspecified playoff year uses the latest playoff
+season. Career and historical season comparisons disclose their starting year.
+Keep explicit dates and ordered windows fixed. Never expand a zero-match search
+or pretend an overdue game has happened.
+
+Ordinary named player measurements default to per-game figures. “Most points”
+and “most points per game” use different calculations. A team's record uses
+wins and losses. Unless specified, the minimum is one appearance or team game
+with no attempt floor. Apply explicit game minimums per subject before ordinary
+splits and per subject-season on season boards. A rolling attempt minimum belongs
+to each window. Ranks use full precision, share a tie position and skip the
+corresponding following positions. Limits change only the displayed rows.
 
 ## Independent examples
 
