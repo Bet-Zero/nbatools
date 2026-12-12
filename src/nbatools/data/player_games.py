@@ -30,6 +30,7 @@ class PlayerSeason:
     generation: str
     cutoff: date
     rows: pd.DataFrame
+    ongoing: bool = True
 
 
 def load_player_season(season: str, season_type: str) -> PlayerSeason:
@@ -41,7 +42,12 @@ def load_player_season(season: str, season_type: str) -> PlayerSeason:
                 ("player-season", data_source_cache_key(), season, season_type),
                 lambda: _read_season(generation, season, season_type),
             )
-            return PlayerSeason(generation, rows.game_date.max().date(), rows.copy())
+            return PlayerSeason(
+                generation,
+                rows.game_date.max().date(),
+                rows.copy(),
+                (season, season_type) in served_slices(),
+            )
     except (DataSourceError, OSError, KeyError, TypeError, ValueError) as exc:
         raise EvidenceUnavailable(
             f"Invalid or missing {season} {season_type} boxes: {exc}"

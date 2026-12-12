@@ -81,7 +81,7 @@ def _paired(rows, context):
     )
 
 
-def attach(rows, season, kind, fields):
+def attach(rows, season, kind, fields, *, through=None):
     """Load only requested evidence. Missing context never turns a filter off."""
     notes = []
     if not fields & (
@@ -133,7 +133,7 @@ def attach(rows, season, kind, fields):
         if fields & PLAYOFF:
             if kind != "Playoffs":
                 raise EvidenceUnavailable("Select playoffs for postseason context")
-            rows = _paired(rows, postseason_context(team_rows(rows)))
+            rows = _paired(rows, postseason_context(team_rows(rows), through))
         if "national_tv" in fields:
             networks = national_tv(rows)
             if networks.isna().all():
@@ -143,3 +143,25 @@ def attach(rows, season, kind, fields):
     except (ValueError, KeyError, OSError, TypeError) as exc:
         raise EvidenceUnavailable("Unavailable or inconsistent basketball context") from exc
     return rows, notes
+
+
+def franchise_population(season):
+    """Include active franchises that did not qualify for the postseason."""
+    try:
+        source = read_csv(
+            f"raw/team_game_stats/{season}_regular_season.csv",
+            usecols=["team_id", "team_name", "team_abbr", "season", "season_type"],
+        )
+        labels = source.drop_duplicates("team_id")
+        if (
+            not source.season.eq(season).all()
+            or not source.season_type.eq("Regular Season").all()
+            or set(labels.team_id) != set(historical_alignment(season))
+        ):
+            raise ValueError("Franchise population differs from the season")
+        return {
+            r.team_id: dict(id=r.team_id, name=r.team_name, abbr=r.team_abbr)
+            for r in labels.itertuples()
+        }
+    except (ValueError, KeyError, OSError, TypeError) as exc:
+        raise EvidenceUnavailable("Unverified franchise population") from exc

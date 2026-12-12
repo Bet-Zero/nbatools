@@ -415,3 +415,75 @@ def test_failed_opponent_interrupts_sequence(restored_data):
         season="2012-13", team_ids=[MIA], opponent_ids=sorted(opponents), sequence="longest"
     )
     assert result.rows[0].value == max(spans) < sum(flags)
+
+
+def test_completed_series_only_across_both_sides(restored_data):
+    rows = list(records(restored_data, "team_game_stats", "2024-25", "playoffs"))
+    pairs = {}
+    for r in rows:
+        if r["game_id"].startswith("004"):
+            pair = tuple(sorted((r["team_id"], r["opponent_team_id"])))
+            pairs.setdefault(pair, set()).add(r["game_id"])
+    assert len(pairs) == 15 and all(4 <= len(ids) <= 7 for ids in pairs.values())
+    scope = dict(season="2024-25", season_type="Playoffs", group_by="all")
+    assert ask(**scope, calculation="series_count").rows[0].value == len(pairs)
+    rounds = ask(**(scope | {"group_by": "round"}), calculation="series_count")
+    assert sorted(r.value for r in rounds.rows) == [1, 2, 4, 8]
+    for calc, day in [("series_count", "2025-04-21"), ("titles", "2025-06-05")]:
+        earlier = ask(**scope, calculation=calc, end_date=day)
+        assert earlier.rows[0].value == 0 and earlier.matched.games > 0
+    assert ask(**scope, calculation="titles", end_date="2025-06-30").complete
+    assert ask(season="2024-25", end_date="2025-04-30").complete
+
+
+def test_drought_includes_franchises_with_no_playoff_games(restored_data):
+    seasons = ["2023-24", "2024-25"]
+    eligible = {int(r["team_id"]) for r in records(restored_data, "team_game_stats", seasons[-1])}
+    participants = [
+        {
+            int(r["team_id"])
+            for r in records(restored_data, "team_game_stats", season, "playoffs")
+            if r["game_id"].startswith("004")
+        }
+        for season in seasons
+    ]
+    expected = {team: sum(team not in field for field in participants) for team in eligible}
+    options = dict(
+        season=seasons[0], end_season=seasons[-1], season_type="Playoffs", calculation="drought"
+    )
+    result = ask(**options, rank="desc")
+    assert result.group_count == len(eligible) == 30
+    assert {r.team_id: r.value for r in result.rows} == expected
+    assert result.rows[0].rank == 1 and result.rows[0].tied == 10
+    sacramento = 1610612758
+    (row,) = ask(**options, team_ids=[sacramento]).rows
+    assert row.value == 2 and not row.game_ids
+    zero = ask(**(options | {"calculation": "appearances"}), team_ids=[sacramento])
+    assert zero.complete and zero.rows[0].value == 0
+
+
+def test_presence_condition_resolves_its_own_pregame_basis(restored_data):
+    denver = 1610612743
+    games = sorted(
+        [
+            r
+            for r in records(restored_data, "team_game_stats", "2025-26")
+            if int(r["team_id"]) == denver
+        ],
+        key=itemgetter("game_date", "game_id"),
+    )
+    ids = {
+        r["game_id"]
+        for r in records(restored_data, "player_game_stats", "2025-26")
+        if r["player_id"] == "203999"
+    }
+    expected = {
+        g["game_id"]
+        for i, g in enumerate(games)
+        if i and g["game_id"] in ids and 2 * sum(r["wl"] == "W" for r in games[:i]) >= i
+    }
+    actual = ask(
+        team_ids=[denver],
+        steps=[{"player_id": 203999, "conditions": [{"stat": "pregame_pct", "min_value": 0.5}]}],
+    )
+    assert set(actual.rows[0].game_ids) == expected

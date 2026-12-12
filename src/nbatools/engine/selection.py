@@ -221,7 +221,12 @@ class Selection:
         # Periods are a subset of games. Subject IDs on that path are
         # validated against the full partition before selecting the period.
         subject_ids = request.player_ids if key == "player_id" else request.team_ids
-        if subject_ids and not request.period and not set(subject_ids) <= set(rows[key]):
+        if (
+            subject_ids
+            and not request.period
+            and not (key == "team_id" and request.season_type == "Playoffs")
+            and not set(subject_ids) <= set(rows[key])
+        ):
             raise EvidenceUnavailable(f"No boxes for selected {key} IDs")
         if subject_ids:
             rows = rows[rows[key].isin(subject_ids)]

@@ -62,6 +62,7 @@ def unit(request: PlayerGameRequest) -> str:
         return "performances" if request.subject == "player" else "team games"
     if calc in INDEPENDENT:
         return {
+            "drought": "seasons",
             "games": "games",
             "count": "games",
             "record": "W–L",
@@ -249,19 +250,20 @@ def games(group: pd.DataFrame) -> tuple[Game, ...]:
     )
 
 
+def drought(request, team, seasons):
+    years = range(int(request.season[:4]), int((request.end_season or request.season)[:4]) + 1)
+    played = [int_to_season(y) for y in years if team in historical_alignment(int_to_season(y))]
+    return appearance_runs(sorted(seasons), played)
+
+
 def result_value(
     request: PlayerGameRequest, group: pd.DataFrame, summary: Sample, game_slice: slice | None
 ):
     calc = request.calculation
     if calc == "appearances":
-        return group.season.nunique()
+        return len(group.drop_duplicates([request.subject + "_id", "season"]))
     if calc == "drought":
-        if request.subject != "team" or group.team_id.nunique() != 1:
-            raise UnsupportedOperation("Droughts require one team per group.")
-        team = int(group.team_id.iloc[0])
-        years = range(int(request.season[:4]), int((request.end_season or request.season)[:4]) + 1)
-        played = [int_to_season(y) for y in years if team in historical_alignment(int_to_season(y))]
-        return appearance_runs(sorted(group.season.unique()), played)["longest_drought"]
+        return drought(request, int(group.team_id.iat[0]), group.season.unique())["longest_drought"]
     if calc in SERIES:
         completed = group[group.series_won | group.series_lost]
         if calc in ("titles", "series_wins"):

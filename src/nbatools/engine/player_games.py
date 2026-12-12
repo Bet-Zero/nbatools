@@ -6,7 +6,7 @@ from operator import attrgetter
 
 import pandas as pd
 
-from nbatools.data.basketball import POPULATION, attach
+from nbatools.data.basketball import POPULATION, SERIES, attach, franchise_population
 from nbatools.data.data_source import data_generation_context
 from nbatools.data.participation.membership import MembershipEvidence
 from nbatools.data.period_samples import period_rows
@@ -34,6 +34,7 @@ from nbatools.engine.sequences import nonoverlapping, sequence_groups
 from nbatools.engine.summary import (
     ATTEMPTS,
     INDEPENDENT,
+    drought,
     games,
     number,
     prepare,
@@ -55,7 +56,7 @@ LABEL_FIELDS = {"player": "player_name", "team": "team_abbr", "opponent": "oppon
 def _conditions(steps):
     for step in steps:
         yield step
-        if isinstance(step, Logic):
+        if isinstance(step, (Logic, Presence)):
             yield from _conditions(step.conditions)
 
 
@@ -126,15 +127,47 @@ def execute(
         requested_players = people.union(request.player_ids or ())
         player_labels = {}
         team_labels = {}
+        population = {}
+        postseason_history = (
+            request.subject == "team"
+            and request.season_type == "Playoffs"
+            and request.calculation in {"drought", "appearances", *SERIES}
+        )
+        if request.calculation == "drought" and (
+            not postseason_history
+            or request.groups != ("team",)
+            or request.start_date
+            or request.end_date
+            or request.game_ids
+            or request.minimum != 1
+            or request.split_by_player
+        ):
+            raise UnsupportedOperation(
+                "Use whole playoff seasons and group by franchise for a drought."
+            )
+        if postseason_history:
+            notes.append("Playoff history includes active franchises that missed the postseason.")
+
         missing_games = set(request.game_ids or ())
         for year in range(start, end + 1):
             remaining_query_work()
             part = load_player_season(int_to_season(year), request.season_type)
             history.add(part)
-            rows, scope_notes = attach(part.rows, int_to_season(year), request.season_type, fields)
+            rows, scope_notes = attach(
+                part.rows,
+                int_to_season(year),
+                request.season_type,
+                fields,
+                through=request.end_date,
+            )
             notes.extend(scope_notes)
             if request.season_type == "Playoffs":
                 rows = rows[~rows.game_id.str.startswith("005")]
+                if postseason_history or missing_teams - set(rows.team_id.unique()):
+                    known = franchise_population(int_to_season(year))
+                    population.update(known)
+                    missing_teams.difference_update(known)
+                    team_labels.update({k: v for k, v in known.items() if k in requested_teams})
             if requested_players:
                 for r in (
                     rows[rows.player_id.isin(requested_players)]
@@ -184,6 +217,7 @@ def execute(
             game_slice=game_slice,
             players=source,
             history=history,
+            population=population if postseason_history else None,
         )
         return replace(
             result,
@@ -267,12 +301,13 @@ def _evaluate(
     game_slice: slice | None = None,
     players: pd.DataFrame | None = None,
     history: MembershipEvidence | None = None,
+    population: dict | None = None,
 ) -> PlayerGameResult:
     selection = Selection(players if players is not None else season.rows, history=history)
-    if request.end_date and request.end_date > season.cutoff:
+    if season.ongoing and request.end_date and request.end_date > season.cutoff:
         selection.uncertain = True
         selection.note(f"Only finals through {season.cutoff} are included.")
-    if request.start_date and request.start_date > season.cutoff:
+    if season.ongoing and request.start_date and request.start_date > season.cutoff:
         raise EvidenceUnavailable("Requested dates follow the last available final")
     matched = selection.select(request, season.rows)
     prepare(request, matched)
@@ -295,6 +330,39 @@ def _evaluate(
         rows.append(row)
         if drill is not None:
             indices[tuple(dimensions.values())] = group.index
+    # A team with no playoff appearances has a real zero and a measurable
+    # drought. Do not invent games for these rows or include them in totals.
+    if (
+        population
+        and request.groups == ("team",)
+        and request.minimum == 1
+        and not request.split_by_player
+        and not request.min_attempts
+    ):
+        missing = set(request.team_ids or population) - {r.team_id for r in rows}
+        empty = qualified.iloc[:0]
+        for team in sorted(missing):
+            info = population[team]
+            value = 0
+            if request.calculation == "drought":
+                value = drought(request, team, [])["longest_drought"]
+            rows.append(
+                PlayerRow(
+                    None,
+                    None,
+                    None,
+                    sample(empty, request.metric),
+                    (),
+                    value,
+                    team_id=team,
+                    team_name=info["name"],
+                    group={"team": team},
+                    label=info["abbr"],
+                    answer_value=value,
+                )
+            )
+            if drill is not None:
+                indices[(team,)] = empty.index
     if request.rank:
         rows = _rank(rows, request.rank == "desc")
         if selection.uncertain:
