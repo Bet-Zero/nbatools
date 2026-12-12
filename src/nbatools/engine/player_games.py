@@ -17,7 +17,7 @@ from nbatools.data.player_games import (
     load_player_season,
     team_rows,
 )
-from nbatools.data.ratings import RATINGS, ratings
+from nbatools.data.ratings import POSSESSION_BASIS, RATINGS, attach_game_clocks, ratings
 from nbatools.data.seasons import int_to_season
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.court import court_rows, lineup_rows, validate_basis
@@ -154,6 +154,17 @@ def execute(
         fields.update(s.field for s in conditions if isinstance(s, Context))
         if request.subject == "team" and fields & (POPULATION | {"role"}):
             raise UnsupportedOperation("Player attributes require a player sample.")
+        team_clock = bool(
+            fields & {"usg_pct", "ast_pct", "reb_pct"}
+            or (
+                request.subject == "team"
+                and ("minutes" in fields or request.calculation == "games" or drill is not None)
+            )
+            or any(
+                isinstance(s, Threshold) and s.stat == "minutes" and s.owner != "subject"
+                for s in conditions
+            )
+        )
         notes = []
         if request.metric == "usg_pct" and request.calculation not in INDEPENDENT:
             notes.append(
@@ -245,6 +256,9 @@ def execute(
                 through=request.end_date,
             )
             notes.extend(scope_notes)
+            if request.basis == "game" and not request.period and team_clock:
+                rows, basis = attach_game_clocks(rows, int_to_season(year), request.season_type)
+                notes.append(basis)
             if request.season_type == "Playoffs":
                 rows = rows[~rows.game_id.str.startswith("005")]
                 if postseason_history or missing_teams - set(rows.team_id.unique()):
@@ -283,7 +297,10 @@ def execute(
                     and request.metric in RATINGS
                     and request.calculation in ("rate", "average")
                 ):
-                    teams, basis = ratings(teams, int_to_season(year), request.season_type)
+                    if "possessions" not in teams:
+                        teams, basis = ratings(teams, int_to_season(year), request.season_type)
+                    else:
+                        basis = POSSESSION_BASIS
                     notes.append(basis)
                 parts.append(teams)
                 if people:
@@ -503,6 +520,7 @@ def _evaluate(
         tuple(selection.notes),
         selection.excluded,
         not selection.uncertain,
+        context_only=bool(selection.no_roster and matched.empty),
     )
 
 

@@ -5,11 +5,11 @@ they asked for, including every condition. The website should show the answer fi
 then the sample, source dates and supporting rows. A fan should be able to check
 why a game counted.
 
-The entry check passed on PR #853 at `3396ec81` with the pinned December 4 finals.
-Both inputs and HTTP adapters agree on the opening leaderboard. Team, player and
-participation results passed at 375 and 1366 px. The isolated December 10 slate
-adds ratings, standings and rookie evidence. Next, verify period and postseason
-coverage alongside recovery from consecutive local updates. Production is unchanged.
+PR #853 passed the independent full-data check at `3396ec81`. Both inputs, the
+HTTP adapters, the browser journeys at 375 and 1366 px and consecutive isolated
+updates have passed focused checks. The December 10 slate includes 355 finals.
+Next, verify game-level evidence and the clean recovery run against the integrated
+candidate. Production is unchanged.
 See the [statistical reference](statistics.md) for coverage and defaults.
 
 ## What counts as a completed answer

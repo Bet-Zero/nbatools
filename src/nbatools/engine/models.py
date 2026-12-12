@@ -415,3 +415,4 @@ class PlayerGameResult:
     excluded: int = 0
     complete: bool = True
     identities: dict = field(default_factory=dict)
+    context_only: bool = False

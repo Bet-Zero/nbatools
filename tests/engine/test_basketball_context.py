@@ -247,7 +247,16 @@ def test_filtered_advanced_inputs(restored_data, season, person):
     def actions(boxes):
         return total(boxes, "fga") + 0.44 * total(boxes, "fta") + total(boxes, "tov")
 
-    minute_ratio = 5 * total(players, "minutes") / total(home, "minutes")
+    folder = restored_data
+    if season == "2026-27":
+        folder = folder / "qualified_slices/2026-27_regular_season"
+    clock = folder / "raw/team_game_advanced" / f"{season}_regular_season.csv"
+    team_minutes = total(home, "minutes")
+    if clock.is_file():
+        with clock.open() as inputs:
+            elapsed = {r["game_id"]: float(r["minutes"]) for r in csv.DictReader(inputs)}
+        team_minutes = 5 * sum(elapsed[gid] for gid in ids)
+    minute_ratio = 5 * total(players, "minutes") / team_minutes
     sample = dict(
         season=season,
         subject="player",

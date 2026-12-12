@@ -92,6 +92,10 @@ Use totals of makes and attempts when combining games, including zero-attempt ga
 
 Actions are FGA + 0.44 × FTA + TOV. Minute share is player minutes / (team
 minutes / 5). Match team and opponent totals to the player's selected games.
+Use five times the verified elapsed game clock for team minutes in player rates,
+team-minute measures and filters on either side. Without a verified game clock
+we expose the reported team box total and label its basis. It can include rounding
+from the individual player logs. A period has its own box and clock.
 Offensive and defensive ratings are points scored and allowed per 100 possessions.
 Net rating is their difference before rounding. Pace measures possessions per 48
 minutes. Use the qualified source basis and time span for each. Points allowed per

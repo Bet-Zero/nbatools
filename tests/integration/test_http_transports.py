@@ -665,7 +665,7 @@ def test_shared_unavailable_scope_and_bad_drill(monkeypatch, restored_data):
     usage = dict(current, metric="usg_pct", calculation="rate", player_ids=[1641705])
     if (restored_data / "metadata/team-turnovers/2026-27_regular_season.json").is_file():
         rate = both(path, usage)["result"]
-        assert rate["complete"] and rate["rows"][0]["value"] == pytest.approx(36.800856525)
+        assert rate["complete"] and rate["rows"][0]["value"] == pytest.approx(36.8074944862)
         assert any("Estimated usage" in note for note in rate["notes"])
     else:
         rejected = both(path, usage, 422)

@@ -112,7 +112,7 @@ class Boxes:
 
     def context_only(self, ids, *steps, player=None):
         result = self.run([presence(DAVIS, "missed"), *steps], player)
-        assert not result.rows and not result.matched.games
+        assert result.context_only and not result.rows and not result.matched.games
         wins = len(ids & self.wins)
         assert any(
             "context" in note and f"{wins}–{len(ids) - wins}" in note for note in result.notes

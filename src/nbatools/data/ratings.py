@@ -3,10 +3,11 @@
 import pandas as pd
 
 from nbatools.data.data_source import data_exists
-from nbatools.data.player_games import CoverageGap
+from nbatools.data.player_games import CoverageGap, team_rows
 from nbatools.data.schemas import normalize_season_type
 from nbatools.data.verified import read_csv
 
+POSSESSION_BASIS = "Game possessions from NBA TeamGameLogs. Pace uses both sides per 48 minutes."
 RATINGS = {"off_rating", "def_rating", "net_rating", "pace"}
 
 
@@ -34,11 +35,14 @@ def ratings(rows, season, kind):
             joined = joined.merge(
                 opponents, on=["game_id", "opponent_team_id"], how="left", validate="one_to_one"
             )
-            if joined[["possessions", "opp_possessions", "elapsed"]].isna().any().any():
+            if (
+                joined[["possessions", "opp_possessions", "elapsed"]].isna().any().any()
+                or not joined.groupby("game_id").elapsed.nunique().eq(1).all()
+            ):
                 raise ValueError("Unmatched advanced team games")
             return (
                 joined,
-                "Game possessions from NBA TeamGameLogs. Pace uses both sides per 48 minutes.",
+                POSSESSION_BASIS,
             )
         source = read_csv(f"raw/team_season_advanced/{suffix}")
         if not source.season.eq(season).all() or not source.season_type.eq(kind).all():
@@ -99,3 +103,16 @@ def possession_rate(metric, own, other, scored, allowed, minutes):
     if metric == "def_rating":
         return 100 * allowed / other, allowed, other
     return 100 * (scored * other - allowed * own) / (own * other), None, None
+
+
+def attach_game_clocks(players, season, kind):
+    """Use five players times the verified duration, never the sum of rounded logs."""
+    suffix = f"{season}_{normalize_season_type(kind)}.csv"
+    if not data_exists(f"raw/team_game_advanced/{suffix}"):
+        return players, "Without a verified game clock, team minutes use the reported box totals."
+    sides, _ = ratings(team_rows(players), season, kind)
+    keys = ["game_id", "team_id"]
+    context = sides[[*keys, "possessions", "opp_possessions", "elapsed"]]
+    rows = players.merge(context, on=keys, how="left", validate="many_to_one")
+    rows["team_minutes"] = rows["opp_minutes"] = 5 * rows.elapsed
+    return rows, "Team minutes use five times the verified game duration."
