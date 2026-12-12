@@ -1,9 +1,9 @@
 name: Foundation
 on:
   pull_request:
-    branches: [main]
+    branches: [main, reset/phase0-clean-foundation]
   push:
-    branches: [main]
+    branches: [main, reset/phase0-clean-foundation]
   workflow_dispatch:
 
 permissions:

@@ -5,9 +5,11 @@ they asked for, including every condition. The website should show the answer fi
 then the sample, source dates and supporting rows. A fan should be able to check
 why a game counted.
 
-This branch preserves the data pipeline, website and reusable calculations.
-Statistical search is unavailable during the reset. The [statistical reference](statistics.md)
-records earlier capabilities and basketball decisions for future work.
+The full Phase 1 entry check passed on PR #853 (3396ec81) with generation
+`qualified-current-core-2026-v2-20261205`. All eight proofs and two new raw
+comparisons passed, including 75 qualifiers ranked by assists in 18-point,
+six-rebound games (12-game minimum). Next, verify structured website search.
+See the [statistical reference](statistics.md) for coverage and defaults.
 
 ## What counts as a completed answer
 
