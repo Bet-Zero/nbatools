@@ -5,8 +5,8 @@
 The first run reads pinned public archives. Add --retained /tmp/product/inputs
 to a subsequent run with a new work directory for a completely offline rebuild.
 Use --with-turnovers to add the separate official team turnover evidence or
---full to include it, the season roster and the retained box score evidence.
-The independently verified ratings and turnover baselines remain available.
+--full to include it, the season roster, starter evidence and historical index.
+The independently verified ratings, turnovers and roster layers remain available.
 Neither this command nor the daily replay activates a live version.
 """
 
@@ -213,7 +213,7 @@ def rebuild(work, archive, *, retained=None, with_turnovers=False, full=False):
         generation, pin = record("turnovers", final, proof)
         manifest = _check_qualification(final, generation, pin)
     if full:
-        from tools import qualify_current_roster
+        from tools import qualify_current_roster, qualify_player_games
 
         final = work / "roster"
         proof = qualify_current_roster.qualify(
@@ -222,6 +222,10 @@ def rebuild(work, archive, *, retained=None, with_turnovers=False, full=False):
         if not retained:
             shutil.copytree(final / "captures", sources / "roster")
         generation, pin = record("roster", final, proof)
+        _check_qualification(final, generation, pin)
+        final = work / "boxes"
+        proof = qualify_player_games.qualify(generation, pin, final)
+        generation, pin = record("boxes", final, proof)
         manifest = _check_qualification(final, generation, pin)
     if store.code_revision() != report["code_sha"]:
         raise ValueError("Code changed during the isolated product rebuild")
