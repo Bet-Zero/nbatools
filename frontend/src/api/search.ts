@@ -28,6 +28,8 @@ export const metricLabels = {
   triple_double: "Triple-doubles",
   margin: "Score margin",
   abs_margin: "Absolute margin",
+  final_margin: "Game margin",
+  final_abs_margin: "Game margin (absolute)",
   combined_pts: "Combined points",
   opp_pts: "Opponent points",
   win_pct: "Win %",

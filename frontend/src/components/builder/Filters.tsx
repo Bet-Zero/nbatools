@@ -11,6 +11,7 @@ import { metricLabels, contexts } from "../../api/search";
 import { Button, IconButton } from "../../design-system";
 import {
   individual,
+  metricLabel,
   advanced,
   negative,
   playerOnly,
@@ -49,8 +50,9 @@ function StatFields({
   update,
   subject,
   forPlayer,
+  period,
   basis = "game",
-}: Pick<Props, "subject" | "forPlayer" | "basis"> & {
+}: Pick<Props, "subject" | "forPlayer" | "basis" | "period"> & {
   step: Threshold & { comparison?: Comparison };
   update: (step: Draft) => void;
 }) {
@@ -86,10 +88,11 @@ function StatFields({
           disabled={basis === "lineup"}
           onChange={(e) => update({ ...step, stat: e.target.value as Metric })}
         >
-          {Object.entries(metricLabels).map(([name, label]) => {
+          {Object.keys(metricLabels).map((name) => {
             const key = name as Metric;
             return (
               measureAllowed(basis, key) &&
+              (period || !key.startsWith("final_") || step.stat === key) &&
               !advanced.has(key) &&
               !ratings.has(key) && (
                 <option
@@ -97,7 +100,7 @@ function StatFields({
                   value={key}
                   disabled={!isPlayer && playerOnly.has(key)}
                 >
-                  {label}
+                  {metricLabel(key, period)}
                 </option>
               )
             );
@@ -220,6 +223,7 @@ function Editor({
         update={update}
         subject={subject}
         forPlayer={forPlayer}
+        period={period}
         basis={basis}
       />
     );

@@ -18,6 +18,7 @@ import {
   canSetAttempts,
   currentSeasonYear,
   groupLabels,
+  metricLabel,
   postseason,
   individual,
   playerOnly,
@@ -494,9 +495,15 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
             value={request.metric}
             onChange={(e) => setMeasure(e.target.value as Metric)}
           >
-            {Object.entries(metricLabels)
-              .filter(([key]) => measureAllowed(basis, key as Metric))
-              .map(([key, label]) => (
+            {Object.keys(metricLabels)
+              .filter(
+                (key) =>
+                  measureAllowed(basis, key as Metric) &&
+                  (request.period ||
+                    !key.startsWith("final_") ||
+                    request.metric === key),
+              )
+              .map((key) => (
                 <option
                   key={key}
                   value={key}
@@ -506,7 +513,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
                       (!team || !!request.period || !!streak))
                   }
                 >
-                  {label}
+                  {metricLabel(key as Metric, request.period)}
                 </option>
               ))}
           </select>

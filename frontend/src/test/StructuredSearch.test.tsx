@@ -645,3 +645,35 @@ it("compares on and off by identity, with signed points and matched games", () =
   expect(card).toHaveTextContent("+33 on · -4 off");
   expect(card).toHaveTextContent("2 matched games");
 });
+
+it("keeps game margin and period margin distinct through edits, sharing and scope", () => {
+  const fixed = answer({
+    request: {
+      ...request,
+      period: "Q3",
+      steps: [
+        { stat: "final_margin", min_value: -5 },
+        { stat: "abs_margin", max_value: 4 },
+      ],
+    },
+  });
+  const submit = vi.fn();
+  const { rerender } = render(
+    <SearchForm
+      initial={fixed.request}
+      onEdit={vi.fn()}
+      onSearch={submit}
+      busy={false}
+    />,
+  );
+  const [game, period] = screen.getAllByRole("combobox", { name: "Stat" });
+  expect(game).toHaveDisplayValue("Game margin");
+  expect(period).toHaveDisplayValue("Period margin (absolute)");
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  expect(submit).toHaveBeenCalledWith(expect.objectContaining(fixed.request));
+  rerender(<GameAnswer result={fixed} onOpen={vi.fn()} onPage={vi.fn()} />);
+  expect(screen.getByLabelText("Query result")).toHaveTextContent(
+    "3rd quarter · All players · Game margin ≥ -5 → Period margin (absolute) ≤ 4 · Min. 10 periods per player",
+  );
+  expect(screen.getByRole("button", { name: "Copy link" })).toBeEnabled();
+});

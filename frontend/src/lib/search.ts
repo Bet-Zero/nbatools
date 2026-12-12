@@ -106,6 +106,7 @@ export const independent = new Set<GameRequest["calculation"]>([
 export const negative = new Set<Metric>([
   "game_score",
   "margin",
+  "final_margin",
   "plus_minus",
   "rest_advantage",
   "net_rating",
@@ -145,7 +146,17 @@ function namesFor(ids: number[], kind: "players" | "teams", names?: Names) {
     .join(", ");
 }
 
-export function describeStep(step: Step, names?: Names): string {
+export function metricLabel(metric: Metric, period?: GameRequest["period"]) {
+  if (period && metric === "margin") return "Period margin";
+  if (period && metric === "abs_margin") return "Period margin (absolute)";
+  return metricLabels[metric];
+}
+
+function describeStep(
+  step: Step,
+  names?: Names,
+  period?: GameRequest["period"],
+): string {
   if ("field" in step)
     return [
       step.side === "opponent" && "Opponent",
@@ -163,7 +174,7 @@ export function describeStep(step: Step, names?: Names): string {
       (step.op === "not" ? "Exclude " : "") +
       "(" +
       step.conditions
-        .map((child) => describeStep(child, names))
+        .map((child) => describeStep(child, names, period))
         .join(step.op === "or" ? " OR " : " AND ") +
       ")"
     );
@@ -178,7 +189,9 @@ export function describeStep(step: Step, names?: Names): string {
       step.state === "missed" ? "games missed by" : (step.state ?? "with"),
       namesFor([step.player_id], "players", names),
       step.reason === "reported_rest" && "(reported rest)",
-      step.conditions?.map((child) => describeStep(child, names)).join(" AND "),
+      step.conditions
+        ?.map((child) => describeStep(child, names, period))
+        .join(" AND "),
     ]
       .filter(Boolean)
       .join(" ");
@@ -201,7 +214,7 @@ export function describeStep(step: Step, names?: Names): string {
       : step.owner === "opponent"
         ? "Opponent "
         : "";
-  return owner + metricLabels[step.stat] + " " + bounds;
+  return owner + metricLabel(step.stat, period) + " " + bounds;
 }
 
 export function describeScope(request: GameRequest, names?: Names): string {
@@ -229,7 +242,9 @@ export function describeScope(request: GameRequest, names?: Names): string {
     request.opponent_ids?.length &&
       "vs " + namesFor(request.opponent_ids, "teams", names),
     request.game_ids?.length && "Games " + request.game_ids.join(", "),
-    request.steps.map((step) => describeStep(step, names)).join(" → "),
+    request.steps
+      .map((step) => describeStep(step, names, request.period))
+      .join(" → "),
     request.sequence && sequences[request.sequence],
     request.width &&
       request.width +
@@ -241,11 +256,16 @@ export function describeScope(request: GameRequest, names?: Names): string {
     request.minimum > 1
       ? "Min. " +
         request.minimum +
-        " games per " +
+        (request.period === "OT"
+          ? " overtime games per "
+          : request.period
+            ? " periods per "
+            : " games per ") +
         (request.sequence && request.sequence !== "rolling"
           ? "streak"
           : (team ? "team" : "player") +
-            (by.some((k) => k === "season") ? " per season" : ""))
+            (by.some((k) => k === "season") ? " per season" : "") +
+            (request.basis === "on_off" ? " on and off" : ""))
       : "",
     request.min_attempts && "Min. " + request.min_attempts + " attempts",
     request.group_by !== (request.subject ?? "player")
@@ -266,7 +286,7 @@ export function describeScope(request: GameRequest, names?: Names): string {
 
 export function describeRequest(request: GameRequest) {
   return [
-    metricLabels[request.metric],
+    metricLabel(request.metric, request.period),
     request.period && request.calculation === "average"
       ? "Per period"
       : calculationLabels[request.calculation],

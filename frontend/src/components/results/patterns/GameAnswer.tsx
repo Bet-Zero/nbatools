@@ -10,6 +10,7 @@ import { Button } from "../../../design-system";
 import {
   describeScope,
   groupLabels,
+  metricLabel,
   groups,
   independent,
   rates,
@@ -74,7 +75,9 @@ function sampleText(result: GameResult, sample: Sample) {
       amount(sample.wins) + "–" + amount(sample.losses) + " W–L",
     sample.total == null || independent.has(calculation) || basis === "on_off"
       ? ""
-      : amount(sample.total) + " " + metricLabels[metric].toLowerCase(),
+      : amount(sample.total) +
+        " " +
+        metricLabel(metric, result.request.period).toLowerCase(),
     (calculation !== "average" && calculation !== "rate") ||
     sample.numerator == null ||
     sample.denominator == null
