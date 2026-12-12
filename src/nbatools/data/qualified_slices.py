@@ -46,12 +46,12 @@ def directory(season: str, kind: str) -> Path:
 
 
 def _specs(receipt: dict):
-    from nbatools.data.validation.validation_control import DATASET_SPECS
+    from nbatools.data.validation.validation_control import DATASET_SPECS, TEAM_GAME_ADVANCED
 
     names = {r["name"] for r in receipt["validation"]["datasets"]}
     if not ANCHORS <= names:
         raise ValueError("Qualified slice requires schedule, games and team results")
-    return tuple(spec for spec in DATASET_SPECS if spec.name in names)
+    return tuple(spec for spec in (*DATASET_SPECS, TEAM_GAME_ADVANCED) if spec.name in names)
 
 
 def _validate_receipt(receipt: dict, season: str, kind: str) -> dict[str, str]:

@@ -61,6 +61,29 @@ class DatasetSpec:
         return not self.regular_season_only or season_type == "Regular Season"
 
 
+# Opt in only for separately qualified snapshots. Existing historical
+# manifests keep their original dataset list and coverage expectations.
+TEAM_GAME_ADVANCED = DatasetSpec(
+    "team_game_advanced",
+    "raw",
+    "team-game",
+    ("game_id", "team_id"),
+    "team_game_logs_advanced",
+    (
+        "season",
+        "season_type",
+        "game_date",
+        "team_abbr",
+        "wl",
+        "minutes",
+        "possessions",
+        "off_rating",
+        "def_rating",
+        "net_rating",
+        "pace",
+    ),
+)
+
 DATASET_SPECS = (
     DatasetSpec(
         "games",
@@ -596,6 +619,23 @@ def apply_cross_dataset_coverage(
     ):
         if available(name) and expected:
             _apply_expected_coverage(records[name], _keys(frames[name], columns), expected, columns)
+
+    if available("team_game_advanced"):
+        from nbatools.pipeline.season_context import validate_advanced
+
+        record = records["team_game_advanced"]
+        rows = frames["team_game_advanced"]
+        keys = ("game_id", "team_id")
+        _apply_expected_coverage(record, _keys(rows, keys), team_keys, keys)
+        try:
+            validate_advanced(
+                rows,
+                team_frame,
+                season_totals=frames.get("team_season_advanced"),
+                standings=frames.get("standings_snapshots"),
+            )
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            _fail(record, f"Invalid advanced game evidence: {exc}")
 
     team_ids = {(key[1],) for key in team_keys}
     player_ids = {(key[2],) for key in player_keys}
