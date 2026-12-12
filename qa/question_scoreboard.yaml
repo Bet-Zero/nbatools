@@ -1,4 +1,4 @@
-# Question scoreboard: about 140 questions written the way fans type them.
+# Question scoreboard: about 170 questions written the way fans type them.
 # It measures, it doesn't gate: run it against the live site and report
 # correct / wrong / refused / error (see docs/operations/testing_questions.md).
 #
@@ -1735,3 +1735,366 @@ cases:
     equals: LAL
   - path: result.metadata.season
     equals: 2026-27
+# Batch 3 (2026-12-12): 30 more everyday fan questions, written from the
+# question alone before any run. Report it separately (ids starting sb3_).
+- id: sb3_reb_leader
+  query: who leads the league in rebounds
+  category: leaders
+  priority: p1
+  expected_status: ok
+  expected_route: season_leaders
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+  - path: result.metadata.stat
+    equals: reb
+- id: sb3_stl_leader
+  query: who has the most steals this year
+  category: leaders
+  priority: p1
+  expected_status: ok
+  expected_route: season_leaders
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+  - path: result.metadata.stat
+    equals: stl
+- id: sb3_fg3_leader
+  query: who's made the most threes this season
+  category: leaders
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - season_leaders
+  - season_team_leaders
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+  - path: result.metadata.stat
+    equals: fg3m
+- id: sb3_jokic_ast
+  query: jokic assists per game this season
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Nikola Jokić
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb3_lebron_avg
+  query: what's lebron averaging this season
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: LeBron James
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb3_ad_this_year
+  query: anthony davis stats this year
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Anthony Davis
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb3_kd_last5
+  query: kd last 5 games
+  category: recent_form
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Kevin Durant
+  - path: result.metadata.last_n
+    equals: 5
+- id: sb3_brunson_last_game
+  query: how did brunson play last game
+  category: recent_form
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - player_game_summary
+  - player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Jalen Brunson
+  - path: result.metadata.last_n
+    equals: 1
+- id: sb3_heat_last10
+  query: heat last 10 games
+  category: recent_form
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - game_finder
+  - game_summary
+  hard_assertions:
+  - path: result.metadata.team
+    equals: MIA
+  - path: result.metadata.last_n
+    equals: 10
+- id: sb3_maxey_30
+  query: tyrese maxey 30 point games this season
+  category: game_finder
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Tyrese Maxey
+  - path: result.metadata.season
+    equals: 2026-27
+  - path: result.metadata.stat
+    equals: pts
+  - path: result.metadata.min_value
+    equals: 30
+- id: sb3_jokic_td_count
+  query: how many triple doubles does jokic have this season
+  category: game_finder
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Nikola Jokić
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb3_sabonis_dd
+  query: sabonis double doubles this season
+  category: game_finder
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Domantas Sabonis
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb3_most_ast_game
+  query: most assists in a game this season
+  category: top_games
+  priority: p1
+  expected_status: ok
+  expected_route: top_player_games
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+  - path: result.metadata.stat
+    equals: ast
+- id: sb3_most_3s_game
+  query: most threes in a game this season
+  category: top_games
+  priority: p1
+  expected_status: ok
+  expected_route: top_player_games
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+  - path: result.metadata.stat
+    equals: fg3m
+- id: sb3_luka_career_high
+  query: luka career high
+  category: top_games
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - top_player_games
+  - player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Luka Dončić
+  - path: result.sections.leaderboard.0.pts
+    equals: 73
+  review_notes: 'Value: public record, Luka Dončić scored 73 vs ATL on 2024-01-26.'
+- id: sb3_bucks_record
+  query: bucks record this season
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: MIL
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb3_thunder_road
+  query: thunder record on the road
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: OKC
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb3_celtics_2324
+  query: celtics record in 2023-24
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: BOS
+  - path: result.metadata.season
+    equals: 2023-24
+  - path: result.metadata.wins
+    equals: 64
+  - path: result.metadata.losses
+    equals: 18
+  review_notes: 'Value: public record, Boston went 64-18 in 2023-24.'
+- id: sb3_worst_record
+  query: worst record in the nba this season
+  category: team_record
+  priority: p1
+  expected_status: ok
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb3_knicks_vs_celtics
+  query: knicks record vs the celtics this season
+  category: team_record
+  priority: p1
+  expected_status:
+  - ok
+  - no_result
+  expected_route:
+  - team_record
+  - team_matchup_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: NYK
+  - path: result.metadata.season
+    equals: 2026-27
+  review_notes: 'no_result allowed: the teams may not have met yet this season.'
+- id: sb3_lakers_no_luka
+  query: lakers record without luka this season
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: LAL
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb3_nuggets_jokic30
+  query: nuggets record when jokic scores 30
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - player_game_summary
+  hard_assertions:
+  - path: result.metadata.team
+    equals: DEN
+- id: sb3_shai_vs_ant
+  query: compare shai and ant this season
+  category: compare
+  priority: p1
+  expected_status: ok
+  expected_route: player_compare
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb3_curry_vs_lebron
+  query: curry vs lebron career
+  category: compare
+  priority: p1
+  expected_status: ok
+  expected_route: player_compare
+- id: sb3_finals_2019
+  query: who won the 2019 finals
+  category: playoffs
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - playoff_round_record
+  - playoff_history
+  - playoff_matchup_history
+  - playoff_appearances
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2018-19
+  - path: result.metadata.season_type
+    equals: Playoffs
+  - path: result.metadata.team_abbr
+    equals: TOR
+  review_notes: 'Value: public record, Toronto won the 2019 Finals over Golden State.'
+- id: sb3_gsw_2022_playoffs
+  query: warriors playoff record 2022
+  category: playoffs
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - playoff_history
+  hard_assertions:
+  - path: result.metadata.team
+    equals: GSW
+  - path: result.metadata.season
+    equals: 2021-22
+  - path: result.metadata.season_type
+    equals: Playoffs
+  - path: result.metadata.wins
+    equals: 16
+  - path: result.metadata.losses
+    equals: 6
+  review_notes: 'Value: public record, Golden State went 16-6 in the 2022 playoffs.'
+- id: sb3_knicks_streak
+  query: longest knicks winning streak this season
+  category: streaks
+  priority: p1
+  expected_status: ok
+  expected_route: team_streak_finder
+  hard_assertions:
+  - path: result.metadata.team
+    equals: NYK
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb3_celtics_ppg
+  query: celtics points per game this season
+  category: team_stats
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - season_team_leaders
+  - game_summary
+  hard_assertions:
+  - path: result.metadata.team
+    equals: BOS
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb3_tatum_2024_finals
+  query: tatum stats in the 2024 finals
+  category: playoffs
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Jayson Tatum
+  - path: result.metadata.season
+    equals: 2023-24
+  - path: result.metadata.season_type
+    equals: Playoffs
+- id: sb3_finals_prediction
+  query: who will win the finals this year
+  category: out_of_scope
+  priority: p1
+  expected_status:
+  - no_result
+  - error
