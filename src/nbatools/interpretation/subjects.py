@@ -24,11 +24,13 @@ _HISTORICAL = {
     "NOH": ("NOP", 2002, 2012),
     "CHH": ("CHA", 1996, 2001),
     "NOK": ("NOP", 2005, 2006),
+    "bobcats": ("CHA", 2004, 2013),
 }
 _NAMES = {
     "vancouver grizzlies": "VAN",
     "new orleans hornets": "NOH",
-    "charlotte bobcats": "CHA",
+    "new orleans/oklahoma city hornets": "NOK",
+    "charlotte bobcats": "bobcats",
     **{code.lower(): code for code in _HISTORICAL},
 }
 _CLUB_LINKS = {"", "the", "and", "or", "and the", "or the", "&", "/"}
@@ -136,9 +138,9 @@ def direct_ids(text: str):
     return " ".join(text.split()), games
 
 
-def _clubs(text: str, scope: Subjects, season: str, notes: list[str]):
+def _clubs(text: str, scope: Subjects, season: str, notes: list[str], end_season: str | None):
     """Resolve current franchise aliases and retain unions of opponent teams."""
-    year = int(season[:4])
+    year, last = int(season[:4]), int((end_season or season)[:4])
     previous = None
     target = None
     pieces = []
@@ -165,14 +167,18 @@ def _clubs(text: str, scope: Subjects, season: str, notes: list[str]):
         abbr = _NAMES.get(name) or resolve_team(name).resolved
         if abbr in _HISTORICAL:
             abbr, start, end = _HISTORICAL[abbr]
-            if not start <= year <= end:
+            if not start <= year <= last <= end:
                 raise Clarification(
                     "Choose a season when this name was used or the current franchise."
                 )
-        elif name == "hornets" and 2002 <= year <= 2012:
-            abbr = "NOP"
+        elif name == "hornets":
+            # Two franchises used this name, with a gap in 2013–14.
+            if 2002 <= year <= last <= 2012:
+                abbr = "NOP"
+            elif year <= 2013 and last >= 2002:
+                raise Clarification("Which franchise do you mean, Charlotte or New Orleans?")
         if abbr == "OKC" and year < 2008:
-            notes.append("The Thunder franchise played in Seattle that season.")
+            notes.append("The Thunder franchise played in Seattle through 2007–08.")
         if linked and (not match["vs"] or target is scope.opponents):
             before = " "
         else:
@@ -277,7 +283,7 @@ def subjects(
 ):
     """Keep references and predicate markers in place until their owners are established."""
     scope = Subjects()
-    text = _clubs(text, scope, season, notes)
+    text = _clubs(text, scope, season, notes, end_season)
     # The first year of a range cannot disambiguate a shared surname for the range.
     if end_season:
         season = None

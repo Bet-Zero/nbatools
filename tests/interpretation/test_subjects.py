@@ -161,6 +161,24 @@ def test_historical_franchise_and_opponent_scopes():
         ask("Seattle SuperSonics record in 2024")
 
 
+def test_historical_labels_apply_to_the_entire_range_on_either_side():
+    from nbatools.data.identity.alignment import CHA, NOP
+
+    assert ask("Hornets record from 1996-97 through 2001-02").team_ids == (CHA,)
+    assert ask("Hornets record from 2002-03 through 2012-13").team_ids == (NOP,)
+    assert ask("Bobcats record from 2004-05 through 2013-14").team_ids == (CHA,)
+    assert ask("New Orleans/Oklahoma City Hornets record in 2006-07").team_ids == (NOP,)
+    assert ask("Thunder record from 2006-07 through 2009-10").team_ids == (OKC,)
+    for query in (
+        "Seattle record from 2006-07 through 2009-10",
+        "Denver record against the Hornets from 2010-11 through 2015-16",
+        "Hornets record in 2013-14",
+        "Charlotte Bobcats record this season",
+    ):
+        with pytest.raises(Clarification):
+            ask(query)
+
+
 @pytest.mark.parametrize(
     "words",
     [
