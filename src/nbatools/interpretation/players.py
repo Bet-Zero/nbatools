@@ -6,8 +6,8 @@ from dataclasses import dataclass, field
 from pydantic import ValidationError
 
 from nbatools.data.identity.entity_resolution import player_identity_context
-from nbatools.data.seasons import int_to_season, season_for_date, today
 from nbatools.engine import PlayerGameRequest
+from nbatools.interpretation.calendar import extract_calendar
 from nbatools.interpretation.language import (
     Clarification,
     Resolver,
@@ -33,9 +33,6 @@ from nbatools.interpretation.measures import (
 )
 from nbatools.interpretation.subjects import subjects
 
-_SEASON = re.compile(
-    r"\b(?:(?:this|current|last|previous) season|(?:19|20)\d\d(?:[-/](?:\d{2}|\d{4}))?)\b"
-)
 _GAMES = r"(?:(?:such|qualifying|matching) )?(?:games?|appearances?|gp)\b"
 _FLOOR = re.compile(
     rf"\b(?:min(?:imum)?(?: of)?|at least) (\d+) {_GAMES}|"
@@ -86,37 +83,6 @@ class _Slots:
     rank: bool = False
     list_games: bool = False
     comparison: bool = False
-
-
-def _season(text: str, notes: list[str]):
-    current = season_for_date(today())
-    years = []
-    for match in _SEASON.finditer(text):
-        token = match[0]
-        if token.endswith("season"):
-            previous = token.startswith(("last", "previous"))
-            year = int(current[:4]) - int(previous)
-        elif len(token) == 4:
-            year = int(token) - 1
-        else:
-            year = int(token[:4])
-            if not str(year + 1).endswith(token[5:]):
-                raise Clarification("Which season? Use consecutive years such as 2025–26.")
-        years.append(int_to_season(year))
-    if not years:
-        notes.append(f"Default season: {current}.")
-    season = unique(years, "Specify one season.", current)
-    text = _SEASON.sub(" ", text)
-    competitions = []
-    for match in re.finditer(r"\b(regular season|postseason|playoffs?)\b", text):
-        competitions.append("Regular Season" if match[0] == "regular season" else "Playoffs")
-    if not competitions:
-        notes.append("Regular season by default.")
-    return (
-        re.sub(r"\b(regular season|postseason|playoffs?)\b", " ", text),
-        season,
-        unique(competitions, "Choose regular season or playoffs.", "Regular Season"),
-    )
 
 
 def _consume(words: list[str], slots: _Slots):
@@ -171,12 +137,8 @@ def interpret(
     if "@" in text:
         raise Unsupported("Use names and write against to identify an opponent.")
     text = canonicalize(text)
-    if re.search(rf"\b(?:19|20)\d\d(?:\+)? {_METRIC}\b", text):
-        raise Clarification(
-            "State the season as two years and give single-game filters separately."
-        )
     slots = _Slots()
-    text, season, competition = _season(text, slots.notes)
+    text, calendar = extract_calendar(text, slots.notes)
     minimum = unique(
         (int(next(g for g in m.groups() if g)) for m in _FLOOR.finditer(text)),
         "Choose one minimum number of games.",
@@ -246,7 +208,14 @@ def interpret(
     remaining = re.sub("!", lambda m: f"!{next(markers)}", remaining)
     remaining = bind_owners(remaining, conditions)
     with player_identity_context():
-        text, scope = subjects(remaining, conditions, season, competition, slots.notes, resolver)
+        text, scope = subjects(
+            remaining,
+            conditions,
+            calendar["season"],
+            calendar["season_type"],
+            slots.notes,
+            resolver,
+        )
     text = re.sub(r"\( *\)", " ", text)
     words, conditions = compile_conditions(text, conditions)
     text = " ".join(words)
@@ -334,8 +303,7 @@ def interpret(
             mode = "high" if rank == "desc" else "low"
     try:
         request = PlayerGameRequest(
-            season=season,
-            season_type=competition,
+            **calendar,
             **scope.fields(),
             steps=slots.steps,
             metric=metric or "pts",

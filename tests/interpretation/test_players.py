@@ -148,7 +148,6 @@ def test_ambiguity(query):
         "by quarter",
         "not in wins",
         "when the score was tied",
-        "in the last ten days",
     ],
 )
 def test_unknown_condition_does_not_weaken_answer(clause):
