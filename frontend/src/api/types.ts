@@ -157,6 +157,7 @@ export interface ResultMetadata {
   primary_count?: number | null;
   count_phrase?: string | null;
   answer_phrase?: string | null;
+  record_never_played?: string[];
   stretch_display_mode?: "named_player" | "players" | "windows" | null;
   // What a refused ranking asked for. A refusal publishes no `stat` - nothing
   // ran - so these carry the request itself instead.

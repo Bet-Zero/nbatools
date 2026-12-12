@@ -17,7 +17,7 @@ import pandas as pd
 
 from nbatools.commands._franchise import team_value_mask
 from nbatools.commands._player_identity import select_player_rows
-from nbatools.commands._seasons import resolve_seasons
+from nbatools.commands._seasons import int_to_season, resolve_seasons, season_to_int
 from nbatools.commands.entity_resolution import (
     _get_player_first_name_index,
     _strip_accents,
@@ -76,8 +76,14 @@ def resolve_teammate(
     start_season: str | None,
     end_season: str | None,
     season_type: str,
+    include_previous: bool = True,
 ) -> str | None:
-    """The one teammate ``fragment`` (a single first or last name) names, or None."""
+    """Resolve a single first or last name using the subject's teammates.
+
+    If nobody in the requested season matches, check the two preceding seasons
+    from newest to oldest. This identifies a former teammate. The requested games
+    still determine whether and where he played.
+    """
     if not (team or player):
         return None
     ids = teammate_reference_ids(name_before_scope(fragment))
@@ -88,6 +94,11 @@ def resolve_teammate(
     if side is None:
         return None
     matched = side[side["player_id"].astype(str).isin(ids)]
+    if include_previous and matched.empty and not (start_season or end_season):
+        for prior_side in _recent_teammate_sides(team, player, season, season_type):
+            matched = prior_side[prior_side["player_id"].astype(str).isin(ids)]
+            if not matched.empty:
+                break
     if matched["player_id"].nunique() != 1:
         return None
     return str(matched["player_name"].mode().iloc[0])
@@ -108,6 +119,12 @@ def shares_side(
         return False
     if not select_player_rows(side, name).empty:
         return True
+    if not (start_season or end_season):
+        if any(
+            not select_player_rows(prior, name).empty
+            for prior in _recent_teammate_sides(None, player, season, season_type)
+        ):
+            return True
     # Listed nonparticipants have no appearance row. Exact-game association
     # reads the condition; execution still qualifies every candidate's state.
     from nbatools.commands._parse_helpers import default_season_for_context
@@ -166,6 +183,16 @@ def _same_side_rows(team, player, season, start_season, end_season, season_type)
         side = side[~side["player_id"].astype(str).isin(set(own["player_id"].astype(str)))]
 
     return side
+
+
+def _recent_teammate_sides(team, player, season, season_type):
+    from nbatools.commands._parse_helpers import default_season_for_context
+
+    year = season_to_int(season or default_season_for_context(season_type))
+    for previous in (year - 1, year - 2):
+        rows = _same_side_rows(team, player, int_to_season(previous), None, None, season_type)
+        if rows is not None:
+            yield rows
 
 
 _PAIR = re.compile(
@@ -362,7 +389,12 @@ def requested_scalar_absence(text: str) -> AvailabilityClause | None:
         r"(?:out|not\s+playing|did\s+not\s+play|dnp|sitting)\b"
     )
     rest_pattern = rf"\b(?:when|while|and)\s+{name}\s+(?:rests?|rested|(?:is|was)\s+resting)\b"
+    sits_pattern = (
+        rf"\b(?:when|while)\s+{name}\s+(?:sits?|sat)(?:\s+out)?\b"
+        r"(?!\s+(?:atop|at|in the (?:paint|lane)|on|near|behind|ahead)\b)"
+    )
     matches = [(m, None) for m in re.finditer(pattern, text)]
+    matches += [(m, None) for m in re.finditer(sits_pattern, text)]
     matches += [(m, "reported_rest") for m in re.finditer(rest_pattern, text)]
     if len(matches) != 1:
         return None
@@ -552,6 +584,12 @@ def availability_pair(
     for part in parts:
         from nbatools.commands._parse_helpers import default_season_for_context
 
+        if actor_state := _PAIR_PARTICIPATION.search(part):
+            actor_mode = "with" if actor_state["state"] in {"playing", "played"} else "without"
+            if actor_mode != mode:
+                return None
+            part = part[: actor_state.start()].strip()
+
         seasons = season_list or (
             resolve_seasons(season, start_season, end_season)
             if season or (start_season and end_season)
@@ -566,7 +604,7 @@ def availability_pair(
             # predicates on every original candidate game and actual side.
             names.append(observed.resolved)
             continue
-        name = detect_player(part) or resolve_teammate(
+        teammate = resolve_teammate(
             part,
             team=team,
             player=player,
@@ -575,6 +613,10 @@ def availability_pair(
             end_season=end_season,
             season_type=season_type,
         )
+        if teammate and _only_the_name(part, teammate):
+            names.append(teammate)
+            continue
+        name = detect_player(part)
         if side is None:
             side = _same_side_rows(team, player, season, start_season, end_season, season_type)
         if side is None:

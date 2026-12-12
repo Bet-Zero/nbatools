@@ -252,6 +252,7 @@ def resolve_team_actor(
             start_season=None,
             end_season=None,
             season_type=kind,
+            include_previous=False,
         )
     if name and len(player_ids_for_name(name)) == 1:
         return ResolutionResult(resolved=name, candidates=[name], confidence="confident")

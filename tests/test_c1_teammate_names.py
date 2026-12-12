@@ -146,6 +146,37 @@ def test_player_game_list_with_a_teammate(sparse_root):
     assert {row["game_id"] for row in rows} == set(together["game_id"])
 
 
+def test_one_word_former_teammate_keeps_the_requested_season(sparse_root):
+    from nbatools.data_source import reset_data_source_cache
+
+    root, out = sparse_root
+    players = pd.read_csv(root / PLAYERS)
+    players = players.loc[players.player_name.ne("Anthony Davis")]
+    players.to_csv(root / PLAYERS, index=False)
+    report = root / "data/raw/player_game_availability/2025-26_regular_season.csv"
+    listed = pd.read_csv(report)
+    listed.loc[listed.player_name.ne("Anthony Davis")].to_csv(report, index=False)
+    complete_files(root, "2025-26_regular_season.csv")
+    reset_data_source_cache()
+
+    lebron = players.loc[players.player_name.eq("LeBron James")]
+    row = _ok("LeBron stats without Davis in 2025-26")["summary"][0]
+    assert row["games"] == len(lebron)
+    assert row["pts_avg"] == pytest.approx(lebron.pts.mean(), abs=1e-3)
+
+    reaves_out = lebron.loc[lebron.game_id.isin(out["Austin Reaves"])]
+    row = _ok("LeBron stats without Davis and Reaves in 2025-26")["summary"][0]
+    assert row["games"] == len(reaves_out)
+    assert row["pts_avg"] == pytest.approx(reaves_out.pts.mean(), abs=1e-3)
+
+
+def test_separate_absences_cannot_lose_one_actors_condition(sparse_root):
+    result = execute_natural_query(
+        "Lakers record without Davis vs Celtics and Knicks without Tatum in 2025-26"
+    )
+    assert (result.result_status, result.result_reason) == ("no_result", "filter_not_supported")
+
+
 def test_team_record_with_scope_after_the_name(sparse_root):
     _, out = sparse_root
     teams = pd.read_csv(FIXTURE / TEAMS)
@@ -356,6 +387,7 @@ def test_biggest_blowouts_rank_blowout_wins(query, count):
         ("Lakers record with LeBron and Davis", True),
         ("Lakers record with LeBron James and Anthony Davis this season", True),
         ("Lakers record without Davis and Reaves", False),
+        ("Lakers record with Davis out and Reaves out", False),
     ],
 )
 def test_team_record_with_two_teammates(sparse_root, query, both):

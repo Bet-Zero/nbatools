@@ -333,6 +333,7 @@ def select_games(
     *,
     side: str = "team",
     while_on_team: bool = False,
+    record_when_never_played: bool = False,
     team_label: str | None = None,
     season_label: str | None = None,
 ) -> Selection:
@@ -343,6 +344,9 @@ def select_games(
     for in these games ("Lakers vs Celtics with Tatum and Reaves").
     ``while_on_team`` reads "X out" / "games X missed": a game counts as
     missed only while X was on the row's team.
+    ``record_when_never_played`` enables the team-record explanation when the
+    player appeared elsewhere and has no evidence of playing for or being on
+    the selected team during the season.
     """
     if side not in SIDES:
         raise ValueError(f"Unknown participation side {side}")
@@ -412,6 +416,18 @@ def select_games(
             # His whole history (other season types, adjacent seasons) says
             # whether he was ever on the team in these games.
             never = _never_on(history, one_team, seasons, season_type)
+            if (
+                not never
+                and record_when_never_played
+                and player_side == "team"
+                and mine.played.any()
+                and not (mine.team_id.eq(one_team) & mine.played).any()
+            ):
+                team_dates = _team_dates(seasons, season_type)
+                days = team_dates.loc[team_dates.team_id.eq(one_team), "game_date"]
+                never = not days.empty and not any(
+                    value is True for value in _team_on_dates(history, days, one_team)
+                )
         else:
             never = one_team is not None and not ((mine.team_id == one_team) & mine.played).any()
         if never and not mine.loc[mine.unresolved, "team_id"].eq(one_team).any():

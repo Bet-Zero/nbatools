@@ -321,6 +321,7 @@ def build_team_record_result(
         )
 
     participation_notes: list[str] = []
+    never_played: list[str] = []
 
     def _apply_participation(frame):
         if frame.empty or not (with_player or without_player):
@@ -349,10 +350,14 @@ def build_team_record_result(
             if participation_scope in {"team", "legacy"} and opponent
             else participation.appearance_scope or "team",
             while_on_team=participation_scope in {"rostered", "legacy"},
+            record_when_never_played=True,
             team_label=team,
             season_label=season if isinstance(season, str) else None,
         )
         participation_notes[:] = chosen.notes
+        if participation_scope in {"rostered", "legacy"} and absent:
+            requested = set(absent.split(" and "))
+            never_played[:] = [name for name, _ in chosen.never_on_team if name in requested]
         return chosen.games
 
     from nbatools.commands.entity_resolution import (
@@ -728,7 +733,10 @@ def build_team_record_result(
     )
 
     caveats: list[str] = []
-    if (with_player or without_player) and without_player_reason is None:
+    filtered_absences = " and ".join(
+        name for name in (without_player or "").split(" and ") if name not in never_played
+    )
+    if (with_player or filtered_absences) and without_player_reason is None:
         labels = {
             "team": "box scores; games the player did or didn't play for the selected team",
             "rostered": "box scores; games missed count only while the player was on the team",
@@ -758,8 +766,8 @@ def build_team_record_result(
         caveats.append(f"record filtered to games vs {describe_opponent_filter(opponent)}")
     if with_player:
         caveats.append(f"record filtered to games with {with_player}")
-    if without_player:
-        caveats.append(f"record filtered to games without {without_player}")
+    if filtered_absences:
+        caveats.append(f"record filtered to games without {filtered_absences}")
     if home_only:
         caveats.append("home record only")
     if away_only:
@@ -825,6 +833,7 @@ def build_team_record_result(
         current_through=current_through,
         notes=notes,
         caveats=caveats,
+        metadata={"record_never_played": never_played} if never_played else {},
     )
 
 

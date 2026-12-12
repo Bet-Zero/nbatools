@@ -8314,6 +8314,18 @@ def _route_parsed_query(parsed: dict) -> dict:
             existing_unsupported.append("unresolved_player_availability")
         route_kwargs["unsupported_filters"] = existing_unsupported
 
+    if (
+        route in {"team_record", "player_game_summary", "player_game_finder"}
+        and len(re.findall(r"\b(?:without|w/o)\s+", q)) > 1
+    ):
+        # The existing two-actor requirement has one shared absence clause.
+        # Separately requested absences can name different sides or windows.
+        route_kwargs["unsupported_filters"] = list(
+            dict.fromkeys(
+                [*(route_kwargs.get("unsupported_filters") or []), "multi_player_availability"]
+            )
+        )
+
     # "LeBron games when the Lakers score 120": a team-subject bound is the
     # team's total, read from the team rows of the player's games.
     apply_player_game_context(route, route_kwargs, q)
