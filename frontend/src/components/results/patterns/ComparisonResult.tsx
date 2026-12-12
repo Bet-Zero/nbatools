@@ -6,7 +6,9 @@ import type {
 } from "../../../api/types";
 import { Badge, Button, type StatSemantic } from "../../../design-system";
 import {
+  countStatLabel,
   formatColHeader,
+  formatGameCount,
   formatLongDateRange,
   formatProseValue,
   formatValue,
@@ -309,6 +311,9 @@ function heroSentence(
   const second = entities[1]?.name ?? "Subject 2";
   const summary = data.result?.sections?.summary ?? [];
 
+  const requested = requestedStatSentence(data, entities, summary);
+  if (requested) return requested;
+
   const recentSentence = recentFormSentence(data, entities, summary);
   if (recentSentence && !headToHead) return recentSentence;
 
@@ -348,6 +353,31 @@ function heroSentence(
 
   const context = contextLabel(data.result?.metadata);
   return `${title}${context ? ` for ${context}` : ""}.`;
+}
+
+function requestedStatSentence(
+  data: QueryResponse,
+  entities: EntityDisplay[],
+  summary: SectionRow[],
+): string | null {
+  const metadata = data.result?.metadata;
+  const stat = metadataText(metadata, "requested_stat") ?? metadataText(metadata, "stat");
+  const label = stat && countStatLabel(stat);
+  if (entities.length < 2 || summary.length < 2 || !stat || !label) return null;
+
+  const key = `${stat}_avg`;
+  const samples = summary.slice(0, 2).map((row) => {
+    const average = numericValue(row, key);
+    const games = numericValue(row, "games");
+    if (average === null) return null;
+    const value = `${formatProseValue(average, key)} ${label} per game`;
+    return games === null ? value : `${value} in ${formatGameCount(games)}`;
+  });
+  if (!samples[0] || !samples[1]) return null;
+  return withComparisonContext(
+    `${sentenceSubject(entities[0])} averaged ${samples[0]} and ${sentenceObject(entities[1])} averaged ${samples[1]}`,
+    comparisonContextPhrase(metadata, data.query),
+  );
 }
 
 function comparisonWinsSentence(
