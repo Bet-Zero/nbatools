@@ -5,7 +5,7 @@
 The first run reads pinned public archives. Add --retained /tmp/product/inputs
 to a subsequent run with a new work directory for a completely offline rebuild.
 Use --with-turnovers to add the separate official team turnover evidence or
---full to include it, the roster, starters, historical index and directory.
+--full to include it, the roster, starters, historical index, directory and clocks.
 Each independently qualified layer from ratings onward remains available.
 Neither this command nor the daily replay activates a live version.
 """
@@ -17,6 +17,7 @@ import json
 import shutil
 import tempfile
 from pathlib import Path
+from time import sleep
 
 from nbatools.data.generation_manifest import MANIFEST_PATH, manifest_bytes, parse_generation_files
 from tools import daily_store as store
@@ -133,6 +134,26 @@ def _turnover_captures(sources, *, retained):
     )
 
 
+def _clock_captures(sources, *, retained):
+    """Acquire only the reviewed historical boxes. Qualification checks their combined pin."""
+    from tools.qualify_historical_clocks import GAME_IDS, capture_path
+
+    folder = sources / "historical_clocks"
+    if not retained:
+        folder.mkdir(parents=True)
+        for index, game_id in enumerate(GAME_IDS):
+            if index:
+                sleep(0.7)
+            fetch_capture(
+                capture_path(game_id),
+                folder / f"{game_id}.json",
+                replay.OBSERVATIONS[12][0],
+                direct_200=True,
+                max_body_bytes=65_000,
+            )
+    return folder
+
+
 def rebuild(work, archive, *, retained=None, with_turnovers=False, full=False):
     from tools import qualify_archived_ratings, qualify_optional
 
@@ -213,7 +234,12 @@ def rebuild(work, archive, *, retained=None, with_turnovers=False, full=False):
         generation, pin = record("turnovers", final, proof)
         manifest = _check_qualification(final, generation, pin)
     if full:
-        from tools import qualify_current_roster, qualify_historical_directory, qualify_player_games
+        from tools import (
+            qualify_current_roster,
+            qualify_historical_clocks,
+            qualify_historical_directory,
+            qualify_player_games,
+        )
 
         final = work / "roster"
         proof = qualify_current_roster.qualify(
@@ -232,6 +258,12 @@ def rebuild(work, archive, *, retained=None, with_turnovers=False, full=False):
             generation, pin, final, capture=sources / "context/playerindex-2027.json"
         )
         generation, pin = record("directory", final, proof)
+        _check_qualification(final, generation, pin)
+        final = work / "clocks"
+        proof = qualify_historical_clocks.qualify(
+            generation, pin, final, captures=_clock_captures(sources, retained=retained is not None)
+        )
+        generation, pin = record("clocks", final, proof)
         manifest = _check_qualification(final, generation, pin)
     if store.code_revision() != report["code_sha"]:
         raise ValueError("Code changed during the isolated product rebuild")

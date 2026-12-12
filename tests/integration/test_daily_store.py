@@ -235,7 +235,7 @@ def test_an_earlier_approved_product_cannot_claim_a_later_qualification(tmp_path
     monkeypatch.setitem(store.QUALIFIED, identity, (generation, pin, NOW.isoformat()))
     seen = []
     monkeypatch.setattr(store, "check_tree", lambda root, digest: seen.append((root, digest)))
-    for name in ("ratings", "turnovers", "roster", "boxes", "directory"):
+    for name in ("ratings", "turnovers", "roster", "boxes", "directory", "clocks"):
         layer = tmp_path / name
         layer.mkdir()
         (layer / "qualification.json").write_bytes(receipt)
@@ -246,6 +246,29 @@ def test_an_earlier_approved_product_cannot_claim_a_later_qualification(tmp_path
             with pytest.raises(ValueError, match="qualification"):
                 _check_qualification(layer, root, pin)
     assert seen == [(tmp_path / "ratings" / store.TREES / generation, pin)]
+
+
+def test_historical_clock_replay_uses_the_reviewed_sample_and_no_offline_network(
+    tmp_path, monkeypatch
+):
+    from tools import rebuild_candidate as rebuild
+
+    calls = set()
+
+    def fetch(path, dest, revision, **options):
+        assert revision == rebuild.replay.OBSERVATIONS[12][0]
+        assert options == {"direct_200": True, "max_body_bytes": 65_000}
+        year = 1997 if dest.stem[3:5] == "96" else 2001 + int(dest.stem[3:5])
+        assert path == f"nba_stats/json/boxscoretraditionalv3/{year}/{dest.name}"
+        assert dest.parent == tmp_path / "historical_clocks" and dest.stem not in calls
+        calls.add(dest.stem)
+
+    monkeypatch.setattr(rebuild, "fetch_capture", fetch)
+    monkeypatch.setattr(rebuild, "sleep", lambda _: None)
+    folder = rebuild._clock_captures(tmp_path, retained=False)
+    assert len(calls) == 40
+    assert {"0029600070", "0020500347", "0040500113"} <= calls
+    assert rebuild._clock_captures(tmp_path, retained=True) == folder
 
 
 def test_initial_storage_sizes_physical_keys_including_unpublished_intermediate_origins():
