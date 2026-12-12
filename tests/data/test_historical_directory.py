@@ -120,3 +120,65 @@ def test_changed_input_breaks_qualification_even_when_the_old_table_survives(mon
         with pytest.raises(ValueError, match="dependencies"):
             rosters._historical_directory()
         inventory[path] = prior
+
+
+@pytest.mark.needs_data
+def test_closed_season_rookie_totals_and_conflicting_service(restored_data):
+    import csv
+    from collections import defaultdict
+
+    from nbatools.engine import PlayerGameRequest, execute
+
+    def query(season, step, **filters):
+        return execute(
+            PlayerGameRequest(
+                season=season,
+                season_type="Regular Season",
+                metric="pts",
+                steps=[step],
+                calculation="total",
+                rank="desc",
+                **filters,
+            )
+        )
+
+    rookies = {"field": "rookie", "value": "yes"}
+    source = restored_data / rosters.DIRECTORY_SOURCE
+    if not source.is_file():
+        assert not (restored_data / rosters.DIRECTORY_PROOF).exists()
+        old = query("2025-26", rookies)
+        assert not old.complete and old.excluded > 0
+        return
+
+    table = json.loads(source.read_bytes())["resultSets"][0]
+    first = {
+        str(r[table["headers"].index("PERSON_ID")]): r[table["headers"].index("FROM_YEAR")]
+        for r in table["rowSet"]
+    }
+    for season, totals in (("2024-25", (104, 3253, 21210)), ("2025-26", (103, 3432, 26123))):
+        with (restored_data / f"raw/rosters/{season}.csv").open() as stream:
+            years = {
+                r["player_id"]: int(float(r["experience_years"])) for r in csv.DictReader(stream)
+            }
+        expected = defaultdict(dict)
+        games = restored_data / f"raw/player_game_stats/{season}_regular_season.csv"
+        with games.open() as stream:
+            for row in csv.DictReader(stream):
+                pid = row["player_id"]
+                if years.get(pid) == 0 or (pid not in years and first[pid] == season[:4]):
+                    expected[int(pid)][row["game_id"]] = int(row["pts"])
+        points = {p: sum(scores.values()) for p, scores in expected.items()}
+        result = query(season, rookies)
+        assert result.complete and not result.excluded
+        assert (result.group_count, result.matched.performances, result.matched.total) == totals
+        assert {r.player_id: r.value for r in result.rows} == points
+        for player in result.rows:
+            assert set(player.game_ids) == set(expected[player.player_id])
+            assert player.rank == 1 + sum(n > player.value for n in points.values())
+
+    # These season roster EXP figures contradict the same player's first NBA year.
+    for season, pid, listed in (("2009-10", 2431, 63), ("2013-14", 203810, 9)):
+        for step in (rookies, {"stat": "experience_years", "min_value": 1}):
+            answer = query(season, step, player_ids=[pid])
+            assert not answer.rows and not answer.complete and answer.excluded == listed
+            assert sum("Conflicting roster service" in note for note in answer.notes) == 1
