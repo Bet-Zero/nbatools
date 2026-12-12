@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useState,
   type CSSProperties,
   type Key,
@@ -45,6 +46,8 @@ export interface ResultTableProps<Row> {
   rows: Row[];
   /** Row key extractor. Falls back to row index. */
   getRowKey?: (row: Row, rowIndex: number) => Key;
+  /** Keep the selected row's details next to it, spanning the table. */
+  rowDetail?: { row: Row; content: ReactNode };
   /**
    * The column key whose values should be visually emphasized as the
    * queried metric (subtle background tint, slightly bolder text).
@@ -119,6 +122,7 @@ export default function ResultTable<Row>({
   columns,
   rows,
   getRowKey,
+  rowDetail,
   highlightColumnKey,
   highlightColumnKeys,
   footerRows,
@@ -189,15 +193,24 @@ export default function ResultTable<Row>({
           </thead>
           <tbody>
             {visibleRows.map((row, rowIndex) => (
-              <tr key={keyFor(row, rowIndex)}>
-                {columns.map((column) =>
-                  renderColumnCell(
-                    column,
-                    column.render(row, rowIndex),
-                    false,
-                  ),
+              <Fragment key={keyFor(row, rowIndex)}>
+                <tr>
+                  {columns.map((column) =>
+                    renderColumnCell(
+                      column,
+                      column.render(row, rowIndex),
+                      false,
+                    ),
+                  )}
+                </tr>
+                {rowDetail && row === rowDetail.row && (
+                  <tr>
+                    <td colSpan={columns.length} className={styles.allowWrap}>
+                      {rowDetail.content}
+                    </td>
+                  </tr>
                 )}
-              </tr>
+              </Fragment>
             ))}
           </tbody>
           {footerRows && footerRows.length > 0 && (

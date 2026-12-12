@@ -94,6 +94,43 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+.player[aria-expanded] .detail {
+  white-space: normal;
+}
+.player[aria-expanded="true"] {
+  color: var(--accent-hover);
+}
+.gameDetails {
+  display: grid;
+  padding: var(--space-2);
+  gap: var(--space-2);
+}
+.gameDetails h3 {
+  font-size: var(--font-small);
+}
+.gameDetails summary {
+  color: var(--accent-hover);
+  cursor: pointer;
+  line-height: 40px;
+}
+.gameDetails summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+}
+.facts dt {
+  color: var(--text-secondary);
+  font-size: var(--font-small);
+}
+.facts dd {
+  font-weight: var(--weight-semibold);
+  margin: 0;
+}
 .notice {
   color: var(--accent-hover);
 }

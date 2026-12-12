@@ -1,6 +1,8 @@
+import { useId, useState } from "react";
 import type { Game, GameResult } from "../../../api/search";
 import { amount, percentage } from "../../../lib/resultDisplay";
 import ResultTable, { type ResultTableColumn } from "../primitives/ResultTable";
+import GameDetails from "./GameDetails";
 import styles from "./GameAnswer.module.css";
 
 export default function SupportingGames({
@@ -10,6 +12,8 @@ export default function SupportingGames({
   result: GameResult;
   games: Game[];
 }) {
+  const [open, setOpen] = useState<Game | null>(null);
+  const detailId = useId();
   const metric = result.request.metric;
   const shotBasis = {
     fg_pct: ["fgm", "fga"],
@@ -42,11 +46,18 @@ export default function SupportingGames({
       header: "Date · ID",
       minWidth: "0",
       render: (game) => (
-        <>
+        <button
+          type="button"
+          className={styles.player}
+          aria-expanded={open === game}
+          aria-controls={open === game ? detailId : undefined}
+          aria-label={`Game details for ${game.player_name || game.team_abbr} on ${game.game_date}, ${game.game_id}`}
+          onClick={() => setOpen(open === game ? null : game)}
+        >
           <time dateTime={game.game_date}>{game.game_date}</time>
           <small className={styles.detail}>{game.game_id}</small>
           {mixed && <small className={styles.detail}>{game.player_name}</small>}
-        </>
+        </button>
       ),
     },
     {
@@ -113,17 +124,34 @@ export default function SupportingGames({
     })),
   ];
   return (
-    <ResultTable
-      columns={columns}
-      rows={games}
-      className={styles.table}
-      ariaLabel={
-        result.request.period && result.request.period !== "OT"
-          ? "Supporting periods"
-          : "Supporting games"
-      }
-      highlightColumnKey={metric}
-      getRowKey={(row) => [row.game_id, row.team_id, row.player_id].join("-")}
-    />
+    <>
+      <p className={styles.hint}>Select a date for game details.</p>
+      <ResultTable
+        columns={columns}
+        rows={games}
+        className={styles.table}
+        ariaLabel={
+          result.request.period && result.request.period !== "OT"
+            ? "Supporting periods"
+            : "Supporting games"
+        }
+        rowDetail={
+          open
+            ? {
+                row: open,
+                content: (
+                  <GameDetails
+                    id={detailId}
+                    game={open}
+                    request={result.request}
+                  />
+                ),
+              }
+            : undefined
+        }
+        highlightColumnKey={metric}
+        getRowKey={(row) => [row.game_id, row.team_id, row.player_id].join("-")}
+      />
+    </>
   );
 }

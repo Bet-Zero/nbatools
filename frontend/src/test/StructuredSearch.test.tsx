@@ -155,6 +155,46 @@ it("keeps the sample for a partial log and requests a separate split from the sa
   });
 });
 
+it("opens one game's supporting values from the keyboard and keeps the date focused", async () => {
+  const user = userEvent.setup();
+  const game = {
+    game_id: "0022300123",
+    game_date: "2024-04-09",
+    team_id: 1,
+    opponent_team_id: 2,
+    team_abbr: "ATL",
+    opponent_team_abbr: "BOS",
+    wl: "W" as const,
+    venue: "home",
+    pts: 31,
+    ast: 7,
+    reb: 0,
+    stats: { minutes: 34.5, fga: 19, fgm: 11, standing_pct: 0.5 },
+  };
+  const log = answer({
+    drill: 0,
+    rows: [{ ...answer().rows[0], value: [game] }],
+  });
+  render(<GameAnswer result={log} onOpen={vi.fn()} onPage={vi.fn()} />);
+  const date = screen.getByRole("button", { name: /Game details.*0022300123/ });
+  date.focus();
+  await user.keyboard("{Enter}");
+  const details = screen.getByRole("region", { name: "Game details" });
+  expect(date).toHaveAttribute("aria-expanded", "true");
+  expect(date).toHaveAttribute("aria-controls", details.id);
+  expect(details).toHaveTextContent("Rebounds0");
+  expect(details).toHaveTextContent("Minutes34.5");
+  expect(date).toHaveFocus();
+  await user.click(screen.getByText("Other recorded stats"));
+  expect(within(details).getByText("50.00%")).toBeVisible();
+  expect(details).toHaveTextContent("Field goal attempts19");
+  date.focus();
+  await user.keyboard(" ");
+  expect(date).toHaveFocus();
+  expect(date).toHaveAttribute("aria-expanded", "false");
+  expect(details).not.toBeInTheDocument();
+});
+
 it("never narrows players to one team before an ordered window or group minimum", () => {
   const open = vi.fn();
   const team = {
