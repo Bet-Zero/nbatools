@@ -1,5 +1,5 @@
-import { useCallback, useState } from "react";
-import type { SavedQuery, SavedQueryInput } from "../api/savedQueryTypes";
+import { useState } from "react";
+import type { SavedQueryInput } from "../api/savedQueryTypes";
 import {
   addSavedQuery,
   clearAllSavedQueries,
@@ -11,69 +11,24 @@ import {
   updateSavedQuery,
 } from "../storage/savedQueryStorage";
 
-/**
- * React hook for managing saved queries.
- *
- * Keeps React state in sync with localStorage. Every mutation writes
- * through to storage and refreshes the local state snapshot.
- */
 export default function useSavedQueries() {
-  const [queries, setQueries] = useState<SavedQuery[]>(loadSavedQueries);
+  const [queries, setQueries] = useState(loadSavedQueries);
+  const [error, setError] = useState("");
 
-  const refresh = useCallback(() => setQueries(loadSavedQueries()), []);
+  function write(action: () => unknown) {
+    try {
+      action();
+      setQueries(loadSavedQueries());
+      setError("");
+      return true;
+    } catch {
+      setError(
+        "Couldn’t change your saved questions. Check your browser storage and try again.",
+      );
+      return false;
+    }
+  }
 
-  const add = useCallback(
-    (input: SavedQueryInput): SavedQuery => {
-      const entry = addSavedQuery(input);
-      refresh();
-      return entry;
-    },
-    [refresh],
-  );
-
-  const update = useCallback(
-    (id: string, updates: Partial<SavedQueryInput>): SavedQuery | null => {
-      const result = updateSavedQuery(id, updates);
-      refresh();
-      return result;
-    },
-    [refresh],
-  );
-
-  const remove = useCallback(
-    (id: string) => {
-      deleteSavedQuery(id);
-      refresh();
-    },
-    [refresh],
-  );
-
-  const pin = useCallback(
-    (id: string) => {
-      togglePin(id);
-      refresh();
-    },
-    [refresh],
-  );
-
-  const clearAll = useCallback(() => {
-    clearAllSavedQueries();
-    refresh();
-  }, [refresh]);
-
-  const doExport = useCallback((): string => {
-    return exportSavedQueries();
-  }, []);
-
-  const doImport = useCallback(
-    (json: string) => {
-      importSavedQueries(json);
-      refresh();
-    },
-    [refresh],
-  );
-
-  /** Sorted: pinned first, then by updatedAt descending. */
   const sorted = [...queries].sort((a, b) => {
     if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
     return b.updatedAt - a.updatedAt;
@@ -81,12 +36,19 @@ export default function useSavedQueries() {
 
   return {
     queries: sorted,
-    add,
-    update,
-    remove,
-    pin,
-    clearAll,
-    exportJSON: doExport,
-    importJSON: doImport,
-  } as const;
+    error,
+    add: (input: SavedQueryInput) => write(() => addSavedQuery(input)),
+    update: (id: string, changes: Partial<SavedQueryInput>) =>
+      write(() => updateSavedQuery(id, changes)),
+    remove: (id: string) => write(() => deleteSavedQuery(id)),
+    pin: (id: string) => write(() => togglePin(id)),
+    clearAll: () => write(clearAllSavedQueries),
+    exportJSON: exportSavedQueries,
+    importJSON(json: string) {
+      const result = importSavedQueries(json);
+      setQueries(result);
+      setError("");
+      return result.length - queries.length;
+    },
+  };
 }

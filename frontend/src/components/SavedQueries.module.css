@@ -300,3 +300,12 @@
     white-space: normal;
   }
 }
+
+.savedQueries button {
+  min-height: 38px;
+}
+.savedQueries .itemLabel,
+.savedQueries .itemQuery {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

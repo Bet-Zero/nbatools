@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from "react";
+import type { GameRequest } from "../api/search";
 import type { SavedQuery, SavedQueryInput } from "../api/savedQueryTypes";
 import { useModalDialog } from "../hooks/useModalDialog";
 import styles from "./SaveQueryDialog.module.css";
@@ -8,6 +9,8 @@ interface Props {
   editing?: SavedQuery | null;
   /** Pre-filled query text for new saves. */
   defaultQuery?: string;
+  defaultRequest?: GameRequest;
+  error?: string;
   /** Pre-filled route for structured saves. */
   defaultRoute?: string | null;
   /** Pre-filled kwargs for structured saves. */
@@ -20,6 +23,8 @@ interface Props {
 export default function SaveQueryDialog({
   editing,
   defaultQuery = "",
+  defaultRequest,
+  error,
   defaultRoute = null,
   defaultKwargs = null,
   onSave,
@@ -27,7 +32,8 @@ export default function SaveQueryDialog({
   onCancel,
 }: Props) {
   const [label, setLabel] = useState(editing?.label ?? "");
-  const [query, setQuery] = useState(editing?.query ?? defaultQuery);
+  const structured = defaultRequest ?? editing?.request;
+  const [query, setQuery] = useState(defaultQuery || editing?.query || "");
   const [tagsStr, setTagsStr] = useState(editing?.tags.join(", ") ?? "");
   const [pinned, setPinned] = useState(editing?.pinned ?? false);
   const dialogRef = useRef<HTMLFormElement>(null);
@@ -45,22 +51,17 @@ export default function SaveQueryDialog({
       .map((t) => t.trim())
       .filter(Boolean);
 
+    const fields = {
+      label: trimmedLabel,
+      query: trimmedQuery,
+      tags,
+      pinned,
+      ...(structured ? { request: structured } : {}),
+    };
     if (editing && onUpdate) {
-      onUpdate(editing.id, {
-        label: trimmedLabel,
-        query: trimmedQuery,
-        tags,
-        pinned,
-      });
+      onUpdate(editing.id, fields);
     } else {
-      onSave({
-        label: trimmedLabel,
-        query: trimmedQuery,
-        route: defaultRoute,
-        kwargs: defaultKwargs,
-        tags,
-        pinned,
-      });
+      onSave({ ...fields, route: defaultRoute, kwargs: defaultKwargs });
     }
   }
 
@@ -97,19 +98,24 @@ export default function SaveQueryDialog({
         <label className={styles.label} htmlFor="sq-query">
           Query
         </label>
-        <input
+        <textarea
+          rows={structured ? 4 : 2}
+          readOnly={Boolean(structured)}
           id="sq-query"
           className={styles.input}
-          type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Natural language query"
           autoComplete="off"
         />
 
+        {structured && (
+          <p className={styles.hint}>
+            Use Load to change filters in the builder.
+          </p>
+        )}
         <label className={styles.label} htmlFor="sq-tags">
-          Tags{" "}
-          <span className={styles.hint}>(comma-separated, optional)</span>
+          Tags <span className={styles.hint}>(comma-separated, optional)</span>
         </label>
         <input
           id="sq-tags"
@@ -130,12 +136,9 @@ export default function SaveQueryDialog({
           Pin to top
         </label>
 
+        {error && <p role="alert">{error}</p>}
         <div className={styles.actions}>
-          <button
-            type="button"
-            className={styles.cancel}
-            onClick={onCancel}
-          >
+          <button type="button" className={styles.cancel} onClick={onCancel}>
             Cancel
           </button>
           <button

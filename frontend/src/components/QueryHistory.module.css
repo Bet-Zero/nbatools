@@ -123,3 +123,16 @@
     flex: 1 1 calc(var(--space-16) * 1.5);
   }
 }
+.queryHistory button { min-height: 38px; }
+.queryHistory .query {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.queryHistory .actions {
+  grid-column: 1 / -1;
+  gap: 0;
+}
+.queryHistory .actionButton {
+  padding-inline: 6px;
+  font-size: var(--font-small);
+}

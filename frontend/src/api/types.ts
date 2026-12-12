@@ -337,9 +337,10 @@ export interface AdminFeedbackTriagePayload {
 
 // --- Query history ---
 
-export interface QueryHistoryEntry {
+import type { Question } from "./savedQueryTypes";
+
+export interface QueryHistoryEntry extends Question {
   id: number;
-  query: string;
   route: string | null;
   result_status: ResultStatus;
   query_class: string | null;

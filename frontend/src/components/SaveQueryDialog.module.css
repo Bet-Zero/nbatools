@@ -148,3 +148,12 @@
     flex: 1 1 100%;
   }
 }
+
+.dialog textarea {
+  resize: vertical;
+  line-height: 1.45;
+}
+@media (max-width: 640px) {
+  .dialog .input { font-size: 16px; }
+  .dialog button { min-height: 44px; }
+}

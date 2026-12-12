@@ -255,3 +255,27 @@ describe("importSavedQueries", () => {
     expect(result[0].label).toBe("Good");
   });
 });
+
+describe("portable question validation", () => {
+  it("imports each id once, defaults older drafts and ignores unexpected fields", () => {
+    const draft = { id:"classic", label:"Keep", query:"Jokić points", admin_token:"secret" };
+    const result = importSavedQueries(JSON.stringify([draft,draft]));
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({ query: draft.query, tags:[], pinned:false });
+    expect(exportSavedQueries()).not.toContain("secret");
+  });
+
+  it("never turns a corrupt structured question into an easier natural question", () => {
+    const draft = { id:"broken", label:"Keep", query:"Jokić points", request: { season:"2025-26", player_ids:[0] } };
+    expect(() => importSavedQueries(JSON.stringify([draft]))).toThrow("No valid questions");
+    expect(loadSavedQueries()).toEqual([]);
+  });
+
+  it("protects unreadable saved data from accidental replacement", () => {
+    const bad = JSON.stringify([{ id:"classic", label:"Old", query:"points", tags: {} }]);
+    storage["nbatools_saved_queries_v1"] = bad;
+    expect(loadSavedQueries()).toEqual([]);
+    expect(() => addSavedQuery({label:"More",query:"Wins"})).toThrow();
+    expect(storage["nbatools_saved_queries_v1"]).toBe(bad);
+  });
+});

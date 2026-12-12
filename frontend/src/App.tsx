@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { fetchHealth } from "./api/client";
+import type { Question, SavedQuery } from "./api/savedQueryTypes";
 import type { GameRequest } from "./api/search";
 import AppShell from "./components/AppShell";
 import FreshnessStatus from "./components/FreshnessStatus";
 import Loading from "./components/Loading";
+import QueryHistory from "./components/QueryHistory";
 import QueryBar from "./components/QueryBar";
 import GameAnswer from "./components/results/patterns/GameAnswer";
 import SampleQueries from "./components/SampleQueries";
@@ -13,6 +15,8 @@ import SearchFailure from "./components/SearchFailure";
 import SearchForm from "./components/SearchForm";
 import { Badge, Button } from "./design-system";
 import useSavedQueries from "./hooks/useSavedQueries";
+import useQueryHistory from "./hooks/useQueryHistory";
+import { questionFor } from "./storage/question";
 import useSearch from "./hooks/useSearch";
 import { newRequest } from "./lib/search";
 import styles from "./App.module.css";
@@ -22,7 +26,10 @@ export default function App() {
   const [draft, setDraft] = useState(
     () => new URLSearchParams(window.location.search).get("q") ?? "",
   );
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState<Question | null>(null);
+  const [loaded, setLoaded] = useState<SavedQuery | null>(null);
+  const [formKey, setFormKey] = useState(0);
+  const history = useQueryHistory();
   const [builder, setBuilder] = useState(false);
   const [initial, setInitial] = useState(newRequest);
   const saved = useSavedQueries();
@@ -30,8 +37,10 @@ export default function App() {
   const controls = useRef<HTMLDivElement>(null);
   const { current, busy, failure, region, search, reset, retry, back } =
     useSearch({
+      record: history.addEntry,
       restore(input) {
         setBuilder("request" in input);
+        setLoaded(null);
         if ("request" in input) setInitial(input.request);
         else setDraft(input.query);
       },
@@ -61,12 +70,36 @@ export default function App() {
   function editSearch(request: GameRequest) {
     reset();
     setInitial(request);
+    setFormKey((k) => k + 1);
     setBuilder(true);
     requestAnimationFrame(() => {
       controls.current?.querySelector("select")?.focus({ preventScroll: true });
       controls.current?.scrollIntoView?.({ block: "start" });
     });
   }
+
+  function openQuestion(
+    item: Question,
+    run: boolean,
+    savedItem: SavedQuery | null = null,
+  ) {
+    setLoaded(savedItem);
+    if (item.request) {
+      editSearch(item.request);
+      if (run) void search({ request: item.request });
+    } else {
+      loadDraft(item.query);
+      if (run) void search({ query: item.query });
+    }
+  }
+  const question =
+    builder && current
+      ? questionFor({ request: current.request })
+      : { query: draft };
+  const allowUpdate =
+    loaded &&
+    Boolean(loaded.request) === !!question.request &&
+    saved.queries.find((item) => item.id === loaded.id);
 
   return (
     <AppShell
@@ -103,12 +136,24 @@ export default function App() {
           )}
           <div className={styles.actions}>
             {builder && (
-              <Button size="sm" onClick={() => loadDraft(draft)}>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setLoaded(null);
+                  loadDraft(draft);
+                }}
+              >
                 Ask a question
               </Button>
             )}
             {!current && !builder && (
-              <Button size="sm" onClick={() => editSearch(initial)}>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setLoaded(null);
+                  editSearch(initial);
+                }}
+              >
                 Builder
               </Button>
             )}
@@ -117,18 +162,31 @@ export default function App() {
                 Edit search
               </Button>
             )}
-            {!builder && (
+            {(!builder || current) && (
               <Button
                 size="sm"
-                disabled={!draft.trim()}
-                onClick={() => setSaving(true)}
+                disabled={!question.query.trim()}
+                onClick={() => {
+                  setLoaded(null);
+                  setSaving(question);
+                }}
               >
                 Save query
+              </Button>
+            )}
+            {allowUpdate && (!builder || current) && (
+              <Button
+                size="sm"
+                disabled={!question.query.trim()}
+                onClick={() => setSaving(question)}
+              >
+                Update saved
               </Button>
             )}
           </div>
           {builder && !current && (
             <SearchForm
+              key={formKey}
               busy={busy}
               initial={initial}
               onEdit={reset}
@@ -141,31 +199,50 @@ export default function App() {
         </div>
       }
       secondary={
-        <SavedQueries
-          queries={saved.queries}
-          onRun={(query) => {
-            loadDraft(query);
-            void search({ query });
-          }}
-          onEdit={loadDraft}
-          onSave={saved.add}
-          onUpdate={saved.update}
-          onDelete={saved.remove}
-          onPin={saved.pin}
-          onClearAll={saved.clearAll}
-          onExport={saved.exportJSON}
-          onImport={saved.importJSON}
-        />
+        <>
+          {saved.error && !saving && <p role="alert">{saved.error}</p>}
+          <SavedQueries
+            queries={saved.queries}
+            onRun={(item) => openQuestion(item, true, item)}
+            onEdit={(item) => openQuestion(item, false, item)}
+            onSave={saved.add}
+            onUpdate={saved.update}
+            onDelete={saved.remove}
+            onPin={saved.pin}
+            onClearAll={saved.clearAll}
+            onExport={saved.exportJSON}
+            onImport={saved.importJSON}
+          />
+          {history.storageError && (
+            <p role="alert">History could not be stored in this browser.</p>
+          )}
+          <QueryHistory
+            entries={history.history}
+            onSelect={(item) => openQuestion(item, true)}
+            onEdit={(item) => openQuestion(item, false)}
+            onClear={history.clearHistory}
+            onDelete={history.removeEntry}
+            onSave={(item) => {
+              setLoaded(null);
+              setSaving(item);
+            }}
+          />
+        </>
       }
       dialog={
         saving && (
           <SaveQueryDialog
-            defaultQuery={draft}
+            editing={allowUpdate || null}
+            defaultQuery={saving.query}
+            defaultRequest={saving.request}
+            error={saved.error}
             onSave={(value) => {
-              saved.add(value);
-              setSaving(false);
+              if (saved.add(value)) setSaving(null);
             }}
-            onCancel={() => setSaving(false)}
+            onUpdate={(id, value) => {
+              if (saved.update(id, value)) setSaving(null);
+            }}
+            onCancel={() => setSaving(null)}
           />
         )
       }
@@ -174,6 +251,7 @@ export default function App() {
         {!current && !builder && !busy && !failure && (
           <SampleQueries
             onSelect={(query) => {
+              setLoaded(null);
               setDraft(query);
               void search({ query });
             }}

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { QueryHistoryEntry } from "../api/types";
 import { Badge, Button, Card, SectionHeader } from "../design-system";
 import { normalizeDisplayMode, type DisplayModeInput } from "../displayMode";
@@ -5,10 +6,11 @@ import styles from "./QueryHistory.module.css";
 
 interface Props {
   entries: QueryHistoryEntry[];
-  onSelect: (query: string) => void;
-  onEdit: (query: string) => void;
+  onSelect: (item: QueryHistoryEntry) => void;
+  onEdit: (item: QueryHistoryEntry) => void;
   onClear: () => void;
-  onSave?: (query: string) => void;
+  onDelete?: (id: number) => void;
+  onSave?: (item: QueryHistoryEntry) => void;
   displayMode?: DisplayModeInput;
 }
 
@@ -38,9 +40,11 @@ export default function QueryHistory({
   onSelect,
   onEdit,
   onClear,
+  onDelete,
   onSave,
   displayMode,
 }: Props) {
+  const [confirm, setConfirm] = useState(false);
   const isDebugMode = normalizeDisplayMode(displayMode) === "debug";
 
   if (entries.length === 0) return null;
@@ -51,8 +55,17 @@ export default function QueryHistory({
         title="History"
         count={`${entries.length} ${entries.length === 1 ? "query" : "queries"}`}
         actions={
-          <Button type="button" onClick={onClear} size="sm" variant="ghost">
-            Clear
+          <Button
+            type="button"
+            aria-label={confirm ? "Confirm clear history" : "Clear history"}
+            onClick={() => {
+              if (confirm) onClear();
+              setConfirm(!confirm);
+            }}
+            size="sm"
+            variant="ghost"
+          >
+            {confirm ? "Confirm?" : "Clear"}
           </Button>
         }
       />
@@ -60,22 +73,20 @@ export default function QueryHistory({
         {entries.map((entry) => (
           <div key={entry.id} className={styles.item}>
             <span
-              className={[styles.dot, statusDot(entry.result_status)].join(
-                " ",
-              )}
+              className={[styles.dot, statusDot(entry.result_status)].join(" ")}
               role="img"
               aria-label={statusLabel(entry.result_status)}
             />
             <span
               className={styles.query}
               aria-label={`Run history query from label: ${entry.query}`}
-              onClick={() => onSelect(entry.query)}
+              onClick={() => onSelect(entry)}
               role="button"
               tabIndex={0}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
                   e.preventDefault();
-                  onSelect(entry.query);
+                  onSelect(entry);
                 }
               }}
               title="Run history query"
@@ -83,25 +94,23 @@ export default function QueryHistory({
               {entry.query}
             </span>
             <span className={styles.meta}>
-              {isDebugMode &&
-                entry.query_class && (
-                  <Badge variant="neutral" size="sm">
-                    {entry.query_class}
-                  </Badge>
-                )}
-              {isDebugMode &&
-                entry.route && (
-                  <Badge variant="accent" size="sm">
-                    {entry.route}
-                  </Badge>
-                )}
+              {isDebugMode && entry.query_class && (
+                <Badge variant="neutral" size="sm">
+                  {entry.query_class}
+                </Badge>
+              )}
+              {isDebugMode && entry.route && (
+                <Badge variant="accent" size="sm">
+                  {entry.route}
+                </Badge>
+              )}
               <span className={styles.time}>{timeAgo(entry.timestamp)}</span>
             </span>
             <span className={styles.actions}>
               <Button
                 type="button"
                 className={styles.actionButton}
-                onClick={() => onSelect(entry.query)}
+                onClick={() => onSelect(entry)}
                 aria-label={`Run history query: ${entry.query}`}
                 title="Run history query"
                 size="sm"
@@ -112,7 +121,7 @@ export default function QueryHistory({
               <Button
                 type="button"
                 className={styles.actionButton}
-                onClick={() => onEdit(entry.query)}
+                onClick={() => onEdit(entry)}
                 aria-label={`Edit history query: ${entry.query}`}
                 title="Edit history query"
                 size="sm"
@@ -124,13 +133,24 @@ export default function QueryHistory({
                 <Button
                   type="button"
                   className={styles.actionButton}
-                  onClick={() => onSave(entry.query)}
+                  onClick={() => onSave(entry)}
                   aria-label={`Save history query: ${entry.query}`}
                   title="Save history query"
                   size="sm"
                   variant="ghost"
                 >
                   Save
+                </Button>
+              )}
+              {onDelete && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className={styles.actionButton}
+                  aria-label={"Remove history query: " + entry.query}
+                  onClick={() => onDelete(entry.id)}
+                >
+                  Remove
                 </Button>
               )}
             </span>

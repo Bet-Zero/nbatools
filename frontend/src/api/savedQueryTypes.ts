@@ -1,13 +1,17 @@
-/** Saved query model — persisted in browser localStorage. */
+import type { GameRequest } from "./search";
 
-export interface SavedQuery {
+export interface Question {
+  /** Natural text or the display label for a structured question. */
+  query: string;
+  /** A resolved request is present only for a structured save. */
+  request?: GameRequest;
+}
+
+export interface SavedQuery extends Question {
   id: string;
   label: string;
-  /** Natural query text (primary). */
-  query: string;
-  /** Structured route, if saved from dev tools. */
+  /** Preserved older draft metadata, never dispatched. */
   route: string | null;
-  /** Structured kwargs JSON string, if saved from dev tools. */
   kwargs: string | null;
   tags: string[];
   pinned: boolean;
@@ -15,10 +19,8 @@ export interface SavedQuery {
   updatedAt: number;
 }
 
-/** Fields the user fills in when creating or editing a saved query. */
-export interface SavedQueryInput {
+export interface SavedQueryInput extends Question {
   label: string;
-  query: string;
   route?: string | null;
   kwargs?: string | null;
   tags?: string[];
