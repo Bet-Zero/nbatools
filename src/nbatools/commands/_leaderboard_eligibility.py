@@ -633,6 +633,11 @@ _LAST_N = (
     r"\b(?:recently|lately|right\s+now|of\s+late)\b",
     r"\brecent\s+form\b",
 )
+# "Lakers leading scorer last game": the team's last game. Without a team
+# ("who scored the most points last game") it stays unclear.
+_TEAM_LAST_GAME = (
+    r"\b(?:in\s+)?(?:the\s+)?(?:his|her|their|its)?\s*(?:last|previous|most\s+recent)\s+game\b",
+)
 _DATES = (
     # The trailing \b on the day stops "january 2024" reading as "january 20"
     # plus a stranded "24".
@@ -743,7 +748,7 @@ _SLOT_CLAIMS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     (("min_attempts",), _MIN_ATTEMPTS),
     (("top_n",), _TOP_N),
     (("min_value", "max_value"), _THRESHOLD),
-    (("team",), _SUBJECT),
+    (("team",), _SUBJECT + _TEAM_LAST_GAME),
     (("series_situation",), SERIES_SITUATION_PATTERNS),
     (("series_situation_round",), _ROUND_PATTERNS),
     (("single_season_intent",), _SINGLE_SEASON),

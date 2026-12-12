@@ -930,6 +930,7 @@ def build_result(
     player: str | list[str] | None = None,
     min_total: float | None = None,
     exact_min_games: bool = False,
+    team_last_n: int | None = None,
 ) -> LeaderboardResult | NoResult:
     if per_season and not season and start_season and end_season:
         # A record over a few games of a season in progress is not a season;
@@ -1100,6 +1101,17 @@ def build_result(
                 reason="no_match",
                 notes=[f"No games found for {' / '.join(teams)} in the requested scope"],
             )
+
+    if team is not None and team_last_n and "game_date" in basic.columns:
+        # "Who led the Lakers in scoring last game": the team's last N games
+        # (after the other filters), every player who played in them.
+        recent = (
+            basic[["game_id", "game_date"]]
+            .drop_duplicates()
+            .sort_values(["game_date", "game_id"], ascending=[False, False])
+            .head(team_last_n)
+        )
+        basic = basic[basic["game_id"].isin(recent["game_id"])].copy()
 
     if last_n is not None and last_n > 0 and "game_date" in basic.columns:
         # Keep only each player's most recent N games
