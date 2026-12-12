@@ -104,7 +104,9 @@ def _postseason(text: str, context: Context):
     def numbered(match):
         context.playoffs = True
         number = int(match[1])
-        return " games " + context.mark(stat="series_game", min_value=number, max_value=number)
+        # Keep the predicate next to a preceding exclusion, while preserving
+        # the game unit for distinct league counts.
+        return context.mark(stat="series_game", min_value=number, max_value=number) + " games "
 
     text = re.sub(rf"(?<!per )\bgame ([1-7])s?\b(?!\+| {STAT}\b)", numbered, text)
     if re.search(r"\bby (?:round|series)\b", text):

@@ -440,3 +440,28 @@ def test_named_club_statements_preserve_team_and_opponent_ownership():
     assert q.team_ids is None and q.opponent_ids == (NYK,) and q.steps[0].owner == "opponent"
     with pytest.raises(Clarification):
         ask("Denver record when Boston had at least 12 turnovers")
+
+
+@pytest.mark.parametrize("suffix,low,high", [("or more", 30, None), ("or fewer", None, 30)])
+def test_scoring_comparison_and_opposing_pronoun(suffix, low, high):
+    q = ask(f"What was Indiana's record when Tatum scored 30 {suffix} against them?")
+    assert q.calculation == "record" and q.subject == "team"
+    (appearance,) = q.steps
+    assert appearance.player_id == 6 and appearance.side == "opponent"
+    (score,) = appearance.conditions
+    assert (score.stat, score.min_value, score.max_value) == ("pts", low, high)
+    with pytest.raises(Clarification):
+        ask("How many games did Tatum score 30 or more against them?")
+
+
+def test_possessive_franchises_keep_multiple_independent_owners():
+    names = {"devin booker": 10, "kevin durant": 11}
+    q = translate(
+        "What was the Suns’ record when Devin Booker had more than 25 points and Kevin Durant had at least 20 points in 2024-25?",
+        resolver=names.get,
+    )
+    assert q.calculation == "record" and q.subject == "team"
+    assert [
+        (s.player_id, s.conditions[0].min_value, s.conditions[0].strict_min) for s in q.steps
+    ] == [(10, 25, True), (11, 20, False)]
+    assert ask("LeBron James’ scoring average") == ask("LeBron James scoring average")

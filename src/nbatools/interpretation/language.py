@@ -74,7 +74,7 @@ def normalize(query: str) -> str:
     text = re.sub("[‐‑‒–—−]", "-", text).replace("’", "'").replace("≥", ">=").replace("≤", "<=")
     text = text.replace("!=", "≠")
     text = re.sub(r"(?<=[a-z])\.", "", text)
-    text = re.sub(r"'s\b|[!?,:;]|\.(?!\d)", " ", text)
+    text = re.sub(r"'s\b|(?<=s)'(?!\w)|[!?,:;]|\.(?!\d)", " ", text)
     text = text.replace("(", " ( ").replace(")", " ) ")
     text = re.sub(r"(?<=\w)\s*-\s*(?=[a-z])", " ", text)
     text = re.sub(r"\b((?:19|20)\d\d) *[-/] *(\d{2}|\d{4})\b", r"\1-\2", text)

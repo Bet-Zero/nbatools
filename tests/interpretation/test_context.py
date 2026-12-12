@@ -135,3 +135,19 @@ def test_historical_grouping_and_population():
     q = ask("Best record among Western Conference teams by division in 1996-97")
     assert q.groups == ("team", "division") and q.steps[0].side == "team"
     assert q.steps[0].value == "West"
+
+
+def test_game_number_exclusion_stays_inside_the_round():
+    q = ask("How many assists did Luka average in the 2025 Finals excluding Game 1?")
+    assert (q.season, q.season_type, q.metric, q.calculation) == (
+        "2024-25",
+        "Playoffs",
+        "ast",
+        "average",
+    )
+    finals, exclusion = q.steps
+    assert finals.field == "round" and finals.value == "Finals" and exclusion.op == "not"
+    (number,) = exclusion.conditions
+    assert number.stat == "series_game" and number.min_value == number.max_value == 1
+    q = ask("How many Game 7s were played in the 2025 playoffs?")
+    assert q.calculation == "distinct_games" and q.steps[0].stat == "series_game"

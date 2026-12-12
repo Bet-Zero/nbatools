@@ -79,7 +79,7 @@ BOUNDS = {
 COMPARISON = "|".join(BOUNDS)
 NUMBER = r"(?:no|[+-]?(?:\d+(?:\.\d+)?|\.\d+)%?)"
 _CONDITION = re.compile(
-    rf"(?<!\S)(?:(score|scored|scoring|recorded|recording) )?"
+    rf"(?<!\S)(?:(score|scored|scoring|record|recorded|recording) )?"
     rf"(?:({COMPARISON}) *)?({NUMBER})(\+| or more| or fewer)? ({STAT})\b"
     r"( or more(?! than)| or fewer(?! than))?"
 )
@@ -184,7 +184,7 @@ def extract_conditions(text: str, *, period: str | None = None):
     )
     # Scoring verbs carry the points unit even when the noun is omitted.
     text = re.sub(
-        rf"\b(?:score|scored|scoring) (?:(?:{COMPARISON}) )?{NUMBER}\+?"
+        rf"\b(?:score|scored|scoring) (?:(?:{COMPARISON}) )?{NUMBER}(?:\+| or more| or fewer)?"
         rf"(?=$| (?:each|and|or(?! more| fewer)|in|with|against|vs|when|where|per|while)\b)",
         lambda m: m[0] + " pts",
         text,

@@ -49,7 +49,8 @@ _PERSON = re.compile(
     r"(?: (not playing|did not play|dnp|out|miss(?:ing|ed)?|sitting|sits|sat|"
     r"rest|rested|rests|played|plays|playing|play|have|had|has|recorded))?"
     r"(?: (?:a |an )?(!\d+(?: (?:and|or) !\d+)*))?(?: (each))?"
-    r"(?: (as (?:an? )?(?:teammate|opponent)|on his team|while rostered))?(?!\S)"
+    r"(?: (as (?:an? )?(?:teammate|opponent)|on his team|while rostered|"
+    r"(?:against|vs|versus) (?:them|him)))?(?!\S)"
 )
 # Grammar terms never initiate a name lookup. Unknown tokens remain for validation.
 _RESERVED = set(
@@ -361,7 +362,11 @@ def subjects(
 
     def participant(m):
         connector, role, both, group, each, action, predicate, post, as_role = m.groups()
-        if as_role and as_role != "while rostered":
+        if as_role and as_role.endswith(("them", "him")):
+            if not scope.teams and not scope.players:
+                raise Clarification("Which team or player was the opponent?")
+            role = "opponent"
+        elif as_role and as_role != "while rostered":
             role = "opponent" if as_role.endswith("opponent") else "teammate"
         if re.match(r" or @\d+", text[m.end() :]) and not predicate:
             raise Clarification("Give a separate condition for each player.")

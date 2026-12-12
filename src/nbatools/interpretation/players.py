@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from pydantic import ValidationError
 
 from nbatools.data.identity.entity_resolution import player_identity_context
+from nbatools.data.player_games import BOX
 from nbatools.data.ratings import RATINGS
 from nbatools.engine import PlayerGameRequest
 from nbatools.interpretation.calendar import extract_calendar
@@ -333,6 +334,11 @@ def _translate(query: str, resolver: Resolver):
                 limits.append(1)
         else:
             mode = "high" if rank == "desc" else "low"
+    if mode == "count" and not sequence and not metric:
+        # Keep the count's auxiliary totals on the question's box statistic.
+        measured = {s["stat"] for s in steps if s.get("stat") in BOX and not s.get("owner")}
+        if len(measured) == 1:
+            metric = measured.pop()
     try:
         request = PlayerGameRequest(
             **calendar,

@@ -182,3 +182,12 @@ def test_player_presence_is_qualified_or_checked_within_the_requested_games():
     assert steps("Denver record in their last 10 games with Jokic") == [presence, last]
     assert steps("Denver record within their last 10 games with Jokic") == [last, presence]
     assert steps("In Denver's last 10 games, what was their record with Jokic?") == [last, presence]
+
+
+def test_record_as_a_verb_keeps_a_count_and_its_measured_statistic():
+    q = ask(
+        "In Jokic's last eight regular season games in 2025-26, how many times did he record 10+ assists in wins?"
+    )
+    assert q.subject == "player" and q.calculation == "count" and q.metric == "ast"
+    assert q.steps[0].last == 8 and q.steps[1].stat == "ast" and q.steps[2].wl == "W"
+    assert ask("Denver record in games when Jokic recorded 10+ assists").calculation == "record"
