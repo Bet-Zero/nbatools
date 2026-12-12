@@ -148,7 +148,7 @@ def interpret(
     individual = re.search(
         r"\b(?:who|which player|leaders?|players|rank(?:ed)?|top|bottom)\b", text
     )
-    text, context = extract_context(text)
+    text, context = extract_context(text, slots.notes)
     if context.calculation:
         slots.modes.append(context.calculation)
     text, calendar = extract_calendar(text, slots.notes, game_ids)
@@ -244,9 +244,24 @@ def interpret(
             team_scope=context.teams or bool(RATINGS.intersection(remaining.split())),
         )
     text = re.sub(r"\( *\)", " ", text)
+    # A game-level question with no player or team named counts NBA games once.
+    league_games = (
+        context.steps
+        and not context.players
+        and not conditions
+        and not scope.players
+        and not scope.teams
+        and not individual
+    )
     text = context.bind(text, conditions)
     words, conditions = compile_conditions(text, conditions)
     text = " ".join(words)
+    if league_games and (
+        count_unit == "distinct_games" or re.search(r"\bhow many (?:nba )?games\b", text)
+    ):
+        scope.team = True
+        count_unit = "distinct_games"
+        text = re.sub(r"\bhow many (?:nba )?games\b", " ", text)
     team_population = (
         context.players and scope.teams and not scope.players and not individual and not count_unit
     )

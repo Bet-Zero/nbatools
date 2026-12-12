@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 
 from nbatools.interpretation.language import Clarification, Unsupported, unique
 from nbatools.interpretation.measures import STAT
+from nbatools.interpretation.situations import extract_situations
 
 
 @dataclass
@@ -203,8 +204,9 @@ def _period(text: str, context: Context):
     return _PERIOD.sub(" ", text)
 
 
-def extract_context(text: str):
+def extract_context(text: str, notes: list[str]):
     context = Context()
+    text = extract_situations(text, context, notes)
     text = _period(text, context)
     text = _population(text, context)
     text = _postseason(text, context)

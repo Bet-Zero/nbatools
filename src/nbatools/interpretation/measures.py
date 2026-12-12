@@ -94,9 +94,10 @@ def canonicalize(text: str) -> str:
 
 def _value(number: str, stat: str):
     value = 0 if number == "no" else float(number.removesuffix("%"))
-    if number.endswith("%") and stat not in RATES:
+    fractional = stat in RATES or stat in {"standing_pct", "pregame_pct"}
+    if number.endswith("%") and not fractional:
         raise Clarification("Which percentage is the threshold for?")
-    if stat in RATES and (number.endswith("%") or value > 1):
+    if fractional and (number.endswith("%") or value > 1):
         value /= 100
     return value
 
@@ -110,6 +111,12 @@ def _condition(match: re.Match):
     after = middle or suffix
     if stat in PER_GAME or stat in PLAYER_RATES or stat in RATINGS:
         raise Clarification("Do you mean a single-game threshold or a per-game average?")
+    if stat == "win_pct":
+        raise Clarification("Specify a team’s standings or its record entering the game.")
+    return threshold(stat, number, before, after)
+
+
+def threshold(stat, number, before=None, after=None):
     if before and after or number == "no" and (before or after):
         raise Clarification("Choose one comparison for the game threshold.")
     comparator = next((v for k, v in BOUNDS.items() if before and re.fullmatch(k, before)), None)
@@ -142,10 +149,19 @@ def extract_floor(text: str):
 
 def extract_conditions(text: str):
     """Replace each threshold with an ordered marker, preserving its owner and connectives."""
+
+    def margin(m):
+        event, before, number, after, suffix = m.groups()
+        if after and suffix:
+            raise Clarification("Give one comparison for the scoring margin.")
+        before = before or ("" if after or suffix else "exactly")
+        return f"{event} {before} {number}{after or suffix or ''} abs_margin".replace("  ", " ")
+
     text = re.sub(
-        rf"\b(wins?|won|losses|loss|lost|victories|defeats?) by ((?:(?:{COMPARISON}) )?"
-        rf"{NUMBER}\+?)(?: pts)?(?=$| )",
-        r"\1 \2 abs_margin",
+        rf"\b(wins?|won|losses|loss|lost|victories|defeats?|games?) (?:decided )?by "
+        rf"(?:({COMPARISON}) )?({NUMBER})(\+| or more| or fewer)?(?: pts)?"
+        r"( or more| or fewer)?(?=$| )",
+        margin,
         text,
     )
     # Scoring verbs carry the points unit even when the noun is omitted.
