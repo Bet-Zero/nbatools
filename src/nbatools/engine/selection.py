@@ -50,6 +50,9 @@ def measure(rows: pd.DataFrame, stat: str, prefix: str = "") -> pd.Series:
         return add_advanced_pct_columns(source, zero_attempts=None)[stat]
     if stat == "win_pct":
         return rows.wl.eq("L" if prefix == "opp_" else "W").astype(int)
+    if stat in ("final_margin", "final_abs_margin"):
+        values = rows[stat] if stat in rows else rows[stat.removeprefix("final_")]
+        return -values if stat == "final_margin" and prefix == "opp_" else values
     if stat in ("margin", "abs_margin", "combined_pts", "opp_pts"):
         if prefix == "opp_" and stat == "margin":
             return -rows.margin

@@ -107,13 +107,20 @@ def test_participation_both_sides(restored_data):
 )
 def test_absence_is_on_requested_side(restored_data, season, expected):
     players = raw(restored_data, "player_game_stats", season)
+    cutoff = "2026-12-04" if season == "2026-27" else None
+    players = [p for p in players if not cutoff or p["game_date"] <= cutoff]
     davis = {(r["game_id"], r["team_id"]) for r in players if int(r["player_id"]) == AD}
     rows = [
         r
         for r in players
         if int(r["player_id"]) == LBJ and (r["game_id"], r["team_id"]) not in davis
     ]
-    request = ask(player_ids=[LBJ], season=season, steps=[{"player_id": AD, "state": "without"}])
+    request = ask(
+        player_ids=[LBJ],
+        season=season,
+        end_date=cutoff,
+        steps=[{"player_id": AD, "state": "without"}],
+    )
     assert (
         request.complete
         and request.notes
@@ -179,7 +186,13 @@ def test_endpoints_of_coverage(restored_data):
             for r in games
             if r["team_abbr"] == "CHI" and (not opponents or r["opponent_team_abbr"] == "UTA")
         }
-    result = ask(season="2026-27", player_ids=[1641705], calculation="total", metric="blk")
+    result = ask(
+        season="2026-27",
+        end_date="2026-12-04",
+        player_ids=[1641705],
+        calculation="total",
+        metric="blk",
+    )
     assert (result.matched.performances, result.rows[0].value) == (22, 82)
     with pytest.raises(EvidenceUnavailable):
         team(season="2026-27", calculation="total", metric="tov")
@@ -202,9 +215,14 @@ def test_unknown_identity_never_becomes_empty(extra):
     assert ask(player_ids=[LBJ], team_ids=[1610612738]).matched.performances == 0
 
 
-def test_cutoff_is_not_a_completed_range():
-    r = ask(season="2026-27", player_ids=[LBJ], end_date="2026-12-08")
-    assert r.notes and not r.complete
+def test_cutoff_is_not_a_completed_range(restored_data):
+    from datetime import date, timedelta
+
+    cutoff = max(date.fromisoformat(g["game_date"]) for g in raw(restored_data, "games", "2026-27"))
+    r = ask(season="2026-27", player_ids=[LBJ], end_date=cutoff + timedelta(days=4))
+    assert r.cutoff == cutoff and r.notes and not r.complete
+    earlier = ask(season="2026-27", player_ids=[LBJ], end_date="2026-12-08")
+    assert earlier.complete == (cutoff >= date(2026, 12, 8))
 
 
 @pytest.mark.parametrize(

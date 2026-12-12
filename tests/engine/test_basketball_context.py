@@ -536,3 +536,32 @@ def test_period_measurement_precision_and_equal_fractions():
     assert {(1631199, "0042500112"), (1642278, "0042500213")} <= {
         (r.player_id, r.game_ids[0]) for r in tied
     }
+
+
+def test_close_finals_and_close_quarters_are_different_samples(restored_data):
+    from collections import Counter
+
+    scores = {}
+    for g in records(restored_data, "team_game_stats", "2024-25"):
+        scores.setdefault(g["game_id"], []).append(int(g["pts"]))
+    close = {gid for gid, (a, b) in scores.items() if abs(a - b) <= 5}
+    expected = Counter()
+    selected = set()
+    for p in records(restored_data, "player_game_period_stats", "2024-25"):
+        gid = p["game_id"].zfill(10)
+        if (
+            gid in close
+            and p["period_family"] == "quarter"
+            and p["period_value"] == "3"
+            and float(p["minutes"]) > 0
+        ):
+            expected[int(p["player_id"])] += int(float(p["pts"]))
+            selected.add((int(p["player_id"]), gid))
+    options = dict(
+        subject="player", season="2024-25", period="Q3", rank="desc", calculation="total"
+    )
+    result = ask(**options, steps=[{"stat": "final_abs_margin", "max_value": 5}])
+    assert result.complete and result.rows[0].value == 177
+    assert {r.player_id: r.value for r in result.rows} == expected
+    assert {(r.player_id, g) for r in result.rows for g in r.game_ids} == selected
+    assert ask(**options, steps=[{"stat": "abs_margin", "max_value": 5}]).rows[0].value == 344

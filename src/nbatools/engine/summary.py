@@ -156,6 +156,8 @@ def sample(rows: pd.DataFrame, metric: str) -> Sample:
     side_measures = {
         "margin",
         "abs_margin",
+        "final_margin",
+        "final_abs_margin",
         "combined_pts",
         "opp_pts",
         "rest",
@@ -220,6 +222,8 @@ def games(group: pd.DataFrame) -> tuple[Game, ...]:
             "team_pts",
             "combined_pts",
             "abs_margin",
+            "final_margin",
+            "final_abs_margin",
             "rest",
             "rest_advantage",
             "overtimes",

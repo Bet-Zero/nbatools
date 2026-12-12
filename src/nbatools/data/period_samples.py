@@ -83,6 +83,8 @@ def period_rows(rows, season, kind, period, *, player):
         out = out.merge(own, on=KEYS, validate="many_to_one").merge(
             opp, on=["game_id", "opponent_team_id"], validate="many_to_one"
         )
+        out["final_margin"] = out.margin
+        out["final_abs_margin"] = out.abs_margin
         out["margin"] = out.team_pts - out.opp_pts
         out["abs_margin"] = out.margin.abs()
         out["combined_pts"] = out.team_pts + out.opp_pts

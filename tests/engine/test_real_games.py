@@ -205,17 +205,24 @@ def test_windows_against_retained_extract():
         assert (row.sample.performances, row.value) == (count, total)
 
 
-def test_appearance_evidence():
+def test_appearance_evidence(restored_data):
     (kleber,) = execute(
         request(player_ids=[1628467], steps=[], minimum=1, calculation="count")
     ).rows
     assert kleber.value == 43
     assert {"0022500855", "0022501038"} <= set(kleber.game_ids)
     partial = execute(request(steps=[], rank="desc"))
-    assert not partial.complete and partial.excluded == 2 and partial.notes
-    assert partial.matched.performances == 26649
+    rotation = restored_data / "raw/rotation_evidence/2025-26_regular_season"
+    missing = sum(
+        not (rotation / f"{gid}-gamerotation.json").is_file()
+        for gid in ["0022500568", "0022500641"]
+    )
+    assert partial.complete == (missing == 0) and partial.excluded == missing
+    if missing:
+        assert partial.notes
+    assert partial.matched.performances == 26651 - missing
     sums = execute(request(steps=[], minimum=1, rank="desc", calculation="total"))
-    assert sums.complete and sums.excluded == 2 and sums.rows[0].value == 2143
+    assert sums.complete and sums.excluded == missing and sums.rows[0].value == 2143
 
 
 def test_empty_scope_and_absent_season():

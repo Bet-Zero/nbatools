@@ -41,6 +41,8 @@ Metric = (
         "triple_double",
         "margin",
         "abs_margin",
+        "final_margin",
+        "final_abs_margin",
         "combined_pts",
         "opp_pts",
         "win_pct",
@@ -121,6 +123,7 @@ class Threshold(_Input):
             raise ValueError("Minimum exceeds maximum")
         if self.stat not in (
             "margin",
+            "final_margin",
             "plus_minus",
             "game_score",
             "rest_advantage",
