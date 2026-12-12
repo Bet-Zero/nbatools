@@ -110,3 +110,57 @@ def test_multiseason_ordering_uses_source_chronology_and_teams(restored_data):
             if int(r["player_id"]) == group.player_id
         ]
         assert group.game_ids == tuple(gid for _, gid in sorted(expected, reverse=True))
+
+
+@pytest.mark.parametrize("overlap", [True, False])
+def test_ranked_windows_never_cross_a_person_or_failed_threshold(restored_data, overlap):
+    from collections import defaultdict
+
+    raw = defaultdict(list)
+    for r in rows(restored_data, "2025-26"):
+        raw[int(r["player_id"])].append(r)
+    windows = []
+    for pid, games in sorted(raw.items()):
+        games.sort(key=lambda r: (r["game_date"], r["game_id"]), reverse=True)
+        for start in range(len(games) - 2):
+            block = games[start : start + 3]
+            if all(int(r["pts"]) >= 8 for r in block):
+                windows.append(
+                    (sum(int(r["ast"]) for r in block), pid, tuple(r["game_id"] for r in block))
+                )
+    windows.sort(key=lambda x: -x[0])
+    assert len(windows) > 3000
+    if not overlap:
+        occupied = defaultdict(set)
+        chosen = []
+        for row in windows:
+            n, pid, ids = row
+            if occupied[pid].isdisjoint(ids):
+                occupied[pid].update(ids)
+                chosen.append(row)
+        windows = chosen
+    ties = Counter(w[0] for w in windows)
+    request = PlayerGameRequest(
+        season="2025-26",
+        season_type="Regular Season",
+        steps=[{"stat": "pts", "min_value": 8}],
+        metric="ast",
+        calculation="average",
+        sequence="rolling",
+        width=3,
+        overlap=overlap,
+        rank="desc",
+    )
+    for start in (0, 512, len(windows) - 11):
+        result = answer(Page(request=request, generation=restored_data.name, offset=start))
+        assert result["complete"] and result["group_count"] == len(windows)
+        for row, (n, pid, ids) in zip(result["rows"], windows[start:]):
+            assert (row["player_id"], row["game_ids"], row["value"]) == (pid, list(ids), n / 3)
+            assert row["tied"] == ties[n] and row["rank"] == 1 + sum(
+                c for v, c in ties.items() if v > n
+            )
+    index = 203
+    logged = answer(Page(request=request, generation=restored_data.name, drill=index))
+    (row,) = logged["rows"]
+    assert tuple(g["game_id"] for g in row["value"]) == windows[index][2]
+    assert sum(g["ast"] for g in row["value"]) == windows[index][0]

@@ -21,6 +21,8 @@ class Batch:
     index: np.ndarray
     starts: np.ndarray
     lengths: np.ndarray
+    width: int | None = None
+    run_counts: np.ndarray | None = None
 
     @classmethod
     def grouped(cls, rows, keys):
@@ -34,10 +36,16 @@ class Batch:
         return self.index[start : start + self.lengths[i]]
 
     def reduce(self, values, operation=np.add):
-        return operation.reduceat(values[self.index], self.starts)
+        ordered = values[self.index]
+        if self.width:
+            windows = np.lib.stride_tricks.sliding_window_view(ordered, self.width)
+            return operation.reduce(windows, axis=1)[self.starts]
+        return operation.reduceat(ordered, self.starts)
 
     def scores(self, request, rows):
         """A subject occurs at most once per game, so each group has unique games."""
+        if self.run_counts is not None:
+            return self.run_counts
         calc, metric = request.calculation, request.metric
         if calc == "distinct_players":
             return np.ones_like(self.lengths)
@@ -68,6 +76,19 @@ class Batch:
             values = pd.Series(self.scores(request, rows))
             ascending = request.rank == "asc"
             order = values.sort_values(ascending=ascending, kind="stable").index.to_numpy()
+            if self.width and not request.overlap:
+                occupied = np.zeros(len(rows), dtype=bool)
+                chosen = []
+                for pos, idx in enumerate(order):
+                    if pos % 1024 == 0:
+                        remaining_query_work()
+                    start = self.starts[idx]
+                    slots = occupied[start : start + self.width]
+                    if not slots.any():
+                        slots[:] = True
+                        chosen.append(idx)
+                order = np.asarray(chosen, dtype=int)
+                values = values.loc[order].reindex(values.index)
             ranked = values.rank(ascending=ascending, method="min").to_numpy()
             counts = np.bincount(np.nan_to_num(ranked).astype(int))
             return order, ranked, counts
@@ -81,7 +102,12 @@ class Batch:
 
     def select(self, request, rows, view, drill):
         remaining_query_work()
+        if not len(self.starts):
+            if drill is not None:
+                raise IndexError("No such group")
+            return 0, []
         order, ranked, counts = self.order(request, rows)
+        group_count = len(order)
         remaining_query_work()
         if request.calculation != "games":
             order = order[: request.limit]
@@ -93,13 +119,15 @@ class Batch:
             order = order[view]
         elif len(order) > 5000:
             raise UnsupportedOperation("Choose a limit or page the result to inspect more groups.")
+        entries = []
         for idx in order:
             remaining_query_work()
             rank, tied = None, 1
             if ranked is not None and pd.notna(ranked[idx]):
                 rank = int(ranked[idx])
                 tied = int(counts[rank])
-            yield rows.iloc[self.positions(idx)], rank, tied
+            entries.append((idx, rank, tied))
+        return group_count, entries
 
 
 def can_batch(request):
@@ -107,7 +135,6 @@ def can_batch(request):
     return (
         request.subject in request.groups
         and request.basis == "game"
-        and not request.sequence
         and request.metric not in RATINGS
         and request.calculation not in {*SERIES, "drought", "appearances"}
     )

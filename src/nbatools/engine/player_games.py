@@ -33,7 +33,7 @@ from nbatools.engine.models import (
     Threshold,
 )
 from nbatools.engine.selection import Selection, UnsupportedOperation
-from nbatools.engine.sequences import nonoverlapping, sequence_groups
+from nbatools.engine.sequences import nonoverlapping, sequence_batch
 from nbatools.engine.summary import (
     ATTEMPTS,
     INDEPENDENT,
@@ -327,7 +327,10 @@ def _dimensions(request, rows):
         rows["month"] = rows.game_date.dt.strftime("%Y-%m")
     if "decade" in request.groups:
         rows["decade"] = rows.season.str[:3] + "0s"
-    return {k: GROUP_FIELDS.get(k, k) for k in dimensions}
+    fields = {k: GROUP_FIELDS.get(k, k) for k in dimensions}
+    if request.sequence and request.sequence != "run_count":
+        fields["window" if request.sequence == "rolling" else "run"] = "game_id"
+    return fields
 
 
 def _labels(dims, group):
@@ -338,10 +341,18 @@ def _labels(dims, group):
 def _groups(request, rows):
     if rows.empty:
         return
-    if request.sequence:
-        yield from sequence_groups(request, rows)
-        return
     dims = _dimensions(request, rows)
+    if request.sequence:
+        groups = sequence_batch(request, rows)
+        if len(groups.starts) > 3000:
+            raise UnsupportedOperation("Narrow this rolling rating or series sample.")
+        for idx in range(len(groups.starts)):
+            group = rows.iloc[groups.positions(idx)]
+            labels = _labels(dims, group)
+            if groups.run_counts is not None:
+                labels["runs"] = int(groups.run_counts[idx])
+            yield labels, group
+        return
     if not dims:
         yield {}, rows
         return
@@ -452,14 +463,24 @@ def _evaluate(
 def _materialize(request, qualified, population, drill, game_slice, group_slice):
     if can_batch(request) and not qualified.empty:
         dims = _dimensions(request, qualified)
-        groups = Batch.grouped(qualified, list(dims.values()))
+        groups = (
+            sequence_batch(request, qualified)
+            if request.sequence
+            else Batch.grouped(qualified, list(dims.values()))
+        )
         result = []
-        for group, rank, tied in groups.select(request, qualified, group_slice, drill):
-            row = _row(request, _labels(dims, group), group, game_slice)
+        count, entries = groups.select(request, qualified, group_slice, drill)
+        for idx, rank, tied in entries:
+            remaining_query_work()
+            group = qualified.iloc[groups.positions(idx)]
+            labels = _labels(dims, group)
+            if groups.run_counts is not None:
+                labels["runs"] = int(groups.run_counts[idx])
+            row = _row(request, labels, group, game_slice)
             if drill is not None:
                 row = replace(row, value=games(group.iloc[game_slice or slice(None)]))
             result.append(replace(row, rank=rank, tied=tied))
-        return result, len(groups.starts)
+        return result, count
     rows = []
     indices = {}
     for dimensions, group in _groups(request, qualified):

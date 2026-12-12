@@ -1,55 +1,49 @@
-"""Group maximal runs and contiguous windows using the pre-filter chronology."""
+"""Maximal runs and adjacent windows from the chronology preceding row filters."""
 
-from nbatools.deadlines import remaining_query_work
-from nbatools.engine.selection import UnsupportedOperation
+import numpy as np
+
+from nbatools.engine.groups import Batch
 
 
-def sequence_groups(request, rows):
-    key = request.subject + "_id"
-    if rows.empty:
-        return
-    # Rows are newest first. A gap means an earlier condition failed, the
-    # eligibility of an appearance was unknown, or the run crossed seasons.
-    groups = [key]
-    if "season" in rows and request.subject == "team":
-        groups.append("season")
-    by = rows.groupby(groups, sort=False)
-    run_start = by["_order"].diff().ne(1)
-    work = rows.assign(_run=run_start.groupby([rows[g] for g in groups]).cumsum())
-    produced = 0
-    for subject, part in work.groupby(key, sort=True):
-        remaining_query_work()
-        seq = request.sequence
-        buckets = part.groupby([*groups[1:], "_run"], sort=False)
-        dimensions = {request.subject: int(subject)}
-        if seq == "rolling":
-            for _, run in buckets:
-                for i in range(len(run) - request.width + 1):
-                    produced += 1
-                    if produced > 3000:
-                        raise UnsupportedOperation(
-                            "Narrow the date range or subjects for rolling windows."
-                        )
-                    window = run.iloc[i : i + request.width]
-                    yield dict(dimensions, window=str(window.game_id.iloc[0])), window
-            continue
-        sizes = buckets.size()
-        valid = sizes[sizes.ge(request.minimum)]
-        if valid.empty:
-            continue
-        if seq == "longest":
-            valid = valid.iloc[[valid.argmax()]]
-        if seq == "run_count":
-            yield (
-                dict(dimensions, runs=len(valid)),
-                part.loc[buckets.transform("size").ge(request.minimum)],
-            )
-            continue
-        for index in valid.index:
-            run = part.loc[buckets.groups[index]]
-            if seq == "current" and run["_order"].iloc[0] != 0:
-                continue
-            yield dict(dimensions, run=str(run.game_id.iloc[0])), run
+def sequence_batch(request, rows):
+    ids = rows[request.subject + "_id"].to_numpy()
+    # Input is newest first. Stable sorting keeps each subject chronological.
+    order = np.argsort(ids, kind="stable")
+    subject = ids[order]
+    chronology = rows["_order"].to_numpy()[order]
+    breaks = (subject[1:] != subject[:-1]) | (np.diff(chronology) != 1)
+    if request.subject == "team":
+        season = rows.season.to_numpy()[order]
+        breaks |= season[1:] != season[:-1]
+    starts = np.r_[0, np.flatnonzero(breaks) + 1]
+    lengths = np.diff(np.r_[starts, len(order)])
+    if request.sequence == "rolling":
+        width = request.width
+        # A run of length n has n-width+1 eligible starts. A failed or
+        # uncertain condition splits the run before any windows are scored.
+        valid = np.maximum(lengths - width + 1, 0)
+        starts = np.repeat(starts - (valid.cumsum() - valid), valid) + np.arange(valid.sum())
+        return Batch(order, starts, np.full(len(starts), width), width=width)
+
+    keep = lengths >= request.minimum
+    if request.sequence == "current":
+        keep &= chronology[starts] == 0
+    if request.sequence == "longest":
+        # Runs for each subject are newest first. Keep the earliest index
+        # among equal lengths to prefer the most recent maximal run.
+        first = np.flatnonzero(np.r_[True, np.diff(subject[starts]) != 0])
+        counts = np.diff(np.r_[first, len(starts)])
+        longest = np.repeat(np.maximum.reduceat(lengths, first), counts)
+        candidates = np.flatnonzero(keep & (lengths == longest))
+        _, which = np.unique(subject[starts[candidates]], return_index=True)
+        keep = candidates[which]
+    if request.sequence == "run_count":
+        # Retain each qualifying game once for the run-count drill.
+        order = order[np.repeat(keep, lengths)]
+        _, offsets, counts = np.unique(ids[order], return_index=True, return_counts=True)
+        _, runs = np.unique(subject[starts[keep]], return_counts=True)
+        return Batch(order, offsets, counts, run_counts=runs)
+    return Batch(order, starts[keep], lengths[keep])
 
 
 def nonoverlapping(rows):
