@@ -1,0 +1,137 @@
+"""Local rehearsal failure containment. No live storage clients or requests."""
+
+from datetime import UTC, datetime
+from zipfile import ZipFile
+
+import pytest
+
+from nbatools.data.generation_manifest import MANIFEST_PATH, manifest_bytes
+from nbatools.operations.daily_evidence import sha
+from nbatools.pipeline.generation_publication import GenerationConflictError
+from tools import daily_store as store
+
+NOW = datetime(2026, 12, 11, 15, tzinfo=UTC)
+
+
+def _pointer(generation, prior):
+    return dict(
+        schema_version=1,
+        generation_id=generation,
+        previous_generation_id=prior,
+        manifest_sha256=sha(generation.encode()),
+        published_at=NOW.isoformat(),
+    )
+
+
+def test_store_is_local_only_and_rejects_overlap_symlinks_and_mismatched_code(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("DATA_SOURCE", "local")
+    monkeypatch.setattr(store, "code_revision", lambda: "b" * 40)
+    marker = tmp_path / store.MARKER
+    marker.write_bytes(store.encode(dict(isolated=True, root=str(tmp_path), code="b" * 40)))
+    with store.exclusive(tmp_path):
+        with pytest.raises(ValueError, match="already running"), store.exclusive(tmp_path):
+            pytest.fail("overlap")
+    with store.exclusive(tmp_path):
+        pass
+    (tmp_path / "other").symlink_to(tmp_path / "anything")
+    with pytest.raises(ValueError, match="symlinks"), store.exclusive(tmp_path):
+        pytest.fail("linked store")
+    monkeypatch.setattr(store, "code_revision", lambda: "c" * 40)
+    with pytest.raises(ValueError, match="compatible"), store.exclusive(tmp_path):
+        pytest.fail("different code")
+    for name, value in (("DATA_SOURCE", "r2"), ("VERCEL", "1"), ("VERCEL_ENV", "preview")):
+        with monkeypatch.context() as env:
+            env.setenv(name, value)
+            with pytest.raises(ValueError, match="isolated local"), store.exclusive(tmp_path):
+                pytest.fail("remote")
+
+
+@pytest.mark.parametrize("outcome", ["success", "after_switch", "stale", "interrupted"])
+def test_conditional_switch_and_failure_restore(tmp_path, outcome):
+    old = _pointer("old", None)
+    path = tmp_path / store.POINTER
+    path.parent.mkdir(parents=True)
+    path.write_bytes(store.encode(old))
+    target = _pointer("new", "old")
+
+    def check():
+        assert store.read(path) == dict(target, pending_rollback=old)
+        if outcome == "after_switch":
+            raise ValueError("simulated failed probe")
+        if outcome == "interrupted":
+            raise KeyboardInterrupt
+        return {"verified_pointer": target}
+
+    if outcome == "success":
+        pointer = store.switch_checked(tmp_path, old, target, check)
+        assert pointer == store.read(path)
+        assert pointer["generation_id"] == "new"
+        assert "pending_rollback" not in pointer
+        receipt = tmp_path / "receipts" / f"{pointer['receipt_sha256']}.json"
+        assert store.digest(receipt) == pointer["receipt_sha256"]
+    elif outcome == "stale":
+        competitor = store.encode(_pointer("other", "old"))
+        path.write_bytes(competitor)
+        with pytest.raises(GenerationConflictError):
+            store.switch_checked(tmp_path, old, target, check)
+        assert path.read_bytes() == competitor
+    else:
+        with pytest.raises(ValueError if outcome == "after_switch" else KeyboardInterrupt):
+            store.switch_checked(tmp_path, old, target, check)
+        assert path.read_bytes() == store.encode(old)
+        assert not (tmp_path / "receipts").exists()
+
+
+def test_rollback_does_not_overwrite_a_competing_writer(tmp_path):
+    old = _pointer("old", None)
+    path = tmp_path / store.POINTER
+    path.parent.mkdir(parents=True)
+    path.write_bytes(store.encode(old))
+    competitor = store.encode(_pointer("other", "new"))
+
+    def competing():
+        path.write_bytes(competitor)
+        raise ValueError("simulated failed probe")
+
+    with pytest.raises(GenerationConflictError):
+        store.switch_checked(tmp_path, old, _pointer("new", "old"), competing)
+    assert path.read_bytes() == competitor
+
+
+def test_independent_archive_rehashes_every_member_and_detects_wrong_manifest(tmp_path):
+    target = tmp_path / store.TREES / "new"
+    item = target / "raw/box.csv"
+    item.parent.mkdir(parents=True)
+    item.write_bytes(b"game\n1234\n")
+    manifest = dict(
+        generation_id="new",
+        schema_version=1,
+        files=[dict(path="raw/box.csv", sha256=store.digest(item), size_bytes=item.stat().st_size)],
+    )
+    (target / MANIFEST_PATH).parent.mkdir()
+    (target / MANIFEST_PATH).write_bytes(manifest_bytes(manifest))
+    (tmp_path / "backups").mkdir()
+    receipt = store.archive_candidate(tmp_path, target, manifest, NOW)
+    archive = tmp_path / "backups/new/generation.zip"
+    evidence = archive.parent / "backup-receipt.json"
+    assert receipt["archive_sha256"] == store.digest(archive)
+    assert store.archive_candidate(tmp_path, target, manifest, NOW) == receipt
+    original = archive.read_bytes()
+    archive.write_bytes(b"corrupt")
+    with pytest.raises(ValueError, match="backup identity"):
+        store.archive_candidate(tmp_path, target, manifest, NOW)
+    archive.write_bytes(original)
+    with ZipFile(archive, "w") as zipped:
+        zipped.writestr(MANIFEST_PATH, manifest_bytes(dict(manifest, generation_id="bad")))
+        zipped.write(item, "raw/box.csv")
+    evidence.write_bytes(
+        store.encode(
+            dict(
+                receipt, archive_sha256=store.digest(archive), archive_bytes=archive.stat().st_size
+            )
+        )
+    )
+    with pytest.raises(ValueError, match="member verification"):
+        store.archive_candidate(tmp_path, target, manifest, NOW)
