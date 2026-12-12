@@ -66,6 +66,11 @@ on:
         options:
           - full
           - targeted
+      core1_acceptance:
+        description: "Full release only: run and retain the original Core-1 acceptance ledger"
+        required: false
+        default: false
+        type: boolean
       raw_qa_cases:
         description: "targeted: space-separated Raw QA case ids (empty skips Raw QA)"
         required: false
@@ -104,6 +109,7 @@ jobs:
       generation: ${{ steps.resolve.outputs.generation }}
       manifest_sha256: ${{ steps.resolve.outputs.manifest_sha256 }}
       scope: ${{ steps.resolve.outputs.scope }}
+      core1_acceptance: ${{ steps.resolve.outputs.core1_acceptance }}
       tests: ${{ steps.resolve.outputs.tests }}
       raw_qa_cases: ${{ steps.resolve.outputs.raw_qa_cases }}
       automatic: ${{ steps.resolve.outputs.automatic }}
@@ -128,6 +134,7 @@ jobs:
         id: resolve
         env:
           SCOPE: ${{ inputs.scope }}
+          CORE1_ACCEPTANCE: ${{ inputs.core1_acceptance }}
           TESTS: ${{ inputs.tests }}
           RAW_QA_CASES: ${{ inputs.raw_qa_cases }}
           BACKUP_GENERATION: ${{ inputs.backup_generation }}
@@ -152,6 +159,7 @@ jobs:
       candidate_sha: ${{ needs.request.outputs.candidate_sha }}
       reviewed_sha: ${{ needs.request.outputs.reviewed_sha }}
       scope: ${{ needs.request.outputs.scope }}
+      core1_acceptance: ${{ needs.request.outputs.core1_acceptance }}
       tests: ${{ needs.request.outputs.tests }}
       raw_qa_cases: ${{ needs.request.outputs.raw_qa_cases }}
       automatic: ${{ needs.request.outputs.automatic }}
@@ -434,6 +442,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NBATOOLS_ACQUISITION_OUTPUT: outputs/required_data_validation/acquired_data
         run: python tools/required_data_validation.py
+
+      - name: Run the original Core-1 acceptance ledger on the same generation
+        if: ${{ !cancelled() && needs.preflight.outputs.core1_acceptance == 'true' }}
+        env:
+          PYTEST_ADDOPTS: "-n 0"
+        run: |
+          mkdir -p outputs/required_data_validation
+          python tools/core1_acceptance_view.py \
+            --output outputs/required_data_validation/core1-acceptance.json
 
       - name: Upload required numerical evidence
         if: always()
