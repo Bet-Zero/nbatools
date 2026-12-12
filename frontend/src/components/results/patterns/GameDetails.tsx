@@ -2,16 +2,16 @@ import {
   metricLabels,
   periods,
   sources,
+  type BoxStats,
   type Game,
   type GameRequest,
   type Metric,
+  type Participant,
   type Step,
 } from "../../../api/search";
-import { amount, percentage } from "../../../lib/resultDisplay";
-import { metricLabel, rates } from "../../../lib/search";
+import { amount, gameStat } from "../../../lib/resultDisplay";
+import { metricLabel } from "../../../lib/search";
 import styles from "./GameAnswer.module.css";
-
-type Stats = NonNullable<Game["stats"]>;
 
 function requestedStats(step: Step): string[] {
   if ("op" in step) return step.conditions.flatMap(requestedStats);
@@ -34,33 +34,58 @@ function label(key: string, period?: GameRequest["period"]): string {
     return "Opponent " + label(key.slice(4), period).toLowerCase();
   if (key === "elapsed") return "Elapsed minutes";
   if (key === "presence_state") return "On/off court";
+  if (key === "appearance_seconds") return "Time played";
   return key.charAt(0).toUpperCase() + key.slice(1).replaceAll("_", " ");
 }
 
-function displayStat(key: string, value: Stats[string]) {
-  if (typeof value === "string") return value;
-  const metric = key.replace(/^(opp|team)_/, "") as Metric;
-  if (
-    rates.has(metric) ||
-    metric === "standing_pct" ||
-    metric === "pregame_pct"
-  )
-    return percentage(metric, value);
-  if (metric === "minutes" && value && value > 0 && value < 1)
-    return amount(value) + " (" + amount(value * 60) + " sec)";
-  return amount(value);
-}
-
-function facts(stats: Stats, keys: string[], period?: GameRequest["period"]) {
+function facts(
+  stats: BoxStats,
+  keys: string[],
+  period?: GameRequest["period"],
+) {
+  const seconds = stats.appearance_seconds;
+  const visible = keys.filter((key) => key !== "minutes" || seconds == null);
+  if (!visible.length) return null;
   return (
     <dl className={styles.facts}>
-      {keys.map((key) => (
+      {visible.map((key) => (
         <div key={key}>
           <dt>{label(key, period)}</dt>
-          <dd>{displayStat(key, stats[key])}</dd>
+          <dd>
+            {key === "appearance_seconds" && typeof seconds === "number"
+              ? amount(seconds) + "s reported"
+              : gameStat(key, stats[key])}
+          </dd>
         </div>
       ))}
     </dl>
+  );
+}
+
+function NamedPlayer({ player, game }: { player: Participant; game: Game }) {
+  const { participation, appearance_team_abbr, stats } = player;
+  const team =
+    player.side === "team" ? game.team_abbr : game.opponent_team_abbr;
+  const keys = [
+    ...new Set(["pts", "reb", "ast", "minutes", ...Object.keys(stats)]),
+  ].filter((key) => Object.hasOwn(stats, key));
+  return (
+    <div className={styles.participant}>
+      <h4>{player.player_name || "Player #" + player.player_id}</h4>
+      <p>
+        {player.side === "opponent" && "Opponent · "}
+        {participation === "played"
+          ? "Played for "
+          : participation === "did_not_play"
+            ? "Did not play for "
+            : "Participation unknown for "}
+        {team}
+        {appearance_team_abbr &&
+          appearance_team_abbr !== team &&
+          " · Played for " + appearance_team_abbr}
+      </p>
+      {participation === "played" && facts(stats, keys)}
+    </div>
   );
 }
 
@@ -74,17 +99,20 @@ export default function GameDetails({
   request: GameRequest;
 }) {
   const { period, metric, basis = "game", steps } = request;
-  const stats: Stats = {
+  const stats: BoxStats = {
     pts: game.pts,
     reb: game.reb,
     ast: game.ast,
     ...game.stats,
   };
+  const team = request.subject === "team";
+  if (team) delete stats.plus_minus;
   const main = [
     ...new Set([
       metric,
       ...steps.flatMap(requestedStats),
-      "minutes",
+      team ? "margin" : "minutes",
+      "appearance_seconds",
       "pts",
       "reb",
       "ast",
@@ -104,6 +132,13 @@ export default function GameDetails({
         {period ? periods[period] : sources[basis]}
       </h3>
       {facts(stats, main, period)}
+      {game.participants?.map((player) => (
+        <NamedPlayer
+          key={player.side + player.player_id}
+          game={game}
+          player={player}
+        />
+      ))}
       {other.length > 0 && (
         <details>
           <summary>Other recorded stats</summary>

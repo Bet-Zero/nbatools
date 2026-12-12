@@ -1,9 +1,19 @@
 import { useId, useState } from "react";
 import type { Game, GameResult } from "../../../api/search";
-import { amount, percentage } from "../../../lib/resultDisplay";
+import { gameStat } from "../../../lib/resultDisplay";
 import ResultTable, { type ResultTableColumn } from "../primitives/ResultTable";
 import GameDetails from "./GameDetails";
 import styles from "./GameAnswer.module.css";
+
+const headers: Record<string, string> = {
+  clutch_events: "Actions",
+  plus_minus: "+/−",
+  minutes: "Min",
+  usg_pct: "Est. usage",
+  ast_pct: "AST%",
+  reb_pct: "REB%",
+  tov_pct: "TOV%",
+};
 
 export default function SupportingGames({
   result,
@@ -102,24 +112,14 @@ export default function SupportingGames({
     },
     ...keys.map((key) => ({
       key,
-      header:
-        key === "clutch_events"
-          ? "Actions"
-          : key === "plus_minus"
-            ? "+/−"
-            : key === "minutes"
-              ? "Min"
-              : key.toUpperCase().replaceAll("_", " "),
+      header: headers[key] ?? key.toUpperCase().replaceAll("_", " "),
       minWidth: "0",
       numeric: true,
       render: (game: Game) => {
         const stat =
           game.stats?.[key] ??
           (key === "pts" || key === "reb" || key === "ast" ? game[key] : null);
-        if (typeof stat === "string") return stat;
-        return key === "standing_pct" || key === "pregame_pct"
-          ? percentage("win_pct", stat)
-          : amount(stat);
+        return gameStat(key, stat);
       },
     })),
   ];

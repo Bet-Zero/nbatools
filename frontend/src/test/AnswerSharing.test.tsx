@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import App from "../App";
 import GameAnswer from "../components/results/patterns/GameAnswer";
-import type { GameResult } from "../api/search";
+import type { Game, GameResult } from "../api/search";
 import { budgetError, shareUrl, sharedPage } from "../lib/answerLink";
 import { report } from "../lib/resultExport";
 import { currentSeasonYear, newRequest } from "../lib/search";
@@ -155,6 +155,104 @@ it("labels limited exports and preserves game IDs, full samples and CSV text saf
     expect(data).toContain("approved-local");
   }
   expect(report(fixture, "csv")).toContain('"\'=TEST(""x"")"');
+});
+
+it("keeps a context record separate from an empty sample of missed games", () => {
+  const empty = {
+    ...sample,
+    players: 0,
+    performances: 0,
+    average: null,
+    total: null,
+  };
+  const context = {
+    ...result,
+    notes: ["18–6 for context only."],
+    context_only: true,
+    drill: null,
+    rows: [],
+    group_count: 0,
+    matched: empty,
+    qualified: empty,
+  };
+  render(<GameAnswer result={context} onOpen={vi.fn()} onPage={vi.fn()} />);
+  expect(screen.getByText("No verified roster dates")).toBeVisible();
+  expect(screen.queryByText(/0 matching/)).toBeNull();
+  for (const format of ["txt", "csv", "json"] as const) {
+    const text = report(context, format);
+    expect(text).toContain("Context only · no verified roster dates");
+    expect(text).toContain("18–6 for context only.");
+  }
+});
+
+it("shows named participation on each side and keeps reported clocks in every export", () => {
+  const original = result.rows[0];
+  if (!Array.isArray(original.value)) throw new Error("Expected a log");
+  const game: Game = {
+    ...original.value[0],
+    stats: { usg_pct: 27.1234, opp_tov: 16, team_minutes: 240 },
+    participants: [
+      {
+        player_id: 8,
+        player_name: "A. Smith",
+        side: "team",
+        participation: "did_not_play",
+        stats: {},
+        appearance_team_abbr: "CLE",
+      },
+      {
+        player_id: 8,
+        player_name: "A. Smith",
+        side: "opponent",
+        participation: "played",
+        stats: { pts: 0, minutes: 0, appearance_seconds: 1 },
+        appearance_team_abbr: "CLE",
+      },
+      {
+        player_id: 9,
+        player_name: null,
+        side: "team",
+        participation: "unknown",
+        stats: {},
+      },
+    ],
+  };
+  const fixture: GameResult = {
+    ...result,
+    request: {
+      ...result.request,
+      calculation: "rate",
+      metric: "usg_pct",
+      steps: [
+        { player_id: 8, state: "without" },
+        { player_id: 8, side: "opponent" },
+        { stat: "tov", min_value: 15, owner: "opponent" },
+      ],
+    },
+    rows: [{ ...original, value: [game] }],
+  };
+  render(<GameAnswer result={fixture} onOpen={vi.fn()} onPage={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: /Game details for BOS/ }));
+  const details = screen.getByRole("region", { name: "Game details" });
+  expect(details).toHaveTextContent("Estimated usage %27.12%");
+  expect(details).toHaveTextContent("Opponent turnovers16");
+  expect(details).toHaveTextContent("Did not play for BOS · Played for CLE");
+  expect(details).toHaveTextContent("Opponent · Played for CLE");
+  expect(details).toHaveTextContent("1s reported");
+  expect(details).toHaveTextContent("Player #9Participation unknown for BOS");
+  expect(details).not.toHaveTextContent("Minutes0");
+  for (const format of ["txt", "csv", "json"] as const) {
+    const data = report(fixture, format);
+    expect(data).toContain("A. Smith");
+    expect(data).toContain("did_not_play");
+    expect(data).toContain("27.1234");
+    expect(data).toContain("CLE");
+    expect(data).not.toContain("[object Object]");
+  }
+  const csv = report(fixture, "csv");
+  expect(csv).toContain("team_8_participation");
+  expect(csv).toContain("opponent_8_appearance_seconds");
+  expect(csv).not.toContain("team_8_pts");
 });
 
 it("retains valid context and sequences and rejects unsupported combinations in links", () => {

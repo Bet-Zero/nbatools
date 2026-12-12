@@ -33,6 +33,16 @@ export function percentage(metric: Metric, value?: number | null) {
   return (value * (advanced.has(metric) ? 1 : 100)).toFixed(2) + "%";
 }
 
+export function gameStat(key: string, value?: string | number | null) {
+  if (typeof value === "string") return value;
+  const metric = key.replace(/^(opp|team)_/, "") as Metric;
+  return rates.has(metric) ||
+    metric === "standing_pct" ||
+    metric === "pregame_pct"
+    ? percentage(metric, value)
+    : amount(value);
+}
+
 export function valueText(result: GameResult, row: ResultRow) {
   const { calculation, metric } = result.request;
   if (calculation === "games") return amount(row.sample.performances);

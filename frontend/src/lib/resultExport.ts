@@ -1,4 +1,4 @@
-import type { GameResult, ResultRow } from "../api/search";
+import type { GameResult, Participant, ResultRow } from "../api/search";
 import { displayUnit, valueText } from "./resultDisplay";
 import { describeRequest, shownLog } from "./search";
 
@@ -6,6 +6,7 @@ type Field = string | number | null;
 type ReportRow = Record<string, Field>;
 
 export function exportScope(result: GameResult) {
+  if (result.context_only) return "Context only · no verified roster dates";
   const { rows, offset, has_more, group_count } = result;
   const log = shownLog(result)?.games;
   const count = log ? log.length : rows.length;
@@ -72,6 +73,20 @@ function fields(row: ResultRow, lineup = false): ReportRow {
   };
 }
 
+function playerFields(players: Participant[] = []) {
+  const cells: ReportRow = {};
+  for (const player of players) {
+    // One player can be absent on the requested team and play for its opponent.
+    const prefix = player.side + "_" + player.player_id + "_";
+    cells[prefix + "name"] = player.player_name;
+    cells[prefix + "participation"] = player.participation;
+    cells[prefix + "appearance_team"] = player.appearance_team_abbr ?? null;
+    for (const [stat, value] of Object.entries(player.stats))
+      cells[prefix + stat] = value;
+  }
+  return cells;
+}
+
 function exportRows(result: GameResult): ReportRow[] {
   const { rows, request } = result;
   const log = shownLog(result);
@@ -83,11 +98,12 @@ function exportRows(result: GameResult): ReportRow[] {
     }));
   }
   const { group, games } = log;
-  return games.map(({ stats, ...game }) => ({
+  return games.map(({ stats, participants, ...game }) => ({
     ...fields(group),
     group_answer: valueText(result, group),
     ...game,
     ...stats,
+    ...playerFields(participants),
     metric: request.metric,
   }));
 }

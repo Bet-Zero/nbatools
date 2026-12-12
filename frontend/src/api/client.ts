@@ -18,8 +18,8 @@ import type {
   QueryFeedbackPayload,
   QueryFeedbackResponse,
 } from "./types";
-import type { GameResult, SearchInput, GameRequest, Identities } from "./search";
-import { budgetError, validRequest } from "../lib/answerLink";
+import type { Game, GameResult, SearchInput, GameRequest, Identities } from "./search";
+import { budgetError, record, validRequest } from "../lib/answerLink";
 import { ApiRequestError, retryAfterSeconds } from "./requestError";
 
 const BASE = "";
@@ -209,6 +209,38 @@ function validNames(names: Pick<Identities, "players" | "teams">) {
   );
 }
 
+function validStats(value: unknown) {
+  return (
+    record(value) &&
+    Object.values(value).every(
+      (entry) =>
+        entry == null || typeof entry === "string" || Number.isFinite(entry),
+    )
+  );
+}
+
+function validGame(game: Game) {
+  return (
+    typeof game?.game_id === "string" &&
+    (game.stats === undefined || validStats(game.stats)) &&
+    (game.participants === undefined ||
+      (Array.isArray(game.participants) &&
+        game.participants.every(
+          (player) =>
+            Number.isSafeInteger(player?.player_id) &&
+            (player.player_name == null ||
+              typeof player.player_name === "string") &&
+            (player.side === "team" || player.side === "opponent") &&
+            ["played", "did_not_play", "unknown"].includes(
+              player.participation,
+            ) &&
+            (player.appearance_team_abbr == null ||
+              typeof player.appearance_team_abbr === "string") &&
+            validStats(player.stats),
+        )))
+  );
+}
+
 function matchesPage(result: GameResult, page: SearchInput) {
   const settings = "query" in page ? null : page;
   return (
@@ -219,6 +251,8 @@ function matchesPage(result: GameResult, page: SearchInput) {
     result.drill === (settings?.drill ?? null) &&
     result.page_size === (settings?.page_size ?? 20) &&
     typeof result.has_more === "boolean" &&
+    (result.context_only === undefined ||
+      typeof result.context_only === "boolean") &&
     Array.isArray(result.notes) &&
     result.notes.every((note) => typeof note === "string") &&
     (!result.identities || validNames(result.identities)) &&
@@ -233,7 +267,7 @@ function matchesPage(result: GameResult, page: SearchInput) {
         Array.isArray(row.game_ids) &&
         (row.answer_value == null || Number.isFinite(row.answer_value)) &&
         (Array.isArray(row.value)
-          ? row.value.every((game) => typeof game?.game_id === "string")
+          ? row.value.every(validGame)
           : row.value === null || Number.isFinite(row.value)),
     )
   );

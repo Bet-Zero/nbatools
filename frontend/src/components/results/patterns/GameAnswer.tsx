@@ -145,6 +145,7 @@ function title(result: GameResult) {
   // Playoff history can include a franchise with no games and a measured
   // drought or an explicit zero. Use those answers whenever they exist.
   if (matched.performances === 0 && !group_count) {
+    if (result.context_only) return "No verified roster dates";
     if (complete === false) return "No confirmed matches";
     if (request.basis === "lineup") return "0 matching lineups";
     if (request.basis === "clutch")
@@ -245,11 +246,21 @@ function title(result: GameResult) {
     rates.has(request.metric) && !independent.has(request.calculation);
   const rating =
     ratings.has(request.metric) && !independent.has(request.calculation);
+  const value = valueText(result, named);
+  const countUnit =
+    value === "1"
+      ? unit
+          .replace(
+            /(game|period|performance|player|season|run|win|title|appearance|minute)s\b/,
+            "$1",
+          )
+          .replace(/\blosses\b/, "loss")
+      : unit;
   const label = rating
     ? metricLabels[request.metric]
     : rate
       ? unit.replace("%", "").trim()
-      : unit.replaceAll("_", " ");
+      : countUnit.replaceAll("_", " ");
   const kind =
     request.calculation === "high" || request.calculation === "low"
       ? request.calculation + " "
@@ -263,7 +274,7 @@ function title(result: GameResult) {
         {request.calculation === "drought" && " · " + calculationLabels.drought}
       </span>
       <strong className={styles.measure}>
-        {valueText(result, named)} {kind}
+        {value} {kind}
         {label.includes(" ") ? (
           <span className={styles.unit}>{label}</span>
         ) : (

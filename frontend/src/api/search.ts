@@ -229,6 +229,16 @@ export interface Sample {
   totals?: Record<string, number | null>;
 }
 
+export type BoxStats = Record<string, number | string | null>;
+export interface Participant {
+  player_id: number;
+  player_name: string | null;
+  side: Side;
+  participation: "played" | "did_not_play" | "unknown";
+  stats: BoxStats;
+  appearance_team_abbr?: string | null;
+}
+
 export interface Game {
   game_id: string;
   game_date: string;
@@ -243,7 +253,8 @@ export interface Game {
   reb: number | null;
   player_id?: number | null;
   player_name?: string | null;
-  stats?: Record<string, number | string | null>;
+  stats?: BoxStats;
+  participants?: Participant[];
 }
 
 export interface ResultRow {
@@ -278,6 +289,7 @@ export interface GameResult {
   unit: string;
   notes: string[];
   complete?: boolean;
+  context_only?: boolean;
   excluded?: number;
   identities?: Pick<Identities, "players" | "teams">;
 }
