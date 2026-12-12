@@ -3443,6 +3443,10 @@ _IN_NBA_HISTORY = re.compile(
 # kept. "lakers vs celtics" keeps its own reading.
 _TEAM_PAIR_BETWEEN = re.compile(r"\bbetween\s+(?:the\s+)?(\w+)\s+and\s+(?:the\s+)?(\w+)\b")
 _TEAM_PAIR_ADJACENT = re.compile(r"(\w+)\s+(\w+)(\s+games\b)?")
+_TEAM_PAIR_HISTORY = re.compile(
+    r"\b(?:playoffs?|postseason|series|finals|history|matchups?|rivalry|h2h)\b"
+    r"|\bhead\s+to\s+head\b"
+)
 _CLOSEST_TEAM_GAMES = re.compile(
     r"\b(closest|tightest|most\s+competitive|narrowest)\s+(?:the\s+)?(\w+)\s+games\b"
 )
@@ -3451,9 +3455,18 @@ _CLOSEST_TEAM_GAMES = re.compile(
 def _team_pair_words(q: str) -> str:
     from nbatools.commands.entity_resolution import TEAM_ALIASES
 
+    if _TEAM_PAIR_HISTORY.search(q):
+        # "heat knicks playoff history" already reads as their matchup.
+        return q
+
     def pair(a: str, b: str) -> bool:
+        # Nicknames only: "was" and "nyk" are also aliases.
         return (
-            a in TEAM_ALIASES and b in TEAM_ALIASES and TEAM_ALIASES[a] != TEAM_ALIASES[b]
+            len(a) > 3
+            and len(b) > 3
+            and a in TEAM_ALIASES
+            and b in TEAM_ALIASES
+            and TEAM_ALIASES[a] != TEAM_ALIASES[b]
         )
 
     m = _TEAM_PAIR_BETWEEN.search(q)
