@@ -201,7 +201,7 @@ def _translate(query: str, resolver: Resolver):
         resolver,
         end_season=calendar["end_season"],
         lineup=basis == "lineup",
-        player_scope=context.players,
+        context=context,
         team_scope=context.teams or bool(RATINGS.intersection(remaining.split())),
     )
     text = re.sub(r"\( *\)", " ", text)

@@ -41,14 +41,18 @@ _TEAM = re.compile(
 )
 _CLUB_ACTION = re.compile(r" (?:(had|has|have|made|recorded|allowed) )?(?:an? )?(?=!|\()")
 _CONDITIONAL = re.compile(r"\b(?:when|where|while|and|or) (?:the )?$")
+# Attributes directly before a name describe that person, even when they
+# follow another actor's condition ("... and rookie guard ...").
+_PERSONAL = r"(?:!\d+|@a\d+\b(?! (?:@a\d+ )*@\d+))"
 _PERSON = re.compile(
     r"(?<!\S)(?:(without|with|alongside|while|when|in|where|vs|against|versus) )?"
     r"(?:(?:the |an? )?(opponent|opposing|teammate) )?(both )?"
-    r"(@\d+(?: and @\d+)*)"
+    r"((?:@a\d+ )*)(@\d+(?: and @\d+)*)"
     r"(?: (both|each))?"
     r"(?: (not playing|did not play|dnp|out|miss(?:ing|ed)?|sitting|sits|sat|"
-    r"rest|rested|rests|played|plays|playing|play|have|had|has|recorded))?"
-    r"(?: (?:a |an )?(!\d+(?: (?:and|or) !\d+)*))?(?: (each))?"
+    r"rest|rested|rests|played|plays|playing|play|have|had|has|recorded|was|is))?"
+    rf"(?: (?:a |an )?({_PERSONAL}(?: (?:(?:and|or) (?:he )?)?(?:(?:had|has|have|with|was|is) )?"
+    rf"{_PERSONAL})*))?(?: (each))?"
     r"(?: (as (?:an? )?(?:teammate|opponent)|on his team|while rostered|"
     r"(?:against|vs|versus) (?:them|him)))?(?!\S)"
 )
@@ -303,7 +307,7 @@ def subjects(
     resolver,
     *,
     end_season=None,
-    player_scope=False,
+    context,
     team_scope=False,
     lineup=False,
 ):
@@ -324,10 +328,13 @@ def subjects(
             text,
         )
         return text, scope
+    # Only attributes outside named mentions select a population of players.
+    if "@a" in text and "@a" in _PERSON.sub("", text):
+        context.players = True
     # A club can delimit a pool of players without becoming the ranked subject.
     asks_who = "who" in text.split() or ("which" in text.split() and len(scope.teams) == 1)
     explicit_players = (
-        player_scope
+        context.players
         or bool(re.search(r"\bplayers?\b", text))
         or (asks_who and not team_scope and not re.search(r"\b(?:teams?|record|win_pct)\b", text))
     )
@@ -361,7 +368,9 @@ def subjects(
         conditions.append(predicate)
 
     def participant(m):
-        connector, role, both, group, each, action, predicate, post, as_role = m.groups()
+        connector, role, both, prefix, group, each, action, predicate, post, as_role = m.groups()
+        if prefix or predicate:
+            predicate = context.player_conditions((prefix + (predicate or "")).strip(), conditions)
         if as_role and as_role.endswith(("them", "him")):
             if not scope.teams and not scope.players:
                 raise Clarification("Which team or player was the opponent?")
@@ -404,7 +413,7 @@ def subjects(
                     or (not connector and text[: m.start()].endswith(("and ", "or ")))
                 )
             )
-            or (scope.players and connector in {"against", "vs", "versus"})
+            or ((scope.players or scope.team) and connector in {"against", "vs", "versus"})
         )
         if not witness or (
             not scope.players

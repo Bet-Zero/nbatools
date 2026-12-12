@@ -71,7 +71,7 @@ def player_predicate(step, expression, conditions):
 
     def qualify(tree):
         if "op" not in tree:
-            if tree.get("owner") or tree["stat"] == "opp_pts":
+            if tree.get("owner") or tree.get("stat") == "opp_pts":
                 raise Clarification("State the player and team filters separately.")
             return dict(step, conditions=[tree])
         if tree["op"] == "not":

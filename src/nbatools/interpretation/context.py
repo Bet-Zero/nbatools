@@ -21,12 +21,24 @@ class Context:
         # A separate marker prevents a nearby player from taking ownership of a
         # game-level condition, e.g. "without Davis in elimination games".
         self.steps.append(condition)
-        return f" @c{len(self.steps) - 1} "
+        tag = "a" if condition.get("field") in {"role", "position", "rookie"} else "c"
+        return f" @{tag}{len(self.steps) - 1} "
+
+    def player_conditions(self, expression: str, conditions: list[dict]):
+        """Make personal attributes available to the same logic as box thresholds."""
+
+        def marker(match):
+            conditions.append(self.steps[int(match[1])])
+            return f"!{len(conditions) - 1}"
+
+        expression = re.sub(r"@a(\d+)", marker, expression)
+        expression = re.sub(r"\b(?:has|have|had|with|was|is|he) ", "", expression)
+        return re.sub(r"(?<=\d) (?=!)", " and ", expression)
 
     def bind(self, text: str, conditions: list[dict]):
         start = len(conditions)
         conditions.extend(self.steps)
-        return re.sub(r"@c(\d+)", lambda m: f"!{start + int(m[1])}", text)
+        return re.sub(r"@[ac](\d+)", lambda m: f"!{start + int(m[1])}", text)
 
 
 _ROUNDS = {
@@ -115,14 +127,14 @@ def _postseason(text: str, context: Context):
 
 
 _PLAYERS = {
-    (
-        "role",
-        "bench",
-    ): r"(?:coming )?off (?:the )?bench|(?:as )?(?:a )?(?:bench(?: players?)?|reserves?)",
-    ("role", "starter"): r"(?:as )?(?:a )?starters?|(?:when )?(?:he )?started",
-    ("position", "G"): r"guards?",
-    ("position", "F"): r"forwards?",
-    ("position", "C"): r"centers?|centres?",
+    ("role", "bench"): (
+        r"(?:(?:came|comes?|coming) )?off (?:the )?bench|"
+        r"(?:as )?(?:a )?(?:bench(?: players?)?|reserves?)"
+    ),
+    ("role", "starter"): r"(?:as )?(?:a )?starters?|(?:when )?(?:he )?start(?:ed|s)?",
+    ("position", "G"): r"(?:as )?(?:a )?guards?",
+    ("position", "F"): r"(?:as )?(?:a )?forwards?",
+    ("position", "C"): r"(?:as )?(?:a )?(?:centers?|centres?)",
     ("rookie", "no"): r"non rookies?",
     ("rookie", "yes"): r"(?:as )?(?:a )?rookies?",
 }
@@ -147,7 +159,6 @@ def _population(text: str, context: Context):
     for (kind, value), pattern in _PLAYERS.items():
 
         def actor(_match, field=kind, value=value):
-            context.players = True
             return context.mark(field=field, value=value)
 
         text = re.sub(rf"\b(?:{pattern})\b", actor, text)

@@ -24,6 +24,8 @@ NAMES = {
     "durant": 8,
     "kevin durant": 8,
     "head": 9,
+    "dylan harper": 10,
+    "wembanyama": 11,
 }
 
 
@@ -465,3 +467,85 @@ def test_possessive_franchises_keep_multiple_independent_owners():
         (s.player_id, s.conditions[0].min_value, s.conditions[0].strict_min) for s in q.steps
     ] == [(10, 25, True), (11, 20, False)]
     assert ask("LeBron James’ scoring average") == ask("LeBron James scoring average")
+
+
+def test_team_record_uses_the_named_players_role_and_score_in_one_appearance():
+    from nbatools.data.identity.alignment import SAS
+
+    q = ask("Spurs record when Dylan Harper came off the bench and scored at least 14 in 2025–26")
+    assert q == PlayerGameRequest(
+        season="2025-26",
+        season_type="Regular Season",
+        subject="team",
+        team_ids=[SAS],
+        metric="pts",
+        calculation="record",
+        steps=[
+            {
+                "player_id": 10,
+                "conditions": [
+                    {"field": "role", "value": "bench"},
+                    {"stat": "pts", "min_value": 14},
+                ],
+            },
+        ],
+    )
+    assert q == ask(
+        "Spurs record when Dylan Harper was a reserve and he scored 14+ points in 2025-26"
+    )
+    alternate = ask("Spurs record when Dylan Harper scored 14+ off the bench in 2025-26")
+    assert alternate.steps[0].conditions == tuple(reversed(q.steps[0].conditions))
+
+
+def test_roles_can_be_owned_by_a_named_opponent_or_teammate():
+    q = ask(
+        "Denver record when opposing rookie guard Dylan Harper came off the bench and scored 14+"
+    )
+    (participant,) = q.steps
+    assert q.subject == "team" and participant.player_id == 10 and participant.side == "opponent"
+    assert [(s.field, s.value) for s in participant.conditions[:-1]] == [
+        ("rookie", "yes"),
+        ("position", "G"),
+        ("role", "bench"),
+    ]
+    assert participant.conditions[-1].stat == "pts"
+    q = ask("Wembanyama total rebounds when Dylan Harper started in home wins")
+    assert q.player_ids == (11,) and q.metric == "reb"
+    teammate, venue, win = q.steps
+    assert (
+        teammate.player_id == 10
+        and teammate.side == "team"
+        and teammate.conditions[0].value == "starter"
+    )
+    assert venue.venue == "home" and win.wl == "W"
+    q = ask("Spurs record when Dylan Harper scored 14+ points and center Wembanyama started")
+    assert q.steps[0].conditions[0].stat == "pts"
+    assert q.steps[1].player_id == 11 and [s.value for s in q.steps[1].conditions] == [
+        "C",
+        "starter",
+    ]
+
+
+def test_named_roles_do_not_take_game_conditions_or_replace_player_populations():
+    q = ask("Spurs record when Dylan Harper started in close games")
+    person, close = q.steps
+    assert (
+        person.player_id == 10
+        and person.conditions[0].value == "starter"
+        and close.stat == "abs_margin"
+    )
+    q = ask("Dylan Harper total points as a rookie off the bench")
+    assert q.player_ids == (10,) and [s.value for s in q.steps] == ["yes", "bench"]
+    q = ask("Which rookie guards scored the most points off the bench?")
+    assert (
+        q.subject == "player"
+        and q.player_ids is None
+        and {s.value for s in q.steps} == {"bench", "G", "yes"}
+    )
+    for words in (
+        "without Dylan Harper as a starter",
+        "when Dylan Harper was benched for disciplinary reasons",
+        "when both Dylan Harper and Wembanyama played through injury",
+    ):
+        with pytest.raises((Clarification, Unsupported)):
+            ask("Spurs record " + words)

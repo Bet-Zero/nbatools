@@ -185,7 +185,7 @@ def extract_conditions(text: str, *, period: str | None = None):
     # Scoring verbs carry the points unit even when the noun is omitted.
     text = re.sub(
         rf"\b(?:score|scored|scoring) (?:(?:{COMPARISON}) )?{NUMBER}(?:\+| or more| or fewer)?"
-        rf"(?=$| (?:each|and|or(?! more| fewer)|in|with|against|vs|when|where|per|while)\b)",
+        rf"(?=$| (?:each|and|or(?! more| fewer)|in|with|against|vs|when|where|per|while|@a\d+)\b)",
         lambda m: m[0] + " pts",
         text,
     )
