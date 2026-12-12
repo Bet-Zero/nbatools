@@ -77,8 +77,9 @@ not progress.
     real-data check for the affected questions, and review by a separate agent
     session that picks its own wording and works out expected values itself.
   - Website: locked install, build, lint, tests, and look at the result.
-  - Release: the broad checks (full Raw QA, filter sweep, desktop and mobile)
-    run once per release, not per PR.
+  - Release: batch tested merges into intentional deployments (target 2–5 per
+    active day, fewer when possible); broad Raw QA, filter sweep, desktop and
+    mobile checks once per release. See [deployment](docs/operations/deployment.md).
 - Keep the CI checks in `.github/workflows/ci.yml`. Never suppress failures,
   weaken assertions or raise thresholds. Report skipped and failed tests
   honestly. Real-data checks use the existing R2 validation route in
