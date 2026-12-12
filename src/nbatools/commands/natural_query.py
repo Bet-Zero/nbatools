@@ -5184,6 +5184,17 @@ def _league_margin_ask(parsed: dict) -> str | None:
     return "all_time" if all_time and not named_scope else "as_parsed"
 
 
+# "best players on/for the Warriors", "Warriors best players": not "when their
+# best players rest", an availability filter.
+_TEAM_BEST_PLAYERS = re.compile(
+    r"\bbest\s+players\b(?!.*\b(?:rest|rests|resting|sits?|sitting|out|miss|misses|missing"
+    r"|without|injured|play|plays|playing)\b)"
+)
+
+# "record with the best players", "when their best players": who played.
+_WITH_BEST_PLAYERS = re.compile(r"\b(?:with|without|when)\s+(?:\w+\s+){0,2}best\s+players\b")
+
+
 def _route_parsed_query(parsed: dict) -> dict:
     q = parsed["normalized_query"]
     season = parsed["season"]
@@ -5276,7 +5287,15 @@ def _route_parsed_query(parsed: dict) -> dict:
     rookie_leaderboard_boundary = parsed.get("rookie_leaderboard_boundary", False)
     sophomore_leaderboard_boundary = parsed.get("sophomore_leaderboard_boundary", False)
     team_leader_stat = parsed.get("team_leader_stat")
-    subjective_best_player = parsed.get("subjective_best_player", False)
+    subjective_best_player = parsed.get("subjective_best_player", False) or (
+        # "best players on the Warriors" names no stat either: the same
+        # subjective ask ("best players on the Warriors in scoring" ranks).
+        team is not None
+        and stat is None
+        and team_leader_stat is None
+        and bool(_TEAM_BEST_PLAYERS.search(q))
+        and not _WITH_BEST_PLAYERS.search(q)
+    )
     multi_player_aggregate = parsed.get("multi_player_aggregate", False)
     role_leaderboard_boundary = parsed.get("role_leaderboard_boundary", False)
     team_bench_scoring_boundary = parsed.get("team_bench_scoring_boundary", False)
