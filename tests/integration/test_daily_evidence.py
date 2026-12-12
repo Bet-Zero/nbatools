@@ -200,23 +200,41 @@ def test_receipt_and_tampering(transition):
 @pytest.mark.needs_data
 def test_rehashing_a_historical_replacement_or_repointing_a_borrow_fails(transition):
     approval, receipt = transition
+    protected = {
+        "metadata/player-game-index.json",
+        "metadata/roster-sources/historical-v1.json",
+        "metadata/historical_clocks.json",
+        "raw/historical_clocks.csv",
+    }
+    paths = [row["path"] for row in receipt["manifest"]["files"]]
+    protected.intersection_update(paths)
+    for prefix in (
+        "raw/games/",
+        "processed/verified_player_games/",
+        "raw/historical_clock_sources/",
+    ):
+        if sample := next((path for path in paths if path.startswith(prefix)), None):
+            protected.add(sample)
+    assert any(path.startswith("raw/games/") for path in protected)
     for mutate in (
         {"storage_generation": "unknown-source"},
         {"sha256": "a" * 64, "storage_generation": None},
     ):
-        altered = deepcopy(receipt)
-        historical = next(
-            row for row in altered["manifest"]["files"] if row["path"].startswith("raw/games/")
-        )
-        historical.update(mutate)
-        if historical["storage_generation"] is None:
-            historical.pop("storage_generation")
-        altered["prepared_manifest_sha256"] = evidence.sha(manifest_bytes(altered["manifest"]))
-        with pytest.raises(ValueError, match="reuse origin|out-of-scope"):
-            evidence.verify_transition(
-                altered,
-                replace(approval, prepared_manifest_sha256=altered["prepared_manifest_sha256"]),
-            )
+        for path in sorted(protected):
+            altered = deepcopy(receipt)
+            historical = next(row for row in altered["manifest"]["files"] if row["path"] == path)
+            historical.update(mutate)
+            if historical["storage_generation"] is None:
+                historical.pop("storage_generation")
+                changed = altered["observation"]["changed_files"]
+                changed.append(path)
+                changed.sort()
+            digest = evidence.sha(manifest_bytes(altered["manifest"]))
+            altered["prepared_manifest_sha256"] = digest
+            with pytest.raises(ValueError, match="reuse origin|out-of-scope"):
+                evidence.verify_transition(
+                    altered, replace(approval, prepared_manifest_sha256=digest)
+                )
 
 
 @pytest.mark.needs_data

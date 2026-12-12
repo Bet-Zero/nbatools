@@ -38,6 +38,7 @@ from nbatools.pipeline.generation_publication import (
     _write_generation_manifest,
     validate_staged_generation,
 )
+from nbatools.pipeline.local_snapshot import check_tree
 from nbatools.pipeline.official_schedule import (
     official_final_rows,
     validate_schedule_game_coverage,
@@ -435,6 +436,9 @@ def prepare_candidate(
     active, withheld = context_after(prior, hashed_inputs, len(players))
     if all(hashed_inputs[row["path"]] == row["file_sha256"] for row in core):
         generation = receipt["generation_id"]
+        # A quiet slate still runs the builders. An unintended write elsewhere
+        # must fail even if the current core would otherwise be a no-op.
+        check_tree(stage, receipt["manifest_sha256"], generation)
         footprint = {"planned_candidate_puts": 0, "planned_candidate_write_bytes": 0}
     else:
         if prior.get("supplemental_files"):
