@@ -576,3 +576,39 @@ def test_close_finals_and_close_quarters_are_different_samples(restored_data):
     assert {r.player_id: r.value for r in result.rows} == expected
     assert {(r.player_id, g) for r in result.rows for g in r.game_ids} == selected
     assert ask(**options, steps=[{"stat": "abs_margin", "max_value": 5}]).rows[0].value == 344
+
+
+def test_current_roles_and_service_are_bound_to_actual_player_games(restored_data):
+    source = restored_data / "raw/player_game_starter_roles/2026-27_regular_season.csv"
+    opts = dict(season="2026-27", subject="player", calculation="total", rank="desc")
+    role = {"field": "role", "value": "starter"}
+    if not source.is_file():
+        with pytest.raises(EvidenceUnavailable):
+            ask(**opts, steps=[role])
+        return
+    with source.open() as stream:
+        starters = {
+            (r["game_id"].zfill(10), r["team_id"], r["player_id"])
+            for r in csv.DictReader(stream)
+            if r["starter_position_raw"].strip()
+        }
+    assert len(starters) == 3550
+    boxes = list(records(restored_data, "player_game_stats", "2026-27"))
+    for first in (True, False):
+        expected = {}
+        for r in boxes:
+            if ((r["game_id"], r["team_id"], r["player_id"]) in starters) == first:
+                expected.setdefault(int(r["player_id"]), {})[r["game_id"]] = int(r["pts"])
+        step = role if first else {"field": "role", "value": "bench"}
+        result = ask(**opts, steps=[step, {"stat": "experience_years", "min_value": 0}])
+        assert result.complete and not result.excluded
+        assert result.group_count == len(expected)
+        assert result.matched.performances == (
+            len(starters) if first else len(boxes) - len(starters)
+        )
+        totals = {who: sum(games.values()) for who, games in expected.items()}
+        for row in result.rows:
+            assert set(row.game_ids) == set(expected[row.player_id])
+            assert row.value == totals[row.player_id]
+            assert row.rank == 1 + sum(n > row.value for n in totals.values())
+            assert row.tied == sum(n == row.value for n in totals.values())

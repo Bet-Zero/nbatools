@@ -2,7 +2,7 @@
 
 from nbatools.data.identity.alignment import historical_alignment
 from nbatools.data.optional import national_tv
-from nbatools.data.participation.rosters import attach_population
+from nbatools.data.participation.rosters import attach_population, require_role_evidence
 from nbatools.data.player_games import CoverageGap, EvidenceUnavailable, team_rows
 from nbatools.data.schemas import normalize_season_type
 from nbatools.data.verified import read_csv
@@ -29,6 +29,7 @@ def _read(dataset, season, kind):
 
 
 def _roles(rows, season, kind):
+    require_role_evidence(season, kind)
     roles = _read("player_game_starter_roles", season, kind)
     if not (
         roles.role_source_trusted.eq(1)
