@@ -42,7 +42,9 @@ def _rows(kind: str, seasons, start: str, end: str) -> pd.DataFrame:
 def test_pistons_record_since_january():
     executed = _execute("pistons record since january")
     assert executed.route == "team_record"
-    rows = _rows("team_game_stats", ("2024-25", "2025-26"), "2025-01-01", "2025-12-15")
+    # "Since" has no end: every loaded game from January 1 (the pinned data
+    # holds all of 2025-26, past the test clock).
+    rows = _rows("team_game_stats", ("2024-25", "2025-26"), "2025-01-01", "9999-12-31")
     pistons = rows[rows["team_abbr"] == "DET"]
     assert pistons["season"].nunique() == 2
     summary = executed.result.to_dict()["sections"]["summary"][0]
