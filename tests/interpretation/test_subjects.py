@@ -313,3 +313,21 @@ def test_participant_scope_survives_alternatives():
 def test_single_game_threshold_can_qualify_a_count():
     q = ask("How many players had 20 points in a game in 2025-26?")
     assert q.calculation == "distinct_players" and q.steps[0].min_value == 20
+
+
+@pytest.mark.parametrize(
+    "name", ["Orlando Robinson", "Allan Houston", "Sean May", "Nick Van Exel", "P.J. Washington"]
+)
+def test_whole_player_name_precedes_partial_city_month_and_abbreviation(name):
+    names = {name.replace(".", "").lower(): 12}
+    q = translate(f"{name} total points vs Boston in 2025-26", resolver=names.get)
+    assert q.player_ids == (12,) and q.team_ids is None and q.opponent_ids == (BOS,)
+    assert q.start_date is None and q.end_date is None
+
+
+def test_washington_abbreviation_is_not_the_question_verb():
+    from nbatools.data.identity.alignment import WAS
+
+    assert ask("WAS record in 2025-26").team_ids == (WAS,)
+    assert ask("Luka total points against WAS in 2025-26").opponent_ids == (WAS,)
+    assert ask("What was Luka's scoring average in 2025-26?").team_ids is None

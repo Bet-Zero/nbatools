@@ -35,7 +35,7 @@ from nbatools.interpretation.measures import (
     STAT as _METRIC,
 )
 from nbatools.interpretation.sequences import extract_sequence, extract_window
-from nbatools.interpretation.subjects import direct_ids, subjects
+from nbatools.interpretation.subjects import direct_ids, full_names, subjects
 from nbatools.interpretation.views import extract_view
 
 _GAMES = r"(?:(?:such|qualifying|matching) )?(?:games?|appearances?|gp|meetings?)\b"
@@ -125,6 +125,11 @@ def interpret(
     query: str, *, resolver: Resolver = player_id
 ) -> tuple[PlayerGameRequest, tuple[str, ...]]:
     """Translate the complete question and report applied defaults without querying statistics."""
+    with player_identity_context():
+        return _translate(query, resolver)
+
+
+def _translate(query: str, resolver: Resolver):
     text = normalize(query)
     if not text or len(text.split()) > 128:
         raise Clarification("Ask a single basketball question.")
@@ -135,6 +140,7 @@ def interpret(
     if re.search(r"\b(?:(?:point|shooting) guards?|(?:power|small) forwards?)\b", text):
         raise Unsupported("Position evidence covers guards, forwards and centers.")
     text, game_ids = direct_ids(text)
+    text = full_names(text, resolver)
     text, basis = extract_basis(text, game_ids)
     text = canonicalize(text)
     slots = _Slots()
@@ -188,19 +194,18 @@ def interpret(
     markers = iter(range(len(conditions)))
     remaining = re.sub("!", lambda m: f"!{next(markers)}", remaining)
     remaining = bind_owners(remaining, conditions)
-    with player_identity_context():
-        text, scope = subjects(
-            remaining,
-            conditions,
-            calendar["season"],
-            calendar["season_type"],
-            slots.notes,
-            resolver,
-            end_season=calendar["end_season"],
-            lineup=basis == "lineup",
-            player_scope=context.players,
-            team_scope=context.teams or bool(RATINGS.intersection(remaining.split())),
-        )
+    text, scope = subjects(
+        remaining,
+        conditions,
+        calendar["season"],
+        calendar["season_type"],
+        slots.notes,
+        resolver,
+        end_season=calendar["end_season"],
+        lineup=basis == "lineup",
+        player_scope=context.players,
+        team_scope=context.teams or bool(RATINGS.intersection(remaining.split())),
+    )
     text = re.sub(r"\( *\)", " ", text)
     # A game-level question with no player or team named counts NBA games once.
     league_games = (

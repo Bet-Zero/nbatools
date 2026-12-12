@@ -8,6 +8,7 @@ from nbatools.data.identity.aliases import TEAM_ALIASES
 from nbatools.data.identity.entity_resolution import (
     canonical_player_names_by_id,
     player_ids_for_name,
+    resolve_player,
     resolve_team,
 )
 from nbatools.data.identity.franchise import franchise_team_id
@@ -92,6 +93,23 @@ _FRANCHISE_NAMES = {
 }
 
 
+def full_names(text: str, resolver: Resolver):
+    """Protect whole identities before a city, month or another token takes part of one."""
+    words = text.split()
+    i = 0
+    while i < len(words):
+        if words[i][0].isalpha() and words[i] not in _RESERVED:
+            for end in range(min(i + 5, len(words)), i + 1, -1):
+                phrase = " ".join(words[i:end])
+                if resolver is player_id and not resolve_player(phrase).is_confident:
+                    continue
+                if pid := resolver(phrase):
+                    words[i:end] = [f"@p{pid}"]
+                    break
+        i += 1
+    return " ".join(words)
+
+
 def direct_ids(text: str):
     """Recognize labelled IDs before extracting years or other numbers."""
     text = re.sub(r"\bplayer (?:id |#)([1-9][0-9]{0,8})\b", r"@p\1", text)
@@ -125,10 +143,19 @@ def _clubs(text: str, scope: Subjects, season: str, notes: list[str]):
     pieces = []
     for match in _TEAM.finditer(text):
         name = match["name"]
-        if name == "was" or name == "min" and re.match(r" \d", text[match.end() :]):
-            continue
         before = text[previous or 0 : match.start()]
-        if name == "washington" and re.search(r"\bpj $", before):
+        if name == "was" and not (
+            match["vs"]
+            or before.endswith("for ")
+            or (
+                not before
+                and re.match(
+                    r" (?:record|stats|games?|teams?|home|away|road)\b", text[match.end() :]
+                )
+            )
+        ):
+            continue
+        if name == "min" and re.match(r" \d", text[match.end() :]):
             continue
         abbr = _NAMES.get(name) or resolve_team(name).resolved
         if abbr in _HISTORICAL:
@@ -372,6 +399,8 @@ def subjects(
             elif not role and scope.opponents:
                 if resolver is not player_id:
                     raise Clarification("Specify teammate or opponent.")
+                if phrase.startswith("@p"):
+                    phrase = canonical_player_names_by_id().get(str(pid), phrase)
                 fragment = phrase.split()[-1]
                 sides = _same_side(fragment, scope, season, competition).get(pid, set())
                 if len(sides) != 1:
