@@ -11,6 +11,7 @@ from http.client import HTTPException
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from nbatools.operations import daily_evidence
 from nbatools.operations.deployment_monitoring import snapshot_live_gap_matches
 
 REPOSITORY = "Bet-Zero/nbatools"
@@ -432,7 +433,49 @@ def _verified_publication(client, release, run_id, receipt, receipt_digest):
     return VerifiedPublication(generation, manifest, state, run_id, commit, receipt_digest)
 
 
-def resolve_verified_publication(client: GitHubPublicationEvidence) -> VerifiedPublication:
+def _verified_daily(client, release, run_id, receipt, digest, authority):
+    """Scheduled publications require a separately authorized code and predecessor."""
+
+    if authority is None:
+        raise PublicationEvidenceError("The daily publication path has no approved authority")
+    run = client.api(f"/actions/runs/{run_id}", public_actions=True)
+    tag = release["tag_name"]
+    ref = client.api(f"/git/ref/tags/{tag}")
+    if (
+        type(run["id"]) is not int
+        or str(run["id"]) != run_id
+        or run["repository"]["full_name"] != REPOSITORY
+        or run["path"] != daily_evidence.WORKFLOW_PATH
+        or run["event"] != "schedule"
+        or run["head_branch"] != "main"
+        or run["head_sha"] != authority.code_sha
+        or type(run["run_attempt"]) is not int
+        or run["run_attempt"] != 1
+        or run["status"] != "completed"
+        or run["conclusion"] != "success"
+        or ref["ref"] != f"refs/tags/{tag}"
+        or ref["object"]["type"] != "commit"
+        or ref["object"]["sha"] != authority.code_sha
+        or not _time(run["created_at"])
+        <= _time(receipt["checked_at"])
+        <= _time(receipt["verified_pointer"]["published_at"])
+        <= _time(release["published_at"])
+    ):
+        raise PublicationEvidenceError("Daily receipt does not bind a completed scheduled run")
+    generation = daily_evidence.verify_daily_receipt(receipt, authority, rehearsal=False)
+    return VerifiedPublication(
+        generation,
+        receipt["prepared_manifest_sha256"],
+        daily_evidence.SWITCH,
+        run_id,
+        authority.code_sha,
+        digest,
+    )
+
+
+def resolve_verified_publication(
+    client: GitHubPublicationEvidence, *, daily: daily_evidence.DailyAuthority | None = None
+) -> VerifiedPublication:
     """Select the latest accepted pointer switch without trusting the serving app."""
     try:
         releases = client.api("/releases?per_page=100")
@@ -448,6 +491,8 @@ def resolve_verified_publication(client: GitHubPublicationEvidence) -> VerifiedP
             state = receipt["publication_state"]
             if state in NON_SWITCH_STATES:
                 continue
+            if state == daily_evidence.SWITCH:
+                return _verified_daily(client, release, run_id, receipt, receipt_digest, daily)
             if state not in VERIFIED_STATES:
                 raise PublicationEvidenceError("Unrecognized durable publication outcome")
             return _verified_publication(client, release, run_id, receipt, receipt_digest)

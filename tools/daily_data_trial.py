@@ -21,6 +21,7 @@ from nbatools.data.generation_manifest import (
     plan_object_reuse,
 )
 from nbatools.data.qualified_slices import RECEIPT, build_receipt, directory
+from nbatools.operations.daily_evidence import DAILY_DATASETS, candidate_name
 from nbatools.pipeline import (
     build_game_features,
     build_league_season_stats,
@@ -282,23 +283,6 @@ def build_candidate(work, stage, schedule_raw, teams, players):
         os.chdir(previous)
 
 
-# Only these existing current regular-season datasets may be rebuilt routinely.
-# New datasets and changes to a producer schema need separate qualification.
-DAILY_DATASETS = frozenset(
-    {
-        "games",
-        "schedule",
-        "team_game_stats",
-        "player_game_stats",
-        "team_game_features",
-        "game_features",
-        "schedule_context_features",
-        "player_game_features",
-        "league_season_stats",
-    }
-)
-
-
 def _header(path):
     with path.open("rb") as stream:
         return stream.readline().rstrip(b"\r\n")
@@ -416,9 +400,7 @@ def prepare_candidate(
         )
         _write(slice_root / RECEIPT, refreshed)
         hashed_inputs[RECEIPT] = sha256((slice_root / RECEIPT).read_bytes()).hexdigest()
-        hashed_inputs["base"] = receipt["manifest_sha256"]
-        fingerprint = sha256(json.dumps(hashed_inputs, sort_keys=True).encode()).hexdigest()
-        generation = f"daily-shadow-{fingerprint[:24]}"
+        generation = candidate_name(hashed_inputs, receipt["manifest_sha256"])
         (stage / MANIFEST_PATH).unlink()
         _write_generation_manifest(stage, generation)
         candidate_manifest = validate_staged_generation(stage, generation)

@@ -1,0 +1,242 @@
+"""Verify one routine transition against independent code and predecessor pins.
+
+There is deliberately no ambient authority. A monitor must supply the trusted
+previous publication and approved code. An isolated rehearsal can never stand
+in for a hosted switch. No network clients or writers are used here.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from nbatools.data.generation_manifest import manifest_bytes, parse_generation_files
+from nbatools.data.qualified_slices import RECEIPT, _validate_receipt, directory
+
+SEASON = "2026-27"
+KIND = "Regular Season"
+SLICE = directory(SEASON, KIND)
+RAW = frozenset({"games", "schedule", "team_game_stats", "player_game_stats"})
+PROCESSED = frozenset(
+    {
+        "team_game_features",
+        "game_features",
+        "schedule_context_features",
+        "player_game_features",
+        "league_season_stats",
+    }
+)
+DAILY_DATASETS = RAW | PROCESSED
+FILES = {
+    f"{layer}/{name}/{SLICE.name}.csv"
+    for layer, names in (("raw", RAW), ("processed", PROCESSED))
+    for name in names
+}
+SOURCES = {
+    "schedule": "nba_stats/json/scheduleleaguev2/2027.json",
+    "finder": "nba_stats/json/leaguegamefinder/2027/regular-season.json",
+    "player_logs": "nba_stats/json/playergamelogs/2027/regular-season_base_totals.json",
+}
+WORKFLOW_PATH = ".github/workflows/daily-core-refresh.yml"
+SWITCH = "daily_core_verified"
+REHEARSAL = "isolated_daily_core_verified"
+GIT = re.compile("[0-9a-f]{40}")
+SHA = re.compile("[0-9a-f]{64}")
+
+
+@dataclass(frozen=True)
+class DailyAuthority:
+    code_sha: str
+    base_generation: str
+    base_manifest_sha256: str
+    base_receipt_sha256: str
+
+
+def sha(raw: bytes) -> str:
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _require(condition, reason):
+    if not condition:
+        raise ValueError(f"Invalid daily evidence: {reason}")
+
+
+def _time(value):
+    stamp = datetime.fromisoformat(value)
+    _require(stamp.utcoffset() is not None, "timestamp requires a timezone")
+    return stamp
+
+
+def candidate_name(hashes: dict, base_sha256: str) -> str:
+    fingerprint = sha(json.dumps({**hashes, "base": base_sha256}, sort_keys=True).encode())
+    return f"daily-shadow-{fingerprint[:24]}"
+
+
+def _scope(manifest, generation, digest, raw):
+    _require(sha(manifest_bytes(manifest)) == digest, "manifest identity")
+    entries = parse_generation_files(manifest, generation)
+    item = entries[str(SLICE / RECEIPT)]
+    _require(
+        sha(raw.encode()) == item.sha256 and len(raw.encode()) == item.size_bytes, "slice body"
+    )
+    scope = json.loads(raw)
+    bound = _validate_receipt(scope, SEASON, KIND)
+    datasets = scope["validation"]["datasets"]
+    _require(
+        {row["path"] for row in datasets} == FILES
+        and {row["name"] for row in datasets} == DAILY_DATASETS
+        and len(datasets) == len(DAILY_DATASETS)
+        and scope["unqualified_metrics"] == {"team_game_stats": ["tov"]},
+        "season, dataset or metric scope",
+    )
+    for path, expected in {**bound, RECEIPT: sha(raw.encode())}.items():
+        _require(entries[str(SLICE / path)].sha256 == expected, "slice bytes")
+    return entries, scope
+
+
+def _sources(receipt, scope):
+    report = receipt["observation"]
+    revision = report["source_revision"]
+    sources = report["sources"]
+    _require(GIT.fullmatch(revision) and set(sources) == set(SOURCES), "archive identity")
+    for key, path in SOURCES.items():
+        item = sources[key]
+        _require(
+            item["path"] == path
+            and item["revision"] == revision
+            and GIT.fullmatch(item["blob"])
+            and SHA.fullmatch(item["sha256"]),
+            "source revision, path or digest",
+        )
+    boxes = report.get("exact_boxes", {})
+    _require(len(boxes) <= 10, "excessive reconciliations")
+    for gid, item in boxes.items():
+        url = (
+            f"https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-stats-raw/{revision}"
+            f"/nba_stats/json/boxscoretraditionalv3/2027/{gid}.json"
+        )
+        _require(
+            re.fullmatch("00226[0-9]{5}", gid)
+            and item["url"] == url
+            and SHA.fullmatch(item["sha256"])
+            and type(item["bytes"]) is int
+            and 0 < item["bytes"] <= 100000,
+            "exact box source",
+        )
+    schedule = sources["schedule"]
+    checked = _time(receipt["checked_at"])
+    capture = _time(schedule["source_as_of"])
+    _require(
+        capture <= _time(report["source_committed_at"]) <= checked
+        and checked == _time(schedule["checked_at"])
+        and checked - capture <= timedelta(hours=24 if report["yesterday_games"] else 72)
+        and schedule["source_as_of"] == scope["source_as_of"]
+        and schedule["sha256"] == scope["source_schedule_sha256"],
+        "schedule cutoff or stale observation",
+    )
+    sizes = {d["name"]: d["row_count"] for d in scope["validation"]["datasets"]}
+    _require(
+        sizes["games"] == schedule["reported_finals"] == report["finals"]
+        and sizes["team_game_stats"] == report["team_rows"] == sizes["games"] * 2
+        and sizes["player_game_stats"] == report["player_rows"]
+        and sizes["schedule"] == schedule["scheduled_rows"]
+        and report["latest_complete_slate"] == scope["through"],
+        "final populations",
+    )
+
+
+def verify_transition(receipt: dict, authority: DailyAuthority):
+    """Authenticate both manifests, including every immutable reuse origin."""
+    base = authority.base_generation
+    generation = receipt["generation_id"]
+    _require(
+        type(receipt["schema_version"]) is int
+        and receipt["schema_version"] == 1
+        and GIT.fullmatch(authority.code_sha)
+        and receipt["workflow_sha"] == authority.code_sha
+        and receipt["base_generation"] == base
+        and receipt["base_manifest_sha256"] == authority.base_manifest_sha256
+        and SHA.fullmatch(authority.base_receipt_sha256)
+        and receipt["base_receipt_sha256"] == authority.base_receipt_sha256
+        and generation != base,
+        "authority or predecessor",
+    )
+    before, old = _scope(
+        receipt["base_manifest"], base, authority.base_manifest_sha256, receipt["base_slice"]
+    )
+    after, new = _scope(
+        receipt["manifest"], generation, receipt["prepared_manifest_sha256"], receipt["slice"]
+    )
+    _require(set(before) == set(after), "added or missing object")
+    changed = []
+    for name, entry in after.items():
+        prior = before[name]
+        if (prior.sha256, prior.size_bytes) == (entry.sha256, entry.size_bytes):
+            _require(entry.storage_generation == (prior.storage_generation or base), "reuse origin")
+        else:
+            _require(entry.storage_generation is None, "changed object was borrowed")
+            changed.append(name)
+    allowed = {str(SLICE / path) for path in (*FILES, RECEIPT)}
+    _require(
+        set(changed) <= allowed
+        and len(changed) > 1
+        and str(SLICE / RECEIPT) in changed
+        and sorted(changed) == receipt["observation"]["changed_files"]
+        and old.get("supplemental_files") == new.get("supplemental_files")
+        and new["through"] >= old["through"]
+        and _time(new["source_as_of"]) >= _time(old["source_as_of"]),
+        "out-of-scope or stale candidate",
+    )
+    inputs = {path: after[str(SLICE / path)].sha256 for path in (*FILES, RECEIPT)}
+    _require(generation == candidate_name(inputs, authority.base_manifest_sha256), "candidate ID")
+    _sources(receipt, new)
+    return new
+
+
+def verify_daily_receipt(receipt: dict, authority: DailyAuthority, *, rehearsal: bool):
+    """Check an externally authenticated receipt. Never infer authority from its fields."""
+    scope = verify_transition(receipt, authority)
+    generation = receipt["generation_id"]
+    manifest = receipt["prepared_manifest_sha256"]
+    pointer = receipt["verified_pointer"]
+    _require(
+        receipt["publication_state"] == (REHEARSAL if rehearsal else SWITCH)
+        and receipt["target"] == ("isolated" if rehearsal else "r2")
+        and pointer["generation_id"] == generation
+        and pointer["previous_generation_id"] == authority.base_generation
+        and pointer["manifest_sha256"] == manifest
+        and type(pointer["schema_version"]) is int
+        and pointer["schema_version"] == 1,
+        "target or pointer",
+    )
+    backup = receipt["backup"]
+    _require(
+        backup["generation_id"] == generation
+        and backup["manifest_sha256"] == manifest
+        and SHA.fullmatch(backup["archive_sha256"])
+        and backup["files"] == len(receipt["manifest"]["files"])
+        and backup["verified"] is True,
+        "independent backup",
+    )
+    before = receipt["candidate_probe"]
+    after = receipt["served_probe"]
+    _require(
+        before == after
+        and before["generation"] == generation
+        and before["cutoff"] == scope["through"]
+        and before["health"] == "ok"
+        and before["ready"] is True
+        and before["freshness"] == "fresh"
+        and before["monitor"] is True
+        and before["missing_due_games"] == []
+        and before["checked_at"] == receipt["checked_at"]
+        and set(before["answers"])
+        == {"historical", "current_record", "current_blocks", "current_assists"}
+        and all(SHA.fullmatch(value) for value in before["answers"].values())
+        and before["answers"] == receipt["reference_answers"],
+        "serving, snapshot freshness or answer evidence",
+    )
+    return generation
