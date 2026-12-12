@@ -28,7 +28,7 @@ def parse(text):
         ("on 2026-12-04", "2026-12-04", "2026-12-04", "2026-27"),
         ("through December 4, 2026", None, "2026-12-04", "2026-27"),
         ("before December 4th 2026", None, "2026-12-03", "2026-27"),
-        ("after Jan 1, 2024", "2024-01-02", None, "2023-24"),
+        ("in 2023–24 after Jan 1, 2024", "2024-01-02", None, "2023-24"),
         ("between October 21 and December 4, 2025", "2025-10-21", "2025-12-04", "2025-26"),
         ("from November to January 2024", "2023-11-01", "2024-01-31", "2023-24"),
     ],
@@ -118,3 +118,14 @@ def test_single_season_records_rank_the_subject_season():
         assert q.groups == ("player", "game") and q.limit == 1
         with pytest.raises(Clarification):
             translate("Luka best scoring season", resolver={"luka": 1}.get)
+
+
+def test_open_calendar_boundaries_share_the_same_end_season():
+    after = parse("after December 31, 2025")
+    assert after == parse("since January 1, 2026")
+    assert after.start_date == date(2026, 1, 1) and after.end_season == "2026-27"
+    assert parse("after January") == parse("since February 2026")
+    assert parse("after January 2024 in the playoffs").end_season == "2025-26"
+    scoped = parse("in 2025-26 after December 31, 2025")
+    assert scoped == parse("in 2025-26 since January 1, 2026")
+    assert scoped.season == "2025-26" and scoped.end_season is None

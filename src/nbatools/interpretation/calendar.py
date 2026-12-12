@@ -135,12 +135,10 @@ def _bounds(match, tokens, now, span, latest):
         return None, end
     if prefix == "before":
         return None, start - _DAY
-    if prefix == "after":
-        return end + _DAY, None
-    if prefix in {"since", "from"}:
+    if prefix in {"since", "from", "after"}:
         if not span and start > now and not re.search(_YEAR, tokens[0]):
-            start = _period(tokens[0], now, anchor - 1)[0]
-        return start, None
+            start, end = _period(tokens[0], now, anchor - 1)
+        return (end + _DAY if prefix == "after" else start), None
     return start, end
 
 
@@ -191,7 +189,7 @@ def extract_calendar(text: str, notes: list[str], game_ids: list[str], *, histor
             raise Clarification("Check the calendar day and date range.") from exc
         text = _DATES.sub(" ", text)
         inferred = tuple(int(season_for_date(day)[:4]) for day in (first or last, last or first))
-        if match[1] in {"since", "from"} and not last and not span:
+        if first and not last and not span:
             inferred = (inferred[0], latest)
         if span and (inferred[0] < span[0] or inferred[1] > span[1]):
             raise Clarification("Choose calendar dates within the requested season range.")
