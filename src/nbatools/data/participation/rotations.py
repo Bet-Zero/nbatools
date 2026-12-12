@@ -109,7 +109,9 @@ def resolve_rotations(rows: pd.DataFrame, suffix: str) -> None:
         return
     games = read_csv(f"raw/games/{suffix}", dtype={"game_id": str})
     games["game_id"] = games.game_id.str.zfill(10)
-    by_id = games.set_index("game_id", drop=False, verify_integrity=True)
+    by_id = games.set_index("game_id", drop=False)
+    if not by_id.index.is_unique:
+        raise ValueError("Duplicate rotation game")
     for gid in sorted({path.name[:10] for path in pairs}):
         if not re.fullmatch("[0-9]{10}", gid) or gid not in by_id.index:
             raise ValueError("Unknown rotation game")
