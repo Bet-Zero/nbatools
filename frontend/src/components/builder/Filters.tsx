@@ -15,7 +15,7 @@ import {
   advanced,
   negative,
   playerOnly,
-  rates,
+  percentages,
   ratings,
 } from "../../lib/search";
 import { measureAllowed } from "./sources";
@@ -38,8 +38,7 @@ function thresholdUnit(stat: Metric) {
   if (stat === "pace") return "Possessions per 48 minutes";
   if (ratings.has(stat)) return "Points per 100 possessions";
   if (stat === "efg_pct" || stat === "ts_pct") return "Fraction (1 = 100%)";
-  if (rates.has(stat) || stat === "standing_pct" || stat === "pregame_pct")
-    return "Fraction (0–1)";
+  if (percentages.has(stat)) return "Fraction (0–1)";
   return null;
 }
 

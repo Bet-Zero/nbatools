@@ -1298,3 +1298,36 @@ it("distinguishes game extremes from rate answers and preserves rating units", (
   expect(result).toHaveTextContent("95.43 Defensive rating");
   expect(result).not.toHaveTextContent("95.43%");
 });
+
+it("shows percentage conditions consistently while retaining their different wire scales", () => {
+  const fixed = answer({
+    request: {
+      ...request,
+      steps: [
+        { stat: "usg_pct", min_value: 20.5 },
+        { stat: "fg_pct", min_value: 0.5, strict_min: true },
+        { stat: "ts_pct", min_value: 0.29, max_value: 1.125, strict_max: true },
+        { stat: "standing_pct", owner: "opponent", max_value: 0.375 },
+      ],
+    },
+  });
+  const onSearch = vi.fn();
+  const { rerender } = render(
+    <SearchForm
+      initial={fixed.request}
+      onEdit={vi.fn()}
+      onSearch={onSearch}
+      busy={false}
+    />,
+  );
+  expect(screen.getByLabelText("Percentage points (20 = 20%)")).toHaveValue(
+    20.5,
+  );
+  expect(screen.getAllByLabelText("Fraction (0–1)")[0]).toHaveValue(0.5);
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  expect(onSearch).toHaveBeenCalledWith(expect.objectContaining(fixed.request));
+  rerender(<GameAnswer result={fixed} onPage={vi.fn()} onOpen={vi.fn()} />);
+  expect(screen.getByLabelText("Query result")).toHaveTextContent(
+    "Estimated usage % ≥ 20.5% → Field goal % > 50% → True shooting % [29%, 112.5%) → Opponent Standings win % ≤ 37.5%",
+  );
+});

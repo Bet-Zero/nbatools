@@ -90,6 +90,11 @@ export const rates = new Set<Metric>([
   "ts_pct",
   "win_pct",
 ]);
+export const percentages = new Set<Metric>([
+  ...rates,
+  "standing_pct",
+  "pregame_pct",
+]);
 export const playerOnly = new Set<Metric>([
   "plus_minus",
   "game_score",
@@ -167,6 +172,17 @@ export function metricLabel(metric: Metric, period?: GameRequest["period"]) {
   return metricLabels[metric];
 }
 
+const asPercent = new Intl.NumberFormat("en-US", {
+  style: "percent",
+  maximumSignificantDigits: 17,
+  useGrouping: false,
+});
+
+function threshold(metric: Metric, value?: number | null) {
+  if (value == null || !percentages.has(metric)) return value;
+  return advanced.has(metric) ? value + "%" : asPercent.format(value);
+}
+
 function describeStep(
   step: Step,
   names?: Names,
@@ -210,13 +226,16 @@ function describeStep(
     ]
       .filter(Boolean)
       .join(" ");
-  const { min_value: low, max_value: high } = step;
+  const low = threshold(step.stat, step.min_value);
+  const high = threshold(step.stat, step.max_value);
   const bounds =
     low == null
       ? (step.strict_max ? "< " : "≤ ") + high
       : high == null
         ? (step.strict_min ? "> " : "≥ ") + low
-        : high === low && !step.strict_min && !step.strict_max
+        : step.max_value === step.min_value &&
+            !step.strict_min &&
+            !step.strict_max
           ? "= " + low
           : (step.strict_min ? "(" : "[") +
             low +
