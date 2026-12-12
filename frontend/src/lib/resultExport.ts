@@ -36,7 +36,8 @@ export function exportScope(result: GameResult) {
   );
 }
 
-function fields(row: ResultRow, lineup = false): ReportRow {
+function fields(row: ResultRow, result: GameResult): ReportRow {
+  const lineup = result.request.basis === "lineup";
   return {
     group: row.label ?? null,
     ...row.group,
@@ -46,8 +47,7 @@ function fields(row: ResultRow, lineup = false): ReportRow {
     player_id: row.player_id,
     player: row.player_name,
     venue: row.venue,
-    rank: row.rank,
-    tied: row.tied,
+    ...(result.complete !== false && { rank: row.rank, tied: row.tied }),
     performances: row.sample.performances,
     total: row.sample.total,
     average: row.sample.average,
@@ -92,14 +92,14 @@ function exportRows(result: GameResult): ReportRow[] {
   const log = shownLog(result);
   if (!log) {
     return rows.map((row) => ({
-      ...fields(row, request.basis === "lineup"),
+      ...fields(row, result),
       displayed_value: valueText(result, row),
       value: Array.isArray(row.value) ? row.sample.performances : row.value,
     }));
   }
   const { group, games } = log;
   return games.map(({ stats, participants, ...game }) => ({
-    ...fields(group),
+    ...fields(group, result),
     group_answer: valueText(result, group),
     ...game,
     ...stats,

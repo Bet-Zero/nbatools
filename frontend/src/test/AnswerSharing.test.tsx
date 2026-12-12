@@ -423,3 +423,40 @@ it("bounds the full wire envelope before posting or sharing, including default p
   expect(budgetError({ query: question })).toBeNull();
   expect(budgetError({ query: question + "?" })).toContain("4 KiB");
 });
+
+it("leads with the answer for complete data and the warning for partial samples", () => {
+  const ranked: GameResult = {
+    ...result,
+    request: { ...result.request, rank: "desc" },
+    drill: null,
+    complete: true,
+    notes: ["The box score identifies the starters."],
+    rows: [{ ...result.rows[0], rank: 1, value: 1344 / 38 }],
+  };
+  const { rerender } = render(
+    <GameAnswer result={ranked} onOpen={vi.fn()} onPage={vi.fn()} />,
+  );
+  const card = screen.getByLabelText("Query result");
+  const note = screen.getByRole("note");
+  expect(note).toHaveTextContent(ranked.notes[0]);
+  expect(
+    note.compareDocumentPosition(screen.getByText("35.37 PPG")) &
+      Node.DOCUMENT_POSITION_PRECEDING,
+  ).toBeTruthy();
+  expect(
+    note.compareDocumentPosition(screen.getByRole("table")) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  const partial = { ...ranked, complete: false, excluded: 42 };
+  rerender(<GameAnswer result={partial} onOpen={vi.fn()} onPage={vi.fn()} />);
+  expect(card.textContent).toMatch(/^Partial coverage/);
+  expect(card).toHaveTextContent("42 rows excluded");
+  expect(card).not.toHaveTextContent("Rank 1");
+  for (const kind of ["txt", "csv"] as const) {
+    const data = report(partial, kind);
+    expect(data).toContain("Partial");
+    expect(data).toContain("42");
+    expect(data).not.toMatch(/\brank\b|\btied\b/i);
+  }
+  expect(JSON.parse(report(partial, "json")).result).toEqual(partial);
+});

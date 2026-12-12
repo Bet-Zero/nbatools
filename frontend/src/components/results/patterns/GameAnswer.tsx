@@ -502,6 +502,25 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
   const qualifiedCount =
     subject === "team" ? qualified.teams : qualified.players;
 
+  // Keep warnings ahead of any figures. On complete, nonempty answers the
+  // sample comes first, followed by the supporting notes before the table.
+  const partial = complete === false || !!excluded;
+  const warnFirst = partial || result.context_only || !result.group_count;
+  const notes = (partial || result.notes.length > 0) && (
+    <div role="note" className={partial ? styles.notice : styles.hint}>
+      {complete === false && (
+        <strong>
+          Partial coverage · Confirmed matches only. Rankings and totals may
+          change.
+        </strong>
+      )}
+      {!!excluded && <p>{plural(excluded, "row")} excluded.</p>}
+      {result.notes.map((note, index) => (
+        <p key={index}>{note}</p>
+      ))}
+    </div>
+  );
+
   return (
     <ResultShell>
       <section aria-label="Query result" className={styles.answer}>
@@ -512,25 +531,7 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
             </Button>
           </div>
         )}
-        {(complete === false || !!excluded || result.notes.length > 0) && (
-          <div
-            role="note"
-            className={
-              complete === false || !!excluded ? styles.notice : styles.hint
-            }
-          >
-            {complete === false && (
-              <strong>
-                Partial coverage · Confirmed matches only. Rankings and totals
-                may change.
-              </strong>
-            )}
-            {!!excluded && <p>{plural(excluded, "row")} excluded.</p>}
-            {result.notes.map((note, index) => (
-              <p key={index}>{note}</p>
-            ))}
-          </div>
-        )}
+        {warnFirst && notes}
         <ResultHero
           tone="accent"
           sentence={
@@ -593,6 +594,7 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
             </>
           }
         />
+        {!warnFirst && notes}
         <ResultActions result={result} />
         {((log?.preview && log.games.length < log.group.sample.performances) ||
           split) && (
