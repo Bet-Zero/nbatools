@@ -460,3 +460,38 @@ it("leads with the answer for complete data and the warning for partial samples"
   }
   expect(JSON.parse(report(partial, "json")).result).toEqual(partial);
 });
+
+it("shows reported seconds in short appearances without inventing clocks from zeros", () => {
+  const original = result.rows[0];
+  if (!Array.isArray(original.value)) throw new Error("Expected a log");
+  const first = original.value[0];
+  const clocks: Game["stats"][] = [
+    { minutes: 0, appearance_seconds: 1 },
+    { minutes: 0, appearance_seconds: 9 },
+    { minutes: 34.25 },
+    { minutes: 0 },
+  ];
+  const games = clocks.map((stats, index) => ({
+    ...first,
+    game_id: "002250000" + (index + 1),
+    stats,
+  }));
+  const compact: GameResult = {
+    ...result,
+    request: { ...result.request, calculation: "games", metric: "minutes" },
+    unit: "games",
+    rows: [{ ...original, value: games }],
+  };
+  render(<GameAnswer result={compact} onOpen={vi.fn()} onPage={vi.fn()} />);
+  expect(screen.getByRole("columnheader", { name: "Time" })).toBeVisible();
+  for (const name of ["1s", "9s", "34.25m", "0m"]) {
+    expect(screen.getByRole("cell", { name })).toBeVisible();
+  }
+  expect(screen.queryByText("0s")).not.toBeInTheDocument();
+  fireEvent.click(
+    screen.getByRole("button", { name: /Game details.*0022500001/ }),
+  );
+  expect(
+    screen.getByRole("region", { name: "Game details" }),
+  ).toHaveTextContent("1s reported");
+});

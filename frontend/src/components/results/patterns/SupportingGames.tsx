@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import type { Game, GameResult } from "../../../api/search";
-import { gameStat } from "../../../lib/resultDisplay";
+import { amount, gameStat } from "../../../lib/resultDisplay";
 import ResultTable, { type ResultTableColumn } from "../primitives/ResultTable";
 import GameDetails from "./GameDetails";
 import styles from "./GameAnswer.module.css";
@@ -61,6 +61,9 @@ export default function SupportingGames({
         ? ["pts", "clutch_events", "fga"]
         : ["pts", "reb", "ast"];
   const keys = Array.from(new Set([...extras, ...common])).slice(0, 3);
+  const showSeconds =
+    keys.includes("minutes") &&
+    games.some((game) => typeof game.stats?.appearance_seconds === "number");
   const mixed = result.request.subject !== "team" && !result.rows[0]?.player_id;
   const columns: ResultTableColumn<Game>[] = [
     {
@@ -124,20 +127,31 @@ export default function SupportingGames({
     },
     ...keys.map((key) => ({
       key,
-      header: headers[key] ?? key.toUpperCase().replaceAll("_", " "),
+      header:
+        key === "minutes" && showSeconds
+          ? "Time"
+          : (headers[key] ?? key.toUpperCase().replaceAll("_", " ")),
       minWidth: "0",
       numeric: true,
       render: (game: Game) => {
         const stat =
           game.stats?.[key] ??
           (key === "pts" || key === "reb" || key === "ast" ? game[key] : null);
+        if (key === "minutes" && showSeconds) {
+          const seconds = game.stats?.appearance_seconds;
+          if (typeof seconds === "number") return amount(seconds) + "s";
+          if (typeof stat === "number") return amount(stat) + "m";
+        }
         return gameStat(key, stat);
       },
     })),
   ];
   return (
     <>
-      <p className={styles.hint}>Select a date for game details.</p>
+      <p className={styles.hint}>
+        Select a date for game details.
+        {showSeconds && " Times show reported seconds (s) or minutes (m)."}
+      </p>
       <ResultTable
         columns={columns}
         rows={games}
