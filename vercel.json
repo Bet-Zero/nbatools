@@ -1,11 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
-    "deploymentEnabled": {
-      "r2-validation/**": false,
-      "claude/**": false,
-      "codex/*-production-gate": false
-    }
+    "deploymentEnabled": false
   },
   "ignoreCommand": "node tools/delivery_scope.mjs vercel",
   "buildCommand": "npm --prefix frontend ci && npm --prefix frontend run build",
