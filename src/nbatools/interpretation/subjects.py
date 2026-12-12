@@ -40,7 +40,7 @@ _PERSON = re.compile(
     r"(@\d+(?: and @\d+)*)"
     r"(?: (both|each))?"
     r"(?: (not playing|did not play|dnp|out|miss(?:ing|ed)?|sitting|sits|sat|"
-    r"played|plays|playing|play|have|had|has|recorded))?"
+    r"rest|rested|rests|played|plays|playing|play|have|had|has|recorded))?"
     r"(?: (?:a |an )?(!\d+(?: and !\d+)*))?(?: (each))?"
     r"(?: (as (?:an? )?(?:teammate|opponent)|on his team|while rostered))?(?!\S)"
 )
@@ -56,7 +56,7 @@ _RESERVED = set(
         "lost losses victories defeats team teams players player season log stats statistics "
         "home away road neutral score scored league nba time times qualifying matching such "
         "compare comparison over under at least more less than exactly on as injured "
-        "left right clutch bench reserve starter starters rest rested rests"
+        "left right head clutch bench reserve starter starters rest rested rests"
     ).split()
 ) | set(METRICS)
 
@@ -68,6 +68,7 @@ class Subjects:
     teams: list[str] = field(default_factory=list)
     opponents: list[str] = field(default_factory=list)
     overall: bool = False
+    split_by_player: int | None = None
 
     @property
     def subject(self):
@@ -76,6 +77,7 @@ class Subjects:
     def fields(self):
         return dict(
             subject=self.subject,
+            split_by_player=self.split_by_player,
             player_ids=self.players or None,
             team_ids=[franchise_team_id(name) for name in self.teams] or None,
             opponent_ids=[franchise_team_id(name) for name in self.opponents] or None,
@@ -198,8 +200,31 @@ def subjects(text, conditions, season, competition, notes, resolver):
     scope.team = not explicit_players and bool(
         scope.teams or re.search(r"\b(?:record|teams?)\b", text)
     )
-    if re.search(r"\bwith and without\b", text):
-        raise Clarification("Choose with or without for this sample.")
+
+    def presence_split(match):
+        if scope.split_by_player or match[2]:
+            raise Clarification("Choose a single player for the with/without split.")
+        scope.split_by_player = names[int(match[1])][0]
+        return " "
+
+    text = re.sub(
+        r"\bwith(?: (?:and|vs|versus) | */ *)without @(\d+)(?: (?:playing|as a teammate))?"
+        r"( and @\d+)?",
+        presence_split,
+        text,
+    )
+    if re.search(r"\bhead to head\b", text):
+        match = re.search(r"@0 (?:vs|versus|and|against) @1\b", text)
+        if not match or len(names) != 2 or scope.teams:
+            raise Clarification("Which two players should be compared as opponents?")
+        # On each player's row only the other player can be on the opposing side.
+        predicate = {
+            "op": "or",
+            "conditions": [{"player_id": pid, "side": "opponent"} for pid, _ in names],
+        }
+        text = text[: match.start()] + "compare @0 and @1" + text[match.end() :]
+        text = text.replace("head to head", " ") + f" in !{len(conditions)}"
+        conditions.append(predicate)
 
     def participant(m):
         connector, role, both, group, each, action, predicate, post, as_role = m.groups()
@@ -207,8 +232,17 @@ def subjects(text, conditions, season, competition, notes, resolver):
             role = "opponent" if as_role.endswith("opponent") else "teammate"
         each = each or post
         references = [names[int(index)] for index in re.findall(r"@(\d+)", group)]
-        missed = action in {"miss", "missed", "missing", "out", "sits", "sat", "sitting"}
-        if action in {"miss", "missed"} and not scope.players:
+        reported_rest = action in {"rests", "rested", "rest"}
+        missed = reported_rest or action in {
+            "miss",
+            "missed",
+            "missing",
+            "out",
+            "sits",
+            "sat",
+            "sitting",
+        }
+        if (action in {"miss", "missed"} or reported_rest) and not scope.players:
             scope.team = True
             scope.overall = not scope.teams
         witness = (
@@ -259,6 +293,8 @@ def subjects(text, conditions, season, competition, notes, resolver):
                     raise Clarification("Should the player be a teammate or opponent?")
                 side = next(iter(sides))
             step = {"player_id": pid, "side": side, "state": state}
+            if reported_rest:
+                step["reason"] = "reported_rest"
             if predicate:
                 if state != "with":
                     raise Clarification("Whose statistic should be filtered during the absence?")
@@ -268,4 +304,6 @@ def subjects(text, conditions, season, competition, notes, resolver):
         return " " + " and ".join(markers) + " "
 
     text = _PERSON.sub(participant, text)
+    if scope.split_by_player in scope.players:
+        raise Clarification("Whose results should be compared with and without that player?")
     return " ".join(text.split()), scope

@@ -23,6 +23,7 @@ NAMES = {
     "jokic": 7,
     "durant": 8,
     "kevin durant": 8,
+    "head": 9,
 }
 
 
@@ -215,3 +216,35 @@ def test_split_dimensions():
     assert q.groups == ("player", "team", "season")
     q = ask("LeBron scoring average in wins vs losses")
     assert q.groups == ("player", "outcome")
+
+
+def test_split_is_a_group_not_a_constraint():
+    for separator in ("and", "vs", "/"):
+        q = ask(f"Lakers record with {separator} without Maxi Kleber in 2025–26")
+        assert q.steps == () and q.split_by_player == 5 and q.calculation == "record"
+        assert q.subject == "team" and q.team_ids == (LAL,)
+    q = ask("LeBron PPG in wins with/without Davis")
+    assert q.player_ids == (1,) and q.split_by_player == 2 and q.steps[0].wl == "W"
+    for invalid in (
+        "Luka points with and without Luka",
+        "Lakers record with and without Luka and Davis",
+    ):
+        with pytest.raises(Clarification):
+            ask(invalid)
+
+
+def test_reported_rest_is_a_reason_for_missed_games_only():
+    q = ask("Lakers record when Luka Doncic rests")
+    assert q.steps[0].state == "missed" and q.steps[0].reason == "reported_rest"
+    assert ask("How many games did Luka rest?").steps[0] == q.steps[0]
+    assert ask("Lakers record when Luka sits").steps[0].reason is None
+
+
+def test_head_to_head_requires_an_opponent_appearance_for_both_players():
+    q = ask("LeBron vs Durant head to head PPG")
+    assert q.player_ids == (1, 8) and q.calculation == "average"
+    assert q.steps[0].op == "or"
+    assert [(s.side, s.player_id) for s in q.steps[0].conditions] == [
+        ("opponent", 1),
+        ("opponent", 8),
+    ]
