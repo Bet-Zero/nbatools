@@ -87,6 +87,9 @@ class FreshnessInfo:
     last_refresh_ok: bool | None = None
     last_refresh_at: str | None = None
     last_refresh_error: str | None = None
+    active_generation: str | None = None
+    max_active_lag_hours: int | None = None
+    missing_due_game_ids: list[str] | None = None
 
     def to_dict(self) -> dict:
         return {
@@ -111,6 +114,9 @@ class FreshnessInfo:
             "last_refresh_ok": self.last_refresh_ok,
             "last_refresh_at": self.last_refresh_at,
             "last_refresh_error": self.last_refresh_error,
+            "active_generation": self.active_generation,
+            "max_active_lag_hours": self.max_active_lag_hours,
+            "missing_due_game_ids": self.missing_due_game_ids,
         }
 
 
@@ -572,11 +578,18 @@ def build_freshness_info(
         overall = FreshnessStatus.FRESH
 
     checked_at = datetime.now().isoformat(timespec="seconds")
+    generation = lag_hours = missing = None
     if public_current and current_data_generation() != LEGACY_GENERATION:
         from nbatools.operations.readiness import build_readiness_info
 
         readiness = build_readiness_info(data_root=data_root)
         checked_at = readiness.checked_at
+        generation = readiness.active_generation
+        lag_hours = readiness.max_active_lag_hours
+        if readiness.slices:
+            active = readiness.slices[-1]
+            if active.trusted and active.missing_due_game_ids is not None:
+                missing = list(active.missing_due_game_ids)
         blockers = {blocker.code for blocker in readiness.blockers}
         if "last_refresh_failed" in blockers or overall is FreshnessStatus.FAILED:
             overall = FreshnessStatus.FAILED
@@ -612,4 +625,7 @@ def build_freshness_info(
         last_refresh_ok=last_ok,
         last_refresh_at=last_at,
         last_refresh_error=last_err,
+        active_generation=generation,
+        max_active_lag_hours=lag_hours,
+        missing_due_game_ids=missing,
     )

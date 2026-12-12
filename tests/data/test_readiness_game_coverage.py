@@ -205,5 +205,9 @@ def test_off_day_and_overdue_status_use_the_identical_replay_instant(restored_da
         assert ready.ready is expected
         assert bool(ready.slices[0].missing_due_game_ids) is not expected
         assert status.checked_at == ready.checked_at
+        assert status.active_generation == ready.active_generation
+        assert status.max_active_lag_hours == ready.max_active_lag_hours == 24
+        assert status.missing_due_game_ids == list(ready.slices[0].missing_due_game_ids)
+        assert status.to_dict()["missing_due_game_ids"] == status.missing_due_game_ids
         assert status.current_through == ready.slices[0].current_through
         assert status.status == ("fresh" if expected else "stale")

@@ -260,6 +260,9 @@ class FreshnessResponse(BaseModel):
     last_refresh_ok: bool | None = None
     last_refresh_at: str | None = None
     last_refresh_error: str | None = None
+    active_generation: str | None = None
+    max_active_lag_hours: int | None = None
+    missing_due_game_ids: list[str] | None = None
 
 
 class ReadinessResponse(BaseModel):
