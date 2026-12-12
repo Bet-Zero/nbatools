@@ -87,3 +87,14 @@ def test_close_games_can_be_qualified_by_venue():
     )
     assert q.rank == "asc" and q.minimum == 2 and q.metric == "def_rating"
     assert q.steps[0].stat == "abs_margin" and q.steps[1].venue == "away"
+
+
+def test_final_game_margin_is_independent_of_period_credits():
+    q = ask("Who scored the most total third quarter points in close games in 2024–25?")
+    assert q.period == "Q3" and q.metric == "pts" and q.calculation == "total"
+    assert q.steps[0].stat == "final_abs_margin" and q.steps[0].max_value == 5
+    q = ask("Luka first half points in wins by at least ten points")
+    assert q.period == "H1" and q.steps[0].wl == "W"
+    assert q.steps[1].stat == "final_abs_margin" and q.steps[1].min_value == 10
+    q = ask("Luka first half points with absolute margin under 5")
+    assert q.period == "H1" and q.steps[0].stat == "abs_margin"

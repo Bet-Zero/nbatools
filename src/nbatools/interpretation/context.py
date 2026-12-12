@@ -206,8 +206,8 @@ def _period(text: str, context: Context):
 
 def extract_context(text: str, notes: list[str]):
     context = Context()
-    text = extract_situations(text, context, notes)
     text = _period(text, context)
+    text = extract_situations(" ".join(text.split()), context, notes)
     text = _population(text, context)
     text = _postseason(text, context)
     if context.playoffs:

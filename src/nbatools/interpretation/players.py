@@ -228,7 +228,7 @@ def interpret(
     text = _WINDOW.sub(" ", text)
     if (sequence and not rolling) or re.search(r"\b(?:when|where|with|record)\b", text):
         text = re.sub(r"(?<!\d )(double_double|triple_double)\b", r"1+ \1", text)
-    remaining, conditions = extract_conditions(" ".join(text.split()))
+    remaining, conditions = extract_conditions(" ".join(text.split()), period=context.period)
     markers = iter(range(len(conditions)))
     remaining = re.sub("!", lambda m: f"!{next(markers)}", remaining)
     remaining = bind_owners(remaining, conditions)

@@ -61,7 +61,8 @@ def _schedule(text, context, notes):
         if m[1]:
             op = ">" if op == "<=" else "<"
         notes.append(f"Final scoring margin {op} {value} points.")
-        return context.mark(**threshold("abs_margin", str(value), op))
+        stat = "final_abs_margin" if context.period else "abs_margin"
+        return context.mark(**threshold(stat, str(value), op))
 
     text = _MARGIN.sub(margin, text)
     return re.sub(

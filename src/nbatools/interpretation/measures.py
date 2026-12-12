@@ -44,6 +44,8 @@ TERMS = {
     "triple_double": "triple double|triple doubles",
     "margin": "margin of victory|point differential|scoring margin|net points",
     "abs_margin": "absolute margin|score gap",
+    "final_margin": "final margin|final scoring margin|final point differential",
+    "final_abs_margin": "absolute final margin|final absolute margin|final score gap",
     "combined_pts": "combined points|combined score",
     "opp_pts": "points allowed|opponent points|opponents points",
     "win_pct": "winning percentage|win percentage|win%|win pct",
@@ -157,7 +159,7 @@ def extract_floor(text: str):
     return (text, *floors[0]) if floors else (text, None, None)
 
 
-def extract_conditions(text: str):
+def extract_conditions(text: str, *, period: str | None = None):
     """Replace each threshold with an ordered marker, preserving its owner and connectives."""
 
     def margin(m):
@@ -165,7 +167,8 @@ def extract_conditions(text: str):
         if after and suffix:
             raise Clarification("Give one comparison for the scoring margin.")
         before = before or ("" if after or suffix else "exactly")
-        return f"{event} {before} {number}{after or suffix or ''} abs_margin".replace("  ", " ")
+        stat = "final_abs_margin" if period else "abs_margin"
+        return f"{event} {before} {number}{after or suffix or ''} {stat}".replace("  ", " ")
 
     text = re.sub(
         rf"\b(wins?|won|losses|loss|lost|victories|defeats?|games?) (?:decided )?by "
