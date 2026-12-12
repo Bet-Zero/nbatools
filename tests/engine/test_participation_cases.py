@@ -334,3 +334,12 @@ def test_clock_boundary_uses_only_qualified_precision(restored_data):
     impossible = count(*kleber, max_value=0, strict_max=True)
     assert inclusive.complete and inclusive.matched.games == 1
     assert impossible.complete and not impossible.matched.games
+
+
+def test_missed_context_has_its_own_window_and_only_relevant_reasons(lakers):
+    newest = set(sorted(lakers.ids, key=lambda k: (lakers.box[k]["game_date"], k))[-5:])
+    lakers.context_only(newest, {"last": 5})
+    # A supported sibling rules out every absence, so no report is required.
+    rest = presence(JAMES, "missed", reason="reported_rest")
+    lakers.check(set(), [rest, presence(JAMES, "with")])
+    lakers.check(set(), [{"op": "and", "conditions": [presence(JAMES, "with"), rest]}])

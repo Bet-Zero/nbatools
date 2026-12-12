@@ -5,7 +5,7 @@ from typing import get_args
 
 import pandas as pd
 
-from nbatools.data.participation.membership import known_player, membership
+from nbatools.data.participation.membership import MembershipEvidence, known_player, membership
 from nbatools.data.player_games import EvidenceUnavailable
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.models import (
@@ -92,13 +92,13 @@ def threshold(rows: pd.DataFrame, step: Threshold) -> pd.Series:
         # A rounded clock touching a boundary cannot resolve it. In particular,
         # equality may hold inside the interval even when neither endpoint matches.
         radius = rows.minutes_resolution
-        lower, upper = values - radius, values + radius
+        lower, upper = (values - radius).clip(lower=0), values + radius
         certain = bounds(lower) & bounds(upper)
         impossible = pd.Series(False, index=rows.index)
         if step.min_value is not None:
-            impossible |= upper.lt(step.min_value)
+            impossible |= upper.le(step.min_value) if step.strict_min else upper.lt(step.min_value)
         if step.max_value is not None:
-            impossible |= lower.gt(step.max_value)
+            impossible |= lower.ge(step.max_value) if step.strict_max else lower.gt(step.max_value)
         result = result.mask(rows.exact_minutes.isna() & ~certain & ~impossible)
     return result
 
@@ -106,10 +106,12 @@ def threshold(rows: pd.DataFrame, step: Threshold) -> pd.Series:
 @dataclass
 class Selection:
     players: pd.DataFrame
+    history: MembershipEvidence | None = None
     notes: list[str] = field(default_factory=list)
     excluded: int = 0
     uncertain: bool = False
     no_roster: set[int] = field(default_factory=set)
+    missing_reports: set[int] = field(default_factory=set)
 
     def note(self, message: str):
         if message not in self.notes:
@@ -146,14 +148,13 @@ class Selection:
         absent = ~state
         if step.state == "missed":
             games = rows.assign(team_id=rows[side])
-            on_team = membership(step.player_id, games)
+            on_team = membership(step.player_id, games, evidence=self.history)
             absent &= on_team
             if step.reason:
                 from nbatools.data.participation.absence_reasons import reported_rest
 
                 reason = reported_rest(step.player_id, games)
-                if (absent.fillna(False) & reason.isna()).any():
-                    raise EvidenceUnavailable("Missing reported absence reasons")
+                self.missing_reports.update(rows.index[absent.fillna(False) & reason.isna()])
                 absent &= reason
             if not on_team.fillna(False).any() and rows[side].nunique() == 1:
                 self.no_roster.add(step.player_id)
@@ -189,31 +190,41 @@ class Selection:
             return self.presence(rows, step)
         return threshold(rows, step)
 
+    @staticmethod
+    def conjunctions(steps):
+        for step in steps:
+            if isinstance(step, Logic) and step.op == "and":
+                yield from Selection.conjunctions(step.conditions)
+            else:
+                yield step
+
     def select(self, request: PlayerGameRequest, rows: pd.DataFrame) -> pd.DataFrame:
         key = "team_id" if request.subject == "team" else "player_id"
         if request.subject == "team" and not request.team_ids and request.group_by == "all":
             missed = [
                 s
-                for s in request.steps
+                for s in self.conjunctions(request.steps)
                 if isinstance(s, Presence) and s.state == "missed" and s.side == "team"
             ]
             if len(missed) == 1:
                 appearances = self.players[self.players.player_id.eq(missed[0].player_id)]
-                if not appearances.empty:
+                if not appearances.empty and set(rows.season) <= set(appearances.season):
                     candidates = appearances[["season", "team_id"]].drop_duplicates()
                     rows = rows.merge(candidates, on=["season", "team_id"], validate="many_to_one")
                     self.note("Missed games use the teams represented by the player each season.")
-        for field_name, ids in [
+        identifiers = [
             ("player_id", request.player_ids),
             ("team_id", request.team_ids),
             ("opponent_team_id", request.opponent_ids),
             ("game_id", request.game_ids),
-        ]:
-            if ids is None:
-                continue
-            if not set(ids) <= set(rows[field_name]) and field_name == request.subject + "_id":
-                raise EvidenceUnavailable(f"No boxes for selected {field_name} IDs")
-            rows = rows[rows[field_name].isin(ids)]
+        ]
+        # Periods are a subset of games. Subject IDs on that path are
+        # validated against the full partition before selecting the period.
+        subject_ids = request.player_ids if key == "player_id" else request.team_ids
+        if subject_ids and not request.period and not set(subject_ids) <= set(rows[key]):
+            raise EvidenceUnavailable(f"No boxes for selected {key} IDs")
+        if subject_ids:
+            rows = rows[rows[key].isin(subject_ids)]
         if request.start_date:
             rows = rows[rows.game_date.ge(pd.Timestamp(request.start_date))]
         if request.end_date:
@@ -224,22 +235,36 @@ class Selection:
         mask = (
             rows.participation.eq("played").astype("boolean").mask(rows.participation.eq("unknown"))
         )
+        if request.sequence:
+            # An unselected opponent, game or team interrupts a subject's
+            # streak exactly like a failed condition. Dates bound the scope.
+            rows = rows.copy()
+            rows["_order"] = rows.groupby(key, sort=False).cumcount()
+        for column, ids in identifiers:
+            if ids and column != key:
+                rows = rows[rows[column].isin(ids)]
+        mask = mask.loc[rows.index]
         if request.split_by_player:
             played = self.presence(rows, Presence(player_id=request.split_by_player))
             rows = rows.assign(presence=played.map({True: "with", False: "without"}))
             mask &= played.notna().astype("boolean").mask(played.isna())
-        if request.sequence:
-            # Opponent, venue and score misses break a run even when unselected.
-            rows = rows.copy()
-            rows["_order"] = rows.groupby(key, sort=False).cumcount()
         context_mask = mask.copy()
-        for step in request.steps:
+        for step in self.conjunctions(request.steps):
             if isinstance(step, Last):
                 # Unknowns occupy a possible slot. Never pull an older game into
                 # a window on the assumption that a missing appearance failed.
-                rows = rows[mask.fillna(True)].groupby(key, sort=False).head(step.last)
+                def window(current):
+                    potential = rows[current.fillna(True)]
+                    keep = potential.groupby(key, sort=False).head(step.last).index
+                    return current & rows.index.isin(keep)
+
+                mask = window(mask)
+                context_mask = window(context_mask)
+                rows = rows[mask.fillna(True) | context_mask.fillna(True)]
                 mask = mask.loc[rows.index]
                 context_mask = context_mask.loc[rows.index]
+                if self.missing_reports.intersection(rows.index[mask.isna()]):
+                    raise EvidenceUnavailable("Missing reported absence reasons in the window")
                 if mask.isna().any():
                     self.uncertain = True
                     self.note("Uncertain games may affect the ordered window.")
@@ -260,6 +285,8 @@ class Selection:
                 "for context only, not a missed-game record."
             )
         uncertain = rows[mask.isna()]
+        if self.missing_reports.intersection(uncertain.index):
+            raise EvidenceUnavailable("Missing reported absence reasons")
         self.excluded += len(uncertain)
         if len(uncertain):
             self.note(f"Excluded {len(uncertain)} rows with unresolved appearances or conditions.")

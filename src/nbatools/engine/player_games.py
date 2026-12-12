@@ -8,12 +8,15 @@ import pandas as pd
 
 from nbatools.data.basketball import POPULATION, attach
 from nbatools.data.data_source import data_generation_context
+from nbatools.data.participation.membership import MembershipEvidence
+from nbatools.data.period_samples import period_rows
 from nbatools.data.player_games import (
     EvidenceUnavailable,
     PlayerSeason,
     load_player_season,
     team_rows,
 )
+from nbatools.data.ratings import RATINGS, ratings
 from nbatools.data.seasons import int_to_season
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.models import (
@@ -28,7 +31,15 @@ from nbatools.engine.models import (
 )
 from nbatools.engine.selection import Selection, UnsupportedOperation
 from nbatools.engine.sequences import nonoverlapping, sequence_groups
-from nbatools.engine.summary import ATTEMPTS, games, number, prepare, result_value, sample
+from nbatools.engine.summary import (
+    ATTEMPTS,
+    INDEPENDENT,
+    games,
+    number,
+    prepare,
+    result_value,
+    sample,
+)
 from nbatools.statistics.player_advanced_metrics import ADVANCED_INPUTS
 
 GROUP_FIELDS = {
@@ -84,14 +95,29 @@ def execute(
         witnesses = []
         conditions = list(_conditions(request.steps))
         people = {step.player_id for step in conditions if isinstance(step, Presence)}
+        history = MembershipEvidence(
+            {s.player_id for s in conditions if isinstance(s, Presence) and s.state == "missed"}
+        )
         if request.split_by_player:
             people.add(request.split_by_player)
-        fields = {request.metric, request.calculation, *request.groups}
+        fields = {request.calculation, *request.groups}
+        if request.calculation not in INDEPENDENT:
+            fields.add(request.metric)
         fields.update(s.stat for s in conditions if isinstance(s, Threshold))
         fields.update(s.field for s in conditions if isinstance(s, Context))
         if request.subject == "team" and fields & (POPULATION | {"role"}):
             raise UnsupportedOperation("Player attributes require a player sample.")
         notes = []
+        if request.period:
+            if people or request.metric in RATINGS or request.sequence:
+                raise UnsupportedOperation(
+                    "Separate period boxes from full-game presence, ratings and runs."
+                )
+            notes.append(
+                f"{request.period} counts period rows with time or credited activity. "
+                "Individual stat credits can differ from later full-game corrections. "
+                "Wins and losses refer to the final game outcome."
+            )
         missing_teams = set(request.team_ids or ()) | set(request.opponent_ids or ())
         for step in conditions:
             if isinstance(step, Teams):
@@ -104,6 +130,7 @@ def execute(
         for year in range(start, end + 1):
             remaining_query_work()
             part = load_player_season(int_to_season(year), request.season_type)
+            history.add(part)
             rows, scope_notes = attach(part.rows, int_to_season(year), request.season_type, fields)
             notes.extend(scope_notes)
             if request.season_type == "Playoffs":
@@ -124,14 +151,28 @@ def execute(
                 missing_teams.difference_update(rows.team_id.unique())
             if missing_games:
                 missing_games.difference_update(rows.game_id.unique())
+            if request.period:
+                rows = period_rows(
+                    rows,
+                    int_to_season(year),
+                    request.season_type,
+                    request.period,
+                    player=request.subject == "player",
+                )
             if request.subject == "team":
-                parts.append(team_rows(rows))
+                teams = team_rows(rows)
+                if request.metric in RATINGS and request.calculation in ("rate", "average"):
+                    teams, basis = ratings(teams, int_to_season(year), request.season_type)
+                    notes.append(basis)
+                parts.append(teams)
                 if people:
                     witnesses.append(rows[rows.player_id.isin(people)])
             elif request.player_ids:
                 parts.append(rows[rows.player_id.isin(people.union(request.player_ids))])
             else:
                 parts.append(_project(rows, request, conditions))
+        if request.period and set(request.player_ids or ()) - set(player_labels):
+            raise EvidenceUnavailable("No boxes for selected player IDs")
         if missing_games or missing_teams:
             raise EvidenceUnavailable("Unknown team or game in this competition")
         combined = parts[0] if len(parts) == 1 else pd.concat(parts, ignore_index=True)
@@ -142,6 +183,7 @@ def execute(
             drill=drill,
             game_slice=game_slice,
             players=source,
+            history=history,
         )
         return replace(
             result,
@@ -198,6 +240,8 @@ def _row(request, dimensions, group, game_slice):
         if k not in ("window", "run", "runs")
     )
     value = result_value(request, group, summary, game_slice)
+    if request.metric in RATINGS and request.calculation not in INDEPENDENT and value is None:
+        raise EvidenceUnavailable("This rating requires matching possessions or a full team season")
     if request.sequence == "run_count":
         value = dimensions["runs"]
     return PlayerRow(
@@ -222,8 +266,9 @@ def _evaluate(
     drill: int | None = None,
     game_slice: slice | None = None,
     players: pd.DataFrame | None = None,
+    history: MembershipEvidence | None = None,
 ) -> PlayerGameResult:
-    selection = Selection(players if players is not None else season.rows)
+    selection = Selection(players if players is not None else season.rows, history=history)
     if request.end_date and request.end_date > season.cutoff:
         selection.uncertain = True
         selection.note(f"Only finals through {season.cutoff} are included.")
@@ -259,7 +304,7 @@ def _evaluate(
     elif request.team_ids and "team" in request.groups:
         rows.sort(key=lambda r: request.team_ids.index(r.team_id))
     if request.sequence == "rolling" and not request.overlap:
-        rows = nonoverlapping(rows)
+        rows = _rank(nonoverlapping(rows), request.rank == "desc")
     group_count = len(rows)
     if request.calculation != "games":
         rows = rows[: request.limit]

@@ -220,6 +220,7 @@ class PlayerGameRequest(_Input):
     start_date: date | None = None
     end_date: date | None = None
     subject: Literal["player", "team"] = "player"
+    period: Literal["Q1", "Q2", "Q3", "Q4", "H1", "H2", "OT"] | None = None
     player_ids: tuple[Positive, ...] | None = None
     team_ids: tuple[Positive, ...] | None = None
     opponent_ids: tuple[Positive, ...] | None = None

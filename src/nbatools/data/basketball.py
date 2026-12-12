@@ -45,7 +45,9 @@ def _roles(rows, season, kind):
 def _population(rows, season):
     roster = _read("rosters", season, "Regular Season")
     if "is_rookie" not in roster:
-        roster["is_rookie"] = roster.experience_years.eq(0).where(roster.experience_years.notna())
+        roster["is_rookie"] = (
+            roster.experience_years.eq(0).astype("Int64").where(roster.experience_years.notna())
+        )
     roster["rookie"] = roster.is_rookie.map({1: "yes", 0: "no"})
     # A traded player can have multiple team rows. Keep an attribute only
     # when season evidence agrees across the player's stints.

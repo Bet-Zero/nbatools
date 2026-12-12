@@ -8,6 +8,7 @@ import pandas as pd
 from nbatools.data.basketball import SERIES
 from nbatools.data.identity.alignment import historical_alignment
 from nbatools.data.player_games import BOX, EvidenceUnavailable
+from nbatools.data.ratings import RATINGS, rating_value
 from nbatools.data.seasons import int_to_season
 from nbatools.engine.models import Advanced, Game, PlayerGameRequest, Sample, Shooting
 from nbatools.engine.selection import UnsupportedOperation, measure
@@ -51,8 +52,14 @@ LABELS = {
 
 def unit(request: PlayerGameRequest) -> str:
     metric, calc = request.metric, request.calculation
+    if request.period and calc in ("games", "count"):
+        return "periods"
+    if request.period and calc == "average" and metric not in RATES:
+        return f"{metric.upper()} / {request.period}"
     if request.sequence == "run_count":
         return "runs"
+    if calc in ("games", "count") and request.subject not in request.groups:
+        return "performances" if request.subject == "player" else "team games"
     if calc in INDEPENDENT:
         return {
             "games": "games",
@@ -62,6 +69,8 @@ def unit(request: PlayerGameRequest) -> str:
             "distinct_players": "players",
             "team_games": "team games",
         }.get(calc, calc)
+    if metric in RATINGS:
+        return "possessions / 48 min" if metric == "pace" else "points / 100 possessions"
     if metric in RATES:
         return LABELS.get(metric, metric.upper().replace("_PCT", "%"))
     if calc == "average":
@@ -71,12 +80,16 @@ def unit(request: PlayerGameRequest) -> str:
 
 def prepare(request: PlayerGameRequest, rows: pd.DataFrame):
     stat, calc = request.metric, request.calculation
+    if request.min_attempts and stat not in ATTEMPTS:
+        raise UnsupportedOperation("Select a shooting rate with an attempt basis.")
+    if stat in RATINGS and calc not in INDEPENDENT:
+        if request.subject != "team" or calc not in ("average", "rate"):
+            raise UnsupportedOperation("Use team rate for ratings and pace.")
+        return
     if calc == "rate" and stat not in RATES:
         raise UnsupportedOperation("Choose a rate metric.")
     if stat in RATES and calc == "total":
         raise UnsupportedOperation("Rates cannot be added. Choose rate or average.")
-    if request.min_attempts and stat not in ATTEMPTS:
-        raise UnsupportedOperation("Select a shooting rate with an attempt basis.")
     if calc not in INDEPENDENT:
         if request.subject == "team" and stat in ADVANCED:
             raise UnsupportedOperation("This measure requires player and team boxes.")
@@ -148,6 +161,8 @@ def sample(rows: pd.DataFrame, metric: str) -> Sample:
         tenths = int(np.rint(rows[metric].to_numpy() * 10).sum())
         total = totals[metric] = tenths / 10
         average = tenths / (10 * n)
+    if metric in RATINGS:
+        average, numerator, denominator = rating_value(rows, metric)
     if metric in RATES:
         if metric in SHOTS:
             numerator, denominator = shooting_basis(totals, metric)
@@ -196,6 +211,9 @@ def games(group: pd.DataFrame) -> tuple[Game, ...]:
             "pregame_pct",
             "standing_pct",
             "network",
+            "possessions",
+            "opp_possessions",
+            "elapsed",
             "experience_years",
             "rookie",
             "position",

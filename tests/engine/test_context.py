@@ -221,3 +221,197 @@ def test_presence_split_and_broadcast(restored_data):
     }
     assert set(tv.rows[0].game_ids) == final & networks
     assert tv.rows[0].value == len(final & networks)
+
+
+@pytest.mark.parametrize(
+    "season,person", [("1996-97", 893), ("2025-26", 203999), ("2026-27", 1641705)]
+)
+def test_filtered_advanced_inputs(restored_data, season, person):
+    # These players have strictly positive box clocks without overrides.
+    players = [
+        r
+        for r in records(restored_data, "player_game_stats", season)
+        if int(r["player_id"]) == person and int(r["pts"]) >= 20
+    ]
+    assert players and all(float(p["minutes"]) > 0 for p in players)
+    ids = {p["game_id"] for p in players}
+    team = {
+        (r["game_id"], r["team_id"]): r for r in records(restored_data, "team_game_stats", season)
+    }
+    home = [team[p["game_id"], p["team_id"]] for p in players]
+    opposition = [team[p["game_id"], p["opponent_team_id"]] for p in players]
+
+    def total(boxes, name):
+        return sum(float(r[name]) for r in boxes)
+
+    def actions(boxes):
+        return total(boxes, "fga") + 0.44 * total(boxes, "fta") + total(boxes, "tov")
+
+    minute_ratio = 5 * total(players, "minutes") / total(home, "minutes")
+    sample = dict(
+        season=season,
+        subject="player",
+        player_ids=[person],
+        calculation="rate",
+        steps=[{"stat": "pts", "min_value": 20}],
+    )
+    pairs = {
+        "ast_pct": (
+            total(players, "ast"),
+            minute_ratio * total(home, "fgm") - total(players, "fgm"),
+        ),
+        "tov_pct": (total(players, "tov"), actions(players)),
+        "reb_pct": (
+            total(players, "reb"),
+            minute_ratio * (total(home, "reb") + total(opposition, "reb")),
+        ),
+    }
+    if season == "2026-27":
+        with pytest.raises(EvidenceUnavailable):
+            ask(**sample, metric="usg_pct")
+    else:
+        pairs["usg_pct"] = (actions(players), minute_ratio * actions(home))
+    for stat, (num, den) in pairs.items():
+        result = ask(**sample, metric=stat)
+        (row,) = result.rows
+        assert result.complete and set(row.game_ids) == ids
+        assert (row.sample.numerator, row.sample.denominator) == pytest.approx((num, den))
+        assert row.value == pytest.approx(100 * num / den)
+
+
+@pytest.mark.parametrize("season", ["1996-97", "2025-26", "2026-27"])
+def test_ratings_basis(restored_data, season):
+    options = dict(season=season, team_ids=[LAL], calculation="rate")
+    raw = list(records(restored_data, "team_game_stats", season))
+    if season != "2026-27":
+        source = next(
+            r
+            for r in records(restored_data, "team_season_advanced", season)
+            if int(r["team_id"]) == LAL
+        )
+        ids = {g["game_id"] for g in raw if int(g["team_id"]) == LAL}
+        for metric in ["off_rating", "def_rating", "net_rating", "pace"]:
+            result = ask(**options, metric=metric)
+            assert result.complete and set(result.rows[0].game_ids) == ids
+            assert result.rows[0].value == float(source[metric])
+        with pytest.raises(EvidenceUnavailable):
+            ask(**options, metric="pace", steps=[{"wl": "W"}])
+        return
+    if restored_data.name.startswith("qualified-current-core"):
+        with pytest.raises(EvidenceUnavailable):
+            ask(**options, metric="pace")
+        return
+    wins = {r["game_id"] for r in raw if int(r["team_id"]) == LAL and r["wl"] == "W"}
+    points = [
+        sum(
+            int(r["pts"]) for r in raw if r["game_id"] in wins and (int(r["team_id"]) == LAL) == own
+        )
+        for own in [True, False]
+    ]
+    boxes = [
+        r for r in records(restored_data, "team_game_advanced", season) if r["game_id"] in wins
+    ]
+    possessions = [
+        sum(int(r["possessions"]) for r in boxes if (int(r["team_id"]) == LAL) == own)
+        for own in [True, False]
+    ]
+    minutes = sum(float(r["minutes"]) for r in boxes) / 2
+    offense, defense = [100 * p / n for p, n in zip(points, possessions)]
+    for metric, expected in dict(
+        off_rating=offense,
+        def_rating=defense,
+        net_rating=offense - defense,
+        pace=24 * sum(possessions) / minutes,
+    ).items():
+        result = ask(**options, metric=metric, steps=[{"wl": "W"}])
+        assert result.complete and set(result.rows[0].game_ids) == wins
+        assert result.rows[0].value == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    "season,kind,code,family,window,subject",
+    [
+        ("2024-25", "regular_season", "Q1", "quarter", "1", "player"),
+        ("2025-26", "regular_season", "H2", "half", "second", "player"),
+        ("2025-26", "playoffs", "Q4", "quarter", "4", "team"),
+        ("2025-26", "regular_season", "OT", "overtime", "ot", "team"),
+    ],
+)
+def test_periods_reconcile_scope_and_clock(
+    restored_data, season, kind, code, family, window, subject
+):
+    player = subject == "player"
+    source = records(restored_data, subject + "_game_period_stats", season, kind)
+    selected = {
+        r["game_id"].zfill(10): float(r["pts"])
+        for r in source
+        if r["period_family"] == family
+        and r["period_value"].lower() == window
+        and (int(r["player_id"]) == 203999 if player else int(r["team_id"]) == 1610612743)
+        and float(r["minutes"]) > 0
+    }
+    options = dict(
+        season=season,
+        season_type="Regular Season" if kind == "regular_season" else "Playoffs",
+        subject=subject,
+        period=code,
+        calculation="total",
+        team_ids=[1610612743],
+        player_ids=[203999] if player else None,
+    )
+    result = ask(**options)
+    assert selected and result.complete and set(result.rows[0].game_ids) == set(selected)
+    assert sum(selected.values()) == result.rows[0].value
+    focused = list(selected)[:3]
+    assert ask(**options, game_ids=focused).matched.total == sum(selected[i] for i in focused)
+
+
+def test_unavailable_period_and_known_empty():
+    for season, kind in [("1996-97", "Regular Season"), ("2024-25", "Playoffs")]:
+        with pytest.raises(EvidenceUnavailable):
+            ask(season=season, season_type=kind, period="Q2")
+    count = ask(season_type="Playoffs", period="OT", subject="player", player_ids=[203999])
+    assert count.complete and not count.rows and count.matched.performances == 0
+    with pytest.raises(EvidenceUnavailable):
+        ask(season_type="Playoffs", period="OT", subject="player", player_ids=[1234567])
+    # Counting a box needs no role, season rating or experience.
+    assert ask(season="1996-97", metric="experience_years", team_ids=[LAL]).rows[0].value == 82
+
+
+def test_credited_rebound_at_zero_period_clock(restored_data):
+    row = next(
+        r
+        for r in records(restored_data, "player_game_period_stats", "2024-25")
+        if r["game_id"].zfill(10) == "0022400143"
+        and r["player_id"] == "1626168"
+        and r["period_family"] == "overtime"
+    )
+    assert float(row["minutes"]) == 0 and float(row["reb"]) == 1
+    result = ask(
+        subject="player",
+        season="2024-25",
+        game_ids=["0022400143"],
+        player_ids=[1626168],
+        calculation="total",
+        metric="reb",
+        period="OT",
+    )
+    assert result.complete and result.rows[0].value == 1
+
+
+def test_failed_opponent_interrupts_sequence(restored_data):
+    raw = sorted(
+        (
+            r
+            for r in records(restored_data, "team_game_stats", "2012-13")
+            if int(r["team_id"]) == MIA
+        ),
+        key=itemgetter("game_date", "game_id"),
+    )
+    opponents = {int(r["opponent_team_id"]) for r in raw[:4]}
+    flags = [int(r["opponent_team_id"]) in opponents for r in raw]
+    spans = [len(list(span)) for match, span in groupby(flags) if match]
+    result = ask(
+        season="2012-13", team_ids=[MIA], opponent_ids=sorted(opponents), sequence="longest"
+    )
+    assert result.rows[0].value == max(spans) < sum(flags)
