@@ -39,8 +39,9 @@ def slot(task, now):
             return retry, first
         return (first if eastern >= first else None), None
     if task == "monitor":
-        eligible = utc - timedelta(minutes=17)
-        return eligible.replace(hour=eligible.hour - eligible.hour % 2, minute=17), None
+        # Keep the two-hour monitor clear of both Eastern update slots under DST.
+        eligible = utc - timedelta(minutes=47)
+        return eligible.replace(hour=eligible.hour - eligible.hour % 2, minute=47), None
     if task == "restore":
         first = utc.replace(day=1, hour=11, minute=43)
         return (first if utc >= first else None), None
@@ -102,6 +103,22 @@ def _claim(path, base, due):
 
 def run(root, task, *, at=None, replay=None, exact=None):
     """One claim and receipt per due slot. Real scheduling and notification delivery are absent."""
+    try:
+        return _run(root, task, at=at, replay=replay, exact=exact)
+    except store.StoreBusy:
+        return dict(
+            state="busy",
+            task=task,
+            target="isolated",
+            production_writes=0,
+            replay=at is not None,
+            retryable=True,
+            notification_required=True,
+            action="Retry this unclaimed slot after the active operation finishes.",
+        )
+
+
+def _run(root, task, *, at, replay, exact):
     now = at or datetime.now(UTC)
     due, first = slot(task, now)
     if due is None:
@@ -253,7 +270,7 @@ def main():
     else:
         result = run(root, args.task, at=args.at, replay=args.replay, exact=args.exact)
     print(json.dumps(result, sort_keys=True, indent=2))
-    return int(result["state"] in {"failed", "pending"})
+    return int(result["state"] in {"failed", "pending", "busy"})
 
 
 if __name__ == "__main__":

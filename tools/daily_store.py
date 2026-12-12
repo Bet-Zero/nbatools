@@ -130,6 +130,10 @@ def _local(store):
         raise ValueError("Daily rehearsal requires an absolute, isolated local store")
 
 
+class StoreBusy(ValueError):
+    """A second job cannot claim or change this store during an existing operation."""
+
+
 @contextmanager
 def exclusive(store):
     """All mutable work, including rollback and scheduled retries, shares this lock."""
@@ -138,7 +142,7 @@ def exclusive(store):
         try:
             fcntl.flock(marker.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as error:
-            raise ValueError("An isolated update is already running") from error
+            raise StoreBusy("An isolated update is already running") from error
         code = code_revision()
         if json.load(marker) != {"isolated": True, "code": code, "root": str(store)}:
             raise ValueError("Use the original isolated root and compatible committed code")

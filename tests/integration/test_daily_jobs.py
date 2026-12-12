@@ -29,8 +29,8 @@ def test_eastern_primary_and_retry_windows_across_dst(stamp, expected):
 
 
 def test_monitor_and_monthly_clock_are_utc():
-    assert jobs.slot("monitor", at("2026-12-12T14:16"))[0] == at("2026-12-12T12:17")
-    assert jobs.slot("monitor", at("2026-12-12T14:17"))[0] == at("2026-12-12T14:17")
+    assert jobs.slot("monitor", at("2026-12-12T14:46"))[0] == at("2026-12-12T12:47")
+    assert jobs.slot("monitor", at("2026-12-12T14:47"))[0] == at("2026-12-12T14:47")
     assert jobs.slot("restore", at("2026-12-01T11:42"))[0] is None
     assert jobs.slot("restore", at("2026-12-02T00:00"))[0] == at("2026-12-01T11:43")
     with pytest.raises(ValueError, match="timezone"):
@@ -48,6 +48,24 @@ def rehearsal(tmp_path, monkeypatch):
         store.encode(dict(games_due=dict(checked_at=at("2026-12-12T13:47").isoformat())))
     )
     return tmp_path
+
+
+@pytest.mark.parametrize(
+    "stamp", ["2026-12-12T14:17", "2026-12-12T18:17", "2026-07-12T13:17", "2026-07-12T17:17"]
+)
+def test_update_slots_stagger_monitor_and_report_retryable_lock_conflicts(
+    rehearsal, monkeypatch, stamp
+):
+    when = at(stamp)
+    assert jobs.slot("update", when)[0] == when
+    previous, _ = jobs.slot("monitor", when)
+    assert previous != when
+    with store.exclusive(rehearsal):
+        delayed = jobs.run(rehearsal, "monitor", at=when)
+    assert delayed["state"] == "busy" and delayed["retryable"] and delayed["notification_required"]
+    assert not jobs._record(rehearsal, "monitor", previous, replay=True).exists()
+    monkeypatch.setattr(jobs.update, "monitor", lambda *a, **kw: dict(state="healthy"))
+    assert jobs.run(rehearsal, "monitor", at=when)["state"] == "healthy"
 
 
 @pytest.mark.parametrize("recover", [True, False])
