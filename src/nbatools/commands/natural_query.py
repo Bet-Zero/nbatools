@@ -3475,8 +3475,34 @@ def _team_pair_words(q: str) -> str:
     return q
 
 
+# "most points in lakers history", "most 3s in warriors franchise history": the
+# team's players over every season served, as "by a lakers player ever"
+# reads (it answered this season's team games). A team's own record, wins,
+# seasons or titles are left as they are.
+_IN_TEAM_HISTORY = re.compile(
+    r"\bin\s+(?:the\s+)?(?P<team>[a-z0-9.]+(?:\s+(?!franchise\b)[a-z0-9.]+)?)\s+"
+    r"(?:franchise\s+)?history\b"
+)
+_TEAM_OWN_HISTORY = re.compile(
+    r"\b(?:wins?|loss(?:es)?|records?|seasons?|titles?|championships?|rings?|streaks?|"
+    r"teams?|playoffs?|finals|by\s+an?\b)"
+)
+
+
+def _team_history_words(q: str) -> str:
+    m = _IN_TEAM_HISTORY.search(q)
+    if not m or _TEAM_OWN_HISTORY.search(q):
+        return q
+    from nbatools.commands.entity_resolution import TEAM_ALIASES
+
+    team = m.group("team")
+    if team not in TEAM_ALIASES:
+        return q
+    return f"{q[: m.start()]}by a {team} player ever{q[m.end() :]}"
+
+
 def _history_words(q: str) -> str:
-    return _team_pair_words(_IN_NBA_HISTORY.sub("ever", q))
+    return _team_pair_words(_team_history_words(_IN_NBA_HISTORY.sub("ever", q)))
 
 
 # "lebron stats when he plays the celtics", "curry numbers when playing
@@ -6957,6 +6983,9 @@ def _route_parsed_query(parsed: dict) -> dict:
             # "Lakers leading scorer last 5 games": the team's last 5 games.
             "team_last_n": last_n,
         }
+        if _team_span_total(q, route_kwargs, team_leader_stat):
+            # "Lakers all-time leading scorer": the most total points.
+            route_kwargs["stat"] = f"{team_leader_stat}_total"
     elif (
         sophomore_leaderboard_boundary
         and not any([player, player_a, player_b, team, team_a, team_b])
@@ -11950,6 +11979,26 @@ _TEAM_BOARD_UNREAD_FILTERS = (
 )
 
 
+def _team_span_total(q: str, kwargs: dict, stat: str) -> bool:
+    """ "most points by a Laker ever", "Lakers all-time leading scorer": over
+    several seasons the most is the total (Kobe's), as the league board reads
+    it; "per game" or "average" keeps the rate."""
+    start, end = kwargs.get("start_season"), kwargs.get("end_season")
+    return bool(
+        stat in _SITUATION_TOTAL_STATS
+        and start
+        and end
+        and start != end
+        # "most points for the Lakers last game" reaches back a season for
+        # the team's last game; it is not a span.
+        and not kwargs.get("last_n")
+        and not kwargs.get("team_last_n")
+        and not _PER_GAME_WORDS.search(q)
+        and not _SINGLE_SEASON_WORDS.search(q)
+        and re.search(r"\bmost\b|\ball[\s-]?time\b|\bcareer\b", q)
+    )
+
+
 def _team_player_board(parsed: dict, out: dict) -> dict | None:
     team = parsed.get("team")
     if not team or any(parsed.get(k) for k in ("player", "team_a", "team_b", "player_a")):
@@ -12057,7 +12106,7 @@ def _team_player_board(parsed: dict, out: dict) -> dict | None:
             # total points": the total).
             from nbatools.commands.season_leaders import ALLOWED_STATS as LEADER_STATS
 
-            if re.search(r"\btotal\b", q):
+            if re.search(r"\btotal\b", q) or _team_span_total(q, kwargs, stat):
                 stat = f"{stat}_total"
             if stat not in LEADER_STATS:
                 return None
