@@ -4,8 +4,9 @@
 
 The first run reads pinned public archives. Add --retained /tmp/product/inputs
 to a subsequent run with a new work directory for a completely offline rebuild.
-Use --with-turnovers to qualify the separate official team turnover evidence
-after reproducing the ratings baseline. Both product versions remain available.
+Use --with-turnovers to add the separate official team turnover evidence or
+--full to include it, the season roster and the retained box score evidence.
+The independently verified ratings and turnover baselines remain available.
 Neither this command nor the daily replay activates a live version.
 """
 
@@ -132,9 +133,10 @@ def _turnover_captures(sources, *, retained):
     )
 
 
-def rebuild(work, archive, *, retained=None, with_turnovers=False):
+def rebuild(work, archive, *, retained=None, with_turnovers=False, full=False):
     from tools import qualify_archived_ratings, qualify_optional
 
+    with_turnovers = with_turnovers or full
     store._local(work)
     work.mkdir(mode=0o700)
     sources = retained or work / "inputs"
@@ -210,6 +212,17 @@ def rebuild(work, archive, *, retained=None, with_turnovers=False):
             proof = qualify_team_turnovers.qualify(generation, pin, final, captures=Path(captures))
         generation, pin = record("turnovers", final, proof)
         manifest = _check_qualification(final, generation, pin)
+    if full:
+        from tools import qualify_current_roster
+
+        final = work / "roster"
+        proof = qualify_current_roster.qualify(
+            generation, pin, final, captures=sources / "roster" if retained else None
+        )
+        if not retained:
+            shutil.copytree(final / "captures", sources / "roster")
+        generation, pin = record("roster", final, proof)
+        manifest = _check_qualification(final, generation, pin)
     if store.code_revision() != report["code_sha"]:
         raise ValueError("Code changed during the isolated product rebuild")
     report.update(
@@ -229,12 +242,14 @@ def main():
     parser.add_argument("--work", type=Path, required=True)
     parser.add_argument("--retained", type=Path)
     parser.add_argument("--with-turnovers", action="store_true")
+    parser.add_argument("--full", action="store_true")
     args = parser.parse_args()
     result = rebuild(
         args.work.absolute(),
         args.archive,
         retained=args.retained,
         with_turnovers=args.with_turnovers,
+        full=args.full,
     )
     print(json.dumps(result, indent=2, sort_keys=True))
 
