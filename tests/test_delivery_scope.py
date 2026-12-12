@@ -351,11 +351,7 @@ def test_full_backstop_replaces_duplicate_fast_execution_without_narrowing_suite
 def test_existing_deployment_suppression_and_build_inputs_are_preserved():
     config = json.loads((ROOT / "vercel.json").read_text())
     assert config["ignoreCommand"] == "node tools/delivery_scope.mjs vercel"
-    assert config["git"]["deploymentEnabled"] == {
-        "r2-validation/**": False,
-        "claude/**": False,
-        "codex/*-production-gate": False,
-    }
+    assert config["git"]["deploymentEnabled"] is False
     assert config["buildCommand"] == "npm --prefix frontend ci && npm --prefix frontend run build"
     assert config["outputDirectory"] == "src/nbatools/ui/dist"
     assert "working/" in (ROOT / ".vercelignore").read_text().splitlines()
