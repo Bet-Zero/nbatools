@@ -136,6 +136,8 @@ def _assert_box_score_sample(body, expected, sample):
     assert all(metadata.get(key) == value for key, value in expected["metadata"].items())
     if note := expected.get("note_contains"):
         assert any(note in text for text in result["notes"] + result["caveats"]), note
+        if expected["metadata"].get("participation_scope") == "legacy":
+            assert metadata.get("record_never_played") == ["Anthony Davis"]
     if sample.get("no_match"):
         assert (body["result_status"], body["result_reason"]) == ("no_result", "no_match")
         assert not result["sections"]
