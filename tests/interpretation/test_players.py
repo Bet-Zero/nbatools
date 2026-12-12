@@ -234,3 +234,39 @@ def test_time_and_slots_survive_scope_changes():
     assert result.rank == "asc" and result.metric == "ast"
     assert result.steps[1].stat == "pts" and result.steps[1].min_value == 25
     assert ask("How many games did SGA play in the 2025–26 season?").calculation == "count"
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "How many games did Luka win by over 30 points in 2025-26?",
+        "What was Luka's scoring average in losses by fewer than 10 points?",
+        "How many times did Nikola Jokić have at least ten points and rebounds in 2024–25?",
+        "How many games did Nikola Jokić have rebounds and ten points?",
+        "Who averaged the most assists with 10+ rebounds per game in 2024–25?",
+    ],
+)
+def test_metric_owner_and_grain_cannot_be_dropped(query):
+    with pytest.raises((Clarification, Unsupported)):
+        ask(query)
+
+
+@pytest.mark.parametrize("adjective", ["qualifying", "matching", "such"])
+def test_window_filters_first_for_matching_appearances(adjective):
+    req = ask(
+        f"How many rebounds did Nikola Jokić have in his last 10 {adjective} games with 5+ assists in 2024–25?"
+    )
+    assert req.metric == "reb" and req.calculation == "total"
+    assert req.steps[0].stat == "ast" and req.steps[1].last == 10
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "points per game did Luka score",
+        "points did Luka average",
+        "points did Luka score on average",
+    ],
+)
+def test_question_words_do_not_override_explicit_unit(phrase):
+    assert ask(f"How many {phrase} in 2024?").calculation == "average"

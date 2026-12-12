@@ -234,6 +234,8 @@ def interpret(
         raise Clarification(
             "State the season as two years and give single-game filters separately."
         )
+    if re.search(r"\b(?:wins?|won|losses|loss|lost|victories|defeats?) by\b", text):
+        raise Unsupported("Winning and losing margins need team scores.")
     slots = _Slots()
     text, season, competition = _season(text, slots.notes)
     minimum = unique(
@@ -269,9 +271,13 @@ def interpret(
         ].startswith(" per game"):
             raise Clarification("Do you mean a game threshold or a group average?")
         conditions.append(_condition(m))
-    text = _CONDITION.sub(" ", text)
+    remaining = _CONDITION.sub("!", text)
+    if re.search(rf"\b{_METRIC} and !|! and {_METRIC}\b", remaining):
+        raise Clarification("Give a separate threshold for each statistic.")
+    text = remaining.replace("!", " ")
     text = re.sub(r"\bper game\b", "average", text)
-    text = re.sub(r"\bhow many\b", "count", text)
+    quantity = bool(re.search(rf"\bhow many (?:total )?{_METRIC}\b", text))
+    text = re.sub(r"\bhow many\b", " " if quantity else "count", text)
     with player_identity_context():
         resolve = partial(player_id, season=season) if resolver is player_id else resolver
         _consume(text.split(), slots, resolve)
@@ -283,7 +289,7 @@ def interpret(
     if windows:
         m = windows[0]
         step = {"last": int(m[2])}
-        if m[1] and "qualifying" not in m[0]:
+        if m[1] and not {"such", "qualifying", "matching"}.intersection(m[0].split()):
             slots.steps.insert(0, step)
         else:
             slots.steps.append(step)
@@ -298,7 +304,8 @@ def interpret(
     metric = unique(slots.metrics, "Which statistic should the answer measure?")
     mode = unique(slots.modes, "Do you want a total, a per-game average, or a game count?")
     if mode == "count" and metric:
-        # "How many points" asks for totals. "How many games with X" asks for count.
+        raise Clarification("Do you want the number of games or a statistic over those games?")
+    if quantity and not mode:
         mode = "total"
     if not metric and not slots.steps and not windows and not slots.players:
         raise Clarification("Which statistic should the answer measure?")
