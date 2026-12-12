@@ -9,11 +9,14 @@ from dataclasses import dataclass
 from datetime import datetime
 from http.client import HTTPException
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from nbatools.operations import daily_evidence
 from nbatools.operations.deployment_monitoring import snapshot_live_gap_matches
+
+if TYPE_CHECKING:
+    from nbatools.operations import daily_evidence
 
 REPOSITORY = "Bet-Zero/nbatools"
 API = f"https://api.github.com/repos/{REPOSITORY}"
@@ -64,6 +67,18 @@ class VerifiedPublication:
     receipt_sha256: str
 
 
+def _scheduled():
+    # The existing manual-publication monitor runs on a stdlib-only runner.
+    # Scheduled validation additionally checks full dataset and slice contracts.
+    try:
+        from nbatools.operations import daily_evidence
+    except ImportError as exc:
+        raise PublicationEvidenceError(
+            "Scheduled monitoring needs locked NBA Tools dependencies"
+        ) from exc
+    return daily_evidence
+
+
 def load_daily_authority(path: Path, trusted_sha256: str) -> daily_evidence.DailyAuthority:
     """Read pins supplied by an independent check, never by the publication being monitored."""
     try:
@@ -79,7 +94,7 @@ def load_daily_authority(path: Path, trusted_sha256: str) -> daily_evidence.Dail
         if _sha(raw) != trusted_sha256:
             raise ValueError
         pins = json.loads(raw)
-        authority = daily_evidence.DailyAuthority(**pins)
+        authority = _scheduled().DailyAuthority(**pins)
         if (
             not _matches(GIT_SHA, authority.code_sha)
             or not _matches(GENERATION, authority.base_generation)
@@ -468,6 +483,7 @@ def _verified_daily(client, release, run_id, receipt, digest, authority):
 
     if authority is None:
         raise PublicationEvidenceError("The daily publication path has no approved authority")
+    daily_evidence = _scheduled()
     run = client.api(f"/actions/runs/{run_id}", public_actions=True)
     tag = release["tag_name"]
     ref = client.api(f"/git/ref/tags/{tag}")
@@ -522,12 +538,12 @@ def resolve_verified_publication(
             state = receipt["publication_state"]
             if state in NON_SWITCH_STATES:
                 continue
-            if state == daily_evidence.SWITCH:
-                return _verified_daily(client, release, run_id, receipt, receipt_digest, daily)
+            if state not in VERIFIED_STATES:
+                if state == _scheduled().SWITCH:
+                    return _verified_daily(client, release, run_id, receipt, receipt_digest, daily)
+                raise PublicationEvidenceError("Unrecognized durable publication outcome")
             if daily is not None:
                 raise PublicationEvidenceError("Expected a verified scheduled publication")
-            if state not in VERIFIED_STATES:
-                raise PublicationEvidenceError("Unrecognized durable publication outcome")
             return _verified_publication(client, release, run_id, receipt, receipt_digest)
     except PublicationEvidenceError:
         raise

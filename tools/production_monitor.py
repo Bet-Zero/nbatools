@@ -87,7 +87,10 @@ def _probe(args):
             }
         expected = publication.generation_id
     if authority is not None:
-        from tools.daily_probe import scheduled_monitor
+        if __package__:
+            from tools.daily_probe import scheduled_monitor
+        else:  # Direct invocation as python tools/production_monitor.py.
+            from daily_probe import scheduled_monitor
 
         report = scheduled_monitor(args.base_url, expected, authority.answers_sha256)
     else:

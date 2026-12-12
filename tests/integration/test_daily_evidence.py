@@ -2,11 +2,13 @@
 
 import csv
 import json
+import subprocess
 import sys
 from collections import Counter
 from copy import deepcopy
 from dataclasses import asdict, replace
 from datetime import datetime, timedelta
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -19,6 +21,17 @@ from nbatools.operations import production_publication_evidence as production
 def test_absent_authority_never_admits_a_scheduled_receipt():
     with pytest.raises(production.PublicationEvidenceError, match="no approved authority"):
         production._verified_daily(None, {}, None, {}, None, None)
+
+
+def test_existing_monitor_entry_point_remains_standard_library_only():
+    run = subprocess.run(
+        [sys.executable, "-S", "tools/production_monitor.py", "--synthetic-failure"],
+        cwd=Path(__file__).resolve().parents[2],
+        env={"PYTHONPATH": "src"},
+        capture_output=True,
+        timeout=10,
+    )
+    assert run.returncode == 1 and json.loads(run.stdout)["network_requests_made"] == 0
 
 
 @pytest.fixture(scope="module")
