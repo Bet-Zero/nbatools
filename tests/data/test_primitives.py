@@ -141,7 +141,7 @@ def test_rounded_zero_needs_a_same_side_report_even_in_a_complete_box(data, tmp_
     path = raw / "player_game_stats/2025-26_regular_season.csv"
     players = pd.read_csv(path)
     listed = players.loc[players.player_id.eq(BOB) & players.game_id.isin([2, 4, 5])].assign(
-        player_id=ANN, player_name=NAMES[ANN], minutes=0, pts=0
+        player_id=ANN, player_name=NAMES[ANN], minutes=0, pts=0, reb=0, ast=0
     )
     pd.concat([players, listed]).to_csv(path, index=False)
     columns = [
@@ -157,7 +157,7 @@ def test_rounded_zero_needs_a_same_side_report_even_in_a_complete_box(data, tmp_
         participation_state=["played", "did_not_play", "played"],
         source_minutes=[1 / 60, 0, 9 / 60],
         coverage_scope="listed_player_rows_only",
-        source="nba_official_finalbox:20251003_AAACCC",
+        source="nba_official_finalbox:" + listed.game_date.str.replace("-", "") + "_AAACCC",
         source_sha256="a" * 64,
     )
     report.loc[report.game_id.eq(5), "team_id"] = 3
@@ -174,6 +174,35 @@ def test_rounded_zero_needs_a_same_side_report_even_in_a_complete_box(data, tmp_
     assert any("box score is incomplete" in note for note in notes)
     ids, _ = games("CCC", with_="Ann Able", side="opponent")
     assert ids == [1, 2, 3, 7, 8]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "nba_official_finalbox:20251007_AAACCC",
+        f"nba_stats_structured_archive:{'b' * 40}:0000000004",
+    ],
+)
+def test_clock_source_must_identify_the_reported_game(data, tmp_path, source):
+    from nbatools.data.participation.observations import load_observations
+
+    raw = tmp_path / "data/raw"
+    name = "2025-26_regular_season.csv"
+    players = pd.read_csv(raw / "player_game_stats" / name)
+    row = players.loc[players.game_id.eq(2) & players.player_id.eq(BOB)]
+    assert len(row) == 1 and row.game_date.item() == "2025-10-03"
+    report = row.assign(
+        participation_state="played",
+        source_minutes=1 / 60,
+        coverage_scope="listed_player_rows_only",
+        source=source,
+        source_sha256="a" * 64,
+    )
+    folder = raw / "player_game_availability"
+    folder.mkdir()
+    report.to_csv(folder / name, index=False)
+    with pytest.raises(ValueError, match="source does not match its game"):
+        load_observations(["2025-26"], "Regular Season", include_inactive=False)
 
 
 def test_unresolved_appearance_keeps_its_side_and_does_not_prove_never_on_team(data, tmp_path):
