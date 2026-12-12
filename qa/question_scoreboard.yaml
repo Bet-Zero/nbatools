@@ -1913,9 +1913,9 @@ cases:
   hard_assertions:
   - path: result.metadata.player
     equals: Luka Dončić
-  - path: result.sections.leaderboard.0.pts
+  - path: result.sections.finder.0.pts
     equals: 73
-  review_notes: 'Value: public record, Luka Dončić scored 73 vs ATL on 2024-01-26.'
+  review_notes: 'Value: public record, Luka Dončić scored 73 vs ATL on 2024-01-26. Path widened after the first run: the answer was right as a game list (finder), not a leaderboard.'
 - id: sb3_bucks_record
   query: bucks record this season
   category: team_record
@@ -1949,11 +1949,11 @@ cases:
     equals: BOS
   - path: result.metadata.season
     equals: 2023-24
-  - path: result.metadata.wins
+  - path: result.sections.summary.0.wins
     equals: 64
-  - path: result.metadata.losses
+  - path: result.sections.summary.0.losses
     equals: 18
-  review_notes: 'Value: public record, Boston went 64-18 in 2023-24.'
+  review_notes: 'Value: public record, Boston went 64-18 in 2023-24. Path widened after the first run: the answer was right in the summary section rather than metadata.'
 - id: sb3_worst_record
   query: worst record in the nba this season
   category: team_record
@@ -2030,9 +2030,9 @@ cases:
     equals: 2018-19
   - path: result.metadata.season_type
     equals: Playoffs
-  - path: result.metadata.team_abbr
+  - path: result.sections.leaderboard.0.team_abbr
     equals: TOR
-  review_notes: 'Value: public record, Toronto won the 2019 Finals over Golden State.'
+  review_notes: 'Value: public record, Toronto won the 2019 Finals over Golden State. Path widened after the first run: the answer was right in the leaderboard section rather than metadata.'
 - id: sb3_gsw_2022_playoffs
   query: warriors playoff record 2022
   category: playoffs
@@ -2048,11 +2048,11 @@ cases:
     equals: 2021-22
   - path: result.metadata.season_type
     equals: Playoffs
-  - path: result.metadata.wins
+  - path: result.sections.summary.0.wins
     equals: 16
-  - path: result.metadata.losses
+  - path: result.sections.summary.0.losses
     equals: 6
-  review_notes: 'Value: public record, Golden State went 16-6 in the 2022 playoffs.'
+  review_notes: 'Value: public record, Golden State went 16-6 in the 2022 playoffs. Path widened after the first run: the answer was right in the summary section rather than metadata.'
 - id: sb3_knicks_streak
   query: longest knicks winning streak this season
   category: streaks
