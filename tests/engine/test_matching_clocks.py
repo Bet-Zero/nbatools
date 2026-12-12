@@ -432,3 +432,64 @@ def test_short_clocks_do_not_turn_into_false_zero_totals_or_rates(restored_data)
     assert not last.complete and last.excluded == 1 and not last.rows
     both = player(*kleber, old)
     assert not both.complete and both.excluded == 1 and both.rows[0].game_ids == (old,)
+
+
+def test_aggregates_and_supporting_games_share_team_duration(restored_data):
+    season = "2025-26"
+    stem = season + "_regular_season"
+    advanced = (restored_data / "raw/team_game_advanced" / (stem + ".csv")).is_file()
+    clocks = {
+        (r["game_id"].zfill(10), int(r["team_id"])): float(r["minutes"]) * (5 if advanced else 1)
+        for r in rows(restored_data, "team_game_advanced" if advanced else "team_game_stats", stem)
+    }
+    for calculation, metric in [("average", "pts"), ("record", "pts"), ("rate", "off_rating")]:
+        query = PlayerGameRequest(
+            season=season,
+            season_type="Regular Season",
+            subject="team",
+            metric=metric,
+            calculation=calculation,
+            rank="desc",
+            limit=4,
+        )
+        board = execute(query)
+        log = execute(query, drill=2, game_slice=slice(3, 6))
+        assert board.qualified == log.qualified and board.matched == log.matched
+        row = board.rows[2]
+        (support,) = log.rows
+        assert row.answer_value == support.answer_value
+        assert row.sample == support.sample
+        assert board.matched.totals["minutes"] == pytest.approx(sum(clocks.values()))
+        assert row.sample.totals["minutes"] == pytest.approx(
+            sum(clocks[gid, row.team_id] for gid in row.game_ids)
+        )
+        assert [g.game_id for g in support.value] == list(row.game_ids[3:6])
+        for g in support.value:
+            assert g.stats["minutes"] == clocks[g.game_id, g.team_id]
+
+
+def test_unavailable_duration_does_not_block_a_score_or_a_log(restored_data, monkeypatch):
+    from nbatools.data import ratings
+    from nbatools.data.player_games import CoverageGap
+
+    def bad_clocks(*args):
+        raise CoverageGap("No verified durations")
+
+    monkeypatch.setattr(ratings, "data_exists", lambda path: True)
+    monkeypatch.setattr(ratings, "ratings", bad_clocks)
+    query = PlayerGameRequest(
+        season="2025-26",
+        season_type="Regular Season",
+        subject="team",
+        metric="pts",
+        calculation="total",
+        rank="desc",
+    )
+    board = execute(query)
+    log = execute(query, drill=0, game_slice=slice(0, 2))
+    assert board.complete and board.rows[0].sample.total > 0
+    assert board.rows[0].sample == log.rows[0].sample
+    assert log.rows[0].sample.totals["minutes"] is None
+    assert all(g.stats["minutes"] is None and g.pts > 0 for g in log.rows[0].value)
+    with pytest.raises(CoverageGap, match="durations"):
+        execute(query.model_copy(update={"metric": "minutes"}))

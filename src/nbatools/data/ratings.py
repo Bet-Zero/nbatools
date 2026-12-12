@@ -105,7 +105,7 @@ def possession_rate(metric, own, other, scored, allowed, minutes):
     return 100 * (scored * other - allowed * own) / (own * other), None, None
 
 
-def attach_game_clocks(players, season, kind):
+def attach_game_clocks(players, season, kind, *, optional=False):
     """Use five players times the verified duration, never the sum of rounded logs."""
     suffix = f"{season}_{normalize_season_type(kind)}.csv"
     if not data_exists(f"raw/team_game_advanced/{suffix}"):
@@ -113,7 +113,17 @@ def attach_game_clocks(players, season, kind):
             players,
             "Team minutes use reported box totals where a verified clock is unavailable.",
         )
-    sides, _ = ratings(team_rows(players), season, kind)
+    try:
+        sides, _ = ratings(team_rows(players), season, kind)
+    except CoverageGap:
+        if not optional:
+            raise
+        # Ancillary time in a team box must never prevent a count, score
+        # or record. Withhold it identically on the board and in the drill.
+        return (
+            players.assign(team_minutes=float("nan"), opp_minutes=float("nan")),
+            "Unverified team minutes are omitted from supporting totals.",
+        )
     keys = ["game_id", "team_id"]
     context = sides[[*keys, "possessions", "opp_possessions", "elapsed"]]
     rows = players.merge(context, on=keys, how="left", validate="many_to_one")

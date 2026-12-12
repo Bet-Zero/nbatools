@@ -200,10 +200,7 @@ def execute(
         team_clock = bool(
             game_possessions
             or fields & CLOCK_RATES
-            or (
-                request.subject == "team"
-                and ("minutes" in fields or request.calculation == "games" or drill is not None)
-            )
+            or (request.subject == "team" and ("minutes" in fields or fields & RATINGS))
             or any(
                 isinstance(s, Threshold) and s.stat == "minutes" and s.owner != "subject"
                 for s in conditions
@@ -313,10 +310,17 @@ def execute(
             if (
                 request.basis == "game"
                 and not request.period
-                and (team_clock or (player_clock and part.ongoing))
+                and (request.subject == "team" or team_clock or (player_clock and part.ongoing))
             ):
-                rows, basis = attach_game_clocks(rows, int_to_season(year), request.season_type)
-                if team_clock:
+                # Every team sample includes box totals. Their clock basis
+                # must be independent of whether a log is being inspected.
+                rows, basis = attach_game_clocks(
+                    rows,
+                    int_to_season(year),
+                    request.season_type,
+                    optional=not team_clock and not player_clock,
+                )
+                if team_clock or request.subject == "team":
                     notes.append(basis)
                 if player_clock and part.ongoing and "elapsed" in rows:
                     rows, verified = precise_player_clocks(rows)
