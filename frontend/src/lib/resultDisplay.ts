@@ -4,7 +4,7 @@ import {
   type Metric,
   type ResultRow,
 } from "../api/search";
-import { advanced, independent, rates } from "./search";
+import { advanced, independent, rates, ratings } from "./search";
 
 export function displayUnit(result: GameResult) {
   if (
@@ -36,6 +36,7 @@ export function percentage(metric: Metric, value?: number | null) {
 export function gameStat(key: string, value?: string | number | null) {
   if (typeof value === "string") return value;
   const metric = key.replace(/^(opp|team)_/, "") as Metric;
+  if (value != null && ratings.has(metric)) return value.toFixed(2);
   return rates.has(metric) ||
     metric === "standing_pct" ||
     metric === "pregame_pct"
@@ -67,7 +68,9 @@ export function valueText(result: GameResult, row: ResultRow) {
     return (value > 0 ? "+" : "") + amount(value);
   if (rates.has(metric) && !independent.has(calculation))
     return percentage(metric, value);
-  return calculation === "average" || calculation === "rate"
+  return calculation === "average" ||
+    calculation === "rate" ||
+    (ratings.has(metric) && !independent.has(calculation))
     ? value.toFixed(2)
     : amount(value);
 }

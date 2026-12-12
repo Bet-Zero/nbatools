@@ -9,6 +9,7 @@ import {
 import { Button } from "../../../design-system";
 import {
   describeScope,
+  calculationLabel,
   calculationLabels,
   postseason,
   groupLabels,
@@ -154,13 +155,9 @@ function headlineValue(result: GameResult, named: ResultRow) {
     : rate
       ? unit.replace("%", "").trim()
       : countUnit.replaceAll("_", " ");
-  const kind =
-    request.calculation === "high" || request.calculation === "low"
-      ? request.calculation + " "
-      : "";
   return (
     <strong className={styles.measure}>
-      {value} {kind}
+      {value}{" "}
       {label.includes(" ") ? (
         <span className={styles.unit}>{label}</span>
       ) : (
@@ -536,7 +533,16 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
         )}
         <ResultHero
           tone="accent"
-          sentence={title(result)}
+          sentence={
+            <>
+              {(calculation === "high" || calculation === "low") && (
+                <span className={styles.detail}>
+                  {calculationLabel(calculation, request.period)}
+                </span>
+              )}
+              {title(result)}
+            </>
+          }
           disambiguationNote={
             <>
               {!opened &&

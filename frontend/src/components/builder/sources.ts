@@ -2,7 +2,6 @@ import type { Basis, GameRequest, Metric } from "../../api/search";
 import {
   newRequest,
   ratings,
-  advanced,
   independent,
   rates,
   playerOnly,
@@ -69,10 +68,10 @@ export function calculationAllowed(
   if (postseason.has(name)) return team;
   if (independent.has(name)) return true;
   if (ratings.has(metric))
-    return team && (name === "rate" || name === "average");
+    return team && ["rate", "average", "high", "low"].includes(name);
   if (name === "rate") return rates.has(metric);
   if (name === "total") return !rates.has(metric);
-  return !advanced.has(metric) || name === "average";
+  return true;
 }
 
 export function calculationForMeasure(request: GameRequest, metric: Metric) {
@@ -85,7 +84,13 @@ export function calculationForMeasure(request: GameRequest, metric: Metric) {
     subject === "team",
     basis,
   );
-  if (keep && independent.has(calculation)) return calculation;
+  if (
+    keep &&
+    (independent.has(calculation) ||
+      calculation === "high" ||
+      calculation === "low")
+  )
+    return calculation;
   if (rates.has(metric) || ratings.has(metric)) return "rate";
   return keep ? calculation : "average";
 }

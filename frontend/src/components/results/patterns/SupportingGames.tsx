@@ -13,6 +13,18 @@ const headers: Record<string, string> = {
   ast_pct: "AST%",
   reb_pct: "REB%",
   tov_pct: "TOV%",
+  fg_pct: "FG%",
+  fg3_pct: "3P%",
+  ft_pct: "FT%",
+  efg_pct: "eFG%",
+  ts_pct: "TS%",
+  off_rating: "ORtg",
+  def_rating: "DRtg",
+  net_rating: "NetRtg",
+  possessions: "Poss",
+  opp_possessions: "Opp poss",
+  opp_pts: "Opp pts",
+  elapsed: "Min",
 };
 
 export default function SupportingGames({
@@ -36,12 +48,12 @@ export default function SupportingGames({
     pace: ["possessions", "opp_possessions", "elapsed"],
     net_rating: ["pts", "opp_pts", "possessions"],
   };
-  const focus = Object.hasOwn(shotBasis, metric)
+  const inputs = Object.hasOwn(shotBasis, metric)
     ? shotBasis[metric as keyof typeof shotBasis]
-    : [metric];
-  const extras = games.some((g) => g.stats)
-    ? focus.filter((k) => games.some((g) => k in (g.stats ?? {})))
     : [];
+  const extras = [metric, ...inputs].filter((key) =>
+    games.some((game) => key in (game.stats ?? {})),
+  );
   const common =
     result.request.basis === "on_off"
       ? ["minutes", "plus_minus"]

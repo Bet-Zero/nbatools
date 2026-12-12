@@ -32,6 +32,20 @@ export const calculationLabels = {
   appearances: "Seasons with appearances",
   drought: "Longest playoff drought",
 };
+
+export function calculationLabel(
+  calculation: GameRequest["calculation"],
+  period?: GameRequest["period"],
+) {
+  if (calculation === "high" || calculation === "low") {
+    const basis =
+      period === "OT" ? "Overtime game" : period ? "Period" : "Game";
+    return basis + " " + calculation;
+  }
+  if (period && calculation === "average")
+    return period === "OT" ? "Per OT game" : "Per period";
+  return calculationLabels[calculation];
+}
 export const groupLabels = {
   ...dimensions,
   player_venue: "Player and venue",
@@ -296,9 +310,7 @@ export function describeScope(request: GameRequest, names?: Names): string {
 export function describeRequest(request: GameRequest) {
   return [
     metricLabel(request.metric, request.period),
-    request.period && request.calculation === "average"
-      ? "Per period"
-      : calculationLabels[request.calculation],
+    calculationLabel(request.calculation, request.period),
     describeScope(request),
   ].join(" · ");
 }

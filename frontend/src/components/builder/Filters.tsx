@@ -33,6 +33,16 @@ function comparisonOf(step: Threshold): Comparison {
     : "range";
 }
 
+function thresholdUnit(stat: Metric) {
+  if (advanced.has(stat)) return "Percentage points (20 = 20%)";
+  if (stat === "pace") return "Possessions per 48 minutes";
+  if (ratings.has(stat)) return "Points per 100 possessions";
+  if (stat === "efg_pct" || stat === "ts_pct") return "Fraction (1 = 100%)";
+  if (rates.has(stat) || stat === "standing_pct" || stat === "pregame_pct")
+    return "Fraction (0–1)";
+  return null;
+}
+
 interface Props {
   steps: Draft[];
   onChange: (steps: Draft[]) => void;
@@ -61,6 +71,11 @@ function StatFields({
     op === "range" ? step.min_value : (step.min_value ?? step.max_value);
   const owner = step.owner ?? "subject";
   const isPlayer = forPlayer || (subject !== "team" && owner === "subject");
+  const unit = thresholdUnit(step.stat);
+  const incompatible = (key: Metric) =>
+    (!isPlayer && playerOnly.has(key)) ||
+    (ratings.has(key) && (isPlayer || !!period));
+  const invalid = incompatible(step.stat);
   const min = basis === "lineup" ? 10 : negative.has(step.stat) ? -100000 : 0;
   return (
     <div className={styles.fields}>
@@ -68,7 +83,7 @@ function StatFields({
         <label>
           Applies to
           <select
-            value={owner}
+            value={owner === "team" && subject === "team" ? "subject" : owner}
             onChange={(e) =>
               update({ ...step, owner: e.target.value as Threshold["owner"] })
             }
@@ -84,22 +99,23 @@ function StatFields({
       <label>
         Stat
         <select
-          value={step.stat}
+          required
+          value={invalid ? "" : step.stat}
           disabled={basis === "lineup"}
           onChange={(e) => update({ ...step, stat: e.target.value as Metric })}
         >
+          {invalid && (
+            <option disabled value="">
+              {metricLabel(step.stat, period)} unavailable · choose a stat
+            </option>
+          )}
           {Object.keys(metricLabels).map((name) => {
             const key = name as Metric;
             return (
               measureAllowed(basis, key) &&
               (period || !key.startsWith("final_") || step.stat === key) &&
-              !advanced.has(key) &&
-              !ratings.has(key) && (
-                <option
-                  key={key}
-                  value={key}
-                  disabled={!isPlayer && playerOnly.has(key)}
-                >
+              (basis === "game" || !ratings.has(key)) && (
+                <option key={key} value={key} disabled={incompatible(key)}>
                   {metricLabel(key, period)}
                 </option>
               )
@@ -131,15 +147,7 @@ function StatFields({
         </select>
       </label>
       <label>
-        {op === "range"
-          ? "From"
-          : step.stat === "efg_pct" || step.stat === "ts_pct"
-            ? "Fraction (1 = 100%)"
-            : rates.has(step.stat) ||
-                step.stat === "standing_pct" ||
-                step.stat === "pregame_pct"
-              ? "Fraction (0–1)"
-              : "Value"}
+        {op === "range" ? "From" : (unit ?? "Value")}
         <input
           type="number"
           step="any"
@@ -160,6 +168,7 @@ function StatFields({
       </label>
       {op === "range" && (
         <>
+          {unit && <p className={styles.hint}>{unit}</p>}
           <label>
             Through
             <input

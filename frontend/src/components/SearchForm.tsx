@@ -14,6 +14,7 @@ import {
 import { Button } from "../design-system";
 import { validIds, validRequest } from "../lib/answerLink";
 import {
+  calculationLabel,
   calculationLabels,
   canSetAttempts,
   currentSeasonYear,
@@ -49,10 +50,11 @@ interface Props {
   busy: boolean;
 }
 
-function hasParticipation(step: Step): boolean {
+function needsFullGame(step: Step): boolean {
   return (
     "player_id" in step ||
-    ("op" in step && step.conditions.some(hasParticipation))
+    ("stat" in step && ratings.has(step.stat)) ||
+    ("op" in step && step.conditions.some(needsFullGame))
   );
 }
 
@@ -99,7 +101,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
     !rating &&
     !request.sequence &&
     !compare.trim() &&
-    !request.steps.some(hasParticipation);
+    !request.steps.some(needsFullGame);
   const streak = request.sequence && request.sequence !== "rolling";
   const rolling = request.sequence === "rolling";
   const playoffs = request.season_type === "Playoffs";
@@ -559,7 +561,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
               });
             }}
           >
-            {Object.entries(calculationLabels).map(([key, label]) => (
+            {Object.keys(calculationLabels).map((key) => (
               <option
                 key={key}
                 value={key}
@@ -574,11 +576,10 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
                   )
                 }
               >
-                {request.period && key === "average"
-                  ? request.period === "OT"
-                    ? "Per OT game"
-                    : "Per period"
-                  : label}
+                {calculationLabel(
+                  key as GameRequest["calculation"],
+                  request.period,
+                )}
               </option>
             ))}
           </select>

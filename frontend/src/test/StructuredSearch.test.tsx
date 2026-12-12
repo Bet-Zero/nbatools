@@ -1168,3 +1168,133 @@ it("shows the attempt floor per rolling window in both the editor and resolved s
     "Min. 20 attempts per window",
   );
 });
+
+it("keeps per-game rate thresholds on the chosen side and percentage scale", () => {
+  const submit = vi.fn();
+  render(
+    <SearchForm
+      initial={newRequest()}
+      onEdit={vi.fn()}
+      onSearch={submit}
+      busy={false}
+    />,
+  );
+  const change = (label: string, value: string, index = 0) =>
+    fireEvent.change(screen.getAllByLabelText(label)[index], {
+      target: { value },
+    });
+  const click = (name: string) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+  const option = (index: number, name: string) =>
+    within(screen.getAllByLabelText("Stat")[index]).getByRole("option", {
+      name,
+    });
+
+  change("Measure", "usg_pct");
+  change("Calculation", "high");
+  click("+ Stat");
+  expect(option(0, "Offensive rating")).toBeDisabled();
+  expect(option(0, "Estimated usage %")).toBeEnabled();
+  change("Stat", "usg_pct");
+  change("Percentage points (20 = 20%)", "20");
+  change("Applies to", "team");
+  expect(screen.getByLabelText("Stat")).toBeInvalid();
+  change("Applies to", "subject");
+  expect(screen.getByLabelText("Stat")).toHaveValue("usg_pct");
+  click("+ Stat");
+  change("Applies to", "opponent", 1);
+  expect(option(1, "Offensive rating")).toBeEnabled();
+  expect(option(1, "Assist %")).toBeDisabled();
+  change("Stat", "off_rating", 1);
+  change("Points per 100 possessions", "108");
+  expect(screen.getByLabelText("Period")).toBeDisabled();
+  click("Search");
+  expect(submit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      metric: "usg_pct",
+      calculation: "high",
+      steps: [
+        expect.objectContaining({ stat: "usg_pct", min_value: 20 }),
+        expect.objectContaining({
+          stat: "off_rating",
+          owner: "opponent",
+          min_value: 108,
+        }),
+      ],
+    }),
+  );
+});
+
+it("admits named-player rate conditions in team searches and labels game lows", () => {
+  const onSearch = vi.fn();
+  render(
+    <SearchForm
+      initial={{
+        ...newRequest(),
+        subject: "team",
+        group_by: "team",
+        metric: "pace",
+        calculation: "low",
+      }}
+      onEdit={vi.fn()}
+      onSearch={onSearch}
+      busy={false}
+    />,
+  );
+  const change = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const click = (name: string) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+  change("Measure", "def_rating");
+  expect(screen.getByRole("option", { name: "Game low" })).toBeEnabled();
+  expect(screen.getByLabelText("Calculation")).toHaveValue("low");
+  click("+ Participation");
+  change("Player", "1641705");
+  click("+ Player stat");
+  change("Stat", "usg_pct");
+  change("Percentage points (20 = 20%)", "30");
+  click("Search");
+  expect(onSearch).toHaveBeenCalledWith(
+    expect.objectContaining({
+      metric: "def_rating",
+      calculation: "low",
+      steps: [
+        expect.objectContaining({
+          player_id: 1641705,
+          conditions: [
+            expect.objectContaining({ stat: "usg_pct", min_value: 30 }),
+          ],
+        }),
+      ],
+    }),
+  );
+});
+
+it("distinguishes game extremes from rate answers and preserves rating units", () => {
+  const high = answer({
+    request: { ...request, metric: "usg_pct", calculation: "high" },
+    unit: "USG%",
+    rows: [{ ...answer().rows[1], value: 49.9534735104 }],
+  });
+  const low = answer({
+    request: {
+      ...request,
+      subject: "team",
+      group_by: "team",
+      metric: "def_rating",
+      calculation: "low",
+    },
+    unit: "points / 100 possessions",
+    rows: [{ ...answer().rows[1], value: 95.430225 }],
+  });
+  const { rerender } = render(
+    <GameAnswer result={high} onOpen={vi.fn()} onPage={vi.fn()} />,
+  );
+  const result = screen.getByLabelText("Query result");
+  expect(result).toHaveTextContent("Game high");
+  expect(result).toHaveTextContent("49.95% Estimated usage");
+  rerender(<GameAnswer result={low} onOpen={vi.fn()} onPage={vi.fn()} />);
+  expect(result).toHaveTextContent("Game low");
+  expect(result).toHaveTextContent("95.43 Defensive rating");
+  expect(result).not.toHaveTextContent("95.43%");
+});
