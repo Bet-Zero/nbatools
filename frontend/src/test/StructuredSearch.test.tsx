@@ -807,3 +807,40 @@ it("shows playoff droughts and zero appearances for franchises without playoff g
   expect(output).toHaveTextContent("0 appearances");
   expect(output).not.toHaveTextContent("0 matching");
 });
+
+it("retains an oversized question without submitting a truncated version", async () => {
+  const api = vi.fn();
+  mockApi(api);
+  render(<App />);
+  const question = "é".repeat(3100) + " without overtime";
+  const input = screen.getByLabelText("Ask an NBA question");
+  fireEvent.change(input, { target: { value: question } });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("4 KiB");
+  expect(input).toHaveValue(question);
+  expect(api).not.toHaveBeenCalled();
+});
+
+it("keeps malformed and mismatched pages out of results and local history", async () => {
+  const api = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json({ ok: true, result: { ...answer(), rows: [null] } }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({ ok: true, result: answer({ offset: 20 }) }),
+    )
+    .mockResolvedValueOnce(Response.json({ ok: true, result: answer() }));
+  mockApi(api);
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole("button", { name: "Builder" }));
+  await user.click(screen.getByRole("button", { name: "Search" }));
+  for (let i = 0; i < 2; i++) {
+    expect(await screen.findByRole("alert")).toHaveTextContent("valid answer");
+    expect(screen.queryByLabelText("Query result")).toBeNull();
+    expect(localStorage.getItem("nbatools_history_v1")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+  }
+  expect(await screen.findByText("6.95 APG")).toBeVisible();
+});

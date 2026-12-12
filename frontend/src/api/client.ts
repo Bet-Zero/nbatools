@@ -19,6 +19,7 @@ import type {
   QueryFeedbackResponse,
 } from "./types";
 import type { GameResult, SearchInput, GameRequest, Identities } from "./search";
+import { budgetError, validRequest } from "../lib/answerLink";
 import { ApiRequestError, retryAfterSeconds } from "./requestError";
 
 const BASE = "";
@@ -197,18 +198,82 @@ export async function saveAdminFeedbackTriage(
   );
 }
 
-export async function runSearch(page: SearchInput, signal: AbortSignal): Promise<GameResult> {
-  const { result } = await request<{ ok: true; result: GameResult }>("query" in page ? "/query" : "/structured-query", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(page),
-    signal,
-  });
-  if (!result?.request || !result.generation || !Array.isArray(result.rows) || !result.matched || !result.qualified) {
-    throw new ApiRequestError("The service returned an incomplete answer. Please try again.", "invalid_response");
+function validNames(names: Pick<Identities, "players" | "teams">) {
+  return [names.players, names.teams].every(
+    (entries) =>
+      Array.isArray(entries) &&
+      entries.every(
+        (entry) =>
+          Number.isSafeInteger(entry?.id) && typeof entry.name === "string",
+      ),
+  );
+}
+
+function matchesPage(result: GameResult, page: SearchInput) {
+  const settings = "query" in page ? null : page;
+  return (
+    validRequest(result.request) &&
+    typeof result.unit === "string" &&
+    typeof result.cutoff === "string" &&
+    result.offset === (settings?.offset ?? 0) &&
+    result.drill === (settings?.drill ?? null) &&
+    result.page_size === (settings?.page_size ?? 20) &&
+    typeof result.has_more === "boolean" &&
+    Array.isArray(result.notes) &&
+    result.notes.every((note) => typeof note === "string") &&
+    (!result.identities || validNames(result.identities)) &&
+    Number.isSafeInteger(result.group_count) &&
+    Number.isSafeInteger(result.matched?.performances) &&
+    Number.isSafeInteger(result.qualified?.performances) &&
+    Array.isArray(result.rows) &&
+    result.rows.length <= result.page_size &&
+    result.rows.every(
+      (row) =>
+        Number.isSafeInteger(row?.sample?.performances) &&
+        Array.isArray(row.game_ids) &&
+        (row.answer_value == null || Number.isFinite(row.answer_value)) &&
+        (Array.isArray(row.value)
+          ? row.value.every((game) => typeof game?.game_id === "string")
+          : row.value === null || Number.isFinite(row.value)),
+    )
+  );
+}
+
+export async function runSearch(
+  page: SearchInput,
+  signal: AbortSignal,
+): Promise<GameResult> {
+  const issue = budgetError(page);
+  if (issue) throw new ApiRequestError(issue, "validation_error");
+  const { ok, result } = await request<{ ok: boolean; result: GameResult }>(
+    "query" in page ? "/query" : "/structured-query",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(page),
+      signal,
+    },
+  );
+  if (
+    !ok ||
+    typeof result?.generation !== "string" ||
+    !result.generation ||
+    !matchesPage(result, page)
+  ) {
+    throw new ApiRequestError(
+      "The service returned an incomplete answer. Please try again.",
+      "invalid_response",
+    );
   }
-  if ("generation" in page && page.generation && result.generation !== page.generation) {
-    throw new ApiRequestError("The data changed. Run your search again to see the latest version.", "generation_changed");
+  if (
+    "generation" in page &&
+    page.generation &&
+    result.generation !== page.generation
+  ) {
+    throw new ApiRequestError(
+      "The data changed. Run your search again to see the latest version.",
+      "generation_changed",
+    );
   }
   return result;
 }
@@ -229,8 +294,7 @@ export function seasonIdentities(
     signal: AbortSignal.timeout(15_000),
   })
     .then((data) => {
-      if (!Array.isArray(data.players) || !Array.isArray(data.teams))
-        throw Error("Missing names");
+      if (!validNames(data)) throw Error("Missing names");
       return data;
     })
     .catch((error) => {

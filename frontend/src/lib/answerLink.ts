@@ -9,6 +9,7 @@ import {
   type GameRequest,
   type GameResult,
   type SearchPage,
+  type SearchInput,
   type Step,
 } from "../api/search";
 import {
@@ -231,7 +232,11 @@ export function validRequest(value: unknown): value is GameRequest {
   return (
     validSeason(value.season) &&
     (value.end_season == null ||
-      (validSeason(value.end_season) && value.end_season >= value.season)) &&
+      (validSeason(value.end_season) &&
+        value.end_season >= value.season &&
+        Number(value.end_season.slice(0, 4)) -
+          Number(value.season.slice(0, 4)) <=
+          34)) &&
     validDay(value.start_date) &&
     validDay(value.end_date) &&
     (!value.start_date ||
@@ -316,6 +321,38 @@ export function validRequest(value: unknown): value is GameRequest {
   );
 }
 
+// Match the public adapters' aggregate limits on the entire JSON envelope.
+// Omitted object fields (undefined) don't count toward the wire budget.
+export function budgetError(input: SearchInput): string | null {
+  const english = "query" in input;
+  const bytes = new TextEncoder().encode(JSON.stringify(input)).length;
+  if (bytes > (english ? 4096 : 8192)) {
+    return english
+      ? "This question exceeds the 4 KiB request limit. Shorten it and try again."
+      : "This search exceeds the 8 KiB request limit. Try fewer filters or IDs.";
+  }
+  if (english) return null;
+
+  let members = 0,
+    elements = 0;
+  function fits(value: unknown, depth: number): boolean {
+    if (value == null || typeof value !== "object") return true;
+    if (depth > 12) return false;
+    if (Array.isArray(value)) {
+      elements += value.length;
+      return elements <= 128 && value.every((child) => fits(child, depth + 1));
+    }
+    const children = Object.values(value).filter(
+      (child) => child !== undefined,
+    );
+    members += children.length;
+    return members <= 192 && children.every((child) => fits(child, depth + 1));
+  }
+  return fits(input, 0)
+    ? null
+    : "This search combines too many choices. Try fewer conditions or IDs.";
+}
+
 const PREFIX = "#answer=";
 
 export function shareUrl(result: GameResult): string {
@@ -327,14 +364,9 @@ export function shareUrl(result: GameResult): string {
     page_size,
     drill: drill ?? undefined,
   };
-  if (!validRequest(request)) return "";
-  // Never copy a draft, query string, debug switches, storage paths or response rows.
-  return (
-    window.location.origin +
-    "/" +
-    PREFIX +
-    encodeURIComponent(JSON.stringify(page))
-  );
+  // A copied link must pass exactly the same checks as a received link.
+  const hash = PREFIX + encodeURIComponent(JSON.stringify(page));
+  return sharedPage(hash) ? window.location.origin + "/" + hash : "";
 }
 
 export function sharedPage(hash: string): SearchPage | null {
@@ -360,7 +392,8 @@ export function sharedPage(hash: string): SearchPage | null {
         (page.request.basis === "lineup" || !between(page.drill, 0, 1_000_000)))
     )
       return null;
-    return page as unknown as SearchPage;
+    const search = page as unknown as SearchPage;
+    return budgetError(search) ? null : search;
   } catch {
     return null;
   }

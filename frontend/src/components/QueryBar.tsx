@@ -80,7 +80,6 @@ const QueryBar = forwardRef<HTMLTextAreaElement, Props>(function QueryBar(
           onKeyDown={handleKeyDown}
           placeholder="Ask about players or teams"
           autoComplete="off"
-          maxLength={4000}
           disabled={disabled}
         />
         {value && !disabled && (

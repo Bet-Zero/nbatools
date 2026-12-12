@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import App from "../App";
 import GameAnswer from "../components/results/patterns/GameAnswer";
 import type { GameResult } from "../api/search";
-import { shareUrl, sharedPage } from "../lib/answerLink";
+import { budgetError, shareUrl, sharedPage } from "../lib/answerLink";
 import { report } from "../lib/resultExport";
 import { currentSeasonYear, newRequest } from "../lib/search";
 
@@ -295,4 +295,33 @@ it("reopens and exports lineup minutes without inventing a game log", () => {
       request: { ...lineup.request, game_ids: ["0022500003"] },
     }),
   ).toBe("");
+});
+
+it("bounds the full wire envelope before posting or sharing, including default page fields", () => {
+  const ids = Array.from({ length: 64 }, (_, i) => i + 1);
+  const maxIds = { ...newRequest(), player_ids: ids, team_ids: ids };
+  expect(budgetError({ request: maxIds })).toBeNull();
+  expect(shareUrl({ ...result, request: maxIds })).not.toBe("");
+  const overflow = { ...maxIds, steps: [{ last: 5 }] };
+  expect(shareUrl({ ...result, request: overflow })).toBe("");
+  expect(shareUrl({ ...result, generation: "../untrusted" })).toBe("");
+  const threshold = {
+    stat: "pts",
+    min_value: 1,
+    max_value: 4,
+    strict_min: true,
+    strict_max: true,
+    owner: "subject",
+  };
+  const maxMembers = {
+    request: { ...newRequest(), steps: Array(30).fill(threshold) },
+    generation: "sample",
+    offset: 0,
+    drill: 0,
+  };
+  expect(budgetError(maxMembers)).toBeNull();
+  expect(budgetError({ ...maxMembers, page_size: 20 })).toContain("too many");
+  const question = "é".repeat(2042);
+  expect(budgetError({ query: question })).toBeNull();
+  expect(budgetError({ query: question + "?" })).toContain("4 KiB");
 });
