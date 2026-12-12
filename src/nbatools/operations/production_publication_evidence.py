@@ -8,6 +8,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 from http.client import HTTPException
+from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -61,6 +62,35 @@ class VerifiedPublication:
     workflow_run_id: str
     workflow_sha: str
     receipt_sha256: str
+
+
+def load_daily_authority(path: Path, trusted_sha256: str) -> daily_evidence.DailyAuthority:
+    """Read pins supplied by an independent check, never by the publication being monitored."""
+    try:
+        if (
+            not _matches(SHA, trusted_sha256)
+            or path is None
+            or path.is_symlink()
+            or not path.is_file()
+            or not 0 < path.stat().st_size <= 2048
+        ):
+            raise ValueError
+        raw = path.read_bytes()
+        if _sha(raw) != trusted_sha256:
+            raise ValueError
+        pins = json.loads(raw)
+        authority = daily_evidence.DailyAuthority(**pins)
+        if (
+            not _matches(GIT_SHA, authority.code_sha)
+            or not _matches(GENERATION, authority.base_generation)
+            or not all(
+                _matches(SHA, value) for key, value in pins.items() if key.endswith("_sha256")
+            )
+        ):
+            raise ValueError
+        return authority
+    except (TypeError, ValueError, OSError) as exc:
+        raise PublicationEvidenceError("Missing or invalid independent daily authority") from exc
 
 
 def _sha(raw: bytes) -> str:
@@ -494,6 +524,8 @@ def resolve_verified_publication(
                 continue
             if state == daily_evidence.SWITCH:
                 return _verified_daily(client, release, run_id, receipt, receipt_digest, daily)
+            if daily is not None:
+                raise PublicationEvidenceError("Expected a verified scheduled publication")
             if state not in VERIFIED_STATES:
                 raise PublicationEvidenceError("Unrecognized durable publication outcome")
             return _verified_publication(client, release, run_id, receipt, receipt_digest)

@@ -2,9 +2,10 @@
 
 import csv
 import json
+import sys
 from collections import Counter
 from copy import deepcopy
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -237,9 +238,7 @@ def test_rehashing_a_historical_replacement_or_repointing_a_borrow_fails(transit
                 )
 
 
-@pytest.mark.needs_data
-def test_github_schedule_requires_external_revision_and_success(transition):
-    approval, receipt = transition
+def scheduled_release(approval, receipt):
     hosted = dict(
         receipt, target="r2", publication_state=evidence.SWITCH, production_writes=4, replay=False
     )
@@ -291,7 +290,13 @@ def test_github_schedule_requires_external_revision_and_success(transition):
                 return self.run
             return dict(ref=f"refs/tags/{tag}", object=dict(type="commit", sha=approval.code_sha))
 
-    client = Client()
+    return Client(), asset, hosted
+
+
+@pytest.mark.needs_data
+def test_github_schedule_requires_external_revision_and_success(transition):
+    approval, receipt = transition
+    client, asset, hosted = scheduled_release(approval, receipt)
 
     def verify():
         return production.resolve_verified_publication(client, daily=approval)
@@ -299,10 +304,11 @@ def test_github_schedule_requires_external_revision_and_success(transition):
     assert verify().generation_id == hosted["generation_id"]
     with pytest.raises(production.PublicationEvidenceError, match="no approved authority"):
         production.resolve_verified_publication(client)
+    original = asset["digest"]
     asset["digest"] = "sha256:" + "0" * 64
     with pytest.raises(production.PublicationEvidenceError, match="digest"):
         verify()
-    asset["digest"] = f"sha256:{evidence.sha(body)}"
+    asset["digest"] = original
     for contradictory in (
         dict(replay=True),
         dict(production_writes=0),
@@ -317,10 +323,112 @@ def test_github_schedule_requires_external_revision_and_success(transition):
         ("run_attempt", 2),
         ("conclusion", "failure"),
     ):
-        client = Client()
+        client, _, _ = scheduled_release(approval, receipt)
         client.run[key] = invalid
         with pytest.raises(production.PublicationEvidenceError):
             verify()
+
+
+def test_monitor_rejects_local_receipts_and_missing_or_unpinned_authority(tmp_path):
+    path = tmp_path / "authority.json"
+    pins = evidence.DailyAuthority("a" * 40, "prior", *(["b" * 64] * 6))
+    raw = json.dumps(asdict(pins)).encode()
+    path.write_bytes(raw)
+    digest = evidence.sha(raw)
+    assert production.load_daily_authority(path, digest) == pins
+    for source, pin in ((path, None), (None, digest), (path, "c" * 64)):
+        with pytest.raises(production.PublicationEvidenceError, match="authority"):
+            production.load_daily_authority(source, pin)
+    for invalid in (
+        {"target": "isolated", "production_writes": 0},
+        {**asdict(pins), "replay": True},
+        {**asdict(pins), "sources_sha256": None},
+        {**asdict(pins), "base_generation": ".."},
+    ):
+        raw = json.dumps(invalid).encode()
+        path.write_bytes(raw)
+        with pytest.raises(production.PublicationEvidenceError, match="authority"):
+            production.load_daily_authority(path, evidence.sha(raw))
+
+
+@pytest.mark.needs_data
+def test_monitor_cli_binds_scheduled_receipt_and_actual_answers(
+    tmp_path, transition, restored_data, monkeypatch, capsys
+):
+    from tools import daily_probe, production_monitor
+
+    approval, original = transition
+    samples = daily_probe.reference_samples(restored_data)
+    hashes = daily_probe.answer_hashes(samples)
+    receipt = deepcopy(original)
+    for key in ("candidate_probe", "served_probe"):
+        receipt[key]["answers"] = hashes
+    receipt["reference_answers"] = hashes
+    approval = replace(approval, answers_sha256=evidence.answer_fingerprint(hashes))
+    client, _, hosted = scheduled_release(approval, receipt)
+    generation = hosted["generation_id"]
+    monkeypatch.setattr(production_monitor, "GitHubPublicationEvidence", lambda token: client)
+    path = tmp_path / "authority.json"
+    raw = json.dumps(asdict(approval)).encode()
+    path.write_bytes(raw)
+    base = ["monitor", "--base-url", "https://isolated.invalid", "--expected-verified-publication"]
+    args = [*base, "--daily-authority", str(path), "--daily-authority-sha256", evidence.sha(raw)]
+    seen = []
+    cutoff = samples["current_record"]["cutoff"]
+
+    def fetch(url, method, body, timeout):
+        route = url.removeprefix("https://isolated.invalid")
+        seen.append(route)
+        current = dict(current_through=cutoff, missing_due_game_ids=[])
+        status = dict(active_generation=generation, max_active_lag_hours=24)
+        if route == "/health":
+            value = dict(status="ok")
+        elif route == "/readiness":
+            value = dict(
+                **status,
+                ready=True,
+                status="ready",
+                immutable_generation=True,
+                blockers=[],
+                slices=[current],
+            )
+        elif route == "/freshness":
+            value = dict(**status, **current, status="fresh")
+        else:
+            key = next(name for name, query in daily_probe.QUERIES.items() if query == body)
+            sample = samples[key]
+            identity = "team_id" if "team_ids" in body else "player_id"
+            row = {
+                identity: body[identity + "s"][0],
+                "game_ids": sample["game_ids"],
+                "value": sample["value"],
+            }
+            matched = dict(sample, totals=dict(tov=sample.get("turnovers")))
+            value = dict(
+                ok=True,
+                result=dict(
+                    generation=generation,
+                    complete=True,
+                    rows=[row],
+                    matched=matched,
+                    cutoff=sample["cutoff"],
+                ),
+            )
+        return 200, {"content-type": "application/json"}, json.dumps(value).encode()
+
+    def run(argv, code):
+        monkeypatch.setattr(sys, "argv", argv)
+        assert production_monitor.main() == code
+        return json.loads(capsys.readouterr().out)
+
+    monkeypatch.setattr(daily_probe, "fetch_http", fetch)
+    for invalid in (base, args[:-2], [*args[:-1], "f" * 64]):
+        result = run(invalid, 1)
+        assert result["notification_required"] and not result["cases"] and not seen
+    assert run(args, 0)["policy"]["normal_requests_per_run"] == len(seen) == 7
+    samples["current_assists"]["total"] += 1
+    result = run(args, 1)
+    assert result["notification_required"] and result["failures"] == ["scheduled_answer_or_cutoff"]
 
 
 @pytest.mark.needs_data

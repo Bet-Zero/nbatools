@@ -11,8 +11,8 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from nbatools.operations.daily_evidence import KIND, RECEIPT, SEASON, SLICE, sha
-from nbatools.operations.deployment_monitoring import SmokeCase
+from nbatools.operations.daily_evidence import KIND, RECEIPT, SEASON, SLICE, answer_fingerprint, sha
+from nbatools.operations.deployment_monitoring import SmokeCase, fetch_http
 from nbatools.operations.production_monitoring import (
     ProductionMonitorCase,
     default_production_monitor_cases,
@@ -119,23 +119,23 @@ def _check_answer(document, sample, name, generation):
         or result["complete"] is not True
         or row[identity] != query[f"{identity}s"][0]
         or any(type(value) is bool for value in observed.values())
-        or observed != sample
+        or (sample is not None and observed != sample)
     ):
         raise ValueError(f"Served answer differs from the independent raw check for {name}")
     return observed
 
 
-def _exercise(client, generation, checked, expected):
+def _monitor(base_url, generation, fetcher):
+    """Run identical checks on a local rehearsal and an authorized scheduled publication."""
     responses = {}
 
     def fetch(url, method, body, timeout):
         path = urlsplit(url).path
-        response = client.request(method, path, json=body)
+        status, headers, raw = fetcher(url, method, body, timeout)
         name = path if body is None else next(k for k, q in QUERIES.items() if q == body)
-        responses[name] = response.json()
-        return response.status_code, dict(response.headers), response.content
+        responses[name] = json.loads(raw)
+        return status, headers, raw
 
-    cutoff = expected["current_record"]["cutoff"]
     cases = default_production_monitor_cases()
     cases.append(
         ProductionMonitorCase(
@@ -144,7 +144,6 @@ def _exercise(client, generation, checked, expected):
                 "/freshness",
                 expected_json_fields={
                     "status": "fresh",
-                    "current_through": cutoff,
                     "active_generation": generation,
                     "missing_due_game_ids.__len__": 0,
                     "max_active_lag_hours": 24,
@@ -164,16 +163,63 @@ def _exercise(client, generation, checked, expected):
                     expected_json_fields={
                         "ok": True,
                         "result.generation": generation,
-                        "result.matched.games": expected[key]["games"],
-                        "result.matched.total": expected[key]["total"],
+                        "result.complete": True,
                     },
                 ),
                 17_000,
             )
         )
     report = run_production_monitor(
-        "http://isolated.invalid", expected_generation=generation, cases=cases, fetcher=fetch
+        base_url, expected_generation=generation, cases=cases, fetcher=fetch
     )
+    return report, responses
+
+
+def scheduled_monitor(base_url, generation, answers_sha256):
+    """Compare actual HTTP results with the digest from the independently opened backup."""
+    report, responses = _monitor(base_url, generation, fetch_http)
+    result = report.to_dict()
+    result["policy"].update(
+        normal_requests_per_run=len(report.cases),
+        normal_requests_per_day=1440
+        // result["policy"]["schedule_interval_minutes"]
+        * len(report.cases),
+    )
+    if not report.ok:
+        return result
+    try:
+        answers = {name: _check_answer(responses[name], None, name, generation) for name in QUERIES}
+        cutoff = answers["current_record"]["cutoff"]
+        fresh, ready = responses["/freshness"], responses["/readiness"]
+        current = ready["slices"][-1]
+        if (
+            report.live_readiness != "passed"
+            or current["current_through"] != cutoff
+            or fresh["current_through"] != cutoff
+            or current["missing_due_game_ids"] != []
+            or fresh["missing_due_game_ids"] != []
+            or ready["max_active_lag_hours"] != 24
+            or answer_fingerprint(answer_hashes(answers)) != answers_sha256
+        ):
+            raise ValueError
+    except (KeyError, IndexError, TypeError, ValueError):
+        result.update(
+            ok=False,
+            notification_required=True,
+            failures=["scheduled_answer_or_cutoff"],
+            failure_count=1,
+            snapshot_status="failed",
+        )
+    return result
+
+
+def _exercise(client, generation, checked, expected):
+    def fetch(url, method, body, timeout):
+        response = client.request(method, urlsplit(url).path, json=body)
+        return response.status_code, dict(response.headers), response.content
+
+    report, responses = _monitor("http://isolated.invalid", generation, fetch)
+    cutoff = expected["current_record"]["cutoff"]
     failures = set(report.failures) - {"freshness", "readiness"}
     if failures:
         raise ValueError(f"API checks failed: {sorted(failures)}")

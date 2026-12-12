@@ -17,6 +17,7 @@ from nbatools.operations.production_monitoring import (
 from nbatools.operations.production_publication_evidence import (
     GitHubPublicationEvidence,
     PublicationEvidenceError,
+    load_daily_authority,
     resolve_verified_publication,
 )
 
@@ -33,6 +34,15 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Resolve the expected generation from the repository's verified publication",
     )
+    parser.add_argument(
+        "--daily-authority",
+        type=Path,
+        help="Scheduled receipts only. JSON DailyAuthority pins from an independent validator",
+    )
+    parser.add_argument(
+        "--daily-authority-sha256",
+        help="Trusted digest of the authority file from the protected validation step",
+    )
     parser.add_argument("--output", help="Optional JSON receipt path")
     parser.add_argument(
         "--synthetic-failure",
@@ -45,10 +55,20 @@ def build_parser() -> argparse.ArgumentParser:
 def _probe(args):
     expected = args.expected_generation
     publication = None
+    authority = None
+    scheduled = args.daily_authority is not None or args.daily_authority_sha256 is not None
     if args.expected_verified_publication:
         try:
-            publication = resolve_verified_publication(
-                GitHubPublicationEvidence(os.getenv("GH_TOKEN"))
+            authority = (
+                load_daily_authority(args.daily_authority, args.daily_authority_sha256)
+                if scheduled
+                else None
+            )
+            client = GitHubPublicationEvidence(os.getenv("GH_TOKEN"))
+            publication = (
+                resolve_verified_publication(client, daily=authority)
+                if authority is not None
+                else resolve_verified_publication(client)
             )
         except PublicationEvidenceError as exc:
             return {
@@ -66,7 +86,12 @@ def _probe(args):
                 "cases": [],
             }
         expected = publication.generation_id
-    report = run_production_monitor(args.base_url, expected_generation=expected).to_dict()
+    if authority is not None:
+        from tools.daily_probe import scheduled_monitor
+
+        report = scheduled_monitor(args.base_url, expected, authority.answers_sha256)
+    else:
+        report = run_production_monitor(args.base_url, expected_generation=expected).to_dict()
     if publication:
         report["verified_publication"] = asdict(publication)
     return report
@@ -75,6 +100,10 @@ def _probe(args):
 def main() -> int:
     parser = build_parser()
     args = parser.parse_args()
+    if (args.daily_authority is not None or args.daily_authority_sha256 is not None) and (
+        not args.expected_verified_publication or args.synthetic_failure
+    ):
+        parser.error("Daily authority is only valid with --expected-verified-publication")
     if not args.synthetic_failure and not args.base_url:
         parser.error("--base-url is required unless --synthetic-failure is used")
     payload = synthetic_notification_failure() if args.synthetic_failure else _probe(args)
