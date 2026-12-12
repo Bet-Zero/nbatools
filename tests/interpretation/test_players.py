@@ -341,6 +341,21 @@ def test_attempt_filter_is_distinct_from_group_attempt_floor():
     assert q.min_attempts is None and q.steps[0].stat == "fta"
 
 
+def test_shared_minimum_binds_game_and_attempt_units_in_either_order():
+    board = "Highest 3P% as starters in road wins with at least 3 assists in 2025-26, "
+    explicit = ask(board + "minimum 6 such games and minimum 17 attempts")
+    assert explicit.minimum == 6 and explicit.min_attempts == 17
+    assert ask(board + "minimum 6 such games and 17 attempts") == explicit
+    assert ask(board + "at least 17 three point attempts and six appearances") == explicit
+    with pytest.raises(Unsupported):
+        ask(board + "minimum 6 qualifying games and 17 FTA")
+    with pytest.raises((Unsupported, Clarification)):
+        ask(board + "minimum 6 games or 17 attempts")
+    thresholds = ask("Luka total points with at least 5 FTA and 9 FGA")
+    assert thresholds.min_attempts is None
+    assert [step.stat for step in thresholds.steps] == ["fta", "fga"]
+
+
 def test_single_subject_extreme_uses_the_game_grain():
     q = ask("Luka highest Game Score this season")
     assert q.group_by == ("player", "game") and q.metric == "game_score"

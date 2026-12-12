@@ -6,7 +6,7 @@ from nbatools.data.ratings import RATINGS
 from nbatools.engine.summary import ADVANCED as PLAYER_RATES
 from nbatools.engine.summary import ATTEMPTS, SHOTS
 from nbatools.engine.summary import RATES as GAME_RATES
-from nbatools.interpretation.language import Clarification, Unsupported
+from nbatools.interpretation.language import Clarification, Unsupported, unique
 
 # Lexical aliases only. Formulas, input availability and aggregation belong to the engine.
 TERMS = {
@@ -83,9 +83,20 @@ _CONDITION = re.compile(
     rf"(?:({COMPARISON}) *)?({NUMBER})(\+| or more| or fewer)? ({STAT})\b"
     r"( or more(?! than)| or fewer(?! than))?"
 )
-_FLOOR = re.compile(
-    r"\b(?:min(?:imum)?(?: of)?|at least) (\d+) (attempts|fga|fg3a|fta)\b|"
-    r"\b(\d+)\+ (attempts|fga|fg3a|fta)\b"
+_MINIMUM = r"(?:min(?:imum)?(?: of)?|at least)"
+_GAMES = r"(?:(?:such|qualifying|matching) )?(?:games?|appearances?|gp|meetings?)\b"
+_ATTEMPTS = r"(?:attempts|fga|fg3a|fta)\b"
+_COORDINATED = re.compile(
+    rf"\b{_MINIMUM} (\d+ {_GAMES} and \d+ {_ATTEMPTS}|\d+ {_ATTEMPTS} and \d+ {_GAMES})"
+)
+_GAME_FLOOR = re.compile(
+    rf"\b{_MINIMUM} (\d+) {_GAMES}|"
+    rf"\b(\d+)(?:\+| or more) {_GAMES}|"
+    rf"\b(\d+) {_GAMES} min(?:imum)?\b"
+)
+_ATTEMPT_FLOOR = re.compile(
+    rf"\b{_MINIMUM} (\d+) ({_ATTEMPTS})|"
+    rf"\b(\d+)\+ ({_ATTEMPTS})"
 )
 
 
@@ -144,7 +155,19 @@ def threshold(stat, number, before=None, after=None):
     return condition
 
 
-def extract_floor(text: str):
+def extract_game_floor(text: str):
+    # A shared qualifier binds games and attempts in either order. Leave
+    # ordinary box-score conjunctions for game selection.
+    text = _COORDINATED.sub(lambda m: "minimum " + m[1].replace(" and ", " and minimum "), text)
+    minimum = unique(
+        (int(next(g for g in m.groups() if g)) for m in _GAME_FLOOR.finditer(text)),
+        "Choose one minimum number of games.",
+        1,
+    )
+    return _GAME_FLOOR.sub(" ", text), minimum
+
+
+def extract_attempt_floor(text: str):
     """An explicit minimum qualifies the sample. Attempts can also filter games."""
     floors = []
     has_rate = bool(ATTEMPTS.keys() & set(text.split()))
@@ -158,7 +181,7 @@ def extract_floor(text: str):
         floors.append((int(first or second), basis))
         return " "
 
-    text = _FLOOR.sub(floor, text)
+    text = _ATTEMPT_FLOOR.sub(floor, text)
     if len(floors) > 1:
         raise Clarification("Choose one attempt minimum.")
     return (text, *floors[0]) if floors else (text, None, None)

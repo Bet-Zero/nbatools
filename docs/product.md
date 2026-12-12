@@ -21,7 +21,8 @@ owner's release decision. Deployment and scheduled writes require separate autho
    the same question, page and scroll position.
 3. Edit the resolved conditions. Raising five to six leaves 59 players. Exactly
    five leaves nine. Restore the five-assist floor and rank by assists to see Nikola
-   Jokić lead at 11.43 APG. The builder also accepts direct IDs.
+   Jokić lead at 11.43 APG. For shooting percentages, you can combine floors
+   such as “minimum 6 such games and 17 attempts.” The builder also accepts direct IDs.
 4. Save the question privately on this browser. History and saved questions
    support rerunning, editing and removal. Pin favorites, export a backup before
    clearing local data and import validated files to move between browsers.

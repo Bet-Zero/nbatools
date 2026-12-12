@@ -28,8 +28,9 @@ from nbatools.interpretation.measures import (
     PLAYER_RATES,
     RATES,
     canonicalize,
+    extract_attempt_floor,
     extract_conditions,
-    extract_floor,
+    extract_game_floor,
     verify_basis,
     verify_rate_owners,
 )
@@ -40,12 +41,6 @@ from nbatools.interpretation.sequences import extract_sequence, extract_window
 from nbatools.interpretation.subjects import direct_ids, full_names, subjects
 from nbatools.interpretation.views import count_games, extract_view
 
-_GAMES = r"(?:(?:such|qualifying|matching) )?(?:games?|appearances?|gp|meetings?)\b"
-_FLOOR = re.compile(
-    rf"\b(?:min(?:imum)?(?: of)?|at least) (\d+) {_GAMES}|"
-    rf"\b(\d+)(?:\+| or more) {_GAMES}|"
-    rf"\b(\d+) {_GAMES} min(?:imum)?\b"
-)
 _DIRECTION = {
     "most": "desc",
     "highest": "desc",
@@ -150,12 +145,7 @@ def _translate(query: str, resolver: Resolver):
         slots.modes.append(context.calculation)
     text, view = extract_view(text)
     text, calendar = extract_calendar(text, slots.notes, game_ids, historical=view.historical)
-    minimum = unique(
-        (int(next(g for g in m.groups() if g)) for m in _FLOOR.finditer(text)),
-        "Choose one minimum number of games.",
-        1,
-    )
-    text = _FLOOR.sub(" ", text)
+    text, minimum = extract_game_floor(text)
     single_stretch = bool(re.search(r"\b(?:stretch|window|span)\b", text))
     text, sequence, length = extract_sequence(text, slots.notes)
     text = " ".join(text.split())
@@ -166,7 +156,7 @@ def _translate(query: str, resolver: Resolver):
             if minimum not in {1, length}:
                 raise Clarification("Choose one minimum streak length.")
             minimum = length
-    text, attempts, attempt_basis = extract_floor(text)
+    text, attempts, attempt_basis = extract_attempt_floor(text)
     limits = []
 
     def limit(m):
