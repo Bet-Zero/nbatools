@@ -40,7 +40,7 @@ from nbatools.engine.models import (
     Threshold,
     walk_conditions,
 )
-from nbatools.engine.selection import Selection, UnsupportedOperation
+from nbatools.engine.selection import CLOCK_RATES, Selection, UnsupportedOperation, missing_clock
 from nbatools.engine.sequences import nonoverlapping, sequence_batch
 from nbatools.engine.summary import (
     ATTEMPTS,
@@ -92,7 +92,11 @@ def _project(rows, request, conditions):
                 )
     unused = {"is_home", "is_away", "reported_minutes", "opponent_team_name"}
     if not any(isinstance(s, Threshold) and s.stat == "minutes" for s in conditions):
-        unused.update({"exact_minutes", "minutes_resolution"})
+        unused.add("minutes_resolution")
+        if request.metric not in CLOCK_RATES | {"minutes"} and not any(
+            isinstance(s, Threshold) and s.stat in CLOCK_RATES for s in conditions
+        ):
+            unused.add("exact_minutes")
     result = rows.drop(
         columns=[
             k for k in rows if k in unused or (k.startswith(("team_", "opp_")) and k not in fields)
@@ -175,13 +179,27 @@ def execute(
             and request.calculation in ("high", "low")
             or any(isinstance(s, Threshold) and s.stat in RATINGS for s in conditions)
         )
-        player_clock = any(
-            isinstance(s, Threshold) and s.stat == "minutes" and s.owner == "subject"
-            for s in conditions
+        clock_fields = CLOCK_RATES | {"minutes"}
+        player_clock = request.basis == "game" and (
+            request.subject == "player"
+            and (
+                request.calculation not in INDEPENDENT
+                and request.metric in clock_fields
+                or any(
+                    isinstance(s, Threshold) and s.stat in clock_fields and s.owner == "subject"
+                    for s in conditions
+                )
+            )
+            or any(
+                c.stat in clock_fields
+                for s in conditions
+                if isinstance(s, Presence)
+                for c in s.conditions
+            )
         )
         team_clock = bool(
             game_possessions
-            or fields & {"usg_pct", "ast_pct", "reb_pct"}
+            or fields & CLOCK_RATES
             or (
                 request.subject == "team"
                 and ("minutes" in fields or request.calculation == "games" or drill is not None)
@@ -287,6 +305,11 @@ def execute(
                 through=request.end_date,
             )
             notes.extend(scope_notes)
+            if player_clock and not part.ongoing and not request.period:
+                notes.append(
+                    "Historical player minutes use reported box precision unless a more precise "
+                    "clock is verified. Unverified rounded zeros cannot supply playing time."
+                )
             if (
                 request.basis == "game"
                 and not request.period
@@ -531,16 +554,16 @@ def _evaluate(
     # measurements that need the clock can lose this row after selection.
     if (
         request.calculation not in INDEPENDENT
-        and request.metric in {"minutes", "usg_pct", "ast_pct", "reb_pct", "overtimes"}
+        and request.metric in CLOCK_RATES | {"minutes", "overtimes"}
         and request.basis == "game"
-        and not request.period
     ):
-        column = "overtimes" if request.metric == "overtimes" else "minutes"
-        missing = matched[column].isna()
+        missing = (
+            matched.overtimes.isna() if request.metric == "overtimes" else missing_clock(matched)
+        )
         if missing.any():
             count = int(missing.sum())
             selection.uncertain = True
-            selection.exclude(count, "with unreconciled game clocks.")
+            selection.exclude(count, "without verified playing time or game duration.")
             matched = matched[~missing].copy(deep=False)
     prepare(request, matched)
     key = request.subject + "_id"

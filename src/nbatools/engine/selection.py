@@ -41,6 +41,15 @@ PERSONAL = {
     "triple_double",
     "game_score",
 }
+CLOCK_RATES = {stat for stat, fields in ADVANCED_INPUTS.items() if "minutes" in fields}
+
+
+def missing_clock(rows):
+    """A recorded rotation of zero ticks differs from a rounded box zero."""
+    missing = rows.minutes.isna()
+    if "exact_minutes" in rows:
+        missing |= rows.minutes.eq(0) & rows.exact_minutes.isna()
+    return missing
 
 
 class UnsupportedOperation(ValueError):
@@ -125,6 +134,8 @@ def threshold(rows: pd.DataFrame, step: Threshold, *, negate=False) -> pd.Series
             # A defined set of inputs with a nonpositive denominator is outside
             # either comparison. Missing inputs remain unknown under negation.
             complete = rows[list(ADVANCED_INPUTS[step.stat])].notna().all(axis=1)
+            if step.stat in CLOCK_RATES:
+                complete &= ~missing_clock(rows)
             no_attempts = values.isna() & complete
     mask = pd.Series(True, index=rows.index, dtype="boolean")
 
@@ -393,8 +404,9 @@ class Selection:
                 and request.minimum == 1
                 and request.min_attempts is None
                 and request.groups == (request.subject,)
+                and request.metric != "minutes"
                 and request.metric in uncertain
-                and uncertain[request.metric].eq(0).all()
+                and uncertain[request.metric].eq(0).fillna(False).all()
                 and uncertain.participation.eq("unknown").all()
                 and set(uncertain[key]) <= set(rows.loc[mask.fillna(False), key])
             )

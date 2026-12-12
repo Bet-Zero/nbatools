@@ -379,3 +379,56 @@ def test_historical_clock_resolution_and_participation_are_shared(restored_data)
             assert either.complete
             (proof,) = either.rows[0].value[0].participants
             assert proof.participation == "unknown" and not proof.stats
+
+
+def test_short_clocks_do_not_turn_into_false_zero_totals_or_rates(restored_data):
+    def player(identity, *games, **fields):
+        args = dict(
+            season="2025-26",
+            season_type="Regular Season",
+            game_ids=games,
+            player_ids=[identity],
+            metric="minutes",
+            calculation="total",
+        )
+        return execute(PlayerGameRequest(**(args | fields)))
+
+    # Official rotation ticks can establish even subsecond contributions.
+    exact = player(1630208, "0022500564", calculation="games")
+    assert exact.rows[0].value[0].stats["appearance_seconds"] == 0.1
+    assert player(1630208, "0022500564").rows[0].value == 1 / 600
+    # A positive structured witness establishes play but cannot supply scorer ticks.
+    kleber = (1628467, "0022500855")
+    for fields in [
+        dict(),
+        dict(metric="reb_pct", calculation="rate"),
+        dict(metric="usg_pct", calculation="high"),
+        dict(calculation="count", steps=[dict(stat="ast_pct", min_value=0)]),
+        dict(
+            calculation="count",
+            steps=[dict(op="not", conditions=[dict(stat="usg_pct", min_value=1)])],
+        ),
+    ]:
+        unavailable = player(*kleber, **fields)
+        assert not unavailable.complete and not unavailable.rows and unavailable.excluded == 1
+    for fields, value in [
+        (dict(calculation="count"), 1),
+        (dict(metric="reb"), 0),
+        (dict(calculation="rate", metric="tov_pct"), None),
+    ]:
+        counted = player(*kleber, **fields)
+        assert counted.complete and counted.rows[0].value == value
+    # Compare adjoining verified and rounded-zero appearances. A missing
+    # measurement occupies the last slot rather than moving an older one in.
+    earlier = [
+        r
+        for r in rows(restored_data, "player_game_stats", "2025-26_regular_season")
+        if r["player_id"] == "1628467"
+        and float(r["minutes"]) >= 2
+        and r["game_date"] < "2026-02-26"
+    ]
+    old = earlier[-1]["game_id"]
+    last = player(*kleber, old, steps=[dict(last=1)])
+    assert not last.complete and last.excluded == 1 and not last.rows
+    both = player(*kleber, old)
+    assert not both.complete and both.excluded == 1 and both.rows[0].game_ids == (old,)

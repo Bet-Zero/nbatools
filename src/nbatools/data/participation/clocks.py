@@ -158,11 +158,17 @@ def attach_clocks(rows: pd.DataFrame, season: str, season_type: str) -> pd.DataF
 
 
 def short_appearances(rows: pd.DataFrame) -> dict:
-    """Show listed whole-second appearances without promoting them to scorer time."""
+    """Show subminute clocks and listed seconds without changing scorer precision."""
     if "player_id" not in rows or rows.empty:
         return {}
-    short = rows[rows.minutes.eq(0) & rows.participation.eq("played")]
-    reports = {}
+    played = rows[rows.minutes.lt(1) & rows.participation.eq("played")]
+    reports = {
+        (r.game_id, r.team_id, r.player_id): round(r.minutes * 600) / 10
+        for r in played[played.minutes.gt(0)].itertuples()
+    }
+    short = played[played.minutes.eq(0)]
+    if short.empty:
+        return reports
     for (season, kind), group in short.groupby(["season", "season_type"], observed=True):
         path = f"raw/player_game_availability/{season}_{normalize_season_type(kind)}.csv"
         if not data_exists(path):

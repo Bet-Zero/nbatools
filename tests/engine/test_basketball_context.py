@@ -570,6 +570,9 @@ def test_period_measurement_precision_and_equal_fractions():
     assert ask(**known, metric="plus_minus", calculation="total").rows[0].value == 2
     zero = ask(**known, steps=[{"stat": "minutes", "max_value": 0}])
     assert not zero.complete and zero.excluded == 1
+    for metric, calculation in (("minutes", "total"), ("usg_pct", "rate")):
+        timed = ask(**known, metric=metric, calculation=calculation)
+        assert not timed.complete and timed.excluded == 1 and not timed.rows
     assert ask(**known, metric="pace").matched.performances == 1
     result = ask(
         subject="player",

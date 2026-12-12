@@ -368,11 +368,19 @@ def test_named_players_explain_selection_on_the_correct_side(restored_data):
     assert opponent.appearance_team_abbr == absent.appearance_team_abbr == "DAL"
     split = team(calculation="games", split_by_player=KLEBER)
     present = {row.group["presence"]: row.value for row in split.rows}
+    reports = {
+        r["game_id"].zfill(10): round(float(r["source_minutes"]) * 60)
+        for r in raw(restored_data, "player_game_availability")
+        if int(r["player_id"]) == KLEBER
+        and r["source_minutes"]
+        and 0 < float(r["source_minutes"]) < 1
+    }
+    assert reports == {"0022500708": 59, "0022500855": 1, "0022501038": 9}
     assert {
         g.game_id: g.participants[0].stats["appearance_seconds"]
         for g in present["with"]
         if "appearance_seconds" in g.participants[0].stats
-    } == {"0022500855": 1, "0022501038": 9}
+    } == reports
     short = ask(calculation="games", player_ids=[KLEBER], game_ids=["0022500855", "0022501038"])
     assert [(g.stats["minutes"], g.stats["appearance_seconds"]) for g in short.rows[0].value] == [
         (0, 9),
