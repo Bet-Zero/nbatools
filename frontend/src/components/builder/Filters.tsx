@@ -1,4 +1,5 @@
 import type {
+  Basis,
   Condition,
   GameRequest,
   Identities,
@@ -16,6 +17,7 @@ import {
   rates,
   ratings,
 } from "../../lib/search";
+import { measureAllowed } from "./sources";
 import IdentityInput from "./IdentityInput";
 import type { Comparison, Draft } from "./inputs";
 import styles from "../SearchForm.module.css";
@@ -39,6 +41,7 @@ interface Props {
   single?: boolean;
   forPlayer?: boolean;
   period?: GameRequest["period"];
+  basis?: Basis;
 }
 
 function StatFields({
@@ -46,7 +49,8 @@ function StatFields({
   update,
   subject,
   forPlayer,
-}: Pick<Props, "subject" | "forPlayer"> & {
+  basis = "game",
+}: Pick<Props, "subject" | "forPlayer" | "basis"> & {
   step: Threshold & { comparison?: Comparison };
   update: (step: Draft) => void;
 }) {
@@ -55,10 +59,10 @@ function StatFields({
     op === "range" ? step.min_value : (step.min_value ?? step.max_value);
   const owner = step.owner ?? "subject";
   const isPlayer = forPlayer || (subject !== "team" && owner === "subject");
-  const min = negative.has(step.stat) ? -100000 : 0;
+  const min = basis === "lineup" ? 10 : negative.has(step.stat) ? -100000 : 0;
   return (
     <div className={styles.fields}>
-      {!forPlayer && (
+      {!forPlayer && basis === "game" && (
         <label>
           Applies to
           <select
@@ -79,11 +83,13 @@ function StatFields({
         Stat
         <select
           value={step.stat}
+          disabled={basis === "lineup"}
           onChange={(e) => update({ ...step, stat: e.target.value as Metric })}
         >
           {Object.entries(metricLabels).map(([name, label]) => {
             const key = name as Metric;
             return (
+              measureAllowed(basis, key) &&
               !advanced.has(key) &&
               !ratings.has(key) && (
                 <option
@@ -201,6 +207,7 @@ function Editor({
   subject,
   forPlayer,
   period,
+  basis,
   depth = 1,
 }: Omit<Props, "steps" | "onChange"> & {
   step: Draft;
@@ -213,6 +220,7 @@ function Editor({
         update={update}
         subject={subject}
         forPlayer={forPlayer}
+        basis={basis}
       />
     );
   if ("op" in step)
@@ -236,6 +244,7 @@ function Editor({
         <Filters
           steps={step.conditions}
           period={period}
+          basis={basis}
           single={step.op === "not"}
           names={names}
           subject={subject}
@@ -438,6 +447,7 @@ export default function Filters({
   single,
   forPlayer,
   period,
+  basis = "game",
 }: Props) {
   const full =
     steps.length >= (single ? 1 : forPlayer ? 8 : depth === 1 ? 32 : 16);
@@ -463,6 +473,7 @@ export default function Filters({
             names={names}
             depth={depth}
             period={period}
+            basis={basis}
             forPlayer={forPlayer}
           />
           <div className={styles.buttons}>
@@ -483,19 +494,31 @@ export default function Filters({
           </div>
         </div>
       ))}
-      {!full && (
+      {!full && basis === "lineup" && (
+        <div className={styles.buttons}>
+          <Button
+            size="sm"
+            onClick={() => add({ stat: "minutes", min_value: 10 })}
+          >
+            + Minutes
+          </Button>
+        </div>
+      )}
+      {!full && basis !== "lineup" && (
         <div className={styles.buttons}>
           {!forPlayer && (
             <Button size="sm" onClick={() => add({ wl: "W" })}>
               + Outcome
             </Button>
           )}
-          <Button
-            size="sm"
-            onClick={() => add({ stat: "pts", comparison: "min" })}
-          >
-            {forPlayer ? "+ Player stat" : "+ Stat"}
-          </Button>
+          {basis !== "on_off" && (
+            <Button
+              size="sm"
+              onClick={() => add({ stat: "pts", comparison: "min" })}
+            >
+              {forPlayer ? "+ Player stat" : "+ Stat"}
+            </Button>
+          )}
           {!forPlayer && (
             <>
               {depth === 1 && (
@@ -503,28 +526,32 @@ export default function Filters({
                   + Last games
                 </Button>
               )}
-              <Button
-                size="sm"
-                disabled={!!period}
-                onClick={() => add({ player_id: 0 })}
-              >
-                + Participation
-              </Button>
+              {basis === "game" && (
+                <Button
+                  size="sm"
+                  disabled={!!period}
+                  onClick={() => add({ player_id: 0 })}
+                >
+                  + Participation
+                </Button>
+              )}
               <Button size="sm" onClick={() => add({ venue: "home" })}>
                 + Venue
               </Button>
-              <Button
-                size="sm"
-                onClick={() =>
-                  add(
-                    subject === "team"
-                      ? { field: "conference", value: "East" }
-                      : { field: "role", value: "starter" },
-                  )
-                }
-              >
-                + Context
-              </Button>
+              {basis === "game" && (
+                <Button
+                  size="sm"
+                  onClick={() =>
+                    add(
+                      subject === "team"
+                        ? { field: "conference", value: "East" }
+                        : { field: "role", value: "starter" },
+                    )
+                  }
+                >
+                  + Context
+                </Button>
+              )}
               {depth > 1 && (
                 <Button
                   size="sm"

@@ -38,6 +38,12 @@ export function valueText(result: GameResult, row: ResultRow) {
             : row.sample.total
         : row.value;
   if (value == null) return "—";
+  if (
+    result.request.basis === "on_off" &&
+    metric === "plus_minus" &&
+    calculation === "total"
+  )
+    return (value > 0 ? "+" : "") + amount(value);
   if (rates.has(metric) && !independent.has(calculation))
     return percentage(metric, value);
   return calculation === "average" || calculation === "rate"

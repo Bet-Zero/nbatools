@@ -2,6 +2,7 @@ import {
   contexts,
   periods,
   sequences,
+  sources,
   dimensions,
   metricLabels,
   type GameRequest,
@@ -213,10 +214,12 @@ export function describeScope(request: GameRequest, names?: Names): string {
     request.period === "OT"
       ? "All overtime periods per game"
       : request.period && periods[request.period],
+    request.basis && request.basis !== "game" && sources[request.basis],
     request.start_date && "From " + request.start_date,
     request.end_date && "Through " + request.end_date,
     request.player_ids?.length
-      ? namesFor(request.player_ids, "players", names)
+      ? (request.basis === "lineup" ? "Includes " : "") +
+        namesFor(request.player_ids, "players", names)
       : !team && !request.team_ids
         ? "All players"
         : "",

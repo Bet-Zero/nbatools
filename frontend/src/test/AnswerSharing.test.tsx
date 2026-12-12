@@ -231,3 +231,68 @@ it("shows a bounded first log inline and describes that same slice in every expo
     drill: 0,
   });
 });
+
+it("reopens and exports lineup minutes without inventing a game log", () => {
+  const one = {
+    performances: 1,
+    teams: 1,
+    players: 5,
+    games: 0,
+    total: null,
+    average: 0.616,
+    start_date: null,
+    end_date: null,
+    totals: { minutes: 709.7 },
+  };
+  const lineup: GameResult = {
+    ...result,
+    request: {
+      ...result.request,
+      group_by: "lineup",
+      basis: "lineup",
+      subject: "team",
+      metric: "ts_pct",
+      calculation: "rate",
+      player_ids: [1, 2],
+      steps: [{ stat: "minutes", min_value: 200 }],
+    },
+    matched: one,
+    qualified: one,
+    drill: null,
+    has_more: false,
+    unit: "TS%",
+    rows: [
+      {
+        ...result.rows[0],
+        sample: one,
+        player_name: null,
+        player_id: null,
+        label: "MIN · A - B - C - D - E",
+        group: { lineup: "-1-2-3-4-5-" },
+        game_ids: [],
+        value: 0.616,
+      },
+    ],
+  };
+  render(<GameAnswer result={lineup} onOpen={vi.fn()} onPage={vi.fn()} />);
+  const card = screen.getByLabelText("Query result");
+  expect(card).toHaveTextContent("MIN · A - B - C - D - E");
+  expect(card).toHaveTextContent("61.60% TS");
+  expect(card).toHaveTextContent("709.7 lineup minutes");
+  expect(card).not.toHaveTextContent("0 games");
+  expect(screen.queryByRole("button", { name: /View games/ })).toBeNull();
+  expect(report(lineup, "csv")).toContain("709.7");
+  expect(report(lineup, "csv")).not.toContain("team_games");
+  expect(JSON.parse(report(lineup, "json")).export_scope).toBe("1 lineup");
+  const page = sharedPage(new URL(shareUrl(lineup)).hash)!;
+  expect(page.request).toEqual(lineup.request);
+  const forged =
+    "#answer=" + encodeURIComponent(JSON.stringify({ ...page, drill: 0 }));
+  expect(sharedPage(forged)).toBeNull();
+  expect(
+    shareUrl({
+      ...lineup,
+      request: { ...lineup.request, game_ids: ["0022500003"] },
+    }),
+  ).toBe("");
+});

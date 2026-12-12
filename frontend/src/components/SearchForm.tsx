@@ -1,6 +1,8 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import {
+  sources,
   periods,
+  type Basis,
   sequences,
   dimensions,
   metricLabels,
@@ -12,12 +14,10 @@ import {
 import { Button } from "../design-system";
 import { validIds, validRequest } from "../lib/answerLink";
 import {
-  advanced,
   calculationLabels,
   canSetAttempts,
   currentSeasonYear,
   groupLabels,
-  independent,
   postseason,
   individual,
   playerOnly,
@@ -26,6 +26,12 @@ import {
   seasonName,
 } from "../lib/search";
 import Filters from "./builder/Filters";
+import {
+  calculationAllowed,
+  groupAllowed,
+  measureAllowed,
+  startSource,
+} from "./builder/sources";
 import IdentityInput from "./builder/IdentityInput";
 import { identify, resolveStep, useIdentities } from "./builder/inputs";
 import styles from "./SearchForm.module.css";
@@ -44,22 +50,17 @@ function hasParticipation(step: Step): boolean {
   );
 }
 
-function compatible(
-  name: GameRequest["calculation"],
-  metric: Metric,
-  team: boolean,
-) {
-  if (ratings.has(metric))
-    return team && (name === "rate" || name === "average");
-  if (name === "distinct_players") return !team;
-  if (postseason.has(name)) return team;
-  if (independent.has(name)) return true;
-  if (name === "rate") return rates.has(metric);
-  if (name === "total") return !rates.has(metric);
-  return !advanced.has(metric) || name === "average";
+interface SourceDraft {
+  request: GameRequest;
+  players: string;
+  teams: string;
+  opponents: string;
+  games: string;
+  compare: string;
 }
 
 export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
+  const drafts = useRef<Partial<Record<Basis, SourceDraft>>>({});
   const [request, setRequest] = useState(initial);
   const [players, setPlayers] = useState(initial.player_ids?.join(", ") ?? "");
   const [teams, setTeams] = useState(initial.team_ids?.join(", ") ?? "");
@@ -76,7 +77,17 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
   const seasons = Array.from({ length: season - 1995 }, (_, index) =>
     seasonName(season - index),
   );
+  const basis = request.basis ?? "game";
+  const game = basis === "game";
+  const lineup = basis === "lineup";
+  const rotation = basis === "on_off";
+  const gameIdsRequired = !game && !lineup;
   const team = request.subject === "team";
+  const compatible = (
+    name: GameRequest["calculation"],
+    metric: Metric,
+    isTeam: boolean,
+  ) => calculationAllowed(name, metric, isTeam, basis);
   const rating = ratings.has(request.metric);
   const periodAllowed =
     !rating &&
@@ -92,6 +103,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
 
   function canGroup(key: string) {
     return (
+      groupAllowed(basis, key) &&
       !(team && (key.startsWith("player") || individual.has(key))) &&
       (playoffs || (key !== "round" && key !== "series"))
     );
@@ -103,6 +115,24 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
   }
   function patch(changes: Partial<GameRequest>) {
     setRequest({ ...request, ...changes });
+    edit();
+  }
+  function chooseSource(source: Basis) {
+    drafts.current[basis] = {
+      request,
+      players,
+      teams,
+      opponents,
+      games,
+      compare,
+    };
+    const saved = drafts.current[source];
+    setRequest(saved?.request ?? startSource(source, request));
+    setPlayers(saved?.players ?? players);
+    setTeams(saved?.teams ?? teams);
+    setGames(saved?.games ?? games);
+    setOpponents(saved?.opponents ?? opponents);
+    setCompare(saved?.compare ?? "");
     edit();
   }
   function setSubject(subject: "player" | "team") {
@@ -151,13 +181,17 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
     });
   }
   function setMeasure(metric: Metric) {
-    const calculation = streak
-      ? "count"
-      : rates.has(metric) || ratings.has(metric)
-        ? "rate"
-        : compatible(request.calculation, metric, team)
-          ? request.calculation
-          : "average";
+    const calculation = lineup
+      ? metric === "minutes"
+        ? "total"
+        : "rate"
+      : streak
+        ? "count"
+        : rates.has(metric) || ratings.has(metric)
+          ? "rate"
+          : compatible(request.calculation, metric, team)
+            ? request.calculation
+            : "average";
     patch({
       metric,
       calculation,
@@ -173,10 +207,29 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
   }
   function submit(event: FormEvent) {
     event.preventDefault();
-    const ids = team ? null : identify(players, names?.players);
+    const ids = team && !lineup ? null : identify(players, names?.players);
     const teamIds = identify(teams, names?.teams);
-    const opponentIds = identify(opponents, names?.teams);
-    const split = request.sequence ? null : identify(compare, names?.players);
+    const opponentIds = lineup ? null : identify(opponents, names?.teams);
+    const split =
+      !game || request.sequence ? null : identify(compare, names?.players);
+    if (lineup && ids && ids.length > 5) {
+      setError("Choose at most five lineup members.");
+      return;
+    }
+    if (gameIdsRequired && !games.trim()) {
+      setError("Enter the game IDs to check for verified coverage.");
+      return;
+    }
+    if (
+      !lineup &&
+      games.trim() &&
+      games.split(",").some((id) => !/^\d{10}$/.test(id.trim()))
+    ) {
+      setError(
+        "Each game ID needs 10 digits including leading zeros. Separate IDs with commas.",
+      );
+      return;
+    }
     if (split && !validIds(split, 1)) {
       setError("Choose one player to compare games with and without them.");
       return;
@@ -193,9 +246,10 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
       split_by_player: split?.[0],
       team_ids: teamIds ?? undefined,
       opponent_ids: opponentIds ?? undefined,
-      game_ids: games.trim()
-        ? games.split(",").map((id) => id.trim())
-        : undefined,
+      game_ids:
+        !lineup && games.trim()
+          ? games.split(",").map((id) => id.trim())
+          : undefined,
       steps: request.steps.map((step) => resolveStep(step, names)),
     };
     if (!validRequest(resolved)) {
@@ -211,8 +265,22 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
     <form className={styles.form} onSubmit={submit} aria-label="Build a search">
       <div className={styles.grid}>
         <label>
+          Source
+          <select
+            value={basis}
+            onChange={(e) => chooseSource(e.target.value as Basis)}
+          >
+            {Object.entries(sources).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
           Subject
           <select
+            disabled={lineup || rotation}
             value={request.subject ?? "player"}
             onChange={(e) => setSubject(e.target.value as "player" | "team")}
           >
@@ -245,30 +313,41 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
             <option>Playoffs</option>
           </select>
         </label>
-        <label>
-          Period
-          <select
-            value={request.period ?? ""}
-            disabled={!periodAllowed}
-            onChange={(e) =>
-              patch({
-                period: (e.target.value || null) as GameRequest["period"],
-              })
-            }
-          >
-            <option value="">Full game</option>
-            {Object.entries(periods).map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
       </div>
+      {!game && (
+        <p className={styles.hint}>
+          {lineup
+            ? "Season lineups have at least 10 minutes. You can filter by team, members and lineup minutes."
+            : rotation
+              ? "Compare matched on-court and off-court minutes or point differentials. Enter game IDs with verified rotations."
+              : "Counts actions credited in the final five minutes of the fourth quarter or overtime, within five points. Enter game IDs with verified play-by-play."}
+        </p>
+      )}
       <div className={styles.subjects}>
-        {!team && (
+        {game && (
+          <label>
+            Period
+            <select
+              value={request.period ?? ""}
+              disabled={!periodAllowed}
+              onChange={(e) =>
+                patch({
+                  period: (e.target.value || null) as GameRequest["period"],
+                })
+              }
+            >
+              <option value="">Full game</option>
+              {Object.entries(periods).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {(!team || lineup) && (
           <IdentityInput
-            label="Player IDs (optional)"
+            label={lineup ? "Lineup members" : "Player IDs (optional)"}
             placeholder="All players"
             names={names?.players}
             text={players}
@@ -288,16 +367,18 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
             edit();
           }}
         />
-        <IdentityInput
-          label="Opponents"
-          placeholder="All opponents"
-          names={names?.teams}
-          text={opponents}
-          setText={(value) => {
-            setOpponents(value);
-            edit();
-          }}
-        />
+        {!lineup && (
+          <IdentityInput
+            label="Opponents"
+            placeholder="All opponents"
+            names={names?.teams}
+            text={opponents}
+            setText={(value) => {
+              setOpponents(value);
+              edit();
+            }}
+          />
+        )}
       </div>
       <p className={styles.hint}>
         {names === null ? (
@@ -314,62 +395,76 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
         )}
       </p>
 
-      <details
-        open={
-          !!(
-            initial.start_date ||
-            initial.end_date ||
-            initial.end_season ||
-            initial.game_ids
-          )
-        }
-        className={styles.range}
-      >
-        <summary>Season range, dates and game IDs</summary>
-        <div className={styles.grid}>
-          <label>
-            End season
-            <select
-              value={request.end_season ?? ""}
-              onChange={(e) => patch({ end_season: e.target.value || null })}
-            >
-              <option value="">Same season</option>
-              {seasons.map((name) => (
-                <option key={name} disabled={name < request.season}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            From date
-            <input
-              type="date"
-              value={request.start_date ?? ""}
-              onChange={(e) => patch({ start_date: e.target.value || null })}
-            />
-          </label>
-          <label>
-            Through date
-            <input
-              type="date"
-              value={request.end_date ?? ""}
-              onChange={(e) => patch({ end_date: e.target.value || null })}
-            />
-          </label>
-          <label>
-            Game IDs
-            <input
-              value={games}
-              placeholder="All games"
-              onChange={(e) => {
-                setGames(e.target.value);
-                edit();
-              }}
-            />
-          </label>
-        </div>
-      </details>
+      {!lineup && (
+        <details
+          key={basis}
+          open={
+            gameIdsRequired ||
+            !!(
+              request.start_date ||
+              request.end_date ||
+              request.end_season ||
+              games
+            )
+          }
+          className={styles.range}
+        >
+          <summary>
+            {game ? "Season range, dates and game IDs" : "Game IDs and dates"}
+          </summary>
+          <div className={styles.grid}>
+            {game && (
+              <label>
+                End season
+                <select
+                  value={request.end_season ?? ""}
+                  onChange={(e) =>
+                    patch({ end_season: e.target.value || null })
+                  }
+                >
+                  <option value="">Same season</option>
+                  {seasons.map((name) => (
+                    <option key={name} disabled={name < request.season}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label>
+              From date
+              <input
+                type="date"
+                value={request.start_date ?? ""}
+                onChange={(e) => patch({ start_date: e.target.value || null })}
+              />
+            </label>
+            <label>
+              Through date
+              <input
+                type="date"
+                value={request.end_date ?? ""}
+                onChange={(e) => patch({ end_date: e.target.value || null })}
+              />
+            </label>
+            <label className={game ? undefined : styles.span}>
+              Game IDs
+              <input
+                value={games}
+                placeholder={
+                  gameIdsRequired
+                    ? "10-digit IDs, comma separated"
+                    : "All games"
+                }
+                onChange={(e) => {
+                  setGames(e.target.value);
+                  edit();
+                }}
+              />
+            </label>
+          </div>
+        </details>
+      )}
       {request.period && (
         <p className={styles.hint}>
           {request.period === "OT" &&
@@ -379,7 +474,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
         </p>
       )}
       <fieldset className={styles.filters}>
-        <legend>Filter games</legend>
+        <legend>{lineup ? "Filter lineups" : "Filter games"}</legend>
         {request.steps.length > 1 && (
           <p>Filters apply in order from top to bottom.</p>
         )}
@@ -388,6 +483,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
           names={names}
           subject={request.subject}
           period={request.period}
+          basis={basis}
           onChange={(steps) => patch({ steps })}
         />
       </fieldset>
@@ -398,25 +494,27 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
             value={request.metric}
             onChange={(e) => setMeasure(e.target.value as Metric)}
           >
-            {Object.entries(metricLabels).map(([key, label]) => (
-              <option
-                key={key}
-                value={key}
-                disabled={
-                  (team && playerOnly.has(key as Metric)) ||
-                  (ratings.has(key as Metric) &&
-                    (!team || !!request.period || !!streak))
-                }
-              >
-                {label}
-              </option>
-            ))}
+            {Object.entries(metricLabels)
+              .filter(([key]) => measureAllowed(basis, key as Metric))
+              .map(([key, label]) => (
+                <option
+                  key={key}
+                  value={key}
+                  disabled={
+                    (team && playerOnly.has(key as Metric)) ||
+                    (ratings.has(key as Metric) &&
+                      (!team || !!request.period || !!streak))
+                  }
+                >
+                  {label}
+                </option>
+              ))}
           </select>
         </label>
         <label>
           Calculation
           <select
-            disabled={!!streak}
+            disabled={!!streak || lineup}
             value={request.calculation}
             onChange={(e) => {
               const calculation = e.target.value as GameRequest["calculation"];
@@ -450,24 +548,26 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
             ))}
           </select>
         </label>
-        <label>
-          {streak
-            ? "Minimum streak"
-            : request.period
-              ? request.period === "OT"
-                ? "Min. OT games"
-                : "Minimum periods"
-              : "Minimum games"}
-          <input
-            type="number"
-            min="1"
-            max="100000"
-            required
-            inputMode="numeric"
-            value={request.minimum || ""}
-            onChange={(e) => patch({ minimum: Number(e.target.value) })}
-          />
-        </label>
+        {!lineup && (
+          <label>
+            {streak
+              ? "Minimum streak"
+              : request.period
+                ? request.period === "OT"
+                  ? "Min. OT games"
+                  : "Minimum periods"
+                : "Minimum games"}
+            <input
+              type="number"
+              min="1"
+              max="100000"
+              required
+              inputMode="numeric"
+              value={request.minimum || ""}
+              onChange={(e) => patch({ minimum: Number(e.target.value) })}
+            />
+          </label>
+        )}
         <label>
           Rank
           <select
@@ -501,23 +601,25 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
             />
           </label>
         )}
-        <label>
-          Sequence
-          <select
-            disabled={!!request.period || rating || !!compare.trim()}
-            value={request.sequence ?? ""}
-            onChange={(e) =>
-              setSequence((e.target.value || null) as GameRequest["sequence"])
-            }
-          >
-            <option value="">All matches</option>
-            {Object.entries(sequences).map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
+        {game && (
+          <label>
+            Sequence
+            <select
+              disabled={!!request.period || rating || !!compare.trim()}
+              value={request.sequence ?? ""}
+              onChange={(e) =>
+                setSequence((e.target.value || null) as GameRequest["sequence"])
+              }
+            >
+              <option value="">All matches</option>
+              {Object.entries(sequences).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {rolling && (
           <>
             <label>
@@ -565,13 +667,14 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
           condition breaks the run.
         </p>
       )}
-      {!request.sequence && (
+      {!request.sequence && !lineup && (
         <div className={styles.subjects}>
           {by.map((dim, index) => (
             <label key={index}>
               {index === 0 ? "Group by" : "Then by"}
               <select
                 value={dim}
+                disabled={rotation && dim === "player"}
                 onChange={(e) =>
                   groupBy(
                     e.target.value
@@ -620,7 +723,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
               </select>
             </label>
           )}
-          {!request.period && (
+          {game && !request.period && (
             <IdentityInput
               label="With vs. without"
               names={names?.players}

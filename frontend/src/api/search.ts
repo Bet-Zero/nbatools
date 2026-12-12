@@ -1,6 +1,7 @@
 /** Shared JSON contract for the compact form, resolved English, saving and paging. */
 export const metricLabels = {
   pts: "Points",
+  clutch_events: "Credited clutch actions",
   ast: "Assists",
   reb: "Rebounds",
   oreb: "Offensive rebounds",
@@ -64,7 +65,16 @@ export const dimensions = {
   division: "Division",
   role: "Starter / bench",
   position: "Position",
+  lineup: "Lineup",
 } as const;
+
+export const sources = {
+  game: "Box scores",
+  clutch: "Clutch events",
+  on_off: "On/off court",
+  lineup: "Five-player lineups",
+} as const;
+export type Basis = keyof typeof sources;
 
 export const periods = {
   Q1: "1st quarter",
@@ -153,6 +163,7 @@ export interface GameRequest {
   start_date?: string | null;
   end_date?: string | null;
   subject?: "player" | "team";
+  basis?: Basis;
   period?: keyof typeof periods | null;
   sequence?: keyof typeof sequences | null;
   split_by_player?: number | null;

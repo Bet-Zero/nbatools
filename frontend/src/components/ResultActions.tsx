@@ -23,7 +23,7 @@ export default function ResultActions({ result }: { result: GameResult }) {
         <summary>Export</summary>
         <div className={styles.export}>
           <p>{exportScope(result)}. Full sample figures are retained.</p>
-          {!shownLog(result) && (
+          {result.request.basis !== "lineup" && !shownLog(result) && (
             <p>
               Open a group to export individual{" "}
               {result.request.period && result.request.period !== "OT"

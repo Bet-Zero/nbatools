@@ -10,14 +10,19 @@ export function exportScope(result: GameResult) {
   const log = shownLog(result)?.games;
   const count = log ? log.length : rows.length;
   const total = log ? rows[0].sample.performances : group_count;
-  const scope = log
-    ? result.request.period && result.request.period !== "OT"
-      ? "periods"
-      : "games"
-    : "groups";
+  const scope =
+    result.request.basis === "lineup"
+      ? "lineups"
+      : log
+        ? result.request.period && result.request.period !== "OT"
+          ? "periods"
+          : "games"
+        : "groups";
   if (!total) return "No qualifying " + scope;
   if (!offset && !has_more && count === total)
-    return "All " + total + " " + scope;
+    return total === 1
+      ? "1 " + scope.slice(0, -1)
+      : "All " + total + " " + scope;
   return (
     "Only " +
     scope +
@@ -30,7 +35,7 @@ export function exportScope(result: GameResult) {
   );
 }
 
-function fields(row: ResultRow): ReportRow {
+function fields(row: ResultRow, lineup = false): ReportRow {
   return {
     group: row.label ?? null,
     ...row.group,
@@ -47,13 +52,17 @@ function fields(row: ResultRow): ReportRow {
     average: row.sample.average,
     numerator: row.sample.numerator ?? null,
     denominator: row.sample.denominator ?? null,
-    wins: row.sample.wins ?? null,
-    losses: row.sample.losses ?? null,
-    games: row.sample.games ?? null,
-    team_games: row.sample.team_games ?? null,
+    ...(!lineup && {
+      wins: row.sample.wins ?? null,
+      losses: row.sample.losses ?? null,
+      games: row.sample.games ?? null,
+      team_games: row.sample.team_games ?? null,
+    }),
     players: row.sample.players,
-    first_game: row.sample.start_date,
-    last_game: row.sample.end_date,
+    ...(!lineup && {
+      first_game: row.sample.start_date,
+      last_game: row.sample.end_date,
+    }),
     ...Object.fromEntries(
       Object.entries(row.sample.totals ?? {}).map(([key, value]) => [
         "sample_" + key,
@@ -68,7 +77,7 @@ function exportRows(result: GameResult): ReportRow[] {
   const log = shownLog(result);
   if (!log) {
     return rows.map((row) => ({
-      ...fields(row),
+      ...fields(row, request.basis === "lineup"),
       displayed_value: valueText(result, row),
       value: Array.isArray(row.value) ? row.sample.performances : row.value,
     }));
@@ -107,7 +116,12 @@ export function report(
     qualified_performances: result.qualified.performances,
     through: result.cutoff,
     generation: result.generation,
-    period: result.request.period ?? "Full game",
+    period:
+      result.request.period ??
+      (!result.request.basis || result.request.basis === "game"
+        ? "Full game"
+        : null),
+    source: result.request.basis ?? "game",
     coverage: result.complete === false ? "Partial" : "Complete",
     excluded: result.excluded ?? 0,
     notes: result.notes.join(" · "),

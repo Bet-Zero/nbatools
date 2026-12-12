@@ -551,3 +551,97 @@ it("retries a failed name lookup without losing the typed name", async () => {
     expect.objectContaining({ player_ids: [33] }),
   );
 });
+
+it("requires explicit games for credited actions and keeps drafts separate across sources", () => {
+  const submit = vi.fn();
+  render(
+    <SearchForm
+      initial={request}
+      onEdit={vi.fn()}
+      onSearch={submit}
+      busy={false}
+    />,
+  );
+  const change = (name: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(name), { target: { value } });
+  const search = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  change("Source", "clutch");
+  search();
+  expect(submit).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert")).toHaveTextContent("Enter the game IDs");
+  change("Game IDs", "0022500003, 0022500622");
+  search();
+  expect(submit).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      basis: "clutch",
+      game_ids: ["0022500003", "0022500622"],
+      steps: [],
+      metric: "pts",
+      calculation: "total",
+    }),
+  );
+  change("Source", "lineup");
+  expect(screen.queryByLabelText("Game IDs")).toBeNull();
+  expect(screen.getByLabelText("Subject")).toBeDisabled();
+  change("Lineup members", "1,2,3,4,5,6");
+  search();
+  expect(screen.getByRole("alert")).toHaveTextContent("at most five");
+  change("Lineup members", "1, 2");
+  change("Measure", "net_rating");
+  search();
+  expect(submit).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      basis: "lineup",
+      subject: "team",
+      group_by: "lineup",
+      player_ids: [1, 2],
+      metric: "net_rating",
+      calculation: "rate",
+      game_ids: undefined,
+    }),
+  );
+  change("Source", "game");
+  search();
+  expect(submit).toHaveBeenLastCalledWith(expect.objectContaining(request));
+  change("Source", "clutch");
+  expect(screen.getByLabelText("Game IDs")).toHaveValue(
+    "0022500003, 0022500622",
+  );
+});
+
+it("compares on and off by identity, with signed points and matched games", () => {
+  const result = answer({
+    request: {
+      ...request,
+      basis: "on_off",
+      metric: "plus_minus",
+      rank: null,
+      game_ids: ["0022500003", "0022500622"],
+      player_ids: [12],
+      calculation: "total",
+      steps: [],
+      minimum: 1,
+    },
+    unit: "points",
+    group_count: 2,
+    has_more: false,
+    qualified: { ...sample, games: 2 },
+    rows: ["off", "on"].map((state) => ({
+      ...answer().rows[0],
+      group: { presence_state: state },
+      rank: null,
+      sample: {
+        ...sample,
+        performances: 2,
+        games: 2,
+        totals: { minutes: 46.2 },
+      },
+      value: state === "on" ? 33 : -4,
+    })),
+  });
+  render(<GameAnswer result={result} onOpen={vi.fn()} onPage={vi.fn()} />);
+  const card = screen.getByLabelText("Query result");
+  expect(card).toHaveTextContent("+33 on · -4 off");
+  expect(card).toHaveTextContent("2 matched games");
+});

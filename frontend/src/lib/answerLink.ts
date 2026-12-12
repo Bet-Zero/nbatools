@@ -2,6 +2,7 @@ import {
   metricLabels,
   contexts,
   periods,
+  sources,
   sequences,
   dimensions,
   type Metric,
@@ -199,6 +200,7 @@ export function validRequest(value: unknown): value is GameRequest {
       "start_date",
       "end_date",
       "subject",
+      "basis",
       "period",
       "sequence",
       "width",
@@ -270,7 +272,32 @@ export function validRequest(value: unknown): value is GameRequest {
         ) &&
         new Set(value.game_ids).size === value.game_ids.length)) &&
     grouped &&
+    (value.basis === undefined || choice(value.basis, sources)) &&
+    (value.basis === "lineup"
+      ? value.subject === "team" &&
+        (by === "lineup" ||
+          (Array.isArray(by) && by.length === 1 && by[0] === "lineup")) &&
+        (value.player_ids == null || validIds(value.player_ids, 5)) &&
+        !value.game_ids &&
+        !value.opponent_ids &&
+        !value.start_date &&
+        !value.end_date &&
+        value.minimum === 1
+      : by !== "lineup" && (!Array.isArray(by) || !by.includes("lineup"))) &&
+    (!value.basis ||
+      value.basis === "game" ||
+      (!value.period &&
+        !value.end_season &&
+        !value.sequence &&
+        !value.split_by_player &&
+        (value.basis === "lineup" || !!value.game_ids))) &&
+    (value.basis !== "on_off" ||
+      (value.subject !== "team" &&
+        (by === "player" ||
+          by === "player_venue" ||
+          (Array.isArray(by) && by.includes("player"))))) &&
     (value.subject !== "team" ||
+      value.basis === "lineup" ||
       (!value.player_ids &&
         value.calculation !== "distinct_players" &&
         by !== "player" &&
@@ -329,7 +356,8 @@ export function sharedPage(hash: string): SearchPage | null {
       !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,159}$/.test(page.generation) ||
       !between(page.offset, 0, 1_000_000) ||
       !between(page.page_size, 1, 50) ||
-      (page.drill !== undefined && !between(page.drill, 0, 1_000_000))
+      (page.drill !== undefined &&
+        (page.request.basis === "lineup" || !between(page.drill, 0, 1_000_000)))
     )
       return null;
     return page as unknown as SearchPage;
