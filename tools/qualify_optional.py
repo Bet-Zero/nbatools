@@ -2,7 +2,7 @@
 
 Usage: python -m tools.qualify_optional --base GENERATION_DIR --manifest-sha256 SHA
 --work NEW_DIR [--captures DIR | --rotation RETAINED_JSON]. Omit both options to
-fetch the pinned archive (20 MB bound) and two 100 KB rotation captures. Supply
+fetch the pinned archive (20 MB bound), schedule (8 MB) and two 100 KB rotations. Supply
 the resulting captures directory for offline replay, or one original rotation
 for the smaller retained 0022500003-only replay.
 """
@@ -30,6 +30,11 @@ from nbatools.pipeline.generation_publication import (
     validate_staged_generation,
 )
 from nbatools.pipeline.local_snapshot import check_tree, digest
+from nbatools.pipeline.official_schedule import (
+    normalize_official_schedule,
+    validate_schedule_game_coverage,
+    validate_schedule_team_coverage,
+)
 from nbatools.pipeline.pull_league_lineup_viz import normalize_league_lineup_viz
 from nbatools.pipeline.pull_play_by_play_events import normalize_play_by_play_events
 from nbatools.pipeline.structured_participation import _table
@@ -38,6 +43,8 @@ from tools.cloud_nba_archive import MIRROR, fetch_capture
 
 SOURCE_DIR = Path(__file__).resolve().parents[1] / "data/reference/cloud-operations"
 REVISION = "8f7471992ca43b66f31830cd3f5a8ae6f207c17f"
+SCHEDULE_SHA = "b0a0bdcad7eefb7b240fc51be20776caf588191eab335b89f78114e55320d210"
+SCHEDULE_PATH = "nba_stats/json/scheduleleaguev2/2026.json"
 ROTATION_SHA = {
     "0022500003": "b46fb13dde0ea9b2aaf288f862007553c659fd76aa36f04ed142d39418768359",
     "0022500622": "d413a081e7037e993bc6ac65164d7c72a2489f69b963f2dcdc36dceb8f6da379",
@@ -68,6 +75,39 @@ def write(stage, name, content):
     path.parent.mkdir(exist_ok=True, parents=True)
     with path.open("xb") as stream:
         stream.write(content)
+
+
+def stage_broadcasts(stage: Path, capture: Path, proof: dict):
+    if capture.is_symlink() or digest(capture) != SCHEDULE_SHA:
+        raise ValueError("Official broadcast schedule SHA-256 differs")
+    data = capture.read_bytes()
+    source = f"raw/court_sources/{SEASON}-schedule.json"
+    write(stage, source, data)
+    for kind, suffix in ((KIND, SUFFIX), ("Playoffs", f"{SEASON}_playoffs")):
+        schedule = normalize_official_schedule(data, SEASON, season_type=kind)
+        team = f"raw/team_game_stats/{suffix}.csv"
+        games = f"raw/games/{suffix}.csv"
+        validate_schedule_team_coverage(schedule, pd.read_csv(stage / team), season_type=kind)
+        validate_schedule_game_coverage(schedule, pd.read_csv(stage / games), season_type=kind)
+        if not schedule.status.eq("Final").all():
+            raise ValueError("Archive has unfinished games")
+        table = f"raw/court_sources/{suffix}/broadcasts.csv"
+        write(stage, table, schedule.to_csv(index=False).encode())
+        broadcasts = dict(
+            source=f"https://raw.githubusercontent.com/{MIRROR}/{REVISION}/{SCHEDULE_PATH}",
+            attribution="SportsDataverse, CC BY 4.0, from NBA ScheduleLeagueV2",
+            dependencies={name: digest(stage / name) for name in (source, team, games, table)},
+            rows=len(schedule),
+            listed=int(schedule.national_tv.ne("").sum()),
+        )
+        if kind == KIND:
+            proof["broadcasts"] = broadcasts
+        else:
+            write(
+                stage,
+                f"metadata/court-sources/{suffix}.json",
+                json.dumps(dict(broadcasts=broadcasts), sort_keys=True, indent=2).encode(),
+            )
 
 
 def stage_inputs(stage: Path, rotation: Path | None, captures: Path | None) -> dict:
@@ -187,6 +227,8 @@ def stage_inputs(stage: Path, rotation: Path | None, captures: Path | None) -> d
         attribution="SportsDataverse, CC BY 4.0, from NBA Stats",
     )
     proof = dict(lineups=lineups, events=events, rotations=rotations)
+    if captures is not None and (captures / "schedule-2026.json").exists():
+        stage_broadcasts(stage, captures / "schedule-2026.json", proof)
     write(
         stage,
         f"metadata/court-sources/{SUFFIX}.json",
@@ -209,6 +251,7 @@ def qualify(
     if rotation is None and captures is None:
         captures = work / "captures"
         write(captures, "cdnnba_2025.tar.xz", _download(ARCHIVE_URL, 20_000_000))
+        fetch_capture(SCHEDULE_PATH, captures / "schedule-2026.json", REVISION, direct_200=True)
         for gid in ROTATION_SHA:
             fetch_capture(
                 f"nba_stats/json/gamerotation/2026/{gid}.json",

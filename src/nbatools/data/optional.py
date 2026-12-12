@@ -30,7 +30,7 @@ from nbatools.pipeline.official_schedule import official_final_rows
 
 
 def _channels(games: pd.DataFrame, schedule: pd.DataFrame, source_sha: str) -> pd.Series:
-    final = official_final_rows(schedule)
+    final = official_final_rows(schedule, season_type=games.season_type.iloc[0])
     if (
         final is None
         or "national_tv" not in final
@@ -64,15 +64,30 @@ def _channels(games: pd.DataFrame, schedule: pd.DataFrame, source_sha: str) -> p
 @data_generation_context()
 def national_tv(games: pd.DataFrame) -> pd.Series:
     """Network list per game, empty for no listing and NA for missing evidence."""
-    result = pd.Series(pd.NA, index=games.index, dtype="string")
+    # Season frames can arrive with overlapping original row labels.
+    rows = games.reset_index(drop=True)
+    result = pd.Series(pd.NA, index=rows.index, dtype="string")
     slices = served_slices()
-    for (season, kind), group in games.groupby(["season", "season_type"]):
+    for (season, kind), group in rows.groupby(["season", "season_type"]):
         receipt = slices.get((season, kind))
-        if not receipt:
-            continue
-        suffix = f"{season}_{normalize_season_type(kind)}.csv"
-        schedule = read_csv(f"raw/schedule/{suffix}", dtype={"game_id": str})
-        result.loc[group.index] = _channels(group, schedule, receipt["source_schedule_sha256"])
+        suffix = _suffix(season, kind)
+        if receipt:
+            schedule = read_csv(f"raw/schedule/{suffix}.csv", dtype={"game_id": str})
+            source_sha = receipt["source_schedule_sha256"]
+        else:
+            table = f"raw/court_sources/{suffix}/broadcasts.csv"
+            if not data_exists(table):
+                continue
+            proof = _proof(suffix, "broadcasts")
+            schedule = read_csv(table, dtype={"game_id": str})
+            if (
+                len(schedule) != proof["rows"]
+                or schedule.national_tv.notna().sum() != proof["listed"]
+            ):
+                raise ValueError("Broadcast coverage differs from archive")
+            source_sha = proof["dependencies"][f"raw/court_sources/{season}-schedule.json"]
+        result.loc[group.index] = _channels(group, schedule, source_sha)
+    result.index = games.index
     return result
 
 
@@ -92,7 +107,15 @@ def _proof(suffix: str, name: str) -> dict:
     item = source[name]
     required = {f"raw/{side}_game_stats/{suffix}.csv" for side in ("player", "team")}
     root = f"raw/court_sources/{suffix}"
-    if name == "lineups":
+    if name == "broadcasts":
+        season = suffix.split("_")[0]
+        required = {
+            f"raw/court_sources/{season}-schedule.json",
+            f"{root}/broadcasts.csv",
+            f"raw/games/{suffix}.csv",
+            f"raw/team_game_stats/{suffix}.csv",
+        }
+    elif name == "lineups":
         required.update([f"{root}/lineups.json", f"raw/league_lineup_viz/{suffix}.csv"])
     else:
         ids = item.get("game_ids", [])

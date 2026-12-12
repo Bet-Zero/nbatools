@@ -15,7 +15,17 @@ import pandas as pd
 SOURCE = "nba_schedule_league_v2"
 
 
-def normalize_official_schedule(raw: bytes, season: str) -> pd.DataFrame:
+def _game_prefix(season: str, season_type: str) -> str:
+    # Routine updates always default to the regular season. An offline archive
+    # qualification can explicitly request the separate playoff population.
+    if season_type not in ("Regular Season", "Playoffs"):
+        raise ValueError("Unsupported official schedule competition")
+    return ("004" if season_type == "Playoffs" else "002") + season[2:4]
+
+
+def normalize_official_schedule(
+    raw: bytes, season: str, *, season_type: str = "Regular Season"
+) -> pd.DataFrame:
     document = json.loads(raw)
     schedule = document["leagueSchedule"]
     if (
@@ -26,7 +36,7 @@ def normalize_official_schedule(raw: bytes, season: str) -> pd.DataFrame:
     ):
         raise ValueError("Official schedule season/league mismatch")
     digest = hashlib.sha256(raw).hexdigest()
-    prefix = "002" + season[2:4]
+    prefix = _game_prefix(season, season_type)
     rows = []
     seen = set()
     for day in schedule["gameDates"]:
@@ -37,7 +47,7 @@ def normalize_official_schedule(raw: bytes, season: str) -> pd.DataFrame:
             if gid[3:5] != season[2:4]:
                 raise ValueError("Mixed seasons in official schedule body")
             if not gid.startswith(prefix):
-                continue  # Preseason/cup-final/playoff rows do not become regular games.
+                continue  # Never mix different competitions.
             if gid in seen:
                 raise ValueError("Duplicate official schedule game identity")
             seen.add(gid)
@@ -101,7 +111,7 @@ def normalize_official_schedule(raw: bytes, season: str) -> pd.DataFrame:
             row = dict(
                 game_id=int(gid),
                 season=season,
-                season_type="Regular Season",
+                season_type=season_type,
                 game_date=str(day_est),
                 game_datetime=instant.tz_convert("UTC").isoformat(),
                 status={1: "Scheduled", 2: "In Progress", 3: "Final"}[status],
@@ -149,11 +159,13 @@ def normalize_official_schedule(raw: bytes, season: str) -> pd.DataFrame:
             )
             rows.append(row)
     if not rows:
-        raise ValueError("No regular-season official schedule games")
+        raise ValueError(f"No official schedule games for {season_type}")
     return pd.DataFrame(rows).sort_values(["game_date", "game_id"]).reset_index(drop=True)
 
 
-def official_final_rows(schedule: pd.DataFrame) -> pd.DataFrame | None:
+def official_final_rows(
+    schedule: pd.DataFrame, *, season_type: str = "Regular Season"
+) -> pd.DataFrame | None:
     """Recognize the explicit source contract; legacy schedules keep exact IDs.
 
     This does not declare a source independent or fresh. The retained-source
@@ -186,7 +198,7 @@ def official_final_rows(schedule: pd.DataFrame) -> pd.DataFrame | None:
         or schedule.schedule_source_sha256.nunique(dropna=False) != 1
         or not schedule.schedule_source_sha256.astype(str).str.fullmatch(r"[a-f0-9]{64}").all()
         or schedule.season.nunique(dropna=False) != 1
-        or not schedule.season_type.eq("Regular Season").all()
+        or not schedule.season_type.eq(season_type).all()
         or not schedule.source_postponed_status.eq("N").all()
     ):
         raise ValueError("Official schedule provenance/scope is unqualified")
@@ -203,7 +215,10 @@ def official_final_rows(schedule: pd.DataFrame) -> pd.DataFrame | None:
     if not (ids.notna() & ids.gt(0) & ids.lt(10**10) & ids.mod(1).eq(0)).all():
         raise ValueError("Official schedule game ID is invalid")
     keys = ids.astype("int64").astype(str).str.zfill(10)
-    if keys.duplicated().any() or not keys.str.fullmatch("002" + season[2:4] + r"[0-9]{5}").all():
+    if (
+        keys.duplicated().any()
+        or not keys.str.fullmatch(_game_prefix(season, season_type) + r"[0-9]{5}").all()
+    ):
         raise ValueError("Official schedule duplicate or wrong-season game ID")
     days = pd.to_datetime(schedule.game_date, errors="coerce", utc=True)
     instants = pd.to_datetime(schedule.game_datetime, errors="coerce", utc=True)
@@ -241,9 +256,11 @@ def official_final_rows(schedule: pd.DataFrame) -> pd.DataFrame | None:
     return final
 
 
-def validate_schedule_game_coverage(schedule: pd.DataFrame, games: pd.DataFrame) -> None:
+def validate_schedule_game_coverage(
+    schedule: pd.DataFrame, games: pd.DataFrame, *, season_type: str = "Regular Season"
+) -> None:
     """Match exactly source-final games; never require future fabricated stats."""
-    final = official_final_rows(schedule)
+    final = official_final_rows(schedule, season_type=season_type)
     if final is None:
         if set(schedule.game_id) != set(games.game_id):
             raise ValueError("Mismatch between schedule and games game_id sets")
@@ -296,9 +313,11 @@ def validate_schedule_game_coverage(schedule: pd.DataFrame, games: pd.DataFrame)
             raise ValueError("Completed-game home/away identity differs from official schedule")
 
 
-def validate_schedule_team_coverage(schedule: pd.DataFrame, team: pd.DataFrame) -> None:
+def validate_schedule_team_coverage(
+    schedule: pd.DataFrame, team: pd.DataFrame, *, season_type: str = "Regular Season"
+) -> None:
     """Require both source-final sides/scores, without future team-stat rows."""
-    final = official_final_rows(schedule)
+    final = official_final_rows(schedule, season_type=season_type)
     if final is None:
         return
     required = {"game_id", "team_id", "game_date", "pts"}

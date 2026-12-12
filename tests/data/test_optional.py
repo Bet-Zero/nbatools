@@ -73,5 +73,53 @@ def test_national_networks_from_final_schedule(restored_data):
     channels = national_tv(teams)
     assert channels.tolist() == [networks[k] for k in teams.game_id]
     assert channels.ne("").any() and channels.eq("").any() and not channels.isna().any()
-    previous = teams.assign(season="2025-26")
+    previous = teams.assign(season="2024-25")
     assert national_tv(previous).isna().all()
+    mixed = national_tv(pd.concat([teams.iloc[:2], previous.iloc[:2]]))
+    assert mixed.iloc[:2].tolist() == channels.iloc[:2].tolist()
+    assert mixed.iloc[2:].isna().all()
+
+
+def test_playoff_contract_needs_explicit_archive_scope():
+    from nbatools.pipeline.official_schedule import official_final_rows
+
+    playoffs = schedule().assign(game_id="0042600001", season_type="Playoffs")
+    with pytest.raises(ValueError, match="scope"):
+        official_final_rows(playoffs)
+    assert len(official_final_rows(playoffs, season_type="Playoffs")) == 1
+    with pytest.raises(ValueError):
+        official_final_rows(playoffs.assign(game_id="0022600001"), season_type="Playoffs")
+
+
+@pytest.mark.needs_data
+@pytest.mark.parametrize(
+    ("suffix", "prefix", "total", "listed"),
+    [("regular_season", "00225", 1230, 306), ("playoffs", "00425", 85, 85)],
+)
+def test_archived_networks_match_both_final_participants(
+    restored_data, suffix, prefix, total, listed
+):
+    raw = restored_data / "raw"
+    teams = pd.read_csv(raw / f"team_game_stats/2025-26_{suffix}.csv", dtype={"game_id": str})
+    source = raw / "court_sources/2025-26-schedule.json"
+    if not source.is_file():
+        assert national_tv(teams).isna().all()
+        return
+    original = json.loads(source.read_bytes())["leagueSchedule"]["gameDates"]
+    names = {}
+    for day in original:
+        for game in day["games"]:
+            if game["gameId"].startswith(prefix):
+                assert game["gameStatus"] == 3 and game["postponedStatus"] == "N"
+                stations = {
+                    listing["broadcasterDisplay"]
+                    for listing in game["broadcasters"]["nationalBroadcasters"]
+                    if listing["broadcasterMedia"] == "tv"
+                }
+                names[game["gameId"]] = "; ".join(sorted(stations))
+    assert len(names) == total and sum(bool(v) for v in names.values()) == listed
+    assert len(teams) == 2 * total
+    assert national_tv(teams).tolist() == [names[gid] for gid in teams.game_id]
+    if prefix == "00225":
+        assert names["0022500003"] == names["0022500726"] == "ESPN"
+        assert names["0022500622"] == ""
