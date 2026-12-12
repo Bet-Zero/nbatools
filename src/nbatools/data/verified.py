@@ -22,7 +22,7 @@ def _local_manifest(path: Path, generation: str, modified_ns: int):
     return parse_generation_files(json.loads(path.read_text()), generation)
 
 
-def verify(path: str) -> Path:
+def verify(path: str, *, expected_sha256: str | None = None) -> Path:
     """Require a pinned version and match bytes before parsing even on local restores."""
     generation = current_data_generation()
     if generation == LEGACY_GENERATION:
@@ -34,6 +34,8 @@ def verify(path: str) -> Path:
     record = inventory.get(served_paths().get(path, path))
     if record is None:
         raise ValueError("Input absent from the generation inventory")
+    if expected_sha256 is not None and record.sha256 != expected_sha256:
+        raise ValueError("A required generation dependency changed")
     source = data_path(path)
     with source.open("rb") as stream:
         if hashlib.file_digest(stream, "sha256").hexdigest() != record.sha256:

@@ -17,6 +17,7 @@ from nbatools.data.game_logs import score_margin_plus_minus
 from nbatools.data.participation.clocks import attach_clocks
 from nbatools.data.qualified_slices import served_slices
 from nbatools.data.schemas import normalize_season_type
+from nbatools.data.team_turnovers import approved_turnovers
 from nbatools.data.validation.source_invariants import validate_team_game_pair_invariants
 from nbatools.data.verified import read_csv, verify
 
@@ -84,9 +85,20 @@ def _read_season(generation: str, season: str, season_type: str) -> pd.DataFrame
         verify("metadata/backfill_manifest.csv")
     teams = read("team_game_stats")
     players = read("player_game_stats")
-    restrictions = served_slices().get((season, season_type), {}).get("unqualified_metrics", {})
+    receipt = served_slices().get((season, season_type), {})
+    restrictions = receipt.get("unqualified_metrics", {})
     for name, frame in (("team_game_stats", teams), ("player_game_stats", players)):
         for col in restrictions.get(name, []):
+            if (
+                name == "team_game_stats"
+                and col == "tov"
+                and not restrictions.get("player_game_stats")
+            ):
+                counts = approved_turnovers(season, season_type, receipt, teams, players)
+                if counts is not None:
+                    frame["credited_tov"] = frame.tov
+                    frame["tov"] = counts
+                    continue
             frame[col] = float("nan")
     rows = _join_boxes(read("games"), teams, players)
     rows = attach_clocks(rows, season, season_type)
@@ -168,7 +180,7 @@ def _join_boxes(games: pd.DataFrame, teams: pd.DataFrame, players: pd.DataFrame)
     # Take outcome and venue only from the paired team rows. Require the same
     # matchup and date even when the two numeric join keys match.
     identity = [*keys, "game_date", "opponent_team_id"]
-    measures = [k for k in BOX if k in teams]
+    measures = [k for k in (*BOX, "credited_tov") if k in teams]
     labels = [
         k
         for k in ("team_abbr", "team_name", "opponent_team_abbr", "opponent_team_name")

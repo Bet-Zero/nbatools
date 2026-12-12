@@ -194,6 +194,11 @@ def test_endpoints_of_coverage(restored_data):
         metric="blk",
     )
     assert (result.matched.performances, result.rows[0].value) == (22, 82)
+    if (restored_data / "metadata/team-turnovers/2026-27_regular_season.json").exists():
+        lal = team(season="2026-27", calculation="total", metric="tov")
+        assert lal.complete and lal.rows[0].value == 390
+        assert any("team-only" in note for note in lal.notes)
+        return
     with pytest.raises(EvidenceUnavailable):
         team(season="2026-27", calculation="total", metric="tov")
     with pytest.raises(EvidenceUnavailable):
@@ -260,3 +265,59 @@ def test_verified_zero_attempts_do_not_make_a_rate_filter_incomplete(restored_da
         assert row.value == totals[row.player_id]
         assert row.rank == 1 + sum(n > row.value for n in totals.values())
         assert row.tied == sum(n == row.value for n in totals.values())
+
+
+def test_full_team_turnovers_are_bound_to_the_qualified_slice(restored_data):
+    import json
+
+    from nbatools.data.team_turnovers import approved_turnovers
+
+    proof = restored_data / "metadata/team-turnovers/2026-27_regular_season.json"
+    if not proof.is_file():
+        # Even without that source, player turnover credits and corrections stand.
+        for gid, pid, n in [("0022600302", 1629660, 3), ("0022600330", 1642383, 2)]:
+            result = ask(
+                season="2026-27",
+                player_ids=[pid],
+                game_ids=[gid],
+                metric="tov",
+                calculation="total",
+            )
+            assert result.rows[0].value == n
+        return
+    source = restored_data / "raw/team_turnover_sources/2026-27_regular_season/base.json"
+    official = json.loads(source.read_bytes())["resultSets"][0]
+    sides = [dict(zip(official["headers"], r, strict=True)) for r in official["rowSet"]]
+    full = {(s["GAME_ID"], s["TEAM_ID"]): s["TOV"] for s in sides}
+    for side in ("team", "opponent"):
+        result = team(
+            season="2026-27",
+            team_ids=None,
+            metric="tov",
+            calculation="total",
+            steps=[dict(owner=side, stat="tov", min_value=14)],
+        )
+        expected = defaultdict(dict)
+        for r in raw(restored_data, "team_game_stats", "2026-27"):
+            gid, tid = r["game_id"], int(r["team_id"])
+            target = tid if side == "team" else int(r["opponent_team_id"])
+            if full[gid, target] >= 14:
+                expected[tid][gid] = full[gid, tid]
+        assert result.complete and result.group_count == len(expected) == 30
+        for row in result.rows:
+            assert set(row.game_ids) == set(expected[row.team_id])
+            assert row.value == sum(expected[row.team_id].values())
+    across = team(season="2025-26", end_season="2026-27", metric="tov", calculation="total")
+    expected = sum(
+        int(r["tov"])
+        for year in ("2025-26", "2026-27")
+        for r in raw(restored_data, "player_game_stats", year)
+        if int(r["team_id"]) == LAL
+    )
+    assert across.complete and across.rows[0].value == expected
+    assert any("player credits" in note for note in across.notes)
+    # A different schedule invalidates the extension even if dates and games are unchanged.
+    folder = restored_data / "qualified_slices/2026-27_regular_season"
+    receipt = json.loads((folder / "receipt.json").read_bytes())
+    receipt["source_schedule_sha256"] = "0" * 64
+    assert approved_turnovers("2026-27", "Regular Season", receipt, None, None) is None

@@ -155,6 +155,26 @@ def execute(
         if request.subject == "team" and fields & (POPULATION | {"role"}):
             raise UnsupportedOperation("Player attributes require a player sample.")
         notes = []
+        if request.metric == "usg_pct" and request.calculation not in INDEPENDENT:
+            notes.append(
+                "Estimated usage uses player and team FGA + 0.44 × FTA + TOV and minutes played."
+            )
+        explain_turnovers = (
+            (
+                request.subject == "team"
+                and (request.metric == "tov" or request.calculation == "games" or drill is not None)
+                or request.metric == "usg_pct"
+                and request.calculation not in INDEPENDENT
+                or any(
+                    isinstance(s, Threshold)
+                    and s.stat == "tov"
+                    and (s.owner != "subject" or request.subject == "team")
+                    for s in conditions
+                )
+            )
+            and request.basis == "game"
+            and not request.period
+        )
         if request.period:
             if (
                 people
@@ -205,6 +225,18 @@ def execute(
             remaining_query_work()
             part = load_player_season(int_to_season(year), request.season_type)
             history.add(part)
+            if "team_credited_tov" in part.rows and start != end:
+                # Historical team boxes contain only turnovers charged to a
+                # player. Align the current slice to that basis before filters.
+                for side in ("team_", "opp_"):
+                    part.rows[side + "tov"] = part.rows[side + "credited_tov"]
+            if explain_turnovers:
+                if part.rows.team_tov.isna().any():
+                    notes.append(f"Team turnovers are unqualified for {int_to_season(year)}.")
+                elif "team_credited_tov" in part.rows and start == end:
+                    notes.append("NBA TeamGameLogs totals include team-only turnovers.")
+                else:
+                    notes.append("Team turnovers include only player credits across this sample.")
             rows, scope_notes = attach(
                 part.rows,
                 int_to_season(year),

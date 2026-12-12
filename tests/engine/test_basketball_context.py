@@ -266,10 +266,21 @@ def test_filtered_advanced_inputs(restored_data, season, person):
             minute_ratio * (total(home, "reb") + total(opposition, "reb")),
         ),
     }
-    if season == "2026-27":
+    current = restored_data / "raw/team_game_turnovers/2026-27_regular_season.csv"
+    if season == "2026-27" and not current.exists():
         with pytest.raises(EvidenceUnavailable):
             ask(**sample, metric="usg_pct")
     else:
+        if season == "2026-27":
+            import json
+
+            source = restored_data / "raw/team_turnover_sources/2026-27_regular_season/base.json"
+            official = json.loads(source.read_bytes())["resultSets"][0]
+            bases = [
+                dict(zip(official["headers"], line, strict=True)) for line in official["rowSet"]
+            ]
+            counts = {(r["GAME_ID"], str(r["TEAM_ID"])): r["TOV"] for r in bases}
+            home = [{**r, "tov": counts[r["game_id"], r["team_id"]]} for r in home]
         pairs["usg_pct"] = (actions(players), minute_ratio * actions(home))
     for stat, (num, den) in pairs.items():
         result = ask(**sample, metric=stat)

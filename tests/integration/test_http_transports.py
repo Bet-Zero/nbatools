@@ -636,7 +636,7 @@ def test_unreviewed_source_errors_stay_private(monkeypatch):
 
 
 @pytest.mark.needs_data
-def test_shared_unavailable_scope_and_bad_drill(monkeypatch):
+def test_shared_unavailable_scope_and_bad_drill(monkeypatch, restored_data):
     from nbatools.http.admission_control import AdmissionController
 
     monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
@@ -646,12 +646,19 @@ def test_shared_unavailable_scope_and_bad_drill(monkeypatch):
     )
     for changes, note in (
         (dict(start_date="2026-12-31"), "latest verified final"),
-        (dict(metric="usg_pct", calculation="rate"), "team turnovers"),
         (dict(season="2024-25", season_type="Playoffs", period="Q1"), "Q1 boxes"),
     ):
         rejected = both(path, {**current, **changes}, 422)
         assert rejected["error"] == "missing_evidence"
         assert note in rejected["detail"]
+    usage = dict(current, metric="usg_pct", calculation="rate", player_ids=[1641705])
+    if (restored_data / "metadata/team-turnovers/2026-27_regular_season.json").is_file():
+        rate = both(path, usage)["result"]
+        assert rate["complete"] and rate["rows"][0]["value"] == pytest.approx(36.800856525)
+        assert any("Estimated usage" in note for note in rate["notes"])
+    else:
+        rejected = both(path, usage, 422)
+        assert rejected["error"] == "missing_evidence" and "team turnovers" in rejected["detail"]
     # Counting appearances does not need team turnovers.
     count = both(path, dict(current, metric="usg_pct", player_ids=[1641705]))["result"]
     assert count["complete"] and count["rows"][0]["value"] > 0
