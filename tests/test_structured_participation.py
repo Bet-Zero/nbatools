@@ -160,6 +160,33 @@ def test_explicit_states_and_publication_rebuild(source):
     validate_publication(source[0])
 
 
+@pytest.mark.parametrize("damage", [None, "known", "time", "points", "status"])
+def test_only_blank_unidentified_archive_placeholders_can_be_omitted(source, damage):
+    _, _, _, traditional, _ = source
+    row = dict(
+        personId=99,
+        firstName="",
+        familyName="",
+        comment=" ",
+        statistics=dict(minutes="", points=0),
+    )
+    if damage == "known":
+        row["personId"] = 11
+    if damage == "time":
+        row["statistics"]["minutes"] = "00:01"
+    if damage == "points":
+        row["statistics"]["points"] = 1
+    if damage == "status":
+        row["comment"] = "DNP"
+    traditional["boxScoreTraditional"]["homeTeam"]["players"].append(row)
+    if damage:
+        with pytest.raises(ValueError, match="(?:blank|Duplicate)"):
+            run(source)
+    else:
+        assert set(run(source).player_id) == {11, 12, 13, 21}
+        validate_publication(source[0])
+
+
 @pytest.mark.parametrize(
     "damage",
     [

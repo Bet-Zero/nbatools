@@ -575,6 +575,10 @@ OR consumers remain unfinished and may retain their existing unsupported reason.
   Structured imports also reject replacement of qualified Final Box rows even
   when participation agrees, preserving their stronger precise-clock authority;
   mixed-source enrichment requires a separately qualified contract.
+  A legacy Traditional row with a unique ID, blank identity details and comment,
+  and empty or zero statistics is omitted from the derived rows only when the ID
+  is absent from both the season's canonical identities and the game’s inactive list.
+  The original response remains byte-exact and every canonical appearance is still required.
   Publication validation rebuilds the rows from retained originals and the
   canonical game, rejecting altered sources, packets or normalized rows. This
   prepares verifiable staging; it grants no production publication authority.
