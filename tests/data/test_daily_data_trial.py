@@ -158,3 +158,37 @@ def test_protected_turnovers_match_official_gamebooks():
                 turnovers,
             )
     assert CONFIRMED_TURNOVERS == expected
+
+
+def test_daily_scope_allows_only_existing_columns_and_core(tmp_path):
+    from tools.daily_data_trial import DAILY_DATASETS, require_daily_schema
+
+    (tmp_path / "schedule.csv").write_bytes(b"game_id,status\n1,Final\n")
+    expected = {"schedule.csv": b"game_id,status"}
+    require_daily_schema(DAILY_DATASETS, expected, tmp_path)
+    for names in (
+        DAILY_DATASETS - {"schedule"},
+        DAILY_DATASETS | {"rosters"},
+        (*DAILY_DATASETS, "games"),
+    ):
+        with pytest.raises(ValueError, match="approved current core"):
+            require_daily_schema(names, expected, tmp_path)
+    (tmp_path / "schedule.csv").write_bytes(b"game_id,status,source\n1,Final,other\n")
+    with pytest.raises(ValueError, match="schema changed"):
+        require_daily_schema(DAILY_DATASETS, expected, tmp_path)
+
+
+def test_previous_day_postponement_cannot_silently_remove_a_due_game():
+    schedule = normalized()
+    final = schedule.loc[schedule.status.eq("Final")].iloc[:1]
+    pending = schedule.loc[schedule.status.eq("Scheduled") & schedule.team_a_id.notna()].iloc[:1]
+    day = date.fromisoformat(pending.game_date.item()) + timedelta(days=1)
+    prior = pd.concat([final, pending], ignore_index=True)
+    shifted = prior.copy()
+    shifted.loc[1, "game_date"] = str(day + timedelta(days=1))
+    shifted.loc[1, "game_datetime"] = (
+        pd.Timestamp(shifted.at[1, "game_datetime"]) + pd.Timedelta(days=2)
+    ).isoformat()
+    observed = {"games_due": {"missing_due_game_ids": []}, "missing_team_or_player_sides": []}
+    with pytest.raises(ValueError, match="moved out"):
+        check_slate(shifted, prior, observed, day)

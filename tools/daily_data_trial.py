@@ -44,7 +44,7 @@ from nbatools.pipeline.official_schedule import (
 from tools.cloud_backup import restore_backup
 from tools.cloud_nba_archive import fetch_capture
 from tools.cloud_refresh import _inspect_mirror_core, _read_retained_original, acquire_mirror_core
-from tools.readiness_refresh import KIND, SEASON, SourceCache, _write
+from tools.readiness_refresh import KIND, MIRROR_CORE_PATHS, SEASON, SourceCache, _write
 
 ROOT = Path(__file__).resolve().parents[1]
 BACKUP_RECEIPT = ROOT / "data/reference/sources" / "w9-refresh-327/production/backup-receipt.json"
@@ -114,7 +114,9 @@ def box_disagreements(team, player):
     return team[list(ADDITIVE)].compare(sums.reindex(team.index), result_names=("team", "players"))
 
 
-def reconcile_boxes(teams, players, prior_team, prior_player, revision, work, report):
+def reconcile_boxes(
+    teams, players, prior_team, prior_player, revision, work, report, *, capture=fetch_capture
+):
     # Reject a duplicate player across opposing sides before the pipeline can deduplicate it.
     if players.duplicated(["GAME_ID", "PLAYER_ID"]).any():
         raise ValueError("Duplicate player in a game")
@@ -147,7 +149,8 @@ def reconcile_boxes(teams, players, prior_team, prior_player, revision, work, re
     for game_id in affected:
         path = f"nba_stats/json/boxscoretraditionalv3/{SEASON[:2]}{SEASON[-2:]}/{game_id}.json"
         original = work / f"box-{game_id}.json"
-        source = fetch_capture(path, original, revision, direct_200=True, max_body_bytes=100_000)
+        source = capture(path, original, revision, direct_200=True, max_body_bytes=100_000)
+        report.setdefault("exact_boxes", {})[game_id] = source
         box = json.loads(original.read_bytes())["boxScoreTraditional"]
         sides = [box["homeTeam"], box["awayTeam"]]
         if box["gameId"] != game_id or {x["teamId"] for x in sides} != set(team.loc[game_id].index):
@@ -279,21 +282,45 @@ def build_candidate(work, stage, schedule_raw, teams, players):
         os.chdir(previous)
 
 
-def run(work, archive, checked_at, replay, report):
-    source = acquire_mirror_core(
-        work / "source",
-        work / "observation",
-        revision=REPLAY if replay else None,
-        core_only=True,
-        checked_at=checked_at,
-    )
-    if source["state"] != "core_observed":
-        raise ValueError(f"Archive collection failed: {source.get('error', source['state'])}")
-    cache = SourceCache(work / "source")
-    inventory = json.loads((work / "observation/inventory.json").read_bytes())
+# Only these existing current regular-season datasets may be rebuilt routinely.
+# New datasets and changes to a producer schema need separate qualification.
+DAILY_DATASETS = frozenset(
+    {
+        "games",
+        "schedule",
+        "team_game_stats",
+        "player_game_stats",
+        "team_game_features",
+        "game_features",
+        "schedule_context_features",
+        "player_game_features",
+        "league_season_stats",
+    }
+)
+
+
+def _header(path):
+    with path.open("rb") as stream:
+        return stream.readline().rstrip(b"\r\n")
+
+
+def require_daily_schema(datasets, expected_headers, root):
+    if len(datasets) != len(DAILY_DATASETS) or set(datasets) != DAILY_DATASETS:
+        raise ValueError("Only the approved current core may advance on the daily path")
+    for name, columns in expected_headers.items():
+        if _header(root / name) != columns:
+            raise ValueError(f"Daily schema changed for {name}")
+
+
+def prepare_candidate(
+    work, stage, receipt, checked_at, cache, inventory, report, *, capture=fetch_capture
+):
+    """Rebuild a disposable copy from retained official inputs and its actual parent."""
     observed, schedule, _, teams, players = _inspect_mirror_core(
         cache, inventory, checked_at=checked_at
     )
+    if {s["path"] for s in observed["sources"].values()} != MIRROR_CORE_PATHS:
+        raise ValueError("Daily inputs require the approved NBA schedule, team and player sources")
     revision = inventory["revision"]
     commit_time = datetime.fromisoformat(inventory["revision_committed_at"])
     report.update(
@@ -304,21 +331,28 @@ def run(work, archive, checked_at, replay, report):
         player_rows=len(players),
         archive_age_seconds=observed["schedule_age_seconds"],
     )
-    if commit_time > checked_at:
-        raise ValueError("Archive revision did not exist at the observation time")
-    receipt = json.loads(BACKUP_RECEIPT.read_bytes())
-    stage = work / "candidate-unvalidated"
-    # This exact archive was independently restored and checked at publication.
-    # Hash every object here, then run the full validation on the changed candidate.
-    restore_backup(archive, receipt, stage, verify_inventory_only=True)
+    if (
+        commit_time > checked_at
+        or datetime.fromisoformat(observed["sources"]["schedule"]["source_as_of"]) > commit_time
+    ):
+        raise ValueError("Archive revision and source capture clocks do not match observation")
+    if sha256((stage / MANIFEST_PATH).read_bytes()).hexdigest() != receipt["manifest_sha256"]:
+        raise ValueError("Predecessor manifest differs from its receipt")
     base_manifest = json.loads((stage / MANIFEST_PATH).read_bytes())
+    parse_generation_files(base_manifest, receipt["generation_id"])
     slice_root = stage / directory(SEASON, KIND)
     prior = json.loads((slice_root / RECEIPT).read_bytes())
-    if not replay:
-        live_base_matches(receipt, prior["through"])
+
     report.update(base_generation=receipt["generation_id"], base_through=prior["through"])
 
+    if datetime.fromisoformat(
+        observed["sources"]["schedule"]["source_as_of"]
+    ) < datetime.fromisoformat(prior["source_as_of"]):
+        raise ValueError("Source clock predates predecessor")
     day = checked_at.astimezone(EASTERN).date()
+    expected_headers = {
+        row["path"]: _header(slice_root / row["path"]) for row in prior["validation"]["datasets"]
+    }
     prior_schedule = read_table(slice_root, "schedule")
     prior_schedule["game_id"] = prior_schedule.game_id.astype(int)
     through = check_slate(schedule, prior_schedule, observed, day)
@@ -349,13 +383,14 @@ def run(work, archive, checked_at, replay, report):
         [field.lower() for field in PLAYER]
     )
     teams, players = reconcile_boxes(
-        teams, players, prior_team, prior_player, revision, work, report
+        teams, players, prior_team, prior_player, revision, work, report, capture=capture
     )
     proof = observed["sources"]["schedule"]
     schedule_raw, _ = _read_retained_original(cache, revision, proof["blob"], proof["path"])
     build_candidate(work, slice_root, schedule_raw, teams, players)
     paths = [row["path"] for row in prior["validation"]["datasets"]]
     datasets = tuple(row["name"] for row in prior["validation"]["datasets"])
+    require_daily_schema(datasets, expected_headers, slice_root)
     # Stable across reruns of identical inputs. Observations still record their actual run time.
     hashed_inputs = {
         path: sha256((slice_root / path).read_bytes()).hexdigest() for path in sorted(paths)
@@ -405,12 +440,37 @@ def run(work, archive, checked_at, replay, report):
     # The candidate is staged locally. It cannot authorize production publication.
     report["validated_datasets"] = sorted(datasets)
     report["production_writes"] = 0
+
+
+def run(work, archive, checked_at, replay, report):
+    source = acquire_mirror_core(
+        work / "source",
+        work / "observation",
+        revision=REPLAY if replay else None,
+        core_only=True,
+        checked_at=checked_at,
+    )
+    if source["state"] != "core_observed":
+        raise ValueError(f"Archive collection failed: {source.get('error', source['state'])}")
+    cache = SourceCache(work / "source")
+    inventory = json.loads((work / "observation/inventory.json").read_bytes())
+    receipt = json.loads(BACKUP_RECEIPT.read_bytes())
+    stage = work / "candidate-unvalidated"
+    # This exact archive was independently restored and checked at publication.
+    # Hash every object here, then run the full validation on the changed candidate.
+    restore_backup(archive, receipt, stage, verify_inventory_only=True)
+    prior = json.loads((stage / directory(SEASON, KIND) / RECEIPT).read_bytes())
+    if not replay:
+        live_base_matches(receipt, prior["through"])
+    prepare_candidate(work, stage, receipt, checked_at, cache, inventory, report)
     if replay:
         assert_replay(report)
     else:
         live_base_matches(receipt, prior["through"])
     stage.rename(work / "candidate")
-    report["state"] = "checked_unchanged" if generation == receipt["generation_id"] else "checked"
+    report["state"] = (
+        "checked_unchanged" if report["candidate"] == receipt["generation_id"] else "checked"
+    )
 
 
 def assert_replay(report):
