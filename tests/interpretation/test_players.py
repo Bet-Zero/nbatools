@@ -1,0 +1,160 @@
+"""Meaning checks, deliberately independent of data, arithmetic and transport."""
+
+from datetime import date
+
+import pytest
+
+from nbatools.data.seasons import request_calendar
+from nbatools.engine import PlayerGameRequest
+from nbatools.interpretation import Clarification, Unsupported, interpret, translate
+
+NAMES = {"luka doncic": 1, "luka": 1, "nikola jokic": 2, "joker": 2, "jokic": 2, "sga": 3}
+
+
+def identify(name):
+    if name == "green":
+        raise Clarification("Which Green?")
+    return NAMES.get(name)
+
+
+def ask(query):
+    return translate(query, resolver=identify)
+
+
+def test_first_leaderboard_and_single_condition_changes():
+    board = dict(
+        season="2025-26",
+        season_type="Regular Season",
+        steps=[{"wl": "W"}, {"stat": "ast", "min_value": 5}],
+        metric="pts",
+        calculation="average",
+        minimum=10,
+        rank="desc",
+    )
+    question = "Who averaged the most points in wins with at least five assists in 2025–26, minimum 10 such games?"
+    assert ask(question) == PlayerGameRequest(**board)
+    assert ask(question.replace("points", "assists")) == PlayerGameRequest(
+        **(board | {"metric": "ast"})
+    )
+    board["steps"][1]["min_value"] = 6
+    assert ask(question.replace("five", "six")) == PlayerGameRequest(**board)
+    board["steps"][1].update(min_value=5, max_value=5)
+    assert ask(question.replace("at least", "exactly")) == PlayerGameRequest(**board)
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "2025-26 regular season PPG leaders in wins with 5+ assists (min. 10 games)",
+        "Rank players by points per game in wins with >=5 AST, minimum of 10 games, 2025/26",
+        "Highest scoring average in wins with 5 or more assists for 2026, 10+ games",
+        "Who had the highest PPG in wins when they had at least 5 assists, at least ten such games in 2025-2026?",
+    ],
+)
+def test_metric_is_distinct_from_condition_and_minimum(words):
+    result = ask(words)
+    assert (result.season, result.metric, result.rank, result.minimum, result.calculation) == (
+        "2025-26",
+        "pts",
+        "desc",
+        10,
+        "average",
+    )
+    assert [s.model_dump(exclude_none=True) for s in result.steps] == [
+        {"wl": "W"},
+        {"stat": "ast", "min_value": 5},
+    ]
+
+
+def test_recombination_and_direction():
+    assert ask(
+        "Bottom 7 players by total rebounds in losses with over 18 points and no assists, min 3 games, 2024 playoffs"
+    ) == PlayerGameRequest(
+        season="2023-24",
+        season_type="Playoffs",
+        steps=[
+            {"wl": "L"},
+            {"stat": "pts", "min_value": 19},
+            {"stat": "ast", "min_value": 0, "max_value": 0},
+        ],
+        metric="reb",
+        calculation="total",
+        rank="asc",
+        limit=7,
+        minimum=3,
+    )
+    assert ask("Who had the most games with 30+ points in 2025/26?").calculation == "count"
+    assert ask("Who had the most total points in wins with 5+ assists?").calculation == "total"
+
+
+def test_last_qualifiers_and_last_appearances_are_different():
+    base = "How many times did Nikola Jokić score 30+ points"
+    assert [
+        s.model_dump(exclude_none=True) for s in ask(base + " in his last ten games in 2024?").steps
+    ] == [{"last": 10}, {"stat": "pts", "min_value": 30}]
+    listed = ask("Show the Joker's last 10 games with over 30 points in 2023–24")
+    assert [s.model_dump(exclude_none=True) for s in listed.steps] == [
+        {"stat": "pts", "min_value": 31},
+        {"last": 10},
+    ]
+    assert listed.calculation == "games" and listed.player_ids == (2,)
+
+
+def test_names_and_split():
+    result = ask(
+        "Compare SGA and Luka Dončić by RPG, split by venue, in the 2025-26 regular season"
+    )
+    assert (result.player_ids, result.group_by, result.rank, result.metric) == (
+        (3, 1),
+        "player_venue",
+        None,
+        "reb",
+    )
+    assert ask("Jokic points per game, home vs away, 2024").group_by == "player_venue"
+
+
+def test_time_comes_from_one_pinned_day():
+    with request_calendar(date(2026, 12, 12)):
+        request, notes = interpret("Luka PPG", resolver=identify)
+        assert request.season == "2026-27" and any("2026-27" in note for note in notes)
+        assert ask("Luka total points last season").season == "2025-26"
+        assert ask("Luka points this season").season == "2026-27"
+        assert ask("Luka points in 2024").season == "2023-24"
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "Green assists in 2025-26",
+        "How many games did Luka have with 20 points and 10 assists in 2024 or 2026?",
+        "Luka wins and losses PPG",
+        "Who led in points and rebounds in 2026?",
+        "Who ranked by lowest and highest assists in wins?",
+        "Rank players by assists, min 5 games, min 20 games",
+    ],
+)
+def test_ambiguity(query):
+    with pytest.raises(Clarification):
+        ask(query)
+
+
+@pytest.mark.parametrize(
+    "clause",
+    [
+        "without Joker",
+        "against Boston",
+        "except Mondays",
+        "before kickoff",
+        "while injured",
+        "with no turnovers",
+        "or six assists",
+        "by quarter",
+        "not in wins",
+        "when the score was tied",
+        "for Dallas",
+        "in the last ten days",
+    ],
+)
+def test_unknown_condition_does_not_weaken_answer(clause):
+    with pytest.raises((Unsupported, Clarification)):
+        ask("Luka total points in games with 5+ assists " + clause)
