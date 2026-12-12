@@ -127,7 +127,7 @@ def records(monkeypatch):
     monkeypatch.setattr(rosters, "data_generation_context", nullcontext)
     monkeypatch.setattr(rosters, "data_source_cache_key", lambda: "pinned")
     monkeypatch.setattr(rosters, "read_csv", read)
-    monkeypatch.setattr(rosters, "data_exists", lambda _: True)
+    monkeypatch.setattr(rosters, "data_exists", lambda path: path != rosters.DIRECTORY_PROOF)
     monkeypatch.setattr(
         rosters, "FRAME_CACHE", BoundedDataFrameCache(max_entries=8, max_bytes=100000)
     )
@@ -183,7 +183,16 @@ def test_every_season_and_team_stint_against_raw_appearances(restored_data):
     assert len(paths) == 30
     paths += sorted(restored_data.glob("qualified_slices/*/raw/rosters/*.csv"))
     totals = Counter()
-    prior = set()
+    prior, listed_before = set(), set()
+    directory = {}
+    if (restored_data / rosters.DIRECTORY_PROOF).exists():
+        source = (restored_data / rosters.DIRECTORY_SOURCE).read_bytes()
+        assert hashlib.sha256(source).hexdigest() == rosters.DIRECTORY_SHA256
+        table = json.loads(source)["resultSets"][0]
+        people = [dict(zip(table["headers"], r, strict=True)) for r in table["rowSet"]]
+        directory = {p["PERSON_ID"]: p for p in people}
+        assert len(people) == len(directory) == 5202
+    additions = Counter()
     for roster in paths:
         season = roster.stem
         logs = roster.parents[1] / "player_game_stats"
@@ -196,7 +205,17 @@ def test_every_season_and_team_stint_against_raw_appearances(restored_data):
             games = pd.concat(
                 [regular, pd.read_csv(playoffs, usecols=regular.columns)], ignore_index=True
             )
+        listed_now = set(games.player_id)
         games = games[["team_id", "player_id"]].drop_duplicates().assign(season=season)
+        played = set()
+        if directory and season in rosters.HISTORICAL:
+            stats = logs.parent / "player_season_advanced" / f"{season}_regular_season.csv"
+            with stats.open() as stream:
+                played = {
+                    int(s["player_id"])
+                    for s in csv.DictReader(stream)
+                    if int(s["games_played"]) > 0 and float(s["minutes_per_game"]) > 0
+                } & set(regular.player_id)
         with roster.open() as stream:
             raw = list(csv.DictReader(stream))
         listed = {(int(r["team_id"]), int(r["player_id"])) for r in raw}
@@ -220,6 +239,26 @@ def test_every_season_and_team_stint_against_raw_appearances(restored_data):
             years = int(float(service)) if service else supplement.get(pid)
             position = record.get("position")
             rookie = record.get("is_rookie")
+            entry = directory.get(pid) if season in rosters.HISTORICAL else None
+            if entry and entry["TO_YEAR"] == season[:4] and entry["POSITION"]:
+                if position:
+                    assert position == entry["POSITION"]
+                    additions["matched"] += 1
+                else:
+                    position = entry["POSITION"]
+                    additions["positions"] += 1
+            if (
+                entry
+                and entry["FROM_YEAR"] == season[:4]
+                and pid not in listed_before
+                and pid in played
+            ):
+                if years is None:
+                    rookie = "1"
+                    additions["rookies"] += 1
+                elif years > 0:
+                    additions["conflicts"] += 1
+                    years = None
             if pid in prior:
                 assert r.rookie == "no"
                 if years == 0:
@@ -236,6 +275,7 @@ def test_every_season_and_team_stint_against_raw_appearances(restored_data):
             assert (r.position if pd.notna(r.position) else None) == (position or None)
             assert (r.experience_years if pd.notna(r.experience_years) else None) == years
         prior.update(regular.loc[regular.minutes.gt(0), "player_id"])
+        listed_before.update(listed_now)
         if season == "2025-26":
             assert totals == {
                 "stints": 16487,
@@ -243,6 +283,13 @@ def test_every_season_and_team_stint_against_raw_appearances(restored_data):
                 "contradictions": 2,
                 "departed_veterans": 1108,
             }
+            if directory:
+                assert additions == {
+                    "matched": 1472,
+                    "positions": 854,
+                    "rookies": 352,
+                    "conflicts": 2,
+                }
         if season == "2026-27":
             population = result.drop_duplicates("player_id")
             assert population.rookie.notna().all() and population.position.notna().all()

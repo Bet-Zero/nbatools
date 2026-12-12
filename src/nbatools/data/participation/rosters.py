@@ -16,7 +16,7 @@ from nbatools.data.data_source import (
 )
 from nbatools.data.dataframe_cache import FRAME_CACHE
 from nbatools.data.seasons import int_to_season
-from nbatools.data.verified import read_csv, verify
+from nbatools.data.verified import inventory, read_csv, verify
 from nbatools.deadlines import remaining_query_work
 
 SEASON = "2026-27"
@@ -30,6 +30,75 @@ SERVICE = f"raw/player_service/{SEASON}.csv"
 ROLES = f"raw/player_game_starter_roles/{SUFFIX}.csv"
 ROLE_SOURCES = f"raw/player_role_sources/{SUFFIX}.json"
 SOURCES = f"metadata/roster-sources/{SUFFIX}.json"
+DIRECTORY_SOURCE = "raw/player_directory/playerindex-2027.json"
+DIRECTORY_SHA256 = "3c29b4e4cb261868521f78da128e6529d1f7ff1c030bf8310a00ee3a48e1ec8c"
+DIRECTORY_TABLE = "raw/player_directory/historical-v1.csv"
+DIRECTORY_PROOF = "metadata/roster-sources/historical-v1.json"
+HISTORICAL = tuple(int_to_season(year) for year in range(1996, 2026))
+
+
+def directory_inputs(files):
+    """The complete set of roster and appearance inputs for the closed seasons."""
+    pins = {}
+    for season in HISTORICAL:
+        for name in (
+            f"raw/rosters/{season}.csv",
+            f"raw/player_game_stats/{season}_regular_season.csv",
+            f"raw/player_game_stats/{season}_playoffs.csv",
+            f"raw/player_season_advanced/{season}_regular_season.csv",
+        ):
+            pins[name] = files[name].sha256
+    return hashlib.sha256(json.dumps(pins, sort_keys=True).encode()).hexdigest()
+
+
+def _historical_directory() -> pd.DataFrame:
+    """Verify this projection once per pinned generation, independently of today's slate."""
+    proof = json.loads(verify(DIRECTORY_PROOF).read_bytes())
+    files = inventory()
+    if (
+        proof["schema_version"] != 1
+        or proof["source_sha256"] != DIRECTORY_SHA256
+        or proof["inputs_sha256"] != directory_inputs(files)
+        or proof["table_sha256"] != files[DIRECTORY_TABLE].sha256
+    ):
+        raise ValueError("Historical directory dependencies changed")
+    verify(DIRECTORY_SOURCE, expected_sha256=DIRECTORY_SHA256)
+    table = read_csv(DIRECTORY_TABLE, keep_default_na=False)
+    if (
+        table.empty
+        or not table.season.isin(HISTORICAL).all()
+        or table.duplicated(["season", "player_id"]).any()
+        or not table.decision.isin(["", "rookie", "conflict"]).all()
+        or not table.position.isin(["", "G", "F", "C", "G-F", "F-G", "C-F", "F-C"]).all()
+    ):
+        raise ValueError("Invalid historical directory rows")
+    return table
+
+
+def _apply_directory(traits, season, requested, notes):
+    directory = FRAME_CACHE.get_or_load(
+        ("historical-directory", data_source_cache_key()), _historical_directory
+    )
+    rows = directory.loc[directory.season.eq(season)].set_index("player_id")
+    rows = rows.loc[rows.index.isin(traits.index)]
+    if "position" in requested:
+        positions = rows.position[rows.position.ne("")]
+        if not positions.empty:
+            if traits.loc[positions.index, "position"].notna().any():
+                raise ValueError("Unexpected roster overlap with directory positions")
+            traits.loc[positions.index, "position"] = positions
+            notes.append("Missing positions use the NBA directory only in the last listed season.")
+    if requested & {"rookie", "experience_years"}:
+        conflicts = rows.index[rows.decision.eq("conflict")]
+        if len(conflicts):
+            traits.loc[conflicts, ["rookie", "experience_years"]] = pd.NA
+            notes.append("Conflicting roster service and NBA first-season evidence are withheld.")
+        rookies = rows.index[rows.decision.eq("rookie")]
+        if "rookie" in requested and len(rookies):
+            if traits.loc[rookies, "rookie"].notna().any():
+                raise ValueError("Unexpected roster overlap with first-season evidence")
+            traits.loc[rookies, "rookie"] = True
+            notes.append("Rookie status also uses NBA first-season records and verified games.")
 
 
 def _matches_current(path: str) -> bool:
@@ -191,6 +260,8 @@ def attach_population(
             traits = _with_service(traits, read_csv(SERVICE))
             notes.append("Service years include earlier official rosters from the same season.")
         traits = traits.reindex(pd.Index(rows.player_id.unique(), name="player_id"))
+        if season in HISTORICAL and data_exists(DIRECTORY_PROOF):
+            _apply_directory(traits, season, requested, notes)
         if requested & {"rookie", "experience_years"}:
             possible = traits.rookie.fillna("rookie" in requested)
             prior = _prior_players(set(traits.index[possible]), season)
