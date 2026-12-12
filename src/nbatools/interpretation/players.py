@@ -31,16 +31,17 @@ from nbatools.interpretation.measures import (
 from nbatools.interpretation.measures import (
     STAT as _METRIC,
 )
+from nbatools.interpretation.sequences import extract_sequence
 from nbatools.interpretation.subjects import subjects
 
-_GAMES = r"(?:(?:such|qualifying|matching) )?(?:games?|appearances?|gp)\b"
+_GAMES = r"(?:(?:such|qualifying|matching) )?(?:games?|appearances?|gp|meetings?)\b"
 _FLOOR = re.compile(
     rf"\b(?:min(?:imum)?(?: of)?|at least) (\d+) {_GAMES}|"
     rf"\b(\d+)(?:\+| or more) {_GAMES}|"
     rf"\b(\d+) {_GAMES} min(?:imum)?\b"
 )
 _WINDOW = re.compile(
-    rf"\b(?:(in|over|during|of|from) (?:(?:his|their|the) )?)?"
+    rf"\b(?:(in|over|during|of|from|within|among) (?:(?:his|their|the) )?)?"
     rf"(?:last|most recent|past) (\d+) {_GAMES}"
 )
 _DIRECTION = {
@@ -145,6 +146,15 @@ def interpret(
         1,
     )
     text = _FLOOR.sub(" ", text)
+    text, sequence, length = extract_sequence(text, slots.notes)
+    text = " ".join(text.split())
+    rolling = sequence.get("sequence") == "rolling"
+    if sequence and not rolling:
+        slots.modes.append("count")
+        if length:
+            if minimum not in {1, length}:
+                raise Clarification("Choose one minimum streak length.")
+            minimum = length
     text, attempts, attempt_basis = extract_floor(text)
     limits = []
 
@@ -201,7 +211,7 @@ def interpret(
     if len(windows) > 1:
         raise Clarification("Choose one recent-game window.")
     text = _WINDOW.sub(" ", text)
-    if re.search(r"\b(?:when|where|with|record)\b", text):
+    if (sequence and not rolling) or re.search(r"\b(?:when|where|with|record)\b", text):
         text = re.sub(r"(?<!\d )(double_double|triple_double)\b", r"1+ \1", text)
     remaining, conditions = extract_conditions(text)
     markers = iter(range(len(conditions)))
@@ -261,6 +271,10 @@ def interpret(
         raise Clarification("Which players should be compared?")
     metric = unique(slots.metrics, "Which statistic should the answer measure?")
     mode = unique(slots.modes, "Do you want a total, a per-game average, or a game count?")
+    if sequence and not rolling and not conditions:
+        raise Clarification("What has to happen each game for the streak to continue?")
+    if rolling and not (rank and metric):
+        raise Clarification("Give a statistic and direction for the ranked stretches.")
     if mode == "record" and metric:
         raise Clarification("Do you want a record or a measured statistic?")
     if (mode == "count" or count_unit) and metric:
@@ -275,7 +289,7 @@ def interpret(
         elif metric:
             mode = (
                 "total"
-                if (rank and not named or metric in {"triple_double", "double_double"})
+                if (rank and (not named or rolling) or metric in {"triple_double", "double_double"})
                 else "average"
             )
         elif scope.team and "games" in text.split() and conditions and not rank:
@@ -304,6 +318,7 @@ def interpret(
     try:
         request = PlayerGameRequest(
             **calendar,
+            **sequence,
             **scope.fields(),
             steps=slots.steps,
             metric=metric or "pts",
