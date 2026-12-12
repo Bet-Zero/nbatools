@@ -3414,10 +3414,14 @@ _SINCE_LAST_SEASON_ENDED = re.compile(
     r"\bsince\s+(?:the\s+end\s+of\s+last\s+season|last\s+season\s+ended)\b"
 )
 _COMPARE_TO = re.compile(r"^(?P<head>compare\s+.+?)\s+(?:to|with)\s+(?P<rest>(?!date\b).+)$")
+_ROLLING_DAY_COUNT = re.compile(rf"\b(?:last|past)\s+(\d+|{'|'.join(_NUMBER_WORDS)})\s+days?\b")
 
 
 def _time_span_words(q: str) -> str:
     q = _PAST_YEAR.sub("last 365 days", q)
+    q = _ROLLING_DAY_COUNT.sub(
+        lambda match: f"last {_NUMBER_WORDS.get(match[1], match[1])} days", q
+    )
     if _YEAR_AGO_TODAY.search(q):
         day = (pd.Timestamp(current_query_date()) - pd.DateOffset(years=1)).date()
         q = _YEAR_AGO_TODAY.sub(f"on {day:%B} {day.day} {day.year}".lower(), q)
@@ -4623,11 +4627,12 @@ def _build_parse_state(query: str) -> dict:
         season, season_defaulted, career_intent = None, False, True
         start_season, end_season = resolve_career(season_type)
 
-    # Anchor rolling date windows to the data end date when data is stale.
-    # Without this, a 14-day window ("last couple weeks") computed from
-    # today can miss all data when the dataset hasn't been refreshed.
+    # Calendar windows use the request day. Named month expressions can
+    # still use the served cutoff for month-to-date and season context.
     anchor_date = None
-    if season and calendar_day is None and not names_current_season(q):
+    fuzzy_window = uses_fuzzy_date_term(q)
+    rolling_days = fuzzy_window and not re.search(r"\bthis\s+month\b", q)
+    if season and calendar_day is None and not names_current_season(q) and not rolling_days:
         ct = compute_current_through(season, season_type or "Regular Season")
         if ct is not None:
             ct_ts = pd.Timestamp(ct)
@@ -4665,9 +4670,8 @@ def _build_parse_state(query: str) -> dict:
                 season, start_season, end_season = None, first_season, last_season
     # A window that crosses a season boundary reads both seasons: "last 365
     # days" in December held only this season's games.
-    rolling_window = bool(re.search(r"\blast\s+\d+\s+days?\b", q)) or uses_fuzzy_date_term(q)
     if (
-        (calendar_day is not None or rolling_window)
+        (calendar_day is not None or fuzzy_window)
         and start_date
         and end_date
         and start_date < end_date
@@ -4684,13 +4688,7 @@ def _build_parse_state(query: str) -> dict:
             comparison_scope["sample_text"], season, anchor_date=anchor_date
         )
         comparison_scope["sample"].update(start_date=sample_start, end_date=sample_end)
-    fuzzy_date_window = bool(
-        anchor_date is not None
-        and (start_date or end_date)
-        and uses_fuzzy_date_term(q)
-        # "this month" follows the clock, not the snapshot cutoff.
-        and not re.search(r"\bthis\s+month\b", q)
-    )
+    fuzzy_date_window = bool(calendar_day is None and rolling_days and (start_date or end_date))
     stretch_display_mode = _stretch_display_mode(q, player)
 
     explicit_single_season = extract_season(q)
