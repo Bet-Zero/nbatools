@@ -435,6 +435,11 @@ def verified_active(store, code, *, pointer=None, verify_tree=True):
             # links are pinned by their successor and their retained receipts.
             captured = capture_proof(store, store / "captures" / captured, checked)
             expected_backup = archive
+            pins = archive_pins(store / "backups" / generation / "generation.zip")
+        else:
+            # The complete prior receipt is already pinned by the verified successor.
+            # Older archives are not needed to serve, advance or restore this snapshot.
+            pins = archive["manifest_sha256"], answer_fingerprint(receipt["reference_answers"])
         authority = DailyAuthority(
             code,
             previous["generation_id"],
@@ -442,7 +447,7 @@ def verified_active(store, code, *, pointer=None, verify_tree=True):
             previous["receipt_sha256"],
             captured,
             archive["archive_sha256"],
-            *archive_pins(store / "backups" / generation / "generation.zip"),
+            *pins,
         )
         verify_daily_receipt(receipt, authority, rehearsal=True)
         current = previous

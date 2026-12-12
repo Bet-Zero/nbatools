@@ -296,9 +296,20 @@ def verify_daily_receipt(receipt: dict, authority: DailyAuthority, *, rehearsal:
     generation = receipt["generation_id"]
     manifest = receipt["prepared_manifest_sha256"]
     pointer = receipt["verified_pointer"]
+    writes = receipt.get("production_writes", 0)
     _require(
         receipt["publication_state"] == (REHEARSAL if rehearsal else SWITCH)
         and receipt["target"] == ("isolated" if rehearsal else "r2")
+        and set(pointer)
+        == {
+            "schema_version",
+            "generation_id",
+            "previous_generation_id",
+            "manifest_sha256",
+            "published_at",
+        }
+        and type(writes) is int
+        and (writes == 0 if rehearsal else writes > 0 and receipt.get("replay") is False)
         and pointer["generation_id"] == generation
         and pointer["previous_generation_id"] == authority.base_generation
         and pointer["manifest_sha256"] == manifest
@@ -315,6 +326,15 @@ def verify_daily_receipt(receipt: dict, authority: DailyAuthority, *, rehearsal:
         and backup["manifest_sha256"] == manifest
         and SHA.fullmatch(backup["archive_sha256"])
         and backup["archive_sha256"] == authority.archive_sha256
+        and type(backup["schema_version"]) is int
+        and backup["schema_version"] == 1
+        and type(backup["archive_bytes"]) is int
+        and 0 < backup["archive_bytes"] <= 200_000_000
+        and type(backup["data_bytes"]) is int
+        and backup["data_bytes"] == sum(item["size_bytes"] for item in receipt["manifest"]["files"])
+        and _time(scope["source_as_of"])
+        <= _time(backup["captured_at"])
+        <= _time(pointer["published_at"])
         and type(backup["files"]) is int
         and backup["files"] == len(receipt["manifest"]["files"])
         and backup["verified"] is True,

@@ -145,6 +145,8 @@ def _advance(store, code, work, old, replay, exact):
     evidence = dict(
         schema_version=1,
         publication_state=REHEARSAL,
+        production_writes=0,
+        replay=replay is not None,
         target="isolated",
         workflow_sha=code,
         generation_id=target.name,

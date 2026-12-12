@@ -124,6 +124,10 @@ def transition(restored_data):
             published_at=checked,
         ),
         backup=dict(
+            schema_version=1,
+            captured_at=checked,
+            archive_bytes=100,
+            data_bytes=sum(item["size_bytes"] for item in manifest["files"]),
             generation_id=generation,
             manifest_sha256=digest,
             archive_sha256="f" * 64,
@@ -157,6 +161,11 @@ def test_receipt_and_tampering(transition):
         ("manifest.generation_id", "forged"),
         ("base_slice", "{}"),
         ("verified_pointer.previous_generation_id", "other"),
+        ("verified_pointer.pending_rollback", {}),
+        ("backup.archive_bytes", -5),
+        ("backup.data_bytes", 0),
+        ("backup.captured_at", "2027-02-01T00:00:00Z"),
+        ("production_writes", 1),
         ("verified_pointer.published_at", None),
         ("verified_pointer.published_at", "1990-01-01T00:00:00Z"),
         ("verified_pointer.published_at", "2026-12-07T00:00:00Z"),
@@ -213,7 +222,9 @@ def test_rehashing_a_historical_replacement_or_repointing_a_borrow_fails(transit
 @pytest.mark.needs_data
 def test_github_schedule_requires_external_revision_and_success(transition):
     approval, receipt = transition
-    hosted = dict(receipt, target="r2", publication_state=evidence.SWITCH)
+    hosted = dict(
+        receipt, target="r2", publication_state=evidence.SWITCH, production_writes=4, replay=False
+    )
     tag = "data-publication-23"
     release = {"tag_name": tag, "published_at": receipt["checked_at"]}
 
@@ -230,6 +241,7 @@ def test_github_schedule_requires_external_revision_and_success(transition):
                 status="completed",
                 conclusion="success",
                 created_at=receipt["checked_at"],
+                updated_at=receipt["checked_at"],
             )
 
         def api(self, path, **kwargs):
@@ -243,7 +255,15 @@ def test_github_schedule_requires_external_revision_and_success(transition):
         return production._verified_daily(client, release, "23", hosted, "a" * 64, approval)
 
     assert verify().generation_id == hosted["generation_id"]
+    for contradictory in (
+        dict(replay=True),
+        dict(production_writes=0),
+        dict(production_writes=True),
+    ):
+        with pytest.raises(ValueError, match="target"):
+            evidence.verify_daily_receipt(dict(hosted, **contradictory), approval, rehearsal=False)
     for key, invalid in (
+        ("updated_at", "1990-01-01T00:00:00Z"),
         ("event", "workflow_dispatch"),
         ("head_sha", "f" * 40),
         ("run_attempt", 2),

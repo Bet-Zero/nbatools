@@ -460,6 +460,7 @@ def _verified_daily(client, release, run_id, receipt, digest, authority):
         <= _time(receipt["checked_at"])
         <= _time(receipt["verified_pointer"]["published_at"])
         <= _time(release["published_at"])
+        <= _time(run["updated_at"])
     ):
         raise PublicationEvidenceError("Daily receipt does not bind a completed scheduled run")
     generation = daily_evidence.verify_daily_receipt(receipt, authority, rehearsal=False)
