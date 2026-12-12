@@ -305,7 +305,7 @@ def _never_on(history: pd.DataFrame, team_id: int, seasons: list[str], season_ty
     every one of the team's game dates (not just the asked-about games, which
     a date window may narrow to after he left) falls off the team."""
     if not ((history.team_id == team_id) & history.played).any():
-        return True
+        return not ((history.team_id == team_id) & history.unresolved).any()
     dates = _team_dates(seasons, season_type)
     dates = dates.loc[dates.team_id.eq(team_id), "game_date"]
     return not dates.empty and all(
@@ -355,7 +355,7 @@ def select_games(
     complete = _complete_boxes(seasons, season_type)
     games = pd.to_numeric(candidates.game_id).astype("int64").tolist()
     own_sides = _side_teams(candidates, "team")
-    other_sides = _side_teams(candidates, "opponent") if side == "auto" else None
+    other_sides = _side_teams(candidates, "opponent") if side != "team" else None
     own_ids = {t for (t,) in own_sides}
     other_ids = {o for (o,) in other_sides} if other_sides else set()
     # Per game and condition: HOLDS, FAILS, or unknown (box or team).
@@ -378,8 +378,11 @@ def select_games(
         if side == "auto":
             on_own = any((g, t) in appeared for g, (t,) in zip(games, own_sides))
             on_other = any((g, o) in appeared for g, (o,) in zip(games, other_sides))
+            if not (on_own or on_other):
+                on_own = any((g, t) in unresolved for g, (t,) in zip(games, own_sides))
+                on_other = any((g, o) in unresolved for g, (o,) in zip(games, other_sides))
             if on_own and on_other:
-                raise ValueError(f"{name} played on both sides of these games")
+                raise ValueError(f"{name}'s side is ambiguous across these games")
             if not (on_own or on_other):
                 # Not in these games: read him on the side he played for this season.
                 his_teams = set(mine.loc[mine.played | mine.unresolved, "team_id"])
@@ -420,7 +423,10 @@ def select_games(
             continue
 
         for i, (game, teams) in enumerate(zip(games, sides)):
-            if any((game, t) in appeared for t in teams):
+            matches = sum((game, t) in appeared for t in teams)
+            if matches > 1:
+                raise ValueError(f"{name} played on both sides of game {game}")
+            if matches:
                 state = HOLDS if played else FAILS
             elif any((game, t) in unresolved for t in teams):
                 state = UNKNOWN_CLOCK

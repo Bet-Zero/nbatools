@@ -178,6 +178,32 @@ def test_rounded_zero_needs_a_same_side_report_even_in_a_complete_box(data, tmp_
     assert ids == [1, 2, 3, 7, 8]
 
 
+def test_unresolved_appearance_keeps_its_side_and_does_not_prove_never_on_team(data, tmp_path):
+    from nbatools.commands.data_utils import load_team_games_for_seasons
+
+    path = tmp_path / "data/raw/player_game_stats/2025-26_regular_season.csv"
+    players = pd.read_csv(path)
+    # Ann played for BBB. Her only AAA rows are rounded-zero minutes without reports.
+    on_a = players.player_id.eq(ANN) & players.team_id.eq(1)
+    players.loc[on_a, "minutes"] = 0
+    players.to_csv(path, index=False)
+    teams = load_team_games_for_seasons(["2025-26"], "Regular Season")
+    one_game = teams.loc[teams.team_abbr.eq("CCC") & teams.game_id.astype(int).eq(1)]
+
+    chosen = box.select_games(
+        one_game, [("Ann Able", False)], ["2025-26"], "Regular Season", side="auto"
+    )
+    assert chosen.games.empty and chosen.left_out == 1
+    assert box.CLOCK_NOTE in chosen.notes[0]
+
+    aaa = teams.loc[teams.team_abbr.eq("AAA")]
+    with box.collecting_notes() as notes:
+        missed = box.missed_games(aaa, "Ann Able", ["2025-26"], "Regular Season", team_named=True)
+    assert missed.empty
+    assert any(box.CLOCK_NOTE in note for note in notes)
+    assert all("didn't play for AAA" not in note for note in notes)
+
+
 def test_team_record_uses_box_scores_for_any_team(data):
     result = build_team_record_result(
         team="AAA", season="2025-26", without_player="Ann Able", participation_scope="team"
