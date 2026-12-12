@@ -2,7 +2,6 @@
 
 import re
 from dataclasses import dataclass, field
-from functools import partial
 
 from pydantic import ValidationError
 
@@ -31,6 +30,7 @@ from nbatools.interpretation.measures import (
 from nbatools.interpretation.measures import (
     STAT as _METRIC,
 )
+from nbatools.interpretation.subjects import subjects
 
 _SEASON = re.compile(
     r"\b(?:(?:this|current|last|previous) season|(?:19|20)\d\d(?:[-/](?:\d{2}|\d{4}))?)\b"
@@ -81,11 +81,9 @@ class _Slots:
     directions: list[str] = field(default_factory=list)
     metrics: list[str] = field(default_factory=list)
     modes: list[str] = field(default_factory=list)
-    players: list[int] = field(default_factory=list)
     rank: bool = False
     list_games: bool = False
     comparison: bool = False
-    subject_connector: str = ""
 
 
 def _season(text: str, notes: list[str]):
@@ -119,12 +117,16 @@ def _season(text: str, notes: list[str]):
     )
 
 
-def _consume(words: list[str], slots: _Slots, resolve: Resolver):
+def _consume(words: list[str], slots: _Slots):
     i = 0
     while i < len(words):
         word = words[i]
         if word in {"wins", "win", "won", "victories", "losses", "loss", "lost", "defeats"}:
             slots.steps.append({"wl": "W" if word in {"wins", "win", "won", "victories"} else "L"})
+        elif word in {"home", "away", "road", "neutral"}:
+            slots.steps.append({"venue": "away" if word == "road" else word})
+        elif word == "record":
+            slots.modes.append("record")
         elif word in _STATS:
             slots.metrics.append(_STATS[word])
             if word in PER_GAME:
@@ -154,25 +156,8 @@ def _consume(words: list[str], slots: _Slots, resolve: Resolver):
             slots.list_games = True
         elif word in {"compare", "comparison"}:
             slots.comparison = True
-        elif word in _LINKS:
-            if word in {"and", "with"}:
-                slots.subject_connector = word
-        else:
-            # Resolve the longest complete mention. Unknown words cannot disappear into
-            # a shorter successful match, including after a valid player name.
-            for end in range(min(i + 5, len(words)), i, -1):
-                found = resolve(" ".join(words[i:end]))
-                if found:
-                    if slots.players and slots.subject_connector != "and":
-                        raise Clarification("Do you want a comparison or games played together?")
-                    slots.players.append(found)
-                    slots.subject_connector = ""
-                    i = end - 1
-                    break
-            else:
-                raise Unsupported(
-                    "Check the player spelling or enter the conditions in the builder."
-                )
+        elif word not in _LINKS:
+            raise Unsupported("Check the name or enter the conditions in the builder.")
         i += 1
 
 
@@ -183,6 +168,8 @@ def interpret(
     text = normalize(query)
     if not text or len(text.split()) > 128 or re.search(r"\d{10}", text):
         raise Clarification("Ask a single basketball question.")
+    if "@" in text:
+        raise Unsupported("Use names and write against to identify an opponent.")
     text = canonicalize(text)
     if re.search(rf"\b(?:19|20)\d\d(?:\+)? {_METRIC}\b", text):
         raise Clarification(
@@ -223,17 +210,36 @@ def interpret(
     if len(windows) > 1:
         raise Clarification("Choose one recent-game window.")
     text = _WINDOW.sub(" ", text)
+    if re.search(r"\b(?:when|where|with|record)\b", text):
+        text = re.sub(r"(?<!\d )(double_double|triple_double)\b", r"1+ \1", text)
     remaining, conditions = extract_conditions(text)
-    text = remaining.replace("!", " ")
+    markers = iter(range(len(conditions)))
+    remaining = re.sub("!", lambda m: f"!{next(markers)}", remaining)
+    with player_identity_context():
+        text, scope = subjects(remaining, conditions, season, competition, slots.notes, resolver)
+    conditions = [conditions[int(index)] for index in re.findall(r"!(\d+)", text)]
+    text = re.sub(r"!\d+", " ", text)
     text = re.sub(r"\bper game\b", "average", text)
     quantity = bool(re.search(rf"\bhow many (?:total )?{_METRIC}\b", text))
     text = re.sub(r"\bhow many\b", " " if quantity else "count", text)
-    with player_identity_context():
-        resolve = partial(player_id, season=season) if resolver is player_id else resolver
-        _consume(text.split(), slots, resolve)
-    if len(slots.players) > 1 and {"combined", "combined_pts"}.intersection(text.split()):
+    if re.search(r"\b(?:stats|statistics)\b", text):
+        if not scope.players and not scope.teams:
+            raise Clarification("Whose statistics would you like?")
+        text = re.sub(r"\b(?:stats|statistics)\b", " ", text)
+        if not any(word in _STATS for word in text.split()):
+            slots.metrics.append("pts")
+            slots.notes.append("Points per game shown with totals for other available box scores.")
+    _consume(text.split(), slots)
+    named = bool(scope.players or scope.teams)
+    if scope.team:
+        group = (
+            ("team", "venue") if group == "player_venue" else ("all" if scope.overall else "team")
+        )
+    if len(scope.players) > 1 and {"combined", "combined_pts"}.intersection(text.split()):
         raise Unsupported("A combined total across different players is unavailable.")
-    if len({step["wl"] for step in slots.steps}) > 1:
+    if len({step["venue"] for step in slots.steps if "venue" in step}) > 1:
+        raise Clarification("Choose a venue or a split.")
+    if len({step["wl"] for step in slots.steps if "wl" in step}) > 1:
         raise Clarification("Choose wins or losses.")
     slots.steps.extend(conditions)
     if windows:
@@ -245,25 +251,35 @@ def interpret(
             slots.steps.append(step)
 
     rank = unique(slots.directions, "Rank highest or lowest first?")
-    if rank is None and (slots.rank or not slots.players):
+    if rank is None and (slots.rank or (not named and not scope.overall)):
         rank = "desc"
-    if len(slots.players) > 1 and not slots.comparison and (conditions or windows):
+    if len(scope.players) > 1 and not slots.comparison and (conditions or windows):
         raise Clarification("Do you want a comparison or games when both players qualified?")
-    if slots.comparison and len(slots.players) < 2:
+    if slots.comparison and max(len(scope.players), len(scope.teams)) < 2:
         raise Clarification("Which players should be compared?")
     metric = unique(slots.metrics, "Which statistic should the answer measure?")
     mode = unique(slots.modes, "Do you want a total, a per-game average, or a game count?")
+    if mode == "record" and metric:
+        raise Clarification("Do you want a record or a measured statistic?")
     if mode == "count" and metric:
         raise Clarification("Do you want the number of games or a statistic over those games?")
     if quantity and not mode:
         mode = "total"
-    if not metric and not slots.steps and not windows and not slots.players:
+    if not metric and not slots.steps and not windows and not named and not mode:
         raise Clarification("Which statistic should the answer measure?")
     if mode is None:
         if slots.list_games and metric and not rank and "games" in text.split():
             mode = "games"
         elif metric:
-            mode = "total" if rank and not slots.players else "average"
+            mode = (
+                "total"
+                if (rank and not named or metric in {"triple_double", "double_double"})
+                else "average"
+            )
+        elif scope.team and "games" in text.split() and conditions and not rank:
+            mode = "games"
+        elif scope.team and not scope.overall and not slots.list_games and not rank:
+            mode = "record"
         else:
             mode = "count" if rank else "games"
     if mode in {"average", "total"} and not metric:
@@ -274,10 +290,10 @@ def interpret(
             raise Clarification("Rates cannot be added. Which measurement should be totalled?")
         mode = "rate"
     if game_extreme:
-        if not metric or not rank or group != "player":
+        if not metric or not rank or group != scope.subject:
             raise Clarification("Which statistic and direction for the game ranking?")
-        if slots.players:
-            group = ("player", "game")
+        if named:
+            group = (scope.subject, "game")
             mode = "rate" if metric in RATES else "total"
             if not limits:
                 limits.append(1)
@@ -287,7 +303,7 @@ def interpret(
         request = PlayerGameRequest(
             season=season,
             season_type=competition,
-            player_ids=slots.players or None,
+            **scope.fields(),
             steps=slots.steps,
             metric=metric or "pts",
             calculation=mode,

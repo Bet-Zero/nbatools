@@ -1,0 +1,271 @@
+"""Assign people and franchises to the subject, teammate or opposing side."""
+
+import re
+from dataclasses import dataclass, field
+from functools import partial
+
+from nbatools.data.identity.aliases import TEAM_ALIASES
+from nbatools.data.identity.entity_resolution import (
+    canonical_player_names_by_id,
+    player_ids_for_name,
+    resolve_team,
+)
+from nbatools.data.identity.franchise import franchise_team_id
+from nbatools.data.identity.teammates import resolve_teammate
+from nbatools.interpretation.language import Clarification, Resolver, player_id
+from nbatools.interpretation.measures import METRICS
+
+_HISTORICAL = {
+    "SEA": ("OKC", 1996, 2007),
+    "NJN": ("BKN", 1996, 2011),
+    "VAN": ("MEM", 1996, 2000),
+    "NOH": ("NOP", 2002, 2012),
+    "CHH": ("CHA", 1996, 2001),
+    "NOK": ("NOP", 2005, 2006),
+}
+_NAMES = {
+    "vancouver grizzlies": "VAN",
+    "new orleans hornets": "NOH",
+    "charlotte bobcats": "CHA",
+    **{code.lower(): code for code in _HISTORICAL},
+}
+_TEAM = re.compile(
+    r"(?<!\w)(?P<vs>(?:against|vs|versus|facing) (?:the )?)?(?P<name>"
+    + "|".join(map(re.escape, sorted(set(TEAM_ALIASES) | set(_NAMES), key=len, reverse=True)))
+    + r")(?!\w)"
+)
+_PERSON = re.compile(
+    r"(?<!\S)(?:(without|with|alongside|while|when|in|where|vs|against|versus) )?"
+    r"(?:(?:the |an? )?(opponent|opposing|teammate) )?(both )?"
+    r"(@\d+(?: and @\d+)*)"
+    r"(?: (both|each))?"
+    r"(?: (not playing|did not play|dnp|out|miss(?:ing|ed)?|sitting|sits|sat|"
+    r"played|plays|playing|play|have|had|has|recorded))?"
+    r"(?: (?:a |an )?(!\d+(?: and !\d+)*))?(?: (each))?"
+    r"(?: (as (?:an? )?(?:teammate|opponent)|on his team|while rostered))?(?!\S)"
+)
+# Grammar terms never initiate a name lookup. Unknown tokens remain for validation.
+_RESERVED = set(
+    (
+        "at in to on by of his their he the an a and or not without for with both each where "
+        "when alongside against while vs versus opponent opposing teammate which what who please "
+        "show tell me rank ranked sort by find list leader leaders leaderboard record total sum "
+        "average averaged averages averaging count had did have does has how many get was is are "
+        "do they game games play played playing plays out dnp missing missed miss sits sitting sat "
+        "highest lowest most fewest best worst ascending descending top bottom win wins won loss "
+        "lost losses victories defeats team teams players player season log stats statistics "
+        "home away road neutral score scored league nba time times qualifying matching such "
+        "compare comparison over under at least more less than exactly on as injured "
+        "left right clutch bench reserve starter starters rest rested rests"
+    ).split()
+) | set(METRICS)
+
+
+@dataclass
+class Subjects:
+    team: bool = False
+    players: list[int] = field(default_factory=list)
+    teams: list[str] = field(default_factory=list)
+    opponents: list[str] = field(default_factory=list)
+    overall: bool = False
+
+    @property
+    def subject(self):
+        return "team" if self.team else "player"
+
+    def fields(self):
+        return dict(
+            subject=self.subject,
+            player_ids=self.players or None,
+            team_ids=[franchise_team_id(name) for name in self.teams] or None,
+            opponent_ids=[franchise_team_id(name) for name in self.opponents] or None,
+        )
+
+
+def _clubs(text: str, scope: Subjects, season: str, notes: list[str]):
+    """Resolve current franchise aliases and retain unions of opponent teams."""
+    year = int(season[:4])
+    previous = None
+    target = None
+    pieces = []
+    for match in _TEAM.finditer(text):
+        name = match["name"]
+        if name == "was" or name == "min" and re.match(r" \d", text[match.end() :]):
+            continue
+        before = text[previous or 0 : match.start()]
+        if name == "washington" and re.search(r"\bpj $", before):
+            continue
+        abbr = _NAMES.get(name) or resolve_team(name).resolved
+        if abbr in _HISTORICAL:
+            abbr, start, end = _HISTORICAL[abbr]
+            if not start <= year <= end:
+                raise Clarification(
+                    "Choose a season when this name was used or the current franchise."
+                )
+        elif name == "hornets" and 2002 <= year <= 2012:
+            abbr = "NOP"
+        if abbr == "OKC" and year < 2008:
+            notes.append("The Thunder franchise played in Seattle that season.")
+        if match["vs"]:
+            target = scope.opponents
+        elif previous is not None and before.strip() in {"and", "or", "and the", "or the"}:
+            before = " "
+        else:
+            target = scope.teams
+        if abbr not in target:
+            target.append(abbr)
+        pieces.append(before)
+        previous = match.end()
+    pieces.append(text[previous or 0 :])
+    if set(scope.teams) & set(scope.opponents):
+        raise Clarification("Name different teams on the two sides.")
+    return " ".join(" ".join(pieces).split())
+
+
+def _same_side(fragment: str, scope: Subjects, season: str, competition: str):
+    """Use the retained team identity resolver, never a player's statistics."""
+    if " " in fragment:
+        return {}
+    player = (
+        canonical_player_names_by_id().get(str(scope.players[0]))
+        if len(scope.players) == 1
+        else None
+    )
+    options = {}
+    for side, teams in [
+        ("team", scope.teams or ([None] if player else [])),
+        ("opponent", scope.opponents),
+    ]:
+        for team in teams:
+            canonical = resolve_teammate(
+                fragment,
+                team=team,
+                player=player if not team else None,
+                season=season,
+                start_season=None,
+                end_season=None,
+                season_type=competition,
+            )
+            if canonical:
+                for pid in player_ids_for_name(canonical):
+                    options.setdefault(int(pid), set()).add(side)
+    return options
+
+
+def _mentions(text: str, resolve: Resolver, scope: Subjects, season: str, competition: str):
+    """Replace only confirmed whole names. Return unrecognized words unchanged."""
+    words = text.split()
+    names = []
+    output = []
+    i = 0
+    lookup = partial(player_id, season=season) if resolve is player_id else resolve
+    while i < len(words):
+        if words[i] in _RESERVED or not words[i][0].isalpha():
+            output.append(words[i])
+            i += 1
+            continue
+        for end in range(min(i + 5, len(words)), i, -1):
+            phrase = " ".join(words[i:end])
+            try:
+                pid = lookup(phrase)
+            except Clarification:
+                if resolve is not player_id:
+                    raise
+                sides = _same_side(phrase, scope, season, competition)
+                if len(sides) != 1:
+                    raise
+                pid = next(iter(sides))
+            if pid:
+                output.append(f"@{len(names)}")
+                names.append((pid, phrase))
+                if not scope.teams and not scope.players and len(names) == 1:
+                    scope.players.append(pid)
+                i = end
+                break
+        else:
+            output.append(words[i])
+            i += 1
+    scope.players.clear()
+    return " ".join(output), names
+
+
+def subjects(text, conditions, season, competition, notes, resolver):
+    """Keep references and predicate markers in place until their owners are established."""
+    scope = Subjects()
+    text = _clubs(text, scope, season, notes)
+    text, names = _mentions(text, resolver, scope, season, competition)
+    explicit_players = bool(re.search(r"\bplayers?\b", text))
+    scope.team = not explicit_players and bool(
+        scope.teams or re.search(r"\b(?:record|teams?)\b", text)
+    )
+    if re.search(r"\bwith and without\b", text):
+        raise Clarification("Choose with or without for this sample.")
+
+    def participant(m):
+        connector, role, both, group, each, action, predicate, post, as_role = m.groups()
+        if as_role and as_role != "while rostered":
+            role = "opponent" if as_role.endswith("opponent") else "teammate"
+        each = each or post
+        references = [names[int(index)] for index in re.findall(r"@(\d+)", group)]
+        missed = action in {"miss", "missed", "missing", "out", "sits", "sat", "sitting"}
+        if action in {"miss", "missed"} and not scope.players:
+            scope.team = True
+            scope.overall = not scope.teams
+        witness = (
+            connector in {"without", "with", "when", "where", "alongside", "while"}
+            or role
+            or missed
+            or (
+                scope.team
+                and predicate
+                and (connector == "in" or (not connector and text[: m.start()].endswith("and ")))
+            )
+            or (scope.players and connector in {"against", "vs", "versus"})
+        )
+        if not witness or (
+            not scope.players
+            and not scope.team
+            and not role
+            and connector in {"with", "in", "when", "where"}
+        ):
+            if role or missed or action in {"not playing", "did not play", "dnp"}:
+                raise Clarification("Which team or player should the condition apply to?")
+            if scope.players or ("record" in text.split() and scope.teams):
+                raise Clarification("State the player’s role in the matchup.")
+            scope.team = False
+            scope.players.extend(pid for pid, _ in references)
+            return " " + (predicate or "") + " "
+        if as_role == "while rostered" and connector == "without":
+            state = "missed"
+        elif connector == "without" or action in {"not playing", "did not play", "dnp"}:
+            state = "without"
+        elif missed:
+            state = "missed"
+        else:
+            state = "with"
+        if predicate and len(references) > 1 and not (both or each):
+            raise Clarification("Should each player meet that threshold?")
+        markers = []
+        for pid, phrase in references:
+            side = "team"
+            if role in {"opponent", "opposing"} or connector in {"against", "vs", "versus"}:
+                side = "opponent"
+            elif not role and scope.opponents:
+                if resolver is not player_id:
+                    raise Clarification("Specify teammate or opponent.")
+                fragment = phrase.split()[-1]
+                sides = _same_side(fragment, scope, season, competition).get(pid, set())
+                if len(sides) != 1:
+                    raise Clarification("Should the player be a teammate or opponent?")
+                side = next(iter(sides))
+            step = {"player_id": pid, "side": side, "state": state}
+            if predicate:
+                if state != "with":
+                    raise Clarification("Whose statistic should be filtered during the absence?")
+                step["conditions"] = [conditions[int(x)] for x in re.findall(r"!(\d+)", predicate)]
+            markers.append(f"!{len(conditions)}")
+            conditions.append(step)
+        return " " + " and ".join(markers) + " "
+
+    text = _PERSON.sub(participant, text)
+    return " ".join(text.split()), scope

@@ -142,8 +142,6 @@ def test_ambiguity(query):
 @pytest.mark.parametrize(
     "clause",
     [
-        "without Joker",
-        "against Boston",
         "except Mondays",
         "before kickoff",
         "while injured",
@@ -151,7 +149,6 @@ def test_ambiguity(query):
         "by quarter",
         "not in wins",
         "when the score was tied",
-        "for Dallas",
         "in the last ten days",
     ],
 )

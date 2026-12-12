@@ -105,6 +105,8 @@ def _condition(match: re.Match):
     if after:
         comparator = "<=" if after == " or fewer" else ">="
     value = _value(number, stat)
+    if comparator is None and value > 0:
+        comparator = ">="
     condition = {"stat": stat}
     if comparator not in ("<", "<="):
         condition["min_value"] = value
@@ -129,6 +131,13 @@ def extract_floor(text: str):
 
 def extract_conditions(text: str):
     """Replace each threshold with an ordered marker, preserving its owner and connectives."""
+    # Scoring verbs carry the points unit even when the noun is omitted.
+    text = re.sub(
+        rf"\b(?:score|scored|scoring) (?:(?:{COMPARISON}) )?{NUMBER}\+?"
+        rf"(?=$| (?:each|and|or(?! more| fewer)|in|with|against|vs|when|where|per)\b)",
+        lambda m: m[0] + " pts",
+        text,
+    )
     text = re.sub(
         rf"\b({STAT}) *({COMPARISON}) *({NUMBER})(?![\w.%])(?! (?:{STAT})\b)",
         r"\2 \3 \1",
