@@ -236,8 +236,8 @@ def export_reconciled_candidate_backup(
     return receipt
 
 
-def restore_backup(archive, receipt, destination):
-    """Recover to a new directory; authenticate every byte with original manifest."""
+def restore_backup(archive, receipt, destination, *, verify_inventory_only=False):
+    """Restore verified bytes. A registered activation can reuse its prior qualification."""
     archive, destination = Path(archive), Path(destination)
     if destination.exists():
         raise ValueError("Restore target must not exist")
@@ -294,8 +294,13 @@ def restore_backup(archive, receipt, destination):
         destination.mkdir(parents=True)
         from nbatools.participation_source_packs import PACK_DIR
 
-        qualified = not any(name.startswith(PACK_DIR + "/") for name in files) and (
-            qualified_activation_manifest(receipt["generation_id"], receipt["manifest_sha256"])
+        registered = qualified_activation_manifest(
+            receipt["generation_id"], receipt["manifest_sha256"]
+        )
+        if verify_inventory_only and not registered:
+            raise ValueError("Inventory-only restore requires a registered activation manifest")
+        qualified = registered and (
+            verify_inventory_only or not any(name.startswith(PACK_DIR + "/") for name in files)
         )
         for item in entries:
             path = destination / item.filename

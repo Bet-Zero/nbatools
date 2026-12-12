@@ -233,7 +233,7 @@ def _inspect_mirror_core(cache, inventory, *, checked_at=None):
     return report, normalized_schedule, canonical, teams, players
 
 
-def acquire_mirror_core(cache_dir, work, *, revision=None, core_only=False):
+def acquire_mirror_core(cache_dir, work, *, revision=None, core_only=False, checked_at=None):
     """Stage exactly the scheduled core sources and record their independent freshness."""
     work = Path(work).resolve()
     work.mkdir(parents=True, exist_ok=False)
@@ -259,12 +259,15 @@ def acquire_mirror_core(cache_dir, work, *, revision=None, core_only=False):
         if acquisition["state"] != "transport_staged_not_qualified":
             raise ValueError("Core transport ended before every planned source was staged")
 
-        inspection, schedule, games, _, _ = _inspect_mirror_core(cache, inventory)
+        inspection, schedule, games, _, _ = _inspect_mirror_core(
+            cache, inventory, checked_at=checked_at
+        )
         schedule.to_csv(work / "schedule.csv", index=False)
         games.to_csv(work / "games.csv", index=False)
         result.update(inspection)
     except Exception as error:
         result["error_type"] = type(error).__name__
+        result["error"] = str(error)
     finally:
         _write(work / "core-observation.json", result)
     return result
