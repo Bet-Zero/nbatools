@@ -1,10 +1,10 @@
 """One-command Core-1 acceptance view.
 
 Prints every K01-K12 row and each of the 46 original K08 questions as
-PASS / SOFTWARE FAILURE / MISSING DATA / LIVE, against whatever data generation
+PASS / SOFTWARE FAILURE / MISSING EVIDENCE / AWAITING CURRENT DATA, against the data generation
 the environment serves (local root or R2). No new framework: the K rows run the
-existing ``tests/test_kNN_*_real_data.py`` verifiers, and K08 asks the app over
-HTTP and compares with expectations fixed in ``core1-acceptance-map.json``.
+existing ``tests/test_kNN_*_real_data.py`` verifiers, and K08 checks the query
+payload against expectations fixed in ``core1-acceptance-map.json``.
 Those expectations come from independent oracles or qualified stages, never
 from the run being scored.
 
@@ -12,10 +12,9 @@ Usage::
 
     python tools/core1_acceptance_view.py [--output view.json] [--skip-pytest]
 
-Exit status is 1 when any row is a SOFTWARE FAILURE, else 0. MISSING DATA means
-the app refused honestly; an app that answers a missing-data question with
-numbers is a SOFTWARE FAILURE, because that answer could only come from
-inferring absence from missing rows.
+Exit status is 1 for a software failure and 2 while evidence or current
+data is still pending. The historical questions are checked in their original
+season even when the site defaults to a later season.
 """
 
 from __future__ import annotations
@@ -24,6 +23,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -33,7 +33,10 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 MAP = ROOT / "working/nba-tools-completion-program/core1-acceptance-map.json"
-PASS, FAIL, MISSING, LIVE = "PASS", "SOFTWARE FAILURE", "MISSING DATA", "LIVE"
+PASS = "PASS"
+FAIL = "SOFTWARE FAILURE"
+MISSING = "MISSING EVIDENCE"
+LIVE = "AWAITING CURRENT DATA"
 
 
 DATA_ENV = ("DATA_SOURCE", "NBATOOLS_DATA_ROOT", "NBATOOLS_DATA_GENERATION")
@@ -119,13 +122,50 @@ def _honest_refusal(body):
     )
 
 
-def _k08(entry, client, oracle, results):
+def _historical_query(query, season):
+    if not season or re.search(r"\b\d{4}-\d{2}\b", query):
+        return query
+    return re.sub(r"\s+(?:in\s+)?this season\b", "", query, flags=re.I) + f" in {season}"
+
+
+def _assert_box_score_sample(body, expected, sample):
+    assert body.get("route") == expected["route"], _short(body)
+    result = body["result"]
+    metadata = result["metadata"]
+    assert not metadata.get("unsupported_filters"), metadata.get("unsupported_filters")
+    assert all(metadata.get(key) == value for key, value in expected["metadata"].items())
+    if note := expected.get("note_contains"):
+        assert any(note in text for text in result["notes"] + result["caveats"]), note
+        if expected["metadata"].get("participation_scope") == "legacy":
+            assert metadata.get("record_never_played") == ["Anthony Davis"]
+    if sample.get("no_match"):
+        assert (body["result_status"], body["result_reason"]) == ("no_result", "no_match")
+        assert not result["sections"]
+        return
+    assert body["result_status"] == "ok", _short(body)
+    sections = result["sections"]
+    if summary := sample.get("summary"):
+        (row,) = sections["summary"]
+        assert all(row.get(key) == value for key, value in summary.items()), row
+    games = sections[sample["game_section"]]
+    assert sorted(int(row["game_id"]) for row in games) == sample["game_ids"]
+    if "count" in sample:
+        assert sections["count"] == [{"count": sample["count"]}]
+    if points := sample.get("points"):
+        assert {str(int(row["game_id"])): row["pts"] for row in games} == points
+
+
+def _k08(entry, ask, oracle, results, *, season=None, box_samples=None):
     from tools.r2_publication import verify_answer
 
     observed, problems = [], []
-    for query in entry.get("queries", []):
-        body = client.post("/query", json={"query": query}).json()
-        observed.append(dict(query=query, **_short(body)))
+    prompts = list(entry.get("queries", []))
+    if entry.get("original_query") and entry["original_query"] not in prompts:
+        prompts.append(entry["original_query"])
+    for query in prompts:
+        executed = _historical_query(query, season)
+        body = ask(executed)
+        observed.append(dict(query=query, executed=executed, **_short(body)))
         expect, check = entry["expect"], entry.get("check", {})
         metadata = (body.get("result") or {}).get("metadata") or {}
         for key, value in check.get("metadata", {}).items():
@@ -135,13 +175,16 @@ def _k08(entry, client, oracle, results):
             # An answer, or an empty "no match" (zero games), could only come
             # from inferring absence from rows that are not there.
             problems.append(f"not an honest refusal without qualified data: {query!r}")
-        if expect != "pass":
+        if expect == "missing_data":
             continue
         try:
             if check["kind"] == "independent_oracle":
                 from tests.core1_k08_served_default_cases import assert_answer
 
-                assert_answer(body, oracle[entry["id"]])
+                assert_answer(body, dict(oracle[entry["id"]], query=executed))
+            elif check["kind"] == "box_score":
+                case = next(c for c in check["cases"] if c["query"] == query)
+                _assert_box_score_sample(body, case, box_samples[case["sample"]])
             elif check["kind"] == "answers":
                 case = next(c for c in check["cases"] if c["query"] == query)
                 verify_answer(case, body)
@@ -155,8 +198,9 @@ def _k08(entry, client, oracle, results):
                 assert metadata.get("without_player_reason") == check["without_player_reason"], (
                     metadata
                 )
-                rest = client.post("/query", json={"query": check["rest_count_case"]["query"]})
-                verify_answer(check["rest_count_case"], rest.json())
+                verify_answer(check["rest_count_case"], ask(check["rest_count_case"]["query"]))
+            else:
+                raise ValueError("No numerical verifier for this prompt")
         except Exception as exc:  # any failure to verify is a failure, never a pass
             problems.append(f"{query!r}: {type(exc).__name__}: {str(exc)[:300]}")
     for node in entry.get("check", {}).get("pytest", []):
@@ -181,23 +225,38 @@ def build_view(*, run_pytest=True):
     unit = [n for e in spec["k08"] for n in e.get("check", {}).get("pytest", [])]
     results = _pytest(real) + _pytest(unit, synthetic=True) if run_pytest else []
 
-    from fastapi.testclient import TestClient
-
-    from nbatools.api import app
+    from nbatools.api_handlers import natural_query_payload
     from nbatools.data_source import data_generation_context
 
     with data_generation_context() as generation:
         served = generation
-    client = TestClient(app)
     oracle = _oracle_cases(spec["independent_oracle"])
-    k08 = [_k08(entry, client, oracle, results) for entry in spec["k08"]]
+    k08 = [
+        _k08(
+            entry,
+            natural_query_payload,
+            oracle,
+            results,
+            season=spec["historical_season"],
+            box_samples=spec["box_score_expectations"]["samples"],
+        )
+        for entry in spec["k08"]
+    ]
     groups = {}
     for key, group in spec["groups"].items():
         if key == "K08":
             counts = {v: sum(r["verdict"] == v for r in k08) for v in (PASS, FAIL, MISSING, LIVE)}
             # The group passes only when every original question does; refusals
             # for missing data are honest but still not passes.
-            verdict = FAIL if counts[FAIL] else MISSING if counts[MISSING] else PASS
+            verdict = (
+                FAIL
+                if counts[FAIL]
+                else MISSING
+                if counts[MISSING]
+                else LIVE
+                if counts[LIVE]
+                else PASS
+            )
         elif not run_pytest:
             verdict, counts = "NOT RUN", {}
         else:
@@ -219,10 +278,11 @@ def render(view):
             lines.append(f"      note: {row['note']}")
     lines += ["", "K08 original questions:"]
     for row in view["k08"]:
-        first = row["observed"][0]["query"] if row["observed"] else "(structured-route test)"
-        seen = row["observed"][0] if row["observed"] else {}
-        status = f"  [{seen.get('status')}/{seen.get('reason')}]" if seen else ""
-        lines.append(f"  {row['id']:>2}  {row['verdict']:<16} {first}{status}")
+        lines.append(f"  {row['id']:>2}  {row['verdict']}")
+        for seen in row["observed"]:
+            lines.append(f"        {seen['executed']}  [{seen['status']}/{seen['reason']}]")
+        if not row["observed"]:
+            lines.append("        (structured-route check)")
         for problem in row["problems"]:
             lines.append(f"        problem: {problem}")
     return "\n".join(lines)
@@ -237,8 +297,8 @@ def main(argv=None):
     print(render(view))
     if args.output:
         args.output.write_text(json.dumps(view, indent=2, default=str) + "\n")
-    failed = [k for k, r in view["groups"].items() if r["verdict"] == FAIL]
-    return 1 if failed else 0
+    verdicts = {row["verdict"] for row in view["groups"].values()}
+    return 1 if FAIL in verdicts else 2 if verdicts - {PASS} else 0
 
 
 if __name__ == "__main__":

@@ -828,6 +828,8 @@ class TestBuildTeamRecordResult:
         assert isinstance(result, SummaryResult)
         assert result.summary.iloc[0]["games"] == baseline.summary.iloc[0]["games"]
         assert "Stephen Curry didn't play for ALP in 2098-99." in result.caveats
+        assert result.metadata["record_never_played"] == ["Stephen Curry"]
+        assert all("games missed" not in note for note in result.caveats)
 
     def test_record_playoff_season(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)

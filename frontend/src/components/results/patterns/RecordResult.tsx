@@ -599,17 +599,23 @@ function teamRecordSentence(
     suppressSeason: Boolean(opponentGroup && /playoff teams/i.test(opponentGroup)),
     suppressSeasonType: Boolean(opponentGroup),
   });
-  const withoutPlayer = metadataText(metadata, "without_player");
+  const neverPlayed = metadata?.record_never_played ?? [];
+  const withoutPlayer = metadataText(metadata, "without_player")
+    ?.split(" and ")
+    .filter((name) => !neverPlayed.includes(name))
+    .join(" and ");
   const record = recordText(row);
   const winPct = hasValue(row.win_pct)
     ? `, a ${formatProseValue(row.win_pct, "win_pct")} win rate`
     : "";
 
   if (record) {
-    const absencePhrase = withoutPlayer
-      ? ` in ${gameCountPhrase(row)} without ${withoutPlayer}`
+    const sample = withoutPlayer || neverPlayed.length > 0 ? ` in ${gameCountPhrase(row)}` : "";
+    const absence = withoutPlayer ? ` without ${withoutPlayer}` : "";
+    const explanation = neverPlayed.length > 0
+      ? ` ${neverPlayed.join(" and ")} didn't play for the ${team.name} in the requested season.`
       : "";
-    return `The ${team.name} are ${record}${absencePhrase}${context}${opponentPhrase}${winPct}.`;
+    return `The ${team.name} are ${record}${sample}${absence}${context}${opponentPhrase}${winPct}.${explanation}`;
   }
   return `The ${team.name} have a record summary${context}${opponentPhrase}.`;
 }

@@ -90,8 +90,24 @@
       "queries": [
         "Lakers record with Davis out"
       ],
-      "expect": "missing_data",
-      "reason": "Missing data: needs dated official Davis club membership (or per-game inactive lists) for 2025-26 Lakers dates, the default season. Never inferred from absent rows."
+      "expect": "pass",
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs.",
+      "check": {
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "Lakers record with Davis out",
+            "sample": "lakers",
+            "route": "team_record",
+            "metadata": {
+              "participation_scope": "legacy",
+              "without_player": "Anthony Davis",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          }
+        ]
+      }
     },
     {
       "id": 2,
@@ -99,8 +115,24 @@
       "queries": [
         "Lakers record with Anthony Davis out"
       ],
-      "expect": "missing_data",
-      "reason": "Missing data: needs dated official Davis club membership (or per-game inactive lists) for 2025-26 Lakers dates, the default season. Never inferred from absent rows."
+      "expect": "pass",
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs.",
+      "check": {
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "Lakers record with Anthony Davis out",
+            "sample": "lakers",
+            "route": "team_record",
+            "metadata": {
+              "participation_scope": "legacy",
+              "without_player": "Anthony Davis",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          }
+        ]
+      }
     },
     {
       "id": 3,
@@ -108,8 +140,24 @@
       "queries": [
         "Lakers record with Davis not playing"
       ],
-      "expect": "missing_data",
-      "reason": "Missing data: needs dated official Davis club membership (or per-game inactive lists) for 2025-26 Lakers dates, the default season. Never inferred from absent rows."
+      "expect": "pass",
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs.",
+      "check": {
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "Lakers record with Davis not playing",
+            "sample": "lakers",
+            "route": "team_record",
+            "metadata": {
+              "participation_scope": "legacy",
+              "without_player": "Anthony Davis",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          }
+        ]
+      }
     },
     {
       "id": 4,
@@ -118,7 +166,23 @@
         "Lakers record with Davis sitting this season"
       ],
       "expect": "live",
-      "reason": "Live: asks about the literal current season, moved to the Live milestone (B, 2026-11-11)."
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs. Historical expectation is checked; the moving current-data promise is still pending.",
+      "check": {
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "Lakers record with Davis sitting this season",
+            "sample": "lakers",
+            "route": "team_record",
+            "metadata": {
+              "participation_scope": "legacy",
+              "without_player": "Anthony Davis",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          }
+        ]
+      }
     },
     {
       "id": 5,
@@ -127,7 +191,21 @@
         "how many games has LeBron missed this season"
       ],
       "expect": "live",
-      "reason": "Live: the literal LeBron current-season question requires complete dated club membership and participation through the current boundary. The deployed December 4 Philadelphia question verifies six exact club-specific nonappearances. The literal season-wide question still requires dated membership and participation. See source-evidence/w9-refresh-327/production/README.md."
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs. Historical expectation is checked; the moving current-data promise is still pending.",
+      "check": {
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "how many games has LeBron missed this season",
+            "sample": "lebron_missed",
+            "route": "game_finder",
+            "metadata": {
+              "without_player": "LeBron James",
+              "season": "2025-26"
+            }
+          }
+        ]
+      }
     },
     {
       "id": 6,
@@ -184,8 +262,24 @@
       "queries": [
         "Lakers record with Davis and Reaves both out"
       ],
-      "expect": "missing_data",
-      "reason": "Missing data: needs dated official Davis club membership (or per-game inactive lists) for 2025-26 Lakers dates, the default season. Never inferred from absent rows."
+      "expect": "pass",
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs.",
+      "check": {
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "Lakers record with Davis and Reaves both out",
+            "sample": "lakers_without_reaves",
+            "route": "team_record",
+            "metadata": {
+              "participation_scope": "legacy",
+              "without_player": "Anthony Davis and Austin Reaves",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          }
+        ]
+      }
     },
     {
       "id": 10,
@@ -193,8 +287,24 @@
       "queries": [
         "Lakers record with Davis and Reaves DNP"
       ],
-      "expect": "missing_data",
-      "reason": "Missing data: needs dated official Davis club membership (or per-game inactive lists) for 2025-26 Lakers dates, the default season. Never inferred from absent rows."
+      "expect": "pass",
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs.",
+      "check": {
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "Lakers record with Davis and Reaves DNP",
+            "sample": "lakers_without_reaves",
+            "route": "team_record",
+            "metadata": {
+              "participation_scope": "legacy",
+              "without_player": "Anthony Davis and Austin Reaves",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          }
+        ]
+      }
     },
     {
       "id": 11,
@@ -202,8 +312,24 @@
       "queries": [
         "Lakers record with Davis and Reaves out"
       ],
-      "expect": "missing_data",
-      "reason": "Missing data: needs dated official Davis club membership (or per-game inactive lists) for 2025-26 Lakers dates, the default season. Never inferred from absent rows."
+      "expect": "pass",
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs.",
+      "check": {
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "Lakers record with Davis and Reaves out",
+            "sample": "lakers_without_reaves",
+            "route": "team_record",
+            "metadata": {
+              "participation_scope": "legacy",
+              "without_player": "Anthony Davis and Austin Reaves",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          }
+        ]
+      }
     },
     {
       "id": 12,
@@ -211,8 +337,24 @@
       "queries": [
         "Lakers record with Davis and Reaves missing"
       ],
-      "expect": "missing_data",
-      "reason": "Missing data: needs dated official Davis club membership (or per-game inactive lists) for 2025-26 Lakers dates, the default season. Never inferred from absent rows."
+      "expect": "pass",
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs.",
+      "check": {
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "Lakers record with Davis and Reaves missing",
+            "sample": "lakers_without_reaves",
+            "route": "team_record",
+            "metadata": {
+              "participation_scope": "legacy",
+              "without_player": "Anthony Davis and Austin Reaves",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          }
+        ]
+      }
     },
     {
       "id": 13,
@@ -220,8 +362,24 @@
       "queries": [
         "Lakers record with Davis and Reaves not playing"
       ],
-      "expect": "missing_data",
-      "reason": "Missing data: needs dated official Davis club membership (or per-game inactive lists) for 2025-26 Lakers dates, the default season. Never inferred from absent rows."
+      "expect": "pass",
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs.",
+      "check": {
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "Lakers record with Davis and Reaves not playing",
+            "sample": "lakers_without_reaves",
+            "route": "team_record",
+            "metadata": {
+              "participation_scope": "legacy",
+              "without_player": "Anthony Davis and Austin Reaves",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          }
+        ]
+      }
     },
     {
       "id": 14,
@@ -229,8 +387,24 @@
       "queries": [
         "Lakers record without Davis and Reaves playing"
       ],
-      "expect": "missing_data",
-      "reason": "Missing data: needs dated official Davis club membership (or per-game inactive lists) for 2025-26 Lakers dates, the default season. Never inferred from absent rows."
+      "expect": "pass",
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs.",
+      "check": {
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "Lakers record without Davis and Reaves playing",
+            "sample": "lakers_without_reaves",
+            "route": "team_record",
+            "metadata": {
+              "participation_scope": "team",
+              "without_player": "Anthony Davis and Austin Reaves",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          }
+        ]
+      }
     },
     {
       "id": 15,
@@ -238,8 +412,24 @@
       "queries": [
         "LeBron James stats with Davis out"
       ],
-      "expect": "missing_data",
-      "reason": "Missing data: needs dated official Davis club membership (or per-game inactive lists) for 2025-26 Lakers dates, the default season. Never inferred from absent rows."
+      "expect": "pass",
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs.",
+      "check": {
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "LeBron James stats with Davis out",
+            "sample": "lebron",
+            "route": "player_game_summary",
+            "metadata": {
+              "player": "LeBron James",
+              "without_player": "Anthony Davis",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          }
+        ]
+      }
     },
     {
       "id": 16,
@@ -274,8 +464,24 @@
       "queries": [
         "LeBron James stats with Anthony Davis out"
       ],
-      "expect": "missing_data",
-      "reason": "Missing data: needs dated official Davis club membership (or per-game inactive lists) for 2025-26 Lakers dates, the default season. Never inferred from absent rows."
+      "expect": "pass",
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs.",
+      "check": {
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "LeBron James stats with Anthony Davis out",
+            "sample": "lebron",
+            "route": "player_game_summary",
+            "metadata": {
+              "player": "LeBron James",
+              "without_player": "Anthony Davis",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          }
+        ]
+      }
     },
     {
       "id": 18,
@@ -310,7 +516,23 @@
         "LeBron James stats with Davis out this season"
       ],
       "expect": "live",
-      "reason": "Live: asks about the literal current season, moved to the Live milestone (B, 2026-11-11)."
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs. Historical expectation is checked; the moving current-data promise is still pending.",
+      "check": {
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "LeBron James stats with Davis out this season",
+            "sample": "lebron",
+            "route": "player_game_summary",
+            "metadata": {
+              "player": "LeBron James",
+              "without_player": "Anthony Davis",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          }
+        ]
+      }
     },
     {
       "id": 20,
@@ -318,8 +540,24 @@
       "queries": [
         "LeBron James stats with Davis and Reaves out"
       ],
-      "expect": "missing_data",
-      "reason": "Missing data: needs dated official Davis club membership (or per-game inactive lists) for 2025-26 Lakers dates, the default season. Never inferred from absent rows."
+      "expect": "pass",
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs.",
+      "check": {
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "LeBron James stats with Davis and Reaves out",
+            "sample": "lebron_without_reaves",
+            "route": "player_game_summary",
+            "metadata": {
+              "player": "LeBron James",
+              "without_player": "Anthony Davis and Austin Reaves",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          }
+        ]
+      }
     },
     {
       "id": 21,
@@ -327,8 +565,24 @@
       "queries": [
         "LeBron James stats with Davis and Reaves not playing"
       ],
-      "expect": "missing_data",
-      "reason": "Missing data: needs dated official Davis club membership (or per-game inactive lists) for 2025-26 Lakers dates, the default season. Never inferred from absent rows."
+      "expect": "pass",
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs.",
+      "check": {
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "LeBron James stats with Davis and Reaves not playing",
+            "sample": "lebron_without_reaves",
+            "route": "player_game_summary",
+            "metadata": {
+              "player": "LeBron James",
+              "without_player": "Anthony Davis and Austin Reaves",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          }
+        ]
+      }
     },
     {
       "id": 22,
@@ -336,8 +590,25 @@
       "queries": [
         "LeBron James games with 20 points without Davis and Reaves"
       ],
-      "expect": "missing_data",
-      "reason": "Missing data: needs dated official Davis club membership (or per-game inactive lists) for 2025-26 Lakers dates, the default season. Never inferred from absent rows."
+      "expect": "pass",
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs.",
+      "check": {
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "LeBron James games with 20 points without Davis and Reaves",
+            "sample": "lebron_20_points_without_reaves",
+            "route": "player_game_finder",
+            "metadata": {
+              "stat": "pts",
+              "min_value": 20,
+              "without_player": "Anthony Davis and Austin Reaves",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          }
+        ]
+      }
     },
     {
       "id": 23,
@@ -382,15 +653,42 @@
       "queries": [
         "Lakers record vs Celtics and Knicks without opponent Jayson Tatum"
       ],
-      "expect": "missing_data",
-      "reason": "The original opponent eligibility requirement keeps the full BOS/NYK union and excludes verified nonmembers. It still needs dated Knicks-side membership or nonmembership for Tatum. Explicit opponent wording checks this unresolved scope; the original bare wording now uses the approved selected-team appearance default.",
+      "expect": "pass",
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs.",
       "check": {
-        "metadata": {
-          "team": "LAL",
-          "opponents": ["BOS", "NYK"],
-          "participation_scope": "opponent",
-          "without_player": "Jayson Tatum"
-        }
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "Lakers record vs Celtics and Knicks without opponent Jayson Tatum",
+            "sample": "lakers_vs_boston_or_new_york",
+            "route": "team_record",
+            "metadata": {
+              "team": "LAL",
+              "opponents": [
+                "BOS",
+                "NYK"
+              ],
+              "participation_scope": "opponent",
+              "without_player": "Jayson Tatum",
+              "season": "2025-26"
+            }
+          },
+          {
+            "query": "Lakers record vs Celtics and Knicks without Tatum",
+            "sample": "lakers_vs_boston_or_new_york",
+            "route": "team_record",
+            "metadata": {
+              "team": "LAL",
+              "opponents": [
+                "BOS",
+                "NYK"
+              ],
+              "participation_scope": "team",
+              "without_player": "Jayson Tatum",
+              "season": "2025-26"
+            }
+          }
+        ]
       }
     },
     {
@@ -399,8 +697,25 @@
       "queries": [
         "LeBron James games with Davis out and 30 points"
       ],
-      "expect": "missing_data",
-      "reason": "Missing data: needs dated official Davis club membership (or per-game inactive lists) for 2025-26 Lakers dates, the default season. Never inferred from absent rows."
+      "expect": "pass",
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs.",
+      "check": {
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "LeBron James games with Davis out and 30 points",
+            "sample": "lebron_30_points",
+            "route": "player_game_finder",
+            "metadata": {
+              "stat": "pts",
+              "min_value": 30,
+              "without_player": "Anthony Davis",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          }
+        ]
+      }
     },
     {
       "id": 28,
@@ -408,8 +723,25 @@
       "queries": [
         "LeBron James games with Davis out with 30 points"
       ],
-      "expect": "missing_data",
-      "reason": "Missing data: needs dated official Davis club membership (or per-game inactive lists) for 2025-26 Lakers dates, the default season. Never inferred from absent rows."
+      "expect": "pass",
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs.",
+      "check": {
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "LeBron James games with Davis out with 30 points",
+            "sample": "lebron_30_points",
+            "route": "player_game_finder",
+            "metadata": {
+              "stat": "pts",
+              "min_value": 30,
+              "without_player": "Anthony Davis",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          }
+        ]
+      }
     },
     {
       "id": 29,
@@ -417,8 +749,25 @@
       "queries": [
         "LeBron James 30 point games with Davis out"
       ],
-      "expect": "missing_data",
-      "reason": "Missing data: needs dated official Davis club membership (or per-game inactive lists) for 2025-26 Lakers dates, the default season. Never inferred from absent rows."
+      "expect": "pass",
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs.",
+      "check": {
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "LeBron James 30 point games with Davis out",
+            "sample": "lebron_30_points",
+            "route": "player_game_finder",
+            "metadata": {
+              "stat": "pts",
+              "min_value": 30,
+              "without_player": "Anthony Davis",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          }
+        ]
+      }
     },
     {
       "id": 30,
@@ -493,8 +842,24 @@
       "queries": [
         "Lakers record when Davis sits"
       ],
-      "expect": "missing_data",
-      "reason": "Missing data: needs dated official Davis club membership (or per-game inactive lists) for 2025-26 Lakers dates, the default season. Never inferred from absent rows."
+      "expect": "pass",
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs.",
+      "check": {
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "Lakers record when Davis sits",
+            "sample": "lakers",
+            "route": "team_record",
+            "metadata": {
+              "participation_scope": "legacy",
+              "without_player": "Anthony Davis",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          }
+        ]
+      }
     },
     {
       "id": 35,
@@ -529,8 +894,24 @@
       "queries": [
         "LeBron James stats without Davis"
       ],
-      "expect": "missing_data",
-      "reason": "Missing data: needs dated official Davis club membership (or per-game inactive lists) for 2025-26 Lakers dates, the default season. Never inferred from absent rows."
+      "expect": "pass",
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs.",
+      "check": {
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "LeBron James stats without Davis",
+            "sample": "lebron",
+            "route": "player_game_summary",
+            "metadata": {
+              "player": "LeBron James",
+              "without_player": "Anthony Davis",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          }
+        ]
+      }
     },
     {
       "id": 37,
@@ -538,8 +919,24 @@
       "queries": [
         "LeBron stats when Davis sits"
       ],
-      "expect": "missing_data",
-      "reason": "Missing data: needs dated official Davis club membership (or per-game inactive lists) for 2025-26 Lakers dates, the default season. Never inferred from absent rows."
+      "expect": "pass",
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs.",
+      "check": {
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "LeBron stats when Davis sits",
+            "sample": "lebron",
+            "route": "player_game_summary",
+            "metadata": {
+              "player": "LeBron James",
+              "without_player": "Anthony Davis",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          }
+        ]
+      }
     },
     {
       "id": 38,
@@ -548,7 +945,23 @@
         "LeBron James stats without Davis this season"
       ],
       "expect": "live",
-      "reason": "Live: asks about the literal current season, moved to the Live milestone (B, 2026-11-11)."
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs. Historical expectation is checked; the moving current-data promise is still pending.",
+      "check": {
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "LeBron James stats without Davis this season",
+            "sample": "lebron",
+            "route": "player_game_summary",
+            "metadata": {
+              "player": "LeBron James",
+              "without_player": "Anthony Davis",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          }
+        ]
+      }
     },
     {
       "id": 39,
@@ -558,8 +971,49 @@
         "LeBron James 30 point games when Davis sits",
         "LeBron James 30 point games with Davis"
       ],
-      "expect": "missing_data",
-      "reason": "Missing data: needs dated official Davis club membership (or per-game inactive lists) for 2025-26 Lakers dates, the default season. Never inferred from absent rows."
+      "expect": "pass",
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs.",
+      "check": {
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "LeBron James 30 point games without Davis",
+            "sample": "lebron_30_points",
+            "route": "player_game_finder",
+            "metadata": {
+              "stat": "pts",
+              "min_value": 30,
+              "without_player": "Anthony Davis",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          },
+          {
+            "query": "LeBron James 30 point games when Davis sits",
+            "sample": "lebron_30_points",
+            "route": "player_game_finder",
+            "metadata": {
+              "stat": "pts",
+              "min_value": 30,
+              "without_player": "Anthony Davis",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          },
+          {
+            "query": "LeBron James 30 point games with Davis",
+            "sample": "no_coappearances",
+            "route": "player_game_finder",
+            "metadata": {
+              "stat": "pts",
+              "min_value": 30,
+              "with_player": "Anthony Davis",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          }
+        ]
+      }
     },
     {
       "id": 40,
@@ -568,8 +1022,36 @@
         "Lakers record without Davis this season",
         "Lakers record without Davis vs Celtics"
       ],
-      "expect": "missing_data",
-      "reason": "Missing data: needs dated official Davis club membership (or per-game inactive lists) for 2025-26 Lakers dates, the default season. Never inferred from absent rows. Its 'this season' wording is also Live."
+      "expect": "pass",
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs.",
+      "check": {
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "Lakers record without Davis this season",
+            "sample": "lakers",
+            "route": "team_record",
+            "metadata": {
+              "participation_scope": "team",
+              "without_player": "Anthony Davis",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          },
+          {
+            "query": "Lakers record without Davis vs Celtics",
+            "sample": "lakers_vs_boston",
+            "route": "team_record",
+            "metadata": {
+              "participation_scope": "team",
+              "opponent": "BOS",
+              "without_player": "Anthony Davis",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          }
+        ]
+      }
     },
     {
       "id": 41,
@@ -589,8 +1071,24 @@
       "queries": [
         "Lakers record without Davis and Reaves"
       ],
-      "expect": "missing_data",
-      "reason": "Missing data: needs dated official Davis club membership (or per-game inactive lists) for 2025-26 Lakers dates, the default season. Never inferred from absent rows."
+      "expect": "pass",
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs.",
+      "check": {
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "Lakers record without Davis and Reaves",
+            "sample": "lakers_without_reaves",
+            "route": "team_record",
+            "metadata": {
+              "participation_scope": "team",
+              "without_player": "Anthony Davis and Austin Reaves",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          }
+        ]
+      }
     },
     {
       "id": 43,
@@ -598,8 +1096,24 @@
       "queries": [
         "LeBron stats without Davis and Reaves"
       ],
-      "expect": "missing_data",
-      "reason": "Missing data: needs dated official Davis club membership (or per-game inactive lists) for 2025-26 Lakers dates, the default season. Never inferred from absent rows."
+      "expect": "pass",
+      "reason": "2025-26 answer independently calculated from the pinned published box scores and game logs.",
+      "check": {
+        "kind": "box_score",
+        "cases": [
+          {
+            "query": "LeBron stats without Davis and Reaves",
+            "sample": "lebron_without_reaves",
+            "route": "player_game_summary",
+            "metadata": {
+              "player": "LeBron James",
+              "without_player": "Anthony Davis and Austin Reaves",
+              "season": "2025-26"
+            },
+            "note_contains": "Anthony Davis didn't play for LAL in 2025-26."
+          }
+        ]
+      }
     },
     {
       "id": 44,
@@ -677,11 +1191,11 @@
       "original_node_id": "tests/test_record_queries.py::TestBuildTeamRecordResult::test_record_without_player_on_other_team_returns_no_match",
       "queries": [],
       "expect": "pass",
-      "reason": "Kept in controlled structured form (the original is a structured-route test).",
+      "reason": "Controlled structured check for the owner’s rule when the player never played for the team.",
       "check": {
         "kind": "pytest",
         "pytest": [
-          "tests/test_record_queries.py::TestBuildTeamRecordResult::test_record_without_player_on_other_team_returns_no_match"
+          "tests/test_record_queries.py::TestBuildTeamRecordResult::test_record_without_player_never_on_the_team_says_so"
         ]
       }
     }
@@ -698,8 +1212,171 @@
       "generation": "availability-season-inactive-2024-v1-20261116",
       "recorded_ledger_revision": "99d63aecbe89cda47faeb01e178d37cd44ca6bf0",
       "recorded_ledger_sha256": "06d6bb34ab8115a4aad9797072a73cb338a197126fb73f97d058a5f7ee87bc06",
-      "counts": {"pass": 16, "missing_data": 26, "live": 4}
+      "counts": {
+        "pass": 16,
+        "missing_data": 26,
+        "live": 4
+      }
     },
-    "real_nba_reclassification": "The Lakers 2025-26 release qualifies original #33 for selected-team historical appearances. The original rostered, opponent-eligibility and literal-current requirements remain separate."
+    "real_nba_reclassification": "The Lakers 2025-26 release qualifies original #33 for selected-team historical appearances. The original rostered, opponent-eligibility and literal-current requirements remain separate.",
+    "active_owner_decision": "2026-12-06: current query guide defines absence from complete box scores and rostered absences from nearby appearances. The November notes below describe the limited historical snapshot."
+  },
+  "historical_season": "2025-26",
+  "box_score_expectations": {
+    "generation": "qualified-current-core-2026-v2-20261205",
+    "manifest_sha256": "e7197ef1ff629a101af686b2d70618d1cf8f70c7a41de89823e01c1d739b4957",
+    "samples": {
+      "lakers": {
+        "game_section": "game_log",
+        "game_ids": [
+          22500002, 22500012, 22500019, 22500024, 22500045, 22500059, 22500078, 22500113,
+          22500122, 22500136, 22500155, 22500163, 22500179, 22500185, 22500198, 22500222,
+          22500231, 22500253, 22500282, 22500308, 22500317, 22500336, 22500338, 22500362,
+          22500379, 22500395, 22500418, 22500446, 22500460, 22500485, 22500501, 22500514,
+          22500523, 22500541, 22500562, 22500569, 22500586, 22500601, 22500607, 22500617,
+          22500633, 22500648, 22500661, 22500671, 22500688, 22500708, 22500719, 22500740,
+          22500753, 22500769, 22500774, 22500791, 22500809, 22500823, 22500840, 22500855,
+          22500866, 22500878, 22500891, 22500906, 22500914, 22500922, 22500946, 22500960,
+          22500974, 22500989, 22501007, 22501010, 22501024, 22501038, 22501052, 22501075,
+          22501098, 22501103, 22501116, 22501140, 22501155, 22501170, 22501185, 22501198,
+          22501204, 22501228
+        ],
+        "summary": {
+          "games": 82,
+          "wins": 53,
+          "losses": 29,
+          "pts_avg": 116.341
+        }
+      },
+      "lakers_without_reaves": {
+        "game_section": "game_log",
+        "game_ids": [
+          22500163, 22500179, 22500185, 22500379, 22500395, 22500446, 22500460, 22500485,
+          22500501, 22500514, 22500523, 22500541, 22500562, 22500569, 22500586, 22500601,
+          22500607, 22500617, 22500633, 22500648, 22500661, 22500671, 22500688, 22500708,
+          22500774, 22501140, 22501155, 22501170, 22501185, 22501198, 22501228
+        ],
+        "summary": {
+          "games": 31,
+          "wins": 17,
+          "losses": 14,
+          "pts_avg": 114.419
+        }
+      },
+      "lakers_vs_boston": {
+        "game_section": "game_log",
+        "game_ids": [
+          22500338, 22500823
+        ],
+        "summary": {
+          "games": 2,
+          "wins": 0,
+          "losses": 2,
+          "pts_avg": 97.0
+        }
+      },
+      "lakers_vs_boston_or_new_york": {
+        "game_section": "game_log",
+        "game_ids": [
+          22500338, 22500708, 22500823, 22500922
+        ],
+        "summary": {
+          "games": 4,
+          "wins": 1,
+          "losses": 3,
+          "pts_avg": 101.0
+        }
+      },
+      "lebron": {
+        "game_section": "game_log",
+        "game_ids": [
+          22500012, 22500059, 22500078, 22500253, 22500282, 22500317, 22500336, 22500362,
+          22500379, 22500395, 22500418, 22500446, 22500460, 22500485, 22500501, 22500514,
+          22500541, 22500562, 22500569, 22500586, 22500601, 22500607, 22500617, 22500633,
+          22500648, 22500661, 22500671, 22500688, 22500708, 22500719, 22500740, 22500753,
+          22500769, 22500791, 22500809, 22500823, 22500840, 22500855, 22500866, 22500878,
+          22500891, 22500906, 22500960, 22500974, 22500989, 22501007, 22501010, 22501024,
+          22501038, 22501052, 22501075, 22501098, 22501103, 22501116, 22501140, 22501170,
+          22501185, 22501198, 22501204, 22501228
+        ],
+        "summary": {
+          "games": 60,
+          "wins": 39,
+          "losses": 21,
+          "pts_avg": 20.933
+        }
+      },
+      "lebron_without_reaves": {
+        "game_section": "game_log",
+        "game_ids": [
+          22500379, 22500395, 22500446, 22500460, 22500485, 22500501, 22500514, 22500541,
+          22500562, 22500569, 22500586, 22500601, 22500607, 22500617, 22500633, 22500648,
+          22500661, 22500671, 22500688, 22500708, 22501140, 22501170, 22501185, 22501198,
+          22501228
+        ],
+        "summary": {
+          "games": 25,
+          "wins": 15,
+          "losses": 10,
+          "pts_avg": 24.32
+        }
+      },
+      "lebron_30_points": {
+        "game_section": "finder",
+        "game_ids": [
+          22500395, 22500485, 22500514, 22500569, 22501007, 22501140
+        ],
+        "points": {
+          "22500395": 36,
+          "22500485": 31,
+          "22500514": 30,
+          "22500569": 31,
+          "22501007": 30,
+          "22501140": 30
+        }
+      },
+      "lebron_20_points_without_reaves": {
+        "game_section": "finder",
+        "game_ids": [
+          22500379, 22500395, 22500446, 22500485, 22500501, 22500514, 22500541, 22500562,
+          22500569, 22500586, 22500601, 22500607, 22500633, 22500661, 22500688, 22500708,
+          22501140, 22501170, 22501185, 22501228
+        ],
+        "points": {
+          "22501228": 26,
+          "22500379": 28,
+          "22500395": 36,
+          "22500446": 24,
+          "22500485": 31,
+          "22500501": 26,
+          "22500514": 30,
+          "22500541": 26,
+          "22500562": 22,
+          "22500569": 31,
+          "22500586": 29,
+          "22500601": 20,
+          "22500607": 24,
+          "22500633": 23,
+          "22500661": 24,
+          "22500688": 20,
+          "22500708": 22,
+          "22501140": 30,
+          "22501170": 26,
+          "22501185": 28
+        }
+      },
+      "lebron_missed": {
+        "game_section": "finder",
+        "game_ids": [
+          22500002, 22500019, 22500024, 22500045, 22500113, 22500122, 22500136, 22500155,
+          22500163, 22500179, 22500185, 22500198, 22500222, 22500231, 22500308, 22500338,
+          22500523, 22500774, 22500914, 22500922, 22500946, 22501155
+        ],
+        "count": 22
+      },
+      "no_coappearances": {
+        "no_match": true
+      }
+    }
   }
 }

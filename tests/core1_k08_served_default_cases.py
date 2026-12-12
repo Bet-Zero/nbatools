@@ -570,7 +570,9 @@ def assert_answer(body, case, *, natural=True):
         assert metadata["stat"] == "pts" and metadata["min_value"] == 120
         return
     if case["kind"] in {"missed", "home_missed"}:
-        assert metadata["team"] == "LAL"
+        # A natural "games missed" question follows the player's teams; the
+        # verified game keys and row team below establish the actual sample.
+        assert metadata["team"] in ({None, "LAL"} if natural else {"LAL"})
         actual = sections["finder"]
         if natural:
             assert sections["count"] == [{"count": expected["games"]}]

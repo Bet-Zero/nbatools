@@ -5,6 +5,19 @@ import { makeResponse } from "./helpers";
 
 describe("ResultRenderer record patterns", () => {
 
+  it("explains why an out query shows the overall record", () => {
+    render(<ResultRenderer data={makeResponse({
+      query: "Lakers record when Davis sat out in 2025-26", route: "team_record",
+      result: {
+        query_class: "summary", result_status: "ok", notes: [], caveats: [],
+        metadata: { season: "2025-26", without_player: "Anthony Davis", record_never_played: ["Anthony Davis"] },
+        sections: { summary: [{ team_name: "Los Angeles Lakers", wins: 53, losses: 29, games: 82 }] },
+      },
+    })} />);
+    expect(screen.getByText(/53[–-]29 in 82 games.*Anthony Davis didn't play for the Los Angeles Lakers/)).toBeVisible();
+    expect(screen.queryByText(/82 games without Anthony Davis/)).not.toBeInTheDocument();
+  });
+
   it("renders team record leaderboards with W-L context in the hero and table", () => {
     const data = makeResponse({
       query: "best record since 2015",

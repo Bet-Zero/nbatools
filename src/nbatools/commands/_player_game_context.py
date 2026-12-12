@@ -900,8 +900,8 @@ _TWO_OPPONENTS = re.compile(
 # "the Celtics' opponents score 110" on a Lakers record: another team's
 # opponents (it answered with Boston's record).
 _NAMED_OPPONENTS = re.compile(
-    r"\b(?P<name>(?:(?!(?:when|while|if|and|where|vs|versus|against|the|with|did|do|does)\b)"
-    r"[a-z.']+\s+)?(?!(?:when|while|if|and|where|vs|versus|against|the|with|did|do|does)\b)"
+    r"\b(?P<name>(?:(?!(?:when|while|if|and|where|vs|versus|against|the|with|without|did|do|does)\b)"
+    r"[a-z.']+\s+)?(?!(?:when|while|if|and|where|vs|versus|against|the|with|without|did|do|does)\b)"
     r"[a-z.]+)(?:'s?|s')?\s+opponents?\b"
 )
 # "Lakers 120 point seasons", "40% shooting seasons", "seasons with 40%

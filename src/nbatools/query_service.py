@@ -3601,6 +3601,8 @@ def _finalize_natural_query_result(
         metadata["data_scope"] = scope
         if result.current_through is not None:
             metadata["current_through"] = result.current_through
+    if never_played := getattr(result, "metadata", {}).get("record_never_played"):
+        metadata["record_never_played"] = never_played
     _bind_selected_summary_player(metadata, result)
     _add_game_summary_answer_metadata(metadata, result)
     _add_team_advanced_scalar_answer_metadata(metadata, result)
@@ -4283,6 +4285,8 @@ def _execute_structured_query_in_generation(route: str, **kwargs: Any) -> QueryR
         metadata["data_scope"] = scope
         if result.current_through is not None:
             metadata["current_through"] = result.current_through
+    if never_played := getattr(result, "metadata", {}).get("record_never_played"):
+        metadata["record_never_played"] = never_played
     _bind_selected_summary_player(metadata, result)
     _add_game_summary_answer_metadata(metadata, result)
     _add_team_stretch_answer_metadata(metadata, result)
