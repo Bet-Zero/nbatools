@@ -244,29 +244,38 @@ def qualify(
     rotation: Path | None = None,
     captures: Path | None = None,
 ) -> dict:
+    def prepare(stage):
+        inputs = captures
+        if rotation is None and inputs is None:
+            inputs = work / "captures"
+            write(inputs, "cdnnba_2025.tar.xz", _download(ARCHIVE_URL, 20_000_000))
+            fetch_capture(SCHEDULE_PATH, inputs / "schedule-2026.json", REVISION, direct_200=True)
+            for gid in ROTATION_SHA:
+                fetch_capture(
+                    f"nba_stats/json/gamerotation/2026/{gid}.json",
+                    inputs / f"{gid}-rotation.json",
+                    REVISION,
+                    direct_200=True,
+                    max_body_bytes=100_000,
+                )
+        return stage_inputs(stage, rotation, inputs)
+
+    return qualify_layer(base, manifest_sha256, work, "court", prepare)
+
+
+def qualify_layer(base: Path, manifest_sha256: str, work: Path, label: str, prepare) -> dict:
+    """Validate every file in a new tree, sharing only the predecessor's immutable objects."""
     previous = check_tree(base, manifest_sha256)
     if work.resolve().is_relative_to(base.resolve()):
         raise ValueError("Work directory must be outside the original snapshot")
     work.mkdir(parents=True, exist_ok=False)
-    if rotation is None and captures is None:
-        captures = work / "captures"
-        write(captures, "cdnnba_2025.tar.xz", _download(ARCHIVE_URL, 20_000_000))
-        fetch_capture(SCHEDULE_PATH, captures / "schedule-2026.json", REVISION, direct_200=True)
-        for gid in ROTATION_SHA:
-            fetch_capture(
-                f"nba_stats/json/gamerotation/2026/{gid}.json",
-                captures / f"{gid}-rotation.json",
-                REVISION,
-                direct_200=True,
-                max_body_bytes=100_000,
-            )
     stage = work / "unvalidated"
     shutil.copytree(base, stage)
-    proof = stage_inputs(stage, rotation, captures)
+    proof = prepare(stage)
     (stage / MANIFEST_PATH).unlink()
-    path = _write_generation_manifest(stage, "court-unvalidated")
+    path = _write_generation_manifest(stage, label + "-unvalidated")
     candidate = json.loads(path.read_bytes())
-    generation = "court-" + digest(path)[:24]
+    generation = label + "-" + digest(path)[:24]
     candidate["generation_id"] = generation
     manifest, footprint = plan_object_reuse(candidate, previous)
     path.write_bytes(manifest)

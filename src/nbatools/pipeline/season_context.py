@@ -37,8 +37,7 @@ def _check_rates(rows, scored, allowed, possessions, opponent_possessions, minut
     _compare(rows.pace, (possessions + opponent_possessions) * 24 / minutes, "pace", 0.005)
 
 
-def validate_advanced(games, teams, *, season_totals=None, standings=None):
-    """Require the full paired population before validating any filtered sample."""
+def _paired_advanced(games, teams):
     games = _keys(games, SIDE)
     boxes = _keys(teams, SIDE)
     if (
@@ -56,8 +55,25 @@ def validate_advanced(games, teams, *, season_totals=None, standings=None):
         or not games.minutes.eq(_opponent(games.minutes)).all()
     ):
         raise ValueError("Missing or mismatched advanced game, side or possession evidence")
+    return games, boxes
+
+
+def validate_advanced(games, teams, *, season_totals=None, standings=None):
+    """Require the full paired population before validating any filtered sample."""
+    games, boxes = _paired_advanced(games, teams)
     # Finder rounds team minutes. The actual game lasts 48 + 5 × overtime periods.
     _compare(boxes.minutes, games.minutes * 5, "elapsed time", 3)
+    if season_totals is not None:
+        totals = _keys(season_totals, ["team_id"])
+        _compare(
+            totals.possessions,
+            games.possessions.groupby(level="team_id").sum(),
+            "season possessions",
+        )
+    _validate_advanced_rates(games, boxes, season_totals, standings)
+
+
+def _validate_advanced_rates(games, boxes, season_totals, standings):
     allowed = _opponent(boxes.pts)
     opposing = _opponent(games.possessions)
     _check_rates(games, boxes.pts, allowed, games.possessions, opposing, games.minutes)
@@ -76,7 +92,6 @@ def validate_advanced(games, teams, *, season_totals=None, standings=None):
     if season_totals is not None:
         season = _keys(season_totals, ["team_id"])
         _compare(season.games_played, wins + losses, "games played")
-        _compare(season.possessions, totals(games.possessions), "season possessions")
         _check_rates(
             season,
             totals(boxes.pts),
