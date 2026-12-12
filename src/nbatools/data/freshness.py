@@ -609,6 +609,16 @@ def build_freshness_info(
     last_ok: bool | None = None
     last_at: str | None = None
     last_err: str | None = None
+    # Old snapshots may carry an unrelated successful legacy refresh record.
+    # Never hide a failure, or present a success from before the served games.
+    if (
+        generation
+        and overall_ct
+        and log
+        and log.get("success") is True
+        and str(log.get("timestamp") or "")[:10] < overall_ct
+    ):
+        log = None
     if log:
         last_ok = log.get("success")
         last_at = log.get("timestamp")

@@ -210,6 +210,9 @@ def test_off_day_and_overdue_status_use_the_identical_replay_instant(restored_da
         assert status.missing_due_game_ids == list(ready.slices[0].missing_due_game_ids)
         assert status.to_dict()["missing_due_game_ids"] == status.missing_due_game_ids
         assert status.current_through == ready.slices[0].current_through
+        assert (
+            status.last_refresh_at is None or status.last_refresh_at[:10] >= status.current_through
+        )
         assert status.status == ("fresh" if expected else "stale")
 
 
