@@ -1,0 +1,371 @@
+"""Local rehearsal storage only. No remote target, credentials, pruning or activation."""
+
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import zipfile
+from contextlib import contextmanager
+from datetime import datetime
+from pathlib import Path
+
+from nbatools.data.data_source import ACTIVE_GENERATION_PATH
+from nbatools.data.generation_manifest import (
+    MANIFEST_PATH,
+    parse_generation_files,
+    plan_object_reuse,
+)
+from nbatools.operations.daily_evidence import (
+    SHA,
+    DailyAuthority,
+    sha,
+    source_fingerprint,
+    verify_daily_receipt,
+)
+from nbatools.pipeline.generation_publication import (
+    _read_local_pointer,
+    _write_local_pointer_atomic,
+)
+from nbatools.pipeline.local_snapshot import check_tree, digest
+from nbatools.pipeline.official_schedule import official_final_rows
+from tools.cloud_backup import MAX_ARCHIVE, inventory, restore_backup
+from tools.cloud_refresh import _inspect_mirror_core
+from tools.daily_data_trial import BACKUP_RECEIPT
+from tools.readiness_refresh import SourceCache
+
+ROOT = Path(__file__).resolve().parents[1]
+# Original public backup receipt for registered activation 47599250351.
+SEED_RECEIPT = "75ee953c5f251ad777e9e9f1b8ecd40099be00ce9d9daf520eed6b3626358e76"
+SEED = "qualified-current-core-2026-v2-20261205"
+MARKER = ".isolated-daily"
+POINTER = Path("data") / ACTIVE_GENERATION_PATH
+TREES = Path("data/generations")
+
+
+def encode(value):
+    return (json.dumps(value, sort_keys=True, allow_nan=False) + "\n").encode()
+
+
+def read(path):
+    return json.loads(path.read_bytes())
+
+
+def _write_once(path, raw):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        if path.read_bytes() != raw:
+            raise ValueError("Immutable daily record changed")
+        return
+    with path.open("xb") as stream:
+        stream.write(raw)
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
+def code_revision():
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
+
+    if git("status", "--porcelain", "--", "src", "tools", "api", "pyproject.toml", "uv.lock"):
+        raise ValueError("Rehearse with a clean committed implementation")
+    return git("rev-parse", "HEAD")
+
+
+def _local(store):
+    if (
+        not store.is_absolute()
+        or store.resolve() != store
+        or os.getenv("DATA_SOURCE", "local") != "local"
+        or os.getenv("VERCEL")
+        or os.getenv("VERCEL_ENV")
+    ):
+        raise ValueError("Daily rehearsal requires an absolute, isolated local store")
+
+
+@contextmanager
+def exclusive(store):
+    """All mutable work, including rollback and scheduled retries, shares this lock."""
+    _local(store)
+    with (store / MARKER).open("rb") as marker:
+        try:
+            fcntl.flock(marker.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise ValueError("An isolated update is already running") from error
+        code = code_revision()
+        if json.load(marker) != {"isolated": True, "code": code, "root": str(store)}:
+            raise ValueError("Use the original isolated root and compatible committed code")
+        if any(item.is_symlink() for item in store.rglob("*")):
+            raise ValueError("An isolated store must not contain symlinks")
+        yield code
+
+
+def seed(store: Path, archive: Path, *, cache: Path | None = None):
+    """Restore the reviewed archive to a fresh, dedicated directory. Never attach to live data."""
+    _local(store)
+    code = code_revision()
+    if digest(BACKUP_RECEIPT) != SEED_RECEIPT:
+        raise ValueError("Seed backup receipt differs from the registered evidence")
+    backup = read(BACKUP_RECEIPT)
+    if backup["generation_id"] != SEED or digest(archive) != backup["archive_sha256"]:
+        raise ValueError("Seed archive differs from registered backup")
+    store.mkdir(mode=0o700)
+    if cache is not None:
+        if not (cache / "ledger.json").is_file() or any(p.is_symlink() for p in cache.rglob("*")):
+            raise ValueError("Expected an existing isolated archive cache")
+        shutil.copytree(cache, store / "cache")
+        SourceCache(store / "cache").require_transport_unblocked()
+    backup_dir = store / "backups" / SEED
+    backup_dir.mkdir(parents=True)
+    local = backup_dir / "generation.zip"
+    shutil.copyfile(archive, local)
+    restore_backup(local, backup, store / TREES / SEED, verify_inventory_only=True)
+    _write_once(backup_dir / "backup-receipt.json", BACKUP_RECEIPT.read_bytes())
+    pointer = dict(
+        schema_version=1,
+        generation_id=SEED,
+        previous_generation_id=None,
+        manifest_sha256=backup["manifest_sha256"],
+        published_at=backup["captured_at"],
+        receipt_sha256=SEED_RECEIPT,
+    )
+    _write_local_pointer_atomic(store / POINTER, encode(pointer), expected_fingerprint=None)
+    _write_once(store / MARKER, encode({"isolated": True, "code": code, "root": str(store)}))
+    return pointer
+
+
+def archive_candidate(store, target, manifest, checked):
+    """Create a physically separate ZIP and read back every object before any switch."""
+    files = inventory(manifest)
+    dest = store / "backups" / target.name
+    if not dest.exists():
+        with tempfile.TemporaryDirectory(dir=store) as temp:
+            bundle = Path(temp) / "backup"
+            bundle.mkdir()
+            path = bundle / "generation.zip"
+            with zipfile.ZipFile(path, "x", zipfile.ZIP_DEFLATED) as zipped:
+                for name in (MANIFEST_PATH, *files):
+                    zipped.write(target / name, name)
+            if path.stat().st_size > MAX_ARCHIVE:
+                raise ValueError("Daily backup exceeds the existing archive limit")
+            receipt = dict(
+                schema_version=1,
+                generation_id=target.name,
+                manifest_sha256=digest(target / MANIFEST_PATH),
+                archive_sha256=digest(path),
+                archive_bytes=path.stat().st_size,
+                files=len(files),
+                data_bytes=sum(row.size_bytes for row in files.values()),
+                captured_at=checked.isoformat(),
+                verified=True,
+            )
+            _write_once(bundle / "backup-receipt.json", encode(receipt))
+            bundle.rename(dest)
+    receipt = read(dest / "backup-receipt.json")
+    path = dest / "generation.zip"
+    if (
+        digest(path) != receipt["archive_sha256"]
+        or path.stat().st_size != receipt["archive_bytes"]
+        or receipt["manifest_sha256"] != digest(target / MANIFEST_PATH)
+        or receipt["data_bytes"] != sum(row.size_bytes for row in files.values())
+        or receipt["files"] != len(files)
+        or receipt["generation_id"] != target.name
+    ):
+        raise ValueError("Independent backup identity mismatch")
+    with zipfile.ZipFile(path) as zipped:
+        if sorted(zipped.namelist()) != sorted([MANIFEST_PATH, *files]):
+            raise ValueError("Independent backup inventory mismatch")
+        for key in (MANIFEST_PATH, *files):
+            item = zipped.getinfo(key)
+            if item.file_size != (target / key).stat().st_size or sha(zipped.read(item)) != digest(
+                target / key
+            ):
+                raise ValueError(f"Independent backup failed member verification for {key}")
+    return receipt
+
+
+def retain_tree(store, stage, parent, report):
+    """Hard-link unchanged objects only after all writes to the disposable copy have ended."""
+    raw, stats = plan_object_reuse(read(stage / MANIFEST_PATH), read(parent / MANIFEST_PATH))
+    if stats != report["object_reuse"]:
+        raise ValueError("Object reuse changed after validation")
+    (stage / MANIFEST_PATH).write_bytes(raw)
+    candidate = store / TREES / report["candidate"]
+    manifest = check_tree(stage, sha(raw), candidate.name)
+    if not candidate.exists():
+        for name, item in parse_generation_files(manifest, candidate.name).items():
+            if item.storage_generation is not None:
+                path = stage / name
+                path.unlink()
+                os.link(parent / name, path)
+        stage.rename(candidate)
+    check_tree(candidate, sha(raw))
+    return candidate, manifest
+
+
+def capture_proof(store, bundle, checked):
+    """Reopen the retained originals, including Git blob identity and exact game boxes."""
+    cache = SourceCache(store / "cache")
+    inventory = read(bundle / "inventory.json")
+    observed, schedule, _, _, _ = _inspect_mirror_core(cache, inventory, checked_at=checked)
+    observation = read(bundle / "core-observation.json")
+    if (
+        observation["state"] != "core_observed"
+        or observation["inventory_sha256"] != digest(bundle / "inventory.json")
+        or observation["mirror_revision"] != inventory["revision"]
+        or any(
+            observation[key] != observed[key]
+            for key in ("sources", "games_due", "missing_team_or_player_sides")
+        )
+    ):
+        raise ValueError("Retained core observation differs from its original captures")
+    revision = inventory["revision"]
+    boxes = {}
+    for path in bundle.glob("box-*.json"):
+        game = path.stem[4:]
+        boxes[game] = dict(
+            url=f"https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-stats-raw/{revision}/nba_stats/json/boxscoretraditionalv3/2027/{game}.json",
+            sha256=digest(path),
+            bytes=path.stat().st_size,
+        )
+    return source_fingerprint(
+        dict(
+            sources=observed["sources"],
+            source_revision=revision,
+            source_committed_at=datetime.fromisoformat(
+                inventory["revision_committed_at"]
+            ).isoformat(),
+            exact_boxes=boxes,
+            finals_by_date=official_final_rows(schedule).game_date.value_counts().to_dict(),
+        )
+    )
+
+
+def retain_proof(store, work, observation, checked):
+    bundle = work / "captures"
+    bundle.mkdir()
+    for path in (
+        observation / "inventory.json",
+        observation / "core-observation.json",
+        *work.glob("box-*.json"),
+    ):
+        shutil.copyfile(path, bundle / path.name)
+    proof = capture_proof(store, bundle, checked)
+    dest = store / "captures" / proof
+    dest.parent.mkdir(exist_ok=True)
+    if not dest.exists():
+        bundle.rename(dest)
+    if capture_proof(store, dest, checked) != proof:
+        raise ValueError("Prior capture store was changed")
+    return proof
+
+
+def publication_pointer(receipt):
+    return {**receipt["verified_pointer"], "receipt_sha256": sha(encode(receipt))}
+
+
+def previous_pointer(store, receipt):
+    """Look up the exact local predecessor by its independent receipt digest."""
+    key = receipt["base_receipt_sha256"]
+    if not SHA.fullmatch(key):
+        raise ValueError("Invalid previous receipt pin")
+    if key == SEED_RECEIPT:
+        if digest(BACKUP_RECEIPT) != key:
+            raise ValueError("Registered backup receipt changed")
+        backup = read(BACKUP_RECEIPT)
+        return dict(
+            schema_version=1,
+            generation_id=SEED,
+            previous_generation_id=None,
+            manifest_sha256=backup["manifest_sha256"],
+            published_at=backup["captured_at"],
+            receipt_sha256=key,
+        )
+    prior = read(store / "receipts" / f"{key}.json")
+    pointer = publication_pointer(prior)
+    if pointer["receipt_sha256"] != key:
+        raise ValueError("Predecessor receipt changed")
+    return pointer
+
+
+def verified_active(store, code, *, pointer=None, verify_tree=True):
+    """Verify the pointer, matching publication, saved captures, backup and current bytes."""
+    if pointer is None:
+        pointer = read(store / POINTER)
+    key = pointer["receipt_sha256"]
+    if not SHA.fullmatch(key):
+        raise ValueError("Invalid active receipt pin")
+    if key == SEED_RECEIPT:
+        if encode(pointer) != encode(
+            previous_pointer(store, {"base_receipt_sha256": SEED_RECEIPT})
+        ):
+            raise ValueError("Seed identity changed")
+        backup = read(BACKUP_RECEIPT)
+    else:
+        receipt = read(store / "receipts" / f"{key}.json")
+        if encode(publication_pointer(receipt)) != encode(pointer):
+            raise ValueError("Pointer differs from the active receipt")
+        previous = previous_pointer(store, receipt)
+        proof = source_fingerprint(receipt["observation"])
+        captured = capture_proof(
+            store, store / "captures" / proof, datetime.fromisoformat(receipt["checked_at"])
+        )
+        generation = pointer["generation_id"]
+        if (
+            generation != receipt["manifest"]["generation_id"]
+            or not generation.startswith("daily-shadow-")
+            or Path(generation).name != generation
+        ):
+            raise ValueError("Unexpected daily generation")
+        authority = DailyAuthority(
+            code,
+            previous["generation_id"],
+            previous["manifest_sha256"],
+            previous["receipt_sha256"],
+            captured,
+            digest(store / "backups" / generation / "generation.zip"),
+        )
+        verify_daily_receipt(receipt, authority, rehearsal=True)
+        backup = receipt["backup"]
+    root = store / TREES / pointer["generation_id"]
+    bundle = store / "backups" / root.name
+    if (
+        read(bundle / "backup-receipt.json") != backup
+        or digest(bundle / "generation.zip") != backup["archive_sha256"]
+    ):
+        raise ValueError("Independent backup was lost or changed")
+    if verify_tree:
+        check_tree(root, pointer["manifest_sha256"])
+    return pointer
+
+
+def switch_checked(store, old, pointer, verify):
+    """Compare-and-switch under the job lock. Preserve a crash-recoverable pending state."""
+    path = store / POINTER
+    pending = encode({**pointer, "pending_rollback": old})
+    _write_local_pointer_atomic(path, pending, expected_fingerprint=sha(encode(old)))
+    try:
+        receipt = verify()
+        if receipt["verified_pointer"] != pointer:
+            raise ValueError("Served pointer differs from prepared switch")
+        final = publication_pointer(receipt)
+        _write_once(store / "receipts" / f"{final['receipt_sha256']}.json", encode(receipt))
+        _write_local_pointer_atomic(path, encode(final), expected_fingerprint=sha(pending))
+    except BaseException:
+        _write_local_pointer_atomic(path, encode(old), expected_fingerprint=sha(pending))
+        raise
+    return final
+
+
+def recover_pending(store, code):
+    path = store / POINTER
+    current = _read_local_pointer(path)
+    pending = read(path)
+    prior = verified_active(store, code, pointer=pending["pending_rollback"])
+    if current.previous_generation_id != prior["generation_id"]:
+        raise ValueError("Pending pointer does not identify this rollback target")
+    _write_local_pointer_atomic(path, encode(prior), expected_fingerprint=current.fingerprint)
+    return prior
