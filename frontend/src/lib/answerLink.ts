@@ -88,7 +88,11 @@ function validThreshold(step: unknown, presence = false) {
 
 function validSteps(steps: unknown) {
   let remaining = 48;
-  function valid(step: unknown, depth: number): step is Step {
+  function valid(
+    step: unknown,
+    depth: number,
+    forPlayer = false,
+  ): step is Step {
     if (!record(step) || depth > 4 || --remaining < 0) return false;
     if ("field" in step) {
       if (
@@ -98,12 +102,15 @@ function validSteps(steps: unknown) {
         return false;
       const key = step.field as keyof typeof contexts;
       return (
+        (!forPlayer || individual.has(key)) &&
         optional(
           step.side,
           individual.has(key) ? ["team"] : ["team", "opponent"],
-        ) && contexts[key].values.some((value) => value === step.value)
+        ) &&
+        contexts[key].values.some((value) => value === step.value)
       );
     }
+    if (forPlayer) return validThreshold(step, true);
     if ("wl" in step)
       return record(step, ["wl"]) && (step.wl === "W" || step.wl === "L");
     if ("last" in step)
@@ -148,9 +155,7 @@ function validSteps(steps: unknown) {
           step.conditions.length <= 8 &&
           (!step.conditions.length ||
             (depth < 4 && (!step.state || step.state === "with"))) &&
-          step.conditions.every(
-            (item) => --remaining >= 0 && validThreshold(item, true),
-          ))
+          step.conditions.every((item) => valid(item, depth + 1, true)))
       );
     }
     return validThreshold(step);

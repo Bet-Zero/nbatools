@@ -6,7 +6,7 @@ import type {
   Identity,
   Condition,
   Step,
-  Threshold,
+  PlayerCondition,
 } from "../../api/search";
 
 export function useIdentities({ season, season_type }: GameRequest) {
@@ -93,7 +93,7 @@ export function resolveStep(draft: Draft, names?: Identities | null): Step {
       ...step,
       player_id: ids?.length === 1 ? ids[0] : 0,
       conditions: step.conditions?.map(
-        (item) => resolveStep(item, names) as Threshold,
+        (item) => resolveStep(item, names) as PlayerCondition,
       ),
     };
   }

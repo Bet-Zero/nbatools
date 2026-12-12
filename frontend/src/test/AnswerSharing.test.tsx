@@ -537,3 +537,92 @@ it("keeps verified subsecond minutes distinct from a true zero in the answer and
   rerender(<GameAnswer result={zero} onOpen={vi.fn()} onPage={vi.fn()} />);
   expect(screen.getByLabelText("Query result")).toHaveTextContent("0.00 MPG");
 });
+
+it("confines player contexts to the named side throughout links, evidence and exports", () => {
+  const row = result.rows[0];
+  if (!Array.isArray(row.value)) throw new Error("Expected a log");
+  const fixture: GameResult = {
+    ...result,
+    request: {
+      ...result.request,
+      subject: "team",
+      player_ids: null,
+      group_by: "all",
+      calculation: "games",
+      steps: [
+        {
+          player_id: 1642844,
+          side: "opponent",
+          conditions: [
+            { field: "role", value: "bench" },
+            { field: "position", value: "G" },
+            { field: "rookie", value: "yes" },
+            { stat: "pts", min_value: 14 },
+          ],
+        },
+      ],
+    },
+    identities: { players: [{ id: 1642844, name: "Dylan Harper" }], teams: [] },
+    rows: [
+      {
+        ...row,
+        value: [
+          {
+            ...row.value[0],
+            participants: [
+              {
+                player_id: 1642844,
+                player_name: "Dylan Harper",
+                side: "opponent",
+                participation: "played",
+                stats: { role: "bench", position: "G", rookie: "yes", pts: 16 },
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  const url = new URL(shareUrl(fixture));
+  const page = sharedPage(url.hash)!;
+  expect(page.request).toEqual(fixture.request);
+  const link = (conditions: unknown[], state = "with") =>
+    "#answer=" +
+    encodeURIComponent(
+      JSON.stringify({
+        ...page,
+        request: {
+          ...page.request,
+          steps: [{ player_id: 1642844, state, conditions }],
+        },
+      }),
+    );
+  const valid = { field: "role", value: "bench" };
+  expect(sharedPage(link([valid]))).not.toBeNull();
+  for (const invalid of [
+    link([valid], "without"),
+    link([valid], "missed"),
+    link(Array(9).fill(valid)),
+    link([{ field: "conference", value: "East" }]),
+    link([{ ...valid, side: "opponent" }]),
+    link([{ ...valid, value: "rookie" }]),
+    link([{ stat: "pts", min_value: 14, owner: "team" }]),
+    link([{ wl: "W" }]),
+    link([{ op: "or", conditions: [valid] }]),
+  ])
+    expect(sharedPage(invalid)).toBeNull();
+  render(<GameAnswer result={fixture} onOpen={vi.fn()} onPage={vi.fn()} />);
+  expect(screen.getByLabelText("Query result")).toHaveTextContent(
+    "Opponent with Dylan Harper Role bench AND Position G AND Rookie yes AND Points ≥ 14",
+  );
+  fireEvent.click(screen.getByRole("button", { name: /Game details for BOS/ }));
+  const detail = screen.getByRole("region", { name: "Game details" });
+  expect(detail).toHaveTextContent("Dylan Harper");
+  expect(detail).toHaveTextContent("Rolebench");
+  expect(detail).toHaveTextContent("PositionG");
+  expect(detail).toHaveTextContent("Rookieyes");
+  const csv = report(fixture, "csv");
+  for (const key of ["role", "position", "rookie", "pts"])
+    expect(csv).toContain("opponent_1642844_" + key);
+  expect(report(fixture, "txt")).toContain("opponent 1642844 role bench");
+});

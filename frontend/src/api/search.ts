@@ -141,11 +141,14 @@ export type Threshold = {
   strict_min?: boolean;
   strict_max?: boolean;
 };
+export type PlayerCondition =
+  | (Threshold & { owner?: "subject" })
+  | (Context & { field: "role" | "position" | "rookie"; side?: "team" });
 export type Presence = {
   player_id: number;
   side?: Side;
   state?: "with" | "without" | "missed";
-  conditions?: Threshold[];
+  conditions?: PlayerCondition[];
   reason?: "reported_rest" | null;
 };
 export type Condition =

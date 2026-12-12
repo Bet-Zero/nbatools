@@ -1408,3 +1408,66 @@ it("reports contextual win percentages without a totals column or a fake opening
   expect(card).toHaveTextContent("No defined pregame win percentage");
   expect(card).not.toHaveTextContent("0 matching");
 });
+
+it("combines statistical and player context conditions on the named opponent", () => {
+  const onSearch = vi.fn();
+  render(
+    <SearchForm
+      initial={{
+        ...newRequest(),
+        subject: "team",
+        group_by: "all",
+        calculation: "games",
+        rank: null,
+      }}
+      onEdit={vi.fn()}
+      onSearch={onSearch}
+      busy={false}
+    />,
+  );
+  const change = (label: string, value: string, index = 0) =>
+    fireEvent.change(screen.getAllByLabelText(label)[index], {
+      target: { value },
+    });
+  const click = (name: string) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+  click("+ Participation");
+  change("Player", "1642844");
+  change("Side", "opponent");
+  const contexts = [
+    { field: "role", value: "bench" },
+    { field: "position", value: "G" },
+    { field: "rookie", value: "yes" },
+  ];
+  contexts.forEach(({ field, value }, index) => {
+    click("+ Player context");
+    const menu = screen.getAllByLabelText("Player context")[index];
+    expect(
+      within(menu)
+        .getAllByRole("option")
+        .map((item) => item.textContent),
+    ).toEqual(["Role", "Position", "Rookie"]);
+    change("Player context", field, index);
+    change("Matches", value, index);
+  });
+  click("+ Player stat");
+  change("Value", "14");
+  expect(screen.getAllByLabelText("Side")).toHaveLength(1);
+  expect(
+    within(screen.getByLabelText("Participation")).getByRole("option", {
+      name: "Without",
+    }),
+  ).toBeDisabled();
+  click("Search");
+  expect(onSearch).toHaveBeenCalledWith(
+    expect.objectContaining({
+      steps: [
+        {
+          player_id: 1642844,
+          side: "opponent",
+          conditions: [...contexts, { stat: "pts", min_value: 14 }],
+        },
+      ],
+    }),
+  );
+});

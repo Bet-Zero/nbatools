@@ -4,6 +4,7 @@ import type {
   GameRequest,
   Identities,
   Metric,
+  PlayerCondition,
   Presence,
   Threshold,
 } from "../../api/search";
@@ -331,7 +332,7 @@ function Editor({
     return (
       <div className={styles.fields}>
         <label>
-          Context
+          {forPlayer ? "Player context" : "Context"}
           <select
             value={step.field}
             onChange={(e) => {
@@ -343,18 +344,20 @@ function Editor({
               });
             }}
           >
-            {Object.entries(contexts).map(([field, item]) => (
-              <option
-                key={field}
-                value={field}
-                disabled={
-                  (subject === "team" || step.side === "opponent") &&
-                  individual.has(field)
-                }
-              >
-                {item.label}
-              </option>
-            ))}
+            {Object.entries(contexts)
+              .filter(([field]) => !forPlayer || individual.has(field))
+              .map(([field, item]) => (
+                <option
+                  key={field}
+                  value={field}
+                  disabled={
+                    (subject === "team" || step.side === "opponent") &&
+                    individual.has(field)
+                  }
+                >
+                  {item.label}
+                </option>
+              ))}
           </select>
         </label>
         <label>
@@ -447,7 +450,7 @@ function Editor({
           subject="player"
           depth={depth + 1}
           onChange={(conditions) =>
-            update({ ...step, conditions: conditions as Threshold[] })
+            update({ ...step, conditions: conditions as PlayerCondition[] })
           }
         />
       )}
@@ -536,7 +539,14 @@ export default function Filters({
               {forPlayer ? "+ Player stat" : "+ Stat"}
             </Button>
           )}
-          {!forPlayer && (
+          {forPlayer ? (
+            <Button
+              size="sm"
+              onClick={() => add({ field: "role", value: "starter" })}
+            >
+              + Player context
+            </Button>
+          ) : (
             <>
               {depth === 1 && (
                 <Button size="sm" onClick={() => add({ last: 10 })}>
