@@ -37,7 +37,10 @@ def _ids(values: pd.Series) -> pd.Series:
     return numbers.astype("int64")
 
 
-def load_observations(seasons: list[str], season_type: str) -> pd.DataFrame:
+def load_observations(
+    seasons: list[str], season_type: str, *, include_inactive: bool = True
+) -> pd.DataFrame:
+    """Batch verified reports. Separate inactive-only ledgers cannot add clock evidence."""
     frames = []
     for season in seasons:
 
@@ -68,15 +71,30 @@ def load_observations(seasons: list[str], season_type: str) -> pd.DataFrame:
                 raise ValueError(
                     "Player-game participation lacks retained qualified source evidence"
                 )
+            archive = rows.source.str.startswith("nba_stats_structured_archive:")
+            if (
+                archive & rows.source.str[-10:].ne(rows.game_id.astype(str).str.zfill(10))
+            ).any() or (
+                ~archive
+                & rows.source.str.split(":")
+                .str[-1]
+                .str[:8]
+                .ne(pd.to_datetime(rows.game_date).dt.strftime("%Y%m%d"))
+            ).any():
+                raise ValueError("Participation source does not match its game")
             return rows
 
         key = ("player_game_availability", data_source_cache_key(), season_type, season)
         frames.append(FRAME_CACHE.get_or_load(key, load))
     rows = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=_REQUIRED)
-    if season_type != "Regular Season" or not any(
-        data_exists(f"data/raw/player_game_inactive/{season}_regular_season.{suffix}")
-        for season in seasons
-        for suffix in ("csv", "source.json")
+    if (
+        not include_inactive
+        or season_type != "Regular Season"
+        or not any(
+            data_exists(f"data/raw/player_game_inactive/{season}_regular_season.{suffix}")
+            for season in seasons
+            for suffix in ("csv", "source.json")
+        )
     ):
         return rows
     from nbatools.pipeline.structured_participation import (
@@ -153,42 +171,13 @@ def rounded_zero_participation(
     listed: pd.DataFrame, seasons: list[str], season_type: str
 ) -> pd.Series:
     """Resolve rounded-zero rows against qualified reports for the same side and date."""
-    states = pd.Series("unknown", index=listed.index)
+    from nbatools.data.participation.clocks import report_clocks
+
     try:
-        reports = load_observations(seasons, season_type)
+        reports = load_observations(seasons, season_type, include_inactive=False)
     except (FileNotFoundError, ValueError):
-        return states
-    if reports.empty:
-        return states
-    if "source_minutes" not in reports:
-        reports = reports.assign(source_minutes=None)
-    keys = [*_KEYS, "game_date"]
-    reports = reports.assign(
-        game_date=pd.to_datetime(reports.game_date, errors="coerce").dt.normalize()
-    ).dropna(subset=["game_date"])
-    reports = reports.drop_duplicates(keys, keep=False)
-    matching = listed.assign(game_date=listed.game_date.dt.normalize()).join(
-        reports.set_index(keys)[["participation_state", "source_minutes"]],
-        on=keys,
-    )
-    minutes = pd.to_numeric(matching.source_minutes, errors="coerce")
-    seconds = minutes * 60
-    played = (
-        matching.participation_state.eq("played")
-        & seconds.round().between(1, 59)
-        & (seconds - seconds.round()).abs().le(1e-8)
-    )
-    blank_time = matching.source_minutes.isna() | matching.source_minutes.astype(
-        str
-    ).str.strip().eq("")
-    dnp = (
-        matching.participation_state.eq("did_not_play")
-        & (blank_time | minutes.eq(0))
-        & matching.pts.eq(0)
-    )
-    states.loc[played] = "played"
-    states.loc[dnp] = "did_not_play"
-    return states
+        return pd.Series("unknown", index=listed.index)
+    return report_clocks(listed.assign(minutes=0), reports).participation
 
 
 def qualified_report_seconds(
