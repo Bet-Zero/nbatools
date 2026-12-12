@@ -309,3 +309,41 @@ def coverage_note(coverage):
         f"in {coverage.get('requested_games', 0)} selected games. "
         "Reported reasons do not establish clinical or healthy status."
     )
+
+
+def reported_rest(player_id: int, games: pd.DataFrame) -> pd.Series:
+    """Same-side reported reason only. Independently require membership and absence.
+
+    A nullable result prevents an unreported or mixed reason from being counted
+    as "other". Match by ID, including for name variants and departed players.
+    """
+    if games.empty:
+        return pd.Series(index=games.index, dtype="boolean")
+    fields = ["game_id", "team_id", "game_date", "season", "season_type"]
+    with data_generation_context():
+        parts = [
+            load_observations(sorted(group.season.unique()), kind)
+            for kind, group in games.groupby("season_type")
+        ]
+        observations = pd.concat(parts, ignore_index=True)
+    person = observations.loc[
+        observations.player_id.eq(player_id), [*fields, "reported_reason"]
+    ].copy()
+    if person.empty:
+        return pd.Series(pd.NA, index=games.index, dtype="boolean")
+
+    def keys(rows):
+        return pd.MultiIndex.from_frame(
+            rows[fields].assign(
+                game_id=pd.to_numeric(rows.game_id),
+                game_date=pd.to_datetime(rows.game_date).dt.normalize(),
+            )
+        )
+
+    values = person.reported_reason.map({"reported_rest": True, "reported_other": False}).astype(
+        "boolean"
+    )
+    values.index = keys(person)
+    joined = values.reindex(keys(games))
+    joined.index = games.index
+    return joined
