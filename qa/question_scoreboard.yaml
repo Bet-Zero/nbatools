@@ -1,4 +1,4 @@
-# Question scoreboard: about 230 questions written the way fans type them.
+# Question scoreboard: about 260 questions written the way fans type them.
 # It measures, it doesn't gate: run it against the live site and report
 # correct / wrong / refused / error (see docs/operations/testing_questions.md).
 #
@@ -2814,3 +2814,359 @@ cases:
   expected_status:
   - no_result
   - error
+- id: sb6_jokic_avg
+  query: what is jokic averaging
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Nikola Jokić
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb6_trae_ast
+  query: trae young assists this season
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Trae Young
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb6_cade_last3
+  query: cade cunningham stats last 3 games
+  category: recent_form
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - player_game_summary
+  - player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Cade Cunningham
+  - path: result.metadata.last_n
+    equals: 3
+- id: sb6_zion_ppg
+  query: zion points per game
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Zion Williamson
+- id: sb6_stl_pg_leader
+  query: who leads the league in steals per game
+  category: leaders
+  priority: p1
+  expected_status: ok
+  expected_route: season_leaders
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+  - path: result.metadata.stat
+    equals: stl
+- id: sb6_fg_pct_leader
+  query: who has the best field goal percentage
+  category: leaders
+  priority: p1
+  expected_status: ok
+  expected_route: season_leaders
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+  - path: result.metadata.stat
+    equals: fg_pct
+- id: sb6_most_reb_game
+  query: most rebounds in a game this season
+  category: top_games
+  priority: p1
+  expected_status: ok
+  expected_route: top_player_games
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+  - path: result.metadata.stat
+    equals: reb
+- id: sb6_kg_career
+  query: kevin garnett career stats
+  category: player_career
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Kevin Garnett
+- id: sb6_dirk_career_pts
+  query: dirk career points
+  category: player_career
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Dirk Nowitzki
+- id: sb6_lakers_1920
+  query: lakers record 2019-20
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: LAL
+  - path: result.metadata.season
+    equals: 2019-20
+  - path: result.sections.summary.0.wins
+    equals: 52
+  - path: result.sections.summary.0.losses
+    equals: 19
+  review_notes: 'Value: public record, the Lakers went 52-19 in the shortened 2019-20 regular season.'
+- id: sb6_bulls_last_season
+  query: bulls record last season
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: CHI
+  - path: result.metadata.season
+    equals: 2025-26
+- id: sb6_suns_home
+  query: suns record at home this season
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: PHX
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb6_spurs_1314_wins
+  query: how many games did the spurs win in 2013-14
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - game_finder
+  hard_assertions:
+  - path: result.metadata.team
+    equals: SAS
+  - path: result.metadata.season
+    equals: 2013-14
+  - path: result.sections.count.0.count
+    equals: 62
+  review_notes: 'Value: public record, San Antonio went 62-20 in 2013-14. Path widened after the first run: the answer was right as a count of the wins (62) with the games listed.'
+- id: sb6_finals_2016
+  query: who won the 2016 finals
+  category: playoffs
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - playoff_round_record
+  - playoff_history
+  - playoff_matchup_history
+  - playoff_appearances
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2015-16
+  - path: result.sections.leaderboard.0.team_abbr
+    equals: CLE
+  review_notes: 'Value: public record, Cleveland won the 2016 Finals over Golden State.'
+- id: sb6_celtics_2024_playoffs
+  query: celtics playoff record 2024
+  category: playoffs
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - playoff_history
+  hard_assertions:
+  - path: result.metadata.team
+    equals: BOS
+  - path: result.metadata.season
+    equals: 2023-24
+  - path: result.metadata.season_type
+    equals: Playoffs
+  - path: result.sections.summary.0.wins
+    equals: 16
+  - path: result.sections.summary.0.losses
+    equals: 3
+  review_notes: 'Value: public record, Boston went 16-3 in the 2024 playoffs (4-1 MIA, 4-1 CLE, 4-0 IND, 4-1 DAL).'
+- id: sb6_jokic_20reb
+  query: jokic 20 rebound games this season
+  category: finder
+  priority: p1
+  expected_status:
+  - ok
+  - no_result
+  expected_route: player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Nikola Jokić
+  - path: result.metadata.stat
+    equals: reb
+  - path: result.metadata.min_value
+    equals: 20
+- id: sb6_luka_40_count
+  query: how many 40 point games does luka have this season
+  category: finder
+  priority: p1
+  expected_status:
+  - ok
+  - no_result
+  expected_route: player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Luka Dončić
+  - path: result.metadata.stat
+    equals: pts
+  - path: result.metadata.min_value
+    equals: 40
+- id: sb6_giannis_vs_embiid
+  query: compare giannis and embiid this season
+  category: compare
+  priority: p1
+  expected_status: ok
+  expected_route: player_compare
+  hard_assertions:
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb6_ja_or_trae
+  query: who's better, ja morant or trae young
+  category: compare
+  priority: p1
+  expected_status: ok
+  expected_route: player_compare
+- id: sb6_booker_vs_lakers
+  query: booker stats against the lakers
+  category: player_split
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Devin Booker
+  - path: result.metadata.opponent
+    equals: LAL
+- id: sb6_brunson_wins
+  query: brunson stats in wins
+  category: player_split
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - player_game_summary
+  - player_split_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Jalen Brunson
+- id: sb6_warriors_losing_streak
+  query: warriors longest losing streak
+  category: streaks
+  priority: p1
+  expected_status: ok
+  expected_route: team_streak_finder
+  hard_assertions:
+  - path: result.metadata.team
+    equals: GSW
+- id: sb6_lebron_total_pts
+  query: lebron total points this season
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route: player_game_summary
+  hard_assertions:
+  - path: result.metadata.player
+    equals: LeBron James
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb6_haliburton_ast
+  query: how many assists does haliburton have this season
+  category: player_season
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - player_game_summary
+  - player_game_finder
+  review_notes: 'Widened after the first run: the count section gave his season assist total (the sum over his games) with the games listed.'
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Tyrese Haliburton
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb6_mavs_no_kyrie
+  query: mavs record without kyrie this season
+  category: team_record
+  priority: p1
+  expected_status:
+  - ok
+  - no_result
+  expected_route: team_record
+  hard_assertions:
+  - path: result.metadata.team
+    equals: DAL
+- id: sb6_number1_pick
+  query: who will be the number 1 pick
+  category: out_of_scope
+  priority: p1
+  expected_status:
+  - no_result
+  - error
+- id: sb6_pacers_reb
+  query: pacers rebounds per game this season
+  category: team_stats
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - team_record
+  - game_summary
+  - season_team_leaders
+  hard_assertions:
+  - path: result.metadata.team
+    equals: IND
+  - path: result.metadata.season
+    equals: 2026-27
+- id: sb6_knicks_heat_last
+  query: knicks vs heat last meeting
+  category: team_record
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - game_finder
+  - team_record
+  - team_matchup_record
+  - team_compare
+  review_notes: 'Widened after the first run: the two teams side by side over their one most recent meeting (one game each, the result shown) answers it.'
+- id: sb6_brunson_career_high
+  query: jalen brunson career high
+  category: top_games
+  priority: p1
+  expected_status: ok
+  expected_route:
+  - player_game_finder
+  - top_player_games
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Jalen Brunson
+  - path: result.sections.finder.0.pts
+    equals: 61
+  review_notes: 'Value: public record, Jalen Brunson scored 61 vs SAS on 2024-03-29.'
+- id: sb6_ad_double_doubles
+  query: anthony davis double doubles this season
+  category: finder
+  priority: p1
+  expected_status:
+  - ok
+  - no_result
+  expected_route: player_game_finder
+  hard_assertions:
+  - path: result.metadata.player
+    equals: Anthony Davis
+  - path: result.metadata.season
+    equals: 2026-27
