@@ -6,12 +6,26 @@ on a verified schedule differs from an unknown broadcast on a legacy file.
 
 from __future__ import annotations
 
+import hashlib
+import json
+import re
+
 import pandas as pd
 
-from nbatools.data.data_source import data_generation_context
+from nbatools.data.court_evidence import (
+    EVENT_STATS,
+    GAME_KEY,
+    clutch_counts,
+    matched_stints,
+    validate_events,
+    validate_units,
+)
+from nbatools.data.data_source import data_exists, data_generation_context, data_source_cache_key
+from nbatools.data.dataframe_cache import FRAME_CACHE
+from nbatools.data.lineups import load_league_lineup_viz_for_seasons
 from nbatools.data.qualified_slices import served_slices
 from nbatools.data.schemas import normalize_season_type
-from nbatools.data.verified import read_csv
+from nbatools.data.verified import read_csv, verify
 from nbatools.pipeline.official_schedule import official_final_rows
 
 
@@ -60,3 +74,146 @@ def national_tv(games: pd.DataFrame) -> pd.Series:
         schedule = read_csv(f"raw/schedule/{suffix}", dtype={"game_id": str})
         result.loc[group.index] = _channels(group, schedule, receipt["source_schedule_sha256"])
     return result
+
+
+def _suffix(season: str, kind: str) -> str:
+    if not re.fullmatch(r"\d{4}-\d{2}", season) or kind not in {"Regular Season", "Playoffs"}:
+        raise ValueError("Invalid season or competition")
+    return f"{season}_{normalize_season_type(kind)}"
+
+
+def _proof(suffix: str, name: str) -> dict:
+    path = f"metadata/court-sources/{suffix}.json"
+    if not data_exists(path):
+        raise ValueError("No qualified court evidence for this season")
+    source = json.loads(verify(path).read_bytes())
+    if name not in source:
+        raise ValueError("Missing source for this operation")
+    item = source[name]
+    required = {f"raw/{side}_game_stats/{suffix}.csv" for side in ("player", "team")}
+    root = f"raw/court_sources/{suffix}"
+    if name == "lineups":
+        required.update([f"{root}/lineups.json", f"raw/league_lineup_viz/{suffix}.csv"])
+    else:
+        ids = item.get("game_ids", [])
+        if (
+            not ids
+            or len(ids) != len(set(ids))
+            or not all(re.fullmatch(r"\d{10}", gid) for gid in ids)
+        ):
+            raise ValueError("Invalid court game coverage")
+        if name == "events":
+            required.add(f"raw/play_by_play_events/{suffix}.csv")
+            required.update(f"{root}/{gid}-cdn.csv" for gid in ids)
+        elif name == "rotations":
+            required.update(f"{root}/{gid}-rotation.json" for gid in ids)
+    if required != set(item.get("dependencies", {})):
+        raise ValueError("Incomplete court evidence dependencies")
+    for file, sha in item["dependencies"].items():
+        with verify(file).open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != sha:
+                raise ValueError("Stale court evidence")
+    return item
+
+
+def _scope(frame: pd.DataFrame, season: str, kind: str):
+    if not frame.season.eq(season).all() or not frame.season_type.eq(kind).all():
+        raise ValueError("Court source scope mismatch")
+
+
+@data_generation_context()
+def lineups(season: str, season_type: str) -> pd.DataFrame:
+    """Season units and rates at the exact source minute floor."""
+    suffix = _suffix(season, season_type)
+
+    def load():
+        proof = _proof(suffix, "lineups")
+        units = load_league_lineup_viz_for_seasons([season], season_type)
+        players = read_csv(
+            f"raw/player_game_stats/{suffix}.csv",
+            usecols=["team_id", "player_id", "season", "season_type"],
+        )
+        _scope(units, season, season_type)
+        _scope(players, season, season_type)
+        validate_units(units, players)
+        if (
+            len(units) != proof["rows"]
+            or not units.unit_size.eq(proof["unit_size"]).all()
+            or not units.minute_minimum.eq(proof["minute_minimum"]).all()
+        ):
+            raise ValueError("Unit coverage differs from the qualified capture")
+        return units
+
+    return FRAME_CACHE.get_or_load(("verified-units", data_source_cache_key(), suffix), load).copy()
+
+
+def _boxes(season, kind, ids):
+    frames = []
+    for name in ("team_game_stats", "player_game_stats"):
+        boxes = read_csv(f"raw/{name}/{_suffix(season, kind)}.csv", dtype={"game_id": str})
+        _scope(boxes, season, kind)
+        boxes["game_id"] = boxes.game_id.str.zfill(10)
+        subset = boxes[boxes.game_id.isin(ids)]
+        if set(subset.game_id) != ids:
+            raise ValueError("Missing boxes for optional scope")
+        frames.append(subset)
+    return frames
+
+
+@data_generation_context()
+def on_off(season: str, season_type: str, game_ids=None) -> pd.DataFrame:
+    """Verified matched rotation intervals only for the requested set of games."""
+    if not game_ids:
+        raise ValueError("On/off requires explicit covered games")
+    suffix = _suffix(season, season_type)
+    ids = set(game_ids)
+    proof = _proof(suffix, "rotations")
+    if not ids <= set(proof["game_ids"]):
+        raise ValueError("Missing rotation evidence for requested games")
+    teams, players = _boxes(season, season_type, ids)
+    result = []
+    for gid in sorted(ids):
+        if not re.fullmatch(r"\d{10}", gid):
+            raise ValueError("Invalid game ID")
+        rotation = json.loads(
+            verify(f"raw/court_sources/{suffix}/{gid}-rotation.json").read_bytes()
+        )
+        result.append(
+            matched_stints(rotation, teams[teams.game_id.eq(gid)], players[players.game_id.eq(gid)])
+        )
+    result = pd.concat(result, ignore_index=True)
+    if ids == set(proof["game_ids"]) and len(result) != proof["rows"]:
+        raise ValueError("Incomplete rotation coverage")
+    return result
+
+
+@data_generation_context()
+def clutch(games: pd.DataFrame) -> pd.DataFrame:
+    """Require every eligible game. Return only rows with qualifying credited events."""
+    keys = [*GAME_KEY, "player_id"] if "player_id" in games else GAME_KEY
+    counts = []
+    if games[["season", "season_type", *keys]].isna().any().any():
+        raise ValueError("Missing game or subject identity")
+    for (season, kind), group in games.groupby(["season", "season_type"]):
+        suffix = _suffix(season, kind)
+        ids = set(group.game_id)
+        proof = _proof(suffix, "events")
+        if not ids <= set(proof["game_ids"]):
+            raise ValueError("Missing trusted play-by-play for requested games")
+        events = read_csv(f"raw/play_by_play_events/{suffix}.csv", dtype={"game_id": str})
+        _scope(events, season, kind)
+        events["game_id"] = events.game_id.str.zfill(10)
+        if set(events.game_id) != set(proof["game_ids"]) or len(events) != proof["rows"]:
+            raise ValueError("Incomplete event coverage")
+        teams, players = _boxes(season, kind, ids)
+        boxes = players if "player_id" in games else teams
+        match = group[keys].merge(boxes[keys], on=keys, validate="one_to_one")
+        if len(match) != len(group):
+            raise ValueError("Unmatched game or subject identity")
+        subset = events[events.game_id.isin(ids)]
+        validate_events(subset, teams, players)
+        summaries = clutch_counts(subset, by_player="player_id" in games)
+        counts.append(summaries.merge(group[keys], on=keys, validate="one_to_one"))
+    if not counts:
+        return pd.DataFrame(columns=[*keys, "clutch_events", *EVENT_STATS])
+    return pd.concat(counts, ignore_index=True)
