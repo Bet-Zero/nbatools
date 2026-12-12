@@ -20,6 +20,7 @@ from nbatools.data.generation_manifest import (
     plan_object_reuse,
 )
 from nbatools.operations.daily_evidence import (
+    RECEIPT,
     SHA,
     DailyAuthority,
     answer_fingerprint,
@@ -42,7 +43,7 @@ from tools.cloud_backup import (
     restore_backup,
 )
 from tools.cloud_refresh import _inspect_mirror_core
-from tools.daily_data_trial import BACKUP_RECEIPT
+from tools.daily_data_trial import BACKUP_RECEIPT, EASTERN, SUFFIX, check_slate, read_table
 from tools.daily_probe import answer_hashes, reference_samples
 from tools.readiness_refresh import SourceCache
 
@@ -310,7 +311,7 @@ def retain_tree(store, stage, parent, report):
     return candidate, manifest
 
 
-def capture_proof(store, bundle, checked):
+def capture_proof(store, bundle, checked, *, prior=None):
     """Reopen the retained originals, including Git blob identity and exact game boxes."""
     cache = SourceCache(store / "cache")
     inventory = read(bundle / "inventory.json")
@@ -327,6 +328,26 @@ def capture_proof(store, bundle, checked):
     ):
         raise ValueError("Retained core observation differs from its original captures")
     revision = inventory["revision"]
+    changes = {}
+    prior_schedule = bundle / f"raw/schedule/{SUFFIX}.csv"
+    if prior is not None or prior_schedule.exists():
+        if prior is None or not prior_schedule.is_file():
+            raise ValueError("Missing prior schedule evidence for a timed replacement")
+        (entry,) = [d for d in prior["validation"]["datasets"] if d["name"] == "schedule"]
+        if digest(prior_schedule) != entry["file_sha256"]:
+            raise ValueError("Replacement evidence differs from the approved prior schedule")
+        before = read_table(bundle, "schedule")
+        before["game_id"] = before.game_id.astype(int)
+        check_slate(
+            schedule,
+            before,
+            observed,
+            checked.astimezone(EASTERN).date(),
+            prior=prior,
+            report=changes,
+        )
+        if not changes:
+            raise ValueError("Prior schedule supplied without a verified replacement")
     boxes = {}
     for path in bundle.glob("box-*.json"):
         game = path.stem[4:]
@@ -344,11 +365,12 @@ def capture_proof(store, bundle, checked):
             ).isoformat(),
             exact_boxes=boxes,
             finals_by_date=official_final_rows(schedule).game_date.value_counts().to_dict(),
+            **changes,
         )
     )
 
 
-def retain_proof(store, work, observation, checked):
+def retain_proof(store, work, observation, checked, *, previous_slice=None):
     bundle = work / "captures"
     bundle.mkdir()
     for path in (
@@ -357,12 +379,18 @@ def retain_proof(store, work, observation, checked):
         *work.glob("box-*.json"),
     ):
         shutil.copyfile(path, bundle / path.name)
-    proof = capture_proof(store, bundle, checked)
+    prior = None
+    if previous_slice is not None:
+        prior = read(previous_slice / RECEIPT)
+        name = f"raw/schedule/{SUFFIX}.csv"
+        (bundle / name).parent.mkdir(parents=True)
+        shutil.copyfile(previous_slice / name, bundle / name)
+    proof = capture_proof(store, bundle, checked, prior=prior)
     dest = store / "captures" / proof
     dest.parent.mkdir(exist_ok=True)
     if not dest.exists():
         bundle.rename(dest)
-    if capture_proof(store, dest, checked) != proof:
+    if capture_proof(store, dest, checked, prior=prior) != proof:
         raise ValueError("Prior capture store was changed")
     return proof
 
@@ -460,7 +488,12 @@ def verified_active(store, code, *, pointer=None, verify_tree=True):
         if current is pointer:
             # Recheck full external bodies for the active generation only. Older
             # links are pinned by their successor and their retained receipts.
-            captured = capture_proof(store, store / "captures" / captured, checked)
+            prior = (
+                json.loads(receipt["base_slice"])
+                if receipt["observation"].get("rescheduled_games")
+                else None
+            )
+            captured = capture_proof(store, store / "captures" / captured, checked, prior=prior)
             expected_backup = archive
             pins = archive_pins(store / "backups" / generation / "generation.zip")
         else:

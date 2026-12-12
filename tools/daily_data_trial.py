@@ -82,7 +82,61 @@ CONFIRMED_TURNOVERS = {
 }
 
 
-def check_slate(schedule, prior_schedule, observed, day):
+def _timed_replacements(schedule, prior_schedule, observed, day, prior, shifted):
+    """A new official tip is evidence only for the same previously unplayed game."""
+    source = observed["sources"]["schedule"]
+    captured = datetime.fromisoformat(source["source_as_of"])
+    checked = datetime.fromisoformat(source["checked_at"])
+    if (
+        not datetime.fromisoformat(prior["source_as_of"]) < captured <= checked
+        or checked.astimezone(EASTERN).date() != day
+        or source["sha256"] == prior["source_schedule_sha256"]
+        or not prior_schedule.schedule_source_sha256.eq(prior["source_schedule_sha256"]).all()
+        or not schedule.schedule_source_sha256.eq(source["sha256"]).all()
+    ):
+        raise ValueError("Unverified replacement schedule or observation time")
+    official_final_rows(prior_schedule)
+    # official_final_rows already rejected duplicates and mixed schedule scopes.
+    before = prior_schedule.set_index("game_id")
+    after = schedule.set_index("game_id")
+    replacements = []
+    for key in sorted(shifted):
+        old, new = before.loc[key], after.loc[key]
+        home, away = int(old.source_home_team_id), int(old.source_away_team_id)
+        tip = datetime.fromisoformat(new.game_datetime)
+        local = tip.astimezone(EASTERN)
+        label = f"{local.hour % 12 or 12}:{local.minute:02} {'am' if local.hour < 12 else 'pm'} et"
+        if (
+            not datetime.fromisoformat(old.game_datetime) < checked < tip
+            or str(new.source_game_status_text).strip().casefold() != label
+            or old.source_is_neutral != new.source_is_neutral
+            or home == away
+            or not {home, away} <= set(range(1610612737, 1610612767))
+            or any(
+                row.season != SEASON
+                or row.season_type != KIND
+                or row.status != "Scheduled"
+                or row.home_score != 0
+                or row.away_score != 0
+                or (row.source_home_team_id, row.source_away_team_id) != (home, away)
+                or {row.team_a_id, row.team_b_id} != {home, away}
+                for row in (old, new)
+            )
+        ):
+            raise ValueError(f"Unverified replacement tip or sides for {key}")
+        replacements.append(
+            dict(
+                game_id=str(key).zfill(10),
+                home_team_id=home,
+                away_team_id=away,
+                prior_tip=old.game_datetime,
+                replacement_tip=new.game_datetime,
+            )
+        )
+    return replacements
+
+
+def check_slate(schedule, prior_schedule, observed, day, *, prior=None, report=None):
     finals = official_final_rows(schedule)
     pending = schedule.loc[schedule.game_date.lt(str(day)) & schedule.status.ne("Final")]
     lost = set(prior_schedule.game_id) - set(schedule.game_id)
@@ -96,6 +150,11 @@ def check_slate(schedule, prior_schedule, observed, day):
             *observed["missing_team_or_player_sides"],
         }
     )
+    if shifted and prior is not None and report is not None:
+        report["rescheduled_games"] = _timed_replacements(
+            schedule, prior_schedule, observed, day, prior, shifted
+        )
+        shifted = set()
     if lost or missing or shifted or finals.empty:
         raise ValueError(
             f"Incomplete slate: missing or unfinished {missing}, lost {sorted(lost)}, "
@@ -391,7 +450,7 @@ def prepare_candidate(
     }
     prior_schedule = read_table(slice_root, "schedule")
     prior_schedule["game_id"] = prior_schedule.game_id.astype(int)
-    through = check_slate(schedule, prior_schedule, observed, day)
+    through = check_slate(schedule, prior_schedule, observed, day, prior=prior, report=report)
     old_games = set(read_table(slice_root, "games").game_id)
     finals = official_final_rows(schedule)
     final_games = set(finals.game_id.astype(str).str.zfill(10))

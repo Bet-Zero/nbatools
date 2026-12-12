@@ -139,7 +139,13 @@ def _advance(store, code, work, old, replay, exact):
         _probe_required(probe)
         return dict(summary, state="unchanged", probe=probe)
 
-    captured = local.retain_proof(store, work, observation, checked)
+    captured = local.retain_proof(
+        store,
+        work,
+        observation,
+        checked,
+        previous_slice=parent / SLICE if report.get("rescheduled_games") else None,
+    )
     target, manifest = local.retain_tree(store, stage, parent, report)
     manifest_sha = digest(target / MANIFEST_PATH)
     evidence = dict(

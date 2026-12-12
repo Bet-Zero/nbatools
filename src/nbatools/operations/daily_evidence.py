@@ -146,6 +146,8 @@ def source_fingerprint(observed):
             "finals_by_date",
         )
     }
+    if "rescheduled_games" in observed:
+        body["rescheduled_games"] = observed["rescheduled_games"]
     return sha(json.dumps(body, sort_keys=True, allow_nan=False).encode())
 
 

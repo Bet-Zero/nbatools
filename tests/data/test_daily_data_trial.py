@@ -5,7 +5,7 @@ from datetime import date, timedelta
 import pandas as pd
 import pytest
 
-from tests.data.test_official_schedule import normalized
+from tests.data.test_official_schedule import normalized, specimen
 from tools.daily_data_trial import (
     ADDITIVE,
     CONFIRMED_TURNOVERS,
@@ -199,6 +199,69 @@ def test_previous_day_postponement_cannot_silently_remove_a_due_game():
     observed = {"games_due": {"missing_due_game_ids": []}, "missing_team_or_player_sides": []}
     with pytest.raises(ValueError, match="moved out"):
         check_slate(shifted, prior, observed, day)
+
+
+def test_verified_replacement_keeps_identical_participants_and_records_both_official_tips():
+    from nbatools.operations.daily_evidence import source_fingerprint
+
+    document = specimen()
+    before = normalized(document)
+    fixture = document["leagueSchedule"]["gameDates"][1]
+    fixture["gameDate"] = "11/02/2026 00:00:00"
+    fixture["games"][0].update(
+        gameCode="20261102/PORUTA",
+        gameDateEst="2026-11-02T00:00:00Z",
+        gameDateTimeEst="2026-11-02T15:00:00Z",
+        gameDateTimeUTC="2026-11-02T20:00:00Z",
+    )
+    after = normalized(document)
+    day = date(2026, 11, 1)
+    prior = dict(
+        source_schedule_sha256=before.schedule_source_sha256.iloc[0],
+        source_as_of="2026-10-31T09:00:00+00:00",
+    )
+    proof = dict(
+        sha256=after.schedule_source_sha256.iloc[0],
+        source_as_of="2026-11-01T08:00:00+00:00",
+        checked_at="2026-11-01T14:10:00+00:00",
+    )
+    observed = dict(
+        games_due=dict(missing_due_game_ids=[]),
+        missing_team_or_player_sides=[],
+        sources=dict(schedule=proof),
+    )
+    report = {}
+    through = check_slate(after, before, observed, day, prior=prior, report=report)
+    assert through == before.loc[before.status.eq("Final"), "game_date"].max()
+    assert report["rescheduled_games"] == [
+        dict(
+            game_id="0022600147",
+            home_team_id=1610612762,
+            away_team_id=1610612757,
+            prior_tip="2026-10-31T19:00:00+00:00",
+            replacement_tip="2026-11-02T20:00:00+00:00",
+        )
+    ]
+    assert source_fingerprint(observed) != source_fingerprint({**observed, **report})
+    for field, wrong in (
+        ("source_game_status_text", "TBD"),
+        ("source_game_status_text", "4:00 pm ET"),
+        ("source_home_team_id", 1610612737),
+        ("source_is_neutral", 1),
+        ("game_id", 22600333),
+        ("home_score", 1),
+        ("team_a_id", pd.NA),
+    ):
+        broken = after.copy()
+        broken.loc[broken.game_id.eq(22600147), field] = wrong
+        with pytest.raises(ValueError):
+            check_slate(broken, before, observed, day, prior=prior, report={})
+    for stale in (
+        dict(prior, source_as_of=proof["source_as_of"]),
+        dict(prior, source_schedule_sha256=proof["sha256"]),
+    ):
+        with pytest.raises(ValueError):
+            check_slate(after, before, observed, day, prior=stale, report={})
 
 
 @pytest.mark.parametrize(
