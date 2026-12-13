@@ -201,6 +201,33 @@ def published_generation_objects(generation, files):
     return objects, digest
 
 
+def test_preview_requires_both_pins_and_never_reads_the_active_pointer(tmp_path, monkeypatch):
+    from nbatools.data.candidate_preview import MANIFEST_ENV
+
+    objects, digest = published_generation_objects("candidate", {"raw/sample.csv": b"valid"})
+    objects[ACTIVE_GENERATION_PATH.as_posix()] = b'{"generation_id":"production"}'
+    client = FakeR2Client(objects)
+    _configure_r2(monkeypatch, tmp_path, client)
+    monkeypatch.setenv("VERCEL_ENV", "preview")
+    monkeypatch.delenv(MANIFEST_ENV, raising=False)
+    for generation, manifest in (("", ""), ("candidate", ""), ("", digest), ("candidate", "bad")):
+        monkeypatch.setenv(DATA_GENERATION_ENV, generation)
+        if manifest:
+            monkeypatch.setenv(MANIFEST_ENV, manifest)
+        with pytest.raises(data_source.DataSourceConfigError):
+            data_source.current_data_generation()
+    assert not client.get_calls
+    monkeypatch.setenv(MANIFEST_ENV, digest)
+    with data_generation_context() as selected:
+        assert selected == "candidate" and data_source.current_data_manifest_sha256() == digest
+        assert data_path("raw/sample.csv").read_bytes() == b"valid"
+    assert ACTIVE_GENERATION_PATH.as_posix() not in client.get_calls
+    assert not client.head_calls
+    monkeypatch.setenv("VERCEL_ENV", "production")
+    with pytest.raises(data_source.DataSourceConfigError):
+        data_source.current_data_generation()
+
+
 def test_published_reads_use_pointer_digest_and_only_manifested_bytes(tmp_path, monkeypatch):
     objects, _ = published_generation_objects("published", {"raw/sample.csv": b"valid"})
     prefix = "generations/published/"

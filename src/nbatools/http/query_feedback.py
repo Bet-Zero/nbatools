@@ -15,6 +15,7 @@ from http import HTTPStatus
 from pathlib import Path
 from typing import Any
 
+from nbatools.data.candidate_preview import MANIFEST_ENV
 from nbatools.data.data_source import R2Config, create_r2_client
 from nbatools.data.r2_errors import is_precondition_failed
 
@@ -402,6 +403,8 @@ def feedback_persistence_gate(
 ) -> FeedbackPersistenceGate:
     """Return whether feedback may persist under the approved public policy."""
     values = _merged_env(env, env_file)
+    if values.get("VERCEL_ENV") == "preview" or MANIFEST_ENV in values:
+        return FeedbackPersistenceGate(enabled=False, reason="Preview feedback is disabled")
     store = values.get(QUERY_FEEDBACK_STORE_ENV, "").strip().lower()
     if not store:
         return FeedbackPersistenceGate(

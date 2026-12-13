@@ -87,6 +87,23 @@ def test_deployed_persistence_fails_closed_until_every_external_gate_is_set():
     assert enabled.enabled is True
 
 
+@pytest.mark.parametrize(
+    "preview", [{"VERCEL_ENV": "preview"}, {"NBATOOLS_PREVIEW_CANDIDATE_MANIFEST": "a" * 64}]
+)
+def test_preview_never_persists_feedback_even_with_full_storage_config(preview):
+    environment = deployed_store_env(
+        QUERY_FEEDBACK_PUBLIC_PERSISTENCE_ENABLED="true",
+        QUERY_FEEDBACK_LEGAL_BASIS_APPROVED="true",
+        QUERY_FEEDBACK_PUBLIC_NOTICE_APPROVED="true",
+        QUERY_FEEDBACK_DELETION_CONTACT="privacy@example.test",
+        QUERY_FEEDBACK_LIFECYCLE_VERIFIED="true",
+        **preview,
+    )
+    status, result = handle_feedback_submission(payload(), env=environment, client=object())
+    assert status == 200
+    assert result["disabled"] is True and result["stored"] is False
+
+
 def test_public_endpoint_rejects_automatic_submission():
     status, response = handle_feedback_submission(
         payload(feedback_source="automatic"),

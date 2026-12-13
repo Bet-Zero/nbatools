@@ -853,6 +853,8 @@ def _resolve_active_data_generation() -> _Generation:
     digest = os.environ.get(DATA_GENERATION_MANIFEST_ENV, "")
     from nbatools.data.candidate_preview import MANIFEST_ENV, verify_pin
 
+    if os.environ.get("VERCEL_ENV") == "preview" and MANIFEST_ENV not in os.environ:
+        raise DataSourceConfigError("Preview requires a pinned R2 candidate manifest")
     if digest and data_source_mode() == "r2":
         if (
             MANIFEST_ENV in os.environ
