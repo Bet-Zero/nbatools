@@ -231,11 +231,20 @@ def test_daily_role_refresh_reads_only_changed_games_and_refuses_a_conflict(
     pd.testing.assert_frame_equal(result.reset_index(drop=True), roles)
     with pytest.raises(ValueError, match="identity"):
         roster._renew_roles(tmp_path, games.iloc[1:], read, revision)
-    people = originals[changed]["boxScoreTraditional"]["homeTeam"]["players"]
+    with pytest.raises(ValueError, match="outside"):
+        roster._renew_roles(tmp_path, games, read, revision, changed_boxes={added})
+    # A Traditional-only revision still needs checking against the existing roles.
+    role_only = "0022601227"
+    requested.clear()
+    _, sources = roster._renew_roles(
+        tmp_path, games, read, revision, changed_boxes={role_only, changed}
+    )
+    assert set(sources) == set(requested) == {changed, added, role_only}
+    people = originals[role_only]["boxScoreTraditional"]["homeTeam"]["players"]
     starter = next(person for person in people if person["position"])
     starter["position"] = "F" if starter["position"] != "F" else "G"
     with pytest.raises(ValueError, match="Conflicting starting positions"):
-        roster._renew_roles(tmp_path, games, read, revision)
+        roster._renew_roles(tmp_path, games, read, revision, changed_boxes={role_only})
 
 
 @pytest.mark.needs_data

@@ -641,8 +641,10 @@ def test_current_roles_and_service_are_bound_to_actual_player_games(restored_dat
             for r in csv.DictReader(stream)
             if r["starter_position_raw"].strip()
         }
-    assert len(starters) == 3550
     boxes = list(records(restored_data, "player_game_stats", "2026-27"))
+    dates = {r["game_id"]: r["game_date"] for r in boxes}
+    assert sum(dates[gid] <= "2026-12-10" for gid, _, _ in starters) == 3550
+    assert len(starters) == 10 * len(dates)
     for first in (True, False):
         expected = {}
         for r in boxes:

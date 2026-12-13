@@ -366,7 +366,7 @@ def _validate_roles(players, roles):
     return validated.sort_values(KEYS)
 
 
-def _renew_roles(parent, players, read, revision):
+def _renew_roles(parent, players, read, revision, *, changed_boxes=frozenset()):
     """Reconcile complete appearances and fetch only new or corrected game boxes."""
     from tools.daily_data_trial import ADDITIVE
 
@@ -393,7 +393,13 @@ def _renew_roles(parent, players, read, revision):
     )
     fields = [field.lower() for field in ADDITIVE]
     changed = old[fields].compare(current[fields]).index.get_level_values("game_id")
-    required = (set(players.game_id) - set(prior.game_id)) | set(changed)
+    # Traditional POS can be corrected independently of the scoring lines.
+    recheck = set(changed_boxes)
+    _require(
+        recheck <= set(prior.game_id) and len(recheck) == len(changed_boxes),
+        "Changed Traditional source outside the prior game population",
+    )
+    required = (set(players.game_id) - set(prior.game_id)) | set(changed) | recheck
     sources = {}
     for gid in sorted(required):
         game = players[players.game_id.eq(gid)]
@@ -407,11 +413,14 @@ def _renew_roles(parent, players, read, revision):
     return _validate_roles(players, roles), sources
 
 
-def renew_daily(stage: Path, parent: Path, read, revision: str) -> dict:
+def renew_daily(
+    stage: Path, parent: Path, read, revision: str, *, changed_boxes=frozenset()
+) -> dict:
     """Rebind the existing proof only after renewing the full staged season context.
 
     The caller authenticates the predecessor manifest and retains the day's
-    originals independently. Keep their exact revision and digest by game here.
+    originals independently. changed_boxes names previously played games with
+    changed Traditional blobs. Keep each reassessed game's revision and digest.
     """
     proof = json.loads((parent / SOURCES).read_bytes())
     _require(
@@ -445,7 +454,7 @@ def renew_daily(stage: Path, parent: Path, read, revision: str) -> dict:
     service = service_years(
         [(revision, listed)], players, current, previous=pd.read_csv(parent / SERVICE)
     )
-    roles, sources = _renew_roles(parent, players, read, revision)
+    roles, sources = _renew_roles(parent, players, read, revision, changed_boxes=changed_boxes)
     counts = dict(
         players=len(service),
         roles=len(roles),
