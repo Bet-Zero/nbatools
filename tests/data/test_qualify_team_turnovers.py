@@ -3,7 +3,9 @@
 import csv
 import hashlib
 import json
+import shutil
 from collections import Counter
+from datetime import datetime, timedelta
 from fractions import Fraction
 
 import pandas as pd
@@ -12,7 +14,9 @@ import pytest
 from tools.qualify_team_turnovers import (
     CAPTURES,
     PROOF,
+    RECEIPT,
     RECEIPT_SHA256,
+    REVISION,
     SLICE,
     SOURCE,
     SUFFIX,
@@ -20,6 +24,7 @@ from tools.qualify_team_turnovers import (
     _ratios,
     checked_counts,
     qualify,
+    renew_daily,
     stage_inputs,
 )
 
@@ -51,7 +56,7 @@ def original(raw, name):
     header = raw[name]["resultSets"][0]["headers"]
     records = [dict(zip(header, r)) for r in raw[name]["resultSets"][0]["rowSet"]]
     rows = {(r["GAME_ID"], r["TEAM_ID"]): r for r in records}
-    assert len(rows) == len(records) == 710
+    assert len(rows) == len(records)
     return rows
 
 
@@ -63,13 +68,15 @@ def test_full_counts_never_replace_the_credited_finder_or_corrected_players(rest
         assert not table.exists() and not (restored_data / SOURCE).exists()
         return
     metadata = json.loads(proof.read_text())
-    assert metadata["receipt_sha256"] == RECEIPT_SHA256
-    receipt = restored_data / SLICE / "receipt.json"
-    if hashlib.sha256(receipt.read_bytes()).hexdigest() != RECEIPT_SHA256:
-        # A later daily generation may retain inactive evidence. It cannot
-        # satisfy the hash that authorized these rows.
-        assert metadata["dependencies"][f"{SLICE}/receipt.json"] == RECEIPT_SHA256
+    receipt = restored_data / RECEIPT
+    receipt_sha = hashlib.sha256(receipt.read_bytes()).hexdigest()
+    assert metadata["receipt_sha256"] == metadata["dependencies"][RECEIPT]
+    if receipt_sha != metadata["receipt_sha256"]:
+        # Legacy daily runs retained the inactive original proof. Require it to
+        # be exactly the original and incapable of serving this changed receipt.
+        assert metadata["receipt_sha256"] == RECEIPT_SHA256 != receipt_sha
         return
+    pinned = receipt_sha == RECEIPT_SHA256
     assert json.loads(receipt.read_text())["unqualified_metrics"] == {"team_game_stats": ["tov"]}
     assert len(metadata["dependencies"]) == 10
     for name, sha in metadata["dependencies"].items():
@@ -77,7 +84,8 @@ def test_full_counts_never_replace_the_credited_finder_or_corrected_players(rest
     raw = {}
     for name, (_, sha) in CAPTURES.items():
         payload = (restored_data / SOURCE / f"{name}.json").read_bytes()
-        assert hashlib.sha256(payload).hexdigest() == sha
+        if pinned:
+            assert hashlib.sha256(payload).hexdigest() == sha
         raw[name] = json.loads(payload)
     base = original(raw, "base")
     advanced = original(raw, "advanced")
@@ -101,7 +109,7 @@ def test_full_counts_never_replace_the_credited_finder_or_corrected_players(rest
     assert credited["0022600330", 1642383] == 2
     with table.open() as stream:
         result = list(csv.DictReader(stream))
-    assert len(result) == 710
+    assert len(result) == len(teams) == metadata["rows"]
     assert (
         {key(row) for row in result}
         == teams.keys()
@@ -122,20 +130,26 @@ def test_full_counts_never_replace_the_credited_finder_or_corrected_players(rest
         assert abs(
             Fraction(int(teams[side]["ast"]), count) - Fraction(str(advanced[side]["AST_TO"]))
         ) <= Fraction(1, 200)
-    assert Counter(int(row["team_only_tov"]) for row in result) == {
-        0: 318,
-        1: 262,
-        2: 99,
-        3: 26,
-        4: 4,
-        5: 1,
-    }
-    assert sum(int(row["tov"]) for row in result) == 10729
-    assert sum(player_counts.values()) == 10170
+    assert sum(int(row["tov"]) for row in result) == metadata["total_tov"]
+    assert sum(player_counts.values()) == metadata["player_tov"]
+    assert sum(int(row["team_only_tov"]) for row in result) == metadata["team_only_tov"]
+    if pinned:
+        assert len(result) == 710
+        assert Counter(int(row["team_only_tov"]) for row in result) == {
+            0: 318,
+            1: 262,
+            2: 99,
+            3: 26,
+            4: 4,
+            5: 1,
+        }
+        assert metadata["total_tov"] == 10729
+        assert metadata["player_tov"] == 10170
     mem = ("0022600302", 1610612763)
     assert (base[mem]["TOV"], player_counts[mem]) == (14, 13)
     chi = ("0022600299", 1610612741)
-    assert (base[chi]["DREB"], base[chi]["REB"]) == (33, 41)
+    if pinned:
+        assert (base[chi]["DREB"], base[chi]["REB"]) == (33, 41)
     assert (teams[chi]["dreb"], teams[chi]["reb"]) == ("34", "42")
 
     # Replay from unchanged originals, then challenge the protected identities
@@ -158,3 +172,111 @@ def test_full_counts_never_replace_the_credited_finder_or_corrected_players(rest
     players.loc[players[side & players.player_id.ne(1629660)].index[0], "tov"] += 1
     with pytest.raises(ValueError, match="correction"):
         checked_counts(*args)
+
+
+def test_turnover_renewal_rejects_an_unregistered_or_shared_target_before_reading(tmp_path):
+    def unavailable(_):
+        pytest.fail("Unexpected acquisition")
+
+    with pytest.raises(ValueError, match="revision"):
+        renew_daily(tmp_path, tmp_path, unavailable, "main")
+    with pytest.raises(ValueError, match="private copy"):
+        renew_daily(tmp_path, tmp_path, unavailable, "a" * 40)
+    (tmp_path / TABLE).parent.mkdir(parents=True)
+    (tmp_path / TABLE).write_bytes(b"untouched")
+    with pytest.raises(ValueError, match="private copy"):
+        renew_daily(tmp_path, tmp_path, unavailable, "a" * 40)
+    assert (tmp_path / TABLE).read_bytes() == b"untouched"
+
+
+@pytest.mark.needs_data
+def test_daily_turnovers_use_fresh_ratios_and_keep_player_credits(restored_data, tmp_path):
+    """Simulate a late correction of a team-only turnover in an isolated copy."""
+    if not (restored_data / PROOF).exists():
+        assert not (restored_data / TABLE).exists()
+        return
+    old = json.loads((restored_data / PROOF).read_bytes())
+    stage = tmp_path / "stage"
+    tables = ["team_game_stats", "player_game_stats", "team_game_advanced", "team_season_advanced"]
+    for path in [
+        PROOF,
+        RECEIPT,
+        TABLE,
+        *(f"{SLICE}/raw/{name}/{SUFFIX}.csv" for name in tables),
+        *(f"{SOURCE}/{name}.json" for name in CAPTURES),
+    ]:
+        (stage / path).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(restored_data / path, stage / path)
+    if old["receipt_sha256"] == RECEIPT_SHA256:
+        originals = {
+            remote: (stage / SOURCE / f"{name}.json").read_bytes()
+            for name, (remote, _) in CAPTURES.items()
+        }
+        renew_daily(stage, restored_data, originals.__getitem__, REVISION)
+        assert (stage / PROOF).read_bytes() == (restored_data / PROOF).read_bytes()
+    receipt = json.loads((stage / RECEIPT).read_bytes())
+    later = datetime.fromisoformat(receipt["observed_at"]) + timedelta(minutes=1)
+    receipt["observed_at"] = receipt["source_as_of"] = later.isoformat()
+    (stage / RECEIPT).write_text(json.dumps(receipt))
+    raw = {name: json.loads((stage / SOURCE / f"{name}.json").read_bytes()) for name in CAPTURES}
+    revision = "a" * 40
+
+    def read(remote):
+        name = next(key for key, (path, _) in CAPTURES.items() if path == remote)
+        return json.dumps(raw[name], separators=(",", ":")).encode()
+
+    base, game, summary = (raw[name]["resultSets"][0] for name in ("base", "advanced", "season"))
+    headers = base["headers"]
+    headers.append("SCHEMA_DRIFT")
+    with pytest.raises(ValueError, match="schema"):
+        renew_daily(stage, restored_data, read, revision)
+    headers.pop()
+    missing = base["rowSet"].pop()
+    with pytest.raises(ValueError, match="sides"):
+        renew_daily(stage, restored_data, read, revision)
+    base["rowSet"].append(missing)
+
+    # Add one team-only turnover outside the independently corroborated Dec 4 subset.
+    side = next(r for r in base["rowSet"] if r[headers.index("GAME_DATE")][:10] > "2026-12-04")
+    side[headers.index("TOV")] += 1
+    with pytest.raises(ValueError, match="Unrecognized"):
+        renew_daily(stage, restored_data, read, REVISION)
+    with pytest.raises(ValueError, match="ratios"):
+        renew_daily(stage, restored_data, read, revision)
+    for path in (PROOF, TABLE, f"{SOURCE}/base.json"):
+        assert (stage / path).read_bytes() == (restored_data / path).read_bytes()
+
+    # Independently update the game and season rate evidence for the same side.
+    team_id = side[headers.index("TEAM_ID")]
+    game_id = side[headers.index("GAME_ID")]
+    team = [r for r in base["rowSet"] if r[headers.index("TEAM_ID")] == team_id]
+    for source, rows in [(game, [side]), (summary, team)]:
+        keys = source["headers"]
+        row = next(
+            r
+            for r in source["rowSet"]
+            if r[keys.index("TEAM_ID")] == team_id
+            and ("GAME_ID" not in keys or r[keys.index("GAME_ID")] == game_id)
+        )
+        count = sum(r[headers.index("TOV")] for r in rows)
+        assists = sum(r[headers.index("AST")] for r in rows)
+        row[keys.index("TM_TOV_PCT")] = round(count / row[keys.index("POSS")], 3)
+        row[keys.index("AST_TO")] = round(assists / count, 2)
+
+    assert renew_daily(stage, restored_data, read, revision) == dict(
+        rows=old["rows"],
+        total_tov=old["total_tov"] + 1,
+        player_tov=old["player_tov"],
+        team_only_tov=old["team_only_tov"] + 1,
+    )
+    new = json.loads((stage / PROOF).read_bytes())
+    assert new["receipt_sha256"] != old["receipt_sha256"]
+    assert new["source_as_of"] == later.isoformat()
+    assert all(f"/{revision}/" in url for url in new["sources"].values())
+    assert new["scorer"] == old["scorer"]
+    for key, expected in new["dependencies"].items():
+        assert hashlib.sha256((stage / key).read_bytes()).hexdigest() == expected
+        assert (
+            hashlib.sha256((restored_data / key).read_bytes()).hexdigest()
+            == old["dependencies"][key]
+        )

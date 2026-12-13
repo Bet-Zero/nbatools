@@ -3,6 +3,8 @@
 Offline replay: python -m tools.qualify_team_turnovers --base GENERATION_DIR
 --manifest-sha256 SHA --work NEW_DIR --captures DIR. The four compact captures
 must come from the same pinned archive revision as the current game context.
+Daily renewal rechecks that source family against the new qualified boxes,
+advanced statistics and prior registered schemas before changing staging.
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from zipfile import ZipFile
 import pandas as pd
 from pypdf import PdfReader
 
+from nbatools.data.qualified_slices import _validate_receipt
 from nbatools.data.validation.source_invariants import validate_team_game_pair_invariants
 from nbatools.pipeline.local_snapshot import digest
 from nbatools.pipeline.season_context import SIDE, _keys, normalize_advanced, validate_advanced
@@ -32,6 +35,7 @@ SLICE = f"qualified_slices/{SUFFIX}"
 SOURCE = f"raw/team_turnover_sources/{SUFFIX}"
 TABLE = f"raw/team_game_turnovers/{SUFFIX}.csv"
 PROOF = f"metadata/team-turnovers/{SUFFIX}.json"
+RECEIPT = f"{SLICE}/receipt.json"
 BASE_SHA256 = "5079408c5b2d7c04b8ab39edd5389646db450c24af020f538d7af6c03cc3e7ba"
 RECEIPT_SHA256 = "57af3cbea681a3dc77fe3c1f10dfc4d83a4d4d9cea658e76de964b7e99fe5d8a"
 CAPTURES = {
@@ -135,15 +139,30 @@ def _scorer_checks(teams, players):
 def _compare_base(base, teams, exact):
     # This one reviewed non-turnover discrepancy is corroborated by the retained
     # Traditional box. Never project Base rebounds into the existing team table.
-    side = exact["boxScoreTraditional"]["homeTeam"]
-    key = (exact["boxScoreTraditional"]["gameId"], side["teamId"])
-    for field, source_key in (("dreb", "reboundsDefensive"), ("reb", "reboundsTotal")):
-        bad = base[field].ne(teams[field])
-        _require(
-            list(base.index[bad]) == [key]
-            and teams.at[key, field] == side["statistics"][source_key],
-            "Unexpected Base rebound discrepancy",
-        )
+    box = exact["boxScoreTraditional"]
+    side = box["homeTeam"]
+    key = ("0022600299", 1610612741)
+    stats = side["statistics"]
+    # The archive may eventually correct its old rebound totals. No other side
+    # or discrepancy is covered by the reviewed exception.
+    bad = base[["dreb", "reb"]].ne(teams[["dreb", "reb"]]).any(axis=1)
+    _require(
+        (box["gameId"], side["teamId"]) == key
+        and box["homeTeamId"] == side["teamId"]
+        and box["awayTeamId"] == teams.at[key, "opponent_team_id"]
+        and stats["points"] == teams.at[key, "pts"]
+        and (stats["reboundsDefensive"], stats["reboundsTotal"])
+        == (teams.at[key, "dreb"], teams.at[key, "reb"])
+        == (34, 42)
+        and (
+            not bad.any()
+            or (
+                list(base.index[bad]) == [key]
+                and (base.at[key, "dreb"], base.at[key, "reb"]) == (33, 41)
+            )
+        ),
+        "Unexpected Base rebound discrepancy",
+    )
     fields = "pts fgm fga fg3m fg3a ftm fta oreb ast stl blk pf plus_minus wl".split()
     _require(
         base[fields].eq(teams[fields]).all().all()
@@ -238,36 +257,35 @@ def checked_counts(raw, teams, players, advanced, season):
     ], books
 
 
-def stage_inputs(stage, captures):
-    path = f"{SLICE}/receipt.json"
-    _require(digest(stage / path) == RECEIPT_SHA256, "The exact qualified receipt is required")
-    receipt = json.loads((stage / path).read_bytes())
+def _derive(stage, captures, revision):
+    """Build all six outputs in memory. Keep the credited boxes and their restriction intact."""
+    receipt = json.loads((stage / RECEIPT).read_bytes())
+    active = _validate_receipt(receipt, SEASON, KIND)
     _require(
-        receipt["through"] == "2026-12-10"
-        and receipt["unqualified_metrics"] == {"team_game_stats": ["tov"]},
+        receipt["unqualified_metrics"] == {"team_game_stats": ["tov"]},
         "The corrected credited-turnover predecessor is required",
     )
-    dependencies = {path: RECEIPT_SHA256}
+    dependencies = {RECEIPT: digest(stage / RECEIPT)}
     raw = {}
     sources = {}
-    for name, (remote, sha) in CAPTURES.items():
-        file = captures / remote.replace("/", "-")
-        _require(
-            not file.is_symlink() and file.stat().st_size <= 300_000, "Invalid retained capture"
-        )
-        data = file.read_bytes()
-        _require(hashlib.sha256(data).hexdigest() == sha, "Unrecognized team turnover capture")
+    outputs = {}
+    for name, (remote, pin) in CAPTURES.items():
+        data = captures[name]
         dest = f"{SOURCE}/{name}.json"
-        write(stage, dest, data)
-        dependencies[dest] = sha
+        outputs[dest] = data
+        dependencies[dest] = hashlib.sha256(data).hexdigest()
+        if revision == REVISION:
+            _require(dependencies[dest] == pin, "Unrecognized team turnover capture")
         sources[name] = (
-            f"https://raw.githubusercontent.com/{MIRROR}/{REVISION}/nba_stats/json/{remote}"
+            f"https://raw.githubusercontent.com/{MIRROR}/{revision}/nba_stats/json/{remote}"
         )
         raw[name] = json.loads(data)
 
     def table(name):
-        key = f"{SLICE}/raw/{name}/{SUFFIX}.csv"
+        relative = f"raw/{name}/{SUFFIX}.csv"
+        key = f"{SLICE}/{relative}"
         dependencies[key] = digest(stage / key)
+        _require(active.get(relative) == dependencies[key], f"Inactive or changed {name} table")
         return pd.read_csv(stage / key, dtype={"game_id": str})
 
     rows, books = checked_counts(
@@ -277,19 +295,24 @@ def stage_inputs(stage, captures):
         table("team_game_advanced"),
         table("team_season_advanced"),
     )
-    totals = [
-        len(rows),
-        rows.tov.sum(),
-        rows.player_tov.sum(),
-        rows.team_only_tov.sum(),
-        rows.team_only_tov.gt(0).sum(),
-    ]
-    _require(totals == [710, 10729, 10170, 559, 392], "Unexpected full-team turnover totals")
-    write(stage, TABLE, rows.to_csv(index=False).encode())
-    dependencies[TABLE] = digest(stage / TABLE)
+    _require(rows.game_date.max() == receipt["through"], "Turnover cutoff differs")
+    if revision == REVISION:
+        totals = [
+            len(rows),
+            rows.tov.sum(),
+            rows.player_tov.sum(),
+            rows.team_only_tov.sum(),
+            rows.team_only_tov.gt(0).sum(),
+        ]
+        _require(
+            receipt["through"] == "2026-12-10" and totals == [710, 10729, 10170, 559, 392],
+            "Unexpected full-team turnover totals",
+        )
+    outputs[TABLE] = rows.to_csv(index=False).encode()
+    dependencies[TABLE] = hashlib.sha256(outputs[TABLE]).hexdigest()
     proof = dict(
         schema_version=1,
-        receipt_sha256=RECEIPT_SHA256,
+        receipt_sha256=dependencies[RECEIPT],
         through=receipt["through"],
         source_as_of=receipt["source_as_of"],
         rows=len(rows),
@@ -304,10 +327,67 @@ def stage_inputs(stage, captures):
         scorer=books,
         other_source_differences=(
             "CHI 0022600299 Base DREB/REB 33/41. Preserved approved Traditional 34/42."
+            if revision == REVISION
+            else "CHI 0022600299 retains Traditional DREB/REB 34/42 even if Base shows 33/41."
         ),
     )
-    write(stage, PROOF, json.dumps(proof, sort_keys=True, indent=2).encode())
+    outputs[PROOF] = json.dumps(proof, sort_keys=True, indent=2).encode()
+    return outputs, proof
+
+
+def stage_inputs(stage, captures):
+    _require(digest(stage / RECEIPT) == RECEIPT_SHA256, "The exact qualified receipt is required")
+    files = {}
+    for name, (remote, _) in CAPTURES.items():
+        file = captures / remote.replace("/", "-")
+        _require(
+            not file.is_symlink() and file.stat().st_size <= 300_000, "Invalid retained capture"
+        )
+        files[name] = file.read_bytes()
+    outputs, proof = _derive(stage, files, REVISION)
+    for path, data in outputs.items():
+        write(stage, path, data)
     return proof
+
+
+def _schema(name, raw):
+    document = json.loads(raw)
+    if name == "traditional":
+        box = document["boxScoreTraditional"]
+        return box.keys(), box["homeTeam"].keys(), box["homeTeam"]["statistics"].keys()
+    return (
+        document["resource"],
+        document["parameters"],
+        [(row["name"], row["headers"]) for row in document["resultSets"]],
+    )
+
+
+def renew_daily(stage, parent, read, revision):
+    """Requalify on a disposable copy of the verified parent, using one fresh mirror revision."""
+    _require(re.fullmatch("[a-f0-9]{40}", revision), "Invalid turnover revision")
+    targets = [TABLE, PROOF, *(f"{SOURCE}/{name}.json" for name in CAPTURES)]
+    for path in targets:
+        target = stage / path
+        _require(
+            target.resolve() == stage.resolve() / path
+            and target.is_file()
+            and target.stat().st_nlink == 1
+            and not target.samefile(parent / path)
+            and digest(target) == digest(parent / path),
+            "Expected a private copy of verified turnover evidence",
+        )
+    files = {}
+    for name, (remote, _) in CAPTURES.items():
+        raw = read(remote)
+        limit = 1_200_000 if name in {"base", "advanced"} else 100_000
+        _require(isinstance(raw, bytes) and 0 < len(raw) <= limit, "Invalid turnover capture")
+        prior = (parent / SOURCE / f"{name}.json").read_bytes()
+        _require(_schema(name, raw) == _schema(name, prior), f"Turnover schema changed for {name}")
+        files[name] = raw
+    outputs, proof = _derive(stage, files, revision)
+    for path, data in outputs.items():
+        (stage / path).write_bytes(data)
+    return {key: proof[key] for key in ("rows", "total_tov", "player_tov", "team_only_tov")}
 
 
 def qualify(base: Path, manifest_sha256: str, work: Path, captures: Path) -> dict:
