@@ -290,12 +290,20 @@ def publish(
             objects._write_r2_pointer_atomic(client, bucket, pending, expected_etag=prior["ETag"])
             etag = _expect(client, bucket, pending)
             observed = probe(generation)
+            if not isolated:
+                observed = dict(observed)
+                served_at = observed.pop("served_at")
             if store.encode(observed) != store.encode(receipt["candidate_probe"]):
                 raise GenerationValidationError("Served probe differs from the verified candidate")
             _archive(backup, receipt, authority)
             final = dict(receipt, verified_pointer=pointer, served_probe=observed)
             if not isolated:
-                final.update(publication_state=SWITCH, target="r2", production_writes=puts + 2)
+                final.update(
+                    publication_state=SWITCH,
+                    target="r2",
+                    production_writes=puts + 2,
+                    hosted_observed_at=served_at,
+                )
             verify_daily_receipt(final, authority, rehearsal=isolated)
             _save(journal / "receipt.json", final)
             payload = store.encode(store.publication_pointer(final))

@@ -226,7 +226,7 @@ def _require_current(fresh, ready, cutoff):
         raise ValueError("Active schedule, validation or badge evidence disagrees")
 
 
-def scheduled_monitor(base_url, generation, answers_sha256):
+def scheduled_monitor(base_url, generation, answers_sha256, *, observation=None):
     """Compare actual HTTP results with the digest from the independently opened backup."""
     started = _now()
     report, responses = _monitor(base_url, generation, fetch_http)
@@ -256,6 +256,18 @@ def scheduled_monitor(base_url, generation, answers_sha256):
             or answer_fingerprint(answer_hashes(answers)) != answers_sha256
         ):
             raise ValueError
+        if observation is not None:
+            observation.update(
+                generation=generation,
+                cutoff=cutoff,
+                health=responses["/health"]["status"],
+                ready=ready["ready"],
+                freshness=fresh["status"],
+                monitor=report.ok,
+                missing_due_games=ready["missing_due_game_ids"],
+                answers=answer_hashes(answers),
+                served_at=max(stamps).isoformat(),
+            )
     except (KeyError, IndexError, TypeError, ValueError):
         result.update(
             ok=False,

@@ -8,6 +8,7 @@ import pandas as pd
 
 from nbatools.operations.daily_evidence import (
     CURRENT_INPUTS,
+    MAX_CURRENT_FILES,
     RECEIPT,
     SLICE,
     TRADITIONAL,
@@ -22,15 +23,11 @@ from tools.cloud_nba_archive import MIRROR
 from tools.cloud_refresh import _read_retained_original
 from tools.readiness_refresh import (
     MAX_BYTES,
-    MAX_REQUESTS,
     git_blob,
     mirror_delta,
     stage_mirror,
     traditional_blobs,
 )
-
-# Cached originals do not use the outbound request allowance.
-MAX_CURRENT_FILES = len(CURRENT_INPUTS) + MAX_REQUESTS
 
 # Ordered column hashes of the approved NBA responses. Turnover qualification
 # separately checks both team logs, the season totals and the reconciliation box.

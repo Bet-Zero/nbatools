@@ -113,24 +113,33 @@ def _claim(path, base, due):
     return saved
 
 
-def run(root, task, *, at=None, replay=None, exact=None):
+def run(root, task, *, at=None, replay=None, exact=None, advance=None, monitor=None, claims=None):
     """One claim and receipt per due slot. Real scheduling and notification delivery are absent."""
     try:
-        return _run(root, task, at=at, replay=replay, exact=exact)
+        return _run(
+            root,
+            task,
+            at=at,
+            replay=replay,
+            exact=exact,
+            advance=advance,
+            monitor=monitor,
+            claims=claims or root,
+        )
     except store.StoreBusy:
         return _deferred(
             dict(task=task, target="isolated", production_writes=0, replay=at is not None)
         )
 
 
-def _run(root, task, *, at, replay, exact):
+def _run(root, task, *, at, replay, exact, advance, monitor, claims):
     now = at or datetime.now(UTC)
     due, first = slot(task, now)
     if due is None:
         return {"state": "not_due"}
     if (replay is not None) != (task == "update" and at is not None):
         raise ValueError("Simulated update slots require retained observations")
-    path = _record(root, task, due, replay=at is not None)
+    path = _record(claims, task, due, replay=at is not None)
     with store.exclusive(root) as code:
         base = dict(
             target="isolated",
@@ -152,7 +161,7 @@ def _run(root, task, *, at, replay, exact):
                     )
                 return previous
             if first is not None:
-                morning = _record(root, task, first, replay=at is not None)
+                morning = _record(claims, task, first, replay=at is not None)
                 prior = _claim(morning, base, first)
                 if prior and prior["state"] in {"unchanged", "verified"}:
                     return {"state": "retry_unnecessary"}
@@ -178,9 +187,9 @@ def _run(root, task, *, at, replay, exact):
                     <= timedelta(hours=LIMIT_HOURS)
                 ):
                     raise ValueError("Retained evidence is outside the simulated slot")
-            result = update.advance(root, replay=replay, exact=exact)
+            result = (advance or update.advance)(root, replay=replay, exact=exact)
         elif task == "monitor":
-            result = update.monitor(root, checked=at)
+            result = (monitor or update.monitor)(root, checked=at)
         else:
             with tempfile.TemporaryDirectory(prefix="nba-monthly-") as temp:
                 result = update.clean_restore(root, Path(temp) / "restore")

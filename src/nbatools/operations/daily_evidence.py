@@ -451,6 +451,14 @@ def verify_daily_receipt(receipt: dict, authority: DailyAuthority, *, rehearsal:
         "target or pointer",
     )
     backup = receipt["backup"]
+    if not rehearsal and "current_inputs" in scope:
+        _require(
+            re.fullmatch("[1-9][0-9]*", receipt.get("workflow_run_id", ""))
+            and _time(pointer["published_at"]).replace(microsecond=0)
+            <= _time(receipt.get("hosted_observed_at"))
+            <= _time(scope["source_as_of"]) + timedelta(hours=24),
+            "scheduled identity or hosted observation time",
+        )
     _require(
         backup["generation_id"] == generation
         and backup["manifest_sha256"] == manifest

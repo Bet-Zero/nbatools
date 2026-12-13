@@ -34,7 +34,7 @@ class Bucket(FakeR2Client):
         return self
 
     def paginate(self, *, Bucket):
-        assert Bucket == "isolated"
+        assert Bucket in {"isolated", "dummy"}
         yield {"Contents": [{"Size": len(value)} for value in self.objects.values()]}
         yield {"Contents": [{"Size": self.extra_bytes}]}
 
@@ -223,6 +223,35 @@ def test_relabelled_or_expired_run_cannot_stage_even_one_object(transaction, mon
     ):
         release.publish(client, "dummy", **args)
     assert not client.put_order
+
+
+def test_injected_scheduled_store_binds_the_actual_serving_time_and_final_receipt(
+    transaction, monkeypatch
+):
+    client, args = transaction
+    monkeypatch.setattr(release, "SCHEDULED_BUCKET", "dummy")
+    when = datetime.fromisoformat(NOW) + timedelta(minutes=1)
+
+    class Clock:
+        fromisoformat = datetime.fromisoformat
+
+        @staticmethod
+        def now(zone):
+            return when
+
+    monkeypatch.setattr(release, "datetime", Clock)
+    args["receipt"].update(
+        workflow_run_id="321", replay=False, observation={"capture_mode": "live"}
+    )
+    probe = args["probe"]
+    args["probe"] = lambda generation: dict(probe(generation), served_at=when.isoformat())
+    result = release.publish(client, "dummy", **args)
+    assert result["hosted_observed_at"] == when.isoformat()
+    assert result["production_writes"] == 4
+    assert result["publication_state"] == evidence.SWITCH
+    assert result["target"] == "r2"
+    assert json.loads(client.objects[POINTER]) == store.publication_pointer(result)
+    assert evidence.verify_daily_receipt(result, args["authority"], rehearsal=False) == NEXT
 
 
 @pytest.mark.parametrize(
