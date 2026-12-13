@@ -1,4 +1,4 @@
-"""Add season EXP and complete starter roles to one isolated, immutable slate.
+"""Qualify season EXP and starter roles, then renew them on a staged daily successor.
 
 python -m tools.qualify_current_roster --base GENERATION_DIR --manifest-sha256 SHA
 --work NEW_DIR --captures DIR. Offline replay requires the full Git history,
@@ -34,6 +34,7 @@ from nbatools.data.participation.rosters import (
     SLICE,
     SOURCES,
 )
+from nbatools.data.qualified_slices import _validate_receipt
 from nbatools.pipeline.local_snapshot import digest
 from nbatools.pipeline.player_game_availability_report import PLAYED, _name, _parse_sections, _score
 from nbatools.pipeline.pull_player_game_starter_roles import ROLE_SOURCE, add_trust_validation
@@ -79,6 +80,7 @@ HELD_BOX = "ea3f0889de223bf5e105e7c142557fb1f18f7bd1a4265ef3ccd23190fd4a9387"
 CAPTURE_PIN = "a21828b57dc4e41a1b4aa315910c384c92dc171cd980880cc75e93e4b80a2d4f"
 SCORER = "nba_official_finalbox.POS"
 KEYS = ["game_id", "team_id", "player_id"]
+DEPENDENCIES = (RECEIPT, BOXES, ROSTER, SERVICE, ROLES, ROLE_SOURCES)
 
 
 def _require(ok, error):
@@ -161,7 +163,7 @@ def _rosters(current):
     yield REVISION, current.loc[current.evidence.eq("season_roster")]
 
 
-def service_years(snapshots, players, current):
+def service_years(snapshots, players, current, *, previous=None):
     """Require exact agreement across snapshots, ignoring team changes for EXP only."""
     rows = []
     teams = set(players.team_id)
@@ -174,6 +176,19 @@ def service_years(snapshots, players, current):
             "Missing team or duplicate roster identity",
         )
         rows.append(frame[["team_id", "player_id", "experience_years"]].assign(revision=revision))
+    if previous is not None:
+        _require(
+            previous.season.eq(SEASON).all()
+            and previous.player_id.is_unique
+            and previous.player_id.isin(players.player_id).all()
+            and previous.source_team_id.isin(teams).all()
+            and previous.revision.str.fullmatch("[a-f0-9]{40}", na=False).all(),
+            "Invalid earlier service evidence",
+        )
+        # Keep the first verified source for each returning player, even after
+        # a trade. The conflict check still includes the latest official EXP.
+        source = previous.rename(columns={"source_team_id": "team_id"})
+        rows.append(source[["team_id", "player_id", "experience_years", "revision"]])
     ledger = pd.concat(rows, ignore_index=True)
     exp = pd.to_numeric(ledger.experience_years.replace("R", "0"), errors="raise")
     _require((exp.notna() & exp.ge(0) & exp.mod(1).eq(0)).all(), "Invalid service years")
@@ -351,6 +366,110 @@ def _validate_roles(players, roles):
     return validated.sort_values(KEYS)
 
 
+def _renew_roles(parent, players, read, revision):
+    """Reconcile complete appearances and fetch only new or corrected game boxes."""
+    from tools.daily_data_trial import ADDITIVE
+
+    prior = pd.read_csv(parent / BOXES, dtype={"game_id": str})
+    original = pd.read_csv(parent / ROLES, dtype={"game_id": str}, keep_default_na=False)
+    roles = {
+        (r.game_id, r.team_id, r.player_id): (r.starter_position_raw, r.role_source)
+        for r in original.itertuples()
+    }
+    _require(
+        _validate_roles(prior, roles).reset_index(drop=True).equals(original),
+        "Prior starter rows differ from verified appearances",
+    )
+    old = prior.set_index(KEYS).sort_index()
+    current = players.loc[players.game_id.isin(prior.game_id)].set_index(KEYS).sort_index()
+    side = ["game_date", "team_abbr", "is_home", "opponent_team_id"]
+    _require(
+        old[side].equals(current[side])
+        and players.season.eq(SEASON).all()
+        and players.season_type.eq(KIND).all()
+        and players.game_id.str.fullmatch("00226[0-9]{5}", na=False).all()
+        and not players.duplicated(["game_id", "player_id"]).any(),
+        "Changed or invalid game, side or player identity",
+    )
+    fields = [field.lower() for field in ADDITIVE]
+    changed = old[fields].compare(current[fields]).index.get_level_values("game_id")
+    required = (set(players.game_id) - set(prior.game_id)) | set(changed)
+    sources = {}
+    for gid in sorted(required):
+        game = players[players.game_id.eq(gid)]
+        raw = read(f"boxscoretraditionalv3/2027/{gid}.json")
+        _require(0 < len(raw) <= 100_000, "Invalid daily Traditional source size")
+        confirmed = _traditional(json.loads(raw), game)
+        for key in game[KEYS].itertuples(index=False, name=None):
+            role = confirmed[key[2]]
+            _require(roles.setdefault(key, role)[0] == role[0], "Conflicting starting positions")
+        sources[gid] = dict(revision=revision, sha256=_sha(raw))
+    return _validate_roles(players, roles), sources
+
+
+def renew_daily(stage: Path, parent: Path, read, revision: str) -> dict:
+    """Rebind the existing proof only after renewing the full staged season context.
+
+    The caller authenticates the predecessor manifest and retains the day's
+    originals independently. Keep their exact revision and digest by game here.
+    """
+    proof = json.loads((parent / SOURCES).read_bytes())
+    _require(
+        re.fullmatch("[a-f0-9]{40}", revision)
+        and proof["schema_version"] == 1
+        and proof["season"] == SEASON
+        and proof["season_type"] == KIND
+        and proof["repository"] == MIRROR
+        and proof["dependencies"] == {p: digest(parent / p) for p in DEPENDENCIES}
+        and all(
+            not (stage / p).is_symlink()
+            and (stage / p).stat().st_nlink == 1
+            and not (stage / p).samefile(parent / p)
+            and digest(stage / p) == digest(parent / p)
+            for p in (SERVICE, ROLES, ROLE_SOURCES, SOURCES)
+        ),
+        "Expected a separate copy of the verified roster predecessor",
+    )
+    receipt = json.loads((stage / RECEIPT).read_bytes())
+    bound = _validate_receipt(receipt, SEASON, KIND)
+    _require(
+        receipt["through"] >= proof["through"]
+        and all(
+            bound.get(p.removeprefix(SLICE + "/")) == digest(stage / p) for p in (BOXES, ROSTER)
+        ),
+        "Daily roles require current qualified player boxes and rosters",
+    )
+    players = pd.read_csv(stage / BOXES, dtype={"game_id": str})
+    current = pd.read_csv(stage / ROSTER)
+    listed = current.loc[current.evidence.eq("season_roster")]
+    service = service_years(
+        [(revision, listed)], players, current, previous=pd.read_csv(parent / SERVICE)
+    )
+    roles, sources = _renew_roles(parent, players, read, revision)
+    counts = dict(
+        players=len(service),
+        roles=len(roles),
+        starts=int(roles.starter_flag.sum()),
+        games=players.game_id.nunique(),
+        rookies=int(service.experience_years.eq(0).sum()),
+    )
+    if digest(stage / RECEIPT) != proof["dependencies"][RECEIPT]:
+        (stage / SERVICE).write_bytes(service.to_csv(index=False).encode())
+        (stage / ROLES).write_bytes(roles.to_csv(index=False).encode())
+        proof.update(
+            **counts,
+            through=receipt["through"],
+            dependencies={p: digest(stage / p) for p in DEPENDENCIES},
+            revision=revision,
+            original_capture_revision=proof.get("original_capture_revision", proof["revision"]),
+            roster_rows={**proof["roster_rows"], revision: len(listed)},
+            daily_boxes={**proof.get("daily_boxes", {}), **sources},
+            previous_proof_sha256=digest(parent / SOURCES),
+        )
+        (stage / SOURCES).write_bytes(json.dumps(proof, sort_keys=True, indent=2).encode())
+    return dict(**counts, traditional_boxes=len(sources))
+
+
 def stage_inputs(stage, captures, *, collect=False):
     _require(digest(stage / RECEIPT) == RECEIPT_SHA256, "The exact qualified receipt is required")
     players = pd.read_csv(stage / BOXES, dtype={"game_id": str})
@@ -391,9 +510,7 @@ def stage_inputs(stage, captures, *, collect=False):
         season=SEASON,
         season_type=KIND,
         through=json.loads((stage / RECEIPT).read_bytes())["through"],
-        dependencies={
-            p: digest(stage / p) for p in (RECEIPT, BOXES, ROSTER, SERVICE, ROLES, ROLE_SOURCES)
-        },
+        dependencies={p: digest(stage / p) for p in DEPENDENCIES},
         players=len(service),
         roles=len(validated),
         starts=int(validated.starter_flag.sum()),

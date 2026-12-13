@@ -220,11 +220,18 @@ def test_every_season_and_team_stint_against_raw_appearances(restored_data):
             raw = list(csv.DictReader(stream))
         listed = {(int(r["team_id"]), int(r["player_id"])) for r in raw}
         by_id = {int(r["player_id"]): r for r in raw}
-        supplement = (
-            DEPARTED
-            if season == rosters.SEASON and rosters._matches_current(rosters.SERVICE)
-            else {}
-        )
+        supplement = {}
+        if season == rosters.SEASON and rosters._matches_current(rosters.SERVICE):
+            supplement = DEPARTED
+            if "previous_proof_sha256" in json.loads(
+                (restored_data / rosters.SOURCES).read_bytes()
+            ):
+                with (restored_data / rosters.SERVICE).open() as stream:
+                    supplement = {
+                        int(row["player_id"]): int(row["experience_years"])
+                        for row in csv.DictReader(stream)
+                    }
+                assert DEPARTED.items() <= supplement.items()
         result, _ = rosters.attach_population(games, season, FIELDS)
         pd.testing.assert_frame_equal(result[games.columns], games)
         totals["stints"] += len(result)
@@ -317,9 +324,15 @@ def test_direct_service_filters_for_the_eight_departures(restored_data, monkeypa
         games = list(csv.DictReader(stream))
     with (restored_data / rosters.SERVICE).open() as stream:
         services = list(csv.DictReader(stream))
-    assert len(services) == len({r["player_id"] for r in games}) == 492
+    proof = json.loads((restored_data / rosters.SOURCES).read_bytes())
+    renewed = "previous_proof_sha256" in proof
+    assert len(services) == len({r["player_id"] for r in games}) == proof["players"]
     assert {r["player_id"] for r in games} == {r["player_id"] for r in services}
-    assert sum(r["experience_years"] == "0" for r in services) == 63
+    assert sum(r["experience_years"] == "0" for r in services) == proof["rookies"]
+    if renewed:
+        assert proof["players"] >= 492 and proof["rookies"] >= 63
+    else:
+        assert proof["players"] == 492 and proof["rookies"] == 63
     with (restored_data / rosters.ROSTER).open() as stream:
         latest = {int(r["player_id"]): r for r in csv.DictReader(stream)}
     expected = {}
@@ -330,13 +343,20 @@ def test_direct_service_filters_for_the_eight_departures(restored_data, monkeypa
             assert years == int(float(latest[pid]["experience_years"]))
         else:
             expected[pid] = years
-    assert expected == DEPARTED
+    if renewed:
+        assert (
+            DEPARTED.items()
+            <= {int(r["player_id"]): int(r["experience_years"]) for r in services}.items()
+        )
+    else:
+        assert expected == DEPARTED
 
     def request(pid, years):
         return PlayerGameRequest(
             season=rosters.SEASON,
             season_type=rosters.KIND,
             player_ids=[pid],
+            end_date="2026-12-10",
             metric="pts",
             calculation="total",
             steps=[dict(stat="experience_years", min_value=years, max_value=years)],
@@ -344,7 +364,11 @@ def test_direct_service_filters_for_the_eight_departures(restored_data, monkeypa
 
     recovered = 0
     for pid, years in DEPARTED.items():
-        raw = {r["game_id"]: int(r["pts"]) for r in games if int(r["player_id"]) == pid}
+        raw = {
+            r["game_id"]: int(r["pts"])
+            for r in games
+            if int(r["player_id"]) == pid and r["game_date"] <= "2026-12-10"
+        }
         result = execute(request(pid, years))
         assert result.complete and result.excluded == 0
         (row,) = result.rows
@@ -366,6 +390,10 @@ def test_direct_service_filters_for_the_eight_departures(restored_data, monkeypa
         lambda key, **options: changed if key == rosters.RECEIPT else verify(key, **options),
     )
     after = execute(request(1631207, 4))
-    assert not after.complete and not after.rows and after.excluded == 2
+    if latest[1631207]["experience_years"]:
+        assert renewed and after.complete and after.excluded == 0
+        assert len(after.rows) == 1 and after.rows[0].value == 2
+    else:
+        assert not after.complete and not after.rows and after.excluded == 2
     with pytest.raises(ValueError, match="unavailable"):
         rosters.require_role_evidence(rosters.SEASON, rosters.KIND)
