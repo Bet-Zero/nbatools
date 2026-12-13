@@ -39,6 +39,8 @@ WINDOWS = {
 }
 PATH = re.compile(
     r"nba_stats/json/(?:scheduleleaguev2/2027\.json|"
+    r"playerindex/2027\.json|teamgamelogs/2027/regular-season_(?:base|advanced)_totals\.json|"
+    r"leaguedashplayerbiostats/2027/regular-season_totals\.json|"
     r"(?:playergamelogs|leaguegamefinder|leaguedashplayerstats|leaguedashteamstats|"
     r"leaguestandingsv3)/2027/[a-z_-]+\.json|"
     r"commonteamroster/2027/[0-9]{10}\.json|"
@@ -58,6 +60,15 @@ MIRROR_FILES = {
     "leaguedashplayerstats": "regular-season_advanced_pergame.json",
     "leaguedashteamstats": "regular-season_advanced_pergame.json",
     "leaguestandingsv3": "regular-season.json",
+}
+# Routine metadata is deliberately narrower than the exploratory mirror inventory.
+CURRENT_FILES = {
+    **{key: (value,) for key, value in MIRROR_FILES.items() if key != "leaguedashplayerstats"},
+    "playerindex": ("2027.json",),
+    "teamgamelogs": ("regular-season_base_totals.json", "regular-season_advanced_totals.json"),
+    "leaguedashplayerbiostats": ("regular-season_totals.json",),
+    "commonteamroster": (),
+    "boxscoretraditionalv3": (),
 }
 MIRROR_CORE_PATHS = {
     f"nba_stats/json/scheduleleaguev2/{MIRROR_CORE_FILES['scheduleleaguev2']}",
@@ -1008,8 +1019,11 @@ def discover_mirror(
     include_period_evidence=False,
     cache=None,
     core_only=False,
+    current=False,
 ):
     """Inventory pinned source metadata, optionally limited to the three core files."""
+    if current and (core_only or include_summaries or include_period_evidence):
+        raise ValueError("Routine current inventory cannot include other source families")
     if core_only and (include_summaries or include_period_evidence):
         raise ValueError("Core-only discovery cannot include supplemental source families")
     if revision is None:
@@ -1034,7 +1048,9 @@ def discover_mirror(
     source = subtree(subtree(root, "nba_stats"), "json")
     entries = {}
     endpoints = list(MIRROR_CORE_FILES)
-    if not core_only:
+    if current:
+        endpoints = list(CURRENT_FILES)
+    elif not core_only:
         endpoints = [*MIRROR_FILES, "commonteamroster", "boxscoretraditionalv3"]
         if include_period_evidence:
             endpoints.extend(PERIOD_EVIDENCE_ENDPOINTS[1:])
@@ -1043,10 +1059,12 @@ def discover_mirror(
     for endpoint in endpoints:
         tree = subtree(source, endpoint)
         path = f"nba_stats/json/{endpoint}"
-        if endpoint != "scheduleleaguev2":
+        if endpoint not in {"scheduleleaguev2", "playerindex"}:
             tree = subtree(tree, MIRROR_SEASON)
             path += f"/{MIRROR_SEASON}"
-        if endpoint in MIRROR_FILES:
+        if current and CURRENT_FILES[endpoint]:
+            tree = {name: tree[name] for name in CURRENT_FILES[endpoint]}
+        elif endpoint in MIRROR_FILES:
             tree = {name: tree[name] for name in (MIRROR_FILES[endpoint],)}
         records = []
         for name, row in sorted(tree.items()):
@@ -1095,6 +1113,25 @@ def discover_mirror(
             cache.save()
         inventory["new_cached_revision_bindings"] = len(bindings)
     return inventory
+
+
+def traditional_blobs(revision):
+    """Read just the prior Traditional tree on initial handoff. Never fetch old game bodies."""
+    if not re.fullmatch("[0-9a-f]{40}", revision):
+        raise ValueError("Missing prior Traditional source revision")
+    commit = _mirror_metadata(f"git/commits/{revision}")
+    if commit["sha"] != revision:
+        raise ValueError("Prior Traditional commit differs")
+    tree = _mirror_tree(commit["tree"]["sha"])
+    for part in ("nba_stats", "json", "boxscoretraditionalv3", MIRROR_SEASON):
+        if tree[part]["type"] != "tree":
+            raise ValueError("Invalid prior Traditional tree")
+        tree = _mirror_tree(tree[part]["sha"])
+    return {
+        name[:-5]: row["sha"]
+        for name, row in tree.items()
+        if re.fullmatch(r"00226[0-9]{5}\.json", name) and row["type"] == "blob"
+    }
 
 
 def mirror_delta(cache, inventory, due_ids, *, core_only=False):

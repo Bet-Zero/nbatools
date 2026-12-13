@@ -11,6 +11,7 @@ import pytest
 import requests
 
 from tools.readiness_refresh import (
+    CURRENT_FILES,
     MIRROR_FILES,
     MIRROR_RANGE_PATH,
     PERIOD_EVIDENCE_ENDPOINTS,
@@ -25,6 +26,7 @@ from tools.readiness_refresh import (
     period_count,
     period_evidence_plan,
     stage_mirror,
+    traditional_blobs,
 )
 
 
@@ -122,6 +124,9 @@ def test_mirror_discovery_pins_tree_reuses_blobs_and_excludes_other_leaves(tmp_p
         }
 
     endpoints = {name: [file, "playoffs.json"] for name, file in MIRROR_FILES.items()}
+    for name, files in CURRENT_FILES.items():
+        if name not in endpoints:
+            endpoints[name] = [*files, "playoffs.json"]
     endpoints["commonteamroster"] = ["1610612737.json"]
     endpoints["boxscoretraditionalv3"] = ["0022600001.json", "0042600001.json"]
     endpoints["boxscoresummaryv3"] = ["0022600001.json"]
@@ -130,7 +135,11 @@ def test_mirror_discovery_pins_tree_reuses_blobs_and_excludes_other_leaves(tmp_p
     source = []
     for endpoint, files in endpoints.items():
         leaves = tree([blob(file) for file in files])
-        branch = leaves if endpoint == "scheduleleaguev2" else tree([{"path": "2027", **leaves}])
+        branch = (
+            leaves
+            if endpoint in {"scheduleleaguev2", "playerindex"}
+            else tree([{"path": "2027", **leaves}])
+        )
         source.append({"path": endpoint, **branch})
     archives = tree([{"path": "json", **tree(source)}])
     root = tree([{"path": "nba_stats", **archives}])
@@ -159,6 +168,20 @@ def test_mirror_discovery_pins_tree_reuses_blobs_and_excludes_other_leaves(tmp_p
     with pytest.raises(ValueError, match="cannot include supplemental"):
         discover_mirror(revision, core_only=True, include_summaries=True)
     assert len(requests_seen) == 9
+
+    current = discover_mirror(revision, current=True)
+    assert set(current["entries"]) == set(CURRENT_FILES)
+    assert traditional_blobs(revision) == {"0022600001": git_blob(raw)}
+    jobs = mirror_delta(SourceCache(tmp_path / "current"), current, ["0022600001"])["jobs"]
+    assert {row["path"] for row in jobs if "teamgamelogs" in row["path"]} == {
+        "nba_stats/json/teamgamelogs/2027/regular-season_base_totals.json",
+        "nba_stats/json/teamgamelogs/2027/regular-season_advanced_totals.json",
+    }
+    assert any(row["path"] == "nba_stats/json/playerindex/2027.json" for row in jobs)
+    assert all("playoffs" not in row["path"] for row in jobs)
+    assert {row["path"].split("/")[2] for row in jobs} == set(CURRENT_FILES)
+    with pytest.raises(ValueError, match="cannot include other"):
+        discover_mirror(revision, current=True, core_only=True)
 
     pinned = discover_mirror(revision, include_summaries=True)
     assert latest == {**pinned, "entries": {k: pinned["entries"][k] for k in latest["entries"]}}

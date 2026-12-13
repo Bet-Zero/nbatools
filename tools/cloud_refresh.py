@@ -233,7 +233,9 @@ def _inspect_mirror_core(cache, inventory, *, checked_at=None):
     return report, normalized_schedule, canonical, teams, players
 
 
-def acquire_mirror_core(cache_dir, work, *, revision=None, core_only=False, checked_at=None):
+def acquire_mirror_core(
+    cache_dir, work, *, revision=None, core_only=False, checked_at=None, current=False
+):
     """Stage exactly the scheduled core sources and record their independent freshness."""
     work = Path(work).resolve()
     work.mkdir(parents=True, exist_ok=False)
@@ -246,7 +248,8 @@ def acquire_mirror_core(cache_dir, work, *, revision=None, core_only=False, chec
     try:
         cache = SourceCache(cache_dir)
         cache.require_transport_unblocked()
-        inventory = discover_mirror(revision, cache=cache, core_only=core_only)
+        options = {"current": True} if current else {"core_only": core_only}
+        inventory = discover_mirror(revision, cache=cache, **options)
         inventory_path = work / "inventory.json"
         _write(inventory_path, inventory)
         result["inventory_sha256"] = sha256(inventory_path.read_bytes()).hexdigest()
