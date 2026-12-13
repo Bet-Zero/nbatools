@@ -24,6 +24,7 @@ from nbatools.operations.daily_evidence import (
     SHA,
     DailyAuthority,
     answer_fingerprint,
+    capture_mode,
     sha,
     source_fingerprint,
     verify_daily_receipt,
@@ -336,6 +337,9 @@ def capture_proof(store, bundle, checked, *, prior=None, replay=False):
     if (bundle / "supplements").is_dir():
         from tools.daily_supplements import retained_inputs
 
+        if prior is None:
+            raise ValueError("Missing predecessor for the current-season source comparison")
+        changes["capture_mode"] = capture_mode(inventory, replay)
         changes["supplements"] = retained_inputs(bundle / "supplements", inventory, replay=replay)
     prior_schedule = bundle / f"raw/schedule/{SUFFIX}.csv"
     if prior is not None or prior_schedule.exists():
@@ -354,7 +358,9 @@ def capture_proof(store, bundle, checked, *, prior=None, replay=False):
             prior=prior,
             report=changes,
         )
-        if not changes.get("rescheduled_games"):
+        if "supplements" in changes:
+            changes["added_game_ids"] = added_finals(before, schedule)
+        elif not changes.get("rescheduled_games"):
             raise ValueError("Prior schedule supplied without a verified replacement")
     boxes = {}
     for path in bundle.glob("box-*.json"):
@@ -376,6 +382,19 @@ def capture_proof(store, bundle, checked, *, prior=None, replay=False):
             **changes,
         )
     )
+
+
+def added_finals(previous_schedule, current_schedule):
+    """Reconstruct the additions from the independently pinned official schedules."""
+
+    def ids(table):
+        return set(official_final_rows(table).game_id.astype(str).str.zfill(10))
+
+    before = ids(previous_schedule)
+    after = ids(current_schedule)
+    if before - after:
+        raise ValueError("A published final disappeared from the retained schedule")
+    return sorted(after - before)
 
 
 def retain_proof(store, work, observation, checked, *, previous_slice=None, replay=False):
@@ -503,7 +522,7 @@ def verified_active(store, code, *, pointer=None, verify_tree=True):
             # links are pinned by their successor and their retained receipts.
             prior = (
                 json.loads(receipt["base_slice"])
-                if receipt["observation"].get("rescheduled_games")
+                if {"supplements", "rescheduled_games"} & receipt["observation"].keys()
                 else None
             )
             captured = capture_proof(

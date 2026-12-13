@@ -27,6 +27,7 @@ from nbatools.operations.daily_evidence import (
     DAILY_DATASETS,
     ROSTER_PROOF,
     candidate_name,
+    capture_mode,
     context_after,
 )
 from nbatools.pipeline import (
@@ -547,6 +548,7 @@ def prepare_candidate(
         _write(slice_root / RECEIPT, refreshed)
         scope = {str(directory(SEASON, KIND) / path) for path in (*paths, RECEIPT)}
         if renewal:
+            report["capture_mode"] = capture_mode(inventory, renewal.replay)
             refreshed = renewal.apply(stage, report)
             require_daily_schema(datasets, expected_headers, slice_root)
             active = tuple(row["name"] for row in refreshed["validation"]["datasets"])

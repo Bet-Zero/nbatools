@@ -75,7 +75,7 @@ def test_official_turnovers_require_the_exact_slice_and_sampled_games(tmp_path, 
 
     receipt = tmp_path / probe.SLICE / probe.RECEIPT
     receipt.parent.mkdir(parents=True)
-    receipt.write_bytes(b"original receipt")
+    receipt.write_bytes(b'{"version":"original"}')
     key = probe.sha(receipt.read_bytes())
     evidence = tmp_path / f"metadata/team-turnovers/{probe.SLICE.name}.json"
     original = tmp_path / f"raw/team_turnover_sources/{probe.SLICE.name}/base.json"
@@ -98,8 +98,30 @@ def test_official_turnovers_require_the_exact_slice_and_sampled_games(tmp_path, 
     original.write_bytes(b"changed official archive")
     with pytest.raises(ValueError, match="Unverified"):
         probe._team_turnovers(tmp_path, 1, ["a"])
-    receipt.write_bytes(b"new schedule receipt")
+    receipt.write_bytes(b'{"version":"new schedule"}')
     assert probe._team_turnovers(tmp_path, 1, ["a"]) is None
+
+
+def test_rolling_turnover_proof_cannot_disappear_or_go_stale(tmp_path):
+    import json
+
+    from tools import daily_probe as probe
+
+    receipt = tmp_path / probe.SLICE / probe.RECEIPT
+    receipt.parent.mkdir(parents=True)
+    receipt.write_bytes(
+        b'{"current_inputs":{"files":{"teamgamelogs/2027/regular-season_base_totals.json":"bad"}}}'
+    )
+    with pytest.raises(ValueError, match="Missing current turnover proof"):
+        probe._team_turnovers(tmp_path, 1, ["a"])
+    evidence = tmp_path / f"metadata/team-turnovers/{probe.SLICE.name}.json"
+    evidence.parent.mkdir(parents=True)
+    evidence.write_text(json.dumps(dict(receipt_sha256="0" * 64)))
+    original = tmp_path / f"raw/team_turnover_sources/{probe.SLICE.name}/base.json"
+    original.parent.mkdir(parents=True)
+    original.write_bytes(b"{}")
+    with pytest.raises(ValueError, match="Unverified turnover evidence"):
+        probe._team_turnovers(tmp_path, 1, ["a"])
 
 
 @pytest.mark.parametrize("approved", [True, False])

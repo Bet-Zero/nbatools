@@ -161,7 +161,7 @@ def _advance(store, code, work, old, replay, exact):
         work,
         observation,
         checked,
-        previous_slice=parent / SLICE if report.get("rescheduled_games") else None,
+        previous_slice=parent / SLICE if current or report.get("rescheduled_games") else None,
         replay=replay is not None,
     )
     target, manifest = local.retain_tree(store, stage, parent, report)

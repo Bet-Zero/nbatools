@@ -324,6 +324,7 @@ def test_github_schedule_requires_external_revision_and_success(transition):
     asset["digest"] = original
     for contradictory in (
         dict(replay=True),
+        dict(simulated=True),
         dict(production_writes=0),
         dict(production_writes=True),
     ):

@@ -46,6 +46,8 @@ def _authorize(client, bucket, receipt, authority):
         raise GenerationValidationError("Only fully qualified daily updates are eligible")
     if bucket != "isolated" and (
         receipt.get("replay") is not False
+        or receipt.get("simulated", False) is not False
+        or receipt.get("observation", {}).get("capture_mode") != "live"
         or not re.fullmatch(r"[1-9][0-9]*", receipt.get("workflow_run_id", ""))
     ):
         raise GenerationValidationError("Scheduled publication requires a fresh protected run")
@@ -258,11 +260,16 @@ def publish(
         _protected(previous)
         store.verify_archive(previous, authority.base_generation, authority.base_manifest_sha256)
         _archive(backup, receipt, authority)
+        isolated = bucket == "isolated"
+        pointer = dict(receipt["verified_pointer"])
+        if not isolated:
+            # Check again after staging. Recovery of an existing intent is still
+            # possible after expiry, but a fresh upload cannot start then.
+            pointer["published_at"] = datetime.now(UTC).isoformat()
+            verify_daily_receipt(dict(receipt, verified_pointer=pointer), authority, rehearsal=True)
         puts = _stage(client, bucket, stage, receipt, authority)
         if _expect(client, bucket, raw) != prior["ETag"]:
             raise GenerationConflictError("Predecessor changed during staging")
-        isolated = bucket == "isolated"
-        pointer = dict(receipt["verified_pointer"])
         if not isolated:
             pointer["published_at"] = datetime.now(UTC).isoformat()
             verify_daily_receipt(dict(receipt, verified_pointer=pointer), authority, rehearsal=True)

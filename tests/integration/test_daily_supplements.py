@@ -92,7 +92,13 @@ def test_daily_current_scope_is_narrow_and_requires_renewed_sources_and_populati
         after[path].sha256 = files[key]
     assert set(daily._renewal(observed, old, new, before, after)) == daily.CURRENT_FILES
     assert all("2026-27" in name for name in daily.CURRENT_FILES)
-    for path in (daily.ROSTER_PROOF, daily.TURNOVER_PROOF, *daily.TURNOVER_FILES):
+    for path in (
+        daily.ROSTER_PROOF,
+        daily.TURNOVER_PROOF,
+        daily.ROLE_TABLE,
+        daily.TURNOVER_TABLE,
+        *daily.TURNOVER_FILES,
+    ):
         with pytest.raises(ValueError):
             daily._renewal(observed, old, new, before, {**after, path: before[path]})
     for path in (
@@ -109,6 +115,23 @@ def test_daily_current_scope_is_narrow_and_requires_renewed_sources_and_populati
         daily._renewal(
             observed, old, dict(new, withheld_files={"rosters": "a" * 64}), before, after
         )
+
+
+def test_pinned_sources_bind_exact_new_final_ids_and_operating_mode():
+    game = "0022600999"
+    old = dict(supplements={}, added_game_ids=[game], capture_mode="simulated")
+    pin = daily.source_fingerprint(old)
+    for change in (
+        dict(added_game_ids=["0022600299"]),
+        dict(capture_mode="live"),
+        dict(capture_mode="replay"),
+    ):
+        assert daily.source_fingerprint(dict(old, **change)) != pin
+    assert daily.capture_mode({"simulated": True}, True) == "simulated"
+    assert daily.capture_mode({}, True) == "replay"
+    assert daily.capture_mode({}, False) == "live"
+    with pytest.raises(ValueError, match="simulated"):
+        daily.capture_mode({"simulated": True}, False)
 
 
 def test_probe_checks_new_team_turnovers_against_the_receipted_official_counts(tmp_path):

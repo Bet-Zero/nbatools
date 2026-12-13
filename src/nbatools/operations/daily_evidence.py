@@ -63,11 +63,16 @@ CURRENT_INPUTS = frozenset(
     }
 )
 TRADITIONAL = re.compile(r"boxscoretraditionalv3/2027/(00226[0-9]{5})\.json")
+# A cached response is evidence, not another request. Keep an independent bound
+# on how many changed boxes may join a single renewal.
+MAX_CURRENT_FILES = len(CURRENT_INPUTS) + 64
 CONTEXT_FILES = {
     f"raw/{name}/{SEASON if name == 'rosters' else SLICE.name}.csv" for name in CONTEXT_TABLES
 }
 TURNOVER_PROOF = f"metadata/team-turnovers/{SLICE.name}.json"
 ROSTER_PROOF = f"metadata/roster-sources/{SLICE.name}.json"
+TURNOVER_TABLE = f"raw/team_game_turnovers/{SLICE.name}.csv"
+ROLE_TABLE = f"raw/player_game_starter_roles/{SLICE.name}.csv"
 TURNOVER_FILES = {
     f"raw/team_turnover_sources/{SLICE.name}/{name}.json": source
     for name, source in TURNOVER_SOURCES.items()
@@ -78,9 +83,9 @@ CURRENT_FILES = frozenset(
         *TURNOVER_FILES,
         TURNOVER_PROOF,
         ROSTER_PROOF,
-        f"raw/team_game_turnovers/{SLICE.name}.csv",
+        TURNOVER_TABLE,
         f"raw/player_service/{SEASON}.csv",
-        f"raw/player_game_starter_roles/{SLICE.name}.csv",
+        ROLE_TABLE,
     }
 )
 WORKFLOW_PATH = ".github/workflows/daily-core-refresh.yml"
@@ -178,6 +183,13 @@ def _scope(manifest, generation, digest, raw):
     return entries, scope
 
 
+def capture_mode(metadata, replay):
+    simulated = metadata.get("simulated", False)
+    _require(type(simulated) is bool and type(replay) is bool, "capture mode")
+    _require(not simulated or replay, "simulated current inputs require replay")
+    return "simulated" if simulated else "replay" if replay else "live"
+
+
 def source_fingerprint(observed):
     body = {
         key: observed.get(key, {})
@@ -192,7 +204,8 @@ def source_fingerprint(observed):
     if "rescheduled_games" in observed:
         body["rescheduled_games"] = observed["rescheduled_games"]
     if "supplements" in observed:
-        body["supplements"] = observed["supplements"]
+        for key in ("supplements", "added_game_ids", "capture_mode"):
+            body[key] = observed.get(key)
     return sha(json.dumps(body, sort_keys=True, allow_nan=False).encode())
 
 
@@ -203,7 +216,7 @@ def _renewal(report, old, new, before, after):
     _require(
         isinstance(inputs, dict)
         and CURRENT_INPUTS <= inputs.keys()
-        and len(inputs) <= 64
+        and len(inputs) <= MAX_CURRENT_FILES
         and all(
             (key in CURRENT_INPUTS or TRADITIONAL.fullmatch(key)) and SHA.fullmatch(value)
             for key, value in inputs.items()
@@ -232,6 +245,10 @@ def _renewal(report, old, new, before, after):
         and len(set(added)) == len(added) == records["games"] - prior["games"]
         and all(f"boxscoretraditionalv3/2027/{gid}.json" in inputs for gid in added)
         and records["player_game_stats"] >= prior["player_game_stats"]
+        and (
+            not added
+            or all(before[k].sha256 != after[k].sha256 for k in (ROLE_TABLE, TURNOVER_TABLE))
+        )
         and all(before[k].sha256 != after[k].sha256 for k in (TURNOVER_PROOF, ROSTER_PROOF)),
         "incomplete current-season renewal",
     )
@@ -240,6 +257,11 @@ def _renewal(report, old, new, before, after):
 
 def _sources(receipt, scope, authority):
     report = receipt["observation"]
+    if "supplements" in report:
+        _require(
+            report.get("capture_mode") == capture_mode(receipt, receipt.get("replay")),
+            "source capture mode",
+        )
     revision = report["source_revision"]
     sources = report["sources"]
     _require(GIT.fullmatch(revision) and set(sources) == set(SOURCES), "archive identity")
@@ -368,7 +390,9 @@ def verify_transition(receipt: dict, authority: DailyAuthority):
         inputs = _renewal(receipt["observation"], old, new, before, after)
     else:
         _require(
-            "current_inputs" not in old and "supplements" not in receipt["observation"],
+            ROSTER_PROOF not in before
+            and "current_inputs" not in old
+            and "supplements" not in receipt["observation"],
             "current evidence cannot be downgraded",
         )
         inputs = {path: after[str(SLICE / path)].sha256 for path in (*FILES, RECEIPT)}
@@ -409,7 +433,13 @@ def verify_daily_receipt(receipt: dict, authority: DailyAuthority, *, rehearsal:
             "published_at",
         }
         and type(writes) is int
-        and (writes == 0 if rehearsal else writes > 0 and receipt.get("replay") is False)
+        and (
+            writes == 0
+            if rehearsal
+            else writes > 0
+            and receipt.get("replay") is False
+            and receipt.get("simulated", False) is False
+        )
         and pointer["generation_id"] == generation
         and pointer["previous_generation_id"] == authority.base_generation
         and pointer["manifest_sha256"] == manifest

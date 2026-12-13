@@ -52,16 +52,18 @@ def _rows(root, season, dataset):
 def _team_turnovers(root, team_id, games):
     """Cross-check the served total directly against the official TeamGameLogs archive."""
     evidence = root / f"metadata/team-turnovers/{SLICE.name}.json"
-    if not evidence.is_file():
-        return None
     receipt = (root / SLICE / RECEIPT).read_bytes()
+    binding = json.loads(receipt).get("current_inputs")
+    if not evidence.is_file():
+        if binding is not None:
+            raise ValueError("Missing current turnover proof")
+        return None
     pin = sha(receipt)
     proof = json.loads(evidence.read_bytes())
     expected_source = TURNOVER_SOURCE
     if pin != TURNOVER_SLICE:
-        if proof["receipt_sha256"] != pin:
+        if binding is None:
             return None
-        binding = json.loads(receipt)["current_inputs"]
         expected_source = binding["files"][TURNOVER_SOURCES["base"]]
     raw = (root / f"raw/team_turnover_sources/{SLICE.name}/base.json").read_bytes()
     if sha(raw) != expected_source or proof["receipt_sha256"] != pin:

@@ -2,7 +2,7 @@
 
 import json
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -194,6 +194,33 @@ def test_writer_requires_isolation_and_fresh_approved_inputs(transaction, monkey
     monkeypatch.setattr(release, "SCHEDULED_BUCKET", "dummy")
     args["receipt"]["workflow_run_id"] = "321"
     with pytest.raises(objects.GenerationValidationError, match="fresh protected run"):
+        release.publish(client, "dummy", **args)
+    assert not client.put_order
+
+
+@pytest.mark.parametrize("mode", ["simulated", "replay", "expired"])
+def test_relabelled_or_expired_run_cannot_stage_even_one_object(transaction, monkeypatch, mode):
+    client, args = transaction
+    monkeypatch.setattr(release, "SCHEDULED_BUCKET", "dummy")
+
+    class Clock:
+        fromisoformat = datetime.fromisoformat
+
+        @staticmethod
+        def now(zone):
+            return datetime.fromisoformat(NOW) + timedelta(hours=25)
+
+    monkeypatch.setattr(release, "datetime", Clock)
+    args["receipt"].update(
+        workflow_run_id="321",
+        replay=False,
+        simulated=mode == "simulated",
+        observation={"capture_mode": "replay" if mode == "replay" else "live"},
+    )
+    with pytest.raises(
+        (ValueError, objects.GenerationValidationError),
+        match="fresh protected run|target or pointer",
+    ):
         release.publish(client, "dummy", **args)
     assert not client.put_order
 
