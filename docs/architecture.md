@@ -22,6 +22,23 @@ Paths in the table are relative to `src/nbatools/` unless marked otherwise.
 Request deadlines are shared across storage and transport. Data acquisition
 and validation must run with neither a search engine nor a language service.
 
+## Updating the served generation
+
+The [daily worker](../tools/daily_worker.py) restores its verified predecessor
+from private storage. Acquisition binds the core boxes and current-season
+evidence to one immutable source revision. The worker rebuilds the affected
+tables together. It checks the source, manifest, independent backup and
+answers before the [conditional switch](../tools/daily_publication.py).
+A private journal distinguishes a pending change from a completed switch
+whose response was lost. Only the protected update task can resolve it.
+The HTTP runtime has no writer.
+
+Each production request follows the R2 pointer and retains the selected
+manifest for the whole request. Missing pointers, unverified manifests and
+fixed production selections fail closed. A protected preview instead requires
+both a deployment-scoped generation and its manifest digest. It cannot store
+feedback or select the active pointer. See [operations](data.md#disabled-operations).
+
 ## Statistical execution
 
 Pass a [PlayerGameRequest](../src/nbatools/engine/models.py) to

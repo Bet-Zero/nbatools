@@ -138,53 +138,109 @@ the code revision, exact manifests and answers. Simulations and archive replays
 cannot establish production freshness. The original fixed-archive
 [trial](../tools/daily_data_trial.py) remains available separately.
 
-Use `python -m tools.daily_update` from the locked environment for individual
-isolated operations. Initialize an empty store with `seed STORE --archive ZIP`
-or `seed-qualified STORE --source ROOT`. `advance STORE` reads the verified
-active receipt, acquires current inputs and compares against that predecessor.
-Use `monitor STORE`, `recover-pending STORE` after an interrupted switch and
-`restore STORE NEW_DIR` to test the independent backup. Keep the matching
-committed code available. The store refuses hosted environments, conflicting
-writers, unregistered seeds and changes to protected evidence.
+### Start from the complete product
 
-Routine changes are confined to the current regular-season schedule, finals,
-paired team and player boxes, their existing derived outputs and validation
-evidence. An approved reschedule needs the same unplayed game, teams and venue,
-verified replacement tip and retained original schedule. Hold unresolved
-postponements, missing games, schema or competition changes and late sources.
-The publication check includes daily source identity, original score evidence,
-answer hashes, exact changed objects, predecessor and result. Reuse unchanged
-objects. A failed post-switch check conditionally restores the last good version.
+Run from a clean, committed checkout. Use the `held` and `work` variables
+above and the actual inputs directory if you supplied `--retained`. Each
+path below is private. Keep the protected directory separate from the worker
+and outside the repository. No R2 or Vercel credentials are needed.
 
-If the slate changes, stale supplemental evidence is withheld from dependent
-answers. To stage replacement context from a verified daily successor, use
-`python -m tools.qualify_current_context --renew-from STORE --work NEW_DIR --captures NEW_INPUTS`.
-For retained inputs include the approved `--source-pin`. This prepares standings,
-game and season ratings and roster for separate review. It cannot activate the
-candidate, requalify team turnovers, starter roles or service time, or authorize
-a new source. Historical fixes, supplemental qualifications and season changes
-require their own controlled review.
+```sh
+umask 077
+export DATA_SOURCE=local
+unset NBATOOLS_DATA_ROOT NBATOOLS_DATA_GENERATION
+inputs="$work/product/inputs"
+.venv/bin/python -m tools.daily_update seed-qualified "$work/initial" \
+  --source "$work/product/clocks" --inputs "$inputs"
+.venv/bin/python -m tools.daily_worker initialize "$work/initial" "$work/private"
+.venv/bin/python -m tools.daily_worker update "$work/today" "$work/private"
+.venv/bin/python -m tools.daily_worker monitor "$work/today" "$work/private"
+.venv/bin/python -m tools.daily_worker restore "$work/today" "$work/private"
+.venv/bin/python -m tools.daily_jobs retention "$work/today"
+```
+
+A new worker directory restores the last verified backup before claiming a
+due slot. Use the same protected directory across runs. Early calls can
+return `not_due`. Duplicate claims return their recorded result. For an
+immediate check without scheduler enrollment, use `tools.daily_update advance
+STORE` on a separate seed. Never advance an enrolled store behind the worker.
+
+The updater checks the official schedule, team and player logs, 30 team rosters,
+standings, player directory and bios, game and season advanced inputs, inclusive
+team turnovers and the reconciliation box at a single archive revision.
+Reuse the 37 verified supplemental inputs from the rebuild by content hash.
+Read Traditional boxes for new games, corrections and revised starter evidence.
+A roster or role change can matter on a day with no new finals. Validate
+identities, paired scores, five starters per side, rookie eligibility,
+possessions, rankings and turnover credits against the same game population.
+Unchanged inputs produce no publication.
+
+Per acquisition, allow at most 64 requests, 32 MB and 600 seconds including
+metadata and ranged reads. The next slot can reuse verified work after a
+transient failure. Preserve integrity failures for investigation. If games are
+overdue or required sources disagree, keep the last verified generation.
+A reschedule needs the same unplayed game, teams, venue, previous schedule and
+a verified new tip. Keep new schemas, competitions, seasons and historical
+changes outside routine updates. Optional evidence still has its own limits.
+
+### Verify the first release
+
+```sh
+.venv/bin/python -m tools.preview_storage --held "$held" --candidate "$work/product/clocks"
+# After a real isolated update has advanced the complete product
+.venv/bin/python -m tools.preview_storage --held "$held" --candidate "$work/today" \
+  --prepare "$work/first-release"
+```
+
+The first command replays the frozen preview at its recorded time. The second
+requires a current live source and an unbroken chain back to that qualification.
+It restores the new independent backup, checks the exact object layout against
+the held release and compares native HTTP answers. Both use an in-memory bucket.
+The resulting `qualification.json` cannot authorize itself. At the separately
+approved first activation, register its reviewed SHA-256, generation, manifest
+digest and observation time in the protected worker's `QUALIFIED` pins. Use
+`seed-qualified` on a new store with `--source "$work/first-release" --cache
+"$work/today/cache"` and initialize once on the approved worker revision.
+There is no daily registration or frontend deployment.
 
 ## Disabled operations
 
-[Daily jobs](../tools/daily_jobs.py) simulate update and retry at 09:17 and
-13:17 Eastern, monitoring at 47 minutes past even UTC hours and a monthly clean
-restore on day one at 11:43 UTC. Manual runs use an isolated store. Replay and
-actual slot claims are separate. A busy lock is retryable. An interrupted
-publication requires inspection. The [monitor](../tools/production_monitor.py)
-checks prior manual release evidence separately. Scheduled evidence requires
-`--expected-verified-publication --daily-authority FILE --daily-authority-sha256 HASH`
-with an independently protected authority and digest. Never accept a candidate's
-own claim as its authorization.
+The [scheduler template](../tools/daily-core-refresh.yml.disabled) is outside
+the workflows directory and disabled. It dispatches isolated slots only.
+The [worker](../tools/daily_worker.py) has no CLI or environment switch for
+remote writes. An approved runner must supply the protected state, explicit
+bucket and credentials, an account allowance check and the authenticated
+first attempt of a scheduled main run at the exact worker commit. A hosted
+writer rejects simulated and replayed evidence. Runtime credentials never
+enter the worker. Preserve prior manual publication checks separately.
 
-Retention is a simulation only. Keep at least the newest four versions, active
-and previous manifests, all referenced origins and protected backups. Verify
-an independent backup after every switch and a clean restore monthly. Targets
-are at most 24 hours of data loss and eight hours to restore service. Keep
-production recovery on the existing protected path until a separately approved
-handoff. There must be a single active scheduler for each responsibility.
+| Responsibility | Clock | Failure handling |
+| --- | --- | --- |
+| Refresh | 09:17 Detroit, retry at 13:17 if needed | Keep the prior release and report failed retries |
+| Monitor | Every even UTC hour at :47 | Compare the backup, API answers, cutoff, health, freshness and readiness. Report missed slots, even on off days |
+| Restore | Day one at 11:43 UTC | Restore to a clean directory and verify every hash and sample. Alert on failure or recovery over eight hours |
 
-For local acquisition and processing, use an isolated staging directory and
-the installed `nbatools-cli pipeline --help`. Never write into an existing
-generation. Remote publication, rollback and pruning through this branch's
-CLI remain disabled. No deletion is authorized.
+Use one scheduler per responsibility. Keep the old jobs until the approved
+handoff. Route failed or missed jobs to the existing operator notifications.
+A stopped scheduler cannot alert on itself. Confirm actual delivery before
+relying on the schedule. See the [release decision](development.md#release-decision).
+
+Before every switch, independently verify the backup and retain the prior
+version. Create only changed immutable objects. Compare the exact predecessor
+and ETag, journal the intent and switch conditionally. A failed served check
+restores the previous pointer only while this run owns the change. A new
+worker resolves an interrupted transaction before advancing. A completed
+switch with a lost response stays committed. Stop on a competing pointer.
+
+Keep the entire private directory, including its head, checksums, claims,
+archives, authority and journal, on independently protected storage. The
+[checkpoint](../tools/daily_handoff.py) includes restricted source inputs.
+Never upload it to public releases, logs or CI caches. For a detached store,
+use `tools.daily_handoff save STORE PRIVATE.zip` and `tools.daily_handoff
+resume NEW_STORE PRIVATE.zip --sha256 HASH` with a separately protected
+digest and the exact code. For an enrolled worker restore from the protected
+directory so the final receipt, outstanding transactions and claims also survive.
+
+The data loss limit is 24 hours. Retention only simulates keeping the newest
+four versions, active, previous, their physical origins and protected backups.
+The CLI cannot publish, roll back production or prune. No deletion is authorized.

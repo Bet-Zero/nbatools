@@ -31,9 +31,12 @@ Orleans even when both used the Hornets name.
   Count each league game once. Attach points allowed to the opponent. A head-to-head
   sample requires shared games on opposing sides. A comparison can use separate samples.
 - Keep seasons, regular season and playoffs explicit. A lone ending year such as
-  2024 means 2023–24. The bubble season was 2019–20. Titles by calendar year use
-  the year the Finals ended. Exclude play-ins. Count playoff appearances by distinct
-  season, series wins by completed series and titles by completed Finals wins.
+  2024 means 2023–24. The 2019–20 season includes the August 2020 restart
+  and the Finals through October 11, 2020. Within that season, October in
+  the regular season means 2019 and October in the playoffs means 2020.
+  Titles by calendar year use the year the Finals ended. Exclude play-ins.
+  Count playoff appearances by distinct season, series wins by completed
+  series and titles by completed Finals wins.
   Respect historical series lengths. Team titles alone cannot establish player rings.
 - Apply comparisons to unrounded values. “Over 30” excludes 30, “30+” includes it.
   Preserve parentheses and the owner of each condition. A row satisfying both sides
@@ -124,8 +127,11 @@ minutes. Use the qualified source basis and time span for each. Points allowed p
 game cannot substitute for defensive rating.
 
 The official 2026–27 TeamGameLogs total includes team-only turnovers. The
-candidate reconciles 10,729 turnovers including 559 team-only. Historical
-team boxes count turnovers assigned to players. A mixed historical and current
+December 10 candidate reconciles 10,729 turnovers including 559 team-only.
+Each refresh checks team totals and the individual credits separately.
+Ty Jerome has three turnovers in `0022600302` and Walter Clayton Jr. has
+two in `0022600330`. Historical team boxes count turnovers assigned to players.
+A mixed historical and current
 sample consistently uses player credits. On the held generation, team turnovers
 and any rate that needs them are unavailable for the current slice.
 
@@ -144,6 +150,13 @@ and any rate that needs them are unavailable for the current slice.
   to series completion. Starter roles use the trusted file containing 12,300
   starts in the 2025–26 regular season. The player log's zero flags cannot
   identify reserves.
+- Current rosters retain appearances and verified service for players who
+  have since left a team. Reconcile new participants with the NBA directory,
+  bios and team rosters. A new appearance alone cannot establish rookie
+  status. Check five starters per side against the official starting positions,
+  including when a box changes but the scores do not. Conflicting evidence
+  holds the update. Recalculate standings and ratings through the same final
+  game as the team and player logs.
 - Quarters, halves and combined overtime use time or credited activity in
   that period. Report the period margin separately from the final margin.
   Wins and losses always use final scores. A correction to the full-game box

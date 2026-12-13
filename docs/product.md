@@ -4,12 +4,14 @@ Ask an NBA statistics question in ordinary English or enter the same conditions
 in the compact builder. The answer shows who qualified, which games counted,
 how the statistic was measured and where the evidence ends.
 
-**Status** · The full-data check passed on PR #853 at `3396ec81`. Both search
-paths and the isolated updater run on this branch. The local candidate has 355
-finals through December 10, 2026. Production is unchanged.
+**Status** · The [review branch](https://github.com/Bet-Zero/nbatools/tree/codex/nba-tools-review-20261213-production-gate)
+includes both search paths and automatic renewal of current-season evidence.
+The reviewed snapshot covers 355 finals through December 10, 2026. Updates
+and recovery run in isolation. Production is unchanged.
 
-**Next** · Review the candidate, evidence gaps and recovery checks for the
-owner's release decision. Deployment and scheduled writes require separate authorization.
+**Next** · Confirm the remaining permissions and free capacity for
+[one protected preview](development.md#release-decision). Production activation
+requires a separate decision.
 
 ## Use the website
 
