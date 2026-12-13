@@ -147,6 +147,15 @@ def test_inconsistent_worker_does_not_begin_acquisition(job):
         dispatch(root, vault, 14)
 
 
+def test_schedule_start_is_preserved_when_the_verified_head_changes(job):
+    _, vault, _ = job
+    prior = store.read(vault / worker.HEAD)
+    revised = dict(prior, generation_id="next")
+    del revised["initialized_at"]
+    worker._commit(vault, prior, revised)
+    assert store.read(vault / worker.HEAD)["initialized_at"] == prior["initialized_at"]
+
+
 @pytest.mark.parametrize("task", ["monitor", "restore"])
 def test_read_only_responsibilities_cannot_reconcile_pointers(job, task):
     root, vault, _ = job

@@ -11,7 +11,7 @@ import json
 import re
 import sys
 from dataclasses import asdict, dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -88,6 +88,8 @@ def _record(root, vault, directory, saved, *, authority=None, hosted=False):
 
 
 def _commit(vault, before, head):
+    if before is not None and "initialized_at" in before:
+        head["initialized_at"] = before["initialized_at"]
     store._write_local_pointer_atomic(
         vault / HEAD,
         store.encode(head),
@@ -113,6 +115,7 @@ def initialize(root, vault):
     initial.mkdir(mode=0o700)
     saved = handoff.checkpoint(root, initial / "worker.zip")
     head = _record(root, vault, initial, saved)
+    head["initialized_at"] = datetime.now(UTC).isoformat()
     if head["receipt_sha256"] != key:
         raise ValueError("Worker advanced during first handoff")
     _commit(vault, None, head)
@@ -411,6 +414,16 @@ def run(root, vault, task, *, at=None, replay=None, exact=None, scheduled=None):
                 live = scheduled_monitor(BASE_URL, previous["generation_id"], expected)
                 if not live["ok"] or local["state"] != "healthy":
                     raise ValueError("The service or protected backup failed monitoring")
+                local.update(target="r2")
+                if task == "monitor":
+                    missed = jobs.missed_slots(
+                        vault,
+                        head["code_sha"],
+                        datetime.fromisoformat(head["initialized_at"]),
+                        datetime.now(UTC),
+                    )
+                    if missed:
+                        local.update(state="failed", missed_slots=missed)
             return local
 
         return jobs.run(

@@ -65,6 +65,8 @@ def _incident(task, retry, result):
         )
     if task == "restore":
         return "Check the archive and receipt. Preserve both active and rollback versions."
+    if result.get("missed_slots"):
+        return "Inspect the missed maintenance runs and scheduler delivery in the private log."
     return "Inspect the active receipt, health, missing games and backup immediately."
 
 
@@ -119,6 +121,49 @@ def _claim(path, base, due):
     ):
         raise ValueError("Claim outcome changed")
     return saved
+
+
+def missed_slots(vault, code, since, now):
+    """Find a silent scheduler gap even on an off day with healthy answers."""
+    if since.utcoffset() is None or now.utcoffset() is None or since > now:
+        raise ValueError("Invalid scheduler handoff time")
+
+    def state(task, due):
+        base = dict(
+            task=task,
+            code=code,
+            checked_at=now.isoformat(),
+            target="r2",
+            production_writes=None,
+            replay=False,
+        )
+        claim = _claim(_record(vault, task, due), base, due)
+        return claim["state"] if claim else None
+
+    missed = {}
+    # Allow the full scheduled job timeout after the last Eastern retry.
+    clock = (now - timedelta(minutes=30)).astimezone(EASTERN)
+    retry = clock.replace(hour=13, minute=17, second=0, microsecond=0)
+    if retry > clock:
+        retry -= timedelta(days=1)
+    if retry >= since and not any(
+        state("update", stamp) in {"verified", "unchanged"}
+        for stamp in (retry.replace(hour=9), retry)
+        if stamp >= since
+    ):
+        missed["update"] = retry.isoformat()
+
+    previous = slot("monitor", now)[0] - timedelta(hours=2)
+    if previous >= since and state("monitor", previous) not in {"healthy", "failed"}:
+        missed["monitor"] = previous.isoformat()
+
+    completed_by = now.astimezone(UTC) - timedelta(hours=RECOVERY_HOURS)
+    restore, _ = slot("restore", completed_by)
+    if restore is None:
+        restore, _ = slot("restore", completed_by.replace(day=1) - timedelta(days=1))
+    if restore >= since and state("restore", restore) != "restored":
+        missed["restore"] = restore.isoformat()
+    return missed
 
 
 def run(

@@ -37,6 +37,65 @@ def test_monitor_and_monthly_clock_are_utc():
         jobs.slot("monitor", datetime(2026, 1, 1))
 
 
+def test_missed_slot_detection_allows_handoff_and_both_update_slots(tmp_path):
+    since = at("2026-12-01T11:00")
+
+    def missing(stamp):
+        return set(jobs.missed_slots(tmp_path, "a" * 40, since, at(stamp)))
+
+    assert missing("2026-12-01T12:47") == set()
+    assert missing("2026-12-01T18:46") == {"monitor"}
+    assert missing("2026-12-01T18:47") == {"update", "monitor"}
+    assert missing("2026-12-01T19:43") == {"update", "monitor", "restore"}
+    assert missing("2027-01-01T05:00") == {"update", "monitor", "restore"}
+    with pytest.raises(ValueError, match="handoff"):
+        missing("2026-12-01T10:00")
+    assert "update" in jobs.missed_slots(
+        tmp_path, "a" * 40, at("2026-07-08T17:00"), at("2026-07-08T17:47")
+    )
+
+
+@pytest.mark.parametrize("morning", [True, False])
+def test_only_protected_completed_claims_cover_maintenance_windows(rehearsal, monkeypatch, morning):
+    vault = rehearsal / "private"
+    since = at("2026-12-01T11:00")
+    code = "a" * 40
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, zone):
+            return instant
+
+    monkeypatch.setattr(jobs, "datetime", Clock)
+    monkeypatch.setattr(jobs.update, "clean_restore", lambda *args: dict(state="restored"))
+
+    def run(task):
+        return jobs.run(
+            rehearsal,
+            task,
+            scheduled=True,
+            claims=vault,
+            advance=lambda *a, **kw: dict(state="unchanged"),
+            monitor=lambda *a, **kw: dict(state="healthy"),
+        )
+
+    instant = at("2026-12-01T11:50")
+    assert run("restore")["state"] == "restored"
+    instant = at("2026-12-01T16:48")
+    assert run("monitor")["state"] == "healthy"
+    instant = at("2026-12-01T14:20" if morning else "2026-12-01T18:20")
+    assert run("update")["state"] == "unchanged"
+    now = at("2026-12-01T19:47")
+    assert jobs.missed_slots(vault, code, since, now) == {}
+    with pytest.raises(ValueError, match="identity"):
+        jobs.missed_slots(vault, "b" * 40, since, now)
+    next_slot = at("2026-12-01T20:47")
+    gaps = jobs.missed_slots(vault, code, since, next_slot)
+    assert set(gaps) == {"monitor"}
+    result = dict(state="failed", missed_slots=gaps)
+    assert "scheduler" in jobs._incident("monitor", False, result)
+
+
 @pytest.fixture
 def rehearsal(tmp_path, monkeypatch):
     monkeypatch.setenv("DATA_SOURCE", "local")
