@@ -77,7 +77,7 @@ def _seasons(text: str, current: int, latest: int, notes: list[str]):
     return text, spans[0] if spans else None
 
 
-def _period(token: str, now: date, anchor: int) -> tuple[date, date]:
+def _period(token: str, now: date, anchor: int, playoffs: bool) -> tuple[date, date]:
     """Return inclusive whole dates, including entire named months."""
     if token in {"today", "yesterday"}:
         day = now if token == "today" else now - _DAY
@@ -104,12 +104,15 @@ def _period(token: str, now: date, anchor: int) -> tuple[date, date]:
     if numbers and numbers[-1] > 1000:
         year = numbers.pop()
     else:
-        year = anchor + int(season_for_date(date(anchor, month, 1)) != int_to_season(anchor))
+        # October occurred twice in 2019–20. The regular-season opener
+        # belongs to the first October and the Finals to the second.
+        late = season_for_date(date(anchor + 1, month, 1)) == int_to_season(anchor)
+        year = anchor + int(late and (playoffs or month < 10))
     first = date(year, month, numbers[0] if numbers else 1)
     return first, first if numbers else first.replace(day=monthrange(year, month)[1])
 
 
-def _bounds(match, tokens, now, span, latest):
+def _bounds(match, tokens, now, span, latest, playoffs):
     prefix, _, link, _ = match.groups()
     anchor = span[0] if span else latest
     if (
@@ -122,13 +125,13 @@ def _bounds(match, tokens, now, span, latest):
         # "November through January 2025" shares a basketball season.
         for token in tokens:
             if re.search(_YEAR, token):
-                anchor = int(season_for_date(_period(token, now, anchor)[0])[:4])
+                anchor = int(season_for_date(_period(token, now, anchor, playoffs)[0])[:4])
                 break
-    start, end = _period(tokens[0], now, anchor)
+    start, end = _period(tokens[0], now, anchor, playoffs)
     if link:
         if (link == "and") != (prefix == "between") or prefix not in (None, "from", "between"):
             raise Clarification("Give a calendar range using from and through.")
-        return start, _period(tokens[1], now, span[1] if span else anchor)[1]
+        return start, _period(tokens[1], now, span[1] if span else anchor, playoffs)[1]
     if prefix == "between":
         raise Clarification("Give two calendar dates.")
     if prefix in {"through", "thru", "as of", "until"}:
@@ -137,7 +140,7 @@ def _bounds(match, tokens, now, span, latest):
         return None, start - _DAY
     if prefix in {"since", "from", "after"}:
         if not span and start > now and not re.search(_YEAR, tokens[0]):
-            start, end = _period(tokens[0], now, anchor - 1)
+            start, end = _period(tokens[0], now, anchor - 1, playoffs)
         return (end + _DAY if prefix == "after" else start), None
     return start, end
 
@@ -156,7 +159,8 @@ def extract_calendar(text: str, notes: list[str], game_ids: list[str], *, histor
     if not competitions:
         notes.append("Regular season by default.")
     latest = current
-    if competition == "Playoffs" and now.month not in (4, 5, 6, 7):
+    playoffs = competition == "Playoffs"
+    if playoffs and (now.year == current or now.month < 4):
         latest -= 1
     text = _COMPETITION.sub(" ", text)
     tokens = []
@@ -182,7 +186,7 @@ def extract_calendar(text: str, notes: list[str], game_ids: list[str], *, histor
         if not match or len(tokens) != (2 if match[3] else 1):
             raise Clarification("Give a single date or one continuous calendar period.")
         try:
-            first, last = _bounds(match, tokens, now, span, latest)
+            first, last = _bounds(match, tokens, now, span, latest, playoffs)
         except Clarification:
             raise
         except (OverflowError, ValueError) as exc:

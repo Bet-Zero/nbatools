@@ -65,7 +65,10 @@ def request_calendar(day: date | None = None) -> Iterator[None]:
 
 def season_for_date(day: date) -> str:
     """Return the season label a calendar date belongs to."""
-    start = day.year if day.month >= _SEASON_LABEL_ROLLOVER_MONTH else day.year - 1
+    # The delayed 2019–20 regular season resumed in July and its Finals
+    # lasted through October 11. The following season began in December.
+    rollover = 11 if day.year == 2020 else _SEASON_LABEL_ROLLOVER_MONTH
+    start = day.year if day.month >= rollover else day.year - 1
     return int_to_season(start)
 
 

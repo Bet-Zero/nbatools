@@ -40,6 +40,22 @@ def test_exact_calendar_scope(phrase, start, end, season):
     assert result.season == season and result.end_season is None and result.steps == ()
 
 
+def test_delayed_2019_20_season_covers_the_restart_and_finals():
+    august = parse("in August 2020")
+    assert august.season == "2019-20" and august == parse("in 2019-20 in August")
+    finals = parse("in the playoffs in October 2020")
+    assert finals.season == "2019-20" and finals.end_season is None
+    assert finals == parse("in the 2019-20 playoffs in October")
+    assert parse("in 2019-20 in October").start_date == date(2019, 10, 1)
+    assert parse("in the playoffs between August 17 and October 11 2020").start_date == date(
+        2020, 8, 17
+    )
+    assert parse("from October 2020 through December 2020").end_season == "2020-21"
+    assert parse("in August 2021").season == "2021-22"
+    with request_calendar(date(2020, 10, 11)):
+        assert parse("in the playoffs today").season == "2019-20"
+
+
 def test_recent_games_apply_after_date_scope():
     result = parse("in his last 5 games in 2025–26 through January 1, 2026")
     assert result.season == "2025-26" and result.start_date is None

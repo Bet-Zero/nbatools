@@ -553,6 +553,42 @@ def test_english_replays_the_same_request(monkeypatch):
 
 
 @pytest.mark.needs_data
+@pytest.mark.parametrize(
+    ("question", "kind", "day", "game", "wins"),
+    [
+        ("Lakers record on August 1 2020", "Regular Season", "2020-08-01", "0021901243", 0),
+        (
+            "Lakers record in the playoffs on October 11 2020",
+            "Playoffs",
+            "2020-10-11",
+            "0041900406",
+            1,
+        ),
+    ],
+)
+def test_delayed_season_calendar_matches_structured_scope(
+    monkeypatch, question, kind, day, game, wins
+):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    request = dict(
+        subject="team",
+        team_ids=[1610612747],
+        season="2019-20",
+        season_type=kind,
+        start_date=day,
+        end_date=day,
+        metric="pts",
+        calculation="record",
+    )
+    direct = both("/structured-query", request)["result"]
+    assert direct["rows"][0]["game_ids"] == [game] and direct["matched"]["wins"] == wins
+    translated = both("/query", {"query": question})["result"]
+    assert translated["request"] == direct["request"] and translated["rows"] == direct["rows"]
+
+
+@pytest.mark.needs_data
 def test_nested_group_roundtrip(monkeypatch):
     from nbatools.http.admission_control import AdmissionController
 
