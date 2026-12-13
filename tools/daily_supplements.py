@@ -18,6 +18,7 @@ from nbatools.pipeline.local_snapshot import digest
 from tools import qualify_current_context as context
 from tools import qualify_current_roster as roster
 from tools import qualify_team_turnovers as turnovers
+from tools.cloud_nba_archive import MIRROR
 from tools.cloud_refresh import _read_retained_original
 from tools.readiness_refresh import (
     MAX_BYTES,
@@ -27,6 +28,9 @@ from tools.readiness_refresh import (
     stage_mirror,
     traditional_blobs,
 )
+
+# Cached originals do not use the outbound request allowance.
+MAX_CURRENT_FILES = len(CURRENT_INPUTS) + MAX_REQUESTS
 
 # Ordered column hashes of the approved NBA responses. Turnover qualification
 # separately checks both team logs, the season totals and the reconciliation box.
@@ -39,11 +43,25 @@ HEADERS = {
 
 
 def _index(inventory):
-    return {
-        row["path"].removeprefix("nba_stats/json/"): row
-        for entries in inventory["entries"].values()
-        for row in entries
-    }
+    index = {}
+    for entries in inventory.get("entries", {}).values():
+        for row in entries:
+            key = row["path"].removeprefix("nba_stats/json/")
+            if key in index:
+                raise ValueError("Duplicate current source identity")
+            index[key] = row
+    return index
+
+
+def _pins(index, path, replay):
+    # Older isolated fixtures have only the three core identities. When an
+    # inventory names a supplemental family, it must authenticate each body.
+    if path in index:
+        return index
+    family = path.split("/")[0] + "/"
+    if replay and not any(name.startswith(family) for name in index):
+        return {}
+    raise ValueError(f"Missing pinned current source: {path}")
 
 
 def _check(path, raw, index):
@@ -65,17 +83,22 @@ def _check(path, raw, index):
 
 def retained_inputs(folder, inventory, *, replay):
     """Recompute the evidence from private originals, independent of the reported hashes."""
-    index = {} if replay else _index(inventory)
+    index = _index(inventory)
     files = {}
+    size = 0
     for path in folder.rglob("*"):
         if path.is_symlink():
             raise ValueError("Invalid supplemental source link")
         if path.is_file():
             name = path.relative_to(folder).as_posix()
-            if path.stat().st_size > 2_000_000:
+            count = path.stat().st_size
+            size += count
+            if count > 2_000_000 or size > MAX_BYTES or len(files) >= MAX_CURRENT_FILES:
                 raise ValueError("Oversize current capture")
-            files[name] = _check(name, path.read_bytes(), index)
-    if not CURRENT_INPUTS <= files.keys() or len(files) > MAX_REQUESTS:
+            if name not in CURRENT_INPUTS and not TRADITIONAL.fullmatch(name):
+                raise ValueError("Unapproved current source path")
+            files[name] = _check(name, path.read_bytes(), _pins(index, name, replay))
+    if not CURRENT_INPUTS <= files.keys():
         raise ValueError("Incomplete or excessive supplemental source set")
     return files
 
@@ -83,7 +106,7 @@ def retained_inputs(folder, inventory, *, replay):
 class Renewal:
     """Only the private stage can change. Every capture has the same core revision."""
 
-    def __init__(self, parent, work, inventory, cache, *, replay, exact):
+    def __init__(self, parent, work, inventory, cache, *, replay, exact, previous_inventory=None):
         self.parent = parent
         self.folder = work / "supplements"
         self.inventory = inventory
@@ -91,10 +114,44 @@ class Renewal:
         self.cache = cache
         self.replay = replay
         self.exact = exact
-        self.index = {} if replay else _index(inventory)
+        self.index = _index(inventory)
+        self.previous_inventory = previous_inventory
         self.files = {}
         self.size = 0
         self.changed_boxes = set()
+
+    def _mirror(self, name):
+        item = self.index.get(name)
+        limit = 100_000 if TRADITIONAL.fullmatch(name) else 2_000_000
+        if not item or item["size"] > limit or self.size + item["size"] > MAX_BYTES:
+            raise ValueError(f"Missing or oversized current source: {name}")
+        subset = {"revision": self.revision, "entries": {"selected": [item]}}
+        match = TRADITIONAL.fullmatch(name)
+        plan = mirror_delta(self.cache, subset, [match[1]] if match else [])
+        if plan["jobs"]:
+            stage_mirror(self.cache, plan)
+        raw, _ = _read_retained_original(self.cache, self.revision, item["sha"], item["path"])
+        return raw
+
+    def capture_exact(self, path, destination, revision, **options):
+        """Reconciliation and starter validation share one pinned Traditional read."""
+        name = path.removeprefix("nba_stats/json/")
+        if (
+            self.replay
+            or revision != self.revision
+            or path != "nba_stats/json/" + name
+            or not TRADITIONAL.fullmatch(name)
+            or options != {"direct_200": True, "max_body_bytes": 100_000}
+        ):
+            raise ValueError("Unexpected daily reconciliation request")
+        raw = self._mirror(name)
+        with destination.open("xb") as stream:
+            stream.write(raw)
+        return dict(
+            sha256=sha(raw),
+            bytes=len(raw),
+            url=f"https://raw.githubusercontent.com/{MIRROR}/{revision}/{path}",
+        )
 
     def read(self, name):
         if name not in CURRENT_INPUTS and not TRADITIONAL.fullmatch(name):
@@ -105,8 +162,8 @@ class Renewal:
             if sha(raw) != self.files[name]:
                 raise ValueError("Source changed while qualifying the daily slate")
             return raw
-        if len(self.files) >= MAX_REQUESTS:
-            raise ValueError("Current source request budget exceeded")
+        if len(self.files) >= MAX_CURRENT_FILES:
+            raise ValueError("Current evidence file budget exceeded")
         if self.replay:
             if not self.exact:
                 raise ValueError("A replay requires retained supplemental inputs")
@@ -115,16 +172,8 @@ class Renewal:
                 raise ValueError(f"Missing or invalid retained daily source: {name}")
             raw = source.read_bytes()
         else:
-            item = self.index.get(name)
-            if not item or item["size"] > 2_000_000 or self.size + item["size"] > MAX_BYTES:
-                raise ValueError(f"Missing or oversized current source: {name}")
-            subset = {"revision": self.revision, "entries": {"selected": [item]}}
-            match = TRADITIONAL.fullmatch(name)
-            plan = mirror_delta(self.cache, subset, [match[1]] if match else [])
-            if plan["jobs"]:
-                stage_mirror(self.cache, plan)
-            raw, _ = _read_retained_original(self.cache, self.revision, item["sha"], item["path"])
-        self.files[name] = _check(name, raw, self.index)
+            raw = self._mirror(name)
+        self.files[name] = _check(name, raw, _pins(self.index, name, self.replay))
         self.size += len(raw)
         if self.size > MAX_BYTES:
             raise ValueError("Current source byte budget exceeded")
@@ -145,12 +194,25 @@ class Renewal:
                     **{key: digest(self.parent / p) for p, key in TURNOVER_FILES.items()},
                 },
             }
-        if original["revision"] == self.revision:
-            if core_changed:
-                raise ValueError("Changed core under an unchanged immutable revision")
-            return False
-        if not self.replay:
-            before = traditional_blobs(original["revision"])
+        same = original["revision"] == self.revision
+        if same and core_changed:
+            raise ValueError("Changed core under an unchanged immutable revision")
+        before = None
+        if (
+            self.replay
+            and self.previous_inventory
+            and "boxscoretraditionalv3" in self.previous_inventory["entries"]
+        ):
+            if self.previous_inventory["revision"] != original["revision"]:
+                raise ValueError("Prior Traditional inventory revision differs")
+            before = {
+                match[1]: row["sha"]
+                for key, row in _index(self.previous_inventory).items()
+                if (match := TRADITIONAL.fullmatch(key))
+            }
+        elif not self.replay and not same:
+            before = traditional_blobs(original["revision"], daily=self.cache.daily)
+        if before is not None:
             games = context.read_table(self.parent / SLICE, "games").game_id
             for game in games:
                 current = self.index.get(f"boxscoretraditionalv3/2027/{game}.json")
@@ -158,12 +220,21 @@ class Renewal:
                     raise ValueError(f"Prior Traditional source disappeared: {game}")
                 if current and current["sha"] != before.get(game):
                     self.changed_boxes.add(game)
+        if same:
+            if self.changed_boxes:
+                raise ValueError("Changed Traditional source under an unchanged immutable revision")
+            return False
         for name in sorted(CURRENT_INPUTS):
             self.read(name)
-        return core_changed or bool(self.changed_boxes) or self.files != original["files"]
+        changed = self.files != original["files"]
+        for game in sorted(self.changed_boxes):
+            self.read(f"boxscoretraditionalv3/2027/{game}.json")
+        return core_changed or bool(self.changed_boxes) or changed
 
     def apply(self, stage, report):
-        binding = dict(revision=self.revision, files=dict(self.files))
+        binding = dict(
+            revision=self.revision, files={name: self.files[name] for name in CURRENT_INPUTS}
+        )
         summary = context.qualify_context(
             stage,
             self.read,

@@ -234,7 +234,7 @@ def _inspect_mirror_core(cache, inventory, *, checked_at=None):
 
 
 def acquire_mirror_core(
-    cache_dir, work, *, revision=None, core_only=False, checked_at=None, current=False
+    cache_dir, work, *, revision=None, core_only=False, checked_at=None, current=False, daily=None
 ):
     """Stage exactly the scheduled core sources and record their independent freshness."""
     work = Path(work).resolve()
@@ -246,7 +246,7 @@ def acquire_mirror_core(
         "production_writes": 0,
     }
     try:
-        cache = SourceCache(cache_dir)
+        cache = SourceCache(cache_dir, daily=daily)
         cache.require_transport_unblocked()
         options = {"current": True} if current else {"core_only": core_only}
         inventory = discover_mirror(revision, cache=cache, **options)

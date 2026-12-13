@@ -29,28 +29,28 @@ from nbatools.operations.daily_evidence import (
     SLICE,
     DailyAuthority,
     sha,
+    source_fingerprint,
     verify_daily_receipt,
     verify_transition,
 )
 from nbatools.pipeline.local_snapshot import check_tree, digest
 from tools import daily_store as local
 from tools.cloud_backup import restore_backup
-from tools.cloud_nba_archive import fetch_capture
 from tools.cloud_refresh import acquire_mirror_core
 from tools.daily_data_trial import prepare_candidate
 from tools.daily_probe import answer_hashes, local_probe, reference_samples
-from tools.readiness_refresh import SourceCache
+from tools.readiness_refresh import DailyTransport, SourceCache
 
 
-def _inputs(store, work, replay, exact, *, current=False):
+def _inputs(store, work, replay, exact, *, current=False, daily):
     if replay is None:
         if exact:
             raise ValueError("An independent box directory is for retained observations only")
         observation = work / "observation"
         record = acquire_mirror_core(
-            store / "cache", observation, core_only=not current, current=current
+            store / "cache", observation, core_only=not current, current=current, daily=daily
         )
-        capture = fetch_capture
+        capture = daily.capture
     else:
         observation = replay
         record = local.read(observation / "core-observation.json")
@@ -112,19 +112,37 @@ def _probe_required(probe):
 def _advance(store, code, work, old, replay, exact):
     parent = store / local.TREES / old["generation_id"]
     current = (parent / ROSTER_PROOF).is_file()
-    observation, checked, inventory, capture = _inputs(store, work, replay, exact, current=current)
+    daily = DailyTransport() if replay is None else None
+    observation, checked, inventory, capture = _inputs(
+        store, work, replay, exact, current=current, daily=daily
+    )
     if datetime.fromisoformat(old["published_at"]) > checked:
         raise ValueError("Observation predates verified active generation")
     stage = work / "stage"
     shutil.copytree(parent, stage)
-    cache = SourceCache(store / "cache")
+    cache = SourceCache(store / "cache", daily=daily)
     cache.require_transport_unblocked()
     report = {}
     renewal = None
     if current:
         from tools.daily_supplements import Renewal
 
-        renewal = Renewal(parent, work, inventory, cache, replay=replay is not None, exact=exact)
+        previous_inventory = None
+        if replay is not None and parent.name.startswith("daily-current-"):
+            previous = local.read(store / "receipts" / f"{old['receipt_sha256']}.json")
+            identity = source_fingerprint(previous["observation"])
+            previous_inventory = local.read(store / "captures" / identity / "inventory.json")
+        renewal = Renewal(
+            parent,
+            work,
+            inventory,
+            cache,
+            replay=replay is not None,
+            exact=exact,
+            previous_inventory=previous_inventory,
+        )
+        if daily:
+            capture = renewal.capture_exact
     with redirect_stdout(sys.stderr):
         prepare_candidate(
             work, stage, old, checked, cache, inventory, report, capture=capture, renewal=renewal
@@ -144,6 +162,8 @@ def _advance(store, code, work, old, replay, exact):
     )
     if "renewal" in report:
         summary["renewal"] = report["renewal"]
+    if daily:
+        summary["transport"] = dict(requests=daily.requests, bytes=daily.bytes)
     if inventory.get("simulated"):
         if replay is None:
             raise ValueError("Simulated sources require an isolated replay")
