@@ -41,6 +41,48 @@ SOURCES = {
     "finder": "nba_stats/json/leaguegamefinder/2027/regular-season.json",
     "player_logs": "nba_stats/json/playergamelogs/2027/regular-season_base_totals.json",
 }
+# Source paths are relative to nba_stats/json/ at one immutable mirror revision.
+CONTEXT_SOURCES = {
+    "advanced": "teamgamelogs/2027/regular-season_advanced_totals.json",
+    "season": "leaguedashteamstats/2027/regular-season_advanced_pergame.json",
+    "standings": "leaguestandingsv3/2027/regular-season.json",
+    "directory": "playerindex/2027.json",
+    "bio": "leaguedashplayerbiostats/2027/regular-season_totals.json",
+}
+TURNOVER_SOURCES = {
+    "base": "teamgamelogs/2027/regular-season_base_totals.json",
+    "advanced": CONTEXT_SOURCES["advanced"],
+    "season": CONTEXT_SOURCES["season"],
+    "traditional": "boxscoretraditionalv3/2027/0022600299.json",
+}
+CURRENT_INPUTS = frozenset(
+    {
+        *CONTEXT_SOURCES.values(),
+        *TURNOVER_SOURCES.values(),
+        *(f"commonteamroster/2027/{team}.json" for team in range(1610612737, 1610612767)),
+    }
+)
+TRADITIONAL = re.compile(r"boxscoretraditionalv3/2027/(00226[0-9]{5})\.json")
+CONTEXT_FILES = {
+    f"raw/{name}/{SEASON if name == 'rosters' else SLICE.name}.csv" for name in CONTEXT_TABLES
+}
+TURNOVER_PROOF = f"metadata/team-turnovers/{SLICE.name}.json"
+ROSTER_PROOF = f"metadata/roster-sources/{SLICE.name}.json"
+TURNOVER_FILES = {
+    f"raw/team_turnover_sources/{SLICE.name}/{name}.json": source
+    for name, source in TURNOVER_SOURCES.items()
+}
+CURRENT_FILES = frozenset(
+    {
+        *(str(SLICE / path) for path in (*FILES, *CONTEXT_FILES, RECEIPT)),
+        *TURNOVER_FILES,
+        TURNOVER_PROOF,
+        ROSTER_PROOF,
+        f"raw/team_game_turnovers/{SLICE.name}.csv",
+        f"raw/player_service/{SEASON}.csv",
+        f"raw/player_game_starter_roles/{SLICE.name}.csv",
+    }
+)
 WORKFLOW_PATH = ".github/workflows/daily-core-refresh.yml"
 SWITCH = "daily_core_verified"
 REHEARSAL = "isolated_daily_core_verified"
@@ -82,9 +124,10 @@ def _time(value):
     return stamp
 
 
-def candidate_name(hashes: dict, base_sha256: str) -> str:
+def candidate_name(hashes: dict, base_sha256: str, *, current=False) -> str:
     fingerprint = sha(json.dumps({**hashes, "base": base_sha256}, sort_keys=True).encode())
-    return f"daily-shadow-{fingerprint[:24]}"
+    prefix = "daily-current" if current else "daily-shadow"
+    return f"{prefix}-{fingerprint[:24]}"
 
 
 def context_after(prior, inputs, player_rows, *, drop_availability=False):
@@ -148,7 +191,51 @@ def source_fingerprint(observed):
     }
     if "rescheduled_games" in observed:
         body["rescheduled_games"] = observed["rescheduled_games"]
+    if "supplements" in observed:
+        body["supplements"] = observed["supplements"]
     return sha(json.dumps(body, sort_keys=True, allow_nan=False).encode())
+
+
+def _renewal(report, old, new, before, after):
+    """Only a complete renewal may replace context on the rolling product."""
+    inputs = report["supplements"]
+    sources = new["current_inputs"]
+    _require(
+        isinstance(inputs, dict)
+        and CURRENT_INPUTS <= inputs.keys()
+        and len(inputs) <= 64
+        and all(
+            (key in CURRENT_INPUTS or TRADITIONAL.fullmatch(key)) and SHA.fullmatch(value)
+            for key, value in inputs.items()
+        )
+        and sources
+        == {
+            "revision": report["source_revision"],
+            "files": {key: inputs[key] for key in CURRENT_INPUTS},
+        }
+        and all(after[path].sha256 == inputs[key] for path, key in TURNOVER_FILES.items())
+        and all(
+            inputs.get(f"boxscoretraditionalv3/2027/{gid}.json", row["sha256"]) == row["sha256"]
+            for gid, row in report.get("exact_boxes", {}).items()
+        ),
+        "unbound current-season sources",
+    )
+    records = {d["name"]: d["row_count"] for d in new["validation"]["datasets"]}
+    prior = {d["name"]: d["row_count"] for d in old["validation"]["datasets"]}
+    added = report["added_game_ids"]
+    _require(
+        set(records) == set(prior) == DAILY_DATASETS | CONTEXT_TABLES
+        and not new.get("withheld_files")
+        and old.get("supplemental_files") == new.get("supplemental_files")
+        and records["standings_snapshots"] == records["team_season_advanced"] == 30
+        and records["team_game_advanced"] == records["team_game_stats"]
+        and len(set(added)) == len(added) == records["games"] - prior["games"]
+        and all(f"boxscoretraditionalv3/2027/{gid}.json" in inputs for gid in added)
+        and records["player_game_stats"] >= prior["player_game_stats"]
+        and all(before[k].sha256 != after[k].sha256 for k in (TURNOVER_PROOF, ROSTER_PROOF)),
+        "incomplete current-season renewal",
+    )
+    return {path: after[path].sha256 for path in CURRENT_FILES}
 
 
 def _sources(receipt, scope, authority):
@@ -266,7 +353,8 @@ def verify_transition(receipt: dict, authority: DailyAuthority):
         else:
             _require(entry.storage_generation is None, "changed object was borrowed")
             changed.append(name)
-    allowed = {str(SLICE / path) for path in (*FILES, RECEIPT)}
+    current = "current_inputs" in new
+    allowed = CURRENT_FILES if current else {str(SLICE / path) for path in (*FILES, RECEIPT)}
     _require(
         set(changed) <= allowed
         and len(changed) > 1
@@ -276,18 +364,28 @@ def verify_transition(receipt: dict, authority: DailyAuthority):
         and _time(new["source_as_of"]) >= _time(old["source_as_of"]),
         "out-of-scope or stale candidate",
     )
-    inputs = {path: after[str(SLICE / path)].sha256 for path in (*FILES, RECEIPT)}
-    dropped = bool(old.get("supplemental_files")) and not new.get("supplemental_files")
-    names, withheld = context_after(
-        old, inputs, receipt["observation"]["player_rows"], drop_availability=dropped
-    )
+    if current:
+        inputs = _renewal(receipt["observation"], old, new, before, after)
+    else:
+        _require(
+            "current_inputs" not in old and "supplements" not in receipt["observation"],
+            "current evidence cannot be downgraded",
+        )
+        inputs = {path: after[str(SLICE / path)].sha256 for path in (*FILES, RECEIPT)}
+        dropped = bool(old.get("supplemental_files")) and not new.get("supplemental_files")
+        names, withheld = context_after(
+            old, inputs, receipt["observation"]["player_rows"], drop_availability=dropped
+        )
+        _require(
+            set(names) == {item["name"] for item in new["validation"]["datasets"]}
+            and new.get("withheld_files", {}) == withheld
+            and (dropped or old.get("supplemental_files") == new.get("supplemental_files")),
+            "inactive context or supplemental files",
+        )
     _require(
-        set(names) == {item["name"] for item in new["validation"]["datasets"]}
-        and new.get("withheld_files", {}) == withheld
-        and (dropped or old.get("supplemental_files") == new.get("supplemental_files")),
-        "inactive context or supplemental files",
+        generation == candidate_name(inputs, authority.base_manifest_sha256, current=current),
+        "candidate ID",
     )
-    _require(generation == candidate_name(inputs, authority.base_manifest_sha256), "candidate ID")
     _sources(receipt, new, authority)
     return new
 

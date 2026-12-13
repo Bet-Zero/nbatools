@@ -11,7 +11,15 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from nbatools.operations.daily_evidence import KIND, RECEIPT, SEASON, SLICE, answer_fingerprint, sha
+from nbatools.operations.daily_evidence import (
+    KIND,
+    RECEIPT,
+    SEASON,
+    SLICE,
+    TURNOVER_SOURCES,
+    answer_fingerprint,
+    sha,
+)
 from nbatools.operations.deployment_monitoring import SmokeCase, fetch_http
 from nbatools.operations.production_monitoring import (
     NETWORK_TIMEOUT_GRACE_SECONDS,
@@ -30,8 +38,7 @@ SAMPLES = {
     "current_assists": dict(player_ids=[203076], calculation="total", metric="ast"),
 }
 QUERIES = {key: {"season": SEASON, "season_type": KIND, **case} for key, case in SAMPLES.items()}
-# The separately reviewed turnover layer requires these exact original bytes.
-# The routine updater cannot renew either pin, including after a schedule change.
+# The initial layer predates recurrent source bindings and uses these exact pins.
 TURNOVER_SLICE = "57af3cbea681a3dc77fe3c1f10dfc4d83a4d4d9cea658e76de964b7e99fe5d8a"
 TURNOVER_SOURCE = "3a453aec51e5d5f46857dd76fecbce31dc0d80e86780bfda10c17585ee0ac1aa"
 
@@ -45,13 +52,19 @@ def _rows(root, season, dataset):
 def _team_turnovers(root, team_id, games):
     """Cross-check the served total directly against the official TeamGameLogs archive."""
     evidence = root / f"metadata/team-turnovers/{SLICE.name}.json"
-    if not evidence.is_file() or sha((root / SLICE / RECEIPT).read_bytes()) != TURNOVER_SLICE:
+    if not evidence.is_file():
         return None
+    receipt = (root / SLICE / RECEIPT).read_bytes()
+    pin = sha(receipt)
+    proof = json.loads(evidence.read_bytes())
+    expected_source = TURNOVER_SOURCE
+    if pin != TURNOVER_SLICE:
+        if proof["receipt_sha256"] != pin:
+            return None
+        binding = json.loads(receipt)["current_inputs"]
+        expected_source = binding["files"][TURNOVER_SOURCES["base"]]
     raw = (root / f"raw/team_turnover_sources/{SLICE.name}/base.json").read_bytes()
-    if (
-        sha(raw) != TURNOVER_SOURCE
-        or json.loads(evidence.read_bytes())["receipt_sha256"] != TURNOVER_SLICE
-    ):
+    if sha(raw) != expected_source or proof["receipt_sha256"] != pin:
         raise ValueError("Unverified turnover evidence")
     original = json.loads(raw)["resultSets"][0]
     rows = [dict(zip(original["headers"], values, strict=True)) for values in original["rowSet"]]

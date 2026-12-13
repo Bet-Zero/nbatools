@@ -315,7 +315,7 @@ def retain_tree(store, stage, parent, report):
     return candidate, manifest
 
 
-def capture_proof(store, bundle, checked, *, prior=None):
+def capture_proof(store, bundle, checked, *, prior=None, replay=False):
     """Reopen the retained originals, including Git blob identity and exact game boxes."""
     cache = SourceCache(store / "cache")
     inventory = read(bundle / "inventory.json")
@@ -333,6 +333,10 @@ def capture_proof(store, bundle, checked, *, prior=None):
         raise ValueError("Retained core observation differs from its original captures")
     revision = inventory["revision"]
     changes = {}
+    if (bundle / "supplements").is_dir():
+        from tools.daily_supplements import retained_inputs
+
+        changes["supplements"] = retained_inputs(bundle / "supplements", inventory, replay=replay)
     prior_schedule = bundle / f"raw/schedule/{SUFFIX}.csv"
     if prior is not None or prior_schedule.exists():
         if prior is None or not prior_schedule.is_file():
@@ -350,7 +354,7 @@ def capture_proof(store, bundle, checked, *, prior=None):
             prior=prior,
             report=changes,
         )
-        if not changes:
+        if not changes.get("rescheduled_games"):
             raise ValueError("Prior schedule supplied without a verified replacement")
     boxes = {}
     for path in bundle.glob("box-*.json"):
@@ -374,9 +378,11 @@ def capture_proof(store, bundle, checked, *, prior=None):
     )
 
 
-def retain_proof(store, work, observation, checked, *, previous_slice=None):
+def retain_proof(store, work, observation, checked, *, previous_slice=None, replay=False):
     bundle = work / "captures"
     bundle.mkdir()
+    if (work / "supplements").is_dir():
+        (work / "supplements").rename(bundle / "supplements")
     for path in (
         observation / "inventory.json",
         observation / "core-observation.json",
@@ -389,12 +395,12 @@ def retain_proof(store, work, observation, checked, *, previous_slice=None):
         name = f"raw/schedule/{SUFFIX}.csv"
         (bundle / name).parent.mkdir(parents=True)
         shutil.copyfile(previous_slice / name, bundle / name)
-    proof = capture_proof(store, bundle, checked, prior=prior)
+    proof = capture_proof(store, bundle, checked, prior=prior, replay=replay)
     dest = store / "captures" / proof
     dest.parent.mkdir(exist_ok=True)
     if not dest.exists():
         bundle.rename(dest)
-    if capture_proof(store, dest, checked, prior=prior) != proof:
+    if capture_proof(store, dest, checked, prior=prior, replay=replay) != proof:
         raise ValueError("Prior capture store was changed")
     return proof
 
@@ -479,7 +485,10 @@ def verified_active(store, code, *, pointer=None, verify_tree=True):
         if encode(publication_pointer(receipt)) != encode(current):
             raise ValueError("Pointer differs from its receipt")
         generation = current["generation_id"]
-        if not generation.startswith("daily-shadow-") or Path(generation).name != generation:
+        if (
+            not generation.startswith(("daily-shadow-", "daily-current-"))
+            or Path(generation).name != generation
+        ):
             raise ValueError("Unexpected daily generation")
         previous = previous_pointer(store, receipt)
         checked = datetime.fromisoformat(receipt["checked_at"])
@@ -497,7 +506,9 @@ def verified_active(store, code, *, pointer=None, verify_tree=True):
                 if receipt["observation"].get("rescheduled_games")
                 else None
             )
-            captured = capture_proof(store, store / "captures" / captured, checked, prior=prior)
+            captured = capture_proof(
+                store, store / "captures" / captured, checked, prior=prior, replay=receipt["replay"]
+            )
             expected_backup = archive
             pins = archive_pins(store / "backups" / generation / "generation.zip")
         else:

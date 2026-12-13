@@ -22,7 +22,13 @@ from nbatools.data.generation_manifest import (
     plan_object_reuse,
 )
 from nbatools.data.qualified_slices import RECEIPT, build_receipt, directory
-from nbatools.operations.daily_evidence import DAILY_DATASETS, candidate_name, context_after
+from nbatools.operations.daily_evidence import (
+    CURRENT_FILES,
+    DAILY_DATASETS,
+    ROSTER_PROOF,
+    candidate_name,
+    context_after,
+)
 from nbatools.pipeline import (
     build_game_features,
     build_league_season_stats,
@@ -408,7 +414,16 @@ def require_daily_schema(datasets, expected_headers, root):
 
 
 def prepare_candidate(
-    work, stage, receipt, checked_at, cache, inventory, report, *, capture=fetch_capture
+    work,
+    stage,
+    receipt,
+    checked_at,
+    cache,
+    inventory,
+    report,
+    *,
+    capture=fetch_capture,
+    renewal=None,
 ):
     """Rebuild a disposable copy from retained official inputs and its actual parent."""
     observed, schedule, _, teams, players = _inspect_mirror_core(
@@ -434,7 +449,9 @@ def prepare_candidate(
     if sha256((stage / MANIFEST_PATH).read_bytes()).hexdigest() != receipt["manifest_sha256"]:
         raise ValueError("Predecessor manifest differs from its receipt")
     base_manifest = json.loads((stage / MANIFEST_PATH).read_bytes())
-    parse_generation_files(base_manifest, receipt["generation_id"])
+    before = parse_generation_files(base_manifest, receipt["generation_id"])
+    if (ROSTER_PROOF in before) != (renewal is not None):
+        raise ValueError("Fully qualified slates require automatic supplemental renewal")
     slice_root = stage / directory(SEASON, KIND)
     prior = json.loads((slice_root / RECEIPT).read_bytes())
 
@@ -493,7 +510,9 @@ def prepare_candidate(
         path: sha256((slice_root / path).read_bytes()).hexdigest() for path in sorted(paths)
     }
     active, withheld = context_after(prior, hashed_inputs, len(players))
-    if all(hashed_inputs[row["path"]] == row["file_sha256"] for row in core):
+    changed_core = any(hashed_inputs[row["path"]] != row["file_sha256"] for row in core)
+    changed_inputs = renewal.required(prior, core_changed=changed_core) if renewal else changed_core
+    if not changed_inputs:
         generation = receipt["generation_id"]
         # A quiet slate still runs the builders. An unintended write elsewhere
         # must fail even if the current core would otherwise be a no-op.
@@ -506,6 +525,8 @@ def prepare_candidate(
             try:
                 validate_publication(slice_root)
             except ValueError:
+                if renewal is not None:
+                    raise
                 active, withheld = context_after(
                     prior, hashed_inputs, len(players), drop_availability=True
                 )
@@ -524,14 +545,25 @@ def prepare_candidate(
             unqualified_metrics=prior.get("unqualified_metrics"),
         )
         _write(slice_root / RECEIPT, refreshed)
-        hashed_inputs[RECEIPT] = sha256((slice_root / RECEIPT).read_bytes()).hexdigest()
-        generation = candidate_name(hashed_inputs, receipt["manifest_sha256"])
+        scope = {str(directory(SEASON, KIND) / path) for path in (*paths, RECEIPT)}
+        if renewal:
+            refreshed = renewal.apply(stage, report)
+            require_daily_schema(datasets, expected_headers, slice_root)
+            active = tuple(row["name"] for row in refreshed["validation"]["datasets"])
+            withheld = refreshed.get("withheld_files", {})
+            scope = CURRENT_FILES
+            hashed_inputs = {
+                path: sha256((stage / path).read_bytes()).hexdigest() for path in scope
+            }
+        else:
+            hashed_inputs[RECEIPT] = sha256((slice_root / RECEIPT).read_bytes()).hexdigest()
+        generation = candidate_name(
+            hashed_inputs, receipt["manifest_sha256"], current=bool(renewal)
+        )
         (stage / MANIFEST_PATH).unlink()
         _write_generation_manifest(stage, generation)
         candidate_manifest = validate_staged_generation(stage, generation)
-        before = parse_generation_files(base_manifest, receipt["generation_id"])
         after = parse_generation_files(candidate_manifest, generation)
-        scope = {str(directory(SEASON, KIND) / path) for path in (*paths, RECEIPT)}
         changed = {
             path
             for path in before.keys() | after.keys()

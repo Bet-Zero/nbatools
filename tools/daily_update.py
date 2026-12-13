@@ -25,6 +25,7 @@ from nbatools.data.generation_manifest import MANIFEST_PATH
 from nbatools.operations.daily_evidence import (
     RECEIPT,
     REHEARSAL,
+    ROSTER_PROOF,
     SLICE,
     DailyAuthority,
     sha,
@@ -41,12 +42,14 @@ from tools.daily_probe import answer_hashes, local_probe, reference_samples
 from tools.readiness_refresh import SourceCache
 
 
-def _inputs(store, work, replay, exact):
+def _inputs(store, work, replay, exact, *, current=False):
     if replay is None:
         if exact:
             raise ValueError("An independent box directory is for retained observations only")
         observation = work / "observation"
-        record = acquire_mirror_core(store / "cache", observation, core_only=True)
+        record = acquire_mirror_core(
+            store / "cache", observation, core_only=not current, current=current
+        )
         capture = fetch_capture
     else:
         observation = replay
@@ -107,17 +110,25 @@ def _probe_required(probe):
 
 
 def _advance(store, code, work, old, replay, exact):
-    observation, checked, inventory, capture = _inputs(store, work, replay, exact)
+    parent = store / local.TREES / old["generation_id"]
+    current = (parent / ROSTER_PROOF).is_file()
+    observation, checked, inventory, capture = _inputs(store, work, replay, exact, current=current)
     if datetime.fromisoformat(old["published_at"]) > checked:
         raise ValueError("Observation predates verified active generation")
-    parent = store / local.TREES / old["generation_id"]
     stage = work / "stage"
     shutil.copytree(parent, stage)
     cache = SourceCache(store / "cache")
     cache.require_transport_unblocked()
     report = {}
+    renewal = None
+    if current:
+        from tools.daily_supplements import Renewal
+
+        renewal = Renewal(parent, work, inventory, cache, replay=replay is not None, exact=exact)
     with redirect_stdout(sys.stderr):
-        prepare_candidate(work, stage, old, checked, cache, inventory, report, capture=capture)
+        prepare_candidate(
+            work, stage, old, checked, cache, inventory, report, capture=capture, renewal=renewal
+        )
     summary = dict(
         target="isolated",
         production_writes=0,
@@ -131,6 +142,12 @@ def _advance(store, code, work, old, replay, exact):
         corrected_players=report["changed_prior_player_rows"],
         object_reuse=report["object_reuse"],
     )
+    if "renewal" in report:
+        summary["renewal"] = report["renewal"]
+    if inventory.get("simulated"):
+        if replay is None:
+            raise ValueError("Simulated sources require an isolated replay")
+        summary["simulated"] = True
     if report["candidate"] == parent.name:
         if local.read(store / local.POINTER) != old:
             raise ValueError("Active generation changed during the unchanged run")
@@ -145,6 +162,7 @@ def _advance(store, code, work, old, replay, exact):
         observation,
         checked,
         previous_slice=parent / SLICE if report.get("rescheduled_games") else None,
+        replay=replay is not None,
     )
     target, manifest = local.retain_tree(store, stage, parent, report)
     manifest_sha = digest(target / MANIFEST_PATH)
@@ -167,6 +185,8 @@ def _advance(store, code, work, old, replay, exact):
         observation=report,
         checked_at=checked.isoformat(),
     )
+    if summary.get("simulated"):
+        evidence["simulated"] = True
     backup = local.archive_candidate(store, target, manifest, checked)
     archive = store / "backups" / target.name / "generation.zip"
     authority = DailyAuthority(
@@ -296,7 +316,9 @@ def main():
     qualified.add_argument("--cache", type=Path)
     update = actions.add_parser("advance")
     update.add_argument("--replay", type=Path, help="Retained core observation directory")
-    update.add_argument("--exact", type=Path, help="Exact box captures for that replay revision")
+    update.add_argument(
+        "--exact", type=Path, help="Exact boxes and current supplements for that replay revision"
+    )
     health = actions.add_parser("monitor")
     health.add_argument("--replay-at", type=datetime.fromisoformat)
     recover = actions.add_parser("recover-pending")

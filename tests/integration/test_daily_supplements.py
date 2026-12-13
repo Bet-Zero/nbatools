@@ -1,0 +1,132 @@
+"""Daily updates must carry the full qualified evidence or keep the verified parent."""
+
+import json
+from copy import deepcopy
+from types import SimpleNamespace
+
+import pytest
+
+from nbatools.operations import daily_evidence as daily
+from tools import daily_probe as probe
+from tools.daily_supplements import Renewal, _check, retained_inputs
+from tools.readiness_refresh import git_blob
+
+
+def test_fresh_inputs_are_bound_to_one_complete_mirror_tree(tmp_path):
+    data = b'{"resultSets": []}'
+    inventory = {"entries": {"selected": []}}
+    for key in daily.CURRENT_INPUTS:
+        path = tmp_path / key
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        inventory["entries"]["selected"].append(
+            {"path": "nba_stats/json/" + key, "sha": git_blob(data), "size": len(data)}
+        )
+    expected = {key: daily.sha(data) for key in daily.CURRENT_INPUTS}
+    assert retained_inputs(tmp_path, inventory, replay=False) == expected
+    key = daily.CONTEXT_SOURCES["bio"]
+    (tmp_path / key).write_bytes(b"{}")
+    with pytest.raises(ValueError, match="Git tree"):
+        retained_inputs(tmp_path, inventory, replay=False)
+    (tmp_path / key).rename(tmp_path / "outside.json")
+    with pytest.raises(ValueError, match="Unapproved"):
+        retained_inputs(tmp_path, inventory, replay=False)
+    (tmp_path / "outside.json").rename(tmp_path.parent / (tmp_path.name + "-unrelated"))
+    with pytest.raises(ValueError, match="Incomplete"):
+        retained_inputs(tmp_path, inventory, replay=False)
+    changed = json.dumps({"resultSets": [{"name": "Standings", "headers": ["added"]}]}).encode()
+    with pytest.raises(ValueError, match="schema changed"):
+        _check(daily.CONTEXT_SOURCES["standings"], changed, {})
+
+
+def test_source_only_updates_are_visible_and_unchanged_inputs_are_a_noop(tmp_path):
+    inputs = {key: daily.sha(b"{}") for key in daily.CURRENT_INPUTS}
+    prior = {"current_inputs": {"files": inputs, "revision": "a" * 40}}
+    exact = tmp_path / "exact"
+    exact.mkdir()
+    for key in inputs:
+        (exact / key.replace("/", "-")).write_bytes(b"{}")
+
+    def renewal(name, version="b"):
+        return Renewal(
+            tmp_path, tmp_path / name, {"revision": version * 40}, None, replay=True, exact=exact
+        )
+
+    assert not renewal("identical", "a").required(prior, core_changed=False)
+    with pytest.raises(ValueError, match="unchanged immutable revision"):
+        renewal("fake", "a").required(prior, core_changed=True)
+    assert not renewal("same").required(prior, core_changed=False)
+    (exact / "commonteamroster-2027-1610612737.json").write_bytes(b'{"resultSets":[]}')
+    assert renewal("transfer").required(prior, core_changed=False)
+    with pytest.raises(ValueError, match="Unexpected"):
+        renewal("bad").read("../private.json")
+
+
+def test_daily_current_scope_is_narrow_and_requires_renewed_sources_and_populations():
+    files = {name: daily.sha(name.encode()) for name in daily.CURRENT_INPUTS}
+    game = "0022600999"
+    box = f"boxscoretraditionalv3/2027/{game}.json"
+    observed = {
+        "supplements": {**files, box: "a" * 64},
+        "source_revision": "b" * 40,
+        "added_game_ids": [game],
+    }
+    rows = dict.fromkeys(daily.DAILY_DATASETS | daily.CONTEXT_TABLES, 30)
+    rows.update(team_game_advanced=712, team_game_stats=712, games=356, player_game_stats=7866)
+
+    def scope(games):
+        return {
+            "validation": {
+                "datasets": [
+                    {"name": name, "row_count": count}
+                    for name, count in {**rows, "games": games}.items()
+                ]
+            }
+        }
+
+    old, new = scope(355), scope(356)
+    new["current_inputs"] = {"files": files, "revision": observed["source_revision"]}
+    before = {key: SimpleNamespace(sha256="0" * 64) for key in daily.CURRENT_FILES}
+    after = {key: SimpleNamespace(sha256="1" * 64) for key in before}
+    for path, key in daily.TURNOVER_FILES.items():
+        after[path].sha256 = files[key]
+    assert set(daily._renewal(observed, old, new, before, after)) == daily.CURRENT_FILES
+    assert all("2026-27" in name for name in daily.CURRENT_FILES)
+    for path in (daily.ROSTER_PROOF, daily.TURNOVER_PROOF, *daily.TURNOVER_FILES):
+        with pytest.raises(ValueError):
+            daily._renewal(observed, old, new, before, {**after, path: before[path]})
+    for path in (
+        box,
+        daily.CONTEXT_SOURCES["standings"],
+        next(iter(daily.TURNOVER_SOURCES.values())),
+    ):
+        bad = deepcopy(observed)
+        del bad["supplements"][path]
+        assert daily.source_fingerprint(observed) != daily.source_fingerprint(bad)
+        with pytest.raises(ValueError):
+            daily._renewal(bad, old, new, before, after)
+    with pytest.raises(ValueError):
+        daily._renewal(
+            observed, old, dict(new, withheld_files={"rosters": "a" * 64}), before, after
+        )
+
+
+def test_probe_checks_new_team_turnovers_against_the_receipted_official_counts(tmp_path):
+    original = json.dumps(
+        {"resultSets": [{"headers": ["TEAM_ID", "GAME_ID", "TOV"], "rowSet": [[1, "a", 3]]}]}
+    ).encode()
+    path = f"raw/team_turnover_sources/{daily.SLICE.name}/base.json"
+    receipt = json.dumps(
+        {"current_inputs": {"files": {daily.TURNOVER_SOURCES["base"]: daily.sha(original)}}}
+    ).encode()
+    for name, data in (
+        (path, original),
+        (daily.SLICE / daily.RECEIPT, receipt),
+        (daily.TURNOVER_PROOF, json.dumps({"receipt_sha256": daily.sha(receipt)}).encode()),
+    ):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_bytes(data)
+    assert probe._team_turnovers(tmp_path, 1, ["a"]) == 3
+    (tmp_path / path).write_bytes(b"{}")
+    with pytest.raises(ValueError, match="Unverified"):
+        probe._team_turnovers(tmp_path, 1, ["a"])

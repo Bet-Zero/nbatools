@@ -1,6 +1,6 @@
 """Qualify matching roster, standings and ratings captures in a NEW local generation.
 
-This is a separate, explicit source qualification. The daily updater never calls it.
+The daily updater reuses the same table checks for previously approved sources.
 Use --renew-from STORE --work NEW_DIR --captures NEW_INPUTS to recheck the latest
 verified successor's standings, ratings and roster from its exact archive revision.
 Provide --source-pin for an offline replay of retained inputs. Nothing is activated.
@@ -29,6 +29,7 @@ from nbatools.data.validation.validation_control import (
     TEAM_GAME_ADVANCED,
     dataset_path,
 )
+from nbatools.operations.daily_evidence import CONTEXT_SOURCES as SOURCES
 from nbatools.pipeline import pull_rosters, pull_standings_snapshots, pull_team_season_advanced
 from nbatools.pipeline.generation_publication import (
     _write_generation_manifest,
@@ -59,15 +60,6 @@ ORIGINAL_RETRIEVALS = {
     "0049600008": "2026-12-12T13:48:56.820475+00:00",
 }
 
-# Paths are relative to the immutable mirror revision's nba_stats/json/.
-SOURCES = {
-    "advanced": "teamgamelogs/2027/regular-season_advanced_totals.json",
-    "season": "leaguedashteamstats/2027/regular-season_advanced_pergame.json",
-    "standings": "leaguestandingsv3/2027/regular-season.json",
-    "directory": "playerindex/2027.json",
-    "bio": "leaguedashplayerbiostats/2027/regular-season_totals.json",
-}
-
 
 def _previous_players(root: Path) -> set[int]:
     ids = set()
@@ -88,7 +80,7 @@ def _context_paths(root):
     }
 
 
-def qualify_context(stage, read, *, renew=False):
+def qualify_context(stage, read, *, renew=False, previous_service=None, current_inputs=None):
     root = stage / directory(SEASON, KIND)
     receipt = json.loads((root / RECEIPT).read_bytes())
     through = receipt["through"]
@@ -155,6 +147,7 @@ def qualify_context(stage, read, *, renew=False):
         players,
         _previous_players(stage),
         int(SEASON[:4]),
+        previous_service=previous_service,
     )
     rosters["birth_date"] = pd.to_datetime(rosters.birth_date, format="%b %d, %Y").dt.strftime(
         "%Y-%m-%d"
@@ -193,6 +186,8 @@ def qualify_context(stage, read, *, renew=False):
         unqualified_metrics=receipt["unqualified_metrics"],
         withheld_files=inactive,
     )
+    if current_inputs is not None:
+        updated["current_inputs"] = current_inputs
     (root / RECEIPT).write_text(json.dumps(updated, sort_keys=True) + "\n")
     eligible = rosters.loc[rosters.player_id.isin(players.player_id)].drop_duplicates("player_id")
     return dict(
