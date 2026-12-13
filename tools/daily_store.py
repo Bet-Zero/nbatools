@@ -5,6 +5,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -22,6 +23,7 @@ from nbatools.data.generation_manifest import (
 from nbatools.operations.daily_evidence import (
     RECEIPT,
     SHA,
+    SWITCH,
     DailyAuthority,
     answer_fingerprint,
     capture_mode,
@@ -484,12 +486,18 @@ def previous_pointer(store, receipt):
 
 
 def verified_active(store, code, *, pointer=None, verify_tree=True):
+    return verified_state(store, code, pointer=pointer, verify_tree=verify_tree)[0]
+
+
+def verified_state(store, code, *, pointer=None, verify_tree=True):
     """Verify the complete receipt chain to the reviewed seed and re-open active evidence."""
     if pointer is None:
         pointer = read(store / POINTER)
     if "pending_rollback" in pointer:
         raise ValueError("Interrupted switch. Verify the prior version with recover-pending.")
     current = pointer
+    active_receipt = active_authority = None
+    require_hosted = False
     seen = set()
     expected_backup = read(BACKUP_RECEIPT)
     if current["receipt_sha256"] in QUALIFIED:
@@ -517,6 +525,7 @@ def verified_active(store, code, *, pointer=None, verify_tree=True):
         archive = read(store / "backups" / generation / "backup-receipt.json")
         if encode(archive) != encode(receipt["backup"]):
             raise ValueError("Backup receipt does not match the publication")
+        archive_sha = archive["archive_sha256"]
         if current is pointer:
             # Recheck full external bodies for the active generation only. Older
             # links are pinned by their successor and their retained receipts.
@@ -529,7 +538,9 @@ def verified_active(store, code, *, pointer=None, verify_tree=True):
                 store, store / "captures" / captured, checked, prior=prior, replay=receipt["replay"]
             )
             expected_backup = archive
-            pins = archive_pins(store / "backups" / generation / "generation.zip")
+            path = store / "backups" / generation / "generation.zip"
+            pins = archive_pins(path)
+            archive_sha = digest(path)
         else:
             # The complete prior receipt is already pinned by the verified successor.
             # Older archives are not needed to serve, advance or restore this snapshot.
@@ -540,10 +551,18 @@ def verified_active(store, code, *, pointer=None, verify_tree=True):
             previous["manifest_sha256"],
             previous["receipt_sha256"],
             captured,
-            archive["archive_sha256"],
+            archive_sha,
             *pins,
         )
-        verify_daily_receipt(receipt, authority, rehearsal=True)
+        hosted = receipt.get("publication_state") == SWITCH
+        if require_hosted and not hosted:
+            raise ValueError("A scheduled publication cannot follow an isolated transition")
+        if hosted and not re.fullmatch("[1-9][0-9]*", receipt.get("workflow_run_id", "")):
+            raise ValueError("Missing scheduled run identity")
+        require_hosted = hosted
+        verify_daily_receipt(receipt, authority, rehearsal=not hosted)
+        if current is pointer:
+            active_receipt, active_authority = receipt, authority
         current = previous
     if encode(current) != encode(
         previous_pointer(store, {"base_receipt_sha256": current["receipt_sha256"]})
@@ -556,7 +575,7 @@ def verified_active(store, code, *, pointer=None, verify_tree=True):
     if verify_tree:
         check_tree(root, pointer["manifest_sha256"])
         check_answers(store, pointer, answer_hashes(reference_samples(root)))
-    return pointer
+    return pointer, active_receipt, active_authority
 
 
 def check_answers(store, pointer, answers):
