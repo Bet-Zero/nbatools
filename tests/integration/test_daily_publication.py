@@ -72,7 +72,7 @@ def transaction(tmp_path, monkeypatch):
     monkeypatch.setattr(store, "reference_samples", samples)
 
     def generation(name, value, prior=None):
-        stage = tmp_path / "stage" / name
+        stage = tmp_path / store.TREES / name
         (stage / "raw").mkdir(parents=True)
         (stage / "raw/box.csv").write_bytes(value)
         (stage / "raw/history.csv").write_bytes(b"stable")
@@ -353,3 +353,58 @@ def test_ambiguous_acknowledgement_reads_back_instead_of_repeating_final_cas(
     assert client.put_order.count(POINTER) == 2
     assert json.loads(client.objects[POINTER]) == store.publication_pointer(receipt)
     assert store.read(args["journal"] / "result.json")["state"] == "verified"
+
+
+def test_drill_exercises_recovery_and_retry_against_one_conditional_store(
+    tmp_path, tmp_path_factory, transaction, monkeypatch
+):
+    client, args = transaction
+    base = json.loads(client.objects[POINTER])
+    monkeypatch.setattr(store, "previous_pointer", lambda root, receipt: base)
+    receipt = args["receipt"]
+    (tmp_path / store.POINTER).parent.mkdir()
+    (tmp_path / store.POINTER).write_bytes(store.encode(store.publication_pointer(receipt)))
+    observed = []
+
+    def inspected(self, root, stamp, cache):
+        selected = json.loads(self.get_object(Bucket="isolated", Key=POINTER)["Body"].read())
+        assert selected["generation_id"] == root.name
+        observed.append((root.name, "pending_publication" in selected))
+        return dict(receipt["served_probe"], generation=root.name)
+
+    monkeypatch.setattr(release._DrillBucket, "serve", inspected)
+    work = tmp_path_factory.mktemp("object-drill") / "switch"
+    result = release.rehearse_switch(tmp_path, receipt, args["authority"], work)
+    assert result["state"] == "verified" and result["production_writes"] == 0
+    assert result["failed_switch_and_recovery"]["immutable_put"] == 2
+    assert result["retry_and_readback"]["pointer_put"] == 2
+    assert not result["retry_and_readback"].get("immutable_put")
+    assert observed == [(BASE, False), (NEXT, True), (BASE, False), (NEXT, True), (NEXT, False)]
+
+
+@pytest.mark.needs_data
+def test_isolated_r2_runtime_serves_the_restored_manifest_via_active_pointer(
+    tmp_path, restored_data, monkeypatch
+):
+    from nbatools.data import data_source
+    from tools.daily_probe import reference_samples
+
+    instant = store.read(restored_data / evidence.SLICE / evidence.RECEIPT)["observed_at"]
+    prior = dict(
+        schema_version=1,
+        generation_id=restored_data.name,
+        previous_generation_id=None,
+        manifest_sha256=store.digest(restored_data / MANIFEST_PATH),
+        published_at=instant,
+    )
+    # Ambient pins must have no influence on a drill resolving its own pointer.
+    monkeypatch.setenv("NBATOOLS_DATA_GENERATION", "other-generation")
+    bucket = release._DrillBucket(restored_data, prior)
+    try:
+        served = bucket.serve(restored_data, instant, tmp_path)
+    finally:
+        data_source.reset_data_source_cache()
+    assert served["generation"] == restored_data.name
+    assert served["answers"] == store.answer_hashes(reference_samples(restored_data))
+    assert served["monitor"] and served["ready"] and served["health"] == "ok"
+    assert bucket.calls and set(bucket.calls) == {"get"}

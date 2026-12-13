@@ -8,15 +8,21 @@ backup, and a probe of the actual serving application. Its target is disabled.
 from __future__ import annotations
 
 import json
+import os
 import re
+from collections import Counter
 from contextlib import closing
 from dataclasses import asdict
 from datetime import UTC, datetime
+from io import BytesIO
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 from uuid import uuid4
 
 from nbatools.data.generation_manifest import MANIFEST_PATH, manifest_bytes
 from nbatools.operations.daily_evidence import SWITCH, DailyAuthority, sha, verify_daily_receipt
+from nbatools.operations.recovery_drill import _InMemoryR2Client
 from nbatools.pipeline import generation_publication as objects
 from nbatools.pipeline.generation_publication import (
     GenerationConflictError,
@@ -295,3 +301,164 @@ def publish(
             raise
         _decision(journal, intent, "verified")
         return final
+
+
+class _DrillBucket(_InMemoryR2Client):
+    """Reuse the recovery drill's conditional API. Borrow parent files read-only."""
+
+    def __init__(self, parent, pointer):
+        super().__init__()
+        manifest = check_tree(parent, pointer["manifest_sha256"])
+        self.paths = {
+            item.object_key(parent.name, key): (parent / key, item.sha256)
+            for key, item in inventory(manifest).items()
+        }
+        self.paths[f"generations/{parent.name}/{MANIFEST_PATH}"] = (
+            parent / MANIFEST_PATH,
+            pointer["manifest_sha256"],
+        )
+        self.objects[objects.ACTIVE_GENERATION_PATH.as_posix()] = store.encode(pointer)
+        self.calls = []
+        self.immutable_bytes = 0
+
+    def _header(self, Bucket, Key):
+        if Key in self.paths:
+            path, digest = self.paths[Key]
+            return dict(
+                ContentLength=path.stat().st_size, Metadata={objects.SHA256_METADATA_KEY: digest}
+            )
+        return super().head_object(Bucket=Bucket, Key=Key)
+
+    def head_object(self, *, Bucket, Key):
+        self.calls.append("head")
+        return self._header(Bucket, Key)
+
+    def get_object(self, *, Bucket, Key):
+        self.calls.append("get")
+        header = self._header(Bucket, Key)
+        raw = self.paths[Key][0].read_bytes() if Key in self.paths else self.objects[Key]
+        return dict(header, Body=BytesIO(raw))
+
+    def get_paginator(self, name):
+        if name != "list_objects_v2":
+            raise ValueError("Unexpected drill operation")
+        return self
+
+    def paginate(self, *, Bucket):
+        sizes = [path.stat().st_size for path, _ in self.paths.values()]
+        sizes += [len(raw) for raw in self.objects.values()]
+        for start in range(0, len(sizes), 1000):
+            self.calls.append("list")
+            yield dict(Contents=[dict(Size=n) for n in sizes[start : start + 1000]])
+
+    def put_object(self, **request):
+        key = request["Key"]
+        if key in self.paths or request["Bucket"] != "isolated":
+            raise GenerationConflictError("Attempt to replace a protected object")
+        response = super().put_object(**request)
+        if key == objects.ACTIVE_GENERATION_PATH.as_posix():
+            self.calls.append("pointer_put")
+        else:
+            self.calls.append("immutable_put")
+            self.immutable_bytes += len(self.objects[key])
+        return response
+
+    def serve(self, root, stamp, cache):
+        """Exercise the actual R2 reader, runtime pointer selection and HTTP answers offline."""
+        from fastapi.testclient import TestClient
+
+        from nbatools.data import data_source
+        from nbatools.http.api import app
+        from nbatools.operations.readiness import replay_time
+        from tools import daily_probe
+
+        expected = daily_probe.reference_samples(root)
+        checked = datetime.fromisoformat(stamp)
+        reader = SimpleNamespace(get_object=self.get_object, head_object=self.head_object)
+        config = data_source.R2Config("offline", "", "", "isolated")
+        env = {"DATA_SOURCE": "r2", data_source.R2_CACHE_DIR_ENV: str(cache)}
+        with (
+            patch.dict(os.environ, env, clear=True),
+            patch.object(data_source, "load_r2_config", return_value=config),
+            patch.object(data_source, "create_r2_client", return_value=reader),
+            replay_time(checked),
+            TestClient(app) as api,
+        ):
+            return daily_probe._exercise(api, root.name, checked, expected)
+
+
+def rehearse_switch(store: Path, receipt: dict, authority: DailyAuthority, work: Path):
+    """Exercise failure, recovery and retry in one isolated process with a shared reader."""
+    from nbatools.data.data_source import reset_data_source_cache
+    from tools import daily_store
+
+    for path in (store, work):
+        daily_store._local(path)
+    generation = verify_daily_receipt(receipt, authority, rehearsal=True)
+    final = daily_store.publication_pointer(receipt)
+    if store in work.parents or (store / daily_store.POINTER).read_bytes() != daily_store.encode(
+        final
+    ):
+        raise ValueError("Expected a verified local head and separate new drill directory")
+    work.mkdir(mode=0o700)
+    previous = daily_store.previous_pointer(store, receipt)
+    parent = store / daily_store.TREES / previous["generation_id"]
+    stage = store / daily_store.TREES / generation
+    client = _DrillBucket(parent, previous)
+    key = objects.ACTIVE_GENERATION_PATH.as_posix()
+    old = client.objects[key]
+    cache = work / "cache"
+    options = dict(
+        stage=stage, receipt=receipt, authority=authority, backup=store / "backups" / generation
+    )
+
+    def probe(selected):
+        return client.serve(store / daily_store.TREES / selected, receipt["checked_at"], cache)
+
+    class InterruptedAfterSwitch(Exception):
+        pass
+
+    def interrupt(selected):
+        if probe(selected) != receipt["candidate_probe"]:
+            raise ValueError("Pending object-store answers differ from the candidate")
+        raise InterruptedAfterSwitch
+
+    reset_data_source_cache()
+    try:
+        before = client.serve(parent, previous["published_at"], cache)
+        start = len(client.calls)
+        try:
+            publish(client, "isolated", **options, probe=interrupt, journal=work / "failure")
+        except InterruptedAfterSwitch:
+            pass
+        else:
+            raise ValueError("Failed service probe did not stop publication")
+        if (
+            client.objects[key] != old
+            or client.serve(parent, previous["published_at"], cache) != before
+        ):
+            raise ValueError("Failed object switch did not restore the exact prior service")
+        retry = len(client.calls)
+        saved = publish(client, "isolated", **options, probe=probe, journal=work / "retry")
+        if (
+            saved != receipt
+            or client.objects[key] != daily_store.encode(final)
+            or probe(generation) != receipt["served_probe"]
+            or "immutable_put" in client.calls[retry:]
+        ):
+            raise ValueError("Retry changed immutable objects or failed the active reader check")
+        return dict(
+            state="verified",
+            target="isolated",
+            production_writes=0,
+            replay=True,
+            generation=generation,
+            restored_generation=parent.name,
+            restored_answers=before["answers"],
+            served_answers=saved["served_probe"]["answers"],
+            immutable_bytes=client.immutable_bytes,
+            failed_switch_and_recovery=dict(Counter(client.calls[start:retry])),
+            retry_and_readback=dict(Counter(client.calls[retry:])),
+        )
+    finally:
+        reset_data_source_cache()
