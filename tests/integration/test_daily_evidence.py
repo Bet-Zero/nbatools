@@ -48,6 +48,22 @@ def transition(restored_data):
     records = {r["name"]: r for r in after["validation"]["datasets"]}
     assert set(records) >= evidence.DAILY_DATASETS
     records["player_game_stats"]["file_sha256"] = "1" * 64
+    current = (restored_data / evidence.ROSTER_PROOF).is_file()
+    observed = {}
+    if current:
+        # Model a same-slate correction over the complete product. Both derived
+        # proofs must be rebound, even when their statistical totals are unchanged.
+        context = json.loads((restored_data / "metadata/context-sources.json").read_bytes())
+        files = {
+            name: value
+            for name, value in context["files"].items()
+            if name in evidence.CURRENT_INPUTS
+        }
+        for path, name in evidence.TURNOVER_FILES.items():
+            files[name] = evidence.sha((restored_data / path).read_bytes())
+        assert files.keys() == evidence.CURRENT_INPUTS
+        after["current_inputs"] = dict(revision="b" * 40, files=files)
+        observed = dict(supplements=files, added_game_ids=[], capture_mode="live")
     revised = json.dumps(after, sort_keys=True)
     inputs = {
         row["path"]: row["file_sha256"]
@@ -55,11 +71,18 @@ def transition(restored_data):
         if row["name"] in evidence.DAILY_DATASETS
     }
     inputs[evidence.RECEIPT] = evidence.sha(revised.encode())
-    generation = evidence.candidate_name(inputs, approved.base_manifest_sha256)
     changed = {
         str(evidence.SLICE / path): inputs[path]
         for path in (evidence.RECEIPT, records["player_game_stats"]["path"])
     }
+    if current:
+        changed.update({evidence.TURNOVER_PROOF: "4" * 64, evidence.ROSTER_PROOF: "5" * 64})
+        inputs = {
+            item["path"]: changed.get(item["path"], item["sha256"])
+            for item in base["files"]
+            if item["path"] in evidence.CURRENT_FILES
+        }
+    generation = evidence.candidate_name(inputs, approved.base_manifest_sha256, current=current)
     items = deepcopy(base["files"])
     for item in items:
         item.pop("storage_generation", None)
@@ -106,6 +129,7 @@ def transition(restored_data):
         schema_version=1,
         publication_state=evidence.REHEARSAL,
         target="isolated",
+        replay=False,
         workflow_sha=approved.code_sha,
         base_generation=approved.base_generation,
         base_receipt_sha256=approved.base_receipt_sha256,
@@ -118,6 +142,7 @@ def transition(restored_data):
         slice=revised,
         checked_at=checked,
         observation=dict(
+            **observed,
             source_revision="b" * 40,
             source_committed_at=checked,
             sources=sources,
@@ -257,6 +282,7 @@ def scheduled_release(approval, receipt):
     )
     tag = "data-publication-23"
     hosted["workflow_run_id"] = "23"
+    hosted["hosted_observed_at"] = receipt["checked_at"]
     body = json.dumps(hosted).encode()
     bot = {"login": "github-actions[bot]"}
     asset = dict(
@@ -328,7 +354,7 @@ def test_github_schedule_requires_external_revision_and_success(transition):
         dict(production_writes=0),
         dict(production_writes=True),
     ):
-        with pytest.raises(ValueError, match="target"):
+        with pytest.raises(ValueError, match="target|capture mode|simulated"):
             evidence.verify_daily_receipt(dict(hosted, **contradictory), approval, rehearsal=False)
     for key, invalid in (
         ("updated_at", "1990-01-01T00:00:00Z"),
@@ -467,6 +493,21 @@ def test_monitor_cli_binds_scheduled_receipt_and_actual_answers(
         result = run(invalid, 1)
         assert result["notification_required"] and not result["cases"] and not seen
     assert run(args, 0)["policy"]["normal_requests_per_run"] == len(seen) == 7
+    snapshot = {}
+    assert daily_probe.scheduled_monitor(
+        "https://isolated.invalid", generation, approval.answers_sha256, observation=snapshot
+    )["ok"]
+    assert snapshot == dict(
+        generation=generation,
+        cutoff=cutoff,
+        health="ok",
+        ready=True,
+        freshness="fresh",
+        monitor=True,
+        missing_due_games=[],
+        answers=hashes,
+        served_at=checked.isoformat(),
+    )
     for path_name in stamps:
         for invalid in (
             None,

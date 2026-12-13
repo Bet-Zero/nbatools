@@ -264,7 +264,7 @@ def scheduled_monitor(base_url, generation, answers_sha256, *, observation=None)
                 ready=ready["ready"],
                 freshness=fresh["status"],
                 monitor=report.ok,
-                missing_due_games=ready["missing_due_game_ids"],
+                missing_due_games=ready["slices"][-1]["missing_due_game_ids"],
                 answers=answer_hashes(answers),
                 served_at=max(stamps).isoformat(),
             )
