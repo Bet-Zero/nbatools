@@ -114,3 +114,39 @@ def test_current_rookies_and_traded_players_require_actual_evidence():
     for history in ({11, 12, 13}, {12}):
         with pytest.raises(ValueError, match="Rookie"):
             season_roster(roster, directory, players, history, 2026)
+
+
+def test_departed_rookie_requires_verified_exp_from_the_same_season():
+    players = pd.DataFrame(
+        dict(
+            player_id=[11, 12],
+            player_name=["A", "B"],
+            team_id=[7, 8],
+            team_abbr=["X", "Y"],
+            season="2026-27",
+        )
+    )
+    roster = players.iloc[[1]].assign(experience_years=["5"], position=["C"])
+    directory = pd.DataFrame(dict(PERSON_ID=[11, 12], FROM_YEAR=[2025, 2021], POSITION=["G", "C"]))
+    earlier = players[["season", "player_id"]].assign(experience_years=[0, 5])
+
+    def qualify(service, history=frozenset({12})):
+        return season_roster(roster, directory, players, history, 2026, previous_service=service)
+
+    verified = qualify(earlier).set_index("player_id")
+    assert verified.loc[11, "team_id"] == 7 and verified.loc[11, "is_rookie"] == 1
+    assert verified.loc[11, "evidence"] == "appearance_and_player_index"
+    assert pd.isna(verified.loc[11, "experience_years"])  # Served by the separate service proof.
+    for bad in (
+        None,
+        earlier.assign(season="2025-26"),
+        earlier.assign(experience_years=[0, 4]),
+        earlier.assign(experience_years=[1, 5]),
+        earlier.assign(experience_years=[None, 5]),
+        earlier.assign(player_id=[11, 11]),
+        earlier.assign(player_id=[11, 22]),
+    ):
+        with pytest.raises(ValueError):
+            qualify(bad)
+    with pytest.raises(ValueError, match="Rookie"):
+        qualify(earlier, {11, 12})

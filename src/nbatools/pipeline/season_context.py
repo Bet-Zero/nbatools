@@ -134,7 +134,9 @@ def normalize_advanced(log, season, kind):
     ].sort_values(SIDE)
 
 
-def season_roster(rosters, directory, players, prior_participants, first_year):
+def season_roster(
+    rosters, directory, players, prior_participants, first_year, *, previous_service=None
+):
     """Preserve official R/EXP, and keep players who left before the roster snapshot.
 
     A departed player's previous appearance establishes veteran status. It
@@ -154,6 +156,22 @@ def season_roster(rosters, directory, players, prior_participants, first_year):
     ids = pd.Index(players.player_id.unique())
     appeared = ids.isin(prior_participants)
     explicit = listed.experience_years.reindex(ids)
+    if previous_service is not None:
+        # A waived rookie can disappear from today's team lists. Earlier official
+        # EXP still establishes eligibility for this season, never team membership.
+        prior = previous_service.set_index("player_id")
+        season = f"{first_year}-{(first_year + 1) % 100:02d}"
+        years = prior.experience_years
+        if (
+            not prior.season.eq(season).all()
+            or not prior.index.is_unique
+            or not prior.index.isin(ids).all()
+            or not (years.ge(0) & years.mod(1).eq(0)).all()
+            or years.isna().any()
+            or explicit.reindex(prior.index).fillna(years).ne(years).any()
+        ):
+            raise ValueError("Earlier official service years conflict with the current season")
+        explicit = explicit.fillna(years)
     began = pd.to_numeric(directory.FROM_YEAR.reindex(ids))
     if (
         began.isna().any()
