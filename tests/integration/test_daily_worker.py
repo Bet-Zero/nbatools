@@ -19,6 +19,7 @@ def test_no_ambient_writer_or_synthetic_scheduler_authority(monkeypatch):
         run_attempt="1",
         run_id="321",
         event_name="schedule",
+        schedule="17 9 * * *",
     )
     admitted = []
 
@@ -33,6 +34,9 @@ def test_no_ambient_writer_or_synthetic_scheduler_authority(monkeypatch):
             binding(dict(event, **{name: "wrong"})).authorize(CODE)
     assert not admitted
     assert binding(event).authorize(CODE) == "321"
+    with pytest.raises(ValueError, match="disabled"):
+        binding(dict(event, schedule="47 */2 * * *")).authorize(CODE)
+    assert binding(dict(event, schedule="47 */2 * * *")).authorize(CODE, "monitor") == "321"
     with pytest.raises(ValueError, match="allowances"):
         worker.Scheduled(object(), "dummy", event, lambda: None).authorize(CODE)
 
@@ -143,8 +147,113 @@ def test_inconsistent_worker_does_not_begin_acquisition(job):
         dispatch(root, vault, 14)
 
 
+@pytest.mark.parametrize("task", ["monitor", "restore"])
+def test_read_only_responsibilities_cannot_reconcile_pointers(job, task):
+    root, vault, _ = job
+    head = store.read(vault / worker.HEAD)
+    pending = dict(head, transaction={"directory": "a" * 32})
+    worker._commit(vault, head, pending)
+    with pytest.raises(ValueError, match="protected update worker"):
+        worker.run(root, vault, task)
+    assert store.read(vault / worker.HEAD) == pending
+
+
 def test_preexisting_basic_or_intermediate_seed_cannot_initialize(job):
     root, vault, seed = job
     (root / store.POINTER).write_bytes(store.encode(dict(seed, receipt_sha256=store.SEED_RECEIPT)))
     with pytest.raises(ValueError, match="complete qualification"):
         worker.initialize(root, vault.parent / "different")
+
+
+def test_one_disabled_scheduler_template_covers_every_dispatch_slot():
+    import re
+
+    path = store.ROOT / "tools/daily-core-refresh.yml.disabled"
+    text = path.read_text()
+    assert not (store.ROOT / ".github/workflows/daily-core-refresh.yml").exists()
+    assert re.findall(r'cron: "([^"]+)"', text) == list(worker.SLOTS)
+    assert text.count("timezone: America/Detroit") == 2
+    assert "if: ${{ false }}" in text
+    assert "contents: read" in text and "cancel-in-progress: false" in text
+    assert all(term not in text for term in ["secrets.", "upload-artifact", "contents: write"])
+    assert "tools.daily_worker slot" in text and worker.publication.SCHEDULED_BUCKET is None
+
+
+def test_protected_claim_records_final_writes_and_deduplicates(job, monkeypatch):
+    root, vault, _ = job
+    real_clock = datetime(2026, 12, 12, 14, 17, tzinfo=UTC)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, zone):
+            return real_clock
+
+    monkeypatch.setattr(worker.jobs, "datetime", Clock)
+    calls = []
+
+    def run(*args, **kwargs):
+        calls.append(1)
+        return dict(state="verified", switch=dict(production_writes=5))
+
+    def invoke():
+        return worker.jobs.run(
+            root, "update", claims=vault, advance=run, monitor=run, scheduled=True
+        )
+
+    assert invoke()["production_writes"] == 5
+    assert invoke()["target"] == "r2" and len(calls) == 1
+    with pytest.raises(ValueError, match="real clock"):
+        worker.jobs.run(
+            root, "update", claims=vault, advance=run, monitor=run, scheduled=True, at=real_clock
+        )
+
+
+def test_cold_worker_retention_reopens_hash_bound_predecessor_manifests(job, monkeypatch):
+    root, _, _ = job
+    path = "raw/games/demo.csv"
+    old = dict(
+        generation_id="first",
+        schema_version=1,
+        files=[dict(path=path, size_bytes=123, sha256="a" * 64)],
+    )
+    current = dict(
+        generation_id="latest",
+        schema_version=2,
+        files=[dict(path=path, size_bytes=123, sha256="a" * 64, storage_generation="first")],
+    )
+    for doc in (old, current):
+        name = doc["generation_id"]
+        raw = worker.jobs.manifest_bytes(doc)
+        folder = root / "backups" / name
+        folder.mkdir(parents=True)
+        (folder / "backup-receipt.json").write_bytes(
+            store.encode(dict(generation_id=name, manifest_sha256=store.sha(raw), archive_bytes=4))
+        )
+    (folder / "generation.zip").write_bytes(b"test")
+    store._write_once(root / store.TREES / "latest" / worker.jobs.MANIFEST_PATH, raw)
+    record = dict(base_manifest=old)
+    key = store.sha(store.encode(record))
+    store._write_once(root / "receipts" / f"{key}.json", store.encode(record))
+    pointer = dict(
+        generation_id="latest",
+        manifest_sha256=store.sha(raw),
+        receipt_sha256=key,
+        previous_generation_id="first",
+    )
+    prior = dict(
+        generation_id="first",
+        manifest_sha256=store.sha(worker.jobs.manifest_bytes(old)),
+        previous_generation_id=None,
+    )
+    monkeypatch.setattr(store, "verified_active", lambda *args: pointer)
+    monkeypatch.setattr(store, "previous_pointer", lambda *args: prior)
+    result = worker.jobs.retention(root)
+    assert result["known_objects"] == 3 and result["deleted_objects"] == 0
+    assert result["backup_archive_bytes"] == 8 and result["backup_archives_not_on_this_worker"] == [
+        "first"
+    ]
+    assert result["retained"] == ["latest", "first"]
+    old["files"][0]["size_bytes"] = 124
+    (root / "receipts" / f"{key}.json").write_bytes(store.encode(record))
+    with pytest.raises(ValueError, match="original manifest"):
+        worker.jobs.retention(root)

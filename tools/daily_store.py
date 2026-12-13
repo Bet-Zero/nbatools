@@ -54,6 +54,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Original public backup receipt for registered activation 47599250351.
 SEED_RECEIPT = "75ee953c5f251ad777e9e9f1b8ecd40099be00ce9d9daf520eed6b3626358e76"
 SEED = "qualified-current-core-2026-v2-20261205"
+COMPLETE_QUALIFICATION = "130b90d40ddedbfc63cf254d7d93c0ff0bcaf607e35276a0f153a57c21d50813"
 # Approved *rehearsal* baselines only. A qualification is an independent operation
 # and never enters a daily switch or a hosted activation.
 QUALIFIED = {
@@ -82,7 +83,7 @@ QUALIFIED = {
         "801da27613d6fcf9fc57d7e851f85625d74dc2cf706037e7576d97df2f460028",
         "2026-12-12T13:47:00+00:00",
     ),
-    "130b90d40ddedbfc63cf254d7d93c0ff0bcaf607e35276a0f153a57c21d50813": (
+    COMPLETE_QUALIFICATION: (
         "clocks-92425ddae92e39a0e060630d",
         "996d0ed1d26d5679d846027554738e82ac43601c7a21d0f07e3d39425991ca21",
         "2026-12-12T13:47:00+00:00",
@@ -173,7 +174,9 @@ def _finish_seed(store, code, pointer):
     return pointer
 
 
-def seed_qualified(store: Path, source: Path, *, cache: Path | None = None):
+def seed_qualified(
+    store: Path, source: Path, *, cache: Path | None = None, inputs: Path | None = None
+):
     """Initialize an isolated store from the exact separately checked product variant."""
     _local(store)
     code = code_revision()
@@ -185,8 +188,16 @@ def seed_qualified(store: Path, source: Path, *, cache: Path | None = None):
     original = source / TREES / generation
     if original.resolve() in store.parents:
         raise ValueError("The rehearsal cannot be created inside the qualified tree")
+    if inputs:
+        if cache or inputs.resolve() in store.parents or key != COMPLETE_QUALIFICATION:
+            raise ValueError("Rebuild inputs require the complete product and a separate worker")
+        cache = inputs / "daily/sources"
     check_tree(original, pin)
     _new_store(store, cache)
+    if inputs:
+        from tools.daily_supplements import reuse_qualified_inputs
+
+        reuse_qualified_inputs(original, inputs, SourceCache(store / "cache"))
     target = store / TREES / generation
     shutil.copytree(original, target)
     check_tree(target, pin)

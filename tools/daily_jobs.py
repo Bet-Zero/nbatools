@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from time import monotonic
 
-from nbatools.data.generation_manifest import MANIFEST_PATH, parse_generation_files
+from nbatools.data.generation_manifest import MANIFEST_PATH, manifest_bytes, parse_generation_files
 from nbatools.pipeline.generation_refresh import plan_retention
 from tools import daily_store as store
 from tools import daily_update as update
@@ -86,6 +86,14 @@ def _claim(path, base, due):
     task = base["task"]
     stamp, first = slot(task, checked)
     expected = dict(base, checked_at=checked.isoformat(), slot=due.isoformat())
+    if base["target"] == "r2":
+        if saved["state"] == "verified":
+            writes = saved["result"]["switch"]["production_writes"]
+            if type(writes) is not int or writes < 2:
+                raise ValueError("Missing protected switch writes")
+            expected["production_writes"] = writes
+        elif saved["state"] in {"unchanged", "healthy", "restored"}:
+            expected["production_writes"] = 0
     if (
         store.encode({key: saved[key] for key in expected}) != store.encode(expected)
         or stamp != due
@@ -113,8 +121,21 @@ def _claim(path, base, due):
     return saved
 
 
-def run(root, task, *, at=None, replay=None, exact=None, advance=None, monitor=None, claims=None):
+def run(
+    root,
+    task,
+    *,
+    at=None,
+    replay=None,
+    exact=None,
+    advance=None,
+    monitor=None,
+    claims=None,
+    scheduled=False,
+):
     """One claim and receipt per due slot. Real scheduling and notification delivery are absent."""
+    if scheduled and (at or replay or exact or not advance or not monitor or not claims):
+        raise ValueError("Protected jobs require a real clock and the complete scheduler handoff")
     try:
         return _run(
             root,
@@ -125,14 +146,20 @@ def run(root, task, *, at=None, replay=None, exact=None, advance=None, monitor=N
             advance=advance,
             monitor=monitor,
             claims=claims or root,
+            scheduled=scheduled,
         )
     except store.StoreBusy:
         return _deferred(
-            dict(task=task, target="isolated", production_writes=0, replay=at is not None)
+            dict(
+                task=task,
+                target="r2" if scheduled else "isolated",
+                production_writes=0,
+                replay=at is not None,
+            )
         )
 
 
-def _run(root, task, *, at, replay, exact, advance, monitor, claims):
+def _run(root, task, *, at, replay, exact, advance, monitor, claims, scheduled):
     now = at or datetime.now(UTC)
     due, first = slot(task, now)
     if due is None:
@@ -142,8 +169,8 @@ def _run(root, task, *, at, replay, exact, advance, monitor, claims):
     path = _record(claims, task, due, replay=at is not None)
     with store.exclusive(root) as code:
         base = dict(
-            target="isolated",
-            production_writes=0,
+            target="r2" if scheduled else "isolated",
+            production_writes=None if scheduled else 0,
             task=task,
             slot=due.isoformat(),
             checked_at=now.isoformat(),
@@ -220,6 +247,11 @@ def _run(root, task, *, at, replay, exact, advance, monitor, claims):
         if result["state"] in {"verified", "healthy", "unchanged", "restored"}
         else None,
     )
+    if scheduled:
+        if result["state"] == "verified":
+            response["production_writes"] = result["switch"]["production_writes"]
+        elif result["state"] != "failed":
+            response["production_writes"] = 0
     _write(path, response)
     return response
 
@@ -234,24 +266,42 @@ def retention(root):
         sizes = {}
         objects = {}
         backups = 0
+        previous_manifest = None
+        off_worker = []
         while True:
             generation = pointer["generation_id"]
             ordered.append(generation)
             path = root / store.TREES / generation / MANIFEST_PATH
-            if store.digest(path) != pointer["manifest_sha256"]:
+            # A fresh worker restores just the active tree. Each validated
+            # successor also carries the complete hash-bound base manifest.
+            raw = path.read_bytes() if path.is_file() else manifest_bytes(previous_manifest)
+            if store.sha(raw) != pointer["manifest_sha256"]:
                 raise ValueError("Retention needs every original manifest")
-            sizes[generation] = path.stat().st_size
-            entries = parse_generation_files(store.read(path), generation)
+            sizes[generation] = len(raw)
+            entries = parse_generation_files(json.loads(raw), generation)
             manifests[generation] = entries
             for name, item in entries.items():
                 key = item.object_key(generation, name)
                 identity = (item.size_bytes, item.sha256)
                 if objects.setdefault(key, identity) != identity:
                     raise ValueError("Conflicting reused bytes")
-            backups += (root / "backups" / generation / "generation.zip").stat().st_size
+            folder = root / "backups" / generation
+            backup = store.read(folder / "backup-receipt.json")
+            archive = folder / "generation.zip"
+            if (
+                backup["generation_id"] != generation
+                or backup["manifest_sha256"] != pointer["manifest_sha256"]
+            ):
+                raise ValueError("Unexpected archived generation")
+            if not archive.is_file():
+                off_worker.append(generation)
+            elif archive.stat().st_size != backup["archive_bytes"]:
+                raise ValueError("Unexpected archived size")
+            backups += backup["archive_bytes"]
             if pointer["previous_generation_id"] is None:
                 break
             record = store.read(root / "receipts" / f"{pointer['receipt_sha256']}.json")
+            previous_manifest = record["base_manifest"]
             pointer = store.previous_pointer(root, record)
         keep = {current["generation_id"], current["previous_generation_id"]}
         planned = plan_retention(ordered, manifests, sizes, protected=keep, keep=4)
@@ -273,6 +323,7 @@ def retention(root):
             known_data_and_manifest_bytes=bytes_known,
             known_objects=len(objects) + len(sizes),
             backup_archive_bytes=backups,
+            backup_archives_not_on_this_worker=off_worker,
             proposed_objects=len(planned.proposed_deletions),
             proposed_bytes=sum(planned.proposed_deletions.values()),
             external_usage_and_origin_manifest_bytes_unknown=True,

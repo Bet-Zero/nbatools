@@ -31,7 +31,7 @@ from tools.daily_publication import _DrillBucket
 from tools.r2_publication import REGISTRY, bucket_budget
 from tools.rebuild_candidate import _initial_storage
 
-CLOCKS_QUALIFICATION = "130b90d40ddedbfc63cf254d7d93c0ff0bcaf607e35276a0f153a57c21d50813"
+CLOCKS_QUALIFICATION = daily_store.COMPLETE_QUALIFICATION
 
 
 class _Preview(_DrillBucket):

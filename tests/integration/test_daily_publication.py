@@ -1,7 +1,7 @@
 """Object publication against a private in-memory bucket and miniature local backups."""
 
 import json
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import datetime, timedelta
 
 import pytest
@@ -225,9 +225,8 @@ def test_relabelled_or_expired_run_cannot_stage_even_one_object(transaction, mon
     assert not client.put_order
 
 
-def test_injected_scheduled_store_binds_the_actual_serving_time_and_final_receipt(
-    transaction, monkeypatch
-):
+@pytest.fixture
+def protected_transaction(transaction, monkeypatch):
     client, args = transaction
     monkeypatch.setattr(release, "SCHEDULED_BUCKET", "dummy")
     when = datetime.fromisoformat(NOW) + timedelta(minutes=1)
@@ -245,6 +244,13 @@ def test_injected_scheduled_store_binds_the_actual_serving_time_and_final_receip
     )
     probe = args["probe"]
     args["probe"] = lambda generation: dict(probe(generation), served_at=when.isoformat())
+    return client, args, when
+
+
+def test_injected_scheduled_store_binds_the_actual_serving_time_and_final_receipt(
+    protected_transaction,
+):
+    client, args, when = protected_transaction
     result = release.publish(client, "dummy", **args)
     assert result["hosted_observed_at"] == when.isoformat()
     assert result["production_writes"] == 4
@@ -252,6 +258,85 @@ def test_injected_scheduled_store_binds_the_actual_serving_time_and_final_receip
     assert result["target"] == "r2"
     assert json.loads(client.objects[POINTER]) == store.publication_pointer(result)
     assert evidence.verify_daily_receipt(result, args["authority"], rehearsal=False) == NEXT
+
+
+@pytest.mark.parametrize("lost", ["pending", "final"])
+def test_new_worker_resolves_the_protected_journal_after_lost_ack(
+    protected_transaction, monkeypatch, tmp_path, lost
+):
+    from tools import daily_worker as worker
+
+    client, args, when = protected_transaction
+    pins = args["authority"]
+    vault = tmp_path / "state"
+    directory = vault / ("f" * 32)
+    directory.mkdir(parents=True)
+    args["journal"] = directory / "publication"
+
+    def observe(generation):
+        assert generation == NEXT
+        assert json.loads(client.objects[POINTER])["pending_publication"] == store.digest(
+            args["journal"] / "intent.json"
+        )
+        return dict(args["receipt"]["served_probe"], served_at=when.isoformat())
+
+    args["probe"] = observe
+    data = {
+        "proposal.json": store.encode(args["receipt"]),
+        "authority.json": store.encode(asdict(pins)),
+        "worker.zip": b"protected worker",
+    }
+    for name, raw in data.items():
+        store._write_once(directory / name, raw)
+    previous = dict(
+        generation_id=BASE, code_sha=pins.code_sha, receipt_sha256=pins.base_receipt_sha256
+    )
+    head = dict(
+        previous,
+        transaction=dict(
+            directory=directory.name,
+            local_pointer={},
+            proposal_sha256=store.sha(data["proposal.json"]),
+            authority_sha256=store.sha(data["authority.json"]),
+            worker_sha256=store.sha(data["worker.zip"]),
+        ),
+    )
+    worker._commit(vault, None, head)
+    monkeypatch.setattr(store, "code_revision", lambda: pins.code_sha)
+    get = client.get_object
+
+    def unavailable(**kwargs):
+        current = json.loads(client.objects[POINTER])
+        if current["generation_id"] == NEXT and ("pending_publication" in current) == (
+            lost == "pending"
+        ):
+            raise TimeoutError("the runner lost its connection")
+        return get(**kwargs)
+
+    with monkeypatch.context() as offline:
+        offline.setattr(client, "get_object", unavailable)
+        with pytest.raises(objects.GenerationPublicationError):
+            release.publish(client, "dummy", **args)
+    assert not (args["journal"] / "result.json").exists()
+    scheduled = worker.Scheduled(client, "dummy", {}, lambda: True)
+    root = tmp_path / "uninitialized"
+    with pytest.raises(ValueError, match="Protected scheduler"):
+        worker._reconcile(root, vault, head, None)
+    with pytest.raises(ValueError, match="protected pins"):
+        worker._reconcile(
+            root,
+            vault,
+            dict(head, transaction=dict(head["transaction"], worker_sha256="0" * 64)),
+            scheduled,
+        )
+    resolved = worker._reconcile(root, vault, head, scheduled)
+    assert store.read(vault / worker.HEAD) == resolved
+    assert "transaction" not in resolved and not root.exists()
+    assert resolved["generation_id"] == (BASE if lost == "pending" else NEXT)
+    assert resolved["generation_id"] == json.loads(client.objects[POINTER])["generation_id"]
+    writes = len(client.put_order)
+    assert worker._reconcile(root, vault, resolved, scheduled) == resolved
+    assert len(client.put_order) == writes
 
 
 @pytest.mark.parametrize(

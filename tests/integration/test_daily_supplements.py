@@ -153,3 +153,34 @@ def test_probe_checks_new_team_turnovers_against_the_receipted_official_counts(t
     (tmp_path / path).write_bytes(b"{}")
     with pytest.raises(ValueError, match="Unverified"):
         probe._team_turnovers(tmp_path, 1, ["a"])
+
+
+def test_prime_a_fresh_worker_from_checked_inputs_only(tmp_path):
+    from tools.daily_supplements import reuse_qualified_inputs
+    from tools.readiness_refresh import SourceCache
+
+    parent = tmp_path / "candidate"
+    inputs = tmp_path / "inputs"
+    (parent / "metadata").mkdir(parents=True)
+    (inputs / "context").mkdir(parents=True)
+    data = b'{"resultSets":[]}'
+    hashes = {
+        name: daily.sha(data) for name in daily.CURRENT_INPUTS - set(daily.TURNOVER_FILES.values())
+    }
+    (parent / "metadata/context-sources.json").write_text(
+        json.dumps(dict(revision="c" * 40, files=hashes))
+    )
+    for name in hashes:
+        (inputs / "context" / name.replace("/", "-")).write_bytes(data)
+    for name in daily.TURNOVER_FILES:
+        path = parent / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    cache = SourceCache(tmp_path / "source")
+    reuse_qualified_inputs(parent, inputs, cache)
+    assert len(cache.data["mirror"]) == len(daily.CURRENT_INPUTS)
+    (inputs / "context" / next(iter(hashes)).replace("/", "-")).write_bytes(b"{}")
+    other = SourceCache(tmp_path / "other")
+    with pytest.raises(ValueError, match="changed"):
+        reuse_qualified_inputs(parent, inputs, other)
+    assert not other.data["mirror"]

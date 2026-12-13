@@ -333,7 +333,11 @@ def main():
     seed.add_argument("--cache", type=Path)
     qualified = actions.add_parser("seed-qualified")
     qualified.add_argument("--source", type=Path, required=True)
-    qualified.add_argument("--cache", type=Path)
+    retained = qualified.add_mutually_exclusive_group()
+    retained.add_argument("--cache", type=Path)
+    retained.add_argument(
+        "--inputs", type=Path, help="Prime the worker from the full product rebuild inputs"
+    )
     update = actions.add_parser("advance")
     update.add_argument("--replay", type=Path, help="Retained core observation directory")
     update.add_argument(
@@ -352,7 +356,7 @@ def main():
         if args.command == "seed":
             result = local.seed(store, args.archive, cache=args.cache)
         elif args.command == "seed-qualified":
-            result = local.seed_qualified(store, args.source, cache=args.cache)
+            result = local.seed_qualified(store, args.source, cache=args.cache, inputs=args.inputs)
         elif args.command == "advance":
             result = advance(store, replay=args.replay, exact=args.exact)
         elif args.command == "restore":

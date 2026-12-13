@@ -29,9 +29,15 @@ from tools import daily_store as store
 from tools import daily_update as update
 from tools.daily_data_trial import BASE_URL
 from tools.daily_probe import scheduled_monitor
-from tools.preview_storage import CLOCKS_QUALIFICATION
+from tools.daily_store import COMPLETE_QUALIFICATION as CLOCKS_QUALIFICATION
 
 HEAD = "verified.json"
+SLOTS = {
+    "17 9 * * *": "update",
+    "17 13 * * *": "update",
+    "47 */2 * * *": "monitor",
+    "43 11 1 * *": "restore",
+}
 
 
 @dataclass(frozen=True)
@@ -43,7 +49,7 @@ class Scheduled:
     event: dict
     check_allowance: object
 
-    def authorize(self, code):
+    def authorize(self, code, task="update"):
         event = self.event
         if (
             not publication.SCHEDULED_BUCKET
@@ -52,6 +58,7 @@ class Scheduled:
             or event.get("repository") != REPOSITORY
             or event.get("workflow_ref") != f"{REPOSITORY}/{WORKFLOW_PATH}@refs/heads/main"
             or event.get("event_name") != "schedule"
+            or SLOTS.get(event.get("schedule")) != task
             or event.get("ref") != "refs/heads/main"
             or event.get("sha") != code
             or event.get("run_attempt") != "1"
@@ -192,7 +199,20 @@ def _publish(root, vault, before, directory, scheduled):
             run_id = scheduled.authorize(code)
             proposal = dict(proposal, workflow_run_id=run_id)
             store._write_once(directory / "proposal.json", store.encode(proposal))
-            store._write_once(directory / "worker.json", store.encode(saved))
+            pending = dict(
+                before,
+                transaction=dict(
+                    directory=directory.name,
+                    authority_sha256=digest,
+                    worker_sha256=saved["sha256"],
+                    proposal_sha256=store.sha(store.encode(proposal)),
+                    local_pointer=pointer,
+                ),
+            )
+            # A replacement runner must find the journal even if the process
+            # stops after the last remote PUT but before recording the outcome.
+            _commit(vault, before, pending)
+            before = pending
             final = publication.publish(
                 scheduled.client,
                 scheduled.bucket,
@@ -228,6 +248,80 @@ def _restore_prior(root, previous, pending):
         )
 
 
+def _reconcile(root, vault, head, scheduled):
+    """Finish an interrupted private handoff using the existing conditional journal."""
+    if "transaction" not in head:
+        return head
+    previous = dict(head)
+    tx = previous.pop("transaction")
+    if (
+        scheduled is None
+        or not re.fullmatch("[0-9a-f]{32}", tx["directory"])
+        or previous["code_sha"] != store.code_revision()
+    ):
+        raise ValueError("Protected scheduler required for interrupted publication")
+    folder = vault / tx["directory"]
+    journal = folder / "publication"
+    pins = load_daily_authority(folder / "authority.json", tx["authority_sha256"])
+    proposal = store.read(folder / "proposal.json")
+    if (
+        pins.base_receipt_sha256 != previous["receipt_sha256"]
+        or pins.code_sha != previous["code_sha"]
+        or store.sha(store.encode(proposal)) != tx["proposal_sha256"]
+        or store.digest(folder / "worker.zip") != tx["worker_sha256"]
+    ):
+        raise ValueError("Interrupted publication differs from the protected pins")
+    publication._authorize(scheduled.client, scheduled.bucket, proposal, pins)
+    outcome = "restored"
+    if (journal / "intent.json").exists():
+        intent = store.read(journal / "intent.json")
+        if (
+            intent["bucket"] != scheduled.bucket
+            or intent["authority_sha256"] != tx["authority_sha256"]
+            or intent["proposal_sha256"] != tx["proposal_sha256"]
+        ):
+            raise ValueError("Interrupted journal does not cover this transaction")
+        if not (journal / "result.json").exists():
+            publication.recover(
+                scheduled.client,
+                scheduled.bucket,
+                journal=journal,
+                receipt=proposal,
+                authority=pins,
+            )
+        result = store.read(journal / "result.json")
+        outcome = result["state"]
+        if outcome not in {"verified", "restored"} or result["intent_sha256"] != store.sha(
+            store.encode(intent)
+        ):
+            raise ValueError("Invalid publication recovery decision")
+        if outcome == "restored":
+            publication._expect(scheduled.client, scheduled.bucket, intent["prior"].encode())
+    local = store.read(root / store.POINTER) if (root / store.POINTER).is_file() else None
+    if outcome == "verified":
+        final = store.read(journal / "receipt.json")
+        verify_daily_receipt(final, pins, rehearsal=False)
+        active = store.publication_pointer(final)
+        publication._expect(scheduled.client, scheduled.bucket, store.encode(active))
+        if local == tx["local_pointer"]:
+            with store.exclusive(root):
+                _attach(root, final, pins)
+        resolved = dict(
+            **active,
+            directory=tx["directory"],
+            code_sha=pins.code_sha,
+            hosted=True,
+            authority_sha256=tx["authority_sha256"],
+            worker_sha256=tx["worker_sha256"],
+        )
+    else:
+        if local == tx["local_pointer"]:
+            _restore_prior(root, store.previous_pointer(root, proposal), local)
+        resolved = previous
+    _commit(vault, head, resolved)
+    return resolved
+
+
 def run(root, vault, task, *, at=None, replay=None, exact=None, scheduled=None):
     """Claim a due slot once, including after a cold worker restart.
 
@@ -240,9 +334,12 @@ def run(root, vault, task, *, at=None, replay=None, exact=None, scheduled=None):
     if scheduled:
         if any(item is not None for item in (at, replay, exact)):
             raise ValueError("Scheduled updates cannot consume replay parameters")
-        scheduled.authorize(store.code_revision())
+        scheduled.authorize(store.code_revision(), task)
     with _local_pointer_lock(vault / "job"):
         head = store.read(vault / HEAD)
+        if "transaction" in head and task != "update":
+            raise ValueError("An interrupted switch requires the protected update worker")
+        head = _reconcile(root, vault, head, scheduled)
         previous, pins = _load(root, vault, head, scheduled=bool(scheduled))
 
         def advance(root, **source):
@@ -278,17 +375,18 @@ def run(root, vault, task, *, at=None, replay=None, exact=None, scheduled=None):
             try:
                 directory.mkdir(mode=0o700)
                 result.update(_publish(root, vault, head, directory, scheduled))
+                if scheduled:
+                    writes = result["switch"]["production_writes"]
+                    result.update(
+                        target="r2",
+                        production_writes=writes,
+                        pointer=store.read(root / store.POINTER),
+                    )
             except BaseException:
-                journal = directory / "publication"
-                outcome = journal / "result.json"
-                # An ambiguous remote acknowledgement is resolved from its
-                # journal, never by unconditionally reversing another writer.
-                if (
-                    not scheduled
-                    or not (journal / "intent.json").exists()
-                    or outcome.exists()
-                    and store.read(outcome)["state"] == "restored"
-                ) and store.read(vault / HEAD) == head:
+                current = store.read(vault / HEAD)
+                if "transaction" in current:
+                    _reconcile(root, vault, current, scheduled)
+                elif current == head:
                     _restore_prior(root, previous, result["pointer"])
                 raise
             return result
@@ -317,19 +415,38 @@ def run(root, vault, task, *, at=None, replay=None, exact=None, scheduled=None):
             advance=advance,
             monitor=monitor,
             claims=vault,
+            scheduled=bool(scheduled),
         )
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("task", choices=("initialize", "update", "monitor", "restore"))
+    parser.add_argument("task", choices=("initialize", "update", "monitor", "restore", "slot"))
     parser.add_argument("store", type=Path)
     parser.add_argument("private", type=Path)
+    parser.add_argument("--cron", choices=tuple(SLOTS))
     parser.add_argument("--at", type=datetime.fromisoformat)
     parser.add_argument("--replay", type=Path)
     parser.add_argument("--exact", type=Path)
     args = parser.parse_args()
     root, vault = args.store.absolute(), args.private.absolute()
+    if bool(args.cron) != (args.task == "slot"):
+        parser.error("Use --cron only with slot")
+    if args.task == "slot":
+        if args.at or args.replay or args.exact:
+            parser.error("Slot dispatch requires the real clock")
+        # This is the read-only scheduler rehearsal. No CLI input can supply
+        # an authorized publisher or a remote backup destination.
+        result = run(root, vault, SLOTS[args.cron])
+        print(
+            json.dumps(
+                {key: result.get(key) for key in ("task", "slot", "state", "notification_required")}
+            )
+        )
+        return int(
+            result["state"]
+            not in {"verified", "unchanged", "healthy", "restored", "retry_unnecessary"}
+        )
     if args.task == "initialize":
         result = initialize(root, vault)
     else:

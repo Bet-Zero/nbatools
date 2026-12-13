@@ -1,0 +1,52 @@
+# Inert scheduler handoff. Outside .github/workflows and guarded even if copied.
+# Use only a protected, independently backed-up directory outside the checkout.
+# The CLI cannot publish. See docs/data.md for the separate activation boundary.
+name: NBA Tools daily maintenance
+on:
+  schedule:
+    - cron: "17 9 * * *"
+      timezone: America/Detroit
+    - cron: "17 13 * * *"
+      timezone: America/Detroit
+    - cron: "47 */2 * * *"
+    - cron: "43 11 1 * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nba-tools-daily-maintenance
+  cancel-in-progress: false
+
+jobs:
+  maintenance:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+      - name: Install locked dependencies and restore Git references
+        run: |
+          python -m pip install uv==0.13.5
+          uv sync --locked --python "$(command -v python)" --extra api
+          python -m tools.restore_references
+      - name: Check the due slot on an isolated worker
+        env:
+          DATA_SOURCE: local
+          SLOT: ${{ github.event.schedule }}
+        run: |
+          set -eu
+          umask 077
+          test "$GITHUB_REPOSITORY" = Bet-Zero/nbatools
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_EVENT_NAME" = schedule
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test -f "${NBATOOLS_PRIVATE_STATE:?}/verified.json"
+          .venv/bin/python -m tools.daily_worker slot "$RUNNER_TEMP/worker-$GITHUB_RUN_ID" \
+            "$NBATOOLS_PRIVATE_STATE" --cron "$SLOT"

@@ -100,6 +100,32 @@ def retained_inputs(folder, inventory, *, replay):
     return files
 
 
+def reuse_qualified_inputs(parent, inputs, cache):
+    """Prime the first worker from the existing, hash-bound product rebuild."""
+    original = json.loads((parent / "metadata/context-sources.json").read_bytes())
+    archive = {key: parent / path for path, key in TURNOVER_FILES.items()}
+    retained = {}
+    for name in sorted(CURRENT_INPUTS):
+        path = archive.get(name, inputs / "context" / name.replace("/", "-"))
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 2_000_000:
+            raise ValueError(f"Missing qualified input: {name}")
+        raw = path.read_bytes()
+        pin = _check(name, raw, {})
+        if (name not in archive or name in original["files"]) and pin != original["files"].get(
+            name
+        ):
+            raise ValueError(f"Qualified input changed: {name}")
+        retained[name] = raw
+    for name, raw in retained.items():
+        cache.import_mirror(
+            raw,
+            path="nba_stats/json/" + name,
+            blob=git_blob(raw),
+            revision=original["revision"],
+            provenance=dict(basis="verified_product_rebuild", sha256=sha(raw)),
+        )
+
+
 class Renewal:
     """Only the private stage can change. Every capture has the same core revision."""
 
