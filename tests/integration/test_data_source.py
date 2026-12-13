@@ -228,6 +228,34 @@ def test_preview_requires_both_pins_and_never_reads_the_active_pointer(tmp_path,
         data_source.current_data_generation()
 
 
+def test_production_cannot_freeze_a_preview_or_fall_back_to_unverified_data(tmp_path, monkeypatch):
+    key = ACTIVE_GENERATION_PATH.as_posix()
+    objects, _ = published_generation_objects("active", {"raw/sample.csv": b"valid"})
+    objects["raw/sample.csv"] = b"legacy"
+    client = FakeR2Client(objects)
+    _configure_r2(monkeypatch, tmp_path, client)
+    monkeypatch.setenv("VERCEL_ENV", "production")
+    monkeypatch.setenv(DATA_GENERATION_ENV, "active")
+    with pytest.raises(data_source.DataSourceConfigError, match="active R2 pointer"):
+        data_path("raw/sample.csv")
+    monkeypatch.delenv(DATA_GENERATION_ENV)
+    with monkeypatch.context() as local:
+        local.setenv(DATA_SOURCE_ENV, "local")
+        with pytest.raises(data_source.DataSourceConfigError, match="active R2 pointer"):
+            data_path("raw/sample.csv")
+    assert not client.get_calls
+    pointer = objects.pop(key)
+    with pytest.raises(DataSourceError, match="active manifest checksum"):
+        data_path("raw/sample.csv")
+    objects[key] = b'{"generation_id":"active"}'
+    with pytest.raises(DataSourceError, match="active manifest checksum"):
+        data_path("raw/sample.csv")
+    assert client.get_calls == [key]
+    objects[key] = pointer
+    with data_generation_context():
+        assert data_path("raw/sample.csv").read_bytes() == b"valid"
+
+
 def test_published_reads_use_pointer_digest_and_only_manifested_bytes(tmp_path, monkeypatch):
     objects, _ = published_generation_objects("published", {"raw/sample.csv": b"valid"})
     prefix = "generations/published/"

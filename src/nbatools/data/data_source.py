@@ -869,11 +869,19 @@ def _resolve_active_data_generation() -> _Generation:
     if MANIFEST_ENV in os.environ:
         digest = verify_pin(_get_data_source(), configured)
         return _Generation(configured, digest)
+    # A leftover generation override would freeze the site after the first
+    # daily switch. Never fall back to unversioned data on a lost pointer.
+    production = os.environ.get("VERCEL_ENV") == "production"
+    if production and (configured or data_source_mode() != "r2"):
+        raise DataSourceConfigError("Production must follow the active R2 pointer")
     if configured:
         return _Generation(validate_data_generation_id(configured))
     source = _get_data_source()
     if isinstance(source, _R2DataSource):
-        return source.active_generation_selection()
+        active = source.active_generation_selection()
+        if production and active.manifest_sha256 is None:
+            raise DataSourceError("Production requires an active manifest checksum")
+        return active
     return _Generation(source.active_generation())
 
 
