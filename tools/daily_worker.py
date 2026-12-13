@@ -99,14 +99,21 @@ def initialize(root, vault):
     """One-time handoff of the exact, independently qualified product."""
     handoff._separate(root, vault)
     pointer = store.read(root / store.POINTER)
-    if pointer["receipt_sha256"] != CLOCKS_QUALIFICATION:
+    key = pointer["receipt_sha256"]
+    if key != CLOCKS_QUALIFICATION and not (
+        key in store.QUALIFIED
+        and re.fullmatch("daily-current-[a-f0-9]{24}", pointer["generation_id"])
+        and store.QUALIFIED[key][:2] == (pointer["generation_id"], pointer["manifest_sha256"])
+        and store.read(root / "qualification.json").get("original_qualification")
+        == CLOCKS_QUALIFICATION
+    ):
         raise ValueError("Start from the reviewed complete qualification")
     vault.mkdir(mode=0o700)
     initial = vault / "initial"
     initial.mkdir(mode=0o700)
     saved = handoff.checkpoint(root, initial / "worker.zip")
     head = _record(root, vault, initial, saved)
-    if head["receipt_sha256"] != CLOCKS_QUALIFICATION:
+    if head["receipt_sha256"] != key:
         raise ValueError("Worker advanced during first handoff")
     _commit(vault, None, head)
     return saved

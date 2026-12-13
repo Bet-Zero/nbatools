@@ -165,6 +165,33 @@ def test_preexisting_basic_or_intermediate_seed_cannot_initialize(job):
         worker.initialize(root, vault.parent / "different")
 
 
+def test_first_live_successor_needs_separate_independent_registration(job, monkeypatch):
+    root, vault, seed = job
+    key = "b" * 64
+    generation = "daily-current-" + "2" * 24
+    renewed = dict(seed, generation_id=generation, receipt_sha256=key)
+    (root / store.POINTER).write_bytes(store.encode(renewed))
+    proposal = root / "qualification.json"
+    proposal.write_bytes(store.encode(dict(original_qualification=worker.CLOCKS_QUALIFICATION)))
+    first = vault.parent / "first"
+    with pytest.raises(ValueError, match="complete qualification"):
+        worker.initialize(root, first)
+
+    def checkpoint(root, archive):
+        archive.write_bytes(b"accepted backup")
+        return dict(sha256=store.digest(archive), generation=generation, code_sha=CODE)
+
+    monkeypatch.setattr(worker.handoff, "checkpoint", checkpoint)
+    for manifest in ("c" * 64, seed["manifest_sha256"]):
+        monkeypatch.setitem(store.QUALIFIED, key, (generation, manifest, seed["published_at"]))
+        if manifest != seed["manifest_sha256"]:
+            with pytest.raises(ValueError, match="complete qualification"):
+                worker.initialize(root, first)
+        else:
+            worker.initialize(root, first)
+            assert store.read(first / worker.HEAD)["receipt_sha256"] == key
+
+
 def test_one_disabled_scheduler_template_covers_every_dispatch_slot():
     import re
 

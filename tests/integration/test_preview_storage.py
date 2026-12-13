@@ -1,6 +1,8 @@
 """The qualified initial candidate can use physical origins absent from the held seed."""
 
 import json
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -99,3 +101,94 @@ def test_rehearsal_refuses_unqualified_preview(tmp_path, monkeypatch):
 def test_native_handler_uses_offline_http_streams():
     response = preview_storage._request("GET", "/health", json=None)
     assert response.status_code == 200 and json.loads(response.content)["status"] == "ok"
+
+
+@pytest.fixture
+def successor(tmp_path, monkeypatch):
+    now = datetime.now(UTC)
+    stamp = (now - timedelta(hours=1)).isoformat()
+    pointer = dict(
+        receipt_sha256="a" * 64,
+        generation_id="daily-current-" + "b" * 24,
+        manifest_sha256="c" * 64,
+        published_at=stamp,
+    )
+    proposal = dict(
+        base_receipt_sha256=daily_store.COMPLETE_QUALIFICATION,
+        replay=False,
+        target="isolated",
+        checked_at=stamp,
+        observation=dict(capture_mode="live", sources=dict(schedule=dict(source_as_of=stamp))),
+        backup=dict(verified=True),
+        reference_answers=dict(historical="d" * 64),
+    )
+    pins = SimpleNamespace(archive_sha256="e" * 64, sources_sha256="f" * 64)
+    monkeypatch.setattr(daily_store, "verified_state", lambda *args: (pointer, proposal, pins))
+    return tmp_path, pointer, proposal, now
+
+
+def test_first_release_cannot_bootstrap_from_earlier_replay_or_incomplete_seed(successor):
+    root, _, latest, now = successor
+    first = dict(latest)
+    latest["base_receipt_sha256"] = "2" * 64
+    path = root / "receipts" / ("2" * 64 + ".json")
+    daily_store._write_once(path, daily_store.encode(first))
+    _, _, review = preview_storage._first_release(root, "0" * 40, now)
+    assert review["original_qualification"] == daily_store.COMPLETE_QUALIFICATION
+    for change in (
+        dict(replay=True),
+        dict(simulated=True),
+        dict(observation=dict(capture_mode="replay")),
+        dict(target="r2"),
+        dict(base_receipt_sha256=daily_store.SEED_RECEIPT),
+    ):
+        path.write_bytes(daily_store.encode(dict(first, **change)))
+        with pytest.raises(ValueError, match="live source|complete qualification"):
+            preview_storage._first_release(root, "0" * 40, now)
+    path.write_bytes(daily_store.encode(first))
+    for offset in (-2, 24):
+        with pytest.raises(ValueError, match="fresh schedule"):
+            preview_storage._first_release(root, "0" * 40, now + timedelta(hours=offset))
+
+
+def test_private_preparation_checks_restored_answers_and_never_grants_approval(
+    successor, monkeypatch
+):
+    root, pointer, proposal, _ = successor
+    worker = root / "worker"
+    worker.mkdir()
+    monkeypatch.setenv("DATA_SOURCE", "local")
+    code = "1" * 40
+    monkeypatch.setattr(daily_store, "code_revision", lambda: code)
+    daily_store._finish_seed(worker, code, pointer)
+    calls = []
+
+    def restore(backup, receipt, target):
+        assert backup == worker / "backups" / pointer["generation_id"] / "generation.zip"
+        assert receipt == proposal["backup"]
+        calls.append(target)
+
+    answers = {}
+
+    def review(source, base, restored, selected, checked):
+        assert selected == pointer and calls[-1] == restored
+        return dict(vercel_probe=dict(answers=answers))
+
+    monkeypatch.setattr(preview_storage, "restore_backup", restore)
+    monkeypatch.setattr(preview_storage, "_review", review)
+    registered = dict(daily_store.QUALIFIED)
+    with pytest.raises(ValueError, match="Preview answers"):
+        preview_storage.rehearse(root / "held", worker, prepare=root / "bad")
+    assert not (root / "bad/qualification.json").exists()
+    answers.update(proposal["reference_answers"])
+    folder = root / "review"
+    report = preview_storage.rehearse(root / "held", worker, prepare=folder)
+    path = folder / "qualification.json"
+    assert report["qualification_sha256"] == daily_store.digest(path)
+    assert (
+        daily_store.read(path)["candidate"]["reuse_manifest_sha256"] == pointer["manifest_sha256"]
+    )
+    assert daily_store.QUALIFIED == registered
+    with pytest.raises(ValueError, match="Unrecognized"):
+        daily_store.seed_qualified(root / "unauthorized", folder)
+    assert not (root / "unauthorized").exists()

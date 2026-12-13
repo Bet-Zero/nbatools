@@ -12,7 +12,7 @@ import argparse
 import json
 import os
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from http.client import HTTPResponse
 from io import BytesIO
 from pathlib import Path
@@ -25,8 +25,8 @@ from nbatools.data.generation_manifest import MANIFEST_PATH
 from nbatools.http.query_feedback import feedback_persistence_gate
 from nbatools.operations.readiness import replay_time
 from nbatools.pipeline import generation_publication as objects
-from tools import daily_probe, daily_store
-from tools.cloud_backup import inventory
+from tools import daily_handoff, daily_probe, daily_store
+from tools.cloud_backup import inventory, restore_backup
 from tools.daily_publication import _DrillBucket
 from tools.r2_publication import REGISTRY, bucket_budget
 from tools.rebuild_candidate import _initial_storage
@@ -147,14 +147,7 @@ def _serve(client, root, pin, checked):
         data_source.reset_data_source_cache()
 
 
-def rehearse(held: Path, candidate: Path):
-    """Use the registered backup and qualification pins, never caller-provided digests."""
-    for path in (held, candidate):
-        daily_store._local(path)
-    base = daily_store.previous_pointer(held, {"base_receipt_sha256": daily_store.SEED_RECEIPT})
-    target = daily_store.previous_pointer(candidate, {"base_receipt_sha256": CLOCKS_QUALIFICATION})
-    source = held / daily_store.TREES / base["generation_id"]
-    root = candidate / daily_store.TREES / target["generation_id"]
+def _review(source, base, root, target, checked):
     pin = target["manifest_sha256"]
     client = _Preview(source, base)
     prior = objects.verify_r2_candidate(client, "isolated", source.name, base["manifest_sha256"])
@@ -167,7 +160,7 @@ def rehearse(held: Path, candidate: Path):
     ):
         raise ValueError("Isolated writes differ from the approved physical layout")
     start = len(client.calls)
-    probe = _serve(client, root, pin, datetime.fromisoformat(target["published_at"]))
+    probe = _serve(client, root, pin, checked)
     if set(client.calls[start:]) != {"get"}:
         raise ValueError("Expected only authenticated preview reads")
     return dict(
@@ -183,8 +176,88 @@ def rehearse(held: Path, candidate: Path):
     )
 
 
+def _first_release(store, code, now):
+    """Follow the already verified chain. No replay may enter a first release."""
+    pointer, receipt, authority = daily_store.verified_state(store, code)
+    if receipt is None or authority is None:
+        raise ValueError("A renewed first release needs a fully verified daily successor")
+    link = receipt
+    while True:
+        if (
+            link["replay"] is not False
+            or link.get("simulated", False) is not False
+            or link["observation"].get("capture_mode") != "live"
+            or link["target"] != "isolated"
+        ):
+            raise ValueError("Only live source observations from isolated workers may qualify")
+        key = link["base_receipt_sha256"]
+        if key == CLOCKS_QUALIFICATION:
+            break
+        if key in daily_store.QUALIFIED or key == daily_store.SEED_RECEIPT:
+            raise ValueError("Daily chain did not start at the complete qualification")
+        link = daily_store.read(store / "receipts" / f"{key}.json")
+    observed = receipt["observation"]
+    as_of = datetime.fromisoformat(observed["sources"]["schedule"]["source_as_of"])
+    if not datetime.fromisoformat(pointer["published_at"]) <= now <= as_of + timedelta(hours=24):
+        raise ValueError("First release requires a fresh schedule and current worker")
+    review = dict(
+        schema_version=1,
+        production_writes=0,
+        original_qualification=CLOCKS_QUALIFICATION,
+        worker_code=code,
+        daily_receipt_sha256=pointer["receipt_sha256"],
+        input_sha256=authority.sources_sha256,
+        archive_sha256=authority.archive_sha256,
+        observed_at=receipt["checked_at"],
+        candidate=dict(
+            candidate_generation=pointer["generation_id"],
+            reuse_manifest_sha256=pointer["manifest_sha256"],
+        ),
+    )
+    return pointer, receipt, review
+
+
+def rehearse(held: Path, candidate: Path, *, prepare: Path | None = None):
+    """Rehearse the frozen candidate or prepare its fresh successor for one owner decision."""
+    for path in (held, candidate):
+        daily_store._local(path)
+    base = daily_store.previous_pointer(held, {"base_receipt_sha256": daily_store.SEED_RECEIPT})
+    source = held / daily_store.TREES / base["generation_id"]
+    if prepare is None:
+        target = daily_store.previous_pointer(
+            candidate, {"base_receipt_sha256": CLOCKS_QUALIFICATION}
+        )
+        root = candidate / daily_store.TREES / target["generation_id"]
+        return _review(source, base, root, target, datetime.fromisoformat(target["published_at"]))
+    for path in (candidate, held):
+        daily_handoff._separate(path, prepare)
+    with daily_store.exclusive(candidate) as code:
+        now = datetime.now(UTC)
+        target, receipt, review = _first_release(candidate, code, now)
+        generation = target["generation_id"]
+        prepare.mkdir(mode=0o700)
+        root = prepare / daily_store.TREES / generation
+        backup = candidate / "backups" / generation / "generation.zip"
+        restore_backup(backup, receipt["backup"], root)
+        proof = _review(source, base, root, target, now)
+        if proof["vercel_probe"]["answers"] != receipt["reference_answers"]:
+            raise ValueError("Preview answers differ from the verified worker")
+        # No registration, upload or change to the original worker. The decision
+        # must bind this digest independently before it can seed a new scheduler.
+        path = prepare / "qualification.json"
+        daily_store._write_once(path, daily_store.encode(review))
+        return dict(
+            proof,
+            qualification_sha256=daily_store.digest(path),
+            observed_at=review["observed_at"],
+        )
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--held", required=True, type=Path)
     parser.add_argument("--candidate", required=True, type=Path)
+    parser.add_argument(
+        "--prepare", type=Path, help="Restore a fresh live successor to a new private review root"
+    )
     print(json.dumps(rehearse(**vars(parser.parse_args())), indent=2, sort_keys=True))
