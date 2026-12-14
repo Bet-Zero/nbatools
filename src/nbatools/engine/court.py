@@ -5,7 +5,7 @@ from typing import get_args
 import pandas as pd
 
 from nbatools.data.court_evidence import EVENT_STATS
-from nbatools.data.optional import action_rows, lineups, on_off
+from nbatools.data.optional import ActionLimit, action_rows, lineups, on_off
 from nbatools.data.player_games import CoverageGap
 from nbatools.data.ratings import RATINGS
 from nbatools.data.shots import SHOT_STATS
@@ -215,6 +215,8 @@ def court_rows(request, rows, *, detail=False):
         )
     except QueryWorkExpired:
         raise
+    except ActionLimit as exc:
+        raise UnsupportedOperation(str(exc)) from exc
     except (ValueError, TypeError, KeyError, OSError) as exc:
         source = {"shots": "shot and credit", "clutch": "play-by-play"}.get(
             request.basis, "on/off rotation"

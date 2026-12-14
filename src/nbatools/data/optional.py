@@ -213,6 +213,10 @@ def on_off(season: str, season_type: str, game_ids=None) -> pd.DataFrame:
     return result
 
 
+class ActionLimit(ValueError):
+    """The evidence may exist, but the verified partition exceeds the scan budget."""
+
+
 @data_generation_context()
 def action_rows(games, *, basis, shots=None, by_passer=False, detail=False, allow_subset=False):
     """Require every requested game before projecting the selected actions."""
@@ -227,7 +231,10 @@ def action_rows(games, *, basis, shots=None, by_passer=False, detail=False, allo
         if not ids <= set(proof["game_ids"]):
             raise ValueError("Missing trusted play-by-play for requested games")
         if proof["rows"] > 100_000:
-            raise ValueError("Select a smaller qualified action partition")
+            raise ActionLimit(
+                "This competition file exceeds the 100,000-action limit. "
+                "Select games from a smaller covered competition or use game boxes."
+            )
         events = read_csv(f"raw/play_by_play_events/{suffix}.csv", dtype={"game_id": str})
         _scope(events, season, kind)
         events["game_id"] = events.game_id.str.zfill(10)

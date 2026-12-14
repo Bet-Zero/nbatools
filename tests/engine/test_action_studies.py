@@ -8,9 +8,12 @@ import pandas as pd
 import pytest
 from pydantic import ValidationError
 
+from nbatools.data import optional
 from nbatools.data.player_games import CoverageGap
 from nbatools.data.shots import verified_shots
+from nbatools.engine.court import court_rows
 from nbatools.engine.page import Page, answer
+from nbatools.engine.selection import UnsupportedOperation
 from nbatools.engine.study.models import StudyRequest
 
 IDS = ["0022500003", "0022500622", "0022500726"]
@@ -167,6 +170,23 @@ def test_invalid_shot_evidence_is_not_seen_as_an_attempt_or_absence(field, value
 def test_cannot_imply_missing_denominators_or_uncovered_records(change):
     with pytest.raises(ValidationError):
         StudyRequest(version="2", stages=[sample(**change)])
+
+
+def test_over_budget_action_file_is_distinct_from_missing_evidence(monkeypatch):
+    stage = StudyRequest(version="2", stages=[sample()]).stages[0]
+    games = pd.DataFrame(
+        dict(
+            season=stage.season,
+            season_type=stage.season_type,
+            game_id=IDS,
+            team_id=15,
+            player_id=31,
+        )
+    )
+    monkeypatch.setattr(optional, "_proof", lambda *_: dict(rows=100_001, game_ids=IDS))
+    monkeypatch.setattr(optional, "read_csv", lambda *a, **kw: pytest.fail("read over budget"))
+    with pytest.raises(UnsupportedOperation, match="100,000-action limit"):
+        court_rows(stage.selection(), games)
 
 
 def originals(root):
