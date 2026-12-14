@@ -877,3 +877,42 @@ def test_exact_group_median_and_extrema_feed_following_tests(monkeypatch):
     result = run(monkeypatch, rows, games, midpoint).tables["peers"]
     assert result.values["median"][0] == 0.3
     assert result.order.tolist() == [0] and result.values["above"][0] == 10
+
+
+@pytest.mark.parametrize("points,may_qualify", [(20, False), (40, True)])
+def test_disputed_opponent_membership_keeps_independent_season_counts(
+    monkeypatch, points, may_qualify
+):
+    participants = {
+        POST: boxes(1, [97], team_id=20),
+        REG: pd.concat(
+            [
+                boxes(1, [32, 35], side_disputed=False),
+                boxes(
+                    2, [points, 0], participation=["played", "unknown"], side_disputed=[False, True]
+                ),
+            ]
+        ),
+    }
+    clubs = sample("clubs", POST, subject="team", by=["team", "season"])
+    stages = [
+        clubs,
+        sample(
+            by=["player", "season"],
+            member=dict(stage="clubs", on=dict(opponent="team", season="season")),
+            having=[dict(column="avg_pts", op="ge", value=25)],
+        ),
+        dict(
+            kind="summary",
+            name="qualifiers",
+            source="base",
+            by=["player"],
+            metrics=[dict(id="years", op="distinct", column="season")],
+            rank=dict(column="years", order="desc", top=1),
+        ),
+    ]
+    t = run(monkeypatch, participants, *stages).tables["qualifiers"]
+    assert t.coverage["complete"] == (not may_qualify)
+    assert set(t.keys.player[t.assured]) == {1}
+    assert set(t.keys.player[t.possible]) == ({1, 2} if may_qualify else {1})
+    assert t.bounds.position_complete[0] and bool(t.bounds.ties_complete[0]) == (not may_qualify)

@@ -273,10 +273,9 @@ def _summarize(stage, shape, request, selection, matched, inspect, cases=None):
         totals["wl"] = batch.outcomes(rows)[0]
     optional = selection.unresolved
     if optional is not None and "side_disputed" in optional:
-        if optional.side_disputed.eq(True).any() and (
-            stage.bands or stage.member or stage.boundary
-        ):
-            selection.uncertain = True
+        # A disputed side makes a set match optional. Stable personal keys
+        # can still be resolved. The shared sample resolver rejects disputed
+        # grouping keys and masks side-dependent outcome and impact credits.
         for col in inputs & {"team_pts", "opp_pts", "margin", "rest", "rest_advantage"}:
             optional[col] = optional[col].mask(optional.side_disputed.eq(True))
     items = _distributions([s for s in specs if s.calculation in DISTRIBUTIONS], rows, batch)

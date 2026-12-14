@@ -313,10 +313,8 @@ def finish(stage, table):
             "Unresolved keys or history may change these rows. Only verified records are shown."
         )
     if ranks is False:
-        top = f"top {stage.rank.top} ranks" if stage.rank.top else "order"
-        table.note(
-            f"The {top} use verified inputs. Marked positions, ties or membership may change."
-        )
+        scope = f"top {stage.rank.top} ranks" if stage.rank.top else "order"
+        table.note(f"Showing the {scope} on verified inputs. Ranks, ties or membership may change.")
     elif not membership:
         table.note("The qualifying groups may change. Verified matches are shown.")
     if not settled:
