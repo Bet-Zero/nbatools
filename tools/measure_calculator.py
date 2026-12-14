@@ -1,8 +1,9 @@
 """Disposable local DuckDB experiment. Never imported by the application.
 
 Use a private scratch directory. Compare selectivity on an existing numeric box
-predicate and grouped totals on stat lines. All basketball semantics, evidence,
-ordering, response sizes and deadlines stay in the real application.
+predicate, grouped totals and aligned comparisons or membership joins.
+Basketball semantics, evidence, ordering, response sizes and deadlines stay
+in the real application.
 """
 
 import hashlib
@@ -19,7 +20,7 @@ from nbatools.data.seasons import int_to_season
 from nbatools.data.verified import inventory
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine import page, selection, stat_lines
-from nbatools.engine.study import games, match, result
+from nbatools.engine.study import bindings, games, match, result
 from nbatools.engine.study.models import Source, StudyRequest
 from nbatools.statistics.stat_lines import MEASURES, VERSION
 
@@ -102,12 +103,24 @@ def lookup(facts, reference, on):
     """Benchmark the aligned, unique comparison keys used by the full request."""
     import numpy as np
 
-    if not on or not set(on) <= {"season", "player", "team"} or any(k != v for k, v in on.items()):
-        raise ValueError("Only aligned season/subject keys are benchmarked")
-    keys = list(on)
+    aligned = {
+        "season": "season",
+        "player": "player",
+        "team": "team",
+        "player_id": "player",
+        "team_id": "team",
+        "opponent_team_id": "team",
+    }
+    if (
+        not on
+        or any(aligned.get(k) != v for k, v in on.items())
+        or len(set(on.values())) != len(on)
+    ):
+        raise ValueError("Only aligned season, subject or opponent keys are benchmarked")
+    keys = list(on.values())
     if reference.duplicated(keys).any() or reference[keys].isna().any(axis=None):
         raise ValueError("Reference keys must be unique and known")
-    left = facts[keys].assign(pos=np.arange(len(facts)))
+    left = facts[list(on)].rename(columns=on).assign(pos=np.arange(len(facts)))
     right = reference[keys].assign(ref=np.arange(len(reference)))
     with calculator() as db:
         db.register("candidates", left)
@@ -252,6 +265,7 @@ def install(mode, directory):
     stat_lines.totals_for = timed("calculation", totals if use_sql else stat_lines.totals_for)
     games.totals_for = stat_lines.totals_for
     match.lookup = timed("calculation", lookup if use_sql else match.lookup)
+    bindings.lookup = match.lookup
     return timers
 
 
