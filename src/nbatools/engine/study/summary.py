@@ -1,5 +1,6 @@
 """Regroup the full selected table. Keep a single lineage edge per child."""
 
+from collections import defaultdict
 from fractions import Fraction
 from itertools import product
 from math import isfinite, prod
@@ -133,12 +134,45 @@ def _measure(metric, table, rows):
     return reduction(exact), False
 
 
-def _group_choices(table, children, options):
-    # Membership and values share a resolution. Correlations across children
-    # can narrow this conservative Cartesian set but cannot add to it.
+def _joint_choices(source, groups):
+    """Project linked alternatives onto each downstream group.
+
+    A different row can win in each resolution of an ordered sample. Preserve
+    the whole selected subset (including ties or the empty set) as one option.
+    Independent eligibility gaps still use the conservative per-child bounds.
+    """
+    if not source.samples.joint or source.open_keys:
+        return {}
+    owner = np.full(len(source.keys), -1, dtype=int)
+    for i, children in enumerate(groups):
+        owner[children] = i
+    linked = defaultdict(list)
+    for block in source.samples.joint:
+        remaining_query_work()
+        parents = owner[block[0]]
+        order = np.argsort(parents, kind="stable")
+        for cols in np.split(order, np.flatnonzero(np.diff(parents[order])) + 1):
+            parent = parents[cols[0]]
+            if parent < 0 or len(cols) < 2:
+                continue
+            cases = block[:, cols]
+            if np.any(source.may[cases] != source.must[cases]):
+                continue
+            linked[parent].append(cases)
+    return linked
+
+
+def _group_choices(table, children, options, blocks):
     fixed = []
     choices = []
+    linked = []
+    covered = set()
+    for block in blocks:
+        covered.update(block[0])
+        linked.append([row[table.must[row]] for row in block])
     for i in children:
+        if i in covered:
+            continue
         branch = [j for j in options.get(i, [i]) if table.may[j]]
         if not table.assured[i]:
             branch.append(-1)
@@ -147,7 +181,7 @@ def _group_choices(table, children, options):
                 fixed.append(branch[0])
         else:
             choices.append(branch)
-    return fixed, choices
+    return fixed, choices, linked
 
 
 def aggregate(stage, shape, source):
@@ -167,6 +201,7 @@ def aggregate(stage, shape, source):
     n = len(keys)
     guard(len(ids) * len(stage.metrics), 1_000_000, "summary inputs")
     alternatives_by_group = alternatives(source.samples)
+    blocks = _joint_choices(source, groups)
     values = {m.id: [] for m in stage.metrics}
     missing = {m.id: [] for m in stage.metrics}
     indexes = []
@@ -208,14 +243,16 @@ def aggregate(stage, shape, source):
             source.assured[j] and j not in alternatives_by_group for j in children
         ):
             continue
-        fixed, choices = _group_choices(source, children, alternatives_by_group)
+        fixed, choices, linked = _group_choices(
+            source, children, alternatives_by_group, blocks.get(i, ())
+        )
         if any(source.changes[k][children].any() for k in bounded):
             # Re-aggregating intervals can alter a statistic even when every
             # child is present. A count depends only on child membership.
             append(i, fixed, True)
             widened = True
             continue
-        if not source.open_keys and len(stage.metrics) == 1:
+        if not source.open_keys and not linked and len(stage.metrics) == 1:
             metric = stage.metrics[0]
             compact, cost = _compact(metric, source, children, fixed, choices, MAX_WORK - work)
             work += cost
@@ -238,7 +275,7 @@ def aggregate(stage, shape, source):
                     values[metric.id].append(value)
                     missing[metric.id].append(False)
                 continue
-        count = prod(map(len, choices))
+        count = prod(map(len, choices)) * prod(map(len, linked))
         cost = count * len(children) * len(stage.metrics)
         if (
             source.open_keys
@@ -250,10 +287,12 @@ def aggregate(stage, shape, source):
             append(i, fixed, True)
             continue
         work += cost
-        for k, add in enumerate(product(*choices)):
+        for k, add in enumerate(product(*choices, *linked)):
             if k % 128 == 0:
                 remaining_query_work()
-            rows = [*fixed, *(j for j in add if j >= 0)]
+            rows = [*fixed, *(j for j in add[: len(choices)] if j >= 0)]
+            for subset in add[len(choices) :]:
+                rows.extend(subset)
             append(i, rows)
     samples = Samples(keys, np.array(indexes, dtype=int), np.array(counts, dtype=int), {}, [])
 

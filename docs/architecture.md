@@ -199,6 +199,12 @@ move a cutoff without changing the order within its peer set. Where correlations
 cannot be retained, independent supersets of outcomes may withhold a result.
 Missing evidence never shrinks the set of possible competitors.
 
+When several groups share a timeline, each ranking cutoff selects the winners
+in that resolution, including ties. A later summary considers these selections
+together. A milestone can therefore be assured even when its date changes.
+An uncertain boundary admits a whole prefix or suffix of otherwise confirmed
+games at each possible date. The drill shows only the common verified sample.
+
 Use `view` to open a named stage, or omit it for the last. A drill index refers
 to the unpaged order of that stage. Retain parent indices and reconstruct
 game evidence on inspection. Results list up to eight unmatched examples per

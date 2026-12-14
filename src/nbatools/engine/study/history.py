@@ -66,6 +66,34 @@ def _age(rows, dates):
     return rows.assign(age=age, birth_date=birth.where(age.notna()))
 
 
+def _decisions(unknown, subject):
+    """Assign one mixed-radix digit to each independent choice per subject."""
+    linked = "_decision" in unknown
+    choices = unknown["_decision"].to_numpy() if linked else np.full(len(unknown), -1)
+    levels = unknown["_level"].to_numpy() if linked else np.zeros(len(unknown), dtype=int)
+    key = np.where(choices >= 0, choices, -1 - np.arange(len(choices)))
+    levels = np.maximum(levels, 1)
+    digits = pd.DataFrame({"who": unknown[subject].to_numpy(), "key": key, "level": levels})
+    radix = digits.groupby(["who", "key"], sort=False)["level"].max() + 1
+    if radix.groupby(level=0).size().max() > 8 or (radix > 256).any():
+        raise UnsupportedOperation(
+            "Too many disputed appearances to establish this chronology. "
+            "Choose fewer seasons or a different clock."
+        )
+    cases, stride = {}, {}
+    for (person, decision), base in radix.items():
+        stride[person, decision] = cases.get(person, 1)
+        cases[person] = stride[person, decision] * base
+        guard(cases[person], 256, "chronology alternatives per subject")
+    groups = pd.MultiIndex.from_frame(digits[["who", "key"]])
+    return (
+        cases,
+        pd.Series(stride).reindex(groups).to_numpy(),
+        radix.reindex(groups).to_numpy(),
+        levels,
+    )
+
+
 def _trajectories(stage, matched, selection):
     """Enumerate per person only. Never multiply one person's choices by another's."""
     subject = stage.subject + "_id"
@@ -78,23 +106,16 @@ def _trajectories(stage, matched, selection):
     if "side_disputed" in unknown and unknown.side_disputed.eq(True).any():
         selection.uncertain = True
         selection.note("Unverified team assignment may change chronology.")
-    counts = unknown.groupby(subject, observed=True).size()
-    if counts.max() > 8:
-        raise UnsupportedOperation(
-            "Too many disputed appearances to establish this chronology. "
-            "Choose fewer seasons or a different clock."
-        )
-    cases = {k: 2 ** int(n) for k, n in counts.items()}
+    cases, stride, radix, levels = _decisions(unknown, subject)
     candidates = pd.concat([matched, unknown], ignore_index=True)
     repeats = candidates[subject].map(cases).fillna(1).to_numpy(dtype=int)
     guard(repeats.sum(), MAX_TIMELINE_ROWS, "possible chronological records")
     index = np.repeat(np.arange(len(candidates)), repeats)
     alternatives = np.arange(len(index)) - np.repeat(repeats.cumsum() - repeats, repeats)
-    bits = np.r_[
-        np.zeros(len(matched), dtype=int),
-        1 << unknown.groupby(subject, observed=True).cumcount().to_numpy(),
-    ]
-    keep = (index < len(matched)) | ((alternatives & bits[index]) != 0)
+    keep = index < len(matched)
+    optional = ~keep
+    offsets = index[optional] - len(matched)
+    keep[optional] = (alternatives[optional] // stride[offsets]) % radix[offsets] >= levels[offsets]
     frame = candidates.iloc[index[keep]].assign(_case=alternatives[keep])
     return frame.reset_index(drop=True), cases
 

@@ -417,3 +417,37 @@ def test_same_franchise_keeps_historical_labels_and_scores_across_a_move(restore
         )
         assert row["values"]["results.total_pts"] == total(games, "pts")
         assert row["values"]["defense.def_rating"] == float(source["def_rating"])
+
+
+@pytest.mark.parametrize(
+    ("name", "pid", "threshold", "expected"),
+    [
+        ("Jordan Goodwin", 1630692, 207, [("2024-02-15", 15, 149), ("2024-02-14", 16, 160)]),
+        ("Orlando Robinson", 1631115, 88, [("2024-03-05", 9, 8), ("2024-02-13", 12, 10)]),
+    ],
+)
+def test_alternative_milestones_keep_the_later_player(
+    restored_data, name, pid, threshold, expected
+):
+    games = sorted(
+        [row for row in raw(restored_data, "player_game_stats") if int(row["player_id"]) == pid],
+        key=lambda row: (row["game_date"], row["game_id"]),
+    )
+    assert sum(float(row["minutes"]) == 0 for row in games) == 1
+    cases = []
+    for include in (False, True):
+        sample = [r for r in games if include or float(r["minutes"])]
+        crossing = next(i for i in range(len(sample)) if total(sample[: i + 1], "pts") >= threshold)
+        later = sample[crossing + 1 :]
+        cases.append((sample[crossing]["game_date"], len(later), total(later, "pts")))
+    assert cases == expected
+    query, _ = interpret(f"Points per game for {name} after reaching {threshold} points in 2023-24")
+    first = answer(Page(request=query))
+    result = answer(Page(request=query, drill=0, generation=first["generation"]))
+    (row,) = result["rows"]
+    assert not result["complete"] and result["membership_complete"]
+    assert not result["possible_entrants"] and row["keys"]["player"] == pid
+    ranges = row["evidence"]["value_ranges"]
+    assert ranges["games"] == sorted(n for _, n, _ in cases)
+    assert ranges["avg_pts"] == sorted(points / n for _, n, points in cases)
+    assert result["support"]["count"] == min(n for _, n, _ in cases)

@@ -916,3 +916,75 @@ def test_disputed_opponent_membership_keeps_independent_season_counts(
     assert set(t.keys.player[t.assured]) == {1}
     assert set(t.keys.player[t.possible]) == ({1, 2} if may_qualify else {1})
     assert t.bounds.position_complete[0] and bool(t.bounds.ties_complete[0]) == (not may_qualify)
+
+
+def _crossing(threshold, op="gt"):
+    running = sample(
+        "totals",
+        measures=["total_pts"],
+        window=dict(mode="running"),
+        having=[dict(column="total_pts", op="ge", value=threshold)],
+        rank=dict(column="last_date", order="asc", within=["player"], top=1),
+    )
+    dates = dict(
+        name="dates",
+        kind="summary",
+        by=["player"],
+        source="totals",
+        metrics=[
+            dict(id="when", op="min", column="last_date"),
+            dict(id="hits", op="count"),
+        ],
+    )
+    later = sample(
+        "later", boundary=dict(stage="dates", on={"player": "player"}, column="when", op=op)
+    )
+    return running, dates, later
+
+
+def test_guaranteed_ranked_group_survives_summary_and_date_binding(monkeypatch):
+    from nbatools.engine.study.result import render
+
+    frame = boxes(1, [25, 20, 30, 5, 10, 15])
+    frame.loc[1, "participation"] = "unknown"
+    study = run(monkeypatch, frame, *_crossing(60))
+    dates = render(study, generation="test", view="dates")
+    assert dates["membership_complete"] and not dates["complete"]
+    proof = dates["rows"][0]["evidence"]
+    assert proof["value_ranges"]["when"] == ["2024-01-03", "2024-01-04"]
+    assert proof["uncertain_measures"] == ["when"]
+    assert dates["rows"][0]["values"]["hits"] == 1
+    result = render(study, generation="test", drill=0)
+    assert result["membership_complete"] and not result["complete"]
+    (row,) = result["rows"]
+    assert row["evidence"]["value_ranges"]["avg_pts"] == [10, 12.5]
+    assert row["evidence"]["value_ranges"]["games"] == [2, 3]
+    assert [r["game"]["pts"] for r in result["support"]["records"]] == [15, 10]
+
+
+def test_milestone_may_be_absent_or_have_no_later_games(monkeypatch):
+    from nbatools.engine.study.result import render
+
+    frame = boxes(1, [25, 20, 30, 5, 10, 15])
+    frame.loc[1, "participation"] = "unknown"
+    for floor, certain_date in [(90, False), (83, True)]:
+        study = run(monkeypatch, frame, *_crossing(floor))
+        assert study.tables["dates"].coverage["membership_complete"] == certain_date
+        result = render(study, generation="test")
+        assert not result["membership_complete"] and not result["rows"]
+        assert result["possible_entrants"][0]["keys"] == {"player": 1}
+
+
+def test_one_boundary_selects_a_whole_suffix_in_each_resolution(monkeypatch):
+    from nbatools.engine.study.result import render
+
+    # If game 2 counts, cross on day 3. Otherwise cross on day 6.
+    # Days 4 through 6 enter together. A lone 30 would be a spurious upper bound.
+    rows = boxes(1, [20, 35, 10, 1, 0, 30, 8, 12])
+    rows.loc[1, "participation"] = "unknown"
+    stages = _crossing(60)
+    study = run(monkeypatch, rows, *stages)
+    (row,) = render(study, generation="test")["rows"]
+    assert row["evidence"]["membership_complete"]
+    assert row["evidence"]["value_ranges"]["avg_pts"] == [10, 10.2]
+    assert row["evidence"]["value_ranges"]["games"] == [2, 5]

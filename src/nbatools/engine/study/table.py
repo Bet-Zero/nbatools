@@ -237,9 +237,15 @@ def _rank(table, rule):
         beyond = rank > rule.top
         table.excluded["below_cutoff"] = int((table.visible & beyond).sum())
         table.visible &= ~beyond
-        if not table.open_keys:
-            table.may &= (bounds.possible & (bounds.first <= rule.top))[s.group]
-        table.must &= (bounds.guaranteed & (bounds.last <= rule.top))[s.group]
+        if inputs is s and bounds.case_first is not None and not table.open_keys:
+            # Restrict membership in each resolution, before collapsing the
+            # alternatives. Keep ties and never promote an optional entrant.
+            table.may &= bounds.case_first <= rule.top
+            table.must &= bounds.case_last <= rule.top
+        else:
+            if not table.open_keys:
+                table.may &= (bounds.possible & (bounds.first <= rule.top))[s.group]
+            table.must &= (bounds.guaranteed & (bounds.last <= rule.top))[s.group]
     table.order = ids[table.visible[ids]]
 
 

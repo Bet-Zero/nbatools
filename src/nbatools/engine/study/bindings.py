@@ -3,6 +3,7 @@
 import numpy as np
 import pandas as pd
 
+from nbatools.deadlines import remaining_query_work
 from nbatools.engine.models import Presence
 from nbatools.engine.qualification import GROUP_FIELDS
 from nbatools.engine.selection import UnsupportedOperation
@@ -66,6 +67,45 @@ def _boundary(ref, binding, groups, dates):
     return known & a & b, ~known | a | b
 
 
+def _link_cutoffs(rows, ref, binding, candidates, dates):
+    """Keep games on the same side of every possible cutoff together.
+
+    A single date chooses one prefix or suffix, never an arbitrary subset.
+    Only link records that are independently confirmed before the date test.
+    Missing or interval-valued dates allow every intervening cutoff.
+    """
+    column = binding.column
+    later = binding.op in {"gt", "ge"}
+    groups = rows["_boundary"].to_numpy()
+    positions = np.flatnonzero(candidates)
+    if not len(positions):
+        return
+    may = np.flatnonzero(ref.may)
+    values = ref.values[column]
+    parent = ref.samples.group[may]
+    alternatives = pd.Series(may).groupby(parent, sort=False).indices
+    decisions = np.full(len(rows), -1, dtype=int)
+    levels = np.zeros(len(rows), dtype=int)
+    for group, indices in pd.Series(positions).groupby(groups[positions], sort=False):
+        remaining_query_work()
+        ids = indices.to_numpy()
+        if len(ids) < 2:
+            continue
+        thresholds = values[may[alternatives[group]]]
+        if np.isfinite(thresholds).all() and column not in ref.upper:
+            side = "left" if binding.op in {"gt", "le"} else "right"
+            bins = np.searchsorted(np.sort(thresholds), dates[ids], side)
+        else:
+            bins = dates[ids]
+        # Start at the verified intersection. A relaxation of the cutoff
+        # releases the closest remaining block, then the next, and so on.
+        decisions[ids] = group
+        levels[ids] = 1 + np.unique(-bins if later else bins, return_inverse=True)[1]
+    if (decisions >= 0).any():
+        rows["_decision"] = decisions
+        rows["_level"] = levels
+
+
 def bind_games(stage, matched, selection, previous):
     rows, must = _candidates(matched, selection)
     may = np.ones(len(rows), dtype=bool)
@@ -100,10 +140,13 @@ def bind_games(stage, matched, selection, previous):
         if ref.open_keys:
             certain[:] = False
             possible[:] = True
+        disputed = np.zeros(len(rows), dtype=bool)
         if "side_disputed" in rows and set(fields) & {"team_id", "opponent_team_id", "wl", "venue"}:
             disputed = rows.side_disputed.eq(True).fillna(False).to_numpy(dtype=bool)
             certain[disputed] = False
             possible[disputed] = True
+        if role == "boundary" and not ref.open_keys and not selection.windows:
+            _link_cutoffs(rows, ref, binding, must & possible & ~certain & ~disputed, dates)
         uncertain = int(np.count_nonzero(may & possible & ~certain))
         excluded = int(np.count_nonzero(may & ~possible))
         selection.note(

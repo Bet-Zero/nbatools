@@ -369,7 +369,8 @@ def game_table(stage, shape, source, previous, inspect):
         from nbatools.engine.study.history import attach_ages
 
         matched = attach_ages(stage, matched, select)
-    chronological = stage.window or "gap" in fields
+    linked = select.unresolved is not None and "_decision" in select.unresolved
+    chronological = stage.window or "gap" in fields or linked
     distribution = any(GAME_MEASURES[k].calculation in DISTRIBUTIONS for k in stage.measures)
     if (
         chronological
