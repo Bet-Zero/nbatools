@@ -253,3 +253,91 @@ def test_individual_credit_with_no_elapsed_time_preserves_only_established_measu
     assert row["missing"] == ["total_minutes"] and row["values"]["total_reb"] == 1
     assert row["values"]["games"] == 1 and row["values"]["fg_pct"] is None
     assert result["support"]["records"][0]["game"]["stats"]["overtimes"] >= 1
+
+
+def test_observed_team_changes_feed_a_role_filtered_quarter_comparison(restored_data):
+    # Derive the first *appearance* in another uniform from the game logs.
+    logs = defaultdict(list)
+    for r in source(restored_data, "player_game_stats"):
+        if float(r["minutes"]) > 0:
+            logs[int(r["player_id"])].append(r)
+    changes = {}
+    for pid, games in logs.items():
+        games.sort(key=lambda r: (r["game_date"], r["game_id"]))
+        for game in games[1:]:
+            if game["team_id"] != games[0]["team_id"]:
+                changes[pid] = game["game_date"]
+                break
+    starts = {
+        (*side(r), r["player_id"])
+        for r in source(restored_data, "player_game_starter_roles")
+        if r["starter_flag"] == "1" and r["role_source_trusted"] == "1"
+    }
+    data = defaultdict(lambda: [[], []])
+    for r in source(restored_data, "player_game_period_stats"):
+        pid = int(r["player_id"])
+        if (
+            pid in changes
+            and r["period_value"] == "3"
+            and plays(r)
+            and (*side(r), r["player_id"]) in starts
+        ):
+            data[pid][r["game_date"] >= changes[pid]].append(r)
+    expected = {
+        pid: Fraction(total(b, "pts"), len(b)) - Fraction(total(a, "pts"), len(a))
+        for pid, (a, b) in data.items()
+        if min(len(a), len(b)) >= 8
+    }
+
+    def segment(name, op):
+        return stage(
+            "Q3",
+            name=name,
+            steps=[dict(field="role", value="starter")],
+            boundary=dict(stage="debut", on=dict(player="player"), column="first_change", op=op),
+            measures=["avg_pts", "total_pts", "fg_pct", "total_fga"],
+            minimums=[dict(stat="games", minimum=8, by=["player"])],
+        )
+
+    steps = [
+        stage(None, name="move", window=dict(mode="after_move", size=1), measures=["games"]),
+        dict(
+            kind="summary",
+            name="debut",
+            source="move",
+            by=["player"],
+            metrics=[dict(id="first_change", op="min", column="first_date")],
+        ),
+        segment("prior", "lt"),
+        segment("later", "ge"),
+        dict(
+            kind="match",
+            name="change",
+            left="prior",
+            right="later",
+            on=["player"],
+            compute=[dict(id="gain", op="difference", args=["later.avg_pts", "prior.avg_pts"])],
+            rank=dict(column="gain", order="desc"),
+        ),
+    ]
+    result = query(*steps)
+    assert result["complete"] and result["group_count"] == len(expected) == 17
+    assert [r["keys"]["player"] for r in result["rows"]] == sorted(
+        expected, key=expected.get, reverse=True
+    )
+    for row in result["rows"]:
+        pid = row["keys"]["player"]
+        assert row["values"]["gain"] == float(expected[pid])
+        for name, rows in zip(("prior", "later"), data[pid], strict=True):
+            assert row["values"][name + ".games"] == len(rows)
+            assert row["rate_inputs"][name + ".fg_pct"] == [total(rows, "fgm"), total(rows, "fga")]
+    leader = result["rows"][0]["keys"]["player"]
+    records = query(*steps, generation=restored_data.name, drill=0, page_size=50)["support"][
+        "records"
+    ]
+    for key, rows in zip(("prior", "later"), data[leader], strict=True):
+        group = [r for r in records if r["stage"] == key]
+        assert [r["game"]["game_id"] for r in group] == ordered(rows)
+        assert {r["links"][0]["row"]["values"]["first_change"] for r in group} == {changes[leader]}
+        assert {r["game"]["team_id"] for r in group} == {int(r["team_id"]) for r in rows}
+        assert all(r["game"]["stats"]["role"] == "starter" for r in group)

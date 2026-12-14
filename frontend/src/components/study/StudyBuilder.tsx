@@ -1,3 +1,4 @@
+import { recordProblem } from "../../lib/records";
 import { useState, type FormEvent } from "react";
 import type {
   Aggregate,
@@ -169,7 +170,9 @@ function StageSource({
                     label="Summarize"
                     value={m.column}
                     items={
-                      (m.op === "distinct" ? input?.keys : input?.columns) ?? []
+                      m.op === "distinct"
+                        ? (input?.keys ?? [])
+                        : options(input?.columns ?? [], input?.labels)
                     }
                     change={(column) => patch({ column })}
                   />
@@ -178,7 +181,10 @@ function StageSource({
                   <PickOne
                     label="Weight by"
                     value={m.weight ?? "equal"}
-                    items={{ equal: "Equal", ...options(input?.columns ?? []) }}
+                    items={{
+                      equal: "Equal",
+                      ...options(input?.columns ?? [], input?.labels),
+                    }}
                     change={(weight) => patch({ weight })}
                   />
                 )}
@@ -264,11 +270,13 @@ function problem(stages: Stage[]) {
       return "Use earlier stages as sources.";
     if (s.kind === "games") {
       if (
-        [s.player_ids, s.team_ids, s.opponent_ids].some((ids) =>
-          ids?.includes(0),
+        [s.player_ids, s.team_ids, s.opponent_ids, s.shots?.assisted_by].some(
+          (ids) => ids?.includes(0),
         )
       )
         return "Choose a matching name or use the numeric NBA ID.";
+      const sourceProblem = recordProblem(s);
+      if (sourceProblem) return sourceProblem;
       if (s.opposed && s.player_ids?.length !== 2)
         return "Choose two players for head-to-head games.";
       if (s.grid && s.rank) return "Clear ranking to include empty grid cells.";
@@ -361,7 +369,7 @@ export default function StudyBuilder({
             <summary>
               <span className={styles.step}>{i + 1}</span> {stage.name} ·{" "}
               {kinds[stage.kind]}
-              <small>{describeStage(stage)}</small>
+              <small>{describeStage(stage, shape)}</small>
             </summary>
             <div className={styles.stack}>
               <div className={styles.fields}>

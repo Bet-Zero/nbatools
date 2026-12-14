@@ -903,3 +903,79 @@ def test_time_and_opponent_dependence_on_both_http_adapters(monkeypatch, restore
             assert record["links"][0]["row"]["rank"] <= 5 and result["group_count"] == 3
         else:
             assert record["context"]["ordinal"] == 52 and record["context"]["age"] == 20
+
+
+@pytest.mark.needs_data
+def test_period_results_and_prior_period_evidence_across_transports(monkeypatch, restored_data):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    text = (
+        "Top 5 players by fourth quarter eFG% in wins after losing the third quarter "
+        "in 2024-25 minimum 35 FGA"
+    )
+    result = both("/query", dict(query=text))["result"]
+    path = "/structured-query"
+    request = result["request"]
+    direct = both(path, request)["result"]
+    assert result == direct | {
+        "notes": [
+            "Regular season by default.",
+            "Match the qualifying team and game before calculating the selected period.",
+            *direct["notes"],
+        ]
+    }
+    assert result["complete"] and result["generation"] == restored_data.name
+    assert [s["period"] for s in result["stages"]] == ["Q3", "Q4"]
+    assert result["rows"][0]["labels"]["player"] == "Norman Powell"
+    assert result["rows"][0]["rate_inputs"]["efg_pct"] == [31.5, 39]
+    page = dict(request=request, generation=restored_data.name, page_size=2)
+    drill = both(path, dict(page, drill=0, offset=2))["result"]["support"]
+    assert drill["count"] == 9 and len(drill["records"]) == 2
+    for record in drill["records"]:
+        assert record["game"]["stats"]["period"] == "Q4" and record["game"]["wl"] == "W"
+        match = record["links"][0]["row"]
+        assert match["keys"]["game"] == record["game"]["game_id"]
+        assert match["values"]["avg_margin"] < 0 < match["values"]["avg_final_margin"]
+    bad = both(
+        "/query",
+        dict(query="Top 3 teams per quarter by average points in the 2024-25 playoffs"),
+        422,
+    )
+    assert bad["error"] == "missing_evidence" and "Conflicting" in bad["detail"]
+    assert (
+        both(path, dict(page, generation="previous", drill=0), 409)["error"] == "generation_changed"
+    )
+
+
+@pytest.mark.needs_data
+def test_credited_shots_or_missing_coverage_across_transports(monkeypatch, restored_data):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    text = (
+        "Top 5 players by assisted corner threes by shooter and passer "
+        "in games 0022500003 0022500622 and 0022500726"
+    )
+    if not (restored_data / "raw/court_sources/2025-26_regular_season").is_dir():
+        error = both("/query", dict(query=text), 422)
+        assert error["error"] == "missing_evidence" and "shot" in error["detail"]
+        return
+    result = both("/query", dict(query=text))["result"]
+    request = result["request"]
+    path = "/structured-query"
+    assert both(path, request)["result"] == result
+    assert result["complete"] and result["group_count"] == 6
+    row = result["rows"][0]
+    assert row["labels"] == {"player": "OG Anunoby", "passer": "Mikal Bridges"}
+    assert row["values"]["total_fg3m"] == 3
+    page = dict(request=request, generation=restored_data.name, page_size=2, drill=0)
+    first = both(path, page)["result"]
+    last = both(path, dict(page, offset=2))["result"]
+    assert first["has_more"] and not last["has_more"]
+    events = first["support"]["records"] + last["support"]["records"]
+    assert len({(r["game"]["game_id"], r["action"]["source_order_number"]) for r in events}) == 3
+    for record in events:
+        shot = record["action"]
+        assert shot["player_id"] == row["keys"]["player"] and shot["fg3m"]
+        assert shot["passer_id"] == row["keys"]["passer"] and "Corner" in shot["area"]

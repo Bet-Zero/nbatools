@@ -183,6 +183,7 @@ def record_line(text, resolver):
     if collection:
         words = _COLLECTION.sub(" ", words, count=1)
     words = canonicalize(" ".join(words.split()))
+    words = re.sub(r"\btotal shots\b", "total fga", words)
     area = _AREA.search(words)
     shots = bool(area or re.search(r"\b(?:on|from) (?:all )?shots\b", words))
     clutch = bool(re.search(r"\bclutch\b", words))

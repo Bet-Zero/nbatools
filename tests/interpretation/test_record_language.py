@@ -27,6 +27,8 @@ def test_player_period_score_in_game_context():
     ]
     assert s.steps[0].value == "bench" and s.minimums[0].minimum == 15
     assert s.season == "2024-25"
+    (s,) = read("Top 4 players by total shots in the first quarter in 2024-25 include FG%")
+    assert s.period == "Q1" and s.measures == ("total_fga", "fg_pct")
 
 
 @pytest.mark.parametrize(

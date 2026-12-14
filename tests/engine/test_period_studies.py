@@ -193,6 +193,9 @@ def test_clockless_credit_absence_shooting_zero_and_overtime(inputs):
     assert score["values"]["games"] == score["values"]["total_reb"] == 1
     assert score["values"]["total_pts"] == 0 and score["values"]["fg_pct"] is None
     assert score["missing"] == ["total_minutes"]
+    plain = run(sample(player_ids=[6], measures=["total_reb"]), drill=0)
+    detail = plain["support"]["records"][0]["game"]["stats"]
+    assert detail["reb"] == 1 and detail["pts"] == 0 and detail["minutes"] is None
     assert run(sample(player_ids=[7]))["group_count"] == 0
     assert run(sample("Q4", player_ids=[7]))["rows"][0]["values"]["games"] == 2
     test = dict(stat="fg_pct", min_value=0.5)

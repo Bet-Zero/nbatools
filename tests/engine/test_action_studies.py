@@ -222,6 +222,7 @@ def test_shot_and_assist_denominators_from_original_records(restored_data):
     source = grouped[result["rows"][0]["keys"]["player"]]
     assert len(records) == len(source) == 12
     assert sum(r["game"]["pts"] for r in records) == 27
+    assert all(r["action"]["player_name"] == r["game"]["player_name"] for r in records)
     assert {
         (
             r["game"]["game_id"],

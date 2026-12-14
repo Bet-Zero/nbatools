@@ -1,4 +1,5 @@
-import type { SearchResult, StudyResult } from "../api/study";
+import { sourceLabel } from "./records";
+import type { SearchResult, StudyResult, Support } from "../api/study";
 import { studyTitle } from "./studies";
 import type { GameResult, Participant, ResultRow } from "../api/search";
 import { displayUnit, placement, valueText } from "./resultDisplay";
@@ -277,6 +278,35 @@ export function download(content: string, filename: string, type: string) {
   window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 }
 
+function supportingFields(result: StudyResult, record: Support): ReportRow {
+  const stage = result.request.stages.find((s) => s.name === record.stage);
+  const g = record.game;
+  if (!g || stage?.kind !== "games") return {};
+  const flat: ReportRow = {
+    record_type: sourceLabel(stage),
+    game_date: g.game_date,
+    team: g.team_abbr,
+    team_id: g.team_id,
+    opponent: g.opponent_team_abbr,
+    opponent_id: g.opponent_team_id,
+    venue: g.venue,
+    final_outcome: g.wl,
+    player_id: g.player_id ?? null,
+    player: g.player_name ?? null,
+  };
+  for (const [prefix, values] of [
+    ["stats", g.stats],
+    ["action", record.action],
+    ["context", record.context],
+  ] as const) {
+    for (const [key, value] of Object.entries(values ?? {})) {
+      flat[prefix + "." + key] =
+        typeof value === "boolean" ? Number(value) : value;
+    }
+  }
+  return flat;
+}
+
 function studyReport(
   result: StudyResult,
   format: "csv" | "json" | "txt",
@@ -321,6 +351,7 @@ function studyReport(
         ...records[0],
         source: record.stage,
         game_id: record.game?.game_id ?? null,
+        ...supportingFields(result, record),
         record: JSON.stringify(record),
         supporting_groups: JSON.stringify(result.support!.links),
       }))

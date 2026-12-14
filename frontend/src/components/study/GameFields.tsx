@@ -1,28 +1,26 @@
 import { useState } from "react";
-import {
-  dimensions,
-  metricLabels,
-  type Dimension,
-  type Floor,
-  type Step,
-  type Identities,
-} from "../../api/search";
+import { metricLabels, type Step, type Identities } from "../../api/search";
 import type {
   Binding,
   Boundary,
   Clock,
   GameStage,
   Source,
+  StudyFloor,
+  StudyDimension,
 } from "../../api/study";
 import { currentSeasonYear, seasonName } from "../../lib/search";
-import { floorLabels, sampleKeyAllowed } from "../../lib/statLines";
 import {
-  modes,
-  clocks,
-  measures,
-  changed,
-  type Shape,
-} from "../../lib/studies";
+  allowsMetric,
+  changeGroups,
+  isAction,
+  isCollection,
+  scopedDimensions,
+  scopedFloors,
+  scopedMeasures,
+} from "../../lib/records";
+import RecordFields from "./RecordFields";
+import { modes, clocks, changed, type Shape } from "../../lib/studies";
 import { Button } from "../../design-system";
 import IdentityInput from "../builder/IdentityInput";
 import Filters from "../builder/Filters";
@@ -77,18 +75,22 @@ function Steps({
   change,
   names,
   subject,
+  sample,
   after = false,
 }: {
   steps?: Step[];
   change: (v: Step[]) => void;
   names?: Identities | null;
   subject: GameStage["subject"];
+  sample: GameStage;
   after?: boolean;
 }) {
   const [draft, setDraft] = useState<Draft[]>(steps ?? []);
   return (
     <Filters
       depth={after ? 2 : 1}
+      sample={sample}
+      period={sample.period}
       steps={draft}
       subject={subject}
       names={names}
@@ -105,11 +107,13 @@ function WindowFields({
   change,
   names,
   subject,
+  sample,
 }: {
   value?: Clock;
   change: (value?: Clock) => void;
   names?: Identities | null;
   subject: GameStage["subject"];
+  sample: GameStage;
 }) {
   const patch = (p: Partial<Clock>) => change({ mode: "last", ...w, ...p });
   return (
@@ -192,6 +196,7 @@ function WindowFields({
               </div>
             )}
             <Steps
+              sample={sample}
               after
               names={names}
               subject={subject}
@@ -250,7 +255,9 @@ function Reference({
               items={
                 ["opponent", "team"].includes(key)
                   ? ["team", "opponent"]
-                  : [key]
+                  : ["player", "passer"].includes(key)
+                    ? ["player", "passer"]
+                    : [key]
               }
               value={current}
               change={(k) => {
@@ -291,6 +298,9 @@ const bandStats = Object.fromEntries(
   Object.entries({
     ...metricLabels,
     team_pts: "Team points",
+    game_pts: "Full-game points",
+    final_team_pts: "Final team points",
+    final_opp_pts: "Final opponent points",
     age: "Age",
     gap: "Days between games",
   }).filter(([k]) =>
@@ -319,6 +329,12 @@ const bandStats = Object.fromEntries(
       "efg_pct",
       "fta_rate",
       "margin",
+      "final_margin",
+      "final_abs_margin",
+      "game_pts",
+      "final_team_pts",
+      "final_opp_pts",
+      "overtimes",
       "rest",
       "rest_advantage",
       "age",
@@ -346,18 +362,21 @@ export default function GameFields({
   const by = s.by?.length ? s.by : [subject];
   const floors = s.minimums ?? [];
   const bands = s.bands ?? [];
-  const keys = Object.fromEntries(
-    Object.entries(dimensions).filter(([k]) =>
-      sampleKeyAllowed(
-        k as Dimension,
-        subject === "team",
-        s.season_type === "Playoffs",
-      ),
-    ),
+  const keys = scopedDimensions(s);
+  const availableBands = Object.fromEntries(
+    Object.entries(bandStats)
+      .filter(([stat]) => allowsMetric(s, stat))
+      .map(([key, label]) => [
+        key,
+        s.period && key === "margin" ? "Period margin" : label,
+      ]),
   );
+  const subjectKeys = (key: "team" | "player"): StudyDimension[] =>
+    isCollection(s.period) ? [key, "period"] : [key];
   return (
     <>
       <Seasons source={s} change={change} />
+      <RecordFields s={s} names={names} change={change} />
       <div className={styles.fields}>
         <PickOne<"player" | "team">
           label="Subject"
@@ -366,8 +385,8 @@ export default function GameFields({
           change={(v) =>
             change({
               subject: v,
-              by: [v],
-              minimums: floors.map((item) => ({ ...item, by: [v] })),
+              by: subjectKeys(v),
+              minimums: floors.map((item) => ({ ...item, by: subjectKeys(v) })),
               player_ids: undefined,
               opposed: undefined,
             })
@@ -395,6 +414,7 @@ export default function GameFields({
       <details
         open={
           !!(
+            isAction(s) ||
             s.player_ids ||
             s.team_ids ||
             s.opponent_ids ||
@@ -456,14 +476,16 @@ export default function GameFields({
               />
             </label>
           </div>
-          {subject === "player" && (
-            <Check
-              text="Head to head · two players on opposing sides"
-              on={s.opposed}
-              change={(opposed) => change({ opposed })}
-            />
-          )}
+          {subject === "player" &&
+            (s.opposed || (!isCollection(s.period) && !isAction(s))) && (
+              <Check
+                text="Head to head · two players on opposing sides"
+                on={s.opposed}
+                change={(opposed) => change({ opposed })}
+              />
+            )}
           <Steps
+            sample={s}
             steps={s.steps}
             names={names}
             subject={subject}
@@ -492,6 +514,7 @@ export default function GameFields({
         </details>
       )}
       <WindowFields
+        sample={s}
         value={s.window}
         change={(window) => change({ window })}
         names={names}
@@ -504,11 +527,11 @@ export default function GameFields({
           values={by}
           max={4}
           min={1}
-          change={(by) => change({ by })}
+          change={(by) => change(changeGroups(s, by))}
         />
         <Many
           label="Measures"
-          items={measures}
+          items={scopedMeasures(s)}
           values={s.measures}
           max={20}
           min={1}
@@ -521,7 +544,7 @@ export default function GameFields({
         </summary>
         <div className={styles.stack}>
           {floors.map((m, i) => {
-            const patch = (p: Partial<Floor>) =>
+            const patch = (p: Partial<StudyFloor>) =>
               change({ minimums: changed(floors, i, { ...m, ...p }) });
             return (
               <div key={i} className={styles.box}>
@@ -531,9 +554,9 @@ export default function GameFields({
                     value={m.minimum}
                     change={(minimum) => patch({ minimum })}
                   />
-                  <PickOne<Floor["stat"]>
+                  <PickOne<StudyFloor["stat"]>
                     label="Minimum unit"
-                    items={floorLabels}
+                    items={scopedFloors(s)}
                     value={m.stat}
                     change={(stat) => patch({ stat })}
                   />
@@ -585,7 +608,7 @@ export default function GameFields({
                 <PickOne
                   label="Group values of"
                   value={b.stat}
-                  items={bandStats}
+                  items={availableBands}
                   change={(stat) => patch({ stat })}
                 />
                 <label>
@@ -640,7 +663,9 @@ export default function GameFields({
           <Many
             label="Subtotal across"
             values={s.subtotals ?? []}
-            items={shape.keys.filter((k) => k !== subject)}
+            items={shape.keys.filter(
+              (k) => k !== subject && k !== "period" && k !== "passer",
+            )}
             change={(subtotals) => change({ subtotals })}
           />
         </div>

@@ -1,7 +1,14 @@
+import SourceRecord from "./SourceRecord";
 import type { SearchPage } from "../../api/search";
 import type { Identity, StudyResult, StudyRow, Support } from "../../api/study";
 import { Button } from "../../design-system";
-import { describeStage, readable, sampleScope } from "../../lib/studies";
+import {
+  describeStage,
+  readable,
+  sampleScope,
+  shapes,
+  type Shape,
+} from "../../lib/studies";
 import ResultActions from "../ResultActions";
 import ResultShell from "../results/primitives/ResultShell";
 import styles from "./Study.module.css";
@@ -13,7 +20,26 @@ type Props = {
   onBack?(): void;
 };
 function name(row: Identity) {
-  return Object.values(row.labels).join(" · ") || "All groups";
+  return (
+    Object.entries(row.labels)
+      .map(([key, value]) => {
+        if (key === "period_result") return "Period " + value;
+        if (key === "outcome" && "period_result" in row.labels)
+          return "Final " + value;
+        if (key === "passer") return "Passer " + value;
+        return value;
+      })
+      .join(" · ") || "All groups"
+  );
+}
+function columnLabel(result: StudyResult, key: string) {
+  const names = key.split(".");
+  const id = names.pop()!;
+  const label = result.columns[key].label;
+  return [
+    ...names,
+    label === id ? readable(id) : label.replace(/per Q$/, "per quarter"),
+  ].join(" · ");
 }
 function format(v: number | string | null, unit: string, precision: number) {
   if (v === null) return "—";
@@ -51,7 +77,7 @@ function Value({ r, k, row }: { r: StudyResult; k: string; row: StudyRow }) {
   );
 }
 
-function Abbreviated({ row }: { row: StudyRow }) {
+function Abbreviated({ row, shape }: { row: StudyRow; shape?: Shape }) {
   const position = row.evidence.verified_rank;
   return (
     <div className={styles.box}>
@@ -65,7 +91,7 @@ function Abbreviated({ row }: { row: StudyRow }) {
         {Object.entries(row.values)
           .map(
             ([k, v]) =>
-              readable(k) +
+              (shape?.labels[k] ?? readable(k)) +
               " " +
               (typeof v === "number" ? Number(v.toFixed(5)) : (v ?? "—")) +
               (row.evidence.uncertain_measures.includes(k)
@@ -87,7 +113,13 @@ function Abbreviated({ row }: { row: StudyRow }) {
   );
 }
 
-function Evidence({ record }: { record: Support }) {
+function Evidence({
+  record,
+  sources,
+}: {
+  record: Support;
+  sources: Map<string, Shape>;
+}) {
   const g = record.game;
   return (
     <article className={styles.box}>
@@ -95,42 +127,12 @@ function Evidence({ record }: { record: Support }) {
         {record.stage}
         {g && " · " + g.game_date + " · " + (g.player_name ?? g.team_abbr)}
       </strong>
-      {g && (
-        <>
-          <div>
-            {g.team_abbr} vs {g.opponent_team_abbr} · {g.wl} · {g.venue} · #
-            {g.game_id}
-          </div>
-          <div>
-            {g.pts ?? "—"} PTS · {g.reb ?? "—"} REB · {g.ast ?? "—"} AST
-          </div>
-          {record.context && Object.keys(record.context).length > 0 && (
-            <div>
-              {Object.entries(record.context)
-                .map(([k, v]) => readable(k) + " " + (v ?? "Unknown"))
-                .join(" · ")}
-            </div>
-          )}
-          <details>
-            <summary>Box score and IDs</summary>
-            <p>
-              {Object.entries({
-                ...g.stats,
-                team_id: g.team_id,
-                opponent_id: g.opponent_team_id,
-                player_id: g.player_id,
-              })
-                .map(([k, v]) => readable(k) + " " + (v ?? "—"))
-                .join(" · ")}
-            </p>
-          </details>
-        </>
-      )}
+      {g && <SourceRecord record={record} game={g} />}
       {record.rating && <Abbreviated row={record.rating} />}
       {record.links?.map((l) => (
         <div key={l.stage}>
           <small>Matched through {l.stage}</small>
-          <Abbreviated row={l.row} />
+          <Abbreviated row={l.row} shape={sources.get(l.stage)} />
         </div>
       ))}
     </article>
@@ -149,6 +151,7 @@ export default function StudyAnswer({
     view: r.view,
     page_size: r.page_size,
   };
+  const sources = shapes(r.request.stages);
   const current = r.request.stages.find((s) => s.name === r.view)!;
   const note = r.stages.find((s) => s.name === r.view)!;
   const total = r.support?.count ?? r.group_count;
@@ -208,10 +211,10 @@ export default function StudyAnswer({
           </div>
           {r.request.stages.slice(0, r.stages.indexOf(note)).map((s) => (
             <p key={s.name}>
-              <b>{s.name}</b> · {sampleScope(s)}
+              <b>{s.name}</b> · {sampleScope(s, sources.get(s.name))}
             </p>
           ))}
-          <p>{describeStage(current)}</p>
+          <p>{describeStage(current, sources.get(current.name))}</p>
           <nav aria-label="Analysis steps" className={styles.row}>
             {r.stages.map((s, i) => (
               <Button
@@ -263,7 +266,7 @@ export default function StudyAnswer({
                   {s.complete ? "Confirmed" : "Partial"}
                   {s.cutoff && " · through " + s.cutoff}
                 </strong>
-                <p>{describeStage(r.request.stages[i])}</p>
+                <p>{describeStage(r.request.stages[i], sources.get(s.name))}</p>
                 {Object.entries(s.excluded).map(([key, n]) =>
                   n > 0 ? (
                     <p key={key}>
@@ -279,7 +282,7 @@ export default function StudyAnswer({
             {Object.entries(r.columns).map(([k, c]) => (
               <p key={k}>
                 <strong>
-                  {readable(k)} · {c.unit}
+                  {columnLabel(r, k)} · {c.unit}
                 </strong>{" "}
                 {c.definition}
                 {c.denominator ? " · Basis " + c.denominator : ""}
@@ -323,7 +326,7 @@ export default function StudyAnswer({
                   </th>
                   {columns.map((k) => (
                     <th scope="col" key={k}>
-                      {readable(k)}
+                      {columnLabel(r, k)}
                       <small>{r.columns[k].unit}</small>
                     </th>
                   ))}
@@ -420,7 +423,7 @@ export default function StudyAnswer({
                 {r.support.links.map((l, i) => (
                   <div key={i}>
                     <small>{l.stage}</small>
-                    <Abbreviated row={l.row} />
+                    <Abbreviated row={l.row} shape={sources.get(l.stage)} />
                   </div>
                 ))}
                 {r.support.linked_groups > r.support.links.length && (
@@ -434,7 +437,7 @@ export default function StudyAnswer({
             <h3>Supporting records · {r.support.count}</h3>
             <div className={styles.records}>
               {r.support.records.map((record, i) => (
-                <Evidence key={i} record={record} />
+                <Evidence key={i} record={record} sources={sources} />
               ))}
             </div>
           </>

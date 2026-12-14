@@ -1,13 +1,9 @@
 import { describeStep } from "./search";
 import type { StudyRequest, Stage, Formula, Test } from "../api/study";
-import extra from "../api/studyMeasures.json";
-import catalog from "../api/statLines.json";
+import { measures, sourceLabel, scopedMeasures, isAction } from "./records";
 import { comparisons } from "./statLines";
 
-export const measures: Record<string, string> = {
-  ...Object.fromEntries(Object.entries(catalog).map(([k, d]) => [k, d.label])),
-  ...extra,
-};
+export { measures };
 export const ratings: Record<string, string> = {
   def_rating: "Defensive rating",
   off_rating: "Offensive rating",
@@ -64,6 +60,7 @@ export const keysFor = (s: Stage, prev: Map<string, Shape>) => {
 export interface Shape {
   keys: string[];
   columns: string[];
+  labels: Record<string, string>;
   base: string[];
 }
 export function shapes(stages: Stage[]) {
@@ -76,7 +73,7 @@ export function shapes(stages: Stage[]) {
           ? [
               "games",
               ...s.measures,
-              ...(s.measures.includes("avg_gap")?["intervals"]:[]),
+              ...(s.measures.includes("avg_gap") ? ["intervals"] : []),
               "first_date",
               "last_date",
               ...(s.window ? ["slots"] : []),
@@ -97,7 +94,21 @@ export function shapes(stages: Stage[]) {
       ...(s.compute ?? []).map((f) => f.id),
       ...(s.rank?.percentile ? ["percentile"] : []),
     ];
-    map.set(s.name, { keys, columns, base });
+    const labels =
+      s.kind === "games"
+        ? scopedMeasures(s)
+        : s.kind === "derive"
+          ? (map.get(s.source)?.labels ?? {})
+          : s.kind === "match"
+            ? Object.fromEntries(
+                [s.left, s.right].flatMap((name) =>
+                  Object.entries(map.get(name)?.labels ?? {}).map(
+                    ([k, label]) => [name + "." + k, name + " · " + label],
+                  ),
+                ),
+              )
+            : {};
+    map.set(s.name, { keys, columns, base, labels });
   }
   return map;
 }
@@ -113,14 +124,19 @@ export function readable(label: string) {
         : key.replaceAll("_", " "),
   ].join(" · ");
 }
-function testLabel(test: Test) {
+function testLabel(test: Test, labels: Record<string, string> = {}) {
   return [
-    readable(test.column),
+    labels[test.column] ?? readable(test.column),
     comparisons[test.op],
-    typeof test.value === "string" ? readable(test.value) : test.value,
+    typeof test.value === "string"
+      ? (labels[test.value] ?? readable(test.value))
+      : test.value,
   ].join(" ");
 }
-export function describeStage(stage: Stage) {
+export function describeStage(stage: Stage, shape?: Shape) {
+  const labels =
+    shape?.labels ?? (stage.kind === "games" ? scopedMeasures(stage) : {});
+  const showTest = (test: Test) => testLabel(test, labels);
   const parts: string[] = [];
   if ("season" in stage)
     parts.push(
@@ -130,7 +146,12 @@ export function describeStage(stage: Stage) {
     );
   if (stage.kind === "games") {
     const s = stage;
-    parts.push((s.by?.length ? s.by : [s.subject ?? "player"]).join(" × "));
+    if (s.period || isAction(s)) parts.push(sourceLabel(s));
+    parts.push(
+      (s.by?.length ? s.by : [s.subject ?? "player"])
+        .map((k) => k.replaceAll("_", " "))
+        .join(" × "),
+    );
     for (const [text, items] of [
       ["Players", s.player_ids],
       ["Teams", s.team_ids],
@@ -141,14 +162,20 @@ export function describeStage(stage: Stage) {
     if (s.start_date) parts.push("From " + s.start_date);
     if (s.end_date) parts.push("Through " + s.end_date);
     if (s.steps?.length)
-      parts.push(s.steps.map((step) => describeStep(step)).join(" → "));
+      parts.push(
+        s.steps
+          .map((step) => describeStep(step, undefined, s.period))
+          .join(" → "),
+      );
     if (s.opposed) parts.push("Opposing appearances only");
     if (s.member)
       parts.push(
         "Members of " +
           s.member.stage +
           " by " +
-          Object.keys(s.member.on).join(", "),
+          Object.entries(s.member.on)
+            .map(([key, other]) => (key === other ? key : key + " → " + other))
+            .join(", "),
       );
     if (s.boundary)
       parts.push(
@@ -173,7 +200,10 @@ export function describeStage(stage: Stage) {
       );
       if (w.after?.length)
         parts.push(
-          "Then " + w.after.map((step) => describeStep(step)).join(" → "),
+          "Then " +
+            w.after
+              .map((step) => describeStep(step, undefined, s.period))
+              .join(" → "),
         );
       if (w.max_gap) parts.push("Break after " + w.max_gap + " days");
       if (w.min_age || w.max_age)
@@ -194,7 +224,11 @@ export function describeStage(stage: Stage) {
     if (s.subtotals?.length)
       parts.push("Subtotals across " + s.subtotals.join(", "));
   }
-  if ("measures" in stage) parts.push(stage.measures.map(readable).join(", "));
+  if ("measures" in stage) {
+    parts.push(
+      stage.measures.map((key) => labels[key] ?? readable(key)).join(", "),
+    );
+  }
   if (stage.kind === "match")
     parts.push(
       stage.left +
@@ -217,16 +251,16 @@ export function describeStage(stage: Stage) {
         " = " +
         operations[f.op] +
         " (" +
-        (f.tests?.map(testLabel).join(", ") ?? f.args?.join(", ")) +
+        (f.tests?.map(showTest).join(", ") ?? f.args?.join(", ")) +
         ")",
     );
-  parts.push(...(stage.having ?? []).map(testLabel));
+  parts.push(...(stage.having ?? []).map(showTest));
   if (stage.rank) {
     const r = stage.rank;
     parts.push(
       [
         r.top ? "Top " + r.top + " ranks with ties" : "All ranks",
-        readable(r.column),
+        labels[r.column] ?? readable(r.column),
         r.order === "asc" ? "lowest first" : "highest first",
         r.within?.length ? "within " + r.within.join(" × ") : null,
       ]
@@ -236,9 +270,11 @@ export function describeStage(stage: Stage) {
   }
   return parts.join(" · ");
 }
-export function sampleScope(stage: Stage) {
+export function sampleScope(stage: Stage, shape?: Shape) {
   if (
     stage.kind !== "games" ||
+    stage.period ||
+    isAction(stage) ||
     stage.window ||
     stage.steps?.length ||
     stage.opposed ||
@@ -252,7 +288,7 @@ export function sampleScope(stage: Stage) {
     stage.opponent_ids ||
     stage.game_ids
   )
-    return describeStage(stage);
+    return describeStage(stage, shape);
   const period = [stage.season, stage.end_season]
     .filter(Boolean)
     .join(" through ");
@@ -268,19 +304,28 @@ export function sampleScope(stage: Stage) {
     parts.push(
       "Minimum " + m.minimum + " " + m.stat + " per " + m.by.join(" × "),
     );
-  if (stage.having?.length) parts.push(...stage.having.map(testLabel));
+  if (stage.having?.length)
+    parts.push(...stage.having.map((t) => testLabel(t)));
   else parts.push(stage.measures.map(readable).join(", "));
-  if (stage.rank) return describeStage(stage);
+  if (stage.rank) return describeStage(stage, shape);
   return parts.join(" · ");
 }
 export function studyTitle(q: StudyRequest) {
-  return q.stages.map((s) => s.name + " · " + describeStage(s)).join(" → ");
+  const map = shapes(q.stages);
+  return q.stages
+    .map((s) => s.name + " · " + describeStage(s, map.get(s.name)))
+    .join(" → ");
 }
 
 export type Options = string[] | Record<string, string>;
-export function options(items: Options): Record<string, string> {
+export function options(
+  items: Options,
+  labels: Record<string, string> = {},
+): Record<string, string> {
   return Array.isArray(items)
-    ? Object.fromEntries(items.map((item) => [item, readable(item)]))
+    ? Object.fromEntries(
+        items.map((item) => [item, labels[item] ?? readable(item)]),
+      )
     : items;
 }
 export function changed<T>(items: T[], i: number, value?: T) {

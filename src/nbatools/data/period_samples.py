@@ -187,17 +187,23 @@ def _select(partition, keys, periods, notes):
         for credit, affected in partition.conflicts.items():
             subset.loc[index.isin(affected), credit] = np.nan
         subject = "player" if keys == PLAYER else "team"
+        labels = [
+            "plus/minus" if k == "plus_minus" else k.upper() for k in sorted(partition.conflicts)
+        ]
         notes.append(
             f"Season {subject} period totals differ from later game credits for "
-            f"{', '.join(sorted(partition.conflicts))}. Only affected inputs are withheld."
+            f"{', '.join(labels)}. Only affected inputs are withheld."
         )
     return subset
 
 
-def period_rows(rows, season, kind, period, *, player, cache=None, notes=None):
+def period_rows(
+    rows, season, kind, period, *, player, cache=None, notes=None, original_credits=False
+):
     """Validate before selecting. Only this request can reuse a checked partition."""
     try:
         cache = {} if cache is None else cache
+        notices = None if original_credits else ([] if notes is None else notes)
         team_key = (season, kind, "team")
         player_key = (season, kind, "player")
         if team_key not in cache:
@@ -210,7 +216,7 @@ def period_rows(rows, season, kind, period, *, player, cache=None, notes=None):
             cache[player_key] = people
         remaining_query_work()
         periods = FAMILIES.get(period, (period,))
-        teams = _select(cache[team_key], KEYS, periods, notes)
+        teams = _select(cache[team_key], KEYS, periods, notices)
         if not teams.groupby(["game_id", "period"]).size().eq(2).all():
             raise ValueError("Incomplete period opponent")
         out = rows.drop(columns=[prefix + k for prefix in ("team_", "opp_") for k in BOX])
@@ -226,7 +232,7 @@ def period_rows(rows, season, kind, period, *, player, cache=None, notes=None):
         own = teams.rename(columns={k: "team_" + k for k in BOX})
         opp = teams.rename(columns={"team_id": "opponent_team_id", **{k: "opp_" + k for k in BOX}})
         if player:
-            part = _select(cache[player_key], PLAYER, periods, notes)
+            part = _select(cache[player_key], PLAYER, periods, notices)
             out = part.merge(out.drop(columns=list(BOX)), on=PLAYER, validate="many_to_one")
             out["exact_minutes"] = out.minutes.where(out.minutes.gt(0))
             out["minutes_resolution"] = 1 / 60
@@ -236,6 +242,10 @@ def period_rows(rows, season, kind, period, *, player, cache=None, notes=None):
             if out.participation.eq("did_not_play").any():
                 raise ValueError("Period participation conflicts with a verified absence")
             out["participation"] = np.where(active, "played", "unknown")
+            if not original_credits:
+                # The inspected clock must agree with a minutes predicate or
+                # denominator even when minutes were not selected as a measure.
+                out["minutes"] = out.exact_minutes
         else:
             out = teams[SIDE].merge(out, on=KEYS, validate="many_to_one")
         out = out.merge(own, on=SIDE, validate="many_to_one").merge(
@@ -256,6 +266,6 @@ def period_rows(rows, season, kind, period, *, player, cache=None, notes=None):
         raise
     except (ValueError, KeyError, OSError, TypeError, DataSourceError) as exc:
         raise CoverageGap(
-            f"No verified {period} boxes reconcile with the {season} {kind} finals. "
+            f"The {season} {kind} period boxes could not be verified against final games. "
             "Conflicting or incomplete period records cannot establish this result."
         ) from exc

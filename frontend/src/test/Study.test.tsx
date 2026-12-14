@@ -212,3 +212,222 @@ it("distinguishes uncertain counts and membership, retaining earlier sets, links
       expect(text).toContain(expected);
   }
 });
+
+it("keeps quarter units and separate minimums when editing a period and changing the source", () => {
+  const onSearch = vi.fn(),
+    onEdit = vi.fn();
+  render(
+    <StudyBuilder
+      initial={newStudy("Fourth-quarter bench scoring in road wins")}
+      busy={false}
+      onSearch={onSearch}
+      onEdit={onEdit}
+    />,
+  );
+  const form = within(screen.getByRole("form", { name: "Analysis builder" }));
+  const record = form.getByLabelText("Record type");
+  expect(record).toHaveValue("Q4");
+  expect(form.getByLabelText("Rank by")).toHaveDisplayValue(
+    "Points per quarter",
+  );
+  expect(
+    form.getByText(/Top 5 ranks with ties Points per quarter/),
+  ).toBeVisible();
+  fireEvent.change(record, { target: { value: "halves" } });
+  expect(form.getByLabelText("Rank by")).toHaveDisplayValue("Points per half");
+  fireEvent.click(form.getByText("Run analysis"));
+  expect(onSearch.mock.calls[0][0].stages[0]).toMatchObject({
+    period: "halves",
+    by: ["player", "period"],
+    minimums: [{ minimum: 15, by: ["player", "period"] }],
+  });
+  fireEvent.change(record, { target: { value: "game" } });
+  fireEvent.click(form.getByText("Run analysis"));
+  expect(form.getByRole("alert")).toHaveTextContent("Full-game points");
+  expect(onSearch).toHaveBeenCalledTimes(1);
+  expect(onEdit).toHaveBeenCalledTimes(2);
+});
+
+it("keeps verified shot scope editable and prevents attributing misses to passers", () => {
+  const onSearch = vi.fn();
+  render(
+    <StudyBuilder
+      initial={newStudy("Corner threes · rebuilt sample")}
+      busy={false}
+      onSearch={onSearch}
+      onEdit={vi.fn()}
+    />,
+  );
+  const form = within(screen.getByRole("form", { name: "Analysis builder" }));
+  fireEvent.change(form.getByLabelText("Shot period"), {
+    target: { value: "OT" },
+  });
+  fireEvent.change(form.getByLabelText("Shot selection"), {
+    target: { value: "left_corner" },
+  });
+  fireEvent.change(form.getByLabelText("Credited passer"), {
+    target: { value: "12345" },
+  });
+  fireEvent.click(form.getByText("Run analysis"));
+  expect(form.getByRole("alert")).toHaveTextContent("makes only");
+  expect(onSearch).not.toHaveBeenCalled();
+  for (const value of ["total_fg3a", "fg3_pct"])
+    fireEvent.click(
+      form.getByRole("button", { name: "Remove " + value + " from Measures" }),
+    );
+  fireEvent.click(form.getByText("Run analysis"));
+  expect(onSearch.mock.calls[0][0].stages[0]).toMatchObject({
+    basis: "shots",
+    shots: { zone: "left_corner", period: "OT", assisted_by: [12345] },
+    measures: ["total_fg3m", "total_assisted_fgm"],
+  });
+});
+
+it("rejects unknown record sources and unsafe or unsupported embedded shot settings", () => {
+  const q = newStudy("Corner threes · rebuilt sample");
+  for (const change of [
+    { basis: "personal" },
+    { period: "OT" },
+    { basis: "game" },
+    { game_ids: undefined },
+    { shots: { zone: "rim" } },
+    { shots: { clutch: 1 } },
+    { shots: { period: "H3" } },
+    { shots: { assisted_by: [2, 2] } },
+    { shots: { file: "other.csv" } },
+  ]) {
+    expect(
+      validRequest({ ...q, stages: [{ ...q.stages[0], ...change }] }),
+    ).toBe(false);
+  }
+});
+
+it("shows period and final scores separately and exports the inspected zero with IDs", () => {
+  const data = response(newStudy("Team scoring leaders by quarter"));
+  const game = {
+    game_id: "0022400111",
+    game_date: "2024-10-31",
+    team_id: 2,
+    opponent_team_id: 3,
+    team_abbr: "A",
+    opponent_team_abbr: "B",
+    wl: "W" as const,
+    venue: "home",
+    pts: 0,
+    ast: 0,
+    reb: 8,
+    stats: {
+      period: "Q3",
+      period_result: "L",
+      team_pts: 0,
+      opp_pts: 10,
+      final_team_pts: 109,
+      final_opp_pts: 94,
+      fgm: 0,
+      fga: 4,
+    },
+  };
+  data.columns = {
+    avg_pts: {
+      label: "Points per Q",
+      dimension: "PTS/Q",
+      unit: "PTS/Q",
+      precision: 2,
+    },
+  };
+  data.rows[0].values = { avg_pts: 0 };
+  data.rows[0].labels = { team: "A", period: "Q3" };
+  data.rows[0].keys = { team: 2, period: "Q3" };
+  data.drill = 0;
+  data.support = {
+    count: 1,
+    records: [{ stage: "quarters", game }],
+    links: [],
+    linked_groups: 0,
+  };
+  render(<StudyAnswer result={data} onOpen={vi.fn()} onPage={vi.fn()} />);
+  const record = screen.getByRole("article");
+  expect(record).toHaveTextContent("Q3 L · 0–10 · Final W · 109–94");
+  expect(record).toHaveTextContent("0 PTS · 8 REB · 0 AST · 0/4 FG");
+  expect(report(data, "csv")).toContain("stats.period_result");
+  expect(report(data, "txt")).toContain("stats.fgm 0");
+  expect(
+    JSON.parse(report(data, "json")).result.support.records[0].game,
+  ).toEqual(game);
+});
+
+it("presents overtime actions, passer identities, order and scores through export and inspection", () => {
+  const data = response(
+    newStudy("Assisted corner threes by pair · rebuilt sample"),
+  );
+  data.columns = {
+    total_fg3m: {
+      label: "Threes",
+      dimension: "3PM",
+      unit: "3PM",
+      precision: 0,
+    },
+  };
+  data.rows[0].values = { total_fg3m: 1 };
+  data.rows[0].labels = { player: "River Bell", passer: "Quinn Ash" };
+  data.rows[0].keys = { player: 7, passer: 42 };
+  data.drill = 0;
+  data.support = {
+    count: 1,
+    records: [
+      {
+        stage: "pairs",
+        game: {
+          game_id: "0022500726",
+          game_date: "2026-02-04",
+          team_id: 2,
+          opponent_team_id: 3,
+          team_abbr: "A",
+          opponent_team_abbr: "B",
+          wl: "L",
+          venue: "away",
+          pts: 3,
+          ast: null,
+          reb: null,
+          player_id: 7,
+          player_name: "River Bell",
+          stats: { pts: 3, fgm: 1 },
+        },
+        action: {
+          action_number: 802,
+          source_order_number: 803600,
+          period: 6,
+          clock_seconds_remaining: 64.2,
+          team_id: 2,
+          player_id: 7,
+          player_name: "Bell",
+          action_type: "3pt",
+          score_home: 112,
+          score_away: 110,
+          area: "Left Corner 3",
+          passer_id: 42,
+          passer_name: "Quinn Ash",
+          pts: 3,
+          fgm: true,
+          fg3m: true,
+        },
+        context: { sample_pts: 6 },
+      },
+    ],
+    links: [],
+    linked_groups: 0,
+  };
+  render(<StudyAnswer result={data} onOpen={vi.fn()} onPage={vi.fn()} />);
+  const record = screen.getByRole("article");
+  expect(record).toHaveTextContent("OT2 · 1:04.20 left · Left Corner 3 made");
+  expect(record).toHaveTextContent("Assisted by Quinn Ash");
+  expect(record).toHaveTextContent(
+    "Home 112–110 away · Action #802 · Order 803600",
+  );
+  expect(record).not.toHaveTextContent("REB");
+  expect(report(data, "csv")).toContain("action.source_order_number");
+  expect(report(data, "txt")).toContain("action.passer_id 42");
+  expect(
+    JSON.parse(report(data, "json")).result.support.records[0].action.period,
+  ).toBe(6);
+});

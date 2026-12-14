@@ -180,6 +180,8 @@ def court_rows(request, rows, *, detail=False):
                 raise ValueError("Missing game or subject for event credits")
             if request.basis == "clutch":
                 explanation = "Only credited clutch actions count. "
+                if request.named_sample:
+                    explanation += "Turnovers exclude team-only violations. "
             else:
                 explanation = (
                     "Only matching field goal attempts count. Points exclude free throws. "

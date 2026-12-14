@@ -271,22 +271,20 @@ def _execute(
                 raise UnsupportedOperation(
                     "Separate period boxes from full-game presence, ratings and runs."
                 )
-            notes.append(
-                f"{request.period} counts period rows with time or credited activity. "
-                "Individual stat credits can differ from later full-game corrections. "
-                "Wins and losses refer to the final game outcome."
-            )
-            if source_fields is not None:
+            if source_fields is None:
                 notes.append(
-                    "Box statistics and margin use the selected period. Final score, outcome, "
-                    "starter role, venue, rest and opponent are game facts. "
-                    "A tied period is possible."
+                    f"{request.period} counts period rows with time or credited activity. "
+                    "Individual stat credits can differ from later full-game corrections. "
+                    "Wins and losses refer to the final game outcome."
+                )
+            else:
+                notes.append(
+                    "Box stats and margin use the period. Wins, losses and roles use the full game."
                 )
                 if request.subject == "player":
                     notes.append(
-                        "The denominator counts only participating periods. Time at a displayed "
-                        "zero with activity is unverified. A period appearance does not "
-                        "prove shared minutes."
+                        "Only periods with time or credited activity count. At 0:00 with a credit, "
+                        "time played is unknown. Shared minutes require separate evidence."
                     )
         if request.period == "OT":
             notes.append(
@@ -426,7 +424,8 @@ def _execute(
                     request.period,
                     player=request.subject == "player",
                     cache=period_cache,
-                    notes=notes if source_fields is not None else None,
+                    notes=notes,
+                    original_credits=source_fields is None,
                 )
             if request.subject == "team":
                 teams = team_rows(rows).drop(columns=[*POPULATION, "role"], errors="ignore")

@@ -1,3 +1,4 @@
+import type { PeriodScope } from "../api/study";
 import { describeLine } from "./statLines";
 import {
   contexts,
@@ -169,7 +170,7 @@ function namesFor(ids: number[], kind: "players" | "teams", names?: Names) {
     .join(", ");
 }
 
-export function metricLabel(metric: Metric, period?: GameRequest["period"]) {
+export function metricLabel(metric: Metric, period?: PeriodScope | null) {
   if (period && metric === "margin") return "Period margin";
   if (period && metric === "abs_margin") return "Period margin (absolute)";
   return metricLabels[metric];
@@ -189,7 +190,7 @@ function threshold(metric: Metric, value?: number | null) {
 export function describeStep(
   step: Step,
   names?: Names,
-  period?: GameRequest["period"],
+  period?: PeriodScope | null,
 ): string {
   if ("field" in step)
     return [

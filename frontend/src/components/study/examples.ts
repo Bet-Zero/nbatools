@@ -1,8 +1,11 @@
-import type { Dimension, Floor } from "../../api/search";
+import type { StudyDimension, StudyFloor } from "../../api/study";
 import type { GameStage, Stage, StudyRequest } from "../../api/study";
 
 const season = "2023-24";
-export function floor(minimum: number, by: Dimension[] = ["player"]): Floor {
+export function floor(
+  minimum: number,
+  by: StudyDimension[] = ["player"],
+): StudyFloor {
   return { stat: "games", minimum, by };
 }
 export function sample(
@@ -53,6 +56,10 @@ const playoff: Stage[] = [
     rank: { column: "gain", order: "desc", top: 10 },
   },
 ];
+const actionSample = {
+  season: "2025-26",
+  game_ids: ["0022500003", "0022500622", "0022500726"],
+};
 export const examples: Record<string, Stage[]> = {
   "Playoff gains with shooting maintained": playoff,
   "Scoring share and points per minute in wins": [
@@ -263,6 +270,149 @@ export const examples: Record<string, Stage[]> = {
         column: "reached",
         op: "gt",
       },
+    }),
+  ],
+  "Fourth-quarter bench scoring in road wins": [
+    sample("fourth", {
+      season: "2024-25",
+      period: "Q4",
+      steps: [
+        { field: "role", value: "bench" },
+        { venue: "away" },
+        { wl: "W" },
+      ],
+      measures: ["avg_pts", "fg_pct", "avg_reb", "avg_game_pts"],
+      minimums: [floor(15)],
+      rank: { column: "avg_pts", order: "desc", top: 5 },
+    }),
+  ],
+  "Team scoring leaders by quarter": [
+    sample("quarters", {
+      season: "2024-25",
+      subject: "team",
+      period: "quarters",
+      by: ["team", "period"],
+      measures: ["avg_pts", "period_wins", "period_ties", "wins"],
+      rank: { column: "avg_pts", order: "desc", within: ["period"], top: 3 },
+    }),
+  ],
+  "Playoff scoring change from Q1 to Q4": [
+    ...(["Q1", "Q4"] as const).map((period) =>
+      sample(period === "Q1" ? "first" : "fourth", {
+        season: "2025-26",
+        season_type: "Playoffs",
+        period,
+        minimums: [floor(10)],
+        measures: ["avg_pts", "fg_pct"],
+      }),
+    ),
+    {
+      kind: "match",
+      name: "change",
+      left: "first",
+      right: "fourth",
+      on: ["player"],
+      compute: [
+        {
+          id: "gain",
+          op: "difference",
+          args: ["fourth.avg_pts", "first.avg_pts"],
+        },
+      ],
+      having: [{ column: "gain", op: "gt", value: 0 }],
+      rank: { column: "gain", order: "desc", top: 5 },
+    },
+  ],
+  "Fourth-quarter shooting in wins after losing Q3": [
+    sample("qualifying", {
+      season: "2024-25",
+      subject: "team",
+      period: "Q3",
+      by: ["team", "game"],
+      steps: [{ stat: "margin", max_value: 0, strict_max: true }],
+      measures: ["avg_margin", "avg_final_margin"],
+    }),
+    sample("fourth", {
+      season: "2024-25",
+      period: "Q4",
+      steps: [{ wl: "W" }],
+      member: { stage: "qualifying", on: { team: "team", game: "game" } },
+      measures: ["efg_pct", "total_pts", "total_fga"],
+      minimums: [{ stat: "fga", minimum: 35, by: ["player"] }],
+      rank: { column: "efg_pct", order: "desc", top: 5 },
+    }),
+  ],
+  "Q3 starts before and after the first team change": [
+    sample("move", {
+      season: "2024-25",
+      window: { mode: "after_move", size: 1 },
+      measures: ["games"],
+    }),
+    {
+      kind: "summary",
+      name: "debut",
+      source: "move",
+      by: ["player"],
+      metrics: [{ id: "first_change", op: "min", column: "first_date" }],
+    },
+    ...(["prior", "later"] as const).map((name) =>
+      sample(name, {
+        season: "2024-25",
+        period: "Q3",
+        steps: [{ field: "role", value: "starter" }],
+        boundary: {
+          stage: "debut",
+          on: { player: "player" },
+          column: "first_change",
+          op: name === "prior" ? "lt" : "ge",
+        },
+        measures: ["avg_pts", "total_pts", "fg_pct", "total_fga"],
+        minimums: [floor(8)],
+      }),
+    ),
+    {
+      kind: "match",
+      name: "change",
+      left: "prior",
+      right: "later",
+      on: ["player"],
+      compute: [
+        {
+          id: "gain",
+          op: "difference",
+          args: ["later.avg_pts", "prior.avg_pts"],
+        },
+      ],
+      rank: { column: "gain", order: "desc" },
+    },
+  ],
+  "Corner threes · rebuilt sample": [
+    sample("corners", {
+      ...actionSample,
+      basis: "shots",
+      shots: { zone: "corner" },
+      measures: ["total_fg3m", "total_fg3a", "fg3_pct", "total_assisted_fgm"],
+      rank: { column: "total_fg3m", order: "desc", top: 5 },
+    }),
+  ],
+  "Assisted corner threes by pair · rebuilt sample": [
+    sample("pairs", {
+      ...actionSample,
+      basis: "shots",
+      shots: { zone: "corner" },
+      by: ["player", "passer"],
+      measures: ["total_fg3m", "total_assisted_pts"],
+      rank: { column: "total_fg3m", order: "desc", top: 5 },
+    }),
+  ],
+  "Clutch points and turnovers · rebuilt sample": [
+    sample("credits", {
+      ...actionSample,
+      subject: "team",
+      by: ["team"],
+      basis: "clutch",
+      measures: ["total_pts", "fg_pct", "total_tov", "total_clutch_events"],
+      rank: { column: "total_pts", order: "desc", top: 5 },
     }),
   ],
   "Custom game sample": [sample("games")],

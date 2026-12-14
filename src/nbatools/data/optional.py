@@ -240,6 +240,14 @@ def action_rows(games, *, basis, shots=None, by_passer=False, detail=False, allo
             raise ValueError("Unmatched game or subject identity")
         subset = events[events.game_id.isin(ids)]
         actions = validate_events(subset, teams, players)
+        if detail:
+            # A raw display name may be a surname shared by teammates.
+            # Resolve each actor on the same game and side as the credit.
+            identity = [*GAME_KEY, "player_id"]
+            actors = players.set_index(identity).player_name
+            actions["player_name"] = actors.reindex(
+                pd.MultiIndex.from_frame(actions[identity])
+            ).to_numpy()
         if basis == "shots":
             if shots and not set(shots.assisted_by or ()) <= set(players.player_id):
                 raise ValueError("Unknown passer for the requested games")

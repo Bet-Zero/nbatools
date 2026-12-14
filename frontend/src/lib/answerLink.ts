@@ -1,3 +1,4 @@
+import { periodScopes, shotZones, studyDimensions } from "./records";
 import type { ResolvedRequest, SearchResult, StudyRequest } from "../api/study";
 import { isStudy } from "../api/study";
 import {
@@ -582,6 +583,26 @@ function validStudy(value: unknown): value is StudyRequest {
     (w.after === undefined || validSteps(w.after));
   const base = ["name", "kind", "rank", "having", "compute"];
   const src = [...base, "season", "season_type", "end_season", "measures"];
+  function validSource(s: Record<string, unknown>) {
+    if (!optional(s.basis, ["game", "clutch", "shots"])) return false;
+    if (
+      s.period !== undefined &&
+      (!choice(s.period, periodScopes) || (s.basis && s.basis !== "game"))
+    )
+      return false;
+    if (s.basis && s.basis !== "game" && (!s.game_ids || s.end_season))
+      return false;
+    const shots = s.shots;
+    return (
+      shots === undefined ||
+      (s.basis === "shots" &&
+        record(shots, ["zone", "period", "clutch", "assisted_by"]) &&
+        (shots.zone === undefined || choice(shots.zone, shotZones)) &&
+        (shots.period === undefined || choice(shots.period, periods)) &&
+        bool(shots.clutch) &&
+        (shots.assisted_by === undefined || validIds(shots.assisted_by)))
+    );
+  }
   function validStage(s: Record<string, unknown>) {
     if (
       (s.compute !== undefined && !list(s.compute, formula, 12)) ||
@@ -665,6 +686,9 @@ function validStudy(value: unknown): value is StudyRequest {
     return (
       record(s, [
         ...src,
+        "period",
+        "basis",
+        "shots",
         "start_date",
         "end_date",
         "subject",
@@ -683,6 +707,7 @@ function validStudy(value: unknown): value is StudyRequest {
         "subtotals",
         "minimums",
       ]) &&
+      validSource(s) &&
       optional(s.subject, ["player", "team"]) &&
       validDay(s.start_date) &&
       validDay(s.end_date) &&
@@ -704,7 +729,11 @@ function validStudy(value: unknown): value is StudyRequest {
       (s.boundary === undefined || binding(s.boundary, true)) &&
       (s.window === undefined || windowFields(s.window)) &&
       (s.subtotals === undefined || keys(s.subtotals)) &&
-      list(s.by === undefined ? [] : s.by, (k) => choice(k, dimensions), 4) &&
+      list(
+        s.by === undefined ? [] : s.by,
+        (k) => choice(k, studyDimensions),
+        4,
+      ) &&
       list(
         s.bands === undefined ? [] : s.bands,
         (b) =>
@@ -720,7 +749,7 @@ function validStudy(value: unknown): value is StudyRequest {
           record(m, ["stat", "by", "minimum"]) &&
           choice(m.stat, floorLabels) &&
           between(m.minimum, 1, 100000) &&
-          list(m.by, (k) => choice(k, dimensions), 4, 1),
+          list(m.by, (k) => choice(k, studyDimensions), 4, 1),
         8,
       )
     );
