@@ -12,6 +12,7 @@ import numpy as np
 from nbatools.engine.stat_lines import COMPARE
 from nbatools.engine.uncertainty import Samples
 from nbatools.statistics.arithmetic import arithmetic
+from nbatools.statistics.studies import point_difference
 
 
 @dataclass
@@ -53,7 +54,7 @@ def calculate(table, formula, a, b):
     """Every supported binary operation is monotone along each axis per sign region."""
     op = formula.op
     first, second = formula.args
-    pp = table.shape.columns[formula.id].unit == "percentage points"
+    pp = point_difference(formula, table.shape.columns)
     # A denominator straddling zero has no finite bound. Only a known
     # point zero gives an undefined ratio in every possible resolution.
     top = _end(table, second, b)

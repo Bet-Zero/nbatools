@@ -833,3 +833,47 @@ def test_computed_alias_does_not_attach_unrelated_shooting_inputs(monkeypatch):
     )
     result = render(run(monkeypatch, boxes(1, [10, 20]), q), generation="controlled")
     assert "fg_pct" not in result["rows"][0]["rate_inputs"]
+
+
+def test_a_difference_of_point_gaps_preserves_the_percentage_point_unit(monkeypatch):
+    # 45% is five points above 40% and two above 43%. The gaps differ by three.
+    frame = boxes(7, [18], fgm=9, fga=20)
+    games = sample(
+        measures=["fg_pct"],
+        compute=[
+            dict(id="league_gap", op="difference", args=["fg_pct", 0.40]),
+            dict(id="personal_gap", op="difference", args=["fg_pct", 0.43]),
+        ],
+    )
+    stage = dict(
+        name="compare",
+        kind="derive",
+        source="base",
+        compute=[dict(id="gap", op="difference", args=["league_gap", "personal_gap"])],
+    )
+    result = run(monkeypatch, frame, games, stage).tables["compare"]
+    assert result.shape.columns["gap"].unit == "percentage points"
+    assert result.values["gap"][0] == 3
+
+
+def test_exact_group_median_and_extrema_feed_following_tests(monkeypatch):
+    rows = pd.concat([boxes(1, [2], fgm=1, fga=5), boxes(2, [4], fgm=2, fga=5)])
+    games = sample(measures=["fg_pct"])
+    midpoint = dict(
+        name="peers",
+        kind="summary",
+        source="base",
+        by=[],
+        metrics=[dict(id=op, op=op, column="fg_pct") for op in ("median", "min", "max")],
+        compute=[
+            dict(id="above", op="difference", args=["max", "median"]),
+            dict(id="below", op="difference", args=["median", "min"]),
+        ],
+        having=[
+            dict(column="median", op="eq", value=0.3),
+            dict(column="above", op="eq", value="below"),
+        ],
+    )
+    result = run(monkeypatch, rows, games, midpoint).tables["peers"]
+    assert result.values["median"][0] == 0.3
+    assert result.order.tolist() == [0] and result.values["above"][0] == 10

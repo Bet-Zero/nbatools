@@ -86,6 +86,14 @@ def game_column(spec):
     return Column(spec.label, spec.unit, dimension, spec.precision, definition, spec.denominator)
 
 
+def point_difference(formula, columns):
+    """Convert fractions to percentage points once, at the subtraction."""
+    if formula.op != "difference":
+        return False
+    source = next(arg for arg in formula.args if isinstance(arg, str))
+    return columns[source].unit in {"fraction", "relative change"}
+
+
 def formula_column(formula, columns):
     """Check dimensions at the exact grain where a formula executes."""
     if formula.op == "count_if":
@@ -103,7 +111,7 @@ def formula_column(formula, columns):
     desc = f"{op} ({formula.args[0]}, {formula.args[1]})"
     if op in {"sum", "difference", "share", "change"} and not like:
         raise ValueError("Use like units in a difference, change, sum or share")
-    if op == "difference" and a.unit in {"fraction", "relative change"}:
+    if point_difference(formula, columns):
         return Column(formula.id, "percentage points", "pp:" + a.dimension, 2, desc)
     if op == "change":
         return Column(

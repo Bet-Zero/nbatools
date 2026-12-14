@@ -3,6 +3,7 @@
 from fractions import Fraction
 from itertools import product
 from math import isfinite, prod
+from statistics import median, pstdev
 
 import numpy as np
 import pandas as pd
@@ -122,15 +123,14 @@ def _measure(metric, table, rows):
         return np.nan, True
     if np.isnan(vals).any():
         return np.nan, False
+    # Pass exact inputs through the middle pair and extrema too. Rounding
+    # those to binary floats first can break a later equality or a tied rank.
+    exact = (_value(table, col, i) for i in rows)
     if op in {"sum", "mean"}:
-        total = sum(_value(table, col, i) for i in rows)
+        total = sum(exact)
         return total if op == "sum" else total / len(rows), False
-    return {
-        "median": np.median,
-        "sd": np.std,
-        "min": np.min,
-        "max": np.max,
-    }[op](vals), False
+    reduction = {"median": median, "sd": pstdev, "min": min, "max": max}[op]
+    return reduction(exact), False
 
 
 def _group_choices(table, children, options):
