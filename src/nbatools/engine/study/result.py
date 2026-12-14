@@ -136,19 +136,26 @@ def _support(study, name, index, start, stop):
             if i >= len(batch.starts):
                 continue
             positions = []
+            ranges = []
+            actions = rows["_actions"] if stage.basis != "game" else None
             for k in batch.positions(i):
                 # A move or a rolling window may use one record more than once.
                 # Preserve the full role of each record within this named group.
                 if (table_name, k) in seen:
                     continue
                 seen.add((table_name, k))
-                if start <= count < stop:
+                length = len(actions.iloc[k]) if actions is not None else 1
+                if count < stop and count + length > start:
                     positions.append(k)
-                count += 1
+                    ranges.append(slice(max(0, start - count), stop - count))
+                count += length
+                guard(count, 1_000_000, "supporting records")
             if not positions:
                 continue
             frame = rows.iloc[positions]
-            inputs = record_observations(stage, frame) if stage.period else None
+            inputs = (
+                record_observations(stage, frame) if stage.period or actions is not None else None
+            )
             for j, (game, (_, r)) in enumerate(zip(games(frame), frame.iterrows(), strict=True)):
                 if inputs is not None:
                     game.stats.update(inputs[j])
@@ -161,9 +168,26 @@ def _support(study, name, index, start, stop):
                 extras = {
                     k: _number(r[k]) for k in ("age", "gap", "ordinal", "birth_date") if k in r
                 }
-                records.append(
-                    dict(stage=table_name, game=asdict(game), context=extras, links=refs)
-                )
+                if actions is None:
+                    records.append(
+                        dict(stage=table_name, game=asdict(game), context=extras, links=refs)
+                    )
+                else:
+                    # Page the original actions, not a nested, unbounded list per game.
+                    # Keep game-level tests separate from each action's own credits.
+                    for action in r["_actions"][ranges[j]]:
+                        credits = {key: int(action[key]) for key in game.stats if key in action}
+                        if "role" in game.stats:
+                            credits["role"] = game.stats["role"]
+                        records.append(
+                            dict(
+                                stage=table_name,
+                                game=asdict(game) | dict(pts=credits["pts"], stats=credits),
+                                action=action,
+                                context=extras | {"sample_" + k: v for k, v in inputs[j].items()},
+                                links=refs,
+                            )
+                        )
         elif isinstance(stage, Ratings):
             if start <= count < stop:
                 records.append(dict(stage=table_name, rating=_row(study, table_name, i)))
@@ -185,6 +209,11 @@ def render(study, *, generation, view=None, offset=0, page_size=20, drill=None):
         stage_info.append(
             dict(
                 **({"period": stage.period} if isinstance(stage, Games) and stage.period else {}),
+                **(
+                    {"basis": stage.basis}
+                    if isinstance(stage, Games) and stage.basis != "game"
+                    else {}
+                ),
                 name=stage.name,
                 kind=stage.kind,
                 keys=t.shape.keys,

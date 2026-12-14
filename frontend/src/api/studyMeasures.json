@@ -1,4 +1,7 @@
 {
+  "total_clutch_events": "Credited clutch actions",
+  "total_assisted_fgm": "Makes with a credited assist",
+  "total_assisted_pts": "Points on assisted field goals",
   "avg_game_pts": "Full-game points by the subject per game",
   "total_game_pts": "Full-game points by the subject · total",
   "avg_final_team_pts": "Final team points per game",

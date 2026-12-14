@@ -44,17 +44,21 @@ def add_event_points(events: pd.DataFrame) -> pd.DataFrame:
     )
 
 
-def filter_clutch_events(events: pd.DataFrame) -> pd.DataFrame:
-    work = add_event_points(events)
+def clutch_mask(work: pd.DataFrame) -> pd.Series:
+    """Fourth quarter and overtime, using the score immediately after each action."""
     score_margin = (work["score_home"] - work["score_away"]).abs()
-    mask = (
+    return (
         pd.to_numeric(work["period"], errors="coerce").ge(4)
         & pd.to_numeric(work["clock_seconds_remaining"], errors="coerce").le(
             CLUTCH_TIME_REMAINING_START
         )
         & score_margin.le(CLUTCH_SCORE_MARGIN_MAX)
     )
-    return work.loc[mask].copy()
+
+
+def filter_clutch_events(events: pd.DataFrame) -> pd.DataFrame:
+    work = add_event_points(events)
+    return work.loc[clutch_mask(work)].copy()
 
 
 def _clutch_seconds(values: pd.Series) -> float:

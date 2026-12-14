@@ -11,6 +11,7 @@ from nbatools.engine.summary import ATTEMPTS
 
 GROUP_FIELDS = {
     "player": "player_id",
+    "passer": "passer_id",
     "team": "team_id",
     "opponent": "opponent_team_id",
     "outcome": "wl",

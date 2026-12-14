@@ -86,6 +86,7 @@ Group = Literal[
     "lineup",
     "period",
     "period_result",
+    "passer",
 ]
 Side = Literal["team", "opponent"]
 
@@ -332,6 +333,8 @@ class PlayerGameRequest(_Input):
                 raise ValueError("Use presence conditions on team rows")
         if isinstance(self.group_by, tuple) and not 1 <= len(self.groups) <= 4:
             raise ValueError("Specify up to four grouping dimensions")
+        if "passer" in self.groups and self.basis != "shots":
+            raise ValueError("Credited passers require shot evidence")
         if {"period", "period_result"}.intersection(self.groups) and not (
             self.period and self.named_sample
         ):

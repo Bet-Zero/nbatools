@@ -79,13 +79,13 @@ def _annotate(stage, rows):
 def _labels(rows, dims, optional):
     labels = {}
     periods = {k: dims[k] for k in ("season", "game", "month", "decade") if k in dims}
-    for name in {"team", "player", "opponent"} & dims.keys():
+    for name in {"team", "player", "passer", "opponent"} & dims.keys():
         key, title = dims[name], LABEL_FIELDS[name]
-        fields = [key, title, *(periods.values() if name != "player" else [])]
+        fields = [key, title, *(periods.values() if name not in {"player", "passer"} else [])]
         entries = rows[fields]
         if optional is not None:
             entries = pd.concat([optional[fields], entries], ignore_index=True)
-        if name == "player":
+        if name in {"player", "passer"}:
             labels[name] = dict(entries.drop_duplicates().itertuples(index=False, name=None))
         else:
             labels[name] = team_labels(entries, key, title, periods)

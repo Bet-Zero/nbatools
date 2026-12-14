@@ -101,7 +101,9 @@ def _shot_counts(events: pd.DataFrame) -> pd.DataFrame:
     )
 
 
-def validate_events(events: pd.DataFrame, teams: pd.DataFrame, players: pd.DataFrame) -> None:
+def validate_events(
+    events: pd.DataFrame, teams: pd.DataFrame, players: pd.DataFrame
+) -> pd.DataFrame:
     """Check both final scores, full timeline and every box used for event measures."""
     events = validate_play_by_play_events_df(events.astype({"pbp_validation_reason": "string"}))
     if (
@@ -140,21 +142,53 @@ def validate_events(events: pd.DataFrame, teams: pd.DataFrame, players: pd.DataF
         if not diff.eq(0).all().all():
             raise ValueError("Event credits disagree with box scores")
 
+    return attributed
+
+
+def event_counts(actions, keys, stats, *, detail=False):
+    """One row per actor, game and optional credit relationship, in source order."""
+    groups = actions.groupby(keys, sort=False, observed=True)
+    result = groups[stats].sum().astype(dict.fromkeys(stats, int))
+    if "passer_id" in keys:
+        result["passer_name"] = groups.passer_name.first()
+    if detail:
+        fields = [
+            "action_number",
+            "source_order_number",
+            "period",
+            "clock_seconds_remaining",
+            "team_id",
+            "player_id",
+            "player_name",
+            "action_type",
+            "score_home",
+            "score_away",
+            *(k for k in ("area", "passer_id", "passer_name") if k in actions),
+            *stats,
+        ]
+        fields = list(dict.fromkeys(fields))
+        records = (
+            actions[fields].astype(object).where(actions[fields].notna(), None).to_dict("records")
+        )
+        # groups.indices is positional even after a filtered or shuffled read.
+        positions = groups.indices
+        result["_actions"] = [tuple(records[i] for i in positions[key]) for key in result.index]
+    return result.reset_index()
+
+
+def clutch_credits(clutch, *, by_player, detail=False):
+    keys = [*GAME_KEY, "player_id"] if by_player else GAME_KEY
+    if by_player:
+        clutch = clutch[clutch.player_id.gt(0)]
+    clutch = clutch[clutch.team_id.gt(0)]
+    return event_counts(
+        clutch.assign(clutch_events=1), keys, ["clutch_events", *EVENT_STATS], detail=detail
+    )
+
 
 def clutch_counts(events: pd.DataFrame, *, by_player: bool) -> pd.DataFrame:
     """One row per subject with a credited clutch event, in the retained window."""
-    clutch = _shot_counts(filter_clutch_events(events))
-    keys = GAME_KEY
-    if by_player:
-        keys = [*keys, "player_id"]
-        clutch = clutch[clutch.player_id.gt(0)]
-    clutch = clutch[clutch.team_id.gt(0)]
-    return (
-        clutch.assign(clutch_events=1)
-        .groupby(keys, as_index=False)[["clutch_events", *EVENT_STATS]]
-        .sum()
-        .astype({name: int for name in EVENT_STATS})
-    )
+    return clutch_credits(_shot_counts(filter_clutch_events(events)), by_player=by_player)
 
 
 def validate_units(units: pd.DataFrame, players: pd.DataFrame) -> None:

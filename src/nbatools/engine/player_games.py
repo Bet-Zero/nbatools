@@ -57,7 +57,12 @@ from nbatools.engine.summary import (
 from nbatools.engine.support import explain
 from nbatools.statistics.player_advanced_metrics import ADVANCED_INPUTS
 
-LABEL_FIELDS = {"player": "player_name", "team": "team_abbr", "opponent": "opponent_team_abbr"}
+LABEL_FIELDS = {
+    "player": "player_name",
+    "passer": "passer_name",
+    "team": "team_abbr",
+    "opponent": "opponent_team_abbr",
+}
 
 
 def _project(rows, request, conditions, extra_fields=()):
@@ -145,9 +150,13 @@ class GameSource:
     notes: tuple[str, ...]
 
 
-def read_games(request: AnalysisRequest, fields: set[str], *, period_cache=None) -> GameSource:
+def read_games(
+    request: AnalysisRequest, fields: set[str], *, period_cache=None, action_detail=False
+) -> GameSource:
     """Read the same verified game evidence for a named sample."""
-    return _execute(request, source_fields=fields, period_cache=period_cache)
+    return _execute(
+        request, source_fields=fields, period_cache=period_cache, action_detail=action_detail
+    )
 
 
 def execute(
@@ -161,7 +170,14 @@ def execute(
 
 
 def _execute(
-    request, *, drill=None, game_slice=None, group_slice=None, source_fields=None, period_cache=None
+    request,
+    *,
+    drill=None,
+    game_slice=None,
+    group_slice=None,
+    source_fields=None,
+    period_cache=None,
+    action_detail=False,
 ):
     """Read only the pinned generation across the entire calculation."""
     with data_generation_context():
@@ -459,7 +475,7 @@ def _execute(
             )
         combined = _combine(parts)
         if request.basis != "game":
-            combined, credit = court_rows(request, combined)
+            combined, credit = court_rows(request, combined, detail=action_detail)
             notes.append(credit)
         if schedules:
             schedule = pd.concat(schedules, ignore_index=True).sort_values(["game_date", "game_id"])

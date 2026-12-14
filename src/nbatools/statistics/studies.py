@@ -11,6 +11,15 @@ DATES = {"first_date", "last_date"}
 
 def game_measures():
     yield from MEASURES.values()
+    for metric, label, unit, basis in (
+        ("clutch_events", "Credited clutch actions", "actions", "clutch"),
+        ("assisted_fgm", "Makes with a credited assist", "FGM", "shots"),
+        ("assisted_pts", "Points on assisted field goals", "PTS", "shots"),
+    ):
+        yield Measure(
+            f"total_{metric}", label, metric, "total", (metric,), unit, precision=0, basis=basis
+        )
+
     for metric, label in (
         ("game_pts", "Full-game points by the subject"),
         ("final_team_pts", "Final team points"),
@@ -95,7 +104,7 @@ class Column:
     denominator: str | None = None
 
 
-def game_column(spec, period=None):
+def game_column(spec, period=None, basis="game"):
     dimension = spec.metric if spec.unit == "fraction" else spec.unit
     definition = {
         "median": "Exact middle value, averaging the two central values for an even sample",
@@ -106,6 +115,11 @@ def game_column(spec, period=None):
         "total": "Sum on these games",
     }.get(spec.calculation, spec.label)
     column = Column(spec.label, spec.unit, dimension, spec.precision, definition, spec.denominator)
+    if basis in {"clutch", "shots"}:
+        source = "clutch actions" if basis == "clutch" else "selected field goals"
+        if spec.id in {"wins", "losses", "win_pct", "games", "avg_gap"}:
+            return replace(column, definition=f"Only games with {source}. Outcomes are final.")
+        return replace(column, definition=f"From {source}. " + definition)
     if not period:
         return column
     if spec.id == "games":

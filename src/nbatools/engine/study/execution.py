@@ -44,6 +44,8 @@ def evaluate(request: StudyRequest, *, inspect=False) -> Study:
             key = req.model_dump_json()
             if key not in cache:
                 extras = {"period_cache": periods} if req.period else {}
+                if req.basis in {"clutch", "shots"} and inspect:
+                    extras["action_detail"] = True
                 cache[key] = player_games.read_games(req, fields[key], **extras)
             source = cache[key]
             cutoffs[stage.name] = source.season.cutoff

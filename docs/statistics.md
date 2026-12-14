@@ -304,6 +304,30 @@ still passes. Otherwise the floor can release the whole group in another
 resolution. The original single-stat period path continues to report
 the period file's credits with the correction notice.
 
+## Credited actions and field goals
+
+Named shot and clutch samples require explicit verified games. The subject's
+denominator counts games with a qualifying action. A blowout with zero clutch
+actions counts as checked, with no qualifying row. A game lacking an ordered
+timeline makes the request unavailable. Game outcome always uses the final
+score. For clutch selection, use the margin immediately **after** the action
+and at most 5:00 left in Q4 or any overtime.
+
+Shot points exclude free throws. Reconcile shots and turnovers by player and
+team, ordered scoring changes and both final scores before selecting attempts.
+Match original NBA actions by game, action and sequence numbers, side, person,
+clock, period and score. Three-point areas also need consistent court coordinates
+and distance. No two-point location claim is available. An optional period
+on the shot selection uses event time independently of period boxes.
+
+A credited assist identifies the passer on a specific make. Check the team,
+the shooter's identity, the other player's identity and both team and player
+assist totals. A passer split or named-passer filter counts only credited makes.
+Never compute a shooting percentage for that link. Misses do not identify a
+passer. To measure the share of baskets assisted, divide assisted field goals
+by all makes in the same unrestricted shot sample. An action or season unit
+cannot establish shared minutes, a defender, a possession or a second chance.
+
 ## Comparisons and time windows
 
 **Calculations.** Use totals from the same selected games for scoring share

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import get_args
 
 from nbatools.data.period_samples import FAMILIES
+from nbatools.engine.court import action_metrics, linked_makes, validate_basis
 from nbatools.engine.models import (
     BoxMetric,
     Group,
@@ -44,6 +45,7 @@ RANGE_METRICS = {
 GAME_KEYS = {
     "period",
     "period_result",
+    "passer",
     "season",
     "player",
     "opponent",
@@ -78,13 +80,48 @@ def _set_binding(stage, binding, parent):
         raise ValueError("A period key needs period facts in both samples")
     if "player" in fields and stage.subject != "player":
         raise ValueError("Player membership needs player appearances")
+    if "passer" in fields and "passer" not in stage.groups:
+        raise ValueError("Match a credited passer from a shot sample grouped by passer")
     for src, dst in fields.items():
-        if src != dst and {src, dst} != SIDES:
+        if src != dst and {src, dst} not in (SIDES, {"player", "passer"}):
             raise ValueError("Match corresponding identities and periods")
 
 
-def _record_scope(stage):
+def _record_scope(stage, req):
     w = stage.window
+    if stage.shots and stage.basis != "shots":
+        raise ValueError("Choose shot evidence to apply shot filters")
+    if stage.basis != "game":
+        steps = stage.steps + (w.after if w else ())
+        validate_basis(req, list(walk_conditions(steps)), None)
+        if stage.opposed or w and (w.reset == "career" or w.mode.endswith("_move")):
+            raise ValueError(
+                "Select meetings or career changes on full games before matching actions"
+            )
+        if "passer" in req.sample_keys:
+            if (
+                "passer" not in stage.groups
+                or "passer" in stage.subtotals
+                or w
+                or any(isinstance(step, Last) for step in steps)
+                or "avg_gap" in stage.measures
+                or any(b.stat == "gap" for b in stage.bands)
+                or any("passer" not in rule.by for rule in stage.minimums)
+            ):
+                raise ValueError(
+                    "Keep each passer separate in groups and minimums without a game clock"
+                )
+        allowed = action_metrics(req)
+        needed = {GAME_MEASURES[m].metric for m in stage.measures}
+        needed.update(b.stat for b in stage.bands)
+        needed.update(rule.stat for rule in stage.minimums if rule.stat != "games")
+        if needed - (allowed | {"win_pct", "gap"}):
+            if linked_makes(req):
+                raise ValueError(
+                    "No attempts or shooting rates for credited passers. Use makes or points."
+                )
+            raise ValueError("Choose only measures and minimums supplied by these credited actions")
+        return
     if not stage.period:
         if any(
             b.stat
@@ -126,7 +163,7 @@ def _record_scope(stage):
 
 def _games(stage, previous):
     req = stage.selection()
-    _record_scope(stage)
+    _record_scope(stage, req)
     keys = stage.keys
     _unique(keys)
     _unique(stage.measures)
@@ -202,14 +239,16 @@ def _games(stage, previous):
             raise ValueError("Keep distinct windows separate")
         if w.max_gap and w.mode in ("first", "last"):
             keys = keys + ("stretch",)
-    columns = {"games": game_column(GAME_MEASURES["games"], stage.period)}
+    columns = {"games": game_column(GAME_MEASURES["games"], stage.period, stage.basis)}
     for name in stage.measures:
         spec = GAME_MEASURES[name]
         if stage.subject not in spec.subjects:
             raise ValueError("Check the subject of this measure")
+        if spec.basis in {"shots", "clutch"} and stage.basis != spec.basis:
+            raise ValueError("Select the matching action evidence for this measure")
         if spec.basis == "period" and not stage.period:
             raise ValueError("Select a period to use this measure")
-        columns[name] = game_column(spec, stage.period)
+        columns[name] = game_column(spec, stage.period, stage.basis)
     if "avg_gap" in columns:
         columns["intervals"] = Column("Games with a predecessor", "intervals", "intervals", 0)
     for date in sorted(DATES):

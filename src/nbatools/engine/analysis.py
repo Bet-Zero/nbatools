@@ -79,8 +79,7 @@ class AnalysisRequest(PlayerGameRequest):
         if (self.metric, self.calculation) != (first.metric, first.calculation):
             raise ValueError("The primary summary must match the first column")
         if (
-            self.basis != "game"
-            or (self.period and not self.named_sample)
+            ((self.basis != "game" or self.period) and not self.named_sample)
             or self.sequence
             or self.split_by_player
             or self.subject not in self.groups
@@ -93,6 +92,8 @@ class AnalysisRequest(PlayerGameRequest):
         if len(set(plan.within)) != len(plan.within) or not set(plan.within) < set(self.groups):
             raise ValueError("Peer keys must be a proper subset of the group keys")
         unavailable = {"lineup"}
+        if self.basis != "shots":
+            unavailable.add("passer")
         if not self.period:
             unavailable.update(("period", "period_result"))
         if self.subject == "team":
