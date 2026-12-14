@@ -265,7 +265,8 @@ def period_rows(
     except QueryWorkExpired:
         raise
     except (ValueError, KeyError, OSError, TypeError, DataSourceError) as exc:
+        label = {"quarters": "quarter", "halves": "half"}.get(period, period)
         raise CoverageGap(
-            f"The {season} {kind} period boxes could not be verified against final games. "
+            f"The {season} {kind} {label} boxes could not be verified against final games. "
             "Conflicting or incomplete period records cannot establish this result."
         ) from exc
