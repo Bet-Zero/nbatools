@@ -229,7 +229,7 @@ def _bound_dates(table, dims, matched, optional):
             table.upper[key] = Upper(upper)
 
 
-def _summarize(stage, shape, request, selection, matched, inspect, cases=None):
+def _summarize(stage, shape, request, selection, matched, inspect, cases=None, spans=None):
     _dimensions(request, matched, selection.unresolved)
     matched = _annotate(stage, matched)
     selection.unresolved = _annotate(stage, selection.unresolved)
@@ -238,7 +238,7 @@ def _summarize(stage, shape, request, selection, matched, inspect, cases=None):
     rows = eligible_rows(request, matched, selection, partitions=partitions)
     rejected = (
         len(matched) - len(rows)
-        if cases is None
+        if cases is None or spans is not None
         else int(matched["_case"].eq(0).sum() - rows["_case"].eq(0).sum())
     )
     if stage.subtotals:
@@ -257,14 +257,17 @@ def _summarize(stage, shape, request, selection, matched, inspect, cases=None):
             selection.unresolved = with_totals(selection.unresolved)
     guard(len(rows), 1_000_000, "selected games")
     fields = (["_case"] if cases is not None else []) + list(dims.values())
-    if rows.empty:
+    if spans is not None:
+        batch, keys = spans
+    elif rows.empty:
         empty = np.array([], dtype=int)
         batch = Batch(empty, empty, empty)
     else:
         batch = Batch.grouped(rows, fields)
     n = len(batch.starts)
     guard(n, 100_000, "groups")
-    keys = rows[fields].iloc[batch.index[batch.starts]].reset_index(drop=True)
+    if spans is None:
+        keys = rows[fields].iloc[batch.index[batch.starts]].reset_index(drop=True)
     specs = [GAME_MEASURES[k] for k in dict.fromkeys(("games", *stage.measures))]
     additive = [spec for spec in specs if spec.calculation not in DISTRIBUTIONS]
     inputs = {k for spec in additive for k in spec.inputs}
@@ -282,7 +285,9 @@ def _summarize(stage, shape, request, selection, matched, inspect, cases=None):
     days = rows.game_date.to_numpy(dtype="datetime64[D]").astype(int)
     items["first_date"] = batch.reduce(days, np.minimum)
     items["last_date"] = batch.reduce(days, np.maximum)
-    if stage.window:
+    if spans is not None:
+        items["slots"] = batch.lengths
+    elif stage.window:
         items["slots"] = batch.reduce(rows["_slots"].to_numpy(), np.maximum)
     if cases is None:
         samples = possible_samples(request, matched, selection, keys, batch.lengths, totals)
@@ -332,6 +337,10 @@ def _summarize(stage, shape, request, selection, matched, inspect, cases=None):
             slots = values["slots"][:n]
             size = stage.window.size
             table.meta["window_size"] = np.array([f"{int(v)} of {size}" for v in slots])
+        if spans is not None:
+            date = rows.game_date.to_numpy()
+            table.meta["window_end"] = date[batch.index[batch.starts[:n]]]
+            table.meta["window_start"] = date[batch.index[batch.starts[:n] + batch.lengths[:n] - 1]]
         for key in ("_from_team", "_to_team", "_change_date", "_window_start", "_window_end"):
             if key in rows:
                 table.meta[key.lstrip("_")] = rows[key].to_numpy()[batch.index[batch.starts[:n]]]
@@ -369,6 +378,12 @@ def game_table(stage, shape, source, previous, inspect):
         from nbatools.engine.study.history import attach_ages
 
         matched = attach_ages(stage, matched, select)
+    if stage.window:
+        from nbatools.engine.study.spans import supported, windows
+
+        if supported(stage, select):
+            matched, batch, keys, cases = windows(stage, matched, select)
+            return _summarize(stage, shape, request, select, matched, inspect, cases, (batch, keys))
     linked = select.unresolved is not None and "_decision" in select.unresolved
     chronological = stage.window or "gap" in fields or linked
     distribution = any(GAME_MEASURES[k].calculation in DISTRIBUTIONS for k in stage.measures)

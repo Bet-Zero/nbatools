@@ -988,3 +988,48 @@ def test_one_boundary_selects_a_whole_suffix_in_each_resolution(monkeypatch):
     assert row["evidence"]["membership_complete"]
     assert row["evidence"]["value_ranges"]["avg_pts"] == [10, 10.2]
     assert row["evidence"]["value_ranges"]["games"] == [2, 5]
+
+
+def test_compact_windows_use_only_overlapping_choices_and_preserve_drill(monkeypatch):
+    from nbatools.engine.selection import UnsupportedOperation
+    from nbatools.engine.study.result import render
+
+    frame = boxes(1, list(range(100)))
+    frame.loc[1::8, "participation"] = "unknown"
+    query = sample(
+        measures=["total_pts", "avg_pts", "fg_pct", "wins"],
+        window=dict(mode="rolling", size=3),
+        rank=dict(column="avg_pts", order="desc", within=["player"], top=1),
+    )
+    t = run(monkeypatch, frame, query)
+    result = render(t, generation="controlled", drill=0)
+    (row,) = result["rows"]
+    assert row["rank"] == 1 and row["evidence"]["membership_complete"]
+    assert row["evidence"]["value_ranges"]["total_pts"] == [293, 294]
+    assert row["values"]["wins"] == 3 and row["values"]["fg_pct"] == 1 / 3
+    assert [r["game"]["pts"] for r in result["support"]["records"]] == [99, 98, 96]
+    assert len(t.tables["base"].records[1].index) < 2 * len(frame)
+    frame.loc[:10, "participation"] = "unknown"
+    with pytest.raises(UnsupportedOperation, match="overlapping disputed"):
+        run(monkeypatch, frame, query)
+
+
+def test_shared_slices_do_not_spread_missing_values_or_cross_seasons(monkeypatch):
+    rows = boxes(5, [1, 7, 6, 3, 12, 8, 2], season=["2022-23"] * 4 + [SEASON] * 3)
+    rows.loc[0, "fga"] = None
+    for mode, expected in [
+        ("running", [1, 8, 14, 17, 12, 20, 22]),
+        ("rolling", [8, 13, 9, 20, 10]),
+    ]:
+        q = sample(
+            measures=["total_pts", "fg_pct"],
+            by=["player", "season"],
+            window=dict(mode=mode, reset="season", **({"size": 2} if mode == "rolling" else {})),
+        )
+        table = run(monkeypatch, rows, q).tables["base"]
+        assert table.values["total_pts"].tolist() == expected
+        assert table.missing["fg_pct"].sum() == (1 if mode == "rolling" else 4)
+        assert table.values["fg_pct"][-1] == 1 / 3
+        assert not table.coverage["complete"]
+    under = sample(window=dict(mode="rolling", size=30))
+    assert not len(run(monkeypatch, rows, under).tables["base"].order)

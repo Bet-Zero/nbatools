@@ -302,10 +302,13 @@ def align_cases(subject, cases, keys, lengths, totals, items):
     """Map each timeline's groups back to the same key, padding absent groups with zero games."""
     observed = keys.pop("_case").to_numpy(dtype=int)
     n = int(np.count_nonzero(observed == 0))
-    all_keys = keys.drop_duplicates(ignore_index=True)
+    component = keys.pop("_component") if "_component" in keys else keys[subject]
+    distinct = ~keys.duplicated()
+    all_keys = keys.loc[distinct].reset_index(drop=True)
+    component = component.loc[distinct].reset_index(drop=True)
     guard(len(all_keys), 100_000, "window groups")
     group = pd.MultiIndex.from_frame(all_keys).get_indexer(pd.MultiIndex.from_frame(keys))
-    count = all_keys[subject].map(cases).fillna(1).to_numpy(dtype=int)
+    count = component.map(cases).fillna(1).to_numpy(dtype=int)
     guard(int(count.sum()), 200_000, "chronological group alternatives")
     start = np.r_[0, (count - 1).cumsum()]
     ids = np.r_[np.arange(len(count)), np.repeat(np.arange(len(count)), count - 1)]
@@ -317,7 +320,7 @@ def align_cases(subject, cases, keys, lengths, totals, items):
         return out
 
     joint = []
-    for _, members in all_keys[count > 1].groupby(subject, observed=True).groups.items():
+    for _, members in component[count > 1].groupby(component, observed=True).groups.items():
         if len(members) > 1:
             more = np.arange(count[members[0]] - 1)[:, None]
             joint.append(np.vstack([members, len(count) + start[members] + more]))

@@ -216,7 +216,13 @@ All studies share the history worker. The public request budget applies
 to the resolved instructions with navigation fields reserved. Limits include
 12 connected steps, 70 season/competition reads, two million source records,
 100,000 groups per table, three million values per step and five million
-across steps. Chronology checks up to eight uncertain appearances per subject,
-300,000 expanded timeline records and 400,000 references across overlapping
-windows. Narrow the period, subject set or window for over-budget work.
+across steps. Additive rolling and running appearance samples reuse slices
+of a single ordered index and prefix sums of counts. For a rolling window,
+disputes separated by enough verified turns never affect the same endpoint.
+Each connected region can resolve up to eight independent disputed turns.
+For large top sets, fixed windows strictly worse than all relevant cutoffs
+and rank bounds can be removed before building groups. Tied windows stay.
+Other clocks, detailed splits and post-window tests use up to eight decisions
+per subject. The limits remain 300,000 chronology records and 400,000 window
+references. Narrow the period, subject set or window for over-budget work.
 No prepared data, publication path or runtime service was added.

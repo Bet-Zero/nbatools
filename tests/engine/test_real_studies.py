@@ -451,3 +451,68 @@ def test_alternative_milestones_keep_the_later_player(
     assert ranges["games"] == sorted(n for _, n, _ in cases)
     assert ranges["avg_pts"] == sorted(points / n for _, n, points in cases)
     assert result["support"]["count"] == min(n for _, n, _ in cases)
+
+
+def _best_windows(root, year):
+    boxes = defaultdict(list)
+    for y in range(year, 2024):
+        for g in raw(root, "player_game_stats", f"{y}-{str(y + 1)[2:]}"):
+            boxes[int(g["player_id"])].append(
+                (g["game_date"], g["game_id"], int(g["pts"]), float(g["minutes"]) == 0)
+            )
+    preview = {}
+    possible = set()
+    guaranteed = set()
+    cases = 0
+    for pid, records in boxes.items():
+        ordered = sorted(records)
+        n = 0
+        numbered = []
+        for date, gid, pts, opt in ordered:
+            numbered.append((gid, pts, 1 << n if opt else 0))
+            n += opt
+        assert n <= 12
+        sure = None
+        for world in range(1 << n):
+            cases += 1
+            games = [(gid, pts) for gid, pts, bit in numbered if bit == 0 or world & bit]
+            leaders = set()
+            best = -1
+            for i in range(4, len(games)):
+                score = sum(points for _, points in games[i - 4 : i + 1])
+                if score > best:
+                    best = score
+                    leaders.clear()
+                if score == best:
+                    leaders.add(i)
+            active = {(pid, games[i][0]) for i in leaders}
+            possible.update(active)
+            sure = active if sure is None else sure & active
+            if world == 0:
+                for i in leaders:
+                    preview[pid, games[i][0]] = (
+                        best / 5,
+                        [gid for gid, _ in games[i - 4 : i + 1]][::-1],
+                    )
+        guaranteed.update(sure)
+    return preview, possible, guaranteed, cases
+
+
+@pytest.mark.parametrize("year", [2022, 2018])
+def test_multiseason_best_windows_from_every_rounded_zero_resolution(restored_data, year):
+    from nbatools.engine.study.execution import evaluate
+
+    preview, possible, guaranteed, _ = _best_windows(restored_data, year)
+    request, _ = interpret(
+        f"Each player's best 5-game scoring stretch from {year}-{str(year + 1)[2:]} through 2023-24"
+    )
+    table = evaluate(request, inspect=True).tables["stretches"]
+    keys = list(table.keys.itertuples(index=False, name=None))
+    assert {keys[i] for i in table.order} == set(preview)
+    assert {keys[i] for i in table.possible.nonzero()[0]} == possible
+    assert {keys[i] for i in table.assured.nonzero()[0]} == guaranteed
+    frame, batch = table.records
+    for i in table.order:
+        points, game_ids = preview[keys[i]]
+        assert table.values["avg_pts"][i] == points
+        assert list(frame.game_id.iloc[batch.positions(i)]) == game_ids
