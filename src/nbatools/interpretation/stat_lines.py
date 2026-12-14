@@ -54,22 +54,29 @@ def _games(text):
     return steps
 
 
-def stat_line(text):
-    """Return None unless a stat-line cue warrants taking ownership of the question."""
-    population = re.search(r"\b(?:players|teams|who|stat lines?)\b", text)
-    if not population and not re.match(r"^(?:top|bottom) \d+ ", text):
-        return None
-    text = canonicalize(text.replace("shooting percentages", "fg_pct fg3_pct ft_pct"))
+def line_words(text):
+    return canonicalize(text.replace("shooting percentages", "fg_pct fg3_pct ft_pct"))
+
+
+def stat_line_cue(text):
     # A scope or a list after an explicit aggregate is distinct from a row
     # condition introduced by 'with', 'when', or a named player's performance.
-    cue = re.search(
+    return re.search(
         r"\b(?:stat lines?|include|including|win_pct and|and win_pct|"
         rf"(?:per|within each|for each|on each) (?:{_DIMENSION})|"
         rf"(?:{_AVERAGE}) (?:({COMPARISON}) )?{NUMBER}\+? {STAT}|"
         rf"(?:{_MODE}) {STAT} (?:and )?(?:(?:{_MODE}) )?{STAT})\b",
         text,
     )
-    if population and cue:
+
+
+def stat_line(text):
+    """Return None unless a stat-line cue warrants taking ownership of the question."""
+    population = re.search(r"\b(?:players|teams|who|stat lines?)\b", text)
+    if not population and not re.match(r"^(?:top|bottom) \d+ ", text):
+        return None
+    text = line_words(text)
+    if population and stat_line_cue(text):
         return _read_line(text)
     # An explicit aggregate leaderboard with a volume rule uses analytical ranks
     # including ties. Leave other single-stat syntax (identities, periods,

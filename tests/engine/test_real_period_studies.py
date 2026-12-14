@@ -8,6 +8,7 @@ import pytest
 
 from nbatools.data.player_games import CoverageGap
 from nbatools.engine.page import Page, answer
+from nbatools.interpretation import interpret
 
 pytestmark = pytest.mark.needs_data
 REG = "2024-25_regular_season"
@@ -99,6 +100,40 @@ def test_bench_in_road_wins_and_complete_player_sample(restored_data):
         r["game"]["stats"]["role"] == "bench" and r["game"]["stats"]["period"] == "Q4"
         for r in records
     )
+
+
+def test_full_game_predicate_then_period_floor_then_calculated_cutoff(restored_data):
+    players = {
+        (r["game_id"], r["player_id"])
+        for r in source(restored_data, "player_game_stats")
+        if float(r["pts"]) >= 20
+    }
+    groups = defaultdict(list)
+    for r in source(restored_data, "player_game_period_stats"):
+        if r["period_value"] == "1" and (r["game_id"], r["player_id"]) in players and plays(r):
+            groups[int(r["player_id"])].append(r)
+    eligible = {
+        pid: Fraction(total(rows, "pts"), len(rows))
+        for pid, rows in groups.items()
+        if len(rows) >= 20 and total(rows, "pts") >= 7 * len(rows)
+    }
+    assert len(eligible) == 29
+    request, _ = interpret(
+        "Top 3 players who averaged at least 7 points in the first quarter in "
+        "2024-25 minimum 20 games include shooting percentages in games with 20+ points"
+    )
+    result = answer(Page(request=request))
+    scores = sorted(eligible.values(), reverse=True)
+    assert result["complete"] and result["group_count"] == 3
+    for i, item in enumerate(result["rows"]):
+        pid = item["keys"]["player"]
+        assert eligible[pid] == scores[i]
+        assert item["values"]["avg_pts"] == float(scores[i])
+        assert item["values"]["games"] == len(groups[pid])
+        for shot in ("fg", "fg3", "ft"):
+            assert item["rate_inputs"][shot + "_pct"] == [
+                total(groups[pid], shot + k) for k in ("m", "a")
+            ]
 
 
 def test_final_winners_losing_q3_feed_fourth_quarter_effective_shooting(restored_data):

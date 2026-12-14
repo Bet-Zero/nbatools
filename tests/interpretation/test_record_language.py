@@ -76,6 +76,27 @@ def test_period_outcome_and_game_conditions_remain_separate():
     assert not s.steps and s.period == "Q4" and s.member.on == dict(player="player", game="game")
 
 
+def test_aggregate_cutoffs_survive_the_change_of_record_type():
+    (s,) = read(
+        "Which players averaged 8+ points and 2+ rebounds in the first half "
+        "in 2024-25 minimum 35 games?"
+    )
+    assert s.period == "H1" and not s.steps and s.minimums[0].minimum == 35
+    assert [(t.column, t.op, t.value) for t in s.having] == [
+        ("avg_pts", "ge", 8),
+        ("avg_reb", "ge", 2),
+    ]
+    full, q = read(
+        "Top 3 players who averaged at least 7 points in the first quarter in "
+        "2024-25 include shooting percentages in games with 20+ points"
+    )
+    assert not full.period and full.steps[0].min_value == 20
+    assert q.period == "Q1" and q.having[0].value == 7 and q.rank.top == 3
+    assert q.measures == ("avg_pts", "fg_pct", "fg3_pct", "ft_pct")
+    (shot,) = read("Which players averaged 3+ points from shots " + GAMES)
+    assert shot.basis == "shots" and shot.having[0].value == 3
+
+
 def test_shot_location_passer_and_clutch_scope():
     (s,) = read("Top 3 players by total right corner threes " + GAMES + " include 3P% and attempts")
     assert s.basis == "shots" and s.shots.zone == "right_corner" and s.rank.top == 3

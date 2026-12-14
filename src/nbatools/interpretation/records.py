@@ -10,8 +10,7 @@ from nbatools.engine.models import Condition, Threshold, walk_conditions
 from nbatools.engine.study.models import StudyRequest
 from nbatools.interpretation.context import _PERIOD, extract_context
 from nbatools.interpretation.language import Clarification, Unsupported
-from nbatools.interpretation.measures import canonicalize
-from nbatools.interpretation.stat_lines import _read_line
+from nbatools.interpretation.stat_lines import _read_line, line_words, stat_line_cue
 from nbatools.interpretation.subjects import direct_ids, full_names
 from nbatools.statistics.studies import GAME_MEASURES
 
@@ -28,10 +27,7 @@ _CALCULATION = re.compile(
     r"\b(?:share|median|consistent|standard deviation|percentiles?|per (?:\d+ )?minutes?|"
     r"league average|personal (?:average|baseline))\b"
 )
-_BOARD = re.compile(
-    r"\b(?:include|including|stat lines?|split by|grouped by|by role|per team|"
-    r"in games (?:with|where))\b"
-)
+_BOARD = re.compile(r"\b(?:split by|grouped by|by role|in games (?:with|where))\b")
 
 
 def _shot_scope(words, area, context, resolver):
@@ -102,7 +98,7 @@ def _board(words, context, game_ids, scope, by_passer, collection):
         steps=list(line.steps),
         minimums=minimums,
         measures=list(plan.measures),
-        having=plan.having,
+        having=[test.model_dump() for test in plan.having],
         rank=dict(column=plan.rank_by, order=line.rank, top=plan.top, within=within),
         **scope,
     )
@@ -182,13 +178,15 @@ def record_line(text, resolver):
         words = _RESULT.sub(" ", words, count=1)
     if collection:
         words = _COLLECTION.sub(" ", words, count=1)
-    words = canonicalize(" ".join(words.split()))
+    words = line_words(" ".join(words.split()))
     words = re.sub(r"\btotal shots\b", "total fga", words)
     area = _AREA.search(words)
     shots = bool(area or re.search(r"\b(?:on|from) (?:all )?shots\b", words))
     clutch = bool(re.search(r"\bclutch\b", words))
     calculation = bool(_CALCULATION.search(words))
-    if not (collection or result or shots or calculation or _BOARD.search(words)):
+    if not (
+        collection or result or shots or calculation or _BOARD.search(words) or stat_line_cue(words)
+    ):
         return None
     if re.search(r"\b(?:first|second|1st|2nd) half of (?:the )?season\b", text):
         raise Unsupported("Give a date range to select part of a season.")
