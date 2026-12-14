@@ -186,10 +186,12 @@ only after the next real automatic update is visible on the website within
 Claude passed A at `14066bbf` (identical public tree `8386032e`) and
 [B/C in #855](https://github.com/Bet-Zero/nbatools/pull/855#issuecomment-7707579762)
 at `4e40d5371007b5d5189e2d1b5e19aab7a716f8bb`. Keep
-[pandas](#local-calculator-comparison). The next step is independent review
-of the exact `codex/nba-tools-d-production-gate` PR head against that B/C base.
-Code through `09329000d0b51ae36533cd154fb9a235f5f35043` covers milestone
-assurance, bounded windows and [finer records](architecture.md#named-stages).
+[pandas](#local-calculator-comparison). Next is independent review of
+[D in #857](https://github.com/Bet-Zero/nbatools/pull/857) against that B/C base.
+The code on `codex/nba-tools-d-production-gate` through
+`ffb93f14d26203f839fb7ef8cac016725eae56a0` covers milestone assurance,
+bounded windows, [finer records](architecture.md#named-stages) and rankings
+across unresolved period credits.
 Check [product examples](product.md#compare-and-calculate-locally) and
 `tests/engine/test_{real_period,period,action}_studies.py` against
 `qualified-current-core-2026-v2-20261205` and local candidate
