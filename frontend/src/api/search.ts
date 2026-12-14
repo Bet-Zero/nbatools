@@ -161,7 +161,28 @@ export type Condition =
   | { op: "and" | "or" | "not"; conditions: Condition[] };
 export type Step = Condition | { last: number };
 
+export type ColumnId = keyof typeof import("./statLines.json");
+export type Floor = {
+  stat: "games" | "fga" | "fg3a" | "fta";
+  minimum: number;
+  by: Dimension[];
+};
+export type Cutoff = {
+  column: ColumnId;
+  op: "ge" | "gt" | "lt" | "le" | "eq" | "ne";
+  value: number;
+};
+export interface StatLine {
+  version: "1";
+  measures: ColumnId[];
+  minimums: Floor[];
+  having: Cutoff[];
+  rank_by?: ColumnId;
+  within: Dimension[];
+  top?: number;
+}
 export interface GameRequest {
+  analysis?: StatLine;
   season: string;
   season_type: "Regular Season" | "Playoffs";
   end_season?: string | null;
@@ -260,7 +281,24 @@ export interface Game {
   participants?: Participant[];
 }
 
+export interface RowEvidence {
+  sample_complete: boolean;
+  uncertain_measures: ColumnId[];
+  eligibility_complete: boolean;
+  membership_complete: boolean;
+  position_complete: boolean | null;
+  ties_complete: boolean | null;
+  verified_rank: number | null;
+  verified_tied: number | null;
+  rank_range: [number, number] | null;
+  value_ranges: Partial<Record<ColumnId, [number, number]>>;
+}
+
 export interface ResultRow {
+  evidence?: RowEvidence;
+  values?: Partial<Record<ColumnId, number | null>>;
+  missing?: ColumnId[];
+  rate_inputs?: Partial<Record<ColumnId, [number | null, number | null]>>;
   player_id: number | null;
   player_name: string | null;
   venue: string | null;
@@ -269,7 +307,7 @@ export interface ResultRow {
   value: number | null | Game[];
   answer_value?: number | null;
   rank: number | null;
-  tied: number;
+  tied: number | null;
   team_id?: number | null;
   team_name?: string | null;
   team_abbrs?: string[];
@@ -278,6 +316,13 @@ export interface ResultRow {
 }
 
 export interface GameResult {
+  membership_complete?: boolean;
+  rank_complete?: boolean | null;
+  additional_possible_groups?: number | null;
+  possible_entrants?: string[];
+  definition_version?: string;
+  qualified_group_count?: number;
+  extra_ties?: number;
   request: GameRequest;
   generation: string;
   cutoff: string;

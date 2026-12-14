@@ -174,6 +174,8 @@ class Selection:
     notes: list[str] = field(default_factory=list)
     excluded: int = 0
     uncertain: bool = False
+    unresolved: pd.DataFrame | None = None
+    windows: list[pd.DataFrame] = field(default_factory=list)
     no_roster: set[int] = field(default_factory=set)
     missing_reports: set[int] = field(default_factory=set)
 
@@ -296,7 +298,30 @@ class Selection:
             else:
                 yield step
 
-    def select(self, request: PlayerGameRequest, rows: pd.DataFrame) -> pd.DataFrame:
+    def legacy_uncertainty(self, request, matched):
+        """Preserve the original zero-credit rule outside the shared ranking path."""
+        possible = self.unresolved
+        key = request.subject + "_id"
+        if (
+            request.calculation == "total"
+            and not request.sequence
+            and not request.split_by_player
+            and request.minimum == 1
+            and request.min_attempts is None
+            and request.groups == (request.subject,)
+            and request.metric != "minutes"
+            and request.metric in possible
+            and possible[request.metric].eq(0).fillna(False).all()
+            and possible.participation.eq("unknown").all()
+            and set(possible[key]) <= set(matched[key])
+        ):
+            self.note("Excluded rows add zero. Appearance counts may be incomplete.")
+        else:
+            self.uncertain = True
+
+    def select(
+        self, request: PlayerGameRequest, rows: pd.DataFrame, *, track_windows=False
+    ) -> pd.DataFrame:
         key = "team_id" if request.subject == "team" else "player_id"
         if request.subject == "team" and not request.team_ids and request.group_by == "all":
             missed = [
@@ -346,6 +371,12 @@ class Selection:
             # streak exactly like a failed condition. Dates bound the scope.
             rows = rows.copy()
             rows["_order"] = rows.groupby(key, sort=False).cumcount()
+            if mask.isna().any():
+                # Keep the second clock even when a scoring predicate will
+                # definitively fail on the disputed entry (e.g. zero points).
+                rows["_verified_order"] = (
+                    mask.fillna(False).astype(int).groupby(rows[key], sort=False).cumsum() - 1
+                )
         for column, ids in identifiers:
             if ids and column != key:
                 allowed = rows[column].isin(ids)
@@ -362,9 +393,14 @@ class Selection:
             played = self.presence(rows, Presence(player_id=request.split_by_player))
             rows = rows.assign(presence=played.map({True: "with", False: "without"}))
             mask &= played.notna().astype("boolean").mask(played.isna())
+        displaced = set()
         context_mask = mask.copy()
         for step in self.conjunctions(request.steps):
             if isinstance(step, Last):
+                if self.windows:
+                    # A later window can discard a guaranteed replacement.
+                    self.windows[-1]["retained"] = False
+
                 # Unknowns occupy a possible slot. Never pull an older game into
                 # a window on the assumption that a missing appearance failed.
                 def window(current):
@@ -373,18 +409,51 @@ class Selection:
                     keep = potential.groupby(dimensions, sort=False).head(step.last).index
                     return current & rows.index.isin(keep)
 
+                original = mask
                 mask = window(mask)
+                if mask.isna().any():
+                    if track_windows:
+                        # An older match can enter only if fewer than N confirmed
+                        # games precede it. Keep it as an optional input through
+                        # subsequent filters, together with the number of
+                        # slots left after every confirmed predecessor.
+                        known = original.fillna(False).astype(int)
+                        before = (
+                            known.groupby(rows[key], sort=False, observed=True).cumsum() - known
+                        )
+                        earlier = original.fillna(True) & ~mask.fillna(True) & before.lt(step.last)
+                        if earlier.any():
+                            displaced.update(rows.index[earlier])
+                            mask = mask.mask(earlier)
+                            affected = mask.isna() & rows[key].isin(rows.loc[earlier, key])
+                            self.windows.append(
+                                pd.DataFrame(
+                                    {
+                                        "subject": rows.loc[affected, key],
+                                        "room": step.last - before[affected],
+                                        "optional": original[affected].isna(),
+                                        "retained": True,
+                                    }
+                                )
+                            )
+                            self.note(
+                                "Uncertain games may affect the ordered window. "
+                                "Bounds include possible replacements for disputed games."
+                            )
+                    else:
+                        self.uncertain = True
+                        self.note("Uncertain games may affect the ordered window.")
                 context_mask = window(context_mask)
                 rows = rows[mask.fillna(True) | context_mask.fillna(True)]
                 mask = mask.loc[rows.index]
                 context_mask = context_mask.loc[rows.index]
                 if self.missing_reports.intersection(rows.index[mask.isna()]):
                     raise CoverageGap("Missing reported absence reasons in the selected window.")
-                if mask.isna().any():
-                    self.uncertain = True
-                    self.note("Uncertain games may affect the ordered window.")
             else:
                 predicate = self.predicate(rows, step)
+                if self.windows:
+                    candidates = self.windows[-1]
+                    candidates["retained"] &= predicate.reindex(candidates.index).fillna(False)
                 mask &= predicate
                 if not (
                     isinstance(step, Presence)
@@ -403,20 +472,18 @@ class Selection:
         if self.missing_reports.intersection(uncertain.index):
             raise CoverageGap("Missing reported absence reasons for some eligible games.")
         if len(uncertain):
-            self.exclude(len(uncertain), "with unresolved appearances or conditions.")
-            zero_sum = (
-                request.calculation == "total"
-                and request.minimum == 1
-                and request.min_attempts is None
-                and request.groups == (request.subject,)
-                and request.metric != "minutes"
-                and request.metric in uncertain
-                and uncertain[request.metric].eq(0).fillna(False).all()
-                and uncertain.participation.eq("unknown").all()
-                and set(uncertain[key]) <= set(rows.loc[mask.fillna(False), key])
-            )
-            if zero_sum:
-                self.note("Excluded rows add zero. Appearance counts may be incomplete.")
-            else:
+            count = len(uncertain) - len(displaced.intersection(uncertain.index))
+            if count:
+                self.exclude(count, "with unresolved appearances or conditions.")
+            self.unresolved = uncertain
+        selected = rows[mask.fillna(False)].copy(deep=False)
+        if request.sequence and "_verified_order" in selected:
+            from nbatools.engine.sequences import ambiguous_adjacency
+
+            if ambiguous_adjacency(request, selected):
                 self.uncertain = True
-        return rows[mask.fillna(False)].copy(deep=False)
+                self.note(
+                    "Unverified participation could change adjacency. "
+                    "Runs and windows show only confirmed consecutive games."
+                )
+        return selected

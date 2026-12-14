@@ -1,5 +1,6 @@
 """Measure one HTTP search body twice in a fresh local process, reading JSON on stdin."""
 
+import hashlib
 import json
 import os
 import resource
@@ -20,6 +21,7 @@ def main():
     sys.addaudithook(count)
     raw = sys.stdin.buffer.read(8193)
     endpoint = "/query" if "query" in json.loads(raw) else "/structured-query"
+    timers = None
     for phase in ("cold", "warm"):
         reads.clear()
         start = monotonic()
@@ -27,11 +29,24 @@ def main():
         from nbatools.http.admission_control import AdmissionRejected, parse_and_validate_json_body
         from nbatools.http.api_handlers import search_response
 
+        if len(sys.argv) > 1:
+            from tools.measure_calculator import install
+
+            if timers is None:
+                mode = sys.argv[1]
+                if mode not in ("baseline", "duckdb", "parquet", "parquet-duckdb"):
+                    raise SystemExit("Invalid experiment")
+                timers = install(mode, sys.argv[2] if mode.startswith("parquet") else None)
+            for key in timers:
+                timers[key] = 0
+        admitted = monotonic()
         try:
             body = parse_and_validate_json_body(raw, endpoint)
+            admitted = monotonic()
             status, payload = search_response(endpoint, body, "benchmark", start + 16.5)
         except AdmissionRejected as exc:
             status, payload = exc.status, exc.payload()
+        serialize_start = monotonic()
         size = len(json.dumps(payload, separators=(",", ":"), allow_nan=False).encode())
         wall = monotonic() - start
         active = process_time() - cpu
@@ -41,6 +56,20 @@ def main():
             json.dumps(
                 dict(
                     phase=phase,
+                    **(
+                        dict(
+                            mode=mode,
+                            imports_and_body=round(admitted - start, 6),
+                            handler=round(serialize_start - admitted, 6),
+                            serialization=round(start + wall - serialize_start, 6),
+                            **timers,
+                            digest=hashlib.sha256(
+                                json.dumps(payload, sort_keys=True).encode()
+                            ).hexdigest(),
+                        )
+                        if timers is not None
+                        else {}
+                    ),
                     status=status,
                     seconds=round(wall, 3),
                     cpu_seconds=round(active, 3),

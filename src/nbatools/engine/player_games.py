@@ -27,6 +27,7 @@ from nbatools.data.ratings import (
 )
 from nbatools.data.seasons import int_to_season
 from nbatools.deadlines import remaining_query_work
+from nbatools.engine.analysis import AnalysisRequest
 from nbatools.engine.court import court_rows, lineup_rows, validate_basis
 from nbatools.engine.groups import Batch, can_batch
 from nbatools.engine.models import (
@@ -40,10 +41,10 @@ from nbatools.engine.models import (
     Threshold,
     walk_conditions,
 )
+from nbatools.engine.qualification import GROUP_FIELDS, eligible_rows
 from nbatools.engine.selection import CLOCK_RATES, Selection, UnsupportedOperation, missing_clock
 from nbatools.engine.sequences import nonoverlapping, sequence_batch
 from nbatools.engine.summary import (
-    ATTEMPTS,
     INDEPENDENT,
     WIN_CONTEXT,
     drought,
@@ -56,13 +57,6 @@ from nbatools.engine.summary import (
 from nbatools.engine.support import explain
 from nbatools.statistics.player_advanced_metrics import ADVANCED_INPUTS
 
-GROUP_FIELDS = {
-    "player": "player_id",
-    "team": "team_id",
-    "opponent": "opponent_team_id",
-    "outcome": "wl",
-    "game": "game_id",
-}
 LABEL_FIELDS = {"player": "player_name", "team": "team_abbr", "opponent": "opponent_team_abbr"}
 
 
@@ -164,6 +158,11 @@ def execute(
         fields = {request.calculation, *request.groups}
         if request.calculation not in INDEPENDENT:
             fields.add(request.metric)
+        if isinstance(request, AnalysisRequest):
+            from nbatools.statistics.stat_lines import MEASURES
+
+            fields.update(request.sample_keys)
+            fields.update(k for col in request.analysis.measures for k in MEASURES[col].inputs)
         if request.subject == "team":
             subject_fields = fields.union(
                 s.field if isinstance(s, Context) else s.stat
@@ -214,7 +213,7 @@ def execute(
         explain_turnovers = (
             (
                 request.subject == "team"
-                and (request.metric == "tov" or request.calculation == "games" or drill is not None)
+                and ("tov" in fields or request.calculation == "games" or drill is not None)
                 or "usg_pct" in fields
                 or any(
                     isinstance(s, Threshold)
@@ -445,14 +444,20 @@ def _rank(rows: list[PlayerRow], descending: bool) -> list[PlayerRow]:
     return ranked + [r for r in rows if r.value is None]
 
 
-def _dimensions(request, rows):
+def _dimensions(request, rows, unresolved=None):
     dimensions = (*request.groups, "presence") if request.split_by_player else request.groups
     if request.basis == "on_off":
         dimensions = (*dimensions, "presence_state")
-    if "month" in request.groups:
-        rows["month"] = rows.game_date.dt.strftime("%Y-%m")
-    if "decade" in request.groups:
-        rows["decade"] = rows.season.str[:3] + "0s"
+    needed = request.sample_keys if isinstance(request, AnalysisRequest) else request.groups
+    # A possible appearance must land in the same qualification and
+    # summary buckets as it would after verification.
+    for frame in (rows, unresolved):
+        if frame is None:
+            continue
+        if "month" in needed:
+            frame["month"] = frame.game_date.dt.strftime("%Y-%m")
+        if "decade" in needed:
+            frame["decade"] = frame.season.str[:3] + "0s"
     fields = {k: GROUP_FIELDS.get(k, k) for k in dimensions}
     if request.sequence and request.sequence != "run_count":
         fields["window" if request.sequence == "rolling" else "run"] = "game_id"
@@ -572,35 +577,43 @@ def _evaluate(
         raise CoverageGap(
             f"The latest verified final is {season.cutoff}. Later games have no coverage yet."
         )
-    matched = selection.select(request, season.rows)
+    from nbatools.engine.stat_lines import legacy_ranking, summarize
+
+    legacy = not isinstance(request, AnalysisRequest)
+    plan = legacy_ranking(request) if legacy else request.analysis
+    matched = selection.select(request, season.rows, track_windows=plan is not None)
+    # The established single-measure path needs no proof for a fully
+    # verified sample and can page more groups than a v1 stat line.
+    if legacy and (selection.unresolved is None or selection.uncertain or len(matched) > 1_000_000):
+        plan = None
+    if plan is not None:
+        dims = _dimensions(request, matched, selection.unresolved)
+        if legacy and len(matched) + len(selection.unresolved) > 100_000 and len(dims) > 1:
+            fields = list(dims.values())
+            if (
+                len(pd.concat([matched[fields], selection.unresolved[fields]]).drop_duplicates())
+                > 100_000
+            ):
+                plan = None
+    if plan is not None:
+        if legacy:
+            prepare(request, matched)
+        return summarize(
+            request,
+            plan,
+            season,
+            selection,
+            matched,
+            dims,
+            drill=drill,
+            group_slice=group_slice,
+            game_slice=game_slice,
+        )
+    if selection.unresolved is not None:
+        selection.legacy_uncertainty(request, matched)
     matched = _measurable(request, matched, selection)
     prepare(request, matched)
-    key = request.subject + "_id"
-    # A minimum qualifies the subject before a split. For a season ranking
-    # qualification is by subject-season, never by the entire career.
-    grain = [key] + (["season"] if "season" in request.groups else [])
-    if request.basis == "on_off":
-        grain.append("presence_state")
-    by_subject = matched.groupby(grain)
-    eligible = by_subject.game_id.transform("size").ge(request.minimum)
-    if request.min_attempts:
-        attempts = ATTEMPTS[request.metric]
-        if matched[attempts].isna().any():
-            raise CoverageGap("Missing shot attempts prevent testing the requested minimum.")
-        eligible &= by_subject[attempts].transform("sum").ge(request.min_attempts)
-    qualified = matched if eligible.all() else matched[eligible].copy(deep=False)
-    # Preserve the full matched sample, but never promote an unresolved
-    # attribute to a ranked group (or claim that all groups are complete).
-    attributes = sorted(
-        set(request.groups) & {"role", "position", "division", "conference", "round", "series"}
-    )
-    if attributes:
-        unknown = qualified[attributes].isna().any(axis=1)
-        if unknown.any():
-            missing = int(unknown.sum())
-            selection.uncertain = True
-            selection.exclude(missing, f"with unknown {', '.join(attributes)} from groups.")
-            qualified = qualified[~unknown].copy(deep=False)
+    qualified = eligible_rows(request, matched, selection)
     rows, group_count, qualified = _materialize(
         request, qualified, population, drill, game_slice, group_slice
     )
@@ -613,7 +626,10 @@ def _evaluate(
         if request.min_attempts:
             selection.note("The shot attempt minimum applies to each run or window before ranking.")
     if request.rank and selection.uncertain:
-        selection.note("Ranks cover verified rows only. Missing games could change the order.")
+        selection.note(
+            "Positions are provisional and use verified games only. "
+            "Missing games could change the order."
+        )
     all_sample = sample(matched, request.metric)
     return PlayerGameResult(
         request,

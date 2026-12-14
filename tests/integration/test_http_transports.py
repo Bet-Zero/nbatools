@@ -369,6 +369,7 @@ def test_operational_endpoints_remain_available(path):
     if path == "/routes":
         assert payload["routes"] == ["structured-query", "query"]
         assert "steps" in payload["request_schema"]["properties"]
+        assert "analysis" in payload["analysis_schema"]["properties"]
         operations = payload["operations"]
         structured = operations["structured-query"]
         assert structured["method"] == operations["query"]["method"] == "POST"
@@ -713,7 +714,8 @@ def test_shared_unavailable_scope_and_bad_drill(monkeypatch, restored_data):
     assert bad_drill["error"] == "validation_error" and "group" in bad_drill["detail"]
 
 
-def test_search_with_no_room_for_paging_rejected_before_execution(monkeypatch):
+@pytest.mark.parametrize("multi", [False, True])
+def test_search_with_no_room_for_paging_rejected_before_execution(monkeypatch, multi):
     from nbatools.http.admission_control import AdmissionController
 
     monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
@@ -732,7 +734,11 @@ def test_search_with_no_room_for_paging_rejected_before_execution(monkeypatch):
         metric="pts",
         steps=[step] * 31,
     )
-    # 190 original fields. This fits the raw transport, but the resolved
+    if multi:
+        body.pop("calculation")
+        body.pop("metric")
+        body["analysis"] = dict(version="1", measures=["avg_pts", "avg_ast", "ft_pct"])
+    # Both fit the raw transport, but the resolved
     # groups and mandatory navigation fields together would exceed the cap.
     refused = both("/structured-query", body, 422)
     assert refused["error"] == "json_budget_exceeded" and "page" in refused["detail"]
@@ -771,3 +777,69 @@ def test_side_evidence_is_the_same_in_both_adapters(monkeypatch, restored_data):
     request["steps"] = [{"player_id": 203076, "state": "missed"}]
     context = both("/structured-query", request)["result"]
     assert context["context_only"] and not context["rows"]
+
+
+@pytest.mark.needs_data
+def test_stat_lines_and_resolved_inspection_across_transports(monkeypatch, restored_data):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    query = "Which players averaged at least 25 points, 7 rebounds and 7 assists over 50 or more regular-season games in 2024–25? Include shooting percentages and turnovers."
+    english = both("/query", dict(query=query))["result"]
+    path = "/structured-query"
+    assert english["definition_version"] == "1" and english["group_count"] == 2
+    assert english["request"]["group_by"] == "player"
+    request = english["request"]
+    assert both(path, request)["result"] == english
+    page = dict(request=request, page_size=1, generation=english["generation"])
+    for offset in [0, 1]:
+        result = both(path, dict(page, offset=offset))["result"]
+        assert result["rows"] == english["rows"][offset : offset + 1]
+        assert result["has_more"] == (offset == 0)
+    row = both(path, dict(page, drill=1, offset=2))["result"]["rows"][0]
+    assert row["values"] == english["rows"][1]["values"]
+    assert row["value"][0]["game_id"] == english["rows"][1]["game_ids"][2]
+    assert (
+        both(path, dict(page, drill=0, generation="changed"), 409)["error"] == "generation_changed"
+    )
+    assert both(path, dict(page, drill=5), 422)["error"] == "validation_error"
+    bad = dict(request, analysis=dict(request["analysis"], rank_by="avg_invented"))
+    assert both(path, bad, 422)["error"] == "validation_error"
+
+
+@pytest.mark.needs_data
+def test_partial_leaderboard_evidence_across_transports_and_legacy_order(
+    monkeypatch, restored_data
+):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    question = "Top 10 FG% in 2002–03, minimum 20 regular season games"
+    english = both("/query", dict(query=question))["result"]
+    assert not english["complete"] and not english["membership_complete"]
+    assert english["group_count"] == 10 and not english["has_more"]
+    assert english["possible_entrants"] == ["Reggie Slater"]
+    assert [r["rank"] for r in english["rows"]] == [*range(1, 10), None]
+    last = english["rows"][-1]
+    assert last["tied"] is None and last["evidence"]["rank_range"] == [10, 11]
+    assert last["evidence"]["eligibility_complete"] and not last["evidence"]["membership_complete"]
+    request = english["request"]
+    assert request["analysis"]["top"] == 10
+    path = "/structured-query"
+    final_page = both(
+        path, dict(request=request, generation=restored_data.name, offset=9, page_size=3)
+    )["result"]
+    assert final_page["rows"] == [last] and not final_page["has_more"]
+    # The legacy display limit does not select a top set. Raw position
+    # numbers stay available for compatibility, with the same certainty.
+    original = dict(request)
+    del original["analysis"]
+    legacy = both(path, dict(original, minimum=20, limit=10))["result"]
+    tenth = legacy["rows"][-1]
+    assert tenth["player_id"] == last["player_id"] and tenth["rank"] == 10
+    assert not tenth["evidence"]["position_complete"] and tenth["evidence"]["rank_range"] == [
+        10,
+        11,
+    ]
+    assert not legacy["rank_complete"] and not legacy["complete"]
+    assert any("provisional" in n.lower() for n in legacy["notes"])

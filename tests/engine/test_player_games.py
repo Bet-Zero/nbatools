@@ -271,3 +271,71 @@ def test_disjoint_ranked_stretches_match_full_interval_comparison(width, rank):
     for i in expected:
         position = selected.index(totals[i]) + 1
         assert (ranks[i], counts[position]) == (position, selected.count(totals[i]))
+
+
+@pytest.mark.parametrize("sequence", ["longest", "current", "rolling", "runs", "run_count"])
+def test_uncertain_zero_may_join_two_verified_appearances(sequence):
+    season = sample([24, 0, 26])
+    query = request(
+        sequence=sequence,
+        calculation="count",
+        steps=[{"stat": "pts", "min_value": 20}],
+        **({"width": 2, "rank": "desc"} if sequence == "rolling" else {}),
+    )
+    for state, lengths in [("unknown", [1, 1]), ("played", [1, 1]), ("did_not_play", [2])]:
+        season.rows.loc[1, "participation"] = state
+        answer = _evaluate(query, season)
+        assert answer.complete == (state != "unknown")
+        if state == "unknown":
+            assert any("adjacency" in note for note in answer.notes)
+        expected = {
+            "longest": lengths[:1],
+            "current": lengths[:1],
+            "rolling": [2] if lengths == [2] else [],
+            "runs": lengths,
+            "run_count": [len(lengths)],
+        }
+        assert [r.value for r in answer.rows] == expected[sequence]
+        total = _evaluate(request(calculation="total"), season)
+        assert total.rows[0].value == 50 and total.complete
+
+
+def test_uncertain_latest_appearance_and_known_intervening_failure():
+    season = sample([24, 0])
+    season.rows.loc[1, "participation"] = "unknown"
+    options = dict(calculation="count", steps=[{"stat": "pts", "min_value": 20}])
+    current = _evaluate(request(**options, sequence="current"), season)
+    assert not current.complete and not current.rows
+    assert _evaluate(request(**options, sequence="longest"), season).complete
+    season = sample([24, 0, 5, 26])
+    season.rows.loc[1, "participation"] = "unknown"
+    answer = _evaluate(request(**options, sequence="longest"), season)
+    assert answer.complete and answer.rows[0].value == 1
+
+
+def test_team_game_clock_keeps_a_missed_turn():
+    season = sample([24, 0, 26])
+    players = season.rows.assign(team_id=10)
+    players.loc[1, "participation"] = "did_not_play"
+    teams = players.drop(columns=["player_id", "player_name"]).assign(
+        team_name="Team", team_abbr="T", season="2023-24", participation="played"
+    )
+    query = request(
+        subject="team",
+        sequence="longest",
+        calculation="count",
+        steps=[dict(player_id=1, conditions=[dict(stat="pts", min_value=20)])],
+    )
+    answer = _evaluate(query, PlayerSeason("fixture", season.cutoff, teams), players=players)
+    assert answer.complete and answer.rows[0].value == 1
+
+
+@pytest.mark.parametrize("unknown", [0, 1])
+def test_disputed_zero_at_either_edge_can_supply_a_rolling_window(unknown):
+    season = sample([0, 24] if unknown == 0 else [24, 0])
+    options = request(calculation="total", sequence="rolling", width=2, rank="desc")
+    for state in ("unknown", "played", "did_not_play"):
+        season.rows.loc[unknown, "participation"] = state
+        answer = _evaluate(options, season)
+        assert answer.complete is (state != "unknown")
+        assert [r.value for r in answer.rows] == ([24] if state == "played" else [])

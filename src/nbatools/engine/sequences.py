@@ -69,3 +69,16 @@ def nonoverlapping(rows):
             seen.update(row.game_ids)
             selected.append(row)
     return selected
+
+
+def ambiguous_adjacency(request, rows):
+    """Could skipping disputed appearances connect two hits or restore a current run?"""
+    key = request.subject + "_id"
+    gaps = rows.groupby(key, sort=False)[["_order", "_verified_order"]].diff()
+    bridge = gaps["_verified_order"].eq(1) & gaps["_order"].gt(1)
+    if request.sequence == "current":
+        # A gap beyond a verified miss cannot affect the current run.
+        first = rows.groupby(key, sort=False).cumcount()
+        bridge |= rows["_order"].gt(0)
+        bridge &= rows["_verified_order"].eq(first)
+    return bridge.any()

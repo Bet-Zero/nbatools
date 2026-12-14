@@ -1,3 +1,4 @@
+import { describeLine } from "./statLines";
 import {
   contexts,
   periods,
@@ -287,6 +288,7 @@ export function describeScope(request: GameRequest, names?: Names): string {
     request.split_by_player &&
       "With and without " +
         namesFor([request.split_by_player], "players", names),
+    request.analysis && describeLine(request.analysis),
     request.minimum > 1
       ? "Min. " +
         request.minimum +
@@ -327,6 +329,7 @@ export function describeScope(request: GameRequest, names?: Names): string {
 }
 
 export function describeRequest(request: GameRequest) {
+  if (request.analysis) return "Stat lines · " + describeScope(request);
   return [
     metricLabel(request.metric, request.period),
     calculationLabel(request.calculation, request.period, request.metric),

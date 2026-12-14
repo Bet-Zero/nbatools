@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from nbatools.engine import EvidenceUnavailable, PlayerGameRequest, execute
+from nbatools.engine import AnalysisRequest, EvidenceUnavailable, PlayerGameRequest, execute
 
 pytestmark = pytest.mark.needs_data
 LUKA, MAXEY, JOKIC = 1629029, 1630178, 203999
@@ -203,6 +203,20 @@ def test_windows_against_retained_extract():
         (row,) = result.rows
         check_row(row, expected[::-1], "pts")
         assert (row.sample.performances, row.value) == (count, total)
+        line = AnalysisRequest(
+            season="2023-24",
+            season_type="Regular Season",
+            player_ids=[JOKIC],
+            steps=steps,
+            analysis=dict(version="1", measures=["total_pts", "avg_ast", "fg_pct"]),
+        )
+        (stat_row,) = execute(line).rows
+        assert stat_row.game_ids == row.game_ids
+        assert stat_row.values["total_pts"] == total
+        assert stat_row.values["avg_ast"] == sum(int(g["ast"]) for g in expected) / count
+        assert stat_row.values["fg_pct"] == sum(int(g["fgm"]) for g in expected) / sum(
+            int(g["fga"]) for g in expected
+        )
 
 
 def test_appearance_evidence(restored_data):

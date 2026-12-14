@@ -118,3 +118,56 @@ historical index files. Broad player searches spanning more than eight seasons
 run on a shared worker to bound peak memory. Waiting for that worker counts
 against the original deadline. See [development](development.md) for timing
 and release checks.
+
+## Versioned game analysis
+
+[AnalysisRequest](../src/nbatools/engine/analysis.py) reuses the typed game
+selection and validation, with an additional `analysis` object. Both paths
+use the same pinned loader, selection, minimum evaluator, formulas, inspection,
+paging and HTTP limits. `/routes` exposes both schemas. The first column
+resolves the primary metric and calculation for existing summary fields.
+The resolved request retains the entire analysis on every page and drill.
+
+The named stages are selected records, eligible records, summaries, qualified
+groups and optional ranked groups. Their keys, row counts and completeness
+are in `stages`. All inherit the response generation, cutoff and definition
+version. `columns` provides the units and input definitions. Only the
+selected columns can be referenced by downstream filters and ranking.
+A row's compact drill index resolves to the same ordered game IDs on that
+generation. No earlier stage consumes a display page.
+
+[Possible samples](../src/nbatools/engine/uncertainty.py) append alternatives
+to the verified counts and sums for affected groups. Each independent floor
+uses the original selection. A common undecided minimum links the groups
+that it can change. Each ordered window limits the candidates that can
+fit together. If a replacement is guaranteed, compare the verified board
+separately from the possible final standings. Equivalent contributions
+collapse into counts. Evaluate
+the same formulas and filters on those alternatives. The [rank calculation](../src/nbatools/engine/ranking.py)
+compares the best and worst positions within each peer group, using jointly
+possible scores for linked groups. Only verified records can enter a drill.
+The proof allows 8,192 resolutions per connected set, 100,000 additional
+summaries and a work budget of two million input and rule evaluations.
+When a bound is exceeded, widen inputs that could change to unknown, keep
+invariant inputs and disclose the limitation. Never certify from a sample
+of the alternatives.
+
+`membership_complete` covers the analytical result before limits and paging.
+`rank_complete` also requires fixed positions and tie sizes, or is null
+without a ranking. `complete` additionally checks the requested values in
+that result. Each row's `evidence` separates sample, measures, eligibility,
+membership, position and ties. It includes `verified_rank`, `verified_tied`
+and bounded ranges where available. A stat line gives a final `rank` and
+`tied` only when both are settled. Equivalent legacy game rankings use the
+same evidence when appearances are unresolved. Legacy numeric fields
+retain verified order for compatibility. Without row evidence, treat a
+partial legacy ranking as provisional. See [ranking rules](statistics.md#ranking-with-unresolved-appearances).
+
+Version 1 accepts 1–20 distinct columns, up to eight keyed minimums and 16
+calculated comparisons. It limits summaries to a million eligible records and
+100,000 groups. Keep the subject in each grouping and each minimum. A
+minimum can use up to four applicable game keys independently of the
+summary. Peer keys must be a proper subset of the summary keys.
+Use the single-measure
+path for period, lineup, event, on/off and sequence searches. The frontend
+catalog is checked against the Python definitions in the engine tests.

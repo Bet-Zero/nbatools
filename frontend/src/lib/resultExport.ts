@@ -1,5 +1,5 @@
 import type { GameResult, Participant, ResultRow } from "../api/search";
-import { displayUnit, valueText } from "./resultDisplay";
+import { displayUnit, placement, valueText } from "./resultDisplay";
 import { describeRequest, shownLog } from "./search";
 
 type Field = string | number | null;
@@ -19,7 +19,10 @@ export function exportScope(result: GameResult) {
           ? "periods"
           : "games"
         : "groups";
-  if (!total) return "No qualifying " + scope;
+  if (!total)
+    return (
+      (result.complete === false ? "No confirmed " : "No qualifying ") + scope
+    );
   if (!offset && !has_more && count === total)
     return total === 1
       ? "1 " + scope.slice(0, -1)
@@ -36,9 +39,51 @@ export function exportScope(result: GameResult) {
   );
 }
 
+function status(certain?: boolean | null) {
+  return certain == null ? null : certain ? "Confirmed" : "Uncertain";
+}
+
+function evidenceFields(row: ResultRow, result: GameResult): ReportRow {
+  const e = row.evidence;
+  const { position, tied, certain, tiesCertain } = placement(result, row);
+  const cells: ReportRow = {};
+  if (certain && tiesCertain) {
+    cells.rank = row.rank;
+    cells.tied = row.tied;
+  }
+  if (!e) return cells;
+  if (result.request.rank) {
+    cells.position_status = status(e.position_complete);
+    cells.tie_status = status(e.ties_complete);
+    if (!certain || !tiesCertain) {
+      cells.verified_position = position;
+      cells.verified_tie_size = position == null ? null : tied;
+      if (e.rank_range)
+        [cells.best_position, cells.worst_position] = e.rank_range;
+    }
+  }
+  cells.sample_status = status(e.sample_complete);
+  cells.eligibility_status = status(e.eligibility_complete);
+  cells.membership_status = status(e.membership_complete);
+  if (e.uncertain_measures.length)
+    cells.uncertain_measures = e.uncertain_measures.join(", ");
+  for (const [measure, range] of Object.entries(e.value_ranges)) {
+    if (range) [cells[measure + "_min"], cells[measure + "_max"]] = range;
+  }
+  return cells;
+}
+
 function fields(row: ResultRow, result: GameResult): ReportRow {
   const lineup = result.request.basis === "lineup";
   return {
+    ...row.values,
+    ...Object.fromEntries(
+      Object.entries(row.rate_inputs ?? {}).flatMap(([key, [num, den]]) => [
+        [key + "_numerator", num],
+        [key + "_denominator", den],
+      ]),
+    ),
+    ...(row.missing && { missing_measures: row.missing.join(", ") }),
     group: row.label ?? null,
     ...row.group,
     team_id: row.team_id ?? null,
@@ -47,7 +92,7 @@ function fields(row: ResultRow, result: GameResult): ReportRow {
     player_id: row.player_id,
     player: row.player_name,
     venue: row.venue,
-    ...(result.complete !== false && { rank: row.rank, tied: row.tied }),
+    ...evidenceFields(row, result),
     performances: row.sample.performances,
     total: row.sample.total,
     average: row.sample.average,
@@ -129,6 +174,11 @@ export function report(
     );
   const context = {
     export_scope,
+    ...(result.definition_version && {
+      definition_version: result.definition_version,
+      resolved_request: JSON.stringify(result.request),
+      qualified_groups: result.qualified_group_count ?? null,
+    }),
     metric: result.request.metric,
     unit: displayUnit(result),
     query: describeRequest(result.request),
@@ -143,6 +193,12 @@ export function report(
         : null),
     source: result.request.basis ?? "game",
     coverage: result.complete === false ? "Partial" : "Complete",
+    ...(result.membership_complete != null && {
+      result_membership: status(result.membership_complete),
+      result_ranking: status(result.rank_complete),
+      additional_possible_groups: result.additional_possible_groups ?? null,
+      possible_entrants: result.possible_entrants?.join(" · ") ?? null,
+    }),
     excluded: result.excluded ?? 0,
     notes: result.notes.join(" · "),
   };
@@ -150,9 +206,22 @@ export function report(
   if (format === "txt")
     return [
       context.query,
+      ...(context.definition_version
+        ? [
+            "Definitions v" +
+              context.definition_version +
+              " · " +
+              context.qualified_groups +
+              " qualifying groups",
+            "Resolved request " + context.resolved_request,
+          ]
+        : []),
       export_scope,
       "Source through " + result.cutoff + " · " + result.generation,
       context.coverage + " · Excluded " + context.excluded,
+      context.result_membership &&
+        "Result membership " + context.result_membership,
+      context.result_ranking && "Result ranking " + context.result_ranking,
       context.notes,
       ...rows.map((row) =>
         Object.entries(row)

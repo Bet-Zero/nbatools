@@ -1,3 +1,7 @@
+import catalog from "../api/statLines.json";
+import type { ColumnId, StatLine } from "../api/search";
+import { primary } from "../lib/statLines";
+import StatLineEditor from "./builder/StatLineEditor";
 import { useRef, useState, type FormEvent } from "react";
 import {
   sources,
@@ -154,6 +158,56 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
     setCompare(saved?.compare ?? "");
     edit();
   }
+  const line = request.analysis;
+  const lineGroups = by.filter((k): k is Dimension => k !== "all");
+  function toggleLine() {
+    if (line) {
+      patch({ analysis: undefined, rank: null });
+      return;
+    }
+    const subject = request.subject ?? "player";
+    const first =
+      (Object.keys(catalog) as ColumnId[]).find(
+        (k) =>
+          catalog[k].metric === request.metric &&
+          catalog[k].calculation === request.calculation,
+      ) ?? "avg_pts";
+    const measures: ColumnId[] = [
+      ...new Set<ColumnId>([first, "avg_reb", "avg_ast"]),
+    ];
+    const keys: Dimension[] = [
+      subject,
+      ...(lineGroups.includes("season") ? ["season" as const] : []),
+    ];
+    const analysis: StatLine = {
+      version: "1",
+      measures,
+      minimums: [{ stat: "games", minimum: request.minimum, by: keys }],
+      within: [],
+      having: [],
+      rank_by: request.rank ? first : undefined,
+    };
+    if (request.min_attempts)
+      analysis.minimums.push({
+        stat:
+          request.metric === "fg3_pct"
+            ? "fg3a"
+            : request.metric === "ft_pct"
+              ? "fta"
+              : "fga",
+        minimum: request.min_attempts,
+        by: keys,
+      });
+    patch({
+      analysis,
+      ...primary(first),
+      minimum: 1,
+      min_attempts: null,
+      group_by: lineGroups.includes(subject)
+        ? request.group_by
+        : [subject, ...lineGroups],
+    });
+  }
   function setSubject(subject: "player" | "team") {
     const mapped = [
       ...new Set(
@@ -164,6 +218,21 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
     ];
     patch({
       subject,
+      ...(line && {
+        analysis: {
+          ...line,
+          within: line.within.filter((k) => k !== "player" && k !== "team"),
+          minimums: line.minimums.map((m) => ({
+            ...m,
+            by: [
+              ...new Set([
+                subject,
+                ...m.by.filter((k) => k !== "player" && k !== "team"),
+              ]),
+            ],
+          })),
+        },
+      }),
       group_by: mapped.length === 1 ? mapped[0] : (mapped as Dimension[]),
     });
   }
@@ -189,6 +258,16 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
     patch({ metric, calculation: calculationForMeasure(request, metric) });
   }
   function groupBy(values: typeof by) {
+    if (
+      line &&
+      by.some(
+        (dim) =>
+          dim !== "all" && !values.includes(dim) && line.within.includes(dim),
+      )
+    ) {
+      setError("Remove this grouping from the peer ranking first.");
+      return;
+    }
     patch({
       group_by: values.length === 1 ? values[0] : (values as Dimension[]),
     });
@@ -216,7 +295,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
     }
     if (
       !compatible(request.calculation, request.metric, team) ||
-      (team && playerOnly.has(request.metric)) ||
+      (!line && team && playerOnly.has(request.metric)) ||
       (!playoffs && postseason.has(request.calculation))
     ) {
       setError(
@@ -276,6 +355,22 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
           : undefined,
       steps: request.steps.map((step) => resolveStep(step, names)),
     };
+    if (
+      line &&
+      new Set(line.minimums.map((m) => [m.stat, ...[...m.by].sort()].join("/")))
+        .size !== line.minimums.length
+    ) {
+      setError(
+        "Combine repeated minimums for the same shot type or games and grouping.",
+      );
+      return;
+    }
+    if (line && !validRequest(resolved)) {
+      setError(
+        "Check the stat line. Keep the subject in the grouping and use valid keys for each minimum and ranking.",
+      );
+      return;
+    }
     if (!validRequest(resolved)) {
       setError(
         "Check each condition, player, date and group. Groups need at least one condition.",
@@ -354,7 +449,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
             Period
             <select
               value={request.period ?? ""}
-              disabled={!periodAllowed}
+              disabled={!!line || !periodAllowed}
               onChange={(e) =>
                 patch({
                   period: (e.target.value || null) as GameRequest["period"],
@@ -518,178 +613,209 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
           onChange={(steps) => patch({ steps })}
         />
       </fieldset>
-      <div className={styles.grid}>
-        <label>
-          Measure
-          <select
-            value={request.metric}
-            onChange={(e) => setMeasure(e.target.value as Metric)}
-          >
-            {Object.keys(metricLabels)
-              .filter(
-                (key) =>
-                  measureAllowed(basis, key as Metric) &&
-                  (request.period ||
-                    !key.startsWith("final_") ||
-                    request.metric === key),
-              )
-              .map((key) => (
-                <option
-                  key={key}
-                  value={key}
-                  disabled={
-                    (team && playerOnly.has(key as Metric)) ||
-                    (ratings.has(key as Metric) &&
-                      (!team || !!request.period || !!streak))
-                  }
-                >
-                  {metricLabel(key as Metric, request.period)}
-                </option>
-              ))}
-          </select>
-        </label>
-        <label>
-          Calculation
-          <select
-            disabled={!!streak || lineup}
-            value={request.calculation}
-            onChange={(e) => {
-              const calculation = e.target.value as GameRequest["calculation"];
-              patch({
-                calculation,
-                rank: calculation === "games" ? null : request.rank,
-              });
-            }}
-          >
-            {Object.keys(calculationLabels).map((key) => (
-              <option
-                key={key}
-                value={key}
-                disabled={
-                  (key === "games" && rolling) ||
-                  (!playoffs &&
-                    postseason.has(key as GameRequest["calculation"])) ||
-                  !compatible(
-                    key as GameRequest["calculation"],
-                    request.metric,
-                    team,
-                  )
-                }
-              >
-                {calculationLabel(
-                  key as GameRequest["calculation"],
-                  request.period,
-                  request.metric,
-                )}
-              </option>
-            ))}
-          </select>
-        </label>
-        {!lineup && (
-          <label>
-            {streak
-              ? "Minimum streak"
-              : request.period
-                ? request.period === "OT"
-                  ? "Min. OT games"
-                  : "Minimum periods"
-                : "Minimum games"}
-            <input
-              type="number"
-              min="1"
-              max="100000"
-              required
-              inputMode="numeric"
-              value={request.minimum || ""}
-              onChange={(e) => patch({ minimum: Number(e.target.value) })}
-            />
-          </label>
-        )}
-        <label>
-          Rank
-          <select
-            disabled={request.calculation === "games"}
-            value={request.rank ?? ""}
-            onChange={(e) =>
-              patch({ rank: (e.target.value || null) as GameRequest["rank"] })
+      {game && !request.period && !request.sequence && !compare.trim() && (
+        <div className={styles.buttons}>
+          <Button
+            size="sm"
+            disabled={
+              !line &&
+              !lineGroups.includes(request.subject ?? "player") &&
+              lineGroups.length >= 4
             }
+            onClick={toggleLine}
           >
-            <option value="desc">Highest first</option>
-            <option value="asc">Lowest first</option>
-            <option value="" disabled={rolling}>
-              Unranked
-            </option>
-          </select>
-        </label>
-        {(canSetAttempts.has(request.metric) || incompatibleAttempts) && (
-          <label>
-            {rolling
-              ? "Minimum attempts per window"
-              : streak
-                ? "Minimum attempts per streak"
-                : "Minimum attempts"}
-            <input
-              type="number"
-              min="1"
-              max="2147483647"
-              inputMode="numeric"
-              placeholder="None"
-              value={request.min_attempts ?? ""}
-              onChange={(e) =>
-                patch({
-                  min_attempts: e.target.value ? Number(e.target.value) : null,
-                })
-              }
-            />
-          </label>
-        )}
-        {game && (
-          <label>
-            Sequence
-            <select
-              disabled={!!request.period || !!compare.trim()}
-              value={request.sequence ?? ""}
-              onChange={(e) =>
-                setSequence((e.target.value || null) as GameRequest["sequence"])
-              }
-            >
-              <option value="">All matches</option>
-              {Object.entries(sequences).map(([key, label]) => (
-                <option
-                  key={key}
-                  value={key}
-                  disabled={rating && key !== "rolling"}
-                >
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {rolling && (
+            {line ? "Switch to a single measure" : "Build a stat line"}
+          </Button>
+        </div>
+      )}
+      {line && (
+        <StatLineEditor request={request} by={lineGroups} patch={patch} />
+      )}
+      <div className={styles.grid}>
+        {!line && (
           <>
             <label>
-              Window games
-              <input
-                type="number"
-                min="1"
-                max="100"
-                inputMode="numeric"
-                required
-                value={request.width || ""}
-                onChange={(e) => patch({ width: Number(e.target.value) })}
-              />
-            </label>
-            <label>
-              Overlap
+              Measure
               <select
-                value={request.overlap === false ? "no" : "yes"}
-                onChange={(e) => patch({ overlap: e.target.value === "yes" })}
+                value={request.metric}
+                onChange={(e) => setMeasure(e.target.value as Metric)}
               >
-                <option value="yes">Allow</option>
-                <option value="no">Disallow</option>
+                {Object.keys(metricLabels)
+                  .filter(
+                    (key) =>
+                      measureAllowed(basis, key as Metric) &&
+                      (request.period ||
+                        !key.startsWith("final_") ||
+                        request.metric === key),
+                  )
+                  .map((key) => (
+                    <option
+                      key={key}
+                      value={key}
+                      disabled={
+                        (team && playerOnly.has(key as Metric)) ||
+                        (ratings.has(key as Metric) &&
+                          (!team || !!request.period || !!streak))
+                      }
+                    >
+                      {metricLabel(key as Metric, request.period)}
+                    </option>
+                  ))}
               </select>
             </label>
+            <label>
+              Calculation
+              <select
+                disabled={!!streak || lineup}
+                value={request.calculation}
+                onChange={(e) => {
+                  const calculation = e.target
+                    .value as GameRequest["calculation"];
+                  patch({
+                    calculation,
+                    rank: calculation === "games" ? null : request.rank,
+                  });
+                }}
+              >
+                {Object.keys(calculationLabels).map((key) => (
+                  <option
+                    key={key}
+                    value={key}
+                    disabled={
+                      (key === "games" && rolling) ||
+                      (!playoffs &&
+                        postseason.has(key as GameRequest["calculation"])) ||
+                      !compatible(
+                        key as GameRequest["calculation"],
+                        request.metric,
+                        team,
+                      )
+                    }
+                  >
+                    {calculationLabel(
+                      key as GameRequest["calculation"],
+                      request.period,
+                      request.metric,
+                    )}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {!lineup && (
+              <label>
+                {streak
+                  ? "Minimum streak"
+                  : request.period
+                    ? request.period === "OT"
+                      ? "Min. OT games"
+                      : "Minimum periods"
+                    : "Minimum games"}
+                <input
+                  type="number"
+                  min="1"
+                  max="100000"
+                  required
+                  inputMode="numeric"
+                  value={request.minimum || ""}
+                  onChange={(e) => patch({ minimum: Number(e.target.value) })}
+                />
+              </label>
+            )}
+            <label>
+              Rank
+              <select
+                disabled={request.calculation === "games"}
+                value={request.rank ?? ""}
+                onChange={(e) =>
+                  patch({
+                    rank: (e.target.value || null) as GameRequest["rank"],
+                  })
+                }
+              >
+                <option value="desc">Highest first</option>
+                <option value="asc">Lowest first</option>
+                <option value="" disabled={rolling}>
+                  Unranked
+                </option>
+              </select>
+            </label>
+            {(canSetAttempts.has(request.metric) || incompatibleAttempts) && (
+              <label>
+                {rolling
+                  ? "Minimum attempts per window"
+                  : streak
+                    ? "Minimum attempts per streak"
+                    : "Minimum attempts"}
+                <input
+                  type="number"
+                  min="1"
+                  max="2147483647"
+                  inputMode="numeric"
+                  placeholder="None"
+                  value={request.min_attempts ?? ""}
+                  onChange={(e) =>
+                    patch({
+                      min_attempts: e.target.value
+                        ? Number(e.target.value)
+                        : null,
+                    })
+                  }
+                />
+              </label>
+            )}
+            {game && (
+              <label>
+                Sequence
+                <select
+                  disabled={!!request.period || !!compare.trim()}
+                  value={request.sequence ?? ""}
+                  onChange={(e) =>
+                    setSequence(
+                      (e.target.value || null) as GameRequest["sequence"],
+                    )
+                  }
+                >
+                  <option value="">All matches</option>
+                  {Object.entries(sequences).map(([key, label]) => (
+                    <option
+                      key={key}
+                      value={key}
+                      disabled={rating && key !== "rolling"}
+                    >
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {rolling && (
+              <>
+                <label>
+                  Window games
+                  <input
+                    type="number"
+                    min="1"
+                    max="100"
+                    inputMode="numeric"
+                    required
+                    value={request.width || ""}
+                    onChange={(e) => patch({ width: Number(e.target.value) })}
+                  />
+                </label>
+                <label>
+                  Overlap
+                  <select
+                    value={request.overlap === false ? "no" : "yes"}
+                    onChange={(e) =>
+                      patch({ overlap: e.target.value === "yes" })
+                    }
+                  >
+                    <option value="yes">Allow</option>
+                    <option value="no">Disallow</option>
+                  </select>
+                </label>
+              </>
+            )}
           </>
         )}
         <label>
@@ -716,8 +842,8 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
       )}
       {request.sequence && (
         <p className={styles.hint}>
-          Sequences group by {team ? "team" : "player"}. A failed or unknown
-          condition breaks the run.
+          Sequences group by {team ? "team" : "player"}. A verified miss breaks
+          a run. Uncertain appearances can leave it incomplete.
           {(by.length !== 1 || by[0] !== (request.subject ?? "player")) &&
             " Other groupings are paused. Choose All matches to restore them."}
         </p>
@@ -729,7 +855,10 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
               {index === 0 ? "Group by" : "Then by"}
               <select
                 value={dim}
-                disabled={rotation && dim === "player"}
+                disabled={
+                  (rotation && dim === "player") ||
+                  (!!line && dim === (request.subject ?? "player"))
+                }
                 onChange={(e) =>
                   groupBy(
                     e.target.value
@@ -738,7 +867,9 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
                   )
                 }
               >
-                {index > 0 && <option value="">Remove</option>}
+                {(index > 0 || (line && by.length > 1)) && (
+                  <option value="">Remove</option>
+                )}
                 {Object.entries(by.length === 1 ? groupLabels : dimensions).map(
                   ([key, label]) => (
                     <option
@@ -778,7 +909,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
               </select>
             </label>
           )}
-          {game && !request.period && (
+          {game && !line && !request.period && (
             <IdentityInput
               label="With vs. without"
               names={names?.players}

@@ -111,7 +111,8 @@ export default function SaveQueryDialog({
 
         {structured && (
           <p className={styles.hint}>
-            Use Load to change filters in the builder.
+            Use Load to change filters in the builder. Running a saved query
+            uses the latest data. Export JSON to keep this answer.
           </p>
         )}
         <label className={styles.label} htmlFor="sq-tags">

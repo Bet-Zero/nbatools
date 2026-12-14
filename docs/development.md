@@ -179,3 +179,106 @@ The running site uses read-only credentials. Daily jobs need neither a code
 deployment nor owner review. Keep retention in simulation. Accept live operation
 only after the next real automatic update is visible on the website within
 24 hours of game completion.
+
+## Expansion checkpoint
+
+Delivery A is local on `codex/nba-tools-engine-expansion-a`, based on
+`721f5f4a`. Claude passed A with two required corrections at `7c0dfe34`.
+Next is a focused independent review of `7c0dfe34..HEAD` for calendar keys
+and ranking evidence, including ordered windows. Use the
+[examples](product.md#try-stat-lines-locally) and checks below on `qualified-current-core-2026-v2-20261205` and
+`clocks-92425ddae92e39a0e060630d`. Keep the verified index and pandas.
+Revisit DuckDB at the first demanding comparison or multi-stage workload.
+Delivery B has not started. Release qualification stays separate. No push,
+deployment or hosted qualification.
+
+## Stat-line checks
+
+Run `.venv/bin/python -m pytest -q tests/engine/test_stat_lines.py tests/interpretation/test_stat_line_language.py`
+and, with the data variables set, `.venv/bin/python -m pytest -q -m needs_data tests/engine/test_real_stat_lines.py tests/integration/test_http_transports.py`.
+The builder, English, CLI and structured HTTP endpoint all use the same
+[analysis schema](architecture.md#versioned-game-analysis). For example, pass
+this body to `.venv/bin/nbatools-cli structured-query -` on stdin.
+
+```json
+{
+  "season": "2024-25", "season_type": "Regular Season",
+  "group_by": ["player", "team"], "rank": "desc",
+  "analysis": {
+    "version": "1", "measures": ["avg_pts", "avg_reb", "total_fg3a", "fg3_pct"],
+    "minimums": [{"stat": "games", "minimum": 20, "by": ["player", "team"]}],
+    "having": [{"column": "avg_pts", "op": "ge", "value": 12}],
+    "rank_by": "avg_pts", "within": ["team"], "top": 3
+  }
+}
+```
+
+### Local calculator comparison
+
+Keep the verified index and pandas for these requests. Recheck DuckDB for the
+first demanding comparison or multi-stage calculation. The experiment covers
+a positive box predicate and grouped totals. Selection order, participation,
+group assignments, eligibility, ranking, paging and evidence stay in the app.
+No calculator, alternate route or prepared data is added to the public runtime.
+
+At `ed3736b2` on `clocks-92425ddae92e39a0e060630d` each cell below is median
+cold/warm seconds from three fresh Linux processes, one repeat per process,
+20 groups per page. The timer includes imports, validation, admission, reading,
+calculation and JSON serialization. All 96 full response hashes matched within
+each workload. Wall time includes local filesystem caching.
+
+| Workload | Index | Index + DuckDB | Parquet | Parquet + DuckDB | Response bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| English wins example above | 0.830 / 0.056 | 0.793 / 0.100 | 0.883 / 0.120 | 0.829 / 0.158 | 22,792 |
+| Opening stat line, structured | 0.517 / 0.041 | 0.607 / 0.068 | 0.597 / 0.067 | 0.606 / 0.077 | 8,566 |
+| 40-point losses, distinct games | 3.506 / 2.555 | 3.180 / 2.506 | 4.212 / 3.654 | 3.834 / 3.664 | 3,754 |
+| Playoff team leaders | 1.335 / 0.915 | 1.441 / 0.876 | 1.441 / 0.894 | 1.475 / 0.986 | 29,713 |
+
+Both broad samples span 1996–97 through 2025–26. The playoff board uses games
+with a point, grouped by player, team and season. It requires 5 games, 40 FGA
+and 3 RPG, then takes the top three FG% ranks per team-season with ties. It
+also returns PPG, APG, RPG, total turnovers, 3P%, FT%, 3PA and FGA. The 1,217
+rows include one extra tie. With the index, median cold read time was 318 ms.
+The measured predicate and reductions took 2.2 ms in pandas versus 18.2 ms in
+DuckDB. Cold process CPU was 1.74 versus 1.81 seconds. On 40-point losses the
+index opened 35 distinct files (18.4 MB) cold. The Parquet partition payload
+was 12.1 MB, but verification, reading and type restoration took 1.51 seconds
+versus 1.03 seconds for the index. Median warm peak RSS was 433, 471, 560 and
+572 MiB respectively.
+
+Four more paired trials on the indexed broad searches also matched. Across
+seven pairs, the 40-point search took 3.151 / 2.529 seconds with pandas
+and 3.095 / 2.506 with DuckDB. The grouped search took 1.335 / 0.872
+and 1.441 / 0.892 respectively. The small difference on the loss search
+was within run-to-run variation. DuckDB used about 38–48 MiB more memory
+warm. The timed work only replaces a few milliseconds of arithmetic.
+These measurements do not evaluate a future join or a full SQL pushdown.
+
+To repeat, select the [local candidate](data.md#rebuild-the-candidate) and
+run in a fresh shell with a private scratch directory. DuckDB 2.0.1 used
+68 MiB installed. Preparing and comparing all 60 partitions exactly took
+12.2 seconds and 14 MiB including receipts. Use the same body in every mode.
+The tool reports logical source bytes and prepared payload separately.
+
+```sh
+scratch=$(mktemp -d)
+uv pip install --target "$scratch/lib" duckdb==2.0.1
+export PYTHONPATH="$scratch/lib"
+for competition in "Regular Season" Playoffs; do
+  .venv/bin/python -m tools.measure_calculator "$scratch" 1996 2025 "$competition"
+done
+for mode in baseline duckdb parquet parquet-duckdb; do
+  .venv/bin/python -m tools.measure_search "$mode" "$scratch" < request.json
+done
+```
+
+The optional tool uses one restricted connection per admitted request, one
+thread, 128 MiB calculator memory, no spill and the shared deadline. It checks
+partition hashes, inventory, generation, schema and definition version. All
+modes agreed on drills, empty results, uncertain appearances, ties, refusals
+and changed-generation errors. Three overlapping searches (both broad queries
+and a common one) completed. A forced 25 ms timeout returned 504 and the
+following short and broad answers matched their original digests. A direct
+deadline test also interrupted active SQL. Hash and generation mismatches and
+an unlisted file were refused. Hosted
+latency, deployment size and free capacity remain unverified.

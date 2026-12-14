@@ -185,8 +185,20 @@
     white-space: normal;
     overflow-wrap: normal;
   }
+  .table small.uncertain {
+    font-size: var(--font-micro);
+  }
   .table small.detail {
     font-size: var(--font-micro);
     color: var(--text-secondary);
   }
+}
+
+.uncertain {
+  display: block;
+  color: var(--accent-hover);
+  font-size: var(--font-small);
+  font-weight: var(--weight-medium);
+  white-space: normal;
+  line-height: 1.3;
 }

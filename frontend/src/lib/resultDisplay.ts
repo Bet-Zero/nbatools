@@ -80,3 +80,15 @@ export function valueText(result: GameResult, row: ResultRow) {
       (ratings.has(metric) && !independent.has(calculation)),
   );
 }
+
+// Legacy rankings retain the order of the verified games in row.rank.
+// The evidence is authoritative even when a different row is uncertain.
+export function placement(result: GameResult, row: ResultRow) {
+  const e = row.evidence;
+  return {
+    position: e ? e.verified_rank : row.rank,
+    tied: e?.verified_tied ?? row.tied ?? 1,
+    certain: e?.position_complete ?? result.complete !== false,
+    tiesCertain: e?.ties_complete ?? result.complete !== false,
+  };
+}

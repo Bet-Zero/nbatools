@@ -44,7 +44,12 @@ Orleans even when both used the Hornets name.
 - Order by date and game ID. Establish the requested context before taking a window.
   Check “in his last ten” within those appearances. For “last ten qualifying games”
   filter first. A team's last ten can include games a named player missed.
-- A failed or unknown condition breaks a streak. Count maximal consecutive runs.
+- A failed test in a verified appearance breaks a streak. A verified absence
+  skips an appearance but interrupts a team-game run requiring that player.
+  A disputed zero can fail a scoring test without proving an interruption.
+  Mark affected runs and rolling windows incomplete, including a possible
+  current run. An unresolved slot in a last-N window can displace an older game. A disputed zero at either edge can also supply
+  an entire rolling window. Count maximal consecutive runs.
   A current run reaches the latest eligible game. For equally long runs prefer
   the more recent one. A rolling stretch uses adjacent games.
   Compare team stretches within one season. Ranked non-overlapping stretches
@@ -200,3 +205,65 @@ independent source calculations. They include Denver's 24–10 record in Jokić
 triple-doubles in 2025–26 and two Maxi Kleber appearances of one and nine seconds
 that round to zero. Keep verified extremes, including Bam Adebayo's 83 points
 in game `0022500938`. Synthetic rows are for controlled examples only.
+
+## Stat lines (analysis v1)
+
+Use the [catalog](../src/nbatools/statistics/stat_lines.py) for full-game player
+appearances or team sides. First apply the ordered game conditions, including
+any last-N step. Each minimum tests **that same sample** independently. A
+minimum by player and team tests each pairing separately. A minimum by player
+and season before grouping by player, season and venue can admit both venues
+even if neither has enough games alone. Minimums may also use keys absent
+from the output. For example, require four meetings per opponent and 280
+free throw attempts per month, then summarize by team and venue. A game
+must meet both rules, each tested before the other removes any games.
+Without explicit floors a row needs
+one game and no shot attempts. The ordinary single-measure defaults above
+have not changed.
+
+Compute each displayed total, average and shooting fraction on the games
+left in its group. Wins and losses describe the team’s final result in those
+same games. Win percentage divides wins by wins plus losses. A player line
+uses that player’s appearances. A team line counts a game once even when
+several teammates pass the same test. Team plus/minus uses the margin from
+the two final scores. An optional absent input leaves only its column missing.
+The response gives each rate's underlying numerator and denominator in
+`rate_inputs`. In a calculated cutoff use 0.45 for 45%. Cutoffs combine with
+AND. Neither `ne` nor any other comparison matches a zero-attempt rate.
+Unknown inputs can make eligibility uncertain. Rank only after these tests.
+`within` starts a new competition for each distinct peer key. `top` includes
+every tie at the cutoff. `limit` only caps display. Qualified counts include
+all qualifying groups before the top selection.
+
+### Ranking with unresolved appearances
+
+The displayed sample contains verified games. An unresolved zero can change
+an average, release an entire sample at a minimum or add a new group. A game
+with no shot attempts leaves a shooting percentage alone, provided it cannot
+change the eligible sample in another way. Use the game date for the calendar
+month and the starting season year for the decade on both kinds of records.
+
+For each group, test the possible samples against the same minimums, formulas
+and calculated cutoffs. Keep changes linked when one minimum can admit games
+in several groups. Compare unrounded scores within each competition. Count
+strictly better scores for position and equal scores for ties. Include everyone
+at the requested rank, in either direction. A possible tie can preserve first
+place while leaving the number of leaders and membership uncertain.
+
+Certify each claim separately. A known score can have an uncertain position.
+A changing score can have a fixed position. A player who could move between
+third and fourth still belongs in a top five. A change outside the requested
+ranks need not affect the answer. A proven answer can have incomplete sample
+counts, which are marked separately. A missing optional input remains
+unavailable with its own warning.
+
+When evidence could change a ranking, keep the requested order, peer groups
+and cutoff on verified games. Label provisional positions, retain confirmed
+ones and identify possible additions where the keys are known.
+
+In a last-N sample a disputed game and its replacement compete for a slot.
+A subsequent filter can remove the game that took the slot. Keep those
+steps in order. When filters or nested windows hide a candidate, bounds
+can be conservative about which replacement is required. Unknown grouping
+keys, future games or work beyond the [proof limits](architecture.md#versioned-game-analysis)
+can also prevent a conclusive answer.

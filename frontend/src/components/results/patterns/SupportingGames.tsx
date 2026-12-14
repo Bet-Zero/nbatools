@@ -1,3 +1,4 @@
+import catalog from "../../../api/statLines.json";
 import { useId, useState } from "react";
 import type { Game, GameResult } from "../../../api/search";
 import { amount, gameStat } from "../../../lib/resultDisplay";
@@ -62,7 +63,19 @@ export default function SupportingGames({
       : result.request.basis === "clutch"
         ? ["pts", "clutch_events", "fga"]
         : ["pts", "reb", "ast"];
-  const keys = Array.from(new Set([...extras, ...common])).slice(0, 3);
+  const keys = result.request.analysis
+    ? Array.from(
+        new Set([
+          // The outcome already has its own column.
+          ...result.request.analysis.measures
+            .flatMap((k) => catalog[k].inputs)
+            .filter((key) => key !== "wl"),
+          ...result.request.analysis.minimums.flatMap((m) =>
+            m.stat === "games" ? [] : [m.stat],
+          ),
+        ]),
+      )
+    : Array.from(new Set([...extras, ...common])).slice(0, 3);
   const showSeconds =
     keys.includes("minutes") &&
     games.some((game) => typeof game.stats?.appearance_seconds === "number");

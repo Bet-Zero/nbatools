@@ -1,3 +1,10 @@
+import catalog from "../api/statLines.json";
+import {
+  floorLabels,
+  comparisons,
+  cutoffLimits,
+  sampleKeyAllowed,
+} from "./statLines";
 import {
   metricLabels,
   contexts,
@@ -201,6 +208,7 @@ export function validRequest(value: unknown): value is GameRequest {
   if (
     !record(value, [
       "season",
+      "analysis",
       "end_season",
       "season_type",
       "start_date",
@@ -282,6 +290,7 @@ export function validRequest(value: unknown): value is GameRequest {
         ) &&
         new Set(value.game_ids).size === value.game_ids.length)) &&
     grouped &&
+    (value.analysis === undefined || validLine(value)) &&
     (value.basis === undefined || choice(value.basis, sources)) &&
     (value.basis === "lineup"
       ? value.subject === "team" &&
@@ -402,4 +411,91 @@ export function sharedPage(hash: string): SearchPage | null {
   } catch {
     return null;
   }
+}
+
+function validLine(request: Record<string, unknown>) {
+  const line = request.analysis;
+  if (
+    !record(line, [
+      "version",
+      "measures",
+      "minimums",
+      "having",
+      "rank_by",
+      "within",
+      "top",
+    ]) ||
+    line.version !== "1"
+  )
+    return false;
+  const { measures, minimums, having, rank_by, within, top } = line;
+  if (
+    !Array.isArray(measures) ||
+    !measures.length ||
+    measures.length > 20 ||
+    !measures.every((k) => choice(k, catalog)) ||
+    new Set(measures).size !== measures.length
+  )
+    return false;
+  const first = catalog[measures[0] as keyof typeof catalog];
+  const by =
+    request.group_by === "player_venue"
+      ? ["player", "venue"]
+      : Array.isArray(request.group_by)
+        ? request.group_by
+        : [request.group_by];
+  const subject = request.subject ?? "player";
+  const applicable = (key: unknown) =>
+    choice(key, dimensions) &&
+    sampleKeyAllowed(
+      key as keyof typeof dimensions,
+      subject === "team",
+      request.season_type === "Playoffs",
+    );
+  return (
+    request.metric === first.metric &&
+    request.calculation === first.calculation &&
+    (!request.basis || request.basis === "game") &&
+    !request.period &&
+    !request.sequence &&
+    !request.split_by_player &&
+    request.minimum === 1 &&
+    request.min_attempts == null &&
+    by.includes(subject) &&
+    by.every(applicable) &&
+    (request.rank ? measures.includes(rank_by) : rank_by === undefined) &&
+    Array.isArray(within) &&
+    within.length < by.length &&
+    (!within.length || !!rank_by) &&
+    within.every((k) => by.includes(k)) &&
+    new Set(within).size === within.length &&
+    (top === undefined || (!!rank_by && between(top, 1, 100000))) &&
+    Array.isArray(minimums) &&
+    minimums.length <= 8 &&
+    minimums.every(
+      (m) =>
+        record(m, ["stat", "by", "minimum"]) &&
+        choice(m.stat, floorLabels) &&
+        between(m.minimum, 1, 100000) &&
+        Array.isArray(m.by) &&
+        m.by.length <= 4 &&
+        m.by.includes(subject) &&
+        new Set(m.by).size === m.by.length &&
+        m.by.every(applicable),
+    ) &&
+    new Set(minimums.map((m) => [m.stat, ...[...m.by].sort()].join("/")))
+      .size === minimums.length &&
+    Array.isArray(having) &&
+    having.length <= 16 &&
+    having.every(
+      (t) =>
+        record(t, ["column", "op", "value"]) &&
+        measures.includes(t.column) &&
+        choice(t.op, comparisons) &&
+        typeof t.value === "number" &&
+        Number.isFinite(t.value) &&
+        t.value >= cutoffLimits(t.column as keyof typeof catalog).min &&
+        t.value <= cutoffLimits(t.column as keyof typeof catalog).max,
+    )
+  );
 }

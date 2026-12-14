@@ -1,0 +1,545 @@
+"""Summarize each group once, then qualify and rank full, unpaged columns."""
+
+import operator
+from dataclasses import dataclass, field, replace
+
+import numpy as np
+
+from nbatools.deadlines import remaining_query_work
+from nbatools.engine.analysis import AnalysisRequest, StatLine
+from nbatools.engine.groups import Batch
+from nbatools.engine.models import MissingGroup, PlayerGameResult, PlayerRow
+from nbatools.engine.qualification import eligible_rows
+from nbatools.engine.ranking import RankBounds, possible_ranks, verified_order
+from nbatools.engine.selection import UnsupportedOperation
+from nbatools.engine.summary import RATES, games, measurement, number, sample
+from nbatools.engine.support import explain
+from nbatools.engine.uncertainty import possible_samples
+from nbatools.statistics.aggregate_metrics import shooting_basis
+from nbatools.statistics.stat_lines import MEASURES, VERSION
+
+COMPARE = {op: getattr(operator, op) for op in ("gt", "ge", "lt", "le", "eq", "ne")}
+
+
+@dataclass(frozen=True)
+class RowEvidence:
+    sample_complete: bool
+    uncertain_measures: tuple[str, ...]
+    eligibility_complete: bool
+    membership_complete: bool
+    position_complete: bool | None
+    ties_complete: bool | None
+    verified_rank: int | None
+    verified_tied: int | None
+    rank_range: tuple[int, int] | None
+    value_ranges: dict[str, tuple[float, float]]
+
+
+@dataclass(frozen=True)
+class RankedRow(PlayerRow):
+    evidence: RowEvidence | None = None
+
+
+@dataclass(frozen=True)
+class StatRow(RankedRow):
+    tied: int | None = None
+    values: dict = field(default_factory=dict)
+    missing: tuple[str, ...] = ()
+    rate_inputs: dict = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Stage:
+    """Lineage on the enclosing generation and definition version, before paging."""
+
+    name: str
+    source: str
+    keys: tuple[str, ...]
+    rows: int
+    complete: bool
+
+
+@dataclass(frozen=True)
+class RankedResult(PlayerGameResult):
+    membership_complete: bool = True
+    rank_complete: bool | None = None
+    additional_possible_groups: int | None = 0
+    possible_entrants: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class StatResult(RankedResult):
+    definition_version: str = VERSION
+    qualified_group_count: int = 0
+    extra_ties: int = 0
+    columns: tuple = ()
+    stages: tuple[Stage, ...] = ()
+
+
+def legacy_ranking(request):
+    """Share the proof for equivalent full-game ranks, preserving legacy floors and limits."""
+    if (
+        not request.rank
+        or request.sequence
+        or request.split_by_player
+        or request.period
+        or request.basis != "game"
+        or request.subject not in request.groups
+    ):
+        return None
+    metric, calc = request.metric, request.calculation
+    # A subject occurs once per game. These older API names express the
+    # same operations on this grain, even if the request chose a different
+    # metric for its supporting sample.
+    if calc in {"count", "distinct_games", "team_games"}:
+        columns = ["games"]
+    elif calc in {"wins", "losses"}:
+        columns = [calc]
+    elif calc == "record":
+        columns = ["win_pct", "wins", "losses"]
+    else:
+        if metric in RATES and calc == "average":
+            calc = "rate"
+        columns = [
+            spec.id
+            for spec in MEASURES.values()
+            if (spec.metric, spec.calculation) == (metric, calc)
+        ]
+    if not columns:
+        return None
+    return StatLine(version=VERSION, measures=columns, rank_by=columns[0])
+
+
+def totals_for(batch, rows, inputs):
+    """Only materialize required totals. A missing credit poisons just its column."""
+    return {
+        key: batch.reduce(rows[key].to_numpy(dtype=float, na_value=np.nan))
+        if key in rows
+        else np.full(len(batch.starts), np.nan)
+        for key in inputs
+    }
+
+
+def calculate(samples, columns):
+    """One definition for both the verified and the possible grouped inputs."""
+    totals = samples.totals
+    wins = totals.get("wl")
+    losses = samples.games - wins if wins is not None else None
+    values, missing = {}, {}
+    for spec in columns:
+        remaining_query_work()
+        denominator = None
+        if spec.calculation == "count":
+            values[spec.id] = samples.games
+        elif spec.calculation in ("wins", "losses"):
+            values[spec.id] = wins if spec.calculation == "wins" else losses
+        else:
+            # Empty placeholders for potential new groups cannot qualify.
+            total, average, _, denominator = measurement(
+                spec.metric, totals, samples.games.clip(min=1), wins, losses
+            )
+            values[spec.id] = total if spec.calculation == "total" else average
+        missing[spec.id] = np.isnan(values[spec.id])
+        if denominator is not None:
+            # A known zero denominator settles the test even when the
+            # numerator is unavailable. An unknown denominator does not.
+            missing[spec.id] &= denominator != 0
+    return values, missing
+
+
+def filter_groups(plan, values, missing, samples):
+    # Even an unbounded addition cannot remove existing games.
+    games = samples.games
+    unknown = np.isnan(games)
+    may = (games > 0) | unknown
+    must = games > 0
+    must[unknown] = games[samples.group[unknown]] > 0
+    for test in plan.having:
+        value = values[test.column]
+        # Undefined is outside both comparisons. Unknown may pass unless
+        # another test eliminates this same resolution of the sample.
+        passed = ~np.isnan(value) & COMPARE[test.op](value, test.value)
+        may &= passed | missing[test.column]
+        must &= passed
+    return may, must
+
+
+def explain_inputs(selection, plan, columns, values, missing, may, must, size, eligible):
+    unresolved = (may & ~must)[:size]
+    if unresolved.any():
+        labels = dict.fromkeys(
+            MEASURES[t.column].label
+            for t in plan.having
+            if missing[t.column][:size][unresolved].any()
+        )
+        selection.note(
+            f"Qualification unresolved for {int(unresolved.sum())} groups. "
+            f"Missing inputs for {', '.join(labels)}."
+        )
+    filtered = {t.column for t in plan.having}
+    for spec in columns:
+        if missing[spec.id][eligible].any():
+            selection.note(
+                f"{spec.label} unavailable for {int(missing[spec.id][eligible].sum())} groups."
+            )
+        if spec.calculation == "rate" and spec.metric != "win_pct":
+            undefined = np.isnan(values[spec.id]) & ~missing[spec.id]
+            if (undefined[:size] if spec.id in filtered else undefined[eligible]).any():
+                selection.note(f"{spec.label} is undefined with zero attempts.")
+
+
+@dataclass(frozen=True)
+class Assessment:
+    """Evidence by group before paging, including groups missing from the verified list."""
+
+    sample_fixed: np.ndarray
+    changed: dict[str, np.ndarray]
+    eligibility_fixed: np.ndarray
+    membership_fixed: np.ndarray
+    position_fixed: np.ndarray | None
+    ties_fixed: np.ndarray | None
+    additions: int | None
+    membership_complete: bool
+    rank_complete: bool | None
+    complete: bool
+    bounds: RankBounds | None
+    ranges: dict[str, tuple[np.ndarray, np.ndarray]]
+    candidates: np.ndarray
+
+    def evidence(self, idx, rank, tied):
+        bounds = self.bounds
+        interval = None
+        if bounds and bounds.guaranteed[idx] and not bounds.position_complete[idx]:
+            interval = int(bounds.first[idx]), int(bounds.last[idx])
+        return RowEvidence(
+            sample_complete=bool(self.sample_fixed[idx]),
+            uncertain_measures=tuple(k for k, v in self.changed.items() if v[idx]),
+            eligibility_complete=bool(self.eligibility_fixed[idx]),
+            membership_complete=bool(self.membership_fixed[idx]),
+            position_complete=None
+            if self.position_fixed is None
+            else bool(self.position_fixed[idx]),
+            ties_complete=None if self.ties_fixed is None else bool(self.ties_fixed[idx]),
+            verified_rank=rank,
+            verified_tied=tied,
+            rank_range=interval,
+            value_ranges={
+                k: (float(lo[idx]), float(hi[idx]))
+                for k, (lo, hi) in self.ranges.items()
+                if self.changed[k][idx] and np.isfinite(lo[idx]) and np.isfinite(hi[idx])
+            },
+        )
+
+
+def assess(request, plan, samples, values, missing, may, must, within, order, unbounded):
+    """Prove the claims about the full answer before applying any display limit."""
+    sample_fixed = ~samples.changed(samples.games)
+    changed = {k: samples.changed(v) | samples.changed(missing[k]) for k, v in values.items()}
+    possible = samples.any(may)
+    assured = samples.all(must)
+    eligible = possible == assured
+    positions = ties = bounds = None
+    if plan.rank_by:
+        column = plan.rank_by
+        scores = values[column]
+        if not unbounded and (not eligible.all() or changed[column].any() or missing[column].any()):
+            bounds = possible_ranks(
+                samples,
+                within,
+                scores if request.rank == "asc" else -scores,
+                missing[column],
+                may,
+                must,
+            )
+            positions, ties = bounds.position_complete, bounds.ties_complete
+            if plan.top:
+                possible = bounds.possible & (bounds.first <= plan.top)
+                assured = bounds.guaranteed & (bounds.last <= plan.top)
+        else:
+            positions = ties = np.full(len(eligible), not unbounded)
+            if plan.top:
+                possible = assured = np.zeros(len(eligible), dtype=bool)
+                possible[order] = True
+    if unbounded:
+        # A window may displace a game, or a grouping key itself may be
+        # unknown. Addition-only alternatives cannot establish those claims.
+        sample_fixed[:] = False
+        eligible[:] = False
+        for flag in changed.values():
+            flag[:] = True
+        possible = np.ones(len(eligible), dtype=bool)
+        assured = np.zeros(len(eligible), dtype=bool)
+    members = possible == assured
+    outside = possible.copy()
+    outside[order] = False
+    candidates = np.flatnonzero(outside) if not unbounded else np.array([], dtype=int)
+    additions = None if unbounded else len(candidates)
+    ranges = {}
+    for k, flags in changed.items():
+        if unbounded or not flags[order].any():
+            continue
+        lo = np.full(len(eligible), np.inf)
+        hi = np.full(len(eligible), -np.inf)
+        finite = np.isfinite(values[k])
+        np.minimum.at(lo, samples.group[finite], values[k][finite])
+        np.maximum.at(hi, samples.group[finite], values[k][finite])
+        # An unknown input, an undefined rate or a skipped resolution
+        # cannot support a finite numerical range.
+        lo[samples.any(~finite)] = np.nan
+        ranges[k] = (lo, hi)
+
+    membership_complete = not unbounded and bool(members.all())
+    rank_complete = (
+        None
+        if not plan.rank_by
+        else (membership_complete and bool(positions[order].all() and ties[order].all()))
+    )
+    complete = (
+        membership_complete
+        and rank_complete is not False
+        and not any(mask[order].any() for mask in changed.values())
+    )
+    return Assessment(
+        sample_fixed=sample_fixed,
+        changed=changed,
+        eligibility_fixed=eligible,
+        membership_fixed=members,
+        position_fixed=positions,
+        ties_fixed=ties,
+        additions=additions,
+        membership_complete=membership_complete,
+        rank_complete=rank_complete,
+        complete=complete,
+        bounds=bounds,
+        ranges=ranges,
+        candidates=candidates,
+    )
+
+
+def possible_entrants(request, assessment, keys, matched, possible):
+    """Compact examples outside the verified list, never added to the result rows."""
+    from nbatools.engine.player_games import LABEL_FIELDS
+
+    if not len(assessment.candidates):
+        return ()
+    names = []
+    for i in assessment.candidates[:3]:
+        key = keys.iloc[i]
+        # Look up the label on a record in this group. A franchise can
+        # change abbreviation across seasons without changing its ID.
+        for source in (matched, possible):
+            if source is None:
+                continue
+            subset = source
+            for column in keys:
+                subset = subset.loc[subset[column] == key[column]]
+                if subset.empty:
+                    break
+            if not subset.empty:
+                row = subset.iloc[0]
+                names.append(
+                    " · ".join(
+                        str(row[LABEL_FIELDS.get(name, column)])
+                        for name, column in zip(request.groups, keys, strict=True)
+                    )
+                )
+                break
+    return tuple(names)
+
+
+def explain_certainty(request, plan, selection, assessment, order, extra, entrants):
+    if assessment.complete and selection.unresolved is not None:
+        selection.note(
+            "Unresolved games cannot change the requested rows. "
+            "Sample counts cover verified games only."
+        )
+    if assessment.rank_complete is False:
+        scope = f"the top {plan.top} ranks" if plan.top else "the order"
+        direction = "lowest" if request.rank == "asc" else "highest"
+        label = MEASURES[plan.rank_by].label
+        if len(order):
+            selection.note(
+                f"Showing {scope} by {label} ({direction} first) from verified games only, "
+                "including ties. Provisional positions or ties may change."
+            )
+        else:
+            selection.note(f"No verified positions for {scope} by {label}.")
+    if not assessment.membership_complete:
+        if not plan.top:
+            selection.note("The list of qualifying groups can change.")
+        elif len(order):
+            confirmed = int(assessment.membership_fixed[order].sum())
+            noun = request.subject + "s" if len(request.groups) == 1 else "groups"
+            selection.note(
+                f"Top {plan.top} membership is secure for {confirmed} of {len(order)} {noun}."
+            )
+        if entrants:
+            rest = assessment.additions - len(entrants)
+            more = f" and {rest} more" if rest else ""
+            selection.note(f"Possible additions include {', '.join(entrants)}{more}.")
+    if not assessment.complete and any(v[order].any() for v in assessment.changed.values()):
+        selection.note("Uncertain values use verified games only.")
+    if extra:
+        basis = " in verified games" if assessment.rank_complete is False else ""
+        selection.note(f"Additional rows tied at the rank cutoff{basis}: {extra}.")
+
+
+def summarize(request, plan, season, selection, matched, dims, *, drill, group_slice, game_slice):
+    from nbatools.engine.player_games import _labels, _row
+
+    columns = tuple(MEASURES[key] for key in plan.measures)
+    game_keys = (request.subject, "game")
+    selected = Stage(
+        "selected",
+        "box_scores",
+        game_keys,
+        len(matched),
+        not selection.uncertain and selection.unresolved is None,
+    )
+    rows = eligible_rows(request, matched, selection)
+    remaining_query_work()
+    if len(rows) > 1_000_000:
+        raise UnsupportedOperation("Select fewer seasons to summarize at most one million games.")
+    fields = list(dims.values())
+    if rows.empty:
+        empty = np.array([], dtype=int)
+        batch = Batch(empty, empty, empty)
+    else:
+        batch = Batch.grouped(rows, fields)
+    size = len(batch.starts)
+    if size > 100000:
+        raise UnsupportedOperation("Choose fewer seasons or grouping keys (100,000 groups).")
+    keys = rows[fields].iloc[batch.index[batch.starts]].reset_index(drop=True)
+    inputs = {k for spec in columns for k in spec.inputs}
+    totals = totals_for(batch, rows, sorted(inputs - {"wl"}))
+    if "wl" in inputs:
+        totals["wl"] = batch.outcomes(rows)[0]
+    samples = possible_samples(request, matched, selection, keys, batch.lengths, totals)
+    values, missing = calculate(samples, columns)
+    may, must = filter_groups(plan, values, missing, samples)
+    eligible = np.flatnonzero(must[:size])
+    explain_inputs(selection, plan, columns, values, missing, may, must, size, eligible)
+    qualified = rows if len(eligible) == size else batch.covered(rows, eligible)
+    within = [dims[k] for k in plan.within]
+    order, ranks, ties, extra = verified_order(
+        request, plan, rows, batch, eligible, keys[within], values.get(plan.rank_by)
+    )
+    proof = assess(
+        request, plan, samples, values, missing, may, must, within, order, selection.uncertain
+    )
+    entrants = possible_entrants(request, proof, samples.keys, matched, selection.unresolved)
+    explain_certainty(request, plan, selection, proof, order, extra, entrants)
+    group_count = len(order)
+    order = order[: request.limit]
+    if drill is not None:
+        order = order[drill : drill + 1]
+    elif group_slice:
+        order = order[group_slice]
+    if len(order) > 5000:
+        raise UnsupportedOperation("Choose a display limit or page these groups.")
+    legacy = not isinstance(request, AnalysisRequest)
+    result = []
+    for idx in order:
+        remaining_query_work()
+        group = rows.iloc[batch.positions(idx)]
+        base = _row(request, _labels(dims, group), group, None)
+        rank = number(ranks.get(idx))
+        evidence = proof.evidence(
+            idx,
+            int(rank) if rank is not None else None,
+            int(ties[idx]) if rank is not None else None,
+        )
+        # Older clients consume the numerical order of the verified rows.
+        # Only a fixed position and tie count are conclusive on either route.
+        final = legacy or (evidence.position_complete and evidence.ties_complete)
+        tied = evidence.verified_tied if final else None
+        details = vars(
+            replace(
+                base,
+                value=games(group.iloc[game_slice or slice(None)])
+                if drill is not None
+                else base.value,
+                rank=evidence.verified_rank if final else None,
+                tied=tied if plan.rank_by and not legacy else tied or 1,
+            )
+        )
+        if legacy:
+            result.append(RankedRow(**details, evidence=evidence))
+            continue
+        result.append(
+            StatRow(
+                **details,
+                values={k: number(v[idx]) for k, v in values.items()},
+                missing=tuple(k for k, v in missing.items() if v[idx]),
+                rate_inputs={
+                    spec.id: (base.sample.wins, base.sample.wins + base.sample.losses)
+                    if spec.metric == "win_pct"
+                    else shooting_basis(base.sample.totals, spec.metric)
+                    for spec in columns
+                    if spec.calculation == "rate"
+                },
+                evidence=evidence,
+            )
+        )
+    if drill is not None:
+        if not result:
+            raise MissingGroup("No such group")
+        result = explain(request, result, qualified, selection.players)
+    all_sample = sample(matched, request.metric)
+    bounded = not selection.uncertain
+    measured = (
+        bounded
+        and size == len(samples.keys)
+        and not any(mask.any() for mask in [*missing.values(), *proof.changed.values()])
+    )
+    stages = [
+        selected,
+        Stage(
+            "eligible",
+            selected.name,
+            game_keys,
+            len(rows),
+            bounded and bool(proof.sample_fixed.all()),
+        ),
+        Stage("summaries", "eligible", request.groups, size, measured),
+        Stage(
+            "qualified",
+            "summaries",
+            request.groups,
+            len(eligible),
+            bounded and bool(proof.eligibility_fixed.all()),
+        ),
+    ]
+    if plan.rank_by:
+        stages.append(
+            Stage("ranked", "qualified", request.groups, group_count, proof.rank_complete)
+        )
+    details = (
+        {}
+        if legacy
+        else dict(
+            qualified_group_count=len(eligible),
+            extra_ties=extra,
+            columns=columns,
+            stages=tuple(stages),
+        )
+    )
+    result_type = RankedResult if legacy else StatResult
+    return result_type(
+        request,
+        season.generation,
+        season.cutoff,
+        all_sample,
+        all_sample if qualified is matched else sample(qualified, request.metric),
+        group_count,
+        tuple(result),
+        tuple(selection.notes),
+        selection.excluded,
+        proof.complete,
+        context_only=bool(selection.no_roster and matched.empty),
+        **details,
+        membership_complete=proof.membership_complete,
+        rank_complete=proof.rank_complete,
+        additional_possible_groups=proof.additions,
+        possible_entrants=entrants,
+    )

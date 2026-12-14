@@ -21,6 +21,7 @@ def health_payload() -> dict[str, str]:
 
 
 def routes_payload() -> dict[str, Any]:
+    from nbatools.engine.analysis import AnalysisRequest
     from nbatools.engine.models import PlayerGameRequest
     from nbatools.engine.page import Page
 
@@ -29,11 +30,17 @@ def routes_payload() -> dict[str, Any]:
         return dict(bytes=BODY_LIMITS[path], depth=depth, object_members=members, array_items=items)
 
     page = Page.model_json_schema()["properties"]
-    page["request"] = {"description": "The resolved statistical request in request_schema."}
+    page["request"] = {
+        "description": "The resolved request from request_schema or analysis_schema."
+    }
     schema = PlayerGameRequest.model_json_schema()
+    analysis = AnalysisRequest.model_json_schema()
+    # The first requested column supplies these fields when omitted.
+    analysis["required"] = [k for k in analysis["required"] if k not in {"metric", "calculation"}]
     return {
         "routes": ["structured-query", "query"],
         "request_schema": schema,
+        "analysis_schema": analysis,
         "operations": {
             "query": {
                 "method": "POST",
@@ -44,7 +51,7 @@ def routes_payload() -> dict[str, Any]:
             },
             "structured-query": {
                 "method": "POST",
-                "body": "Send request_schema directly, a page, or an identities lookup.",
+                "body": "Send either request schema, a page or an identities lookup.",
                 "page": page,
                 "pagination": "Send the result generation with offsets and zero-based drills. "
                 "In a drill, offset counts games. A changed generation returns HTTP 409.",

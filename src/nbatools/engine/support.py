@@ -5,10 +5,12 @@ from dataclasses import replace
 
 from nbatools.data.participation.clocks import short_appearances
 from nbatools.data.ratings import RATINGS
+from nbatools.engine.analysis import AnalysisRequest
 from nbatools.engine.models import Context, Participant, Presence, Threshold, walk_conditions
 from nbatools.engine.selection import OWNER_PREFIX, measure
 from nbatools.engine.summary import ADVANCED, INDEPENDENT, SHOTS, number
 from nbatools.statistics.player_advanced_metrics import ADVANCED_INPUTS
+from nbatools.statistics.stat_lines import MEASURES
 
 
 def _observations(frame, fields):
@@ -94,7 +96,14 @@ def explain(request, result, selected, players):
         elif isinstance(step, Context):
             key = step.value if step.field == "situation" else step.field
             fields.add(("opp_" if step.side == "opponent" else "", key))
-    if request.calculation not in INDEPENDENT and request.metric in ADVANCED | SHOTS | RATINGS:
+    if isinstance(request, AnalysisRequest):
+        # The displayed column order cannot determine whether a drill works.
+        # Leave an unavailable rate absent even when it is the primary column.
+        for column in request.analysis.measures:
+            spec = MEASURES[column]
+            if spec.metric in SHOTS and set(spec.inputs) <= set(selected):
+                fields.add(("", spec.metric))
+    elif request.calculation not in INDEPENDENT and request.metric in ADVANCED | SHOTS | RATINGS:
         fields.add(("", request.metric))
     group = selected[selected.game_id.isin(visible)]
     facts = {}

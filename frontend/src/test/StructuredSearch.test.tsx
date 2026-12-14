@@ -1471,3 +1471,326 @@ it("combines statistical and player context conditions on the named opponent", (
     }),
   );
 });
+
+it("edits columns, thresholds, peer groups and the analytical cutoff independently", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  const submit = vi.fn(),
+    edit = vi.fn();
+  render(
+    <SearchForm
+      initial={newRequest()}
+      onEdit={edit}
+      onSearch={submit}
+      busy={false}
+    />,
+  );
+  await user.click(screen.getByRole("button", { name: "Build a stat line" }));
+  await user.selectOptions(screen.getByLabelText("Add measure"), "fg3_pct");
+  await user.selectOptions(screen.getByLabelText("Add split"), "team");
+  await user.click(screen.getByRole("button", { name: "+ Calculated cutoff" }));
+  await user.selectOptions(screen.getByLabelText("Column 1"), "avg_reb");
+  fireEvent.change(screen.getByLabelText("Cutoff 1"), {
+    target: { value: "5.25" },
+  });
+  fireEvent.change(screen.getByLabelText("Minimum 1"), {
+    target: { value: "20" },
+  });
+  const checks = screen.getAllByLabelText("Team", {
+    selector: 'input[type="checkbox"]',
+  });
+  await user.click(checks[0]);
+  await user.click(checks[1]);
+  await user.selectOptions(
+    screen.getByLabelText("Additional category for minimum 1"),
+    "opponent",
+  );
+  await user.selectOptions(screen.getByLabelText("Rank by"), "fg3_pct");
+  fireEvent.change(screen.getByLabelText("Top ranks incl. ties"), {
+    target: { value: "3" },
+  });
+  await user.click(screen.getByRole("button", { name: "Search" }));
+  expect(submit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      group_by: ["player", "team"],
+      minimum: 1,
+      rank: "desc",
+      analysis: {
+        version: "1",
+        measures: ["avg_pts", "avg_reb", "avg_ast", "fg3_pct"],
+        having: [{ column: "avg_reb", op: "ge", value: 5.25 }],
+        rank_by: "fg3_pct",
+        top: 3,
+        within: ["team"],
+        minimums: [
+          { by: ["player", "team", "opponent"], stat: "games", minimum: 20 },
+        ],
+      },
+    }),
+  );
+  await user.click(
+    screen.getByRole("button", { name: "Remove Rebounds per game" }),
+  );
+  expect(screen.queryByLabelText("Cutoff 1")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Remove 3P%" }));
+  expect(screen.queryByLabelText("Top ranks incl. ties")).toBeNull();
+  expect(edit).toHaveBeenCalled();
+});
+
+it("keeps stat-line fractions, scope, identifiers and distinctions on links and exports", async () => {
+  const { shareUrl, sharedPage } = await import("../lib/answerLink");
+  const { report } = await import("../lib/resultExport");
+  const { parseQuestion } = await import("../storage/question");
+  const q: SearchPage["request"] = {
+    ...newRequest(),
+    analysis: {
+      version: "1",
+      measures: ["avg_pts", "fg_pct", "avg_tov"],
+      minimums: [],
+      having: [{ column: "avg_pts", op: "gt", value: 3 }],
+      within: [],
+      rank_by: "fg_pct",
+    },
+  };
+  const result = answer({
+    definition_version: "1",
+    qualified_group_count: 1,
+    request: q,
+    group_count: 1,
+    has_more: false,
+    rows: [
+      {
+        ...answer().rows[0],
+        rank: 1,
+        values: { avg_pts: 25, fg_pct: 17 / 30, avg_tov: null },
+        rate_inputs: { fg_pct: [17, 30] },
+        missing: ["avg_tov"],
+      },
+    ],
+  });
+  const link = new URL(shareUrl(result));
+  expect(sharedPage(link.hash)?.request).toEqual(q);
+  expect(parseQuestion({ request: q })?.request).toEqual(q);
+  expect(
+    parseQuestion({
+      request: { ...q, analysis: { ...q.analysis, rank_by: "total_pts" } },
+    }),
+  ).toBeNull();
+  for (const [column, value] of [
+    ["fg_pct", 55],
+    ["avg_pts", -1],
+  ]) {
+    expect(
+      parseQuestion({
+        request: {
+          ...q,
+          analysis: { ...q.analysis, having: [{ column, op: "gt", value }] },
+        },
+      }),
+    ).toBeNull();
+  }
+  const csv = report(result, "csv");
+  expect(csv).toContain("0.5666666666666667");
+  expect(csv).toContain("avg_tov");
+  expect(csv).toContain("resolved_request");
+  expect(csv).toContain("fg_pct_denominator");
+  expect(report(result, "txt")).toContain("Definitions v1");
+  expect(report(result, "txt")).toContain("Points per game > 3");
+  expect(JSON.parse(report(result, "json")).result.request).toEqual(q);
+  const open = vi.fn();
+  render(<GameAnswer result={result} onOpen={open} onPage={vi.fn()} />);
+  expect(screen.getByText("56.67%")).toBeInTheDocument();
+  expect(screen.getByText("17/30")).toBeInTheDocument();
+  expect(screen.getByText("Missing")).toBeInTheDocument();
+  fireEvent.click(
+    screen.getByRole("button", { name: /View games for Second Player/ }),
+  );
+  expect(open).toHaveBeenCalledWith({
+    request: q,
+    generation: "local-one",
+    drill: 0,
+  });
+});
+
+it("distinguishes qualified groups without a rankable rate", () => {
+  const result = answer({
+    request: {
+      ...newRequest(),
+      analysis: {
+        version: "1",
+        measures: ["avg_pts", "ft_pct"],
+        minimums: [],
+        within: [],
+        having: [],
+        rank_by: "ft_pct",
+        top: 3,
+      },
+    },
+    rows: [],
+    complete: true,
+    qualified_group_count: 5,
+    group_count: 0,
+    has_more: false,
+    notes: ["FT% is undefined with zero attempts."],
+  });
+  render(<GameAnswer result={result} onOpen={vi.fn()} onPage={vi.fn()} />);
+  expect(screen.getByText("No defined values to rank")).toBeInTheDocument();
+  expect(
+    screen.getByText("FT% is undefined with zero attempts."),
+  ).toBeInTheDocument();
+});
+
+it("keeps confirmed positions beside provisional cutoffs in the table and downloads", async () => {
+  const { report } = await import("../lib/resultExport");
+  const evidence = {
+    sample_complete: true,
+    uncertain_measures: [],
+    eligibility_complete: true,
+    membership_complete: true,
+    position_complete: true,
+    ties_complete: true,
+    verified_rank: 1,
+    verified_tied: 1,
+    rank_range: null,
+    value_ranges: {},
+  };
+  const result = answer({
+    request: {
+      ...newRequest(),
+      rank: "desc",
+      metric: "fg_pct",
+      calculation: "rate",
+      analysis: {
+        version: "1",
+        measures: ["fg_pct"],
+        minimums: [],
+        having: [],
+        within: [],
+        rank_by: "fg_pct",
+        top: 2,
+      },
+    },
+    unit: "FG%",
+    group_count: 2,
+    has_more: false,
+    complete: false,
+    membership_complete: false,
+    rank_complete: false,
+    possible_entrants: ["Another Player"],
+    additional_possible_groups: 1,
+    notes: ["Possible additions include Another Player."],
+    rows: [
+      {
+        ...answer().rows[1],
+        rank: 1,
+        tied: 1,
+        value: 0.75,
+        values: { fg_pct: 0.75 },
+        evidence,
+      },
+      {
+        ...answer().rows[0],
+        rank: null,
+        value: 0.5,
+        values: { fg_pct: 0.5 },
+        evidence: {
+          ...evidence,
+          verified_rank: 2,
+          membership_complete: false,
+          position_complete: false,
+          ties_complete: false,
+          rank_range: [2, 3],
+        },
+      },
+    ],
+  });
+  const open = vi.fn();
+  const { rerender } = render(
+    <GameAnswer result={result} onOpen={open} onPage={vi.fn()} />,
+  );
+  const card = screen.getByLabelText("Query result");
+  expect(card).toHaveTextContent("The top 2 can change.");
+  expect(card).toHaveTextContent("Possible additions include Another Player.");
+  expect(screen.getByText("75.00%").closest("tr")).not.toHaveTextContent(
+    "Provisional",
+  );
+  const second = screen.getByText("50.00%").closest("tr");
+  expect(second).toHaveTextContent("May leave top 2");
+  expect(second).toHaveTextContent("Provisional · 2–3");
+  fireEvent.click(
+    screen.getByRole("button", { name: /View games for Second Player/ }),
+  );
+  expect(open).toHaveBeenCalledWith({
+    request: result.request,
+    generation: result.generation,
+    drill: 1,
+  });
+  const csv = report(result, "csv");
+  expect(csv).toContain("verified_position");
+  expect(csv).toContain("possible_entrants");
+  const text = report(result, "txt");
+  expect(text).toContain("rank 1");
+  expect(text).not.toContain(" · rank 2 ·");
+  expect(text).toContain("verified position 2");
+  expect(text).toContain("membership status Uncertain");
+  expect(JSON.parse(report(result, "json")).result.rows).toEqual(result.rows);
+
+  result.rows[1].rank = 2;
+  result.rows[1].evidence = {
+    ...evidence,
+    verified_rank: 2,
+    sample_complete: false,
+    uncertain_measures: ["fg_pct"],
+    value_ranges: { fg_pct: [0.49, 0.5] },
+  };
+  const fixed = {
+    ...result,
+    notes: [],
+    rank_complete: true,
+    membership_complete: true,
+    possible_entrants: [],
+    additional_possible_groups: 0,
+  };
+  rerender(<GameAnswer result={fixed} onOpen={open} onPage={vi.fn()} />);
+  expect(card).toHaveTextContent("Rankings confirmed. Some values may change.");
+  expect(card).toHaveTextContent("Possible 49.00%–50.00%");
+  expect(card).not.toHaveTextContent("Provisional");
+  expect(report(fixed, "txt")).toContain(" · rank 2 ·");
+  expect(report(fixed, "csv")).toContain("fg_pct_min");
+});
+
+it("labels a possible tie and never exports a provisional legacy position as definitive", async () => {
+  const { report } = await import("../lib/resultExport");
+  const result = answer({
+    complete: false,
+    rank_complete: false,
+    membership_complete: true,
+    request: { ...request, rank: "asc" },
+    rows: answer().rows.map((row) => ({
+      ...row,
+      evidence: {
+        sample_complete: true,
+        uncertain_measures: [],
+        eligibility_complete: true,
+        membership_complete: true,
+        position_complete: row.rank === 1,
+        ties_complete: false,
+        verified_rank: row.rank,
+        verified_tied: row.tied,
+        rank_range: null,
+        value_ranges: {},
+      },
+    })),
+  });
+  render(<GameAnswer result={result} onOpen={vi.fn()} onPage={vi.fn()} />);
+  expect(screen.getByRole("note")).toHaveTextContent(
+    "Membership confirmed. Positions or ties may change.",
+  );
+  expect(screen.getByText("Tie uncertain")).toBeVisible();
+  expect(screen.getByText("Provisional")).toBeVisible();
+  const text = report(result, "txt");
+  expect(text).toContain("verified position 3");
+  expect(text).toContain("tie status Uncertain");
+  expect(text).not.toContain("rank 3");
+  expect(report(result, "csv")).not.toContain('"rank"');
+});

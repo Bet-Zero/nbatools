@@ -105,7 +105,7 @@ export default function App() {
     }
   }
   const question =
-    builder && current
+    (builder || current?.request.analysis) && current
       ? questionFor({ request: current.request })
       : { query: draft };
   const allowUpdate =

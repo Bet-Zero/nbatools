@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic_core import to_jsonable_python
 
 from nbatools.data.data_source import data_generation_context
+from nbatools.engine.analysis import AnalysisRequest
 from nbatools.engine.models import PlayerGameRequest
 from nbatools.engine.player_games import execute
 from nbatools.engine.summary import unit
@@ -19,7 +20,7 @@ class GenerationChanged(Exception):
 class Page(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    request: PlayerGameRequest
+    request: AnalysisRequest | PlayerGameRequest
     generation: str | None = Field(default=None, min_length=1, max_length=160)
     offset: int = Field(default=0, strict=True, ge=0, le=1_000_000)
     page_size: int = Field(default=20, strict=True, ge=1, le=50)

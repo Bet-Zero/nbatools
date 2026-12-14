@@ -1,5 +1,8 @@
 # Working on NBA Tools
 
+[The engine expansion plan](docs/engine-expansion-plan.md) is authoritative for engine expansion.
+Use the [resume checkpoint](docs/development.md#expansion-checkpoint) when continuing.
+
 Read the relevant guide linked from README.md. Keep the code that owns a behavior
 and its focused tests together in the same change.
 

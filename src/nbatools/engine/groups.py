@@ -43,6 +43,11 @@ class Batch:
             return operation.reduce(windows, axis=1)[self.starts]
         return operation.reduceat(ordered, self.starts)
 
+    def outcomes(self, rows):
+        """One verified team outcome per subject and game, even in a player split."""
+        wins = self.reduce(rows.wl.eq("W").to_numpy(dtype=np.int64))
+        return wins, self.lengths - wins
+
     def scores(self, request, rows):
         """A subject occurs at most once per game, so each group has unique games."""
         if self.run_counts is not None:
@@ -59,11 +64,11 @@ class Batch:
             values = rows[metric].to_numpy(dtype=np.longdouble, na_value=np.nan)
             return (self.reduce(values) / self.lengths).astype(float)
         if calc in {"wins", "losses", "record"} or metric == "win_pct":
-            wins = self.reduce(rows.wl.eq("W").to_numpy(dtype=np.int64))
+            wins, losses = self.outcomes(rows)
             if calc == "wins":
                 return wins
             if calc == "losses":
-                return self.lengths - wins
+                return losses
             return wins / self.lengths
         if metric in RATINGS:
             columns = ("possessions", "opp_possessions", "pts", "opp_pts", "elapsed")

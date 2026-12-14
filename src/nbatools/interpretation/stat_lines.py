@@ -1,0 +1,302 @@
+"""Translate explicit lists and grouped cutoffs without consuming legacy game tests."""
+
+import re
+from decimal import Decimal
+
+from pydantic import ValidationError
+
+from nbatools.engine import AnalysisRequest
+from nbatools.interpretation.calendar import extract_calendar
+from nbatools.interpretation.language import Clarification, Unsupported
+from nbatools.interpretation.logic import compile_conditions
+from nbatools.interpretation.measures import (
+    BOUNDS,
+    COMPARISON,
+    METRICS,
+    NUMBER,
+    PER_GAME,
+    STAT,
+    canonicalize,
+    extract_conditions,
+)
+from nbatools.statistics.stat_lines import MEASURES
+
+_DIMENSION = r"team|season|venue|conference|division|month|opponent|outcome|round"
+_AVERAGE = r"averag(?:e|ed|ing|es)|avg"
+_MODE = rf"{_AVERAGE}|totals?"
+_TEST = re.compile(rf"(?<!\S)(?:({COMPARISON}) *)?({NUMBER})(\+| or more| or fewer)? ({STAT})\b")
+_MINIMUM = re.compile(
+    rf"\b(?:(?:over |in |across )?(?:(?:at least|min(?:imum)?(?: of)?) (\d+)|(\d+)(?: or more|\+))"
+    r" (?:such |matching )?(games?|appearances?|gp|fga|fg3a|fta)\b)"
+    rf"(?: (?:per|for each) ({_DIMENSION}))?"
+)
+_OPS = {">=": "ge", "<=": "le", ">": "gt", "<": "lt", "=": "eq", "!=": "ne"}
+
+
+def _column(metric, mode):
+    stat = METRICS[metric]
+    if stat in MEASURES:
+        return stat
+    key = ("total_" if mode == "total" and metric not in PER_GAME else "avg_") + stat
+    if key not in MEASURES:
+        raise Unsupported(f"{stat} isn't a supported stat line column.")
+    return key
+
+
+def _games(text):
+    remaining, predicates = extract_conditions(text)
+    indices = iter(range(len(predicates)))
+    marked = re.sub("!", lambda _: f"!{next(indices)}", remaining)
+    words, steps = compile_conditions(marked, predicates)
+    if any(w not in {"in", "on", "the", "games", "with", "and"} for w in words) or not steps:
+        raise Unsupported("Keep individual game tests separate from the calculated cutoffs.")
+    return steps
+
+
+def stat_line(text):
+    """Return None unless a stat-line cue warrants taking ownership of the question."""
+    population = re.search(r"\b(?:players|teams|who|stat lines?)\b", text)
+    if not population and not re.match(r"^(?:top|bottom) \d+ ", text):
+        return None
+    text = canonicalize(text.replace("shooting percentages", "fg_pct fg3_pct ft_pct"))
+    # A scope or a list after an explicit aggregate is distinct from a row
+    # condition introduced by 'with', 'when', or a named player's performance.
+    cue = re.search(
+        r"\b(?:stat lines?|include|including|win_pct and|and win_pct|"
+        rf"(?:per|within each|for each|on each) (?:{_DIMENSION})|"
+        rf"(?:{_AVERAGE}) (?:({COMPARISON}) )?{NUMBER}\+? {STAT}|"
+        rf"(?:{_MODE}) {STAT} (?:and )?(?:(?:{_MODE}) )?{STAT})\b",
+        text,
+    )
+    if population and cue:
+        return _read_line(text)
+    # A simple rate leaderboard with a volume rule uses analytical ranks
+    # including ties. Leave other single-stat syntax (identities, periods,
+    # windows, game thresholds) to its original interpreter.
+    board = re.match(r"^(?:top|bottom) \d+ (?:(?:players|teams) )?(?:by )?(\w+)\b", text)
+    if board and board[1] in MEASURES and MEASURES[board[1]].calculation == "rate":
+        try:
+            request, notes = _read_line(text)
+            if request.analysis.minimums:
+                return request, notes
+        except (Clarification, Unsupported):
+            return None
+    return None
+
+
+def _read_line(text):
+    notes = []
+    text, calendar = extract_calendar(text, notes, [])
+    if "@" in text or "!" in text:
+        raise Unsupported("Use the builder for identity filters.")
+    subject = "team" if re.search(r"\bteams\b", text) else "player"
+    if subject == "team" and re.search(r"\bplayers\b", text):
+        raise Clarification("Should a row represent a player or a team?")
+    groups = [subject]
+    within, minimums, measures, having = [], [], [], []
+    steps = []
+    chunks = re.split(r"\b(?:in games (?:with|where)|where each game had)\b", text)
+    if len(chunks) > 2:
+        raise Clarification("Join game tests with AND or OR.")
+    if len(chunks) == 2:
+        text = chunks[0]
+        steps = _games(chunks[1].strip())
+
+    def minimum(m):
+        stat = m[3] if m[3] in ("fga", "fg3a", "fta") else "games"
+        if stat != "games":
+            # "Averaged at least six attempts" filters the calculated
+            # average. Only unambiguous volume rules become attempt floors.
+            before = text[: m.start()].rstrip()
+            if re.search(rf"\b(?:{_MODE})$", before) or text[m.end() :].startswith(" per game"):
+                return m[0]
+            if (
+                re.search(rf"\b(?:{_AVERAGE})\b", before)
+                and not re.search(r"\bmin(?:imum)?\b", m[0])
+                and not m[4]
+            ):
+                raise Clarification(
+                    "Use a minimum for total attempts or specify attempts per game."
+                )
+        minimums.append(
+            dict(
+                stat=stat,
+                minimum=int(m[1] or m[2]),
+                by=[subject, m[4]] if m[4] and m[4] != subject else [subject],
+            )
+        )
+        return " "
+
+    text = _MINIMUM.sub(minimum, text)
+    if re.search(rf"\bwith (?:(?:{COMPARISON}) )?{NUMBER}\+? {STAT}\b", text):
+        raise Clarification(
+            "Should that condition apply to individual games or to the resulting stat line?"
+        )
+
+    def group(m):
+        key = m[2]
+        if key not in groups:
+            groups.append(key)
+        if m[1] not in ("split by", "grouped by", "by") and key not in within:
+            within.append(key)
+        return " "
+
+    text = re.sub(
+        rf"\b(within each|for each|on each|per|split by|grouped by|by) ({_DIMENSION})\b",
+        group,
+        text,
+    )
+    limits = re.findall(r"\b(top|bottom) (\d+)\b", text)
+    if len(limits) > 1:
+        raise Clarification("Choose a single rank cutoff.")
+    text = re.sub(r"\b(top|bottom) \d+\b", " ", text)
+    text = " ".join(text.split())
+    directions = set(re.findall(r"\b(ascending|descending|highest|lowest)\b", text))
+    orders = {
+        "asc" if d in {"ascending", "lowest", "bottom"} else "desc"
+        for d in [*directions, *(d for d, _ in limits)]
+    }
+    if len(orders) > 1:
+        raise Clarification("Should the highest or lowest value rank first?")
+    # Bind a direction to its column before consuming it. Stripping
+    # "lowest" early can silently make a different column the primary rank.
+    text = re.sub(r"\b(?:ascending|descending)\b", " ", text)
+    text = re.sub(
+        rf"(?<!\S)((?:(?:{COMPARISON}) )?{NUMBER}\+? {STAT}) per game\b",
+        r"average \1",
+        text,
+    )
+    text = re.sub(rf"\b(?:{_AVERAGE}) ({STAT}) per game\b", r"average \1", text)
+    text = re.sub(rf"\b({STAT}) per game\b", r"average \1", text)
+    text = " ".join(text.split())
+    rank_clause = re.compile(
+        rf"\b(?:(?:rank(?:ed)?|sort(?:ed)?) by (?:(?:highest|lowest) )?|"
+        rf"(?:highest|lowest) )(?:({_MODE}) )?({STAT}|games|wins|losses)\b"
+    )
+    ranks = rank_clause.findall(text)
+    text = rank_clause.sub(" ", text)
+    if len(ranks) > 1 or re.search(r"\b(?:(?:rank(?:ed)?|sort(?:ed)?) by|highest|lowest)\b", text):
+        raise Clarification("Choose one column to rank by.")
+    text = re.sub(
+        rf"\b({STAT}) (?:of )?({COMPARISON}) ({NUMBER})(?![\w.%])(?! {STAT}\b)", r"\2 \3 \1", text
+    )
+    mode, inherited = None, None
+
+    def add(key):
+        if key not in measures:
+            measures.append(key)
+
+    tokens = []
+    rest = " ".join(text.split())
+    while rest:
+        if match := _TEST.match(rest):
+            prefix, n, suffix, metric = match.groups()
+            if (prefix and suffix) or (
+                not mode and metric not in PER_GAME and metric not in MEASURES
+            ):
+                raise Clarification("Specify an average, a total, or an individual game condition.")
+            col = _column(metric, mode)
+            sign = next(
+                (
+                    sign
+                    for pattern, sign in BOUNDS.items()
+                    if prefix and re.fullmatch(pattern, prefix)
+                ),
+                None,
+            )
+            if suffix:
+                sign = "<=" if suffix == " or fewer" else ">="
+            sign = sign or inherited
+            if not sign or n == "no":
+                raise Clarification(
+                    "Give a comparison such as at least or under for the calculated value."
+                )
+            inherited = sign
+            value = float(n.rstrip("%"))
+            if n.endswith("%") and MEASURES[col].unit != "fraction":
+                raise Clarification("Which rate is that percentage for?")
+            if MEASURES[col].unit == "fraction" and (n.endswith("%") or value > 1):
+                value = float(Decimal(n.rstrip("%")) / 100)
+            add(col)
+            having.append(dict(column=col, op=_OPS[sign], value=value))
+            rest = rest[match.end() :].strip()
+            continue
+        word, _, rest = rest.partition(" ")
+        if word in ("include", "including", "total", "by") and re.match(r"(?:wins|losses)\b", rest):
+            first, _, rest = rest.partition(" ")
+            add(first)
+            if re.match(r"and (?:wins|losses)\b", rest):
+                _, second, *tail = rest.split()
+                add(second)
+                rest = " ".join(tail)
+            inherited = None
+        elif re.fullmatch(_MODE, word):
+            mode = "total" if word.startswith("total") else "average"
+            inherited = None
+        elif word in METRICS:
+            add(_column(word, mode))
+            inherited = None
+        elif word in ("include", "including"):
+            mode = "average"
+            inherited = None
+        else:
+            tokens.append(word)
+    if not measures and not ranks:
+        raise Clarification("Which statistics should be calculated?")
+    if ranks:
+        calc, stat = ranks[0]
+        if stat in ("games", "wins", "losses", "win_pct"):
+            rank_by = stat
+        else:
+            matches = [k for k in measures if k != "games" and MEASURES[k].metric == METRICS[stat]]
+            if len(matches) > 1 and not calc:
+                raise Clarification("Rank by the total or the per-game value?")
+            rank_by = (
+                matches[0]
+                if matches and not calc
+                else _column(stat, "total" if calc.startswith("total") else "average")
+            )
+        add(rank_by)
+    else:
+        rank_by = measures[0]
+    if "or" in tokens or "not" in tokens or "(" in tokens or ")" in tokens:
+        raise Unsupported("Use explicit OR and NOT groups in the game filters.")
+    words, context = compile_conditions(" ".join(tokens), [])
+    allowed = set(
+        "show list stat line lines which who players teams nba in on the during "
+        "for and with games by rank ranked sort sorted leaders".split()
+    )
+    if any(w not in allowed for w in words):
+        raise Unsupported(
+            "I couldn't apply every clause to this stat line. Check the groups and game filters."
+        )
+    rank = next(iter(orders), "desc")
+    if within and subject in within:
+        raise Clarification("Choose a peer group containing multiple subjects.")
+    # A per-team board qualifies a player on that team unless a different
+    # grain was specified for the floor.
+    for floor in minimums:
+        if len(floor["by"]) == 1:
+            floor["by"] += [k for k in ("season", "team") if k in within and k != subject]
+    try:
+        request = AnalysisRequest(
+            **calendar,
+            subject=subject,
+            steps=[*context, *steps],
+            group_by=groups[0] if len(groups) == 1 else groups,
+            rank=rank,
+            analysis=dict(
+                version="1",
+                measures=measures,
+                minimums=minimums,
+                having=having,
+                rank_by=rank_by,
+                within=within,
+                top=int(limits[0][1]) if limits else None,
+            ),
+        )
+    except ValidationError as exc:
+        raise Clarification(
+            "Check the stat line columns, minimums, grouping keys and rank."
+        ) from exc
+    return request, tuple(notes)

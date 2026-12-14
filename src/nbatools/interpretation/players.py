@@ -132,6 +132,10 @@ def _translate(query: str, resolver: Resolver):
         raise Unsupported("Use names and write against to identify an opponent.")
     if re.search(r"\b(?:(?:point|shooting) guards?|(?:power|small) forwards?)\b", text):
         raise Unsupported("Position evidence covers guards, forwards and centers.")
+    from nbatools.interpretation.stat_lines import stat_line
+
+    if line := stat_line(text):
+        return line
     text, game_ids = direct_ids(text)
     text = full_names(text, resolver)
     text, basis = extract_basis(text, game_ids)
