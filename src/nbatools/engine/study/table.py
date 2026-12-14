@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 
 from nbatools.deadlines import remaining_query_work
-from nbatools.engine.ranking import RankBounds, possible_ranks
+from nbatools.engine.ranking import RankBounds, possible_ranks, rank_scope
 from nbatools.engine.selection import UnsupportedOperation
 from nbatools.engine.study import intervals
 from nbatools.engine.study.schema import Shape
@@ -319,8 +319,12 @@ def finish(stage, table):
             "Unresolved keys or history may change these rows. Only verified records are shown."
         )
     if ranks is False:
-        scope = f"top {stage.rank.top} ranks" if stage.rank.top else "order"
-        table.note(f"Showing the {scope} on verified inputs. Ranks, ties or membership may change.")
+        scope = rank_scope(stage.rank.top)
+        if not len(rows):
+            table.note(f"No verified positions for {scope}.")
+        else:
+            unsettled = "Ranks or ties" if membership else "Ranks, ties or membership"
+            table.note(f"Showing {scope} on verified inputs. {unsettled} may change.")
     elif not membership:
         table.note("The qualifying groups may change. Verified matches are shown.")
     if not settled:

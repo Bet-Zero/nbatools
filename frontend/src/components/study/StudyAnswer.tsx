@@ -238,11 +238,13 @@ export default function StudyAnswer({
             {!r.complete && (
               <strong>
                 Partial coverage ·{" "}
-                {r.rank_complete
-                  ? "Ranks confirmed. Some values may change."
-                  : r.membership_complete
-                    ? "Membership confirmed. Check the marked values and ties."
-                    : "The qualifying groups may change."}
+                {!r.membership_complete
+                  ? "The qualifying groups may change."
+                  : r.rank_complete === false
+                    ? "Membership confirmed. Ranks or ties may change."
+                    : r.rank_complete
+                      ? "Ranks confirmed. Check the marked values."
+                      : "Membership confirmed. Check the marked values."}
               </strong>
             )}
             {r.notes.map((n, i) => (

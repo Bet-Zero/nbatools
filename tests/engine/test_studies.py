@@ -351,6 +351,15 @@ def test_paired_uncertainty_can_reach_or_fall_short_of_a_cutoff(monkeypatch):
         assert t.coverage["additional_possible_groups"] == int(not settled)
         assert t.bounds.position_complete[0] == (n <= 16)
         assert t.bounds.ties_complete[0] == settled
+        if not settled:
+            assert any("Showing the top rank on verified inputs" in note for note in t.notes)
+
+    # If both groups are requested the order can still reverse, but
+    # neither group can fall outside the result.
+    match["rank"]["top"] = 2
+    t = run(monkeypatch, {REG: reg, POST: post}, left, right, match).tables["compared"]
+    assert t.coverage["membership_complete"] and not t.coverage["rank_complete"]
+    assert "Showing the top 2 ranks on verified inputs. Ranks or ties may change." in t.notes
 
 
 def test_appearance_or_calendar_and_gap_before_after(monkeypatch):

@@ -10,7 +10,7 @@ from nbatools.engine.analysis import AnalysisRequest, StatLine
 from nbatools.engine.groups import Batch
 from nbatools.engine.models import MissingGroup, PlayerGameResult, PlayerRow
 from nbatools.engine.qualification import eligible_rows
-from nbatools.engine.ranking import RankBounds, possible_ranks, verified_order
+from nbatools.engine.ranking import RankBounds, possible_ranks, rank_scope, verified_order
 from nbatools.engine.selection import UnsupportedOperation
 from nbatools.engine.summary import RATES, games, measurement, number, sample
 from nbatools.engine.support import explain
@@ -356,7 +356,7 @@ def explain_certainty(request, plan, selection, assessment, order, extra, entran
             "Sample counts cover verified games only."
         )
     if assessment.rank_complete is False:
-        scope = f"the top {plan.top} ranks" if plan.top else "the order"
+        scope = rank_scope(plan.top)
         direction = "lowest" if request.rank == "asc" else "highest"
         label = MEASURES[plan.rank_by].label
         if len(order):

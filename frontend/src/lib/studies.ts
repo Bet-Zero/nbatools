@@ -259,7 +259,11 @@ export function describeStage(stage: Stage, shape?: Shape) {
     const r = stage.rank;
     parts.push(
       [
-        r.top ? "Top " + r.top + " ranks with ties" : "All ranks",
+        r.top === 1
+          ? "Top rank with ties ·"
+          : r.top
+            ? "Top " + r.top + " ranks with ties ·"
+            : "All ranks ·",
         labels[r.column] ?? readable(r.column),
         r.order === "asc" ? "lowest first" : "highest first",
         r.within?.length ? "within " + r.within.join(" × ") : null,

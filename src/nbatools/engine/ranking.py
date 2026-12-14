@@ -8,6 +8,12 @@ from nbatools.deadlines import remaining_query_work
 from nbatools.engine.uncertainty import Samples
 
 
+def rank_scope(top):
+    if top == 1:
+        return "the top rank"
+    return f"the top {top} ranks" if top else "the order"
+
+
 @dataclass(frozen=True)
 class RankBounds:
     possible: np.ndarray

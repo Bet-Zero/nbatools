@@ -166,6 +166,22 @@ it("keeps earlier rank, sample, threshold and changed step names editable", () =
   expect(renamed[2].compute![0].args![0]).toBe("second.avg_pts");
   expect(renamed[2].having![1].column).toBe("second.fg_pct");
 });
+it("keeps settled membership distinct from uncertain values, positions and ties", () => {
+  const data = response();
+  data.request.stages.at(-1)!.rank = { column: "seasons", order: "desc", top: 1 };
+  data.membership_complete = true;
+  data.possible_entrants = [];
+  const props = { onOpen: vi.fn(), onPage: vi.fn() };
+  const { rerender } = render(<StudyAnswer result={data} {...props} />);
+  expect(screen.getByLabelText("Analysis result")).toHaveTextContent("Top rank with ties");
+  expect(screen.getByRole("note")).toHaveTextContent(
+    "Membership confirmed. Ranks or ties may change.",
+  );
+  rerender(<StudyAnswer result={{ ...data, rank_complete: null }} {...props} />);
+  expect(screen.getByRole("note")).toHaveTextContent(
+    "Membership confirmed. Check the marked values.",
+  );
+});
 it("distinguishes uncertain counts and membership, retaining earlier sets, links, pages and exports", () => {
   const open = vi.fn(),
     page = vi.fn(),
@@ -231,7 +247,7 @@ it("keeps quarter units and separate minimums when editing a period and changing
     "Points per quarter",
   );
   expect(
-    form.getByText(/Top 5 ranks with ties Points per quarter/),
+    form.getByText(/Top 5 ranks with ties · Points per quarter/),
   ).toBeVisible();
   fireEvent.change(record, { target: { value: "halves" } });
   expect(form.getByLabelText("Rank by")).toHaveDisplayValue("Points per half");
