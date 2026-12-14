@@ -90,6 +90,21 @@ Try these questions in English, then **Edit search** to change one rule.
   Dončić has five such seasons, Young four and Jokić three. Remove the assist
   test to get 15 players. Open the first step to see ties in the defense rankings.
 
+For periods, try “Top 5 bench players by fourth quarter points per game in
+2024-25 road wins minimum 15 games include FG% and rebounds.” Wins apply to the
+final game. The minimum counts fourth quarters played. Or use “Top 5 players by
+fourth quarter eFG% in wins after losing the third quarter in 2024-25 minimum
+35 FGA.” Inspect the qualifying team games and the shots in the fourth-quarter
+box separately. Compare “Top 3 teams per quarter by average points in 2024-25”
+with “Top 5 increases in points per game from the first quarter to the fourth
+quarter in the 2025-26 playoffs minimum 10 games each.”
+
+Only the rebuilt sample has checked shot and clutch records. Try “Top 5 players
+by total corner threes in games 0022500003 0022500622 and 0022500726 include
+3P% and attempts.” Change it to “Top 5 players by assisted corner threes by
+shooter and passer in games 0022500003 0022500622 and 0022500726.” Passers
+receive credit on makes only. The data cannot establish attempts by passer.
+
 Choose a step above the result to see its full table. Select a row to see
 the records and links to earlier groups. The sample details explain exclusions,
 unmatched groups, units and minimums. A position or a list of names can be

@@ -6,6 +6,7 @@ from pydantic import ValidationError
 
 from nbatools.engine.study.models import StudyRequest
 from nbatools.interpretation.calendar import extract_calendar
+from nbatools.interpretation.context import _PERIOD, _PERIODS
 from nbatools.interpretation.language import Clarification, Unsupported
 from nbatools.interpretation.measures import METRICS, STAT, canonicalize, extract_game_floor
 from nbatools.statistics.studies import GAME_MEASURES
@@ -13,6 +14,7 @@ from nbatools.statistics.studies import GAME_MEASURES
 STATISTIC = rf"(?:{STAT})(?: per game)?"
 SEASON = r"(?:19|20)\d\d-\d\d"
 SPLIT = r"home|away|road|wins|losses"
+PERIOD_WORDS = "|".join(_PERIODS.values())
 RANK = r"(?:(top|bottom) (\d+) (?:players? )?(?:by )?)?"
 REGULAR = "Regular Season"
 POST = "Playoffs"
@@ -101,8 +103,8 @@ def _comparison(text, notes):
     words = re.fullmatch(
         RANK + rf"(?:who had the )?(biggest |largest |highest )?"
         rf"(gains?|increases?|difference|percent(?:age)? change|ratio) in ({STATISTIC}) "
-        rf"from (?:the )?(regular season|{SPLIT}|{SEASON}) to (?:the )?"
-        rf"(playoffs?|postseason|{SPLIT}|{SEASON})(.*)",
+        rf"from (?:the )?(regular season|{SPLIT}|{SEASON}|{PERIOD_WORDS}) to (?:the )?"
+        rf"(playoffs?|postseason|{SPLIT}|{SEASON}|{PERIOD_WORDS})(.*)",
         text,
     )
     if not words:
@@ -129,7 +131,16 @@ def _comparison(text, notes):
         keep = m[1]
         tail = tail[: m.start()] + tail[m.end() :]
         measures.append(keep)
-    if a == "regular season" and b in ("playoffs", "playoff", "postseason"):
+    if _PERIOD.fullmatch(a) and _PERIOD.fullmatch(b):
+        first, second = _PERIOD.fullmatch(a).lastgroup, _PERIOD.fullmatch(b).lastgroup
+        tail = re.sub(r"(?<=games) (?:in )?each(?: period)?\b", " ", tail)
+        rest, calendar, minimum = _scope(tail, notes)
+        if rest not in {"", "in", "during", "for"} or first == second:
+            raise Clarification("Choose distinct periods and a games minimum for each sample.")
+        left = _sample("before", calendar, measures, minimum, period=first)
+        right = _sample("after", calendar, measures, minimum, period=second)
+        notes.append("Each period has its own qualifying appearances and minimum.")
+    elif a == "regular season" and b in ("playoffs", "playoff", "postseason"):
         floors = {}
 
         def floor(m):
@@ -379,6 +390,10 @@ def _opponent_set(text, notes):
 
 def study_line(text, resolver):
     """Only claim a whole analysis. Specialized existing syntax stays on its prior path."""
+    from nbatools.interpretation.records import record_line
+
+    if result := record_line(text, resolver):
+        return result
     if not re.search(
         r"\b(?:share|per (?:\d+ )?minutes?|median|consistent|standard deviation|"
         r"percentiles?|league average|personal (?:average|baseline)|"

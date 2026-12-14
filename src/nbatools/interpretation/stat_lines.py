@@ -90,10 +90,13 @@ def stat_line(text):
     return None
 
 
-def _read_line(text):
+def _read_line(text, *, game_ids=None, attributes=None, game_filters=None):
     notes = []
-    text, calendar = extract_calendar(text, notes, [])
-    if "@" in text or "!" in text:
+    text, calendar = extract_calendar(text, notes, game_ids or [])
+    conditions = []
+    if attributes:
+        text = attributes.bind(text, conditions)
+    if "@" in text or not attributes and "!" in text:
         raise Unsupported("Use the builder for identity filters.")
     subject = "team" if re.search(r"\bteams\b", text) else "player"
     if subject == "team" and re.search(r"\bplayers\b", text):
@@ -106,7 +109,11 @@ def _read_line(text):
         raise Clarification("Join game tests with AND or OR.")
     if len(chunks) == 2:
         text = chunks[0]
-        steps = _games(chunks[1].strip())
+        predicates = _games(chunks[1].strip())
+        if game_filters is None:
+            steps = predicates
+        else:
+            game_filters.extend(predicates)
 
     def minimum(m):
         stat = m[3] if m[3] in ("fga", "fg3a", "fta") else "games"
@@ -277,9 +284,9 @@ def _read_line(text):
     if "or" in tokens or "not" in tokens or "(" in tokens or ")" in tokens:
         raise Unsupported("Use explicit OR and NOT groups in the game filters.")
     if window:
-        words, _, context = window.compile(" ".join(tokens), [])
+        words, _, context = window.compile(" ".join(tokens), conditions)
     else:
-        words, context = compile_conditions(" ".join(tokens), [])
+        words, context = compile_conditions(" ".join(tokens), conditions)
     allowed = set(
         "show list stat line lines which who players teams nba in on the during "
         "for and with games by rank ranked sort sorted leaders".split()
@@ -299,6 +306,7 @@ def _read_line(text):
     try:
         request = AnalysisRequest(
             **calendar,
+            game_ids=game_ids or None,
             subject=subject,
             steps=[*context, *steps],
             group_by=groups[0] if len(groups) == 1 else groups,
