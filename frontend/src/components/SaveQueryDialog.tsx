@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from "react";
-import type { GameRequest } from "../api/search";
+import type { ResolvedRequest } from "../api/study";
 import type { SavedQuery, SavedQueryInput } from "../api/savedQueryTypes";
 import { useModalDialog } from "../hooks/useModalDialog";
 import styles from "./SaveQueryDialog.module.css";
@@ -9,7 +9,7 @@ interface Props {
   editing?: SavedQuery | null;
   /** Pre-filled query text for new saves. */
   defaultQuery?: string;
-  defaultRequest?: GameRequest;
+  defaultRequest?: ResolvedRequest;
   error?: string;
   /** Pre-filled route for structured saves. */
   defaultRoute?: string | null;

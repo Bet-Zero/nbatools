@@ -157,3 +157,77 @@ def test_historical_ratings_from_original_logs(restored_data, season, kind, coun
         assert seconds["0022500784", "1610612740"] == 14392
         assert boxes["0022500285", "1610612752"]["minutes"] == "244"
         assert seconds["0022500285", "1610612752"] == 14400
+
+
+def test_completed_ratings_check_scope_ledger_and_full_field(monkeypatch):
+    from nbatools.data import freshness, qualified_slices, ratings
+    from nbatools.data.player_games import CoverageGap
+
+    scope = dict(season="2023-24", season_type="Regular Season")
+    day = "2024-04-05"
+    game = dict(**scope, game_id="0022300001", game_date=day)
+    teams = dict(team_id=[10, 20], team_abbr=["X", "Y"])
+    snapshot = pd.DataFrame(
+        dict(
+            **scope,
+            **teams,
+            as_of_date=day,
+            games_played=1,
+            wins=[1, 0],
+            losses=[0, 1],
+            def_rating=[101.1, 106.3],
+            off_rating=[106.3, 101.1],
+        )
+    )
+    games = pd.DataFrame([dict(**game, home_team_id=10, away_team_id=20, is_final=1)])
+    data = {
+        "games": games,
+        "team_game_stats": pd.DataFrame(
+            dict(
+                **game,
+                **teams,
+                opponent_team_id=[20, 10],
+                wl=["W", "L"],
+                pts=[105, 100],
+                plus_minus=[5, -5],
+            )
+        ),
+        "team_season_advanced": snapshot.iloc[:1],
+    }
+    monkeypatch.setattr(
+        freshness, "manifest_entry", lambda *_: dict(raw_complete=True, validation_state="verified")
+    )
+    active = {}
+    monkeypatch.setattr(qualified_slices, "served_slices", lambda: active)
+    monkeypatch.setattr(ratings, "read_csv", lambda path, **_: data[path.split("/")[1]].copy())
+
+    def read():
+        return ratings.completed_ratings("2023-24", "Regular Season")
+
+    # An omitted club still competes, and a missing optional score does
+    # not erase a verified score or a team identity.
+    rows, cutoff = read()
+    assert str(cutoff) == day and list(rows.team_id) == [10, 20]
+    assert rows.def_rating.iat[0] == 101.1 and pd.isna(rows.def_rating.iat[1])
+    assert rows.pace.isna().all()
+    data["team_season_advanced"] = snapshot.iloc[::-1]
+    assert read()[0].def_rating.tolist() == [101.1, 106.3]
+    for invalid in (
+        snapshot.drop(columns=["as_of_date"]),
+        snapshot.assign(as_of_date="2024-03-01"),
+        snapshot.assign(season_type="Playoffs"),
+        snapshot.assign(wins=[0, 1]),
+        snapshot.assign(team_id=[10, 30]),
+        snapshot.assign(team_id=[10, 10]),
+    ):
+        data["team_season_advanced"] = invalid
+        with pytest.raises(CoverageGap):
+            read()
+    data["team_season_advanced"] = snapshot
+    data["games"] = games.assign(is_final=0)
+    with pytest.raises(CoverageGap):
+        read()
+    data["games"] = games
+    active[("2023-24", "Regular Season")] = {}
+    with pytest.raises(CoverageGap, match="completed season"):
+        read()

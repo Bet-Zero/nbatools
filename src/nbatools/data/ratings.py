@@ -154,3 +154,87 @@ def precise_player_clocks(rows):
         return rows, False
     values = rows.exact_minutes.where(~precise, ticks.round() / 600)
     return rows.assign(exact_minutes=values, minutes=values.fillna(rows.minutes)), True
+
+
+def completed_ratings(season, kind):
+    """Use the NBA snapshot at the last final, with every team in the game ledger.
+
+    A missing rating is an unknown score in a known field. Missing or inconsistent
+    evidence of who played prevents establishing that field in the first place.
+    """
+    import numpy as np
+
+    from nbatools.data.data_source import DataSourceError
+    from nbatools.data.freshness import manifest_entry
+    from nbatools.data.game_logs import score_margin_plus_minus
+    from nbatools.data.identity.franchise import franchise_team_id
+    from nbatools.data.qualified_slices import served_slices
+    from nbatools.data.validation.source_invariants import validate_team_game_pair_invariants
+    from nbatools.data.verified import verify
+
+    try:
+        entry = manifest_entry(season, kind)
+        if not entry or not entry["raw_complete"] or (season, kind) in served_slices():
+            raise CoverageGap(
+                f"Choose a completed season for ratings. {season} {kind} is unavailable."
+            )
+        if entry["validation_state"] == "legacy_unverified":
+            verify("metadata/backfill_manifest.csv")
+        suffix = f"{season}_{normalize_season_type(kind)}.csv"
+
+        def source(table):
+            frame = read_csv(f"raw/{table}/{suffix}", dtype={"game_id": str})
+            if (
+                frame.empty
+                or not frame["season"].eq(season).all()
+                or not frame["season_type"].eq(kind).all()
+            ):
+                raise ValueError("Wrong season scope")
+            return frame
+
+        games = source("games")
+        teams = score_margin_plus_minus(source("team_game_stats"))
+        validate_team_game_pair_invariants(teams, games=games)
+        dates = pd.to_datetime(games.set_index("game_id")["game_date"], format="%Y-%m-%d")
+        if (
+            dates.isna().any()
+            or not games["is_final"].eq(1).all()
+            or not pd.to_datetime(teams["game_date"]).eq(teams.game_id.map(dates)).all()
+        ):
+            raise ValueError("Unverified finals")
+        cutoff = dates.max().date()
+        result = teams.groupby("team_id").agg(
+            team_abbr=("team_abbr", "last"),
+            games_played=("game_id", "size"),
+            wins=("wl", lambda x: x.eq("W").sum()),
+        )
+        result["losses"] = result.games_played - result.wins
+        snapshot = source("team_season_advanced").set_index("team_id")
+        if (
+            not snapshot.index.is_unique
+            or not snapshot.index.isin(result.index).all()
+            or not snapshot["as_of_date"].eq(cutoff.isoformat()).all()
+        ):
+            raise ValueError("Wrong participants or rating date")
+        # NBA snapshots can use a relocated franchise's current abbreviation.
+        # Only accept a different label when it resolves to the *same* ID.
+        # Results always retain the historical abbreviation from the games.
+        if not teams.groupby("team_id").team_abbr.nunique().eq(1).all():
+            raise ValueError("Inconsistent historical team identity")
+        for team, abbr in snapshot["team_abbr"].items():
+            if pd.isna(abbr) or (
+                result.at[team, "team_abbr"] != abbr and franchise_team_id(abbr) != team
+            ):
+                raise ValueError("Rating identity differs from game ledger")
+        for field in ("games_played", "wins", "losses"):
+            if not result.loc[snapshot.index, field].eq(snapshot[field]).all():
+                raise ValueError("Rating sample differs from game ledger")
+        for col in RATINGS:
+            if col not in snapshot:
+                result[col] = np.nan
+                continue
+            score = pd.to_numeric(snapshot[col], errors="coerce")
+            result[col] = score.where(np.isfinite(score) & ((col == "net_rating") | score.gt(0)))
+        return result.reset_index().assign(season=season, as_of_date=cutoff), cutoff
+    except (DataSourceError, ValueError, KeyError, OSError, TypeError) as exc:
+        raise CoverageGap(f"Season ratings cannot be verified for {season} {kind}.") from exc

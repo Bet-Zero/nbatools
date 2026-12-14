@@ -1,7 +1,7 @@
 name: Foundation
 on:
   pull_request:
-    branches: [main, reset/phase0-clean-foundation]
+    branches: [main, reset/phase0-clean-foundation, codex/nba-tools-accepted-a-production-gate]
   push:
     branches: [main, reset/phase0-clean-foundation]
   workflow_dispatch:

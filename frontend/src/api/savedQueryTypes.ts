@@ -1,10 +1,10 @@
-import type { GameRequest } from "./search";
+import type { ResolvedRequest } from "./study";
 
 export interface Question {
   /** Natural text or the display label for a structured question. */
   query: string;
   /** A resolved request is present only for a structured save. */
-  request?: GameRequest;
+  request?: ResolvedRequest;
 }
 
 export interface SavedQuery extends Question {

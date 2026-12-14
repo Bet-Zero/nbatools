@@ -1088,3 +1088,25 @@ def test_compare_resolved_windows_together_and_check_the_verified_order_separate
     # verified ranks must not be certified.
     loss.loc[3, "wl"] = "L"
     assert not run(request, loss).rank_complete
+
+
+def test_attempt_rate_uses_pooled_volume_filters_and_never_assumes_a_100_percent_ceiling():
+    rows = fixture([11, 7, 9], fta=[6, 2, 3], fga=[2, 8, 0])
+    result = run(
+        query(
+            ["fta_rate", "total_fta", "total_fga"],
+            rank="desc",
+            rank_by="fta_rate",
+            having=[dict(column="fta_rate", op="ge", value=1.1)],
+        ),
+        rows,
+    )
+    assert result.rows[0].value == 11 / 10
+    assert result.rows[0].rank == 1
+    high = run(query(["fta_rate"], steps=[dict(stat="fta_rate", min_value=1.5)]), rows)
+    assert high.rows[0].game_ids == ("0000000001",)
+    assert high.rows[0].value == 3
+    none = run(
+        query(["fta_rate"], having=[dict(column="fta_rate", op="ne", value=0)]), rows.iloc[2:]
+    )
+    assert not none.rows and none.complete

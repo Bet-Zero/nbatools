@@ -57,6 +57,7 @@ _AVERAGE_ONLY_METRICS = (
 METRIC_DESCRIPTORS: dict[str, MetricDescriptor] = {
     **{metric: MetricDescriptor(AggregationKind.ADDITIVE) for metric in _ADDITIVE_METRICS},
     **{metric: MetricDescriptor(AggregationKind.AVERAGE_ONLY) for metric in _AVERAGE_ONLY_METRICS},
+    "fta_rate": MetricDescriptor(AggregationKind.RATE_OF_TOTALS, ("fta", "fga")),
     "fg_pct": MetricDescriptor(AggregationKind.RATE_OF_TOTALS, ("fgm", "fga")),
     "fg3_pct": MetricDescriptor(AggregationKind.RATE_OF_TOTALS, ("fg3m", "fg3a")),
     "ft_pct": MetricDescriptor(AggregationKind.RATE_OF_TOTALS, ("ftm", "fta")),
@@ -120,6 +121,7 @@ def require_known_metric_inputs(
     if row_rates:
         for metric in metrics:
             denominator = {
+                "fta_rate": "fga",
                 "fg_pct": "fga",
                 "fg3_pct": "fg3a",
                 "ft_pct": "fta",

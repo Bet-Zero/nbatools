@@ -1,3 +1,5 @@
+import { isStudy } from "../api/study";
+import { studyTitle } from "../lib/studies";
 import type { Question } from "../api/savedQueryTypes";
 import type { SearchInput } from "../api/search";
 import { budgetError, record, validRequest } from "../lib/answerLink";
@@ -5,7 +7,12 @@ import { describeRequest } from "../lib/search";
 
 export function questionFor(input: SearchInput): Question {
   if ("query" in input) return { query: input.query };
-  return { query: describeRequest(input.request), request: input.request };
+  return {
+    query: isStudy(input.request)
+      ? studyTitle(input.request)
+      : describeRequest(input.request),
+    request: input.request,
+  };
 }
 
 export function parseQuestion(value: unknown): Question | null {

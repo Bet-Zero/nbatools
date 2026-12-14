@@ -370,6 +370,7 @@ def test_operational_endpoints_remain_available(path):
         assert payload["routes"] == ["structured-query", "query"]
         assert "steps" in payload["request_schema"]["properties"]
         assert "analysis" in payload["analysis_schema"]["properties"]
+        assert "stages" in payload["study_schema"]["properties"]
         operations = payload["operations"]
         structured = operations["structured-query"]
         assert structured["method"] == operations["query"]["method"] == "POST"
@@ -843,3 +844,62 @@ def test_partial_leaderboard_evidence_across_transports_and_legacy_order(
     ]
     assert not legacy["rank_complete"] and not legacy["complete"]
     assert any("provisional" in n.lower() for n in legacy["notes"])
+
+
+@pytest.mark.needs_data
+def test_comparison_across_transports_and_unpaged_stage_inspections(monkeypatch, restored_data):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    query = (
+        "Top 5 increases in points per game from regular season to playoffs in 2023-24 "
+        "minimum 50 regular season games and 10 playoff games without a drop in FG%"
+    )
+    result = both("/query", dict(query=query))["result"]
+    assert result["definition_version"] == "2"
+    path = "/structured-query"
+    request = result["request"]
+    assert both(path, request)["result"] == result
+    page = dict(request=request, generation=result["generation"], page_size=2)
+    assert both(path, dict(page, offset=2))["result"]["rows"] == result["rows"][2:4]
+    group = both(path, dict(page, view="regular"))["result"]
+    assert group["group_count"] > 200 and group["has_more"]
+    drill = both(path, dict(page, drill=0, offset=66))["result"]
+    assert [g["stage"] for g in drill["support"]["records"]] == ["regular", "post"]
+    assert drill["support"]["count"] == 84
+    assert (
+        both(path, dict(page, generation="wrong", view="regular"), 409)["error"]
+        == "generation_changed"
+    )
+    assert both(path, dict(page, view="other"), 422)["error"] == "validation_error"
+    assert both(path, dict(page, drill=6), 422)["error"] == "validation_error"
+
+
+@pytest.mark.needs_data
+def test_time_and_opponent_dependence_on_both_http_adapters(monkeypatch, restored_data):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    for text, stat, value in [
+        (
+            "Points in Nikola Jokic's first 100 career appearances before age 21 from 2015-16 through 2016-17",
+            "total_pts",
+            493,
+        ),
+        (
+            "Who averaged 25+ points and 7+ assists against top 5 defenses in at least 3 seasons from 2018-19 through 2023-24 minimum 5 games per season?",
+            "seasons",
+            5,
+        ),
+    ]:
+        result = both("/query", dict(query=text))["result"]
+        page = dict(request=result["request"], generation=restored_data.name, page_size=1)
+        first = both("/structured-query", page)["result"]
+        assert first["rows"] == result["rows"][:1]
+        assert first["rows"][0]["values"][stat] == value
+        inspected = both("/structured-query", dict(page, drill=0))["result"]
+        record = inspected["support"]["records"][0]
+        if stat == "seasons":
+            assert record["links"][0]["row"]["rank"] <= 5 and result["group_count"] == 3
+        else:
+            assert record["context"]["ordinal"] == 52 and record["context"]["age"] == 20

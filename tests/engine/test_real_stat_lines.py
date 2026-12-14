@@ -439,3 +439,56 @@ def test_real_cutoff_tie_and_attempt_minimum_from_source_boxes(restored_data):
     for rank, row in enumerate(result.rows, 1):
         assert row.rank == rank and row.values["ts_pct"] == float(scores[row.player_id])
         assert row.game_ids == ids(players[row.player_id])
+
+
+def test_points_board_scope_persists_across_pages_and_separates_wider_eligibility(restored_data):
+    question = "top 10 points per game in 2023-24 minimum 20 games"
+    request, _ = interpret(question)
+    data = read(restored_data, "player_game_stats", "2023-24_regular_season")
+    grouped = defaultdict(list)
+    for game in data:
+        grouped[int(game["player_id"])].append(game)
+    strong = []
+    for pid, games in grouped.items():
+        if len(games) < 20:
+            continue
+        floor = max(20, sum(float(g["minutes"]) > 0 for g in games))
+        upper = Fraction(total(games, "pts"), floor)
+        if upper >= 26:
+            assert floor == len(games)
+            strong.append((upper, pid, ids(games)))
+    target = sorted(strong, reverse=True)[:10]
+    assert len(target) == 10
+    for search in [
+        request,
+        PlayerGameRequest(
+            season="2023-24",
+            season_type="Regular Season",
+            metric="pts",
+            calculation="average",
+            rank="desc",
+            limit=10,
+            minimum=20,
+        ),
+    ]:
+        rows = []
+        for start in range(0, 10, 3):
+            page = answer(
+                Page(request=search, generation=restored_data.name, offset=start, page_size=3)
+            )
+            assert "qualification" in page["population_note"].lower()
+            assert all(
+                "possible additions" not in n.lower() and "provisional" not in n.lower()
+                for n in page["notes"]
+            )
+            if isinstance(search, AnalysisRequest):
+                assert page["complete"] and page["group_count"] == 10
+                assert page["additional_possible_groups"] == 0
+            else:
+                assert (
+                    not page["complete"] and page["display_complete"] and page["group_count"] > 10
+                )
+            rows.extend(page["rows"])
+        assert [(r["value"], r["player_id"], tuple(r["game_ids"])) for r in rows] == [
+            (float(v), p, g) for v, p, g in target
+        ]

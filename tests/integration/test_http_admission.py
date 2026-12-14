@@ -189,7 +189,10 @@ def test_fastapi_rejects_body_before_json_parsing() -> None:
     assert response.json()["error"] == "payload_too_large"
 
 
-def test_league_history_waits_within_deadline_and_keeps_small_queries_available(monkeypatch):
+@pytest.mark.parametrize("comparison", [False, True])
+def test_league_history_waits_within_deadline_and_keeps_small_queries_available(
+    monkeypatch, comparison
+):
     from contextvars import ContextVar
 
     from nbatools.engine import PlayerGameRequest
@@ -204,6 +207,11 @@ def test_league_history_waits_within_deadline_and_keeps_small_queries_available(
         calculation="total",
     )
     full = Page(request=PlayerGameRequest(**base))
+    if comparison:
+        from nbatools.interpretation import interpret
+
+        query = "Top 10 gains in points per game from regular season to playoffs from 2018-19 through 2025-26"
+        full = Page(request=interpret(query)[0])
     marker = ContextVar("marker", default=None)
     called = []
     current = threading.get_ident()

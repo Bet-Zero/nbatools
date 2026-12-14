@@ -70,6 +70,7 @@ export const advanced = new Set<Metric>([
 ]);
 // Show the basis of the returned rate. Only the engine evaluates these measures.
 export const rateBasis: Partial<Record<Metric, string>> = {
+  fta_rate: "Free throws attempted / field goals attempted",
   fg_pct: "Field goals made / attempted",
   fg3_pct: "Threes made / attempted",
   ft_pct: "Free throws made / attempted",
@@ -87,6 +88,7 @@ export const canSetAttempts = new Set<Metric>([
   "fg3_pct",
   "ft_pct",
   "efg_pct",
+  "fta_rate",
 ]);
 export const rates = new Set<Metric>([
   ...canSetAttempts,
@@ -184,7 +186,7 @@ function threshold(metric: Metric, value?: number | null) {
   return advanced.has(metric) ? value + "%" : asPercent.format(value);
 }
 
-function describeStep(
+export function describeStep(
   step: Step,
   names?: Names,
   period?: GameRequest["period"],

@@ -236,6 +236,7 @@ class RoutesResponse(BaseModel):
     routes: list[str]
     request_schema: dict[str, Any]
     analysis_schema: dict[str, Any]
+    study_schema: dict[str, Any]
     operations: dict[str, Any]
 
 

@@ -18,7 +18,8 @@ import type {
   QueryFeedbackPayload,
   QueryFeedbackResponse,
 } from "./types";
-import type { Game, GameResult, SearchInput, GameRequest, Identities } from "./search";
+import type { Game, SearchInput, GameRequest, Identities } from "./search";
+import {isStudy, type SearchResult} from "./study";
 import { budgetError, record, validRequest } from "../lib/answerLink";
 import { ApiRequestError, retryAfterSeconds } from "./requestError";
 
@@ -241,8 +242,22 @@ function validGame(game: Game) {
   );
 }
 
-function matchesPage(result: GameResult, page: SearchInput) {
+function matchesPage(result: SearchResult, page: SearchInput) {
   const settings = "query" in page ? null : page;
+  if ("view" in result) return validRequest(result.request) && isStudy(result.request) &&
+    (!settings || isStudy(settings.request)) &&
+    result.view===(settings?.view??result.request.stages.at(-1)?.name) &&
+    result.offset===(settings?.offset??0) && result.drill===(settings?.drill??null) &&
+    result.page_size===(settings?.page_size??20) && typeof result.cutoff==="string" &&
+    typeof result.has_more==="boolean" && typeof result.complete==="boolean" &&
+    Number.isSafeInteger(result.group_count) && Array.isArray(result.notes) && record(result.columns) &&
+    Array.isArray(result.stages) && result.stages.length===result.request.stages.length &&
+    result.stages.every((s,i)=>s.name===result.request.stages[i].name && Array.isArray(s.notes)&&record(s.excluded)) &&
+    Array.isArray(result.rows) && result.rows.length<=result.page_size &&
+    result.rows.every(r=>record(r.values)&&record(r.keys)&&record(r.labels)&&Array.isArray(r.missing)&&record(r.evidence)&&Array.isArray(r.evidence.uncertain_measures)) &&
+    (result.drill==null ? result.support===null : result.support && Array.isArray(result.support.records) &&
+      result.support.records.length<=result.page_size && result.support.records.every(r=>r.game?validGame(r.game):record(r.rating)));
+  if (settings && isStudy(settings.request)) return false;
   return (
     validRequest(result.request) &&
     typeof result.unit === "string" &&
@@ -276,10 +291,10 @@ function matchesPage(result: GameResult, page: SearchInput) {
 export async function runSearch(
   page: SearchInput,
   signal: AbortSignal,
-): Promise<GameResult> {
+): Promise<SearchResult> {
   const issue = budgetError(page);
   if (issue) throw new ApiRequestError(issue, "validation_error");
-  const { ok, result } = await request<{ ok: boolean; result: GameResult }>(
+  const { ok, result } = await request<{ ok: boolean; result: SearchResult }>(
     "query" in page ? "/query" : "/structured-query",
     {
       method: "POST",

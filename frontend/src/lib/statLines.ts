@@ -43,7 +43,8 @@ export function cutoffLimits(key: ColumnId) {
   const spec = catalog[key];
   return {
     min: spec.metric === "plus_minus" ? -100000 : 0,
-    max: "maximum_fraction" in spec ? spec.maximum_fraction : 100000,
+    max:
+      "maximum_fraction" in spec ? (spec.maximum_fraction ?? 100000) : 100000,
   };
 }
 

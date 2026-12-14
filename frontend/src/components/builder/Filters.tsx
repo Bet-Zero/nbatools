@@ -38,7 +38,8 @@ function thresholdUnit(stat: Metric) {
   if (advanced.has(stat)) return "Percentage points (20 = 20%)";
   if (stat === "pace") return "Possessions per 48 minutes";
   if (ratings.has(stat)) return "Points per 100 possessions";
-  if (stat === "efg_pct" || stat === "ts_pct") return "Fraction (1 = 100%)";
+  if (stat === "fta_rate" || stat === "efg_pct" || stat === "ts_pct")
+    return "Fraction (1 = 100%)";
   if (percentages.has(stat)) return "Fraction (0–1)";
   return null;
 }

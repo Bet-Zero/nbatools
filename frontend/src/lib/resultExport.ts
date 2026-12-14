@@ -1,3 +1,5 @@
+import type { SearchResult, StudyResult } from "../api/study";
+import { studyTitle } from "./studies";
 import type { GameResult, Participant, ResultRow } from "../api/search";
 import { displayUnit, placement, valueText } from "./resultDisplay";
 import { describeRequest, shownLog } from "./search";
@@ -5,7 +7,15 @@ import { describeRequest, shownLog } from "./search";
 type Field = string | number | null;
 type ReportRow = Record<string, Field>;
 
-export function exportScope(result: GameResult) {
+export function exportScope(result: SearchResult) {
+  if ("view" in result)
+    return (
+      "Current page of " +
+      result.view +
+      (result.drill != null ? " supporting records" : " groups") +
+      " from " +
+      (result.offset + 1)
+    );
   if (result.context_only) return "Context only · no verified roster dates";
   const { rows, offset, has_more, group_count } = result;
   const log = shownLog(result)?.games;
@@ -162,10 +172,11 @@ function csvCell(value: Field): string {
 }
 
 export function report(
-  result: GameResult,
+  result: SearchResult,
   format: "csv" | "txt" | "json",
 ): string {
   const export_scope = exportScope(result);
+  if ("view" in result) return studyReport(result, format, export_scope);
   if (format === "json")
     return JSON.stringify(
       { export_scope, display_unit: displayUnit(result), result },
@@ -194,6 +205,8 @@ export function report(
     source: result.request.basis ?? "game",
     coverage: result.complete === false ? "Partial" : "Complete",
     ...(result.membership_complete != null && {
+      display_coverage: status(result.display_complete),
+      wider_population: result.population_note ?? null,
       result_membership: status(result.membership_complete),
       result_ranking: status(result.rank_complete),
       additional_possible_groups: result.additional_possible_groups ?? null,
@@ -218,7 +231,12 @@ export function report(
         : []),
       export_scope,
       "Source through " + result.cutoff + " · " + result.generation,
-      context.coverage + " · Excluded " + context.excluded,
+      (result.display_complete && !result.complete
+        ? "Displayed rows confirmed · Wider population partial"
+        : context.coverage) +
+        " · Excluded " +
+        context.excluded,
+      result.population_note,
       context.result_membership &&
         "Result membership " + context.result_membership,
       context.result_ranking && "Result ranking " + context.result_ranking,
@@ -257,4 +275,67 @@ export function download(content: string, filename: string, type: string) {
   anchor.download = filename;
   anchor.click();
   window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+}
+
+function studyReport(
+  result: StudyResult,
+  format: "csv" | "json" | "txt",
+  export_scope: string,
+) {
+  if (format === "json")
+    return JSON.stringify({ export_scope, result }, null, 2);
+  const context = {
+    export_scope,
+    resolved_request: JSON.stringify(result.request),
+    generation: result.generation,
+    through: result.cutoff,
+    definition_version: result.definition_version,
+    scope: studyTitle(result.request),
+    coverage: result.complete ? "Complete" : "Partial",
+    stages: JSON.stringify(result.stages),
+    columns: JSON.stringify(result.columns),
+    notes: result.notes.join(" · "),
+    unmatched: JSON.stringify(result.unmatched),
+    possible_entrants: JSON.stringify(result.possible_entrants),
+  };
+  const records: ReportRow[] = result.rows.map((row) => ({
+    ...context,
+    ...Object.fromEntries(
+      Object.entries(row.keys).map(([k, v]) => ["key." + k, v]),
+    ),
+    labels: JSON.stringify(row.labels),
+    ...Object.fromEntries(
+      Object.entries(row.values).map(([k, v]) => ["value." + k, v]),
+    ),
+    rank: row.rank,
+    tied: row.tied,
+    verified_position: row.evidence.verified_rank,
+    evidence: JSON.stringify(row.evidence),
+    missing: row.missing.join(", "),
+    denominators: JSON.stringify(row.rate_inputs),
+    context: JSON.stringify(row.context),
+  }));
+  if (!records.length) records.push(context);
+  const data = result.support?.records.length
+    ? result.support.records.map((record) => ({
+        ...records[0],
+        source: record.stage,
+        game_id: record.game?.game_id ?? null,
+        record: JSON.stringify(record),
+        supporting_groups: JSON.stringify(result.support!.links),
+      }))
+    : records;
+  const keys = [...new Set(data.flatMap((row) => Object.keys(row)))];
+  if (format === "txt")
+    return data
+      .map((row) =>
+        Object.entries(row)
+          .filter(([, v]) => v != null)
+          .map(([k, v]) => k + " " + v)
+          .join("\n"),
+      )
+      .join("\n\n");
+  return [keys, ...data.map((row: ReportRow) => keys.map((key) => row[key]))]
+    .map((line) => line.map(csvCell).join(","))
+    .join("\r\n");
 }

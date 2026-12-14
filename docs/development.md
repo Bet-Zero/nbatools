@@ -81,8 +81,8 @@ on its warm run and disclosed incomplete evidence.
 
 ## Release checks
 
-CI targets `main` and the clean successor. The isolated review branch has
-automatic Git deployments disabled. Use a full clone and read-only CI.
+CI targets `main`, the clean successor and the accepted A mirror. The review
+branch disables automatic Git deployments. Use a full clone and read-only CI.
 Run the five checks above after `make setup`, then both audits.
 
 ```sh
@@ -182,15 +182,24 @@ only after the next real automatic update is visible on the website within
 
 ## Expansion checkpoint
 
-Delivery A is local on `codex/nba-tools-engine-expansion-a`, based on
-`721f5f4a`. Claude passed A with two required corrections at `7c0dfe34`.
-Next is a focused independent review of `7c0dfe34..HEAD` for calendar keys
-and ranking evidence, including ordered windows. Use the
-[examples](product.md#try-stat-lines-locally) and checks below on `qualified-current-core-2026-v2-20261205` and
-`clocks-92425ddae92e39a0e060630d`. Keep the verified index and pandas.
-Revisit DuckDB at the first demanding comparison or multi-stage workload.
-Delivery B has not started. Release qualification stays separate. No push,
-deployment or hosted qualification.
+Claude passed Delivery A at `14066bbf85d5b347f2bab89d4acfd3e0bea87143`.
+Its public mirror `8386032e` has an identical tree over rebuild `721f5f4a`
+with public commit metadata. On held `qualified-current-core-2026-v2-20261205`
+the plain FG% boards improved from 0/30 to 29/30 complete. The earlier
+3/30 mixed in playoff boards. With the separate per-game attempt filter
+the improvement was 3/30 to 30/30. Candidate `clocks-92425ddae92e39a0e060630d`
+is builder evidence only.
+
+[Draft #855](https://github.com/Bet-Zero/nbatools/pull/855) compares
+`codex/nba-tools-bc-production-gate` with the accepted mirror. Code through
+`45df6615246fb2487b59c7c524133d6a48aa639a` implements both carryovers and
+[B/C](architecture.md#named-stages) locally. Keep [pandas](#local-calculator-comparison).
+Use the exact PR head for one independent B/C review under the
+[agreed plan](engine-expansion-plan.md#6-deliveries-b-through-d).
+Record the verdict and generation before proceeding. No Claude result yet.
+[Draft #856](https://github.com/Bet-Zero/nbatools/pull/856) needs a separate,
+authorized default-branch bootstrap and confirmed included Claude access.
+Keep D, deployment and release qualification separate.
 
 ## Stat-line checks
 
@@ -215,13 +224,40 @@ this body to `.venv/bin/nbatools-cli structured-query -` on stdin.
 
 ### Local calculator comparison
 
-Keep the verified index and pandas for these requests. Recheck DuckDB for the
-first demanding comparison or multi-stage calculation. The experiment covers
-a positive box predicate and grouped totals. Selection order, participation,
-group assignments, eligibility, ranking, paging and evidence stay in the app.
-No calculator, alternate route or prepared data is added to the public runtime.
+Keep the verified index and pandas. The local experiment covers a positive
+box predicate, grouped totals, unique sample pairs and opponent set matches.
+Selection order, participation, group assignments, eligibility, ranking,
+paging and evidence stay in the app. No alternate route, DuckDB dependency
+or prepared data is added to the public runtime.
 
-At `ed3736b2` on `clocks-92425ddae92e39a0e060630d` each cell below is median
+**B/C recheck.** At `44610574ced570e91ab1c20079c1801701a85f48` on
+`clocks-92425ddae92e39a0e060630d`, each cell is median cold/warm seconds
+from three fresh Linux processes, rotating execution order. All 72 full
+response hashes matched within workloads, including uncertainty and ties.
+
+| Workload | Index | Index + DuckDB | Parquet | Parquet + DuckDB | Response bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Playoff gains, eight seasons | 1.801 / 0.975 | 1.725 / 1.035 | 1.928 / 1.362 | 1.803 / 1.321 | 27,332 |
+| Repeat qualifiers, six seasons | 1.389 / 0.855 | 1.496 / 0.975 | 1.830 / 1.089 | 1.630 / 0.972 | 3,679 |
+| English wins example above | 0.916 / 0.099 | 1.008 / 0.092 | 1.015 / 0.085 | 0.923 / 0.110 | 22,792 |
+
+Use the [playoff comparison](product.md#compare-and-calculate-locally) for 2018–19
+through 2025–26 by player and season. Keep the 50/10 floors at that grain,
+positive PPG gain and maintained FG%. Return the top 15 with PPG, FG%, FGA,
+RPG, APG, FTA/FGA, points and 3P% on both sides. Repeat qualifiers is the
+2018–19 through 2023–24 top-five defense question with both 25 PPG and 7 APG.
+
+Index reads took 362 and 180 ms cold (5.86 and 7.51 MB of distinct files).
+Pandas totals and matching took 4.8 and 4.2 ms against 34.8 and 24.8 ms with
+DuckDB. The 76 ms cold gain on comparison was smaller than the difference
+in import time. Indexed cold CPU seconds were 2.19/2.11 and 1.80/1.91 for
+pandas/DuckDB. Median warm peak RSS grew from 244 to 294 MiB and 216 to
+263 MiB. Parquet plus DuckDB reached 422 and 388 MiB. The same four modes
+matched on 15 additional checks including drills, refusals, three overlapping
+queries, a forced timeout and subsequent recovery. Revisit if a workload
+spends material time in operations the calculator can replace.
+
+**Delivery A baseline.** At `ed3736b2` on `clocks-92425ddae92e39a0e060630d` each cell below is median
 cold/warm seconds from three fresh Linux processes, one repeat per process,
 20 groups per page. The timer includes imports, validation, admission, reading,
 calculation and JSON serialization. All 96 full response hashes matched within
@@ -252,7 +288,7 @@ and 3.095 / 2.506 with DuckDB. The grouped search took 1.335 / 0.872
 and 1.441 / 0.892 respectively. The small difference on the loss search
 was within run-to-run variation. DuckDB used about 38–48 MiB more memory
 warm. The timed work only replaces a few milliseconds of arithmetic.
-These measurements do not evaluate a future join or a full SQL pushdown.
+The A workloads excluded joins. Neither experiment replaces the whole engine with SQL.
 
 To repeat, select the [local candidate](data.md#rebuild-the-candidate) and
 run in a fresh shell with a private scratch directory. DuckDB 2.0.1 used

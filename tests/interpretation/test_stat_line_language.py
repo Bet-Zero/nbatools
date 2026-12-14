@@ -169,3 +169,56 @@ def test_single_column_rate_cue_preserves_specialized_legacy_scopes():
     assert read("in the first quarter").period == "Q1"
     condition = read("with at least 2 assists").steps[0]
     assert condition.stat == "ast" and condition.min_value == 2
+
+
+@pytest.mark.parametrize(
+    "stat,metric,calc", [("FG%", "fg_pct", "rate"), ("assists per game", "ast", "average")]
+)
+@pytest.mark.parametrize(
+    "phrase,last,minimum",
+    [
+        ("last 20 games minimum 10 games", 20, 10),
+        ("minimum 6 games in the last 13 games", 13, 6),
+        ("over the last 15 appearances min 4 appearances", 15, 4),
+        ("last 8 games 3 games minimum", 8, 3),
+        ("last 12 games minimum of 7 games", 12, 7),
+    ],
+)
+def test_qualification_cannot_steal_a_recent_window(stat, metric, calc, phrase, last, minimum):
+    from nbatools.engine import PlayerGameRequest
+
+    actual, _ = interpret(f"top 10 {stat} {phrase} in 2023-24", resolver=lambda _: ())
+    expected = PlayerGameRequest(
+        season="2023-24",
+        season_type="Regular Season",
+        metric=metric,
+        calculation=calc,
+        rank="desc",
+        limit=10,
+        steps=[dict(last=last)],
+        minimum=minimum,
+    )
+    assert actual == expected
+
+
+@pytest.mark.parametrize(
+    "column,words",
+    [("avg_pts", "points per game"), ("avg_reb", "rpg"), ("total_ast", "total assists")],
+)
+def test_explicit_qualified_board_uses_analytical_cutoff(column, words):
+    q = ask(f"Top 8 {words} in 2023-24 minimum 15 games")
+    assert q.limit is None and q.analysis.top == 8 and q.analysis.rank_by == column
+    assert q.analysis.minimums[0].minimum == 15
+
+
+def test_attempt_rate_alias_and_floor():
+    q = ask("Top 6 players by free throw attempt rate minimum 100 fga in 2023-24")
+    assert q.analysis.rank_by == "fta_rate" and q.analysis.minimums[0].stat == "fga"
+
+
+@pytest.mark.parametrize("number", ["1.5", "150%"])
+def test_unbounded_free_throw_rate_is_a_ratio_unless_explicit_percent(number):
+    q = ask(
+        f"Stat lines with free throw attempt rate >= {number} and 3+ rebounds per game in 2023-24"
+    )
+    assert q.analysis.having[0].value == 1.5

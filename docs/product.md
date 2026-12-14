@@ -64,6 +64,40 @@ one again uses the latest available data. Copy a link for a generation-checked
 page or export JSON to preserve the actual answer. These features belong to
 the isolated expansion branch and have no production release yet.
 
+## Compare and calculate locally
+
+Choose **Compare & calculate** and load a starting example. Each step is
+editable. Open a sample to set its own competition, dates, game conditions,
+measures and minimums. Use **Add step** to calculate on the result, compare
+samples, summarize groups or use an earlier set or date to select games.
+Changing the page size leaves every step's input intact.
+
+Try these questions in English, then **Edit search** to change one rule.
+
+- “Top 5 increases in points per game from regular season to playoffs in
+  2023-24 minimum 50 regular season games and 10 playoff games without a
+  drop in FG%.” Change the second minimum or remove the shooting test.
+- “Who averaged a triple-double in 2024-25 minimum 30 games?” Inspect the
+  five category tests. Or try “Top 5 players by share of team points in
+  wins in 2023-24 minimum 20 games.”
+- “Each player's best 5-game scoring stretch in 2023-24.” Switch to a team
+  clock and group by team as well. Compare with “Points in Nikola Jokic's
+  first 100 career appearances before age 21 from 2015-16 through 2016-17.”
+- “Assists per game for LeBron James after reaching 1000 points in 2022-23.”
+  Inspect the milestone, the date it supplies and the games after it.
+- “Which players averaged 25+ points and 7+ assists against top 5 defenses in
+  at least 3 seasons from 2018-19 through 2023-24 minimum 5 games per season?”
+  Dončić has five such seasons, Young four and Jokić three. Remove the assist
+  test to get 15 players. Open the first step to see ties in the defense rankings.
+
+Choose a step above the result to see its full table. Select a row to see
+the records and links to earlier groups. The sample details explain exclusions,
+unmatched groups, units and minimums. A position or a list of names can be
+confirmed even when a value has a range. A partial table keeps the requested
+cutoff on verified inputs. Saved searches rerun on current data. Links retain
+the generation and page. JSON, text and CSV export the displayed page with
+the resolved analysis. See [definitions](statistics.md#comparisons-and-time-windows).
+
 ## What counts as a completed answer
 
 - Preserve the subject, opponent, statistic, competition, time, conditions,

@@ -1,3 +1,12 @@
+import type { ResolvedRequest, SearchResult, StudyRequest } from "../api/study";
+import { isStudy } from "../api/study";
+import {
+  measures,
+  operations,
+  modes,
+  clocks,
+  ratings as ratingMeasures,
+} from "./studies";
 import catalog from "../api/statLines.json";
 import {
   floorLabels,
@@ -14,7 +23,6 @@ import {
   dimensions,
   type Metric,
   type GameRequest,
-  type GameResult,
   type SearchPage,
   type SearchInput,
   type Step,
@@ -204,7 +212,8 @@ function validDay(value: unknown) {
 /** Only public fields can cross the saved-file or share boundary.
  * Server validation and statistical checks still apply to every submission.
  */
-export function validRequest(value: unknown): value is GameRequest {
+export function validRequest(value: unknown): value is ResolvedRequest {
+  if (record(value) && "version" in value) return validStudy(value);
   if (
     !record(value, [
       "season",
@@ -369,7 +378,7 @@ export function budgetError(input: SearchInput): string | null {
 
 const PREFIX = "#answer=";
 
-export function shareUrl(result: GameResult): string {
+export function shareUrl(result: SearchResult): string {
   const { request, generation, offset, page_size, drill } = result;
   const page: SearchPage = {
     request,
@@ -377,6 +386,7 @@ export function shareUrl(result: GameResult): string {
     offset,
     page_size,
     drill: drill ?? undefined,
+    ...("view" in result ? { view: result.view } : {}),
   };
   // A copied link must pass exactly the same checks as a received link.
   const hash = PREFIX + encodeURIComponent(JSON.stringify(page));
@@ -396,6 +406,7 @@ export function sharedPage(hash: string): SearchPage | null {
         "offset",
         "page_size",
         "drill",
+        "view",
       ]) ||
       !validRequest(page.request) ||
       typeof page.generation !== "string" ||
@@ -403,7 +414,11 @@ export function sharedPage(hash: string): SearchPage | null {
       !between(page.offset, 0, 1_000_000) ||
       !between(page.page_size, 1, 50) ||
       (page.drill !== undefined &&
-        (page.request.basis === "lineup" || !between(page.drill, 0, 1_000_000)))
+        ((!isStudy(page.request) && page.request.basis === "lineup") ||
+          !between(page.drill, 0, 1_000_000))) ||
+      (page.view !== undefined &&
+        (!isStudy(page.request) ||
+          !page.request.stages.some((s) => s.name === page.view)))
     )
       return null;
     const search = page as unknown as SearchPage;
@@ -498,4 +513,227 @@ function validLine(request: Record<string, unknown>) {
         t.value <= cutoffLimits(t.column as keyof typeof catalog).max,
     )
   );
+}
+
+/** Check shapes and permitted fields before accepting a saved or shared study.
+ * Column dimensions and cardinalities are checked again by the engine. */
+function validStudy(value: unknown): value is StudyRequest {
+  if (
+    !record(value, ["version", "stages"]) ||
+    value.version !== "2" ||
+    !Array.isArray(value.stages) ||
+    !between(value.stages.length, 1, 12)
+  )
+    return false;
+  const name = (v: unknown): v is string =>
+    typeof v === "string" &&
+    !["constructor", "prototype"].includes(v) &&
+    /^[a-z][a-z0-9_]{0,23}$/.test(v);
+  const ref = (v: unknown): v is string =>
+    typeof v === "string" && v.length <= 96 && v.split(".").every(name);
+  const number = (v: unknown) =>
+    typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= 100000;
+  const operand = (v: unknown) => ref(v) || number(v);
+  const list = (v: unknown, item: (a: unknown) => boolean, n = 16, min = 0) =>
+    Array.isArray(v) && between(v.length, min, n) && v.every(item);
+  const keys = (v: unknown) => list(v, name, 6);
+  const positive = (v: unknown) => v === undefined || between(v, 1, 100000);
+  const bool = (v: unknown) => v === undefined || typeof v === "boolean";
+  const test = (v: unknown) =>
+    record(v, ["column", "op", "value"]) &&
+    ref(v.column) &&
+    choice(v.op, comparisons) &&
+    operand(v.value);
+  const formula = (v: unknown) =>
+    record(v, ["id", "op", "args", "tests"]) &&
+    name(v.id) &&
+    choice(v.op, operations) &&
+    (v.op === "count_if"
+      ? v.args === undefined && list(v.tests, test, 12, 1)
+      : v.tests === undefined && list(v.args, operand, 2, 2));
+  const seen = new Set<string>();
+  const prior = (v: unknown) => name(v) && seen.has(v);
+  const binding = (v: unknown, date = false) =>
+    record(v, date ? ["stage", "on", "op", "column"] : ["stage", "on"]) &&
+    prior(v.stage) &&
+    record(v.on) &&
+    Object.keys(v.on).every(name) &&
+    Object.values(v.on).every(name) &&
+    (!date ||
+      (ref(v.column) && ["lt", "le", "gt", "ge"].includes(String(v.op))));
+  const windowFields = (w: unknown) =>
+    record(w, [
+      "mode",
+      "size",
+      "clock",
+      "reset",
+      "max_gap",
+      "after",
+      "min_age",
+      "max_age",
+    ]) &&
+    choice(w.mode, modes) &&
+    (w.mode === "running" ? w.size === undefined : between(w.size, 1, 5000)) &&
+    (w.clock === undefined || choice(w.clock, clocks)) &&
+    optional(w.reset, ["sample", "season", "career"]) &&
+    (w.max_gap === undefined || between(w.max_gap, 1, 365)) &&
+    (w.min_age === undefined || between(w.min_age, 1, 100)) &&
+    (w.max_age === undefined || between(w.max_age, 1, 100)) &&
+    (w.after === undefined || validSteps(w.after));
+  const base = ["name", "kind", "rank", "having", "compute"];
+  const src = [...base, "season", "season_type", "end_season", "measures"];
+  function validStage(s: Record<string, unknown>) {
+    if (
+      (s.compute !== undefined && !list(s.compute, formula, 12)) ||
+      (s.having !== undefined && !list(s.having, test))
+    )
+      return false;
+    const r = s.rank;
+    if (
+      r !== undefined &&
+      (!record(r, [
+        "column",
+        "order",
+        "percentile",
+        "weight",
+        "within",
+        "top",
+      ]) ||
+        !ref(r.column) ||
+        !bool(r.percentile) ||
+        (r.order !== "asc" && r.order !== "desc") ||
+        !positive(r.top) ||
+        (r.within !== undefined && !keys(r.within)) ||
+        (r.weight !== undefined && !ref(r.weight)))
+    )
+      return false;
+    switch (s.kind) {
+      case "match":
+        return (
+          record(s, [...base, "left", "right", "mode", "on"]) &&
+          prior(s.left) &&
+          prior(s.right) &&
+          optional(s.mode, ["pair", "benchmark"]) &&
+          keys(s.on)
+        );
+      case "derive":
+        return record(s, [...base, "source"]) && prior(s.source);
+      case "summary":
+        return (
+          record(s, [...base, "source", "by", "metrics"]) &&
+          prior(s.source) &&
+          keys(s.by) &&
+          list(
+            s.metrics,
+            (m) =>
+              record(m, ["id", "op", "column", "weight"]) &&
+              name(m.id) &&
+              typeof m.op === "string" &&
+              [
+                "count",
+                "distinct",
+                "sum",
+                "mean",
+                "median",
+                "sd",
+                "min",
+                "max",
+              ].includes(m.op) &&
+              (m.op === "count" ? m.column === undefined : ref(m.column)) &&
+              (m.weight === undefined || ref(m.weight)),
+            12,
+            1,
+          )
+        );
+      case "ratings":
+      case "games":
+        break;
+      default:
+        return false;
+    }
+    if (
+      !validSeason(s.season) ||
+      (s.end_season != null && !validSeason(s.end_season)) ||
+      !(s.season_type === "Regular Season" || s.season_type === "Playoffs")
+    )
+      return false;
+    if (s.kind === "ratings")
+      return (
+        record(s, src) &&
+        list(s.measures, (k) => choice(k, ratingMeasures), 4, 1)
+      );
+    return (
+      record(s, [
+        ...src,
+        "start_date",
+        "end_date",
+        "subject",
+        "player_ids",
+        "team_ids",
+        "opponent_ids",
+        "game_ids",
+        "by",
+        "steps",
+        "opposed",
+        "member",
+        "boundary",
+        "window",
+        "bands",
+        "grid",
+        "subtotals",
+        "minimums",
+      ]) &&
+      optional(s.subject, ["player", "team"]) &&
+      validDay(s.start_date) &&
+      validDay(s.end_date) &&
+      [s.player_ids, s.team_ids, s.opponent_ids].every(
+        (v) => v == null || validIds(v),
+      ) &&
+      (s.game_ids == null ||
+        list(
+          s.game_ids,
+          (v) => typeof v === "string" && /^\d{10}$/.test(v),
+          64,
+          1,
+        )) &&
+      list(s.measures, (k) => choice(k, measures), 20, 1) &&
+      (s.steps === undefined || validSteps(s.steps)) &&
+      bool(s.opposed) &&
+      bool(s.grid) &&
+      (s.member === undefined || binding(s.member)) &&
+      (s.boundary === undefined || binding(s.boundary, true)) &&
+      (s.window === undefined || windowFields(s.window)) &&
+      (s.subtotals === undefined || keys(s.subtotals)) &&
+      list(s.by === undefined ? [] : s.by, (k) => choice(k, dimensions), 4) &&
+      list(
+        s.bands === undefined ? [] : s.bands,
+        (b) =>
+          record(b, ["stat", "id", "cuts"]) &&
+          name(b.id) &&
+          name(b.stat) &&
+          list(b.cuts, number, 12, 1),
+        2,
+      ) &&
+      list(
+        s.minimums === undefined ? [] : s.minimums,
+        (m) =>
+          record(m, ["stat", "by", "minimum"]) &&
+          choice(m.stat, floorLabels) &&
+          between(m.minimum, 1, 100000) &&
+          list(m.by, (k) => choice(k, dimensions), 4, 1),
+        8,
+      )
+    );
+  }
+  for (const stage of value.stages) {
+    if (
+      !record(stage) ||
+      !name(stage.name) ||
+      seen.has(stage.name) ||
+      !validStage(stage)
+    )
+      return false;
+    seen.add(stage.name);
+  }
+  return true;
 }

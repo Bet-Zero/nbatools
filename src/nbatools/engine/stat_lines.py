@@ -65,6 +65,8 @@ class RankedResult(PlayerGameResult):
     rank_complete: bool | None = None
     additional_possible_groups: int | None = 0
     possible_entrants: tuple[str, ...] = ()
+    display_complete: bool | None = None
+    population_note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -427,8 +429,32 @@ def summarize(request, plan, season, selection, matched, dims, *, drill, group_s
     proof = assess(
         request, plan, samples, values, missing, may, must, within, order, selection.uncertain
     )
-    entrants = possible_entrants(request, proof, samples.keys, matched, selection.unresolved)
-    explain_certainty(request, plan, selection, proof, order, extra, entrants)
+    # Legacy limits are display caps. Preserve the full result's evidence,
+    # but assess the *whole* requested prefix once, before paging or inspection.
+    prefix = order[: request.limit]
+    display_complete = proof.complete
+    if request.limit and len(prefix) == request.limit and plan.rank_by and not within:
+        display_complete = bool(
+            proof.membership_fixed[prefix].all()
+            and proof.position_fixed[prefix].all()
+            and proof.ties_fixed[prefix].all()
+            and not any(flags[prefix].any() for flags in proof.changed.values())
+        )
+    population_note = None
+    if (plan.top or request.limit) and display_complete and not proof.eligibility_fixed.all():
+        population_note = (
+            "Qualification can change outside this ranking. "
+            "Population and sample counts use verified games only."
+        )
+    if display_complete and not proof.complete:
+        entrants = ()
+        population_note = population_note or (
+            "Positions or values outside the display limit can change. "
+            "Population and sample counts use verified games only."
+        )
+    else:
+        entrants = possible_entrants(request, proof, samples.keys, matched, selection.unresolved)
+        explain_certainty(request, plan, selection, proof, order, extra, entrants)
     group_count = len(order)
     order = order[: request.limit]
     if drill is not None:
@@ -542,4 +568,6 @@ def summarize(request, plan, season, selection, matched, dims, *, drill, group_s
         rank_complete=proof.rank_complete,
         additional_possible_groups=proof.additions,
         possible_entrants=entrants,
+        display_complete=display_complete,
+        population_note=population_note,
     )

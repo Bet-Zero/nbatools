@@ -133,7 +133,10 @@ def _translate(query: str, resolver: Resolver):
     if re.search(r"\b(?:(?:point|shooting) guards?|(?:power|small) forwards?)\b", text):
         raise Unsupported("Position evidence covers guards, forwards and centers.")
     from nbatools.interpretation.stat_lines import stat_line
+    from nbatools.interpretation.studies import study_line
 
+    if study := study_line(text, resolver):
+        return study
     if line := stat_line(text):
         return line
     text, game_ids = direct_ids(text)

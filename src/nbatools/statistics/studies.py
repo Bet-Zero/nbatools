@@ -1,0 +1,154 @@
+"""Game measures and units for the second version of the analysis language."""
+
+from dataclasses import dataclass, replace
+
+from nbatools.statistics.stat_lines import MEASURES, Measure
+
+STUDY_VERSION = "2"
+DISTRIBUTIONS = {"median", "sd", "interval_mean"}
+DATES = {"first_date", "last_date"}
+
+
+def game_measures():
+    yield from MEASURES.values()
+    for field, label, unit, subjects in (
+        ("team_pts", "Team points in the same games", "PTS", ("player", "team")),
+        ("opp_pts", "Opponent points in the same games", "PTS", ("player", "team")),
+        ("minutes", "Minutes played", "min", ("player", "team")),
+        ("rest", "Days of rest", "days", ("player", "team")),
+        ("rest_advantage", "Rest minus opponent rest", "days", ("player", "team")),
+        ("margin", "Scoring margin", "PTS", ("player", "team")),
+        ("age", "Age on game date", "years", ("player",)),
+    ):
+        for method, prefix in (("average", "avg"), ("total", "total")):
+            if prefix == "total" and field == "age":
+                continue
+            yield Measure(
+                f"{prefix}_{field}",
+                "Average age on game date"
+                if field == "age"
+                else label + (" per game" if prefix == "avg" else " · total"),
+                field,
+                method,
+                (field,),
+                unit + ("/G" if prefix == "avg" and field != "age" else ""),
+                "games" if prefix == "avg" else None,
+                subjects=subjects,
+            )
+    yield Measure(
+        "avg_gap",
+        "Average days since previous game",
+        "gap",
+        "interval_mean",
+        ("gap",),
+        "days",
+        "intervals",
+    )
+    for measure in MEASURES.values():
+        if measure.calculation != "total":
+            continue
+        for method, prefix in (("median", "Median"), ("sd", "Population SD")):
+            yield replace(
+                measure,
+                id=f"{method}_{measure.metric}",
+                label=prefix + " · " + measure.label.removeprefix("Total "),
+                calculation=method,
+                precision=2,
+                denominator="games" if method == "sd" else None,
+            )
+
+
+GAME_MEASURES = {s.id: s for s in game_measures()}
+
+
+@dataclass(frozen=True)
+class Column:
+    """Semantic dimension is finer than the displayed unit, e.g. FG% vs FT%."""
+
+    label: str
+    unit: str
+    dimension: str
+    precision: int = 2
+    definition: str | None = None
+    denominator: str | None = None
+
+
+def game_column(spec):
+    dimension = spec.metric if spec.unit == "fraction" else spec.unit
+    definition = {
+        "median": "Exact middle value, averaging the two central values for an even sample",
+        "sd": "Population standard deviation of game values, dividing by games",
+        "interval_mean": "Days between selected games, omitting turns without a predecessor",
+        "rate": "Ratio of totals on the same games",
+        "average": "Sum divided by the count of games in this sample",
+        "total": "Sum on these games",
+    }.get(spec.calculation, spec.label)
+    return Column(spec.label, spec.unit, dimension, spec.precision, definition, spec.denominator)
+
+
+def point_difference(formula, columns):
+    """Convert fractions to percentage points once, at the subtraction."""
+    if formula.op != "difference":
+        return False
+    source = next(arg for arg in formula.args if isinstance(arg, str))
+    return columns[source].unit in {"fraction", "relative change"}
+
+
+def formula_column(formula, columns):
+    """Check dimensions at the exact grain where a formula executes."""
+    if formula.op == "count_if":
+        for test in formula.tests:
+            check_test(test, columns)
+        return Column(formula.id, "tests", "tests", 0, "Count of true tests")
+    left, right = (columns[arg] if isinstance(arg, str) else None for arg in formula.args)
+    if not left and not right:
+        raise ValueError("A formula needs at least one measured column")
+    a, b = left or right, right or left
+    op = formula.op
+    if "date" in {a.dimension, b.dimension}:
+        raise ValueError("Use dates as boundaries or order them by time")
+    like = a.dimension == b.dimension
+    desc = f"{op} ({formula.args[0]}, {formula.args[1]})"
+    if op in {"sum", "difference", "share", "change"} and not like:
+        raise ValueError("Use like units in a difference, change, sum or share")
+    if point_difference(formula, columns):
+        return Column(formula.id, "percentage points", "pp:" + a.dimension, 2, desc)
+    if op == "change":
+        return Column(
+            formula.id,
+            "relative change",
+            "change:" + a.dimension,
+            2,
+            "First minus baseline, divided by baseline",
+            str(formula.args[1]),
+        )
+    if op == "share":
+        return Column(formula.id, "fraction", "share:" + a.dimension, 2, desc, str(formula.args[1]))
+    if op in {"ratio", "per_minute"}:
+        if op == "per_minute" and (
+            not right
+            or b.unit != "min"
+            or not left
+            or "/" in a.unit
+            or a.unit in {"relative change", "ratio", "fraction", "percentage points"}
+        ):
+            raise ValueError("Use a total and total minutes for a per-minute rate")
+        if not right:
+            unit, dimension = a.unit, a.dimension
+        elif left and like:
+            unit, dimension = "ratio", "ratio:" + a.dimension
+        else:
+            unit = (a.unit if left else "1") + "/" + b.unit
+            dimension = (a.dimension if left else "1") + "/" + b.dimension
+        return Column(formula.id, unit, dimension, 4, desc, str(formula.args[1]))
+    if op == "product" and left and right:
+        return Column(formula.id, a.unit + " × " + b.unit, a.dimension + "*" + b.dimension, 3, desc)
+    return Column(formula.id, a.unit, a.dimension, 3, desc)
+
+
+def check_test(test, columns):
+    column = columns[test.column]
+    if column.dimension == "date" and not isinstance(test.value, str):
+        raise ValueError("Use a dated sample or another date column")
+    if isinstance(test.value, str) and column.dimension != columns[test.value].dimension:
+        raise ValueError("Compare the same statistic and unit on both sides")

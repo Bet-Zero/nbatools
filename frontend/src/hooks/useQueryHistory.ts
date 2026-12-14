@@ -1,5 +1,6 @@
 import { useState } from "react";
-import type { GameResult, SearchInput } from "../api/search";
+import { isStudy, type SearchResult } from "../api/study";
+import type { SearchInput } from "../api/search";
 import type { QueryHistoryEntry } from "../api/types";
 import { record } from "../lib/answerLink";
 import { parseQuestion, questionFor } from "../storage/question";
@@ -45,11 +46,11 @@ export default function useQueryHistory() {
       setStorageError(true);
     }
   }
-  function addEntry(input: SearchInput, result: GameResult) {
+  function addEntry(input: SearchInput, result: SearchResult) {
     // The engine returns canonical settings including defaults. A rerun from
     // storage must deduplicate with the original form submission.
     const question = questionFor(
-      "query" in input && !result.request.analysis
+      "query" in input && !isStudy(result.request) && !result.request.analysis
         ? input
         : { request: result.request },
     );

@@ -34,14 +34,14 @@ def floors(request):
         yield tuple(by), ATTEMPTS[request.metric], request.min_attempts
 
 
-def eligible_rows(request, matched, selection):
+def eligible_rows(request, matched, selection, *, partitions=()):
     by_key = defaultdict(list)
     for keys, stat, minimum in floors(request):
         by_key[keys].append((stat, minimum))
     eligible = pd.Series(True, index=matched.index)
     for keys, tests in by_key.items():
         remaining_query_work()
-        grouped = matched.groupby(list(keys), observed=True)
+        grouped = matched.groupby([*keys, *partitions], observed=True)
         for stat, minimum in tests:
             if stat == "games":
                 eligible &= grouped.game_id.transform("size").ge(minimum)

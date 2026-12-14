@@ -10,6 +10,7 @@ from nbatools.data.data_source import data_generation_context
 from nbatools.engine.analysis import AnalysisRequest
 from nbatools.engine.models import PlayerGameRequest
 from nbatools.engine.player_games import execute
+from nbatools.engine.study.models import Name, StudyRequest
 from nbatools.engine.summary import unit
 
 
@@ -20,7 +21,8 @@ class GenerationChanged(Exception):
 class Page(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    request: AnalysisRequest | PlayerGameRequest
+    request: StudyRequest | AnalysisRequest | PlayerGameRequest
+    view: Name | None = None
     generation: str | None = Field(default=None, min_length=1, max_length=160)
     offset: int = Field(default=0, strict=True, ge=0, le=1_000_000)
     page_size: int = Field(default=20, strict=True, ge=1, le=50)
@@ -28,13 +30,20 @@ class Page(BaseModel):
 
     @model_validator(mode="after")
     def require_version(self) -> Self:
-        if (self.offset or self.drill is not None) and not self.generation:
+        if self.view is not None and (
+            not isinstance(self.request, StudyRequest)
+            or self.view not in {s.name for s in self.request.stages}
+        ):
+            raise ValueError("Select an existing stage")
+        if (self.view or self.offset or self.drill is not None) and not self.generation:
             raise ValueError("Paging and inspection require a generation")
         return self
 
 
-def resolved_request(request: PlayerGameRequest) -> dict:
+def resolved_request(request: PlayerGameRequest | StudyRequest) -> dict:
     """Compact optional properties while keeping resolved groups and rank explicit."""
+    if isinstance(request, StudyRequest):
+        return request.model_dump(mode="json", exclude_defaults=True)
     data = request.model_dump(mode="json", exclude_none=True, exclude={"steps"})
     data["rank"] = request.rank
     if request.basis == "game":
@@ -50,6 +59,12 @@ def answer(page: Page) -> dict:
     with data_generation_context() as active:
         if page.generation is not None and page.generation != active:
             raise GenerationChanged
+        if isinstance(page.request, StudyRequest):
+            from nbatools.engine.study.result import study_page
+
+            content = to_jsonable_python(study_page(page, active))
+            content["request"] = resolved_request(page.request)
+            return content
         start, stop = page.offset, page.offset + page.page_size
         result = execute(
             page.request,

@@ -15,6 +15,7 @@ from nbatools.engine import EvidenceUnavailable, PlayerGameRequest
 from nbatools.engine.models import MissingGroup
 from nbatools.engine.page import GenerationChanged, Page, answer, resolved_request
 from nbatools.engine.selection import UnsupportedOperation
+from nbatools.engine.study.models import StudyRequest
 from nbatools.http.admission_control import (
     AdmissionRejected,
     validate_body_size,
@@ -28,9 +29,10 @@ _HISTORY = ThreadPoolExecutor(max_workers=1, thread_name_prefix="history")
 
 def _serve_page(page: Page) -> dict:
     request = page.request
-    years = int((request.end_season or request.season)[:4]) - int(request.season[:4]) + 1
-    if request.subject != "player" or request.player_ids or years <= 8:
-        return answer(page)
+    if not isinstance(request, StudyRequest):
+        years = int((request.end_season or request.season)[:4]) - int(request.season[:4]) + 1
+        if request.subject != "player" or request.player_ids or years <= 8:
+            return answer(page)
 
     def run():
         remaining_query_work()
@@ -84,6 +86,8 @@ def run_search(endpoint: str, body: dict) -> tuple[int, dict]:
             offset=1000000,
             page_size=50,
         )
+        if isinstance(page.request, StudyRequest):
+            envelope["view"] = max((s.name for s in page.request.stages), key=len)
         try:
             validate_json_budget(envelope, structured=True)
             validate_body_size(
