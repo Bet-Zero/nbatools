@@ -24,6 +24,7 @@ def routes_payload() -> dict[str, Any]:
     from nbatools.engine.analysis import AnalysisRequest
     from nbatools.engine.models import PlayerGameRequest
     from nbatools.engine.page import Page
+    from nbatools.engine.study.models import StudyRequest
 
     def limits(path, maxima):
         depth, members, items = maxima
@@ -31,7 +32,7 @@ def routes_payload() -> dict[str, Any]:
 
     page = Page.model_json_schema()["properties"]
     page["request"] = {
-        "description": "The resolved request from request_schema or analysis_schema."
+        "description": "The resolved request from request_schema, analysis_schema or study_schema."
     }
     schema = PlayerGameRequest.model_json_schema()
     analysis = AnalysisRequest.model_json_schema()
@@ -41,6 +42,7 @@ def routes_payload() -> dict[str, Any]:
         "routes": ["structured-query", "query"],
         "request_schema": schema,
         "analysis_schema": analysis,
+        "study_schema": StudyRequest.model_json_schema(),
         "operations": {
             "query": {
                 "method": "POST",

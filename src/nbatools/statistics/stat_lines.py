@@ -77,6 +77,7 @@ def definitions():
             precision=0,
         )
     for metric, label in {
+        "fta_rate": "FTA / FGA",
         "fg_pct": "FG%",
         "fg3_pct": "3P%",
         "ft_pct": "FT%",
@@ -93,7 +94,11 @@ def definitions():
             inputs,
             "fraction",
             denominator,
-            maximum_fraction=1.5 if metric in ("efg_pct", "ts_pct") else 1.0,
+            maximum_fraction=None
+            if metric == "fta_rate"
+            else 1.5
+            if metric in ("efg_pct", "ts_pct")
+            else 1.0,
         )
 
 

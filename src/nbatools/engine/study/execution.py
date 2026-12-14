@@ -1,0 +1,76 @@
+"""One pinned, resource-bounded evaluation. No stage consumes a displayed page."""
+
+from collections import Counter
+from dataclasses import dataclass
+
+from nbatools.deadlines import remaining_query_work
+from nbatools.engine import player_games
+from nbatools.engine.study.games import game_table, source_fields
+from nbatools.engine.study.match import compare, derive
+from nbatools.engine.study.models import Derive, Games, Match, Ratings, StudyRequest
+from nbatools.engine.study.schema import compile_stages
+from nbatools.engine.study.table import Table, finish, guard
+
+
+@dataclass
+class Study:
+    request: StudyRequest
+    tables: dict[str, Table]
+    cutoffs: dict
+
+
+def evaluate(request: StudyRequest, *, inspect=False) -> Study:
+    shapes = compile_stages(request)
+    tables = {}
+    cutoffs = {}
+    reads = Counter()
+    fields = {}
+    for stage in request.stages:
+        if isinstance(stage, Games):
+            key = stage.read_request().model_dump_json()
+            reads[key] += 1
+            fields.setdefault(key, set()).update(source_fields(stage))
+    # Reuse shared evidence for repeated selections (e.g. adjacent team spells).
+    # Only retain frames between their first and last use.
+    cache = {}
+    work = 0
+    cells = 0
+    for stage in request.stages:
+        remaining_query_work()
+        shape = shapes[stage.name]
+        if isinstance(stage, Games):
+            req = stage.read_request()
+            key = req.model_dump_json()
+            if key not in cache:
+                cache[key] = player_games.read_games(req, fields[key])
+            source = cache[key]
+            cutoffs[stage.name] = source.season.cutoff
+            work += len(source.season.rows)
+            guard(work, 2_000_000, "source records across samples")
+            table = game_table(stage, shape, source, tables, inspect)
+            reads[key] -= 1
+            if not reads[key]:
+                del cache[key]
+            del source
+        elif isinstance(stage, Match):
+            table = compare(stage, shape, tables)
+        elif isinstance(stage, Derive):
+            table = derive(stage, shape, tables[stage.source])
+        elif isinstance(stage, Ratings):
+            from nbatools.engine.study.ratings import rating_table
+
+            table, cutoffs[stage.name] = rating_table(stage, shape)
+        else:
+            from nbatools.engine.study.summary import aggregate
+
+            table = aggregate(stage, shape, tables[stage.source])
+        if shape.parents:
+            table.rating_date = max(
+                (tables[p].rating_date for p in shape.parents if tables[p].rating_date),
+                default=None,
+            )
+        cells += len(table.samples.group) * len(shape.columns)
+        guard(cells, 5_000_000, "intermediate cells")
+        tables[stage.name] = finish(stage, table)
+        remaining_query_work()
+    return Study(request, tables, cutoffs)

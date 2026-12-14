@@ -1,4 +1,4 @@
-import type { GameResult } from "../api/search";
+import type { SearchResult } from "../api/study";
 import { Button } from "../design-system";
 import { shownLog } from "../lib/search";
 import { shareUrl } from "../lib/answerLink";
@@ -12,7 +12,7 @@ const formats = {
   json: { label: "JSON", type: "application/json" },
 };
 
-export default function ResultActions({ result }: { result: GameResult }) {
+export default function ResultActions({ result }: { result: SearchResult }) {
   const link = shareUrl(result);
   return (
     <div className={styles.actions}>
@@ -23,7 +23,8 @@ export default function ResultActions({ result }: { result: GameResult }) {
         <summary>Export</summary>
         <div className={styles.export}>
           <p>{exportScope(result)}. Full sample figures are retained.</p>
-          {result.request.basis !== "lineup" &&
+          {!("view" in result) &&
+            result.request.basis !== "lineup" &&
             !shownLog(result) &&
             result.rows.some((row) => row.sample.performances > 0) && (
               <p>

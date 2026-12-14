@@ -1,11 +1,12 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { runSearch } from "../api/client";
 import { ApiRequestError } from "../api/requestError";
-import type { GameResult, SearchInput } from "../api/search";
+import type { SearchResult } from "../api/study";
+import type { SearchInput } from "../api/search";
 import { sharedPage } from "../lib/answerLink";
 
 interface Snapshot {
-  result: GameResult;
+  result: SearchResult;
   source: SearchInput;
   scroll?: number;
   focusIndex?: number;
@@ -22,7 +23,7 @@ interface Failure {
 type Action = "new" | "open" | "page";
 interface Options {
   restore: (input: SearchInput) => void;
-  record?: (input: SearchInput, result: GameResult) => void;
+  record?: (input: SearchInput, result: SearchResult) => void;
 }
 
 export default function useSearch({ restore, record }: Options) {
@@ -73,7 +74,7 @@ export default function useSearch({ restore, record }: Options) {
   }, [busy, view, failure]);
 
   function show(
-    result: GameResult,
+    result: SearchResult,
     page: SearchInput,
     action: Action,
     scroll: number,

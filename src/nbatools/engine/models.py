@@ -29,7 +29,7 @@ BoxMetric = Literal[
     "ftm",
     "fta",
 ]
-Shooting = Literal["fg_pct", "fg3_pct", "ft_pct", "efg_pct", "ts_pct"]
+Shooting = Literal["fta_rate", "fg_pct", "fg3_pct", "ft_pct", "efg_pct", "ts_pct"]
 Advanced = Literal["usg_pct", "ast_pct", "reb_pct", "tov_pct"]
 Metric = (
     BoxMetric

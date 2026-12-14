@@ -272,3 +272,63 @@ steps in order. When filters or nested windows hide a candidate, bounds
 can be conservative about which replacement is required. Unknown grouping
 keys, future games or work beyond the [proof limits](architecture.md#versioned-game-analysis)
 can also prevent a conclusive answer.
+
+## Comparisons and time windows
+
+**Calculations.** Use totals from the same selected games for scoring share
+(player points divided by team points), per-minute rates and FTA/FGA.
+FTA/FGA can exceed one. A percentage entered without a percent sign in a
+calculated filter is a fraction. Changing .45 to .50 gives 5 percentage
+points or a relative increase of .05/.45. A zero denominator is undefined
+and fails both a comparison and its inverse. Count conditions after computing
+group measures. A triple-double average means three or more averages at
+least ten among points, rebounds, assists, steals and blocks.
+
+Numeric bands include the lower edge and exclude the upper edge. Combine
+them with splits such as outcome and venue. Rest advantage is own rest
+minus opponent rest. Missing inputs, undefined rates and empty grid cells
+are distinct. Subtotals combine eligible records and recompute rates from
+their inputs. Later steps use detail groups only. Medians use the middle
+value or the mean of the two middle values. Consistency uses population
+standard deviation across individual games, with smaller values more consistent.
+
+**Matching.** Calculate independent samples first, then pair qualified keys.
+Use player or team ID and retain season when matching year for year.
+Head-to-head samples first require opposing appearances in the same game.
+They do not prove shared minutes. A benchmark can use fewer keys. A league
+average weighted by games gives each qualifying appearance equal weight.
+Weighting by player instead gives each qualifying player equal weight.
+Specify equal weights or a volume when averaging a shooting fraction. Use
+the attempt count to pool ordinary shooting percentages. Percentiles use
+the weight of strictly worse peers plus half the tied weight, divided by
+the whole peer weight before a rank cutoff. Zero total weight is undefined.
+
+**Order.** Game conditions precede the named window. Its additional filters
+and age limits follow numbering. Minimums then apply to the remaining games
+in each window. Sort by date with game ID breaking same-day ties. An appearance
+clock advances on selected appearances. A team clock includes all scheduled
+finals in scope, even when the player did not appear. It makes no roster claim.
+Calendar days are inclusive. Explicit sample dates anchor calendar bounds,
+otherwise the first and last selected games do. A gap is elapsed days from
+the preceding selected game. A break occurs only above the chosen limit.
+The first game has no prior interval. Running and full rolling windows end
+on selected game dates. Overlapping windows can share appearances.
+A best stretch includes all tied endpoints.
+
+Require verified regular-season career starts to count from debut. Age uses
+completed years from consistent roster birth dates on each game date. Missing
+dates cannot establish an age test. A change of team links adjacent observed
+spells by the first game on the new side. A return produces its own change.
+Compare available appearances on each side, including short windows with
+their observed sizes. This measures a change in performance and cannot
+identify a trade or its cause.
+
+**Earlier results.** Season ratings use the NBA's reported precision at the
+last final, reconciled to complete team game records. Defensive rating is
+points allowed per 100 possessions, lowest first. In 2021–22 Cleveland and
+Memphis tied for fifth at 108.9. Jaylen Brown scored 196 in eight games
+against the six qualifying teams. Removing Memphis yields 178 in seven and
+would incorrectly meet a 25-point floor. A missing score can change the
+opponent set. Carry that uncertainty through game selection and distinct
+season counts. Apply all required averages to the same player-season before
+counting it. Earlier dates can also supply inclusive or strict game cutoffs.

@@ -171,3 +171,46 @@ summary. Peer keys must be a proper subset of the summary keys.
 Use the single-measure
 path for period, lineup, event, on/off and sequence searches. The frontend
 catalog is checked against the Python definitions in the engine tests.
+
+## Named stages
+
+[StudyRequest](../src/nbatools/engine/study/models.py) uses version "2" on
+the existing query endpoints and CLI. The form and English translator submit
+the same instructions. Existing requests and saved links keep their versions.
+The [compiler](../src/nbatools/engine/study/schema.py) resolves names, units,
+keys and backward dependencies before any data access. Each step can compute
+columns, apply group tests and rank within explicit peers, in that order.
+
+| Stage | Grain and inputs |
+| --- | --- |
+| games | Ordered player appearances or team games, optional set, date, ranges and clock, then keyed minimums and summaries |
+| ratings | Verified completed season and team, preserving teams with missing scores |
+| match | Unique pair or many-to-one benchmark on all right-side keys, with stage-qualified columns |
+| derive | Calculations on selected rows of an earlier result |
+| summary | Group by a subset of source keys and aggregate, including distinct counts and weighted means |
+
+The [executor](../src/nbatools/engine/study/execution.py) pins the generation
+and reuses identical game selections. Each table holds unpaged keys, measured
+values, availability, possible inputs and selected membership. Arithmetic
+preserves ratios of counts and compares before display rounding. A summary
+can collapse identical weighted totals. Large scalar sets use inclusive
+bounds through later calculations and tests. A shared additive offset can
+move a cutoff without changing the order within its peer set. Where correlations
+cannot be retained, independent supersets of outcomes may withhold a result.
+Missing evidence never shrinks the set of possible competitors.
+
+Use `view` to open a named stage, or omit it for the last. A drill index refers
+to the unpaged order of that stage. Retain parent indices and reconstruct
+game evidence on inspection. Results list up to eight unmatched examples per
+side, five possible additions and twelve contributing groups. Page through
+the actual stages and records for the rest. Group and record pages use the
+same generation precondition and admission limits as stat lines.
+
+All studies share the history worker. The public request budget applies
+to the resolved instructions with navigation fields reserved. Limits include
+12 connected steps, 70 season/competition reads, two million source records,
+100,000 groups per table, three million values per step and five million
+across steps. Chronology checks up to eight uncertain appearances per subject,
+300,000 expanded timeline records and 400,000 references across overlapping
+windows. Narrow the period, subject set or window for over-budget work.
+No prepared data, publication path or runtime service was added.

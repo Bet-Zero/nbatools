@@ -209,3 +209,16 @@ def test_explicit_qualified_board_uses_analytical_cutoff(column, words):
     q = ask(f"Top 8 {words} in 2023-24 minimum 15 games")
     assert q.limit is None and q.analysis.top == 8 and q.analysis.rank_by == column
     assert q.analysis.minimums[0].minimum == 15
+
+
+def test_attempt_rate_alias_and_floor():
+    q = ask("Top 6 players by free throw attempt rate minimum 100 fga in 2023-24")
+    assert q.analysis.rank_by == "fta_rate" and q.analysis.minimums[0].stat == "fga"
+
+
+@pytest.mark.parametrize("number", ["1.5", "150%"])
+def test_unbounded_free_throw_rate_is_a_ratio_unless_explicit_percent(number):
+    q = ask(
+        f"Stat lines with free throw attempt rate >= {number} and 3+ rebounds per game in 2023-24"
+    )
+    assert q.analysis.having[0].value == 1.5

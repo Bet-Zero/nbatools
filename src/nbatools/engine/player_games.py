@@ -1,6 +1,6 @@
 """Select once, qualify, group, aggregate and rank before limiting a view."""
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from itertools import groupby
 from operator import attrgetter
 
@@ -60,7 +60,7 @@ from nbatools.statistics.player_advanced_metrics import ADVANCED_INPUTS
 LABEL_FIELDS = {"player": "player_name", "team": "team_abbr", "opponent": "opponent_team_abbr"}
 
 
-def _project(rows, request, conditions):
+def _project(rows, request, conditions, extra_fields=()):
     """Do not carry a league's paired boxes into a career query for a single stat."""
     fields = {
         "team_id",
@@ -69,6 +69,7 @@ def _project(rows, request, conditions):
         "team_pts",
         "opp_pts",
         *ADVANCED_INPUTS.get(request.metric, ()),
+        *extra_fields,
     }
     for step in conditions:
         if isinstance(step, Context):
@@ -80,15 +81,17 @@ def _project(rows, request, conditions):
         if isinstance(step, Threshold) and step.owner != "subject":
             prefix = "opp_" if step.owner == "opponent" else "team_"
             fields.add(prefix + step.stat)
-            if step.stat.endswith("_pct"):
+            if step.stat.endswith("_pct") or step.stat == "fta_rate":
                 fields.update(
                     prefix + k for k in ("pts", "fga", "fgm", "fta", "ftm", "fg3m", "fg3a")
                 )
     unused = {"is_home", "is_away", "reported_minutes", "opponent_team_name"}
     if not any(isinstance(s, Threshold) and s.stat == "minutes" for s in conditions):
         unused.add("minutes_resolution")
-        if request.metric not in CLOCK_RATES | {"minutes"} and not any(
-            isinstance(s, Threshold) and s.stat in CLOCK_RATES for s in conditions
+        if (
+            "minutes" not in fields
+            and request.metric not in CLOCK_RATES | {"minutes"}
+            and not any(isinstance(s, Threshold) and s.stat in CLOCK_RATES for s in conditions)
         ):
             unused.add("exact_minutes")
     result = rows.drop(
@@ -134,6 +137,19 @@ def _combine(parts):
     return joined
 
 
+@dataclass
+class GameSource:
+    season: PlayerSeason
+    players: pd.DataFrame
+    history: MembershipEvidence
+    notes: tuple[str, ...]
+
+
+def read_games(request: AnalysisRequest, fields: set[str]) -> GameSource:
+    """Read the same verified game evidence for a named sample."""
+    return _execute(request, source_fields=fields)
+
+
 def execute(
     request: PlayerGameRequest,
     *,
@@ -141,12 +157,17 @@ def execute(
     game_slice: slice | None = None,
     group_slice: slice | None = None,
 ) -> PlayerGameResult:
+    return _execute(request, drill=drill, game_slice=game_slice, group_slice=group_slice)
+
+
+def _execute(request, *, drill=None, game_slice=None, group_slice=None, source_fields=None):
     """Read only the pinned generation across the entire calculation."""
     with data_generation_context():
         start = int(request.season[:4])
         end = int((request.end_season or request.season)[:4])
         parts = []
         witnesses = []
+        schedules = []
         conditions = list(walk_conditions(request.steps, include_players=True))
         validate_basis(request, conditions, drill)
         people = {step.player_id for step in conditions if isinstance(step, Presence)}
@@ -155,7 +176,7 @@ def execute(
         )
         if request.split_by_player:
             people.add(request.split_by_player)
-        fields = {request.calculation, *request.groups}
+        fields = {request.calculation, *request.groups, *(source_fields or ())}
         if request.calculation not in INDEPENDENT:
             fields.add(request.metric)
         if isinstance(request, AnalysisRequest):
@@ -182,7 +203,8 @@ def execute(
         player_clock = request.basis == "game" and (
             request.subject == "player"
             and (
-                request.calculation not in INDEPENDENT
+                "minutes" in (source_fields or ())
+                or request.calculation not in INDEPENDENT
                 and request.metric in clock_fields
                 or any(
                     isinstance(s, Threshold) and s.stat in clock_fields and s.owner == "subject"
@@ -281,7 +303,7 @@ def execute(
                 or drill is not None
             ):
                 notes.append(part.clock_note)
-            if "team_credited_tov" in part.rows and start != end:
+            if "team_credited_tov" in part.rows and (start != end or source_fields is not None):
                 # Historical team boxes contain only turnovers charged to a
                 # player. Align the current slice to that basis before filters.
                 for side in ("team_", "opp_"):
@@ -289,7 +311,7 @@ def execute(
             if explain_turnovers:
                 if part.rows.team_tov.isna().any():
                     notes.append(f"Team turnovers are unqualified for {int_to_season(year)}.")
-                elif "team_credited_tov" in part.rows and start == end:
+                elif "team_credited_tov" in part.rows and start == end and source_fields is None:
                     notes.append("NBA TeamGameLogs totals include team-only turnovers.")
                 else:
                     notes.append("Team turnovers include only player credits across this sample.")
@@ -357,6 +379,10 @@ def execute(
                 missing_teams.difference_update(rows.team_id.unique())
             if missing_games:
                 missing_games.difference_update(rows.game_id.unique())
+            if source_fields is not None and "team_clock" in fields:
+                schedules.append(
+                    rows[["season", "team_id", "game_id", "game_date"]].drop_duplicates()
+                )
             if request.period:
                 rows = period_rows(
                     rows,
@@ -383,7 +409,7 @@ def execute(
             elif request.player_ids and request.basis == "game":
                 parts.append(rows[rows.player_id.isin(people.union(request.player_ids))])
             else:
-                projection = _project(rows, request, conditions)
+                projection = _project(rows, request, conditions, source_fields or ())
                 parts.append(_compact(projection) if end - start >= 2 else projection)
         if (request.period or request.basis != "game") and set(request.player_ids or ()) - set(
             player_labels
@@ -414,7 +440,30 @@ def execute(
         if request.basis != "game":
             combined, credit = court_rows(request, combined)
             notes.append(credit)
+        if schedules:
+            schedule = pd.concat(schedules, ignore_index=True).sort_values(["game_date", "game_id"])
+            if request.start_date:
+                schedule = schedule[schedule.game_date >= pd.Timestamp(request.start_date)]
+            if request.end_date:
+                schedule = schedule[schedule.game_date <= pd.Timestamp(request.end_date)]
+            clock = schedule.groupby("team_id", observed=True)
+            schedule["_team_turn"] = clock.cumcount()
+            schedule["_team_first"] = 0
+            schedule["_team_last"] = clock.game_id.transform("size") - 1
+            seasons = schedule.groupby(["team_id", "season"], observed=True)
+            for name, op in (("_season_first", "min"), ("_season_last", "max")):
+                schedule[name] = seasons["_team_turn"].transform(op)
+            combined = combined.merge(
+                schedule.drop(columns=["season", "game_date"]),
+                on=["team_id", "game_id"],
+                how="left",
+                validate="many_to_one",
+            )
         source = pd.concat(witnesses, ignore_index=True) if witnesses else combined
+        if source_fields is not None:
+            return GameSource(
+                replace(part, rows=combined), source, history, tuple(dict.fromkeys(notes))
+            )
         result = _evaluate(
             request,
             replace(part, rows=combined),
@@ -558,6 +607,18 @@ def _measurable(request, rows, selection):
     return rows[~missing].copy(deep=False)
 
 
+def start_selection(request, season, players, history):
+    selection = Selection(players if players is not None else season.rows, history=history)
+    if season.ongoing and request.end_date and request.end_date > season.cutoff:
+        selection.uncertain = True
+        selection.note(f"Only finals through {season.cutoff} are included.")
+    if season.ongoing and request.start_date and request.start_date > season.cutoff:
+        raise CoverageGap(
+            f"The latest verified final is {season.cutoff}. Later games have no coverage yet."
+        )
+    return selection
+
+
 def _evaluate(
     request: PlayerGameRequest,
     season: PlayerSeason,
@@ -569,14 +630,8 @@ def _evaluate(
     history: MembershipEvidence | None = None,
     population: dict | None = None,
 ) -> PlayerGameResult:
-    selection = Selection(players if players is not None else season.rows, history=history)
-    if season.ongoing and request.end_date and request.end_date > season.cutoff:
-        selection.uncertain = True
-        selection.note(f"Only finals through {season.cutoff} are included.")
-    if season.ongoing and request.start_date and request.start_date > season.cutoff:
-        raise CoverageGap(
-            f"The latest verified final is {season.cutoff}. Later games have no coverage yet."
-        )
+    selection = start_selection(request, season, players, history)
+
     from nbatools.engine.stat_lines import legacy_ranking, summarize
 
     legacy = not isinstance(request, AnalysisRequest)

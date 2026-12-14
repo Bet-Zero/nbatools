@@ -354,6 +354,16 @@
     "precision": 2,
     "maximum_fraction": 1.0
   },
+  "fta_rate": {
+    "label": "FTA / FGA",
+    "metric": "fta_rate",
+    "calculation": "rate",
+    "inputs": ["fta", "fga"],
+    "unit": "fraction",
+    "denominator": "fga",
+    "precision": 2,
+    "maximum_fraction": null
+  },
   "efg_pct": {
     "label": "eFG%",
     "metric": "efg_pct",

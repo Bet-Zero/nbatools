@@ -18,6 +18,7 @@ export const metricLabels = {
   fg3a: "Three-point attempts",
   ftm: "Free throws made",
   fta: "Free throw attempts",
+  fta_rate: "Free throw rate (FTA / FGA)",
   fg_pct: "Field goal %",
   fg3_pct: "Three-point %",
   ft_pct: "Free throw %",
@@ -229,7 +230,8 @@ export interface GameRequest {
 }
 
 export interface SearchPage {
-  request: GameRequest;
+  request: import("./study").ResolvedRequest;
+  view?: string;
   generation?: string;
   offset?: number;
   page_size?: number;

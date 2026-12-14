@@ -43,7 +43,13 @@ INDEPENDENT = {
     "distinct_players",
     "team_games",
 }
-ATTEMPTS = {"fg_pct": "fga", "efg_pct": "fga", "ft_pct": "fta", "fg3_pct": "fg3a"}
+ATTEMPTS = {
+    "fta_rate": "fga",
+    "fg_pct": "fga",
+    "efg_pct": "fga",
+    "ft_pct": "fta",
+    "fg3_pct": "fg3a",
+}
 LABELS = {
     "pts": "PPG",
     "ast": "APG",
@@ -52,6 +58,7 @@ LABELS = {
     "stl": "SPG",
     "minutes": "MPG",
     "tov": "TOV/G",
+    "fta_rate": "FTA / FGA",
     "fg_pct": "FG%",
     "fg3_pct": "3P%",
     "ft_pct": "FT%",

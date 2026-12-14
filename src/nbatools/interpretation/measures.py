@@ -27,6 +27,7 @@ TERMS = {
     "fg3a": "3pa|3pta|3 point attempts|3 pointers attempted|threes attempted",
     "ftm": "free throws made|made free throws|free throws|free throw",
     "fta": "free throw attempts|free throws attempted",
+    "fta_rate": "free throw attempt rate|free throw rate|fta per fga|fta/fga|ftr",
     "fg_pct": "field goal percentage|field goal %|field goal%|fg%|fg percentage",
     "fg3_pct": "3p%|3pt%|3 point percentage|3 point %|3 point%",
     "ft_pct": "ft%|free throw percentage|free throw %|free throw%",
@@ -114,7 +115,7 @@ def _value(number: str, stat: str):
     fractional = stat in SHOTS or stat in {"standing_pct", "pregame_pct"}
     if number.endswith("%") and not fractional and stat not in PLAYER_RATES:
         raise Clarification("Which percentage is the threshold for?")
-    if fractional and (number.endswith("%") or value > 1):
+    if fractional and (number.endswith("%") or (value > 1 and stat != "fta_rate")):
         value /= 100
     return value
 

@@ -1,7 +1,10 @@
 import { Activity, useEffect, useRef, useState } from "react";
 import { fetchHealth } from "./api/client";
 import type { Question, SavedQuery } from "./api/savedQueryTypes";
-import type { GameRequest } from "./api/search";
+import { isStudy, type ResolvedRequest } from "./api/study";
+import StudyBuilder from "./components/study/StudyBuilder";
+import StudyAnswer from "./components/study/StudyAnswer";
+import { newStudy } from "./components/study/examples";
 import AppShell from "./components/AppShell";
 import FreshnessStatus from "./components/FreshnessStatus";
 import Loading from "./components/Loading";
@@ -31,7 +34,7 @@ export default function App() {
   const [formKey, setFormKey] = useState(0);
   const history = useQueryHistory();
   const [builder, setBuilder] = useState(false);
-  const [initial, setInitial] = useState(newRequest);
+  const [initial, setInitial] = useState<ResolvedRequest>(newRequest);
   const saved = useSavedQueries();
   const input = useRef<HTMLTextAreaElement>(null);
   const {
@@ -77,7 +80,7 @@ export default function App() {
     requestAnimationFrame(() => input.current?.focus());
   }
 
-  function editSearch(request?: GameRequest) {
+  function editSearch(request?: ResolvedRequest) {
     reset();
     // Switching modes resumes an unfinished form, including unresolved names.
     // Editing a specific answer or saved search starts from its own scope.
@@ -105,7 +108,7 @@ export default function App() {
     }
   }
   const question =
-    (builder || current?.request.analysis) && current
+    current && (builder || isStudy(current.request) || current.request.analysis)
       ? questionFor({ request: current.request })
       : { query: draft };
   const allowUpdate =
@@ -169,6 +172,28 @@ export default function App() {
                 Builder
               </Button>
             )}
+            {!current && !builder && (
+              <Button
+                size="sm"
+                onClick={() => {
+                  setLoaded(null);
+                  editSearch(newStudy());
+                }}
+              >
+                Compare & calculate
+              </Button>
+            )}
+            {builder && !current && (
+              <Button
+                size="sm"
+                onClick={() => {
+                  setLoaded(null);
+                  editSearch(isStudy(initial) ? newRequest() : newStudy());
+                }}
+              >
+                {isStudy(initial) ? "Game builder" : "Compare & calculate"}
+              </Button>
+            )}
             {current && (
               <Button size="sm" onClick={() => editSearch(current.request)}>
                 Edit search
@@ -198,16 +223,29 @@ export default function App() {
           </div>
           {formKey > 0 && (
             <Activity mode={builder && !current ? "visible" : "hidden"}>
-              <SearchForm
-                key={formKey}
-                busy={busy}
-                initial={initial}
-                onEdit={reset}
-                onSearch={(request) => {
-                  setInitial(request);
-                  void search({ request });
-                }}
-              />
+              {isStudy(initial) ? (
+                <StudyBuilder
+                  key={formKey}
+                  initial={initial}
+                  busy={busy}
+                  onEdit={reset}
+                  onSearch={(request) => {
+                    setInitial(request);
+                    void search({ request });
+                  }}
+                />
+              ) : (
+                <SearchForm
+                  key={formKey}
+                  busy={busy}
+                  initial={initial}
+                  onEdit={reset}
+                  onSearch={(request) => {
+                    setInitial(request);
+                    void search({ request });
+                  }}
+                />
+              )}
             </Activity>
           )}
         </div>
@@ -273,14 +311,23 @@ export default function App() {
         )}
         {busy && <Loading />}
         {failure && <SearchFailure issue={failure} onRetry={retry} />}
-        {current && !busy && (
-          <GameAnswer
-            result={current}
-            onBack={back}
-            onOpen={(page) => void search(page, "open")}
-            onPage={(page) => void search(page, "page")}
-          />
-        )}
+        {current &&
+          !busy &&
+          ("view" in current ? (
+            <StudyAnswer
+              result={current}
+              onBack={back}
+              onOpen={(page) => void search(page, "open")}
+              onPage={(page) => void search(page, "page")}
+            />
+          ) : (
+            <GameAnswer
+              result={current}
+              onBack={back}
+              onOpen={(page) => void search(page, "open")}
+              onPage={(page) => void search(page, "page")}
+            />
+          ))}
       </div>
     </AppShell>
   );

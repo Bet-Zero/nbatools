@@ -19,6 +19,8 @@ from nbatools.data.seasons import int_to_season
 from nbatools.data.verified import inventory
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine import page, selection, stat_lines
+from nbatools.engine.study import games, match, result
+from nbatools.engine.study.models import Source, StudyRequest
 from nbatools.statistics.stat_lines import MEASURES, VERSION
 
 INPUTS = {k for spec in MEASURES.values() for k in spec.inputs} - {"wl"}
@@ -96,6 +98,30 @@ def predicate(rows, step, *, negate=False):
     return pd.Series(result.hit.array, index=rows.index, dtype="boolean")
 
 
+def lookup(facts, reference, on):
+    """Benchmark the aligned, unique comparison keys used by the full request."""
+    import numpy as np
+
+    if not on or not set(on) <= {"season", "player", "team"} or any(k != v for k, v in on.items()):
+        raise ValueError("Only aligned season/subject keys are benchmarked")
+    keys = list(on)
+    if reference.duplicated(keys).any() or reference[keys].isna().any(axis=None):
+        raise ValueError("Reference keys must be unique and known")
+    left = facts[keys].assign(pos=np.arange(len(facts)))
+    right = reference[keys].assign(ref=np.arange(len(reference)))
+    with calculator() as db:
+        db.register("candidates", left)
+        db.register("targets", right)
+        columns = ", ".join(f'"{key}"' for key in keys)
+        answer = db.execute(
+            f"SELECT coalesce(ref,-1) AS idx FROM candidates LEFT JOIN targets "
+            f"USING ({columns}) ORDER BY pos"
+        ).df()
+        db.unregister("candidates")
+        db.unregister("targets")
+    return answer.idx.to_numpy(dtype=int)
+
+
 def digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
@@ -155,6 +181,7 @@ def install(mode, directory):
     """Instrumentation is local to a fresh measure_search process."""
     timers = dict(read=0.0, calculation=0.0, prepared_bytes=0, setup=0.0)
     execute = page.execute
+    study = result.evaluate
 
     def with_connection(request, **kwargs):
         # One restricted calculator per request, created inside the same
@@ -163,20 +190,30 @@ def install(mode, directory):
         paths = []
         if mode.startswith("parquet"):
             folder = Path(directory).resolve()
-            years = range(
-                int(request.season[:4]), int((request.end_season or request.season)[:4]) + 1
-            )
-            paths = [partition(folder, int_to_season(y), request.season_type) for y in years]
+            if isinstance(request, StudyRequest):
+                paths = [
+                    partition(folder, int_to_season(y), stage.season_type)
+                    for stage in request.stages
+                    if isinstance(stage, Source)
+                    for y in stage.years
+                ]
+            else:
+                years = range(
+                    int(request.season[:4]), int((request.end_season or request.season)[:4]) + 1
+                )
+                paths = [partition(folder, int_to_season(y), request.season_type) for y in years]
         with calculator(*paths) as db:
             token = _ACTIVE.set(db)
             timers["setup"] += monotonic() - start
             try:
-                return execute(request, **kwargs)
+                run = study if isinstance(request, StudyRequest) else execute
+                return run(request, **kwargs)
             finally:
                 _ACTIVE.reset(token)
 
     if mode != "baseline":
         page.execute = with_connection
+        result.evaluate = with_connection
 
     def timed(name, fn):
         def call(*args, **kwargs):
@@ -213,6 +250,8 @@ def install(mode, directory):
     )
     selection.threshold = timed("calculation", predicate if use_sql else selection.threshold)
     stat_lines.totals_for = timed("calculation", totals if use_sql else stat_lines.totals_for)
+    games.totals_for = stat_lines.totals_for
+    match.lookup = timed("calculation", lookup if use_sql else match.lookup)
     return timers
 
 

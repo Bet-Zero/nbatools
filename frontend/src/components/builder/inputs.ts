@@ -9,7 +9,10 @@ import type {
   PlayerCondition,
 } from "../../api/search";
 
-export function useIdentities({ season, season_type }: GameRequest) {
+export function useIdentities({
+  season,
+  season_type,
+}: Pick<GameRequest, "season" | "season_type">) {
   const [loaded, setLoaded] = useState<{
     key: string;
     data: Identities | null;

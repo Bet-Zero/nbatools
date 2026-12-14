@@ -220,7 +220,9 @@ def _read_line(text):
             value = float(n.rstrip("%"))
             if n.endswith("%") and MEASURES[col].unit != "fraction":
                 raise Clarification("Which rate is that percentage for?")
-            if MEASURES[col].unit == "fraction" and (n.endswith("%") or value > 1):
+            if MEASURES[col].unit == "fraction" and (
+                n.endswith("%") or (value > 1 and col != "fta_rate")
+            ):
                 value = float(Decimal(n.rstrip("%")) / 100)
             add(col)
             having.append(dict(column=col, op=_OPS[sign], value=value))

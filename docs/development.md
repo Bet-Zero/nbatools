@@ -190,11 +190,13 @@ the plain FG% boards improved from 0/30 to 29/30 complete. The earlier
 the improvement was 3/30 to 30/30. Candidate `clocks-92425ddae92e39a0e060630d`
 is builder evidence only.
 
-Continue on `codex/nba-tools-bc-production-gate` from the accepted mirror.
-The window and population-scope carryovers are covered. Next are B and C
-under [the agreed plan](engine-expansion-plan.md#6-deliveries-b-through-d)
-with one combined independent review. Keep pandas and recheck DuckDB on
-the first demanding comparison. Release and hosted checks stay separate.
+[Draft #855](https://github.com/Bet-Zero/nbatools/pull/855) compares
+`codex/nba-tools-bc-production-gate` with the accepted mirror. The carryovers,
+[B/C analysis](architecture.md#named-stages) and local product are implemented.
+Finish validation and request one combined independent review under
+[the agreed plan](engine-expansion-plan.md#6-deliveries-b-through-d).
+[Draft #856](https://github.com/Bet-Zero/nbatools/pull/856) is a separate,
+inactive review bootstrap. Release and hosted checks stay separate.
 
 ## Stat-line checks
 
