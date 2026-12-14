@@ -81,8 +81,9 @@ on its warm run and disclosed incomplete evidence.
 
 ## Release checks
 
-CI targets `main`, the clean successor and the accepted A mirror. The review
-branch disables automatic Git deployments. Use a full clone and read-only CI.
+CI checks PRs against `main`, the clean successor, the accepted A mirror and
+the accepted B/C branch. The review branches disable automatic Git deployments.
+Use a full clone and read-only CI.
 Run the five checks above after `make setup`, then both audits.
 
 ```sh
@@ -182,24 +183,21 @@ only after the next real automatic update is visible on the website within
 
 ## Expansion checkpoint
 
-Claude passed Delivery A at `14066bbf85d5b347f2bab89d4acfd3e0bea87143`.
-Its public mirror `8386032e` has an identical tree over rebuild `721f5f4a`
-with public commit metadata. On held `qualified-current-core-2026-v2-20261205`
-the plain FG% boards improved from 0/30 to 29/30 complete. The earlier
-3/30 mixed in playoff boards. With the separate per-game attempt filter
-the improvement was 3/30 to 30/30. Candidate `clocks-92425ddae92e39a0e060630d`
-is builder evidence only.
-
-[Draft #855](https://github.com/Bet-Zero/nbatools/pull/855) compares
-`codex/nba-tools-bc-production-gate` with the accepted mirror. Code through
-`45df6615246fb2487b59c7c524133d6a48aa639a` implements both carryovers and
-[B/C](architecture.md#named-stages) locally. Keep [pandas](#local-calculator-comparison).
-Use the exact PR head for one independent B/C review under the
-[agreed plan](engine-expansion-plan.md#6-deliveries-b-through-d).
-Record the verdict and generation before proceeding. No Claude result yet.
-[Draft #856](https://github.com/Bet-Zero/nbatools/pull/856) needs a separate,
-authorized default-branch bootstrap and confirmed included Claude access.
-Keep D, deployment and release qualification separate.
+Claude passed A at `14066bbf` (identical public tree `8386032e`) and
+[B/C in #855](https://github.com/Bet-Zero/nbatools/pull/855#issuecomment-7707579762)
+at `4e40d5371007b5d5189e2d1b5e19aab7a716f8bb`. Keep
+[pandas](#local-calculator-comparison). The next step is independent review
+of the exact `codex/nba-tools-d-production-gate` PR head against that B/C base.
+Code through `09329000d0b51ae36533cd154fb9a235f5f35043` covers milestone
+assurance, bounded windows and [finer records](architecture.md#named-stages).
+Check [product examples](product.md#compare-and-calculate-locally) and
+`tests/engine/test_{real_period,period,action}_studies.py` against
+`qualified-current-core-2026-v2-20261205` and local candidate
+`clocks-92425ddae92e39a0e060630d` [where covered](data.md#records-within-a-game).
+Record the independent verdict with the revision and data. No release.
+[Draft #856](https://github.com/Bet-Zero/nbatools/pull/856) at `945ccc8f`
+stays inactive pending confirmed included Claude access and separately
+authorized, deployment-safe default-branch setup.
 
 ## Stat-line checks
 

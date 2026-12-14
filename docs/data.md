@@ -17,6 +17,53 @@ roster, court and history evidence. A validated snapshot can be stale.
 Freshness uses final-game dates and validation evidence. Readiness also checks
 the active season against due games after a 24-hour allowance.
 
+### Records within a game
+
+Both snapshots have the same period files. The counts below come from matching
+player and team boxes to the final games. An appearance here is one player
+with time or a credit in one view. Quarters and halves overlap.
+
+| Competition | Accepted finals | With overtime | Player appearances across all views | Player games with later credit differences |
+| --- | ---: | ---: | ---: | ---: |
+| 2024–25 regular season | 1,230 | 60 | 138,488 | 8 |
+| 2025–26 regular season | 1,230 | 54 | 141,073 | 18 |
+| 2025–26 playoffs | 85 | 5 | 9,584 | 28 |
+
+The 84 finals of the 2024–25 playoffs have repeated full-game figures in
+the period files. Reject the competition for period questions. No other season
+has qualified periods. Individual scorer reports and correction witnesses
+cannot provide a complete 2026–27 sample. Later differences affect plus/minus
+and, in the 2025–26 regular season, one FGA and some rebound, block and turnover
+credits. See [how affected inputs are handled](statistics.md#period-samples).
+
+Both snapshots have five verified starters per side for the four completed
+competitions above, including the rejected playoff period files. The rebuilt
+snapshot adds the 355 current games. Full-game boxes establish dated player
+and team IDs. The 30 historical roster files (13,268 rows) are season snapshots.
+The rebuilt directory (1,018 rows) and current service records (492 players)
+help with identity and career questions. None establishes exact transactions,
+continuous roster spells or coaching tenures. Inactive lists cover the 2023–24
+and 2024–25 regular seasons. Specific absence reasons cover only 18 regular
+season games in 2025–26.
+
+The following extra court evidence belongs to the rebuilt snapshot only.
+All three games are from the 2025–26 regular season.
+
+| Evidence | Verified scope | What it can establish |
+| --- | --- | --- |
+| Ordered play-by-play and original NBA actions | `0022500003`, `0022500622`, `0022500726` · 1,750 actions, 536 attempts, 143 assists | Credited clutch actions, attempts, assisted makes and three-point areas. No playoff sample. |
+| Matched rotations | First two games · 96 player on/off rows | Minutes and differential. The third game's stint differentials fail reconciliation. |
+| Season lineups | 2,594 five-player units at the published 10-minute minimum | Unit minutes and published season rates only. |
+
+The 402 substitution actions need an ordered join to verified five-player
+intervals, including ties on the clock and checks against scores and minutes.
+The separate historical rotation witnesses address participation only.
+Whole-game team possession counts support the [covered ratings](statistics.md#capabilities-and-data-coverage).
+There is no verified event-level possession boundary, second-chance attribution,
+shot-lineup join, defender assignment or tracking feed. Each needs independent
+qualification. For example, multiple offensive rebounds on a trip and a
+substitution before the basket require explicit possession and lineup rules.
+
 ## Storage and source evidence
 
 - Historical acquisition uses NBA Stats through `nba_api`. Cloud acquisition

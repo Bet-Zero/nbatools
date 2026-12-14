@@ -15,9 +15,9 @@ from the separately built local candidate.
 | Positions and service | Season rosters include traded players. Use the historical NBA directory for first-season evidence and missing positions only in the last listed season. Some historical player-seasons lack position (697), exact service (1,555) or rookie evidence (93). |
 | Participation and playing time | The 60 completed competitions still contain 3,586 unresolved appearances. Uncertainty can affect counts, averages, eligibility and ordering. The current slice has verified participation. |
 | Game ratings and pace | Regular season 2024–25, both 2025–26 competitions and current regular season. Other seasons require the complete team sample and a matching published season statistic. |
-| Periods and roles | Concentrated in 2024–25 and 2025–26. Reject inconsistent 2024–25 playoff period boxes. Current starter evidence is separate from period scores. |
+| Periods and roles | [2,545 verified games](data.md#records-within-a-game) in the 2024–25 regular season and both 2025–26 competitions. The 2024–25 playoffs and current season have separate starter evidence. |
 | National broadcasts and reported rest | The qualified schedule lists 306 regular-season and 85 playoff games in 2025–26 and 76 current games. Reported rest needs case-specific official reasons. Unreported absences cannot supply a reason. |
-| Clutch, on/off and lineups | The limited real samples below require their own evidence. They never inherit league-wide box coverage. |
+| Shots, clutch, on/off and lineups | Three games have ordered actions, including credited assists and three-point areas. Two have matched rotations. Lineups are season totals only. See [court evidence](data.md#records-within-a-game). |
 
 ## Whose games count?
 

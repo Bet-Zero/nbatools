@@ -168,9 +168,9 @@ calculated comparisons. It limits summaries to a million eligible records and
 100,000 groups. Keep the subject in each grouping and each minimum. A
 minimum can use up to four applicable game keys independently of the
 summary. Peer keys must be a proper subset of the summary keys.
-Use the single-measure
-path for period, lineup, event, on/off and sequence searches. The frontend
-catalog is checked against the Python definitions in the engine tests.
+Existing single-measure period, lineup, event, on/off and sequence requests
+retain their contract. Use named stages for new record combinations. The
+frontend catalog is checked against the Python definitions in the engine tests.
 
 ## Named stages
 
@@ -183,11 +183,46 @@ columns, apply group tests and rank within explicit peers, in that order.
 
 | Stage | Grain and inputs |
 | --- | --- |
-| games | Ordered player appearances or team games, optional set, date, ranges and clock, then keyed minimums and summaries |
+| games | Player or team records, optional set, date, ranges and clock, then keyed minimums and summaries |
 | ratings | Verified completed season and team, preserving teams with missing scores |
 | match | Unique pair or many-to-one benchmark on all right-side keys, with stage-qualified columns |
 | derive | Calculations on selected rows of an earlier result |
 | summary | Group by a subset of source keys and aggregate, including distinct counts and weighted means |
+
+A games stage defaults to a full game. For period boxes set `period` to
+`Q1`–`Q4`, `H1`, `H2`, `OT`, `quarters` or `halves`. The last two require
+`period` in the groups and minimums. Pick one period before applying a clock.
+`period_result` groups by W/L/T, while `outcome` uses the final. The
+[reader](../src/nbatools/data/period_samples.py) checks the full competition
+before filtering, reuses the verified partition within a request and keeps
+final scores separate. For example, the CLI and `/structured-query` both
+accept this question about scoring in quarters lost during wins.
+
+```json
+{"version":"2","stages":[
+  {"kind":"games","name":"quarters","season":"2024-25","season_type":"Regular Season",
+   "subject":"team","period":"quarters","by":["team","period"],
+   "steps":[{"wl":"W"},{"stat":"margin","max_value":0,"strict_max":true}],
+   "minimums":[{"stat":"games","minimum":10,"by":["team","period"]}],
+   "measures":["avg_pts","avg_margin","avg_final_margin"],
+   "rank":{"column":"avg_pts","order":"desc","within":["period"],"top":3}}
+]}
+```
+
+For a single competition with explicit `game_ids`, set `basis` to `shots` or
+`clutch`. Shot filters live under `shots`. Use `period` there for event time,
+`clutch` for a late close score, `assisted_by` for player IDs or `zone` for
+`all`, `two`, `three`, `corner`, `left_corner`, `right_corner` or `above_break`.
+The [reader](../src/nbatools/data/optional.py) verifies the court receipt
+and dependencies, then qualifies the sequence against full boxes. The limit
+is 100,000 actions per competition file before filtering. Matching actions
+roll up to the subject and game for selection. A passer split adds one key
+and restricts the records to credited makes. Keep `passer` in each minimum.
+A later player sample can use `"on":{"player":"passer"}` to match those IDs.
+Drilling reconstructs the contributing actions with original sequence,
+clock, score, actor, location where verified and assist credit. See
+[definitions](statistics.md#credited-actions-and-field-goals) and
+[source limits](data.md#records-within-a-game).
 
 The [executor](../src/nbatools/engine/study/execution.py) pins the generation
 and reuses identical game selections. Each table holds unpaged keys, measured
