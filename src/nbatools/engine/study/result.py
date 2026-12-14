@@ -12,6 +12,7 @@ from nbatools.engine.study.execution import evaluate
 from nbatools.engine.study.models import Games, Ratings
 from nbatools.engine.study.table import guard
 from nbatools.engine.summary import SHOTS, games, number
+from nbatools.engine.support import record_observations
 from nbatools.statistics.aggregate_metrics import shooting_basis
 from nbatools.statistics.studies import STUDY_VERSION
 
@@ -147,7 +148,10 @@ def _support(study, name, index, start, stop):
             if not positions:
                 continue
             frame = rows.iloc[positions]
-            for game, (_, r) in zip(games(frame), frame.iterrows(), strict=True):
+            inputs = record_observations(stage, frame) if stage.period else None
+            for j, (game, (_, r)) in enumerate(zip(games(frame), frame.iterrows(), strict=True)):
+                if inputs is not None:
+                    game.stats.update(inputs[j])
                 refs = []
                 for op in ("member", "boundary"):
                     binding = getattr(stage, op)
@@ -180,6 +184,7 @@ def render(study, *, generation, view=None, offset=0, page_size=20, drill=None):
         t = study.tables[stage.name]
         stage_info.append(
             dict(
+                **({"period": stage.period} if isinstance(stage, Games) and stage.period else {}),
                 name=stage.name,
                 kind=stage.kind,
                 keys=t.shape.keys,

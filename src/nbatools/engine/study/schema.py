@@ -3,7 +3,17 @@
 from dataclasses import dataclass
 from typing import get_args
 
-from nbatools.engine.models import BoxMetric, Group, Last, PlayerGameRequest, Shooting
+from nbatools.data.period_samples import FAMILIES
+from nbatools.engine.models import (
+    BoxMetric,
+    Group,
+    Last,
+    PlayerGameRequest,
+    Presence,
+    Shooting,
+    Threshold,
+    walk_conditions,
+)
 from nbatools.engine.study.models import Derive, Games, Match, Ratings, Source, Summary
 from nbatools.statistics.studies import (
     DATES,
@@ -21,11 +31,29 @@ RANGE_METRICS = {
     "rest_advantage",
     "age",
     "margin",
+    "final_margin",
+    "final_abs_margin",
+    "game_pts",
+    "final_team_pts",
+    "final_opp_pts",
+    "overtimes",
     "team_pts",
     "opp_pts",
     "gap",
 }
-GAME_KEYS = {"season", "player", "opponent", "team", "game", "venue", "outcome", "month", "decade"}
+GAME_KEYS = {
+    "period",
+    "period_result",
+    "season",
+    "player",
+    "opponent",
+    "team",
+    "game",
+    "venue",
+    "outcome",
+    "month",
+    "decade",
+}
 SIDES = {"team", "opponent"}
 
 
@@ -46,6 +74,8 @@ def _set_binding(stage, binding, parent):
     _unique(list(fields.values()))
     if set(fields.values()) != set(parent.keys) or not set(fields) <= GAME_KEYS:
         raise ValueError("Match all keys of the earlier set")
+    if set(fields) & {"period", "period_result"} and not stage.period:
+        raise ValueError("A period key needs period facts in both samples")
     if "player" in fields and stage.subject != "player":
         raise ValueError("Player membership needs player appearances")
     for src, dst in fields.items():
@@ -53,8 +83,50 @@ def _set_binding(stage, binding, parent):
             raise ValueError("Match corresponding identities and periods")
 
 
+def _record_scope(stage):
+    w = stage.window
+    if not stage.period:
+        if any(
+            b.stat
+            in {"final_margin", "final_abs_margin", "game_pts", "final_team_pts", "final_opp_pts"}
+            for b in stage.bands
+        ):
+            raise ValueError("Use the game box for full-game ranges or choose a period")
+        return
+    if w and (w.reset == "career" or w.mode.endswith("_move")):
+        raise ValueError(
+            "Establish career starts and team changes on full games before selecting periods"
+        )
+    steps = stage.steps + (w.after if w else ())
+    for condition in walk_conditions(steps):
+        if isinstance(condition, Presence):
+            raise ValueError("Select full-game presence in a prior games step and match game IDs")
+        if isinstance(condition, Threshold) and condition.stat in {
+            "pace",
+            "off_rating",
+            "def_rating",
+            "net_rating",
+            "clutch_events",
+        }:
+            raise ValueError("Period boxes do not establish possession rates or clutch events")
+    if stage.period in FAMILIES:
+        if "period" not in stage.groups or "period" in stage.subtotals:
+            raise ValueError("Keep the period key when comparing quarters or halves")
+        if any("period" not in rule.by for rule in stage.minimums):
+            raise ValueError("Apply each minimum separately by period")
+        if (
+            stage.opposed
+            or w
+            or any(isinstance(step, Last) for step in steps)
+            or any(b.stat == "gap" for b in stage.bands)
+            or "avg_gap" in stage.measures
+        ):
+            raise ValueError("Choose one period per sample for a clock or opposing appearances")
+
+
 def _games(stage, previous):
     req = stage.selection()
+    _record_scope(stage)
     keys = stage.keys
     _unique(keys)
     _unique(stage.measures)
@@ -70,7 +142,7 @@ def _games(stage, previous):
         raise ValueError("Specify increasing numeric breaks and distinct range names")
     if stage.subject == "team" and any(b.stat == "age" for b in stage.bands):
         raise ValueError("Age requires player appearances")
-    if stage.grid and not (stage.bands or {"outcome", "venue"} & set(keys)):
+    if stage.grid and not (stage.bands or {"outcome", "venue", "period_result"} & set(keys)):
         raise ValueError("Choose ranges, outcome or venue for a grid")
     if stage.grid and stage.rank:
         raise ValueError("Rank observed groups separately from empty grid cells")
@@ -130,12 +202,14 @@ def _games(stage, previous):
             raise ValueError("Keep distinct windows separate")
         if w.max_gap and w.mode in ("first", "last"):
             keys = keys + ("stretch",)
-    columns = {"games": game_column(GAME_MEASURES["games"])}
+    columns = {"games": game_column(GAME_MEASURES["games"], stage.period)}
     for name in stage.measures:
         spec = GAME_MEASURES[name]
         if stage.subject not in spec.subjects:
             raise ValueError("Check the subject of this measure")
-        columns[name] = game_column(spec)
+        if spec.basis == "period" and not stage.period:
+            raise ValueError("Select a period to use this measure")
+        columns[name] = game_column(spec, stage.period)
     if "avg_gap" in columns:
         columns["intervals"] = Column("Games with a predecessor", "intervals", "intervals", 0)
     for date in sorted(DATES):

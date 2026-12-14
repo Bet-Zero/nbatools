@@ -145,9 +145,9 @@ class GameSource:
     notes: tuple[str, ...]
 
 
-def read_games(request: AnalysisRequest, fields: set[str]) -> GameSource:
+def read_games(request: AnalysisRequest, fields: set[str], *, period_cache=None) -> GameSource:
     """Read the same verified game evidence for a named sample."""
-    return _execute(request, source_fields=fields)
+    return _execute(request, source_fields=fields, period_cache=period_cache)
 
 
 def execute(
@@ -160,7 +160,9 @@ def execute(
     return _execute(request, drill=drill, game_slice=game_slice, group_slice=group_slice)
 
 
-def _execute(request, *, drill=None, game_slice=None, group_slice=None, source_fields=None):
+def _execute(
+    request, *, drill=None, game_slice=None, group_slice=None, source_fields=None, period_cache=None
+):
     """Read only the pinned generation across the entire calculation."""
     with data_generation_context():
         start = int(request.season[:4])
@@ -248,6 +250,7 @@ def _execute(request, *, drill=None, game_slice=None, group_slice=None, source_f
             and not request.period
         )
         if request.period:
+            fields.add("overtimes")
             if people or fields & RATINGS or request.sequence:
                 raise UnsupportedOperation(
                     "Separate period boxes from full-game presence, ratings and runs."
@@ -257,8 +260,24 @@ def _execute(request, *, drill=None, game_slice=None, group_slice=None, source_f
                 "Individual stat credits can differ from later full-game corrections. "
                 "Wins and losses refer to the final game outcome."
             )
+            if source_fields is not None:
+                notes.append(
+                    "Box statistics and margin use the selected period. Final score, outcome, "
+                    "starter role, venue, rest and opponent are game facts. "
+                    "A tied period is possible."
+                )
+                if request.subject == "player":
+                    notes.append(
+                        "The denominator counts only participating periods. Time at a displayed "
+                        "zero with activity is unverified. A period appearance does not "
+                        "prove shared minutes."
+                    )
         if request.period == "OT":
-            notes.append("Overtime combines every extra period in a game.")
+            notes.append(
+                "Overtime combines every extra period in a game. Each overtime game counts once."
+            )
+        elif request.period:
+            notes.append("Regulation quarters and halves exclude all overtime.")
         missing_teams = set(request.team_ids or ()) | set(request.opponent_ids or ())
         for step in conditions:
             if isinstance(step, Teams):
@@ -390,6 +409,8 @@ def _execute(request, *, drill=None, game_slice=None, group_slice=None, source_f
                     request.season_type,
                     request.period,
                     player=request.subject == "player",
+                    cache=period_cache,
+                    notes=notes if source_fields is not None else None,
                 )
             if request.subject == "team":
                 teams = team_rows(rows).drop(columns=[*POPULATION, "role"], errors="ignore")

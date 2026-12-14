@@ -33,6 +33,7 @@ def evaluate(request: StudyRequest, *, inspect=False) -> Study:
     # Reuse shared evidence for repeated selections (e.g. adjacent team spells).
     # Only retain frames between their first and last use.
     cache = {}
+    periods = {}
     work = 0
     cells = 0
     for stage in request.stages:
@@ -42,7 +43,8 @@ def evaluate(request: StudyRequest, *, inspect=False) -> Study:
             req = stage.read_request()
             key = req.model_dump_json()
             if key not in cache:
-                cache[key] = player_games.read_games(req, fields[key])
+                extras = {"period_cache": periods} if req.period else {}
+                cache[key] = player_games.read_games(req, fields[key], **extras)
             source = cache[key]
             cutoffs[stage.name] = source.season.cutoff
             work += len(source.season.rows)

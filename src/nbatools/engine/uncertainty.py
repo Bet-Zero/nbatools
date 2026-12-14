@@ -77,11 +77,11 @@ def _links(request, facts, optional):
             else facts[stat].to_numpy(dtype=float, na_value=np.nan)
         )
         unknown = np.isnan(amounts)
-        if (unknown & ~optional).any() or np.isinf(amounts).any() or (amounts < 0).any():
+        if np.isinf(amounts).any() or (amounts < 0).any():
             return None
         code = facts.groupby(list(keys), observed=True).ngroup().to_numpy()
-        lower = np.bincount(code, weights=np.where(optional, 0, amounts))
-        # Missing optional attempts can never undo a minimum already met.
+        lower = np.bincount(code, weights=np.where(optional | unknown, 0, amounts))
+        # Missing attempts can never undo a minimum already met.
         # Where the floor is open, keep the unknown credit on that key.
         upper = np.bincount(code, weights=np.where(unknown, minimum, amounts))
         available &= upper[code] >= minimum
@@ -95,7 +95,7 @@ def _links(request, facts, optional):
         for pos, i in enumerate(np.flatnonzero(gate >= 0)):
             if pos % 4096 == 0:
                 remaining_query_work()
-            links[i].append(Link(gate[i], amounts[i] if optional[i] else 0))
+            links[i].append(Link(gate[i], amounts[i] if optional[i] or unknown[i] else 0))
     return available, links, deficits
 
 
@@ -210,10 +210,20 @@ def _increments(groups, links, credits, optional, deficits, width):
         if not ids:
             continue
         # Records with the same effects on every test and sum are interchangeable.
-        effects = Counter(
-            (optional[i], groups[i], tuple(links[i]), credits[i] if groups[i] >= 0 else ())
-            for i in component
-        )
+        effects = Counter()
+        open_rules = set()
+        for i in component:
+            rules = tuple(links[i])
+            if not optional[i] and any(np.isnan(link.amount) for link in rules):
+                # Known games stay together. One switch per missing floor
+                # admits either outcome without inventing a shot count.
+                open_rules.update(link.rule for link in rules if np.isnan(link.amount))
+                rules = tuple(
+                    link._replace(amount=0) if np.isnan(link.amount) else link for link in rules
+                )
+            effects[optional[i], groups[i], rules, credits[i] if groups[i] >= 0 else ()] += 1
+        for rule in sorted(open_rules):
+            effects[True, -1, (Link(rule, deficits[rule]),), ()] += 1
         if any(np.isnan(link.amount) for _, _, rules, _ in effects for link in rules):
             yield ids, None, False, "Some groups lack attempt evidence needed to decide a minimum."
             continue
@@ -279,7 +289,11 @@ def _affected(request, matched, possible, keys, inputs, windows):
     if any(floors(request)):
         # Project first. A career can have hundreds of columns but only
         # the measure and floor inputs are needed for these subjects.
-        known = matched.reindex(columns=cols).loc[matched[subject].isin(possible[subject])]
+        affected = set(possible[subject])
+        for _, stat, _ in floors(request):
+            if stat != "games" and stat in matched and matched[stat].isna().any():
+                affected.update(matched.loc[matched[stat].isna(), subject])
+        known = matched.reindex(columns=cols).loc[matched[subject].isin(affected)]
         facts = pd.concat([known, additions])
     else:
         facts = additions

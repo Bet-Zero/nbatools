@@ -46,11 +46,25 @@ def eligible_rows(request, matched, selection, *, partitions=()):
             if stat == "games":
                 eligible &= grouped.game_id.transform("size").ge(minimum)
             else:
-                if stat not in matched or matched[stat].isna().any():
+                if stat not in matched or (not request.named_sample and matched[stat].isna().any()):
                     raise CoverageGap(
                         "Missing shot attempts prevent testing the requested minimum."
                     )
-                eligible &= grouped[stat].transform("sum").ge(minimum)
+                lower = grouped[stat].transform("sum")
+                if matched[stat].isna().any():
+                    missing = grouped[stat].transform("count").lt(grouped.game_id.transform("size"))
+                    if (missing & lower.lt(minimum)).any():
+                        if partitions:
+                            raise CoverageGap(
+                                "Missing attempts leave a minimum undecided. Narrow the sample "
+                                "or remove the attempt minimum to inspect the records."
+                            )
+                        # An unknown attempt count may release the entire floor group.
+                        # Use the same joint resolver as for a disputed appearance.
+                        if selection.unresolved is None:
+                            selection.unresolved = matched.iloc[:0].copy()
+                        selection.note("Missing attempts can affect qualification for a minimum.")
+                eligible &= lower.ge(minimum)
     needed = request.sample_keys if isinstance(request, AnalysisRequest) else set(request.groups)
     attributes = sorted(needed & {"role", "position", "division", "conference", "round", "series"})
     if attributes:

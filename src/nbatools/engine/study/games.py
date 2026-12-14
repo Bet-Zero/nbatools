@@ -98,7 +98,11 @@ def _grid(stage, table):
     if not stage.grid or table.keys.empty:
         return
     axes = {band.id: _band_names(band) for band in stage.bands}
-    for key, domain in (("venue", ["home", "away", "neutral"]), ("outcome", ["W", "L"])):
+    for key, domain in (
+        ("venue", ["home", "away", "neutral"]),
+        ("outcome", ["W", "L"]),
+        ("period_result", ["W", "L", "T"]),
+    ):
         if key in table.keys:
             axes[key] = domain
     others = [c for c in table.keys if c not in axes]

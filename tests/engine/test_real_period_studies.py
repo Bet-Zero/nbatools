@@ -1,0 +1,255 @@
+"""Derive qualifications, denominators and supporting IDs directly from the source CSVs."""
+
+import csv
+from collections import defaultdict
+from fractions import Fraction
+
+import pytest
+
+from nbatools.data.player_games import CoverageGap
+from nbatools.engine.page import Page, answer
+
+pytestmark = pytest.mark.needs_data
+REG = "2024-25_regular_season"
+POST = "2025-26_playoffs"
+BOX = "minutes pts fgm fga fg3m fg3a ftm fta oreb dreb reb ast stl blk tov pf plus_minus".split()
+
+
+def source(root, name, key=REG):
+    with (root / "raw" / name / (key + ".csv")).open(encoding="utf-8-sig", newline="") as f:
+        for row in csv.DictReader(f):
+            row["game_id"] = row["game_id"].zfill(10)
+            yield row
+
+
+def plays(row):
+    return any(float(row[k]) != 0 for k in BOX)
+
+
+def total(rows, stat):
+    return sum(int(float(r[stat])) for r in rows)
+
+
+def side(r):
+    return r["game_id"], r["team_id"]
+
+
+def ordered(rows):
+    return [
+        r["game_id"]
+        for r in sorted(rows, key=lambda r: (r["game_date"], r["game_id"]), reverse=True)
+    ]
+
+
+def stage(period, **kw):
+    return (
+        dict(
+            kind="games",
+            name="sample",
+            period=period,
+            season="2024-25",
+            season_type="Regular Season",
+            measures=["avg_pts", "total_pts", "fg_pct"],
+        )
+        | kw
+    )
+
+
+def query(*stages, **kw):
+    return answer(Page(request=dict(version="2", stages=stages), **kw))
+
+
+def test_bench_in_road_wins_and_complete_player_sample(restored_data):
+    teams = {side(r): r for r in source(restored_data, "team_game_stats")}
+    roles = {
+        (side(r), r["player_id"]): r["starter_flag"]
+        for r in source(restored_data, "player_game_starter_roles")
+    }
+    groups = defaultdict(list)
+    for r in source(restored_data, "player_game_period_stats"):
+        if r["period_value"] != "4" or not plays(r):
+            continue
+        g = teams[side(r)]
+        if g["is_away"] == "1" and g["wl"] == "W" and roles[side(r), r["player_id"]] == "0":
+            groups[int(r["player_id"])].append(r)
+    expected = {k: Fraction(total(v, "pts"), len(v)) for k, v in groups.items() if len(v) >= 15}
+    sample = stage(
+        "Q4",
+        steps=[dict(wl="W"), dict(venue="away"), dict(field="role", value="bench")],
+        minimums=[dict(stat="games", by=["player"], minimum=15)],
+        rank=dict(order="desc", column="avg_pts", top=5),
+    )
+    result = query(sample)
+    assert result["complete"] and result["columns"]["avg_pts"]["unit"] == "PTS/Q"
+    assert result["stages"][0]["excluded"]["minimum_or_keys"] == sum(
+        len(v) for v in groups.values() if len(v) < 15
+    )
+    assert [r["keys"]["player"] for r in result["rows"]] == sorted(
+        expected, key=expected.get, reverse=True
+    )[:5]
+    for i, row in enumerate(result["rows"]):
+        pid = row["keys"]["player"]
+        assert row["rank"] == i + 1 and row["values"]["avg_pts"] == float(expected[pid])
+        assert row["values"]["games"] == len(groups[pid])
+        assert row["rate_inputs"]["fg_pct"] == [total(groups[pid], k) for k in ("fgm", "fga")]
+    records = query(sample, generation=restored_data.name, drill=0)["support"]["records"]
+    player = result["rows"][0]["keys"]["player"]
+    assert [r["game"]["game_id"] for r in records] == ordered(groups[player])
+    assert all(
+        r["game"]["stats"]["role"] == "bench" and r["game"]["stats"]["period"] == "Q4"
+        for r in records
+    )
+
+
+def test_final_winners_losing_q3_feed_fourth_quarter_effective_shooting(restored_data):
+    teams = {side(r): r for r in source(restored_data, "team_game_stats")}
+    q3 = {
+        side(r): r
+        for r in source(restored_data, "team_game_period_stats")
+        if r["period_value"] == "3"
+    }
+    winners = defaultdict(list)
+    for key, r in q3.items():
+        if teams[key]["wl"] == "W" and float(r["pts"]) < float(
+            q3[key[0], r["opponent_team_id"]]["pts"]
+        ):
+            winners[int(key[1])].append(r)
+    eligible = {side(r) for rs in winners.values() for r in rs}
+    grouped = defaultdict(list)
+    for r in source(restored_data, "player_game_period_stats"):
+        if r["period_value"] == "4" and side(r) in eligible and plays(r):
+            grouped[int(r["player_id"])].append(r)
+    expected = {
+        pid: Fraction(2 * total(rows, "fgm") + total(rows, "fg3m"), 2 * total(rows, "fga"))
+        for pid, rows in grouped.items()
+        if total(rows, "fga") >= 35
+    }
+    first = stage(
+        "Q3",
+        subject="team",
+        name="won",
+        steps=[dict(wl="W"), dict(stat="margin", max_value=0, strict_max=True)],
+        measures=["total_pts", "period_losses", "wins", "avg_margin", "avg_final_margin"],
+    )
+    leaders = query(first | dict(rank=dict(column="games", order="desc", top=5)))
+    cutoff = sorted(map(len, winners.values()), reverse=True)[4]
+    assert leaders["complete"] and len(leaders["rows"]) == 6
+    assert {r["keys"]["team"] for r in leaders["rows"]} == {
+        k for k, v in winners.items() if len(v) >= cutoff
+    }
+    for row in leaders["rows"]:
+        selected = winners[row["keys"]["team"]]
+        assert row["values"]["period_losses"] == row["values"]["wins"] == len(selected)
+        assert row["rank"] == 1 + sum(len(v) > len(selected) for v in winners.values())
+        assert row["values"]["total_pts"] == total(selected, "pts")
+    first["by"] = ["team", "game"]
+    second = stage(
+        "Q4",
+        member=dict(stage="won", on=dict(team="team", game="game")),
+        measures=["efg_pct", "total_pts", "total_fga"],
+        minimums=[dict(by=["player"], stat="fga", minimum=35)],
+        rank=dict(column="efg_pct", order="desc", top=5),
+    )
+    result = query(first, second)
+    assert result["complete"] and result["stages"][0]["groups"] == len(eligible)
+    assert result["stages"][1]["inputs"] == len(expected)
+    assert [r["keys"]["player"] for r in result["rows"]] == sorted(
+        expected, key=expected.get, reverse=True
+    )[:5]
+    for row in result["rows"]:
+        pid = row["keys"]["player"]
+        rows = grouped[pid]
+        assert row["values"]["efg_pct"] == float(expected[pid])
+        assert row["values"]["total_pts"] == total(rows, "pts")
+        assert row["rate_inputs"]["efg_pct"] == [
+            total(rows, "fgm") + total(rows, "fg3m") / 2,
+            total(rows, "fga"),
+        ]
+    inspected = query(first, second, generation=restored_data.name, drill=0)["support"]
+    assert [r["game"]["game_id"] for r in inspected["records"]] == ordered(
+        grouped[result["rows"][0]["keys"]["player"]]
+    )
+    for record in inspected["records"]:
+        link = record["links"][0]["row"]
+        assert link["keys"]["game"] == record["game"]["game_id"]
+        assert link["values"]["avg_margin"] < 0 < link["values"]["avg_final_margin"]
+
+
+def test_two_playoff_period_populations_and_paged_inspection(restored_data):
+    data = defaultdict(lambda: [[], []])
+    for r in source(restored_data, "player_game_period_stats", POST):
+        if r["period_value"] in {"1", "4"} and plays(r):
+            data[int(r["player_id"])][int(r["period_value"] == "4")].append(r)
+    expected = {
+        pid: Fraction(total(b, "pts"), len(b)) - Fraction(total(a, "pts"), len(a))
+        for pid, (a, b) in data.items()
+        if min(len(a), len(b)) >= 10
+    }
+    stages = [
+        stage(
+            code,
+            name=name,
+            season="2025-26",
+            season_type="Playoffs",
+            minimums=[dict(by=["player"], stat="games", minimum=10)],
+        )
+        for code, name in (("Q1", "early"), ("Q4", "late"))
+    ]
+    stages.append(
+        dict(
+            kind="match",
+            name="change",
+            left="early",
+            right="late",
+            on=["player"],
+            compute=[dict(id="gain", op="difference", args=["late.avg_pts", "early.avg_pts"])],
+            rank=dict(order="desc", column="gain", top=5),
+        )
+    )
+    result = query(*stages)
+    assert result["complete"]
+    assert [r["keys"]["player"] for r in result["rows"]] == sorted(
+        expected, key=expected.get, reverse=True
+    )[:5]
+    for row in result["rows"]:
+        pid = row["keys"]["player"]
+        assert row["values"]["gain"] == float(expected[pid])
+        for i, name in enumerate(("early", "late")):
+            assert row["values"][name + ".games"] == len(data[pid][i])
+    page = dict(generation=restored_data.name, drill=0, page_size=13)
+    selected = result["rows"][0]["keys"]["player"]
+    records = []
+    for offset in (0, 13):
+        tab = query(*stages, offset=offset, **page)
+        assert tab["has_more"] == (offset == 0)
+        records.extend(tab["support"]["records"])
+    for i, name in enumerate(("early", "late")):
+        assert [r["game"]["game_id"] for r in records if r["stage"] == name] == ordered(
+            data[selected][i]
+        )
+
+
+def test_missing_repeated_boxes_and_known_empty_are_different(restored_data):
+    with pytest.raises(CoverageGap, match="No player period|No team period"):
+        query(stage("Q4", season="2023-24"))
+    with pytest.raises(CoverageGap, match="Conflicting or incomplete"):
+        query(stage("Q1", season_type="Playoffs"))
+    result = query(stage("OT", season="2025-26", season_type="Playoffs", player_ids=[203999]))
+    assert result["complete"] and result["group_count"] == 0
+
+
+def test_individual_credit_with_no_elapsed_time_preserves_only_established_measures(restored_data):
+    result = query(
+        stage(
+            "OT",
+            player_ids=[1626168],
+            game_ids=["0022400143"],
+            measures=["total_pts", "total_reb", "total_minutes", "fg_pct"],
+        ),
+        generation=restored_data.name,
+        drill=0,
+    )
+    row = result["rows"][0]
+    assert row["missing"] == ["total_minutes"] and row["values"]["total_reb"] == 1
+    assert row["values"]["games"] == 1 and row["values"]["fg_pct"] is None
+    assert result["support"]["records"][0]["game"]["stats"]["overtimes"] >= 1

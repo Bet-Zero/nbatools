@@ -273,6 +273,37 @@ can be conservative about which replacement is required. Unknown grouping
 keys, future games or work beyond the [proof limits](architecture.md#versioned-game-analysis)
 can also prevent a conclusive answer.
 
+## Period samples
+
+Select one quarter, one half or combined overtime on a named games step.
+Compare all four quarters or both halves by keeping the period in the group
+and in each minimum. These are overlapping views of games. Never add halves
+to quarters. Regulation excludes overtime. A double overtime supplies one
+combined OT box per participant. Only games with time or credited activity
+in the selected period enter that player's sample. A blank box with no
+time and no credits supplies no appearance. A credited rebound at a displayed
+zero establishes participation but cannot establish a minutes rate.
+
+Points, margin, opponent and team box filters use the period. A period can
+be won, lost or tied. Final wins and losses, final margin, the original
+starting five, venue, competition and rest describe the game. Full-game
+points in a period sample use those same participating games. A player
+can play different numbers of first and fourth quarters. To insist on both
+in the same game, match player and game IDs before accumulating. A period
+meeting cannot prove simultaneous minutes. Use one period per appearance
+clock. Establish career starts, team changes and roster presence on full
+games before matching the selected records.
+
+A validated partition needs all six regulation views, matched clocks and
+sides, agreement between quarters and halves, tied regulation before OT
+and scoring that reproduces final boxes. A later correction to a rebound,
+attempt or other individual credit need not identify the changed period.
+Named samples withhold that input for the affected subject and game.
+Other measures remain usable. A minimum already met by known attempts
+still passes. Otherwise the floor can release the whole group in another
+resolution. The original single-stat period path continues to report
+the period file's credits with the correction notice.
+
 ## Comparisons and time windows
 
 **Calculations.** Use totals from the same selected games for scoring share

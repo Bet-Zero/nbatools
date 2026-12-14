@@ -42,7 +42,7 @@ def opposing(matched, selection, stage):
         paired[take] = present.fillna(True)
         certain[take] &= present.fillna(False).to_numpy(dtype=bool)
     selection.note(
-        "Head-to-head counts only opposing appearances in the same game. "
+        f"Head-to-head counts only opposing appearances in the same {stage.period or 'game'}. "
         "Filters apply to each subject separately. This does not establish shared minutes."
     )
     if (paired & ~certain).any():

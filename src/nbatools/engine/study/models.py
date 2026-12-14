@@ -11,6 +11,7 @@ from nbatools.engine.models import (
     Condition,
     Group,
     Last,
+    Period,
     PlayerGameRequest,
     Positive,
     Season,
@@ -124,8 +125,19 @@ class Window(_Input):
         return self
 
 
+PeriodScope = Period | Literal["quarters", "halves"]
+
+
+class RecordSelection(AnalysisRequest):
+    """Internal selection with the same validation and floors as game stat lines."""
+
+    named_sample = True
+    period: PeriodScope | None = None
+
+
 class Games(Source):
     kind: Literal["games"]
+    period: PeriodScope | None = None
     subject: Literal["player", "team"] = "player"
     player_ids: tuple[Positive, ...] | None = None
     team_ids: tuple[Positive, ...] | None = None
@@ -158,8 +170,9 @@ class Games(Source):
 
     def selection(self):
         """Validate subject, dates, conditions, ids, grouping and floors through v1."""
-        return AnalysisRequest(
+        return RecordSelection(
             subject=self.subject,
+            period=self.period,
             season=self.season,
             end_season=self.end_season,
             season_type=self.season_type,

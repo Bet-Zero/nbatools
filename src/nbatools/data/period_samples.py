@@ -1,14 +1,20 @@
-"""Match verified periods to the same teams, appearances and final scores."""
+"""Verified period facts, paired with the full-game identities and final result."""
 
+from dataclasses import dataclass
+
+import numpy as np
 import pandas as pd
 
+from nbatools.data.data_source import DataSourceError
 from nbatools.data.periods import (
     load_player_game_period_stats_for_seasons,
     load_team_game_period_stats_for_seasons,
 )
 from nbatools.data.player_games import BOX, CoverageGap
+from nbatools.data.qualified_slices import served_paths
 from nbatools.data.schemas import normalize_season_type
-from nbatools.data.verified import verify
+from nbatools.data.verified import inventory, verify
+from nbatools.deadlines import QueryWorkExpired, remaining_query_work
 
 WINDOWS = {
     "Q1": ("quarter", "1"),
@@ -19,12 +25,28 @@ WINDOWS = {
     "H2": ("half", "second"),
     "OT": ("overtime", "ot"),
 }
+FAMILIES = {"quarters": ("Q1", "Q2", "Q3", "Q4"), "halves": ("H1", "H2")}
 KEYS = ["game_id", "team_id"]
+PLAYER = [*KEYS, "player_id"]
+SIDE = [*KEYS, "period"]
+CREDITS = [k for k in BOX if k != "minutes"]
 
 
-def _window(season, kind, window, boxes, player):
+@dataclass
+class Partition:
+    rows: pd.DataFrame
+    conflicts: dict[str, pd.Index]
+
+
+def _read(season, kind, player):
     name = "player" if player else "team"
-    verify(f"raw/{name}_game_period_stats/{season}_{normalize_season_type(kind)}.csv")
+    path = f"raw/{name}_game_period_stats/{season}_{normalize_season_type(kind)}.csv"
+    if served_paths().get(path, path) not in inventory():
+        raise CoverageGap(
+            f"No {name} period boxes in this generation for {season} {kind}. "
+            "Choose a covered season or use full games."
+        )
+    verify(path)
     load = (
         load_player_game_period_stats_for_seasons
         if player
@@ -34,79 +56,206 @@ def _window(season, kind, window, boxes, player):
     if not rows.season.eq(season).all() or not rows.season_type.eq(kind).all():
         raise ValueError("Unmatched period scope")
     rows["game_id"] = rows.game_id.astype(str).str.zfill(10)
-    keys = [*KEYS, "player_id"] if player else KEYS
-    identities = boxes.set_index(keys)
-    expected = identities.pts
-    aligned = identities[["game_date", "opponent_team_id"]].reindex(
-        pd.MultiIndex.from_frame(rows[keys])
+    rows["period"] = (
+        rows.period_value.astype(str)
+        .str.lower()
+        .map({value: code for code, (_, value) in WINDOWS.items()})
     )
-    if not (
-        (aligned.game_date.to_numpy() == pd.to_datetime(rows.game_date).to_numpy()).all()
-        and (aligned.opponent_team_id.to_numpy() == rows.opponent_team_id.to_numpy()).all()
+    return rows
+
+
+def _check_counts(rows):
+    counts = rows[CREDITS].to_numpy(dtype=float)
+    if (
+        not np.isfinite(counts).all()
+        or np.any(counts != counts.round())
+        or rows[[k for k in CREDITS if k != "plus_minus"]].lt(0).any().any()
+        or not rows.minutes.ge(0).all()
+        or not (
+            (rows.fga >= rows.fgm)
+            & (rows.fg3a >= rows.fg3m)
+            & (rows.fga - rows.fg3a >= rows.fgm - rows.fg3m)
+            & (rows.fgm >= rows.fg3m)
+            & (rows.fta >= rows.ftm)
+            & (rows.reb == rows.oreb + rows.dreb)
+            & (rows.pts == 2 * rows.fgm + rows.fg3m + rows.ftm)
+        ).all()
+    ):
+        raise ValueError("Incomplete or inconsistent period counts")
+
+
+def _partition(season, kind, boxes, player):
+    rows = _read(season, kind, player)
+    remaining_query_work()
+    keys = PLAYER if player else KEYS
+    identities = boxes.set_index(keys)
+    index = pd.MultiIndex.from_frame(rows[keys])
+    positions = identities.index.get_indexer(index)
+    if (positions < 0).any() or not (
+        (
+            identities.game_date.to_numpy()[positions] == pd.to_datetime(rows.game_date).to_numpy()
+        ).all()
+        and (
+            identities.opponent_team_id.to_numpy()[positions] == rows.opponent_team_id.to_numpy()
+        ).all()
     ):
         raise ValueError("Period matchup differs from the final box")
-    if rows[list(BOX)].isna().any().any() or rows.minutes.lt(0).any():
-        raise ValueError("Incomplete period counts")
-    family, value = WINDOWS[window]
-    required = "half" if family == "half" else "quarter"
-    primary = rows[rows.period_family.eq(required)]
-    counts = primary.groupby(keys).size()
-    if not counts.eq(2 if required == "half" else 4).all() or set(counts.index) != set(
-        expected.index
-    ):
-        raise ValueError("Incomplete period coverage")
-    duration = (24 if required == "half" else 12) * (1 if player else 5)
-    if primary.minutes.gt(duration).any() or (
-        not player and primary.minutes.lt(duration - 0.15).any()
+    if rows.period.isna().any() or rows.duplicated([*keys, "period"]).any():
+        raise ValueError("Invalid period identity")
+    _check_counts(rows)
+    # All six regulation boxes are present even when a listed player did
+    # not play in a particular period. OT is a sparse, combined credit.
+    regulation = ~rows.period.eq("OT")
+    if not (np.bincount(positions[regulation], minlength=len(boxes)) == 6).all():
+        raise ValueError("Incomplete regulation coverage")
+    periods = rows.loc[regulation]
+    duration = np.where(periods.period.str.startswith("Q"), 12, 24) * (1 if player else 5)
+    if periods.minutes.gt(duration).any() or (
+        not player and periods.minutes.lt(duration - 0.15).any()
     ):
         raise ValueError("Invalid period duration")
-    totals = rows[rows.period_family.isin([required, "overtime"])].groupby(keys).pts.sum()
-    if not totals.reindex(expected.index).eq(expected).all():
-        raise ValueError("Periods do not reconcile with the final box")
-    part = rows[rows.period_family.eq(family) & rows.period_value.astype(str).str.lower().eq(value)]
-    return part[[*keys, *BOX]].copy()
+    remaining_query_work()
+    # Quarters and halves overlap. Validate each pair, then use one
+    # disjoint decomposition including OT to check the final totals.
+    frames = {
+        code: part.set_index(keys)[list(BOX)].reindex(identities.index)
+        for code, part in rows.groupby("period", sort=False, observed=True)
+    }
+    for half, a, b in (("H1", "Q1", "Q2"), ("H2", "Q3", "Q4")):
+        diff = frames[a] + frames[b] - frames[half]
+        if diff[CREDITS].ne(0).any().any() or diff.minutes.abs().gt(1 / 60 + 1e-6).any():
+            raise ValueError("Overlapping half and quarter credits conflict")
+    totals = frames["H1"] + frames["H2"]
+    if not player:
+        tied = totals.pts.groupby(level="game_id").transform("nunique").eq(1)
+    if "OT" in frames:
+        totals += frames["OT"].fillna(0)
+    if not totals.pts.eq(identities.pts).all():
+        raise ValueError("Period scoring differs from final points")
+    if player:
+        # Full games are commonly rounded to a whole minute. Never use
+        # the sum as a replacement clock or add quarters to halves.
+        if (totals.minutes - identities.reported_minutes).abs().gt(1).any():
+            raise ValueError("Period clocks disagree with listed player minutes")
+    else:
+        periods = ((identities.minutes - 240) / 25).round()
+        extra = frames["OT"].minutes.fillna(0) if "OT" in frames else 0
+        if not (
+            tied.eq(periods.gt(0))
+            & periods.between(0, 10)
+            & (periods * 25).eq(extra)
+            & periods.groupby(level="game_id").transform("nunique").eq(1)
+        ).all():
+            raise ValueError("Overtime coverage differs from game duration")
+        if "OT" in frames and frames["OT"].minutes.dropna().le(0).any():
+            raise ValueError("Unexpected overtime row")
+    # A later scorer correction may affect one credit without telling us
+    # which period changed. Keep its identity and leave other inputs usable.
+    conflicts = {}
+    for key in CREDITS:
+        bad = totals[key].ne(identities[key]) | identities[key].isna()
+        if bad.any():
+            conflicts[key] = identities.index[bad]
+    columns = [*keys, "period", *BOX]
+    return Partition(rows[columns].copy(), conflicts)
 
 
-def period_rows(rows, season, kind, period, *, player):
+def _match_players(players, teams):
+    """Check both sides of every period, including sparse overtime rows."""
+    expected = teams.set_index(SIDE)
+    observed = players.groupby(SIDE, observed=True)[list(BOX)].sum()
+    if not observed.index.difference(expected.index).empty:
+        raise ValueError("Unexpected period participants")
+    observed = observed.reindex(expected.index)
+    fields = [k for k in CREDITS if k != "plus_minus"]
+    if (
+        not observed[fields].eq(expected[fields]).all().all()
+        or (observed.minutes - expected.minutes).abs().gt(0.15).any()
+    ):
+        raise ValueError("Period credits do not match the team boxes")
+    times = players.join(expected.minutes.rename("side_minutes"), on=SIDE)
+    if times.minutes.gt((times.side_minutes / 5).round()).any():
+        raise ValueError("Player clock exceeds period length")
+
+
+def _select(partition, keys, periods, notes):
+    subset = partition.rows.loc[partition.rows.period.isin(periods)].copy()
+    if keys == PLAYER:
+        subset = subset[subset[list(BOX)].ne(0).any(axis=1)].copy()
+    if notes is not None and partition.conflicts:
+        index = pd.MultiIndex.from_frame(subset[keys])
+        for credit, affected in partition.conflicts.items():
+            subset.loc[index.isin(affected), credit] = np.nan
+        subject = "player" if keys == PLAYER else "team"
+        notes.append(
+            f"Season {subject} period totals differ from later game credits for "
+            f"{', '.join(sorted(partition.conflicts))}. Only affected inputs are withheld."
+        )
+    return subset
+
+
+def period_rows(rows, season, kind, period, *, player, cache=None, notes=None):
+    """Validate before selecting. Only this request can reuse a checked partition."""
     try:
-        sides = rows.drop_duplicates(KEYS).assign(pts=lambda df: df.team_pts)
-        teams = _window(season, kind, period, sides, False)
-        if not teams.groupby("game_id").size().eq(2).all():
+        cache = {} if cache is None else cache
+        team_key = (season, kind, "team")
+        player_key = (season, kind, "player")
+        if team_key not in cache:
+            sides = rows.drop_duplicates(KEYS)
+            finals = sides.assign(**{k: sides["team_" + k] for k in BOX})
+            cache[team_key] = _partition(season, kind, finals, False)
+        if player and player_key not in cache:
+            people = _partition(season, kind, rows, True)
+            _match_players(people.rows, cache[team_key].rows)
+            cache[player_key] = people
+        remaining_query_work()
+        periods = FAMILIES.get(period, (period,))
+        teams = _select(cache[team_key], KEYS, periods, notes)
+        if not teams.groupby(["game_id", "period"]).size().eq(2).all():
             raise ValueError("Incomplete period opponent")
-        if period == "OT":
-            overtime = sides.groupby("game_id").team_minutes.mean().gt(252)
-            if set(overtime[overtime].index) != set(teams.game_id):
-                raise ValueError("OT coverage mismatch")
         out = rows.drop(columns=[prefix + k for prefix in ("team_", "opp_") for k in BOX])
+        if not player:
+            out = out.drop_duplicates(KEYS)
+        out = out.assign(
+            game_pts=rows.pts if player else rows.team_pts,
+            final_team_pts=rows.team_pts,
+            final_opp_pts=rows.opp_pts,
+            final_margin=rows.margin,
+            final_abs_margin=rows.abs_margin,
+        )
         own = teams.rename(columns={k: "team_" + k for k in BOX})
         opp = teams.rename(columns={"team_id": "opponent_team_id", **{k: "opp_" + k for k in BOX}})
-        out = out.merge(own, on=KEYS, validate="many_to_one").merge(
-            opp, on=["game_id", "opponent_team_id"], validate="many_to_one"
+        if player:
+            part = _select(cache[player_key], PLAYER, periods, notes)
+            out = part.merge(out.drop(columns=list(BOX)), on=PLAYER, validate="many_to_one")
+            out["exact_minutes"] = out.minutes.where(out.minutes.gt(0))
+            out["minutes_resolution"] = 1 / 60
+            # A sub-second substitution can have a credited rebound even
+            # when the clock is zero. Never infer participation from a DNP.
+            active = out[list(BOX)].fillna(0).ne(0).any(axis=1)
+            if out.participation.eq("did_not_play").any():
+                raise ValueError("Period participation conflicts with a verified absence")
+            out["participation"] = np.where(active, "played", "unknown")
+        else:
+            out = teams[SIDE].merge(out, on=KEYS, validate="many_to_one")
+        out = out.merge(own, on=SIDE, validate="many_to_one").merge(
+            opp, on=["game_id", "opponent_team_id", "period"], validate="many_to_one"
         )
-        out["final_margin"] = out.margin
-        out["final_abs_margin"] = out.abs_margin
         out["margin"] = out.team_pts - out.opp_pts
         out["abs_margin"] = out.margin.abs()
         out["combined_pts"] = out.team_pts + out.opp_pts
         out["team_plus_minus"] = out.margin
         out["opp_plus_minus"] = -out.margin
-        if player:
-            part = _window(season, kind, period, rows, True)
-            totals = part.groupby(KEYS).pts.sum()
-            if not totals.reindex(teams.set_index(KEYS).index).eq(teams.set_index(KEYS).pts).all():
-                raise ValueError("Period scoring does not match team points")
-            out = out.drop(columns=list(BOX)).merge(
-                part, on=[*KEYS, "player_id"], validate="one_to_one"
-            )
-            # A sub-second substitution can have credited activity even
-            # when the period clock itself displays zero.
-            appeared = out[list(BOX)].ne(0).any(axis=1)
-            out = out[appeared].copy()
-            out["exact_minutes"] = out.minutes.where(out.minutes.gt(0))
-            out["minutes_resolution"] = 1 / 60
-            out["participation"] = "played"
+        out["period_result"] = np.select(
+            [out.margin.gt(0), out.margin.lt(0)], ["W", "L"], default="T"
+        )
+        for name, flag in (("period_wins", "W"), ("period_losses", "L"), ("period_ties", "T")):
+            out[name] = out.period_result.eq(flag).astype(int)
         return out
-    except (ValueError, KeyError, OSError, TypeError) as exc:
+    except QueryWorkExpired:
+        raise
+    except (ValueError, KeyError, OSError, TypeError, DataSourceError) as exc:
         raise CoverageGap(
-            f"No verified {period} boxes reconcile with the {season} {kind} finals."
+            f"No verified {period} boxes reconcile with the {season} {kind} finals. "
+            "Conflicting or incomplete period records cannot establish this result."
         ) from exc
