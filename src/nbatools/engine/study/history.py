@@ -3,6 +3,7 @@
 import numpy as np
 import pandas as pd
 
+from nbatools.data.data_source import DataSourceError
 from nbatools.data.player_games import CoverageGap
 from nbatools.data.seasons import int_to_season
 from nbatools.data.verified import read_csv
@@ -23,9 +24,12 @@ def _births(stage, players):
         season = int_to_season(year)
         try:
             roster = read_csv(f"raw/rosters/{season}.csv")
-        except (OSError, ValueError, KeyError):
+        except (DataSourceError, OSError, ValueError, KeyError):
             continue
-        if "birth_date" not in roster or not roster.season.eq(season).all():
+        if (
+            not {"birth_date", "season", "player_id"} <= set(roster)
+            or not roster.season.eq(season).all()
+        ):
             continue
         relevant = roster[roster.player_id.isin(players)]
         parts.append(relevant[["player_id", "birth_date"]])
@@ -37,9 +41,20 @@ def _births(stage, players):
     return valid.min().where(valid.nunique() == 1)
 
 
-def _age(stage, rows, selection):
-    dates = _births(stage, rows.player_id.unique())
-    birth = rows.player_id.map(dates)
+def attach_ages(stage, matched, selection):
+    """Age is a per-game attribute. No disputed chronology is needed to compute it."""
+    players = matched.player_id
+    if selection.unresolved is not None:
+        players = pd.concat([players, selection.unresolved.player_id])
+    dates = _births(stage, players.unique())
+    selection.note("Age is completed years on the game date from agreeing season roster dates.")
+    if selection.unresolved is not None:
+        selection.unresolved = _age(selection.unresolved, dates)
+    return _age(matched, dates)
+
+
+def _age(rows, dates):
+    birth = pd.Series(dates.reindex(rows.player_id).array, index=rows.index)
     day = rows.game_date.dt
     birthday = birth.dt
     not_yet = (day.month < birthday.month) | (
@@ -48,7 +63,6 @@ def _age(stage, rows, selection):
     age = (day.year - birthday.year - not_yet.astype(int)).astype("Int64")
     # Reject impossible life dates without imposing an NBA eligibility rule.
     age = age.where(age.between(0, 120))
-    selection.note("Age is completed years on the game date from agreeing season roster dates.")
     return rows.assign(age=age, birth_date=birth.where(age.notna()))
 
 
@@ -228,8 +242,6 @@ def _windows(stage, rows, partitions, selection):
 
 
 def arrange(stage, matched, selection):
-    from nbatools.engine.study.games import source_fields
-
     rows, cases = _trajectories(stage, matched, selection)
     w = stage.window
     subject = stage.subject + "_id"
@@ -243,8 +255,6 @@ def arrange(stage, matched, selection):
         rows = _career(rows, selection)
     rows["gap"] = rows.groupby(partitions, sort=False, observed=True).game_date.diff().dt.days
     rows["ordinal"] = rows.groupby(partitions, sort=False, observed=True).cumcount() + 1
-    if "age" in source_fields(stage):
-        rows = _age(stage, rows, selection)
     if w:
         remaining_query_work()
         rows = _windows(stage, rows, partitions, selection)

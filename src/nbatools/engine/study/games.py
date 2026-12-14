@@ -11,7 +11,8 @@ from nbatools.engine.player_games import LABEL_FIELDS, _dimensions, start_select
 from nbatools.engine.qualification import GROUP_FIELDS, eligible_rows
 from nbatools.engine.selection import measure, missing_clock
 from nbatools.engine.stat_lines import calculate, totals_for
-from nbatools.engine.study.table import Table, guard
+from nbatools.engine.study.intervals import Upper
+from nbatools.engine.study.table import Table, guard, team_labels
 from nbatools.engine.summary import SHOTS
 from nbatools.engine.uncertainty import possible_samples
 from nbatools.statistics.arithmetic import game_ratios
@@ -32,11 +33,12 @@ def source_fields(stage):
 
 
 def _band_names(band):
-    cuts = band.cuts
+    # Keep distinct breaks distinct even past six significant digits.
+    cuts = [str(int(v)) if v.is_integer() else str(v) for v in band.cuts]
     return [
-        f"< {cuts[0]:g}",
-        *(f"{a:g} to < {b:g}" for a, b in zip(cuts, cuts[1:])),
-        f"≥ {cuts[-1]:g}",
+        f"< {cuts[0]}",
+        *(f"{a} to < {b}" for a, b in zip(cuts, cuts[1:])),
+        f"≥ {cuts[-1]}",
     ]
 
 
@@ -58,7 +60,7 @@ def _annotate(stage, rows):
         key = _key(stage, band.id)
         values = measure(rows, band.stat) if band.stat in SHOTS else rows[band.stat]
         ranges = pd.cut(
-            values.astype(float),
+            values.astype("Float64"),
             [-np.inf, *band.cuts, np.inf],
             right=False,
             labels=_band_names(band),
@@ -70,16 +72,23 @@ def _annotate(stage, rows):
             from nbatools.engine.selection import shot_inputs
 
             _, den = shot_inputs(rows, band.stat, "")
-            rows.loc[den.eq(0), key] = "Undefined"
+            rows.loc[den.eq(0).fillna(False), key] = "Undefined"
     return rows
 
 
-def _labels(rows, dims):
+def _labels(rows, dims, optional):
     labels = {}
+    periods = {k: dims[k] for k in ("season", "game", "month", "decade") if k in dims}
     for name in {"team", "player", "opponent"} & dims.keys():
-        key = dims[name]
-        entries = rows[[key, LABEL_FIELDS[name]]].drop_duplicates()
-        labels[name] = dict(zip(entries[key], entries[LABEL_FIELDS[name]], strict=True))
+        key, title = dims[name], LABEL_FIELDS[name]
+        fields = [key, title, *(periods.values() if name != "player" else [])]
+        entries = rows[fields]
+        if optional is not None:
+            entries = pd.concat([optional[fields], entries], ignore_index=True)
+        if name == "player":
+            labels[name] = dict(entries.drop_duplicates().itertuples(index=False, name=None))
+        else:
+            labels[name] = team_labels(entries, key, title, periods)
     return labels
 
 
@@ -182,6 +191,44 @@ def _add_nonadditive(samples, values, missing, items, group_count):
         missing[name] = np.isnan(out) & (samples.games != 0)
 
 
+def _bound_dates(table, dims, matched, optional):
+    """Adding records cannot move a verified first date later or a last date earlier.
+
+    The additive resolver can combine equivalent records on different dates.
+    Use the full key's outer dates, including records a floor could release.
+    Explicit timelines already carry dates for each resolution.
+    """
+    s = table.samples
+    n = len(s.keys)
+    if len(s.group) == n or table.open_keys:
+        return
+    keys = pd.MultiIndex.from_frame(s.keys)
+    low = np.full(n, np.inf)
+    high = np.full(n, -np.inf)
+    for rows in (matched, optional):
+        group = keys.get_indexer(pd.MultiIndex.from_frame(rows[list(dims.values())]))
+        keep = group >= 0
+        dates = rows.game_date.to_numpy(dtype="datetime64[D]").astype(int)
+        np.minimum.at(low, group[keep], dates[keep])
+        np.maximum.at(high, group[keep], dates[keep])
+    ids = np.flatnonzero(
+        (s.games != 0) & np.isfinite(low[s.group]) & (np.arange(len(s.group)) >= n)
+    )
+    parents = s.group[ids]
+    for key in ("first_date", "last_date"):
+        observed = table.values[key]
+        upper = observed.copy()
+        observed[ids] = (
+            low[parents] if key == "first_date" else np.fmax(low[parents], observed[parents])
+        )
+        upper[ids] = (
+            high[parents] if key == "last_date" else np.fmin(high[parents], observed[parents])
+        )
+        table.missing[key][ids] = False
+        if np.any(upper[ids] > observed[ids]):
+            table.upper[key] = Upper(upper)
+
+
 def _summarize(stage, shape, request, selection, matched, inspect, cases=None):
     _dimensions(request, matched, selection.unresolved)
     matched = _annotate(stage, matched)
@@ -270,15 +317,12 @@ def _summarize(stage, shape, request, selection, matched, inspect, cases=None):
         (samples.games > 0) | np.isnan(samples.games),
         present,
         visible,
-        labels=_labels(matched, dims),
+        labels=_labels(matched, dims, optional),
+        meta={"measures": stage.measures},
         open_keys=selection.uncertain,
         notes=list(selection.notes),
         excluded=dict(minimum_or_keys=rejected, unresolved=selection.excluded),
     )
-    if optional is not None:
-        extra = _labels(optional, dims)
-        for key, labels in extra.items():
-            table.labels[key] = labels | table.labels[key]
     if stage.subtotals:
         table.meta["subtotal"] = table.keys[list(stage.subtotals)].eq("All").all(axis=1).to_numpy()
         table.note("Subtotals recompute from individual games. Later steps use detail groups only.")
@@ -295,6 +339,8 @@ def _summarize(stage, shape, request, selection, matched, inspect, cases=None):
     if inspect:
         table.records = (rows, Batch(batch.index, batch.starts[:n], batch.lengths[:n]))
     _grid(stage, table)
+    if optional is not None and not stage.subtotals:
+        _bound_dates(table, dims, matched, optional)
     table.ratios = game_ratios(additive, samples.totals, samples.games, table.values)
     if "intervals" in values:
         intervals = values["intervals"]
@@ -313,13 +359,18 @@ def game_table(stage, shape, source, previous, inspect):
     if stage.opposed:
         from nbatools.engine.study.bindings import opposing
 
-        matched = opposing(matched, select, stage, season.rows)
+        matched = opposing(matched, select, stage)
     if stage.member or stage.boundary:
         from nbatools.engine.study.bindings import bind_games
 
         matched = bind_games(stage, matched, select, previous)
     cases = None
-    chronological = stage.window or source_fields(stage) & {"age", "gap"}
+    fields = source_fields(stage)
+    if "age" in fields:
+        from nbatools.engine.study.history import attach_ages
+
+        matched = attach_ages(stage, matched, select)
+    chronological = stage.window or "gap" in fields
     distribution = any(GAME_MEASURES[k].calculation in DISTRIBUTIONS for k in stage.measures)
     if (
         chronological

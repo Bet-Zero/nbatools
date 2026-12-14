@@ -730,3 +730,106 @@ def test_days_between_appearances_and_distributions_with_unresolved_endpoints(mo
     import math
 
     assert math.isnan(one.values["avg_gap"][0]) and not one.missing["avg_gap"][0]
+
+
+@pytest.mark.parametrize("stat", ["fg_pct", "fta_rate", "ts_pct"])
+def test_shooting_ranges_keep_zero_attempts_out_of_both_numeric_sides(monkeypatch, stat):
+    frame = boxes(1, [0, 0, 2], fga=[0, 1, 2], fgm=[0, 0, 1], fta=[0, 0, 1])
+    q = sample(
+        bands=[dict(id="band", stat=stat, cuts=[0.1, 0.10000001, 0.10000002, 0.10000003])],
+        grid=True,
+        subtotals=["band"],
+    )
+    t = run(monkeypatch, frame, q).tables["base"]
+    data = {t.keys.band.iloc[i]: t.values["games"][i] for i in t.order}
+    assert data == {
+        "All": 3,
+        "Undefined": 1,
+        "< 0.1": 1,
+        "0.1 to < 0.10000001": 0,
+        "0.10000001 to < 0.10000002": 0,
+        "0.10000002 to < 0.10000003": 0,
+        "≥ 0.10000003": 1,
+    }
+
+
+def test_matchup_conditions_do_not_require_both_players_to_win(monkeypatch):
+    a = boxes(3, [40, 20, 50, 60], wl=["W", "L", "W", "W"])
+    b = boxes(
+        4,
+        [8, 30, 0, 0],
+        wl=["L", "W", "L", "L"],
+        team_id=20,
+        opponent_team_id=10,
+        participation=["played", "played", "unknown", "did_not_play"],
+    )
+    q = sample(opposed=True, player_ids=[3, 4], steps=[dict(wl="W")])
+    t = run(monkeypatch, pd.concat([a, b]), q).tables["base"]
+    assert t.values["avg_pts"].tolist() == [40, 30, 45]
+    assert t.changes["avg_pts"].tolist() == [True, False]
+    assert set(t.records[0].game_id) == {"0000000001", "0000000002"}
+
+
+def test_only_games_between_possible_cutoffs_are_unsettled(monkeypatch):
+    from nbatools.engine.study.result import render
+
+    # The first sample has a disputed fourth game and a possible interior
+    # appearance. The other sample uses different, verified appearances.
+    start = boxes(1, [9, 0, 8, 0], participation=["played", "unknown", "played", "unknown"])
+    later = boxes(1, [10, 20, 30, 40, 50])
+    stages = [
+        sample("original"),
+        sample(
+            "later",
+            POST,
+            boundary=dict(stage="original", on=dict(player="player"), column="last_date", op="gt"),
+        ),
+    ]
+    result = run(monkeypatch, {REG: start, POST: later}, *stages)
+    first = render(result, generation="controlled", view="original")["rows"][0]["evidence"]
+    assert "first_date" not in first["uncertain_measures"]
+    assert first["value_ranges"]["last_date"] == ["2024-01-03", "2024-01-04"]
+    # The fifth is always after the cutoff. The fourth might be after it.
+    proof = render(result, generation="controlled", drill=0)
+    (row,) = proof["rows"]
+    assert row["evidence"]["membership_complete"] and not proof["complete"]
+    assert row["evidence"]["value_ranges"]["games"] == [1, 2]
+    assert row["evidence"]["value_ranges"]["avg_pts"] == [45, 50]
+    assert [r["game"]["pts"] for r in proof["support"]["records"]] == [50]
+    # If the only disputed game is internal, the last date and the entire
+    # dependent sample are fixed, even though the original average is not.
+    resolved = run(monkeypatch, {REG: start.iloc[:3], POST: later}, *stages)
+    end = render(resolved, generation="controlled")
+    assert end["complete"] and end["rows"][0]["values"]["avg_pts"] == 45
+
+
+def test_missing_and_conflicting_births_keep_scoring_and_withhold_age(monkeypatch):
+    from nbatools.engine.study import history
+
+    frame = boxes(3, [12, 20])
+    for roster in (
+        pd.DataFrame(),
+        pd.DataFrame(
+            dict(season=SEASON, player_id=[3, 3], birth_date=["2000-01-01", "2001-01-01"])
+        ),
+    ):
+        monkeypatch.setattr(history, "read_csv", lambda _, r=roster: r)
+        q = sample(measures=["total_pts", "avg_age"])
+        t = run(monkeypatch, frame, q).tables["base"]
+        assert t.values["total_pts"].tolist() == [32]
+        assert t.missing["avg_age"].all() and not t.coverage["complete"]
+        selected = run(
+            monkeypatch, frame, sample(window=dict(mode="first", size=2, max_age=21))
+        ).tables["base"]
+        assert not len(selected.order) and not selected.coverage["membership_complete"]
+
+
+def test_computed_alias_does_not_attach_unrelated_shooting_inputs(monkeypatch):
+    from nbatools.engine.study.result import render
+
+    q = sample(
+        measures=["total_fgm", "total_fga", "total_pts"],
+        compute=[dict(id="fg_pct", op="ratio", args=["total_pts", "total_fga"])],
+    )
+    result = render(run(monkeypatch, boxes(1, [10, 20]), q), generation="controlled")
+    assert "fg_pct" not in result["rows"][0]["rate_inputs"]

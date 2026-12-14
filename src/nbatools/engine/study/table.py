@@ -75,6 +75,28 @@ class Table:
             self.notes.append(message)
 
 
+def team_labels(rows, key, label, periods):
+    """An ID can span several cities. Keep the names at each requested period."""
+    pairs = rows[[key, label]].dropna().drop_duplicates()
+    result = dict(pairs.itertuples(index=False, name=None))
+    if len(result) == len(pairs):
+        return result
+    changed = pairs[key].duplicated(keep=False)
+    ids = pairs.loc[changed, key]
+    for club, entries in pairs[changed].groupby(key, observed=True):
+        result[club] = " / ".join(sorted(entries[label]))
+    for name, column in periods.items():
+        facts = rows.loc[rows[key].isin(ids), [key, column, label]].drop_duplicates()
+        for club, period, group in (
+            facts.groupby([key, column], observed=True)
+            .agg({label: "unique"})
+            .reset_index()
+            .itertuples(index=False, name=None)
+        ):
+            result[club, name, period] = " / ".join(sorted(group))
+    return result
+
+
 def fixed_groups(keys):
     n = len(keys)
     return Samples(keys, np.arange(n), np.ones(n, dtype=int), {}, [])

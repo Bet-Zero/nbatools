@@ -317,3 +317,103 @@ def test_second_summary_against_independent_player_seasons(
     assert small["rows"] == result["rows"][:1] and small["has_more"]
     assert {x["row"]["keys"]["season"] for x in small["support"]["links"]} == set(qualified[pid])
     assert small["support"]["count"] == sum(map(len, qualified[pid].values()))
+
+
+def test_individual_best_stretches_and_both_sides_of_a_move(restored_data):
+    # Check two people who left the same team. Each comparison must line up
+    # to that person's first new game, independent of the leaderboard order.
+    players = {1627783: ("IND", 357, 321), 1628384: ("NYK", 218, 233)}
+    history = defaultdict(list)
+    for game in raw(restored_data, "player_game_stats"):
+        pid = int(game["player_id"])
+        if pid in players:
+            history[pid].append(game)
+    moves = {}
+    stretches = {}
+    for pid, (team, before, after) in players.items():
+        games = _chronological(history[pid])
+        assert all(float(r["minutes"]) > 0 for r in games)
+        split = next(i for i, r in enumerate(games) if r["team_abbr"] == team)
+        assert all(r["team_abbr"] == "TOR" for r in games[:split])
+        assert all(r["team_abbr"] == team for r in games[split:])
+        a, b = games[split - 15 : split], games[split : split + 15]
+        assert (total(a, "pts"), total(b, "pts")) == (before, after)
+        moves[pid] = a, b
+        windows = [games[i - 5 : i] for i in range(5, len(games) + 1)]
+        best = max(total(w, "pts") for w in windows)
+        stretches[pid] = [w for w in windows if total(w, "pts") == best]
+
+    def limit(text):
+        req, _ = interpret(text)
+        body = req.model_dump(mode="json", exclude_defaults=True)
+        for stage in body["stages"]:
+            if stage["kind"] == "games":
+                stage["player_ids"] = list(players)
+        return dict(request=body, generation=restored_data.name, page_size=50)
+
+    change = limit(
+        "Compare points per game in the last 15 appearances before each team change "
+        "with the first 15 after in 2023-24"
+    )
+    answer_rows = answer(Page(**change))
+    assert answer_rows["complete"] and answer_rows["group_count"] == 2
+    for i, row in enumerate(answer_rows["rows"]):
+        pid = row["keys"]["player"]
+        team, before, after = players[pid]
+        a, b = moves[pid]
+        assert row["rank"] == (1 if after > before else 2)
+        assert row["keys"]["move"] == b[0]["game_id"]
+        assert row["context"]["from_team"] == "TOR" and row["context"]["to_team"] == team
+        assert row["context"]["change_date"] == b[0]["game_date"]
+        assert row["values"]["difference"] == float(Fraction(after - before, 15))
+        records = answer(Page(**change, drill=i))["support"]["records"]
+        assert [x["game"]["game_id"] for x in records] == ids(a) + ids(b)
+    best = limit("Each player's best 5-game scoring stretch in 2023-24")
+    full = answer(Page(**best))
+    assert full["complete"] and full["group_count"] == sum(map(len, stretches.values()))
+    for i, row in enumerate(full["rows"]):
+        pid = row["keys"]["player"]
+        window = next(w for w in stretches[pid] if w[-1]["game_id"] == row["keys"]["window"])
+        assert row["rank"] == 1 and row["tied"] == len(stretches[pid])
+        assert row["values"]["avg_pts"] == total(window, "pts") / 5
+        records = answer(Page(**best, drill=i))["support"]["records"]
+        assert [x["game"]["game_id"] for x in records] == ids(window)
+
+
+def test_same_franchise_keeps_historical_labels_and_scores_across_a_move(restored_data):
+    scope = dict(season="2007-08", end_season="2008-09", season_type="Regular Season")
+    sample = dict(
+        **scope,
+        kind="games",
+        name="results",
+        subject="team",
+        team_ids=[1610612760],
+        by=["team", "season"],
+        measures=["total_pts"],
+    )
+    rating = dict(**scope, kind="ratings", name="defense", measures=["def_rating"])
+    match = dict(
+        kind="match", name="comparison", left="results", right="defense", on=["season", "team"]
+    )
+    stages = [sample, rating, match, dict(name="board", kind="derive", source="comparison")]
+    result = answer(Page(request=dict(version="2", stages=stages)))
+    assert result["complete"] and len(result["rows"]) == 2
+    for row in result["rows"]:
+        season = row["keys"]["season"]
+        identifier = str(row["keys"]["team"])
+        games = [
+            r for r in raw(restored_data, "team_game_stats", season) if r["team_id"] == identifier
+        ]
+        source = next(
+            r
+            for r in raw(restored_data, "team_season_advanced", season)
+            if r["team_id"] == identifier
+        )
+        assert source["team_abbr"] == "OKC"
+        assert (
+            row["labels"]["team"]
+            == ("SEA" if season == "2007-08" else "OKC")
+            == games[0]["team_abbr"]
+        )
+        assert row["values"]["results.total_pts"] == total(games, "pts")
+        assert row["values"]["defense.def_rating"] == float(source["def_rating"])

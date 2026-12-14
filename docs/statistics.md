@@ -295,7 +295,8 @@ standard deviation across individual games, with smaller values more consistent.
 **Matching.** Calculate independent samples first, then pair qualified keys.
 Use player or team ID and retain season when matching year for year.
 Head-to-head samples first require opposing appearances in the same game.
-They do not prove shared minutes. A benchmark can use fewer keys. A league
+Apply each game condition to the subject independently. A win requires only
+the subject’s team to win. A meeting does not prove shared minutes. A benchmark can use fewer keys. A league
 average weighted by games gives each qualifying appearance equal weight.
 Weighting by player instead gives each qualifying player equal weight.
 Specify equal weights or a volume when averaging a shooting fraction. Use
@@ -324,7 +325,9 @@ their observed sizes. This measures a change in performance and cannot
 identify a trade or its cause.
 
 **Earlier results.** Season ratings use the NBA's reported precision at the
-last final, reconciled to complete team game records. Defensive rating is
+last final, reconciled to complete team game records. A current abbreviation
+in a snapshot must resolve to the same franchise ID as the season's games.
+Use the historical game labels for that period. Defensive rating is
 points allowed per 100 possessions, lowest first. In 2021–22 Cleveland and
 Memphis tied for fifth at 108.9. Jaylen Brown scored 196 in eight games
 against the six qualifying teams. Removing Memphis yields 178 in seven and
@@ -332,3 +335,5 @@ would incorrectly meet a 25-point floor. A missing score can change the
 opponent set. Carry that uncertainty through game selection and distinct
 season counts. Apply all required averages to the same player-season before
 counting it. Earlier dates can also supply inclusive or strict game cutoffs.
+Test dates against the full possible range of the boundary. An unresolved
+appearance between two known games cannot change either endpoint.

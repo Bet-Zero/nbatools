@@ -3,6 +3,7 @@
 import numpy as np
 import pandas as pd
 
+from nbatools.engine.models import Presence
 from nbatools.engine.qualification import GROUP_FIELDS
 from nbatools.engine.selection import UnsupportedOperation
 from nbatools.engine.stat_lines import COMPARE
@@ -22,34 +23,47 @@ def _retain(selection, rows, must, may):
     return rows[must].copy(deep=False)
 
 
-def opposing(matched, selection, stage, source):
-    """Both selected appearances must be on opposite sides of the same game."""
+def opposing(matched, selection, stage):
+    """Prove the meeting on full boxes. Subject tests apply only to the subject."""
     rows, confirmed = _candidates(matched, selection)
     first, second = stage.player_ids
-    want = rows.player_id.map({first: second, second: first})
-    if rows.duplicated(["player_id", "game_id"]).any():
+    players = selection.players
+    participants = players[players.player_id.isin(stage.player_ids)]
+    if participants.duplicated(["player_id", "game_id"]).any():
         raise UnsupportedOperation("Head-to-head requires a unique player box in each game.")
-    other = lookup(rows.assign(other=want), rows, {"game_id": "game_id", "other": "player_id"})
-    paired = other >= 0
-    if len(rows):
-        team = rows.team_id.to_numpy()
-        opponent = rows.opponent_team_id.to_numpy()
-        verified = (team == opponent[other]) & (team[other] == opponent)
-        disputed = np.zeros(len(rows), dtype=bool)
-        if "side_disputed" in rows:
-            disputed = rows.side_disputed.eq(True).fillna(False).to_numpy(dtype=bool)
-            disputed = disputed | disputed[other]
-        paired &= verified | disputed
-        certain = confirmed & confirmed[other] & paired & ~disputed
-    else:
-        certain = paired
+    paired = np.zeros(len(rows), dtype=bool)
+    certain = confirmed.copy()
+    for subject, other in ((first, second), (second, first)):
+        take = rows.player_id.eq(subject).to_numpy(dtype=bool)
+        if not take.any():
+            continue
+        present = selection.predicate(rows[take], Presence(player_id=other, side="opponent"))
+        paired[take] = present.fillna(True)
+        certain[take] &= present.fillna(False).to_numpy(dtype=bool)
     selection.note(
         "Head-to-head counts only opposing appearances in the same game. "
-        "It does not establish shared minutes."
+        "Filters apply to each subject separately. This does not establish shared minutes."
     )
     if (paired & ~certain).any():
         selection.note("Unresolved participation can affect both sides of a meeting.")
     return _retain(selection, rows, certain, paired)
+
+
+def _boundary(ref, binding, groups, dates):
+    """Classify each fact against every possible date of its selected parent."""
+    key = binding.column
+    values = ref.values[key]
+    upper = ref.upper[key].values if key in ref.upper else values
+    may = ref.may
+    index = ref.samples.group[may]
+    low = np.full(len(ref.keys), np.inf)
+    high = np.full(len(ref.keys), -np.inf)
+    np.minimum.at(low, index, values[may])
+    np.maximum.at(high, index, upper[may])
+    op = COMPARE[binding.op]
+    known = np.isfinite(low[groups]) & np.isfinite(high[groups])
+    a, b = op(dates, low[groups]), op(dates, high[groups])
+    return known & a & b, ~known | a | b
 
 
 def bind_games(stage, matched, selection, previous):
@@ -80,10 +94,9 @@ def bind_games(stage, matched, selection, previous):
         possible[take] = ref.possible[j] & detail
         if role == "boundary":
             dates = rows.game_date.to_numpy(dtype="datetime64[D]").astype(int)
-            known = ~(ref.changes[binding.column][j] | ref.missing[binding.column][j])
-            passes = COMPARE[binding.op](dates[take], ref.values[binding.column][j])
-            certain[take] &= known & passes
-            possible[take] &= ~known | passes
+            always, sometimes = _boundary(ref, binding, j, dates[take])
+            certain[take] &= always
+            possible[take] &= sometimes
         if ref.open_keys:
             certain[:] = False
             possible[:] = True

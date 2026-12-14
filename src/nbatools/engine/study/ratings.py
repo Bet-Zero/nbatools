@@ -6,7 +6,7 @@ import pandas as pd
 from nbatools.data.ratings import completed_ratings
 from nbatools.data.seasons import int_to_season
 from nbatools.deadlines import remaining_query_work
-from nbatools.engine.study.table import Table, fixed_groups
+from nbatools.engine.study.table import Table, fixed_groups, team_labels
 
 
 def rating_table(stage, shape):
@@ -30,14 +30,13 @@ def rating_table(stage, shape):
         exists.copy(),
         exists.copy(),
         exists,
+        labels={"team": team_labels(rows, "team_id", "team_abbr", {"season": "season"})},
         meta={k: rows[k].to_numpy() for k in ("games_played", "wins", "losses", "as_of_date")},
         notes=[
             "NBA season ratings at source precision on the last final. "
             "Defensive rating is points allowed per 100 possessions. Lower is better."
         ],
     )
-    # Historical abbreviations can change for the same franchise.
-    table.meta["team_abbr"] = rows.team_abbr.to_numpy()
     table.rating_date = max(dates)
     absent = np.logical_or.reduce(list(missing.values()))
     if absent.any():

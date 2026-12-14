@@ -29,8 +29,14 @@ def _number(value, kind=None):
 def identity(table, i):
     keys = {k: _number(v) for k, v in table.keys.iloc[i].items()}
     labels = {k: table.labels.get(k, {}).get(v, v) for k, v in keys.items()}
-    if "team_abbr" in table.meta:
-        labels["team"] = table.meta["team_abbr"][i]
+    for k in ("team", "opponent"):
+        if k in keys:
+            names = table.labels.get(k, {})
+            for period in ("season", "game", "month", "decade"):
+                item = keys[k], period, keys.get(period)
+                if item in names:
+                    labels[k] = names[item]
+                    break
     return dict(keys=keys, labels=labels)
 
 
@@ -39,9 +45,10 @@ def _rate_inputs(table, i):
         return {}
     totals = {k: _number(v[i]) for k, v in table.samples.totals.items()}
     out = {}
-    for k in table.values.keys() & SHOTS:
+    requested = set(table.meta.get("measures", ()))
+    for k in requested & SHOTS:
         out[k] = shooting_basis(totals, k)
-    if "win_pct" in table.values:
+    if "win_pct" in requested:
         out["win_pct"] = (totals.get("wl"), int(table.samples.games[i]))
     return out
 

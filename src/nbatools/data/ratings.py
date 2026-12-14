@@ -167,6 +167,7 @@ def completed_ratings(season, kind):
     from nbatools.data.data_source import DataSourceError
     from nbatools.data.freshness import manifest_entry
     from nbatools.data.game_logs import score_margin_plus_minus
+    from nbatools.data.identity.franchise import franchise_team_id
     from nbatools.data.qualified_slices import served_slices
     from nbatools.data.validation.source_invariants import validate_team_game_pair_invariants
     from nbatools.data.verified import verify
@@ -185,8 +186,8 @@ def completed_ratings(season, kind):
             frame = read_csv(f"raw/{table}/{suffix}", dtype={"game_id": str})
             if (
                 frame.empty
-                or not frame.season.eq(season).all()
-                or not frame.season_type.eq(kind).all()
+                or not frame["season"].eq(season).all()
+                or not frame["season_type"].eq(kind).all()
             ):
                 raise ValueError("Wrong season scope")
             return frame
@@ -194,10 +195,11 @@ def completed_ratings(season, kind):
         games = source("games")
         teams = score_margin_plus_minus(source("team_game_stats"))
         validate_team_game_pair_invariants(teams, games=games)
-        dates = pd.to_datetime(games.set_index("game_id").game_date, format="%Y-%m-%d")
+        dates = pd.to_datetime(games.set_index("game_id")["game_date"], format="%Y-%m-%d")
         if (
-            not games.is_final.eq(1).all()
-            or not pd.to_datetime(teams.game_date).eq(teams.game_id.map(dates)).all()
+            dates.isna().any()
+            or not games["is_final"].eq(1).all()
+            or not pd.to_datetime(teams["game_date"]).eq(teams.game_id.map(dates)).all()
         ):
             raise ValueError("Unverified finals")
         cutoff = dates.max().date()
@@ -211,13 +213,26 @@ def completed_ratings(season, kind):
         if (
             not snapshot.index.is_unique
             or not snapshot.index.isin(result.index).all()
-            or not snapshot.as_of_date.eq(cutoff.isoformat()).all()
+            or not snapshot["as_of_date"].eq(cutoff.isoformat()).all()
         ):
             raise ValueError("Wrong participants or rating date")
-        for field in ("games_played", "wins", "losses", "team_abbr"):
+        # NBA snapshots can use a relocated franchise's current abbreviation.
+        # Only accept a different label when it resolves to the *same* ID.
+        # Results always retain the historical abbreviation from the games.
+        if not teams.groupby("team_id").team_abbr.nunique().eq(1).all():
+            raise ValueError("Inconsistent historical team identity")
+        for team, abbr in snapshot["team_abbr"].items():
+            if pd.isna(abbr) or (
+                result.at[team, "team_abbr"] != abbr and franchise_team_id(abbr) != team
+            ):
+                raise ValueError("Rating identity differs from game ledger")
+        for field in ("games_played", "wins", "losses"):
             if not result.loc[snapshot.index, field].eq(snapshot[field]).all():
                 raise ValueError("Rating sample differs from game ledger")
         for col in RATINGS:
+            if col not in snapshot:
+                result[col] = np.nan
+                continue
             score = pd.to_numeric(snapshot[col], errors="coerce")
             result[col] = score.where(np.isfinite(score) & ((col == "net_rating") | score.gt(0)))
         return result.reset_index().assign(season=season, as_of_date=cutoff), cutoff
