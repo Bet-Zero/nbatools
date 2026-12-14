@@ -142,7 +142,10 @@ def history_line(text, notes, resolver):
         rf")?first (\d+) (?:(?:appearances|games) )?after( .+)?",
         text,
     ):
-        calendar = _period(m[4] or "", notes)
+        tail = re.sub(r"\b(games?|appearances?) (?:per|for each) team\b", r"\1", m[4] or "")
+        rest, calendar, minimum = _scope(tail, notes)
+        if rest:
+            raise Unsupported("Choose a game minimum for each side of a team change.")
         col = _metric(m[1])
         sides = [
             _sample(
@@ -150,6 +153,9 @@ def history_line(text, notes, resolver):
                 calendar,
                 [col],
                 by=["player"],
+                minimums=[dict(stat="games", minimum=minimum, by=["player", "team"])]
+                if minimum > 1
+                else [],
                 window=dict(mode=side + "_move", size=int(size)),
             )
             for side, size in (("before", m[2]), ("after", m[3]))

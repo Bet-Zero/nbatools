@@ -192,6 +192,13 @@ def render(study, *, generation, view=None, offset=0, page_size=20, drill=None):
                 **t.coverage,
             )
         )
+    if stage_info[-1]["complete"]:
+        for earlier in stage_info[:-1]:
+            if earlier["excluded"].get("unresolved") or not earlier["complete"]:
+                earlier["notes"] = [
+                    *earlier["notes"],
+                    "Unresolved inputs here cannot change the requested final answer.",
+                ]
     stop = offset + page_size
     support = None
     total = len(table.order)
@@ -209,12 +216,15 @@ def render(study, *, generation, view=None, offset=0, page_size=20, drill=None):
         for parent, ids in table.meta.get("unmatched", {}).items()
     }
     candidates = np.flatnonzero(table.possible & ~table.visible)
-    notes = list(table.notes)
+    notes = list(next(s["notes"] for s in stage_info if s["name"] == name))
     for earlier in stage_info:
         if earlier["name"] == name:
             break
         if not earlier["complete"]:
-            notes.append(f"Check {earlier['name']} for unresolved inputs and exclusions.")
+            if table.coverage["complete"]:
+                notes.append(f"Unresolved inputs in {earlier['name']} cannot change this result.")
+            else:
+                notes.append(f"Check {earlier['name']} for unresolved inputs and exclusions.")
     if "games" in table.values and np.any(table.values["games"][table.order] == 1):
         notes.append("Some results use a single game.")
     return dict(

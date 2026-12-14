@@ -19,6 +19,7 @@ from nbatools.interpretation.measures import (
     canonicalize,
     extract_conditions,
 )
+from nbatools.interpretation.sequences import extract_window
 from nbatools.statistics.stat_lines import MEASURES
 
 _DIMENSION = r"team|season|venue|conference|division|month|opponent|outcome|round"
@@ -133,6 +134,13 @@ def _read_line(text):
         return " "
 
     text = _MINIMUM.sub(minimum, text)
+    window = None
+    if any(len(rule["by"]) > 1 for rule in minimums):
+        # A scoped minimum is not expressible as a legacy overall floor.
+        # Keep the same window attachment as the single-measure interpreter.
+        text, window = extract_window(" ".join(text.split()), notes)
+        if steps and window:
+            raise Clarification("Order the window and individual game tests in the builder.")
     if re.search(rf"\bwith (?:(?:{COMPARISON}) )?{NUMBER}\+? {STAT}\b", text):
         raise Clarification(
             "Should that condition apply to individual games or to the resulting stat line?"
@@ -268,7 +276,10 @@ def _read_line(text):
         rank_by = measures[0]
     if "or" in tokens or "not" in tokens or "(" in tokens or ")" in tokens:
         raise Unsupported("Use explicit OR and NOT groups in the game filters.")
-    words, context = compile_conditions(" ".join(tokens), [])
+    if window:
+        words, _, context = window.compile(" ".join(tokens), [])
+    else:
+        words, context = compile_conditions(" ".join(tokens), [])
     allowed = set(
         "show list stat line lines which who players teams nba in on the during "
         "for and with games by rank ranked sort sorted leaders".split()

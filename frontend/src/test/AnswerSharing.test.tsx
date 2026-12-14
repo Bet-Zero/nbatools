@@ -104,6 +104,7 @@ it("reopens a shared drill from its resolved settings and generation, omitting p
   render(<App />);
   expect(await screen.findByText("35.37 PPG")).toBeVisible();
   expect(submit).toHaveBeenCalledExactlyOnceWith("/structured-query", page);
+  expect(window.location.hash).toBe(url.hash);
 });
 
 it("rejects malformed, private and unbounded links before submitting a search", async () => {
