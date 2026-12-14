@@ -1794,3 +1794,24 @@ it("labels a possible tie and never exports a provisional legacy position as def
   expect(text).not.toContain("rank 3");
   expect(report(result, "csv")).not.toContain('"rank"');
 });
+
+it("scopes a legacy display to confirmed rows and separates the wider qualification note", async () => {
+  const { report } = await import("../lib/resultExport");
+  const result = answer({
+    complete: false,
+    display_complete: true,
+    rank_complete: false,
+    membership_complete: false,
+    request: { ...request, rank: "desc", limit: 10 },
+    population_note: "Qualification can change outside this ranking.",
+    notes: [],
+  });
+  render(<GameAnswer result={result} onOpen={vi.fn()} onPage={vi.fn()} />);
+  expect(screen.queryByText(/Partial coverage/)).toBeNull();
+  const summary = screen.getByText("Wider qualifying population");
+  const note = screen.getByText(/Qualification can change/);
+  expect(note).not.toBeVisible();
+  fireEvent.click(summary);
+  expect(note).toBeVisible();
+  expect(report(result, "csv")).toContain("Qualification can change");
+});

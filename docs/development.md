@@ -182,15 +182,19 @@ only after the next real automatic update is visible on the website within
 
 ## Expansion checkpoint
 
-Delivery A is local on `codex/nba-tools-engine-expansion-a`, based on
-`721f5f4a`. Claude passed A with two required corrections at `7c0dfe34`.
-Next is a focused independent review of `7c0dfe34..HEAD` for calendar keys
-and ranking evidence, including ordered windows. Use the
-[examples](product.md#try-stat-lines-locally) and checks below on `qualified-current-core-2026-v2-20261205` and
-`clocks-92425ddae92e39a0e060630d`. Keep the verified index and pandas.
-Revisit DuckDB at the first demanding comparison or multi-stage workload.
-Delivery B has not started. Release qualification stays separate. No push,
-deployment or hosted qualification.
+Claude passed Delivery A at `14066bbf85d5b347f2bab89d4acfd3e0bea87143`.
+Its public mirror `8386032e` has an identical tree over rebuild `721f5f4a`
+with public commit metadata. On held `qualified-current-core-2026-v2-20261205`
+the plain FG% boards improved from 0/30 to 29/30 complete. The earlier
+3/30 mixed in playoff boards. With the separate per-game attempt filter
+the improvement was 3/30 to 30/30. Candidate `clocks-92425ddae92e39a0e060630d`
+is builder evidence only.
+
+Continue on `codex/nba-tools-bc-production-gate` from the accepted mirror.
+The window and population-scope carryovers are covered. Next are B and C
+under [the agreed plan](engine-expansion-plan.md#6-deliveries-b-through-d)
+with one combined independent review. Keep pandas and recheck DuckDB on
+the first demanding comparison. Release and hosted checks stay separate.
 
 ## Stat-line checks
 

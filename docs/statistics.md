@@ -259,7 +259,12 @@ unavailable with its own warning.
 
 When evidence could change a ranking, keep the requested order, peer groups
 and cutoff on verified games. Label provisional positions, retain confirmed
-ones and identify possible additions where the keys are known.
+ones and identify possible additions where the keys are known. A legacy
+display cap keeps its original full-board counts and certainty fields.
+Assess the entire displayed prefix before paging, including cutoff ties.
+If only the wider list is unsettled, explain that separately. English
+leaderboards with an explicit aggregate and a minimum use analytical ranks
+when representable. A last-N window always precedes sample qualification.
 
 In a last-N sample a disputed game and its replacement compete for a slot.
 A subsequent filter can remove the game that took the slot. Keep those

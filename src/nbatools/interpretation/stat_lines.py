@@ -70,11 +70,16 @@ def stat_line(text):
     )
     if population and cue:
         return _read_line(text)
-    # A simple rate leaderboard with a volume rule uses analytical ranks
+    # An explicit aggregate leaderboard with a volume rule uses analytical ranks
     # including ties. Leave other single-stat syntax (identities, periods,
     # windows, game thresholds) to its original interpreter.
     board = re.match(r"^(?:top|bottom) \d+ (?:(?:players|teams) )?(?:by )?(\w+)\b", text)
-    if board and board[1] in MEASURES and MEASURES[board[1]].calculation == "rate":
+    if board and (
+        board[1] in PER_GAME
+        or (board[1] in MEASURES and MEASURES[board[1]].calculation == "rate")
+        or re.fullmatch(_MODE, board[1])
+        or (board[1] in METRICS and text[board.end() :].startswith(" per game"))
+    ):
         try:
             request, notes = _read_line(text)
             if request.analysis.minimums:

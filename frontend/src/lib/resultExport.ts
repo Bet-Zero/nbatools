@@ -194,6 +194,8 @@ export function report(
     source: result.request.basis ?? "game",
     coverage: result.complete === false ? "Partial" : "Complete",
     ...(result.membership_complete != null && {
+      display_coverage: status(result.display_complete),
+      wider_population: result.population_note ?? null,
       result_membership: status(result.membership_complete),
       result_ranking: status(result.rank_complete),
       additional_possible_groups: result.additional_possible_groups ?? null,
@@ -218,7 +220,12 @@ export function report(
         : []),
       export_scope,
       "Source through " + result.cutoff + " · " + result.generation,
-      context.coverage + " · Excluded " + context.excluded,
+      (result.display_complete && !result.complete
+        ? "Displayed rows confirmed · Wider population partial"
+        : context.coverage) +
+        " · Excluded " +
+        context.excluded,
+      result.population_note,
       context.result_membership &&
         "Result membership " + context.result_membership,
       context.result_ranking && "Result ranking " + context.result_ranking,

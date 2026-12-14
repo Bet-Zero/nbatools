@@ -673,15 +673,23 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
 
   // Keep warnings ahead of any figures. On complete, nonempty answers the
   // sample comes first, followed by the supporting notes before the table.
-  const partial = complete === false || !!excluded;
+  const uncertain = (result.display_complete ?? complete) === false;
+  const partial = uncertain || (!!excluded && !result.display_complete);
   const warnFirst = partial || result.context_only || !result.group_count;
-  const notes = (partial || result.notes.length > 0) && (
+  const notes = (partial ||
+    result.notes.length > 0 ||
+    !!result.population_note ||
+    !!excluded) && (
     <div role="note" className={partial ? styles.notice : styles.hint}>
-      {complete === false && (
-        <strong>Partial coverage · {coverageText(result)}</strong>
-      )}
+      {uncertain && <strong>Partial coverage · {coverageText(result)}</strong>}
       {!!excluded && !request.analysis && (
         <p>{plural(excluded, "row")} excluded.</p>
+      )}
+      {result.population_note && (
+        <details>
+          <summary>Wider qualifying population</summary>
+          <p>{result.population_note}</p>
+        </details>
       )}
       {result.notes.map((note, index) => (
         <p key={index}>{note}</p>

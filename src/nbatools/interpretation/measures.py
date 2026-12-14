@@ -92,7 +92,8 @@ _COORDINATED = re.compile(
 _GAME_FLOOR = re.compile(
     rf"\b{_MINIMUM} (\d+) {_GAMES}|"
     rf"\b(\d+)(?:\+| or more) {_GAMES}|"
-    rf"\b(\d+) {_GAMES} min(?:imum)?\b"
+    # A prefix for the next quantity cannot also end a window.
+    rf"\b(\d+) {_GAMES} min(?:imum)?\b(?! (?:of )?\d)"
 )
 _ATTEMPT_FLOOR = re.compile(
     rf"\b{_MINIMUM} (\d+) ({_ATTEMPTS})|"

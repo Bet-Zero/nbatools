@@ -318,6 +318,8 @@ export interface ResultRow {
 export interface GameResult {
   membership_complete?: boolean;
   rank_complete?: boolean | null;
+  display_complete?: boolean | null;
+  population_note?: string | null;
   additional_possible_groups?: number | null;
   possible_entrants?: string[];
   definition_version?: string;
