@@ -118,9 +118,12 @@ Choose a step above the result to see its full table. Select a row to see
 the records and links to earlier groups. The sample details explain exclusions,
 unmatched groups, units and minimums. A position or a list of names can be
 confirmed even when a value has a range. A partial table keeps the requested
-cutoff on verified inputs. Saved searches rerun on current data. Links retain
-the generation and page. JSON, text and CSV export the displayed page with
-the resolved analysis. See [definitions](statistics.md#comparisons-and-time-windows).
+cutoff. If a corrected credit cannot be assigned to a specific period,
+the table can show a range of attempts and a range of percentages.
+CSV leaves the exact value blank and JSON returns null. Saved searches rerun
+on current data. Links retain the generation and page. JSON, text and CSV
+export the displayed page with the resolved analysis.
+See [definitions](statistics.md#comparisons-and-time-windows).
 
 ## What counts as a completed answer
 

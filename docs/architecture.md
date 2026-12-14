@@ -234,6 +234,15 @@ move a cutoff without changing the order within its peer set. Where correlations
 cannot be retained, independent supersets of outcomes may withhold a result.
 Missing evidence never shrinks the set of possible competitors.
 
+For an unlocated period correction the reader keeps the raw credit missing
+and supplies separate minimum and maximum counts where defensible. Sum
+those bounds over the selected records, including each alternative sample.
+The [interval code](../src/nbatools/engine/study/intervals.py) evaluates
+the same measure at the corners of its input ranges. A possible zero
+denominator leaves the rate open. Later formulas, tests and ranks can
+use finite endpoints even when an exact value is unavailable. The missing
+flag keeps either endpoint out of the answer's observed values and exports.
+
 When several groups share a timeline, each ranking cutoff selects the winners
 in that resolution, including ties. A later summary considers these selections
 together. A milestone can therefore be assured even when its date changes.

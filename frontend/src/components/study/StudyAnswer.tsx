@@ -54,22 +54,28 @@ function Value({ r, k, row }: { r: StudyResult; k: string; row: StudyRow }) {
   const display = (v: string | number | null) => format(v, c.unit, c.precision);
   const unsure = row.evidence.uncertain_measures.includes(k);
   const inputs = row.rate_inputs[k];
+  const ranges = row.evidence.rate_ranges?.[k];
+  const parts = inputs?.map((value, i) => ranges?.[i]?.join("–") ?? value);
   const interval = row.evidence.value_ranges[k];
   const missing = row.missing.includes(k);
   return (
     <>
       {missing
-        ? "Missing"
+        ? interval
+          ? "No exact value"
+          : "Missing"
         : row.values[k] === null
           ? row.context.empty
             ? "—"
             : "Undefined"
           : display(row.values[k])}
-      {inputs && <small>{inputs.map((v) => v ?? "?").join(" / ")}</small>}
+      {parts?.some((v) => v != null) && (
+        <small>{parts.map((v) => v ?? "unknown").join(" / ")}</small>
+      )}
       {unsure && (
         <small className={styles.warn}>
           {interval
-            ? "Possible " + interval.map(display).join("–")
+            ? (missing ? "Within " : "Possible ") + interval.map(display).join("–")
             : "May change"}
         </small>
       )}
@@ -340,12 +346,15 @@ export default function StudyAnswer({
                   return (
                     <tr key={i}>
                       <th scope="row">
-                        {e.verified_rank != null && (
+                        {(e.verified_rank != null || e.rank_range) && (
                           <div>
                             {e.verified_rank}
                             {!e.position_complete && (
                               <small className={styles.warn}>
-                                Provisional {e.rank_range?.join("–")}
+                                {e.verified_rank == null
+                                  ? "Possible rank "
+                                  : "Provisional "}
+                                {e.rank_range?.join("–")}
                               </small>
                             )}
                             {!e.ties_complete ? (

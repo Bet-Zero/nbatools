@@ -48,6 +48,7 @@ class Table:
     rank: np.ndarray | None = None
     ties: np.ndarray | None = None
     bounds: RankBounds | None = None
+    bounded_peers: np.ndarray | None = None
     eligible: np.ndarray | None = None
     assured: np.ndarray | None = None
     possible: np.ndarray | None = None
@@ -115,7 +116,7 @@ def _test(table, test):
     # missing input can change the outcome unless the other side is undefined.
     undefined = (np.isnan(a) & ~m) | (np.isnan(b) & ~n)
     passed, variable = intervals.compare(table, test, a, b)
-    unknown = (m | n | variable) & ~undefined
+    unknown = ((m & ~np.isfinite(a)) | (n & ~np.isfinite(b)) | variable) & ~undefined
     return ~undefined & ~unknown & passed, unknown
 
 
@@ -137,10 +138,14 @@ def _formula(table, f):
         undefined |= zero
     except OverflowError as exc:
         raise UnsupportedOperation("Use fewer arithmetic operations or smaller factors.") from exc
+    # A finite interval can settle a later comparison without establishing
+    # a point estimate. Only erase its endpoints when arithmetic is undefined.
     unknown = (m | n | ~np.isfinite(out)) & ~undefined
-    out[unknown | undefined] = np.nan
+    out[undefined] = np.nan
     if f.id in table.upper:
-        table.upper[f.id].values[unknown | undefined] = np.nan
+        top = table.upper[f.id].values
+        top[undefined] = np.nan
+        unknown &= ~np.isfinite(out) | (top != out)
     return out, unknown
 
 
@@ -190,7 +195,7 @@ def _rank(table, rule):
     size = len(s.keys)
     column = rule.column
     defined = np.isfinite(table.values[column])
-    missing = table.missing[column]
+    missing = table.missing[column] & ~defined
     # A common offset can change a threshold, but never the relative order.
     # Require the same benchmark key throughout each peer group.
     while column in table.translations:
@@ -209,6 +214,9 @@ def _rank(table, rule):
     table.may &= defined | missing
     table.must &= defined & ~missing
     groups = _peers(s.keys, rule.within)
+    bounded = table.visible & table.missing[rule.column][:size]
+    if bounded.any():
+        table.bounded_peers = np.isin(groups, groups[bounded])
     ids = np.flatnonzero(table.visible)
     # Rows are initially in stable key order. Keys break display ties only.
     ids = ids[np.lexsort((ids, scores[ids], groups[ids]))]
@@ -322,6 +330,11 @@ def finish(stage, table):
         scope = rank_scope(stage.rank.top)
         if not len(rows):
             table.note(f"No verified positions for {scope}.")
+        elif table.bounded_peers is not None:
+            table.note(
+                f"Showing {scope} using the lower end of each bounded score for display. "
+                "Rank and tie checks use the entire range."
+            )
         else:
             unsettled = "Ranks or ties" if membership else "Ranks, ties or membership"
             table.note(f"Showing {scope} on verified inputs. {unsettled} may change.")

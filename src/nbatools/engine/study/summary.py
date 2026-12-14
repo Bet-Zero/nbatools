@@ -59,11 +59,11 @@ def _compact(metric, table, children, fixed, choices, budget):
             weight = table.values[metric.weight][i]
             if weight < 0:
                 raise UnsupportedOperation("Use nonnegative volume weights.")
-            if not np.isfinite(weight):
+            if table.missing[metric.weight][i] or not np.isfinite(weight):
                 return None
             if not weight:
                 return (0, 0, 1)
-        if not np.isfinite(table.values[metric.column][i]):
+        if table.missing[metric.column][i] or not np.isfinite(table.values[metric.column][i]):
             return None
         x, y = _amount(table, metric, i)
         return x, y, 1
@@ -108,7 +108,7 @@ def _measure(metric, table, rows):
         weights = table.values[metric.weight][rows]
         if np.any(weights < 0):
             raise UnsupportedOperation("Use nonnegative volume weights.")
-        if np.any(~np.isfinite(weights)):
+        if table.missing[metric.weight][rows].any() or np.any(~np.isfinite(weights)):
             return np.nan, True
         keep = weights > 0
         if not keep.any():

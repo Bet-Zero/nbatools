@@ -4,6 +4,7 @@ from collections import defaultdict
 
 import pandas as pd
 
+from nbatools.data.period_samples import credit_limits
 from nbatools.data.player_games import CoverageGap
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.analysis import AnalysisRequest
@@ -51,9 +52,15 @@ def eligible_rows(request, matched, selection, *, partitions=()):
                     raise CoverageGap(
                         "Missing shot attempts prevent testing the requested minimum."
                     )
-                lower = grouped[stat].transform("sum")
+                low, high = credit_limits(stat)
+                lower = grouped[low if low in matched else stat].transform("sum")
                 if matched[stat].isna().any():
                     missing = grouped[stat].transform("count").lt(grouped.game_id.transform("size"))
+                    if high in matched:
+                        unknown = (
+                            grouped[high].transform("count").lt(grouped.game_id.transform("size"))
+                        )
+                        missing &= unknown | grouped[high].transform("sum").ge(minimum)
                     if (missing & lower.lt(minimum)).any():
                         if partitions:
                             raise CoverageGap(

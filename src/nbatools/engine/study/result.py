@@ -6,6 +6,7 @@ from datetime import date, timedelta
 import numpy as np
 import pandas as pd
 
+from nbatools.data.period_samples import credit_limits
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.models import MissingGroup
 from nbatools.engine.study.execution import evaluate
@@ -41,30 +42,64 @@ def identity(table, i):
     return dict(keys=keys, labels=labels)
 
 
+def _basis_ranges(samples, i, stat):
+    """Bound components in display units, even when totals were not requested."""
+    cases = samples.group == i
+    if not np.isfinite(samples.games[cases]).all():
+        return []
+    cases &= samples.games > 0
+    ends = []
+    for side in (0, 1):
+        inputs = {
+            k: samples.totals.get(credit_limits(k)[side], v)[cases]
+            for k, v in samples.totals.items()
+        }
+        ends.append(shooting_basis(inputs, stat))
+    return [
+        [_number(lo.min()), _number(hi.max())]
+        if np.isfinite(lo).all() and np.isfinite(hi).all() and lo.min() < hi.max()
+        else None
+        for lo, hi in zip(*ends, strict=True)
+    ]
+
+
 def _rate_inputs(table, i):
-    if i >= len(table.samples.games) or not table.samples.games[i]:
-        return {}
-    totals = {k: _number(v[i]) for k, v in table.samples.totals.items()}
-    out = {}
+    s = table.samples
+    if i >= len(s.games) or not s.games[i]:
+        return {}, {}
+    totals = {k: _number(v[i]) for k, v in s.totals.items()}
+    out, ranges = {}, {}
     requested = set(table.meta.get("measures", ()))
     for k in requested & SHOTS:
         out[k] = shooting_basis(totals, k)
+        if k in table.upper and None in out[k]:
+            # A disputed denominator need not hide a verified numerator.
+            # Keep the point values and the bounds separate.
+            inputs = {key: v[i] for key, v in s.totals.items()}
+            out[k] = tuple(_number(v) for v in shooting_basis(inputs, k))
+            bounds = [] if table.open_keys else _basis_ranges(s, i, k)
+            if any(bounds):
+                ranges[k] = bounds
     if "win_pct" in requested:
-        out["win_pct"] = (totals.get("wl"), int(table.samples.games[i]))
-    return out
+        out["win_pct"] = (totals.get("wl"), int(s.games[i]))
+    return out, ranges
 
 
 def _rates(tables, name, i):
     t = tables[name]
-    if t.records is not None or t.samples.totals:
+    # A derive stage shares its parent's samples but does not own the
+    # measure definitions. Follow its row mapping back to the source.
+    if "measures" in t.meta:
         return _rate_inputs(t, i)
-    out = {}
+    out, ranges = {}, {}
     for parent, indices in t.parents.items():
         if not isinstance(indices, np.ndarray):
             continue
         prefix = parent + "." if len(t.parents) > 1 else ""
-        out.update({prefix + k: v for k, v in _rates(tables, parent, indices[i]).items()})
-    return out
+        rates, bounds = _rates(tables, parent, indices[i])
+        out.update({prefix + k: v for k, v in rates.items()})
+        ranges.update({prefix + k: v for k, v in bounds.items()})
+    return out, ranges
 
 
 def _row(study, name, i):
@@ -73,7 +108,9 @@ def _row(study, name, i):
     bounds = table.bounds
     missing = [k for k, v in table.missing.items() if v[i]]
     uncertain = [k for k, v in table.changes.items() if v[i] or table.open_keys]
-    values = {k: _number(v[i], columns[k].unit) for k, v in table.values.items()}
+    values = {
+        k: None if k in missing else _number(v[i], columns[k].unit) for k, v in table.values.items()
+    }
     numeric = {}
     if uncertain and not table.open_keys:
         cases = table.samples.group == i
@@ -96,6 +133,14 @@ def _row(study, name, i):
     )
     if bounds and not table.open_keys and bounds.guaranteed[i] and not bounds.position_complete[i]:
         evidence["rank_range"] = [int(bounds.first[i]), int(bounds.last[i])]
+    if bounds and table.bounded_peers is not None and table.bounded_peers[i]:
+        if not evidence["position_complete"]:
+            evidence["verified_rank"] = None
+        if not evidence["ties_complete"]:
+            evidence["verified_tied"] = None
+    rates, ranges = _rates(study.tables, name, i)
+    if ranges and not table.open_keys:
+        evidence["rate_ranges"] = ranges
     meta = {
         k: _number(v[i]) for k, v in table.meta.items() if isinstance(v, np.ndarray) and i < len(v)
     }
@@ -104,7 +149,7 @@ def _row(study, name, i):
         values=values,
         missing=missing,
         evidence=evidence,
-        rate_inputs=_rates(study.tables, name, i),
+        rate_inputs=rates,
         rank=evidence["verified_rank"] if evidence["position_complete"] else None,
         tied=evidence["verified_tied"] if evidence["ties_complete"] else None,
         context=meta,

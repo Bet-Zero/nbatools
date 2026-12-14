@@ -153,6 +153,10 @@ export type StudyRow = Identity & {
     verified_tied: number | null;
     rank_range: [number, number] | null;
     value_ranges: Record<string, [string | number, string | number]>;
+    rate_ranges?: Record<
+      string,
+      [[number, number] | null, [number, number] | null]
+    >;
   };
 };
 type Link = { stage: string; row: StudyRow };

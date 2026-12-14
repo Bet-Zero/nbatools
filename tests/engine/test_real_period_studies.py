@@ -136,6 +136,102 @@ def test_full_game_predicate_then_period_floor_then_calculated_cutoff(restored_d
             ]
 
 
+def test_unlocated_attempt_cannot_reach_any_quarter_and_role_cutoff(restored_data):
+    # Compute every peer group independently from the two seasons. For
+    # the one discrepancy, try every count from zero to the entire final
+    # volume in each quarter. None can change the top five.
+    grouped = defaultdict(list)
+    different = {}
+    for season in (REG, "2025-26_regular_season"):
+        roles = {
+            (side(r), r["player_id"]): "starter" if r["starter_flag"] == "1" else "bench"
+            for r in source(restored_data, "player_game_starter_roles", season)
+        }
+        final = {
+            (side(r), r["player_id"]): int(r["fga"])
+            for r in source(restored_data, "player_game_stats", season)
+        }
+        attempts = defaultdict(int)
+        for r in source(restored_data, "player_game_period_stats", season):
+            if r["period_family"] == "half":
+                continue
+            key = (side(r), r["player_id"])
+            volume = int(float(r["fga"]))
+            attempts[key] += volume
+            if r["period_family"] == "quarter" and plays(r):
+                made = 2 * int(float(r["fgm"])) + int(float(r["fg3m"]))
+                group = ("Q" + r["period_value"], roles[key], int(r["player_id"]))
+                grouped[group].append((key, made, volume))
+        different.update({k: n for k, n in final.items() if attempts[k] != n})
+    assert list(different.values()) == [8]
+    expected = {}
+    for replacement in range(9):
+        by_peer = defaultdict(dict)
+        for (period, role, pid), records in grouped.items():
+            made = sum(n for _, n, _ in records)
+            attempts = sum(replacement if g in different else a for g, _, a in records)
+            if attempts >= 120:
+                by_peer[period, role][pid] = Fraction(made, 2 * attempts)
+        winners = {}
+        for peer, scores in by_peer.items():
+            cutoff = sorted(scores.values(), reverse=True)[4]
+            for pid, value in scores.items():
+                if value >= cutoff:
+                    rank = 1 + sum(v > value for v in scores.values())
+                    winners[(*peer, pid)] = value, rank
+        assert not expected or expected == winners
+        expected = winners
+    by = ["player", "period", "role"]
+    result = query(
+        stage(
+            "quarters",
+            end_season="2025-26",
+            by=by,
+            measures=["total_pts", "fg_pct", "total_fga", "avg_reb", "efg_pct"],
+            rank=dict(column="efg_pct", order="desc", within=["period", "role"], top=5),
+            minimums=[dict(stat="fga", minimum=120, by=by)],
+        ),
+        page_size=50,
+    )
+    assert result["complete"] and not result["possible_entrants"]
+    assert len(result["rows"]) == len(expected) == 40
+    for row in result["rows"]:
+        keys = row["keys"]
+        group = keys["period"], keys["role"], keys["player"]
+        value, rank = expected.pop(group)
+        assert row["rank"] == rank and row["values"]["efg_pct"] == float(value)
+        assert row["values"]["games"] == len(grouped[group])
+        assert row["values"]["total_fga"] == sum(a for _, _, a in grouped[group])
+
+    # The confirmed list does not make the individual rate exact.
+    # In 0022500792 three Q2 makes and a missed three require four
+    # attempts. Three makes outside Q2 leave at most five of the eight.
+    ((_, player),) = different
+    starts = grouped["Q2", "starter", int(player)]
+    fixed = sum(a for key, _, a in starts if key not in different)
+    adjusted = sum(n for _, n, _ in starts) / 2
+    assert (fixed, adjusted) == (341, 181)
+    personal = query(
+        stage(
+            "Q2",
+            end_season="2025-26",
+            player_ids=[int(player)],
+            steps=[dict(field="role", value="starter")],
+            measures=["efg_pct"],
+            minimums=[dict(stat="fga", minimum=345, by=["player"])],
+        ),
+    )
+    assert personal["membership_complete"] and not personal["complete"]
+    (row,) = personal["rows"]
+    assert row["values"]["efg_pct"] is None and row["values"]["games"] == len(starts)
+    assert row["rate_inputs"]["efg_pct"] == [adjusted, None]
+    assert row["evidence"]["rate_ranges"]["efg_pct"] == [None, [fixed + 4, fixed + 5]]
+    assert row["evidence"]["value_ranges"]["efg_pct"] == [
+        adjusted / (fixed + 5),
+        adjusted / (fixed + 4),
+    ]
+
+
 def test_final_winners_losing_q3_feed_fourth_quarter_effective_shooting(restored_data):
     teams = {side(r): r for r in source(restored_data, "team_game_stats")}
     q3 = {

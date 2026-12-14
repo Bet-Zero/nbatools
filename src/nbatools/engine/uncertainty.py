@@ -13,6 +13,7 @@ from typing import NamedTuple
 import numpy as np
 import pandas as pd
 
+from nbatools.data.period_samples import credit_limits
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.qualification import floors
 from nbatools.engine.selection import UnsupportedOperation
@@ -80,10 +81,13 @@ def _links(request, facts, optional):
         if np.isinf(amounts).any() or (amounts < 0).any():
             return None
         code = facts.groupby(list(keys), observed=True).ngroup().to_numpy()
-        lower = np.bincount(code, weights=np.where(optional | unknown, 0, amounts))
+        low, high = credit_limits(stat)
+        least = facts[low].to_numpy(dtype=float, na_value=np.nan) if low in facts else amounts
+        most = facts[high].to_numpy(dtype=float, na_value=np.nan) if high in facts else amounts
+        lower = np.bincount(code, weights=np.where(optional | np.isnan(least), 0, least))
         # Missing attempts can never undo a minimum already met.
         # Where the floor is open, keep the unknown credit on that key.
-        upper = np.bincount(code, weights=np.where(unknown, minimum, amounts))
+        upper = np.bincount(code, weights=np.where(np.isnan(most), minimum, most))
         available &= upper[code] >= minimum
         undecided = np.flatnonzero((lower < minimum) & (upper >= minimum))
         if not len(undecided):
@@ -275,6 +279,7 @@ def _affected(request, matched, possible, keys, inputs, windows):
         needed.update(fields)
         if stat != "games":
             columns.add(stat)
+            columns.update(k for k in credit_limits(stat) if k in matched)
     if not needed.issubset(possible):
         return None
     cols = sorted(needed | columns)
@@ -284,7 +289,7 @@ def _affected(request, matched, possible, keys, inputs, windows):
         # An unavailable credit cannot taint independent personal measures.
         if needed - {subject, "game_id", "season", "month", "decade"}:
             return None
-        for col in columns & {"wl", "plus_minus"}:
+        for col in columns & {"wl", "plus_minus", *credit_limits("plus_minus")}:
             additions[col] = additions[col].mask(possible.side_disputed.eq(True))
     if any(floors(request)):
         # Project first. A career can have hundreds of columns but only

@@ -182,6 +182,35 @@ it("keeps settled membership distinct from uncertain values, positions and ties"
     "Membership confirmed. Check the marked values.",
   );
 });
+it("presents a bounded missing credit without substituting an endpoint or position", () => {
+  const data = response();
+  const row = data.rows[0];
+  row.values.seasons = null;
+  data.columns.efg_pct = {
+    label: "eFG%",
+    unit: "fraction",
+    precision: 2,
+    dimension: "efg_pct",
+  };
+  row.values.efg_pct = null;
+  row.rate_inputs.efg_pct = [18.5, null];
+  row.evidence.rate_ranges = { efg_pct: [null, [31, 32]] };
+  row.missing = ["seasons", "efg_pct"];
+  row.evidence.verified_rank = null;
+  row.evidence.verified_tied = null;
+  render(<StudyAnswer result={data} onOpen={vi.fn()} onPage={vi.fn()} />);
+  const table = screen.getByRole("table");
+  expect(table).toHaveTextContent("Possible rank 3–5");
+  expect(table).toHaveTextContent("No exact value");
+  expect(table).toHaveTextContent("Within 2–3");
+  expect(table).toHaveTextContent("18.5 / 31–32");
+  expect(table).not.toHaveTextContent("? / ?");
+  expect(report(data, "csv")).toContain("minimum.seasons");
+  expect(report(data, "txt")).toContain("maximum.seasons 3");
+  expect(report(data, "txt")).toContain("worst_position 5");
+  expect(report(data, "txt")).not.toContain("verified_position ");
+  expect(JSON.parse(report(data, "json")).result.rows[0].values.seasons).toBeNull();
+});
 it("distinguishes uncertain counts and membership, retaining earlier sets, links, pages and exports", () => {
   const open = vi.fn(),
     page = vi.fn(),

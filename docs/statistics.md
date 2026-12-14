@@ -299,10 +299,21 @@ sides, agreement between quarters and halves, tied regulation before OT
 and scoring that reproduces final boxes. A later correction to a rebound,
 attempt or other individual credit need not identify the changed period.
 Named samples withhold that input for the affected subject and game.
-Other measures remain usable. A minimum already met by known attempts
-still passes. Otherwise the floor can release the whole group in another
-resolution. The original single-stat period path continues to report
-the period file's credits with the correction notice.
+Other measures remain usable. Where possible, the final box bounds the
+missing count. A made shot needs an attempt, including each make outside
+the selected period. For example, with eight final attempts and four
+known makes elsewhere, at most four attempts belong to this period.
+The scores of the two sides bound a missing player plus/minus.
+
+An attempt minimum passes when even the lowest possible total qualifies,
+fails when the maximum falls short and otherwise leaves eligibility open.
+An unresolved denominator can leave a rate missing with a range while
+the entire top five is certain. If zero attempts remain possible, a rate
+can be undefined. Never use an endpoint as the observed statistic.
+When the order is unsettled, the display can use the lower endpoints
+to order a provisional list. Rank and tie checks consider both extremes.
+The original single-stat period path continues to report the period
+file's credits with the correction notice.
 
 ## Credited actions and field goals
 

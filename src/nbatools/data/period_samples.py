@@ -35,7 +35,8 @@ CREDITS = [k for k in BOX if k != "minutes"]
 @dataclass
 class Partition:
     rows: pd.DataFrame
-    conflicts: dict[str, pd.Index]
+    conflicts: dict[str, pd.DataFrame]
+    competition: str
 
 
 def _read(season, kind, player):
@@ -155,9 +156,9 @@ def _partition(season, kind, boxes, player):
     for key in CREDITS:
         bad = totals[key].ne(identities[key]) | identities[key].isna()
         if bad.any():
-            conflicts[key] = identities.index[bad]
+            conflicts[key] = identities.loc[bad, CREDITS]
     columns = [*keys, "period", *BOX]
-    return Partition(rows[columns].copy(), conflicts)
+    return Partition(rows[columns].copy(), conflicts, f"{season} {kind}")
 
 
 def _match_players(players, teams):
@@ -185,16 +186,60 @@ def _select(partition, keys, periods, notes):
     if notes is not None and partition.conflicts:
         index = pd.MultiIndex.from_frame(subset[keys])
         for credit, affected in partition.conflicts.items():
-            subset.loc[index.isin(affected), credit] = np.nan
+            subset.loc[index.isin(affected.index), credit] = np.nan
         subject = "player" if keys == PLAYER else "team"
         labels = [
             "plus/minus" if k == "plus_minus" else k.upper() for k in sorted(partition.conflicts)
         ]
         notes.append(
-            f"Season {subject} period totals differ from later game credits for "
-            f"{', '.join(labels)}. Only affected inputs are withheld."
+            f"Some {partition.competition} {subject} period totals differ from later game "
+            f"credits for {', '.join(labels)}. Only affected inputs are withheld."
         )
     return subset
+
+
+def credit_limits(key):
+    return "_least_" + key, "_most_" + key
+
+
+def _limits(out, partition, player):
+    """Bound missing period inputs without allocating a later correction."""
+    if not partition.conflicts:
+        return
+    keys = PLAYER if player else KEYS
+    index = pd.MultiIndex.from_frame(out[keys])
+    for stat, final in partition.conflicts.items():
+        value = out[stat if player else "team_" + stat]
+        if not value.isna().any():
+            continue
+        low, high = credit_limits(stat)
+        if stat == "plus_minus":
+            # Only the points scored on each side bound a signed differential.
+            out[low] = value.fillna(-out.opp_pts)
+            out[high] = value.fillna(out.team_pts)
+            continue
+
+        def full(key):
+            return pd.Series(final[key].reindex(index).to_numpy(), index=out.index)
+
+        ceiling = full(stat)
+        floor = pd.Series(0, index=out.index)
+        if stat in {"fga", "fg3a", "fta"}:
+            prefix = "" if player else "team_"
+            made = stat[:-1] + "m"
+            makes = out[prefix + made].fillna(0)
+            if made not in partition.conflicts:
+                # Every make outside this period consumes another attempt.
+                ceiling = ceiling - (full(made) - makes)
+            floor = makes
+            if stat == "fga":
+                threes = out[prefix + "fg3a"].fillna(0)
+                missed = (threes - out[prefix + "fg3m"]).fillna(0).clip(lower=0)
+                floor = np.maximum(threes, makes + missed)
+        # Incompatible limits do not justify choosing one of the sources.
+        ok = ceiling.ge(floor) & np.isfinite(ceiling)
+        out[low] = value.fillna(floor.where(ok))
+        out[high] = value.fillna(ceiling.where(ok))
 
 
 def period_rows(
@@ -256,6 +301,8 @@ def period_rows(
         out["combined_pts"] = out.team_pts + out.opp_pts
         out["team_plus_minus"] = out.margin
         out["opp_plus_minus"] = -out.margin
+        if not original_credits:
+            _limits(out, cache[player_key if player else team_key], player)
         out["period_result"] = np.select(
             [out.margin.gt(0), out.margin.lt(0)], ["W", "L"], default="T"
         )

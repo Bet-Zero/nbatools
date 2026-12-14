@@ -227,17 +227,99 @@ def test_later_credit_correction_has_local_effect_on_rates_floors_and_ranking(in
     stage = sample(player_ids=[1, 11], rank=dict(column="total_pts", order="desc", top=1))
     minimum = dict(stat="fga", by=["player"], minimum=2)
     first = run(stage | dict(minimums=[minimum]))
+    assert any("2025-26 Regular Season player period totals" in s for s in first["notes"])
     assert first["complete"] and first["rows"][0]["keys"]["player"] == 11
     assert first["rows"][0]["values"]["total_pts"] == 4
-    # Only the corrected player's count of attempts is uncertain.
-    open_result = run(
-        stage | dict(minimums=[minimum], rank=dict(column="total_pts", order="asc", top=1))
-    )
+    # One attempt in game 2 and a made basket in game 1 guarantee at
+    # least two attempts. Three attempts remain possible.
+    fewest = stage | dict(rank=dict(column="total_pts", order="asc", top=1))
+    guaranteed = run(fewest | dict(minimums=[minimum]))
+    assert guaranteed["membership_complete"] and guaranteed["rows"][0]["rank"] == 1
+    assert guaranteed["rows"][0]["keys"]["player"] == 1
+    assert not guaranteed["complete"]
+    open_result = run(fewest | dict(minimums=[minimum | dict(minimum=3)]))
     assert not open_result["membership_complete"]
     assert [r["keys"]["player"] for r in open_result["possible_entrants"]] == [1]
     present = run(sample(player_ids=[1], minimums=[minimum | dict(minimum=1)]))["rows"][0]
     assert present["values"]["total_pts"] == 2 and present["missing"] == ["fg_pct"]
     assert present["evidence"]["membership_complete"]
+    assert present["values"]["fg_pct"] is None
+    assert present["rate_inputs"]["fg_pct"] == (1, None)
+    assert present["evidence"]["rate_ranges"]["fg_pct"] == [None, [2, 7]]
+    # Twelve final attempts less six known makes in Q2–Q4, plus one
+    # attempt the next day. A floor of seven can pass, eight cannot.
+    assert present["evidence"]["value_ranges"]["fg_pct"] == [1 / 7, 1 / 2]
+    maximum = run(fewest | dict(minimums=[minimum | dict(minimum=7)]))
+    assert [r["keys"]["player"] for r in maximum["possible_entrants"]] == [1]
+    impossible = run(fewest | dict(minimums=[minimum | dict(minimum=8)]))
+    assert impossible["complete"] and not impossible["rows"]
+
+
+def test_bounded_shooting_ties_follow_derived_cutoffs_and_both_directions(inputs):
+    _, _, finals = inputs
+    finals.loc[(finals.player_id == 1) & (finals.game_id == "0000000001"), "fga"] += 1
+    base = sample(player_ids=[1, 11], measures=["fg_pct", "ts_pct", "total_fga"])
+    # P11 has 2/4. P1 made one and has at least two attempts. A tie
+    # is possible but P1 can never be strictly better.
+    for order, leader, other in (("desc", 11, 1), ("asc", 1, 11)):
+        ranked = run(base | dict(rank=dict(column="fg_pct", order=order, top=1)))
+        (row,) = ranked["rows"]
+        assert not ranked["membership_complete"] and not ranked["rank_complete"]
+        assert row["keys"]["player"] == leader and row["rank"] == 1 and row["tied"] is None
+        assert ranked["possible_entrants"][0]["keys"]["player"] == other
+    derived = dict(
+        name="adjusted",
+        kind="derive",
+        source="part",
+        compute=[dict(id="scaled", op="product", args=["ts_pct", -2])],
+        having=[dict(column="scaled", op="lt", value=-1)],
+    )
+    filtered = run(base, derived)
+    assert filtered["complete"] and not filtered["rows"]
+    derived["having"][0]["op"] = "le"
+    tied = run(base, derived)
+    assert not tied["complete"] and tied["possible_entrants"][0]["keys"]["player"] == 1
+    derived["having"][0]["op"] = "ge"
+    bounded = run(base, derived)["rows"][0]
+    assert bounded["values"]["scaled"] is None and "scaled" in bounded["missing"]
+    assert bounded["evidence"]["value_ranges"]["scaled"][0] == -1
+    assert bounded["rate_inputs"]["ts_pct"] == (2, None)
+    assert bounded["evidence"]["rate_ranges"]["ts_pct"] == [None, [4, 14]]
+
+    # The known four attempts can be beaten, tied or missed. The
+    # preview order based on the lower bounds is not a verified rank.
+    for order in ("asc", "desc"):
+        both = run(base | dict(rank=dict(column="total_fga", order=order, top=2)))
+        assert both["membership_complete"] and not both["rank_complete"]
+        for row in both["rows"]:
+            assert row["rank"] is row["tied"] is None
+            assert row["evidence"]["verified_rank"] is None
+            assert row["evidence"]["rank_range"] == [1, 2]
+
+
+def test_a_possible_zero_denominator_still_prevents_both_tests(inputs):
+    _, _, finals = inputs
+    finals.loc[(finals.player_id == 2) & (finals.game_id == "0000000001"), "fga"] = 1
+    # P2 might have no attempts (undefined) or one miss (zero).
+    base = sample(player_ids=[2], measures=["fg_pct"])
+    for op in ("eq", "ne"):
+        result = run(base | dict(having=[dict(column="fg_pct", op=op, value=0)]))
+        assert not result["rows"]
+    assert not run(base)["complete"]
+    assert run(base)["rows"][0]["values"]["fg_pct"] is None
+
+
+def test_signed_period_credits_and_game_wide_corrections_preserve_other_measures(inputs):
+    _, _, finals = inputs
+    first = (finals.player_id == 1) & (finals.game_id == "0000000001")
+    finals.loc[first, "plus_minus"] += 2
+    stage = sample(player_ids=[1], measures=["total_pts", "total_plus_minus"])
+    (row,) = run(stage)["rows"]
+    assert row["values"]["total_pts"] == 2
+    assert row["values"]["total_plus_minus"] is None
+    assert row["evidence"]["value_ranges"]["total_plus_minus"] == [-4, 2]
+    result = run(stage | dict(having=[dict(column="total_plus_minus", op="lt", value=-4)]))
+    assert result["complete"] and result["rows"] == []
 
 
 @pytest.mark.parametrize(

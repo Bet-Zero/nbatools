@@ -5,13 +5,14 @@ from itertools import product
 import numpy as np
 import pandas as pd
 
+from nbatools.data.period_samples import credit_limits
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.groups import Batch
 from nbatools.engine.player_games import LABEL_FIELDS, _dimensions, start_selection
 from nbatools.engine.qualification import GROUP_FIELDS, eligible_rows
 from nbatools.engine.selection import measure, missing_clock
 from nbatools.engine.stat_lines import calculate, totals_for
-from nbatools.engine.study.intervals import Upper
+from nbatools.engine.study.intervals import Upper, bound_credits
 from nbatools.engine.study.table import Table, guard, team_labels
 from nbatools.engine.summary import SHOTS
 from nbatools.engine.uncertainty import possible_samples
@@ -51,7 +52,15 @@ def _key(stage, name):
 def _annotate(stage, rows):
     if rows is None:
         return None
-    if "minutes" in source_fields(stage) and stage.subject == "player":
+    fields = source_fields(stage)
+    if stage.period:
+        # Concatenation creates blanks on seasons without a correction.
+        # An observed value always supplies both of its own endpoints.
+        for stat in fields | {m.stat for m in stage.minimums}:
+            for field in credit_limits(stat):
+                if field in rows:
+                    rows[field] = rows[stat].fillna(rows[field])
+    if "minutes" in fields and stage.subject == "player":
         rows = rows.assign(minutes=rows.minutes.mask(missing_clock(rows)))
     for k in stage.subtotals:
         if k in stage.groups:
@@ -275,6 +284,8 @@ def _summarize(stage, shape, request, selection, matched, inspect, cases=None, s
     specs = [GAME_MEASURES[k] for k in dict.fromkeys(("games", *stage.measures))]
     additive = [spec for spec in specs if spec.calculation not in DISTRIBUTIONS]
     inputs = {k for spec in additive for k in spec.inputs}
+    if stage.period:
+        inputs.update({k for field in inputs for k in credit_limits(field) if k in rows})
     totals = totals_for(batch, rows, sorted(inputs - {"wl"}))
     if "wl" in inputs:
         totals["wl"] = batch.outcomes(rows)[0]
@@ -354,6 +365,8 @@ def _summarize(stage, shape, request, selection, matched, inspect, cases=None, s
     if optional is not None and not stage.subtotals:
         _bound_dates(table, dims, matched, optional)
     table.ratios = game_ratios(additive, samples.totals, samples.games, table.values)
+    if stage.period:
+        bound_credits(table, additive)
     if "intervals" in values:
         intervals = values["intervals"]
         table.ratios["avg_gap"] = np.rint(intervals * values["avg_gap"]), intervals

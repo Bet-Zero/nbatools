@@ -340,6 +340,16 @@ function studyReport(
     rank: row.rank,
     tied: row.tied,
     verified_position: row.evidence.verified_rank,
+    ...(row.evidence.rank_range && {
+      best_position: row.evidence.rank_range[0],
+      worst_position: row.evidence.rank_range[1],
+    }),
+    ...Object.fromEntries(
+      Object.entries(row.evidence.value_ranges).flatMap(([key, range]) => [
+        ["minimum." + key, range[0]],
+        ["maximum." + key, range[1]],
+      ]),
+    ),
     evidence: JSON.stringify(row.evidence),
     missing: row.missing.join(", "),
     denominators: JSON.stringify(row.rate_inputs),
