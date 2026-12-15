@@ -856,7 +856,7 @@ def test_comparison_across_transports_and_unpaged_stage_inspections(monkeypatch,
         "minimum 50 regular season games and 10 playoff games without a drop in FG%"
     )
     result = both("/query", dict(query=query))["result"]
-    assert result["definition_version"] == "2"
+    assert result["definition_version"] == "2.1"
     path = "/structured-query"
     request = result["request"]
     assert both(path, request)["result"] == result

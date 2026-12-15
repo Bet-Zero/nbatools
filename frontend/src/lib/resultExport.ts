@@ -327,6 +327,8 @@ function studyReport(
     notes: result.notes.join(" · "),
     unmatched: JSON.stringify(result.unmatched),
     possible_entrants: JSON.stringify(result.possible_entrants),
+    withheld: JSON.stringify(result.withheld ?? []),
+    support_scope: result.support?.scope ?? null,
   };
   const records: ReportRow[] = result.rows.map((row) => ({
     ...context,

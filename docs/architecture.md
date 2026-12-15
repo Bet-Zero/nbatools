@@ -246,8 +246,15 @@ flag keeps either endpoint out of the answer's observed values and exports.
 When several groups share a timeline, each ranking cutoff selects the winners
 in that resolution, including ties. A later summary considers these selections
 together. A milestone can therefore be assured even when its date changes.
-An uncertain boundary admits a whole prefix or suffix of otherwise confirmed
-games at each possible date. The drill shows only the common verified sample.
+A disputed appearance keeps the same subject, game, competition and record
+scope throughout a study. The engine projects each assignment onto its own
+milestone date, prefix or suffix, minimums, comparisons and ranking. A
+milestone never reached supplies no games. The first assignment excludes
+disputed appearances and supplies the drill and any provisional positions.
+Changing fields have null point values. The API can also show up to eight
+joint outcomes for up to eight changing columns when fully enumerated.
+Request version 2 is unchanged. Study definition 2.1 identifies these
+uncertainty rules and the corrected action and period evidence.
 
 Use `view` to open a named stage, or omit it for the last. A drill index refers
 to the unpaged order of that stage. Retain parent indices and reconstruct
@@ -267,6 +274,9 @@ Each connected region can resolve up to eight independent disputed turns.
 For large top sets, fixed windows strictly worse than all relevant cutoffs
 and rank bounds can be removed before building groups. Tied windows stay.
 Other clocks, detailed splits and post-window tests use up to eight decisions
-per subject. The limits remain 300,000 chronology records and 400,000 window
-references. Narrow the period, subject set or window for over-budget work.
+per subject. If a subject exceeds the bound, withhold that subject and
+identify the omission. Independent within-subject results remain usable.
+Across subjects, show the requested cutoff among evaluated groups and
+withhold any positions or percentiles a missing competitor could affect.
+The limits remain 300,000 chronology records and 400,000 window references. Narrow the period, subject set or window for over-budget work.
 No prepared data, publication path or runtime service was added.

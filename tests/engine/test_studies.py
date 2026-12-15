@@ -804,7 +804,9 @@ def test_only_games_between_possible_cutoffs_are_unsettled(monkeypatch):
     assert row["evidence"]["membership_complete"] and not proof["complete"]
     assert row["evidence"]["value_ranges"]["games"] == [1, 2]
     assert row["evidence"]["value_ranges"]["avg_pts"] == [45, 50]
-    assert [r["game"]["pts"] for r in proof["support"]["records"]] == [50]
+    assert "one possible history" in proof["support"]["scope"]
+    assert row["values"]["games"] is row["values"]["avg_pts"] is None
+    assert [r["game"]["pts"] for r in proof["support"]["records"]] == [50, 40]
     # If the only disputed game is internal, the last date and the entire
     # dependent sample are fixed, even though the original average is not.
     resolved = run(monkeypatch, {REG: start.iloc[:3], POST: later}, *stages)
@@ -1042,3 +1044,114 @@ def test_shared_slices_do_not_spread_missing_values_or_cross_seasons(monkeypatch
         assert not table.coverage["complete"]
     under = sample(window=dict(mode="rolling", size=30))
     assert not len(run(monkeypatch, rows, under).tables["base"].order)
+
+
+def test_no_intersection_preview_or_impossible_qualifier(monkeypatch):
+    from nbatools.engine.study.result import render
+
+    ava = boxes(1, [0, 30, 20, 5, 20])
+    ava.loc[1, "participation"] = "unknown"
+    other = boxes(2, [6, 6, 6, 6, 6, 10])
+    frame = pd.concat([ava, other])
+    stages = _crossing(40, "lt")
+    data = render(run(monkeypatch, frame, *stages), generation="fixture", drill=0)
+    (row,) = data["rows"]
+    assert row["values"]["games"] is row["values"]["avg_pts"] is None
+    assert [(x["games"], x["avg_pts"]) for x in row["evidence"]["outcomes"]] == [
+        (3, 25 / 3),
+        (2, 15),
+    ]
+    assert [r["game"]["pts"] for r in data["support"]["records"]] == [5, 20, 0]
+    for condition in (False, True):
+        if condition:
+            stages[-1]["having"] = [dict(column="avg_pts", op="lt", value=7)]
+        stages[-1]["rank"] = dict(column="avg_pts", order="asc", top=1)
+        result = render(run(monkeypatch, frame, *stages), generation="fixture")
+        (winner,) = result["rows"]
+        assert winner["keys"] == {"player": 2} and winner["values"]["avg_pts"] == 6
+        assert winner["rank"] == winner["tied"] == 1 and result["complete"]
+        assert not result["possible_entrants"]
+
+
+def test_shared_history_in_matched_samples_and_derived_threshold(monkeypatch):
+    from nbatools.engine.study.result import render
+
+    frame = boxes(1, [0, 30, 20, 5, 20])
+    frame.loc[1, "participation"] = "unknown"
+    totals, dates, prior = _crossing(40, "lt")
+    following = prior | dict(name="other", boundary=prior["boundary"] | dict(op="ge"))
+    compare = dict(
+        kind="match",
+        name="both",
+        on=["player"],
+        left="later",
+        right="other",
+        compute=[dict(id="diff", op="difference", args=["other.avg_pts", "later.avg_pts"])],
+    )
+    stages = [totals, dates, prior, following, compare]
+    result = render(run(monkeypatch, frame, *stages), generation="fixture")
+    (row,) = result["rows"]
+    assert row["values"]["diff"] is None
+    # Samples share the same date. The two cross-products give fictitious changes.
+    assert row["evidence"]["value_ranges"]["diff"] == [0, float(Fraction(35, 3))]
+    assert [(c["later.games"], c["other.games"]) for c in row["evidence"]["outcomes"]] == [
+        (3, 1),
+        (2, 3),
+    ]
+    compare["having"] = [dict(column="diff", op="eq", value=5)]
+    filtered = render(run(monkeypatch, frame, *stages), generation="fixture")
+    assert filtered["complete"] and not filtered["rows"] and not filtered["possible_entrants"]
+
+
+@pytest.mark.parametrize("mode", ["rolling", "running"])
+def test_withhold_only_over_budget_subject_and_keep_unresolved_competitor(monkeypatch, mode):
+    from nbatools.engine.study.result import render
+
+    disputed = boxes(1, [50] * 14)
+    disputed.loc[1:10, "participation"] = "unknown"
+    frame = pd.concat([disputed, boxes(2, [1, 2, 3, 4]), boxes(3, [3, 4, 5, 6])])
+    stage = sample(
+        window=dict(mode=mode, **({"size": 3} if mode == "rolling" else {})),
+        rank=dict(column="avg_pts", order="desc", within=["player"], top=1, percentile=True),
+    )
+    data = render(run(monkeypatch, frame, stage), generation="fixture")
+    assert not data["complete"] and not data["membership_complete"]
+    assert data["withheld"] == [dict(keys=dict(player=1), labels=dict(player="Player 1"))]
+    assert [r["keys"]["player"] for r in data["rows"]] == [2, 3]
+    assert all(r["rank"] == 1 and r["evidence"]["membership_complete"] for r in data["rows"])
+    stage["rank"].pop("within")
+    global_result = render(run(monkeypatch, frame, stage), generation="fixture")
+    (row,) = global_result["rows"]
+    assert row["keys"]["player"] == 3
+    assert not global_result["rank_complete"] and not row["evidence"]["membership_complete"]
+    assert row["rank"] is row["evidence"]["verified_rank"] is row["values"]["percentile"] is None
+    assert any("evaluated groups only" in note for note in global_result["notes"])
+
+
+def test_shared_game_is_not_independently_added_to_an_unrestricted_baseline(monkeypatch):
+    from nbatools.engine.study.result import render
+
+    frame = boxes(1, [0, 30, 20, 5, 20])
+    frame.loc[1, "participation"] = "unknown"
+    totals, dates, prior = _crossing(40, "lt")
+    prior["measures"] = ["total_pts", "fg_pct"]
+    compare = dict(
+        kind="match",
+        name="both",
+        on=["player"],
+        left="base",
+        right="later",
+        compute=[dict(id="rest", op="difference", args=["base.total_pts", "later.total_pts"])],
+    )
+    stages = [totals, dates, prior, sample(measures=["total_pts", "fg_pct"]), compare]
+    result = render(run(monkeypatch, frame, *stages), generation="fixture")
+    (row,) = result["rows"]
+    assert row["values"]["rest"] is None
+    assert row["evidence"]["value_ranges"]["rest"] == [20, 45]
+    assert row["rate_inputs"]["later.fg_pct"] == (None, None)
+    compare["having"] = [dict(column="rest", op="lt", value=40)]
+    filtered = render(run(monkeypatch, frame, *stages), generation="fixture")
+    (row,) = filtered["rows"]
+    assert row["values"]["rest"] == 20 and not row["evidence"]["membership_complete"]
+    assert row["rate_inputs"]["later.fg_pct"] == (6, 18)
+    assert row["rate_inputs"]["base.fg_pct"] == (8, 24)

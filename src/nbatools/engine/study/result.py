@@ -42,64 +42,89 @@ def identity(table, i):
     return dict(keys=keys, labels=labels)
 
 
-def _basis_ranges(samples, i, stat):
-    """Bound components in display units, even when totals were not requested."""
-    cases = samples.group == i
-    if not np.isfinite(samples.games[cases]).all():
-        return []
-    cases &= samples.games > 0
-    ends = []
-    for side in (0, 1):
-        inputs = {
-            k: samples.totals.get(credit_limits(k)[side], v)[cases]
-            for k, v in samples.totals.items()
-        }
-        ends.append(shooting_basis(inputs, stat))
-    return [
-        [_number(lo.min()), _number(hi.max())]
-        if np.isfinite(lo).all() and np.isfinite(hi).all() and lo.min() < hi.max()
-        else None
-        for lo, hi in zip(*ends, strict=True)
-    ]
-
-
-def _rate_inputs(table, i):
+def _rate_inputs(table, i, cases):
+    """Keep an exact numerator or denominator only when its own inputs agree."""
     s = table.samples
-    if i >= len(s.games) or not s.games[i]:
+    if i >= len(s.games) or not s.games[i] or table.open_keys:
         return {}, {}
-    totals = {k: _number(v[i]) for k, v in s.totals.items()}
+    requested = set(table.meta.get("measures", ())) & (SHOTS | {"win_pct"})
+    if not requested:
+        return {}, {}
+    if not len(cases):
+        return {}, {}
+    ends = [
+        {k: s.totals.get(credit_limits(k)[side], v)[cases] for k, v in s.totals.items()}
+        for side in (0, 1)
+    ]
     out, ranges = {}, {}
-    requested = set(table.meta.get("measures", ()))
-    for k in requested & SHOTS:
-        out[k] = shooting_basis(totals, k)
-        if k in table.upper and None in out[k]:
-            # A disputed denominator need not hide a verified numerator.
-            # Keep the point values and the bounds separate.
-            inputs = {key: v[i] for key, v in s.totals.items()}
-            out[k] = tuple(_number(v) for v in shooting_basis(inputs, k))
-            bounds = [] if table.open_keys else _basis_ranges(s, i, k)
-            if any(bounds):
-                ranges[k] = bounds
-    if "win_pct" in requested:
-        out["win_pct"] = (totals.get("wl"), int(s.games[i]))
+    for k in requested:
+        pairs = [
+            (v["wl"], s.games[cases]) if k == "win_pct" else shooting_basis(v, k) for v in ends
+        ]
+        observed = []
+        bounds = []
+        for lo, hi in zip(*pairs, strict=True):
+            exact, limits = None, None
+            if np.isfinite(lo).all() and np.isfinite(hi).all():
+                low, high = lo.min(), hi.max()
+                if low == high:
+                    exact = _number(low)
+                else:
+                    limits = [_number(low), _number(high)]
+            observed.append(exact)
+            bounds.append(limits)
+        out[k] = tuple(observed)
+        if any(bounds):
+            ranges[k] = bounds
     return out, ranges
 
 
-def _rates(tables, name, i):
+def _rates(tables, name, i, cases=None):
     t = tables[name]
+    if t.open_keys:
+        return {}, {}
+    if cases is None:
+        cases = (
+            np.flatnonzero((t.samples.group == i) & t.may)
+            if len(t.samples.games) > len(t.keys)
+            else [i]
+        )
     # A derive stage shares its parent's samples but does not own the
     # measure definitions. Follow its row mapping back to the source.
     if "measures" in t.meta:
-        return _rate_inputs(t, i)
+        return _rate_inputs(t, i, cases)
     out, ranges = {}, {}
     for parent, indices in t.parents.items():
         if not isinstance(indices, np.ndarray):
             continue
         prefix = parent + "." if len(t.parents) > 1 else ""
-        rates, bounds = _rates(tables, parent, indices[i])
+        positions = t.parent_cases[parent][cases] if parent in t.parent_cases else cases
+        rates, bounds = _rates(tables, parent, indices[i], positions)
         out.update({prefix + k: v for k, v in rates.items()})
         ranges.update({prefix + k: v for k, v in bounds.items()})
     return out, ranges
+
+
+def _outcomes(table, i, keys):
+    """Expose short lists of joint values only for fully enumerated histories.
+
+    Two independently correct ranges need not form a Cartesian product.
+    Never imply that interval endpoints are witnessed combinations.
+    """
+    if i not in table.samples.decisions or table.open_keys or not 1 <= len(keys) <= 8:
+        return None
+    ids = np.flatnonzero((table.samples.group == i) & table.may)
+    if not table.must[ids].all() or any(table.missing[k][ids].any() for k in keys):
+        return None
+    columns = table.shape.columns
+    outcomes = []
+    for j in ids:
+        point = {k: _number(table.values[k][j], columns[k].unit) for k in keys}
+        if point not in outcomes:
+            outcomes.append(point)
+            if len(outcomes) > 8:
+                return None
+    return outcomes if len(outcomes) > 1 else None
 
 
 def _row(study, name, i):
@@ -109,16 +134,17 @@ def _row(study, name, i):
     missing = [k for k, v in table.missing.items() if v[i]]
     uncertain = [k for k, v in table.changes.items() if v[i] or table.open_keys]
     values = {
-        k: None if k in missing else _number(v[i], columns[k].unit) for k, v in table.values.items()
+        k: None if k in missing or k in uncertain else _number(v[i], columns[k].unit)
+        for k, v in table.values.items()
     }
     numeric = {}
     if uncertain and not table.open_keys:
-        cases = table.samples.group == i
+        cases = (table.samples.group == i) & table.may
         for k in uncertain:
             v = table.values[k][cases]
             if k in table.upper:
                 v = np.r_[v, table.upper[k].values[cases]]
-            if np.isfinite(v).all():
+            if len(v) and np.isfinite(v).all():
                 numeric[k] = [_number(a, columns[k].unit) for a in (v.min(), v.max())]
     evidence = dict(
         eligibility_complete=bool(table.eligible[i]),
@@ -131,9 +157,13 @@ def _row(study, name, i):
         verified_tied=None if not bounds else int(table.ties[i]),
         rank_range=None,
     )
-    if bounds and not table.open_keys and bounds.guaranteed[i] and not bounds.position_complete[i]:
+    if outcomes := _outcomes(table, i, uncertain):
+        evidence["outcomes"] = outcomes
+    if bounds and not table.open_ranks and bounds.guaranteed[i] and not bounds.position_complete[i]:
         evidence["rank_range"] = [int(bounds.first[i]), int(bounds.last[i])]
-    if bounds and table.bounded_peers is not None and table.bounded_peers[i]:
+    if bounds and (
+        table.open_ranks or (table.bounded_peers is not None and table.bounded_peers[i])
+    ):
         if not evidence["position_complete"]:
             evidence["verified_rank"] = None
         if not evidence["ties_complete"]:
@@ -144,6 +174,13 @@ def _row(study, name, i):
     meta = {
         k: _number(v[i]) for k, v in table.meta.items() if isinstance(v, np.ndarray) and i < len(v)
     }
+    # Context fields describe a particular window, never a substitute
+    # for a changing date or count in the table.
+    for k in uncertain:
+        prefix, _, key = k.rpartition(".")
+        match = {"slots": "window_size", "first_date": "window_start", "last_date": "window_end"}
+        if key in match:
+            meta.pop((prefix + "." if prefix else "") + match[key], None)
     return dict(
         **identity(table, i),
         values=values,
@@ -164,6 +201,7 @@ def _support(study, name, index, start, stop):
     links = []
     count = 0
     steps = {s.name: s for s in study.request.stages}
+    conditional = False
     stack = [(name, index)]
     while stack:
         table_name, i = stack.pop()
@@ -174,6 +212,7 @@ def _support(study, name, index, start, stop):
         remaining_query_work()
         table = study.tables[table_name]
         stage = steps[table_name]
+        conditional |= i in table.samples.decisions
         if table_name != name and len(links) < 12:
             links.append(dict(stage=table_name, row=_row(study, table_name, i)))
         if isinstance(stage, Games):
@@ -240,7 +279,15 @@ def _support(study, name, index, start, stop):
         else:
             for parent, indices in reversed(table.parents.items()):
                 stack.extend((parent, j) for j in reversed(np.atleast_1d(indices[i])))
-    return dict(count=count, records=records, links=links, linked_groups=len(visited) - 1)
+    scope = (
+        "Records show one possible history with disputed appearances left out. "
+        "Dates, selected games and eligibility can differ in another history."
+        if conditional
+        else None
+    )
+    return dict(
+        count=count, records=records, links=links, linked_groups=len(visited) - 1, scope=scope
+    )
 
 
 def render(study, *, generation, view=None, offset=0, page_size=20, drill=None):
@@ -321,6 +368,11 @@ def render(study, *, generation, view=None, offset=0, page_size=20, drill=None):
         notes=notes,
         unmatched=unmatched,
         possible_entrants=[identity(table, j) for j in candidates[:5]],
+        withheld=[
+            dict(keys={key: int(who)}, labels={key: label})
+            for key, omitted in table.omitted.items()
+            for who, label in list(omitted.items())[:5]
+        ],
         columns={k: asdict(v) for k, v in table.shape.columns.items()},
         rows=[_row(study, name, i) for i in order],
         **table.coverage,

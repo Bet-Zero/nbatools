@@ -7,6 +7,7 @@ import pandas as pd
 
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.selection import UnsupportedOperation
+from nbatools.engine.study import choices
 from nbatools.engine.study.table import Table, guard
 from nbatools.engine.uncertainty import Samples
 
@@ -26,32 +27,43 @@ def lookup(facts, reference, on):
     return index.get_indexer(pd.MultiIndex.from_frame(facts[list(on)]))
 
 
-def alternatives(samples):
-    """Sparse lookup for groups with additional possible inputs."""
-    out = {}
-    n = len(samples.keys)
-    for offset, i in enumerate(samples.group[n:], n):
-        out.setdefault(i, [i]).append(offset)
-    return out
-
-
 def _expand(left, right, lidx, ridx):
     # Preserve all column dependencies within each side. Across different
     # groups an independent superset of possibilities is safe, if conservative.
-    a, b = alternatives(left.samples), alternatives(right.samples)
+    a, b = choices.alternatives(left.samples), choices.alternatives(right.samples)
+    decisions = {}
     targets = np.flatnonzero(np.isin(lidx, list(a)) | np.isin(ridx, list(b)))
     more = []
     for k in targets:
         remaining_query_work()
         i, j = lidx[k], ridx[k]
         x, y = a.get(i, [i]), b.get(j, [j])
-        guard(len(more) + len(x) * len(y), 100_000, "matching alternatives")
-        more.extend((k, p, q) for p, q in product(x, y) if p != i or q != j)
+        first, second = left.samples.decisions.get(i, ()), right.samples.decisions.get(j, ())
+        space = choices.union(first, second)
+        if (
+            space
+            and len(space) <= choices.MAX_CHOICES
+            and len(x) == 1 << len(first)
+            and len(y) == 1 << len(second)
+        ):
+            # Join on the decisions both sides share. Missing samples
+            # remain absent in precisely the histories that omit them.
+            decisions[k] = space
+            pairs = zip(
+                np.asarray(x)[choices.project(space, first)],
+                np.asarray(y)[choices.project(space, second)],
+                strict=True,
+            )
+            count = 1 << len(space)
+        else:
+            pairs, count = product(x, y), len(x) * len(y)
+        guard(len(more) + count, 100_000, "matching alternatives")
+        more.extend((k, p, q) for p, q in pairs if p != i or q != j)
     idx = np.arange(len(lidx))
     if not more:
-        return idx, lidx, ridx
+        return idx, lidx, ridx, decisions
     group, x, y = np.array(more, dtype=int).T
-    return np.r_[idx, group], np.r_[lidx, x], np.r_[ridx, y]
+    return np.r_[idx, group], np.r_[lidx, x], np.r_[ridx, y], decisions
 
 
 def compare(stage, shape, previous):
@@ -75,7 +87,7 @@ def compare(stage, shape, previous):
     keep = visible | (left.possible[i] & right.possible[j])
     i, j = i[keep], j[keep]
     keys = left.keys.iloc[i].reset_index(drop=True)
-    group, a, b = _expand(left, right, i, j)
+    group, a, b, decisions = _expand(left, right, i, j)
     guard(len(group) * len(shape.columns), 3_000_000, "comparison values")
     values, missing, ratios, upper = {}, {}, {}, {}
     for name, t, idx in ((stage.left, left, a), (stage.right, right, b)):
@@ -86,7 +98,8 @@ def compare(stage, shape, previous):
                 upper[name + "." + k] = t.upper[k].take(idx)
             if k in t.ratios:
                 ratios[name + "." + k] = tuple(x[idx] for x in t.ratios[k])
-    samples = Samples(keys, group, np.ones(len(group), dtype=int), {}, [])
+    samples = Samples(keys, group, np.ones(len(group), dtype=int), {}, [], decisions=decisions)
+    choices.link(samples)
     meta = {"unmatched": unmatched}
     notes = []
     for name, source, idx in ((stage.left, left, i), (stage.right, right, j)):
@@ -122,6 +135,7 @@ def compare(stage, shape, previous):
         labels=left.labels,
         excluded=excluded,
         parents={stage.left: i, stage.right: j},
+        parent_cases={stage.left: a, stage.right: b},
         open_keys=left.open_keys or right.open_keys,
         meta=meta,
         notes=notes,

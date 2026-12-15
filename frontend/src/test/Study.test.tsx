@@ -476,3 +476,22 @@ it("presents overtime actions, passer identities, order and scores through expor
     JSON.parse(report(data, "json")).result.support.records[0].action.period,
   ).toBe(6);
 });
+
+it("keeps a disputed sample conditional in details and every export", () => {
+  const data = response();
+  data.drill = 0;
+  data.support = { count: 0, records: [], linked_groups: 0, links: [], scope: "One possible history" };
+  data.rows[0].evidence.outcomes = [{ seasons: 2 }, { seasons: 3 }];
+  data.rows[0].values.seasons = null;
+  render(<StudyAnswer result={data} onOpen={vi.fn()} onPage={vi.fn()} />);
+  expect(screen.getByRole("table")).toHaveTextContent("No exact value");
+  expect(screen.getByText("One possible history")).toBeVisible();
+  fireEvent.click(screen.getByText("Possible combinations"));
+  expect(screen.getByText("Seasons 2")).toBeVisible();
+  expect(screen.getByText("Seasons 3")).toBeVisible();
+  for (const fmt of ["csv","txt","json"] as const) {
+    const text = report(data, fmt);
+    expect(text).toContain("One possible history");
+    expect(text).toContain("outcomes");
+  }
+});

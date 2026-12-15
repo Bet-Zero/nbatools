@@ -8,7 +8,9 @@ from nbatools.engine.models import Presence
 from nbatools.engine.qualification import GROUP_FIELDS
 from nbatools.engine.selection import UnsupportedOperation
 from nbatools.engine.stat_lines import COMPARE
+from nbatools.engine.study import choices
 from nbatools.engine.study.match import lookup
+from nbatools.engine.study.table import guard
 
 
 def _candidates(matched, selection):
@@ -67,48 +69,49 @@ def _boundary(ref, binding, groups, dates):
     return known & a & b, ~known | a | b
 
 
-def _link_cutoffs(rows, ref, binding, candidates, dates):
-    """Keep games on the same side of every possible cutoff together.
+def _constraints(ref, binding, groups, positions, dates, rules):
+    """Project each reference's membership and date onto the same facts.
 
-    A single date chooses one prefix or suffix, never an arbitrary subset.
-    Only link records that are independently confirmed before the date test.
-    Missing or interval-valued dates allow every intervening cutoff.
+    A date that was never reached releases no games in that history.
+    When a reference has only bounds, no individual date is a witness.
     """
-    column = binding.column
-    later = binding.op in {"gt", "ge"}
-    groups = rows["_boundary"].to_numpy()
-    positions = np.flatnonzero(candidates)
-    if not len(positions):
-        return
-    may = np.flatnonzero(ref.may)
-    values = ref.values[column]
-    parent = ref.samples.group[may]
-    alternatives = pd.Series(may).groupby(parent, sort=False).indices
-    decisions = np.full(len(rows), -1, dtype=int)
-    levels = np.zeros(len(rows), dtype=int)
-    for group, indices in pd.Series(positions).groupby(groups[positions], sort=False):
-        remaining_query_work()
-        ids = indices.to_numpy()
-        if len(ids) < 2:
+    unresolved = []
+    paths = ref.samples.decisions
+    variants = choices.alternatives(ref.samples)
+    work = 0
+    for n, i in enumerate(positions):
+        if n % 256 == 0:
+            remaining_query_work()
+        key = groups[i]
+        if key not in paths:
+            unresolved.append(i)
             continue
-        thresholds = values[may[alternatives[group]]]
-        if np.isfinite(thresholds).all() and column not in ref.upper:
-            side = "left" if binding.op in {"gt", "le"} else "right"
-            bins = np.searchsorted(np.sort(thresholds), dates[ids], side)
-        else:
-            bins = dates[ids]
-        # Start at the verified intersection. A relaxation of the cutoff
-        # releases the closest remaining block, then the next, and so on.
-        decisions[ids] = group
-        levels[ids] = 1 + np.unique(-bins if later else bins, return_inverse=True)[1]
-    if (decisions >= 0).any():
-        rows["_decision"] = decisions
-        rows["_level"] = levels
+        cases = variants[key]
+        work += len(cases)
+        guard(work, 2_000_000, "linked reference tests")
+        active = ref.may[cases]
+        if np.any(active != ref.must[cases]):
+            unresolved.append(i)
+            continue
+        if dates is not None:
+            values = ref.values[binding.column][cases]
+            if not np.isfinite(values[active]).all() or (
+                binding.column in ref.upper
+                and np.any(ref.upper[binding.column].values[cases][active] != values[active])
+            ):
+                unresolved.append(i)
+                continue
+            active &= COMPARE[binding.op](dates[i], values)
+        rules[i] = (*rules.get(i, ()), (paths[key], active))
+    return unresolved
 
 
 def bind_games(stage, matched, selection, previous):
     rows, must = _candidates(matched, selection)
     may = np.ones(len(rows), dtype=bool)
+    disputed_input = ~must
+    constraints = {}
+    incomplete = np.zeros(len(rows), dtype=bool)
     for role, binding in (("member", stage.member), ("boundary", stage.boundary)):
         if not binding:
             continue
@@ -132,6 +135,7 @@ def bind_games(stage, matched, selection, previous):
         detail = ref.detail[j]
         certain[take] = ref.visible[j] & ref.assured[j] & detail
         possible[take] = ref.possible[j] & detail
+        dates = None
         if role == "boundary":
             dates = rows.game_date.to_numpy(dtype="datetime64[D]").astype(int)
             always, sometimes = _boundary(ref, binding, j, dates[take])
@@ -145,8 +149,22 @@ def bind_games(stage, matched, selection, previous):
             disputed = rows.side_disputed.eq(True).fillna(False).to_numpy(dtype=bool)
             certain[disputed] = False
             possible[disputed] = True
-        if role == "boundary" and not ref.open_keys and not selection.windows:
-            _link_cutoffs(rows, ref, binding, must & possible & ~certain & ~disputed, dates)
+        if role == "boundary" or ref.samples.decisions:
+            unlinked = _constraints(
+                ref,
+                binding,
+                idx,
+                np.flatnonzero(may & possible & ~certain & ~disputed),
+                dates,
+                constraints,
+            )
+            if role == "boundary":
+                incomplete[unlinked] = True
+                incomplete |= disputed
+            else:
+                disputed_input[unlinked] = True
+        else:
+            disputed_input |= possible & ~certain
         uncertain = int(np.count_nonzero(may & possible & ~certain))
         excluded = int(np.count_nonzero(may & ~possible))
         selection.note(
@@ -155,4 +173,13 @@ def bind_games(stage, matched, selection, previous):
         )
         must &= certain
         may &= possible
+    if (incomplete & may).any():
+        field = stage.subject + "_id"
+        blocked = rows.loc[incomplete & may, field].unique()
+        choices.omit(stage, selection, rows, blocked, "an unresolved time reference")
+        may &= ~rows[field].isin(blocked).to_numpy()
+        must &= may
+    if constraints:
+        rows["_constraints"] = [constraints.get(i, ()) for i in range(len(rows))]
+        rows["_disputed"] = disputed_input
     return _retain(selection, rows, must, may)

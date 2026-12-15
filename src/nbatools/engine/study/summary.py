@@ -12,8 +12,8 @@ import pandas as pd
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.groups import Batch
 from nbatools.engine.selection import UnsupportedOperation
+from nbatools.engine.study import choices as paths
 from nbatools.engine.study.intervals import Upper
-from nbatools.engine.study.match import alternatives
 from nbatools.engine.study.table import Table, guard
 from nbatools.engine.uncertainty import MAX_RESOLUTIONS, MAX_WORK, Samples
 from nbatools.statistics.arithmetic import fraction
@@ -184,6 +184,33 @@ def _group_choices(table, children, options, blocks):
     return fixed, choices, linked
 
 
+def _joint_history(source, children, options, budget):
+    """Select all children together under each bounded assignment."""
+    if source.open_keys or not source.samples.decisions:
+        return
+    spaces = source.samples.decisions
+    domain = ()
+    for i in children:
+        if i in options and i not in spaces:
+            return
+        if i not in spaces and not source.assured[i]:
+            return
+        domain = paths.union(domain, spaces.get(i, ()))
+        if len(domain) > paths.MAX_CHOICES:
+            return
+    if not domain or len(children) * (1 << len(domain)) > budget:
+        return
+    cases = np.empty((1 << len(domain), len(children)), dtype=int)
+    for j, i in enumerate(children):
+        if i in options:
+            cases[:, j] = np.asarray(options[i])[paths.project(domain, spaces[i])]
+        else:
+            cases[:, j] = i
+    if np.any(source.must[cases] != source.may[cases]):
+        return
+    return domain, cases
+
+
 def aggregate(stage, shape, source):
     ids = np.flatnonzero((source.possible | source.visible) & source.detail)
     names = list(stage.by)
@@ -200,7 +227,8 @@ def aggregate(stage, shape, source):
         groups = []
     n = len(keys)
     guard(len(ids) * len(stage.metrics), 1_000_000, "summary inputs")
-    alternatives_by_group = alternatives(source.samples)
+    alternatives_by_group = paths.alternatives(source.samples)
+    decisions = {}
     blocks = _joint_choices(source, groups)
     values = {m.id: [] for m in stage.metrics}
     missing = {m.id: [] for m in stage.metrics}
@@ -252,6 +280,17 @@ def aggregate(stage, shape, source):
             append(i, fixed, True)
             widened = True
             continue
+        history = _joint_history(
+            source, children, alternatives_by_group, (MAX_WORK - work) // len(stage.metrics)
+        )
+        if history is not None and len(indexes) + len(history[1]) <= 200_000:
+            domain, cases = history
+            decisions[i] = domain
+            work += cases.size * len(stage.metrics)
+            # Primary output already represents case zero.
+            for subset in cases[1:]:
+                append(i, subset[source.must[subset]])
+            continue
         if not source.open_keys and not linked and len(stage.metrics) == 1:
             metric = stage.metrics[0]
             compact, cost = _compact(metric, source, children, fixed, choices, MAX_WORK - work)
@@ -295,6 +334,9 @@ def aggregate(stage, shape, source):
                 rows.extend(subset)
             append(i, rows)
     samples = Samples(keys, np.array(indexes, dtype=int), np.array(counts, dtype=int), {}, [])
+
+    samples.decisions = decisions
+    paths.link(samples)
 
     def basis(items):
         if any(isinstance(v, Fraction) for v in items):

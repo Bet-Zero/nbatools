@@ -30,6 +30,10 @@ def evaluate(request: StudyRequest, *, inspect=False) -> Study:
             key = stage.read_request().model_dump_json()
             reads[key] += 1
             fields.setdefault(key, set()).update(source_fields(stage))
+    # A comparison can pair a boundary-limited sample with a plain
+    # baseline that contains the same game. Keep the decision identity
+    # on both sides, including any intervening summaries or formulas.
+    linked = any(isinstance(s, Games) and s.boundary for s in request.stages)
     # Reuse shared evidence for repeated selections (e.g. adjacent team spells).
     # Only retain frames between their first and last use.
     cache = {}
@@ -51,7 +55,7 @@ def evaluate(request: StudyRequest, *, inspect=False) -> Study:
             cutoffs[stage.name] = source.season.cutoff
             work += len(source.season.rows)
             guard(work, 2_000_000, "source records across samples")
-            table = game_table(stage, shape, source, tables, inspect)
+            table = game_table(stage, shape, source, tables, inspect, linked=linked)
             reads[key] -= 1
             if not reads[key]:
                 del cache[key]
@@ -69,6 +73,12 @@ def evaluate(request: StudyRequest, *, inspect=False) -> Study:
 
             table = aggregate(stage, shape, tables[stage.source])
         if shape.parents:
+            for name in shape.parents:
+                for key, omitted in tables[name].omitted.items():
+                    table.omitted.setdefault(key, {}).update(omitted)
+                    if key not in table.keys or table.keys[key].isin(omitted).any():
+                        table.open_keys = True
+                    table.note(f"Some {key} histories in {name} could not be resolved.")
             table.rating_date = max(
                 (tables[p].rating_date for p in shape.parents if tables[p].rating_date),
                 default=None,

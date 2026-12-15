@@ -178,6 +178,7 @@ class Selection:
     windows: list[pd.DataFrame] = field(default_factory=list)
     no_roster: set[int] = field(default_factory=set)
     missing_reports: set[int] = field(default_factory=set)
+    omitted: dict[int, str] = field(default_factory=dict)
 
     def note(self, message: str):
         if message not in self.notes:

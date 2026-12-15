@@ -60,10 +60,10 @@ function Value({ r, k, row }: { r: StudyResult; k: string; row: StudyRow }) {
   const missing = row.missing.includes(k);
   return (
     <>
-      {missing
-        ? interval
-          ? "No exact value"
-          : "Missing"
+      {unsure
+        ? "No exact value"
+        : missing
+          ? "Missing"
         : row.values[k] === null
           ? row.context.empty
             ? "—"
@@ -95,15 +95,17 @@ function Abbreviated({ row, shape }: { row: StudyRow; shape?: Shape }) {
       </strong>
       <span>
         {Object.entries(row.values)
-          .map(
-            ([k, v]) =>
-              (shape?.labels[k] ?? readable(k)) +
-              " " +
-              (typeof v === "number" ? Number(v.toFixed(5)) : (v ?? "—")) +
-              (row.evidence.uncertain_measures.includes(k)
-                ? " (may change)"
-                : ""),
-          )
+          .map(([k, v]) => {
+            const interval = row.evidence.value_ranges[k];
+            const display = (x: number | string | null) =>
+              typeof x === "number" ? Number(x.toFixed(5)) : (x ?? "—");
+            const value = interval
+              ? "within " + interval.map(display).join("–")
+              : row.evidence.uncertain_measures.includes(k)
+                ? "no exact value"
+                : display(v);
+            return (shape?.labels[k] ?? readable(k)) + " " + value;
+          })
           .join(" · ")}
       </span>
       {row.context.as_of_date && (
@@ -426,6 +428,23 @@ export default function StudyAnswer({
         )}
         {r.support && (
           <>
+            {r.support.scope && <p>{r.support.scope}</p>}
+            {r.rows[0]?.evidence.outcomes && (
+              <details>
+                <summary>Possible combinations</summary>
+                <ul>
+                  {r.rows[0].evidence.outcomes.map((values, i) => (
+                    <li key={i}>
+                      {Object.entries(values).map(([k, v]) => {
+                        const c = r.columns[k];
+                        return columnLabel(r, k) + " " +
+                          (v === null ? "undefined" : format(v, c.unit, c.precision));
+                      }).join(" · ")}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
             {r.support.links.length > 0 && (
               <details className={styles.section}>
                 <summary>

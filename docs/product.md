@@ -92,6 +92,10 @@ Try these questions in English, then **Edit search** to change one rule.
   first 100 career appearances before age 21 from 2015-16 through 2016-17.”
 - “Assists per game for LeBron James after reaching 1000 points in 2022-23.”
   Inspect the milestone, the date it supplies and the games after it.
+  You can also use “before reaching”, “through reaching” or “from reaching”.
+  Try “Points per game for Jordan Goodwin before reaching 207 points in
+  2023-24.” Both histories give 40 games. Open the group to see the two
+  possible averages, 4.95 and 5.15, and the dates that go with them.
 - “Which players averaged 25+ points and 7+ assists against top 5 defenses in
   at least 3 seasons from 2018-19 through 2023-24 minimum 5 games per season?”
   Dončić has five such seasons, Young four and Jokić three. Remove the assist

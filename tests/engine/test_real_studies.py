@@ -72,9 +72,12 @@ def test_comparison_top_five_and_both_denominators_from_original_records(restore
     for i, row in enumerate(result["rows"]):
         pid = strongest[i]
         a, b = groups[pid]
-        assert row["values"]["gain"] == float(bounds[pid][0]) and row["rank"] == i + 1
+        assert row["rank"] == i + 1
         if bounds[pid][0] != bounds[pid][1]:
+            assert row["values"]["gain"] is None
             assert row["evidence"]["value_ranges"]["gain"] == list(map(float, bounds[pid]))
+        else:
+            assert row["values"]["gain"] == float(bounds[pid][0])
         records = []
         for offset in [0, 50]:
             records.extend(answer(Page(**page, offset=offset, drill=i))["support"]["records"])
@@ -84,7 +87,12 @@ def test_comparison_top_five_and_both_denominators_from_original_records(restore
                 total(sample, "fga"),
             ]
             played = [r for r in sample if float(r["minutes"]) > 0]
-            assert row["values"][side + ".games"] == len(played)
+            k = side + ".games"
+            if len(played) == len(sample):
+                assert row["values"][k] == len(played)
+            else:
+                assert row["values"][k] is None
+                assert row["evidence"]["value_ranges"][k] == [len(played), len(sample)]
             assert [x["game"]["game_id"] for x in records if x["stage"] == side] == ids(played)
 
 
@@ -434,23 +442,50 @@ def test_alternative_milestones_keep_the_later_player(
         key=lambda row: (row["game_date"], row["game_id"]),
     )
     assert sum(float(row["minutes"]) == 0 for row in games) == 1
-    cases = []
+    histories = []
     for include in (False, True):
         sample = [r for r in games if include or float(r["minutes"])]
         crossing = next(i for i in range(len(sample)) if total(sample[: i + 1], "pts") >= threshold)
-        later = sample[crossing + 1 :]
-        cases.append((sample[crossing]["game_date"], len(later), total(later, "pts")))
-    assert cases == expected
-    query, _ = interpret(f"Points per game for {name} after reaching {threshold} points in 2023-24")
-    first = answer(Page(request=query))
-    result = answer(Page(request=query, drill=0, generation=first["generation"]))
-    (row,) = result["rows"]
-    assert not result["complete"] and result["membership_complete"]
-    assert not result["possible_entrants"] and row["keys"]["player"] == pid
-    ranges = row["evidence"]["value_ranges"]
-    assert ranges["games"] == sorted(n for _, n, _ in cases)
-    assert ranges["avg_pts"] == sorted(points / n for _, n, points in cases)
-    assert result["support"]["count"] == min(n for _, n, _ in cases)
+        histories.append((sample, crossing))
+    assert [
+        (g[i]["game_date"], len(g[i + 1 :]), total(g[i + 1 :], "pts")) for g, i in histories
+    ] == expected
+    for side in ("before", "through", "after", "from"):
+        samples = [
+            {"before": g[:i], "through": g[: i + 1], "after": g[i + 1 :], "from": g[i:]}[side]
+            for g, i in histories
+        ]
+        possibilities = [
+            dict(
+                games=len(g),
+                avg_pts=total(g, "pts") / len(g),
+                first_date=g[0]["game_date"],
+                last_date=g[-1]["game_date"],
+            )
+            for g in samples
+        ]
+        query, _ = interpret(
+            f"Points per game for {name} {side} reaching {threshold} points in 2023-24"
+        )
+        result = answer(Page(request=query, drill=0, page_size=50, generation=restored_data.name))
+        (row,) = result["rows"]
+        assert not result["complete"] and result["membership_complete"]
+        assert not result["possible_entrants"] and row["keys"]["player"] == pid
+        evidence = row["evidence"]
+        for k, value in row["values"].items():
+            choices = sorted({s[k] for s in possibilities})
+            if len(choices) == 1:
+                assert value == choices[0] and k not in evidence["uncertain_measures"]
+            else:
+                assert value is None and evidence["value_ranges"][k] == choices
+        assert [row["values"] | changes for changes in evidence["outcomes"]] == possibilities
+        assert "one possible history" in result["support"]["scope"]
+        assert [r["game"]["game_id"] for r in result["support"]["records"]] == ids(samples[0])
+        marker = answer(Page(request=query, view="dates", generation=restored_data.name))
+        assert marker["rows"][0]["values"]["reached"] is None
+        assert marker["rows"][0]["evidence"]["value_ranges"]["reached"] == sorted(
+            x[0] for x in expected
+        )
 
 
 def _best_windows(root, year):

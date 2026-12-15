@@ -153,6 +153,7 @@ export type StudyRow = Identity & {
     verified_tied: number | null;
     rank_range: [number, number] | null;
     value_ranges: Record<string, [string | number, string | number]>;
+    outcomes?: StudyRow["values"][];
     rate_ranges?: Record<
       string,
       [[number, number] | null, [number, number] | null]
@@ -226,10 +227,12 @@ export type StudyResult = Coverage & {
     records: Support[];
     links: Link[];
     linked_groups: number;
+    scope?: string | null;
   } | null;
   notes: string[];
   unmatched: Record<string, Identity[]>;
   possible_entrants: Identity[];
+  withheld?: Identity[];
   columns: Record<
     string,
     {

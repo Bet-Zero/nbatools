@@ -10,7 +10,9 @@ import pandas as pd
 
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.groups import Batch
+from nbatools.engine.selection import UnsupportedOperation
 from nbatools.engine.stat_lines import calculate, totals_for
+from nbatools.engine.study import choices as decisions
 from nbatools.engine.study.history import MAX_TIMELINE_ROWS, MAX_WINDOW_ROWS
 from nbatools.engine.study.table import guard
 from nbatools.engine.uncertainty import Samples
@@ -37,7 +39,7 @@ def supported(stage, selection):
             and "minutes" not in GAME_MEASURES[k].inputs
             for k in stage.measures
         )
-        and (unknown is None or "_decision" not in unknown)
+        and (unknown is None or "_constraints" not in unknown)
     )
 
 
@@ -69,7 +71,6 @@ def _regions(optional, partitions, size):
         cuts |= np.diff(pending) > size
     for cluster in np.split(pending, np.flatnonzero(cuts) + 1):
         remaining_query_work()
-        guard(len(cluster), 8, "overlapping disputed appearances")
         start, end = np.searchsorted(
             partitions, [partitions[cluster[0]], partitions[cluster[0]] + 1]
         )
@@ -79,7 +80,7 @@ def _regions(optional, partitions, size):
         yield cluster, start, end
 
 
-def _slices(rows, by, size):
+def _slices(stage, rows, by, size):
     """Lay out the confirmed sample first, followed by sparse alternatives."""
     groups = rows.groupby(by, sort=False, observed=True)
     partitions = groups.ngroup().to_numpy(dtype=int)
@@ -106,13 +107,14 @@ def _slices(rows, by, size):
 
     add(primary, turn, 0, 0)
     for block, (choices, start, end) in enumerate(_regions(optional, partitions, size)):
-        cases[block] = 1 << len(choices)
+        cases[block] = tuple(decisions.facts(stage, rows.iloc[choices]))
+        variants_count = 1 << len(choices)
         component[choices[0] : end] = block
-        guard(used + (end - start) * (cases[block] - 1), MAX_WINDOW_ROWS, "window references")
+        guard(used + (end - start) * (variants_count - 1), MAX_WINDOW_ROWS, "window references")
         candidates = np.arange(start, end)
         bits = np.zeros(len(candidates), dtype=int)
         bits[choices - start] = 1 << np.arange(len(choices))
-        for case in range(1, cases[block]):
+        for case in range(1, variants_count):
             ids = candidates[(bits == 0) | ((bits & case) != 0)]
             add(ids, np.arange(1, len(ids) + 1), choices[0], case)
 
@@ -183,7 +185,24 @@ def windows(stage, matched, selection):
         selection.unresolved = None
     by = [k + "_id" if k == stage.subject else k for k in stage.groups]
     rows = rows.sort_values([*by, "game_date", "game_id"], ignore_index=True)
-    batch, cases, blocks, sizes = _slices(rows, by, stage.window.size)
+    if optional is not None:
+        subject = stage.subject + "_id"
+        partitions = rows.groupby(by, sort=False, observed=True).ngroup().to_numpy()
+        excess = {
+            rows[subject].iat[cluster[0]]
+            for cluster, _, _ in _regions(rows._optional.to_numpy(), partitions, stage.window.size)
+            if len(cluster) > decisions.MAX_CHOICES
+        }
+        if excess:
+            keep = ~rows[subject].isin(excess)
+            if not keep.any():
+                raise UnsupportedOperation(
+                    f"Too many overlapping disputed appearances ({decisions.MAX_CHOICES} maximum). "
+                    "Choose a shorter window or fewer seasons."
+                )
+            decisions.omit(stage, selection, rows, excess, "more than eight overlapping disputes")
+            rows = rows[keep].reset_index(drop=True)
+    batch, cases, blocks, sizes = _slices(stage, rows, by, stage.window.size)
     keys = rows[[*by, "window"]].iloc[batch.index[batch.starts]].reset_index(drop=True)
     keys["_case"] = cases
     # Bounds on materialized groups apply after rejecting provably dominated

@@ -40,9 +40,12 @@ class Table:
     # Shallow edges into earlier stage rows. The full game logs only need
     # to be kept on inspection requests.
     parents: dict = field(default_factory=dict)
+    parent_cases: dict[str, np.ndarray] = field(default_factory=dict)
     records: object | None = None
     meta: dict = field(default_factory=dict)
     open_keys: bool = False
+    omitted: dict[str, dict[int, str]] = field(default_factory=dict)
+    open_ranks: bool = False
     rating_date: date | None = None
     order: np.ndarray | None = None
     rank: np.ndarray | None = None
@@ -235,9 +238,13 @@ def _rank(table, rule):
     table.rank, table.ties = rank, ties
     inputs, *args = intervals.rank_inputs(table, rule, scores, missing, column)
     bounds = possible_ranks(inputs, list(rule.within), *args)
+    table.open_ranks = table.open_keys or bool(table.omitted.keys() - set(rule.within))
     if rule.percentile:
         _percentiles(table, rule, ids, groups, scores)
-    if table.open_keys:
+        if table.open_ranks:
+            table.values["percentile"][:] = np.nan
+            table.missing["percentile"][:] = True
+    if table.open_ranks:
         bounds.position_complete[:] = False
         bounds.ties_complete[:] = False
     table.bounds = bounds
@@ -254,11 +261,17 @@ def _rank(table, rule):
             if not table.open_keys:
                 table.may &= (bounds.possible & (bounds.first <= rule.top))[s.group]
             table.must &= (bounds.guaranteed & (bounds.last <= rule.top))[s.group]
+        if table.open_ranks:
+            table.must[:] = False
     table.order = ids[table.visible[ids]]
 
 
 def finish(stage, table):
     s = table.samples
+    if table.omitted:
+        table.excluded["withheld_subjects"] = sum(map(len, table.omitted.values()))
+        if table.omitted.keys() - set(table.shape.keys):
+            table.open_keys = True
     guard(len(table.keys), 100_000, "groups")
     guard(len(s.group) * len(table.shape.columns), 3_000_000, "intermediate values")
     for f in stage.compute:
@@ -297,12 +310,19 @@ def finish(stage, table):
                 table.order = rows.sort_values([*keys, "_day"], kind="stable").index.to_numpy()
     table.possible = s.any(table.may)
     table.assured = s.all(table.must)
-    table.changes = {k: s.changed(v) | s.changed(table.missing[k]) for k, v in table.values.items()}
+    # An absent group has no point value. Only compare histories in which
+    # the requested group can be selected. Its existence is a separate claim.
+    table.changes = {
+        k: s.changed(v, where=table.may) | s.changed(table.missing[k], where=table.may)
+        for k, v in table.values.items()
+    }
     for k, upper in table.upper.items():
-        table.changes[k] |= s.any(upper.values > table.values[k])
+        table.changes[k] |= s.any(table.may & (upper.values > table.values[k]))
     rows = table.order
-    membership = not table.open_keys and bool(
-        np.all((table.possible == table.assured) & (table.visible == table.assured))
+    membership = (
+        not table.open_keys
+        and not table.omitted
+        and bool(np.all((table.possible == table.assured) & (table.visible == table.assured)))
     )
     ranks = (
         None
@@ -319,7 +339,7 @@ def finish(stage, table):
         membership_complete=membership,
         rank_complete=ranks,
         additional_possible_groups=None
-        if table.open_keys
+        if table.open_keys or table.omitted
         else int(np.count_nonzero(table.possible & ~table.visible)),
     )
     if table.open_keys:
@@ -330,6 +350,13 @@ def finish(stage, table):
         scope = rank_scope(stage.rank.top)
         if not len(rows):
             table.note(f"No verified positions for {scope}.")
+        elif table.open_ranks:
+            table.note(
+                f"Showing {scope} among evaluated groups only. "
+                "Unresolved competitors prevent confirming the order or cutoff."
+            )
+        elif table.omitted:
+            table.note("Only comparisons within evaluated subjects can be confirmed.")
         elif table.bounded_peers is not None:
             table.note(
                 f"Showing {scope} using the lower end of each bounded score for display. "

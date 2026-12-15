@@ -266,6 +266,14 @@ If only the wider list is unsettled, explain that separately. English
 leaderboards with an explicit aggregate and a minimum use analytical ranks
 when representable. A last-N window always precedes sample qualification.
 
+For named samples, changing statistics have no exact value. Read their
+bounds separately from qualification, position, ties and membership.
+Individual bounds need not occur together. Open a group for jointly possible
+values when available. The records illustrate one consistent history with
+disputed appearances excluded. A milestone uses its own crossing game in
+each history. Before and after exclude that game. Through and from include
+it. A history that never reaches the milestone supplies no dependent sample.
+
 In a last-N sample a disputed game and its replacement compete for a slot.
 A subsequent filter can remove the game that took the slot. Keep those
 steps in order. When filters or nested windows hide a candidate, bounds

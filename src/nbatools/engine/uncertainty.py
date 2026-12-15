@@ -7,7 +7,7 @@ Retain the verified sample separately when a window guarantees a replacement.
 """
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import NamedTuple
 
 import numpy as np
@@ -37,6 +37,10 @@ class Samples:
     # With guaranteed replacements, the verified-only summary can be
     # impossible as a final sample. These indices point to feasible defaults.
     resolved: np.ndarray | None = None
+    # Groups on a bounded clock keep the independent facts in bit order.
+    # Index zero excludes each disputed appearance. The other entries
+    # follow in increasing mask order, including absent groups.
+    decisions: dict[int, tuple] = field(default_factory=dict)
 
     def any(self, flags):
         result = np.zeros(len(self.keys), dtype=bool)
@@ -46,10 +50,10 @@ class Samples:
     def all(self, flags):
         return ~self.any(~flags)
 
-    def changed(self, values):
+    def changed(self, values, *, where=None):
         original = values[: len(self.keys)][self.group]
         same = (values == original) | (np.isnan(values) & np.isnan(original))
-        return self.any(~same)
+        return self.any(~same if where is None else where & ~same)
 
 
 class Link(NamedTuple):

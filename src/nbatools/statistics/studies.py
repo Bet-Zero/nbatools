@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 
 from nbatools.statistics.stat_lines import MEASURES, Measure
 
-STUDY_VERSION = "2"
+STUDY_VERSION = "2.1"
 DISTRIBUTIONS = {"median", "sd", "interval_mean"}
 DATES = {"first_date", "last_date"}
 

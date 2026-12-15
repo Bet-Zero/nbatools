@@ -339,6 +339,7 @@ def _summarize(stage, shape, request, selection, matched, inspect, cases=None, s
         labels=_labels(matched, dims, optional),
         meta={"measures": stage.measures},
         open_keys=selection.uncertain,
+        omitted={stage.subject: selection.omitted} if selection.omitted else {},
         notes=list(selection.notes),
         excluded=dict(minimum_or_keys=rejected, unresolved=selection.excluded),
     )
@@ -373,7 +374,7 @@ def _summarize(stage, shape, request, selection, matched, inspect, cases=None, s
     return table
 
 
-def game_table(stage, shape, source, previous, inspect):
+def game_table(stage, shape, source, previous, inspect, *, linked=False):
     request = stage.selection()
     season = source.season
     select = start_selection(request, season, source.players, source.history)
@@ -401,7 +402,11 @@ def game_table(stage, shape, source, previous, inspect):
         if supported(stage, select):
             matched, batch, keys, cases = windows(stage, matched, select)
             return _summarize(stage, shape, request, select, matched, inspect, cases, (batch, keys))
-    linked = select.unresolved is not None and "_decision" in select.unresolved
+    linked = (
+        select.unresolved is not None
+        and not select.windows
+        and (linked or "_constraints" in select.unresolved)
+    )
     chronological = stage.window or "gap" in fields or linked
     distribution = any(GAME_MEASURES[k].calculation in DISTRIBUTIONS for k in stage.measures)
     if (
