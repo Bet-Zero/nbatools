@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import pandas as pd
 
+from nbatools.data.action_state import add_event_points, filter_clutch_events
 from nbatools.data.validation.source_invariants import (
     CDN_PBP_SOURCE,
     expected_game_terminal_states,
     play_by_play_game_trust_decisions,
-    sort_play_by_play_timeline,
 )
-from nbatools.pipeline.build_clutch_stats import add_event_points, filter_clutch_events
 from nbatools.pipeline.player_game_availability_report import _rotation_side
 from nbatools.pipeline.structured_participation import _table
 from nbatools.pipeline.validate_raw import validate_play_by_play_events_df
@@ -115,7 +114,10 @@ def validate_events(
         )
     ):
         raise ValueError("Untrusted event timeline or final scores")
-    ordered = sort_play_by_play_timeline(events)
+    ordered = add_event_points(events)
+    opening = ordered.groupby("game_id", sort=False).head(1)
+    if not (opening.period.eq(1) & opening.clock_seconds_remaining.eq(720)).all():
+        raise ValueError("Missing opening state in the action timeline")
     for side in ("home", "away"):
         col = "score_" + side
         scores = ordered.groupby("game_id")[col]
@@ -130,7 +132,7 @@ def validate_events(
             .all()
         ):
             raise ValueError("Scoring event disagrees with the trusted side")
-    attributed = _shot_counts(add_event_points(events))
+    attributed = _shot_counts(ordered)
     for keys, boxes in ((GAME_KEY, teams), ([*GAME_KEY, "player_id"], players)):
         # Canonical team turnovers in the player-rollup basis exclude team-only
         # violations. Reconcile credited shots and turnovers on both sides.
@@ -161,6 +163,8 @@ def event_counts(actions, keys, stats, *, detail=False):
             "player_id",
             "player_name",
             "action_type",
+            "before_score_home",
+            "before_score_away",
             "score_home",
             "score_away",
             *(k for k in ("area", "passer_id", "passer_name") if k in actions),

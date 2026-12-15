@@ -12,6 +12,7 @@ import re
 
 import pandas as pd
 
+from nbatools.data.action_state import select_clutch
 from nbatools.data.court_evidence import (
     EVENT_STATS,
     GAME_KEY,
@@ -26,9 +27,8 @@ from nbatools.data.dataframe_cache import FRAME_CACHE
 from nbatools.data.lineups import load_league_lineup_viz_for_seasons
 from nbatools.data.qualified_slices import served_slices
 from nbatools.data.schemas import normalize_season_type
-from nbatools.data.shots import AREA, SHOT_STATS, select_shots, verified_shots
+from nbatools.data.shots import AREA, SHOT_STATS, select_shots, verified_shots, verify_scoring
 from nbatools.data.verified import read_csv, verify
-from nbatools.pipeline.build_clutch_stats import clutch_mask
 from nbatools.pipeline.official_schedule import official_final_rows
 
 
@@ -255,16 +255,16 @@ def action_rows(games, *, basis, shots=None, by_passer=False, detail=False, allo
             actions["player_name"] = actors.reindex(
                 pd.MultiIndex.from_frame(actions[identity])
             ).to_numpy()
+        original = pd.concat(
+            [
+                read_csv(f"raw/court_sources/{suffix}/{gid}-cdn.csv", dtype={"gameId": str})
+                for gid in sorted(ids)
+            ],
+            ignore_index=True,
+        )
         if basis == "shots":
             if shots and not set(shots.assisted_by or ()) <= set(players.player_id):
                 raise ValueError("Unknown passer for the requested games")
-            original = pd.concat(
-                [
-                    read_csv(f"raw/court_sources/{suffix}/{gid}-cdn.csv", dtype={"gameId": str})
-                    for gid in sorted(ids)
-                ],
-                ignore_index=True,
-            )
             verified = verified_shots(
                 actions,
                 original,
@@ -281,8 +281,9 @@ def action_rows(games, *, basis, shots=None, by_passer=False, detail=False, allo
             ]
             summaries = event_counts(chosen, groups, fields, detail=detail)
         else:
+            verify_scoring(actions, original)
             summaries = clutch_credits(
-                actions[clutch_mask(actions)], by_player="player_id" in games, detail=detail
+                actions[select_clutch(actions)], by_player="player_id" in games, detail=detail
             )
         matched = summaries.merge(group[keys], on=keys, validate="many_to_one")
         if len(matched) != len(summaries) and not allow_subset:

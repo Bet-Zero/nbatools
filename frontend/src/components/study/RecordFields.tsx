@@ -100,7 +100,7 @@ export default function RecordFields(props: Props) {
       {(s.basis === "clutch" || s.shots?.clutch) && (
         <p>
           Last five minutes of the fourth quarter or overtime, within five
-          points after the action.
+          points immediately before the action.
         </p>
       )}
       {isAction(s) && (

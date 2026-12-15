@@ -6,6 +6,7 @@ from collections.abc import Callable
 
 import pandas as pd
 
+from nbatools.data.action_state import filter_clutch_events
 from nbatools.data.coverage import (
     _coverage_key_tuples,
     _coverage_key_value,
@@ -24,6 +25,7 @@ from nbatools.data.game_logs import (
 )
 from nbatools.data.schemas import (
     CLUTCH_SCORE_MARGIN_MAX,
+    CLUTCH_SOURCE,
     CLUTCH_TIME_REMAINING_START,
     CLUTCH_WINDOW_LABEL,
     PLAYER_GAME_CLUTCH_REQUIRED_COLUMNS,
@@ -74,6 +76,8 @@ def _load_clutch_stats_files(
 
     if not df["clutch_source_trusted"].dropna().isin([0, 1]).all():
         raise ValueError(f"{dataset} clutch_source_trusted must be 0/1")
+    if not df.clutch_source.fillna("").eq(CLUTCH_SOURCE).all():
+        raise ValueError(f"Obsolete {dataset} definition. Rebuild from verified play-by-play.")
     trusted = df["clutch_source_trusted"].eq(1)
     if not df.loc[trusted, "clutch_validation_reason"].astype("string").fillna("").eq("").all():
         raise ValueError(f"Trusted {dataset} rows must have blank clutch_validation_reason")
@@ -216,17 +220,7 @@ def _expected_clutch_keys_from_events(
         return pd.DataFrame(columns=key_columns)
 
     work = _normalize_game_key_columns(events)
-    score_margin = (
-        pd.to_numeric(work["score_home"], errors="coerce")
-        - pd.to_numeric(work["score_away"], errors="coerce")
-    ).abs()
-    clutch = work.loc[
-        pd.to_numeric(work["period"], errors="coerce").ge(4)
-        & pd.to_numeric(work["clock_seconds_remaining"], errors="coerce").le(
-            CLUTCH_TIME_REMAINING_START
-        )
-        & score_margin.le(CLUTCH_SCORE_MARGIN_MAX)
-    ].copy()
+    clutch = filter_clutch_events(work)
     base_keys = _normalize_game_key_columns(base[key_columns]).drop_duplicates()
     return clutch.merge(base_keys, on=key_columns, how="inner")[key_columns].drop_duplicates()
 
@@ -255,7 +249,8 @@ def _select_clutch_stats_for_base(
 
     scoped = _filter_clutch_rows_to_base(clutch, base, key_columns)
     correct_window = (
-        pd.to_numeric(scoped["clutch_window"], errors="coerce").eq(1)
+        scoped.clutch_source.eq(CLUTCH_SOURCE)
+        & pd.to_numeric(scoped["clutch_window"], errors="coerce").eq(1)
         & pd.to_numeric(scoped["clutch_time_remaining_start"], errors="coerce").eq(
             CLUTCH_TIME_REMAINING_START
         )

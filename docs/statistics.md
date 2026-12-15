@@ -100,7 +100,7 @@ Use totals of makes and attempts when combining games, including zero-attempt ga
 | Game Score | PTS + 0.4 FGM − 0.7 FGA − 0.4 (FTA − FTM) + 0.7 OREB + 0.3 DREB + STL + 0.7 AST + 0.7 BLK − 0.4 PF − TOV |
 | Double-double, triple-double | Reach ten in at least two or three of points, rebounds, assists, steals and blocks |
 | Final margin | Team points − opponent points. Absolute margins of at most 3 are one possession, at most 5 are close, and 15 or more are blowouts. |
-| Clutch | Trusted fourth-quarter or overtime events with at most five minutes left and a score gap of at most five points |
+| Clutch | Trusted fourth-quarter or overtime events with at most five minutes left and a pre-action score gap of at most five points |
 
 Actions are FGA + 0.44 × FTA + TOV. Minute share is player minutes / (team
 minutes / 5). Match team and opponent totals to the player's selected games.
@@ -329,8 +329,17 @@ Named shot and clutch samples require explicit verified games. The subject's
 denominator counts games with a qualifying action. A blowout with zero clutch
 actions counts as checked, with no qualifying row. A game lacking an ordered
 timeline makes the request unavailable. Game outcome always uses the final
-score. For clutch selection, use the margin immediately **after** the action
-and at most 5:00 left in Q4 or any overtime.
+score. An action is **clutch** when at most 5:00 remains in Q4 or any
+overtime and the margin immediately **before** it is at most five points
+in either direction. Both limits are inclusive. A three taken up five
+qualifies whether it goes in or misses. A three taken down seven does
+not qualify even if it cuts the deficit to four.
+
+Order the complete game by the source sequence before selecting shots,
+free throws, players or teams. Each free throw uses the state left by the
+previous event, even at the same clock. A new game starts a new timeline.
+A missing score, ambiguous sequence or unexplained score correction prevents
+a verified answer. Supporting actions show both scores and the source order.
 
 Shot points exclude free throws. Reconcile shots and turnovers by player and
 team, ordered scoring changes and both final scores before selecting attempts.

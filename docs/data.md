@@ -55,6 +55,14 @@ All three games are from the 2025–26 regular season.
 | Matched rotations | First two games · 96 player on/off rows | Minutes and differential. The third game's stint differentials fail reconciliation. |
 | Season lineups | 2,594 five-player units at the published 10-minute minimum | Unit minutes and published season rates only. |
 
+Search computes clutch eligibility from the complete ordered timeline,
+using the score before each event. On these games 174 events meet the
+time and score tests. Of these, 170 have a team credit and 152 a player
+credit. They account for 57 points. Neither generation needs a change to
+its stored events. The optional processed player and team clutch files
+must identify `play_by_play_events.pre_action.v2`. Legacy post-action
+totals are rejected and can only be regenerated from trusted events.
+
 The 402 substitution actions need an ordered join to verified five-player
 intervals, including ties on the clock and checks against scores and minutes.
 The separate historical rotation witnesses address participation only.

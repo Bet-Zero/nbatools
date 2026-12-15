@@ -447,6 +447,8 @@ it("presents overtime actions, passer identities, order and scores through expor
           player_id: 7,
           player_name: "Bell",
           action_type: "3pt",
+          before_score_home: 112,
+          before_score_away: 107,
           score_home: 112,
           score_away: 110,
           area: "Left Corner 3",
@@ -466,6 +468,8 @@ it("presents overtime actions, passer identities, order and scores through expor
   const record = screen.getByRole("article");
   expect(record).toHaveTextContent("OT2 · 1:04.20 left · Left Corner 3 made");
   expect(record).toHaveTextContent("Assisted by Quinn Ash");
+  expect(record).toHaveTextContent("Before play · Home 112–107 away");
+  expect(report(data,"csv")).toContain("action.before_score_away");
   expect(record).toHaveTextContent(
     "Home 112–110 away · Action #802 · Order 803600",
   );

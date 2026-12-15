@@ -196,7 +196,12 @@ def originals(root):
     rows = []
     for gid in IDS:
         with (folder / (gid + "-cdn.csv")).open() as src:
-            for action in csv.DictReader(src):
+            timeline = sorted(csv.DictReader(src), key=lambda x: int(x["orderNumber"]))
+            for prior, action in zip(timeline[:-1], timeline[1:], strict=True):
+                action["before_home"], action["before_away"] = (
+                    int(prior["scoreHome"]),
+                    int(prior["scoreAway"]),
+                )
                 if action["isFieldGoal"] == "1":
                     rows.append((gid, action))
     return rows
@@ -346,10 +351,10 @@ def test_clutch_empty_missing_and_flow_of_final_outcome_to_shots(restored_data):
     empty = query(clutch | dict(game_ids=IDS[1:2]))
     assert empty["complete"] and empty["group_count"] == 0
     all_actions = query(clutch)
-    assert sum(r["values"]["total_clutch_events"] for r in all_actions["rows"]) == 169
-    assert sum(r["values"]["total_pts"] for r in all_actions["rows"]) == 56
+    assert sum(r["values"]["total_clutch_events"] for r in all_actions["rows"]) == 170
+    assert sum(r["values"]["total_pts"] for r in all_actions["rows"]) == 57
     # Use only the losing team's threes after regulation, judged on the score
-    # *after* each shot. The earlier clock and final result remain distinct.
+    # *before* each shot. The earlier clock and final result remain distinct.
     with (restored_data / "raw/team_game_stats/2025-26_regular_season.csv").open() as src:
         losses = {
             (r["game_id"].zfill(10), int(r["team_id"]))
@@ -362,7 +367,7 @@ def test_clutch_empty_missing_and_flow_of_final_outcome_to_shots(restored_data):
         if (gid, int(r["teamId"])) in losses
         and r["actionType"] == "3pt"
         and int(r["period"]) > 4
-        and abs(int(r["scoreHome"]) - int(r["scoreAway"])) <= 5
+        and abs(r["before_home"] - r["before_away"]) <= 5
     ]
     attempts = sample(
         subject="team", steps=[dict(wl="L")], shots=dict(zone="three", period="OT", clutch=True)
@@ -377,3 +382,8 @@ def test_clutch_empty_missing_and_flow_of_final_outcome_to_shots(restored_data):
         int(r["actionNumber"]) for r in observed
     ]
     assert all(r["game"]["wl"] == "L" and r["action"]["period"] > 4 for r in records)
+
+    assert (sum(r["shotResult"] == "Made" for r in observed), len(observed)) == (1, 12)
+    assert [
+        (x["action"]["before_score_home"], x["action"]["before_score_away"]) for x in records
+    ] == [(x["before_home"], x["before_away"]) for x in observed]

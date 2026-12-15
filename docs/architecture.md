@@ -211,7 +211,7 @@ accept this question about scoring in quarters lost during wins.
 
 For a single competition with explicit `game_ids`, set `basis` to `shots` or
 `clutch`. Shot filters live under `shots`. Use `period` there for event time,
-`clutch` for a late close score, `assisted_by` for player IDs or `zone` for
+`clutch` for a late close pre-action score, `assisted_by` for player IDs or `zone` for
 `all`, `two`, `three`, `corner`, `left_corner`, `right_corner` or `above_break`.
 The [reader](../src/nbatools/data/optional.py) verifies the court receipt
 and dependencies, then qualifies the sequence against full boxes. The limit

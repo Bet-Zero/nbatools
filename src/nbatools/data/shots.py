@@ -3,10 +3,10 @@
 import numpy as np
 import pandas as pd
 
+from nbatools.data.action_state import select_clutch
 from nbatools.data.court_evidence import GAME_KEY
 from nbatools.data.period_samples import WINDOWS
 from nbatools.data.schemas import PERIOD_DESCRIPTOR_LOOKUP
-from nbatools.pipeline.build_clutch_stats import clutch_mask
 
 AREA = {
     "corner": {"Left Corner 3", "Right Corner 3"},
@@ -71,21 +71,13 @@ def _assists(shots, teams, players):
     return name.reindex(index).to_numpy()
 
 
-def verified_shots(actions, originals, teams, players, *, require_location=False):
-    """Enrich an already verified ordered scoring timeline before any filtering."""
+def verify_scoring(actions, originals, extra=()):
+    """Match the full stream. Check free throws as well as field goal attempts."""
     raw = originals.rename(columns=IDENTITY).copy()
     raw["game_id"] = raw.game_id.astype(str).str.zfill(10)
     raw["team_id"] = raw.team_id.fillna(0)
     raw["player_id"] = raw.player_id.fillna(0)
-    fields = [
-        "isFieldGoal",
-        "shotResult",
-        "assistPersonId",
-        "area",
-        "xLegacy",
-        "yLegacy",
-        "shotDistance",
-    ]
+    fields = ["isFieldGoal", "shotResult", *extra]
     joined = actions.merge(
         raw[[*IDENTITY.values(), *fields]],
         on=list(IDENTITY.values()),
@@ -98,17 +90,31 @@ def verified_shots(actions, originals, teams, players, *, require_location=False
         or raw.duplicated(["game_id", "action_number"]).any()
         or raw.duplicated(["game_id", "source_order_number"]).any()
         or not joined.fga.eq(joined.isFieldGoal).all()
-        or joined.loc[~joined.fga, "assistPersonId"].notna().any()
     ):
         raise ValueError("Shot and event timelines differ")
-    shots = joined[joined.fga].copy()
-    if not (
-        shots.shotResult.isin(("Made", "Missed"))
-        & shots.shotResult.eq("Made").eq(shots.fgm)
-        & shots.player_id.gt(0)
-        & shots.team_id.gt(0)
-    ).all():
+    attempts = joined[joined.fga | joined.action_type.eq("freethrow")]
+    if (
+        not (
+            attempts.shotResult.isin(("Made", "Missed"))
+            & attempts.shotResult.eq("Made").eq(attempts.pts.gt(0))
+            & attempts.player_id.gt(0)
+            & attempts.team_id.gt(0)
+        )
+        .fillna(False)
+        .all()
+    ):
         raise ValueError("Scoring delta conflicts with shot result or identity")
+    return joined
+
+
+def verified_shots(actions, originals, teams, players, *, require_location=False):
+    """Enrich an already verified ordered scoring timeline before any filtering."""
+    joined = verify_scoring(
+        actions, originals, ("assistPersonId", "area", "xLegacy", "yLegacy", "shotDistance")
+    )
+    if joined.loc[~joined.fga, "assistPersonId"].notna().any():
+        raise ValueError("Only a field goal can carry a credited assist")
+    shots = joined[joined.fga].copy()
     shots["passer_name"] = _assists(shots, teams, players)
     shots["passer_id"] = shots.assistPersonId.astype("Int64")
     shots["assisted_fgm"] = shots.passer_id.notna()
@@ -133,5 +139,5 @@ def select_shots(shots, scope, *, by_passer):
         if scope.assisted_by:
             mask &= shots.passer_id.isin(scope.assisted_by)
         if scope.clutch:
-            mask &= clutch_mask(shots)
+            mask &= select_clutch(shots)
     return shots[mask]

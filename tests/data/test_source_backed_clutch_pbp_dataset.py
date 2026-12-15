@@ -159,6 +159,7 @@ def _clutch_source_events_df() -> pd.DataFrame:
             _source_row(action_number=2, clock="PT04M59.00S", score_home=102, score_away=98),
             _source_row(
                 action_number=3,
+                action_type="3pt",
                 clock="PT04M30.00S",
                 team_id=1610612743,
                 team_abbr="DEN",
@@ -189,7 +190,7 @@ def _route_source_events_df() -> pd.DataFrame:
             _source_row(
                 game_id="G1",
                 action_number=1,
-                clock="PT04M59.00S",
+                clock="PT05M01.00S",
                 score_home=100,
                 score_away=98,
             ),
@@ -216,7 +217,7 @@ def _route_source_events_df() -> pd.DataFrame:
             _source_row(
                 game_id="G2",
                 action_number=1,
-                clock="PT04M59.00S",
+                clock="PT05M01.00S",
                 score_home=110,
                 score_away=103,
             ),
@@ -544,3 +545,19 @@ def test_build_clutch_stats_for_season_uses_trusted_raw_events(tmp_path, monkeyp
 
     assert player["pts"].sum() == 5
     assert team["pts"].sum() == 5
+
+
+def test_obsolete_post_action_processed_stats_cannot_be_loaded_or_revalidated(
+    tmp_path, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    folder = tmp_path / "data/processed/player_game_clutch_stats"
+    folder.mkdir(parents=True)
+    fresh = derive_player_game_clutch_stats(_clutch_source_events_df())
+    assert fresh.clutch_source.eq("play_by_play_events.pre_action.v2").all()
+    old = fresh.assign(clutch_source="play_by_play_events")
+    old.to_csv(folder / "2099-00_regular_season.csv", index=False)
+    with pytest.raises(ValueError, match="Obsolete"):
+        validate_player_game_clutch_stats_df(old)
+    with pytest.raises(ValueError, match="Obsolete"):
+        load_player_game_clutch_stats_for_seasons(["2099-00"], "Regular Season")

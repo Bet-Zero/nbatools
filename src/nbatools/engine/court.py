@@ -193,7 +193,7 @@ def court_rows(request, rows, *, detail=False):
                     )
             if request.basis == "clutch" or request.shots and request.shots.clutch:
                 explanation += (
-                    "Q4 and overtime, 5:00 or less, within five points after the action. "
+                    "Q4 and overtime, 5:00 or less, within five points before the action. "
                 )
             return derived, (
                 f"Checked {games.game_id.nunique()} games. {explanation}"

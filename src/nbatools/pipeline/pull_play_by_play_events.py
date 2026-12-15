@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 import time
 from datetime import date
 from pathlib import Path
@@ -8,6 +7,7 @@ from pathlib import Path
 import pandas as pd
 from nba_api.stats.endpoints import PlayByPlayV3
 
+from nbatools.data.action_state import parse_clock_seconds_remaining
 from nbatools.data.schemas import PLAY_BY_PLAY_EVENT_REQUIRED_COLUMNS, normalize_season_type
 from nbatools.data.validation.source_invariants import (
     ExpectedGameTerminalState,
@@ -41,24 +41,14 @@ SOURCE_RENAME_MAP = {
 }
 
 
-def parse_clock_seconds_remaining(value: object) -> float:
-    text = str(value or "").strip()
-    match = re.fullmatch(r"PT(?P<minutes>\d+)M(?P<seconds>\d+(?:\.\d+)?)S", text)
-    if match:
-        return int(match.group("minutes")) * 60 + float(match.group("seconds"))
-
-    match = re.fullmatch(r"(?P<minutes>\d+):(?P<seconds>\d+(?:\.\d+)?)", text)
-    if match:
-        return int(match.group("minutes")) * 60 + float(match.group("seconds"))
-
-    raise ValueError(f"Unsupported play-by-play clock value: {value!r}")
-
-
 def _normalize_score(value: object) -> int:
     text = str(value or "").strip()
     if not text:
         raise ValueError("Play-by-play score values must be present")
-    return int(float(text))
+    score = float(text)
+    if not score.is_integer() or score < 0:
+        raise ValueError("Expected a nonnegative integer score")
+    return int(score)
 
 
 def normalize_play_by_play_events(

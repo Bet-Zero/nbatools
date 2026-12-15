@@ -170,6 +170,8 @@ export type Action = {
   player_id: number | null;
   player_name: string | null;
   action_type: string;
+  before_score_home: number;
+  before_score_away: number;
   score_home: number;
   score_away: number;
   area?: string | null;

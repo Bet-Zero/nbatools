@@ -23,7 +23,7 @@ GAME = "0022500003"
 CLE, NYK = 1610612739, 1610612752
 
 
-def test_clutch_uses_after_action_margin_and_distinguishes_uncredited_turnovers():
+def test_clutch_uses_before_action_margin_and_distinguishes_uncredited_turnovers():
     # The first 3 brings the game within five at 5:00. A miss at six does not count.
     plays = pd.DataFrame(
         [
@@ -44,9 +44,9 @@ def test_clutch_uses_after_action_margin_and_distinguishes_uncredited_turnovers(
         ],
     ).assign(game_id=GAME, period=4, team_id=NYK)
     row = clutch_counts(plays, by_player=False).iloc[0]
-    assert (row.pts, row.fga, row.fgm, row.fg3m, row.fta, row.tov) == (3, 1, 1, 1, 0, 1)
+    assert (row.pts, row.fga, row.fgm, row.fg3m, row.fta, row.tov) == (1, 0, 0, 0, 1, 1)
     assert row.clutch_events == 3
-    assert clutch_counts(plays, by_player=True).clutch_events.item() == 2
+    assert clutch_counts(plays, by_player=True).clutch_events.sum() == 2
     assert clutch_counts(plays.assign(period=3), by_player=False).empty
     with pytest.raises(ValueError, match="Score change"):
         clutch_counts(plays.assign(action_type="turnover"), by_player=True)
@@ -82,27 +82,28 @@ def test_bounded_game_readers(restored_data):
                 query()
         return
 
-    # Directly enumerate the CDN game clock, post-action score and credited shots.
+    # Directly enumerate the CDN game clock, pre-action score and credited shots.
     with (directory / f"{GAME}-cdn.csv").open() as stream:
         rows = list(csv.DictReader(stream))
     actions = []
-    for event in rows:
+    rows.sort(key=lambda x: int(x["orderNumber"]))
+    for prior, event in zip(rows[:-1], rows[1:], strict=True):
         minutes, seconds = re.fullmatch(r"PT(\d+)M([\d.]+)S", event["clock"]).groups()
-        margin = abs(int(event["scoreHome"]) - int(event["scoreAway"]))
+        margin = abs(int(prior["scoreHome"]) - int(prior["scoreAway"]))
         if int(event["period"]) >= 4 and int(minutes) * 60 + float(seconds) <= 300 and margin <= 5:
             actions.append((int(event["actionNumber"]), event["actionType"], event["shotResult"]))
     assert len(rows) == 605 and actions == [
-        (665, "3pt", "Made"),
         (667, "2pt", "Missed"),
         (668, "rebound", ""),
         (669, "3pt", "Missed"),
         (670, "rebound", ""),
+        (671, "3pt", "Made"),
     ]
     results = clutch(teams).set_index("team_id")
-    assert results.loc[CLE, ["pts", "fgm", "fga", "fg3a", "tov"]].tolist() == [3, 1, 2, 2, 0]
-    assert results.loc[NYK, ["pts", "fgm", "fga", "fg3a", "tov"]].tolist() == [0, 0, 1, 0, 0]
+    assert results.loc[CLE, ["pts", "fgm", "fga", "fg3a", "tov"]].tolist() == [0, 0, 1, 1, 0]
+    assert results.loc[NYK, ["pts", "fgm", "fga", "fg3a", "tov"]].tolist() == [3, 1, 2, 1, 0]
     assert clutch(players).set_index("player_id").pts.to_dict() == {
-        1630241: 3,
+        1628384: 3,
         1630596: 0,
         1628969: 0,
         1628973: 0,
@@ -179,9 +180,10 @@ def test_no_clutch_game_and_double_overtime_have_separate_rotation_coverage(rest
     # Reconstruct the complete qualifying interval directly from source clocks.
     with (directory / f"{blowout}-cdn.csv").open() as stream:
         rows = list(csv.DictReader(stream))
+    rows.sort(key=lambda x: int(x["orderNumber"]))
     margins = [
-        abs(int(r["scoreHome"]) - int(r["scoreAway"]))
-        for r in rows
+        abs(int(p["scoreHome"]) - int(p["scoreAway"]))
+        for p, r in zip(rows[:-1], rows[1:], strict=True)
         if int(r["period"]) >= 4
         and float(r["clock"][2:].split("M")[0]) * 60 + float(r["clock"].split("M")[1][:-1]) <= 300
     ]
@@ -191,12 +193,12 @@ def test_no_clutch_game_and_double_overtime_have_separate_rotation_coverage(rest
     results = clutch(games)
     assert set(results.game_id) == {overtime}
     columns = ["clutch_events", "pts", "fgm", "fga", "ftm", "fta", "tov"]
-    assert results.set_index("team_id").loc[NYK, columns].tolist() == [86, 28, 11, 25, 3, 4, 1]
+    assert results.set_index("team_id").loc[NYK, columns].tolist() == [89, 34, 13, 27, 4, 5, 1]
     assert results.set_index("team_id").loc[1610612743, columns].tolist() == [
-        78,
-        25,
-        9,
-        30,
+        76,
+        20,
+        7,
+        28,
         4,
         4,
         1,

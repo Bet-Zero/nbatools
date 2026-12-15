@@ -4,61 +4,34 @@ from pathlib import Path
 
 import pandas as pd
 
+from nbatools.data.action_state import add_event_points, clutch_mask, filter_clutch_events
 from nbatools.data.events import (
     load_play_by_play_events_for_seasons,
     select_trusted_play_by_play_events,
 )
 from nbatools.data.schemas import (
     CLUTCH_SCORE_MARGIN_MAX,
+    CLUTCH_SOURCE,
     CLUTCH_TIME_REMAINING_START,
     PLAYER_GAME_CLUTCH_REQUIRED_COLUMNS,
     TEAM_GAME_CLUTCH_REQUIRED_COLUMNS,
     normalize_season_type,
 )
-from nbatools.data.validation.source_invariants import sort_play_by_play_timeline
 from nbatools.pipeline.validate_raw import (
     validate_player_game_clutch_stats_df,
     validate_team_game_clutch_stats_df,
 )
 
-CLUTCH_SOURCE = "play_by_play_events"
-
-
-def add_event_points(events: pd.DataFrame) -> pd.DataFrame:
-    out = sort_play_by_play_timeline(events).copy()
-    for score_col in ("score_home", "score_away"):
-        out[score_col] = pd.to_numeric(out[score_col], errors="coerce")
-        out[f"_{score_col}_previous"] = (
-            out.groupby("game_id")[score_col].shift(1).fillna(out[score_col])
-        )
-        out[f"_{score_col}_delta"] = (out[score_col] - out[f"_{score_col}_previous"]).clip(lower=0)
-
-    out["pts"] = out[["_score_home_delta", "_score_away_delta"]].max(axis=1).fillna(0)
-    return out.drop(
-        columns=[
-            "_score_home_previous",
-            "_score_home_delta",
-            "_score_away_previous",
-            "_score_away_delta",
-        ]
-    )
-
-
-def clutch_mask(work: pd.DataFrame) -> pd.Series:
-    """Fourth quarter and overtime, using the score immediately after each action."""
-    score_margin = (work["score_home"] - work["score_away"]).abs()
-    return (
-        pd.to_numeric(work["period"], errors="coerce").ge(4)
-        & pd.to_numeric(work["clock_seconds_remaining"], errors="coerce").le(
-            CLUTCH_TIME_REMAINING_START
-        )
-        & score_margin.le(CLUTCH_SCORE_MARGIN_MAX)
-    )
-
-
-def filter_clutch_events(events: pd.DataFrame) -> pd.DataFrame:
-    work = add_event_points(events)
-    return work.loc[clutch_mask(work)].copy()
+# Existing pipeline imports also expose the shared timeline helpers.
+__all__ = [
+    "add_event_points",
+    "clutch_mask",
+    "filter_clutch_events",
+    "build_clutch_stats_for_season",
+    "derive_player_game_clutch_stats",
+    "derive_team_game_clutch_stats",
+    "run",
+]
 
 
 def _clutch_seconds(values: pd.Series) -> float:

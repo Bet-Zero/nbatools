@@ -28,6 +28,8 @@ function EventLine({ action: a, game: g }: { action: Action; game: Game }) {
         · {a.pts} PTS
       </div>
       <small>
+        Before play · Home {a.before_score_home}–{a.before_score_away} away
+        <br />
         After play · Home {a.score_home}–{a.score_away} away · Action #
         {a.action_number} · Order {a.source_order_number}
       </small>

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 CLUTCH_TIME_REMAINING_START = 300
 CLUTCH_SCORE_MARGIN_MAX = 5
-CLUTCH_WINDOW_LABEL = "clutch:last_5m_score_within_5"
+CLUTCH_WINDOW_LABEL = "clutch:last_5m_score_within_5_before_action"
+CLUTCH_SOURCE = "play_by_play_events.pre_action.v2"
 OVERTIME_TEAM_MINUTES_THRESHOLD = 250.0
 _COVERAGE_DETAIL_KEY_LIMIT = 25
 

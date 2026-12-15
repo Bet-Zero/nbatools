@@ -13,7 +13,7 @@ def _cdn_rows():
     rows = []
     for action, order, clock, home in [
         (545, 5450000, "PT10M42.00S", "91"),
-        (547, 5305000, "PT11M19.00S", "87"),
+        (547, 5305000, "PT11M19.00S", "88"),
         (548, 5480000, "PT10M42.00S", "92"),
     ]:
         rows.append(
@@ -27,7 +27,7 @@ def _cdn_rows():
                 "teamTricode": "NYK",
                 "personId": "0",
                 "playerName": "",
-                "actionType": "test-event",
+                "actionType": "freethrow" if action == 548 else "3pt",
                 "subType": "",
                 "description": "controlled chronology fixture",
                 "scoreHome": home,
@@ -51,12 +51,13 @@ def test_cdn_keeps_identity_and_uses_source_timeline():
     out = _normalize(_cdn_rows())
     assert out.action_number.tolist() == [547, 545, 548]
     assert out.source_order_number.tolist() == [5305000, 5450000, 5480000]
-    assert out.score_home.tolist() == [87, 91, 92]
+    assert out.score_home.tolist() == [88, 91, 92]
     assert out.pbp_source.eq("cdn.nba.com.liveData.playbyplay").all()
     # Sorting a delayed block by identity would invent a second score increase.
     points = add_event_points(out.iloc[::-1])
     assert points.action_number.tolist() == [547, 545, 548]
-    assert points.pts.tolist() == [0, 4, 1]
+    assert pd.isna(points.pts.iloc[0])  # Fragment with no preceding score.
+    assert points.pts.tolist()[1:] == [3, 1]
 
 
 def test_cdn_cannot_silently_fall_back_to_action_identity():

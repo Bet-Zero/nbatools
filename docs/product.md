@@ -116,7 +116,9 @@ by total corner threes in games 0022500003 0022500622 and 0022500726 include
 shooter and passer in games 0022500003 0022500622 and 0022500726.” Passers
 receive credit on makes only. The data cannot establish attempts by passer.
 Open a pair to inspect the plays, then export the page to retain each action
-number. See [which seasons and games are covered](data.md#records-within-a-game).
+number. A clutch filter checks the margin before the play (at most five
+points) with 5:00 or less left in Q4 or any overtime. Inspection shows the
+score before and after the play. See [which seasons and games are covered](data.md#records-within-a-game).
 
 Choose a step above the result to see its full table. Select a row to see
 the records and links to earlier groups. The sample details explain exclusions,
