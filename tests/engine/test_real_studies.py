@@ -489,7 +489,7 @@ def test_alternative_milestones_keep_the_later_player(
         )
 
 
-def _best_windows(root, year):
+def _best_windows(root, year, size):
     boxes = defaultdict(list)
     for y in range(year, 2024):
         for g in raw(root, "player_game_stats", f"{y}-{str(y + 1)[2:]}"):
@@ -514,8 +514,8 @@ def _best_windows(root, year):
             games = [(gid, pts) for gid, pts, bit in numbered if bit == 0 or world & bit]
             leaders = set()
             best = -1
-            for i in range(4, len(games)):
-                score = sum(points for _, points in games[i - 4 : i + 1])
+            for i in range(size - 1, len(games)):
+                score = sum(points for _, points in games[i - size + 1 : i + 1])
                 if score > best:
                     best = score
                     leaders.clear()
@@ -527,23 +527,37 @@ def _best_windows(root, year):
             if world == 0:
                 for i in leaders:
                     preview[pid, games[i][0]] = (
-                        best / 5,
-                        [gid for gid, _ in games[i - 4 : i + 1]][::-1],
+                        best / size,
+                        [gid for gid, _ in games[i - size + 1 : i + 1]][::-1],
                     )
         guaranteed.update(sure)
     return preview, possible, guaranteed, cases
 
 
-@pytest.mark.parametrize("year", [2022, 2018])
-def test_multiseason_best_windows_from_every_rounded_zero_resolution(restored_data, year):
+@pytest.mark.parametrize("year,size", [(2022, 5), (2018, 5), (2018, 10)])
+def test_multiseason_best_windows_from_every_rounded_zero_resolution(restored_data, year, size):
     from nbatools.engine.study.execution import evaluate
 
-    preview, possible, guaranteed, _ = _best_windows(restored_data, year)
+    preview, possible, guaranteed, _ = _best_windows(restored_data, year, size)
     request, _ = interpret(
-        f"Each player's best 5-game scoring stretch from {year}-{str(year + 1)[2:]} through 2023-24"
+        f"Each player's best {size}-game scoring stretch from {year}-{str(year + 1)[2:]} through 2023-24"
     )
     table = evaluate(request, inspect=True).tables["stretches"]
     keys = list(table.keys.itertuples(index=False, name=None))
+    if size == 10:
+        # Only Coffey exceeds eight connected disputes. The independent
+        # enumeration above can afford every resolution for this player too.
+        assert table.omitted == {"player": {1629599: "Amir Coffey"}}
+        assert not table.coverage["complete"] and not table.coverage["rank_complete"]
+        assert any("Amir Coffey" in note and "limit" in note for note in table.notes)
+        withheld = {(1629599, "0022100760")}
+        assert withheld <= guaranteed
+        possible -= withheld
+        guaranteed -= withheld
+        for key in withheld:
+            del preview[key]
+    else:
+        assert not table.omitted
     assert {keys[i] for i in table.order} == set(preview)
     assert {keys[i] for i in table.possible.nonzero()[0]} == possible
     assert {keys[i] for i in table.assured.nonzero()[0]} == guaranteed
