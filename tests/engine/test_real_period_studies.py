@@ -559,3 +559,80 @@ def test_single_stat_and_study_preserve_the_same_q2_facts(restored_data):
         stats = record["stats"]
         assert stats["fga"] is None
         assert [stats["fga_min"], stats["fga_max"]] == ([4, 5] if subject == "player" else [21, 22])
+
+
+def test_regulation_shooting_in_wins_through_a_full_game_milestone(restored_data):
+    """Use final boxes for the milestone and outcome, then count only Q4 attempts."""
+    season = "2025-26"
+    key = season + "_regular_season"
+    made = defaultdict(int)
+    dates = {}
+    for row in sorted(
+        source(restored_data, "player_game_stats", key), key=lambda r: r["game_date"]
+    ):
+        pid = int(row["player_id"])
+        made[pid] += int(row["fgm"])
+        if made[pid] >= 200:
+            dates.setdefault(pid, row["game_date"])
+    wins = {side(r) for r in source(restored_data, "team_game_stats", key) if r["wl"] == "W"}
+    boxes = defaultdict(list)
+    for row in source(restored_data, "player_game_period_stats", key):
+        pid = int(row["player_id"])
+        if (
+            row["period_family"] == "quarter"
+            and row["period_value"] == "4"
+            and side(row) in wins
+            and pid in dates
+            and row["game_date"] <= dates[pid]
+            and plays(row)
+        ):
+            boxes[pid].append(row)
+    rates = {
+        pid: Fraction(total(rows, "fgm"), total(rows, "fga"))
+        for pid, rows in boxes.items()
+        if total(rows, "fga") >= 30
+    }
+    positions = {pid: 1 + sum(x > rate for x in rates.values()) for pid, rate in rates.items()}
+    steps = [
+        stage(
+            None,
+            name="made",
+            season=season,
+            measures=["total_fgm"],
+            window=dict(mode="running"),
+            having=[dict(column="total_fgm", op="ge", value=200)],
+            rank=dict(column="last_date", order="asc", within=["player"], top=1),
+        ),
+        dict(
+            kind="summary",
+            name="threshold",
+            source="made",
+            by=["player"],
+            metrics=[dict(id="day", op="min", column="last_date")],
+        ),
+        stage(
+            "Q4",
+            season=season,
+            steps=[dict(wl="W")],
+            boundary=dict(stage="threshold", column="day", op="le", on={"player": "player"}),
+            minimums=[dict(by=["player"], stat="fga", minimum=30)],
+            rank=dict(column="fg_pct", order="desc", top=7),
+        ),
+    ]
+    result = query(*steps)
+    assert result["complete"]
+    assert {r["keys"]["player"]: r["rank"] for r in result["rows"]} == {
+        p: rank for p, rank in positions.items() if rank <= 7
+    }
+    for row in result["rows"]:
+        pid = row["keys"]["player"]
+        assert row["values"]["fg_pct"] == float(rates[pid])
+        assert row["values"]["games"] == len(boxes[pid])
+        assert row["values"]["total_pts"] == total(boxes[pid], "pts")
+        assert row["rate_inputs"]["fg_pct"] == [total(boxes[pid], k) for k in ("fgm", "fga")]
+    leader = result["rows"][0]["keys"]["player"]
+    records = query(*steps, generation=restored_data.name, drill=0, page_size=50)["support"][
+        "records"
+    ]
+    assert [r["game"]["game_id"] for r in records] == ordered(boxes[leader])
+    assert {r["links"][0]["row"]["values"]["day"] for r in records} == {dates[leader]}

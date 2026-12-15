@@ -98,6 +98,25 @@ sends. The first call includes application imports. The second reuses process
 caches. File opens include verification. Local timings cannot establish network
 or platform latency.
 
+To repeat the largest regular-season period checks, select a restored local
+generation, then run each command from the repository root.
+
+```sh
+for scope in quarters halves; do
+  .venv/bin/python tests/engine/period_scaling.py "$scope" | .venv/bin/python -m tools.measure_search
+done
+for copies in 1 2 3 4; do
+  .venv/bin/python tests/engine/period_scaling.py "$copies"
+done
+```
+
+The first loop uses both real seasons. The second substitutes disjoint copies
+of the verified 2025–26 regular season in memory and scales the attempt floor.
+Compare the normalized leaderboard hashes for one through three copies. The
+fourth must stop at the 300,000-record limit. This tests expansion, memory and
+ranking on controlled inputs. It cannot measure remote reads or certify other
+seasons.
+
 The query functions have 1,024 MiB and 20 seconds. The native handler allows
 17 seconds including a 0.5-second response reserve. Keep serialized replies
 below the [platform limit](https://vercel.com/docs/functions/limitations) and
