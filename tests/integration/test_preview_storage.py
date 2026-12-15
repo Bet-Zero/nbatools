@@ -9,6 +9,7 @@ import pytest
 from nbatools.data.generation_manifest import MANIFEST_PATH, manifest_bytes
 from nbatools.pipeline import generation_publication as objects
 from tools import daily_store, preview_storage, preview_verification
+from tools.daily_publication import _DrillBucket
 
 POINTER = objects.ACTIVE_GENERATION_PATH.as_posix()
 INTERMEDIATE = "generations/intermediate/raw/earlier.csv"
@@ -89,6 +90,100 @@ def test_corrupt_intermediate_cannot_hide_behind_valid_metadata(preview):
     with pytest.raises(objects.GenerationValidationError, match="checksum"):
         client.stage(target, pin, prior)
     assert client.calls.count("immutable_put") == 3
+
+
+@pytest.fixture
+def prepared_batch(preview, tmp_path, monkeypatch):
+    _, target, _, _ = preview
+    monkeypatch.setenv("DATA_SOURCE", "local")
+    seed = tmp_path / "held"
+    base_pin = daily_store.digest(seed / MANIFEST_PATH)
+    reader = _DrillBucket(seed, dict(generation_id=seed.name, manifest_sha256=base_pin))
+    registry = daily_store.read(preview_storage.REGISTRY)
+    registry["qualified_backups"] = {seed.name: base_pin}
+    path = tmp_path / "registry.json"
+    path.write_bytes(daily_store.encode(registry))
+    monkeypatch.setattr(preview_storage, "REGISTRY", path)
+    monkeypatch.setattr(daily_store, "SEED", seed.name)
+    probe = dict(monitor=True, ready=True, missing_due_games=[])
+    monkeypatch.setattr(preview_storage.daily_probe, "local_probe", lambda *a, **kw: probe)
+    folder = tmp_path / "private"
+    generation = "daily-current-" + "a" * 24
+    dest = folder / daily_store.TREES / generation
+    dest.parent.mkdir(parents=True)
+    target.rename(dest)
+    path = dest / MANIFEST_PATH
+    path.write_bytes(manifest_bytes(dict(daily_store.read(path), generation_id=generation)))
+    at = datetime.now(UTC).isoformat()
+    doc = dict(
+        original_qualification=preview_storage.CLOCKS_QUALIFICATION,
+        production_writes=0,
+        observed_at=at,
+        schedule_as_of=at,
+        candidate=dict(
+            candidate_generation=generation, reuse_manifest_sha256=daily_store.digest(path)
+        ),
+    )
+    approval = folder / "qualification.json"
+    approval.write_bytes(daily_store.encode(doc))
+    args = dict(
+        reader=reader,
+        bucket="isolated",
+        prepared=folder,
+        qualification=daily_store.digest(approval),
+        max_creates=3,
+        max_bytes=10000,
+    )
+    return args, generation, probe
+
+
+def test_protected_caller_can_resume_only_verified_missing_creates(prepared_batch):
+    args, generation, _ = prepared_batch
+    store = args["reader"]
+    initial = store.objects[POINTER]
+    with pytest.raises(ValueError, match="allowance"):
+        next(preview_storage.reviewed_creates(**dict(args, max_creates=2)))
+    with pytest.raises(ValueError, match="qualification"):
+        next(preview_storage.reviewed_creates(**dict(args, qualification="b" * 64)))
+    assert not store.calls.count("immutable_put")
+    interrupted = preview_storage.reviewed_creates(**args)
+    first = next(interrupted)
+    assert first["IfNoneMatch"] == "*" and first["Key"] == INTERMEDIATE
+    store.put_object(**first)
+    interrupted.close()
+    keys = []
+    for request in preview_storage.reviewed_creates(**args):
+        assert request["IfNoneMatch"] == "*"
+        keys.append(request["Key"])
+        store.put_object(**request)
+    assert keys == [
+        f"generations/{generation}/raw/new.csv",
+        f"generations/{generation}/{MANIFEST_PATH}",
+    ]
+    assert not list(preview_storage.reviewed_creates(**args))
+    assert store.objects[POINTER] == initial and "pointer_put" not in store.calls
+    store.objects[INTERMEDIATE] = b"changed"
+    with pytest.raises(objects.GenerationValidationError, match="checksum"):
+        next(preview_storage.reviewed_creates(**args))
+    assert store.calls.count("immutable_put") == 3
+
+
+def test_stale_or_competing_base_cannot_finish_manifest(prepared_batch):
+    args, generation, probe = prepared_batch
+    store = args["reader"]
+    probe["missing_due_games"] = ["0022600355"]
+    with pytest.raises(ValueError, match="live schedule"):
+        next(preview_storage.reviewed_creates(**args))
+    assert not store.calls
+    probe["missing_due_games"] = []
+    requests = preview_storage.reviewed_creates(**args)
+    for _ in range(2):
+        store.put_object(**next(requests))
+    store.objects[POINTER] = b'{"generation_id":"competitor"}'
+    with pytest.raises(ValueError, match="Active release changed"):
+        next(requests)
+    assert f"generations/{generation}/{MANIFEST_PATH}" not in store.objects
+    assert "pointer_put" not in store.calls
 
 
 def test_rehearsal_refuses_unqualified_preview(tmp_path, monkeypatch):

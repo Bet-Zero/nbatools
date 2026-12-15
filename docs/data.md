@@ -261,6 +261,35 @@ digest and observation time in the protected worker's `QUALIFIED` pins. Use
 "$work/today/cache"` and initialize once on the approved worker revision.
 There is no daily registration or frontend deployment.
 
+Keep the restored tree and `qualification.json` private. The
+[preview adapter](../tools/preview_storage.py) has no credential lookup or
+remote writer. Only after the [separate preview decision](development.md#release-decision)
+may an authorized operator use the following in a protected process.
+`reader` and `create_only` must already be approved for this bucket with
+SDK retries disabled. Never use runtime credentials for writes. Pass
+`prepared` as the absolute path to `first-release` and take the digest
+and both ceilings from the independent decision. Keep `DATA_SOURCE=local`
+for the readiness probe. Do not run this from a PR or expose protected inputs
+to a build.
+
+```python
+from tools.preview_storage import reviewed_creates
+
+for request in reviewed_creates(
+    reader, "nbatools-data", prepared, qualification=approved_sha256,
+    max_bytes=approved_bytes, max_creates=approved_objects,
+):
+    create_only.put_object(**request)
+```
+
+The iterator checks the latest due games, held pointer, manifest, bucket
+budget and existing object bodies. It yields one create-only stream at a
+time for missing physical keys, with the exact candidate manifest last.
+Exhaust it for final verification. Any interruption, conflict or changed
+pointer stops the attempt. Leave existing objects alone. Recheck the
+authority, freshness and allowance before retrying. This does not register
+a release, activate a generation or confer permission to stage it.
+
 ## Disabled operations
 
 The [scheduler template](../tools/daily-core-refresh.yml.disabled) is outside

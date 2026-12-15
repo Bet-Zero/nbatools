@@ -11,7 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from collections import Counter, defaultdict
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from http.client import HTTPResponse
 from io import BytesIO
@@ -21,7 +21,7 @@ from unittest.mock import patch
 
 from nbatools.data import data_source
 from nbatools.data.candidate_preview import MANIFEST_ENV
-from nbatools.data.generation_manifest import MANIFEST_PATH
+from nbatools.data.generation_manifest import MANIFEST_PATH, GenerationFile
 from nbatools.http.query_feedback import feedback_persistence_gate
 from nbatools.operations.readiness import replay_time
 from nbatools.pipeline import generation_publication as objects
@@ -32,6 +32,129 @@ from tools.r2_publication import REGISTRY, bucket_budget
 from tools.rebuild_candidate import _initial_storage
 
 CLOCKS_QUALIFICATION = daily_store.COMPLETE_QUALIFICATION
+
+
+def _creations(reader, bucket, root, pin, prior, *, guard):
+    """Yield only missing creates, in manifest order. Caller owns authorization and writes."""
+    candidate = daily_store.check_tree(root, pin)
+    entries = inventory(candidate)
+    projection = _initial_storage(prior, candidate)
+    bucket_budget(
+        reader,
+        bucket,
+        daily_store.read(REGISTRY),
+        dict(
+            file_count=len(entries), total_bytes=sum(item.size_bytes for item in entries.values())
+        ),
+        candidate_write_bytes=projection["data_and_manifest_bytes"],
+    )
+    held = {
+        entry.object_key(prior["generation_id"], key) for key, entry in inventory(prior).items()
+    }
+    files = {
+        entry.object_key(root.name, name): (root / name, entry)
+        for name, entry in entries.items()
+        if entry.object_key(root.name, name) not in held
+    }
+    last = f"generations/{root.name}/{MANIFEST_PATH}"
+    manifest = root / MANIFEST_PATH
+    files[last] = manifest, GenerationFile(manifest.stat().st_size, pin)
+    if (
+        len(files) != projection["data_and_manifest_puts"]
+        or sum(item.size_bytes for _, item in files.values())
+        != projection["data_and_manifest_bytes"]
+    ):
+        raise ValueError("Preview objects differ from the qualified projection")
+
+    # A partial retry may already have objects outside the held generation.
+    # Reject even a matching metadata tag over different bytes before any create.
+    missing = []
+    for key, (_, item) in files.items():
+        if objects._head_r2_object(reader, bucket, key) is None:
+            missing.append(key)
+        else:
+            objects._verify_object_body(reader, bucket, key, item)
+    if missing and last not in missing:
+        raise ValueError("Existing preview manifest refers to missing immutable objects")
+    guard()
+    for key in missing:
+        if key == last:
+            objects.verify_r2_generation_bodies(reader, bucket, root.name, candidate)
+            guard()
+        path, item = files[key]
+        if path.is_symlink() or daily_store.digest(path) != item.sha256:
+            raise ValueError("Changed local preview object")
+        with path.open("rb") as stream:
+            yield dict(
+                Bucket=bucket,
+                Key=key,
+                Body=stream,
+                ContentLength=item.size_bytes,
+                Metadata={objects.SHA256_METADATA_KEY: item.sha256},
+                IfNoneMatch="*",
+            )
+    objects.verify_r2_candidate(reader, bucket, root.name, pin)
+    guard()
+
+
+def reviewed_creates(reader, bucket, prepared, *, qualification, max_bytes, max_creates):
+    """Read-only adapter for a separately protected caller. No credentials or writer here.
+
+    Supply the independent decision and a no-retry reader after the account checks.
+    Consume each stream synchronously and exhaust the iterator for final verification.
+    """
+    daily_store._local(prepared)
+    if bucket not in ("isolated", "nbatools-data") or any(
+        type(limit) is not int or limit < 1 for limit in (max_bytes, max_creates)
+    ):
+        raise ValueError("Expected the reviewed private bucket and explicit operation limits")
+    path = prepared / "qualification.json"
+    if path.is_symlink() or daily_store.digest(path) != qualification:
+        raise ValueError("Prepared preview differs from the independently reviewed qualification")
+    review = daily_store.read(path)
+    target = review["candidate"]
+    generation = data_source.validate_data_generation_id(target["candidate_generation"])
+    pin = target["reuse_manifest_sha256"]
+    root = prepared / daily_store.TREES / generation
+    if (
+        not generation.startswith("daily-current-")
+        or review["original_qualification"] != CLOCKS_QUALIFICATION
+        or review["production_writes"] != 0
+        or root.resolve() != root
+    ):
+        raise ValueError("Expected a privately prepared current successor")
+    candidate = daily_store.check_tree(root, pin)
+    checked = datetime.fromisoformat(review["observed_at"])
+    as_of = datetime.fromisoformat(review["schedule_as_of"])
+
+    def fresh():
+        if not as_of <= checked <= datetime.now(UTC) <= as_of + timedelta(hours=24):
+            raise ValueError("Refresh and qualify again before staging a stale preview")
+
+    fresh()
+    probe = daily_probe.local_probe(prepared, generation, datetime.now(UTC), direct=True)
+    if not probe["monitor"] or not probe["ready"] or probe["missing_due_games"]:
+        raise ValueError("Prepared preview no longer passes the live schedule check")
+    seed = daily_store.SEED
+    base_pin = daily_store.read(REGISTRY)["qualified_backups"][seed]
+    start = objects._candidate_base(reader, bucket, generation, seed, base_pin)
+
+    def guard():
+        fresh()
+        if objects._read_r2_pointer(reader, bucket) != start:
+            raise ValueError("Active release changed during preview preparation")
+
+    prior = objects.verify_r2_candidate(reader, bucket, seed, base_pin)
+    projection = _initial_storage(prior, candidate)
+    if (
+        projection["data_and_manifest_bytes"] > max_bytes
+        or projection["data_and_manifest_puts"] > max_creates
+    ):
+        raise ValueError("Preview exceeds the approved allowance")
+    guard()
+    for request in _creations(reader, bucket, root, pin, prior, guard=guard):
+        fresh()
+        yield request
 
 
 class _Preview(_DrillBucket):
@@ -51,30 +174,11 @@ class _Preview(_DrillBucket):
         candidate = daily_store.check_tree(root, pin)
         entries = inventory(candidate)
         projection = _initial_storage(prior, candidate)
-        bucket_budget(
-            self,
-            "isolated",
-            daily_store.read(REGISTRY),
-            dict(
-                file_count=len(entries),
-                total_bytes=sum(item.size_bytes for item in entries.values()),
-            ),
-            candidate_write_bytes=projection["data_and_manifest_bytes"],
-        )
-        additions = defaultdict(set)
         self.approved = {f"generations/{root.name}/{MANIFEST_PATH}"}
         for path, entry in entries.items():
-            key = entry.object_key(root.name, path)
-            self.approved.add(key)
-            if key not in self.paths:
-                additions[entry.storage_generation or root.name].add(path)
-        # Stage each missing physical origin, without copying earlier manifests.
-        # Write the exact qualified manifest last, under its own generation.
-        for origin, names in additions.items():
-            skip = (entries.keys() - names) | {MANIFEST_PATH}
-            objects._publish_r2_files(self, "isolated", root, origin, reused_paths=skip)
-        objects._publish_r2_files(self, "isolated", root, root.name, reused_paths=set(entries))
-        objects.verify_r2_candidate(self, "isolated", root.name, pin)
+            self.approved.add(entry.object_key(root.name, path))
+        for request in _creations(self, "isolated", root, pin, prior, guard=lambda: None):
+            self.put_object(**request)
         return projection
 
     def read(self, *, Bucket, Key):
@@ -209,6 +313,7 @@ def _first_release(store, code, now):
         input_sha256=authority.sources_sha256,
         archive_sha256=authority.archive_sha256,
         observed_at=receipt["checked_at"],
+        schedule_as_of=as_of.isoformat(),
         candidate=dict(
             candidate_generation=pointer["generation_id"],
             reuse_manifest_sha256=pointer["manifest_sha256"],
