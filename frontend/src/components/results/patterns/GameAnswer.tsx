@@ -71,8 +71,17 @@ function basisText(result: GameResult, row: ResultRow) {
     (v, i) => ranges?.[i]?.map(amount).join("–") ?? amount(v),
   );
 }
+function totalText(result: GameResult, row: ResultRow) {
+  const key = "total_" + result.request.metric;
+  const range = row.evidence?.value_ranges[key];
+  if (range && row.evidence?.uncertain_measures.includes(key))
+    return (row.evidence.missing?.includes(key) ? "Within " : "Possible ") +
+      range.map(amount).join("–");
+  return row.sample.total == null ? "" : amount(row.sample.total);
+}
 function sampleText(result: GameResult, sample: Sample, row?: ResultRow) {
   const { metric, calculation, basis } = result.request;
+  const total = row ? totalText(result, row) : sample.total == null ? "" : amount(sample.total);
   if (basis === "lineup")
     return (
       "Five players · " + amount(sample.totals?.minutes) + " lineup minutes"
@@ -88,9 +97,9 @@ function sampleText(result: GameResult, sample: Sample, row?: ResultRow) {
       sample.losses != null &&
       (calculation === "games" || sample.players > 1) &&
       amount(sample.wins) + "–" + amount(sample.losses) + " W–L",
-    sample.total == null || independent.has(calculation) || basis === "on_off"
+    !total || independent.has(calculation) || basis === "on_off"
       ? ""
-      : amount(sample.total) +
+      : total +
         " " +
         metricLabel(metric, result.request.period).toLowerCase(),
     row?.evidence?.rate_ranges?.[metric]
@@ -612,7 +621,7 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
         header: "Total " + metric.toUpperCase().replaceAll("_", " "),
         minWidth: "0",
         numeric: true,
-        render: (row) => amount(row.sample.total),
+        render: (row) => totalText(result, row) || "—",
       });
     if (
       !lineup &&

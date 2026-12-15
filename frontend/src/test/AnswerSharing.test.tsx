@@ -686,3 +686,52 @@ it("keeps a disputed period denominator visible through the original answer and 
   expect(report(fixture, "txt")).toContain("253");
   expect(JSON.parse(report(fixture, "json")).result.rows[0]).toEqual(row);
 });
+
+it("keeps a supporting total range beside a period average and exports both bounds", () => {
+  const empty = { ...sample, total: null, average: null };
+  const fixture: GameResult = {
+    ...result,
+    request: {
+      ...result.request,
+      period: "Q2",
+      metric: "fga",
+      calculation: "average",
+      steps: [],
+    },
+    period_measure: "avg_fga",
+    unit: "FGA / Q2",
+    drill: null,
+    complete: false,
+    membership_complete: true,
+    has_more: false,
+    rows: [{
+      ...result.rows[0],
+      value: null,
+      answer_value: null,
+      sample: empty,
+      evidence: {
+        sample_complete: true,
+        membership_complete: true,
+        eligibility_complete: true,
+        position_complete: null,
+        ties_complete: null,
+        verified_rank: null,
+        verified_tied: null,
+        rank_range: null,
+        missing: ["avg_fga","total_fga"],
+        uncertain_measures: ["avg_fga","total_fga"],
+        value_ranges: { avg_fga: [113/38,114/38], total_fga: [113,114] },
+      },
+    }],
+    matched: empty,
+    qualified: empty,
+  };
+  render(<GameAnswer result={fixture} onOpen={vi.fn()} onPage={vi.fn()} />);
+  expect(screen.getAllByText(/Within 113–114/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/Within 2.97–3.00/).length).toBeGreaterThan(0);
+  const csv = report(fixture, "csv");
+  for (const k of ["avg_fga", "total_fga"]) {
+    expect(csv).toContain(k + "_min");
+    expect(csv).toContain(k + "_max");
+  }
+});

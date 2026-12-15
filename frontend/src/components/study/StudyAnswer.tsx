@@ -429,25 +429,27 @@ export default function StudyAnswer({
             </table>
           </div>
         )}
+        {r.rows.length === 1 && r.rows[0].evidence.outcomes && (
+          <details className={styles.section}>
+            <summary>Possible combinations</summary>
+            <ul>
+              {r.rows[0].evidence.outcomes.map((values, i) => (
+                <li key={i}>
+                  {Object.entries(values)
+                    .map(([k, v]) => {
+                      const c = r.columns[k];
+                      const value = v === null ? "undefined" : format(v, c.unit, c.precision);
+                      return columnLabel(r, k) + " " + value;
+                    })
+                    .join(" · ")}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         {r.support && (
           <>
             {r.support.scope && <p>{r.support.scope}</p>}
-            {r.rows[0]?.evidence.outcomes && (
-              <details>
-                <summary>Possible combinations</summary>
-                <ul>
-                  {r.rows[0].evidence.outcomes.map((values, i) => (
-                    <li key={i}>
-                      {Object.entries(values).map(([k, v]) => {
-                        const c = r.columns[k];
-                        return columnLabel(r, k) + " " +
-                          (v === null ? "undefined" : format(v, c.unit, c.precision));
-                      }).join(" · ")}
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
             {r.support.links.length > 0 && (
               <details className={styles.section}>
                 <summary>

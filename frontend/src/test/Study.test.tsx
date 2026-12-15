@@ -502,3 +502,13 @@ it("keeps a disputed sample conditional in details and every export", () => {
     expect(text).toContain("Parker Sample");
   }
 });
+
+it("shows the valid combinations on a single result before opening its records", () => {
+  const data = response();
+  data.rows[0].values.seasons = null;
+  data.rows[0].evidence.outcomes = [{ seasons: 2 }, { seasons: 3 }];
+  render(<StudyAnswer result={data} onOpen={vi.fn()} onPage={vi.fn()} />);
+  fireEvent.click(screen.getByText("Possible combinations"));
+  expect(screen.getByText("Seasons 2")).toBeVisible();
+  expect(screen.getByText("Seasons 3")).toBeVisible();
+});

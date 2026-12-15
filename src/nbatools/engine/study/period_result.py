@@ -67,6 +67,11 @@ def period_result(request, season, selection, drill, game_slice, group_slice):
         # Some legacy operations (e.g. game highs or a pooled log) have
         # no study equivalent. They still read the same reconciled inputs.
         return None
+    # A per-period answer also displays its total. Prove that column
+    # directly, since a variable count and an average can move together.
+    total = f"total_{request.metric}"
+    if request.calculation == "average" and total in GAME_MEASURES:
+        columns.append(total)
     try:
         stage = _stage(request, columns)
         query = StudyRequest(version="2", stages=[stage])

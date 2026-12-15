@@ -549,6 +549,12 @@ def test_single_stat_and_study_preserve_the_same_q2_facts(restored_data):
                 == b["evidence"]["rate_ranges"]
                 == {col: [None, [low, low + remaining]]}
             )
+        else:
+            expected = [others + low, others + low + remaining]
+            assert a["sample"]["total"] is None
+            assert a["evidence"]["value_ranges"]["total_fga"] == expected
+            total_row = query(scope | dict(measures=["total_fga"]))["rows"][0]
+            assert total_row["evidence"]["value_ranges"]["total_fga"] == expected
         log = dict(drill=0, generation=restored_data.name)
         legacy = answer(Page(request=direct["request"] | dict(game_ids=[game]), **log))
         result = query(scope | dict(game_ids=[game]), **log)

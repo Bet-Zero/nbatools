@@ -94,8 +94,9 @@ Try these questions in English, then **Edit search** to change one rule.
   Inspect the milestone, the date it supplies and the games after it.
   You can also use “before reaching”, “through reaching” or “from reaching”.
   Try “Points per game for Jordan Goodwin before reaching 207 points in
-  2023-24.” Both histories give 40 games. Open the group to see the two
-  possible averages, 4.95 and 5.15, and the dates that go with them.
+  2023-24.” Both histories give 40 games. Expand **Possible combinations**
+  for the two averages, 4.95 and 5.15, and the dates that go with them.
+  The game log shows one possible history and identifies its scope.
 - “Which players averaged 25+ points and 7+ assists against top 5 defenses in
   at least 3 seasons from 2018-19 through 2023-24 minimum 5 games per season?”
   Dončić has five such seasons, Young four and Jokić three. Remove the assist
@@ -110,7 +111,13 @@ separately. Compare “Top 3 teams per quarter by average points in 2024-25”
 with “Top 5 increases in points per game from the first quarter to the fourth
 quarter in the 2025-26 playoffs minimum 10 games each.”
 
-Only the rebuilt sample has checked shot and clutch records. Try “Top 5 players
+For an uncertain period credit, try “Houston second quarter field goal
+attempts in 2025-26.” The 82 periods are confirmed. The total is bounded at
+1,837–1,838 and the average at 22.40–22.41. Open the game log to inspect the
+disputed credit in game 0022500792.
+
+The rebuilt sample and the [local three-game replay](development.md#reproduce-the-action-sample-offline)
+have checked shot and clutch records. Try “Top 5 players
 by total corner threes in games 0022500003 0022500622 and 0022500726 include
 3P% and attempts.” Change it to “Top 5 players by assisted corner threes by
 shooter and passer in games 0022500003 0022500622 and 0022500726.” Passers

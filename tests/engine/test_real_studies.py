@@ -479,6 +479,7 @@ def test_alternative_milestones_keep_the_later_player(
             else:
                 assert value is None and evidence["value_ranges"][k] == choices
         assert [row["values"] | changes for changes in evidence["outcomes"]] == possibilities
+        assert any("supporting sample omits" in s for s in result["stages"][0]["notes"])
         assert "one possible history" in result["support"]["scope"]
         assert [r["game"]["game_id"] for r in result["support"]["records"]] == ids(samples[0])
         marker = answer(Page(request=query, view="dates", generation=restored_data.name))

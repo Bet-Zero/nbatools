@@ -502,7 +502,13 @@ class Selection:
             raise CoverageGap("Missing reported absence reasons for some eligible games.")
         if len(uncertain):
             count = len(uncertain) - len(displaced.intersection(uncertain.index))
-            if count:
+            if count and request.named_sample:
+                self.excluded += count
+                self.note(
+                    f"The supporting sample omits {count} {'row' if count == 1 else 'rows'} "
+                    "with unresolved appearances or conditions."
+                )
+            elif count:
                 self.exclude(count, "with unresolved appearances or conditions.")
             self.unresolved = uncertain
         selected = rows[mask.fillna(False)].copy(deep=False)
