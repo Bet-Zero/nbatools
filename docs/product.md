@@ -4,10 +4,11 @@ Ask an NBA statistics question in ordinary English or enter the same conditions
 in the compact builder. The answer shows who qualified, which games counted,
 how the statistic was measured and where the evidence ends.
 
-**Status** · The [review branch](https://github.com/Bet-Zero/nbatools/tree/codex/nba-tools-review-20261213-production-gate)
-includes both search paths and automatic renewal of current-season evidence.
-The reviewed snapshot covers 355 finals through December 10, 2026. Updates
-and recovery run in isolation. Production is unchanged.
+**Status** · The [integrated candidate](https://github.com/Bet-Zero/nbatools/tree/codex/nba-tools-integration-20261215-production-gate)
+combines the accepted engine with the website and renewal worker. The
+December 15 local check covers **380 finals through December 14, 2026**.
+The [period and action samples](data.md#records-within-a-game) have their own
+coverage. The existing site, published generation and schedules are unchanged.
 
 **Next** · Confirm the remaining permissions and free capacity for
 [one protected preview](development.md#release-decision). Production activation
@@ -25,14 +26,21 @@ requires a separate decision.
    five leaves nine. Restore the five-assist floor and rank by assists to see Nikola
    Jokić lead at 11.43 APG. For shooting percentages, you can combine floors
    such as “minimum 6 such games and 17 attempts.” The builder also accepts direct IDs.
-4. Save the question privately on this browser. History and saved questions
-   support rerunning, editing and removal. Pin favorites, export a backup before
+4. Save the question privately on this browser. In Saved Queries, use **Load**
+   to change filters, then search and select **Update saved**. **Edit** opens
+   the label, tags and other saved details. Pin favorites, export a backup before
    clearing local data and import validated files to move between browsers.
    A saved English “this season” follows the calendar on rerun.
 5. Copy a link for a reproducible question. It includes resolved dates and IDs.
    The website checks the data version when reopening the link. Inspect the raw
    answer or export JSON, text or CSV. Check the scope on the export before
    treating a page as the entire log.
+
+**Edit search** opens the conditions behind an answer. Switching between
+**Ask a question**, **Game builder** and **Compare & calculate** resumes
+each editor's own draft while the page stays open. Conditions stay with their
+original draft. Editing a result or loading a saved search replaces the draft
+in the corresponding editor. Save a search before reloading or leaving the site.
 
 ## Try stat lines locally
 

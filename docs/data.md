@@ -13,7 +13,14 @@ Its team turnovers are explicitly unqualified. The isolated product
 `clocks-92425ddae92e39a0e060630d` has **355 finals through December 10, 2026**,
 710 team rows and 7,844 player rows. It includes game `0022601228` and the later
 official corrections. It carries separate turnover, clock, standings, ratings,
-roster, court and history evidence. A validated snapshot can be stale.
+roster, court and history evidence. The December 15 [isolated renewal](#start-from-the-complete-product)
+advanced that full product to **380 finals through December 14**. All 760
+team sides, 8,394 player lines and roles, 3,800 starts, 498 participants and
+30 standings and advanced summaries reconciled. The latest roster snapshot
+alone lacks service years for eight participants. Earlier official rosters
+from the same season fill all eight gaps. The final service table covers all
+498 players, including 64 rookies. This renewal adds no new action or period coverage.
+A validated snapshot can be stale.
 Freshness uses final-game dates and validation evidence. Readiness also checks
 the active season against due games after a 24-hour allowance.
 
@@ -37,11 +44,11 @@ and, in the 2025–26 regular season, one FGA and some rebound, block and turnov
 credits. See [how affected inputs are handled](statistics.md#period-samples).
 
 Both snapshots have five verified starters per side for the four completed
-competitions above, including the rejected playoff period files. The rebuilt
-snapshot adds the 355 current games. Full-game boxes establish dated player
+competitions above, including the rejected playoff period files. The renewed
+candidate adds the 380 current games. Full-game boxes establish dated player
 and team IDs. The 30 historical roster files (13,268 rows) are season snapshots.
-The rebuilt directory (1,018 rows) and current service records (492 players)
-help with identity and career questions. None establishes exact transactions,
+The historical directory (1,018 rows) and current service records help
+with identity and career questions. None establishes exact transactions,
 continuous roster spells or coaching tenures. Inactive lists cover the 2023–24
 and 2024–25 regular seasons. Specific absence reasons cover only 18 regular
 season games in 2025–26.
@@ -233,6 +240,12 @@ identities, paired scores, five starters per side, rookie eligibility,
 possessions, rankings and turnover credits against the same game population.
 Unchanged inputs produce no publication.
 
+In the daily update report, `renewal.context.unknown_service_years`
+measures gaps before the roster supplement. The roster step requires a
+single verified value per participant and rejects conflicting sources.
+The [coverage check](../tests/engine/test_basketball_context.py) compares
+the final answers against the service table.
+
 Per acquisition, allow at most 64 requests, 32 MB and 600 seconds including
 metadata and ranged reads. The next slot can reuse verified work after a
 transient failure. Preserve integrity failures for investigation. If games are
@@ -240,6 +253,23 @@ overdue or required sources disagree, keep the last verified generation.
 A reschedule needs the same unplayed game, teams, venue, previous schedule and
 a verified new tip. Keep new schemas, competitions, seasons and historical
 changes outside routine updates. Optional evidence still has its own limits.
+
+In [issue #854](https://github.com/Bet-Zero/nbatools/issues/854), the earlier
+trial on the old site encountered a metadata rate limit. At the December 14
+retry (07:59 UTC) the [then-current archive](https://github.com/sportsdataverse/hoopR-nba-stats-raw/commit/7365b2ee1b6f278996025f9671c340c83abbf5f8)
+still listed games `0022600349`–`0022600354` as scheduled. The rebuilt
+slate check also stopped there. The [next day's data](https://github.com/sportsdataverse/hoopR-nba-stats-raw/commit/e1a21528a221e0e40a96fef284642f1b87bd1e55)
+resolved all six with 12 team lines and 129 player lines. The retry ran
+before the rebuilt worker's first slot. Never infer schedule delivery from
+the cron expression. Check actual dispatch times and monitor missed slots.
+
+On December 15 the rebuilt check first refused all 11 missing December 14
+finals. The [13:14 UTC revision](https://github.com/sportsdataverse/hoopR-nba-stats-raw/commit/bf50c886fe0c1ce8436aebacb8b5c587d31d84f0)
+then supplied the complete slate. The first live advance from the 355-game
+seed used 48 requests and 10,650,056 bytes. The repeat used 22 requests and
+212,729 bytes, with zero changes. The [release check](development.md#release-decision)
+uses the full held-to-candidate difference. The 23 objects and 5,993,904
+bytes relative to the private seed alone would omit required evidence.
 
 ### Verify the first release
 
@@ -260,6 +290,35 @@ digest and observation time in the protected worker's `QUALIFIED` pins. Use
 `seed-qualified` on a new store with `--source "$work/first-release" --cache
 "$work/today/cache"` and initialize once on the approved worker revision.
 There is no daily registration or frontend deployment.
+
+Keep the restored tree and `qualification.json` private. The
+[preview adapter](../tools/preview_storage.py) has no credential lookup or
+remote writer. Only after the [separate preview decision](development.md#release-decision)
+may an authorized operator use the following in a protected process.
+`reader` and `create_only` must already be approved for this bucket with
+SDK retries disabled. Never use runtime credentials for writes. Pass
+`prepared` as the absolute path to `first-release` and take the digest
+and both ceilings from the independent decision. Keep `DATA_SOURCE=local`
+for the readiness probe. Do not run this from a PR or expose protected inputs
+to a build.
+
+```python
+from tools.preview_storage import reviewed_creates
+
+for request in reviewed_creates(
+    reader, "nbatools-data", prepared, qualification=approved_sha256,
+    max_bytes=approved_bytes, max_creates=approved_objects,
+):
+    create_only.put_object(**request)
+```
+
+The iterator checks the latest due games, held pointer, manifest, bucket
+budget and existing object bodies. It yields one create-only stream at a
+time for missing physical keys, with the exact candidate manifest last.
+Exhaust it for final verification. Any interruption, conflict or changed
+pointer stops the attempt. Leave existing objects alone. Recheck the
+authority, freshness and allowance before retrying. This does not register
+a release, activate a generation or confer permission to stage it.
 
 ## Disabled operations
 

@@ -195,7 +195,7 @@ def test_endpoints_of_coverage(restored_data):
     )
     assert (result.matched.performances, result.rows[0].value) == (22, 82)
     if (restored_data / "metadata/team-turnovers/2026-27_regular_season.json").exists():
-        lal = team(season="2026-27", calculation="total", metric="tov")
+        lal = team(season="2026-27", end_date="2026-12-10", calculation="total", metric="tov")
         assert lal.complete and lal.rows[0].value == 390
         assert any("team-only" in note for note in lal.notes)
         return
@@ -289,6 +289,10 @@ def test_full_team_turnovers_are_bound_to_the_qualified_slice(restored_data):
     official = json.loads(source.read_bytes())["resultSets"][0]
     sides = [dict(zip(official["headers"], r, strict=True)) for r in official["rowSet"]]
     full = {(s["GAME_ID"], s["TEAM_ID"]): s["TOV"] for s in sides}
+    current = team(season="2026-27", metric="tov", calculation="total")
+    games = {gid: total for (gid, tid), total in full.items() if tid == LAL}
+    assert current.complete and sorted(current.rows[0].game_ids) == sorted(games)
+    assert current.rows[0].value == sum(games.values())
     for side in ("team", "opponent"):
         result = team(
             season="2026-27",

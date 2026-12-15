@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from typing import Any
 
 from nbatools import __version__
+from nbatools.data.candidate_preview import ColdQualification
 from nbatools.http.admission_control import (
     ADMISSION_CONTROLLER,
     BODY_LIMITS,
@@ -65,13 +67,20 @@ def routes_payload() -> dict[str, Any]:
 
 
 def search_response(
-    endpoint: str, body: dict[str, Any], client_id: str | None, deadline: float
+    endpoint: str,
+    body: dict[str, Any],
+    client_id: str | None,
+    deadline: float,
+    *,
+    qualification: ColdQualification | None = None,
 ) -> tuple[int, dict]:
     from nbatools.http.search import run_search
 
-    return ADMISSION_CONTROLLER.run_query(
-        client_id, lambda: run_search(endpoint, body), deadline=deadline
-    )
+    def search():
+        with qualification or nullcontext():
+            return run_search(endpoint, body)
+
+    return ADMISSION_CONTROLLER.run_query(client_id, search, deadline=deadline)
 
 
 def query_feedback_response(

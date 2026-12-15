@@ -232,14 +232,20 @@ def test_presence_split_and_broadcast(restored_data):
 
 
 @pytest.mark.parametrize(
-    "season,person", [("1996-97", 893), ("2025-26", 203999), ("2026-27", 1641705)]
+    "season,person,minimum",
+    [
+        ("1996-97", 893, 20),
+        ("2025-26", 203999, 20),
+        ("2026-27", 1641705, 20),
+        ("2026-27", 1641705, 0),
+    ],
 )
-def test_filtered_advanced_inputs(restored_data, season, person):
+def test_filtered_advanced_inputs(restored_data, season, person, minimum):
     # These players have strictly positive box clocks without overrides.
     players = [
         r
         for r in records(restored_data, "player_game_stats", season)
-        if int(r["player_id"]) == person and int(r["pts"]) >= 20
+        if int(r["player_id"]) == person and int(r["pts"]) >= minimum
     ]
     assert players and all(float(p["minutes"]) > 0 for p in players)
     ids = {p["game_id"] for p in players}
@@ -270,7 +276,7 @@ def test_filtered_advanced_inputs(restored_data, season, person):
         subject="player",
         player_ids=[person],
         calculation="rate",
-        steps=[{"stat": "pts", "min_value": 20}],
+        steps=[{"stat": "pts", "min_value": minimum}] if minimum else [],
     )
     pairs = {
         "ast_pct": (
@@ -650,6 +656,17 @@ def test_current_roles_and_service_are_bound_to_actual_player_games(restored_dat
     dates = {r["game_id"]: r["game_date"] for r in boxes}
     assert sum(dates[gid] <= "2026-12-10" for gid, _, _ in starters) == 3550
     assert len(starters) == 10 * len(dates)
+    # The most recent roster can omit players with earlier appearances. Only
+    # the season-wide service evidence is complete for this population.
+    with (restored_data / "raw/player_service/2026-27.csv").open() as stream:
+        service = list(csv.DictReader(stream))
+    years = {int(r["player_id"]): int(r["experience_years"]) for r in service}
+    assert len(years) == len(service)
+    assert set(years) == {int(r["player_id"]) for r in boxes}
+    measured = ask(**(opts | dict(metric="experience_years", calculation="average")))
+    assert measured.complete and not measured.excluded
+    assert measured.matched.performances == len(boxes)
+    assert {row.player_id: row.value for row in measured.rows} == years
     for first in (True, False):
         expected = {}
         for r in boxes:

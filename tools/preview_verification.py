@@ -3,12 +3,26 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
+from pathlib import Path
+from time import perf_counter
 from urllib.parse import urlsplit
 
 import requests
 
+from nbatools.data.candidate_preview import QUALIFICATION_HEADER
+from nbatools.operations.daily_evidence import answer_fingerprint
+from nbatools.operations.deployment_monitoring import MAX_SMOKE_RESPONSE_BYTES
+from nbatools.pipeline.local_snapshot import check_tree
+from tools import daily_probe
+
 PUBLIC_APP = "https://nbatools.vercel.app"
+LOOPBACK = re.compile(r"http://(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]+)?")
+OPENING = (
+    "Who averaged the most points in wins with at least five assists in 2025–26, "
+    "minimum 10 such games?"
+)
 AUTH_HEADERS = frozenset(
     {
         "authorization",
@@ -32,6 +46,7 @@ def check_application_shell(response: requests.Response) -> None:
         and re.search(r"<title>\s*nbatools\s*</title>", response.text, re.I)
         and re.search(r"""<div\b[^>]*\bid=["']root["']""", response.text, re.I)
         and re.search(r"""<script\b[^>]*\bsrc=["']/assets/[^"']+\.js["']""", response.text, re.I)
+        and "/assets/index-fallback.js" not in response.text
     ):
         raise PreviewVerificationError("Expected the nbatools application shell")
 
@@ -42,6 +57,18 @@ def _request(session: requests.Session, method: str, url: str, **kwargs) -> requ
 
 def _marker(response: requests.Response) -> dict:
     return {"status": response.status_code, "request_id": response.headers.get("x-vercel-id")}
+
+
+def _protected(session, origin):
+    anonymous = _request(session, "GET", origin + "/")
+    location = urlsplit(anonymous.headers.get("location", ""))
+    if not (
+        anonymous.status_code in {401, 403}
+        or anonymous.status_code in {302, 303, 307, 308}
+        and location.hostname == "vercel.com"
+    ):
+        raise PreviewVerificationError("Preview protection was not observed")
+    return anonymous
 
 
 def exchange_share(session: requests.Session, origin: str, secret: str) -> dict:
@@ -60,17 +87,9 @@ def exchange_share(session: requests.Session, origin: str, secret: str) -> dict:
     ):
         raise PreviewVerificationError("Expected an immutable preview origin and a clean session")
     try:
-        anonymous = _request(session, "GET", origin + "/")
-        location = urlsplit(anonymous.headers.get("location", ""))
-        redirects = {302, 303, 307, 308}
-        if not (
-            anonymous.status_code in {401, 403}
-            or anonymous.status_code in redirects
-            and location.hostname == "vercel.com"
-        ):
-            raise PreviewVerificationError("Preview protection was not observed")
+        anonymous = _protected(session, origin)
         exchange = _request(session, "GET", origin + "/", params={"_vercel_share": secret})
-        if exchange.status_code not in redirects or not session.cookies:
+        if exchange.status_code not in {302, 303, 307, 308} or not session.cookies:
             raise PreviewVerificationError("Preview exchange did not establish a session")
         app = _request(session, "GET", origin + "/")
         check_application_shell(app)
@@ -83,14 +102,125 @@ def exchange_share(session: requests.Session, origin: str, secret: str) -> dict:
     }
 
 
+def _pair(fetch, url, body, generation, manifest):
+    """First-use and reuse require the same worker. No retries to fish for a cold start."""
+    previous = None
+    timings = []
+    for invocation in (1, 2):
+        started = perf_counter()
+        status, headers, raw = fetch(url, "POST", body, 20)
+        elapsed = round((perf_counter() - started) * 1000)
+        proof = json.loads(headers.get(QUALIFICATION_HEADER, "{}"))
+        response = json.loads(raw)
+        result = response.get("result", {})
+        if not (
+            status == 200
+            and response.get("ok") is True
+            and isinstance(result, dict)
+            and isinstance(proof, dict)
+            and result.get("generation") == proof.get("generation") == generation
+            and result.get("complete") is True
+            and proof.get("manifest_sha256") == manifest
+            and isinstance(proof.get("worker"), str)
+            and proof.get("worker")
+            and all(
+                type(proof.get(key)) is int
+                for key in ("invocation", "frame_entries_before", "worker_peak_kib", "elapsed_ms")
+            )
+            and proof.get("invocation") == invocation
+            and proof.get("disk_cache_empty") is (invocation == 1)
+            and proof["frame_entries_before"] >= 0
+            and (invocation == 2 or proof["frame_entries_before"] == 0)
+            and 0 < proof["worker_peak_kib"] < 1024 * 1024
+            and 0 <= proof["elapsed_ms"] < 16_500
+            and elapsed < 20_000
+        ):
+            raise PreviewVerificationError("Unconfirmed cold/warm worker, pin or resource budget")
+        if previous and previous != (proof["worker"], result):
+            raise PreviewVerificationError("Worker or answer changed during repeat")
+        previous = proof["worker"], result
+        timings.append(dict(ms=elapsed, bytes=len(raw), peak_kib=proof["worker_peak_kib"]))
+    return result, timings
+
+
+def verify_candidate(session, origin: str, root: Path, manifest: str):
+    """Use a loopback package or an existing session for an approved immutable preview."""
+    local = bool(LOOPBACK.fullmatch(origin))
+    if not local:
+        if not re.fullmatch(r"https://nbatools-[a-z0-9]{9}-[a-z0-9-]+\.vercel\.app", origin):
+            raise PreviewVerificationError("Expected the approved immutable project origin")
+        with requests.Session() as anonymous:
+            anonymous.trust_env = False
+            _protected(anonymous, origin)
+    check_tree(root, manifest)
+    expected = answer_fingerprint(daily_probe.answer_hashes(daily_probe.reference_samples(root)))
+    check_application_shell(_request(session, "GET", origin + "/"))
+    queries = 0
+
+    def fetch(url, method, body, timeout):
+        nonlocal queries
+        if method == "POST":
+            queries += 1
+        if queries > 8 or not url.startswith(origin + "/"):
+            raise PreviewVerificationError("Preview request scope exceeded")
+        with session.request(
+            method, url, json=body, timeout=timeout, allow_redirects=False, stream=True
+        ) as response:
+            if response.is_redirect or not response.headers.get("Content-Type", "").startswith(
+                "application/json"
+            ):
+                raise PreviewVerificationError("Expected a direct JSON response")
+            raw = response.raw.read(MAX_SMOKE_RESPONSE_BYTES + 1, decode_content=True)
+            if len(raw) > MAX_SMOKE_RESPONSE_BYTES:
+                raise PreviewVerificationError("Preview response exceeded the smoke check limit")
+            return response.status_code, response.headers, raw
+
+    result, english = _pair(fetch, origin + "/query", {"query": OPENING}, root.name, manifest)
+    resolved, structured = _pair(
+        fetch, origin + "/structured-query", result["request"], root.name, manifest
+    )
+    for answer in (result, resolved):
+        answer.pop("notes", None)
+    first = result["rows"][0]
+    if (
+        resolved != result
+        or result["group_count"] != 91
+        or first["player_id"] != 1629029
+        or len(first["game_ids"]) != 38
+        or first["value"] != 1344 / 38
+    ):
+        raise PreviewVerificationError("Opening question or structured replay differs")
+    verified = {}
+    report = daily_probe.verify_service(origin, root.name, expected, fetch, observation=verified)
+    if not report["ok"]:
+        raise PreviewVerificationError(f"Service checks failed: {report['failures']}")
+    return dict(
+        local=local,
+        generation=root.name,
+        manifest_sha256=manifest,
+        cutoff=verified["cutoff"],
+        english=english,
+        structured=structured,
+        queries=queries,
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", required=True, help="Public origin or local development app")
+    parser.add_argument("--candidate", type=Path, help="Locally prepared generation directory")
+    parser.add_argument("--manifest", help="Independent approved SHA-256 for this generation")
     args = parser.parse_args()
-    loopback = re.fullmatch(r"http://(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]+)?", args.origin)
+    loopback = LOOPBACK.fullmatch(args.origin)
     if args.origin != PUBLIC_APP and not loopback:
         raise PreviewVerificationError("Use the public NBA Tools origin or a loopback app")
     with requests.Session() as session:
+        if args.candidate or args.manifest:
+            if not (loopback and args.candidate and args.manifest):
+                parser.error("Local verification needs a loopback origin, candidate and manifest")
+            session.trust_env = False
+            print(json.dumps(verify_candidate(session, args.origin, args.candidate, args.manifest)))
+            return
         check_application_shell(_request(session, "GET", args.origin + "/"))
     print("Application shell passed.")
 

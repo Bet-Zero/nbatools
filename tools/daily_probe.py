@@ -228,8 +228,13 @@ def _require_current(fresh, ready, cutoff):
 
 def scheduled_monitor(base_url, generation, answers_sha256, *, observation=None):
     """Compare actual HTTP results with the digest from the independently opened backup."""
+    return verify_service(base_url, generation, answers_sha256, fetch_http, observation=observation)
+
+
+def verify_service(base_url, generation, answers_sha256, fetcher, *, observation=None):
+    """Use the same live cutoff and answer checks for authenticated previews."""
     started = _now()
-    report, responses = _monitor(base_url, generation, fetch_http)
+    report, responses = _monitor(base_url, generation, fetcher)
     result = report.to_dict()
     result["policy"].update(
         normal_requests_per_run=len(report.cases),

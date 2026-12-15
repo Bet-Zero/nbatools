@@ -110,7 +110,17 @@ requests. Maximum JSON depth, total object members and total array items are
 ordered steps at 32, predicate nodes at 48, predicate depth at four and
 each ID selection at 64. Validate enough room for the resolved drill request.
 There are three concurrent slots and a process-local ten-per-minute client
-limit. A timeout keeps its slot until work exits.
+limit. A timeout keeps its slot until work exits. When an admitted R2
+connection or read times out, both search paths return HTTP 504 so callers
+can retry. A slow read cannot establish missing basketball evidence.
+
+On a protected preview, successful native searches include
+`X-NBATools-Candidate-Qualification`. The admitted call records the first
+verified manifest, cache state before opening it, an opaque worker ID, search
+number, elapsed work and Linux process peak memory. Only the existing preview
+environment can select a pin. A request header cannot enable diagnostics.
+Compare the first two searches on the same worker and measure end-to-end time
+separately. No data is prefetched to populate this header.
 
 The bounded frame cache uses the data source and generation in its keys.
 Defaults are 16 entries and 128 MiB. A request may prefetch authenticated

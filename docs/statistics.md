@@ -11,12 +11,12 @@ from the separately built local candidate.
 | Evidence in the candidate | Supported scope and limits |
 | --- | --- |
 | Historical games | Regular seasons and playoffs from 1996–97 through 2025–26. Exclude play-ins. Career and all-time mean the covered years only. |
-| Current regular season | 2026–27 through December 10, 2026. All 355 finals have paired teams, player scores, standings, possessions and starter roles. The 492 participants include 63 rookies. |
+| Current regular season | 2026–27 through December 14, 2026. All 380 finals have paired teams, player scores, standings, possessions and starter roles. The 498 participants include 64 rookies and all have verified service years. |
 | Positions and service | Season rosters include traded players. Use the historical NBA directory for first-season evidence and missing positions only in the last listed season. Some historical player-seasons lack position (697), exact service (1,555) or rookie evidence (93). |
 | Participation and playing time | The 60 completed competitions still contain 3,586 unresolved appearances. Uncertainty can affect counts, averages, eligibility and ordering. The current slice has verified participation. |
 | Game ratings and pace | Regular season 2024–25, both 2025–26 competitions and current regular season. Other seasons require the complete team sample and a matching published season statistic. |
 | Periods and roles | [2,545 verified games](data.md#records-within-a-game) in the 2024–25 regular season and both 2025–26 competitions. The 2024–25 playoffs and current season have separate starter evidence. |
-| National broadcasts and reported rest | The qualified schedule lists 306 regular-season and 85 playoff games in 2025–26 and 76 current games. Reported rest needs case-specific official reasons. Unreported absences cannot supply a reason. |
+| National broadcasts and reported rest | The qualified schedule lists 306 regular-season and 85 playoff games in 2025–26 and 80 of the first 380 finals in 2026–27. Reported rest needs case-specific official reasons. Unreported absences cannot supply a reason. |
 | Shots, clutch, on/off and lineups | Three games have ordered actions, including credited assists and three-point areas. Two have matched rotations. Lineups are season totals only. See [court evidence](data.md#records-within-a-game). |
 
 ## Whose games count?
@@ -133,6 +133,7 @@ game cannot substitute for defensive rating.
 
 The official 2026–27 TeamGameLogs total includes team-only turnovers. The
 December 10 candidate reconciles 10,729 turnovers including 559 team-only.
+Through December 14 the corresponding counts are 11,497 and 598.
 Each refresh checks team totals and the individual credits separately.
 Ty Jerome has three turnovers in `0022600302` and Walter Clayton Jr. has
 two in `0022600330`. Historical team boxes count turnovers assigned to players.

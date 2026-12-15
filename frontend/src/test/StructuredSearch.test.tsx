@@ -280,7 +280,7 @@ function mockApi(search: (page: SearchPage) => Promise<Response>) {
   );
 }
 
-it("resumes both unfinished drafts when switching between search modes", async () => {
+it("resumes all three unfinished drafts when switching between search modes", async () => {
   const api = vi.fn();
   mockApi(api);
   const user = userEvent.setup();
@@ -296,6 +296,15 @@ it("resumes both unfinished drafts when switching between search modes", async (
   fireEvent.change(screen.getByLabelText("Last games per player"), {
     target: { value: "12" },
   });
+  const compare = () =>
+    user.click(screen.getByRole("button", { name: "Compare & calculate" }));
+  await compare();
+  const example = () =>
+    screen.getByRole("combobox", { name: "Starting example" });
+  await user.selectOptions(example(), "Repeat seasons against top defenses");
+  await user.click(screen.getByRole("button", { name: "Load example" }));
+  const step = () => screen.getAllByRole("textbox", { name: "Step name" })[0];
+  fireEvent.change(step(), { target: { value: "my_defenses" } });
   await user.click(screen.getByRole("button", { name: "Ask a question" }));
   expect(screen.getByLabelText("Ask an NBA question")).toHaveValue("Luka in");
   expect(screen.queryByRole("form", { name: "Build a search" })).toBeNull();
@@ -306,6 +315,10 @@ it("resumes both unfinished drafts when switching between search modes", async (
   expect(screen.getByLabelText("Player IDs (optional)")).toHaveValue(
     "Luka Don",
   );
+  expect(screen.getByLabelText("Last games per player")).toHaveValue(12);
+  await compare();
+  expect(step()).toHaveValue("my_defenses");
+  await user.click(screen.getByRole("button", { name: "Game builder" }));
   expect(screen.getByLabelText("Last games per player")).toHaveValue(12);
   expect(api).not.toHaveBeenCalled();
 });

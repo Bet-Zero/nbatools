@@ -10,6 +10,14 @@ class QueryWorkExpired(TimeoutError):
     """A worker ran out of its own request budget."""
 
 
+class QueryReadTimeout(Exception):
+    """A required remote read timed out before the overall query deadline.
+
+    Keep this separate from OSError (including TimeoutError). Missing local files
+    can establish coverage gaps, but a transport timeout cannot.
+    """
+
+
 def remaining_query_work() -> float | None:
     """Seconds left for the admitted worker, or None outside a public query."""
     deadline = _QUERY_WORK_DEADLINE.get()
