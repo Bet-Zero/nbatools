@@ -33,7 +33,7 @@ from nbatools.data.generation_manifest import (
     parse_generation_files,
 )
 from nbatools.data.r2_errors import format_client_error, is_not_found
-from nbatools.deadlines import QueryWorkExpired, remaining_query_work
+from nbatools.deadlines import QueryReadTimeout, QueryWorkExpired, remaining_query_work
 
 DATA_SOURCE_ENV = "DATA_SOURCE"
 DATA_GENERATION_MANIFEST_ENV = "NBATOOLS_DATA_GENERATION_MANIFEST_SHA256"
@@ -393,6 +393,19 @@ class _LocalDataSource:
         return base
 
 
+def _raise_read_timeout(exc: Exception) -> None:
+    """Preserve worker expiry and classify SDK timeouts before coverage handling."""
+    if isinstance(exc, QueryWorkExpired):
+        raise exc
+    if remaining_query_work() is not None:
+        from botocore.exceptions import ConnectTimeoutError, ReadTimeoutError
+
+        if isinstance(exc, (TimeoutError, ConnectTimeoutError, ReadTimeoutError)):
+            raise QueryReadTimeout("Timed out reading source data") from exc
+    if isinstance(exc, TimeoutError):
+        raise exc
+
+
 def _read_r2_body(response: Mapping[str, Any]) -> bytes:
     """Read a streaming R2 object within the caller's remaining work budget."""
     body = response["Body"]
@@ -535,9 +548,8 @@ class _R2DataSource:
         try:
             self._request_client().head_object(Bucket=self.config.bucket_name, Key=key)
             found = True
-        except TimeoutError:
-            raise
         except Exception as exc:
+            _raise_read_timeout(exc)
             if not is_not_found(exc):
                 raise DataSourceError(
                     f"Could not inspect R2 object {key}: {format_client_error(exc)}"
@@ -558,9 +570,8 @@ class _R2DataSource:
             files = frozenset(
                 str(record["path"]) for record in document["files"] if record.get("path")
             )
-        except TimeoutError:
-            raise
         except Exception as exc:
+            _raise_read_timeout(exc)
             if not is_not_found(exc) and not isinstance(
                 exc, (ValueError, KeyError, TypeError, AttributeError)
             ):
@@ -698,9 +709,8 @@ class _R2DataSource:
         try:
             response = self._request_client().get_object(Bucket=self.config.bucket_name, Key=key)
             body = _read_r2_body(response)
-        except TimeoutError:
-            raise
         except Exception as exc:
+            _raise_read_timeout(exc)
             if is_not_found(exc):
                 if expected_hash is not None:
                     raise DataSourceError(f"Missing published R2 data object: {key}") from exc
@@ -748,9 +758,8 @@ class _R2DataSource:
                 kwargs["ContinuationToken"] = continuation_token
             try:
                 response = self._request_client().list_objects_v2(**kwargs)
-            except TimeoutError:
-                raise
             except Exception as exc:
+                _raise_read_timeout(exc)
                 raise DataSourceError(
                     f"Could not list R2 objects for {rel_pattern}: {format_client_error(exc)}"
                 )
@@ -776,9 +785,8 @@ class _R2DataSource:
         try:
             response = self._request_client().get_object(Bucket=self.config.bucket_name, Key=key)
             payload = _read_r2_body(response).decode("utf-8")
-        except TimeoutError:
-            raise
         except Exception as exc:
+            _raise_read_timeout(exc)
             if is_not_found(exc):
                 return _Generation(LEGACY_GENERATION)
             raise DataSourceError(

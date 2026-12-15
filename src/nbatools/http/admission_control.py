@@ -23,6 +23,7 @@ from typing import Any, Generic, TypeVar
 
 from nbatools.deadlines import (
     _QUERY_WORK_DEADLINE,
+    QueryReadTimeout,
     _time_until,
     remaining_query_work,
 )
@@ -281,7 +282,7 @@ class AdmissionController:
             result = future.result(timeout=_time_until(work_deadline))
             _time_until(work_deadline)
             return result
-        except FutureTimeout as exc:
+        except (FutureTimeout, QueryReadTimeout) as exc:
             future.cancel()
             raise query_timeout() from exc
 

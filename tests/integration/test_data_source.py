@@ -958,6 +958,61 @@ def test_query_transport_bounds_connect_and_header_waits_only_inside_query(monke
         controller._executor.shutdown(wait=True)
 
 
+@pytest.mark.parametrize("via", ["pointer", "manifest", "get", "stream", "prefetch"])
+def test_query_transport_timeout_is_retryable_and_never_a_coverage_gap(via, tmp_path, monkeypatch):
+    from botocore.exceptions import ConnectTimeoutError, ReadTimeoutError
+
+    from nbatools.data import player_games
+    from nbatools.http.admission_control import AdmissionController, AdmissionRejected
+    from nbatools.http.search import identities
+
+    path = "raw/sample.csv"
+    objects, _ = published_generation_objects("v-test", {path: b"good", "other": b"second"})
+    target = {
+        "pointer": ACTIVE_GENERATION_PATH.as_posix(),
+        "manifest": data_source.GENERATION_MANIFEST_PATH.as_posix(),
+    }.get(via, path)
+
+    class DelayedBody:
+        def read(self):
+            raise ReadTimeoutError(endpoint_url="private")
+
+    class DelayedClient(FakeR2Client):
+        delayed = True
+
+        def get_object(self, *, Bucket, Key):
+            if self.delayed and Key.endswith(target):
+                if via == "stream":
+                    return {"Body": DelayedBody()}
+                if via == "pointer":
+                    raise ConnectTimeoutError(endpoint_url="private")
+                raise ReadTimeoutError(endpoint_url="private")
+            return super().get_object(Bucket=Bucket, Key=Key)
+
+    client = DelayedClient(objects)
+    _configure_r2(monkeypatch, tmp_path, client)
+
+    def read(*_):
+        if via == "prefetch":
+            data_prefetch([path, "other"])
+        return data_path(path).read_bytes()
+
+    monkeypatch.setattr(player_games, "_read_season", read)
+    controller = AdmissionController()
+    try:
+        with pytest.raises(AdmissionRejected) as caught:
+            controller.run_query(
+                "slow", lambda: identities({"season": "2024-25", "season_type": "Regular Season"})
+            )
+        assert (caught.value.status, caught.value.error) == (504, "execution_timeout")
+        assert "private" not in str(caught.value.payload())
+        client.delayed = False
+        with data_generation_context():
+            assert read() == b"good"
+    finally:
+        controller._executor.shutdown(wait=True)
+
+
 def test_query_stream_preserves_eof_validation_and_closes_socket():
     from io import BytesIO
 
