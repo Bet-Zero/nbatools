@@ -627,3 +627,62 @@ it("confines player contexts to the named side throughout links, evidence and ex
     expect(csv).toContain("opponent_1642844_" + key);
   expect(report(fixture, "txt")).toContain("opponent 1642844 role bench");
 });
+
+it("keeps a disputed period denominator visible through the original answer and exports", () => {
+  const row = {
+    ...result.rows[0],
+    sample: {
+      ...sample,
+      total: null,
+      average: null,
+      numerator: 113,
+      denominator: null,
+    },
+    value: null,
+    answer_value: null,
+    evidence: {
+      sample_complete: true,
+      membership_complete: true,
+      eligibility_complete: true,
+      position_complete: null,
+      ties_complete: null,
+      verified_rank: null,
+      verified_tied: null,
+      rank_range: null,
+      uncertain_measures: ["fg_pct"],
+      missing: ["fg_pct"],
+      value_ranges: { fg_pct: [113 / 253, 113 / 252] as [number, number] },
+      rate_ranges: { fg_pct: [null, [252, 253]] as [null, [number, number]] },
+    },
+  };
+  const fixture: GameResult = {
+    ...result,
+    request: {
+      ...result.request,
+      period: "Q2",
+      metric: "fg_pct",
+      calculation: "rate",
+      steps: [],
+    },
+    period_measure: "fg_pct",
+    definition_version: "2.1",
+    complete: false,
+    membership_complete: true,
+    unit: "FG%",
+    drill: null,
+    has_more: false,
+    rows: [row],
+    matched: row.sample,
+    qualified: row.sample,
+  };
+  render(<GameAnswer result={fixture} onOpen={vi.fn()} onPage={vi.fn()} />);
+  expect(screen.getAllByText(/No exact value/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/113 \/ 252–253/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/Within 44.66%–44.84%/).length).toBeGreaterThan(0);
+  const csv = report(fixture, "csv");
+  expect(csv).toContain("fg_pct_denominator_min");
+  expect(csv).toContain("fg_pct_denominator_max");
+  expect(csv).toContain("No exact value");
+  expect(report(fixture, "txt")).toContain("253");
+  expect(JSON.parse(report(fixture, "json")).result.rows[0]).toEqual(row);
+});

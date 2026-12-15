@@ -1,0 +1,145 @@
+"""Present the shared period calculation through the single-statistic contract."""
+
+from dataclasses import dataclass, field, replace
+
+import numpy as np
+from pydantic import ValidationError
+
+from nbatools.deadlines import remaining_query_work
+from nbatools.engine.models import MissingGroup
+from nbatools.engine.player_games import _row as legacy_row
+from nbatools.engine.selection import UnsupportedOperation
+from nbatools.engine.stat_lines import RankedResult, RankedRow, RowEvidence, legacy_columns
+from nbatools.engine.study.execution import Study
+from nbatools.engine.study.games import summarize_games
+from nbatools.engine.study.models import Games, StudyRequest
+from nbatools.engine.study.result import identity, render_row
+from nbatools.engine.study.schema import compile_stages
+from nbatools.engine.study.table import finish, guard
+from nbatools.engine.summary import ATTEMPTS, games, sample
+from nbatools.engine.support import explain
+from nbatools.statistics.studies import GAME_MEASURES, STUDY_VERSION
+
+
+@dataclass(frozen=True)
+class PeriodEvidence(RowEvidence):
+    rate_ranges: dict = field(default_factory=dict)
+    outcomes: tuple = ()
+    missing: tuple = ()
+
+
+@dataclass(frozen=True)
+class PeriodResult(RankedResult):
+    definition_version: str = STUDY_VERSION
+    period_measure: str = ""
+
+
+def _stage(request, columns):
+    # The original floors qualify a subject before ordinary splits.
+    keys = [request.subject]
+    if "season" in request.groups:
+        keys.append("season")
+    floors = []
+    if request.minimum > 1:
+        floors.append(dict(by=keys, stat="games", minimum=request.minimum))
+    if request.min_attempts:
+        if request.metric not in ATTEMPTS:
+            raise UnsupportedOperation("Select a shooting rate with an attempt basis.")
+        if request.min_attempts > 100_000:
+            raise UnsupportedOperation("Choose an attempt minimum up to 100,000.")
+        floors.append(dict(by=keys, stat=ATTEMPTS[request.metric], minimum=request.min_attempts))
+    scope = request.model_dump(include=set(Games.model_fields) - {"rank"})
+    return Games(
+        **scope,
+        name="period_box",
+        kind="games",
+        by=request.groups,
+        measures=columns,
+        minimums=floors,
+        rank=dict(column=columns[0], order=request.rank) if request.rank else None,
+    )
+
+
+def period_result(request, season, selection, drill, game_slice, group_slice):
+    """Use the study proof once, retaining the original log, labels and display cap."""
+    columns = legacy_columns(request, GAME_MEASURES)
+    if not columns or request.subject not in request.groups:
+        # Some legacy operations (e.g. game highs or a pooled log) have
+        # no study equivalent. They still read the same reconciled inputs.
+        return None
+    try:
+        stage = _stage(request, columns)
+        query = StudyRequest(version="2", stages=[stage])
+    except ValidationError as exc:
+        raise UnsupportedOperation(
+            "This grouping or measure cannot be established from period records."
+        ) from exc
+    shape = compile_stages(query)[stage.name]
+    plan = stage.selection()
+    matched = selection.select(plan, season.rows, track_windows=True)
+    table = summarize_games(stage, shape, plan, selection, matched, inspect=True)
+    finish(stage, table)
+    study = Study(query, {stage.name: table}, {stage.name: season.cutoff})
+    qualified, batch = table.records
+    order = table.order
+    if not stage.rank:
+        ids = request.player_ids if request.subject == "player" else request.team_ids
+        if ids:
+            position = {key: i for i, key in enumerate(ids)}
+            order = order[
+                table.keys[request.subject].iloc[order].map(position).argsort(kind="stable")
+            ]
+    if request.calculation != "games":
+        order = order[: request.limit]
+    if drill is not None:
+        if not 0 <= drill < len(order):
+            raise MissingGroup("No such group")
+        order = order[drill : drill + 1]
+    elif group_slice is not None:
+        order = order[group_slice]
+    guard(len(order), 5000, "displayed groups")
+    rows = []
+    for i in order:
+        remaining_query_work()
+        group = qualified.iloc[batch.positions(i)]
+        fact = render_row(study, stage.name, i)
+        item = legacy_row(request, fact["keys"], group, game_slice)
+        value = fact["values"][columns[0]]
+        detail = fact["evidence"]
+        evidence = PeriodEvidence(
+            sample_complete=bool(table.assured[i] and not table.changes["games"][i]),
+            missing=tuple(fact["missing"]),
+            **detail,
+        )
+        if drill is not None:
+            display = games(group.iloc[game_slice or slice(None)])
+        elif request.calculation == "games":
+            display = item.value
+            value = None
+        else:
+            display = value
+        row = RankedRow(**vars(item), evidence=evidence)
+        rows.append(
+            replace(row, value=display, answer_value=value, rank=fact["rank"], tied=fact["tied"])
+        )
+    if drill is not None or request.calculation == "games":
+        rows = explain(request, rows, qualified, selection.players)
+    candidates = np.flatnonzero(table.possible & ~table.visible)
+    possible = tuple(
+        " · ".join(map(str, identity(table, i)["labels"].values())) for i in candidates[:8]
+    )
+    all_sample = sample(matched, request.metric)
+    return PeriodResult(
+        request,
+        season.generation,
+        season.cutoff,
+        all_sample,
+        all_sample if matched is qualified else sample(qualified, request.metric),
+        len(table.order),
+        tuple(rows),
+        tuple(table.notes),
+        selection.excluded,
+        **table.coverage,
+        possible_entrants=possible,
+        period_measure=columns[0],
+    )

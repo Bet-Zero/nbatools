@@ -7,6 +7,7 @@ import pandas as pd
 
 from nbatools.data.basketball import SERIES
 from nbatools.data.identity.alignment import historical_alignment
+from nbatools.data.period_samples import credit_limits
 from nbatools.data.player_games import BOX, CoverageGap
 from nbatools.data.ratings import RATINGS, rating_value
 from nbatools.data.seasons import int_to_season
@@ -143,6 +144,9 @@ def prepare(request: PlayerGameRequest, rows: pd.DataFrame):
         else:
             if stat not in rows:
                 rows[stat] = measure(rows, stat)
+            if request.period and calc in ("high", "low") and rows[stat].isna().any():
+                if stat not in SHOTS or rows[ATTEMPTS.get(stat, "fga")].isna().any():
+                    raise CoverageGap("An unresolved period credit can change this extreme.")
             if stat not in RATES and rows[stat].isna().any():
                 if stat == "tov" and request.subject == "team":
                     raise CoverageGap("Team turnovers are unqualified for this sample.")
@@ -170,7 +174,7 @@ def measurement(metric, totals, divisor, wins, losses):
         else:
             numerator, denominator = wins, wins + losses
         num, den = numerator, denominator
-        if metric == "ts_pct" and num is not None:
+        if metric == "ts_pct" and num is not None and den is not None:
             num, den = 25 * num, 50 * totals["fga"] + 22 * totals["fta"]
         if isinstance(den, np.ndarray):
             average = np.divide(num, den, out=np.full(len(den), np.nan), where=den > 0)
@@ -317,6 +321,18 @@ def games(group: pd.DataFrame) -> tuple[Game, ...]:
         )
         if k in group
     ]
+    if "period" in group:
+        # Keep unknown credits null in every log. The optional bounds
+        # are constraints on that record, never new observed box scores.
+        limits = {}
+        for stat in BOX:
+            low, high = credit_limits(stat)
+            if low in group and group[stat].isna().any():
+                for k, source in (("min", low), ("max", high)):
+                    limits[stat + "_" + k] = group[source].where(group[stat].isna())
+        if limits:
+            group = group.assign(**limits)
+            columns.extend(limits)
     return tuple(
         Game(
             r.game_id,

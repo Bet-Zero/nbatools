@@ -1,6 +1,7 @@
 import {
   metricLabels,
   type GameResult,
+  type BoxStats,
   type Metric,
   type ResultRow,
 } from "../api/search";
@@ -42,7 +43,17 @@ export function percentage(metric: Metric, value?: number | null) {
   return displayNumber(value * (advanced.has(metric) ? 1 : 100), true) + "%";
 }
 
-export function gameStat(key: string, value?: string | number | null) {
+export function gameStat(
+  key: string,
+  value?: string | number | null,
+  stats?: BoxStats,
+) {
+  if (value == null && stats) {
+    const low = stats[key + "_min"];
+    const high = stats[key + "_max"];
+    if (typeof low === "number" && typeof high === "number")
+      return low === high ? amount(low) : amount(low) + "–" + amount(high);
+  }
   if (typeof value === "string") return value;
   const metric = key.replace(/^(opp|team)_/, "") as Metric;
   if (value != null && ratings.has(metric)) return displayNumber(value, true);
@@ -64,6 +75,13 @@ export function valueText(result: GameResult, row: ResultRow) {
             ? row.sample.performances
             : row.sample.total
         : row.value;
+  if (value == null && result.period_measure) {
+    if (row.evidence?.uncertain_measures.includes(result.period_measure))
+      return "No exact value";
+    return row.evidence?.missing?.includes(result.period_measure)
+      ? "Missing"
+      : "Undefined";
+  }
   if (value == null) return "—";
   if (
     result.request.basis === "on_off" &&

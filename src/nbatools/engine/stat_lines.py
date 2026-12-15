@@ -89,11 +89,18 @@ def legacy_ranking(request):
         or request.subject not in request.groups
     ):
         return None
+    columns = legacy_columns(request, MEASURES)
+    if not columns:
+        return None
+    return StatLine(version=VERSION, measures=columns, rank_by=columns[0])
+
+
+def legacy_columns(request, measures):
     metric, calc = request.metric, request.calculation
     # A subject occurs once per game. These older API names express the
     # same operations on this grain, even if the request chose a different
     # metric for its supporting sample.
-    if calc in {"count", "distinct_games", "team_games"}:
+    if calc in {"count", "games", "distinct_games", "team_games"}:
         columns = ["games"]
     elif calc in {"wins", "losses"}:
         columns = [calc]
@@ -104,12 +111,10 @@ def legacy_ranking(request):
             calc = "rate"
         columns = [
             spec.id
-            for spec in MEASURES.values()
+            for spec in measures.values()
             if (spec.metric, spec.calculation) == (metric, calc)
         ]
-    if not columns:
-        return None
-    return StatLine(version=VERSION, measures=columns, rank_by=columns[0])
+    return columns
 
 
 def totals_for(batch, rows, inputs):

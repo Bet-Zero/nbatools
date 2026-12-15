@@ -127,7 +127,7 @@ def _outcomes(table, i, keys):
     return outcomes if len(outcomes) > 1 else None
 
 
-def _row(study, name, i):
+def render_row(study, name, i):
     table = study.tables[name]
     columns = table.shape.columns
     bounds = table.bounds
@@ -214,7 +214,7 @@ def _support(study, name, index, start, stop):
         stage = steps[table_name]
         conditional |= i in table.samples.decisions
         if table_name != name and len(links) < 12:
-            links.append(dict(stage=table_name, row=_row(study, table_name, i)))
+            links.append(dict(stage=table_name, row=render_row(study, table_name, i)))
         if isinstance(stage, Games):
             rows, batch = table.records
             if i >= len(batch.starts):
@@ -248,7 +248,9 @@ def _support(study, name, index, start, stop):
                     binding = getattr(stage, op)
                     if binding and "_" + op in r and pd.notna(r["_" + op]):
                         parent = binding.stage
-                        refs.append(dict(stage=parent, row=_row(study, parent, int(r["_" + op]))))
+                        refs.append(
+                            dict(stage=parent, row=render_row(study, parent, int(r["_" + op])))
+                        )
                 extras = {
                     k: _number(r[k]) for k in ("age", "gap", "ordinal", "birth_date") if k in r
                 }
@@ -274,7 +276,7 @@ def _support(study, name, index, start, stop):
                         )
         elif isinstance(stage, Ratings):
             if start <= count < stop:
-                records.append(dict(stage=table_name, rating=_row(study, table_name, i)))
+                records.append(dict(stage=table_name, rating=render_row(study, table_name, i)))
             count += 1
         else:
             for parent, indices in reversed(table.parents.items()):
@@ -374,7 +376,7 @@ def render(study, *, generation, view=None, offset=0, page_size=20, drill=None):
             for who, label in list(omitted.items())[:5]
         ],
         columns={k: asdict(v) for k, v in table.shape.columns.items()},
-        rows=[_row(study, name, i) for i in order],
+        rows=[render_row(study, name, i) for i in order],
         **table.coverage,
     )
 

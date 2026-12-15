@@ -285,7 +285,12 @@ export interface Game {
 
 export interface RowEvidence {
   sample_complete: boolean;
-  uncertain_measures: ColumnId[];
+  uncertain_measures: string[];
+  missing?: string[];
+  rate_ranges?: Record<
+    string,
+    [[number, number] | null, [number, number] | null]
+  >;
   eligibility_complete: boolean;
   membership_complete: boolean;
   position_complete: boolean | null;
@@ -293,7 +298,7 @@ export interface RowEvidence {
   verified_rank: number | null;
   verified_tied: number | null;
   rank_range: [number, number] | null;
-  value_ranges: Partial<Record<ColumnId, [number, number]>>;
+  value_ranges: Partial<Record<string, [number, number]>>;
 }
 
 export interface ResultRow {
@@ -325,6 +330,7 @@ export interface GameResult {
   additional_possible_groups?: number | null;
   possible_entrants?: string[];
   definition_version?: string;
+  period_measure?: string;
   qualified_group_count?: number;
   extra_ties?: number;
   request: GameRequest;

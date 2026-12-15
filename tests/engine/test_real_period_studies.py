@@ -382,6 +382,9 @@ def test_individual_credit_with_no_elapsed_time_preserves_only_established_measu
     )
     row = result["rows"][0]
     assert row["missing"] == ["total_minutes"] and row["values"]["total_reb"] == 1
+    lower, upper = row["evidence"]["value_ranges"]["total_minutes"]
+    assert lower == 0 and 0 < upper <= 5
+    assert row["values"]["total_minutes"] is None
     assert row["values"]["games"] == 1 and row["values"]["fg_pct"] is None
     assert result["support"]["records"][0]["game"]["stats"]["overtimes"] >= 1
 
@@ -472,3 +475,87 @@ def test_observed_team_changes_feed_a_role_filtered_quarter_comparison(restored_
         assert {r["links"][0]["row"]["values"]["first_change"] for r in group} == {changes[leader]}
         assert {r["game"]["team_id"] for r in group} == {int(r["team_id"]) for r in rows}
         assert all(r["game"]["stats"]["role"] == "starter" for r in group)
+
+
+def test_single_stat_and_study_preserve_the_same_q2_facts(restored_data):
+    reg = "2025-26_regular_season"
+    houston, jabari, game = 1610612745, 1631095, "0022500792"
+    boxes = [
+        r
+        for r in source(restored_data, "player_game_period_stats", reg)
+        if int(r["team_id"]) == houston and r["period_family"] == "quarter"
+    ]
+    player = [r for r in boxes if int(r["player_id"]) == jabari]
+    finals = [
+        r
+        for r in source(restored_data, "player_game_stats", reg)
+        if r["game_id"] == game and int(r["team_id"]) == houston
+    ]
+    final = next(r for r in finals if int(r["player_id"]) == jabari)
+    team = next(
+        r
+        for r in source(restored_data, "team_game_stats", reg)
+        if r["game_id"] == game and int(r["team_id"]) == houston
+    )
+    # Independently distribute the unlocated two-point misses among
+    # quarters. No other Houston player has a discrepancy in this game.
+    for row in finals:
+        volume = total(
+            [r for r in boxes if r["game_id"] == game and r["player_id"] == row["player_id"]], "fga"
+        )
+        assert volume - int(row["fga"]) == int(int(row["player_id"]) == jabari)
+    assert total(finals, "fga") == int(team["fga"])
+    remaining = int(final["fga"]) - int(final["fgm"]) - int(final["fg3a"]) + int(final["fg3m"])
+    assert remaining == 1
+    q2 = [r for r in player if r["period_value"] == "2"]
+    disputed = next(r for r in q2 if r["game_id"] == game)
+    fixed = int(float(disputed["fgm"]) + float(disputed["fg3a"]) - float(disputed["fg3m"]))
+    assert fixed == 4
+    made = total(q2, "fgm")
+    low = total([r for r in q2 if r["game_id"] != game], "fga") + fixed
+    others = total(
+        [r for r in boxes if r["period_value"] == "2" and int(r["player_id"]) != jabari], "fga"
+    )
+    assert (made, low, others + low) == (113, 252, 1837)
+    for subject, text, ids, col, bounds in [
+        (
+            "player",
+            "Jabari Smith Jr. second quarter field goal percentage",
+            dict(player_ids=[jabari]),
+            "fg_pct",
+            [made / (low + remaining), made / low],
+        ),
+        (
+            "team",
+            "Houston second quarter field goal attempts",
+            dict(team_ids=[houston]),
+            "avg_fga",
+            [(others + low) / 82, (others + low + remaining) / 82],
+        ),
+    ]:
+        req, _ = interpret(text + " in 2025-26")
+        scope = stage("Q2", subject=subject, season="2025-26", measures=[col], **ids)
+        direct = answer(Page(request=req))
+        named = query(scope)
+        assert not direct["complete"] and not named["complete"]
+        assert direct["membership_complete"] and named["membership_complete"]
+        a, b = direct["rows"][0], named["rows"][0]
+        assert a["value"] is None and b["values"][col] is None
+        assert a["evidence"]["value_ranges"][col] == b["evidence"]["value_ranges"][col] == bounds
+        if subject == "player":
+            assert a["sample"]["numerator"] == made and a["sample"]["denominator"] is None
+            assert (
+                a["evidence"]["rate_ranges"]
+                == b["evidence"]["rate_ranges"]
+                == {col: [None, [low, low + remaining]]}
+            )
+        log = dict(drill=0, generation=restored_data.name)
+        legacy = answer(Page(request=direct["request"] | dict(game_ids=[game]), **log))
+        result = query(scope | dict(game_ids=[game]), **log)
+        record = legacy["rows"][0]["value"][0]
+        supporting = result["support"]["records"][0]["game"]
+        assert record["game_id"] == supporting["game_id"] == game
+        assert record["stats"] == supporting["stats"]
+        stats = record["stats"]
+        assert stats["fga"] is None
+        assert [stats["fga_min"], stats["fga_max"]] == ([4, 5] if subject == "player" else [21, 22])

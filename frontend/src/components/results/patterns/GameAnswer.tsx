@@ -64,7 +64,14 @@ function rowNoun(result: GameResult, sample: Sample) {
     return "game";
   return result.request.subject === "team" ? "team game" : "performance";
 }
-function sampleText(result: GameResult, sample: Sample) {
+function basisText(result: GameResult, row: ResultRow) {
+  const ranges = row.evidence?.rate_ranges?.[result.request.metric];
+  const { numerator, denominator } = row.sample;
+  return [numerator, denominator].map(
+    (v, i) => ranges?.[i]?.map(amount).join("–") ?? amount(v),
+  );
+}
+function sampleText(result: GameResult, sample: Sample, row?: ResultRow) {
   const { metric, calculation, basis } = result.request;
   if (basis === "lineup")
     return (
@@ -86,14 +93,16 @@ function sampleText(result: GameResult, sample: Sample) {
       : amount(sample.total) +
         " " +
         metricLabel(metric, result.request.period).toLowerCase(),
-    (calculation !== "average" && calculation !== "rate") ||
-    sample.numerator == null ||
-    sample.denominator == null
-      ? ""
-      : amount(sample.numerator) +
-        "/" +
-        amount(sample.denominator) +
-        (sample.denominator ? "" : " · rate undefined"),
+    row?.evidence?.rate_ranges?.[metric]
+      ? basisText(result, row).join(" / ")
+      : (calculation !== "average" && calculation !== "rate") ||
+          sample.numerator == null ||
+          sample.denominator == null
+        ? ""
+        : amount(sample.numerator) +
+          "/" +
+          amount(sample.denominator) +
+          (sample.denominator ? "" : " · rate undefined"),
     dateRange(sample),
   ]
     .filter(Boolean)
@@ -240,28 +249,35 @@ function pairTitle(result: GameResult) {
   );
 }
 
-function measureNote(row: ResultRow, key?: ColumnId) {
+function measureNote(row: ResultRow, key?: string) {
   const evidence = row.evidence;
   if (!key || !evidence?.uncertain_measures.includes(key)) return null;
   const range = evidence.value_ranges[key];
-  const spec = catalog[key];
+  const spec = catalog[key as ColumnId];
   const format = (x: number) =>
-    spec.unit === "fraction"
+    spec?.unit === "fraction"
       ? (100 * x).toFixed(spec.precision) + "%"
-      : x.toFixed(spec.precision);
+      : x.toFixed(spec?.precision ?? 2);
   const distinct = range && format(range[0]) !== format(range[1]);
   return (
     <small className={styles.uncertain}>
       {distinct
-        ? "Possible " + format(range[0]) + "–" + format(range[1])
+        ? (evidence.missing?.includes(key) ? "Within " : "Possible ") +
+          format(range[0]) +
+          "–" +
+          format(range[1])
         : "May change"}
     </small>
   );
 }
 
 function valueNote(result: GameResult, row: ResultRow) {
-  const key = row.evidence?.uncertain_measures[0];
-  if (key && result.request.calculation === "record")
+  const key = result.period_measure ?? row.evidence?.uncertain_measures[0];
+  if (
+    key &&
+    row.evidence?.uncertain_measures.includes(key) &&
+    result.request.calculation === "record"
+  )
     return <small className={styles.uncertain}>Record may change</small>;
   return measureNote(row, key);
 }
@@ -452,7 +468,9 @@ function title(result: GameResult) {
           {positionText(result, named)}
         </span>
       )}
-      <span className={styles.detail}>{sampleText(result, named.sample)}</span>
+      <span className={styles.detail}>
+        {sampleText(result, named.sample, named)}
+      </span>
       {named.sample.totals &&
         (!request.basis || request.basis === "game") &&
         request.subject !== "team" &&
@@ -608,8 +626,7 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
         numeric: true,
         render: (row) => (
           <span className={styles.basis}>
-            {amount(row.sample.numerator)}/<wbr />
-            {amount(row.sample.denominator)}
+            {basisText(result, row).join(" / ")}
           </span>
         ),
       });

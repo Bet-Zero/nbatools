@@ -50,6 +50,10 @@ MAX_PARTITION_ROWS = 250_000
 MAX_PERIOD_ROWS = 300_000
 
 
+class NoPeriods(CoverageGap):
+    """The manifest has no such partition."""
+
+
 class PeriodLimit(ValueError):
     """A valid request can require more than one bounded worker can hold."""
 
@@ -125,7 +129,7 @@ def _read(season, kind, player):
     path = f"raw/{name}_game_period_stats/{season}_{normalize_season_type(kind)}.csv"
     item = inventory().get(served_paths().get(path, path))
     if item is None:
-        raise CoverageGap(
+        raise NoPeriods(
             f"No {name} period boxes in this generation for {season} {kind}. "
             "Choose a covered season or use full games."
         )
@@ -271,22 +275,28 @@ def _match_players(players, teams):
         raise ValueError("Player clock exceeds period length")
 
 
-def _select(partition, keys, periods, notes):
+def _select(partition, keys, periods, notes, fields, ids=None):
     subset = partition.rows.loc[partition.rows.period.isin(periods)].copy()
     if keys == PLAYER:
         subset = subset[subset[list(BOX)].ne(0).any(axis=1)].copy()
-    if notes is not None and partition.conflicts:
+    if ids:
+        subset = subset[subset.player_id.isin(ids)].copy()
+    if partition.conflicts:
         index = pd.MultiIndex.from_frame(subset[keys])
+        labels = []
         for credit, affected in partition.conflicts.items():
-            subset[credit] = subset[credit].mask(index.isin(affected.index))
-        subject = "player" if keys == PLAYER else "team"
-        labels = [
-            "plus/minus" if k == "plus_minus" else k.upper() for k in sorted(partition.conflicts)
-        ]
-        notes.append(
-            f"Some {partition.competition} {subject} period totals differ from later game "
-            f"credits for {', '.join(labels)}. Only affected inputs are withheld."
-        )
+            mask = index.isin(affected.index)
+            if not mask.any():
+                continue
+            subset[credit] = subset[credit].mask(mask)
+            if fields is None or credit in fields:
+                labels.append("plus/minus" if credit == "plus_minus" else credit.upper())
+        if labels:
+            subject = "player" if keys == PLAYER else "team"
+            notes.append(
+                f"Some {partition.competition} {subject} period totals differ from later game "
+                f"credits for {', '.join(sorted(labels))}. The affected period is unknown."
+            )
     return subset
 
 
@@ -294,19 +304,23 @@ def credit_limits(key):
     return "_least_" + key, "_most_" + key
 
 
-def _limits(out, partition, player):
+def _limits(out, partition, keys, fields=None):
     """Bound missing period inputs without allocating a later correction."""
     if not partition.conflicts:
         return
-    keys = PLAYER if player else KEYS
     index = pd.MultiIndex.from_frame(out[keys])
     for stat, final in partition.conflicts.items():
-        value = out[stat if player else "team_" + stat]
+        if fields is not None and stat not in fields:
+            continue
+        value = out[stat]
         if not value.isna().any():
             continue
         low, high = credit_limits(stat)
         if stat == "plus_minus":
             # Only the points scored on each side bound a signed differential.
+            if keys == KEYS:
+                # Team differential is established by the two period scores.
+                continue
             out[low] = value.fillna(-out.opp_pts)
             out[high] = value.fillna(out.team_pts)
             continue
@@ -317,21 +331,92 @@ def _limits(out, partition, player):
         ceiling = full(stat)
         floor = pd.Series(0, index=out.index)
         if stat in {"fga", "fg3a", "fta"}:
-            prefix = "" if player else "team_"
             made = stat[:-1] + "m"
-            makes = out[prefix + made].fillna(0)
-            if made not in partition.conflicts:
-                # Every make outside this period consumes another attempt.
-                ceiling = ceiling - (full(made) - makes)
-            floor = makes
+            # Preserve these constraints per row, even if a different
+            # game's makes are also disputed. Every known make outside
+            # this period consumes another attempt.
+            makes = out[made]
+            ceiling -= (full(made) - makes).fillna(0)
+            floor = makes.fillna(0)
             if stat == "fga":
-                threes = out[prefix + "fg3a"].fillna(0)
-                missed = (threes - out[prefix + "fg3m"]).fillna(0).clip(lower=0)
-                floor = np.maximum(threes, makes + missed)
+                # Three-point misses are disjoint from all makes.
+                missed = out.fg3a - out.fg3m
+                ceiling -= (full("fg3a") - full("fg3m") - missed).fillna(0)
+                floor = np.maximum(out.fg3a.fillna(0), floor + missed.fillna(0))
+        elif stat == "reb":
+            for component in ("oreb", "dreb"):
+                ceiling -= (full(component) - out[component]).fillna(0)
+                floor += out[component].fillna(0)
         # Incompatible limits do not justify choosing one of the sources.
         ok = ceiling.ge(floor) & np.isfinite(ceiling)
         out[low] = value.fillna(floor.where(ok))
         out[high] = value.fillna(ceiling.where(ok))
+
+
+def _team_bounds(teams, people, finals, credits):
+    """Intersect independent team and player bounds when both decompositions agree.
+
+    Check the final sum as well as the original period sum. Include the
+    entire period roster, even a listed player with no observed activity.
+    A missing player partition leaves the independent team bounds intact.
+    """
+    for stat in credits - {"plus_minus"}:
+        low, high = credit_limits(stat)
+        if low not in teams or stat not in people.conflicts:
+            continue
+        disputed = teams.loc[teams[stat].isna(), SIDE]
+        if disputed.empty:
+            continue
+        relevant = finals.merge(disputed[KEYS].drop_duplicates(), on=KEYS)
+        grouped = relevant.groupby(KEYS)[stat]
+        reconciled = (
+            grouped.sum()
+            .where(grouped.count().eq(grouped.size()))
+            .eq(relevant.groupby(KEYS)["team_" + stat].first())
+        )
+        if not reconciled.any():
+            continue
+        sides = disputed.join(reconciled.rename("verified"), on=KEYS)
+        part = people.rows.merge(sides[sides.verified][SIDE], on=SIDE)
+        affected = pd.MultiIndex.from_frame(part[PLAYER]).isin(people.conflicts[stat].index)
+        if not affected.any():
+            continue
+        part.loc[affected, stat] = np.nan
+        _limits(part, people, PLAYER, {stat})
+        sums = part.groupby(SIDE, observed=True)[[low, high]].agg(lambda v: v.sum(skipna=False))
+        bounds = teams[SIDE].join(sums, on=SIDE)
+        lower = np.maximum(bounds[low], teams[low])
+        upper = np.minimum(bounds[high], teams[high])
+        ok = lower.le(upper)
+        teams.loc[ok, low] = lower[ok]
+        teams.loc[ok, high] = upper[ok]
+
+
+def _clock_limits(out, people):
+    """Cap unverified 0:00 credits by the clock still available to the side.
+
+    The importer also represents a missing clock as zero. Leave at least
+    one second of rounding slack per positive teammate clock. Never divide
+    unassigned time among the players, or turn it into time played.
+    """
+    blank = out.minutes.isna()
+    if not blank.any():
+        return
+    source = people.rows
+    sides = out.loc[blank, SIDE].drop_duplicates()
+    recorded = source.merge(sides, on=SIDE)
+    spent = (recorded.minutes * 60 - 1).clip(lower=0)
+    used = recorded.assign(seconds=spent).groupby(SIDE, observed=True).seconds.sum()
+    # Verified team clocks are within 0.15 of the five-player
+    # regulation total. OT uses the whole, validated extra duration.
+    duration = (out.loc[blank, "team_minutes"] / 5).round()
+    available = 5 * duration * 60 - out.loc[blank, SIDE].join(used, on=SIDE).seconds
+    # Round the upper bound outwards to the engine's tenth-of-a-second ticks.
+    ticks = np.ceil(available * 10)
+    bound = np.minimum(ticks / 600, duration)
+    low, high = credit_limits("minutes")
+    out[low] = out.minutes.fillna(0)
+    out[high] = out.minutes.fillna(bound.where(bound > 0, duration))
 
 
 def period_rows(
@@ -343,13 +428,14 @@ def period_rows(
     player,
     cache=None,
     notes=None,
-    original_credits=False,
+    fields=None,
+    side_fields=None,
     player_ids=None,
 ):
     """Validate before selecting. Only this request can reuse a checked partition."""
     try:
         cache = {} if cache is None else cache
-        notices = None if original_credits else ([] if notes is None else notes)
+        notices = [] if notes is None else notes
         team_key = (season, kind, "team")
         player_key = (season, kind, "player")
         # If one side was evicted, refresh the pair together.
@@ -358,16 +444,24 @@ def period_rows(
             sides = rows.drop_duplicates(KEYS)
             finals = sides.assign(**{k: sides["team_" + k] for k in BOX})
             cache[team_key] = _partition(season, kind, finals, False)
-        if player and player_key not in cache:
+        related = set(cache[team_key].conflicts)
+        if side_fields is not None:
+            related.intersection_update(side_fields)
+        if (player or related) and player_key not in cache:
             # Keep the matching team input live while inserting its players.
             teams = cache.pop(team_key)
             cache[team_key] = teams
-            people = _partition(season, kind, rows, True)
-            _match_players(people.rows, cache[team_key].rows)
-            cache[player_key] = people
+            try:
+                people = _partition(season, kind, rows, True)
+            except NoPeriods:
+                if player:
+                    raise
+            else:
+                _match_players(people.rows, cache[team_key].rows)
+                cache[player_key] = people
         remaining_query_work()
         periods = FAMILIES.get(period, (period,))
-        teams = _select(cache[team_key], KEYS, periods, notices)
+        teams = _select(cache[team_key], KEYS, periods, notices, side_fields)
         if not teams.groupby(["game_id", "period"]).size().eq(2).all():
             raise ValueError("Incomplete period opponent")
         out = rows.drop(columns=[prefix + k for prefix in ("team_", "opp_") for k in BOX])
@@ -380,27 +474,45 @@ def period_rows(
             final_margin=rows.margin,
             final_abs_margin=rows.abs_margin,
         )
-        own = teams.rename(columns={k: "team_" + k for k in BOX})
-        opp = teams.rename(columns={"team_id": "opponent_team_id", **{k: "opp_" + k for k in BOX}})
+        _limits(teams, cache[team_key], KEYS, related)
+        if related and player_key in cache:
+            _team_bounds(teams, cache[player_key], rows, related)
+
+        def scoped(prefix):
+            return {
+                name: qualified
+                for stat in cache[team_key].conflicts
+                for name, qualified in zip(
+                    credit_limits(stat), credit_limits(prefix + stat), strict=True
+                )
+                if name in teams and (side_fields is None or stat in side_fields)
+            }
+
+        side_limits = scoped("team_")
+        teams = teams[[*SIDE, *BOX, *side_limits]]
+        own = teams.rename(columns={**{k: "team_" + k for k in BOX}, **side_limits})
+        opp = teams.rename(
+            columns={
+                "team_id": "opponent_team_id",
+                **{k: "opp_" + k for k in BOX},
+                **scoped("opp_"),
+            }
+        )
         if player:
-            part = _select(cache[player_key], PLAYER, periods, notices)
-            if player_ids:
-                part = part[part.player_id.isin(player_ids)]
+            part = _select(cache[player_key], PLAYER, periods, notices, fields, player_ids)
             if isinstance(cache, PeriodCache):
                 cache.reserve(len(part))
             out = part.merge(out.drop(columns=list(BOX)), on=PLAYER, validate="many_to_one")
             out["exact_minutes"] = out.minutes.where(out.minutes.gt(0))
             out["minutes_resolution"] = 1 / 60
-            # A sub-second substitution can have a credited rebound even
-            # when the clock is zero. Never infer participation from a DNP.
+            # An appearance can have a rebound but no recorded time.
+            # Never infer participation from a DNP.
             active = out[list(BOX)].fillna(0).ne(0).any(axis=1)
             if out.participation.eq("did_not_play").any():
                 raise ValueError("Period participation conflicts with a verified absence")
             out["participation"] = np.where(active, "played", "unknown")
-            if not original_credits:
-                # The inspected clock must agree with a minutes predicate or
-                # denominator even when minutes were not selected as a measure.
-                out["minutes"] = out.exact_minutes
+            # A clock predicate, denominator and inspected record must agree.
+            out["minutes"] = out.exact_minutes
         else:
             if isinstance(cache, PeriodCache):
                 cache.reserve(len(teams))
@@ -413,8 +525,12 @@ def period_rows(
         out["combined_pts"] = out.team_pts + out.opp_pts
         out["team_plus_minus"] = out.margin
         out["opp_plus_minus"] = -out.margin
-        if not original_credits:
-            _limits(out, cache[player_key if player else team_key], player)
+        if player:
+            _limits(out, cache[player_key], PLAYER)
+            _clock_limits(out, cache[player_key])
+        else:
+            for field in side_limits:
+                out[field] = out[side_limits[field]]
         out["period_result"] = np.select(
             [out.margin.gt(0), out.margin.lt(0)], ["W", "L"], default="T"
         )

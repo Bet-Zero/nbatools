@@ -23,6 +23,7 @@ from nbatools.statistics.studies import DISTRIBUTIONS, GAME_MEASURES
 def source_fields(stage):
     fields = {k for col in stage.measures for k in GAME_MEASURES[col].inputs}
     fields.update(b.stat for b in stage.bands)
+    fields.update(m.stat for m in stage.minimums)
     if stage.window:
         if stage.window.clock == "team":
             fields.add("team_clock")
@@ -56,7 +57,7 @@ def _annotate(stage, rows):
     if stage.period:
         # Concatenation creates blanks on seasons without a correction.
         # An observed value always supplies both of its own endpoints.
-        for stat in fields | {m.stat for m in stage.minimums}:
+        for stat in fields:
             for field in credit_limits(stat):
                 if field in rows:
                     rows[field] = rows[stat].fillna(rows[field])
@@ -242,7 +243,7 @@ def _bound_dates(table, dims, matched, optional):
             table.upper[key] = Upper(upper)
 
 
-def _summarize(stage, shape, request, selection, matched, inspect, cases=None, spans=None):
+def summarize_games(stage, shape, request, selection, matched, inspect, cases=None, spans=None):
     _dimensions(request, matched, selection.unresolved)
     matched = _annotate(stage, matched)
     selection.unresolved = _annotate(stage, selection.unresolved)
@@ -401,7 +402,9 @@ def game_table(stage, shape, source, previous, inspect, *, linked=False):
 
         if supported(stage, select):
             matched, batch, keys, cases = windows(stage, matched, select)
-            return _summarize(stage, shape, request, select, matched, inspect, cases, (batch, keys))
+            return summarize_games(
+                stage, shape, request, select, matched, inspect, cases, (batch, keys)
+            )
     linked = (
         select.unresolved is not None
         and not select.windows
@@ -418,4 +421,4 @@ def game_table(stage, shape, source, previous, inspect, *, linked=False):
         from nbatools.engine.study.history import arrange
 
         matched, cases = arrange(stage, matched, select)
-    return _summarize(stage, shape, request, select, matched, inspect, cases)
+    return summarize_games(stage, shape, request, select, matched, inspect, cases)

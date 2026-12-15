@@ -157,7 +157,7 @@ export default function SupportingGames({
           if (typeof seconds === "number") return amount(seconds) + "s";
           if (typeof stat === "number") return amount(stat) + "m";
         }
-        return gameStat(key, stat);
+        return gameStat(key, stat, game.stats);
       },
     })),
   ];

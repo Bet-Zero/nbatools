@@ -76,6 +76,14 @@ function evidenceFields(row: ResultRow, result: GameResult): ReportRow {
   cells.sample_status = status(e.sample_complete);
   cells.eligibility_status = status(e.eligibility_complete);
   cells.membership_status = status(e.membership_complete);
+  if (e.missing?.length) cells.missing_measures = e.missing.join(", ");
+  for (const [key, bounds] of Object.entries(e.rate_ranges ?? {})) {
+    bounds.forEach((range, i) => {
+      if (!range) return;
+      const part = key + (i ? "_denominator" : "_numerator");
+      [cells[part + "_min"], cells[part + "_max"]] = range;
+    });
+  }
   if (e.uncertain_measures.length)
     cells.uncertain_measures = e.uncertain_measures.join(", ");
   for (const [measure, range] of Object.entries(e.value_ranges)) {
@@ -189,7 +197,7 @@ export function report(
     ...(result.definition_version && {
       definition_version: result.definition_version,
       resolved_request: JSON.stringify(result.request),
-      qualified_groups: result.qualified_group_count ?? null,
+      qualified_groups: result.qualified_group_count ?? result.group_count,
     }),
     metric: result.request.metric,
     unit: displayUnit(result),

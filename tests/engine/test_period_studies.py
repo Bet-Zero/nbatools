@@ -193,6 +193,14 @@ def test_clockless_credit_absence_shooting_zero_and_overtime(inputs):
     assert score["values"]["games"] == score["values"]["total_reb"] == 1
     assert score["values"]["total_pts"] == 0 and score["values"]["fg_pct"] is None
     assert score["missing"] == ["total_minutes"]
+    # Five teammates at 12:00 each. Leave a second of slack for each
+    # recorded clock, even if the activity happened at zero elapsed time.
+    assert score["evidence"]["value_ranges"]["total_minutes"] == [0, 5 / 60]
+    for test, count in [({"min_value": 1}, 0), ({"max_value": 1}, 1)]:
+        filtered = run(
+            sample(player_ids=[6], steps=[dict(stat="minutes", **test)], measures=["games"])
+        )
+        assert filtered["complete"] and filtered["group_count"] == count
     plain = run(sample(player_ids=[6], measures=["total_reb"]), drill=0)
     detail = plain["support"]["records"][0]["game"]["stats"]
     assert detail["reb"] == 1 and detail["pts"] == 0 and detail["minutes"] is None
@@ -452,3 +460,77 @@ def test_compact_reader_checks_all_descriptors_integral_counts_and_scope(tmp_pat
     monkeypatch.setattr(evidence, "MAX_PARTITION_ROWS", 1)
     with pytest.raises(evidence.PeriodLimit):
         read(row, row | dict(player_id=34))
+
+
+def _original(request, **kwargs):
+    from nbatools.engine.models import PlayerGameRequest
+
+    req = PlayerGameRequest(season="2025-26", season_type="Regular Season", period="Q1", **request)
+    source = player_games.read_games(req, set(), period_cache=evidence.PeriodCache())
+    return player_games._evaluate(req, source.season, **kwargs)
+
+
+@pytest.mark.parametrize("direction", ["asc", "desc"])
+@pytest.mark.parametrize("minimum", [1, 2, 3, 4, 7, 8])
+def test_same_attempt_minimum_and_rank_on_either_route(inputs, direction, minimum):
+    _, _, finals = inputs
+    finals.loc[(finals.player_id == 1) & (finals.game_id == "0000000001"), "fga"] += 1
+    # A confirmed 2/4, a disputed 1/(2..7) and a known zero-attempt player.
+    ids = [1, 2, 11]
+    original = _original(
+        dict(
+            player_ids=ids,
+            metric="fg_pct",
+            calculation="rate",
+            min_attempts=minimum,
+            rank=direction,
+        )
+    )
+    stage = sample(
+        player_ids=ids,
+        measures=["fg_pct"],
+        rank=dict(column="fg_pct", order=direction),
+        minimums=[dict(stat="fga", by=["player"], minimum=minimum)],
+    )
+    study = run(stage)
+    assert original.complete == study["complete"]
+    assert original.rank_complete == study["rank_complete"]
+    assert original.membership_complete == study["membership_complete"]
+    assert original.additional_possible_groups == study["additional_possible_groups"]
+    assert {r.player_id for r in original.rows} == (
+        {1, 11} if minimum <= 2 else {11} if minimum <= 4 else set()
+    )
+    assert bool(original.possible_entrants) == (2 < minimum <= 7)
+    for row, named in zip(original.rows, study["rows"], strict=True):
+        assert row.group == named["keys"]
+        assert row.value == named["values"]["fg_pct"]
+        assert (row.rank, row.tied) == (named["rank"], named["tied"])
+        assert row.evidence.value_ranges == named["evidence"]["value_ranges"]
+        assert row.evidence.rate_ranges == named["evidence"].get("rate_ranges", {})
+        assert row.evidence.membership_complete == named["evidence"]["membership_complete"]
+        assert row.evidence.rank_range == named["evidence"]["rank_range"]
+
+
+@pytest.mark.parametrize(
+    "stat,cutoff,expected",
+    [
+        ("fga", dict(min_value=1), 2),
+        ("fga", dict(min_value=7), 0),
+        ("fg_pct", dict(max_value=1), 2),
+        ("fg_pct", dict(min_value=1, strict_min=True), 0),
+        ("fg_pct", dict(min_value=0.2, max_value=0.3), None),
+    ],
+)
+def test_credited_predicates_use_the_whole_interval_on_both_routes(inputs, stat, cutoff, expected):
+    _, _, finals = inputs
+    finals.loc[(finals.player_id == 1) & (finals.game_id == "0000000001"), "fga"] += 1
+    scope = dict(player_ids=[1], steps=[dict(stat=stat, **cutoff)])
+    original = _original(dict(**scope, metric="pts", calculation="count"))
+    named = run(sample(**scope, measures=["games"]))
+    assert original.complete == named["complete"] == (expected is not None)
+    assert original.group_count == named["group_count"]
+    if expected:
+        assert original.rows[0].value == named["rows"][0]["values"]["games"] == expected
+    else:
+        assert not original.rows and not named["rows"]
+        assert bool(original.possible_entrants) == (expected is None)

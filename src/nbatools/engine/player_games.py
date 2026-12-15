@@ -55,6 +55,7 @@ from nbatools.engine.summary import (
     sample,
 )
 from nbatools.engine.support import explain
+from nbatools.statistics.aggregate_metrics import METRIC_DESCRIPTORS
 from nbatools.statistics.player_advanced_metrics import ADVANCED_INPUTS
 
 LABEL_FIELDS = {
@@ -273,21 +274,26 @@ def _execute(
                 raise UnsupportedOperation(
                     "Separate period boxes from full-game presence, ratings and runs."
                 )
-            if source_fields is None:
+            notes.append(
+                "Box stats and margin use the period. Wins, losses and roles use the full game."
+            )
+            if request.subject == "player":
                 notes.append(
-                    f"{request.period} counts period rows with time or credited activity. "
-                    "Individual stat credits can differ from later full-game corrections. "
-                    "Wins and losses refer to the final game outcome."
+                    "Only periods with time or credited activity count. At 0:00 with a credit, "
+                    "time played is unknown. Shared minutes require separate evidence."
                 )
-            else:
-                notes.append(
-                    "Box stats and margin use the period. Wins, losses and roles use the full game."
-                )
-                if request.subject == "player":
-                    notes.append(
-                        "Only periods with time or credited activity count. At 0:00 with a credit, "
-                        "time played is unknown. Shared minutes require separate evidence."
-                    )
+            credits = set(fields)
+            if request.min_attempts:
+                credits.add(request.metric)
+            for key in tuple(credits):
+                if key in METRIC_DESCRIPTORS:
+                    credits.update(METRIC_DESCRIPTORS[key].required_columns)
+                credits.update(ADVANCED_INPUTS.get(key, ()))
+            side_fields = {k.removeprefix("team_") for k in credits if k.startswith("team_")}
+            if request.subject == "team" or any(
+                isinstance(s, Threshold) and s.owner != "subject" for s in conditions
+            ):
+                side_fields.update(credits)
         if request.period == "OT":
             notes.append(
                 "Overtime combines every extra period in a game. Each overtime game counts once."
@@ -338,7 +344,9 @@ def _execute(
                 or drill is not None
             ):
                 notes.append(part.clock_note)
-            if "team_credited_tov" in part.rows and (start != end or source_fields is not None):
+            if "team_credited_tov" in part.rows and (
+                start != end or source_fields is not None or request.period
+            ):
                 # Historical team boxes contain only turnovers charged to a
                 # player. Align the current slice to that basis before filters.
                 for side in ("team_", "opp_"):
@@ -428,7 +436,8 @@ def _execute(
                         player=request.subject == "player",
                         cache=period_cache,
                         notes=notes,
-                        original_credits=source_fields is None,
+                        fields=credits,
+                        side_fields=side_fields,
                         player_ids=request.player_ids,
                     )
                 except PeriodLimit as exc:
@@ -679,6 +688,12 @@ def _evaluate(
     from nbatools.engine.stat_lines import legacy_ranking, summarize
 
     legacy = not isinstance(request, AnalysisRequest)
+    if legacy and request.period:
+        from nbatools.engine.study.period_result import period_result
+
+        result = period_result(request, season, selection, drill, game_slice, group_slice)
+        if result is not None:
+            return result
     plan = legacy_ranking(request) if legacy else request.analysis
     matched = selection.select(request, season.rows, track_windows=plan is not None)
     # The established single-measure path needs no proof for a fully

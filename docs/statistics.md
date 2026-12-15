@@ -306,7 +306,7 @@ A validated partition needs all six regulation views, matched clocks and
 sides, agreement between quarters and halves, tied regulation before OT
 and scoring that reproduces final boxes. A later correction to a rebound,
 attempt or other individual credit need not identify the changed period.
-Named samples withhold that input for the affected subject and game.
+Both search interfaces withhold that input for the affected subject and game.
 Other measures remain usable. Where possible, the final box bounds the
 missing count. A made shot needs an attempt, including each make outside
 the selected period. For example, with eight final attempts and four
@@ -320,8 +320,21 @@ the entire top five is certain. If zero attempts remain possible, a rate
 can be undefined. Never use an endpoint as the observed statistic.
 When the order is unsettled, the display can use the lower endpoints
 to order a provisional list. Rank and tie checks consider both extremes.
-The original single-stat period path continues to report the period
-file's credits with the correction notice.
+Single-stat searches and named samples use the same checked inputs, minimums
+and calculations for equivalent period questions. Known makes and known
+missed threes each require an attempt. A rebound total includes every
+verified offensive and defensive rebound. If all player credits add to
+the final team total and reconcile to the original periods, their bounds
+also constrain the team. For Houston in Q2 of `0022500792`, the other
+players took 17 shots. Jabari Smith Jr. took four or five, giving the
+team 21–22. Supporting records keep disputed credits blank and show
+their lower and upper bounds separately.
+
+A credited 0:00 counts as an appearance. Missing clocks can be encoded as
+zero, so no precise elapsed time follows. Bound it by the available time
+for five players, allowing a second of rounding per positive teammate
+clock and at most the period length. A minutes denominator that could be
+zero cannot establish a rate.
 
 ## Credited actions and field goals
 

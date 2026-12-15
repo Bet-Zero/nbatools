@@ -1,5 +1,6 @@
 import type { Game } from "../../api/search";
 import type { Action, Support } from "../../api/study";
+import { gameStat } from "../../lib/resultDisplay";
 import { readable } from "../../lib/studies";
 import styles from "./Study.module.css";
 
@@ -49,11 +50,13 @@ function BoxLine({ game: g }: { game: Game }) {
         </strong>
       )}
       <div>
-        {g.pts ?? "—"} PTS · {g.reb ?? "—"} REB · {g.ast ?? "—"} AST
+        {g.pts ?? "—"} PTS · {gameStat("reb", g.reb, stats)} REB ·{" "}
+        {g.ast ?? "—"} AST
         {stats?.period && (
           <>
             {" "}
-            · {stats.fgm ?? "—"}/{stats.fga ?? "—"} FG
+            · {gameStat("fgm", stats.fgm, stats)}/
+            {gameStat("fga", stats.fga, stats)} FG
           </>
         )}
       </div>

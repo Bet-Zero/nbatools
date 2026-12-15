@@ -979,3 +979,52 @@ def test_credited_shots_or_missing_coverage_across_transports(monkeypatch, resto
         shot = record["action"]
         assert shot["player_id"] == row["keys"]["player"] and shot["fg3m"]
         assert shot["passer_id"] == row["keys"]["passer"] and "Corner" in shot["area"]
+
+
+@pytest.mark.needs_data
+def test_english_builder_and_cli_share_qualified_period_evidence(
+    monkeypatch, restored_data, capsys
+):
+    from nbatools.cli.main import query, structured_query
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    text = "Jabari Smith Jr. second quarter field goal percentage in 2025-26"
+    direct = both("/query", {"query": text})["result"]
+    saved = both("/structured-query", direct["request"])["result"]
+    # English can explain defaults that the resolved settings already specify.
+    assert set(saved["notes"]) <= set(direct["notes"])
+    assert direct == saved | {"notes": direct["notes"]}
+    query(text)
+    assert json.loads(capsys.readouterr().out)["result"] == direct
+    stage = dict(
+        kind="games",
+        name="sample",
+        season="2025-26",
+        season_type="Regular Season",
+        subject="player",
+        period="Q2",
+        by=["player"],
+        player_ids=[1631095],
+        measures=["fg_pct"],
+    )
+    request = dict(version="2", stages=[stage])
+    named = both("/structured-query", request)["result"]
+    structured_query(json.dumps(request))
+    assert json.loads(capsys.readouterr().out)["result"] == named
+    assert not direct["complete"] and not named["complete"]
+    a, b = direct["rows"][0], named["rows"][0]
+    assert a["value"] is None and b["values"]["fg_pct"] is None
+    assert (
+        [a["sample"]["numerator"], a["sample"]["denominator"]]
+        == b["rate_inputs"]["fg_pct"]
+        == [113, None]
+    )
+    for key in ("eligibility_complete", "membership_complete", "rate_ranges", "value_ranges"):
+        assert a["evidence"][key] == b["evidence"][key]
+    # One possible attempt could meet 253. A verified match cannot be claimed.
+    stage["minimums"] = [dict(stat="fga", by=["player"], minimum=253)]
+    for payload in [request, dict(direct["request"], min_attempts=253)]:
+        answer = both("/structured-query", payload)["result"]
+        assert not answer["complete"] and not answer["rows"]
+        assert answer["additional_possible_groups"] == 1 and answer["possible_entrants"]

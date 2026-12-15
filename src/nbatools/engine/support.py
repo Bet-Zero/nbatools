@@ -4,6 +4,7 @@ from collections import defaultdict
 from dataclasses import replace
 
 from nbatools.data.participation.clocks import short_appearances
+from nbatools.data.period_samples import credit_limits
 from nbatools.data.ratings import RATINGS
 from nbatools.engine.analysis import AnalysisRequest
 from nbatools.engine.models import Context, Participant, Presence, Threshold, walk_conditions
@@ -24,6 +25,10 @@ def _observations(frame, fields):
             # A verified whole-season rating cannot explain an individual game.
             continue
         observations[key] = measure(frame, stat, prefix)
+        low, high = credit_limits(key)
+        if low in frame and observations[key].isna().any():
+            observations[key + "_min"] = frame[low].where(observations[key].isna())
+            observations[key + "_max"] = frame[high].where(observations[key].isna())
     return {k: list(v) for k, v in observations.items()}
 
 
