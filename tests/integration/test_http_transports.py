@@ -740,6 +740,8 @@ def test_unreviewed_source_errors_stay_private(monkeypatch):
 
 @pytest.mark.needs_data
 def test_shared_unavailable_scope_and_bad_drill(monkeypatch, restored_data):
+    from datetime import date, timedelta
+
     from nbatools.http.admission_control import AdmissionController
 
     monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
@@ -747,8 +749,10 @@ def test_shared_unavailable_scope_and_bad_drill(monkeypatch, restored_data):
     current = dict(
         season="2026-27", season_type="Regular Season", metric="pts", calculation="count"
     )
+    slice_dir = restored_data / "qualified_slices/2026-27_regular_season"
+    through = date.fromisoformat(json.loads((slice_dir / "receipt.json").read_bytes())["through"])
     for changes, note in (
-        (dict(start_date="2026-12-31"), "latest verified final"),
+        (dict(start_date=(through + timedelta(days=1)).isoformat()), "latest verified final"),
         (dict(season="2024-25", season_type="Playoffs", period="Q1"), "Q1 boxes"),
     ):
         rejected = both(path, {**current, **changes}, 422)
@@ -756,7 +760,7 @@ def test_shared_unavailable_scope_and_bad_drill(monkeypatch, restored_data):
         assert note in rejected["detail"]
     usage = dict(current, metric="usg_pct", calculation="rate", player_ids=[1641705])
     if (restored_data / "metadata/team-turnovers/2026-27_regular_season.json").is_file():
-        rate = both(path, usage)["result"]
+        rate = both(path, dict(usage, end_date="2026-12-10"))["result"]
         assert rate["complete"] and rate["rows"][0]["value"] == pytest.approx(36.8074944862)
         assert any("Estimated usage" in note for note in rate["notes"])
     else:

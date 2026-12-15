@@ -232,14 +232,20 @@ def test_presence_split_and_broadcast(restored_data):
 
 
 @pytest.mark.parametrize(
-    "season,person", [("1996-97", 893), ("2025-26", 203999), ("2026-27", 1641705)]
+    "season,person,minimum",
+    [
+        ("1996-97", 893, 20),
+        ("2025-26", 203999, 20),
+        ("2026-27", 1641705, 20),
+        ("2026-27", 1641705, 0),
+    ],
 )
-def test_filtered_advanced_inputs(restored_data, season, person):
+def test_filtered_advanced_inputs(restored_data, season, person, minimum):
     # These players have strictly positive box clocks without overrides.
     players = [
         r
         for r in records(restored_data, "player_game_stats", season)
-        if int(r["player_id"]) == person and int(r["pts"]) >= 20
+        if int(r["player_id"]) == person and int(r["pts"]) >= minimum
     ]
     assert players and all(float(p["minutes"]) > 0 for p in players)
     ids = {p["game_id"] for p in players}
@@ -270,7 +276,7 @@ def test_filtered_advanced_inputs(restored_data, season, person):
         subject="player",
         player_ids=[person],
         calculation="rate",
-        steps=[{"stat": "pts", "min_value": 20}],
+        steps=[{"stat": "pts", "min_value": minimum}] if minimum else [],
     )
     pairs = {
         "ast_pct": (
