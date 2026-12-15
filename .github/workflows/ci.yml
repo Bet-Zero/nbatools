@@ -6,6 +6,7 @@ on:
       - reset/phase0-clean-foundation
       - codex/nba-tools-accepted-a-production-gate
       - codex/nba-tools-bc-production-gate
+      - codex/nba-tools-d-production-gate
   push:
     branches: [main, reset/phase0-clean-foundation]
   workflow_dispatch:

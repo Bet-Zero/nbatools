@@ -141,8 +141,8 @@ on its warm run and disclosed incomplete evidence.
 
 ## Release checks
 
-CI checks PRs against `main`, the clean successor, the accepted A mirror and
-the accepted B/C branch. The review branches disable automatic Git deployments.
+CI checks PRs against `main`, the clean successor and the accepted A, B/C and D
+branches. The review branches disable automatic Git deployments.
 Use a full clone and read-only CI.
 Run the five checks above after `make setup`, then both audits.
 
@@ -245,17 +245,24 @@ only after the next real automatic update is visible on the website within
 
 Claude passed A at `14066bbf` (identical public tree `8386032e`) and
 [B/C in #855](https://github.com/Bet-Zero/nbatools/pull/855#issuecomment-7707579762)
-at `4e40d5371007b5d5189e2d1b5e19aab7a716f8bb`. Keep [pandas](#local-calculator-comparison).
-Next is focused independent re-review of [D in draft #857](https://github.com/Bet-Zero/nbatools/pull/857).
-Compare the [reviewed D revision](https://github.com/Bet-Zero/nbatools/pull/857#issuecomment-7726419149)
-`533b043544cc689686e3daa81c58f72c32187eeb` with `codex/nba-tools-d-production-gate`.
-Code and tests through `f1f9c540d417b9b6a3c6e32f590deeec157ad84c` address
-milestone histories and ranks, pre-action clutch, period parity and memory limits.
+at `4e40d5371007b5d5189e2d1b5e19aab7a716f8bb`. The owner accepted Claude's
+[final pass on D and the full A–D foundation](https://github.com/Bet-Zero/nbatools/pull/857#issuecomment-7732950738)
+at `67fd65353051b646e6afa6bba978519f78a3f01d`. All three required corrections
+passed. Claude reproduced the held snapshot and [offline actions](#reproduce-the-action-sample-offline).
+The separate clocks rebuild and hosted behavior were outside that verification.
+The agreed foundation is complete. Keep [pandas](#local-calculator-comparison).
 
-Repeat the [focused checks](#player-game-checks) on `qualified-current-core-2026-v2-20261205`
-and [replay the three games offline](#reproduce-the-action-sample-offline).
-Also check `clocks-92425ddae92e39a0e060630d` where available. Record the verdict
-with the actual revisions and generations. No release.
+Continue with the [release decision](#release-decision) on
+`codex/nba-tools-integration-20261215-production-gate`. The December 13
+release checkpoint `721f5f4a`, including the isolated worker and recovery
+tools, is already an ancestor of the accepted revision. Preserve that branch,
+the accepted branch, the old site's schedules and the separate publication gate.
+
+For future work, the review notes conservative bounds for omitted subjects,
+extremes and disputed non-shot credits, window cost as conflicts grow,
+range-only display above eight changing columns and overly broad conflict
+notes. Keep full scoring verification ahead of event scoring. Validation
+copy and some English period outcomes were outside the focused recheck.
 [Draft #856](https://github.com/Bet-Zero/nbatools/pull/856) at `945ccc8f`
 stays inactive pending confirmed included Claude access and separately
 authorized, deployment-safe default-branch setup.
