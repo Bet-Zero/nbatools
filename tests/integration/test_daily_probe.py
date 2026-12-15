@@ -1,3 +1,4 @@
+import csv
 from copy import deepcopy
 
 import pytest
@@ -21,7 +22,14 @@ def test_daily_reference_samples_use_raw_box_lines_and_opposing_scores(restored_
     if restored_data.name.startswith("ratings-"):
         assert "turnovers" not in actual["current_record"]
     if (restored_data / "metadata/team-turnovers/2026-27_regular_season.json").is_file():
-        assert actual["current_record"]["turnovers"] == 390
+        # The probe reads the original TeamGameLogs. Check the qualified credits
+        # for exactly those games, keeping the original dated reference as well.
+        qualified = restored_data / "raw/team_game_turnovers/2026-27_regular_season.csv"
+        with qualified.open() as stream:
+            sides = [row for row in csv.DictReader(stream) if row["team_abbr"] == "LAL"]
+        assert sum(int(r["tov"]) for r in sides if r["game_date"] <= "2026-12-10") == 390
+        assert sorted(r["game_id"] for r in sides) == actual["current_record"]["game_ids"]
+        assert actual["current_record"]["turnovers"] == sum(int(row["tov"]) for row in sides)
 
 
 def test_probe_verifies_every_id_qualification_and_answer():
