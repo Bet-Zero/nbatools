@@ -4,6 +4,7 @@ import itertools
 import operator
 import random
 import sys
+from collections import defaultdict
 from datetime import date, timedelta
 from fractions import Fraction as F
 
@@ -229,11 +230,139 @@ def _experiment(rng, index):
     return len(actual), len(rows)
 
 
-def verify(count):
-    rng = random.Random(25617)
+def _shooting(rng, index):
+    """Rank the same player's venue splits or different players at one venue."""
+    n = rng.randint(5, 11)
+    side = rng.choice(["ge", "gt", "le", "lt"])
+    threshold = rng.randint(1, 35)
+    crossing = rng.choice(["ge", "gt"])
+    top = rng.randint(1, 4)
+    order = rng.choice(["asc", "desc"])
+    split = index % 3 > 0
+    within = rng.choice(["venue", "player", ""]) if split else ""
+    by = ["player", "venue"] if split else ["player"]
+    minimum = rng.choice([0, 1, 2, 3, 6, 8])
+    stat = rng.choice(["fg_pct", "efg_pct"])
+    limit = rng.choice([None, None, None, 0.25, 0.5, 0.75])
+    how = rng.choice(["gt", "le", "ge", "ne", "lt"])
+    frames = []
+    outcomes = []
+    for pid in range(1, rng.randint(3, 5)):
+        venue = [rng.choice(["home", "away"]) for _ in range(n)]
+        fga = [rng.randrange(6) for _ in range(n)]
+        fgm = [rng.randint(0, a) for a in fga]
+        fg3 = [rng.randint(0, a) for a in fgm]
+        pts = [2 * a + b for a, b in zip(fgm, fg3, strict=True)]
+        frame = boxes(pid, pts, venue=venue, fgm=fgm, fga=fga, fg3m=fg3, fg3a=fg3)
+        missing = rng.sample(range(n), rng.randint(1, 2))
+        frame.loc[missing, "participation"] = "unknown"
+        frames.append(frame)
+        local = []
+        for picks in itertools.product((0, 1), repeat=len(missing)):
+            absent = {i for i, use in zip(missing, picks, strict=True) if not use}
+            present = [i for i in range(n) if i not in absent]
+            reached = next(
+                (
+                    i
+                    for i in present
+                    if getattr(operator, crossing)(
+                        sum(pts[k] for k in present if k <= i), threshold
+                    )
+                ),
+                None,
+            )
+            groups = defaultdict(list)
+            if reached is not None:
+                for i in present:
+                    if getattr(operator, side)(i, reached):
+                        groups[pid, venue[i] if split else ""].append(i)
+            options = {}
+            for key, ids in groups.items():
+                attempts = sum(fga[i] for i in ids)
+                if not attempts or attempts < minimum:
+                    continue
+                made = sum(fgm[i] for i in ids)
+                if stat == "efg_pct":
+                    made += F(sum(fg3[i] for i in ids), 2)
+                rate = F(made, attempts)
+                if limit is None or getattr(operator, how)(rate, limit):
+                    options[key] = dict(
+                        games=len(ids), made=made, total_fga=attempts, rate=rate, ids=ids
+                    )
+            local.append(options)
+        outcomes.append(local)
+
+    def peer(key):
+        return key[0] if within == "player" else key[1] if within == "venue" else None
+
+    boards = []
+    for world in itertools.product(*outcomes):
+        eligible = {key: v for d in world for key, v in d.items()}
+        board = {}
+        for key, values in eligible.items():
+            rivals = [v["rate"] for k, v in eligible.items() if peer(k) == peer(key)]
+            rate = values["rate"]
+            position = 1 + sum(v > rate if order == "desc" else v < rate for v in rivals)
+            if position <= top:
+                board[key] = values | {stat: rate, "rank": position, "tied": rivals.count(rate)}
+        boards.append(board)
+
+    first, dates, last = _crossing(threshold, side)
+    first["having"][0]["op"] = crossing
+    last.update(
+        by=by,
+        measures=[stat, "total_fga"],
+        rank=dict(column=stat, order=order, top=top, within=[within] if within else []),
+    )
+    if minimum:
+        last["minimums"] = [dict(by=by, stat="fga", minimum=minimum)]
+    if limit is not None:
+        last["having"] = [dict(column=stat, op=how, value=limit)]
+    with pytest.MonkeyPatch.context() as patch:
+        study = run(patch, pd.concat(frames), first, dates, last)
+    result = render(study, generation="test")
+    rows = {(r["keys"]["player"], r["keys"].get("venue", "")): r for r in result["rows"]}
+    possible = set().union(*boards)
+    always = set.intersection(*(set(b) for b in boards))
+    assert set(rows) == set(boards[0])
+    assert result["additional_possible_groups"] == len(possible - rows.keys())
+    assert result["membership_complete"] == (possible == always)
+    for i, (key, row) in enumerate(rows.items()):
+        options = [b[key] for b in boards if key in b]
+        evidence = row["evidence"]
+        assert evidence["membership_complete"] == (key in always)
+        for col in ("rank", "tied"):
+            values = {o[col] for o in options}
+            if row[col] is not None:
+                assert values == {row[col]} and key in always
+            if key in always and len(values) == 1 and (col == "rank" or row["rank"] is not None):
+                assert row[col] is not None
+            assert evidence["verified_" + col] == boards[0][key][col]
+        for col in ("games", stat, "total_fga"):
+            values = {float(o[col]) for o in options}
+            if len(values) == 1:
+                assert values == {row["values"][col]}
+            else:
+                assert row["values"][col] is None
+                assert evidence["value_ranges"][col] == [min(values), max(values)]
+        for j, col in enumerate(("made", "total_fga")):
+            values = {float(o[col]) for o in options}
+            if len(values) == 1:
+                assert values == {row["rate_inputs"][stat][j]}
+            else:
+                assert row["rate_inputs"][stat][j] is None
+                assert evidence["rate_ranges"][stat][j] == [min(values), max(values)]
+        records = render(study, generation="test", drill=i)["support"]["records"]
+        assert [int(r["game"]["game_id"]) - 1 for r in records] == boards[0][key]["ids"][::-1]
+    return len(boards), len(rows)
+
+
+def verify(count, shooting=False):
+    rng = random.Random(24686 if shooting else 25617)
+    experiment = _shooting if shooting else _experiment
     histories = seen = 0
     for index in range(count):
-        results, rows = _experiment(rng, index)
+        results, rows = experiment(rng, index)
         histories += results
         seen += rows
     return histories, seen
@@ -244,5 +373,12 @@ def test_disputed_milestone_histories():
     assert histories > 1000 and rows > 5
 
 
+def test_shooting_splits_after_disputed_milestones():
+    histories, rows = verify(20, shooting=True)
+    assert histories > 100 and rows > 5
+
+
 if __name__ == "__main__":
     print("Histories and displayed rows checked", verify(int(sys.argv[1])))
+    if len(sys.argv) > 2:
+        print("Shooting histories and rows checked", verify(int(sys.argv[2]), shooting=True))

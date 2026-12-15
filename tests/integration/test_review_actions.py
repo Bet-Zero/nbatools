@@ -26,15 +26,20 @@ def test_original_action_identities_and_unchanged_scoring_facts():
                 r["actionType"], 0
             )
             mins, sec = r["clock"][2:-1].split("M")
-            if (
-                int(r["period"]) >= 4
-                and 60 * int(mins) + float(sec) <= 300
-                and abs(home - away) <= 5
-            ):
+            late = int(r["period"]) >= 4 and 60 * int(mins) + float(sec) <= 300
+            if late:
+                counts["changed"] += (abs(home - away) <= 5) != (abs(now[0] - now[1]) <= 5)
+            if late and abs(home - away) <= 5:
                 counts["eligible"] += 1
                 counts["points"] += sum(now) - home - away
                 counts["team"] += bool(int(r["teamId"] or 0))
                 counts["player"] += bool(int(r["personId"]))
+                if r["isFieldGoal"] == "1":
+                    counts["fga"] += 1
+                    counts["fgm"] += made
+                if r["actionType"] == "freethrow":
+                    counts["fta"] += 1
+                    counts["ftm"] += made
             home, away = now
             if r["isFieldGoal"] == "1":
                 counts["shots"] += 1
@@ -49,10 +54,15 @@ def test_original_action_identities_and_unchanged_scoring_facts():
         corner=77,
         made=33,
         assisted=32,
+        changed=7,
         eligible=174,
         team=170,
         player=152,
         points=57,
+        fgm=21,
+        fga=58,
+        ftm=8,
+        fta=9,
     )
 
 
