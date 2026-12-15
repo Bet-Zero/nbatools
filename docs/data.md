@@ -13,7 +13,12 @@ Its team turnovers are explicitly unqualified. The isolated product
 `clocks-92425ddae92e39a0e060630d` has **355 finals through December 10, 2026**,
 710 team rows and 7,844 player rows. It includes game `0022601228` and the later
 official corrections. It carries separate turnover, clock, standings, ratings,
-roster, court and history evidence. A validated snapshot can be stale.
+roster, court and history evidence. The December 15 [isolated renewal](#start-from-the-complete-product)
+advanced that full product to **380 finals through December 14**. All 760
+team sides, 8,394 player lines and roles, 3,800 starts, 498 participants and
+30 standings and advanced summaries reconciled. Eight players still lack
+verified service years. This renewal adds no new action or period coverage.
+A validated snapshot can be stale.
 Freshness uses final-game dates and validation evidence. Readiness also checks
 the active season against due games after a 24-hour allowance.
 
@@ -240,6 +245,23 @@ overdue or required sources disagree, keep the last verified generation.
 A reschedule needs the same unplayed game, teams, venue, previous schedule and
 a verified new tip. Keep new schemas, competitions, seasons and historical
 changes outside routine updates. Optional evidence still has its own limits.
+
+In [issue #854](https://github.com/Bet-Zero/nbatools/issues/854), the earlier
+trial on the old site encountered a metadata rate limit. At the December 14
+retry (07:59 UTC) the [then-current archive](https://github.com/sportsdataverse/hoopR-nba-stats-raw/commit/7365b2ee1b6f278996025f9671c340c83abbf5f8)
+still listed games `0022600349`–`0022600354` as scheduled. The rebuilt
+slate check also stopped there. The [next day's data](https://github.com/sportsdataverse/hoopR-nba-stats-raw/commit/e1a21528a221e0e40a96fef284642f1b87bd1e55)
+resolved all six with 12 team lines and 129 player lines. The retry ran
+before the rebuilt worker's first slot. Never infer schedule delivery from
+the cron expression. Check actual dispatch times and monitor missed slots.
+
+On December 15 the rebuilt check first refused all 11 missing December 14
+finals. The [13:14 UTC revision](https://github.com/sportsdataverse/hoopR-nba-stats-raw/commit/bf50c886fe0c1ce8436aebacb8b5c587d31d84f0)
+then supplied the complete slate. The first live advance from the 355-game
+seed used 48 requests and 10,650,056 bytes. The repeat used 22 requests and
+212,729 bytes, with zero changes. The [release check](development.md#release-decision)
+uses the full held-to-candidate difference. The 23 objects and 5,993,904
+bytes relative to the private seed alone would omit required evidence.
 
 ### Verify the first release
 

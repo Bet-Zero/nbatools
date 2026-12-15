@@ -133,6 +133,7 @@ game cannot substitute for defensive rating.
 
 The official 2026–27 TeamGameLogs total includes team-only turnovers. The
 December 10 candidate reconciles 10,729 turnovers including 559 team-only.
+Through December 14 the corresponding counts are 11,497 and 598.
 Each refresh checks team totals and the individual credits separately.
 Ty Jerome has three turnovers in `0022600302` and Walter Clayton Jr. has
 two in `0022600330`. Historical team boxes count turnovers assigned to players.

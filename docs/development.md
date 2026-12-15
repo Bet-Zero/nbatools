@@ -151,68 +151,116 @@ npm --prefix frontend audit --omit=dev --audit-level=low
 npm --prefix frontend audit --audit-level=low
 ```
 
-The reviewed source tree is `aaeb995e48c1f9a062b0d7fddeb04502bd7196d9`
-at the [public baseline](https://github.com/Bet-Zero/nbatools/commit/a7f70f74b5ab4abe26290e70d8502c3f99d5dd73).
-The [operational revision](https://github.com/Bet-Zero/nbatools/commit/506778206e48ba0365dac2b0f596cde0d5141f3b)
-passed lint, 1,828 offline tests and 339 data tests. The unchanged frontend
-passed 327 tests, the production build and both audits with no advisories.
-The review checkout restored all 65 references and all six historical roster
-inputs. Use [data and recovery](data.md) to reproduce the candidate.
+The [earlier worker checks](https://github.com/Bet-Zero/nbatools/commit/506778206e48ba0365dac2b0f596cde0d5141f3b)
+remain relevant. A separate **simulation** added a game and applied a later
+scorer correction after restoring the worker. Both layouts and both input
+paths showed Anthony Davis's assists change from 55 to 62 to 61. The current
+[live archive check](data.md#start-from-the-complete-product) is independent
+of that exercise.
 
-The real archive check at 02:17 UTC on December 13 found the same 355 finals
-and no overdue game. It used 28 reads and produced no publication. The separate
-**simulation** started from the complete product, added one game, then applied
-a correction on a clean worker restored from the first update. The two passes
-reused 969 and 985 of 990 files. Both verified 712 team sides, 30 standings,
-7,866 roles, 3,560 starts, 493 participants, 64 rookies and 10,749 inclusive
-turnovers. At 375 and 1366 px, English and the builder showed 62 then 61
-assists for Anthony Davis. The starting value was 55. An independent rookie
-starter comparison reproduced every qualifier, game, usage rate and rank.
-Failed switches rolled back and retries reused immutable objects. The monthly
-clean restore verified all 990 files and answers in 84.5 seconds.
+On December 15 a clean local build ran the ten Python 3.12 handlers from
+`@vercel/python` 42.0.0 with the production frontend built on Node 24. It
+used a signed loopback object store with the prepared physical keys and the
+real reader. The largest unpacked function was 219,233,877 bytes. The opening
+search took 1.81 / 0.08 seconds cold / warm in English and 0.92 / 0.06
+structured. The two-season quarter board took 4.80 / 1.40 seconds with
+a 16,150-byte reply. Three concurrent replies agreed, a fourth received 429
+and a subsequent request succeeded. Peak RSS was 377 MiB. A delayed storage
+read returned 504 and a retry recovered. These checks cannot establish hosted
+build size, placement, cache reuse, cost or speed.
 
 ## Release decision
 
-**Hold production.** Keep the existing site, archive and schedules in place.
-The Vercel project is on Hobby with protected previews. The account usage
-response did not establish free capacity. The rollback permission check
-returned HTTP 403. R2 account usage, storage class and credential scope
-remain unverified. Resolve these checks before staging.
+**Hold hosted changes.** Keep the site, archive, protected settings and
+schedules in place. The [accepted engine and release work](#expansion-checkpoint)
+are integrated locally. The next decision covers a single protected preview.
 
-- Verify the current Vercel Hobby entitlement, permitted use, available build,
-  invocation, CPU, memory and transfer quotas, preview access and rollback
-  permission. This build declares 10 functions against the project's recorded
-  limit of 12. Confirm remaining capacity against the 100-deployment daily
-  limit immediately before staging. Use standard
-  [GitHub-hosted runners](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
-  on the public project. Never put private backups or captures in GitHub releases.
-- Verify R2 Standard class and current account-wide usage. The
-  [free tier](https://developers.cloudflare.com/r2/pricing/) includes
-  10 GB-month, 1 million Class A and 10 million Class B operations. The
-  [December 6 receipt](https://github.com/Bet-Zero/nbatools/releases/tag/data-publication-47610713979)
-  measured 4,483,252,004 bucket bytes. This is historical evidence.
-  With a 10 MB reserve, the initial stage and 62 repetitions of the measured
-  5,537,581-byte daily delta would bring this example to 4,878,469,354 bytes.
-  The simulated failure, recovery and retry used 29 Class A and 10,024
-  Class B operations including local inventory pages. Recalculate LIST pages,
-  other traffic, monitoring and retries from the actual account. Allow for
-  separately protected storage of roughly 94 MB per worker backup plus
-  receipts and interrupted attempts. Block if any cost or permission is unclear.
+- Vercel reported an active Hobby team, protected previews and existing
+  preview R2 configuration. Confirm permitted use and remaining builds,
+  invocations, CPU, memory, transfer and daily deployments before staging.
+  The project uses 10 functions against the recorded limit of 12. The daily
+  limit is 100 deployments. The usage response did not establish headroom.
+  The live and preceding deployments were marked as rollback candidates.
+  The separate rollback permission check returned 403. Verify authority
+  without performing a rollback.
+- Confirm R2 Standard and **account-wide** storage and operations for the
+  month. The [free tier](https://developers.cloudflare.com/r2/pricing/)
+  includes 10 GB-month, 1 million Class A and 10 million Class B operations.
+  The [December 13 inventory](https://github.com/Bet-Zero/nbatools/actions/runs/49075775272)
+  plus this candidate and a 10 MB reserve would use 4,536,142,302 bucket
+  bytes. This historical projection does not measure the account. The local
+  stage used 212 creates, one LIST page, 2,780 GET and 1,993 HEAD operations.
+  Recount pages on the actual bucket and include any existing partial stage,
+  runtime reads, other traffic and retries. Keep the 90.4 MB generation backup
+  and 93.2 MB worker checkpoint private and separately recoverable.
+- Verify existing read-only runtime access and a separately authorized
+  inventory, read and create-only staging context. The protected main-only
+  environment is not a PR writer. Keep secrets, captures and backups out of
+  builds, releases, logs and PRs. Use only standard
+  [public runners](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
+  On December 15 GitHub still reported an account billing lock before runner
+  startup on the [trial](https://github.com/Bet-Zero/nbatools/actions/runs/49530189144),
+  [monitor](https://github.com/Bet-Zero/nbatools/actions/runs/49529188862) and
+  [CI rerun](https://github.com/Bet-Zero/nbatools/actions/runs/49511638162).
+  Budget settings alone do not prove that jobs can start.
 
-**Preview authorization.** Confirm the exact revision, generation and manifest.
-For the [frozen generation](data.md#rebuild-the-candidate), the maximum against
-the held inventory is 212 create-only objects including the manifest,
-41,887,328 bytes across ten origins. It reuses 779 objects. For a newer
-[verified successor](data.md#verify-the-first-release), use its exact preview
-report. Check the held manifest and all physical origins, preserve identical
-existing objects, reject conflicts and write the selected manifest last.
-Authorize only those private R2 objects and one authenticated Vercel preview.
-Keep the production alias and active pointer untouched. Use a read-only runtime,
-`DATA_SOURCE=r2`, `NBATOOLS_DATA_GENERATION` and
-`NBATOOLS_PREVIEW_CANDIDATE_MANIFEST` scoped to that preview. Leave feedback
-storage off. Test cold and warm native requests, both screen sizes, the two
-input paths, links, export, cutoff, readiness and answers. Pace the checks
-within the public client limit. A stale preview cannot qualify for production.
+**Preview authorization.** Bind the decision independently to the reviewed
+commit, [private preparation](data.md#verify-the-first-release) digest,
+generation and manifest. This candidate is
+`daily-current-4cb3fdfed3525809ee770f41` with manifest
+`707a00a87444bb6bda5b9958034064ae076bfed36bec0d445519f8cdb737f1bf`.
+Against the held inventory it reuses 779 files. At most 212 missing objects,
+42,231,508 bytes including the manifest, may be created for this preview.
+The schedule was captured at 08:00:32 UTC on December 15. At 08:00:32 UTC
+on December 16 or sooner if the slate becomes due or the evidence changes,
+refresh, requalify and confirm the new pins. Stop if any permission, cost,
+deployment protection or freshness requirement is unresolved.
+
+Only after approval, use the [bounded adapter](data.md#verify-the-first-release)
+in the trusted context. Verify the held pointer and ETag again after staging.
+Then use a fresh source-only directory, the existing authenticated CLI and the
+verified project and team IDs in `VERCEL_PROJECT_ID` and `VERCEL_ORG_ID`.
+Supply the approved full SHA and data pins as `revision`, `generation` and
+`manifest`. Never pass a write credential to Vercel.
+
+```sh
+set -eu
+test "$(git rev-parse HEAD)" = "$revision"
+test -n "$VERCEL_PROJECT_ID"
+test -n "$VERCEL_ORG_ID"
+test -n "$generation"
+test -n "$manifest"
+worktree=$(mktemp -d)
+src="$worktree/site"
+mkdir "$src"
+git archive "$revision" -- . ':(exclude)docs' ':(exclude)tests' ':(exclude)data' ':(exclude).env*' > "$worktree/source.tar"
+tar -xf "$worktree/source.tar" -C "$src"
+vercel deploy "$src" --environment preview --skip-domain \
+  --meta "reviewedGitSha=$revision" --env DATA_SOURCE=r2 \
+  --env "NBATOOLS_DATA_GENERATION=$generation" \
+  --env "NBATOOLS_PREVIEW_CANDIDATE_MANIFEST=$manifest"
+```
+
+Confirm READY, the immutable project URL, build and function sizes, team-only
+access, unchanged production alias and disabled feedback. Before any search or
+builder lookup, use the existing approved authenticated session for that exact
+origin in a protected process. The verifier first requires an anonymous block.
+It checks the actual shell, two cold/warm pairs on matching workers, health,
+freshness, readiness, every sampled game ID and four independent answers.
+
+```python
+from tools.preview_verification import verify_candidate
+
+tree = prepared / "data/generations" / generation
+print(verify_candidate(session, origin, tree, manifest))
+```
+
+A warm first call, different workers or missing measurements leave cold behavior
+unproven. Never retry to select a favorable result. Check actual usage, latency,
+sizes, memory and concurrency. Pace desktop and phone checks within the public
+limit. Check both input paths, inspection, links, saves, exports and missing
+evidence. Recheck the held pointer and production identity. Stop on failure
+without promotion, schedule changes or object deletion.
 
 **Production authorization.** After a green preview, separately approve the
 exact code and compatible fresh release, protected backup, conditional
