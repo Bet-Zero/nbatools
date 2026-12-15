@@ -22,7 +22,7 @@ def _period(tail, notes):
     return calendar
 
 
-def _milestone(name, number, stat, tail, notes, resolver, later=None):
+def _milestone(name, number, stat, tail, notes, resolver, measure=None, side="after"):
     calendar = _period(tail, notes)
     subject = [_identity(name, resolver)]
     key = _total(stat)
@@ -36,7 +36,7 @@ def _milestone(name, number, stat, tail, notes, resolver, later=None):
         having=[dict(column=key, op="ge", value=int(number))],
         rank=dict(column="last_date", order="asc", top=1, within=["player"]),
     )
-    if not later:
+    if not measure:
         return [running]
     marker = dict(
         name="dates",
@@ -45,22 +45,30 @@ def _milestone(name, number, stat, tail, notes, resolver, later=None):
         by=["player"],
         metrics=[dict(id="reached", op="min", column="last_date")],
     )
-    following = _sample(
-        "following",
+    sample = _sample(
+        "following" if side == "after" else side + "_milestone",
         calendar,
-        [_metric(later)],
+        [_metric(measure)],
         by=["player"],
         player_ids=subject,
-        boundary=dict(stage="dates", on=dict(player="player"), column="reached", op="gt"),
+        boundary=dict(
+            stage="dates",
+            on=dict(player="player"),
+            column="reached",
+            op={"before": "lt", "through": "le", "after": "gt", "from": "ge"}[side],
+        ),
     )
-    return [running, marker, following]
+    return [running, marker, sample]
 
 
 def history_line(text, notes, resolver):
     if m := re.fullmatch(rf"when did (.+?) (?:first )?reach (\d+) ({STAT})( .+)?", text):
         return _milestone(m[1], m[2], m[3], m[4] or "", notes, resolver)
-    if m := re.fullmatch(rf"({STATISTIC}) for (.+?) after reaching (\d+) ({STAT})( .+)?", text):
-        return _milestone(m[2], m[3], m[4], m[5] or "", notes, resolver, m[1])
+    if m := re.fullmatch(
+        rf"({STATISTIC}) for (.+?) (before|through|after|from) reaching (\d+) ({STAT})( .+)?",
+        text,
+    ):
+        return _milestone(m[2], m[4], m[5], m[6] or "", notes, resolver, m[1], m[3])
     if m := re.fullmatch(
         rf"running (?:total (?:of )?)?({STAT}) for (.+?) ((?:in|from|through|since|during) .+)",
         text,
@@ -142,7 +150,10 @@ def history_line(text, notes, resolver):
         rf")?first (\d+) (?:(?:appearances|games) )?after( .+)?",
         text,
     ):
-        calendar = _period(m[4] or "", notes)
+        tail = re.sub(r"\b(games?|appearances?) (?:per|for each) team\b", r"\1", m[4] or "")
+        rest, calendar, minimum = _scope(tail, notes)
+        if rest:
+            raise Unsupported("Choose a game minimum for each side of a team change.")
         col = _metric(m[1])
         sides = [
             _sample(
@@ -150,6 +161,9 @@ def history_line(text, notes, resolver):
                 calendar,
                 [col],
                 by=["player"],
+                minimums=[dict(stat="games", minimum=minimum, by=["player", "team"])]
+                if minimum > 1
+                else [],
                 window=dict(mode=side + "_move", size=int(size)),
             )
             for side, size in (("before", m[2]), ("after", m[3]))

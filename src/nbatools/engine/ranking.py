@@ -8,6 +8,12 @@ from nbatools.deadlines import remaining_query_work
 from nbatools.engine.uncertainty import Samples
 
 
+def rank_scope(top):
+    if top == 1:
+        return "the top rank"
+    return f"the top {top} ranks" if top else "the order"
+
+
 @dataclass(frozen=True)
 class RankBounds:
     possible: np.ndarray
@@ -16,6 +22,10 @@ class RankBounds:
     last: np.ndarray
     position_complete: np.ndarray
     ties_complete: np.ndarray
+    # Conditional positions retain the companions of each individual sample.
+    # A group can miss the cutoff in one timeline and lead in another.
+    case_first: np.ndarray | None
+    case_last: np.ndarray | None
 
 
 def _peer_blocks(samples, peers):
@@ -81,7 +91,7 @@ def _positions(group, peers, targets, competitors, reduce, blocks):
         # An absent, disqualified or undefined group cannot occupy a rank.
         valid = targets != np.inf
         across.at(result, group[valid], 1 + lower[valid])
-    return ranks
+    return ranks, 1 + counts[0]
 
 
 def possible_ranks(samples: Samples, within, scores, missing, may_qualify, must_qualify):
@@ -103,20 +113,28 @@ def possible_ranks(samples: Samples, within, scores, missing, may_qualify, must_
     group = samples.group
     if samples.resolved is not None:
         n = len(peers)
-        preview_low = _positions(group[:n], peers, best[:n], worst[:n], np.maximum, [])
-        preview_high = _positions(group[:n], peers, best[:n], best[:n], np.minimum, [])
+        preview_low, _ = _positions(group[:n], peers, best[:n], worst[:n], np.maximum, [])
+        preview_high, _ = _positions(group[:n], peers, best[:n], best[:n], np.minimum, [])
         best[:n] = best[samples.resolved]
         worst[:n] = worst[samples.resolved]
-    low = _positions(group, peers, best, worst, np.maximum, blocks)
-    high = _positions(group, peers, best, best, np.minimum, blocks)
+    low, case_first = _positions(group, peers, best, worst, np.maximum, blocks)
+    high, case_last = _positions(group, peers, best, best, np.minimum, blocks)
     if samples.resolved is not None:
         low = np.minimum(low, preview_low)
         high = np.maximum(high, preview_high)
+        case_first = case_last = None
     first, earliest_end = low
     last, latest_end = high
     fixed = ~possible | (guaranteed & (first == last))
     return RankBounds(
-        possible, guaranteed, first, last, fixed, ~possible | (fixed & (earliest_end == latest_end))
+        possible,
+        guaranteed,
+        first,
+        last,
+        fixed,
+        ~possible | (fixed & (earliest_end == latest_end)),
+        case_first,
+        case_last,
     )
 
 

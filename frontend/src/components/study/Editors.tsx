@@ -184,14 +184,14 @@ function Operand({
 }: {
   label: string;
   value: Test["value"];
-  cols: string[];
+  cols: Record<string, string>;
   change: (value: Test["value"]) => void;
 }) {
   return (
     <>
       <PickOne
         label={label}
-        items={{ ...options(cols), "#": "Constant" }}
+        items={{ ...cols, "#": "Constant" }}
         value={typeof value === "number" ? "#" : value}
         change={(v) => change(v === "#" ? 0 : v)}
       />
@@ -213,7 +213,7 @@ function Tests({
   change,
 }: {
   tests: Test[];
-  cols: string[];
+  cols: Record<string, string>;
   change: (v: Test[]) => void;
 }) {
   return (
@@ -251,7 +251,10 @@ function Tests({
         <Button
           size="sm"
           onClick={() =>
-            change([...tests, { column: cols[0], op: "ge", value: 0 }])
+            change([
+              ...tests,
+              { column: Object.keys(cols)[0], op: "ge", value: 0 },
+            ])
           }
         >
           Add condition
@@ -320,7 +323,7 @@ export function Calculations({
                   {f.args?.map((a, j) => (
                     <Operand
                       key={j}
-                      cols={available}
+                      cols={options(available, shape.labels)}
                       label={
                         j === 0
                           ? "First value"
@@ -336,7 +339,7 @@ export function Calculations({
                 {f.tests && (
                   <Tests
                     tests={f.tests}
-                    cols={available}
+                    cols={options(available, shape.labels)}
                     change={(tests) => update({ tests })}
                   />
                 )}
@@ -390,7 +393,7 @@ export function Calculations({
         <p>Use fractions for rates and relative changes. For 50% enter 0.5.</p>
         <Tests
           tests={stage.having ?? []}
-          cols={cols}
+          cols={options(cols, shape.labels)}
           change={(having) => change({ having })}
         />
       </details>
@@ -400,7 +403,7 @@ export function Calculations({
           <div className={styles.fields}>
             <PickOne
               label="Rank by"
-              items={cols}
+              items={options(cols, shape.labels)}
               value={rank?.column}
               empty="No ranking"
               change={(column) =>
@@ -448,7 +451,7 @@ export function Calculations({
               {rank.percentile && (
                 <PickOne
                   label="Weight peers by"
-                  items={{ equal: "Equal", ...options(cols) }}
+                  items={{ equal: "Equal", ...options(cols, shape.labels) }}
                   value={rank.weight ?? "equal"}
                   change={(weight) => apply({ weight })}
                 />

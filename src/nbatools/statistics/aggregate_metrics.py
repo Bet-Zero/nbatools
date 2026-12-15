@@ -152,17 +152,26 @@ def _safe_ratio(numerator: float | None, denominator: float | None) -> float | N
     return float(value) if math.isfinite(value) else None
 
 
-def shooting_basis(totals: dict, metric: str) -> tuple[float | None, float | None]:
+def shooting_basis(
+    totals: dict, metric: str, *, partial=False
+) -> tuple[float | None, float | None]:
     """Expose the same numerator and denominator used to calculate a shooting rate."""
     required = METRIC_DESCRIPTORS[metric].required_columns
-    if any(totals.get(k) is None for k in required):
+    if not partial and any(totals.get(k) is None for k in required):
         return None, None
+    # A missing attempt count need not erase a verified make count.
     if metric == "efg_pct":
-        return totals["fgm"] + 0.5 * totals["fg3m"], totals["fga"]
+        made = totals.get("fgm")
+        if made is not None and totals.get("fg3m") is not None:
+            return made + 0.5 * totals["fg3m"], totals.get("fga")
+        return None, totals.get("fga")
     if metric == "ts_pct":
-        return totals["pts"], 2 * (totals["fga"] + 0.44 * totals["fta"])
+        volume = None
+        if totals.get("fga") is not None and totals.get("fta") is not None:
+            volume = 2 * (totals["fga"] + 0.44 * totals["fta"])
+        return totals.get("pts"), volume
     made, attempts = required
-    return totals[made], totals[attempts]
+    return totals.get(made), totals.get(attempts)
 
 
 def aggregate_metric_value(df: pd.DataFrame, metric: str) -> float | None:

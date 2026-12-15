@@ -12,10 +12,12 @@ import re
 
 import pandas as pd
 
+from nbatools.data.action_state import select_clutch
 from nbatools.data.court_evidence import (
     EVENT_STATS,
     GAME_KEY,
-    clutch_counts,
+    clutch_credits,
+    event_counts,
     matched_stints,
     validate_events,
     validate_units,
@@ -25,6 +27,7 @@ from nbatools.data.dataframe_cache import FRAME_CACHE
 from nbatools.data.lineups import load_league_lineup_viz_for_seasons
 from nbatools.data.qualified_slices import served_slices
 from nbatools.data.schemas import normalize_season_type
+from nbatools.data.shots import AREA, SHOT_STATS, select_shots, verified_shots, verify_scoring
 from nbatools.data.verified import read_csv, verify
 from nbatools.pipeline.official_schedule import official_final_rows
 
@@ -210,9 +213,13 @@ def on_off(season: str, season_type: str, game_ids=None) -> pd.DataFrame:
     return result
 
 
+class ActionLimit(ValueError):
+    """The evidence may exist, but the verified partition exceeds the scan budget."""
+
+
 @data_generation_context()
-def clutch(games: pd.DataFrame) -> pd.DataFrame:
-    """Require every eligible game. Return only rows with qualifying credited events."""
+def action_rows(games, *, basis, shots=None, by_passer=False, detail=False, allow_subset=False):
+    """Require every requested game before projecting the selected actions."""
     keys = [*GAME_KEY, "player_id"] if "player_id" in games else GAME_KEY
     counts = []
     if games[["season", "season_type", *keys]].isna().any().any():
@@ -223,6 +230,11 @@ def clutch(games: pd.DataFrame) -> pd.DataFrame:
         proof = _proof(suffix, "events")
         if not ids <= set(proof["game_ids"]):
             raise ValueError("Missing trusted play-by-play for requested games")
+        if proof["rows"] > 100_000:
+            raise ActionLimit(
+                "This competition file exceeds the 100,000-action limit. "
+                "Select games from a smaller covered competition or use game boxes."
+            )
         events = read_csv(f"raw/play_by_play_events/{suffix}.csv", dtype={"game_id": str})
         _scope(events, season, kind)
         events["game_id"] = events.game_id.str.zfill(10)
@@ -234,9 +246,54 @@ def clutch(games: pd.DataFrame) -> pd.DataFrame:
         if len(match) != len(group):
             raise ValueError("Unmatched game or subject identity")
         subset = events[events.game_id.isin(ids)]
-        validate_events(subset, teams, players)
-        summaries = clutch_counts(subset, by_player="player_id" in games)
-        counts.append(summaries.merge(group[keys], on=keys, validate="one_to_one"))
+        actions = validate_events(subset, teams, players)
+        if detail:
+            # A raw display name may be a surname shared by teammates.
+            # Resolve each actor on the same game and side as the credit.
+            identity = [*GAME_KEY, "player_id"]
+            actors = players.set_index(identity).player_name
+            actions["player_name"] = actors.reindex(
+                pd.MultiIndex.from_frame(actions[identity])
+            ).to_numpy()
+        original = pd.concat(
+            [
+                read_csv(f"raw/court_sources/{suffix}/{gid}-cdn.csv", dtype={"gameId": str})
+                for gid in sorted(ids)
+            ],
+            ignore_index=True,
+        )
+        if basis == "shots":
+            if shots and not set(shots.assisted_by or ()) <= set(players.player_id):
+                raise ValueError("Unknown passer for the requested games")
+            verified = verified_shots(
+                actions,
+                original,
+                teams,
+                players,
+                require_location=shots is not None and shots.zone in AREA,
+            )
+            chosen = select_shots(verified, shots, by_passer=by_passer)
+            groups = [*keys, "passer_id"] if by_passer else keys
+            fields = [
+                k
+                for k in SHOT_STATS
+                if not (by_passer or shots and shots.assisted_by) or k not in {"fga", "fg3a"}
+            ]
+            summaries = event_counts(chosen, groups, fields, detail=detail)
+        else:
+            verify_scoring(actions, original)
+            summaries = clutch_credits(
+                actions[select_clutch(actions)], by_player="player_id" in games, detail=detail
+            )
+        matched = summaries.merge(group[keys], on=keys, validate="many_to_one")
+        if len(matched) != len(summaries) and not allow_subset:
+            raise ValueError("Unmatched action credit")
+        counts.append(matched)
     if not counts:
         return pd.DataFrame(columns=[*keys, "clutch_events", *EVENT_STATS])
     return pd.concat(counts, ignore_index=True)
+
+
+def clutch(games: pd.DataFrame) -> pd.DataFrame:
+    """Compatibility path for individual clutch measurements."""
+    return action_rows(games, basis="clutch", allow_subset=True)

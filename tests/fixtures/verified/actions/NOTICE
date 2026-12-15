@@ -1,0 +1,12 @@
+NBA CDN liveData play-by-play via shufinskiy/nba_data, Apache License 2.0.
+https://github.com/shufinskiy/nba_data/tree/e829d4678be1e075f99e5d41a1c5f97089be446b
+datasets/cdnnba_2025.tar.xz
+SHA-256 a5d1bed30778430816b755676649cb2e3690ea62df5d96f4d9d6e9a8b8839339
+
+NBA Tools modified each CSV by selecting 17 factual fields from three games,
+preserving source values and record order and writing UTF-8 with LF line endings.
+No descriptions, commentary, names or calculated statistics are included.
+Game IDs have the original representation. Pad on the left to ten digits.
+Use orderNumber for chronology. actionNumber identifies an event.
+See tools/review_actions.py for the raw and projected per-game hashes
+and the offline replay against independently pinned team and player boxes.

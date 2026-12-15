@@ -10,7 +10,7 @@ from nbatools.engine.analysis import AnalysisRequest, StatLine
 from nbatools.engine.groups import Batch
 from nbatools.engine.models import MissingGroup, PlayerGameResult, PlayerRow
 from nbatools.engine.qualification import eligible_rows
-from nbatools.engine.ranking import RankBounds, possible_ranks, verified_order
+from nbatools.engine.ranking import RankBounds, possible_ranks, rank_scope, verified_order
 from nbatools.engine.selection import UnsupportedOperation
 from nbatools.engine.summary import RATES, games, measurement, number, sample
 from nbatools.engine.support import explain
@@ -89,11 +89,18 @@ def legacy_ranking(request):
         or request.subject not in request.groups
     ):
         return None
+    columns = legacy_columns(request, MEASURES)
+    if not columns:
+        return None
+    return StatLine(version=VERSION, measures=columns, rank_by=columns[0])
+
+
+def legacy_columns(request, measures):
     metric, calc = request.metric, request.calculation
     # A subject occurs once per game. These older API names express the
     # same operations on this grain, even if the request chose a different
     # metric for its supporting sample.
-    if calc in {"count", "distinct_games", "team_games"}:
+    if calc in {"count", "games", "distinct_games", "team_games"}:
         columns = ["games"]
     elif calc in {"wins", "losses"}:
         columns = [calc]
@@ -104,12 +111,10 @@ def legacy_ranking(request):
             calc = "rate"
         columns = [
             spec.id
-            for spec in MEASURES.values()
+            for spec in measures.values()
             if (spec.metric, spec.calculation) == (metric, calc)
         ]
-    if not columns:
-        return None
-    return StatLine(version=VERSION, measures=columns, rank_by=columns[0])
+    return columns
 
 
 def totals_for(batch, rows, inputs):
@@ -349,6 +354,12 @@ def possible_entrants(request, assessment, keys, matched, possible):
     return tuple(names)
 
 
+def possible_additions(entrants, count):
+    rest = count - len(entrants) if count is not None else 0
+    more = f" and {rest} more" if rest else ""
+    return f"Possible additions include {', '.join(entrants)}{more}."
+
+
 def explain_certainty(request, plan, selection, assessment, order, extra, entrants):
     if assessment.complete and selection.unresolved is not None:
         selection.note(
@@ -356,7 +367,7 @@ def explain_certainty(request, plan, selection, assessment, order, extra, entran
             "Sample counts cover verified games only."
         )
     if assessment.rank_complete is False:
-        scope = f"the top {plan.top} ranks" if plan.top else "the order"
+        scope = rank_scope(plan.top)
         direction = "lowest" if request.rank == "asc" else "highest"
         label = MEASURES[plan.rank_by].label
         if len(order):
@@ -376,9 +387,7 @@ def explain_certainty(request, plan, selection, assessment, order, extra, entran
                 f"Top {plan.top} membership is secure for {confirmed} of {len(order)} {noun}."
             )
         if entrants:
-            rest = assessment.additions - len(entrants)
-            more = f" and {rest} more" if rest else ""
-            selection.note(f"Possible additions include {', '.join(entrants)}{more}.")
+            selection.note(possible_additions(entrants, assessment.additions))
     if not assessment.complete and any(v[order].any() for v in assessment.changed.values()):
         selection.note("Uncertain values use verified games only.")
     if extra:

@@ -104,6 +104,7 @@ it("reopens a shared drill from its resolved settings and generation, omitting p
   render(<App />);
   expect(await screen.findByText("35.37 PPG")).toBeVisible();
   expect(submit).toHaveBeenCalledExactlyOnceWith("/structured-query", page);
+  expect(window.location.hash).toBe(url.hash);
 });
 
 it("rejects malformed, private and unbounded links before submitting a search", async () => {
@@ -625,4 +626,185 @@ it("confines player contexts to the named side throughout links, evidence and ex
   for (const key of ["role", "position", "rookie", "pts"])
     expect(csv).toContain("opponent_1642844_" + key);
   expect(report(fixture, "txt")).toContain("opponent 1642844 role bench");
+});
+
+it("keeps a disputed period denominator visible through the original answer and exports", () => {
+  const row = {
+    ...result.rows[0],
+    sample: {
+      ...sample,
+      total: null,
+      average: null,
+      numerator: 113,
+      denominator: null,
+    },
+    value: null,
+    answer_value: null,
+    evidence: {
+      sample_complete: true,
+      membership_complete: true,
+      eligibility_complete: true,
+      position_complete: null,
+      ties_complete: null,
+      verified_rank: null,
+      verified_tied: null,
+      rank_range: null,
+      uncertain_measures: ["fg_pct"],
+      missing: ["fg_pct"],
+      value_ranges: { fg_pct: [113 / 253, 113 / 252] as [number, number] },
+      rate_ranges: { fg_pct: [null, [252, 253]] as [null, [number, number]] },
+    },
+  };
+  const fixture: GameResult = {
+    ...result,
+    request: {
+      ...result.request,
+      period: "Q2",
+      metric: "fg_pct",
+      calculation: "rate",
+      steps: [],
+    },
+    period_measure: "fg_pct",
+    definition_version: "2.1",
+    complete: false,
+    membership_complete: true,
+    unit: "FG%",
+    drill: null,
+    has_more: false,
+    rows: [row],
+    matched: row.sample,
+    qualified: row.sample,
+  };
+  render(<GameAnswer result={fixture} onOpen={vi.fn()} onPage={vi.fn()} />);
+  expect(screen.getAllByText(/No exact value/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/113 \/ 252–253/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/Within 44.66%–44.84%/).length).toBeGreaterThan(0);
+  const csv = report(fixture, "csv");
+  expect(csv).toContain("fg_pct_denominator_min");
+  expect(csv).toContain("fg_pct_denominator_max");
+  expect(csv).toContain("No exact value");
+  expect(report(fixture, "txt")).toContain("253");
+  expect(JSON.parse(report(fixture, "json")).result.rows[0]).toEqual(row);
+});
+
+it("keeps a supporting total range beside a period average and exports both bounds", () => {
+  const empty = { ...sample, total: null, average: null };
+  const fixture: GameResult = {
+    ...result,
+    request: {
+      ...result.request,
+      period: "Q2",
+      metric: "fga",
+      calculation: "average",
+      steps: [],
+    },
+    period_measure: "avg_fga",
+    unit: "FGA / Q2",
+    drill: null,
+    complete: false,
+    membership_complete: true,
+    has_more: false,
+    rows: [{
+      ...result.rows[0],
+      value: null,
+      answer_value: null,
+      sample: empty,
+      evidence: {
+        sample_complete: true,
+        membership_complete: true,
+        eligibility_complete: true,
+        position_complete: null,
+        ties_complete: null,
+        verified_rank: null,
+        verified_tied: null,
+        rank_range: null,
+        missing: ["avg_fga","total_fga"],
+        uncertain_measures: ["avg_fga","total_fga"],
+        value_ranges: { avg_fga: [113/38,114/38], total_fga: [113,114] },
+      },
+    }],
+    matched: empty,
+    qualified: empty,
+  };
+  render(<GameAnswer result={fixture} onOpen={vi.fn()} onPage={vi.fn()} />);
+  expect(screen.getAllByText(/Within 113–114/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/Within 2.97–3.00/).length).toBeGreaterThan(0);
+  const csv = report(fixture, "csv");
+  for (const k of ["avg_fga", "total_fga"]) {
+    expect(csv).toContain(k + "_min");
+    expect(csv).toContain(k + "_max");
+  }
+});
+
+it("names an unconfirmed qualifier without showing a row and retains the notice in text", () => {
+  const fixture: GameResult = {
+    ...result,
+    request: {
+      ...result.request,
+      period: "Q2",
+      metric: "fg_pct",
+      calculation: "rate",
+      min_attempts: 253,
+      steps: [],
+    },
+    period_measure: "fg_pct",
+    group_count: 0,
+    complete: false,
+    membership_complete: false,
+    additional_possible_groups: 1,
+    possible_entrants: ["Test Player"],
+    notes: ["Possible additions include Test Player."],
+    drill: null,
+    has_more: false,
+    rows: [],
+    qualified: { ...sample, performances: 0, players: 0 },
+  };
+  render(<GameAnswer result={fixture} onOpen={vi.fn()} onPage={vi.fn()} />);
+  expect(screen.getByRole("note")).toHaveTextContent("The qualifying groups may change.");
+  expect(screen.getByRole("note")).toHaveTextContent("Possible additions include Test Player.");
+  expect(screen.queryByRole("table")).toBeNull();
+  expect(report(fixture, "txt")).toContain("Possible additions include Test Player.");
+  expect(report(fixture, "csv")).toContain("additional_possible_groups");
+});
+
+it("exports a guaranteed position without inventing a tie size for a bounded score", () => {
+  const fixture: GameResult = {
+    ...result,
+    request: { ...result.request, period: "Q1", rank: "desc", steps: [] },
+    period_measure: "avg_pts",
+    complete: false,
+    membership_complete: true,
+    rank_complete: false,
+    drill: null,
+    has_more: false,
+    rows: [{
+      ...result.rows[0],
+      value: 3,
+      rank: 1,
+      tied: null,
+      evidence: {
+        sample_complete: true,
+        membership_complete: true,
+        eligibility_complete: true,
+        position_complete: true,
+        ties_complete: false,
+        verified_rank: 1,
+        verified_tied: null,
+        rank_range: null,
+        uncertain_measures: [],
+        value_ranges: {},
+      },
+    }],
+  };
+  const text = report(fixture, "txt");
+  expect(text).toContain("verified position 1");
+  expect(text).toContain("position status Confirmed");
+  expect(text).not.toContain("verified tie size");
+  expect(text).toContain("tie status Uncertain");
+  fixture.rows[0].rank = null;
+  Object.assign(fixture.rows[0].evidence!, {
+    position_complete: false, verified_rank: null, rank_range: [1, 2],
+  });
+  render(<GameAnswer result={fixture} onOpen={vi.fn()} onPage={vi.fn()} />);
+  expect(screen.getByText("Possible rank 1–2")).toBeVisible();
 });

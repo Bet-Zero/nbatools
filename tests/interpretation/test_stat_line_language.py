@@ -222,3 +222,29 @@ def test_unbounded_free_throw_rate_is_a_ratio_unless_explicit_percent(number):
         f"Stat lines with free throw attempt rate >= {number} and 3+ rebounds per game in 2023-24"
     )
     assert q.analysis.having[0].value == 1.5
+
+
+def test_recent_attempt_rate_and_qualified_team_appearances():
+    q, _ = interpret("Top 6 FTA rate last 30 games in 2023-24", resolver=lambda _: ())
+    assert q.metric == "fta_rate" and q.steps[0].last == 30 and q.limit == 6
+    for words in [
+        "FTA rate last 30 games minimum 10 games per team",
+        "free throw attempt rate minimum 10 games per team over the last 30 games",
+    ]:
+        line = ask("Top 6 " + words + " in 2023-24")
+        assert line.analysis.rank_by == "fta_rate" and line.analysis.top == 6
+        assert line.steps[0].last == 30
+        (rule,) = line.analysis.minimums
+        assert rule.by == ("player", "team") and rule.minimum == 10
+
+
+def test_both_sides_of_a_move_have_the_requested_team_floor():
+    q, _ = interpret(
+        "Compare rebounds per game in the last 17 appearances before each team change "
+        "with the first 12 after in 2023-24 minimum 10 games per team",
+        resolver=lambda _: (),
+    )
+    assert [s.window.size for s in q.stages[:2]] == [17, 12]
+    for stage in q.stages[:2]:
+        (rule,) = stage.minimums
+        assert rule.by == ("player", "team") and rule.minimum == 10

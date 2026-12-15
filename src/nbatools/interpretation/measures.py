@@ -27,7 +27,7 @@ TERMS = {
     "fg3a": "3pa|3pta|3 point attempts|3 pointers attempted|threes attempted",
     "ftm": "free throws made|made free throws|free throws|free throw",
     "fta": "free throw attempts|free throws attempted",
-    "fta_rate": "free throw attempt rate|free throw rate|fta per fga|fta/fga|ftr",
+    "fta_rate": "free throw attempt rate|free throw rate|fta rate|fta per fga|fta/fga|ftr",
     "fg_pct": "field goal percentage|field goal %|field goal%|fg%|fg percentage",
     "fg3_pct": "3p%|3pt%|3 point percentage|3 point %|3 point%",
     "ft_pct": "ft%|free throw percentage|free throw %|free throw%",

@@ -11,6 +11,7 @@ from nbatools.engine.models import (
     Condition,
     Group,
     Last,
+    Period,
     PlayerGameRequest,
     Positive,
     Season,
@@ -124,8 +125,43 @@ class Window(_Input):
         return self
 
 
+PeriodScope = Period | Literal["quarters", "halves"]
+
+
+RecordBasis = Literal["game", "shots", "clutch"]
+
+
+class ShotScope(_Input):
+    zone: Literal["all", "two", "three", "corner", "left_corner", "right_corner", "above_break"] = (
+        "all"
+    )
+    period: Period | None = None
+    clutch: bool = Field(default=False, strict=True)
+    assisted_by: tuple[Positive, ...] | None = Field(default=None, min_length=1, max_length=64)
+
+    @model_validator(mode="after")
+    def consistent(self) -> Self:
+        if self.assisted_by and len(set(self.assisted_by)) != len(self.assisted_by):
+            raise ValueError("Choose distinct credited passers")
+        if self.clutch and self.period in {"Q1", "Q2", "Q3", "H1"}:
+            raise ValueError("Clutch actions require the fourth quarter or overtime")
+        return self
+
+
+class RecordSelection(AnalysisRequest):
+    """Internal selection with the same validation and floors as game stat lines."""
+
+    named_sample = True
+    period: PeriodScope | None = None
+    basis: RecordBasis = "game"
+    shots: ShotScope | None = None
+
+
 class Games(Source):
     kind: Literal["games"]
+    period: PeriodScope | None = None
+    basis: RecordBasis = "game"
+    shots: ShotScope | None = None
     subject: Literal["player", "team"] = "player"
     player_ids: tuple[Positive, ...] | None = None
     team_ids: tuple[Positive, ...] | None = None
@@ -158,8 +194,11 @@ class Games(Source):
 
     def selection(self):
         """Validate subject, dates, conditions, ids, grouping and floors through v1."""
-        return AnalysisRequest(
+        return RecordSelection(
             subject=self.subject,
+            period=self.period,
+            basis=self.basis,
+            shots=self.shots,
             season=self.season,
             end_season=self.end_season,
             season_type=self.season_type,

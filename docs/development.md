@@ -55,6 +55,47 @@ both inputs. In Chromium at 375 and 1366 px, verify answers, keyboard and touch,
 paging, log inspection, edits, saved questions, reopened links, export scope,
 zero matches, ambiguity, timeout and stale-response recovery.
 
+To repeat the larger milestone checks without a data generation, run
+`.venv/bin/python tests/engine/test_milestone_histories.py 2100 900`.
+The two seeds cover 2,100 scoring and rebound trials and 900 shooting
+trials. Each uses every resolution of the disputed appearances in that
+fixture. Check the displayed values, IDs, rank, cutoff and later stages
+against the independently enumerated histories.
+
+### Reproduce the action sample offline
+
+Start with the [held generation](data.md#reproduce-the-held-generation). The
+[three-game extract](../tests/fixtures/verified/actions) retains 17 source
+fields and all 1,750 records from the public Apache 2.0 archive. It omits
+play descriptions and names. Resolve identities from the held final boxes.
+The following commands create a separate local review generation in a new
+directory. Allow about 410 MiB for the local copy. No network, credentials,
+active pointer or other rebuild inputs are needed.
+
+```sh
+.venv/bin/python -m pytest -q tests/integration/test_review_actions.py
+base="$NBATOOLS_DATA_ROOT/data/generations/$NBATOOLS_DATA_GENERATION"
+work="$(mktemp -d)/actions"
+generation=$(.venv/bin/python -m tools.review_actions --base "$base" --work "$work") || exit 1
+(
+  export DATA_SOURCE=local NBATOOLS_DATA_ROOT="$work" NBATOOLS_DATA_GENERATION="$generation"
+  .venv/bin/python -m pytest -q -m needs_data tests/engine/test_action_studies.py \
+    tests/engine/test_court.py::test_clutch_actors_and_before_action_margin
+  .venv/bin/nbatools-cli query "Top 5 players by assisted corner threes by shooter and passer in games 0022500003 0022500622 and 0022500726"
+)
+```
+
+The tool checks the held manifest and source hashes, replays the existing
+normalizer, checks both sides and player credits and validates the new tree.
+To verify all three projections against an independently obtained pinned
+archive, add `--archive /path/to/cdnnba_2025.tar.xz` when creating a fresh
+review directory. The [source notice](../tests/fixtures/verified/actions/NOTICE)
+and [per-game pins](../tools/review_actions.py) identify the upstream bytes.
+Without that archive all three games can be checked against their pins
+and the final boxes, but the upstream extraction cannot be independently
+repeated. This layer exercises actions, shots and assists only. The clocks
+candidate includes additional evidence and has its own manifest.
+
 ## Performance and costs
 
 Measure in fresh processes after a change to readers, selection, ranking or
@@ -63,6 +104,25 @@ filter and a career. Use `tools.measure_search` with the same JSON the client
 sends. The first call includes application imports. The second reuses process
 caches. File opens include verification. Local timings cannot establish network
 or platform latency.
+
+To repeat the largest regular-season period checks, select a restored local
+generation, then run each command from the repository root.
+
+```sh
+for scope in quarters halves; do
+  .venv/bin/python tests/engine/period_scaling.py "$scope" | .venv/bin/python -m tools.measure_search
+done
+for copies in 1 2 3 4; do
+  .venv/bin/python tests/engine/period_scaling.py "$copies"
+done
+```
+
+The first loop uses both real seasons. The second substitutes disjoint copies
+of the verified 2025–26 regular season in memory and scales the attempt floor.
+Compare the normalized leaderboard hashes for one through three copies. The
+fourth must stop at the 300,000-record limit. This tests expansion, memory and
+ranking on controlled inputs. It cannot measure remote reads or certify other
+seasons.
 
 The query functions have 1,024 MiB and 20 seconds. The native handler allows
 17 seconds including a 0.5-second response reserve. Keep serialized replies
@@ -81,8 +141,9 @@ on its warm run and disclosed incomplete evidence.
 
 ## Release checks
 
-CI targets `main`, the clean successor and the accepted A mirror. The review
-branch disables automatic Git deployments. Use a full clone and read-only CI.
+CI checks PRs against `main`, the clean successor, the accepted A mirror and
+the accepted B/C branch. The review branches disable automatic Git deployments.
+Use a full clone and read-only CI.
 Run the five checks above after `make setup`, then both audits.
 
 ```sh
@@ -182,24 +243,22 @@ only after the next real automatic update is visible on the website within
 
 ## Expansion checkpoint
 
-Claude passed Delivery A at `14066bbf85d5b347f2bab89d4acfd3e0bea87143`.
-Its public mirror `8386032e` has an identical tree over rebuild `721f5f4a`
-with public commit metadata. On held `qualified-current-core-2026-v2-20261205`
-the plain FG% boards improved from 0/30 to 29/30 complete. The earlier
-3/30 mixed in playoff boards. With the separate per-game attempt filter
-the improvement was 3/30 to 30/30. Candidate `clocks-92425ddae92e39a0e060630d`
-is builder evidence only.
+Claude passed A at `14066bbf` (identical public tree `8386032e`) and
+[B/C in #855](https://github.com/Bet-Zero/nbatools/pull/855#issuecomment-7707579762)
+at `4e40d5371007b5d5189e2d1b5e19aab7a716f8bb`. Keep [pandas](#local-calculator-comparison).
+Next is focused independent re-review of [D in draft #857](https://github.com/Bet-Zero/nbatools/pull/857).
+Compare the [reviewed D revision](https://github.com/Bet-Zero/nbatools/pull/857#issuecomment-7726419149)
+`533b043544cc689686e3daa81c58f72c32187eeb` with `codex/nba-tools-d-production-gate`.
+Code and tests through `f1f9c540d417b9b6a3c6e32f590deeec157ad84c` address
+milestone histories and ranks, pre-action clutch, period parity and memory limits.
 
-[Draft #855](https://github.com/Bet-Zero/nbatools/pull/855) compares
-`codex/nba-tools-bc-production-gate` with the accepted mirror. Code through
-`45df6615246fb2487b59c7c524133d6a48aa639a` implements both carryovers and
-[B/C](architecture.md#named-stages) locally. Keep [pandas](#local-calculator-comparison).
-Use the exact PR head for one independent B/C review under the
-[agreed plan](engine-expansion-plan.md#6-deliveries-b-through-d).
-Record the verdict and generation before proceeding. No Claude result yet.
-[Draft #856](https://github.com/Bet-Zero/nbatools/pull/856) needs a separate,
-authorized default-branch bootstrap and confirmed included Claude access.
-Keep D, deployment and release qualification separate.
+Repeat the [focused checks](#player-game-checks) on `qualified-current-core-2026-v2-20261205`
+and [replay the three games offline](#reproduce-the-action-sample-offline).
+Also check `clocks-92425ddae92e39a0e060630d` where available. Record the verdict
+with the actual revisions and generations. No release.
+[Draft #856](https://github.com/Bet-Zero/nbatools/pull/856) at `945ccc8f`
+stays inactive pending confirmed included Claude access and separately
+authorized, deployment-safe default-branch setup.
 
 ## Stat-line checks
 

@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from nbatools.data.action_state import current_clutch_definition
 from nbatools.data.schemas import (
     LEAGUE_LINEUP_VIZ_REQUIRED_COLUMNS,
     PLAY_BY_PLAY_EVENT_REQUIRED_COLUMNS,
@@ -486,8 +487,8 @@ def _validate_clutch_stats_df(
         if validated[col].isna().any():
             raise ValueError(f"{dataset} {col} has invalid numeric values")
 
-    if not validated["clutch_window"].isin([1]).all():
-        raise ValueError(f"{dataset} clutch_window must be 1")
+    if not current_clutch_definition(validated).all():
+        raise ValueError(f"Obsolete {dataset} definition. Rebuild from verified play-by-play.")
     if not validated["clutch_source_trusted"].dropna().isin([0, 1]).all():
         raise ValueError(f"{dataset} clutch_source_trusted must be 0/1")
     if (validated["clutch_events"] < 1).any():

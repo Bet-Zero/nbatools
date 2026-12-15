@@ -1,3 +1,5 @@
+import type { GameStage, PeriodScope } from "../../api/study";
+import { allowsMetric, isAction, isCollection } from "../../lib/records";
 import type {
   Basis,
   Condition,
@@ -52,7 +54,8 @@ interface Props {
   depth?: number;
   single?: boolean;
   forPlayer?: boolean;
-  period?: GameRequest["period"];
+  period?: PeriodScope | null;
+  sample?: GameStage;
   basis?: Basis;
 }
 
@@ -62,8 +65,9 @@ function StatFields({
   subject,
   forPlayer,
   period,
+  sample,
   basis = "game",
-}: Pick<Props, "subject" | "forPlayer" | "basis" | "period"> & {
+}: Pick<Props, "subject" | "forPlayer" | "basis" | "period" | "sample"> & {
   step: Threshold & { comparison?: Comparison };
   update: (step: Draft) => void;
 }) {
@@ -73,14 +77,20 @@ function StatFields({
   const owner = step.owner ?? "subject";
   const isPlayer = forPlayer || (subject !== "team" && owner === "subject");
   const unit = thresholdUnit(step.stat);
+  const action = sample && isAction(sample);
+  const supplied = (key: Metric) =>
+    action
+      ? allowsMetric(sample, key) && key !== "win_pct"
+      : measureAllowed(basis, key);
   const incompatible = (key: Metric) =>
+    !supplied(key) ||
     (!isPlayer && playerOnly.has(key)) ||
     (ratings.has(key) && (isPlayer || !!period));
   const invalid = incompatible(step.stat);
   const min = basis === "lineup" ? 10 : negative.has(step.stat) ? -100000 : 0;
   return (
     <div className={styles.fields}>
-      {!forPlayer && basis === "game" && (
+      {!forPlayer && basis === "game" && (!action || owner !== "subject") && (
         <label>
           Applies to
           <select
@@ -113,7 +123,7 @@ function StatFields({
           {Object.keys(metricLabels).map((name) => {
             const key = name as Metric;
             return (
-              measureAllowed(basis, key) &&
+              supplied(key) &&
               (period || !key.startsWith("final_") || step.stat === key) &&
               (basis === "game" || !ratings.has(key)) && (
                 <option key={key} value={key} disabled={incompatible(key)}>
@@ -222,6 +232,7 @@ function Editor({
   subject,
   forPlayer,
   period,
+  sample,
   basis,
   depth = 1,
 }: Omit<Props, "steps" | "onChange"> & {
@@ -236,6 +247,7 @@ function Editor({
         subject={subject}
         forPlayer={forPlayer}
         period={period}
+        sample={sample}
         basis={basis}
       />
     );
@@ -260,6 +272,7 @@ function Editor({
         <Filters
           steps={step.conditions}
           period={period}
+          sample={sample}
           basis={basis}
           single={step.op === "not"}
           names={names}
@@ -274,7 +287,7 @@ function Editor({
   if ("wl" in step)
     return (
       <label>
-        Outcome
+        {period || (sample && isAction(sample)) ? "Final outcome" : "Outcome"}
         <select
           value={step.wl}
           onChange={(e) => update({ wl: e.target.value as "W" | "L" })}
@@ -347,6 +360,13 @@ function Editor({
           >
             {Object.entries(contexts)
               .filter(([field]) => !forPlayer || individual.has(field))
+              .filter(
+                ([field]) =>
+                  !sample ||
+                  !isAction(sample) ||
+                  field === "role" ||
+                  field === step.field,
+              )
               .map(([field, item]) => (
                 <option
                   key={field}
@@ -468,8 +488,10 @@ export default function Filters({
   single,
   forPlayer,
   period,
+  sample,
   basis = "game",
 }: Props) {
+  const action = sample && isAction(sample);
   const full =
     steps.length >= (single ? 1 : forPlayer ? 8 : depth === 1 ? 32 : 16);
   const add = (step: Draft) => onChange([...steps, step]);
@@ -494,6 +516,7 @@ export default function Filters({
             names={names}
             depth={depth}
             period={period}
+            sample={sample}
             basis={basis}
             forPlayer={forPlayer}
           />
@@ -549,12 +572,14 @@ export default function Filters({
             </Button>
           ) : (
             <>
-              {depth === 1 && (
-                <Button size="sm" onClick={() => add({ last: 10 })}>
-                  + Last games
-                </Button>
-              )}
-              {basis === "game" && (
+              {depth === 1 &&
+                !isCollection(sample?.period) &&
+                !sample?.by?.includes("passer") && (
+                  <Button size="sm" onClick={() => add({ last: 10 })}>
+                    + Last games
+                  </Button>
+                )}
+              {basis === "game" && !action && (
                 <Button
                   size="sm"
                   disabled={!!period}
@@ -566,7 +591,7 @@ export default function Filters({
               <Button size="sm" onClick={() => add({ venue: "home" })}>
                 + Venue
               </Button>
-              {basis === "game" && (
+              {basis === "game" && (!action || subject !== "team") && (
                 <Button
                   size="sm"
                   onClick={() =>

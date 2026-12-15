@@ -3,8 +3,10 @@
 from collections import Counter
 from dataclasses import dataclass
 
+from nbatools.data.period_samples import PeriodCache, PeriodLimit
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine import player_games
+from nbatools.engine.selection import UnsupportedOperation
 from nbatools.engine.study.games import game_table, source_fields
 from nbatools.engine.study.match import compare, derive
 from nbatools.engine.study.models import Derive, Games, Match, Ratings, StudyRequest
@@ -30,11 +32,17 @@ def evaluate(request: StudyRequest, *, inspect=False) -> Study:
             key = stage.read_request().model_dump_json()
             reads[key] += 1
             fields.setdefault(key, set()).update(source_fields(stage))
+    # A comparison can pair a boundary-limited sample with a plain
+    # baseline that contains the same game. Keep the decision identity
+    # on both sides, including any intervening summaries or formulas.
+    linked = any(isinstance(s, Games) and s.boundary for s in request.stages)
     # Reuse shared evidence for repeated selections (e.g. adjacent team spells).
     # Only retain frames between their first and last use.
     cache = {}
+    periods = PeriodCache()
     work = 0
     cells = 0
+    parents = {name for shape in shapes.values() for name in shape.parents}
     for stage in request.stages:
         remaining_query_work()
         shape = shapes[stage.name]
@@ -42,12 +50,22 @@ def evaluate(request: StudyRequest, *, inspect=False) -> Study:
             req = stage.read_request()
             key = req.model_dump_json()
             if key not in cache:
-                cache[key] = player_games.read_games(req, fields[key])
+                extras = {"period_cache": periods} if req.period else {}
+                if req.basis in {"clutch", "shots"} and inspect:
+                    extras["action_detail"] = True
+                cache[key] = player_games.read_games(req, fields[key], **extras)
+            elif req.period:
+                # Reusing input does not eliminate the second stage's own
+                # selections or the records kept for its inspection.
+                try:
+                    periods.reserve(len(cache[key].season.rows))
+                except PeriodLimit as exc:
+                    raise UnsupportedOperation(str(exc)) from exc
             source = cache[key]
             cutoffs[stage.name] = source.season.cutoff
             work += len(source.season.rows)
             guard(work, 2_000_000, "source records across samples")
-            table = game_table(stage, shape, source, tables, inspect)
+            table = game_table(stage, shape, source, tables, inspect, linked=linked)
             reads[key] -= 1
             if not reads[key]:
                 del cache[key]
@@ -65,12 +83,21 @@ def evaluate(request: StudyRequest, *, inspect=False) -> Study:
 
             table = aggregate(stage, shape, tables[stage.source])
         if shape.parents:
+            for name in shape.parents:
+                for key, omitted in tables[name].omitted.items():
+                    table.omitted.setdefault(key, {}).update(omitted)
+                    if key not in table.keys or table.keys[key].isin(omitted).any():
+                        table.open_keys = True
+                    table.note(f"Some {key} histories in {name} could not be resolved.")
             table.rating_date = max(
                 (tables[p].rating_date for p in shape.parents if tables[p].rating_date),
                 default=None,
             )
+        room = 5_000_000 - cells
+        guard(len(table.samples.group) * len(shape.columns), room, "intermediate cells")
+        tables[stage.name] = finish(
+            stage, table, dependent_budget=room if stage.name in parents else 0
+        )
         cells += len(table.samples.group) * len(shape.columns)
-        guard(cells, 5_000_000, "intermediate cells")
-        tables[stage.name] = finish(stage, table)
         remaining_query_work()
     return Study(request, tables, cutoffs)

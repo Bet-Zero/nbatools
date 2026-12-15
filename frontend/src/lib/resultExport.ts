@@ -1,4 +1,5 @@
-import type { SearchResult, StudyResult } from "../api/study";
+import { sourceLabel } from "./records";
+import type { SearchResult, StudyResult, Support } from "../api/study";
 import { studyTitle } from "./studies";
 import type { GameResult, Participant, ResultRow } from "../api/search";
 import { displayUnit, placement, valueText } from "./resultDisplay";
@@ -55,8 +56,10 @@ function status(certain?: boolean | null) {
 
 function evidenceFields(row: ResultRow, result: GameResult): ReportRow {
   const e = row.evidence;
-  const { position, tied, certain, tiesCertain } = placement(result, row);
+  const { position, certain, tiesCertain } = placement(result, row);
   const cells: ReportRow = {};
+  // The original export reserves this pair for a settled rank AND tie.
+  // A known position alone is retained with its own explicit status below.
   if (certain && tiesCertain) {
     cells.rank = row.rank;
     cells.tied = row.tied;
@@ -67,7 +70,7 @@ function evidenceFields(row: ResultRow, result: GameResult): ReportRow {
     cells.tie_status = status(e.ties_complete);
     if (!certain || !tiesCertain) {
       cells.verified_position = position;
-      cells.verified_tie_size = position == null ? null : tied;
+      cells.verified_tie_size = position == null ? null : e.verified_tied;
       if (e.rank_range)
         [cells.best_position, cells.worst_position] = e.rank_range;
     }
@@ -75,6 +78,14 @@ function evidenceFields(row: ResultRow, result: GameResult): ReportRow {
   cells.sample_status = status(e.sample_complete);
   cells.eligibility_status = status(e.eligibility_complete);
   cells.membership_status = status(e.membership_complete);
+  if (e.missing?.length) cells.missing_measures = e.missing.join(", ");
+  for (const [key, bounds] of Object.entries(e.rate_ranges ?? {})) {
+    bounds.forEach((range, i) => {
+      if (!range) return;
+      const part = key + (i ? "_denominator" : "_numerator");
+      [cells[part + "_min"], cells[part + "_max"]] = range;
+    });
+  }
   if (e.uncertain_measures.length)
     cells.uncertain_measures = e.uncertain_measures.join(", ");
   for (const [measure, range] of Object.entries(e.value_ranges)) {
@@ -188,7 +199,7 @@ export function report(
     ...(result.definition_version && {
       definition_version: result.definition_version,
       resolved_request: JSON.stringify(result.request),
-      qualified_groups: result.qualified_group_count ?? null,
+      qualified_groups: result.qualified_group_count ?? result.group_count,
     }),
     metric: result.request.metric,
     unit: displayUnit(result),
@@ -277,6 +288,35 @@ export function download(content: string, filename: string, type: string) {
   window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 }
 
+function supportingFields(result: StudyResult, record: Support): ReportRow {
+  const stage = result.request.stages.find((s) => s.name === record.stage);
+  const g = record.game;
+  if (!g || stage?.kind !== "games") return {};
+  const flat: ReportRow = {
+    record_type: sourceLabel(stage),
+    game_date: g.game_date,
+    team: g.team_abbr,
+    team_id: g.team_id,
+    opponent: g.opponent_team_abbr,
+    opponent_id: g.opponent_team_id,
+    venue: g.venue,
+    final_outcome: g.wl,
+    player_id: g.player_id ?? null,
+    player: g.player_name ?? null,
+  };
+  for (const [prefix, values] of [
+    ["stats", g.stats],
+    ["action", record.action],
+    ["context", record.context],
+  ] as const) {
+    for (const [key, value] of Object.entries(values ?? {})) {
+      flat[prefix + "." + key] =
+        typeof value === "boolean" ? Number(value) : value;
+    }
+  }
+  return flat;
+}
+
 function studyReport(
   result: StudyResult,
   format: "csv" | "json" | "txt",
@@ -297,6 +337,8 @@ function studyReport(
     notes: result.notes.join(" · "),
     unmatched: JSON.stringify(result.unmatched),
     possible_entrants: JSON.stringify(result.possible_entrants),
+    withheld: JSON.stringify(result.withheld ?? []),
+    support_scope: result.support?.scope ?? null,
   };
   const records: ReportRow[] = result.rows.map((row) => ({
     ...context,
@@ -310,6 +352,16 @@ function studyReport(
     rank: row.rank,
     tied: row.tied,
     verified_position: row.evidence.verified_rank,
+    ...(row.evidence.rank_range && {
+      best_position: row.evidence.rank_range[0],
+      worst_position: row.evidence.rank_range[1],
+    }),
+    ...Object.fromEntries(
+      Object.entries(row.evidence.value_ranges).flatMap(([key, range]) => [
+        ["minimum." + key, range[0]],
+        ["maximum." + key, range[1]],
+      ]),
+    ),
     evidence: JSON.stringify(row.evidence),
     missing: row.missing.join(", "),
     denominators: JSON.stringify(row.rate_inputs),
@@ -321,6 +373,7 @@ function studyReport(
         ...records[0],
         source: record.stage,
         game_id: record.game?.game_id ?? null,
+        ...supportingFields(result, record),
         record: JSON.stringify(record),
         supporting_groups: JSON.stringify(result.support!.links),
       }))

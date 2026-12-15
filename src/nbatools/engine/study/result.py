@@ -6,12 +6,14 @@ from datetime import date, timedelta
 import numpy as np
 import pandas as pd
 
+from nbatools.data.period_samples import credit_limits
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.models import MissingGroup
 from nbatools.engine.study.execution import evaluate
 from nbatools.engine.study.models import Games, Ratings
 from nbatools.engine.study.table import guard
 from nbatools.engine.summary import SHOTS, games, number
+from nbatools.engine.support import record_observations
 from nbatools.statistics.aggregate_metrics import shooting_basis
 from nbatools.statistics.studies import STUDY_VERSION
 
@@ -40,47 +42,109 @@ def identity(table, i):
     return dict(keys=keys, labels=labels)
 
 
-def _rate_inputs(table, i):
-    if i >= len(table.samples.games) or not table.samples.games[i]:
-        return {}
-    totals = {k: _number(v[i]) for k, v in table.samples.totals.items()}
-    out = {}
-    requested = set(table.meta.get("measures", ()))
-    for k in requested & SHOTS:
-        out[k] = shooting_basis(totals, k)
-    if "win_pct" in requested:
-        out["win_pct"] = (totals.get("wl"), int(table.samples.games[i]))
-    return out
+def _rate_inputs(table, i, cases):
+    """Keep an exact numerator or denominator only when its own inputs agree."""
+    s = table.samples
+    if i >= len(s.games) or not s.games[i] or table.open_keys:
+        return {}, {}
+    requested = set(table.meta.get("measures", ())) & (SHOTS | {"win_pct"})
+    if not requested:
+        return {}, {}
+    if not len(cases):
+        return {}, {}
+    ends = [
+        {k: s.totals.get(credit_limits(k)[side], v)[cases] for k, v in s.totals.items()}
+        for side in (0, 1)
+    ]
+    out, ranges = {}, {}
+    for k in requested:
+        pairs = [
+            (v["wl"], s.games[cases]) if k == "win_pct" else shooting_basis(v, k) for v in ends
+        ]
+        observed = []
+        bounds = []
+        for lo, hi in zip(*pairs, strict=True):
+            exact, limits = None, None
+            if np.isfinite(lo).all() and np.isfinite(hi).all():
+                low, high = lo.min(), hi.max()
+                if low == high:
+                    exact = _number(low)
+                else:
+                    limits = [_number(low), _number(high)]
+            observed.append(exact)
+            bounds.append(limits)
+        out[k] = tuple(observed)
+        if any(bounds):
+            ranges[k] = bounds
+    return out, ranges
 
 
-def _rates(tables, name, i):
+def _rates(tables, name, i, cases=None):
     t = tables[name]
-    if t.records is not None or t.samples.totals:
-        return _rate_inputs(t, i)
-    out = {}
+    if t.open_keys:
+        return {}, {}
+    if cases is None:
+        cases = (
+            np.flatnonzero((t.samples.group == i) & t.may)
+            if len(t.samples.games) > len(t.keys)
+            else [i]
+        )
+    # A derive stage shares its parent's samples but does not own the
+    # measure definitions. Follow its row mapping back to the source.
+    if "measures" in t.meta:
+        return _rate_inputs(t, i, cases)
+    out, ranges = {}, {}
     for parent, indices in t.parents.items():
         if not isinstance(indices, np.ndarray):
             continue
         prefix = parent + "." if len(t.parents) > 1 else ""
-        out.update({prefix + k: v for k, v in _rates(tables, parent, indices[i]).items()})
-    return out
+        positions = t.parent_cases[parent][cases] if parent in t.parent_cases else cases
+        rates, bounds = _rates(tables, parent, indices[i], positions)
+        out.update({prefix + k: v for k, v in rates.items()})
+        ranges.update({prefix + k: v for k, v in bounds.items()})
+    return out, ranges
 
 
-def _row(study, name, i):
+def _outcomes(table, i, keys):
+    """Expose short lists of joint values only for fully enumerated histories.
+
+    Two independently correct ranges need not form a Cartesian product.
+    Never imply that interval endpoints are witnessed combinations.
+    """
+    if i not in table.samples.decisions or table.open_keys or not 1 <= len(keys) <= 8:
+        return None
+    ids = np.flatnonzero((table.samples.group == i) & table.may)
+    if not table.must[ids].all() or any(table.missing[k][ids].any() for k in keys):
+        return None
+    columns = table.shape.columns
+    outcomes = []
+    for j in ids:
+        point = {k: _number(table.values[k][j], columns[k].unit) for k in keys}
+        if point not in outcomes:
+            outcomes.append(point)
+            if len(outcomes) > 8:
+                return None
+    return outcomes if len(outcomes) > 1 else None
+
+
+def render_row(study, name, i):
     table = study.tables[name]
     columns = table.shape.columns
     bounds = table.bounds
     missing = [k for k, v in table.missing.items() if v[i]]
     uncertain = [k for k, v in table.changes.items() if v[i] or table.open_keys]
-    values = {k: _number(v[i], columns[k].unit) for k, v in table.values.items()}
+    values = {
+        k: None if k in missing or k in uncertain else _number(v[i], columns[k].unit)
+        for k, v in table.values.items()
+    }
     numeric = {}
     if uncertain and not table.open_keys:
-        cases = table.samples.group == i
+        cases = (table.samples.group == i) & table.may
         for k in uncertain:
             v = table.values[k][cases]
             if k in table.upper:
                 v = np.r_[v, table.upper[k].values[cases]]
-            if np.isfinite(v).all():
+            if len(v) and np.isfinite(v).all():
                 numeric[k] = [_number(a, columns[k].unit) for a in (v.min(), v.max())]
     evidence = dict(
         eligibility_complete=bool(table.eligible[i]),
@@ -93,17 +157,36 @@ def _row(study, name, i):
         verified_tied=None if not bounds else int(table.ties[i]),
         rank_range=None,
     )
-    if bounds and not table.open_keys and bounds.guaranteed[i] and not bounds.position_complete[i]:
+    if outcomes := _outcomes(table, i, uncertain):
+        evidence["outcomes"] = outcomes
+    if bounds and not table.open_ranks and bounds.guaranteed[i] and not bounds.position_complete[i]:
         evidence["rank_range"] = [int(bounds.first[i]), int(bounds.last[i])]
+    if bounds and (
+        table.open_ranks or (table.bounded_peers is not None and table.bounded_peers[i])
+    ):
+        if not evidence["position_complete"]:
+            evidence["verified_rank"] = None
+        if not evidence["ties_complete"]:
+            evidence["verified_tied"] = None
+    rates, ranges = _rates(study.tables, name, i)
+    if ranges and not table.open_keys:
+        evidence["rate_ranges"] = ranges
     meta = {
         k: _number(v[i]) for k, v in table.meta.items() if isinstance(v, np.ndarray) and i < len(v)
     }
+    # Context fields describe a particular window, never a substitute
+    # for a changing date or count in the table.
+    for k in uncertain:
+        prefix, _, key = k.rpartition(".")
+        match = {"slots": "window_size", "first_date": "window_start", "last_date": "window_end"}
+        if key in match:
+            meta.pop((prefix + "." if prefix else "") + match[key], None)
     return dict(
         **identity(table, i),
         values=values,
         missing=missing,
         evidence=evidence,
-        rate_inputs=_rates(study.tables, name, i),
+        rate_inputs=rates,
         rank=evidence["verified_rank"] if evidence["position_complete"] else None,
         tied=evidence["verified_tied"] if evidence["ties_complete"] else None,
         context=meta,
@@ -118,6 +201,7 @@ def _support(study, name, index, start, stop):
     links = []
     count = 0
     steps = {s.name: s for s in study.request.stages}
+    conditional = False
     stack = [(name, index)]
     while stack:
         table_name, i = stack.pop()
@@ -128,46 +212,84 @@ def _support(study, name, index, start, stop):
         remaining_query_work()
         table = study.tables[table_name]
         stage = steps[table_name]
+        conditional |= i in table.samples.decisions
         if table_name != name and len(links) < 12:
-            links.append(dict(stage=table_name, row=_row(study, table_name, i)))
+            links.append(dict(stage=table_name, row=render_row(study, table_name, i)))
         if isinstance(stage, Games):
             rows, batch = table.records
             if i >= len(batch.starts):
                 continue
             positions = []
+            ranges = []
+            actions = rows["_actions"] if stage.basis != "game" else None
             for k in batch.positions(i):
                 # A move or a rolling window may use one record more than once.
                 # Preserve the full role of each record within this named group.
                 if (table_name, k) in seen:
                     continue
                 seen.add((table_name, k))
-                if start <= count < stop:
+                length = len(actions.iloc[k]) if actions is not None else 1
+                if count < stop and count + length > start:
                     positions.append(k)
-                count += 1
+                    ranges.append(slice(max(0, start - count), stop - count))
+                count += length
+                guard(count, 1_000_000, "supporting records")
             if not positions:
                 continue
             frame = rows.iloc[positions]
-            for game, (_, r) in zip(games(frame), frame.iterrows(), strict=True):
+            inputs = (
+                record_observations(stage, frame) if stage.period or actions is not None else None
+            )
+            for j, (game, (_, r)) in enumerate(zip(games(frame), frame.iterrows(), strict=True)):
+                if inputs is not None:
+                    game.stats.update(inputs[j])
                 refs = []
                 for op in ("member", "boundary"):
                     binding = getattr(stage, op)
                     if binding and "_" + op in r and pd.notna(r["_" + op]):
                         parent = binding.stage
-                        refs.append(dict(stage=parent, row=_row(study, parent, int(r["_" + op]))))
+                        refs.append(
+                            dict(stage=parent, row=render_row(study, parent, int(r["_" + op])))
+                        )
                 extras = {
                     k: _number(r[k]) for k in ("age", "gap", "ordinal", "birth_date") if k in r
                 }
-                records.append(
-                    dict(stage=table_name, game=asdict(game), context=extras, links=refs)
-                )
+                if actions is None:
+                    records.append(
+                        dict(stage=table_name, game=asdict(game), context=extras, links=refs)
+                    )
+                else:
+                    # Page the original actions, not a nested, unbounded list per game.
+                    # Keep game-level tests separate from each action's own credits.
+                    for action in r["_actions"][ranges[j]]:
+                        credits = {key: int(action[key]) for key in game.stats if key in action}
+                        if "role" in game.stats:
+                            credits["role"] = game.stats["role"]
+                        records.append(
+                            dict(
+                                stage=table_name,
+                                game=asdict(game) | dict(pts=credits["pts"], stats=credits),
+                                action=action,
+                                context=extras | {"sample_" + k: v for k, v in inputs[j].items()},
+                                links=refs,
+                            )
+                        )
         elif isinstance(stage, Ratings):
             if start <= count < stop:
-                records.append(dict(stage=table_name, rating=_row(study, table_name, i)))
+                records.append(dict(stage=table_name, rating=render_row(study, table_name, i)))
             count += 1
         else:
             for parent, indices in reversed(table.parents.items()):
                 stack.extend((parent, j) for j in reversed(np.atleast_1d(indices[i])))
-    return dict(count=count, records=records, links=links, linked_groups=len(visited) - 1)
+    scope = (
+        "Records show one possible history with disputed appearances left out. "
+        "Dates, selected games and eligibility can differ in another history."
+        if conditional
+        else None
+    )
+    return dict(
+        count=count, records=records, links=links, linked_groups=len(visited) - 1, scope=scope
+    )
 
 
 def render(study, *, generation, view=None, offset=0, page_size=20, drill=None):
@@ -180,6 +302,12 @@ def render(study, *, generation, view=None, offset=0, page_size=20, drill=None):
         t = study.tables[stage.name]
         stage_info.append(
             dict(
+                **({"period": stage.period} if isinstance(stage, Games) and stage.period else {}),
+                **(
+                    {"basis": stage.basis}
+                    if isinstance(stage, Games) and stage.basis != "game"
+                    else {}
+                ),
                 name=stage.name,
                 kind=stage.kind,
                 keys=t.shape.keys,
@@ -192,6 +320,13 @@ def render(study, *, generation, view=None, offset=0, page_size=20, drill=None):
                 **t.coverage,
             )
         )
+    if stage_info[-1]["complete"]:
+        for earlier in stage_info[:-1]:
+            if earlier["excluded"].get("unresolved") or not earlier["complete"]:
+                earlier["notes"] = [
+                    *earlier["notes"],
+                    "Unresolved inputs here cannot change the requested final answer.",
+                ]
     stop = offset + page_size
     support = None
     total = len(table.order)
@@ -209,12 +344,15 @@ def render(study, *, generation, view=None, offset=0, page_size=20, drill=None):
         for parent, ids in table.meta.get("unmatched", {}).items()
     }
     candidates = np.flatnonzero(table.possible & ~table.visible)
-    notes = list(table.notes)
+    notes = list(next(s["notes"] for s in stage_info if s["name"] == name))
     for earlier in stage_info:
         if earlier["name"] == name:
             break
         if not earlier["complete"]:
-            notes.append(f"Check {earlier['name']} for unresolved inputs and exclusions.")
+            if table.coverage["complete"]:
+                notes.append(f"Unresolved inputs in {earlier['name']} cannot change this result.")
+            else:
+                notes.append(f"Check {earlier['name']} for unresolved inputs and exclusions.")
     if "games" in table.values and np.any(table.values["games"][table.order] == 1):
         notes.append("Some results use a single game.")
     return dict(
@@ -232,8 +370,13 @@ def render(study, *, generation, view=None, offset=0, page_size=20, drill=None):
         notes=notes,
         unmatched=unmatched,
         possible_entrants=[identity(table, j) for j in candidates[:5]],
+        withheld=[
+            dict(keys={key: int(who)}, labels={key: label})
+            for key, omitted in table.omitted.items()
+            for who, label in list(omitted.items())[:5]
+        ],
         columns={k: asdict(v) for k, v in table.shape.columns.items()},
-        rows=[_row(study, name, i) for i in order],
+        rows=[render_row(study, name, i) for i in order],
         **table.coverage,
     )
 

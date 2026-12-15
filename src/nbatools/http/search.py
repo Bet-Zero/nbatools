@@ -12,6 +12,7 @@ from nbatools.data.player_games import CoverageGap, load_player_season
 from nbatools.data.seasons import request_calendar
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine import EvidenceUnavailable, PlayerGameRequest
+from nbatools.engine.court import PasserEvidenceError
 from nbatools.engine.models import MissingGroup
 from nbatools.engine.page import GenerationChanged, Page, answer, resolved_request
 from nbatools.engine.selection import UnsupportedOperation
@@ -71,7 +72,13 @@ def run_search(endpoint: str, body: dict) -> tuple[int, dict]:
         else:
             try:
                 page = Page.model_validate(body if "request" in body else {"request": body})
-            except ValidationError:
+            except ValidationError as exc:
+                # Only expose deliberately public errors. Pydantic's union
+                # diagnostics can contain request text and internal details.
+                for issue in exc.errors(include_input=False, include_url=False):
+                    error = issue.get("ctx", {}).get("error")
+                    if isinstance(error, PasserEvidenceError):
+                        return failure(422, "unsupported", str(error))
                 return failure(
                     422,
                     "validation_error",

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Annotated, Literal, Self
+from typing import Annotated, ClassVar, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -66,6 +66,7 @@ Venue = Literal["home", "away", "neutral"]
 Positive = Annotated[int, Field(strict=True, gt=0, le=2147483647)]
 Bound = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-100000, le=100000)]
 Season = Annotated[str, Field(pattern=r"^[0-9]{4}-[0-9]{2}$")]
+Period = Literal["Q1", "Q2", "Q3", "Q4", "H1", "H2", "OT"]
 Group = Literal[
     "player",
     "team",
@@ -83,6 +84,9 @@ Group = Literal[
     "role",
     "position",
     "lineup",
+    "period",
+    "period_result",
+    "passer",
 ]
 Side = Literal["team", "opponent"]
 
@@ -238,6 +242,7 @@ class Last(_Input):
 
 
 class PlayerGameRequest(_Input):
+    named_sample: ClassVar[bool] = False
     season: Season
     season_type: Literal["Regular Season", "Playoffs"]
     end_season: Season | None = None
@@ -245,7 +250,7 @@ class PlayerGameRequest(_Input):
     end_date: date | None = None
     subject: Literal["player", "team"] = "player"
     basis: Literal["game", "clutch", "on_off", "lineup"] = "game"
-    period: Literal["Q1", "Q2", "Q3", "Q4", "H1", "H2", "OT"] | None = None
+    period: Period | None = None
     player_ids: tuple[Positive, ...] | None = None
     team_ids: tuple[Positive, ...] | None = None
     opponent_ids: tuple[Positive, ...] | None = None
@@ -328,6 +333,12 @@ class PlayerGameRequest(_Input):
                 raise ValueError("Use presence conditions on team rows")
         if isinstance(self.group_by, tuple) and not 1 <= len(self.groups) <= 4:
             raise ValueError("Specify up to four grouping dimensions")
+        if "passer" in self.groups and self.basis != "shots":
+            raise ValueError("Credited passers require shot evidence")
+        if {"period", "period_result"}.intersection(self.groups) and not (
+            self.period and self.named_sample
+        ):
+            raise ValueError("Select period boxes in a named sample before splitting by period")
         if len(set(self.groups)) != len(self.groups):
             raise ValueError("Repeated dimension")
 

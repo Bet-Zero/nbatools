@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import pandas as pd
 
+from nbatools.data.action_state import add_event_points, filter_clutch_events
 from nbatools.data.validation.source_invariants import (
     CDN_PBP_SOURCE,
     expected_game_terminal_states,
     play_by_play_game_trust_decisions,
-    sort_play_by_play_timeline,
 )
-from nbatools.pipeline.build_clutch_stats import add_event_points, filter_clutch_events
 from nbatools.pipeline.player_game_availability_report import _rotation_side
 from nbatools.pipeline.structured_participation import _table
 from nbatools.pipeline.validate_raw import validate_play_by_play_events_df
@@ -101,7 +100,9 @@ def _shot_counts(events: pd.DataFrame) -> pd.DataFrame:
     )
 
 
-def validate_events(events: pd.DataFrame, teams: pd.DataFrame, players: pd.DataFrame) -> None:
+def validate_events(
+    events: pd.DataFrame, teams: pd.DataFrame, players: pd.DataFrame
+) -> pd.DataFrame:
     """Check both final scores, full timeline and every box used for event measures."""
     events = validate_play_by_play_events_df(events.astype({"pbp_validation_reason": "string"}))
     if (
@@ -113,7 +114,10 @@ def validate_events(events: pd.DataFrame, teams: pd.DataFrame, players: pd.DataF
         )
     ):
         raise ValueError("Untrusted event timeline or final scores")
-    ordered = sort_play_by_play_timeline(events)
+    ordered = add_event_points(events)
+    opening = ordered.groupby("game_id", sort=False).head(1)
+    if not (opening.period.eq(1) & opening.clock_seconds_remaining.eq(720)).all():
+        raise ValueError("Missing opening state in the action timeline")
     for side in ("home", "away"):
         col = "score_" + side
         scores = ordered.groupby("game_id")[col]
@@ -128,7 +132,7 @@ def validate_events(events: pd.DataFrame, teams: pd.DataFrame, players: pd.DataF
             .all()
         ):
             raise ValueError("Scoring event disagrees with the trusted side")
-    attributed = _shot_counts(add_event_points(events))
+    attributed = _shot_counts(ordered)
     for keys, boxes in ((GAME_KEY, teams), ([*GAME_KEY, "player_id"], players)):
         # Canonical team turnovers in the player-rollup basis exclude team-only
         # violations. Reconcile credited shots and turnovers on both sides.
@@ -140,21 +144,55 @@ def validate_events(events: pd.DataFrame, teams: pd.DataFrame, players: pd.DataF
         if not diff.eq(0).all().all():
             raise ValueError("Event credits disagree with box scores")
 
+    return attributed
+
+
+def event_counts(actions, keys, stats, *, detail=False):
+    """One row per actor, game and optional credit relationship, in source order."""
+    groups = actions.groupby(keys, sort=False, observed=True)
+    result = groups[stats].sum().astype(dict.fromkeys(stats, int))
+    if "passer_id" in keys:
+        result["passer_name"] = groups.passer_name.first()
+    if detail:
+        fields = [
+            "action_number",
+            "source_order_number",
+            "period",
+            "clock_seconds_remaining",
+            "team_id",
+            "player_id",
+            "player_name",
+            "action_type",
+            "before_score_home",
+            "before_score_away",
+            "score_home",
+            "score_away",
+            *(k for k in ("area", "passer_id", "passer_name") if k in actions),
+            *stats,
+        ]
+        fields = list(dict.fromkeys(fields))
+        records = (
+            actions[fields].astype(object).where(actions[fields].notna(), None).to_dict("records")
+        )
+        # groups.indices is positional even after a filtered or shuffled read.
+        positions = groups.indices
+        result["_actions"] = [tuple(records[i] for i in positions[key]) for key in result.index]
+    return result.reset_index()
+
+
+def clutch_credits(clutch, *, by_player, detail=False):
+    keys = [*GAME_KEY, "player_id"] if by_player else GAME_KEY
+    if by_player:
+        clutch = clutch[clutch.player_id.gt(0)]
+    clutch = clutch[clutch.team_id.gt(0)]
+    return event_counts(
+        clutch.assign(clutch_events=1), keys, ["clutch_events", *EVENT_STATS], detail=detail
+    )
+
 
 def clutch_counts(events: pd.DataFrame, *, by_player: bool) -> pd.DataFrame:
     """One row per subject with a credited clutch event, in the retained window."""
-    clutch = _shot_counts(filter_clutch_events(events))
-    keys = GAME_KEY
-    if by_player:
-        keys = [*keys, "player_id"]
-        clutch = clutch[clutch.player_id.gt(0)]
-    clutch = clutch[clutch.team_id.gt(0)]
-    return (
-        clutch.assign(clutch_events=1)
-        .groupby(keys, as_index=False)[["clutch_events", *EVENT_STATS]]
-        .sum()
-        .astype({name: int for name in EVENT_STATS})
-    )
+    return clutch_credits(_shot_counts(filter_clutch_events(events)), by_player=by_player)
 
 
 def validate_units(units: pd.DataFrame, players: pd.DataFrame) -> None:

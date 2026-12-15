@@ -1,7 +1,8 @@
 """Bound large sets of scalar results through later arithmetic and tests.
 
-Only an alternative can be an interval. The verified preview stays separate.
 Keep endpoint fractions so an additional formula doesn't round the bound.
+For an unlocated credit, even the preview can have bounds. Its point value
+stays marked missing and must never be rendered as either endpoint.
 """
 
 from dataclasses import dataclass
@@ -9,9 +10,11 @@ from itertools import product
 
 import numpy as np
 
+from nbatools.data.period_samples import credit_limits
 from nbatools.engine.stat_lines import COMPARE
+from nbatools.engine.stat_lines import calculate as measures
 from nbatools.engine.uncertainty import Samples
-from nbatools.statistics.arithmetic import arithmetic
+from nbatools.statistics.arithmetic import arithmetic, game_ratios
 from nbatools.statistics.studies import point_difference
 
 
@@ -27,6 +30,67 @@ class Upper:
 
 def _end(table, key, default):
     return table.upper[key].values if key in table.upper else default
+
+
+def bound_credits(table, specs):
+    """Project independent credit limits through the ordinary measure definitions.
+
+    Counts and rates of nonnegative sums reach their extrema at corners
+    (at most eight per affected sample). If any denominator can be zero,
+    keep the input open. Never substitute a bound in the raw totals.
+    """
+    s = table.samples
+    for spec in specs:
+        k = spec.id
+        if not table.missing[k].any():
+            continue
+        variants = [
+            credit_limits(key) if credit_limits(key)[0] in s.totals else (key,)
+            for key in spec.inputs
+        ]
+        if not any(len(keys) > 1 for keys in variants):
+            continue
+        idx = np.flatnonzero(table.missing[k] & (s.games > 0))
+        if not len(idx):
+            continue
+        results, ratios, missing = [], [], []
+        for inputs in product(*variants):
+            totals = {
+                key: s.totals[name][idx] for key, name in zip(spec.inputs, inputs, strict=True)
+            }
+            sample = Samples(s.keys, s.group[idx], s.games[idx], totals, [])
+            values, unavailable = measures(sample, [spec])
+            results.append(values[k])
+            missing.append(unavailable[k])
+            if k in table.ratios:
+                ratios.append(game_ratios([spec], totals, sample.games, values)[k])
+        scores = np.array(results)
+        # All corners with a known zero denominator establish an
+        # undefined rate. A mix of zero and positive stays unknown.
+        undefined = np.isnan(scores).all(axis=0) & ~np.any(missing, axis=0)
+        table.missing[k][idx[undefined]] = False
+        valid = np.flatnonzero(np.isfinite(scores).all(axis=0))
+        if not len(valid):
+            continue
+        selected = idx[valid]
+
+        def endpoint(which):
+            values = table.values[k].copy()
+            values[selected] = scores[which, valid]
+            pair = None
+            if ratios:
+                pair = tuple(part.copy() for part in table.ratios[k])
+                for part, block in zip(pair, zip(*ratios, strict=True), strict=True):
+                    part[selected] = np.asarray(block)[which, valid]
+            return Upper(values, pair)
+
+        low = endpoint(scores[:, valid].argmin(axis=0))
+        high = endpoint(scores[:, valid].argmax(axis=0))
+        table.values[k] = low.values
+        if ratios:
+            table.ratios[k] = low.ratios
+        table.upper[k] = high
+        table.missing[k][selected] = low.values[selected] != high.values[selected]
 
 
 def compare(table, test, lo, other):
@@ -93,6 +157,8 @@ def rank_inputs(table, rule, scores, missing, column):
         return s, scores, missing, table.may, table.must
     top = table.upper[column].values
     extra = np.flatnonzero(top > table.values[column])
+    if not len(extra):
+        return s, scores, missing, table.may, table.must
     high = top[extra] if rule.order == "asc" else -top[extra]
 
     def extend(arr):

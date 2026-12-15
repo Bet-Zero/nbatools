@@ -4,11 +4,16 @@ import csv
 import json
 import re
 
+import pandas as pd
 import pytest
 
 from nbatools.engine import EvidenceUnavailable, PlayerGameRequest, execute
 from nbatools.engine.page import Page, answer
 from nbatools.engine.selection import UnsupportedOperation
+from nbatools.pipeline.build_clutch_stats import (
+    derive_player_game_clutch_stats,
+    derive_team_game_clutch_stats,
+)
 
 pytestmark = pytest.mark.needs_data
 CLE, NYK, DEN = 1610612739, 1610612752, 1610612743
@@ -30,7 +35,7 @@ def sources(root):
     return root / "raw/court_sources/2025-26_regular_season"
 
 
-def test_clutch_actors_and_after_action_margin(restored_data):
+def test_clutch_actors_and_before_action_margin(restored_data):
     source = sources(restored_data)
     if not (source / f"{DOUBLE_OT}-cdn.csv").is_file():
         with pytest.raises(EvidenceUnavailable):
@@ -40,15 +45,16 @@ def test_clutch_actors_and_after_action_margin(restored_data):
     credits = []
     for gid in ids:
         with (source / f"{gid}-cdn.csv").open() as f:
-            for action in csv.DictReader(f):
+            timeline = sorted(csv.DictReader(f), key=lambda x: int(x["orderNumber"]))
+            for prior, action in zip(timeline[:-1], timeline[1:], strict=True):
                 mins, secs = re.fullmatch(r"PT(\d+)M([\d.]+)S", action["clock"]).groups()
                 if int(action["period"]) < 4 or 60 * int(mins) + float(secs) > 300:
                     continue
-                if abs(int(action["scoreHome"]) - int(action["scoreAway"])) > 5:
+                if abs(int(prior["scoreHome"]) - int(prior["scoreAway"])) > 5:
                     continue
                 if int(action["teamId"] or 0):
                     credits.append((gid, action))
-    assert len(credits) == 169
+    assert len(credits) == 170
     assert not any(gid == BLOWOUT for gid, _ in credits)
     teams = execute(query("clutch", game_ids=ids, subject="team", rank="desc"))
     assert teams.complete and teams.matched.games == 2
@@ -58,19 +64,35 @@ def test_clutch_actors_and_after_action_margin(restored_data):
         team = int(action["teamId"])
         score = int(action["actionType"][0]) if action["actionType"] in ("2pt", "3pt") else 1
         expected[team] = expected.get(team, 0) + (score if action["shotResult"] == "Made" else 0)
-    assert {r.team_id: r.value for r in teams.rows} == expected == {NYK: 28, DEN: 25, CLE: 3}
+    assert {r.team_id: r.value for r in teams.rows} == expected == {NYK: 37, DEN: 20, CLE: 0}
     assert teams.rows[0].game_ids == (DOUBLE_OT, FIRST)
     assert execute(query("clutch", game_ids=[BLOWOUT])).matched.performances == 0
     assert (
         execute(query("clutch", game_ids=[FIRST], player_ids=[1628378])).matched.performances == 0
     )
     players = execute(query("clutch", game_ids=ids, metric="fg_pct", calculation="rate"))
-    assert players.matched.totals["clutch_events"] == 151
+    assert players.matched.totals["clutch_events"] == 152
     assert (players.matched.numerator, players.matched.denominator) == (21, 58)
+    events = pd.read_csv(
+        restored_data / "raw/play_by_play_events/2025-26_regular_season.csv", dtype={"game_id": str}
+    )
+    for derive, count in [
+        (derive_player_game_clutch_stats, 152),
+        (derive_team_game_clutch_stats, 170),
+    ]:
+        prepared = derive(events)
+        assert prepared.groupby("team_id").pts.sum().to_dict() == expected
+        assert prepared.clutch_events.sum() == count
+        assert prepared.clutch_source.eq("play_by_play_events.pre_action.v2").all()
     result = answer(
         Page(
             request=query(
-                "clutch", subject="team", game_ids=[FIRST], metric="fg_pct", calculation="rate"
+                "clutch",
+                subject="team",
+                game_ids=[FIRST],
+                team_ids=[NYK],
+                metric="fg_pct",
+                calculation="rate",
             ),
             generation=players.generation,
             drill=0,

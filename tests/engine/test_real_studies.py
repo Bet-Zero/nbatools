@@ -72,9 +72,12 @@ def test_comparison_top_five_and_both_denominators_from_original_records(restore
     for i, row in enumerate(result["rows"]):
         pid = strongest[i]
         a, b = groups[pid]
-        assert row["values"]["gain"] == float(bounds[pid][0]) and row["rank"] == i + 1
+        assert row["rank"] == i + 1
         if bounds[pid][0] != bounds[pid][1]:
+            assert row["values"]["gain"] is None
             assert row["evidence"]["value_ranges"]["gain"] == list(map(float, bounds[pid]))
+        else:
+            assert row["values"]["gain"] == float(bounds[pid][0])
         records = []
         for offset in [0, 50]:
             records.extend(answer(Page(**page, offset=offset, drill=i))["support"]["records"])
@@ -84,7 +87,12 @@ def test_comparison_top_five_and_both_denominators_from_original_records(restore
                 total(sample, "fga"),
             ]
             played = [r for r in sample if float(r["minutes"]) > 0]
-            assert row["values"][side + ".games"] == len(played)
+            k = side + ".games"
+            if len(played) == len(sample):
+                assert row["values"][k] == len(played)
+            else:
+                assert row["values"][k] is None
+                assert row["evidence"]["value_ranges"][k] == [len(played), len(sample)]
             assert [x["game"]["game_id"] for x in records if x["stage"] == side] == ids(played)
 
 
@@ -417,3 +425,144 @@ def test_same_franchise_keeps_historical_labels_and_scores_across_a_move(restore
         )
         assert row["values"]["results.total_pts"] == total(games, "pts")
         assert row["values"]["defense.def_rating"] == float(source["def_rating"])
+
+
+@pytest.mark.parametrize(
+    ("name", "pid", "threshold", "expected"),
+    [
+        ("Jordan Goodwin", 1630692, 207, [("2024-02-15", 15, 149), ("2024-02-14", 16, 160)]),
+        ("Orlando Robinson", 1631115, 88, [("2024-03-05", 9, 8), ("2024-02-13", 12, 10)]),
+    ],
+)
+def test_alternative_milestones_keep_the_later_player(
+    restored_data, name, pid, threshold, expected
+):
+    games = sorted(
+        [row for row in raw(restored_data, "player_game_stats") if int(row["player_id"]) == pid],
+        key=lambda row: (row["game_date"], row["game_id"]),
+    )
+    assert sum(float(row["minutes"]) == 0 for row in games) == 1
+    histories = []
+    for include in (False, True):
+        sample = [r for r in games if include or float(r["minutes"])]
+        crossing = next(i for i in range(len(sample)) if total(sample[: i + 1], "pts") >= threshold)
+        histories.append((sample, crossing))
+    assert [
+        (g[i]["game_date"], len(g[i + 1 :]), total(g[i + 1 :], "pts")) for g, i in histories
+    ] == expected
+    for side in ("before", "through", "after", "from"):
+        samples = [
+            {"before": g[:i], "through": g[: i + 1], "after": g[i + 1 :], "from": g[i:]}[side]
+            for g, i in histories
+        ]
+        possibilities = [
+            dict(
+                games=len(g),
+                avg_pts=total(g, "pts") / len(g),
+                first_date=g[0]["game_date"],
+                last_date=g[-1]["game_date"],
+            )
+            for g in samples
+        ]
+        query, _ = interpret(
+            f"Points per game for {name} {side} reaching {threshold} points in 2023-24"
+        )
+        result = answer(Page(request=query, drill=0, page_size=50, generation=restored_data.name))
+        (row,) = result["rows"]
+        assert not result["complete"] and result["membership_complete"]
+        assert not result["possible_entrants"] and row["keys"]["player"] == pid
+        evidence = row["evidence"]
+        for k, value in row["values"].items():
+            choices = sorted({s[k] for s in possibilities})
+            if len(choices) == 1:
+                assert value == choices[0] and k not in evidence["uncertain_measures"]
+            else:
+                assert value is None and evidence["value_ranges"][k] == choices
+        assert [row["values"] | changes for changes in evidence["outcomes"]] == possibilities
+        assert any("supporting sample omits" in s for s in result["stages"][0]["notes"])
+        assert "one possible history" in result["support"]["scope"]
+        assert [r["game"]["game_id"] for r in result["support"]["records"]] == ids(samples[0])
+        marker = answer(Page(request=query, view="dates", generation=restored_data.name))
+        assert marker["rows"][0]["values"]["reached"] is None
+        assert marker["rows"][0]["evidence"]["value_ranges"]["reached"] == sorted(
+            x[0] for x in expected
+        )
+
+
+def _best_windows(root, year, size):
+    boxes = defaultdict(list)
+    for y in range(year, 2024):
+        for g in raw(root, "player_game_stats", f"{y}-{str(y + 1)[2:]}"):
+            boxes[int(g["player_id"])].append(
+                (g["game_date"], g["game_id"], int(g["pts"]), float(g["minutes"]) == 0)
+            )
+    preview = {}
+    possible = set()
+    guaranteed = set()
+    cases = 0
+    for pid, records in boxes.items():
+        ordered = sorted(records)
+        n = 0
+        numbered = []
+        for date, gid, pts, opt in ordered:
+            numbered.append((gid, pts, 1 << n if opt else 0))
+            n += opt
+        assert n <= 12
+        sure = None
+        for world in range(1 << n):
+            cases += 1
+            games = [(gid, pts) for gid, pts, bit in numbered if bit == 0 or world & bit]
+            leaders = set()
+            best = -1
+            for i in range(size - 1, len(games)):
+                score = sum(points for _, points in games[i - size + 1 : i + 1])
+                if score > best:
+                    best = score
+                    leaders.clear()
+                if score == best:
+                    leaders.add(i)
+            active = {(pid, games[i][0]) for i in leaders}
+            possible.update(active)
+            sure = active if sure is None else sure & active
+            if world == 0:
+                for i in leaders:
+                    preview[pid, games[i][0]] = (
+                        best / size,
+                        [gid for gid, _ in games[i - size + 1 : i + 1]][::-1],
+                    )
+        guaranteed.update(sure)
+    return preview, possible, guaranteed, cases
+
+
+@pytest.mark.parametrize("year,size", [(2022, 5), (2018, 5), (2018, 10)])
+def test_multiseason_best_windows_from_every_rounded_zero_resolution(restored_data, year, size):
+    from nbatools.engine.study.execution import evaluate
+
+    preview, possible, guaranteed, _ = _best_windows(restored_data, year, size)
+    request, _ = interpret(
+        f"Each player's best {size}-game scoring stretch from {year}-{str(year + 1)[2:]} through 2023-24"
+    )
+    table = evaluate(request, inspect=True).tables["stretches"]
+    keys = list(table.keys.itertuples(index=False, name=None))
+    if size == 10:
+        # Only Coffey exceeds eight connected disputes. The independent
+        # enumeration above can afford every resolution for this player too.
+        assert table.omitted == {"player": {1629599: "Amir Coffey"}}
+        assert not table.coverage["complete"] and not table.coverage["rank_complete"]
+        assert any("Amir Coffey" in note and "limit" in note for note in table.notes)
+        withheld = {(1629599, "0022100760")}
+        assert withheld <= guaranteed
+        possible -= withheld
+        guaranteed -= withheld
+        for key in withheld:
+            del preview[key]
+    else:
+        assert not table.omitted
+    assert {keys[i] for i in table.order} == set(preview)
+    assert {keys[i] for i in table.possible.nonzero()[0]} == possible
+    assert {keys[i] for i in table.assured.nonzero()[0]} == guaranteed
+    frame, batch = table.records
+    for i in table.order:
+        points, game_ids = preview[keys[i]]
+        assert table.values["avg_pts"][i] == points
+        assert list(frame.game_id.iloc[batch.positions(i)]) == game_ids

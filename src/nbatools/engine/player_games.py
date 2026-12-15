@@ -11,7 +11,7 @@ from nbatools.data.basketball import POPULATION, SERIES, attach, franchise_popul
 from nbatools.data.box_index import prefetch_seasons
 from nbatools.data.data_source import data_generation_context
 from nbatools.data.participation.membership import MembershipEvidence
-from nbatools.data.period_samples import period_rows
+from nbatools.data.period_samples import PeriodCache, PeriodLimit, period_rows
 from nbatools.data.player_games import (
     CoverageGap,
     PlayerSeason,
@@ -55,9 +55,15 @@ from nbatools.engine.summary import (
     sample,
 )
 from nbatools.engine.support import explain
+from nbatools.statistics.aggregate_metrics import METRIC_DESCRIPTORS
 from nbatools.statistics.player_advanced_metrics import ADVANCED_INPUTS
 
-LABEL_FIELDS = {"player": "player_name", "team": "team_abbr", "opponent": "opponent_team_abbr"}
+LABEL_FIELDS = {
+    "player": "player_name",
+    "passer": "passer_name",
+    "team": "team_abbr",
+    "opponent": "opponent_team_abbr",
+}
 
 
 def _project(rows, request, conditions, extra_fields=()):
@@ -145,9 +151,13 @@ class GameSource:
     notes: tuple[str, ...]
 
 
-def read_games(request: AnalysisRequest, fields: set[str]) -> GameSource:
+def read_games(
+    request: AnalysisRequest, fields: set[str], *, period_cache=None, action_detail=False
+) -> GameSource:
     """Read the same verified game evidence for a named sample."""
-    return _execute(request, source_fields=fields)
+    return _execute(
+        request, source_fields=fields, period_cache=period_cache, action_detail=action_detail
+    )
 
 
 def execute(
@@ -160,7 +170,16 @@ def execute(
     return _execute(request, drill=drill, game_slice=game_slice, group_slice=group_slice)
 
 
-def _execute(request, *, drill=None, game_slice=None, group_slice=None, source_fields=None):
+def _execute(
+    request,
+    *,
+    drill=None,
+    game_slice=None,
+    group_slice=None,
+    source_fields=None,
+    period_cache=None,
+    action_detail=False,
+):
     """Read only the pinned generation across the entire calculation."""
     with data_generation_context():
         start = int(request.season[:4])
@@ -248,17 +267,39 @@ def _execute(request, *, drill=None, game_slice=None, group_slice=None, source_f
             and not request.period
         )
         if request.period:
+            if period_cache is None:
+                period_cache = PeriodCache()
+            fields.add("overtimes")
             if people or fields & RATINGS or request.sequence:
                 raise UnsupportedOperation(
                     "Separate period boxes from full-game presence, ratings and runs."
                 )
             notes.append(
-                f"{request.period} counts period rows with time or credited activity. "
-                "Individual stat credits can differ from later full-game corrections. "
-                "Wins and losses refer to the final game outcome."
+                "Box stats and margin use the period. Wins, losses and roles use the full game."
             )
+            if request.subject == "player":
+                notes.append(
+                    "Only periods with time or credited activity count. At 0:00 with a credit, "
+                    "time played is unknown. Shared minutes require separate evidence."
+                )
+            credits = set(fields)
+            if request.min_attempts:
+                credits.add(request.metric)
+            for key in tuple(credits):
+                if key in METRIC_DESCRIPTORS:
+                    credits.update(METRIC_DESCRIPTORS[key].required_columns)
+                credits.update(ADVANCED_INPUTS.get(key, ()))
+            side_fields = {k.removeprefix("team_") for k in credits if k.startswith("team_")}
+            if request.subject == "team" or any(
+                isinstance(s, Threshold) and s.owner != "subject" for s in conditions
+            ):
+                side_fields.update(credits)
         if request.period == "OT":
-            notes.append("Overtime combines every extra period in a game.")
+            notes.append(
+                "Overtime combines every extra period in a game. Each overtime game counts once."
+            )
+        elif request.period:
+            notes.append("Regulation quarters and halves exclude all overtime.")
         missing_teams = set(request.team_ids or ()) | set(request.opponent_ids or ())
         for step in conditions:
             if isinstance(step, Teams):
@@ -303,7 +344,9 @@ def _execute(request, *, drill=None, game_slice=None, group_slice=None, source_f
                 or drill is not None
             ):
                 notes.append(part.clock_note)
-            if "team_credited_tov" in part.rows and (start != end or source_fields is not None):
+            if "team_credited_tov" in part.rows and (
+                start != end or source_fields is not None or request.period
+            ):
                 # Historical team boxes contain only turnovers charged to a
                 # player. Align the current slice to that basis before filters.
                 for side in ("team_", "opp_"):
@@ -384,13 +427,21 @@ def _execute(request, *, drill=None, game_slice=None, group_slice=None, source_f
                     rows[["season", "team_id", "game_id", "game_date"]].drop_duplicates()
                 )
             if request.period:
-                rows = period_rows(
-                    rows,
-                    int_to_season(year),
-                    request.season_type,
-                    request.period,
-                    player=request.subject == "player",
-                )
+                try:
+                    rows = period_rows(
+                        rows,
+                        int_to_season(year),
+                        request.season_type,
+                        request.period,
+                        player=request.subject == "player",
+                        cache=period_cache,
+                        notes=notes,
+                        fields=credits,
+                        side_fields=side_fields,
+                        player_ids=request.player_ids,
+                    )
+                except PeriodLimit as exc:
+                    raise UnsupportedOperation(str(exc)) from exc
             if request.subject == "team":
                 teams = team_rows(rows).drop(columns=[*POPULATION, "role"], errors="ignore")
                 if (
@@ -410,7 +461,9 @@ def _execute(request, *, drill=None, game_slice=None, group_slice=None, source_f
                 parts.append(rows[rows.player_id.isin(people.union(request.player_ids))])
             else:
                 projection = _project(rows, request, conditions, source_fields or ())
-                parts.append(_compact(projection) if end - start >= 2 else projection)
+                parts.append(
+                    _compact(projection) if request.period or end - start >= 2 else projection
+                )
         if (request.period or request.basis != "game") and set(request.player_ids or ()) - set(
             player_labels
         ):
@@ -438,7 +491,7 @@ def _execute(request, *, drill=None, game_slice=None, group_slice=None, source_f
             )
         combined = _combine(parts)
         if request.basis != "game":
-            combined, credit = court_rows(request, combined)
+            combined, credit = court_rows(request, combined, detail=action_detail)
             notes.append(credit)
         if schedules:
             schedule = pd.concat(schedules, ignore_index=True).sort_values(["game_date", "game_id"])
@@ -635,6 +688,12 @@ def _evaluate(
     from nbatools.engine.stat_lines import legacy_ranking, summarize
 
     legacy = not isinstance(request, AnalysisRequest)
+    if legacy and request.period:
+        from nbatools.engine.study.period_result import period_result
+
+        result = period_result(request, season, selection, drill, game_slice, group_slice)
+        if result is not None:
+            return result
     plan = legacy_ranking(request) if legacy else request.analysis
     matched = selection.select(request, season.rows, track_windows=plan is not None)
     # The established single-measure path needs no proof for a fully

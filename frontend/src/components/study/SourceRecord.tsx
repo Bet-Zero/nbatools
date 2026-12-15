@@ -1,0 +1,176 @@
+import type { Game } from "../../api/search";
+import type { Action, Support } from "../../api/study";
+import { gameStat } from "../../lib/resultDisplay";
+import { readable } from "../../lib/studies";
+import styles from "./Study.module.css";
+
+function clock(seconds: number) {
+  const ticks = Math.round(seconds * 100);
+  return (
+    Math.floor(ticks / 6000) +
+    ":" +
+    ((ticks % 6000) / 100).toFixed(2).padStart(5, "0").replace(/\.00$/, "")
+  );
+}
+function EventLine({ action: a, game: g }: { action: Action; game: Game }) {
+  const period = a.period <= 4 ? "Q" + a.period : "OT" + (a.period - 4);
+  const outcome = a.fgm || a.ftm ? "made" : a.fga || a.fta ? "missed" : "";
+  return (
+    <>
+      <strong>
+        {period} · {clock(a.clock_seconds_remaining)} left ·{" "}
+        {a.area ?? a.action_type} {outcome}
+      </strong>
+      <div>
+        {g.player_name ??
+          a.player_name ??
+          (a.player_id ? "Player " + a.player_id : g.team_abbr)}
+        {a.passer_id ? " · Assisted by " + (a.passer_name ?? a.passer_id) : ""}{" "}
+        · {a.pts} PTS
+      </div>
+      <small>
+        Before play · Home {a.before_score_home}–{a.before_score_away} away
+        <br />
+        After play · Home {a.score_home}–{a.score_away} away · Action #
+        {a.action_number} · Order {a.source_order_number}
+      </small>
+    </>
+  );
+}
+function BoxLine({ game: g }: { game: Game }) {
+  const stats = g.stats;
+  return (
+    <>
+      {stats?.period && (
+        <strong>
+          {stats.period} {stats.period_result} · {stats.team_pts}–
+          {stats.opp_pts}
+          {" · "}Final {g.wl} · {stats.final_team_pts}–{stats.final_opp_pts}
+          {Number(stats.overtimes) > 0 && " · " + stats.overtimes + " OT"}
+        </strong>
+      )}
+      <div>
+        {g.pts ?? "—"} PTS · {gameStat("reb", g.reb, stats)} REB ·{" "}
+        {g.ast ?? "—"} AST
+        {stats?.period && (
+          <>
+            {" "}
+            · {gameStat("fgm", stats.fgm, stats)}/
+            {gameStat("fga", stats.fga, stats)} FG
+          </>
+        )}
+      </div>
+      {stats?.period && g.player_id != null && (
+        <small>
+          {stats.role ? stats.role + " · " : ""}
+          {typeof stats.minutes === "number"
+            ? clock(stats.minutes * 60) + " played"
+            : "Time unverified"}
+          {" · "}
+          {stats.game_pts ?? "—"} full-game points
+        </small>
+      )}
+      {stats?.period &&
+        Object.entries(stats).some(
+          ([k, v]) =>
+            v === null &&
+            [
+              "plus_minus",
+              "pts",
+              "fgm",
+              "fga",
+              "fg3m",
+              "fg3a",
+              "ftm",
+              "fta",
+              "reb",
+              "dreb",
+              "oreb",
+              "ast",
+              "blk",
+              "stl",
+              "pf",
+              "tov",
+            ].includes(k),
+        ) && (
+          <small className={styles.warn}>
+            Some period credits are unverified. Missing values are shown as —.
+          </small>
+        )}
+    </>
+  );
+}
+function fields(
+  values: Record<string, string | number | null | boolean | undefined>,
+) {
+  return (
+    <dl className={styles.facts}>
+      {Object.entries(values).map(([key, v]) => {
+        const raw = key.replace(/^sample_/, "");
+        const label = key.startsWith("sample_")
+          ? "Game sample · " + readable(raw)
+          : readable(key);
+        let value: string | number =
+          v == null ? "—" : typeof v === "boolean" ? Number(v) : v;
+        if (typeof v === "number") {
+          if (raw === "minutes") value = clock(v * 60);
+          else if (raw === "clock_seconds_remaining") value = clock(v);
+          else if (
+            [
+              "fg_pct",
+              "fg3_pct",
+              "ft_pct",
+              "ts_pct",
+              "efg_pct",
+              "fta_rate",
+              "pregame_pct",
+              "standing_pct",
+              "win_pct",
+            ].includes(raw)
+          )
+            value = (v * 100).toFixed(2) + "%";
+          else if (!Number.isInteger(v)) value = Number(v.toFixed(4));
+        }
+        return (
+          <div key={key}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        );
+      })}
+    </dl>
+  );
+}
+export default function SourceRecord({
+  record,
+  game: g,
+}: {
+  record: Support;
+  game: Game;
+}) {
+  const { action, context } = record;
+  return (
+    <>
+      <div>
+        {g.team_abbr} vs {g.opponent_team_abbr} · {g.venue}
+        {!g.stats?.period && " · Final " + g.wl} · #{g.game_id}
+      </div>
+      {action ? <EventLine action={action} game={g} /> : <BoxLine game={g} />}
+      {context && Object.keys(context).length > 0 && (
+        <div>{fields(context)}</div>
+      )}
+      <details>
+        <summary>
+          {action ? "Action credits and IDs" : "Box score and IDs"}
+        </summary>
+        {fields({
+          ...g.stats,
+          team_id: g.team_id,
+          opponent_id: g.opponent_team_id,
+          player_id: g.player_id,
+          ...action,
+        })}
+      </details>
+    </>
+  );
+}

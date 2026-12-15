@@ -54,7 +54,7 @@ function facts(
           <dd>
             {key === "appearance_seconds" && typeof seconds === "number"
               ? amount(seconds) + "s reported"
-              : gameStat(key, stats[key])}
+              : gameStat(key, stats[key], stats)}
           </dd>
         </div>
       ))}

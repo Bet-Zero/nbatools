@@ -4,6 +4,7 @@ from collections import defaultdict
 from dataclasses import replace
 
 from nbatools.data.participation.clocks import short_appearances
+from nbatools.data.period_samples import credit_limits
 from nbatools.data.ratings import RATINGS
 from nbatools.engine.analysis import AnalysisRequest
 from nbatools.engine.models import Context, Participant, Presence, Threshold, walk_conditions
@@ -24,6 +25,10 @@ def _observations(frame, fields):
             # A verified whole-season rating cannot explain an individual game.
             continue
         observations[key] = measure(frame, stat, prefix)
+        low, high = credit_limits(key)
+        if low in frame and observations[key].isna().any():
+            observations[key + "_min"] = frame[low].where(observations[key].isna())
+            observations[key + "_max"] = frame[high].where(observations[key].isna())
     return {k: list(v) for k, v in observations.items()}
 
 
@@ -75,18 +80,12 @@ def _participants(players, games, people):
     return lookup
 
 
-def explain(request, result, selected, players):
-    """Enrich only the page being inspected. Never select or qualify a second sample."""
-    if request.basis != "game":
-        return result
-    visible = {game.game_id for row in result if isinstance(row.value, tuple) for game in row.value}
-    if not visible:
-        return result
+def _conditions(steps, split_by_player=None):
     fields = set()
     people = defaultdict(set)
-    if request.split_by_player:
-        people["team", request.split_by_player] = set()
-    for step in walk_conditions(request.steps):
+    if split_by_player:
+        people["team", split_by_player] = set()
+    for step in walk_conditions(steps):
         if isinstance(step, Presence):
             people[step.side, step.player_id].update(
                 ("", c.field if isinstance(c, Context) else c.stat) for c in step.conditions
@@ -96,6 +95,26 @@ def explain(request, result, selected, players):
         elif isinstance(step, Context):
             key = step.value if step.field == "situation" else step.field
             fields.add(("opp_" if step.side == "opponent" else "", key))
+    return fields, people
+
+
+def record_observations(stage, frame):
+    """Expose the actual threshold inputs on each period or event summary."""
+    steps = stage.steps + (stage.window.after if stage.window else ())
+    fields, _ = _conditions(steps)
+    fields.update(("", k) for k in SHOTS.intersection(stage.measures))
+    observations = _observations(frame, fields)
+    return [_values(observations, i) for i in range(len(frame))]
+
+
+def explain(request, result, selected, players):
+    """Enrich only the page being inspected. Never select or qualify a second sample."""
+    if request.basis != "game":
+        return result
+    visible = {game.game_id for row in result if isinstance(row.value, tuple) for game in row.value}
+    if not visible:
+        return result
+    fields, people = _conditions(request.steps, request.split_by_player)
     if isinstance(request, AnalysisRequest):
         # The displayed column order cannot determine whether a drill works.
         # Leave an unavailable rate absent even when it is the primary column.

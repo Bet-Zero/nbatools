@@ -11,9 +11,9 @@ import numpy as np
 import pandas as pd
 
 from nbatools.deadlines import remaining_query_work
-from nbatools.engine.ranking import RankBounds, possible_ranks
+from nbatools.engine.ranking import RankBounds, possible_ranks, rank_scope
 from nbatools.engine.selection import UnsupportedOperation
-from nbatools.engine.study import intervals
+from nbatools.engine.study import choices, intervals
 from nbatools.engine.study.schema import Shape
 from nbatools.engine.uncertainty import Samples
 
@@ -40,14 +40,18 @@ class Table:
     # Shallow edges into earlier stage rows. The full game logs only need
     # to be kept on inspection requests.
     parents: dict = field(default_factory=dict)
+    parent_cases: dict[str, np.ndarray] = field(default_factory=dict)
     records: object | None = None
     meta: dict = field(default_factory=dict)
     open_keys: bool = False
+    omitted: dict[str, dict[int, str]] = field(default_factory=dict)
+    open_ranks: bool = False
     rating_date: date | None = None
     order: np.ndarray | None = None
     rank: np.ndarray | None = None
     ties: np.ndarray | None = None
     bounds: RankBounds | None = None
+    bounded_peers: np.ndarray | None = None
     eligible: np.ndarray | None = None
     assured: np.ndarray | None = None
     possible: np.ndarray | None = None
@@ -115,7 +119,7 @@ def _test(table, test):
     # missing input can change the outcome unless the other side is undefined.
     undefined = (np.isnan(a) & ~m) | (np.isnan(b) & ~n)
     passed, variable = intervals.compare(table, test, a, b)
-    unknown = (m | n | variable) & ~undefined
+    unknown = ((m & ~np.isfinite(a)) | (n & ~np.isfinite(b)) | variable) & ~undefined
     return ~undefined & ~unknown & passed, unknown
 
 
@@ -137,10 +141,14 @@ def _formula(table, f):
         undefined |= zero
     except OverflowError as exc:
         raise UnsupportedOperation("Use fewer arithmetic operations or smaller factors.") from exc
+    # A finite interval can settle a later comparison without establishing
+    # a point estimate. Only erase its endpoints when arithmetic is undefined.
     unknown = (m | n | ~np.isfinite(out)) & ~undefined
-    out[unknown | undefined] = np.nan
+    out[undefined] = np.nan
     if f.id in table.upper:
-        table.upper[f.id].values[unknown | undefined] = np.nan
+        top = table.upper[f.id].values
+        top[undefined] = np.nan
+        unknown &= ~np.isfinite(out) | (top != out)
     return out, unknown
 
 
@@ -190,7 +198,7 @@ def _rank(table, rule):
     size = len(s.keys)
     column = rule.column
     defined = np.isfinite(table.values[column])
-    missing = table.missing[column]
+    missing = table.missing[column] & ~defined
     # A common offset can change a threshold, but never the relative order.
     # Require the same benchmark key throughout each peer group.
     while column in table.translations:
@@ -209,6 +217,9 @@ def _rank(table, rule):
     table.may &= defined | missing
     table.must &= defined & ~missing
     groups = _peers(s.keys, rule.within)
+    bounded = table.visible & table.missing[rule.column][:size]
+    if bounded.any():
+        table.bounded_peers = np.isin(groups, groups[bounded])
     ids = np.flatnonzero(table.visible)
     # Rows are initially in stable key order. Keys break display ties only.
     ids = ids[np.lexsort((ids, scores[ids], groups[ids]))]
@@ -227,9 +238,13 @@ def _rank(table, rule):
     table.rank, table.ties = rank, ties
     inputs, *args = intervals.rank_inputs(table, rule, scores, missing, column)
     bounds = possible_ranks(inputs, list(rule.within), *args)
+    table.open_ranks = table.open_keys or bool(table.omitted.keys() - set(rule.within))
     if rule.percentile:
         _percentiles(table, rule, ids, groups, scores)
-    if table.open_keys:
+        if table.open_ranks:
+            table.values["percentile"][:] = np.nan
+            table.missing["percentile"][:] = True
+    if table.open_ranks:
         bounds.position_complete[:] = False
         bounds.ties_complete[:] = False
     table.bounds = bounds
@@ -237,14 +252,26 @@ def _rank(table, rule):
         beyond = rank > rule.top
         table.excluded["below_cutoff"] = int((table.visible & beyond).sum())
         table.visible &= ~beyond
-        if not table.open_keys:
-            table.may &= (bounds.possible & (bounds.first <= rule.top))[s.group]
-        table.must &= (bounds.guaranteed & (bounds.last <= rule.top))[s.group]
+        if inputs is s and bounds.case_first is not None and not table.open_keys:
+            # Restrict membership in each resolution, before collapsing the
+            # alternatives. Keep ties and never promote an optional entrant.
+            table.may &= bounds.case_first <= rule.top
+            table.must &= bounds.case_last <= rule.top
+        else:
+            if not table.open_keys:
+                table.may &= (bounds.possible & (bounds.first <= rule.top))[s.group]
+            table.must &= (bounds.guaranteed & (bounds.last <= rule.top))[s.group]
+        if table.open_ranks:
+            table.must[:] = False
     table.order = ids[table.visible[ids]]
 
 
-def finish(stage, table):
+def finish(stage, table, *, dependent_budget=0):
     s = table.samples
+    if table.omitted:
+        table.excluded["withheld_subjects"] = sum(map(len, table.omitted.values()))
+        if table.omitted.keys() - set(table.shape.keys):
+            table.open_keys = True
     guard(len(table.keys), 100_000, "groups")
     guard(len(s.group) * len(table.shape.columns), 3_000_000, "intermediate values")
     for f in stage.compute:
@@ -266,6 +293,11 @@ def finish(stage, table):
         table.eligible[:] = False
         table.must[:] = False
     if stage.rank:
+        if dependent_budget and stage.rank.top and s.decisions:
+            choices.align_competitors(
+                table, _peers(s.keys, stage.rank.within), stage.rank.top, dependent_budget
+            )
+            s = table.samples
         _rank(table, stage.rank)
     else:
         table.order = np.flatnonzero(table.visible)
@@ -283,12 +315,19 @@ def finish(stage, table):
                 table.order = rows.sort_values([*keys, "_day"], kind="stable").index.to_numpy()
     table.possible = s.any(table.may)
     table.assured = s.all(table.must)
-    table.changes = {k: s.changed(v) | s.changed(table.missing[k]) for k, v in table.values.items()}
+    # An absent group has no point value. Only compare histories in which
+    # the requested group can be selected. Its existence is a separate claim.
+    table.changes = {
+        k: s.changed(v, where=table.may) | s.changed(table.missing[k], where=table.may)
+        for k, v in table.values.items()
+    }
     for k, upper in table.upper.items():
-        table.changes[k] |= s.any(upper.values > table.values[k])
+        table.changes[k] |= s.any(table.may & (upper.values > table.values[k]))
     rows = table.order
-    membership = not table.open_keys and bool(
-        np.all((table.possible == table.assured) & (table.visible == table.assured))
+    membership = (
+        not table.open_keys
+        and not table.omitted
+        and bool(np.all((table.possible == table.assured) & (table.visible == table.assured)))
     )
     ranks = (
         None
@@ -305,7 +344,7 @@ def finish(stage, table):
         membership_complete=membership,
         rank_complete=ranks,
         additional_possible_groups=None
-        if table.open_keys
+        if table.open_keys or table.omitted
         else int(np.count_nonzero(table.possible & ~table.visible)),
     )
     if table.open_keys:
@@ -313,8 +352,24 @@ def finish(stage, table):
             "Unresolved keys or history may change these rows. Only verified records are shown."
         )
     if ranks is False:
-        scope = f"top {stage.rank.top} ranks" if stage.rank.top else "order"
-        table.note(f"Showing the {scope} on verified inputs. Ranks, ties or membership may change.")
+        scope = rank_scope(stage.rank.top)
+        if not len(rows):
+            table.note(f"No verified positions for {scope}.")
+        elif table.open_ranks:
+            table.note(
+                f"Showing {scope} among evaluated groups only. "
+                "Unresolved competitors prevent confirming the order or cutoff."
+            )
+        elif table.omitted:
+            table.note("Only comparisons within evaluated subjects can be confirmed.")
+        elif table.bounded_peers is not None:
+            table.note(
+                f"Showing {scope} using the lower end of each bounded score for display. "
+                "Rank and tie checks use the entire range."
+            )
+        else:
+            unsettled = "Ranks or ties" if membership else "Ranks, ties or membership"
+            table.note(f"Showing {scope} on verified inputs. {unsettled} may change.")
     elif not membership:
         table.note("The qualifying groups may change. Verified matches are shown.")
     if not settled:

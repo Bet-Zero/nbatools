@@ -12,6 +12,7 @@ from typing import Any
 
 import pandas as pd
 
+from nbatools.data.action_state import current_clutch_definition
 from nbatools.data.data_source import data_exists, data_path, data_prefetch
 from nbatools.data.schemas import (
     LEAGUE_LINEUP_VIZ_REQUIRED_COLUMNS,
@@ -431,6 +432,11 @@ def _apply_trust_validation(spec: DatasetSpec, frame: pd.DataFrame, record: dict
         record["trust"]["state"] = "failed"
         return
     trusted = pd.to_numeric(frame[spec.trust_column], errors="coerce").eq(1)
+    if spec.trust_column == "clutch_source_trusted":
+        current = current_clutch_definition(frame)
+        if not current.all():
+            _fail(record, "Obsolete or incompatible clutch definition")
+            trusted &= current
     reasons = []
     if spec.trust_reason_column and spec.trust_reason_column in frame.columns:
         reasons = sorted(

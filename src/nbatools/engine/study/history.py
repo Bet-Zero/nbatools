@@ -9,6 +9,7 @@ from nbatools.data.seasons import int_to_season
 from nbatools.data.verified import read_csv
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.selection import UnsupportedOperation
+from nbatools.engine.study import choices
 from nbatools.engine.study.table import guard
 from nbatools.engine.uncertainty import Samples
 
@@ -67,7 +68,7 @@ def _age(rows, dates):
 
 
 def _trajectories(stage, matched, selection):
-    """Enumerate per person only. Never multiply one person's choices by another's."""
+    """Resolve appearance and binding choices together, independently per subject."""
     subject = stage.subject + "_id"
     unknown = selection.unresolved
     selection.unresolved = None
@@ -78,25 +79,69 @@ def _trajectories(stage, matched, selection):
     if "side_disputed" in unknown and unknown.side_disputed.eq(True).any():
         selection.uncertain = True
         selection.note("Unverified team assignment may change chronology.")
-    counts = unknown.groupby(subject, observed=True).size()
-    if counts.max() > 8:
-        raise UnsupportedOperation(
-            "Too many disputed appearances to establish this chronology. "
-            "Choose fewer seasons or a different clock."
+
+    people = unknown[subject].to_numpy()
+    optional = unknown.get("_disputed", pd.Series(True, index=unknown.index)).to_numpy()
+    tests = unknown.get("_constraints", [()] * len(unknown))
+    conditions = []
+    spaces = {}
+    for who, disputed, fact, rules in zip(
+        people, optional, choices.facts(stage, unknown), tests, strict=True
+    ):
+        if disputed:
+            rules = (*rules, ((fact,), np.array([False, True])))
+        conditions.append(rules)
+        space = spaces.get(who, ())
+        if len(space) <= choices.MAX_CHOICES:
+            spaces[who] = choices.union(space, *(keys for keys, _ in rules))
+
+    candidates = pd.concat([matched, unknown], ignore_index=True).drop(
+        columns=["_disputed", "_constraints"], errors="ignore"
+    )
+    excess = {who for who, space in spaces.items() if len(space) > choices.MAX_CHOICES}
+    if spaces:
+        counts = candidates[subject].value_counts()
+        overhead = {
+            who: int(counts[who]) * ((1 << len(keys)) - 1)
+            for who, keys in spaces.items()
+            if who not in excess
+        }
+        room = MAX_TIMELINE_ROWS - len(candidates) + sum(int(counts[i]) for i in excess)
+        excess.update(choices.over_budget(overhead, room))
+    if excess:
+        if candidates[subject].isin(excess).all():
+            raise UnsupportedOperation(
+                "Too many disputed appearances to establish this chronology. "
+                "Choose fewer seasons or a different clock."
+            )
+        choices.omit(
+            stage,
+            selection,
+            candidates,
+            excess,
+            "the linked history limit (eight decisions or the chronology record budget)",
         )
-    cases = {k: 2 ** int(n) for k, n in counts.items()}
-    candidates = pd.concat([matched, unknown], ignore_index=True)
-    repeats = candidates[subject].map(cases).fillna(1).to_numpy(dtype=int)
+    repeats = (
+        candidates[subject]
+        .map({who: 0 if who in excess else 1 << len(space) for who, space in spaces.items()})
+        .fillna(1)
+        .to_numpy(dtype=int)
+    )
     guard(repeats.sum(), MAX_TIMELINE_ROWS, "possible chronological records")
     index = np.repeat(np.arange(len(candidates)), repeats)
-    alternatives = np.arange(len(index)) - np.repeat(repeats.cumsum() - repeats, repeats)
-    bits = np.r_[
-        np.zeros(len(matched), dtype=int),
-        1 << unknown.groupby(subject, observed=True).cumcount().to_numpy(),
-    ]
-    keep = (index < len(matched)) | ((alternatives & bits[index]) != 0)
+    stops = repeats.cumsum()
+    alternatives = np.arange(len(index)) - np.repeat(stops - repeats, repeats)
+    keep = np.ones(len(index), dtype=bool)
+    for i, (who, rules) in enumerate(zip(people, conditions, strict=True), len(matched)):
+        if i % 256 == 0:
+            remaining_query_work()
+        if who in excess:
+            continue
+        row = slice(stops[i] - repeats[i], stops[i])
+        for keys, mask in rules:
+            keep[row] &= mask[choices.project(spaces[who], keys)]
     frame = candidates.iloc[index[keep]].assign(_case=alternatives[keep])
-    return frame.reset_index(drop=True), cases
+    return frame.reset_index(drop=True), spaces
 
 
 def _career(rows, selection):
@@ -281,10 +326,19 @@ def align_cases(subject, cases, keys, lengths, totals, items):
     """Map each timeline's groups back to the same key, padding absent groups with zero games."""
     observed = keys.pop("_case").to_numpy(dtype=int)
     n = int(np.count_nonzero(observed == 0))
-    all_keys = keys.drop_duplicates(ignore_index=True)
+    component = keys.pop("_component") if "_component" in keys else keys[subject]
+    distinct = ~keys.duplicated()
+    all_keys = keys.loc[distinct].reset_index(drop=True)
+    component = component.loc[distinct].reset_index(drop=True)
     guard(len(all_keys), 100_000, "window groups")
     group = pd.MultiIndex.from_frame(all_keys).get_indexer(pd.MultiIndex.from_frame(keys))
-    count = all_keys[subject].map(cases).fillna(1).to_numpy(dtype=int)
+    count = (
+        component.map(
+            {key: 1 << len(v) for key, v in cases.items() if len(v) <= choices.MAX_CHOICES}
+        )
+        .fillna(1)
+        .to_numpy(dtype=int)
+    )
     guard(int(count.sum()), 200_000, "chronological group alternatives")
     start = np.r_[0, (count - 1).cumsum()]
     ids = np.r_[np.arange(len(count)), np.repeat(np.arange(len(count)), count - 1)]
@@ -296,11 +350,12 @@ def align_cases(subject, cases, keys, lengths, totals, items):
         return out
 
     joint = []
-    for _, members in all_keys[count > 1].groupby(subject, observed=True).groups.items():
+    for _, members in component[count > 1].groupby(component, observed=True).groups.items():
         if len(members) > 1:
             more = np.arange(count[members[0]] - 1)[:, None]
             joint.append(np.vstack([members, len(count) + start[members] + more]))
     samples = Samples(
         all_keys, ids, place(lengths), {k: place(v) for k, v in totals.items()}, joint
     )
+    samples.decisions = {i: cases[component.iat[i]] for i in np.flatnonzero(count > 1)}
     return samples, n, {k: place(v, np.nan) for k, v in items.items()}

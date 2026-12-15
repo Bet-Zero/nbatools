@@ -4,127 +4,77 @@ from pathlib import Path
 
 import pandas as pd
 
+from nbatools.data.action_state import add_event_points, clutch_mask, filter_clutch_events
 from nbatools.data.events import (
     load_play_by_play_events_for_seasons,
     select_trusted_play_by_play_events,
 )
 from nbatools.data.schemas import (
     CLUTCH_SCORE_MARGIN_MAX,
+    CLUTCH_SOURCE,
     CLUTCH_TIME_REMAINING_START,
     PLAYER_GAME_CLUTCH_REQUIRED_COLUMNS,
     TEAM_GAME_CLUTCH_REQUIRED_COLUMNS,
     normalize_season_type,
 )
-from nbatools.data.validation.source_invariants import sort_play_by_play_timeline
 from nbatools.pipeline.validate_raw import (
     validate_player_game_clutch_stats_df,
     validate_team_game_clutch_stats_df,
 )
 
-CLUTCH_SOURCE = "play_by_play_events"
+# Existing pipeline imports also expose the shared timeline helpers.
+__all__ = [
+    "add_event_points",
+    "clutch_mask",
+    "filter_clutch_events",
+    "build_clutch_stats_for_season",
+    "derive_player_game_clutch_stats",
+    "derive_team_game_clutch_stats",
+    "run",
+]
 
 
-def add_event_points(events: pd.DataFrame) -> pd.DataFrame:
-    out = sort_play_by_play_timeline(events).copy()
-    for score_col in ("score_home", "score_away"):
-        out[score_col] = pd.to_numeric(out[score_col], errors="coerce")
-        out[f"_{score_col}_previous"] = (
-            out.groupby("game_id")[score_col].shift(1).fillna(out[score_col])
-        )
-        out[f"_{score_col}_delta"] = (out[score_col] - out[f"_{score_col}_previous"]).clip(lower=0)
-
-    out["pts"] = out[["_score_home_delta", "_score_away_delta"]].max(axis=1).fillna(0)
-    return out.drop(
-        columns=[
-            "_score_home_previous",
-            "_score_home_delta",
-            "_score_away_previous",
-            "_score_away_delta",
-        ]
+def _summaries(clutch, by_player):
+    """Credit each eligible action once. Never subtract clocks from different periods."""
+    columns = (
+        PLAYER_GAME_CLUTCH_REQUIRED_COLUMNS if by_player else TEAM_GAME_CLUTCH_REQUIRED_COLUMNS
     )
-
-
-def filter_clutch_events(events: pd.DataFrame) -> pd.DataFrame:
-    work = add_event_points(events)
-    score_margin = (work["score_home"] - work["score_away"]).abs()
-    mask = (
-        pd.to_numeric(work["period"], errors="coerce").ge(4)
-        & pd.to_numeric(work["clock_seconds_remaining"], errors="coerce").le(
-            CLUTCH_TIME_REMAINING_START
-        )
-        & score_margin.le(CLUTCH_SCORE_MARGIN_MAX)
+    keys = ["season", "season_type", "game_id", "team_id"]
+    labels = ["team_abbr"]
+    if by_player:
+        keys.append("player_id")
+        labels.append("player_name")
+    for key in keys[3:]:
+        clutch = clutch[pd.to_numeric(clutch[key], errors="raise").fillna(0).gt(0)]
+    if clutch.empty:
+        return pd.DataFrame(columns=columns)
+    # Names are display labels, never extra grouping identities.
+    clocks = clutch.groupby([*keys, "period"]).clock_seconds_remaining
+    spans = (clocks.max() - clocks.min()).groupby(level=keys).sum()
+    grouped = clutch.groupby(keys).agg(
+        clutch_events=("action_number", "size"),
+        pts=("pts", "sum"),
+        **{label: (label, "first") for label in labels},
     )
-    return work.loc[mask].copy()
-
-
-def _clutch_seconds(values: pd.Series) -> float:
-    numeric = pd.to_numeric(values, errors="coerce").dropna()
-    if numeric.empty:
-        return 0.0
-    return float(numeric.max() - numeric.min())
+    grouped["clutch_seconds"] = spans
+    grouped["clutch_window"] = 1
+    grouped["clutch_time_remaining_start"] = CLUTCH_TIME_REMAINING_START
+    grouped["clutch_score_margin_max"] = CLUTCH_SCORE_MARGIN_MAX
+    grouped["clutch_source"] = CLUTCH_SOURCE
+    grouped["clutch_source_trusted"] = 1
+    grouped["clutch_validation_reason"] = ""
+    validate = (
+        validate_player_game_clutch_stats_df if by_player else validate_team_game_clutch_stats_df
+    )
+    return validate(grouped.reset_index()[columns])
 
 
 def derive_player_game_clutch_stats(events: pd.DataFrame) -> pd.DataFrame:
-    clutch = filter_clutch_events(events)
-    clutch = clutch[
-        pd.to_numeric(clutch["player_id"], errors="coerce").fillna(0).astype(int).gt(0)
-        & pd.to_numeric(clutch["team_id"], errors="coerce").fillna(0).astype(int).gt(0)
-    ].copy()
-    if clutch.empty:
-        return pd.DataFrame(columns=PLAYER_GAME_CLUTCH_REQUIRED_COLUMNS)
-
-    grouped = clutch.groupby(
-        [
-            "season",
-            "season_type",
-            "game_id",
-            "team_id",
-            "team_abbr",
-            "player_id",
-            "player_name",
-        ],
-        as_index=False,
-    ).agg(
-        clutch_events=("action_number", "count"),
-        clutch_seconds=("clock_seconds_remaining", _clutch_seconds),
-        pts=("pts", "sum"),
-    )
-    grouped["clutch_window"] = 1
-    grouped["clutch_time_remaining_start"] = CLUTCH_TIME_REMAINING_START
-    grouped["clutch_score_margin_max"] = CLUTCH_SCORE_MARGIN_MAX
-    grouped["clutch_source"] = CLUTCH_SOURCE
-    grouped["clutch_source_trusted"] = 1
-    grouped["clutch_validation_reason"] = ""
-    out = grouped[PLAYER_GAME_CLUTCH_REQUIRED_COLUMNS].sort_values(
-        ["game_id", "team_id", "player_id"]
-    )
-    return validate_player_game_clutch_stats_df(out).reset_index(drop=True)
+    return _summaries(filter_clutch_events(events), True)
 
 
 def derive_team_game_clutch_stats(events: pd.DataFrame) -> pd.DataFrame:
-    clutch = filter_clutch_events(events)
-    clutch = clutch[
-        pd.to_numeric(clutch["team_id"], errors="coerce").fillna(0).astype(int).gt(0)
-    ].copy()
-    if clutch.empty:
-        return pd.DataFrame(columns=TEAM_GAME_CLUTCH_REQUIRED_COLUMNS)
-
-    grouped = clutch.groupby(
-        ["season", "season_type", "game_id", "team_id", "team_abbr"],
-        as_index=False,
-    ).agg(
-        clutch_events=("action_number", "count"),
-        clutch_seconds=("clock_seconds_remaining", _clutch_seconds),
-        pts=("pts", "sum"),
-    )
-    grouped["clutch_window"] = 1
-    grouped["clutch_time_remaining_start"] = CLUTCH_TIME_REMAINING_START
-    grouped["clutch_score_margin_max"] = CLUTCH_SCORE_MARGIN_MAX
-    grouped["clutch_source"] = CLUTCH_SOURCE
-    grouped["clutch_source_trusted"] = 1
-    grouped["clutch_validation_reason"] = ""
-    out = grouped[TEAM_GAME_CLUTCH_REQUIRED_COLUMNS].sort_values(["game_id", "team_id"])
-    return validate_team_game_clutch_stats_df(out).reset_index(drop=True)
+    return _summaries(filter_clutch_events(events), False)
 
 
 def build_clutch_stats_for_season(
@@ -135,10 +85,8 @@ def build_clutch_stats_for_season(
     if trusted_events.empty:
         reason = "; ".join(failures) if failures else "trusted play-by-play coverage is missing"
         raise ValueError(f"Cannot derive clutch stats: {reason}")
-    return (
-        derive_player_game_clutch_stats(trusted_events),
-        derive_team_game_clutch_stats(trusted_events),
-    )
+    eligible = filter_clutch_events(trusted_events)
+    return _summaries(eligible, True), _summaries(eligible, False)
 
 
 def run(season: str, season_type: str) -> None:

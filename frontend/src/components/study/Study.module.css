@@ -73,6 +73,11 @@
 .section[open] > summary {
   margin-bottom: var(--space-3);
 }
+.section > ul {
+  padding-inline-start: 1.25em;
+  font-size: var(--font-small);
+  line-height: 1.55;
+}
 .stage summary small {
   display: block;
   margin-top: var(--space-2);
@@ -183,7 +188,25 @@
   text-underline-offset: 3px;
   text-align: left;
 }
+.facts {
+  margin: 0;
+}
+.facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
+  padding-block: var(--space-1);
+}
+.facts dt {
+  color: var(--text-secondary);
+}
+.facts dd {
+  margin: 0;
+  text-align: right;
+}
 .records {
+  align-items: start;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
 }
 .answer select {
@@ -207,6 +230,12 @@
   .scroll th:first-child {
     min-width: 115px;
     max-width: 130px;
+  }
+  .scroll thead th:not(:first-child) {
+    min-width: 100px;
+    max-width: 140px;
+    overflow-wrap: break-word;
+    white-space: normal;
   }
   .scroll th,
   .scroll td {

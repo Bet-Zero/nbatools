@@ -22,6 +22,20 @@ from nbatools.data.schemas import (
 from nbatools.statistics.shooting import add_advanced_pct_columns
 
 
+def validate_windows(df, dataset):
+    """A descriptor must name the same window as its inclusive source endpoints."""
+    family = df.period_family.astype(str).str.lower()
+    value = df.period_value.astype(str).str.lower()
+    spec = {v: (f, start, end) for (f, v), (start, end) in PERIOD_DESCRIPTOR_LOOKUP.items()}
+    if not family.eq(value.map({v: x[0] for v, x in spec.items()})).fillna(False).all():
+        raise ValueError(f"{dataset} has unsupported period_family/period_value rows")
+    for pos, field in enumerate(("source_start_period", "source_end_period"), 1):
+        expected = value.map({v: x[pos] for v, x in spec.items()})
+        if not df[field].eq(expected).fillna(False).all():
+            raise ValueError(f"{dataset} {field} mismatch")
+    return value
+
+
 def _empty_player_game_period_df() -> pd.DataFrame:
     return pd.DataFrame(
         columns=[
@@ -84,24 +98,7 @@ def _load_player_game_period_stats_cached(
         for col in numeric_cols:
             df[col] = pd.to_numeric(df[col], errors="coerce")
 
-        period_keys = list(
-            zip(
-                df["period_family"].fillna("").astype(str).str.lower(),
-                df["period_value"].fillna("").astype(str).str.lower(),
-            )
-        )
-        if not all(key in PERIOD_DESCRIPTOR_LOOKUP for key in period_keys):
-            raise ValueError(
-                "player_game_period_stats has unsupported period_family/period_value rows"
-            )
-        expected_windows = pd.Series(period_keys).map(PERIOD_DESCRIPTOR_LOOKUP)
-        expected_start = expected_windows.map(lambda pair: pair[0])
-        expected_end = expected_windows.map(lambda pair: pair[1])
-        if not df["source_start_period"].eq(expected_start).all():
-            raise ValueError("player_game_period_stats source_start_period mismatch")
-        if not df["source_end_period"].eq(expected_end).all():
-            raise ValueError("player_game_period_stats source_end_period mismatch")
-
+        validate_windows(df, "player_game_period_stats")
         return add_advanced_pct_columns(df, zero_attempts=None)
 
     from nbatools.data.development_data import selected_snapshot
@@ -185,24 +182,7 @@ def _load_team_game_period_stats_cached(
         for col in numeric_cols:
             df[col] = pd.to_numeric(df[col], errors="coerce")
 
-        period_keys = list(
-            zip(
-                df["period_family"].fillna("").astype(str).str.lower(),
-                df["period_value"].fillna("").astype(str).str.lower(),
-            )
-        )
-        if not all(key in PERIOD_DESCRIPTOR_LOOKUP for key in period_keys):
-            raise ValueError(
-                "team_game_period_stats has unsupported period_family/period_value rows"
-            )
-        expected_windows = pd.Series(period_keys).map(PERIOD_DESCRIPTOR_LOOKUP)
-        expected_start = expected_windows.map(lambda pair: pair[0])
-        expected_end = expected_windows.map(lambda pair: pair[1])
-        if not df["source_start_period"].eq(expected_start).all():
-            raise ValueError("team_game_period_stats source_start_period mismatch")
-        if not df["source_end_period"].eq(expected_end).all():
-            raise ValueError("team_game_period_stats source_end_period mismatch")
-
+        validate_windows(df, "team_game_period_stats")
         return add_advanced_pct_columns(df, zero_attempts=None)
 
     return FRAME_CACHE.get_or_load(

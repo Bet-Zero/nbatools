@@ -6,6 +6,7 @@ from typing import get_args
 import pandas as pd
 
 from nbatools.data.participation.membership import MembershipEvidence, known_player, membership
+from nbatools.data.period_samples import credit_limits
 from nbatools.data.player_games import CoverageGap, EvidenceUnavailable
 from nbatools.data.ratings import RATINGS, possession_rate
 from nbatools.deadlines import remaining_query_work
@@ -118,6 +119,23 @@ def shot_inputs(rows, stat, prefix):
     return shooting_basis(inputs, stat)
 
 
+def _credit_range(rows, stat, prefix):
+    """Bounds on a single record, using the same fractions as the summary."""
+    if stat not in get_args(Shooting):
+        low, high = credit_limits(prefix + stat)
+        return (rows[low], rows[high]) if low in rows else None
+    inputs = [prefix + key for key in METRIC_DESCRIPTORS[stat].required_columns]
+    if not any(credit_limits(k)[0] in rows for k in inputs):
+        return None
+    lower, upper = [
+        shot_inputs({k: rows.get(credit_limits(k)[i], rows[k]) for k in inputs}, stat, prefix)
+        for i in (0, 1)
+    ]
+    # A positive denominator is required even under negation. Include
+    # both endpoints only where a defined value is assured.
+    return safe_divide(lower[0], upper[1]).where(lower[1].gt(0)), safe_divide(upper[0], lower[1])
+
+
 def threshold(rows: pd.DataFrame, step: Threshold, *, negate=False) -> pd.Series:
     prefix = OWNER_PREFIX[step.owner]
     no_attempts = None
@@ -148,18 +166,28 @@ def threshold(rows: pd.DataFrame, step: Threshold, *, negate=False) -> pd.Series
         return answer
 
     result = bounds(values).mask(values.isna())
-    if step.stat == "minutes" and not prefix and "exact_minutes" in rows:
-        # A rounded clock touching a boundary cannot resolve it. In particular,
-        # equality may hold inside the interval even when neither endpoint matches.
+    interval = (
+        _credit_range(rows, step.stat, prefix) if "period" in rows and result.hasnans else None
+    )
+    rounded = step.stat == "minutes" and not prefix and "exact_minutes" in rows and interval is None
+    if rounded:
         radius = rows.minutes_resolution
-        lower, upper = (values - radius).clip(lower=0), values + radius
+        interval = (values - radius).clip(lower=0), values + radius
+    if interval is not None:
+        # If neither endpoint matches, a narrow range inside the bounds
+        # can still qualify. Exclude only entirely disjoint intervals.
+        lower, upper = interval
         certain = bounds(lower) & bounds(upper)
         impossible = pd.Series(False, index=rows.index)
         if step.min_value is not None:
             impossible |= upper.le(step.min_value) if step.strict_min else upper.lt(step.min_value)
         if step.max_value is not None:
             impossible |= lower.ge(step.max_value) if step.strict_max else lower.gt(step.max_value)
-        result = result.mask(rows.exact_minutes.isna() & ~certain & ~impossible)
+        if rounded:
+            result = result.mask(rows.exact_minutes.isna() & ~certain & ~impossible)
+        else:
+            unknown = result.isna() & lower.notna() & upper.notna()
+            result = result.mask(unknown & certain, True).mask(unknown & impossible, False)
     if negate:
         result = ~result
     # A known zero denominator has no numerical value. Neither a comparison
@@ -178,6 +206,7 @@ class Selection:
     windows: list[pd.DataFrame] = field(default_factory=list)
     no_roster: set[int] = field(default_factory=set)
     missing_reports: set[int] = field(default_factory=set)
+    omitted: dict[int, str] = field(default_factory=dict)
 
     def note(self, message: str):
         if message not in self.notes:
@@ -473,7 +502,13 @@ class Selection:
             raise CoverageGap("Missing reported absence reasons for some eligible games.")
         if len(uncertain):
             count = len(uncertain) - len(displaced.intersection(uncertain.index))
-            if count:
+            if count and request.named_sample:
+                self.excluded += count
+                self.note(
+                    f"The supporting sample omits {count} {'row' if count == 1 else 'rows'} "
+                    "with unresolved appearances or conditions."
+                )
+            elif count:
                 self.exclude(count, "with unresolved appearances or conditions.")
             self.unresolved = uncertain
         selected = rows[mask.fillna(False)].copy(deep=False)

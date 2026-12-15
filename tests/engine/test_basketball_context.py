@@ -578,9 +578,14 @@ def test_period_measurement_precision_and_equal_fractions():
     assert ask(**known, metric="plus_minus", calculation="total").rows[0].value == 2
     zero = ask(**known, steps=[{"stat": "minutes", "max_value": 0}])
     assert not zero.complete and zero.excluded == 1
-    for metric, calculation in (("minutes", "total"), ("usg_pct", "rate")):
-        timed = ask(**known, metric=metric, calculation=calculation)
-        assert not timed.complete and timed.excluded == 1 and not timed.rows
+    # A credited 0:00 is a real period, with unavailable minutes on
+    # both interfaces. The original advanced rate still requires a clock.
+    timed = ask(**known, metric="minutes", calculation="total")
+    assert not timed.complete and timed.rows[0].value is None
+    assert timed.rows[0].sample.performances == 1
+    assert timed.rows[0].evidence.missing == ("total_minutes",)
+    usage = ask(**known, metric="usg_pct", calculation="rate")
+    assert not usage.complete and usage.excluded == 1 and not usage.rows
     assert ask(**known, metric="pace").matched.performances == 1
     result = ask(
         subject="player",

@@ -110,9 +110,7 @@ def stage_broadcasts(stage: Path, capture: Path, proof: dict):
             )
 
 
-def stage_inputs(stage: Path, rotation: Path | None, captures: Path | None) -> dict:
-    """Recompute both normalized tables and bind all inputs to the paired original boxes."""
-
+def event_boxes(stage):
     def boxes(name):
         data = pd.read_csv(stage / name, dtype={"game_id": str})
         if not data.season.eq(SEASON).all() or not data.season_type.eq(KIND).all():
@@ -120,8 +118,58 @@ def stage_inputs(stage: Path, rotation: Path | None, captures: Path | None) -> d
         data["game_id"] = data.game_id.str.zfill(10)
         return data
 
-    players = boxes(PLAYER_PATH)
-    teams = boxes(TEAM_PATH)
+    return boxes(TEAM_PATH), boxes(PLAYER_PATH)
+
+
+def stage_events(stage, originals, receipt, teams, players):
+    """Replay the original ordered scoring facts against both sets of final boxes."""
+    events_csv = f"raw/play_by_play_events/{SUFFIX}.csv"
+    tables = []
+    for gid, content in originals.items():
+        inputs = pd.read_csv(io.BytesIO(content), dtype=str, keep_default_na=False)
+        if not inputs.gameId.str.zfill(10).eq(gid).all() or len(inputs) != EVENT_ROWS[gid]:
+            raise ValueError("Retained timeline has unexpected game IDs or row count")
+        tables.append(
+            normalize_play_by_play_events(
+                inputs,
+                season=SEASON,
+                season_type=KIND,
+                source=CDN_PBP_SOURCE,
+                source_schema_version=receipt["schema"],
+                source_pull_date=receipt["collected_at"][:10] if gid == GAME_ID else "2026-12-12",
+            )
+        )
+        write(stage, f"{SOURCE_ROOT}/{gid}-cdn.csv", content)
+    sides = teams[teams.game_id.isin(originals)]
+    table, decisions = apply_play_by_play_trust_decisions(
+        pd.concat(tables, ignore_index=True), expected_game_terminal_states(sides)
+    )
+    table["game_id"] = table.game_id.str.zfill(10)
+    if any(decisions.values()):
+        raise ValueError("Missing events or incomplete game")
+    validate_events(table, sides, players[players.game_id.isin(originals)])
+    write(stage, events_csv, table.to_csv(index=False).encode())
+    return dict(
+        dependencies={
+            name: digest(stage / name)
+            for name in (
+                TEAM_PATH,
+                PLAYER_PATH,
+                events_csv,
+                *(f"{SOURCE_ROOT}/{gid}-cdn.csv" for gid in originals),
+            )
+        },
+        source=receipt["archive_url"],
+        attribution=receipt["attribution"],
+        rows=len(table),
+        game_ids=list(originals),
+    )
+
+
+def stage_inputs(stage: Path, rotation: Path | None, captures: Path | None) -> dict:
+    """Recompute both normalized tables and bind all inputs to the paired original boxes."""
+
+    teams, players = event_boxes(stage)
 
     def binding(*names):
         return {name: digest(stage / name) for name in (TEAM_PATH, PLAYER_PATH, *names)}
@@ -155,7 +203,6 @@ def stage_inputs(stage: Path, rotation: Path | None, captures: Path | None) -> d
     )
 
     original_name = "data/raw/play_by_play_events_sources/cdn-game-original.csv"
-    events_csv = f"raw/play_by_play_events/{SUFFIX}.csv"
     receipt, (original,) = retained("cdn", [original_name])
     if receipt["game_id"] != GAME_ID or receipt["archive_sha256"] != ARCHIVE_SHA256:
         raise ValueError("Unexpected retained CDN archive")
@@ -171,38 +218,7 @@ def stage_inputs(stage: Path, rotation: Path | None, captures: Path | None) -> d
             raise ValueError("Archived game differs from the retained capture")
         files = {gid: captures / f"{gid}-rotation.json" for gid in ROTATION_SHA}
 
-    tables = []
-    for gid, content in originals.items():
-        inputs = pd.read_csv(io.BytesIO(content), dtype=str, keep_default_na=False)
-        if not inputs.gameId.str.zfill(10).eq(gid).all() or len(inputs) != EVENT_ROWS[gid]:
-            raise ValueError("Retained timeline has unexpected game IDs or row count")
-        tables.append(
-            normalize_play_by_play_events(
-                inputs,
-                season=SEASON,
-                season_type=KIND,
-                source=CDN_PBP_SOURCE,
-                source_schema_version=receipt["schema"],
-                source_pull_date=receipt["collected_at"][:10] if gid == GAME_ID else "2026-12-12",
-            )
-        )
-        write(stage, f"{SOURCE_ROOT}/{gid}-cdn.csv", content)
-    sides = teams[teams.game_id.isin(originals)]
-    table, decisions = apply_play_by_play_trust_decisions(
-        pd.concat(tables, ignore_index=True), expected_game_terminal_states(sides)
-    )
-    table["game_id"] = table.game_id.str.zfill(10)
-    if any(decisions.values()):
-        raise ValueError("Missing events or incomplete game")
-    validate_events(table, sides, players[players.game_id.isin(originals)])
-    write(stage, events_csv, table.to_csv(index=False).encode())
-    events = dict(
-        dependencies=binding(events_csv, *(f"{SOURCE_ROOT}/{gid}-cdn.csv" for gid in originals)),
-        source=receipt["archive_url"],
-        attribution=receipt["attribution"],
-        rows=len(table),
-        game_ids=list(originals),
-    )
+    events = stage_events(stage, originals, receipt, teams, players)
 
     sources = {}
     row_count = 0

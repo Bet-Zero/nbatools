@@ -4,13 +4,44 @@ from dataclasses import dataclass, replace
 
 from nbatools.statistics.stat_lines import MEASURES, Measure
 
-STUDY_VERSION = "2"
+STUDY_VERSION = "2.1"
 DISTRIBUTIONS = {"median", "sd", "interval_mean"}
 DATES = {"first_date", "last_date"}
 
 
 def game_measures():
     yield from MEASURES.values()
+    for metric, label, unit, basis in (
+        ("clutch_events", "Credited clutch actions", "actions", "clutch"),
+        ("assisted_fgm", "Makes with a credited assist", "FGM", "shots"),
+        ("assisted_pts", "Points on assisted field goals", "PTS", "shots"),
+    ):
+        yield Measure(
+            f"total_{metric}", label, metric, "total", (metric,), unit, precision=0, basis=basis
+        )
+
+    for metric, label in (
+        ("game_pts", "Full-game points by the subject"),
+        ("final_team_pts", "Final team points"),
+        ("final_opp_pts", "Final opponent points"),
+        ("final_margin", "Final scoring margin"),
+    ):
+        for method, prefix in (("average", "avg"), ("total", "total")):
+            yield Measure(
+                f"{prefix}_{metric}",
+                label + (" per game" if prefix == "avg" else " · total"),
+                metric,
+                method,
+                (metric,),
+                "PTS/G" if prefix == "avg" else "PTS",
+                "games" if prefix == "avg" else None,
+                basis="period",
+            )
+    for outcome in ("wins", "losses", "ties"):
+        key = "period_" + outcome
+        yield Measure(
+            key, "Period " + outcome, key, "total", (key,), "periods", precision=0, basis="period"
+        )
     for field, label, unit, subjects in (
         ("team_pts", "Team points in the same games", "PTS", ("player", "team")),
         ("opp_pts", "Opponent points in the same games", "PTS", ("player", "team")),
@@ -73,7 +104,7 @@ class Column:
     denominator: str | None = None
 
 
-def game_column(spec):
+def game_column(spec, period=None, basis="game"):
     dimension = spec.metric if spec.unit == "fraction" else spec.unit
     definition = {
         "median": "Exact middle value, averaging the two central values for an even sample",
@@ -83,7 +114,46 @@ def game_column(spec):
         "average": "Sum divided by the count of games in this sample",
         "total": "Sum on these games",
     }.get(spec.calculation, spec.label)
-    return Column(spec.label, spec.unit, dimension, spec.precision, definition, spec.denominator)
+    column = Column(spec.label, spec.unit, dimension, spec.precision, definition, spec.denominator)
+    if basis in {"clutch", "shots"}:
+        source = "clutch actions" if basis == "clutch" else "selected field goals"
+        if spec.id in {"wins", "losses", "win_pct", "games", "avg_gap"}:
+            return replace(column, definition=f"Only games with {source}. Outcomes are final.")
+        return replace(column, definition=f"From {source}. " + definition)
+    if not period:
+        return column
+    if spec.id == "games":
+        return replace(
+            column,
+            label="Participating games",
+            definition=("Games with participation in this period. Combined overtime counts once."),
+        )
+    if spec.id in {"wins", "losses", "win_pct"}:
+        return replace(
+            column,
+            label="Final game " + spec.label.lower(),
+            definition="Final outcome of participating games",
+        )
+    if spec.id.startswith("period_"):
+        return replace(column, definition="Compare both team scores in this period only")
+    if spec.basis == "period" or spec.metric in {"rest", "age", "rest_advantage", "gap"}:
+        return replace(column, definition="Full-game context for the selected period appearances")
+    unit = (
+        "Q"
+        if period.startswith("Q") or period == "quarters"
+        else "half"
+        if period != "OT"
+        else "OT game"
+    )
+    per = spec.unit.replace("/G", "/" + unit)
+    return replace(
+        column,
+        label=spec.label.replace("per game", "per " + unit),
+        unit=per,
+        dimension=per if spec.unit != per else dimension,
+        definition="Period box. "
+        + definition.replace("count of games", "count of participating games"),
+    )
 
 
 def point_difference(formula, columns):

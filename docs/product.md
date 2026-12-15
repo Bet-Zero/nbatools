@@ -72,6 +72,13 @@ measures and minimums. Use **Add step** to calculate on the result, compare
 samples, summarize groups or use an earlier set or date to select games.
 Changing the page size leaves every step's input intact.
 
+Use **Record type** to select a game, a period, shots or clutch actions.
+For all quarters or both halves, group and qualify separately by period.
+Load **Q3 starts before and after the first team change** to see a date
+from one step filter two later samples. The date is the first appearance
+for the new team in the selected games. An official transaction date would
+require separate evidence.
+
 Try these questions in English, then **Edit search** to change one rule.
 
 - “Top 5 increases in points per game from regular season to playoffs in
@@ -85,18 +92,51 @@ Try these questions in English, then **Edit search** to change one rule.
   first 100 career appearances before age 21 from 2015-16 through 2016-17.”
 - “Assists per game for LeBron James after reaching 1000 points in 2022-23.”
   Inspect the milestone, the date it supplies and the games after it.
+  You can also use “before reaching”, “through reaching” or “from reaching”.
+  Try “Points per game for Jordan Goodwin before reaching 207 points in
+  2023-24.” Both histories give 40 games. Expand **Possible combinations**
+  for the two averages, 4.95 and 5.15, and the dates that go with them.
+  The game log shows one possible history and identifies its scope.
 - “Which players averaged 25+ points and 7+ assists against top 5 defenses in
   at least 3 seasons from 2018-19 through 2023-24 minimum 5 games per season?”
   Dončić has five such seasons, Young four and Jokić three. Remove the assist
   test to get 15 players. Open the first step to see ties in the defense rankings.
 
+For periods, try “Top 5 bench players by fourth quarter points per game in
+2024-25 road wins minimum 15 games include FG% and rebounds.” Wins apply to the
+final game. The minimum counts fourth quarters played. Or use “Top 5 players by
+fourth quarter eFG% in wins after losing the third quarter in 2024-25 minimum
+35 FGA.” Inspect the qualifying team games and fourth-quarter shooting totals
+separately. Compare “Top 3 teams per quarter by average points in 2024-25”
+with “Top 5 increases in points per game from the first quarter to the fourth
+quarter in the 2025-26 playoffs minimum 10 games each.”
+
+For an uncertain period credit, try “Houston second quarter field goal
+attempts in 2025-26.” The 82 periods are confirmed. The total is bounded at
+1,837–1,838 and the average at 22.40–22.41. Open the game log to inspect the
+disputed credit in game 0022500792.
+
+The rebuilt sample and the [local three-game replay](development.md#reproduce-the-action-sample-offline)
+have checked shot and clutch records. Try “Top 5 players
+by total corner threes in games 0022500003 0022500622 and 0022500726 include
+3P% and attempts.” Change it to “Top 5 players by assisted corner threes by
+shooter and passer in games 0022500003 0022500622 and 0022500726.” Passers
+receive credit on makes only. The data cannot establish attempts by passer.
+Open a pair to inspect the plays, then export the page to retain each action
+number. A clutch filter checks the margin before the play (at most five
+points) with 5:00 or less left in Q4 or any overtime. Inspection shows the
+score before and after the play. See [which seasons and games are covered](data.md#records-within-a-game).
+
 Choose a step above the result to see its full table. Select a row to see
 the records and links to earlier groups. The sample details explain exclusions,
 unmatched groups, units and minimums. A position or a list of names can be
 confirmed even when a value has a range. A partial table keeps the requested
-cutoff on verified inputs. Saved searches rerun on current data. Links retain
-the generation and page. JSON, text and CSV export the displayed page with
-the resolved analysis. See [definitions](statistics.md#comparisons-and-time-windows).
+cutoff. If a corrected credit cannot be assigned to a specific period,
+the table can show a range of attempts and a range of percentages.
+CSV leaves the exact value blank and JSON returns null. Saved searches rerun
+on current data. Links retain the generation and page. JSON, text and CSV
+export the displayed page with the resolved analysis.
+See [definitions](statistics.md#comparisons-and-time-windows).
 
 ## What counts as a completed answer
 

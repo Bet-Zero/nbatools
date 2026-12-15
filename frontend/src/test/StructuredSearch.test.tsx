@@ -819,6 +819,9 @@ it("requires explicit games for credited actions and keeps drafts separate acros
   search();
   expect(submit).toHaveBeenLastCalledWith(expect.objectContaining(request));
   change("Source", "clutch");
+  expect(screen.getByText(/5:00 or less left/)).toHaveTextContent(
+    "five points or less immediately before the action",
+  );
   expect(screen.getByLabelText("Game IDs")).toHaveValue(
     "0022500003, 0022500622",
   );

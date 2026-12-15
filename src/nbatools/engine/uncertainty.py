@@ -7,12 +7,13 @@ Retain the verified sample separately when a window guarantees a replacement.
 """
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
 
+from nbatools.data.period_samples import credit_limits
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.qualification import floors
 from nbatools.engine.selection import UnsupportedOperation
@@ -36,6 +37,10 @@ class Samples:
     # With guaranteed replacements, the verified-only summary can be
     # impossible as a final sample. These indices point to feasible defaults.
     resolved: np.ndarray | None = None
+    # Groups on a bounded clock keep the independent facts in bit order.
+    # Index zero excludes each disputed appearance. The other entries
+    # follow in increasing mask order, including absent groups.
+    decisions: dict[int, tuple] = field(default_factory=dict)
 
     def any(self, flags):
         result = np.zeros(len(self.keys), dtype=bool)
@@ -45,10 +50,10 @@ class Samples:
     def all(self, flags):
         return ~self.any(~flags)
 
-    def changed(self, values):
+    def changed(self, values, *, where=None):
         original = values[: len(self.keys)][self.group]
         same = (values == original) | (np.isnan(values) & np.isnan(original))
-        return self.any(~same)
+        return self.any(~same if where is None else where & ~same)
 
 
 class Link(NamedTuple):
@@ -77,13 +82,16 @@ def _links(request, facts, optional):
             else facts[stat].to_numpy(dtype=float, na_value=np.nan)
         )
         unknown = np.isnan(amounts)
-        if (unknown & ~optional).any() or np.isinf(amounts).any() or (amounts < 0).any():
+        if np.isinf(amounts).any() or (amounts < 0).any():
             return None
         code = facts.groupby(list(keys), observed=True).ngroup().to_numpy()
-        lower = np.bincount(code, weights=np.where(optional, 0, amounts))
-        # Missing optional attempts can never undo a minimum already met.
+        low, high = credit_limits(stat)
+        least = facts[low].to_numpy(dtype=float, na_value=np.nan) if low in facts else amounts
+        most = facts[high].to_numpy(dtype=float, na_value=np.nan) if high in facts else amounts
+        lower = np.bincount(code, weights=np.where(optional | np.isnan(least), 0, least))
+        # Missing attempts can never undo a minimum already met.
         # Where the floor is open, keep the unknown credit on that key.
-        upper = np.bincount(code, weights=np.where(unknown, minimum, amounts))
+        upper = np.bincount(code, weights=np.where(np.isnan(most), minimum, most))
         available &= upper[code] >= minimum
         undecided = np.flatnonzero((lower < minimum) & (upper >= minimum))
         if not len(undecided):
@@ -95,7 +103,7 @@ def _links(request, facts, optional):
         for pos, i in enumerate(np.flatnonzero(gate >= 0)):
             if pos % 4096 == 0:
                 remaining_query_work()
-            links[i].append(Link(gate[i], amounts[i] if optional[i] else 0))
+            links[i].append(Link(gate[i], amounts[i] if optional[i] or unknown[i] else 0))
     return available, links, deficits
 
 
@@ -210,10 +218,20 @@ def _increments(groups, links, credits, optional, deficits, width):
         if not ids:
             continue
         # Records with the same effects on every test and sum are interchangeable.
-        effects = Counter(
-            (optional[i], groups[i], tuple(links[i]), credits[i] if groups[i] >= 0 else ())
-            for i in component
-        )
+        effects = Counter()
+        open_rules = set()
+        for i in component:
+            rules = tuple(links[i])
+            if not optional[i] and any(np.isnan(link.amount) for link in rules):
+                # Known games stay together. One switch per missing floor
+                # admits either outcome without inventing a shot count.
+                open_rules.update(link.rule for link in rules if np.isnan(link.amount))
+                rules = tuple(
+                    link._replace(amount=0) if np.isnan(link.amount) else link for link in rules
+                )
+            effects[optional[i], groups[i], rules, credits[i] if groups[i] >= 0 else ()] += 1
+        for rule in sorted(open_rules):
+            effects[True, -1, (Link(rule, deficits[rule]),), ()] += 1
         if any(np.isnan(link.amount) for _, _, rules, _ in effects for link in rules):
             yield ids, None, False, "Some groups lack attempt evidence needed to decide a minimum."
             continue
@@ -265,6 +283,7 @@ def _affected(request, matched, possible, keys, inputs, windows):
         needed.update(fields)
         if stat != "games":
             columns.add(stat)
+            columns.update(k for k in credit_limits(stat) if k in matched)
     if not needed.issubset(possible):
         return None
     cols = sorted(needed | columns)
@@ -274,12 +293,16 @@ def _affected(request, matched, possible, keys, inputs, windows):
         # An unavailable credit cannot taint independent personal measures.
         if needed - {subject, "game_id", "season", "month", "decade"}:
             return None
-        for col in columns & {"wl", "plus_minus"}:
+        for col in columns & {"wl", "plus_minus", *credit_limits("plus_minus")}:
             additions[col] = additions[col].mask(possible.side_disputed.eq(True))
     if any(floors(request)):
         # Project first. A career can have hundreds of columns but only
         # the measure and floor inputs are needed for these subjects.
-        known = matched.reindex(columns=cols).loc[matched[subject].isin(possible[subject])]
+        affected = set(possible[subject])
+        for _, stat, _ in floors(request):
+            if stat != "games" and stat in matched and matched[stat].isna().any():
+                affected.update(matched.loc[matched[stat].isna(), subject])
+        known = matched.reindex(columns=cols).loc[matched[subject].isin(affected)]
         facts = pd.concat([known, additions])
     else:
         facts = additions

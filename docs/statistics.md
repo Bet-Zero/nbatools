@@ -15,9 +15,9 @@ from the separately built local candidate.
 | Positions and service | Season rosters include traded players. Use the historical NBA directory for first-season evidence and missing positions only in the last listed season. Some historical player-seasons lack position (697), exact service (1,555) or rookie evidence (93). |
 | Participation and playing time | The 60 completed competitions still contain 3,586 unresolved appearances. Uncertainty can affect counts, averages, eligibility and ordering. The current slice has verified participation. |
 | Game ratings and pace | Regular season 2024–25, both 2025–26 competitions and current regular season. Other seasons require the complete team sample and a matching published season statistic. |
-| Periods and roles | Concentrated in 2024–25 and 2025–26. Reject inconsistent 2024–25 playoff period boxes. Current starter evidence is separate from period scores. |
+| Periods and roles | [2,545 verified games](data.md#records-within-a-game) in the 2024–25 regular season and both 2025–26 competitions. The 2024–25 playoffs and current season have separate starter evidence. |
 | National broadcasts and reported rest | The qualified schedule lists 306 regular-season and 85 playoff games in 2025–26 and 76 current games. Reported rest needs case-specific official reasons. Unreported absences cannot supply a reason. |
-| Clutch, on/off and lineups | The limited real samples below require their own evidence. They never inherit league-wide box coverage. |
+| Shots, clutch, on/off and lineups | Three games have ordered actions, including credited assists and three-point areas. Two have matched rotations. Lineups are season totals only. See [court evidence](data.md#records-within-a-game). |
 
 ## Whose games count?
 
@@ -100,7 +100,7 @@ Use totals of makes and attempts when combining games, including zero-attempt ga
 | Game Score | PTS + 0.4 FGM − 0.7 FGA − 0.4 (FTA − FTM) + 0.7 OREB + 0.3 DREB + STL + 0.7 AST + 0.7 BLK − 0.4 PF − TOV |
 | Double-double, triple-double | Reach ten in at least two or three of points, rebounds, assists, steals and blocks |
 | Final margin | Team points − opponent points. Absolute margins of at most 3 are one possession, at most 5 are close, and 15 or more are blowouts. |
-| Clutch | Trusted fourth-quarter or overtime events with at most five minutes left and a score gap of at most five points |
+| Clutch | Trusted fourth-quarter or overtime events with at most five minutes left and a pre-action score gap of at most five points |
 
 Actions are FGA + 0.44 × FTA + TOV. Minute share is player minutes / (team
 minutes / 5). Match team and opponent totals to the player's selected games.
@@ -266,12 +266,113 @@ If only the wider list is unsettled, explain that separately. English
 leaderboards with an explicit aggregate and a minimum use analytical ranks
 when representable. A last-N window always precedes sample qualification.
 
+For named samples, changing statistics have no exact value. Read their
+bounds separately from qualification, position, ties and membership.
+Individual bounds need not occur together. Open a group for jointly possible
+values when available. The records illustrate one consistent history with
+disputed appearances excluded. A milestone uses its own crossing game in
+each history. Before and after exclude that game. Through and from include
+it. A history that never reaches the milestone supplies no dependent sample.
+
 In a last-N sample a disputed game and its replacement compete for a slot.
 A subsequent filter can remove the game that took the slot. Keep those
 steps in order. When filters or nested windows hide a candidate, bounds
 can be conservative about which replacement is required. Unknown grouping
 keys, future games or work beyond the [proof limits](architecture.md#versioned-game-analysis)
 can also prevent a conclusive answer.
+
+## Period samples
+
+Select one quarter, one half or combined overtime on a named games step.
+Compare all four quarters or both halves by keeping the period in the group
+and in each minimum. These are overlapping views of games. Never add halves
+to quarters. Regulation excludes overtime. A double overtime supplies one
+combined OT box per participant. Only games with time or credited activity
+in the selected period enter that player's sample. A blank box with no
+time and no credits supplies no appearance. A credited rebound at a displayed
+zero establishes participation but cannot establish a minutes rate.
+
+Points, margin, opponent and team box filters use the period. A period can
+be won, lost or tied. Final wins and losses, final margin, the original
+starting five, venue, competition and rest describe the game. Full-game
+points in a period sample use those same participating games. A player
+can play different numbers of first and fourth quarters. To insist on both
+in the same game, match player and game IDs before accumulating. A period
+meeting cannot prove simultaneous minutes. Use one period per appearance
+clock. Establish career starts, team changes and roster presence on full
+games before matching the selected records.
+
+A validated partition needs all six regulation views, matched clocks and
+sides, agreement between quarters and halves, tied regulation before OT
+and scoring that reproduces final boxes. A later correction to a rebound,
+attempt or other individual credit need not identify the changed period.
+Both search interfaces withhold that input for the affected subject and game.
+Other measures remain usable. Where possible, the final box bounds the
+missing count. A made shot needs an attempt, including each make outside
+the selected period. For example, with eight final attempts and four
+known makes elsewhere, at most four attempts belong to this period.
+The scores of the two sides bound a missing player plus/minus.
+
+An attempt minimum passes when even the lowest possible total qualifies,
+fails when the maximum falls short and otherwise leaves eligibility open.
+An unresolved denominator can leave a rate missing with a range while
+the entire top five is certain. If zero attempts remain possible, a rate
+can be undefined. Never use an endpoint as the observed statistic.
+When the order is unsettled, the display can use the lower endpoints
+to order a provisional list. Rank and tie checks consider both extremes.
+Single-stat searches and named samples use the same checked inputs, minimums
+and calculations for equivalent period questions. A filter for a single
+player or team keeps that evidence even when the display groups only by
+venue or outcome. If a pooled rate or game extreme lacks an input and
+has no equivalent calculation, split by subject and inspect the ranges.
+
+Known makes and known
+missed threes each require an attempt. A rebound total includes every
+verified offensive and defensive rebound. If all player credits add to
+the final team total and reconcile to the original periods, their bounds
+also constrain the team. For Houston in Q2 of `0022500792`, the other
+players took 17 shots. Jabari Smith Jr. took four or five, giving the
+team 21–22. Supporting records keep disputed credits blank and show
+their lower and upper bounds separately.
+
+A credited 0:00 counts as an appearance. Missing clocks can be encoded as
+zero, so no precise elapsed time follows. Bound it by the available time
+for five players, allowing a second of rounding per positive teammate
+clock and at most the period length. A minutes denominator that could be
+zero cannot establish a rate.
+
+## Credited actions and field goals
+
+Named shot and clutch samples require explicit verified games. The subject's
+denominator counts games with a qualifying action. A blowout with zero clutch
+actions counts as checked, with no qualifying row. A game lacking an ordered
+timeline makes the request unavailable. Game outcome always uses the final
+score. An action is **clutch** when at most 5:00 remains in Q4 or any
+overtime and the margin immediately **before** it is at most five points
+in either direction. Both limits are inclusive. A three taken up five
+qualifies whether it goes in or misses. A three taken down seven does
+not qualify even if it cuts the deficit to four.
+
+Order the complete game by the source sequence before selecting shots,
+free throws, players or teams. Each free throw uses the state left by the
+previous event, even at the same clock. A new game starts a new timeline.
+A missing score, ambiguous sequence or unexplained score correction prevents
+a verified answer. Supporting actions show both scores and the source order.
+
+Shot points exclude free throws. Reconcile shots and turnovers by player and
+team, ordered scoring changes and both final scores before selecting attempts.
+Match original NBA actions by game, action and sequence numbers, side, person,
+clock, period and score. Three-point areas also need consistent court coordinates
+and distance. No two-point location claim is available. An optional period
+on the shot selection uses event time independently of period boxes.
+
+A credited assist identifies the passer on a specific make. Check the team,
+the shooter's identity, the other player's identity and both team and player
+assist totals. A passer split or named-passer filter counts only credited makes.
+Never compute a shooting percentage for that link. Misses do not identify a
+passer. To measure the share of baskets assisted, divide assisted field goals
+by all makes in the same unrestricted shot sample. An action or season unit
+cannot establish shared minutes, a defender, a possession or a second chance.
 
 ## Comparisons and time windows
 

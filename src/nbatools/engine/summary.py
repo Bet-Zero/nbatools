@@ -7,12 +7,13 @@ import pandas as pd
 
 from nbatools.data.basketball import SERIES
 from nbatools.data.identity.alignment import historical_alignment
+from nbatools.data.period_samples import credit_limits
 from nbatools.data.player_games import BOX, CoverageGap
 from nbatools.data.ratings import RATINGS, rating_value
 from nbatools.data.seasons import int_to_season
 from nbatools.engine.models import Advanced, Game, PlayerGameRequest, Sample, Shooting
 from nbatools.engine.selection import UnsupportedOperation, measure
-from nbatools.statistics.aggregate_metrics import shooting_basis
+from nbatools.statistics.aggregate_metrics import METRIC_DESCRIPTORS, shooting_basis
 from nbatools.statistics.player_advanced_metrics import (
     ADVANCED_INPUTS,
     advanced_measure,
@@ -143,6 +144,19 @@ def prepare(request: PlayerGameRequest, rows: pd.DataFrame):
         else:
             if stat not in rows:
                 rows[stat] = measure(rows, stat)
+            if request.period:
+                # Legacy pooled or extreme calculations have no equivalent
+                # proof. Distinguish an unknown input from a known 0/0.
+                if (
+                    stat in SHOTS
+                    and rows[list(METRIC_DESCRIPTORS[stat].required_columns)].isna().any().any()
+                ):
+                    raise CoverageGap(
+                        "An unresolved period credit can change this rate. Group by player "
+                        "or team and choose a rate to inspect the possible values."
+                    )
+                if calc in ("high", "low") and stat not in SHOTS and rows[stat].isna().any():
+                    raise CoverageGap("An unresolved period credit can change this extreme.")
             if stat not in RATES and rows[stat].isna().any():
                 if stat == "tov" and request.subject == "team":
                     raise CoverageGap("Team turnovers are unqualified for this sample.")
@@ -155,7 +169,7 @@ def number(value):
     return value.item() if isinstance(value, np.generic) else value
 
 
-def measurement(metric, totals, divisor, wins, losses):
+def measurement(metric, totals, divisor, wins, losses, *, partial=False):
     """Aggregate a metric at source precision for one sample or a batch of groups."""
     total = totals.get(metric)
     average = numerator = denominator = None
@@ -166,11 +180,11 @@ def measurement(metric, totals, divisor, wins, losses):
             average, numerator, denominator = advanced_measure(totals, metric)
     elif metric in RATES:
         if metric in SHOTS:
-            numerator, denominator = shooting_basis(totals, metric)
+            numerator, denominator = shooting_basis(totals, metric, partial=partial)
         else:
             numerator, denominator = wins, wins + losses
         num, den = numerator, denominator
-        if metric == "ts_pct" and num is not None:
+        if metric == "ts_pct" and num is not None and den is not None:
             num, den = 25 * num, 50 * totals["fga"] + 22 * totals["fta"]
         if isinstance(den, np.ndarray):
             average = np.divide(num, den, out=np.full(len(den), np.nan), where=den > 0)
@@ -241,7 +255,9 @@ def sample(rows: pd.DataFrame, metric: str) -> Sample:
         for field in side_measures.intersection(totals):
             totals[field] = number(sides[field].sum(min_count=len(sides)))
     divisor = len(sides) if metric in side_measures else n
-    total, average, numerator, denominator = measurement(metric, totals, divisor, wins, losses)
+    total, average, numerator, denominator = measurement(
+        metric, totals, divisor, wins, losses, partial="period" in rows
+    )
     if metric in WIN_CONTEXT and metric in sides and n:
         # These values describe the team at a point in time. Average them
         # once per team-game even when several of its players qualify.
@@ -278,12 +294,19 @@ def games(group: pd.DataFrame) -> tuple[Game, ...]:
             "margin",
             "presence_state",
             "clutch_events",
+            "assisted_fgm",
+            "assisted_pts",
             "opp_pts",
             "team_pts",
             "combined_pts",
             "abs_margin",
             "final_margin",
             "final_abs_margin",
+            "final_team_pts",
+            "final_opp_pts",
+            "game_pts",
+            "period",
+            "period_result",
             "rest",
             "rest_advantage",
             "overtimes",
@@ -310,6 +333,18 @@ def games(group: pd.DataFrame) -> tuple[Game, ...]:
         )
         if k in group
     ]
+    if "period" in group:
+        # Keep unknown credits null in every log. The optional bounds
+        # are constraints on that record, never new observed box scores.
+        limits = {}
+        for stat in BOX:
+            low, high = credit_limits(stat)
+            if low in group and group[stat].isna().any():
+                for k, source in (("min", low), ("max", high)):
+                    limits[stat + "_" + k] = group[source].where(group[stat].isna())
+        if limits:
+            group = group.assign(**limits)
+            columns.extend(limits)
     return tuple(
         Game(
             r.game_id,

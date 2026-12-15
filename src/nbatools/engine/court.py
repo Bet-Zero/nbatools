@@ -5,9 +5,11 @@ from typing import get_args
 import pandas as pd
 
 from nbatools.data.court_evidence import EVENT_STATS
-from nbatools.data.optional import clutch, lineups, on_off
+from nbatools.data.optional import ActionLimit, action_rows, lineups, on_off
 from nbatools.data.player_games import CoverageGap
 from nbatools.data.ratings import RATINGS
+from nbatools.data.shots import SHOT_STATS
+from nbatools.deadlines import QueryWorkExpired
 from nbatools.engine.models import Context, PlayerRow, Presence, Sample, Shooting, Threshold
 from nbatools.engine.selection import UnsupportedOperation, threshold
 
@@ -27,6 +29,32 @@ LABELS = [
     "venue",
     "participation",
 ]
+
+
+class PasserEvidenceError(UnsupportedOperation):
+    """A public, constant explanation safe to return on schema failure."""
+
+    def __init__(self):
+        super().__init__(
+            "Misses have no credited passer. Choose assisted makes or points "
+            "instead of attempts or shooting percentages."
+        )
+
+
+def linked_makes(request):
+    return request.basis == "shots" and (
+        "passer" in request.groups or bool(request.shots and request.shots.assisted_by)
+    )
+
+
+def action_metrics(request):
+    if request.basis == "clutch":
+        return CREDITS | set(get_args(Shooting))
+    if linked_makes(request):
+        # The source only credits a passer on a make. Misses cannot
+        # enter the denominator of a percentage for a specific passer.
+        return set(SHOT_STATS) - {"fga", "fg3a"}
+    return set(SHOT_STATS) | {"fg_pct", "fg3_pct", "efg_pct"}
 
 
 def validate_basis(request, conditions, drill):
@@ -60,7 +88,7 @@ def validate_basis(request, conditions, drill):
         ):
             raise UnsupportedOperation("Choose lineup minutes or a published lineup rate.")
         return
-    if set(request.groups) - {
+    allowed = {
         "player",
         "team",
         "venue",
@@ -70,18 +98,35 @@ def validate_basis(request, conditions, drill):
         "outcome",
         "season",
         "decade",
-    }:
+    }
+    if request.named_sample:
+        allowed.add("role")
+    if request.basis == "shots":
+        allowed.add("passer")
+    keys = request.sample_keys if request.named_sample else set(request.groups)
+    if keys - allowed:
         raise UnsupportedOperation("Use game, subject, venue, opponent, outcome or date groups.")
     if not request.game_ids:
         raise UnsupportedOperation("Select explicit game IDs with event or rotation evidence.")
-    if any(isinstance(s, (Context, Presence)) for s in conditions):
+    if any(
+        isinstance(s, Presence)
+        or isinstance(s, Context)
+        and not (
+            request.named_sample
+            and s.field == "role"
+            and request.subject == "player"
+            and s.side == "team"
+        )
+        for s in conditions
+    ):
         raise UnsupportedOperation("Use only event or interval measurements with this source.")
-    if request.basis == "clutch":
+    if request.basis in {"clutch", "shots"}:
+        metrics = action_metrics(request)
         if (
-            request.metric not in CREDITS | set(get_args(Shooting))
+            request.metric not in metrics
             or any(
                 isinstance(step, Threshold)
-                and (step.owner != "subject" or step.stat not in CREDITS | set(get_args(Shooting)))
+                and (step.owner != "subject" or step.stat not in metrics)
                 for step in conditions
             )
             or request.calculation
@@ -101,8 +146,12 @@ def validate_basis(request, conditions, drill):
                 "losses",
             }
         ):
+            if linked_makes(request):
+                raise PasserEvidenceError
             raise UnsupportedOperation(
-                "Use credited shots, points, turnovers or events for clutch games."
+                "Use field goals and field goal points for shot samples."
+                if request.basis == "shots"
+                else "Use credited shots, points, turnovers or events for clutch games."
             )
     elif (
         request.subject != "player"
@@ -115,7 +164,7 @@ def validate_basis(request, conditions, drill):
         raise UnsupportedOperation("Compare matched on/off minutes or differentials by player.")
 
 
-def court_rows(request, rows):
+def court_rows(request, rows, *, detail=False):
     """Replace the entire statistical basis. Preserve final outcome and identities only."""
     games = rows[rows.game_id.isin(request.game_ids)]
     if set(games.game_id) != set(request.game_ids):
@@ -126,13 +175,41 @@ def court_rows(request, rows):
         keys.append("player_id")
         labels.extend(["player_id", "player_name"])
     try:
-        if request.basis == "clutch":
-            events = clutch(games)
-            derived = games[labels].merge(events, on=keys, validate="one_to_one")
+        if request.basis in {"clutch", "shots"}:
+            if "role" in games:
+                labels.append("role")
+            events = action_rows(
+                games,
+                basis=request.basis,
+                shots=getattr(request, "shots", None),
+                by_passer="passer" in request.groups,
+                detail=detail,
+            )
+            derived = games[labels].merge(events, on=keys, validate="one_to_many")
+            if len(derived) != len(events):
+                raise ValueError("Missing game or subject for event credits")
+            if request.basis == "clutch":
+                explanation = "Only credited clutch actions count. "
+                if request.named_sample:
+                    explanation += "Turnovers exclude team-only violations. "
+            else:
+                explanation = (
+                    "Only matching field goal attempts count. Points exclude free throws. "
+                )
+                if linked_makes(request):
+                    explanation = (
+                        "Only makes with the selected credited assists count. "
+                        "Misses have no credited passer. "
+                    )
+            if request.basis == "clutch" or request.shots and request.shots.clutch:
+                explanation += (
+                    "Q4 and overtime, 5:00 or less, within five points before the action. "
+                )
             return derived, (
-                f"Checked {games.game_id.nunique()} games. Only credited clutch actions count. "
-                "Q4 and overtime, 5:00 or less, within five points after the action. "
-                "Wins and losses are final outcomes."
+                f"Checked {games.game_id.nunique()} games. {explanation}"
+                f"{derived.game_id.nunique()} games with qualifying actions before game filters. "
+                "Wins and losses are final outcomes. "
+                "A game counts only for subjects with a matching action."
             )
         intervals = on_off(request.season, request.season_type, request.game_ids)
         stats = [*keys, "presence_state", "minutes", "plus_minus"]
@@ -146,8 +223,14 @@ def court_rows(request, rows):
             "On and off use matched NBA rotation intervals from the same games. "
             "Plus/minus is the team scoring differential in those intervals."
         )
+    except QueryWorkExpired:
+        raise
+    except ActionLimit as exc:
+        raise UnsupportedOperation(str(exc)) from exc
     except (ValueError, TypeError, KeyError, OSError) as exc:
-        source = "play-by-play" if request.basis == "clutch" else "on/off rotation"
+        source = {"shots": "shot and credit", "clutch": "play-by-play"}.get(
+            request.basis, "on/off rotation"
+        )
         raise CoverageGap(
             f"Verified {source} coverage is missing for one or more requested games."
         ) from exc

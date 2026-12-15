@@ -59,6 +59,24 @@ export type Common = {
   rank?: Ranking;
 };
 export type Source = Pick<GameRequest, "season" | "season_type" | "end_season">;
+export type Period = NonNullable<GameRequest["period"]>;
+export type PeriodScope = Period | "quarters" | "halves";
+export type Basis = "game" | "shots" | "clutch";
+export type ShotScope = {
+  zone?:
+    | "all"
+    | "two"
+    | "three"
+    | "corner"
+    | "left_corner"
+    | "right_corner"
+    | "above_break";
+  period?: Period;
+  clutch?: boolean;
+  assisted_by?: number[];
+};
+export type StudyDimension = Dimension | "period" | "period_result" | "passer";
+export type StudyFloor = Omit<Floor, "by"> & { by: StudyDimension[] };
 export type GameStage = Common &
   Source &
   Pick<
@@ -72,17 +90,20 @@ export type GameStage = Common &
     | "game_ids"
   > & {
     kind: "games";
+    basis?: Basis;
+    period?: PeriodScope;
+    shots?: ShotScope;
     steps?: Step[];
     opposed?: boolean;
     member?: Binding;
     boundary?: Boundary;
     window?: Clock;
-    by?: Dimension[];
+    by?: StudyDimension[];
     bands?: { stat: string; id: string; cuts: number[] }[];
     grid?: boolean;
     subtotals?: string[];
     measures: string[];
-    minimums?: Floor[];
+    minimums?: StudyFloor[];
   };
 export type RatingStage = Common &
   Source & { kind: "ratings"; measures: string[] };
@@ -132,10 +153,41 @@ export type StudyRow = Identity & {
     verified_tied: number | null;
     rank_range: [number, number] | null;
     value_ranges: Record<string, [string | number, string | number]>;
+    outcomes?: StudyRow["values"][];
+    rate_ranges?: Record<
+      string,
+      [[number, number] | null, [number, number] | null]
+    >;
   };
 };
 type Link = { stage: string; row: StudyRow };
+export type Action = {
+  action_number: number;
+  source_order_number: number;
+  period: number;
+  clock_seconds_remaining: number;
+  team_id: number;
+  player_id: number | null;
+  player_name: string | null;
+  action_type: string;
+  before_score_home: number;
+  before_score_away: number;
+  score_home: number;
+  score_away: number;
+  area?: string | null;
+  passer_id?: number | null;
+  passer_name?: string | null;
+  pts: number;
+  fga?: boolean;
+  fgm: boolean;
+  fg3a?: boolean;
+  fg3m: boolean;
+  ftm?: boolean;
+  fta?: boolean;
+  tov?: boolean;
+};
 export type Support = {
+  action?: Action;
   stage: string;
   game?: Game;
   rating?: StudyRow;
@@ -157,6 +209,8 @@ export type StudyResult = Coverage & {
   stages: (Coverage & {
     name: string;
     kind: Stage["kind"];
+    basis?: Basis;
+    period?: PeriodScope;
     keys: string[];
     parents: string[];
     groups: number;
@@ -175,10 +229,12 @@ export type StudyResult = Coverage & {
     records: Support[];
     links: Link[];
     linked_groups: number;
+    scope?: string | null;
   } | null;
   notes: string[];
   unmatched: Record<string, Identity[]>;
   possible_entrants: Identity[];
+  withheld?: Identity[];
   columns: Record<
     string,
     {

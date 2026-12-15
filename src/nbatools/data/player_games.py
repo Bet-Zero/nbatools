@@ -146,7 +146,10 @@ BOX = (
 
 def team_rows(players: pd.DataFrame) -> pd.DataFrame:
     """Project one row per reconciled team side, never sum repeated team scores."""
-    teams = players.drop_duplicates(["game_id", "team_id"]).drop(
+    keys = ["game_id", "team_id"]
+    if "period" in players:
+        keys.append("period")
+    teams = players.drop_duplicates(keys).drop(
         columns=[
             "player_id",
             "player_name",
