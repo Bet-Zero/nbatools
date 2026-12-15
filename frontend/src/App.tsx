@@ -24,6 +24,9 @@ import useSearch from "./hooks/useSearch";
 import { newRequest } from "./lib/search";
 import styles from "./App.module.css";
 
+type Editor = "game" | "study";
+type Draft = { mode: Editor; revision: number; initial: ResolvedRequest };
+
 export default function App() {
   const [online, setOnline] = useState<boolean | null>(null);
   const [draft, setDraft] = useState(
@@ -31,10 +34,10 @@ export default function App() {
   );
   const [saving, setSaving] = useState<Question | null>(null);
   const [loaded, setLoaded] = useState<SavedQuery | null>(null);
-  const [formKey, setFormKey] = useState(0);
   const history = useQueryHistory();
   const [builder, setBuilder] = useState(false);
-  const [initial, setInitial] = useState<ResolvedRequest>(newRequest);
+  const [forms, setForms] = useState<Draft[]>([]);
+  const comparing = forms[0]?.mode === "study";
   const saved = useSavedQueries();
   const input = useRef<HTMLTextAreaElement>(null);
   const {
@@ -50,12 +53,12 @@ export default function App() {
   } = useSearch({
     record: history.addEntry,
     restore(input) {
-      setBuilder("request" in input);
       setLoaded(null);
-      if ("request" in input) {
-        setInitial(input.request);
-        setFormKey((key) => key + 1);
-      } else setDraft(input.query);
+      if ("request" in input) openForm(input.request);
+      else {
+        setBuilder(false);
+        setDraft(input.query);
+      }
     },
   });
 
@@ -80,13 +83,32 @@ export default function App() {
     requestAnimationFrame(() => input.current?.focus());
   }
 
-  function editSearch(request?: ResolvedRequest) {
-    reset();
-    // Switching modes resumes an unfinished form, including unresolved names.
-    // Editing a specific answer or saved search starts from its own scope.
-    if (request) setInitial(request);
-    if (request || !formKey) setFormKey((key) => key + 1);
+  function openForm(target: Editor | ResolvedRequest) {
+    const mode =
+      typeof target === "string" ? target : isStudy(target) ? "study" : "game";
+    // Keep the visible form first for keyboard focus. Only an explicit request
+    // replaces a draft, including unresolved names and incomplete calculations.
+    setForms((previous) => {
+      const draft = previous.find((form) => form.mode === mode);
+      const other = previous.filter((form) => form.mode !== mode);
+      if (draft && typeof target === "string") return [draft, ...other];
+      const initial =
+        typeof target !== "string"
+          ? target
+          : mode === "study"
+            ? newStudy()
+            : newRequest();
+      return [
+        { mode, initial, revision: (draft?.revision ?? 0) + 1 },
+        ...other,
+      ];
+    });
     setBuilder(true);
+  }
+
+  function editSearch(target: Editor | ResolvedRequest = "game") {
+    reset();
+    openForm(target);
     requestAnimationFrame(() => {
       controls.current?.querySelector("select")?.focus({ preventScroll: true });
       controls.current?.scrollIntoView?.({ block: "start" });
@@ -177,7 +199,7 @@ export default function App() {
                 size="sm"
                 onClick={() => {
                   setLoaded(null);
-                  editSearch(newStudy());
+                  editSearch("study");
                 }}
               >
                 Compare & calculate
@@ -188,10 +210,10 @@ export default function App() {
                 size="sm"
                 onClick={() => {
                   setLoaded(null);
-                  editSearch(isStudy(initial) ? newRequest() : newStudy());
+                  editSearch(comparing ? "game" : "study");
                 }}
               >
-                {isStudy(initial) ? "Game builder" : "Compare & calculate"}
+                {comparing ? "Game builder" : "Compare & calculate"}
               </Button>
             )}
             {current && (
@@ -221,33 +243,28 @@ export default function App() {
               </Button>
             )}
           </div>
-          {formKey > 0 && (
-            <Activity mode={builder && !current ? "visible" : "hidden"}>
+          {forms.map(({ mode, initial, revision }, index) => (
+            <Activity
+              key={mode + revision}
+              mode={builder && !current && index === 0 ? "visible" : "hidden"}
+            >
               {isStudy(initial) ? (
                 <StudyBuilder
-                  key={formKey}
                   initial={initial}
                   busy={busy}
                   onEdit={reset}
-                  onSearch={(request) => {
-                    setInitial(request);
-                    void search({ request });
-                  }}
+                  onSearch={(request) => void search({ request })}
                 />
               ) : (
                 <SearchForm
-                  key={formKey}
                   busy={busy}
                   initial={initial}
                   onEdit={reset}
-                  onSearch={(request) => {
-                    setInitial(request);
-                    void search({ request });
-                  }}
+                  onSearch={(request) => void search({ request })}
                 />
               )}
             </Activity>
-          )}
+          ))}
         </div>
       }
       secondary={

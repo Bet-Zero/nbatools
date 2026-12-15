@@ -34,6 +34,12 @@ requires a separate decision.
    answer or export JSON, text or CSV. Check the scope on the export before
    treating a page as the entire log.
 
+**Edit search** opens the conditions behind an answer. Switching between
+**Ask a question**, **Game builder** and **Compare & calculate** resumes
+each editor's own draft while the page stays open. Conditions stay with their
+original draft. Editing a result or loading a saved search replaces the draft
+in the corresponding editor. Save a search before reloading or leaving the site.
+
 ## Try stat lines locally
 
 Ask “Which players averaged at least 25 points, 7 rebounds and 7 assists over
