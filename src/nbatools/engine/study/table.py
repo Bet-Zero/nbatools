@@ -13,7 +13,7 @@ import pandas as pd
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.ranking import RankBounds, possible_ranks, rank_scope
 from nbatools.engine.selection import UnsupportedOperation
-from nbatools.engine.study import intervals
+from nbatools.engine.study import choices, intervals
 from nbatools.engine.study.schema import Shape
 from nbatools.engine.uncertainty import Samples
 
@@ -266,7 +266,7 @@ def _rank(table, rule):
     table.order = ids[table.visible[ids]]
 
 
-def finish(stage, table):
+def finish(stage, table, *, dependent_budget=0):
     s = table.samples
     if table.omitted:
         table.excluded["withheld_subjects"] = sum(map(len, table.omitted.values()))
@@ -293,6 +293,11 @@ def finish(stage, table):
         table.eligible[:] = False
         table.must[:] = False
     if stage.rank:
+        if dependent_budget and stage.rank.top and s.decisions:
+            choices.align_competitors(
+                table, _peers(s.keys, stage.rank.within), stage.rank.top, dependent_budget
+            )
+            s = table.samples
         _rank(table, stage.rank)
     else:
         table.order = np.flatnonzero(table.visible)

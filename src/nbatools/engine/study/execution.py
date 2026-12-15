@@ -42,6 +42,7 @@ def evaluate(request: StudyRequest, *, inspect=False) -> Study:
     periods = PeriodCache()
     work = 0
     cells = 0
+    parents = {name for shape in shapes.values() for name in shape.parents}
     for stage in request.stages:
         remaining_query_work()
         shape = shapes[stage.name]
@@ -92,8 +93,11 @@ def evaluate(request: StudyRequest, *, inspect=False) -> Study:
                 (tables[p].rating_date for p in shape.parents if tables[p].rating_date),
                 default=None,
             )
+        room = 5_000_000 - cells
+        guard(len(table.samples.group) * len(shape.columns), room, "intermediate cells")
+        tables[stage.name] = finish(
+            stage, table, dependent_budget=room if stage.name in parents else 0
+        )
         cells += len(table.samples.group) * len(shape.columns)
-        guard(cells, 5_000_000, "intermediate cells")
-        tables[stage.name] = finish(stage, table)
         remaining_query_work()
     return Study(request, tables, cutoffs)

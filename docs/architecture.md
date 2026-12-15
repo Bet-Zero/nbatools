@@ -258,8 +258,11 @@ use finite endpoints even when an exact value is unavailable. The missing
 flag keeps either endpoint out of the answer's observed values and exports.
 
 When several groups share a timeline, each ranking cutoff selects the winners
-in that resolution, including ties. A later summary considers these selections
-together. A milestone can therefore be assured even when its date changes.
+in that resolution, including ties. A cutoff used by another step also links
+rivals in the same bounded competition. Even a fixed score can win or lose
+when someone else's sample changes. A later step considers the selected set
+together. One membership decision controls all the records for that key.
+A milestone can therefore be assured even when its date changes.
 A disputed appearance keeps the same subject, game, competition and record
 scope throughout a study. The engine projects each assignment onto its own
 milestone date, prefix or suffix, minimums, comparisons and ranking. A
@@ -295,6 +298,9 @@ withhold any positions or percentiles a missing competitor could affect.
 The limits remain 300,000 chronology records and 400,000 window references.
 Join already summarized alternatives on shared decisions within the existing
 8,192-resolution and 100,000-addition budgets. Charge only consistent pairs.
+Bindings allow two million record and reference combinations. If a cutoff
+cannot be linked, position bounds still apply to the original table. Set or
+date filters withhold the subjects that need an unresolved reference.
 If expansions exceed the budget, isolate costly subjects before allocating
 them. Keep equally expensive subjects together. A base request too large
 even without alternatives still requires narrower scope.

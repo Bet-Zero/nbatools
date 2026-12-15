@@ -1220,3 +1220,85 @@ def test_independent_groups_remain_visible_when_only_expansion_exceeds_work_limi
     assert [(r["keys"]["player"], r["rank"], r["values"]["avg_pts"]) for r in result["rows"]] == [
         (2, 1, 8)
     ]
+
+
+@pytest.mark.parametrize("second", [10, 15])
+def test_milestone_cutoff_carries_one_competition_into_every_dependent_sample(monkeypatch, second):
+    from nbatools.engine.study.result import render
+
+    first = boxes(1, [0, 30, 20, 5, 20])
+    first.loc[1, "participation"] = "unknown"
+    other = boxes(2, [second] * 5)
+    frame = pd.concat([first, other])
+    stages = list(_crossing(40, "lt"))
+    stages[-1]["rank"] = dict(column="avg_pts", order="desc", top=1)
+    count = dict(
+        kind="summary",
+        name="size",
+        by=[],
+        source="later",
+        metrics=[dict(id="n", op="count"), dict(id="avg", op="mean", column="avg_pts")],
+    )
+    data = render(run(monkeypatch, frame, *stages, count), generation="test")
+    (row,) = data["rows"]
+    # The disputed game gives player 1 either 25/3 or 30/2. Player 2 has
+    # a constant average. At 10 the winner changes. At 15 a tie is possible.
+    assert row["evidence"]["membership_complete"]
+    if second == 10:
+        assert row["values"] == {"n": 1, "avg": None}
+        assert row["evidence"]["value_ranges"] == {"avg": [10, 15]}
+    else:
+        assert row["values"] == {"n": None, "avg": 15}
+        assert row["evidence"]["value_ranges"] == {"n": [1, 2]}
+    chosen = sample("won", member=dict(stage="later", on={"player": "player"}))
+    study = run(monkeypatch, frame, *stages, chosen)
+    data = render(study, generation="test", drill=0)
+    (winner,) = data["rows"]
+    assert winner["keys"]["player"] == 2
+    assert winner["values"]["games"] == len(data["support"]["records"]) == 5
+    assert winner["values"]["avg_pts"] == second
+    assert winner["evidence"]["membership_complete"] == (second == 15)
+    assert [r["keys"]["player"] for r in data["possible_entrants"]] == [1]
+
+
+def test_unresolved_cutoff_cannot_split_a_single_pass_into_independent_games(monkeypatch):
+    from nbatools.engine.study import choices
+    from nbatools.engine.study.result import render
+
+    # Both competitors can displace player 2. Simulate a limit permitting
+    # each player's two paths but not their four-way board.
+    monkeypatch.setattr(choices, "MAX_RESOLUTIONS", 2)
+    first, third = (boxes(i, [0, 30, 20, 5, 20]) for i in (1, 3))
+    first.loc[1, "participation"] = third.loc[1, "participation"] = "unknown"
+    frame = pd.concat([first, boxes(2, [10] * 5), third, boxes(4, [30] * 5)])
+    stages = _crossing(40, "lt")
+    stages[-1]["rank"] = dict(column="avg_pts", order="desc", top=2)
+    qualified = sample("qualified", member=dict(stage="later", on={"player": "player"}))
+    data = render(run(monkeypatch, frame, *stages, qualified), generation="test")
+    assert not data["complete"]
+    assert {row["keys"]["player"] for row in data["withheld"]} == {2}
+    assert [row["keys"]["player"] for row in data["rows"]] == [4]
+    assert data["rows"][0]["values"]["games"] == 5
+    assert data["rows"][0]["evidence"]["membership_complete"]
+    assert {row["keys"]["player"] for row in data["possible_entrants"]} == {1, 3}
+
+
+def test_one_expensive_reference_preserves_other_resolved_dates(monkeypatch):
+    from nbatools.engine.study import bindings
+    from nbatools.engine.study.result import render
+
+    monkeypatch.setattr(bindings, "MAX_WORK", 6)
+    first = boxes(1, [0, 30, 20, 5, 20])
+    first.loc[1, "participation"] = "unknown"
+    second = boxes(2, [3, 9, 21, 6, 8, 12, 19, 10])
+    second.loc[1:2, "participation"] = "unknown"
+    frame = pd.concat([first, second, boxes(3, [20, 20, 20])])
+    stages = _crossing(40, "lt")
+    data = render(run(monkeypatch, frame, *stages), generation="test")
+    assert {row["keys"]["player"] for row in data["withheld"]} == {2}
+    assert any("linked calculation limit" in s for s in data["notes"])
+    assert [row["keys"]["player"] for row in data["rows"]] == [1, 3]
+    first, other = data["rows"]
+    assert first["evidence"]["value_ranges"]["avg_pts"] == [25 / 3, 15]
+    assert other["values"]["avg_pts"] == 20
+    assert all(x["evidence"]["membership_complete"] for x in data["rows"])

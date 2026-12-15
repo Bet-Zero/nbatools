@@ -146,9 +146,48 @@ def _experiment(rng, index):
     if test:
         stages[-1]["having"] = [dict(column=xcol, op=comp, value=limit)]
     stages[-1]["rank"] = dict(column=xcol, order=sort, top=top)
+    board = stages[-1]["name"]
+    # On half the trials use the cutoff as an input, including ties and
+    # competitors whose own scores don't depend on any disputed appearance.
+    if index % 4 in (1, 2):
+        stages.append(
+            dict(
+                kind="summary",
+                name="winners",
+                by=[],
+                source=board,
+                metrics=[
+                    dict(id="size", op="count"),
+                    dict(id="best", op="max" if sort == "desc" else "min", column=xcol),
+                ],
+            )
+        )
     with pytest.MonkeyPatch.context() as mp:
         study = run(mp, pd.concat(frames), *stages)
-    resp = render(study, generation="test")
+    if stages[-1]["name"] == "winners":
+        winners = render(study, generation="test")
+        assert bool(winners["rows"]) == bool(actual[0])
+        assert winners["membership_complete"] == (all(actual) or not any(actual))
+        if actual[0]:
+            (row,) = winners["rows"]
+            for key, expected in (
+                ("size", {len(w) for w in actual if w}),
+                (
+                    "best",
+                    {
+                        float(score[xcol])
+                        for w in actual
+                        for score, rank, _ in w.values()
+                        if rank == 1
+                    },
+                ),
+            ):
+                if len(expected) == 1:
+                    assert {row["values"][key]} == expected
+                else:
+                    assert row["values"][key] is None
+                    assert row["evidence"]["value_ranges"][key] == [min(expected), max(expected)]
+    resp = render(study, generation="test", view=board)
     rows = {r["keys"]["player"]: r for r in resp["rows"]}
     union = set().union(*(set(w) for w in actual))
     fixed = set.intersection(*(set(w) for w in actual))
@@ -184,7 +223,7 @@ def _experiment(rng, index):
                     e["value_ranges"].get(k),
                 )
         if not match:
-            support = render(study, generation="test", drill=i)["support"]
+            support = render(study, generation="test", view=board, drill=i)["support"]
             assert [a["game"]["game_id"] for a in support["records"]] == all_games[pid][0]
 
     return len(actual), len(rows)

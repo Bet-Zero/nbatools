@@ -10,7 +10,7 @@ from nbatools.engine.selection import UnsupportedOperation
 from nbatools.engine.stat_lines import COMPARE
 from nbatools.engine.study import choices
 from nbatools.engine.study.match import lookup
-from nbatools.engine.study.table import guard
+from nbatools.engine.uncertainty import MAX_WORK
 
 
 def _candidates(matched, selection):
@@ -78,17 +78,27 @@ def _constraints(ref, binding, groups, positions, dates, rules):
     unresolved = []
     paths = ref.samples.decisions
     variants = choices.alternatives(ref.samples)
-    work = 0
+    # Charge before projecting a single reference. Preserve the independent
+    # bindings even if one large history would use up the entire budget.
+    keys, counts = np.unique(groups[positions], return_counts=True)
+    costs = {
+        k: int(count) * len(variants[k])
+        for k, count in zip(keys, counts, strict=True)
+        if k in paths
+    }
+    excess = choices.over_budget(costs, MAX_WORK)
+    memberships = {}
     for n, i in enumerate(positions):
         if n % 256 == 0:
             remaining_query_work()
         key = groups[i]
-        if key not in paths:
+        if key not in paths or key in excess:
             unresolved.append(i)
             continue
+        if dates is None and key in memberships:
+            rules[i] = (*rules.get(i, ()), memberships[key])
+            continue
         cases = variants[key]
-        work += len(cases)
-        guard(work, 2_000_000, "linked reference tests")
         active = ref.may[cases]
         if np.any(active != ref.must[cases]):
             unresolved.append(i)
@@ -102,8 +112,11 @@ def _constraints(ref, binding, groups, positions, dates, rules):
                 unresolved.append(i)
                 continue
             active &= COMPARE[binding.op](dates[i], values)
-        rules[i] = (*rules.get(i, ()), (paths[key], active))
-    return unresolved
+        constraint = choices.predicate(paths[key], active)
+        if dates is None:
+            memberships[key] = constraint
+        rules[i] = (*rules.get(i, ()), constraint)
+    return unresolved, bool(excess)
 
 
 def bind_games(stage, matched, selection, previous):
@@ -112,6 +125,7 @@ def bind_games(stage, matched, selection, previous):
     disputed_input = ~must
     constraints = {}
     incomplete = np.zeros(len(rows), dtype=bool)
+    limited = False
     for role, binding in (("member", stage.member), ("boundary", stage.boundary)):
         if not binding:
             continue
@@ -150,7 +164,7 @@ def bind_games(stage, matched, selection, previous):
             certain[disputed] = False
             possible[disputed] = True
         if role == "boundary" or ref.samples.decisions:
-            unlinked = _constraints(
+            unlinked, over_budget = _constraints(
                 ref,
                 binding,
                 idx,
@@ -158,11 +172,12 @@ def bind_games(stage, matched, selection, previous):
                 dates,
                 constraints,
             )
+            limited |= over_budget
+            # If a linked cohort is too large to resolve its cutoff, a
+            # subject cannot independently qualify on a subset of its games.
+            incomplete[unlinked] = True
             if role == "boundary":
-                incomplete[unlinked] = True
                 incomplete |= disputed
-            else:
-                disputed_input[unlinked] = True
         else:
             disputed_input |= possible & ~certain
         uncertain = int(np.count_nonzero(may & possible & ~certain))
@@ -176,7 +191,10 @@ def bind_games(stage, matched, selection, previous):
     if (incomplete & may).any():
         field = stage.subject + "_id"
         blocked = rows.loc[incomplete & may, field].unique()
-        choices.omit(stage, selection, rows, blocked, "an unresolved time reference")
+        reason = "an unresolved reference date or membership"
+        if limited:
+            reason += " (linked calculation limit)"
+        choices.omit(stage, selection, rows, blocked, reason)
         may &= ~rows[field].isin(blocked).to_numpy()
         must &= may
     if constraints:
