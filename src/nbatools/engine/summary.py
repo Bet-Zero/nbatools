@@ -159,7 +159,7 @@ def number(value):
     return value.item() if isinstance(value, np.generic) else value
 
 
-def measurement(metric, totals, divisor, wins, losses):
+def measurement(metric, totals, divisor, wins, losses, *, partial=False):
     """Aggregate a metric at source precision for one sample or a batch of groups."""
     total = totals.get(metric)
     average = numerator = denominator = None
@@ -170,7 +170,7 @@ def measurement(metric, totals, divisor, wins, losses):
             average, numerator, denominator = advanced_measure(totals, metric)
     elif metric in RATES:
         if metric in SHOTS:
-            numerator, denominator = shooting_basis(totals, metric)
+            numerator, denominator = shooting_basis(totals, metric, partial=partial)
         else:
             numerator, denominator = wins, wins + losses
         num, den = numerator, denominator
@@ -245,7 +245,9 @@ def sample(rows: pd.DataFrame, metric: str) -> Sample:
         for field in side_measures.intersection(totals):
             totals[field] = number(sides[field].sum(min_count=len(sides)))
     divisor = len(sides) if metric in side_measures else n
-    total, average, numerator, denominator = measurement(metric, totals, divisor, wins, losses)
+    total, average, numerator, denominator = measurement(
+        metric, totals, divisor, wins, losses, partial="period" in rows
+    )
     if metric in WIN_CONTEXT and metric in sides and n:
         # These values describe the team at a point in time. Average them
         # once per team-game even when several of its players qualify.

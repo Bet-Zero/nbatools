@@ -152,9 +152,13 @@ def _safe_ratio(numerator: float | None, denominator: float | None) -> float | N
     return float(value) if math.isfinite(value) else None
 
 
-def shooting_basis(totals: dict, metric: str) -> tuple[float | None, float | None]:
+def shooting_basis(
+    totals: dict, metric: str, *, partial=False
+) -> tuple[float | None, float | None]:
     """Expose the same numerator and denominator used to calculate a shooting rate."""
     required = METRIC_DESCRIPTORS[metric].required_columns
+    if not partial and any(totals.get(k) is None for k in required):
+        return None, None
     # A missing attempt count need not erase a verified make count.
     if metric == "efg_pct":
         made = totals.get("fgm")
