@@ -209,6 +209,10 @@ def test_native_handler_uses_offline_http_streams():
         {"generation": "unexpected"},
         {"elapsed_ms": 16500},
         {"worker_peak_kib": 1024 * 1024},
+        {"worker_peak_kib": True},
+        {"frame_entries_before": -1},
+        {"elapsed_ms": None},
+        {"ok": False},
     ],
 )
 def test_preview_requires_matching_worker_budget_and_manifest(change):
@@ -232,7 +236,8 @@ def test_preview_requires_matching_worker_budget_and_manifest(change):
         if len(calls) == 2:
             proof.update(change)
         headers = {preview_verification.QUALIFICATION_HEADER: json.dumps(proof)}
-        return 200, headers, json.dumps(dict(ok=True, result=answer)).encode()
+        ok = change.get("ok", True) if len(calls) == 2 else True
+        return 200, headers, json.dumps(dict(ok=ok, result=answer)).encode()
 
     args = (fetch, "/query", {}, generation, manifest)
     if change:

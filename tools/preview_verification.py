@@ -111,18 +111,28 @@ def _pair(fetch, url, body, generation, manifest):
         status, headers, raw = fetch(url, "POST", body, 20)
         elapsed = round((perf_counter() - started) * 1000)
         proof = json.loads(headers.get(QUALIFICATION_HEADER, "{}"))
-        result = json.loads(raw).get("result", {})
+        response = json.loads(raw)
+        result = response.get("result", {})
         if not (
             status == 200
+            and response.get("ok") is True
+            and isinstance(result, dict)
+            and isinstance(proof, dict)
             and result.get("generation") == proof.get("generation") == generation
             and result.get("complete") is True
             and proof.get("manifest_sha256") == manifest
+            and isinstance(proof.get("worker"), str)
             and proof.get("worker")
+            and all(
+                type(proof.get(key)) is int
+                for key in ("invocation", "frame_entries_before", "worker_peak_kib", "elapsed_ms")
+            )
             and proof.get("invocation") == invocation
             and proof.get("disk_cache_empty") is (invocation == 1)
-            and (invocation == 2 or proof.get("frame_entries_before") == 0)
-            and 0 < proof.get("worker_peak_kib", 0) < 1024 * 1024
-            and 0 <= proof.get("elapsed_ms", -1) < 16_500
+            and proof["frame_entries_before"] >= 0
+            and (invocation == 2 or proof["frame_entries_before"] == 0)
+            and 0 < proof["worker_peak_kib"] < 1024 * 1024
+            and 0 <= proof["elapsed_ms"] < 16_500
             and elapsed < 20_000
         ):
             raise PreviewVerificationError("Unconfirmed cold/warm worker, pin or resource budget")
