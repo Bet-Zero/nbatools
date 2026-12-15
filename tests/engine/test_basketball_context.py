@@ -656,6 +656,17 @@ def test_current_roles_and_service_are_bound_to_actual_player_games(restored_dat
     dates = {r["game_id"]: r["game_date"] for r in boxes}
     assert sum(dates[gid] <= "2026-12-10" for gid, _, _ in starters) == 3550
     assert len(starters) == 10 * len(dates)
+    # The most recent roster can omit players with earlier appearances. Only
+    # the season-wide service evidence is complete for this population.
+    with (restored_data / "raw/player_service/2026-27.csv").open() as stream:
+        service = list(csv.DictReader(stream))
+    years = {int(r["player_id"]): int(r["experience_years"]) for r in service}
+    assert len(years) == len(service)
+    assert set(years) == {int(r["player_id"]) for r in boxes}
+    measured = ask(**(opts | dict(metric="experience_years", calculation="average")))
+    assert measured.complete and not measured.excluded
+    assert measured.matched.performances == len(boxes)
+    assert {row.player_id: row.value for row in measured.rows} == years
     for first in (True, False):
         expected = {}
         for r in boxes:

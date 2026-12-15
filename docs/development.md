@@ -218,8 +218,10 @@ deployment protection or freshness requirement is unresolved.
 
 Only after approval, use the [bounded adapter](data.md#verify-the-first-release)
 in the trusted context. Verify the held pointer and ETag again after staging.
-Then use a fresh source-only directory, the existing authenticated CLI and the
-verified project and team IDs in `VERCEL_PROJECT_ID` and `VERCEL_ORG_ID`.
+Then use a fresh source-only directory, an authorized Vercel CLI session and
+the verified project and team IDs in `VERCEL_PROJECT_ID` and `VERCEL_ORG_ID`.
+The connected account can inspect the project. The local CLI has no login,
+and the connector cannot supply the per-deployment environment pins below.
 Supply the approved full SHA and data pins as `revision`, `generation` and
 `manifest`. Never pass a write credential to Vercel.
 
@@ -268,8 +270,10 @@ activation, rollback and scheduler handoff. Recheck the served version, prior
 pointer bytes, ETag and last deployment. Build production without preview or
 generation overrides. Hold traffic changes until the matching data and
 rollback are available. Test the initial switch and independent restore.
-The integrated offline switch against the held release returned 82, 85 then
-82 Wembanyama blocks on rollback. Jokić's 2023–24 total remained 2,085.
+The December 14 candidate returned 88 Wembanyama blocks in the offline
+switch from the December 4 backup. The verified rollback restored all prior
+pointer bytes, 82 blocks and the stale status. A stale ETag failed to write.
+Jokić's 2023–24 total remained 2,085 throughout.
 On failure stop updates, verify the prior manifest and restore the original
 pointer only if still owned. Use [Instant Rollback](https://vercel.com/docs/deployments/rollback-production-deployment)
 to the immediately preceding production deployment. Verify both identities,

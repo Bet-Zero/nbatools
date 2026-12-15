@@ -16,8 +16,10 @@ official corrections. It carries separate turnover, clock, standings, ratings,
 roster, court and history evidence. The December 15 [isolated renewal](#start-from-the-complete-product)
 advanced that full product to **380 finals through December 14**. All 760
 team sides, 8,394 player lines and roles, 3,800 starts, 498 participants and
-30 standings and advanced summaries reconciled. Eight players still lack
-verified service years. This renewal adds no new action or period coverage.
+30 standings and advanced summaries reconciled. The latest roster snapshot
+alone lacks service years for eight participants. Earlier official rosters
+from the same season fill all eight gaps. The final service table covers all
+498 players, including 64 rookies. This renewal adds no new action or period coverage.
 A validated snapshot can be stale.
 Freshness uses final-game dates and validation evidence. Readiness also checks
 the active season against due games after a 24-hour allowance.
@@ -42,11 +44,11 @@ and, in the 2025–26 regular season, one FGA and some rebound, block and turnov
 credits. See [how affected inputs are handled](statistics.md#period-samples).
 
 Both snapshots have five verified starters per side for the four completed
-competitions above, including the rejected playoff period files. The rebuilt
-snapshot adds the 355 current games. Full-game boxes establish dated player
+competitions above, including the rejected playoff period files. The renewed
+candidate adds the 380 current games. Full-game boxes establish dated player
 and team IDs. The 30 historical roster files (13,268 rows) are season snapshots.
-The rebuilt directory (1,018 rows) and current service records (492 players)
-help with identity and career questions. None establishes exact transactions,
+The historical directory (1,018 rows) and current service records help
+with identity and career questions. None establishes exact transactions,
 continuous roster spells or coaching tenures. Inactive lists cover the 2023–24
 and 2024–25 regular seasons. Specific absence reasons cover only 18 regular
 season games in 2025–26.
@@ -237,6 +239,12 @@ A roster or role change can matter on a day with no new finals. Validate
 identities, paired scores, five starters per side, rookie eligibility,
 possessions, rankings and turnover credits against the same game population.
 Unchanged inputs produce no publication.
+
+In the daily update report, `renewal.context.unknown_service_years`
+measures gaps before the roster supplement. The roster step requires a
+single verified value per participant and rejects conflicting sources.
+The [coverage check](../tests/engine/test_basketball_context.py) compares
+the final answers against the service table.
 
 Per acquisition, allow at most 64 requests, 32 MB and 600 seconds including
 metadata and ranged reads. The next slot can reuse verified work after a
