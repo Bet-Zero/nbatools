@@ -380,3 +380,75 @@ def test_expired_period_read_propagates_deadline(inputs, monkeypatch):
 def test_unsupported_scope_is_rejected_before_reads(change):
     with pytest.raises(ValidationError):
         StudyRequest(version="2", stages=[sample() | change])
+
+
+def test_repeated_partitions_are_bounded_and_expansions_reject_before_join(inputs, monkeypatch):
+    _, _, finals = inputs
+    cache = evidence.PeriodCache()
+    results = []
+    for season in ("2023-24", "2024-25", "2025-26", "2023-24"):
+        result = evidence.period_rows(
+            finals, season, "Regular Season", "quarters", player=True, cache=cache
+        )
+        assert len(cache) <= 4
+        results.append(result)
+    for r in results[1:]:
+        pd.testing.assert_frame_equal(r, results[0])
+    assert cache.expanded == 4 * len(result)
+    monkeypatch.setattr(evidence, "MAX_PERIOD_ROWS", cache.expanded)
+    with pytest.raises(evidence.PeriodLimit, match="period records"):
+        evidence.period_rows(finals, "2023-24", "Regular Season", "Q1", player=True, cache=cache)
+    # A small independent request is unaffected.
+    limited = evidence.period_rows(
+        finals,
+        "2023-24",
+        "Regular Season",
+        "Q1",
+        player=True,
+        player_ids=[1],
+        cache=evidence.PeriodCache(),
+    )
+    assert limited.player_id.tolist() == [1, 1]
+
+
+def test_compact_reader_checks_all_descriptors_integral_counts_and_scope(tmp_path, monkeypatch):
+    from nbatools.data.schemas import PLAYER_GAME_PERIOD_REQUIRED_COLUMNS
+
+    row = dict.fromkeys(PLAYER_GAME_PERIOD_REQUIRED_COLUMNS, 0)
+    row.update(
+        season="2025-26",
+        season_type="Regular Season",
+        game_id="0022500003",
+        team_id=1,
+        opponent_team_id=2,
+        player_id=33,
+        game_date="2025-10-23",
+        period_family="quarter",
+        period_value="1",
+        source_start_period=1,
+        source_end_period=1,
+    )
+
+    def read(*rows):
+        f = tmp_path / "part.csv"
+        pd.DataFrame(rows).to_csv(f, index=False)
+        return evidence._compact_input(f, "2025-26", "Regular Season", True)
+
+    frame = read(row)
+    assert frame.period.item() == "Q1" and frame.game_id.item() == "0022500003"
+    assert "player_name" not in frame and "usg_pct" not in frame
+    for changes in [
+        {"period_value": "4"},
+        {"period_family": "half"},
+        {"source_end_period": 2},
+        {"season": "2024-25"},
+    ]:
+        with pytest.raises(ValueError):
+            read(row | changes)
+    with pytest.raises(ValueError, match="Duplicate"):
+        read(row, row | dict(team_id=2))
+    with pytest.raises(ValueError, match="inconsistent"):
+        evidence._check_counts(read(row | dict(fga=1.5)))
+    monkeypatch.setattr(evidence, "MAX_PARTITION_ROWS", 1)
+    with pytest.raises(evidence.PeriodLimit):
+        read(row, row | dict(player_id=34))

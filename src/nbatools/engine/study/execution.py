@@ -3,8 +3,10 @@
 from collections import Counter
 from dataclasses import dataclass
 
+from nbatools.data.period_samples import PeriodCache, PeriodLimit
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine import player_games
+from nbatools.engine.selection import UnsupportedOperation
 from nbatools.engine.study.games import game_table, source_fields
 from nbatools.engine.study.match import compare, derive
 from nbatools.engine.study.models import Derive, Games, Match, Ratings, StudyRequest
@@ -37,7 +39,7 @@ def evaluate(request: StudyRequest, *, inspect=False) -> Study:
     # Reuse shared evidence for repeated selections (e.g. adjacent team spells).
     # Only retain frames between their first and last use.
     cache = {}
-    periods = {}
+    periods = PeriodCache()
     work = 0
     cells = 0
     for stage in request.stages:
@@ -51,6 +53,13 @@ def evaluate(request: StudyRequest, *, inspect=False) -> Study:
                 if req.basis in {"clutch", "shots"} and inspect:
                     extras["action_detail"] = True
                 cache[key] = player_games.read_games(req, fields[key], **extras)
+            elif req.period:
+                # Reusing input does not eliminate the second stage's own
+                # selections or the records kept for its inspection.
+                try:
+                    periods.reserve(len(cache[key].season.rows))
+                except PeriodLimit as exc:
+                    raise UnsupportedOperation(str(exc)) from exc
             source = cache[key]
             cutoffs[stage.name] = source.season.cutoff
             work += len(source.season.rows)

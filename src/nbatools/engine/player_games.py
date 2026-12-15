@@ -11,7 +11,7 @@ from nbatools.data.basketball import POPULATION, SERIES, attach, franchise_popul
 from nbatools.data.box_index import prefetch_seasons
 from nbatools.data.data_source import data_generation_context
 from nbatools.data.participation.membership import MembershipEvidence
-from nbatools.data.period_samples import period_rows
+from nbatools.data.period_samples import PeriodCache, PeriodLimit, period_rows
 from nbatools.data.player_games import (
     CoverageGap,
     PlayerSeason,
@@ -266,6 +266,8 @@ def _execute(
             and not request.period
         )
         if request.period:
+            if period_cache is None:
+                period_cache = PeriodCache()
             fields.add("overtimes")
             if people or fields & RATINGS or request.sequence:
                 raise UnsupportedOperation(
@@ -417,16 +419,20 @@ def _execute(
                     rows[["season", "team_id", "game_id", "game_date"]].drop_duplicates()
                 )
             if request.period:
-                rows = period_rows(
-                    rows,
-                    int_to_season(year),
-                    request.season_type,
-                    request.period,
-                    player=request.subject == "player",
-                    cache=period_cache,
-                    notes=notes,
-                    original_credits=source_fields is None,
-                )
+                try:
+                    rows = period_rows(
+                        rows,
+                        int_to_season(year),
+                        request.season_type,
+                        request.period,
+                        player=request.subject == "player",
+                        cache=period_cache,
+                        notes=notes,
+                        original_credits=source_fields is None,
+                        player_ids=request.player_ids,
+                    )
+                except PeriodLimit as exc:
+                    raise UnsupportedOperation(str(exc)) from exc
             if request.subject == "team":
                 teams = team_rows(rows).drop(columns=[*POPULATION, "role"], errors="ignore")
                 if (
@@ -446,7 +452,9 @@ def _execute(
                 parts.append(rows[rows.player_id.isin(people.union(request.player_ids))])
             else:
                 projection = _project(rows, request, conditions, source_fields or ())
-                parts.append(_compact(projection) if end - start >= 2 else projection)
+                parts.append(
+                    _compact(projection) if request.period or end - start >= 2 else projection
+                )
         if (request.period or request.basis != "game") and set(request.player_ids or ()) - set(
             player_labels
         ):

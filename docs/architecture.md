@@ -209,14 +209,28 @@ accept this question about scoring in quarters lost during wins.
 ]}
 ```
 
+The reader authenticates the original CSV on every cold or cached load,
+checks its header, then reads keys, dates, period descriptors, minutes and
+counts in chunks of 24,000 rows. It caches compact facts by source digest
+inside the existing byte-limited cache. It checks matchups, clocks, halves,
+sides, OT and later corrections against the selected final boxes. Each query
+holds up to four reconciled partitions. A file over 64 MiB or 250,000 rows
+needs a smaller verified partition. Across stages the worker stops before
+joining more than 300,000 selected period records. Choosing individual
+players or periods reduces this total after competition-wide verification.
+The guard bounds the sample before further game filters. It never truncates.
+
 For a single competition with explicit `game_ids`, set `basis` to `shots` or
 `clutch`. Shot filters live under `shots`. Use `period` there for event time,
 `clutch` for a late close pre-action score, `assisted_by` for player IDs or `zone` for
 `all`, `two`, `three`, `corner`, `left_corner`, `right_corner` or `above_break`.
 The [reader](../src/nbatools/data/optional.py) verifies the court receipt
 and dependencies, then qualifies the sequence against full boxes. The limit
-is 100,000 actions per competition file before filtering. Matching actions
-roll up to the subject and game for selection. A passer split adds one key
+is 100,000 actions per competition file before filtering. At the observed
+1,750 actions in three games, one regular season would be roughly 718,000.
+A larger collection would need independently verifiable game partitions,
+a coverage index and a bound across selected games. Filtering a competition
+file after loading it would not solve that limit. Matching actions roll up to the subject and game for selection. A passer split adds one key
 and restricts the records to credited makes. Keep `passer` in each minimum.
 A later player sample can use `"on":{"player":"passer"}` to match those IDs.
 Drilling reconstructs the contributing actions with original sequence,

@@ -6,13 +6,19 @@ import numpy as np
 import pandas as pd
 
 from nbatools.data.data_source import DataSourceError
+from nbatools.data.dataframe_cache import FRAME_CACHE
 from nbatools.data.periods import (
     load_player_game_period_stats_for_seasons,
     load_team_game_period_stats_for_seasons,
+    validate_windows,
 )
 from nbatools.data.player_games import BOX, CoverageGap
 from nbatools.data.qualified_slices import served_paths
-from nbatools.data.schemas import normalize_season_type
+from nbatools.data.schemas import (
+    PLAYER_GAME_PERIOD_REQUIRED_COLUMNS,
+    TEAM_GAME_PERIOD_REQUIRED_COLUMNS,
+    normalize_season_type,
+)
 from nbatools.data.verified import inventory, verify
 from nbatools.deadlines import QueryWorkExpired, remaining_query_work
 
@@ -39,15 +45,101 @@ class Partition:
     competition: str
 
 
+MAX_FILE_BYTES = 64 * 1024 * 1024
+MAX_PARTITION_ROWS = 250_000
+MAX_PERIOD_ROWS = 300_000
+
+
+class PeriodLimit(ValueError):
+    """A valid request can require more than one bounded worker can hold."""
+
+
+class PeriodCache(dict):
+    """Share small validated partitions within a query. Charge each expansion once."""
+
+    expanded = 0
+
+    def reserve(self, count):
+        self.expanded += count
+        if self.expanded > MAX_PERIOD_ROWS:
+            raise PeriodLimit(
+                f"More than {MAX_PERIOD_ROWS:,} period records across samples. "
+                "Choose fewer seasons, subjects or periods."
+            )
+
+    def __setitem__(self, key, value):
+        # Two complete player competitions, with paired team data. The
+        # process-wide byte-limited frame cache also holds compact input.
+        if key not in self and len(self) >= 4:
+            self.pop(next(iter(self)))
+        super().__setitem__(key, value)
+
+
+def _compact_input(path, season, kind, player):
+    """Read factual columns in chunks. Never retain display rates or duplicated labels."""
+    required = PLAYER_GAME_PERIOD_REQUIRED_COLUMNS if player else TEAM_GAME_PERIOD_REQUIRED_COLUMNS
+    header = pd.read_csv(path, nrows=0)
+    if set(required) - set(header):
+        raise ValueError("Missing required period source fields")
+    keys = PLAYER if player else KEYS
+    descriptors = ["period_family", "period_value", "source_start_period", "source_end_period"]
+    labels = ["season", "season_type", "game_date", "opponent_team_id"]
+    columns = [*keys, *labels, *descriptors, *BOX]
+    codes = {value: code for code, (_, value) in WINDOWS.items()}
+    parts = []
+    count = 0
+    types = {"game_id": str, "period_value": str, **dict.fromkeys(BOX, float)}
+    with pd.read_csv(path, usecols=columns, dtype=types, chunksize=24_000) as source:
+        for rows in source:
+            remaining_query_work()
+            count += len(rows)
+            if count > MAX_PARTITION_ROWS:
+                raise PeriodLimit("Too many records in a period file. Choose another competition.")
+            if not rows.season.eq(season).all() or not rows.season_type.eq(kind).all():
+                raise ValueError("Unmatched period scope")
+            period = validate_windows(rows, "period boxes").map(codes)
+            rows["game_id"] = rows.game_id.str.zfill(10)
+            rows["game_date"] = pd.to_datetime(rows.game_date, errors="raise")
+            # Narrow only after checking integrality and range. Arithmetic
+            # on compact credits uses at least 32 bits and totals use 64.
+            counts = rows[CREDITS].to_numpy()
+            if (
+                np.isfinite(counts).all()
+                and (np.abs(counts) <= 32767).all()
+                and (counts == counts.round()).all()
+            ):
+                rows = rows.astype(dict.fromkeys(CREDITS, "int32"))
+            parts.append(rows[[*keys, "game_date", "opponent_team_id", *BOX]].assign(period=period))
+    frame = pd.concat(parts, ignore_index=True)
+    frame["period"] = frame.period.astype("category")
+    frame["game_id"] = frame.game_id.astype("category")
+    if frame.duplicated(["game_id", "player_id" if player else "team_id", "period"]).any():
+        raise ValueError("Duplicate period identity")
+    return frame
+
+
 def _read(season, kind, player):
+    from nbatools.data.development_data import selected_snapshot
+
     name = "player" if player else "team"
     path = f"raw/{name}_game_period_stats/{season}_{normalize_season_type(kind)}.csv"
-    if served_paths().get(path, path) not in inventory():
+    item = inventory().get(served_paths().get(path, path))
+    if item is None:
         raise CoverageGap(
             f"No {name} period boxes in this generation for {season} {kind}. "
             "Choose a covered season or use full games."
         )
-    verify(path)
+    if item.size_bytes > MAX_FILE_BYTES:
+        raise PeriodLimit("This period file exceeds 64 MiB. Choose another competition.")
+    source = verify(path)
+    if selected_snapshot() is None:
+        # Verify even on cache hits. The hash pins both source bytes and
+        # logical scope. Final-box reconciliation runs for every request.
+        return FRAME_CACHE.get_or_load(
+            ("period-credits", path, item.sha256),
+            lambda: _compact_input(source, season, kind, player),
+        )
+    # Development companions have separate qualification requirements.
     load = (
         load_player_game_period_stats_for_seasons
         if player
@@ -158,7 +250,7 @@ def _partition(season, kind, boxes, player):
         if bad.any():
             conflicts[key] = identities.loc[bad, CREDITS]
     columns = [*keys, "period", *BOX]
-    return Partition(rows[columns].copy(), conflicts, f"{season} {kind}")
+    return Partition(rows[columns], conflicts, f"{season} {kind}")
 
 
 def _match_players(players, teams):
@@ -186,7 +278,7 @@ def _select(partition, keys, periods, notes):
     if notes is not None and partition.conflicts:
         index = pd.MultiIndex.from_frame(subset[keys])
         for credit, affected in partition.conflicts.items():
-            subset.loc[index.isin(affected.index), credit] = np.nan
+            subset[credit] = subset[credit].mask(index.isin(affected.index))
         subject = "player" if keys == PLAYER else "team"
         labels = [
             "plus/minus" if k == "plus_minus" else k.upper() for k in sorted(partition.conflicts)
@@ -243,7 +335,16 @@ def _limits(out, partition, player):
 
 
 def period_rows(
-    rows, season, kind, period, *, player, cache=None, notes=None, original_credits=False
+    rows,
+    season,
+    kind,
+    period,
+    *,
+    player,
+    cache=None,
+    notes=None,
+    original_credits=False,
+    player_ids=None,
 ):
     """Validate before selecting. Only this request can reuse a checked partition."""
     try:
@@ -251,11 +352,16 @@ def period_rows(
         notices = None if original_credits else ([] if notes is None else notes)
         team_key = (season, kind, "team")
         player_key = (season, kind, "player")
+        # If one side was evicted, refresh the pair together.
         if team_key not in cache:
+            cache.pop(player_key, None)
             sides = rows.drop_duplicates(KEYS)
             finals = sides.assign(**{k: sides["team_" + k] for k in BOX})
             cache[team_key] = _partition(season, kind, finals, False)
         if player and player_key not in cache:
+            # Keep the matching team input live while inserting its players.
+            teams = cache.pop(team_key)
+            cache[team_key] = teams
             people = _partition(season, kind, rows, True)
             _match_players(people.rows, cache[team_key].rows)
             cache[player_key] = people
@@ -278,6 +384,10 @@ def period_rows(
         opp = teams.rename(columns={"team_id": "opponent_team_id", **{k: "opp_" + k for k in BOX}})
         if player:
             part = _select(cache[player_key], PLAYER, periods, notices)
+            if player_ids:
+                part = part[part.player_id.isin(player_ids)]
+            if isinstance(cache, PeriodCache):
+                cache.reserve(len(part))
             out = part.merge(out.drop(columns=list(BOX)), on=PLAYER, validate="many_to_one")
             out["exact_minutes"] = out.minutes.where(out.minutes.gt(0))
             out["minutes_resolution"] = 1 / 60
@@ -292,6 +402,8 @@ def period_rows(
                 # denominator even when minutes were not selected as a measure.
                 out["minutes"] = out.exact_minutes
         else:
+            if isinstance(cache, PeriodCache):
+                cache.reserve(len(teams))
             out = teams[SIDE].merge(out, on=KEYS, validate="many_to_one")
         out = out.merge(own, on=SIDE, validate="many_to_one").merge(
             opp, on=["game_id", "opponent_team_id", "period"], validate="many_to_one"
@@ -309,7 +421,7 @@ def period_rows(
         for name, flag in (("period_wins", "W"), ("period_losses", "L"), ("period_ties", "T")):
             out[name] = out.period_result.eq(flag).astype(int)
         return out
-    except QueryWorkExpired:
+    except (QueryWorkExpired, PeriodLimit):
         raise
     except (ValueError, KeyError, OSError, TypeError, DataSourceError) as exc:
         label = {"quarters": "quarter", "halves": "half"}.get(period, period)
