@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler
 from time import monotonic, perf_counter
 from typing import Any
 
+from nbatools.data.candidate_preview import ColdQualification
 from nbatools.http.admission_control import (
     BODY_LIMITS,
     AdmissionRejected,
@@ -297,9 +298,14 @@ class SearchHandler(JsonHandler):
         except Exception as exc:
             self.send_unexpected_error(exc, endpoint=self.endpoint)
             return
+        qualification = ColdQualification()
         try:
             status, payload = search_response(
-                self.endpoint, body, self.client_identifier(), self.query_work_deadline()
+                self.endpoint,
+                body,
+                self.client_identifier(),
+                self.query_work_deadline(),
+                qualification=qualification,
             )
         except AdmissionRejected as exc:
             self.send_json(exc.payload(), status=exc.status, headers=exc.headers())
@@ -307,4 +313,9 @@ class SearchHandler(JsonHandler):
         except Exception as exc:
             self.send_unexpected_error(exc, endpoint=self.endpoint)
             return
-        self.send_json(payload, status=status, deadline=self.query_response_deadline())
+        self.send_json(
+            payload,
+            status=status,
+            headers=qualification.headers if status == HTTPStatus.OK else None,
+            deadline=self.query_response_deadline(),
+        )

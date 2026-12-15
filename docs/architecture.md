@@ -112,6 +112,14 @@ each ID selection at 64. Validate enough room for the resolved drill request.
 There are three concurrent slots and a process-local ten-per-minute client
 limit. A timeout keeps its slot until work exits.
 
+On a protected preview, successful native searches include
+`X-NBATools-Candidate-Qualification`. The admitted call records the first
+verified manifest, cache state before opening it, an opaque worker ID, search
+number, elapsed work and Linux process peak memory. Only the existing preview
+environment can select a pin. A request header cannot enable diagnostics.
+Compare the first two searches on the same worker and measure end-to-end time
+separately. No data is prefetched to populate this header.
+
 The bounded frame cache uses the data source and generation in its keys.
 Defaults are 16 entries and 128 MiB. A request may prefetch authenticated
 historical index files. Broad player searches spanning more than eight seasons

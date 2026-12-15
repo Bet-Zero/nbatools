@@ -399,6 +399,60 @@ def test_search_quota_still_shared_between_endpoints(monkeypatch):
     assert int(rejected.headers["Retry-After"]) > 0
 
 
+def test_native_preview_observes_only_admitted_pinned_successes(tmp_path, monkeypatch):
+    from nbatools.data import candidate_preview, data_source
+    from nbatools.deadlines import remaining_query_work
+    from nbatools.http.admission_control import AdmissionController
+    from tests.integration.test_data_source import (
+        FakeR2Client,
+        _configure_r2,
+        published_generation_objects,
+    )
+
+    objects, pin = published_generation_objects("candidate", {"raw/example.csv": b"verified"})
+    client = FakeR2Client(objects)
+    _configure_r2(monkeypatch, tmp_path, client)
+    monkeypatch.setenv("VERCEL_ENV", "preview")
+    monkeypatch.setenv(data_source.DATA_GENERATION_ENV, "candidate")
+    monkeypatch.setenv(candidate_preview.MANIFEST_ENV, pin)
+    monkeypatch.setattr(
+        "nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController(query_limit=3)
+    )
+
+    def search(endpoint, body):
+        assert remaining_query_work() is not None
+        with data_source.data_generation_context() as generation:
+            assert data_source.data_path("raw/example.csv").read_bytes() == b"verified"
+            return (200, {"ok": True, "generation": generation}) if body else (422, {"ok": False})
+
+    def post(path, body, status):
+        handler = _new_vercel_handler(path, method="POST")
+        handler.headers["Content-Length"] = str(len(body))
+        handler.rfile = BytesIO(body)
+        handler.do_POST()
+        handler.send_response.assert_called_once_with(status)
+        return _header_values(handler).get(candidate_preview.QUALIFICATION_HEADER)
+
+    monkeypatch.setattr("nbatools.http.search.run_search", search)
+    try:
+        first = json.loads(post("/query", b'{"query":"example"}', 200))
+        repeat = json.loads(post("/structured-query", b'{"metric":"pts"}', 200))
+        assert first["worker"] == repeat["worker"]
+        assert first["invocation"] + 1 == repeat["invocation"]
+        assert first["disk_cache_empty"] and not repeat["disk_cache_empty"]
+        assert first["manifest_sha256"] == repeat["manifest_sha256"] == pin
+        assert first["generation"] == repeat["generation"] == "candidate"
+        assert first["elapsed_ms"] >= 0
+        assert post("/query", b"{}", 422) is None
+        assert post("/query", b"{}", 429) is None
+        assert client.get_calls == [
+            "generations/candidate/metadata/generation_manifest.json",
+            "generations/candidate/raw/example.csv",
+        ]
+    finally:
+        data_source.reset_data_source_cache()
+
+
 def test_storage_error_is_redacted(monkeypatch):
     from nbatools.http.query_feedback import FeedbackStorageError
 

@@ -8,7 +8,7 @@ import pytest
 
 from nbatools.data.generation_manifest import MANIFEST_PATH, manifest_bytes
 from nbatools.pipeline import generation_publication as objects
-from tools import daily_store, preview_storage
+from tools import daily_store, preview_storage, preview_verification
 
 POINTER = objects.ACTIVE_GENERATION_PATH.as_posix()
 INTERMEDIATE = "generations/intermediate/raw/earlier.csv"
@@ -101,6 +101,65 @@ def test_rehearsal_refuses_unqualified_preview(tmp_path, monkeypatch):
 def test_native_handler_uses_offline_http_streams():
     response = preview_storage._request("GET", "/health", json=None)
     assert response.status_code == 200 and json.loads(response.content)["status"] == "ok"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {},
+        {"worker": "other"},
+        {"invocation": 3},
+        {"disk_cache_empty": True},
+        {"manifest_sha256": "d" * 64},
+        {"generation": "unexpected"},
+        {"elapsed_ms": 16500},
+        {"worker_peak_kib": 1024 * 1024},
+    ],
+)
+def test_preview_requires_matching_worker_budget_and_manifest(change):
+    generation = "candidate"
+    manifest = "a" * 64
+    answer = dict(generation=generation, complete=True)
+    calls = []
+
+    def fetch(url, method, body, timeout):
+        calls.append(url)
+        proof = dict(
+            generation=generation,
+            worker="first",
+            invocation=len(calls),
+            manifest_sha256=manifest,
+            frame_entries_before=0,
+            disk_cache_empty=len(calls) == 1,
+            elapsed_ms=15,
+            worker_peak_kib=120000,
+        )
+        if len(calls) == 2:
+            proof.update(change)
+        headers = {preview_verification.QUALIFICATION_HEADER: json.dumps(proof)}
+        return 200, headers, json.dumps(dict(ok=True, result=answer)).encode()
+
+    args = (fetch, "/query", {}, generation, manifest)
+    if change:
+        with pytest.raises(preview_verification.PreviewVerificationError):
+            preview_verification._pair(*args)
+    else:
+        result, timings = preview_verification._pair(*args)
+        assert result == answer
+        assert [row["peak_kib"] for row in timings] == [120000, 120000]
+    assert len(calls) == 2
+
+
+def test_preview_requires_protection_before_using_an_authorized_session(monkeypatch):
+    from tools.preview_verification import PUBLIC_APP, PreviewVerificationError, verify_candidate
+
+    def public(*args, **kwargs):
+        return SimpleNamespace(status_code=200, headers={})
+
+    monkeypatch.setattr(preview_verification, "_request", public)
+    for url in (PUBLIC_APP, "https://nbatools-abcdef123-sample.vercel.app", "https://example.com"):
+        with pytest.raises(PreviewVerificationError):
+            verify_candidate(None, url, None, "a" * 64)
 
 
 @pytest.fixture
