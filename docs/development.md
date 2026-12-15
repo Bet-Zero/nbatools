@@ -80,12 +80,11 @@ generation=$(python -m tools.review_actions --base "$base" --work "$work") || ex
 
 The tool checks the held manifest and source hashes, replays the existing
 normalizer, checks both sides and player credits and validates the new tree.
-The original first game already in the repository is compared on every run.
 To verify all three projections against an independently obtained pinned
 archive, add `--archive /path/to/cdnnba_2025.tar.xz` when creating a fresh
 review directory. The [source notice](../tests/fixtures/verified/actions/NOTICE)
 and [per-game pins](../tools/review_actions.py) identify the upstream bytes.
-Without that archive the other two games can be checked against their pins
+Without that archive all three games can be checked against their pins
 and the final boxes, but the upstream extraction cannot be independently
 repeated. This layer exercises actions, shots and assists only. The clocks
 candidate includes additional evidence and has its own manifest.

@@ -57,7 +57,7 @@ def test_original_action_identities_and_unchanged_scoring_facts():
 
 
 def test_replay_rejects_altered_capture_before_staging(tmp_path, monkeypatch):
-    src = review.FACTS / f"{review.GAME_ID}-cdn.csv"
+    src = review.FACTS / f"{next(iter(review.PINS))}-cdn.csv"
     (tmp_path / src.name).write_bytes(src.read_bytes().replace(b"22500003", b"22500002", 1))
     monkeypatch.setattr(review, "FACTS", tmp_path)
     with pytest.raises(ValueError, match="Changed action facts"):

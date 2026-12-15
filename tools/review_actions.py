@@ -14,11 +14,9 @@ from pathlib import Path
 from tools.cloud_cdn_archive import ARCHIVE_SHA256, ARCHIVE_URL, selected_sources
 from tools.qualify_optional import (
     EVENT_ROWS,
-    GAME_ID,
     SUFFIX,
     event_boxes,
     qualify_layer,
-    retained,
     stage_events,
     write,
 )
@@ -58,12 +56,15 @@ def _csv(content, fields):
 
 
 def checked_inputs(archive=None):
-    receipt, (original,) = retained(
-        "cdn", ["data/raw/play_by_play_events_sources/cdn-game-original.csv"]
+    # Preserve provenance without requiring the optional development
+    # bundles or access to the historical Git objects used to restore them.
+    receipt = dict(
+        archive_url=ARCHIVE_URL,
+        attribution="shufinskiy/nba_data, Apache-2.0; original NBA CDN liveData playbyplay",
+        collected_at="2026-10-18",  # first retained capture, 0022500003
+        schema="cdn_live_pbp.v1",
     )
-    if receipt["archive_sha256"] != ARCHIVE_SHA256 or receipt["archive_url"] != ARCHIVE_URL:
-        raise ValueError("Unexpected action source")
-    full = {GAME_ID: original}
+    full = {}
     if archive is not None:
         if archive.is_symlink() or archive.stat().st_size > 20_000_000:
             raise ValueError("Unexpected source archive")
