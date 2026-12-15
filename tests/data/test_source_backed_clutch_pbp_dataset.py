@@ -561,3 +561,50 @@ def test_obsolete_post_action_processed_stats_cannot_be_loaded_or_revalidated(
         validate_player_game_clutch_stats_df(old)
     with pytest.raises(ValueError, match="Obsolete"):
         load_player_game_clutch_stats_for_seasons(["2099-00"], "Regular Season")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"clutch_source": "play_by_play_events"},
+        {"clutch_window": 2},
+        {"clutch_time_remaining_start": 301},
+        {"clutch_score_margin_max": 6},
+    ],
+)
+def test_prepared_clutch_receipt_requires_the_current_definition(change):
+    from nbatools.data.validation.validation_control import validate_raw_coverage
+
+    stats = derive_player_game_clutch_stats(_clutch_source_events_df())
+    validate_raw_coverage({"player_game_clutch_stats": stats})
+    incompatible = stats.assign(**change)
+    with pytest.raises(ValueError, match="Obsolete"):
+        validate_raw_coverage({"player_game_clutch_stats": incompatible})
+    with pytest.raises(ValueError, match="Obsolete"):
+        validate_player_game_clutch_stats_df(incompatible)
+
+
+def test_prepared_credits_keep_clock_resets_and_identity_separate():
+    events = _trusted_normalized_events(
+        [
+            _source_row(action_number=1, clock="PT05M01.00S", score_home=98),
+            _source_row(action_number=2, clock="PT00M12.00S", score_home=98),
+            _source_row(action_number=3, clock="PT00M00.00S", score_home=98),
+            _source_row(action_number=4, clock="PT05M00.00S", period=5, score_home=100),
+            _source_row(action_number=5, clock="PT04M58.00S", period=5, score_home=102),
+            _source_row(
+                action_number=6,
+                clock="PT00M00.00S",
+                period=5,
+                score_home=102,
+                action_type="period",
+                sub_type="end",
+                team_id=0,
+                player_id=0,
+            ),
+        ]
+    )
+    events.loc[events.action_number.eq(5), "player_name"] = "J. Tatum"
+    for derive in (derive_player_game_clutch_stats, derive_team_game_clutch_stats):
+        (row,) = derive(events).itertuples()
+        assert (row.clutch_events, row.clutch_seconds, row.pts) == (4, 14, 4)

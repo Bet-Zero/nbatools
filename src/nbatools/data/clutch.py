@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 import pandas as pd
 
-from nbatools.data.action_state import filter_clutch_events
+from nbatools.data.action_state import current_clutch_definition, filter_clutch_events
 from nbatools.data.coverage import (
     _coverage_key_tuples,
     _coverage_key_value,
@@ -24,9 +24,6 @@ from nbatools.data.game_logs import (
     _season_frame_cache_key,
 )
 from nbatools.data.schemas import (
-    CLUTCH_SCORE_MARGIN_MAX,
-    CLUTCH_SOURCE,
-    CLUTCH_TIME_REMAINING_START,
     CLUTCH_WINDOW_LABEL,
     PLAYER_GAME_CLUTCH_REQUIRED_COLUMNS,
     TEAM_GAME_CLUTCH_REQUIRED_COLUMNS,
@@ -76,7 +73,7 @@ def _load_clutch_stats_files(
 
     if not df["clutch_source_trusted"].dropna().isin([0, 1]).all():
         raise ValueError(f"{dataset} clutch_source_trusted must be 0/1")
-    if not df.clutch_source.fillna("").eq(CLUTCH_SOURCE).all():
+    if not current_clutch_definition(df).all():
         raise ValueError(f"Obsolete {dataset} definition. Rebuild from verified play-by-play.")
     trusted = df["clutch_source_trusted"].eq(1)
     if not df.loc[trusted, "clutch_validation_reason"].astype("string").fillna("").eq("").all():
@@ -248,16 +245,7 @@ def _select_clutch_stats_for_base(
         return pd.DataFrame(), build_clutch_filter_coverage_note(f"missing {dataset} dataset")
 
     scoped = _filter_clutch_rows_to_base(clutch, base, key_columns)
-    correct_window = (
-        scoped.clutch_source.eq(CLUTCH_SOURCE)
-        & pd.to_numeric(scoped["clutch_window"], errors="coerce").eq(1)
-        & pd.to_numeric(scoped["clutch_time_remaining_start"], errors="coerce").eq(
-            CLUTCH_TIME_REMAINING_START
-        )
-        & pd.to_numeric(scoped["clutch_score_margin_max"], errors="coerce").eq(
-            CLUTCH_SCORE_MARGIN_MAX
-        )
-    )
+    correct_window = current_clutch_definition(scoped)
     window_rows = scoped.loc[correct_window].copy()
     coverage_failure = exact_coverage_failure(
         expected,

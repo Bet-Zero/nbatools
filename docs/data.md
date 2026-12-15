@@ -62,6 +62,9 @@ credit. They account for 57 points. Neither generation needs a change to
 its stored events. The optional processed player and team clutch files
 must identify `play_by_play_events.pre_action.v2`. Legacy post-action
 totals are rejected and can only be regenerated from trusted events.
+The optional `clutch_seconds` field sums the span between the subject’s
+first and last qualifying actions separately in each period. It cannot
+establish playing time, possession length or time spent within five points.
 
 The 402 substitution actions need an ordered join to verified five-player
 intervals, including ties on the clock and checks against scores and minutes.

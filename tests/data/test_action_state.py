@@ -95,6 +95,7 @@ def test_period_clock_resets_and_overtime_carry_only_the_same_games_score():
         ("score_away", 101),
         ("score_home", 102),
         ("action_type", "timeout"),
+        ("action_type", None),
         ("clock_seconds_remaining", -1),
         ("clock_seconds_remaining", 310),
         ("clock_seconds_remaining", None),
@@ -104,6 +105,8 @@ def test_period_clock_resets_and_overtime_carry_only_the_same_games_score():
         ("source_order_number", 1),
         ("source_order_number", None),
         ("action_number", 2),
+        ("action_number", None),
+        ("action_number", -1),
         ("game_id", None),
     ],
 )

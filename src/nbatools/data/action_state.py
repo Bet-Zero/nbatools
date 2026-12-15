@@ -5,10 +5,29 @@ import re
 import numpy as np
 import pandas as pd
 
-from nbatools.data.schemas import CLUTCH_SCORE_MARGIN_MAX, CLUTCH_TIME_REMAINING_START
+from nbatools.data.schemas import (
+    CLUTCH_SCORE_MARGIN_MAX,
+    CLUTCH_SOURCE,
+    CLUTCH_TIME_REMAINING_START,
+)
 from nbatools.data.validation.source_invariants import play_by_play_timeline_order
 
 BEFORE = ("before_score_home", "before_score_away")
+
+
+def current_clutch_definition(rows):
+    """Check the definition as well as the producer's trust flag at every boundary."""
+    expected = {
+        "clutch_window": 1,
+        "clutch_time_remaining_start": CLUTCH_TIME_REMAINING_START,
+        "clutch_score_margin_max": CLUTCH_SCORE_MARGIN_MAX,
+    }
+    if "clutch_source" not in rows or expected.keys() - set(rows):
+        return pd.Series(False, index=rows.index)
+    current = rows.clutch_source.eq(CLUTCH_SOURCE)
+    for column, value in expected.items():
+        current &= pd.to_numeric(rows[column], errors="coerce").eq(value)
+    return current.fillna(False)
 
 
 def parse_clock_seconds_remaining(value: object) -> float:
@@ -28,6 +47,11 @@ def _ordered(events):
     required = {"game_id", "period", "clock_seconds_remaining", "score_home", "score_away"}
     if not required.issubset(events) or events.game_id.isna().any() or events.game_id.eq("").any():
         raise ValueError("An ordered score requires game identity, period, clock and both scores")
+    if "action_number" in events:
+        ids = pd.to_numeric(events.action_number, errors="raise")
+        if ids.isna().any() or not ids.mod(1).eq(0).all() or ids.lt(0).any():
+            raise ValueError("Missing or invalid action identity")
+        events = events.assign(action_number=ids)
     if "pbp_source" not in events and "source_order_number" in events:
         order = pd.to_numeric(events.source_order_number, errors="raise")
     elif "action_number" in events:
@@ -131,6 +155,6 @@ def select_clutch(actions):
 
 def filter_clutch_events(events: pd.DataFrame) -> pd.DataFrame:
     work = add_event_points(events)
-    if "action_type" not in work:
+    if "action_type" not in work or work.action_type.fillna("").str.strip().eq("").any():
         raise ValueError("Missing action types for credited clutch events")
     return work.loc[select_clutch(work)].copy()
