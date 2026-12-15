@@ -79,6 +79,9 @@ export const sources = {
 } as const;
 export type Basis = keyof typeof sources;
 
+export const clutchRule =
+  "Clutch actions count with 5:00 or less left in the fourth quarter or overtime and a margin of five points or less immediately before the action.";
+
 export const periods = {
   Q1: "1st quarter",
   Q2: "2nd quarter",

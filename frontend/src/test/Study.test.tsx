@@ -310,6 +310,10 @@ it("keeps verified shot scope editable and prevents attributing misses to passer
   fireEvent.change(form.getByLabelText("Shot selection"), {
     target: { value: "left_corner" },
   });
+  fireEvent.click(form.getByLabelText("Clutch shots only"));
+  expect(form.getByText(/5:00 or less left/)).toHaveTextContent(
+    "five points or less immediately before the action",
+  );
   fireEvent.change(form.getByLabelText("Credited passer"), {
     target: { value: "12345" },
   });
@@ -323,7 +327,12 @@ it("keeps verified shot scope editable and prevents attributing misses to passer
   fireEvent.click(form.getByText("Run analysis"));
   expect(onSearch.mock.calls[0][0].stages[0]).toMatchObject({
     basis: "shots",
-    shots: { zone: "left_corner", period: "OT", assisted_by: [12345] },
+    shots: {
+      zone: "left_corner",
+      period: "OT",
+      assisted_by: [12345],
+      clutch: true,
+    },
     measures: ["total_fg3m", "total_assisted_fgm"],
   });
 });

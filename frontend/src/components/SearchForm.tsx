@@ -4,6 +4,7 @@ import { primary } from "../lib/statLines";
 import StatLineEditor from "./builder/StatLineEditor";
 import { useRef, useState, type FormEvent } from "react";
 import {
+  clutchRule,
   sources,
   periods,
   type Basis,
@@ -440,7 +441,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
             ? "Season lineups have at least 10 minutes. You can filter by team, members and lineup minutes."
             : rotation
               ? "Compare matched on-court and off-court minutes or point differentials. Enter game IDs with verified rotations."
-              : "Counts actions credited in the final five minutes of the fourth quarter or overtime, within five points. Enter game IDs with verified play-by-play."}
+              : `${clutchRule} Enter game IDs with verified play-by-play.`}
         </p>
       )}
       <div className={styles.subjects}>

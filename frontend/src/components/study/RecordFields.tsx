@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { periods, type Identities } from "../../api/search";
+import { clutchRule, periods, type Identities } from "../../api/search";
 import type { GameStage, Period, ShotScope } from "../../api/study";
 import {
   changeRecord,
@@ -97,12 +97,7 @@ export default function RecordFields(props: Props) {
         </>
       )}
       {s.basis === "shots" && <ShotFields {...props} />}
-      {(s.basis === "clutch" || s.shots?.clutch) && (
-        <p>
-          Last five minutes of the fourth quarter or overtime, within five
-          points immediately before the action.
-        </p>
-      )}
+      {(s.basis === "clutch" || s.shots?.clutch) && <p>{clutchRule}</p>}
       {isAction(s) && (
         <p>
           Only games with matching actions count. Enter game IDs below. The
