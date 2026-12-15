@@ -55,6 +55,41 @@ both inputs. In Chromium at 375 and 1366 px, verify answers, keyboard and touch,
 paging, log inspection, edits, saved questions, reopened links, export scope,
 zero matches, ambiguity, timeout and stale-response recovery.
 
+### Reproduce the action sample offline
+
+Start with the [held generation](data.md#reproduce-the-held-generation). The
+[three-game extract](../tests/fixtures/verified/actions) retains 17 source
+fields and all 1,750 records from the public Apache 2.0 archive. It omits
+play descriptions and names. Resolve identities from the held final boxes.
+The following commands create a separate local review generation in a new
+directory. Allow about 410 MiB for the local copy. No network, credentials,
+active pointer or other rebuild inputs are needed.
+
+```sh
+python -m pytest -q tests/integration/test_review_actions.py
+base="$NBATOOLS_DATA_ROOT/data/generations/$NBATOOLS_DATA_GENERATION"
+work="$(mktemp -d)/actions"
+generation=$(python -m tools.review_actions --base "$base" --work "$work") || exit 1
+(
+  export DATA_SOURCE=local NBATOOLS_DATA_ROOT="$work" NBATOOLS_DATA_GENERATION="$generation"
+  python -m pytest -q -m needs_data tests/engine/test_action_studies.py \
+    tests/engine/test_court.py::test_clutch_actors_and_before_action_margin
+  nbatools-cli query "Top 5 players by assisted corner threes by shooter and passer in games 0022500003 0022500622 and 0022500726"
+)
+```
+
+The tool checks the held manifest and source hashes, replays the existing
+normalizer, checks both sides and player credits and validates the new tree.
+The original first game already in the repository is compared on every run.
+To verify all three projections against an independently obtained pinned
+archive, add `--archive /path/to/cdnnba_2025.tar.xz` when creating a fresh
+review directory. The [source notice](../tests/fixtures/verified/actions/NOTICE)
+and [per-game pins](../tools/review_actions.py) identify the upstream bytes.
+Without that archive the other two games can be checked against their pins
+and the final boxes, but the upstream extraction cannot be independently
+repeated. This layer exercises actions, shots and assists only. The clocks
+candidate includes additional evidence and has its own manifest.
+
 ## Performance and costs
 
 Measure in fresh processes after a change to readers, selection, ranking or
