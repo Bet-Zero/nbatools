@@ -13,7 +13,7 @@ from nbatools.data.ratings import RATINGS, rating_value
 from nbatools.data.seasons import int_to_season
 from nbatools.engine.models import Advanced, Game, PlayerGameRequest, Sample, Shooting
 from nbatools.engine.selection import UnsupportedOperation, measure
-from nbatools.statistics.aggregate_metrics import shooting_basis
+from nbatools.statistics.aggregate_metrics import METRIC_DESCRIPTORS, shooting_basis
 from nbatools.statistics.player_advanced_metrics import (
     ADVANCED_INPUTS,
     advanced_measure,
@@ -144,8 +144,18 @@ def prepare(request: PlayerGameRequest, rows: pd.DataFrame):
         else:
             if stat not in rows:
                 rows[stat] = measure(rows, stat)
-            if request.period and calc in ("high", "low") and rows[stat].isna().any():
-                if stat not in SHOTS or rows[ATTEMPTS.get(stat, "fga")].isna().any():
+            if request.period:
+                # Legacy pooled or extreme calculations have no equivalent
+                # proof. Distinguish an unknown input from a known 0/0.
+                if (
+                    stat in SHOTS
+                    and rows[list(METRIC_DESCRIPTORS[stat].required_columns)].isna().any().any()
+                ):
+                    raise CoverageGap(
+                        "An unresolved period credit can change this rate. Group by player "
+                        "or team and choose a rate to inspect the possible values."
+                    )
+                if calc in ("high", "low") and stat not in SHOTS and rows[stat].isna().any():
                     raise CoverageGap("An unresolved period credit can change this extreme.")
             if stat not in RATES and rows[stat].isna().any():
                 if stat == "tov" and request.subject == "team":

@@ -321,7 +321,12 @@ can be undefined. Never use an endpoint as the observed statistic.
 When the order is unsettled, the display can use the lower endpoints
 to order a provisional list. Rank and tie checks consider both extremes.
 Single-stat searches and named samples use the same checked inputs, minimums
-and calculations for equivalent period questions. Known makes and known
+and calculations for equivalent period questions. A filter for a single
+player or team keeps that evidence even when the display groups only by
+venue or outcome. If a pooled rate or game extreme lacks an input and
+has no equivalent calculation, split by subject and inspect the ranges.
+
+Known makes and known
 missed threes each require an attempt. A rebound total includes every
 verified offensive and defensive rebound. If all player credits add to
 the final team total and reconcile to the original periods, their bounds

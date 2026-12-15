@@ -40,7 +40,7 @@ class PeriodResult(RankedResult):
     period_measure: str = ""
 
 
-def _stage(request, columns):
+def _stage(request, columns, groups):
     # The original floors qualify a subject before ordinary splits.
     keys = [request.subject]
     if "season" in request.groups:
@@ -59,7 +59,7 @@ def _stage(request, columns):
         **scope,
         name="period_box",
         kind="games",
-        by=request.groups,
+        by=groups,
         measures=columns,
         minimums=floors,
         rank=dict(column=columns[0], order=request.rank) if request.rank else None,
@@ -69,7 +69,13 @@ def _stage(request, columns):
 def period_result(request, season, selection, drill, game_slice, group_slice):
     """Use the study proof once, retaining the original log, labels and display cap."""
     columns = legacy_columns(request, GAME_MEASURES)
-    if not columns or request.subject not in request.groups:
+    groups = request.groups
+    ids = request.player_ids if request.subject == "player" else request.team_ids
+    if request.subject not in groups and ids and len(ids) == 1 and len(groups) < 4:
+        # A constant key cannot split this sample. Keep it for the proof
+        # and its qualification partitions, then restore the requested keys.
+        groups = (request.subject, *groups)
+    if not columns or request.subject not in groups:
         # Some legacy operations (e.g. game highs or a pooled log) have
         # no study equivalent. They still read the same reconciled inputs.
         return None
@@ -79,7 +85,7 @@ def period_result(request, season, selection, drill, game_slice, group_slice):
     if request.calculation == "average" and total in GAME_MEASURES:
         columns.append(total)
     try:
-        stage = _stage(request, columns)
+        stage = _stage(request, columns, groups)
         query = StudyRequest(version="2", stages=[stage])
     except ValidationError as exc:
         raise UnsupportedOperation(
@@ -93,13 +99,9 @@ def period_result(request, season, selection, drill, game_slice, group_slice):
     study = Study(query, {stage.name: table}, {stage.name: season.cutoff})
     qualified, batch = table.records
     order = table.order
-    if not stage.rank:
-        ids = request.player_ids if request.subject == "player" else request.team_ids
-        if ids:
-            position = {key: i for i, key in enumerate(ids)}
-            order = order[
-                table.keys[request.subject].iloc[order].map(position).argsort(kind="stable")
-            ]
+    if not stage.rank and ids:
+        position = {key: i for i, key in enumerate(ids)}
+        order = order[table.keys[request.subject].iloc[order].map(position).argsort(kind="stable")]
     if request.calculation != "games":
         order = order[: request.limit]
     if drill is not None:
@@ -114,7 +116,8 @@ def period_result(request, season, selection, drill, game_slice, group_slice):
         remaining_query_work()
         group = qualified.iloc[batch.positions(i)]
         fact = render_row(study, stage.name, i)
-        item = legacy_row(request, fact["keys"], group, game_slice)
+        dimensions = {key: fact["keys"][key] for key in request.groups}
+        item = legacy_row(request, dimensions, group, game_slice)
         value = fact["values"][columns[0]]
         detail = fact["evidence"]
         evidence = PeriodEvidence(

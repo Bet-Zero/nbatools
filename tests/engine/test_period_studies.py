@@ -536,3 +536,33 @@ def test_credited_predicates_use_the_whole_interval_on_both_routes(inputs, stat,
     else:
         assert not original.rows and not named["rows"]
         assert bool(original.possible_entrants) == (expected is None)
+
+
+@pytest.mark.parametrize("groups", [(), ("outcome",), ("season", "venue")])
+@pytest.mark.parametrize(
+    "metric,calc,column", [("fg_pct", "rate", "fg_pct"), ("fga", "total", "total_fga")]
+)
+def test_constant_subject_does_not_change_period_evidence(inputs, groups, metric, calc, column):
+    _, _, finals = inputs
+    finals.loc[(finals.player_id == 1) & (finals.game_id == "0000000001"), "fga"] += 1
+    scope = dict(player_ids=[1])
+    original = _original(dict(**scope, group_by=groups or "all", metric=metric, calculation=calc))
+    named = run(sample(**scope, by=["player", *groups], measures=[column]))
+    assert original.complete == named["complete"] is False
+    (old,) = original.rows
+    (new,) = named["rows"]
+    assert old.value is new["values"][column] is None
+    assert old.group == {k: new["keys"][k] for k in groups}
+    assert old.evidence.value_ranges == new["evidence"]["value_ranges"]
+    assert old.evidence.rate_ranges == new["evidence"].get("rate_ranges", {})
+
+
+def test_pooled_unresolved_period_rate_is_distinct_from_zero_volume(inputs):
+    _, _, finals = inputs
+    request = dict(metric="fg_pct", group_by="all", calculation="rate")
+    empty = _original(dict(request, player_ids=[2, 3]))
+    assert empty.complete and empty.rows[0].value is None
+    assert empty.rows[0].sample.denominator == 0
+    finals.loc[(finals.player_id == 1) & (finals.game_id == "0000000001"), "fga"] += 1
+    with pytest.raises(CoverageGap, match="unresolved period credit"):
+        _original(dict(request, player_ids=[1, 11]))
