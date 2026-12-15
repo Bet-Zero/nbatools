@@ -354,6 +354,12 @@ def possible_entrants(request, assessment, keys, matched, possible):
     return tuple(names)
 
 
+def possible_additions(entrants, count):
+    rest = count - len(entrants) if count is not None else 0
+    more = f" and {rest} more" if rest else ""
+    return f"Possible additions include {', '.join(entrants)}{more}."
+
+
 def explain_certainty(request, plan, selection, assessment, order, extra, entrants):
     if assessment.complete and selection.unresolved is not None:
         selection.note(
@@ -381,9 +387,7 @@ def explain_certainty(request, plan, selection, assessment, order, extra, entran
                 f"Top {plan.top} membership is secure for {confirmed} of {len(order)} {noun}."
             )
         if entrants:
-            rest = assessment.additions - len(entrants)
-            more = f" and {rest} more" if rest else ""
-            selection.note(f"Possible additions include {', '.join(entrants)}{more}.")
+            selection.note(possible_additions(entrants, assessment.additions))
     if not assessment.complete and any(v[order].any() for v in assessment.changed.values()):
         selection.note("Uncertain values use verified games only.")
     if extra:

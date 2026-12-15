@@ -334,6 +334,8 @@ function lineValue(row: ResultRow, key: ColumnId) {
 function positionText(result: GameResult, row: ResultRow) {
   const { position, tied, certain, tiesCertain } = placement(result, row);
   const range = row.evidence?.rank_range;
+  if (position == null && range)
+    return <small className={styles.uncertain}>Possible rank {range.join("–")}</small>;
   if (position == null)
     return row.evidence?.position_complete === false ? "Unresolved" : "—";
   return (
@@ -368,6 +370,8 @@ function coverageText(result: GameResult) {
     return "Check the provisional positions and ties.";
   if (!result.request.rank && result.membership_complete)
     return "Membership confirmed. Some values may change.";
+  if (!result.request.rank && result.membership_complete === false)
+    return "The qualifying groups may change.";
   return "Confirmed matches only. Rankings and totals may change.";
 }
 

@@ -501,6 +501,8 @@ def test_same_attempt_minimum_and_rank_on_either_route(inputs, direction, minimu
         {1, 11} if minimum <= 2 else {11} if minimum <= 4 else set()
     )
     assert bool(original.possible_entrants) == (2 < minimum <= 7)
+    for name in original.possible_entrants:
+        assert any("Possible additions include" in note and name in note for note in original.notes)
     for row, named in zip(original.rows, study["rows"], strict=True):
         assert row.group == named["keys"]
         assert row.value == named["values"]["fg_pct"]

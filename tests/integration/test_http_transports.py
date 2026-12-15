@@ -1028,6 +1028,8 @@ def test_english_builder_and_cli_share_qualified_period_evidence(
         answer = both("/structured-query", payload)["result"]
         assert not answer["complete"] and not answer["rows"]
         assert answer["additional_possible_groups"] == 1 and answer["possible_entrants"]
+        if "period" in payload:
+            assert "Possible additions include Jabari Smith Jr." in " ".join(answer["notes"])
 
 
 def test_unsupported_passer_denominator_has_a_safe_explanation(monkeypatch):

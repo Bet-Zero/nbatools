@@ -9,7 +9,13 @@ from nbatools.deadlines import remaining_query_work
 from nbatools.engine.models import MissingGroup
 from nbatools.engine.player_games import _row as legacy_row
 from nbatools.engine.selection import UnsupportedOperation
-from nbatools.engine.stat_lines import RankedResult, RankedRow, RowEvidence, legacy_columns
+from nbatools.engine.stat_lines import (
+    RankedResult,
+    RankedRow,
+    RowEvidence,
+    legacy_columns,
+    possible_additions,
+)
 from nbatools.engine.study.execution import Study
 from nbatools.engine.study.games import summarize_games
 from nbatools.engine.study.models import Games, StudyRequest
@@ -133,6 +139,8 @@ def period_result(request, season, selection, drill, game_slice, group_slice):
     possible = tuple(
         " · ".join(map(str, identity(table, i)["labels"].values())) for i in candidates[:8]
     )
+    if possible:
+        table.note(possible_additions(possible, table.coverage["additional_possible_groups"]))
     all_sample = sample(matched, request.metric)
     return PeriodResult(
         request,

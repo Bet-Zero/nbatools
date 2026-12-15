@@ -56,8 +56,10 @@ function status(certain?: boolean | null) {
 
 function evidenceFields(row: ResultRow, result: GameResult): ReportRow {
   const e = row.evidence;
-  const { position, tied, certain, tiesCertain } = placement(result, row);
+  const { position, certain, tiesCertain } = placement(result, row);
   const cells: ReportRow = {};
+  // The original export reserves this pair for a settled rank AND tie.
+  // A known position alone is retained with its own explicit status below.
   if (certain && tiesCertain) {
     cells.rank = row.rank;
     cells.tied = row.tied;
@@ -68,7 +70,7 @@ function evidenceFields(row: ResultRow, result: GameResult): ReportRow {
     cells.tie_status = status(e.ties_complete);
     if (!certain || !tiesCertain) {
       cells.verified_position = position;
-      cells.verified_tie_size = position == null ? null : tied;
+      cells.verified_tie_size = position == null ? null : e.verified_tied;
       if (e.rank_range)
         [cells.best_position, cells.worst_position] = e.rank_range;
     }

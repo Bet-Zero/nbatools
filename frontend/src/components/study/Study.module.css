@@ -73,6 +73,11 @@
 .section[open] > summary {
   margin-bottom: var(--space-3);
 }
+.section > ul {
+  padding-inline-start: 1.25em;
+  font-size: var(--font-small);
+  line-height: 1.55;
+}
 .stage summary small {
   display: block;
   margin-top: var(--space-2);
