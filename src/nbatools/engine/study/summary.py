@@ -196,7 +196,7 @@ def _joint_history(source, children, options, budget):
         if i not in spaces and not source.assured[i]:
             return
         domain = paths.union(domain, spaces.get(i, ()))
-        if len(domain) > paths.MAX_CHOICES:
+        if (1 << len(domain)) > MAX_RESOLUTIONS:
             return
     if not domain or len(children) * (1 << len(domain)) > budget:
         return

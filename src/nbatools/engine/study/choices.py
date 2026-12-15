@@ -5,6 +5,7 @@ from collections import defaultdict
 import numpy as np
 
 from nbatools.engine.selection import UnsupportedOperation
+from nbatools.engine.uncertainty import MAX_RESOLUTIONS
 
 MAX_CHOICES = 8
 
@@ -47,7 +48,10 @@ def union(*spaces):
 
 def project(space, local):
     """Translate each assignment to its local mask, broadcasting irrelevant facts."""
-    if len(space) > MAX_CHOICES:
+    # The eight-turn bound applies before expanding game timelines.
+    # Projections of already summarized alternatives use the existing
+    # resolution budget. Joining shared bits costs less than a product.
+    if (1 << len(space)) > MAX_RESOLUTIONS:
         raise UnsupportedOperation(
             "Too many linked appearance decisions. Choose fewer seasons or a smaller sample."
         )
@@ -67,7 +71,12 @@ def link(samples):
     inputs = alternatives(samples)
     groups = defaultdict(list)
     for i, space in samples.decisions.items():
-        groups[space].append(inputs[i])
+        joint = groups[frozenset(space)]
+        first = samples.decisions[joint[0][0]] if joint else space
+        positions = inputs[i]
+        if first != space:
+            positions = np.asarray(positions)[project(first, space)]
+        joint.append(positions)
     samples.joint = [np.asarray(a).T for a in groups.values() if len(a) > 1]
 
 
@@ -87,3 +96,19 @@ def omit(stage, selection, rows, ids, reason):
         f"{', …' if count > 5 else ''}) due to {reason}. "
         "Narrow the seasons or window to check these groups."
     )
+
+
+def over_budget(overhead, remaining):
+    """Keep small independent expansions. Leave equal-cost subjects together.
+
+    Global base-record limits still apply. Never sample alternatives of a
+    retained subject, or decide omissions by a statistic or a player ID.
+    """
+    if not overhead or sum(overhead.values()) <= remaining:
+        return set()
+    spent = 0
+    for cost in sorted(overhead.values()):
+        spent += cost
+        if spent > remaining:
+            return {who for who, n in overhead.items() if n >= cost}
+    return set()

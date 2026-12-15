@@ -1155,3 +1155,68 @@ def test_shared_game_is_not_independently_added_to_an_unrestricted_baseline(monk
     assert row["values"]["rest"] == 20 and not row["evidence"]["membership_complete"]
     assert row["rate_inputs"]["later.fg_pct"] == (6, 18)
     assert row["rate_inputs"]["base.fg_pct"] == (8, 24)
+
+
+@pytest.mark.parametrize("disputes", [9, 14])
+def test_matched_windows_charge_only_consistent_assignment_pairs(monkeypatch, disputes):
+    from nbatools.engine.study.result import render
+
+    # Every uncertain scoring game is shared. Extra disputed games
+    # outside the overlap can change game counts but never the difference.
+    points = [1, *([0] * disputes), 1]
+    points[8] = 10
+    variable = boxes(1, points)
+    variable.loc[1:disputes, "participation"] = "unknown"
+    frame = pd.concat([variable, boxes(2, points)])
+    kw = dict(measures=["total_pts"], window=dict(mode="first", size=20))
+    early = sample("early", end_date="2024-01-09", **kw)
+    late = sample("late", start_date=f"2024-01-{disputes - 5:02d}", **kw)
+    compare = dict(
+        kind="match",
+        name="paired",
+        on=["player"],
+        left="early",
+        right="late",
+        compute=[dict(id="diff", op="difference", args=["early.total_pts", "late.total_pts"])],
+        rank=dict(column="diff", order="asc", top=1),
+    )
+    study = run(monkeypatch, frame, early, late, compare)
+    result = render(study, generation="fixture")
+    if disputes == 9:
+        assert len(study.tables["paired"].samples.group) == 513
+        assert result["rank_complete"] and result["membership_complete"]
+        assert len(result["rows"]) == 2
+        assert all(
+            r["values"]["diff"] == 0 and r["rank"] == 1 and r["tied"] == 2 for r in result["rows"]
+        )
+        assert not result["complete"]  # counts still depend on participation
+    else:
+        assert result["withheld"] == [dict(keys=dict(player=1), labels=dict(player="Player 1"))]
+        (settled,) = result["rows"]
+        assert settled["values"]["diff"] == 0 and settled["rank"] is None
+        assert not result["rank_complete"] and not result["membership_complete"]
+
+
+@pytest.mark.parametrize("mode", ["first", "running"])
+def test_independent_groups_remain_visible_when_only_expansion_exceeds_work_limit(
+    monkeypatch, mode
+):
+    from nbatools.engine.study import history, spans
+    from nbatools.engine.study.result import render
+
+    variable = boxes(1, [12] * 12)
+    variable.loc[1:4, "participation"] = "unknown"
+    frame = pd.concat([variable, boxes(2, [0, 12, 12])])
+    monkeypatch.setattr(history, "MAX_TIMELINE_ROWS", 50)
+    monkeypatch.setattr(spans, "MAX_WINDOW_ROWS", 50)
+    stage = sample(
+        by=["player", "venue"] if mode == "first" else ["player"],
+        window=dict(mode=mode, **({"size": 3} if mode == "first" else {})),
+        rank=dict(column="avg_pts", order="desc", top=1, within=["player"]),
+    )
+    result = render(run(monkeypatch, frame, stage), generation="fixture")
+    assert not result["complete"]
+    assert result["withheld"][0]["keys"] == {"player": 1}
+    assert [(r["keys"]["player"], r["rank"], r["values"]["avg_pts"]) for r in result["rows"]] == [
+        (2, 1, 8)
+    ]

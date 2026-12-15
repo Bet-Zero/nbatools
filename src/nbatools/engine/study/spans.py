@@ -5,6 +5,8 @@ of a disputed turn needs alternative slices. The ordinary measure, sample,
 rank and inspection code consumes the same group interface as other clocks.
 """
 
+from collections import Counter
+
 import numpy as np
 import pandas as pd
 
@@ -188,19 +190,35 @@ def windows(stage, matched, selection):
     if optional is not None:
         subject = stage.subject + "_id"
         partitions = rows.groupby(by, sort=False, observed=True).ngroup().to_numpy()
-        excess = {
-            rows[subject].iat[cluster[0]]
-            for cluster, _, _ in _regions(rows._optional.to_numpy(), partitions, stage.window.size)
-            if len(cluster) > decisions.MAX_CHOICES
-        }
+        excess = set()
+        overhead = Counter()
+        for cluster, start, end in _regions(
+            rows._optional.to_numpy(), partitions, stage.window.size
+        ):
+            who = rows[subject].iat[cluster[0]]
+            if len(cluster) > decisions.MAX_CHOICES:
+                excess.add(who)
+            else:
+                overhead[who] += (end - start) * ((1 << len(cluster)) - 1)
+        for who in excess:
+            overhead.pop(who, None)
+        primary = (~rows._optional & ~rows[subject].isin(excess)).sum()
+        excess.update(decisions.over_budget(overhead, MAX_WINDOW_ROWS - primary))
         if excess:
             keep = ~rows[subject].isin(excess)
             if not keep.any():
                 raise UnsupportedOperation(
-                    f"Too many overlapping disputed appearances ({decisions.MAX_CHOICES} maximum). "
+                    f"Too many overlapping disputed appearances ({decisions.MAX_CHOICES} maximum) "
+                    "or window references. "
                     "Choose a shorter window or fewer seasons."
                 )
-            decisions.omit(stage, selection, rows, excess, "more than eight overlapping disputes")
+            decisions.omit(
+                stage,
+                selection,
+                rows,
+                excess,
+                "the limit of eight linked disputes or the window reference budget",
+            )
             rows = rows[keep].reset_index(drop=True)
     batch, cases, blocks, sizes = _slices(stage, rows, by, stage.window.size)
     keys = rows[[*by, "window"]].iloc[batch.index[batch.starts]].reset_index(drop=True)

@@ -1,5 +1,6 @@
 """Identity-safe one-to-one comparisons and many-to-one benchmarks."""
 
+from collections import Counter
 from itertools import product
 
 import numpy as np
@@ -9,7 +10,7 @@ from nbatools.deadlines import remaining_query_work
 from nbatools.engine.selection import UnsupportedOperation
 from nbatools.engine.study import choices
 from nbatools.engine.study.table import Table, guard
-from nbatools.engine.uncertainty import Samples
+from nbatools.engine.uncertainty import MAX_ALTERNATIVES, MAX_RESOLUTIONS, Samples
 
 
 def lookup(facts, reference, on):
@@ -27,43 +28,66 @@ def lookup(facts, reference, on):
     return index.get_indexer(pd.MultiIndex.from_frame(facts[list(on)]))
 
 
-def _expand(left, right, lidx, ridx):
-    # Preserve all column dependencies within each side. Across different
-    # groups an independent superset of possibilities is safe, if conservative.
+def _expand(left, right, lidx, ridx, width):
+    """Join on shared facts. Charge and isolate excess before allocating pairs."""
     a, b = choices.alternatives(left.samples), choices.alternatives(right.samples)
-    decisions = {}
     targets = np.flatnonzero(np.isin(lidx, list(a)) | np.isin(ridx, list(b)))
-    more = []
+    subject = next((key for key in ("player", "team") if key in left.keys), None)
+    ids = left.keys[subject].to_numpy()[lidx] if subject else np.zeros(len(lidx), dtype=int)
+    overhead = Counter()
+    plans = {}
+    excess = set()
     for k in targets:
         remaining_query_work()
         i, j = lidx[k], ridx[k]
         x, y = a.get(i, [i]), b.get(j, [j])
         first, second = left.samples.decisions.get(i, ()), right.samples.decisions.get(j, ())
         space = choices.union(first, second)
-        if (
-            space
-            and len(space) <= choices.MAX_CHOICES
-            and len(x) == 1 << len(first)
-            and len(y) == 1 << len(second)
-        ):
-            # Join on the decisions both sides share. Missing samples
-            # remain absent in precisely the histories that omit them.
-            decisions[k] = space
+        # Older, non-chronological proofs can have count alternatives
+        # without a decision identity. Their product is an outer bound.
+        if len(x) != 1 << len(first) or len(y) != 1 << len(second):
+            space = ()
+        cost = (1 << len(space)) if space else len(x) * len(y)
+        if cost > MAX_RESOLUTIONS:
+            excess.add(ids[k])
+        else:
+            overhead[ids[k]] += cost - 1
+        plans[k] = (first, second, space)
+    for who in excess:
+        overhead.pop(who, None)
+    remaining = min(MAX_ALTERNATIVES, 3_000_000 // width - len(lidx))
+    excess.update(choices.over_budget(overhead, remaining))
+    keep = ~np.isin(ids, list(excess))
+    if excess and (subject is None or not keep.any()):
+        raise UnsupportedOperation(
+            "Too many linked comparison alternatives. Choose fewer subjects or seasons."
+        )
+    omitted = {}
+    if excess:
+        names = left.labels.get(subject, {})
+        omitted[subject] = {who: names.get(who, str(who)) for who in excess}
+    decisions, more = {}, []
+    positions = np.cumsum(keep) - 1
+    for k in targets[keep[targets]]:
+        remaining_query_work()
+        i, j = lidx[k], ridx[k]
+        x, y = a.get(i, [i]), b.get(j, [j])
+        first, second, space = plans[k]
+        if space:
+            decisions[positions[k]] = space
             pairs = zip(
                 np.asarray(x)[choices.project(space, first)],
                 np.asarray(y)[choices.project(space, second)],
                 strict=True,
             )
-            count = 1 << len(space)
         else:
-            pairs, count = product(x, y), len(x) * len(y)
-        guard(len(more) + count, 100_000, "matching alternatives")
-        more.extend((k, p, q) for p, q in pairs if p != i or q != j)
-    idx = np.arange(len(lidx))
+            pairs = product(x, y)
+        more.extend((positions[k], p, q) for p, q in pairs if p != i or q != j)
+    idx = np.arange(keep.sum())
     if not more:
-        return idx, lidx, ridx, decisions
+        return keep, idx, lidx[keep], ridx[keep], decisions, omitted
     group, x, y = np.array(more, dtype=int).T
-    return np.r_[idx, group], np.r_[lidx, x], np.r_[ridx, y], decisions
+    return keep, np.r_[idx, group], np.r_[lidx[keep], x], np.r_[ridx[keep], y], decisions, omitted
 
 
 def compare(stage, shape, previous):
@@ -86,8 +110,9 @@ def compare(stage, shape, previous):
         unmatched[name] = np.flatnonzero(unpaired)
     keep = visible | (left.possible[i] & right.possible[j])
     i, j = i[keep], j[keep]
+    retained, group, a, b, decisions, omitted = _expand(left, right, i, j, len(shape.columns))
+    i, j = i[retained], j[retained]
     keys = left.keys.iloc[i].reset_index(drop=True)
-    group, a, b, decisions = _expand(left, right, i, j)
     guard(len(group) * len(shape.columns), 3_000_000, "comparison values")
     values, missing, ratios, upper = {}, {}, {}, {}
     for name, t, idx in ((stage.left, left, a), (stage.right, right, b)):
@@ -102,6 +127,10 @@ def compare(stage, shape, previous):
     choices.link(samples)
     meta = {"unmatched": unmatched}
     notes = []
+    if omitted:
+        notes.append(
+            "Some subjects exceeded the linked comparison budget. Narrow the seasons or subjects."
+        )
     for name, source, idx in ((stage.left, left, i), (stage.right, right, j)):
         for key in (
             "from_team",
@@ -128,7 +157,8 @@ def compare(stage, shape, previous):
         missing,
         left.may[a] & right.may[b],
         left.must[a] & right.must[b],
-        visible[keep],
+        visible[keep][retained],
+        omitted=omitted,
         ratios=ratios,
         upper=upper,
         shared={stage.right + "." + k: stage.on for k in right.values},

@@ -292,5 +292,10 @@ per subject. If a subject exceeds the bound, withhold that subject and
 identify the omission. Independent within-subject results remain usable.
 Across subjects, show the requested cutoff among evaluated groups and
 withhold any positions or percentiles a missing competitor could affect.
-The limits remain 300,000 chronology records and 400,000 window references. Narrow the period, subject set or window for over-budget work.
+The limits remain 300,000 chronology records and 400,000 window references.
+Join already summarized alternatives on shared decisions within the existing
+8,192-resolution and 100,000-addition budgets. Charge only consistent pairs.
+If expansions exceed the budget, isolate costly subjects before allocating
+them. Keep equally expensive subjects together. A base request too large
+even without alternatives still requires narrower scope.
 No prepared data, publication path or runtime service was added.

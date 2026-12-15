@@ -99,13 +99,28 @@ def _trajectories(stage, matched, selection):
         columns=["_disputed", "_constraints"], errors="ignore"
     )
     excess = {who for who, space in spaces.items() if len(space) > choices.MAX_CHOICES}
+    if spaces:
+        counts = candidates[subject].value_counts()
+        overhead = {
+            who: int(counts[who]) * ((1 << len(keys)) - 1)
+            for who, keys in spaces.items()
+            if who not in excess
+        }
+        room = MAX_TIMELINE_ROWS - len(candidates) + sum(int(counts[i]) for i in excess)
+        excess.update(choices.over_budget(overhead, room))
     if excess:
         if candidates[subject].isin(excess).all():
             raise UnsupportedOperation(
                 "Too many disputed appearances to establish this chronology. "
                 "Choose fewer seasons or a different clock."
             )
-        choices.omit(stage, selection, candidates, excess, "more than eight linked disputes")
+        choices.omit(
+            stage,
+            selection,
+            candidates,
+            excess,
+            "the linked history limit (eight decisions or the chronology record budget)",
+        )
     repeats = (
         candidates[subject]
         .map({who: 0 if who in excess else 1 << len(space) for who, space in spaces.items()})

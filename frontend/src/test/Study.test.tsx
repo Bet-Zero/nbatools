@@ -485,11 +485,13 @@ it("keeps a disputed sample conditional in details and every export", () => {
   const data = response();
   data.drill = 0;
   data.support = { count: 0, records: [], linked_groups: 0, links: [], scope: "One possible history" };
+  data.withheld = [{ keys: { player: 17 }, labels: { player: "Parker Sample" } }];
   data.rows[0].evidence.outcomes = [{ seasons: 2 }, { seasons: 3 }];
   data.rows[0].values.seasons = null;
   render(<StudyAnswer result={data} onOpen={vi.fn()} onPage={vi.fn()} />);
   expect(screen.getByRole("table")).toHaveTextContent("No exact value");
   expect(screen.getByText("One possible history")).toBeVisible();
+  expect(screen.getByText(/Withheld from this calculation · Parker Sample/)).toBeVisible();
   fireEvent.click(screen.getByText("Possible combinations"));
   expect(screen.getByText("Seasons 2")).toBeVisible();
   expect(screen.getByText("Seasons 3")).toBeVisible();
@@ -497,5 +499,6 @@ it("keeps a disputed sample conditional in details and every export", () => {
     const text = report(data, fmt);
     expect(text).toContain("One possible history");
     expect(text).toContain("outcomes");
+    expect(text).toContain("Parker Sample");
   }
 });

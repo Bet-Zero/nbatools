@@ -258,6 +258,9 @@ export default function StudyAnswer({
             {r.notes.map((n, i) => (
               <p key={i}>{n}</p>
             ))}
+            {!!r.withheld?.length && (
+              <p>Withheld from this calculation · {r.withheld.map(name).join(", ")}.</p>
+            )}
             {!!r.possible_entrants.length && (
               <p>
                 Possible additions include{" "}
