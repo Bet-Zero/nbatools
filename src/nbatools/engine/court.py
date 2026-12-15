@@ -31,6 +31,16 @@ LABELS = [
 ]
 
 
+class PasserEvidenceError(UnsupportedOperation):
+    """A public, constant explanation safe to return on schema failure."""
+
+    def __init__(self):
+        super().__init__(
+            "Misses have no credited passer. Choose assisted makes or points "
+            "instead of attempts or shooting percentages."
+        )
+
+
 def linked_makes(request):
     return request.basis == "shots" and (
         "passer" in request.groups or bool(request.shots and request.shots.assisted_by)
@@ -136,10 +146,10 @@ def validate_basis(request, conditions, drill):
                 "losses",
             }
         ):
+            if linked_makes(request):
+                raise PasserEvidenceError
             raise UnsupportedOperation(
-                "Use credited makes or assisted points for passers."
-                if linked_makes(request)
-                else "Use field goals and field goal points for shot samples."
+                "Use field goals and field goal points for shot samples."
                 if request.basis == "shots"
                 else "Use credited shots, points, turnovers or events for clutch games."
             )

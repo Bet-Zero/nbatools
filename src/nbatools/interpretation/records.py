@@ -162,6 +162,25 @@ def _apply_result(stage, result, notes):
 
 def record_line(text, resolver):
     """Leave single-stat game questions on their established path."""
+    # Translate outcome clauses into ordinary count or final-result
+    # rankings, leaving dates, cutoffs, splits and other clauses in place.
+    if _RESULT.search(text):
+        text = re.sub(
+            r"\bteams (?:that|who|which) (won|lost)(?= (?:after|despite|when|while) )",
+            lambda m: "teams by " + ("wins" if m[1] == "won" else "losses"),
+            text,
+        )
+    text = re.sub(
+        rf"\bteams with (?:the )?(most|fewest) (tied|won|lost) (?={_PERIOD.pattern})",
+        lambda m: (
+            "teams ranked by games "
+            + ("ascending" if m[1] == "fewest" else "descending")
+            + " when "
+            + m[2]
+            + " "
+        ),
+        text,
+    )
     collection = _COLLECTION.search(text)
     result = _RESULT.search(text)
     period = _PERIOD.search(text)

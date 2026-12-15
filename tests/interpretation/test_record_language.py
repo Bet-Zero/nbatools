@@ -132,3 +132,19 @@ def test_shot_location_passer_and_clutch_scope():
 def test_no_unsupported_clause_is_silently_dropped(text):
     with pytest.raises((Unsupported, Clarification)):
         read(text)
+
+
+@pytest.mark.parametrize(
+    "question,explicit",
+    [
+        ("Teams that lost after winning the fourth quarter", "Teams by losses after winning Q4"),
+        ("Teams who won despite losing the first half", "Teams by wins despite losing H1"),
+        ("Teams with the most tied third quarters", "Teams ranked by games when tying Q3"),
+        (
+            "Teams with fewest won second quarters",
+            "Teams ranked by games ascending when winning Q2",
+        ),
+    ],
+)
+def test_final_outcomes_and_period_counts_share_the_same_steps(question, explicit):
+    assert read(question + " in 2025-26") == read(explicit + " in 2025-26")

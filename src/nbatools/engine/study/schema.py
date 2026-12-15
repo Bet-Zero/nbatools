@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import get_args
 
 from nbatools.data.period_samples import FAMILIES
-from nbatools.engine.court import action_metrics, linked_makes, validate_basis
+from nbatools.engine.court import PasserEvidenceError, action_metrics, linked_makes, validate_basis
 from nbatools.engine.models import (
     BoxMetric,
     Group,
@@ -117,9 +117,7 @@ def _record_scope(stage, req):
         needed.update(rule.stat for rule in stage.minimums if rule.stat != "games")
         if needed - (allowed | {"win_pct", "gap"}):
             if linked_makes(req):
-                raise ValueError(
-                    "No attempts or shooting rates for credited passers. Use makes or points."
-                )
+                raise PasserEvidenceError
             raise ValueError("Choose only measures and minimums supplied by these credited actions")
         return
     if not stage.period:

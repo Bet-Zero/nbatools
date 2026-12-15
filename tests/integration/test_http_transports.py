@@ -1028,3 +1028,23 @@ def test_english_builder_and_cli_share_qualified_period_evidence(
         answer = both("/structured-query", payload)["result"]
         assert not answer["complete"] and not answer["rows"]
         assert answer["additional_possible_groups"] == 1 and answer["possible_entrants"]
+
+
+def test_unsupported_passer_denominator_has_a_safe_explanation(monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    stage = dict(
+        name="attempts",
+        kind="games",
+        season="2025-26",
+        season_type="Regular Season",
+        basis="shots",
+        shots={"assisted_by": [1628969]},
+        game_ids=["0022500003"],
+        measures=["fg_pct"],
+    )
+    for scope in (stage, stage | dict(shots={}, by=["player", "passer"])):
+        result = both("/structured-query", dict(version="2", stages=[scope]), 422)
+        assert result["error"] == "unsupported"
+        assert "Misses have no credited passer" in result["detail"] and "points" in result["detail"]
