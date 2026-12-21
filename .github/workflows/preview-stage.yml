@@ -24,7 +24,7 @@ jobs:
     env:
       DATA_SOURCE: local
       APPROVED_DECISION: ${{ inputs.decision }}
-      APPROVED_WORKER: 74bd2e63448dada62cc5949458429bd6ddd2db5a
+      APPROVED_WORKER: 8a4b20322bbe978b4d11eb7e07912d45a6a73757
     steps:
       - name: Require fixed reviewed worker and a single decision digest
         env:

@@ -104,7 +104,7 @@ function previewWorkflowOnly() {
     });
     const inputs = files.split("\0").filter((line) => line.slice(line.indexOf("\t") + 1) !== "tools/delivery_scope.mjs");
     return createHash("sha256").update(inputs.join("\0")).digest("hex") ===
-      "840df2ddf67cb5a46efbf5eeec13717c07fabbd1bac5ca1603df95709013c023";
+      "557be615aebc1dfcde196fa24d9344fe6f4d248cda026e1b7c25c37288d6252c";
   } catch {
     return false;
   }

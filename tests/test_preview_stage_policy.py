@@ -26,7 +26,7 @@ def test_protected_preview_operates_only_from_reviewed_main():
         "github.repository == 'Bet-Zero/nbatools' && github.ref == 'refs/heads/main' "
         "&& github.event_name == 'workflow_dispatch' && github.run_attempt == 1"
     )
-    assert job["env"]["APPROVED_WORKER"] == "74bd2e63448dada62cc5949458429bd6ddd2db5a"
+    assert job["env"]["APPROVED_WORKER"] == "8a4b20322bbe978b4d11eb7e07912d45a6a73757"
     assert job["env"]["APPROVED_DECISION"] == "${{ inputs.decision }}"
     steps = job["steps"]
     assert [s["uses"] for s in steps if "uses" in s] == [
