@@ -26,7 +26,7 @@ def test_protected_preview_operates_only_from_reviewed_main():
         "github.repository == 'Bet-Zero/nbatools' && github.ref == 'refs/heads/main' "
         "&& github.event_name == 'workflow_dispatch' && github.run_attempt == 1"
     )
-    assert job["env"]["APPROVED_WORKER"] == "2c444181d4233924d2883ca7e2bc9f351593a636"
+    assert job["env"]["APPROVED_WORKER"] == "8a4b20322bbe978b4d11eb7e07912d45a6a73757"
     assert job["env"]["APPROVED_DECISION"] == "${{ inputs.decision }}"
     steps = job["steps"]
     assert [s["uses"] for s in steps if "uses" in s] == [
@@ -43,6 +43,12 @@ def test_protected_preview_operates_only_from_reviewed_main():
     assert "from fastapi.testclient import TestClient" in steps[3]["run"]
     assert "authorize()" in steps[-3]["run"]
     reader, writer = steps[-2:]
+    for folder, revision in (
+        ("seed", "2c444181d4233924d2883ca7e2bc9f351593a636"),
+        ("historical", "e25123b7bab0555035c1069f22041b566fbdc1b6"),
+    ):
+        assert f'git worktree add --detach "$RUNNER_TEMP/{folder}" {revision}' in steps[3]["run"]
+        assert f"('{folder}', root/'{folder}'," in reader["run"]
     assert set(reader["env"]) == {
         "R2_ACCOUNT_ID",
         "BACKUP_ACCESS_KEY_ID",
