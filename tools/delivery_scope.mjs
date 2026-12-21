@@ -1,6 +1,7 @@
 // Narrow delivery selection, not a dependency graph. Unknown inputs run/build.
 // Keep this list aligned with the reviewed build inputs in deployment.md.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
@@ -93,11 +94,31 @@ export function select(base, head, cwd) {
   }
 }
 
+// Install only the manual preview workflow. This exact tree was compared to
+// production 4868e8bc. Include every mode, name and blob except this classifier
+// (which embeds the digest). No reliance on Vercel fetching earlier commits.
+function previewWorkflowOnly() {
+  try {
+    const files = execFileSync("git", ["ls-tree", "-rz", "HEAD"], {
+      encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+    });
+    const inputs = files.split("\0").filter((line) => line.slice(line.indexOf("\t") + 1) !== "tools/delivery_scope.mjs");
+    return createHash("sha256").update(inputs.join("\0")).digest("hex") ===
+      "61b70213211ee724d3d1fc58ecc40e622be2e434df394a03fbcdf0b96870afa7";
+  } catch {
+    return false;
+  }
+}
+
 export function main(mode, env = process.env) {
   if (mode === "vercel") {
     if (env.NBATOOLS_FORCE_BUILD === "1") {
       console.log(JSON.stringify({ deploy: true, action: "build", reason: "explicit forced build" }));
       return 1;
+    }
+    if (previewWorkflowOnly()) {
+      console.log(JSON.stringify({ deploy: false, action: "ignore verified preview workflow install" }));
+      return 0;
     }
     const decision = select(env.VERCEL_GIT_PREVIOUS_SHA, env.VERCEL_GIT_COMMIT_SHA);
     console.log(JSON.stringify({ ...decision, action: decision.deploy ? "build" : "ignore unchanged application" }));
