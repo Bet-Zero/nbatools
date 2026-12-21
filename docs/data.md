@@ -104,6 +104,48 @@ substitution before the basket require explicit possession and lineup rules.
   Reference files are excluded from Git, generation staging and sync. Never publish
   synthetic fixtures or a provisional development snapshot.
 
+## Read-only development
+
+Use the published R2 generation for development and review. After `make setup`
+on a trusted checkout, use a dedicated [Object Read only token](https://developers.cloudflare.com/r2/api/tokens/)
+scoped to `nbatools-data`. Keep secrets out of source, setup scripts and logs.
+Use one method available **at execution time**.
+
+- For managed environments, set `R2_ACCOUNT_ID` to the account ID. Bind the
+  token value as the network secret `NBA_R2_READ_TOKEN` only for
+  `api.cloudflare.com` and allow HTTPS there. The client sends GET only,
+  refuses redirects and allows at most two requests per second per reader.
+  Run one cold restore at a time to share the account's [REST quota](https://developers.cloudflare.com/r2/platform/limits/).
+- With an S3 signer, supply `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and
+  `R2_SECRET_ACCESS_KEY` from protected variables directly to the process.
+  Allow the account's R2 endpoint. Proxy placeholder keys cannot sign requests.
+  This option also supports lazy interactive reads with `DATA_SOURCE=r2` and
+  `R2_BUCKET_NAME=nbatools-data`.
+
+Confirm access with two reads, then initialize when real records are needed.
+
+```sh
+.venv/bin/python -m tools.published_data --check
+make published-data && . .venv/published-data.sh
+```
+
+This downloads a private local copy outside the checkout. The first run reads
+the pointer twice, the manifest once and each listed file once. It refuses a
+mid-download switch. Repeating the command verifies the cache after one pointer
+read. For a retained version, use the reviewed ID and manifest SHA-256 together.
+A verified cache hit with both pins needs no network access.
+
+```sh
+.venv/bin/python -m tools.published_data --pin "$generation" "$manifest" > .venv/published-data.sh &&
+  . .venv/published-data.sh
+```
+
+Use a new private `--cache` directory if local verification fails. A published
+baseline can predate features under review. Check the generation and cutoff.
+Keep unpublished changes as separately verified private worker checkpoints
+until publication. Never include source captures in a public release or a
+website build. The review command has no updater or publication role.
+
 ## Restore reference files
 
 A full Git clone already holds the original source bytes. `make setup` runs

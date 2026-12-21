@@ -23,3 +23,8 @@ test-web:
 
 build:
 	npm --prefix frontend run build
+
+.PHONY: published-data
+published-data:
+	@$(PYTHON) -m tools.published_data > .venv/published-data.sh
+	@echo 'Run . .venv/published-data.sh in this shell to use the verified local copy.'

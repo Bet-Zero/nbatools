@@ -270,3 +270,69 @@ def test_restore_fails_closed(tmp_path, defect):
     with pytest.raises((ValueError, GenerationValidationError)):
         restore_backup(archive, receipt, tmp_path / "restore")
     assert not (tmp_path / "outside").exists()
+
+
+def test_published_copy_selects_one_version_and_authenticates_cache(tmp_path):
+    from tools.published_data import materialize
+
+    _, receipt, objects = make_backup(tmp_path)
+    source = ReadOnlyStore(objects)
+    pin = ("backup-test", receipt["manifest_sha256"])
+    cache = tmp_path / "private"
+    path, generation = materialize(cache, connect=lambda: source)
+    assert path.name == pin[1] and generation == pin[0]
+    assert source.reads.count("metadata/active_generation.json") == 2
+    source.reads.clear()
+    assert materialize(cache, connect=lambda: source) == (path, generation)
+    assert source.reads == ["metadata/active_generation.json"]
+    assert materialize(cache, pin=pin, connect=lambda: pytest.fail("offline")) == (path, generation)
+    (path / "data/generations/backup-test/raw/sample.csv").write_bytes(b"broken")
+    with pytest.raises(ValueError, match="differs"):
+        materialize(cache, pin=pin)
+
+
+@pytest.mark.parametrize("fault", ["corrupt", "switch", "wrong_pin", "interrupted"])
+def test_published_copy_never_exposes_partial_download(tmp_path, fault):
+    from tools.published_data import materialize
+
+    _, _, objects = make_backup(tmp_path)
+    source = ReadOnlyStore(objects)
+    get = source.get_object
+
+    def read(*, Bucket, Key):
+        assert Bucket == "nbatools-data"
+        if Key.endswith("sample.csv"):
+            if fault == "corrupt":
+                return {"Body": io.BytesIO(b"value\n43\n")}
+            if fault == "interrupted":
+                raise OSError("connection lost")
+            if fault == "switch":
+                objects["metadata/active_generation.json"] = json.dumps(
+                    {"generation_id": "next", "manifest_sha256": "a" * 64}
+                ).encode()
+        return get(Bucket=Bucket, Key=Key)
+
+    source.get_object = read
+    cache = tmp_path / "private"
+    pin = ("backup-test", "e" * 64) if fault == "wrong_pin" else None
+    with pytest.raises((ValueError, OSError)):
+        materialize(cache, pin=pin, connect=lambda: source)
+    assert not list(cache.iterdir())
+
+
+def test_published_access_uses_only_scoped_settings(monkeypatch):
+    from tools import published_data
+
+    monkeypatch.delenv("NBA_R2_READ_TOKEN", raising=False)
+    monkeypatch.delenv("R2_SECRET_ACCESS_KEY", raising=False)
+    with pytest.raises(ValueError, match="read-only"):
+        published_data.reader()
+    monkeypatch.setenv("R2_ACCOUNT_ID", "ab" * 16)
+    monkeypatch.setenv("R2_ACCESS_KEY_ID", "fixture")
+    monkeypatch.setenv("R2_SECRET_ACCESS_KEY", "fixture")
+    monkeypatch.setenv("R2_BUCKET_NAME", "unrelated")
+    monkeypatch.setenv("AWS_ENDPOINT_URL", "https://example.invalid")
+    client = published_data.reader()
+    assert client.meta.endpoint_url == f"https://{'ab' * 16}.r2.cloudflarestorage.com"
+    assert client.meta.config.retries["total_max_attempts"] == 1
+    assert published_data.BUCKET == "nbatools-data"

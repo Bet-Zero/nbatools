@@ -175,6 +175,14 @@ build size, placement, cache reuse, cost or speed.
 schedules in place. The [accepted engine and release work](#expansion-checkpoint)
 are integrated locally. The next decision covers a single protected preview.
 
+The December 16 qualification expired. On December 20 the live-source check
+at [#858](https://github.com/Bet-Zero/nbatools/pull/858) (`1335bef4`) stopped
+on games 0022600396–99. The 410-game December 18 replay cannot qualify.
+Continue from the December 14 non-replay worker at its exact commit, then
+renew all release pins. The [December 20 Foundation rerun](https://github.com/Bet-Zero/nbatools/actions/runs/49555929746)
+passed on the public standard runner. Use [read-only development](data.md#read-only-development)
+for the published baseline. Keep private recovery independent of runtime access.
+
 - Vercel reported an active Hobby team, protected previews and existing
   preview R2 configuration. Confirm permitted use and remaining builds,
   invocations, CPU, memory, transfer and daily deployments before staging.
@@ -198,11 +206,8 @@ are integrated locally. The next decision covers a single protected preview.
   environment is not a PR writer. Keep secrets, captures and backups out of
   builds, releases, logs and PRs. Use only standard
   [public runners](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
-  On December 15 GitHub still reported an account billing lock before runner
-  startup on the [trial](https://github.com/Bet-Zero/nbatools/actions/runs/49530189144),
-  [monitor](https://github.com/Bet-Zero/nbatools/actions/runs/49529188862) and
-  [CI rerun](https://github.com/Bet-Zero/nbatools/actions/runs/49511638162).
-  Budget settings alone do not prove that jobs can start.
+  Confirm the next original scheduled run separately from the passing
+  non-deploying Foundation check. Never rerun a production job to test billing.
 
 **Preview authorization.** Bind the decision independently to the reviewed
 commit, [private preparation](data.md#verify-the-first-release) digest,

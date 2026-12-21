@@ -3,6 +3,9 @@
 [The engine expansion plan](docs/engine-expansion-plan.md) is authoritative for engine expansion.
 Use the [resume checkpoint](docs/development.md#expansion-checkpoint) when continuing.
 
+For work needing published records, follow [read-only access](docs/data.md#read-only-development)
+after setup. Skip data downloads for code-only work.
+
 Read the relevant guide linked from README.md. Keep the code that owns a behavior
 and its focused tests together in the same change.
 
