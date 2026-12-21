@@ -502,3 +502,34 @@ def test_private_rehydration_binds_worker_and_exact_qualification(
     other.mkdir()
     with pytest.raises(ValueError, match="evidence differ"):
         preview_stage.recover(private, approved, other)
+
+
+def test_preview_session_keeps_managed_https_without_ambient_auth(monkeypatch, tmp_path):
+    import requests
+
+    origin = "https://nbatools-abcdef123-sample.vercel.app"
+    trust = str(tmp_path / "managed-ca.pem")
+    proxy = "http://example.invalid:8080"
+    monkeypatch.setenv("REQUESTS_CA_BUNDLE", trust)
+    monkeypatch.setattr(requests.utils, "get_environ_proxies", lambda _: {"https": proxy})
+    monkeypatch.setattr(
+        requests.sessions, "get_netrc_auth", lambda *_: pytest.fail("ambient login")
+    )
+    with preview_verification.preview_session(origin) as anonymous:
+        prepared = anonymous.prepare_request(requests.Request("GET", origin))
+        assert not anonymous.trust_env
+        assert not anonymous.cookies and anonymous.auth is None
+        assert not ({h.lower() for h in prepared.headers} & preview_verification.AUTH_HEADERS)
+        assert anonymous.proxies["https"] == proxy and anonymous.verify == trust
+
+        def send(request, **kw):
+            assert kw["verify"] == trust and kw["allow_redirects"] is False
+            assert kw["proxies"]["https"] == proxy
+            return SimpleNamespace(status_code=401, headers={})
+
+        monkeypatch.setattr(anonymous, "send", send)
+        preview_verification._protected(anonymous, origin)
+    monkeypatch.delenv("REQUESTS_CA_BUNDLE")
+    monkeypatch.delenv("CURL_CA_BUNDLE", raising=False)
+    with preview_verification.preview_session(origin) as other:
+        assert other.verify is True and not other.cookies

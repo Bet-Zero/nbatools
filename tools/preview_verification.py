@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 from pathlib import Path
 from time import perf_counter
@@ -51,8 +52,23 @@ def check_application_shell(response: requests.Response) -> None:
         raise PreviewVerificationError("Expected the nbatools application shell")
 
 
+def _trust_bundle():
+    return os.getenv("REQUESTS_CA_BUNDLE") or os.getenv("CURL_CA_BUNDLE") or True
+
+
+def preview_session(origin: str) -> requests.Session:
+    """Use the approved HTTPS route and CA roots without ambient .netrc logins."""
+    session = requests.Session()
+    session.trust_env = False
+    session.proxies.update(requests.utils.get_environ_proxies(origin))
+    session.verify = _trust_bundle()
+    return session
+
+
 def _request(session: requests.Session, method: str, url: str, **kwargs) -> requests.Response:
-    return session.request(method, url, allow_redirects=False, verify=True, timeout=18, **kwargs)
+    return session.request(
+        method, url, allow_redirects=False, verify=_trust_bundle(), timeout=18, **kwargs
+    )
 
 
 def _marker(response: requests.Response) -> dict:
@@ -149,8 +165,7 @@ def verify_candidate(session, origin: str, root: Path, manifest: str):
     if not local:
         if not re.fullmatch(r"https://nbatools-[a-z0-9]{9}-[a-z0-9-]+\.vercel\.app", origin):
             raise PreviewVerificationError("Expected the approved immutable project origin")
-        with requests.Session() as anonymous:
-            anonymous.trust_env = False
+        with preview_session(origin) as anonymous:
             _protected(anonymous, origin)
     check_tree(root, manifest)
     expected = answer_fingerprint(daily_probe.answer_hashes(daily_probe.reference_samples(root)))
@@ -164,7 +179,13 @@ def verify_candidate(session, origin: str, root: Path, manifest: str):
         if queries > 8 or not url.startswith(origin + "/"):
             raise PreviewVerificationError("Preview request scope exceeded")
         with session.request(
-            method, url, json=body, timeout=timeout, allow_redirects=False, stream=True
+            method,
+            url,
+            json=body,
+            timeout=timeout,
+            allow_redirects=False,
+            stream=True,
+            verify=_trust_bundle(),
         ) as response:
             if response.is_redirect or not response.headers.get("Content-Type", "").startswith(
                 "application/json"

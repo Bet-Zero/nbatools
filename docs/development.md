@@ -257,7 +257,9 @@ Confirm READY, the immutable project URL, build and function sizes, team-only
 access, unchanged production alias and disabled feedback. Before any search or
 builder lookup, use the existing approved authenticated session for that exact
 origin in a protected process. The verifier first requires an anonymous block.
-It checks the actual shell, two cold/warm pairs on matching workers, health,
+Use `preview_session(origin)` for a new session on managed networks. It uses
+the HTTPS proxy and certificate roots without ambient logins. The verifier
+checks the actual shell, two cold/warm pairs on matching workers, health,
 freshness, readiness, every sampled game ID and four independent answers.
 
 ```python
