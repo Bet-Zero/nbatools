@@ -27,7 +27,7 @@ def pair(tmp_path):
         with zipfile.ZipFile(path, "x") as z:
             obj = dict(
                 schema_version=1,
-                code=save.ORIGINAL if generation == save.HISTORY else save.WORKER,
+                code=save.ORIGINAL if generation == save.HISTORY else save.SEED_WORKER,
                 pointer=dict(generation_id=generation),
             )
             z.writestr("worker.json", json.dumps(obj))
@@ -36,6 +36,13 @@ def pair(tmp_path):
     a, b = archive(save.SEED), archive(save.HISTORY)
     pin = save.store.sha(save.store.encode(dict(seed=a[1], historical=b[1])))
     return dict(seed=a, historical=b, approved=pin, check_capacity=lambda: True)
+
+
+def test_release_worker_cannot_relabel_the_original_seed(pair, monkeypatch):
+    assert len({save.WORKER, save.SEED_WORKER, save.ORIGINAL}) == 3
+    monkeypatch.setattr(save, "SEED_WORKER", save.WORKER)
+    with pytest.raises(ValueError, match="generation"):
+        save._checkpoint(*pair["seed"], save.SEED)
 
 
 def test_only_exact_requests_leave_private_writer(config):

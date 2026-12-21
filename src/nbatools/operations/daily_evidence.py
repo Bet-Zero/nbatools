@@ -66,6 +66,10 @@ TRADITIONAL = re.compile(r"boxscoretraditionalv3/2027/(00226[0-9]{5})\.json")
 # A cached response is evidence, not another request. Keep an independent bound
 # on how many changed boxes may join a single renewal.
 MAX_CURRENT_FILES = len(CURRENT_INPUTS) + 64
+# Only a first live advance from the registered seed can also revalidate the
+# 59 previously captured games between that seed and the December 19 cutoff.
+INITIAL_SLICE_SHA256 = "57af3cbea681a3dc77fe3c1f10dfc4d83a4d4d9cea658e76de964b7e99fe5d8a"
+INITIAL_CACHED_BOXES = 59
 CONTEXT_FILES = {
     f"raw/{name}/{SEASON if name == 'rosters' else SLICE.name}.csv" for name in CONTEXT_TABLES
 }
@@ -111,6 +115,16 @@ class DailyAuthority:
 
 def sha(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
+
+
+def initial_cached_boxes(prior, *, live):
+    if (
+        live
+        and sha((json.dumps(prior, sort_keys=True, allow_nan=False) + "\n").encode())
+        == INITIAL_SLICE_SHA256
+    ):
+        return INITIAL_CACHED_BOXES
+    return 0
 
 
 def answer_fingerprint(answers):
@@ -216,7 +230,8 @@ def _renewal(report, old, new, before, after):
     _require(
         isinstance(inputs, dict)
         and CURRENT_INPUTS <= inputs.keys()
-        and len(inputs) <= MAX_CURRENT_FILES
+        and len(inputs)
+        <= MAX_CURRENT_FILES + initial_cached_boxes(old, live=report.get("capture_mode") == "live")
         and all(
             (key in CURRENT_INPUTS or TRADITIONAL.fullmatch(key)) and SHA.fullmatch(value)
             for key, value in inputs.items()

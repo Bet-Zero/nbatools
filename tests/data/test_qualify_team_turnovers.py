@@ -5,12 +5,14 @@ import hashlib
 import json
 import shutil
 from collections import Counter
+from copy import deepcopy
 from datetime import datetime, timedelta
 from fractions import Fraction
 
 import pandas as pd
 import pytest
 
+from tools.cloud_nba_archive import MIRROR
 from tools.qualify_team_turnovers import (
     CAPTURES,
     PROOF,
@@ -21,12 +23,86 @@ from tools.qualify_team_turnovers import (
     SOURCE,
     SUFFIX,
     TABLE,
+    _check_rebounds,
     _ratios,
+    _rebound_evidence,
     checked_counts,
     qualify,
     renew_daily,
     stage_inputs,
 )
+
+
+@pytest.mark.parametrize("home", [True, False])
+def test_stale_base_rebound_needs_the_same_exact_player_side_and_source(home):
+    game, team, person = "0022600876", 11, 91
+    stats = dict(reboundsDefensive=4, reboundsTotal=7, minutes="PT13M")
+    side = dict(
+        teamId=team,
+        statistics=dict(reboundsDefensive=28, reboundsTotal=40, points=114),
+        players=[dict(personId=person, statistics=stats)],
+    )
+    opponent = dict(teamId=12)
+    first, second = (side, opponent) if home else (opponent, side)
+    box = dict(
+        gameId=game,
+        homeTeam=first,
+        awayTeam=second,
+        homeTeamId=first["teamId"],
+        awayTeamId=second["teamId"],
+    )
+    data = json.dumps(dict(boxScoreTraditional=box)).encode()
+    path = f"boxscoretraditionalv3/2027/{game}.json"
+    revision = "a" * 40
+    source = dict(
+        bytes=len(data),
+        sha256=hashlib.sha256(data).hexdigest(),
+        url=f"https://raw.githubusercontent.com/{MIRROR}/{revision}/nba_stats/json/{path}",
+    )
+    changes = [
+        dict(key=(game, team, person), field=field, kept=n, archive=n - 1, source=source)
+        for field, n in [("DREB", 4), ("REB", 7)]
+    ]
+    report = dict(exact_boxes={game: source}, source_reconciliations=changes)
+    read = {path: data}.__getitem__
+    evidence = _rebound_evidence(report, read, revision)
+    assert evidence[0]["box_sha256"] == source["sha256"]
+    teams = pd.DataFrame(
+        [dict(pts=114, opponent_team_id=12, is_home=home, dreb=28, reb=40)],
+        index=pd.MultiIndex.from_tuples([(game, team)]),
+    )
+    players = pd.DataFrame(
+        dict(dreb=[4, 24], reb=[7, 33]),
+        index=pd.MultiIndex.from_tuples([(game, team, person), (game, team, 92)]),
+    )
+    base = teams.assign(dreb=27, reb=39)
+    _check_rebounds(base, teams, players, evidence)
+    _check_rebounds(teams, teams, players, [])
+    for wrong in (
+        [],
+        evidence * 2,
+        [dict(evidence[0], player_id=92)],
+        [dict(evidence[0], pts=115)],
+        [dict(evidence[0], is_home=not home)],
+    ):
+        with pytest.raises(ValueError, match="rebound discrepancy"):
+            _check_rebounds(base, teams, players, wrong)
+    for wrong in (base.assign(reb=38), base.assign(dreb=28), base.assign(dreb=29, reb=41)):
+        with pytest.raises(ValueError, match="rebound discrepancy"):
+            _check_rebounds(wrong, teams, players, evidence)
+    with pytest.raises(ValueError, match="rebound discrepancy"):
+        _check_rebounds(base, teams, players.assign(reb=[7, 32]), evidence)
+    with pytest.raises(ValueError, match="Traditional evidence"):
+        _rebound_evidence(report, read, "b" * 40)
+    with pytest.raises(ValueError, match="Traditional evidence"):
+        _rebound_evidence(report, lambda _: data + b" ", revision)
+    for update in (dict(key=(game, team, 92)), dict(field="DREB"), dict(archive=4)):
+        altered = deepcopy(report)
+        altered["source_reconciliations"][1].update(update)
+        assert not _rebound_evidence(altered, read, revision)
+    changes[0].update(kept=5, archive=4)
+    with pytest.raises(ValueError, match="different player"):
+        _rebound_evidence(report, read, revision)
 
 
 def test_both_published_ratios_must_identify_the_same_integer():
@@ -164,14 +240,15 @@ def test_full_counts_never_replace_the_credited_finder_or_corrected_players(rest
         frame("team_game_advanced"),
         frame("team_season_advanced"),
     ]
-    replay, _ = checked_counts(*args)
+    rebounds = metadata.get("rebound_reconciliations", [])
+    replay, _ = checked_counts(*args, rebounds=rebounds)
     assert replay.to_csv(index=False).encode() == table.read_bytes()
     players = args[2]
     side = players.game_id.eq(mem[0]) & players.team_id.eq(mem[1])
     players.loc[side & players.player_id.eq(1629660), "tov"] -= 1
     players.loc[players[side & players.player_id.ne(1629660)].index[0], "tov"] += 1
     with pytest.raises(ValueError, match="correction"):
-        checked_counts(*args)
+        checked_counts(*args, rebounds=rebounds)
 
 
 def test_turnover_renewal_rejects_an_unregistered_or_shared_target_before_reading(tmp_path):
@@ -227,6 +304,20 @@ def test_daily_turnovers_use_fresh_ratios_and_keep_player_credits(restored_data,
 
     base, game, summary = (raw[name]["resultSets"][0] for name in ("base", "advanced", "season"))
     headers = base["headers"]
+    # This simulated revision has no new Traditional captures. Require a stop
+    # before simulating a Base feed which has caught up to the credited players.
+    for credit in old.get("rebound_reconciliations", []):
+        row = next(
+            r
+            for r in base["rowSet"]
+            if r[headers.index("GAME_ID")] == credit["game_id"]
+            and r[headers.index("TEAM_ID")] == credit["team_id"]
+        )
+        if row[headers.index("REB")] != credit["reb"]:
+            with pytest.raises(ValueError, match="rebound discrepancy"):
+                renew_daily(stage, restored_data, read, revision)
+        for field in ("DREB", "REB"):
+            row[headers.index(field)] = credit[field.lower()]
     headers.append("SCHEMA_DRIFT")
     with pytest.raises(ValueError, match="schema"):
         renew_daily(stage, restored_data, read, revision)

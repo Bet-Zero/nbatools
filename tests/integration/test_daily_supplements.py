@@ -8,8 +8,71 @@ import pytest
 
 from nbatools.operations import daily_evidence as daily
 from tools import daily_probe as probe
-from tools.daily_supplements import Renewal, _check, retained_inputs
-from tools.readiness_refresh import git_blob
+from tools.daily_supplements import (
+    PRIOR_BOX_REVISION,
+    Renewal,
+    _cached_boxes,
+    _check,
+    _index,
+    retained_inputs,
+)
+from tools.readiness_refresh import SourceCache, git_blob
+
+
+def test_only_verified_cached_boxes_extend_the_first_live_input_set(tmp_path, monkeypatch):
+    prior = {"seed": 355}
+    monkeypatch.setattr(daily, "INITIAL_SLICE_SHA256", daily.sha(b'{"seed": 355}\n'))
+    cache = SourceCache(tmp_path / "cache")
+    retained = tmp_path / "retained"
+    inventory = {"revision": "a" * 40, "entries": {"selected": []}}
+    boxes = [f"boxscoretraditionalv3/2027/00226{i:05d}.json" for i in range(65)]
+    keys = sorted(daily.CURRENT_INPUTS) + boxes
+    for key in keys:
+        item = retained / key
+        item.parent.mkdir(parents=True, exist_ok=True)
+        data = json.dumps({"original": key}).encode()
+        item.write_bytes(data)
+        inventory["entries"]["selected"].append(
+            dict(path="nba_stats/json/" + key, sha=git_blob(data), size=len(data))
+        )
+
+    def reopen(previous=prior, replay=False):
+        return retained_inputs(retained, inventory, replay=replay, cache=cache, prior=previous)
+
+    with pytest.raises(ValueError, match="budget"):
+        reopen()
+
+    def remember(key, revision):
+        data = (retained / key).read_bytes()
+        cache.import_mirror(
+            data,
+            path="nba_stats/json/" + key,
+            blob=git_blob(data),
+            revision=revision,
+            provenance={"basis": "controlled"},
+        )
+
+    remember(boxes[0], "b" * 40)
+    with pytest.raises(ValueError, match="budget"):
+        reopen()
+    remember(boxes[0], PRIOR_BOX_REVISION)
+    assert set(reopen()) == set(keys)
+    for previous, replay in ((prior, True), ({"seed": 356}, False)):
+        with pytest.raises(ValueError, match="budget"):
+            reopen(previous, replay)
+    changed = json.dumps({"different": True}).encode()
+    (retained / boxes[0]).write_bytes(changed)
+    inventory["entries"]["selected"][-65].update(sha=git_blob(changed), size=len(changed))
+    with pytest.raises(ValueError, match="budget"):
+        reopen()
+    for key in boxes[1:]:
+        remember(key, PRIOR_BOX_REVISION)
+    reused = _cached_boxes(_index(inventory), cache, prior, False)
+    assert len(reused) == daily.INITIAL_CACHED_BOXES == 59 and boxes[0] not in reused
+    assert len(reopen()) == len(keys)
+    (cache.objects / reused[boxes[1]]).write_bytes(b"damaged")
+    with pytest.raises(ValueError):
+        reopen()
 
 
 def test_fresh_inputs_are_bound_to_one_complete_mirror_tree(tmp_path):

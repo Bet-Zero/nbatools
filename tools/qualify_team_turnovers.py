@@ -22,6 +22,7 @@ from pypdf import PdfReader
 
 from nbatools.data.qualified_slices import _validate_receipt
 from nbatools.data.validation.source_invariants import validate_team_game_pair_invariants
+from nbatools.operations.daily_evidence import INITIAL_SLICE_SHA256
 from nbatools.pipeline.local_snapshot import digest
 from nbatools.pipeline.season_context import SIDE, _keys, normalize_advanced, validate_advanced
 from nbatools.pipeline.structured_participation import _table
@@ -37,7 +38,7 @@ TABLE = f"raw/team_game_turnovers/{SUFFIX}.csv"
 PROOF = f"metadata/team-turnovers/{SUFFIX}.json"
 RECEIPT = f"{SLICE}/receipt.json"
 BASE_SHA256 = "5079408c5b2d7c04b8ab39edd5389646db450c24af020f538d7af6c03cc3e7ba"
-RECEIPT_SHA256 = "57af3cbea681a3dc77fe3c1f10dfc4d83a4d4d9cea658e76de964b7e99fe5d8a"
+RECEIPT_SHA256 = INITIAL_SLICE_SHA256
 CAPTURES = {
     "base": (
         "teamgamelogs/2027/regular-season_base_totals.json",
@@ -136,16 +137,98 @@ def _scorer_checks(teams, players):
     return dict(corrections_sha256=CORRECTIONS, books_sha256=correction["original_sha256"])
 
 
-def _compare_base(base, teams, exact):
-    # This one reviewed non-turnover discrepancy is corroborated by the retained
-    # Traditional box. Never project Base rebounds into the existing team table.
+def _rebound_evidence(report, read, revision):
+    """Join the core's exact player corrections to the same pinned Traditional bytes."""
+    changes = {}
+    for row in report.get("source_reconciliations", ()):
+        if row["field"] in {"DREB", "REB"}:
+            changes.setdefault(tuple(row["key"][:2]), []).append(row)
+    evidence = []
+    for (game, team), rows in sorted(changes.items()):
+        if (game, team) == ("0022600299", 1610612741):
+            continue  # The original reviewed side has its own mandatory evidence below.
+        if (
+            len(rows) != 2
+            or {r["field"] for r in rows} != {"DREB", "REB"}
+            or rows[0]["key"] != rows[1]["key"]
+            or any(r["kept"] != r["archive"] + 1 for r in rows)
+        ):
+            continue  # This cannot explain a Base discrepancy.
+        path = f"boxscoretraditionalv3/2027/{game}.json"
+        data = read(path)
+        source = dict(
+            url=f"https://raw.githubusercontent.com/{MIRROR}/{revision}/nba_stats/json/{path}",
+            bytes=len(data),
+            sha256=hashlib.sha256(data).hexdigest(),
+        )
+        _require(
+            report.get("exact_boxes", {}).get(game) == source
+            and all(row.get("source") == source for row in rows),
+            "Rebound correction has different Traditional evidence",
+        )
+        box = json.loads(data)["boxScoreTraditional"]
+        home = box["homeTeamId"] == team
+        side = box["homeTeam" if home else "awayTeam"]
+        other = box["awayTeam" if home else "homeTeam"]
+        person = rows[0]["key"][2]
+        lines = [p["statistics"] for p in side["players"] if p["personId"] == person]
+        _require(
+            box["gameId"] == game
+            and box["homeTeam"]["teamId"] == box["homeTeamId"]
+            and box["awayTeam"]["teamId"] == box["awayTeamId"]
+            and side["teamId"] == team
+            and len(lines) == 1
+            and lines[0]["minutes"]
+            and {r["field"]: r["kept"] for r in rows}
+            == {"DREB": lines[0]["reboundsDefensive"], "REB": lines[0]["reboundsTotal"]},
+            "Rebound correction has different player or side",
+        )
+        stats = side["statistics"]
+        evidence.append(
+            dict(
+                game_id=game,
+                team_id=team,
+                player_id=person,
+                box_sha256=source["sha256"],
+                opponent_team_id=other["teamId"],
+                is_home=home,
+                pts=stats["points"],
+                dreb=stats["reboundsDefensive"],
+                reb=stats["reboundsTotal"],
+                player_dreb=lines[0]["reboundsDefensive"],
+                player_reb=lines[0]["reboundsTotal"],
+            )
+        )
+    return evidence
+
+
+def _check_rebounds(base, teams, players, evidence):
+    bad = base[["dreb", "reb"]].ne(teams[["dreb", "reb"]]).any(axis=1)
+    for side in base.index[bad]:
+        if side == ("0022600299", 1610612741):
+            continue
+        matches = [row for row in evidence if (row["game_id"], row["team_id"]) == side]
+        _require(len(matches) == 1, "Unexpected Base rebound discrepancy")
+        row = matches[0]
+        line = (*side, row["player_id"])
+        _require(
+            line in players.index
+            and all(row[k] == teams.at[side, k] for k in ("opponent_team_id", "is_home", "pts"))
+            and all(
+                base.at[side, k] + 1 == row[k] == teams.at[side, k] == players.loc[side, k].sum()
+                and row[f"player_{k}"] == players.at[line, k] > 0
+                for k in ("dreb", "reb")
+            ),
+            "Uncorroborated Base rebound discrepancy",
+        )
+
+
+def _compare_base(base, teams, exact, players, evidence):
+    # Preserve the separately reviewed predecessor. Never import Base rebounds.
     box = exact["boxScoreTraditional"]
     side = box["homeTeam"]
     key = ("0022600299", 1610612741)
     stats = side["statistics"]
-    # The archive may eventually correct its old rebound totals. No other side
-    # or discrepancy is covered by the reviewed exception.
-    bad = base[["dreb", "reb"]].ne(teams[["dreb", "reb"]]).any(axis=1)
     _require(
         (box["gameId"], side["teamId"]) == key
         and box["homeTeamId"] == side["teamId"]
@@ -154,15 +237,10 @@ def _compare_base(base, teams, exact):
         and (stats["reboundsDefensive"], stats["reboundsTotal"])
         == (teams.at[key, "dreb"], teams.at[key, "reb"])
         == (34, 42)
-        and (
-            not bad.any()
-            or (
-                list(base.index[bad]) == [key]
-                and (base.at[key, "dreb"], base.at[key, "reb"]) == (33, 41)
-            )
-        ),
+        and (base.at[key, "dreb"], base.at[key, "reb"]) in {(33, 41), (34, 42)},
         "Unexpected Base rebound discrepancy",
     )
+    _check_rebounds(base, teams, players, evidence)
     fields = "pts fgm fga fg3m fg3a ftm fta oreb ast stl blk pf plus_minus wl".split()
     _require(
         base[fields].eq(teams[fields]).all().all()
@@ -172,7 +250,7 @@ def _compare_base(base, teams, exact):
     )
 
 
-def checked_counts(raw, teams, players, advanced, season):
+def checked_counts(raw, teams, players, advanced, season, *, rebounds=()):
     validate_team_game_pair_invariants(teams)
     logs = {}
     for name in ("base", "advanced"):
@@ -211,8 +289,8 @@ def checked_counts(raw, teams, players, advanced, season):
         and base.matchup.eq(game.matchup).all(),
         "Missing or mismatched Base game sides",
     )
-    _compare_base(base, result, raw["traditional"])
     people = _keys(players, [*SIDE, "player_id"])
+    _compare_base(base, result, raw["traditional"], people, rebounds)
     credited = people.groupby(level=SIDE)[["tov", "ast"]].sum()
     _require(
         credited.index.equals(result.index)
@@ -257,7 +335,7 @@ def checked_counts(raw, teams, players, advanced, season):
     ], books
 
 
-def _derive(stage, captures, revision):
+def _derive(stage, captures, revision, *, rebounds=()):
     """Build all six outputs in memory. Keep the credited boxes and their restriction intact."""
     receipt = json.loads((stage / RECEIPT).read_bytes())
     active = _validate_receipt(receipt, SEASON, KIND)
@@ -294,6 +372,7 @@ def _derive(stage, captures, revision):
         table("player_game_stats"),
         table("team_game_advanced"),
         table("team_season_advanced"),
+        rebounds=rebounds,
     )
     _require(rows.game_date.max() == receipt["through"], "Turnover cutoff differs")
     if revision == REVISION:
@@ -331,6 +410,8 @@ def _derive(stage, captures, revision):
             else "CHI 0022600299 retains Traditional DREB/REB 34/42 even if Base shows 33/41."
         ),
     )
+    if rebounds:
+        proof["rebound_reconciliations"] = rebounds
     outputs[PROOF] = json.dumps(proof, sort_keys=True, indent=2).encode()
     return outputs, proof
 
@@ -362,7 +443,7 @@ def _schema(name, raw):
     )
 
 
-def renew_daily(stage, parent, read, revision):
+def renew_daily(stage, parent, read, revision, *, report=None):
     """Requalify on a disposable copy of the verified parent, using one fresh mirror revision."""
     _require(re.fullmatch("[a-f0-9]{40}", revision), "Invalid turnover revision")
     targets = [TABLE, PROOF, *(f"{SOURCE}/{name}.json" for name in CAPTURES)]
@@ -384,7 +465,8 @@ def renew_daily(stage, parent, read, revision):
         prior = (parent / SOURCE / f"{name}.json").read_bytes()
         _require(_schema(name, raw) == _schema(name, prior), f"Turnover schema changed for {name}")
         files[name] = raw
-    outputs, proof = _derive(stage, files, revision)
+    rebounds = _rebound_evidence(report or {}, read, revision)
+    outputs, proof = _derive(stage, files, revision, rebounds=rebounds)
     for path, data in outputs.items():
         (stage / path).write_bytes(data)
     return {key: proof[key] for key in ("rows", "total_tov", "player_tov", "team_only_tov")}

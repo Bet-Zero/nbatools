@@ -15,7 +15,8 @@ from tools import worker_recovery as backup
 
 SEED = "clocks-92425ddae92e39a0e060630d"
 HISTORY = "daily-current-ac1a0b0426d84a5f63b445b2"
-WORKER = "2c444181d4233924d2883ca7e2bc9f351593a636"
+SEED_WORKER = "2c444181d4233924d2883ca7e2bc9f351593a636"
+WORKER = "8a4b20322bbe978b4d11eb7e07912d45a6a73757"
 ORIGINAL = "e25123b7bab0555035c1069f22041b566fbdc1b6"
 CAP = 400_000_000
 PAIR_CAP = 250_000_000
@@ -33,7 +34,7 @@ def _checkpoint(path, pin, generation):
     if (
         metadata["pointer"]["generation_id"] != generation
         or metadata["schema_version"] != 1
-        or metadata["code"] != (ORIGINAL if generation == HISTORY else WORKER)
+        or metadata["code"] != {HISTORY: ORIGINAL, SEED: SEED_WORKER}.get(generation, WORKER)
     ):
         raise ValueError("Incorrect recovery generation")
     return path.stat().st_size

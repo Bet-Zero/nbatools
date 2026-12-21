@@ -171,10 +171,18 @@ build size, placement, cache reuse, cost or speed.
 
 ## Release decision
 
-**Production remains on hold.** The protected preview uses
-[`2c444181`](https://github.com/Bet-Zero/nbatools/commit/2c444181d4233924d2883ca7e2bc9f351593a636)
-on `codex/nba-release-access-production-gate`. Its [manual CI](https://github.com/Bet-Zero/nbatools/actions/runs/50771547364)
-passed. A fresh Codex environment verified [read-only development](data.md#read-only-development)
+**Production remains on hold.** The preview candidate is
+[`8a4b2032`](https://github.com/Bet-Zero/nbatools/commit/8a4b20322bbe978b4d11eb7e07912d45a6a73757)
+on `codex/nba-release-renewal-production-gate`. Its [manual CI](https://github.com/Bet-Zero/nbatools/actions/runs/50812729768)
+and 387 database tests passed. The December 21 live qualification of
+`daily-current-138cc28e1416bd05f70c3455` covers 424 games through December 20.
+All three checkpoints, the signed storage client and clean database readback
+passed locally. The rehearsal required 42,815,145 new bytes in 212 objects,
+5,768 database reads and one simulated inventory page. Keep the private
+archives until independent R2 recovery succeeds. Neither staging nor hosted
+verification follows from this rehearsal. Recheck qualification before use. The
+first missing prior-day game or a schedule older than 24 hours blocks staging.
+A fresh Codex environment verified [read-only development](data.md#read-only-development)
 against all 791 files of the held December 4 generation. Keep the restricted
 worker, original inputs, qualification and component checksums out of the
 application bucket. Reproduce any earlier worker on its exact original checkout.
@@ -199,15 +207,16 @@ application bucket. Reproduce any earlier worker on its exact original checkout.
   builds, releases, logs and PRs. Use only standard
   [public runners](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
 
-[PR #859](https://github.com/Bet-Zero/nbatools/pull/859) installed only the
-manual staging gate, its checks and build suppression for the reviewed files at
-`d91db800`. [Post-merge CI](https://github.com/Bet-Zero/nbatools/actions/runs/50798815619)
-passed. Vercel canceled the ignored build. The protected `r2-publication`
+[PR #859](https://github.com/Bet-Zero/nbatools/pull/859) installed the manual
+staging gate, checks and build suppression. [PR #860](https://github.com/Bet-Zero/nbatools/pull/860)
+pinned the corrected worker at main revision [`7930b22b`](https://github.com/Bet-Zero/nbatools/actions/runs/50817462366).
+Both ignored builds were canceled. The protected `r2-publication`
 environment must allow only main and require the owner without admin bypass.
 Keep its existing publication credentials and separate bucket-only
 `WORKER_RECOVERY_READ_ACCESS_KEY_ID` and `WORKER_RECOVERY_READ_SECRET_ACCESS_KEY`.
 Only dispatch `preview-stage.yml` once from the reviewed main revision with
-the [aggregate decision](data.md#protected-recovery-and-staging). Confirm the
+the [aggregate decision](data.md#protected-recovery-and-staging). Require successful
+post-merge and exact worker CI before dispatch. Confirm the
 exact worker, generation, manifest, capacity and recovery before approval.
 The fixed runner rechecks both older archives, the release archive, its live
 qualification and CI. It limits staging to 100 list pages, 6,500 reads and
@@ -281,14 +290,15 @@ exact code and compatible fresh release, protected backup, conditional
 activation, rollback and scheduler handoff. Recheck the served version, prior
 pointer bytes, ETag and last deployment. Review the integration diff first. Resolve the old
 `tools/delivery_scope.mjs` modify/delete conflict together with the rebuilt
-`vercel.json` that disables Git deployments. Preserve the owner gate and
-reviewed recovery path. Keep legacy jobs until an explicit coordinated
+`vercel.json` that disables Git deployments. Account for the main-only preview
+workflow and its policy test when retiring the one-use staging path. Preserve
+the owner gate and reviewed recovery path. Keep legacy jobs until an explicit coordinated
 handoff. Verify the final merged application against the preview, renew data
 and register the reviewed [first release](data.md#verify-the-first-release)
 on the exact scheduled worker. Build production without preview or
 generation overrides. Hold traffic changes until the matching data and
 rollback are available. Test the initial switch and independent restore.
-The December 14 candidate returned 88 Wembanyama blocks in the offline
+The December 20 candidate returned 105 Wembanyama blocks in the offline
 switch from the December 4 backup. The verified rollback restored all prior
 pointer bytes, 82 blocks and the stale status. A stale ETag failed to write.
 Jokić's 2023–24 total remained 2,085 throughout.
@@ -309,7 +319,9 @@ conditional pointer access, with separate private backup access and no deletion.
 The running site uses read-only credentials. Daily jobs need neither a code
 deployment nor owner review. Keep retention in simulation. Accept live operation
 only after the next real automatic update is visible on the website within
-24 hours of game completion.
+24 hours of game completion. Check missed-job alerts, retry behavior,
+backup restoration and fresh read-only initialization against the activated
+generation before closing out the original worker.
 
 ## Expansion checkpoint
 
@@ -323,7 +335,7 @@ The separate clocks rebuild and hosted behavior were outside that verification.
 The agreed foundation is complete. Keep [pandas](#local-calculator-comparison).
 
 Resume at the [release decision](#release-decision). The exact preview worker
-is on `codex/nba-release-access-production-gate`. Use
+is on `codex/nba-release-renewal-production-gate`. Use
 `codex/nba-preview-recovery-production-gate` for the backup helper, inert
 templates and these instructions. The December 13
 release checkpoint `721f5f4a`, including the isolated worker and recovery

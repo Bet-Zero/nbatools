@@ -277,9 +277,19 @@ standings, player directory and bios, game and season advanced inputs, inclusive
 team turnovers and the reconciliation box at a single archive revision.
 Reuse the 37 verified supplemental inputs from the rebuild by content hash.
 Read Traditional boxes for new games, corrections and revised starter evidence.
+The first live advance from the pinned 355-game slice may reuse up to 59
+additional cached boxes from the December 19 archive. Check their contents
+against both revisions at acquisition and restore. A changed box counts against
+the normal 64-box limit. The network, byte and time ceilings are unchanged.
+No replay or subsequent daily update receives that allowance.
 A roster or role change can matter on a day with no new finals. Validate
 identities, paired scores, five starters per side, rookie eligibility,
 possessions, rankings and turnover credits against the same game population.
+Keep rebounds from the paired final boxes. Beyond the original Chicago check,
+a one-rebound shortfall in the Base turnover feed requires the same missing
+defensive rebound in one player's log, confirmed by that revision's Traditional
+box, the team total and the corrected player sum. Retain the original box and
+bind its digest and both credits to the turnover proof. Other discrepancies stop renewal.
 Unchanged inputs produce no publication.
 
 In the daily update report, `renewal.context.unknown_service_years`
@@ -350,7 +360,7 @@ digest and observation time in the protected worker's `QUALIFIED` pins. Use
 There is no daily registration or frontend deployment.
 
 Keep the restored tree and `qualification.json` private. The [installed
-workflow](https://github.com/Bet-Zero/nbatools/blob/d91db800b66da4334e2ade632bfae22049e63117/.github/workflows/preview-stage.yml)
+workflow](https://github.com/Bet-Zero/nbatools/blob/7930b22b126f9eeb8976faeae95ac08d36a02458/.github/workflows/preview-stage.yml)
 is the only first-preview writer. It uses the [bounded adapter](../tools/preview_storage.py)
 and the existing owner gate. A local rehearsal does not authorize a remote write.
 Never use runtime keys for writes or send private material to builds or artifacts.
@@ -380,12 +390,12 @@ one bounded inventory, reads of approved objects and create-if-absent writes.
 It rejects pointer changes, other buckets, overwrites and deletes. These controls
 and the 250 MB pair / 400 MB combined ceilings are application limits.
 
-For the first preview run the original worker checkout at `2c444181`. Make the
+For the first preview run the release worker checkout at `8a4b2032`. Make the
 checkout containing the backup helper available **last** on `PYTHONPATH` so
 `tools.daily_store` resolves to the original worker. In a protected process
 call `preview_backup.preserve(config, seed, historical, release=release,
 approved=approved, check_capacity=check_capacity)`. Each initial argument is
-`(absolute_archive_path, independent_sha256)` for the 355-game seed then the
+`(absolute_archive_path, independent_sha256)` for the 355-game seed at `2c444181` then the
 414-game history at `e25123b7`. Use a bucket-only R2Config and a callback
 that confirms fresh shared headroom before the first request. Never print
 keys, raw exceptions or component digests.
@@ -416,9 +426,14 @@ A failed save requires a clean restart. The latest index covers current, pending
 and retry material and the last six claims per task. Older claims and previous
 verified checkpoints remain in predecessor indexes. Recover an earlier vault
 with `recovery.restore(index_digest, new_vault)` and reconcile pending work.
-No automatic deletion. Before scheduling, budget for retained and in-flight
-versions and agree bounded pruning of unreferenced objects after restore checks.
-Stop before headroom runs out. Provider free allowances are shared, not hard caps.
+No automatic deletion. The initial recovery batch is 283.1 MB. A new full
+checkpoint costs roughly 94 MB at 424 games, before any in-flight copy or
+growth. Retain the initial anchors, active and rollback states, pending journals,
+the latest four verified daily workers and all referenced objects. Reserve space
+for the next save and restore test. Reprice at actual sizes before every job.
+Require separate approval before pruning unreferenced objects after restore
+checks. Stop before the shared account projects 9 GB, 900,000 Class A or
+9 million Class B operations in the billing period. These are local thresholds.
 
 ## Disabled operations
 
@@ -439,6 +454,9 @@ enter the worker. Preserve prior manual publication checks separately.
 
 Use one scheduler per responsibility. Keep the old jobs until the approved
 handoff. Route failed or missed jobs to the existing operator notifications.
+A notification should give the last verified cutoff, missing games or failed
+step, whether the live version changed, the retry time and a run link. Keep
+raw errors, credentials and worker evidence private.
 A stopped scheduler cannot alert on itself. Confirm actual delivery before
 relying on the schedule. See the [release decision](development.md#release-decision).
 
