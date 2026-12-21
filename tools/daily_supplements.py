@@ -13,6 +13,7 @@ from nbatools.operations.daily_evidence import (
     SLICE,
     TRADITIONAL,
     TURNOVER_FILES,
+    initial_cached_boxes,
     sha,
 )
 from nbatools.pipeline.local_snapshot import digest
@@ -78,9 +79,39 @@ def _check(path, raw, index):
     return sha(raw)
 
 
-def retained_inputs(folder, inventory, *, replay):
+# Public archive revision of the verified 414-game checkpoint. Its observations
+# cannot qualify a release. Only bytes matching today's live Git tree can be reused.
+PRIOR_BOX_REVISION = "7f342b77cca796d5fa4c015cce4ceb1dd0e5c4de"
+
+
+def _cached_boxes(index, cache, prior, replay):
+    limit = initial_cached_boxes(prior, live=not replay)
+    if not limit or cache is None:
+        return {}
+    reused = {}
+    for name, item in sorted(index.items()):
+        if name in CURRENT_INPUTS or not TRADITIONAL.fullmatch(name):
+            continue
+        record = cache.mirror_record(
+            path=item["path"], blob=item["sha"], revision=PRIOR_BOX_REVISION
+        )
+        if record is not None:
+            raw, _ = _read_retained_original(cache, PRIOR_BOX_REVISION, item["sha"], item["path"])
+            reused[name] = _check(name, raw, index)
+            if len(reused) == limit:
+                break
+    return reused
+
+
+def _admit(files, reused, name):
+    if name not in reused and len(files.keys() - reused.keys()) >= MAX_CURRENT_FILES:
+        raise ValueError("Current evidence file budget exceeded")
+
+
+def retained_inputs(folder, inventory, *, replay, cache=None, prior=None):
     """Recompute the evidence from private originals, independent of the reported hashes."""
     index = _index(inventory)
+    reused = _cached_boxes(index, cache, prior, replay)
     files = {}
     size = 0
     for path in folder.rglob("*"):
@@ -90,11 +121,14 @@ def retained_inputs(folder, inventory, *, replay):
             name = path.relative_to(folder).as_posix()
             count = path.stat().st_size
             size += count
-            if count > 2_000_000 or size > MAX_BYTES or len(files) >= MAX_CURRENT_FILES:
+            _admit(files, reused, name)
+            if count > 2_000_000 or size > MAX_BYTES:
                 raise ValueError("Oversize current capture")
             if name not in CURRENT_INPUTS and not TRADITIONAL.fullmatch(name):
                 raise ValueError("Unapproved current source path")
             files[name] = _check(name, path.read_bytes(), _pins(index, name, replay))
+            if name in reused and files[name] != reused[name]:
+                raise ValueError("Changed cached Traditional evidence")
     if not CURRENT_INPUTS <= files.keys():
         raise ValueError("Incomplete or excessive supplemental source set")
     return files
@@ -140,6 +174,7 @@ class Renewal:
         self.index = _index(inventory)
         self.previous_inventory = previous_inventory
         self.files = {}
+        self.reused = {}
         self.size = 0
         self.changed_boxes = set()
 
@@ -185,8 +220,7 @@ class Renewal:
             if sha(raw) != self.files[name]:
                 raise ValueError("Source changed while qualifying the daily slate")
             return raw
-        if len(self.files) >= MAX_CURRENT_FILES:
-            raise ValueError("Current evidence file budget exceeded")
+        _admit(self.files, self.reused, name)
         if self.replay:
             if not self.exact:
                 raise ValueError("A replay requires retained supplemental inputs")
@@ -197,6 +231,8 @@ class Renewal:
         else:
             raw = self._mirror(name)
         self.files[name] = _check(name, raw, _pins(self.index, name, self.replay))
+        if name in self.reused and self.files[name] != self.reused[name]:
+            raise ValueError("Changed cached Traditional evidence")
         self.size += len(raw)
         if self.size > MAX_BYTES:
             raise ValueError("Current source byte budget exceeded")
@@ -247,6 +283,7 @@ class Renewal:
             if self.changed_boxes:
                 raise ValueError("Changed Traditional source under an unchanged immutable revision")
             return False
+        self.reused = _cached_boxes(self.index, self.cache, prior, self.replay)
         for name in sorted(CURRENT_INPUTS):
             self.read(name)
         changed = self.files != original["files"]

@@ -353,7 +353,9 @@ def capture_proof(store, bundle, checked, *, prior=None, replay=False):
         if prior is None:
             raise ValueError("Missing predecessor for the current-season source comparison")
         changes["capture_mode"] = capture_mode(inventory, replay)
-        changes["supplements"] = retained_inputs(bundle / "supplements", inventory, replay=replay)
+        changes["supplements"] = retained_inputs(
+            bundle / "supplements", inventory, replay=replay, cache=cache, prior=prior
+        )
     prior_schedule = bundle / f"raw/schedule/{SUFFIX}.csv"
     if prior is not None or prior_schedule.exists():
         if prior is None or not prior_schedule.is_file():

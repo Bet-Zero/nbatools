@@ -277,6 +277,11 @@ standings, player directory and bios, game and season advanced inputs, inclusive
 team turnovers and the reconciliation box at a single archive revision.
 Reuse the 37 verified supplemental inputs from the rebuild by content hash.
 Read Traditional boxes for new games, corrections and revised starter evidence.
+The first live advance from the pinned 355-game slice may reuse up to 59
+additional cached boxes from the December 19 archive. Check their contents
+against both revisions at acquisition and restore. A changed box counts against
+the normal 64-box limit. The network, byte and time ceilings are unchanged.
+No replay or subsequent daily update receives that allowance.
 A roster or role change can matter on a day with no new finals. Validate
 identities, paired scores, five starters per side, rookie eligibility,
 possessions, rankings and turnover credits against the same game population.

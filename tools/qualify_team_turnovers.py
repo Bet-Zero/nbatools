@@ -22,6 +22,7 @@ from pypdf import PdfReader
 
 from nbatools.data.qualified_slices import _validate_receipt
 from nbatools.data.validation.source_invariants import validate_team_game_pair_invariants
+from nbatools.operations.daily_evidence import INITIAL_SLICE_SHA256
 from nbatools.pipeline.local_snapshot import digest
 from nbatools.pipeline.season_context import SIDE, _keys, normalize_advanced, validate_advanced
 from nbatools.pipeline.structured_participation import _table
@@ -37,7 +38,7 @@ TABLE = f"raw/team_game_turnovers/{SUFFIX}.csv"
 PROOF = f"metadata/team-turnovers/{SUFFIX}.json"
 RECEIPT = f"{SLICE}/receipt.json"
 BASE_SHA256 = "5079408c5b2d7c04b8ab39edd5389646db450c24af020f538d7af6c03cc3e7ba"
-RECEIPT_SHA256 = "57af3cbea681a3dc77fe3c1f10dfc4d83a4d4d9cea658e76de964b7e99fe5d8a"
+RECEIPT_SHA256 = INITIAL_SLICE_SHA256
 CAPTURES = {
     "base": (
         "teamgamelogs/2027/regular-season_base_totals.json",
