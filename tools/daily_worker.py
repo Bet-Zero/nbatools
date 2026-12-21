@@ -27,6 +27,7 @@ from tools import daily_jobs as jobs
 from tools import daily_publication as publication
 from tools import daily_store as store
 from tools import daily_update as update
+from tools import worker_recovery
 from tools.daily_data_trial import BASE_URL
 from tools.daily_probe import scheduled_monitor
 from tools.daily_store import COMPLETE_QUALIFICATION as CLOCKS_QUALIFICATION
@@ -95,6 +96,7 @@ def _commit(vault, before, head):
         store.encode(head),
         expected_fingerprint=store.sha(store.encode(before)) if before else None,
     )
+    worker_recovery.flush()
 
 
 def initialize(root, vault):

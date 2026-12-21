@@ -424,3 +424,81 @@ def test_private_preparation_checks_restored_answers_and_never_grants_approval(
     with pytest.raises(ValueError, match="Unrecognized"):
         daily_store.seed_qualified(root / "unauthorized", folder)
     assert not (root / "unauthorized").exists()
+
+
+def test_protected_stage_only_creates_and_rechecks(prepared_batch, monkeypatch):
+    from tools import preview_stage
+
+    args, generation, _ = prepared_batch
+    monkeypatch.setattr(preview_stage, "PUBLIC", "isolated")
+    reader = args["reader"]
+    before = reader.objects[POINTER]
+    pins = dict(
+        worker="0" * 64, qualification=args["qualification"], max_bytes=10000, max_creates=3
+    )
+    with pytest.raises(ValueError, match="allowance"):
+        preview_stage.stage(reader, args["prepared"], dict(pins, max_creates=2))
+    assert "immutable_put" not in reader.calls
+    count, size = preview_stage.stage(reader, args["prepared"], pins)
+    assert (count, size) == (3, reader.immutable_bytes)
+    assert list(reader.objects)[-1] == f"generations/{generation}/{MANIFEST_PATH}"
+    assert preview_stage.stage(reader, args["prepared"], pins) == (0, 0)
+    assert before == reader.objects[POINTER]
+    assert "pointer_put" not in reader.calls
+
+
+def test_private_rehydration_binds_worker_and_exact_qualification(
+    prepared_batch, tmp_path, monkeypatch
+):
+    import shutil
+    import zipfile
+
+    from tests.integration.test_worker_recovery import Storage
+    from tools import preview_stage, worker_recovery
+
+    args, generation, _ = prepared_batch
+    prepared = args["prepared"]
+    review = prepared / "qualification.json"
+    doc = dict(daily_store.read(review), daily_receipt_sha256="c" * 64)
+    review.write_bytes(daily_store.encode(doc))
+    archive = tmp_path / "private.zip"
+    pointer = dict(
+        generation_id=generation,
+        manifest_sha256=doc["candidate"]["reuse_manifest_sha256"],
+        receipt_sha256=doc["daily_receipt_sha256"],
+    )
+    with zipfile.ZipFile(archive, "x") as z:
+        z.writestr(
+            "worker.json", daily_store.encode(dict(code=doc["worker_code"], pointer=pointer))
+        )
+    private = worker_recovery.Recovery(Storage(), lambda size: True)
+    pins = dict(
+        worker=daily_store.digest(archive),
+        qualification=daily_store.digest(review),
+        max_bytes=10000,
+        max_creates=3,
+    )
+    approved = daily_store.sha(preview_stage.decision(**pins))
+    with pytest.raises(ValueError, match="decision"):
+        preview_stage.preserve(private, archive, prepared, approved="0" * 64, **pins)
+    assert not private.client.objects
+    preview_stage.preserve(private, archive, prepared, approved=approved, **pins)
+    assert len(private.client.objects) == 3
+
+    def resume(path, expected, destination):
+        assert daily_store.digest(path) == expected == pins["worker"]
+        shutil.copytree(prepared / daily_store.TREES, destination / daily_store.TREES)
+        daily_store._finish_seed(destination, doc["worker_code"], pointer)
+
+    monkeypatch.setattr(preview_stage.daily_handoff, "resume", resume)
+    monkeypatch.setattr(preview_storage, "_first_release", lambda *_: (pointer, None, doc))
+    clean = tmp_path / "independent"
+    clean.mkdir()
+    observed, actual = preview_stage.recover(private, approved, clean)
+    assert actual == pins and observed != prepared
+    assert (observed / "qualification.json").read_bytes() == review.read_bytes()
+    doc["daily_receipt_sha256"] = "a" * 64
+    other = tmp_path / "wrong"
+    other.mkdir()
+    with pytest.raises(ValueError, match="evidence differ"):
+        preview_stage.recover(private, approved, other)

@@ -19,6 +19,7 @@ from nbatools.data.generation_manifest import MANIFEST_PATH, manifest_bytes, par
 from nbatools.pipeline.generation_refresh import plan_retention
 from tools import daily_store as store
 from tools import daily_update as update
+from tools import worker_recovery
 from tools.daily_data_trial import EASTERN
 from tools.readiness_refresh import _write
 
@@ -248,6 +249,7 @@ def _run(root, task, *, at, replay, exact, advance, monitor, claims, scheduled):
             _write(path, dict(base, state="pending"))
         else:
             store._write_once(path, store.encode(dict(base, state="pending")))
+        worker_recovery.flush()
     started = monotonic()
     try:
         if task == "update":

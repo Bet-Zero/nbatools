@@ -31,6 +31,7 @@ from nbatools.pipeline.generation_publication import (
 )
 from nbatools.pipeline.local_snapshot import check_tree
 from tools import daily_store as store
+from tools import worker_recovery
 from tools.cloud_backup import inventory
 from tools.r2_publication import REGISTRY, bucket_budget
 
@@ -168,6 +169,7 @@ def _pending(intent):
 
 def _save(path, value):
     objects._write_local_pointer_atomic(path, store.encode(value), expected_fingerprint=None)
+    worker_recovery.flush()
 
 
 def _decision(journal, intent, state):

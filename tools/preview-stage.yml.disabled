@@ -1,0 +1,65 @@
+# Inert. Install only by separately reviewed, deployment-suppressed main PR.
+# Replace REVIEWED_COMMIT with a literal 40-character SHA in that PR. Never accept
+# a dispatch input, branch, PR checkout or mutable reference for executable code.
+name: Create immutable preview objects
+run-name: "Preview storage only · ${{ inputs.decision }}"
+on:
+  workflow_dispatch:
+    inputs:
+      decision:
+        description: "Approved aggregate digest including current account allowance"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: r2-data-publication
+  cancel-in-progress: false
+
+jobs:
+  stage:
+    if: github.repository == 'Bet-Zero/nbatools' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: r2-publication
+    env:
+      APPROVED_WORKER: REVIEWED_COMMIT
+    steps:
+      - name: Require fixed reviewed worker and a single decision digest
+        env:
+          DECISION: ${{ inputs.decision }}
+        run: |
+          set -eu
+          [[ "$APPROVED_WORKER" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$DECISION" =~ ^[0-9a-f]{64}$ ]]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.APPROVED_WORKER }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+      - name: Restore locked dependencies and verified reference inputs
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$APPROVED_WORKER"
+          python -m pip install uv==0.13.5
+          uv sync --locked --python "$(command -v python)" --extra api
+          python -m tools.restore_references
+      - name: Recheck approval, independently recover and verify, create missing objects
+        env:
+          DATA_SOURCE: local
+          GH_TOKEN: ${{ github.token }}
+          APPROVED_DECISION: ${{ inputs.decision }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_PUBLICATION_ACCOUNT_ID }}
+          BACKUP_ACCESS_KEY_ID: ${{ secrets.WORKER_RECOVERY_READ_ACCESS_KEY_ID }}
+          BACKUP_SECRET_ACCESS_KEY: ${{ secrets.WORKER_RECOVERY_READ_SECRET_ACCESS_KEY }}
+          STAGE_ACCESS_KEY_ID: ${{ secrets.R2_PUBLICATION_ACCESS_KEY_ID }}
+          STAGE_SECRET_ACCESS_KEY: ${{ secrets.R2_PUBLICATION_SECRET_ACCESS_KEY }}
+        run: |
+          set -eu
+          umask 077
+          .venv/bin/python -m tools.preview_stage

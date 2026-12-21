@@ -217,6 +217,21 @@ outside the runtime's readable objects.
   Confirm the next original scheduled run separately from the passing
   non-deploying Foundation check. Never rerun a production job to test billing.
 
+The current main registry cannot accept an arbitrary rebuilt worker.
+The [manual template](../tools/preview-stage.yml.disabled) is inert. Only
+after separate approval and confirmed suppression of **main** deployments,
+install as `.github/workflows/preview-stage.yml` in a reviewed workflow-only
+PR. Replace the placeholder with a literal reviewed worker SHA with passing
+manual Foundation CI. Never accept executable refs as inputs. Require main
+post-merge CI, the unchanged owner gate, the existing publication secrets
+and separate bucket-only `WORKER_RECOVERY_READ_ACCESS_KEY_ID` and
+`WORKER_RECOVERY_READ_SECRET_ACCESS_KEY` in `r2-publication`.
+Verify current shared allowances before approving the exact [private
+decision](data.md#protected-recovery-and-staging) for one original dispatch.
+The runner limits staging to 100 list pages, 6,500 reads and the approved
+increment within 250 creates and 60 MB. Private recovery adds three reads.
+Verify unchanged production separately. A partial run confers no retry authority.
+
 **Preview authorization.** Bind the decision independently to the reviewed
 commit, [private preparation](data.md#verify-the-first-release) digest,
 generation and manifest. The expired December 14 example was
@@ -235,6 +250,9 @@ Then use a fresh source-only directory, an authorized Vercel CLI session and
 the verified project and team IDs in `VERCEL_PROJECT_ID` and `VERCEL_ORG_ID`.
 The connected account can inspect the project. The local CLI has no login,
 and the connector cannot supply the per-deployment environment pins below.
+Use an isolated CLI login session on an authorized host if needed.
+Keep its authentication outside the archive. Preview targeting and an explicit
+project guard production. `--skip-domain` is documented for production aliases.
 Supply the approved full SHA and data pins as `revision`, `generation` and
 `manifest`. Keep the private preparation directory (`prepared`) and its
 independently approved digest (`approved_sha256`) outside the upload.

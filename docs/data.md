@@ -318,6 +318,17 @@ seed used 48 requests and 10,650,056 bytes. The repeat used 22 requests and
 uses the full held-to-candidate difference. The 23 objects and 5,993,904
 bytes relative to the private seed alone would omit required evidence.
 
+In the first next-day revisions for October 20–December 19, 2026,
+[schedule](https://github.com/sportsdataverse/hoopR-nba-stats-raw/commits/main/nba_stats/json/scheduleleaguev2/2027.json),
+team, player and advanced game logs changed together for 56 of 57 game dates.
+The 56 original league game finder files had both sides of all 411 due games.
+Those commits ranged from 08:08:52 to 08:20:15 Eastern (median 08:13:26).
+The three October 29 games appeared in the [October 31 catch-up](https://github.com/sportsdataverse/hoopR-nba-stats-raw/commit/182f6e1538a783720609cc6b96635425e9be311e).
+Commit times measure mirror availability. They cannot guarantee every supplement,
+statistical reconciliation or scheduler dispatch. Keep the two slots and catch up
+all outstanding games after a missed day. The 24-hour service grace from tip
+is distinct from the prior-date requirement and the preview schedule age limit.
+
 ### Verify the first release
 
 ```sh
@@ -372,6 +383,42 @@ Exhaust it for final verification. Any interruption, conflict or changed
 pointer stops the attempt. Leave existing objects alone. Recheck the
 authority, freshness and allowance before retrying. This does not register
 a release, activate a generation or confer permission to stage it.
+
+### Protected recovery and staging
+
+The [private adapter](../tools/worker_recovery.py) uses only
+`nbatools-worker-recovery`, a proposed private Standard bucket in the same
+account. No website, development or published-data credential may read it.
+Keep the worker digest and Git SHA independently protected. With a backup-only
+no-retry client and an explicit cumulative headroom check, use
+`Recovery(client, allowance).save_checkpoint(archive, digest)`. On the original
+commit, use `Recovery(reader).resume(digest, new_store)` on a clean runner.
+Verify the restored generation, inputs and answers before releasing any prior copy.
+An expired or replayed checkpoint is useful for recovery only.
+
+For a live release use [preview_stage](../tools/preview_stage.py). Bind
+`pins` to `worker` and `qualification` SHA-256 digests and the exact
+`max_bytes` and `max_creates` from the rehearsal. Independently approve
+`daily_store.sha(preview_stage.decision(**pins))` after checking account
+capacity. Only then call `preview_stage.preserve(recovery, archive, prepared,
+approved=approved, **pins)` in the restricted backup process. The approved
+digest selects three immutable objects. The protected reader repeats recovery,
+qualification and manifest verification before the first stage. Keep private
+contents and component pins out of Actions inputs, artifacts and logs.
+See the [main-only gate](development.md#release-decision).
+
+After separate scheduler authorization, wrap one serialized initialize or
+worker job in `with recovery.session(new_vault, initialize=first_run) as save:`.
+Use a fresh vault and worker path each time. Preserve the returned `save()`
+index digest independently. Conditional private head updates follow verified
+object reads at slot claims, worker commits, journal saves and successful exit.
+A failed save requires a clean restart. The latest index covers current, pending
+and retry material and the last six claims per task. Older claims and previous
+verified checkpoints remain in predecessor indexes. Recover an earlier vault
+with `recovery.restore(index_digest, new_vault)` and reconcile pending work.
+No automatic deletion. Before scheduling, budget for retained and in-flight
+versions and agree bounded pruning of unreferenced objects after restore checks.
+Stop before headroom runs out. Provider free allowances are shared, not hard caps.
 
 ## Disabled operations
 
