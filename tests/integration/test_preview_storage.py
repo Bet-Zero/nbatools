@@ -4,6 +4,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
+import pandas as pd
 import pytest
 
 from nbatools.data.generation_manifest import MANIFEST_PATH, manifest_bytes
@@ -96,6 +97,9 @@ def test_corrupt_intermediate_cannot_hide_behind_valid_metadata(preview):
 def prepared_batch(preview, tmp_path, monkeypatch):
     _, target, _, _ = preview
     monkeypatch.setenv("DATA_SOURCE", "local")
+    monkeypatch.setattr(daily_store, "code_revision", lambda: "1" * 40)
+    finished = pd.DataFrame([dict(game_date="2026-12-15", status="Final")])
+    monkeypatch.setattr(preview_storage, "read_table", lambda *_: finished)
     seed = tmp_path / "held"
     base_pin = daily_store.digest(seed / MANIFEST_PATH)
     reader = _DrillBucket(seed, dict(generation_id=seed.name, manifest_sha256=base_pin))
@@ -116,6 +120,7 @@ def prepared_batch(preview, tmp_path, monkeypatch):
     path.write_bytes(manifest_bytes(dict(daily_store.read(path), generation_id=generation)))
     at = datetime.now(UTC).isoformat()
     doc = dict(
+        worker_code="1" * 40,
         original_qualification=preview_storage.CLOCKS_QUALIFICATION,
         production_writes=0,
         observed_at=at,
@@ -135,6 +140,72 @@ def prepared_batch(preview, tmp_path, monkeypatch):
         max_bytes=10000,
     )
     return args, generation, probe
+
+
+def test_staging_refuses_a_different_worker_before_bucket_access(prepared_batch, monkeypatch):
+    args, _, _ = prepared_batch
+    monkeypatch.setattr(daily_store, "code_revision", lambda: "2" * 40)
+    with pytest.raises(ValueError, match="privately prepared"):
+        next(preview_storage.reviewed_creates(**args))
+    assert not args["reader"].calls
+
+
+def test_deployment_rechecks_the_approved_pair_without_touching_storage(prepared_batch):
+    args, generation, probe = prepared_batch
+    folder = args["prepared"]
+    pin = daily_store.digest(folder / daily_store.TREES / generation / MANIFEST_PATH)
+    proof = args["qualification"]
+    preview_storage.verify_deployment_pins(folder, proof, generation, pin)
+    for wrong in [(generation, "0" * 64), ("different", pin)]:
+        with pytest.raises(ValueError, match="Deployment pins"):
+            preview_storage.verify_deployment_pins(folder, proof, *wrong)
+    probe["ready"] = False
+    with pytest.raises(ValueError, match="live schedule"):
+        preview_storage.verify_deployment_pins(folder, proof, generation, pin)
+    assert not args["reader"].calls
+
+
+@pytest.mark.parametrize("midnight", ["2026-12-16T05:00:00+00:00", "2026-11-01T04:00:00+00:00"])
+def test_release_stops_at_detroit_midnight_even_with_green_monitor(
+    prepared_batch, monkeypatch, midnight
+):
+    args, generation, _ = prepared_batch
+    store = args["reader"]
+    boundary = datetime.fromisoformat(midnight)
+    now = boundary - timedelta(seconds=1)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now.astimezone(tz)
+
+    day = str((boundary - timedelta(days=1)).date())
+    slate = pd.DataFrame([dict(game_date=day, status="Scheduled")])
+    monkeypatch.setattr(preview_storage, "datetime", Clock)
+    monkeypatch.setattr(preview_storage, "read_table", lambda *_: slate)
+    path = args["prepared"] / "qualification.json"
+    doc = daily_store.read(path)
+    doc["schedule_as_of"] = doc["observed_at"] = (boundary - timedelta(hours=20)).isoformat()
+    path.write_bytes(daily_store.encode(doc))
+    args["qualification"] = daily_store.digest(path)
+    batch = preview_storage.reviewed_creates(**args)
+    for _ in range(2):
+        store.put_object(**next(batch))
+    now = boundary
+    with pytest.raises(ValueError, match="prior-day slate"):
+        next(batch)
+    assert f"generations/{generation}/{MANIFEST_PATH}" not in store.objects
+    store.calls.clear()
+    with pytest.raises(ValueError, match="prior-day slate"):
+        next(preview_storage.reviewed_creates(**args))
+    with pytest.raises(ValueError, match="prior-day slate"):
+        preview_storage.verify_deployment_pins(
+            args["prepared"],
+            args["qualification"],
+            generation,
+            doc["candidate"]["reuse_manifest_sha256"],
+        )
+    assert not store.calls
 
 
 def test_protected_caller_can_resume_only_verified_missing_creates(prepared_batch):
@@ -319,6 +390,8 @@ def test_private_preparation_checks_restored_answers_and_never_grants_approval(
     monkeypatch.setenv("DATA_SOURCE", "local")
     code = "1" * 40
     monkeypatch.setattr(daily_store, "code_revision", lambda: code)
+    slate = pd.DataFrame([dict(game_date="2026-12-15", status="Final")])
+    monkeypatch.setattr(preview_storage, "read_table", lambda *_: slate)
     daily_store._finish_seed(worker, code, pointer)
     calls = []
 

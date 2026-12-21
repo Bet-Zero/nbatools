@@ -143,9 +143,14 @@ def _timed_replacements(schedule, prior_schedule, observed, day, prior, shifted)
     return replacements
 
 
+def unfinished_before(schedule, day):
+    """The release and updater require every earlier Detroit game date to be final."""
+    return schedule.loc[schedule.game_date.lt(str(day)) & schedule.status.ne("Final")]
+
+
 def check_slate(schedule, prior_schedule, observed, day, *, prior=None, report=None):
     finals = official_final_rows(schedule)
-    pending = schedule.loc[schedule.game_date.lt(str(day)) & schedule.status.ne("Final")]
+    pending = unfinished_before(schedule, day)
     lost = set(prior_schedule.game_id) - set(schedule.game_id)
     shifted = set(prior_schedule.loc[prior_schedule.game_date.lt(str(day)), "game_id"]) & set(
         schedule.loc[schedule.game_date.ge(str(day)), "game_id"]

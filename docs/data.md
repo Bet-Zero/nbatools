@@ -359,6 +359,12 @@ for request in reviewed_creates(
     create_only.put_object(**request)
 ```
 
+Run on the exact worker commit that prepared the candidate. Preparation and
+staging stop if the schedule exceeds 24 hours or an earlier Detroit game
+date has an unfinished game, even during a batch. The public monitor can
+still be green during its per-game grace period. Repeat the time and slate
+checks immediately before deployment.
+
 The iterator checks the latest due games, held pointer, manifest, bucket
 budget and existing object bodies. It yields one create-only stream at a
 time for missing physical keys, with the exact candidate manifest last.

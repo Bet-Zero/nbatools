@@ -23,10 +23,12 @@ from nbatools.data import data_source
 from nbatools.data.candidate_preview import MANIFEST_ENV
 from nbatools.data.generation_manifest import MANIFEST_PATH, GenerationFile
 from nbatools.http.query_feedback import feedback_persistence_gate
+from nbatools.operations.daily_evidence import SLICE
 from nbatools.operations.readiness import replay_time
 from nbatools.pipeline import generation_publication as objects
 from tools import daily_handoff, daily_probe, daily_store
 from tools.cloud_backup import inventory, restore_backup
+from tools.daily_data_trial import EASTERN, read_table, unfinished_before
 from tools.daily_publication import _DrillBucket
 from tools.r2_publication import REGISTRY, bucket_budget
 from tools.rebuild_candidate import _initial_storage
@@ -97,17 +99,24 @@ def _creations(reader, bucket, root, pin, prior, *, guard):
     guard()
 
 
-def reviewed_creates(reader, bucket, prepared, *, qualification, max_bytes, max_creates):
-    """Read-only adapter for a separately protected caller. No credentials or writer here.
+def _release_guard(root, review):
+    """A previously complete slate can become incomplete before the 24-hour limit."""
+    checked = datetime.fromisoformat(review["observed_at"])
+    as_of = datetime.fromisoformat(review["schedule_as_of"])
+    schedule = read_table(root / SLICE, "schedule")
 
-    Supply the independent decision and a no-retry reader after the account checks.
-    Consume each stream synchronously and exhaust the iterator for final verification.
-    """
+    def fresh():
+        now = datetime.now(UTC)
+        if not as_of <= checked <= now <= as_of + timedelta(hours=24):
+            raise ValueError("Refresh and qualify again before staging a stale preview")
+        if not unfinished_before(schedule, now.astimezone(EASTERN).date()).empty:
+            raise ValueError("Incomplete prior-day slate. Refresh and qualify again.")
+
+    return fresh
+
+
+def _checked_preview(prepared, qualification):
     daily_store._local(prepared)
-    if bucket not in ("isolated", "nbatools-data") or any(
-        type(limit) is not int or limit < 1 for limit in (max_bytes, max_creates)
-    ):
-        raise ValueError("Expected the reviewed private bucket and explicit operation limits")
     path = prepared / "qualification.json"
     if path.is_symlink() or daily_store.digest(path) != qualification:
         raise ValueError("Prepared preview differs from the independently reviewed qualification")
@@ -118,23 +127,41 @@ def reviewed_creates(reader, bucket, prepared, *, qualification, max_bytes, max_
     root = prepared / daily_store.TREES / generation
     if (
         not generation.startswith("daily-current-")
+        or review.get("worker_code") != daily_store.code_revision()
         or review["original_qualification"] != CLOCKS_QUALIFICATION
         or review["production_writes"] != 0
         or root.resolve() != root
     ):
         raise ValueError("Expected a privately prepared current successor")
     candidate = daily_store.check_tree(root, pin)
-    checked = datetime.fromisoformat(review["observed_at"])
-    as_of = datetime.fromisoformat(review["schedule_as_of"])
-
-    def fresh():
-        if not as_of <= checked <= datetime.now(UTC) <= as_of + timedelta(hours=24):
-            raise ValueError("Refresh and qualify again before staging a stale preview")
-
+    fresh = _release_guard(root, review)
     fresh()
     probe = daily_probe.local_probe(prepared, generation, datetime.now(UTC), direct=True)
     if not probe["monitor"] or not probe["ready"] or probe["missing_due_games"]:
         raise ValueError("Prepared preview no longer passes the live schedule check")
+    fresh()
+    return root, pin, candidate, fresh
+
+
+def verify_deployment_pins(prepared, qualification, generation, manifest):
+    """Recheck the authorized pairing locally just before the one preview deployment."""
+    root, pin, _, _ = _checked_preview(prepared, qualification)
+    if (root.name, pin) != (generation, manifest):
+        raise ValueError("Deployment pins differ from the reviewed preview")
+
+
+def reviewed_creates(reader, bucket, prepared, *, qualification, max_bytes, max_creates):
+    """Read-only adapter for a separately protected caller. No credentials or writer here.
+
+    Supply the independent decision and a no-retry reader after the account checks.
+    Consume each stream synchronously and exhaust the iterator for final verification.
+    """
+    if bucket not in ("isolated", "nbatools-data") or any(
+        type(limit) is not int or limit < 1 for limit in (max_bytes, max_creates)
+    ):
+        raise ValueError("Expected the reviewed private bucket and explicit operation limits")
+    root, pin, candidate, fresh = _checked_preview(prepared, qualification)
+    generation = root.name
     seed = daily_store.SEED
     base_pin = daily_store.read(REGISTRY)["qualified_backups"][seed]
     start = objects._candidate_base(reader, bucket, generation, seed, base_pin)
@@ -155,6 +182,7 @@ def reviewed_creates(reader, bucket, prepared, *, qualification, max_bytes, max_
     for request in _creations(reader, bucket, root, pin, prior, guard=guard):
         fresh()
         yield request
+    fresh()
 
 
 class _Preview(_DrillBucket):
@@ -344,12 +372,15 @@ def rehearse(held: Path, candidate: Path, *, prepare: Path | None = None):
         root = prepare / daily_store.TREES / generation
         backup = candidate / "backups" / generation / "generation.zip"
         restore_backup(backup, receipt["backup"], root)
+        fresh = _release_guard(root, review)
+        fresh()
         proof = _review(source, base, root, target, now)
         if proof["vercel_probe"]["answers"] != receipt["reference_answers"]:
             raise ValueError("Preview answers differ from the verified worker")
         # No registration, upload or change to the original worker. The decision
         # must bind this digest independently before it can seed a new scheduler.
         path = prepare / "qualification.json"
+        fresh()
         daily_store._write_once(path, daily_store.encode(review))
         return dict(
             proof,

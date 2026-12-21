@@ -184,8 +184,12 @@ and renew all release pins. Never relabel an old checkpoint.
 The [Foundation rerun](https://github.com/Bet-Zero/nbatools/actions/runs/49555929746)
 passed. The [scheduled trial](https://github.com/Bet-Zero/nbatools/actions/runs/50683477909)
 ran but hit the public archive metadata quota. Confirm authenticated
-metadata access on a future isolated run. Use [read-only development](data.md#read-only-development)
-for the published baseline. Keep private recovery independent of runtime access.
+metadata access on a future isolated run. [Foundation](https://github.com/Bet-Zero/nbatools/actions/runs/50742750620)
+passed both dependency audits at `54f4a5e6`. A fresh Codex environment verified
+[read-only development](data.md#read-only-development) against all 791 published
+files. A staged manifest and its immutable origins recover the database.
+Keep the private worker checkpoint, qualification and independent checksums
+outside the runtime's readable objects.
 
 - Vercel reported an active Hobby team, protected previews and existing
   preview R2 configuration. Confirm permitted use and remaining builds,
@@ -232,7 +236,9 @@ the verified project and team IDs in `VERCEL_PROJECT_ID` and `VERCEL_ORG_ID`.
 The connected account can inspect the project. The local CLI has no login,
 and the connector cannot supply the per-deployment environment pins below.
 Supply the approved full SHA and data pins as `revision`, `generation` and
-`manifest`. Never pass a write credential to Vercel.
+`manifest`. Keep the private preparation directory (`prepared`) and its
+independently approved digest (`approved_sha256`) outside the upload.
+Never pass a write credential to Vercel.
 
 ```sh
 set -eu
@@ -246,6 +252,12 @@ src="$worktree/site"
 mkdir "$src"
 git archive "$revision" -- . ':(exclude)docs' ':(exclude)tests' ':(exclude)data' ':(exclude).env*' > "$worktree/source.tar"
 tar -xf "$worktree/source.tar" -C "$src"
+DATA_SOURCE=local .venv/bin/python - "$prepared" "$approved_sha256" "$generation" "$manifest" <<'PY'
+import sys
+from pathlib import Path
+from tools.preview_storage import verify_deployment_pins
+verify_deployment_pins(Path(sys.argv[1]), *sys.argv[2:])
+PY
 vercel deploy "$src" --environment preview --skip-domain \
   --meta "reviewedGitSha=$revision" --env DATA_SOURCE=r2 \
   --env "NBATOOLS_DATA_GENERATION=$generation" \
