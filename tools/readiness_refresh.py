@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import tempfile
 import time
@@ -1031,13 +1032,27 @@ def direct_delta(cache, due_ids, *, period_counts=None):
     }
 
 
+def _metadata_auth(request):
+    """Use the read-only job token only for fixed GitHub metadata requests."""
+    if (
+        os.getenv("GITHUB_ACTIONS") == "true"
+        and os.getenv("GITHUB_REPOSITORY") == "Bet-Zero/nbatools"
+        and (token := os.getenv("GITHUB_TOKEN"))
+    ):
+        request.headers["Authorization"] = f"Bearer {token}"
+    return request
+
+
 def _mirror_metadata(resource, *, daily=None):
+    if not re.fullmatch(r"commits\?per_page=1|git/(?:commits|trees)/[0-9a-f]{40}", resource):
+        raise ValueError("Unexpected mirror metadata resource")
     if daily:
         daily.reserve(1, MAX_METADATA_BYTES)
     with (
         _DirectArchiveSession() as session,
         session.get(
             f"{MIRROR_API}/{resource}",
+            auth=_metadata_auth,
             headers={"Accept": "application/vnd.github+json", "Accept-Encoding": "identity"},
             allow_redirects=False,
             stream=True,

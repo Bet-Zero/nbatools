@@ -10,6 +10,7 @@ import pandas as pd
 import pytest
 import requests
 
+from tools.cloud_nba_archive import fetch_capture
 from tools.readiness_refresh import (
     CURRENT_FILES,
     MIRROR_FILES,
@@ -240,6 +241,40 @@ def test_period_plan_requires_exact_bound_game_and_reuses_prior_original(tmp_pat
         period_evidence_plan(cache, manifest, ["0022600003"])
     with pytest.raises(ValueError, match="unique"):
         period_evidence_plan(cache, manifest, [gid, gid])
+
+
+def test_job_token_is_scoped_to_project_metadata_only(monkeypatch, tmp_path):
+    calls = []
+
+    def send(adapter, request, *args, **kwargs):
+        calls.append((request.url, request.headers.get("Authorization")))
+        response = requests.Response()
+        response.status_code = 200
+        response.raw = io.BytesIO(b"[{}]")
+        return response
+
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", send)
+    monkeypatch.setenv("GITHUB_TOKEN", "test-only")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "Bet-Zero/nbatools")
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    _mirror_metadata("commits?per_page=1")
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    revision = "a" * 40
+    for resource in ("commits?per_page=1", f"git/trees/{revision}", f"git/commits/{revision}"):
+        assert _mirror_metadata(resource) == [{}]
+    with pytest.raises(ValueError, match="metadata resource"):
+        _mirror_metadata("../other")
+    fetch_capture("box.json", tmp_path / "box.json", revision, direct_200=True)
+    monkeypatch.setenv("GITHUB_REPOSITORY", "other/fork")
+    _mirror_metadata("commits?per_page=1")
+    assert len(calls) == 6
+    assert all(
+        url.startswith("https://api.github.com/repos/sportsdataverse/hoopR-nba-stats-raw/")
+        and auth == "Bearer test-only"
+        for url, auth in calls[1:4]
+    )
+    assert calls[4][0].startswith("https://raw.githubusercontent.com/")
+    assert all(calls[i][1] is None for i in (0, 4, 5))
 
 
 def test_mirror_metadata_rejects_redirect_without_reading_the_body(monkeypatch):

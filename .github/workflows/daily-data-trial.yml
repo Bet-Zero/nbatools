@@ -30,6 +30,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Collect, build and validate on an isolated copy
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           uv run --no-sync python -m tools.daily_data_trial \
             --archive "$RUNNER_TEMP/nba-backup/generation.zip" \

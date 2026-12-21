@@ -115,6 +115,10 @@ Use one method available **at execution time**.
   token value as the network secret `NBA_R2_READ_TOKEN` only for
   `api.cloudflare.com` and allow HTTPS there. The client sends GET only,
   refuses redirects and allows at most two requests per second per reader.
+  In Codex, applying edits to one chat changes only its running machine.
+  Save the host and binding configuration for future chats in the intended
+  trusted environment. Each authorized user needs a personal secret binding.
+  Verify the two reads below in a fresh session before relying on persistence.
   Run one cold restore at a time to share the account's [REST quota](https://developers.cloudflare.com/r2/platform/limits/).
 - With an S3 signer, supply `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and
   `R2_SECRET_ACCESS_KEY` from protected variables directly to the process.
@@ -287,6 +291,11 @@ measures gaps before the roster supplement. The roster step requires a
 single verified value per participant and rejects conflicting sources.
 The [coverage check](../tests/engine/test_basketball_context.py) compares
 the final answers against the service table.
+
+In project Actions, the isolated trial and disabled scheduler use the job's
+read-only token for the public archive's GitHub commit and tree metadata.
+This avoids the shared anonymous quota. Raw files and local runs still use
+public reads. A denied request stops the run without switching credentials.
 
 Per acquisition, allow at most 64 requests, 32 MB and 600 seconds including
 metadata and ranged reads. The next slot can reuse verified work after a

@@ -175,12 +175,16 @@ build size, placement, cache reuse, cost or speed.
 schedules in place. The [accepted engine and release work](#expansion-checkpoint)
 are integrated locally. The next decision covers a single protected preview.
 
-The December 16 qualification expired. On December 20 the live-source check
-at [#858](https://github.com/Bet-Zero/nbatools/pull/858) (`1335bef4`) stopped
-on games 0022600396–99. The 410-game December 18 replay cannot qualify.
-Continue from the December 14 non-replay worker at its exact commit, then
-renew all release pins. The [December 20 Foundation rerun](https://github.com/Bet-Zero/nbatools/actions/runs/49555929746)
-passed on the public standard runner. Use [read-only development](data.md#read-only-development)
+The December 16 qualification expired. The [December 20 archive](https://github.com/sportsdataverse/hoopR-nba-stats-raw/commit/7f342b77cca796d5fa4c015cce4ceb1dd0e5c4de)
+resolved all four December 19 games (414 finals). On December 21 the live
+check stopped on games 0022600400–09. Replays cannot qualify. Keep the
+December 14 worker at [#858](https://github.com/Bet-Zero/nbatools/pull/858)
+(`1335bef4`). For a new revision [seed from the complete product](data.md#start-from-the-complete-product)
+and renew all release pins. Never relabel an old checkpoint.
+The [Foundation rerun](https://github.com/Bet-Zero/nbatools/actions/runs/49555929746)
+passed. The [scheduled trial](https://github.com/Bet-Zero/nbatools/actions/runs/50683477909)
+ran but hit the public archive metadata quota. Confirm authenticated
+metadata access on a future isolated run. Use [read-only development](data.md#read-only-development)
 for the published baseline. Keep private recovery independent of runtime access.
 
 - Vercel reported an active Hobby team, protected previews and existing
@@ -211,7 +215,7 @@ for the published baseline. Keep private recovery independent of runtime access.
 
 **Preview authorization.** Bind the decision independently to the reviewed
 commit, [private preparation](data.md#verify-the-first-release) digest,
-generation and manifest. This candidate is
+generation and manifest. The expired December 14 example was
 `daily-current-4cb3fdfed3525809ee770f41` with manifest
 `707a00a87444bb6bda5b9958034064ae076bfed36bec0d445519f8cdb737f1bf`.
 Against the held inventory it reuses 779 files. At most 212 missing objects,

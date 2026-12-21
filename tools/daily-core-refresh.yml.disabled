@@ -39,6 +39,7 @@ jobs:
       - name: Check the due slot on an isolated worker
         env:
           DATA_SOURCE: local
+          GITHUB_TOKEN: ${{ github.token }}
           SLOT: ${{ github.event.schedule }}
         run: |
           set -eu
