@@ -99,10 +99,12 @@ export function select(base, head, cwd) {
 // (which embeds the digest). No reliance on Vercel fetching earlier commits.
 function previewWorkflowOnly() {
   try {
-    const files = execFileSync("git", ["ls-tree", "-rz", "HEAD"], { encoding: "utf8" });
+    const files = execFileSync("git", ["ls-tree", "-rz", "HEAD"], {
+      encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+    });
     const inputs = files.split("\0").filter((line) => line.slice(line.indexOf("\t") + 1) !== "tools/delivery_scope.mjs");
     return createHash("sha256").update(inputs.join("\0")).digest("hex") ===
-      "ee13eec2e8473f9bd34e8e1f30b9e50b411ef3c00ef99c727290f9beac93fab4";
+      "61b70213211ee724d3d1fc58ecc40e622be2e434df394a03fbcdf0b96870afa7";
   } catch {
     return false;
   }

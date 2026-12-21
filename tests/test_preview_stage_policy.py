@@ -36,6 +36,11 @@ def test_protected_preview_operates_only_from_reviewed_main():
     assert steps[1]["with"]["ref"] == "${{ env.APPROVED_WORKER }}"
     assert steps[1]["with"]["persist-credentials"] == "false"
     assert all("secrets." not in str(s) for s in steps[:-2])
+    assert (
+        'uv sync --locked --python "$(command -v python)" --extra dev --extra api'
+        in steps[3]["run"]
+    )
+    assert "from fastapi.testclient import TestClient" in steps[3]["run"]
     assert "authorize()" in steps[-3]["run"]
     reader, writer = steps[-2:]
     assert set(reader["env"]) == {

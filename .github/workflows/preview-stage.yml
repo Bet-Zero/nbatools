@@ -46,7 +46,8 @@ jobs:
           set -eu
           test "$(git rev-parse HEAD)" = "$APPROVED_WORKER"
           python -m pip install uv==0.13.5
-          uv sync --locked --python "$(command -v python)" --extra api
+          uv sync --locked --python "$(command -v python)" --extra dev --extra api
+          .venv/bin/python -c 'from fastapi.testclient import TestClient'
           python -m tools.restore_references
           git worktree add --detach "$RUNNER_TEMP/historical" e25123b7bab0555035c1069f22041b566fbdc1b6
           (cd "$RUNNER_TEMP/historical" && python -m tools.restore_references)
