@@ -1,0 +1,78 @@
+"""The preview installer can neither schedule nor activate a release."""
+
+import subprocess
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+PATH = ROOT / ".github/workflows/preview-stage.yml"
+
+
+def test_protected_preview_operates_only_from_reviewed_main():
+    workflow = yaml.load(PATH.read_text(), Loader=yaml.BaseLoader)
+    assert set(workflow["on"]) == {"workflow_dispatch"}
+    assert set(workflow["on"]["workflow_dispatch"]["inputs"]) == {"decision"}
+    assert workflow["permissions"] == {"contents": "read", "actions": "read"}
+    assert workflow["concurrency"] == {
+        "group": "r2-data-publication",
+        "cancel-in-progress": "false",
+    }
+    assert set(workflow["jobs"]) == {"stage"}
+    job = workflow["jobs"]["stage"]
+    assert job["environment"] == "r2-publication"
+    assert job["runs-on"] == "ubuntu-latest"
+    assert job["if"] == (
+        "github.repository == 'Bet-Zero/nbatools' && github.ref == 'refs/heads/main' "
+        "&& github.event_name == 'workflow_dispatch' && github.run_attempt == 1"
+    )
+    assert job["env"]["APPROVED_WORKER"] == "2c444181d4233924d2883ca7e2bc9f351593a636"
+    assert job["env"]["APPROVED_DECISION"] == "${{ inputs.decision }}"
+    steps = job["steps"]
+    assert [s["uses"] for s in steps if "uses" in s] == [
+        "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+        "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",
+    ]
+    assert steps[1]["with"]["ref"] == "${{ env.APPROVED_WORKER }}"
+    assert steps[1]["with"]["persist-credentials"] == "false"
+    assert all("secrets." not in str(s) for s in steps[:-2])
+    assert "authorize()" in steps[-3]["run"]
+    reader, writer = steps[-2:]
+    assert set(reader["env"]) == {
+        "R2_ACCOUNT_ID",
+        "BACKUP_ACCESS_KEY_ID",
+        "BACKUP_SECRET_ACCESS_KEY",
+    }
+    assert set(writer["env"]) == {
+        "R2_ACCOUNT_ID",
+        "STAGE_ACCESS_KEY_ID",
+        "STAGE_SECRET_ACCESS_KEY",
+        "GH_TOKEN",
+    }
+    for suffix in ("ACCESS_KEY_ID", "SECRET_ACCESS_KEY"):
+        assert (
+            reader["env"]["BACKUP_" + suffix]
+            == "${{ secrets.WORKER_RECOVERY_READ_" + suffix + " }}"
+        )
+        assert writer["env"]["STAGE_" + suffix] == "${{ secrets.R2_PUBLICATION_" + suffix + " }}"
+    for step in steps:
+        script = step.get("run", "")
+        assert "${{" not in script
+        if script:
+            subprocess.run(["bash", "-n"], input=script, text=True, check=True)
+        if "<<'PY'" in script:
+            compile(script.split("<<'PY'\n")[1].rsplit("\nPY", 1)[0], str(PATH), "exec")
+    assert "ops.recover(" in reader["run"]
+    assert "ops.stage(" not in reader["run"]
+    assert writer["run"].index("ops.authorize()") < writer["run"].index("ops.stage(")
+    assert "published_data.materialize(" in writer["run"]
+    assert all(
+        term not in PATH.read_text()
+        for term in (
+            "activate_",
+            "delete_object",
+            "put_object",
+            "upload-artifact",
+            "continue-on-error",
+        )
+    )
