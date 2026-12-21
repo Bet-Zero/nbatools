@@ -265,7 +265,7 @@ class Renewal:
             previous_service=pd.read_csv(self.parent / roster.SERVICE),
             current_inputs=binding,
         )
-        counts = turnovers.renew_daily(stage, self.parent, self.read, self.revision)
+        counts = turnovers.renew_daily(stage, self.parent, self.read, self.revision, report=report)
         people = roster.renew_daily(
             stage, self.parent, self.read, self.revision, changed_boxes=self.changed_boxes
         )

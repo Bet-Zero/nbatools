@@ -280,6 +280,11 @@ Read Traditional boxes for new games, corrections and revised starter evidence.
 A roster or role change can matter on a day with no new finals. Validate
 identities, paired scores, five starters per side, rookie eligibility,
 possessions, rankings and turnover credits against the same game population.
+Keep rebounds from the paired final boxes. Beyond the original Chicago check,
+a one-rebound shortfall in the Base turnover feed requires the same missing
+defensive rebound in one player's log, confirmed by that revision's Traditional
+box, the team total and the corrected player sum. Retain the original box and
+bind its digest and both credits to the turnover proof. Other discrepancies stop renewal.
 Unchanged inputs produce no publication.
 
 In the daily update report, `renewal.context.unknown_service_years`
