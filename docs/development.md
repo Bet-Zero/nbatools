@@ -171,25 +171,13 @@ build size, placement, cache reuse, cost or speed.
 
 ## Release decision
 
-**Hold hosted changes.** Keep the site, archive, protected settings and
-schedules in place. The [accepted engine and release work](#expansion-checkpoint)
-are integrated locally. The next decision covers a single protected preview.
-
-The December 16 qualification expired. The [December 20 archive](https://github.com/sportsdataverse/hoopR-nba-stats-raw/commit/7f342b77cca796d5fa4c015cce4ceb1dd0e5c4de)
-resolved all four December 19 games (414 finals). On December 21 the live
-check stopped on games 0022600400–09. Replays cannot qualify. Keep the
-December 14 worker at [#858](https://github.com/Bet-Zero/nbatools/pull/858)
-(`1335bef4`). For a new revision [seed from the complete product](data.md#start-from-the-complete-product)
-and renew all release pins. Never relabel an old checkpoint.
-The [Foundation rerun](https://github.com/Bet-Zero/nbatools/actions/runs/49555929746)
-passed. The [scheduled trial](https://github.com/Bet-Zero/nbatools/actions/runs/50683477909)
-ran but hit the public archive metadata quota. Confirm authenticated
-metadata access on a future isolated run. [Foundation](https://github.com/Bet-Zero/nbatools/actions/runs/50742750620)
-passed both dependency audits at `54f4a5e6`. A fresh Codex environment verified
-[read-only development](data.md#read-only-development) against all 791 published
-files. A staged manifest and its immutable origins recover the database.
-Keep the private worker checkpoint, qualification and independent checksums
-outside the runtime's readable objects.
+**Production remains on hold.** The protected preview uses
+[`2c444181`](https://github.com/Bet-Zero/nbatools/commit/2c444181d4233924d2883ca7e2bc9f351593a636)
+on `codex/nba-release-access-production-gate`. Its [manual CI](https://github.com/Bet-Zero/nbatools/actions/runs/50771547364)
+passed. A fresh Codex environment verified [read-only development](data.md#read-only-development)
+against all 791 files of the held December 4 generation. Keep the restricted
+worker, original inputs, qualification and component checksums out of the
+application bucket. Reproduce any earlier worker on its exact original checkout.
 
 - Vercel reported an active Hobby team, protected previews and existing
   preview R2 configuration. Confirm permitted use and remaining builds,
@@ -202,55 +190,38 @@ outside the runtime's readable objects.
 - Confirm R2 Standard and **account-wide** storage and operations for the
   month. The [free tier](https://developers.cloudflare.com/r2/pricing/)
   includes 10 GB-month, 1 million Class A and 10 million Class B operations.
-  The [December 13 inventory](https://github.com/Bet-Zero/nbatools/actions/runs/49075775272)
-  plus this candidate and a 10 MB reserve would use 4,536,142,302 bucket
-  bytes. This historical projection does not measure the account. The local
-  stage used 212 creates, one LIST page, 2,780 GET and 1,993 HEAD operations.
-  Recount pages on the actual bucket and include any existing partial stage,
-  runtime reads, other traffic and retries. Keep the 90.4 MB generation backup
-  and 93.2 MB worker checkpoint private and separately recoverable.
+  Check the account, including other projects, again before each remote step.
+  Count in-flight, retained and missing objects, inventory pages, GETs,
+  HEADs, hosted traffic and retries. Software limits cannot cap a provider bill.
 - Verify existing read-only runtime access and a separately authorized
   inventory, read and create-only staging context. The protected main-only
   environment is not a PR writer. Keep secrets, captures and backups out of
   builds, releases, logs and PRs. Use only standard
   [public runners](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
-  Confirm the next original scheduled run separately from the passing
-  non-deploying Foundation check. Never rerun a production job to test billing.
 
-The current main registry cannot accept an arbitrary rebuilt worker.
-The [manual template](../tools/preview-stage.yml.disabled) is inert. Only
-after separate approval and confirmed suppression of **main** deployments,
-install as `.github/workflows/preview-stage.yml` in a reviewed workflow-only
-PR. Replace the placeholder with a literal reviewed worker SHA with passing
-manual Foundation CI. Never accept executable refs as inputs. Require main
-post-merge CI, the unchanged owner gate, the existing publication secrets
-and separate bucket-only `WORKER_RECOVERY_READ_ACCESS_KEY_ID` and
-`WORKER_RECOVERY_READ_SECRET_ACCESS_KEY` in `r2-publication`.
-Verify current shared allowances before approving the exact [private
-decision](data.md#protected-recovery-and-staging) for one original dispatch.
-The runner limits staging to 100 list pages, 6,500 reads and the approved
-increment within 250 creates and 60 MB. Private recovery adds three reads.
-Verify unchanged production separately. A partial run confers no retry authority.
+[PR #859](https://github.com/Bet-Zero/nbatools/pull/859) installed only the
+manual staging gate, its checks and build suppression for the reviewed files at
+`d91db800`. [Post-merge CI](https://github.com/Bet-Zero/nbatools/actions/runs/50798815619)
+passed. Vercel canceled the ignored build. The protected `r2-publication`
+environment must allow only main and require the owner without admin bypass.
+Keep its existing publication credentials and separate bucket-only
+`WORKER_RECOVERY_READ_ACCESS_KEY_ID` and `WORKER_RECOVERY_READ_SECRET_ACCESS_KEY`.
+Only dispatch `preview-stage.yml` once from the reviewed main revision with
+the [aggregate decision](data.md#protected-recovery-and-staging). Confirm the
+exact worker, generation, manifest, capacity and recovery before approval.
+The fixed runner rechecks both older archives, the release archive, its live
+qualification and CI. It limits staging to 100 list pages, 6,500 reads and
+the approved increment within 250 creates and 60 MB. Recovery reads are
+separate. Require a new clean materialization and unchanged held pointer and
+ETag. A partial run confers no retry authority.
 
-**Preview authorization.** Bind the decision independently to the reviewed
-commit, [private preparation](data.md#verify-the-first-release) digest,
-generation and manifest. The expired December 14 example was
-`daily-current-4cb3fdfed3525809ee770f41` with manifest
-`707a00a87444bb6bda5b9958034064ae076bfed36bec0d445519f8cdb737f1bf`.
-Against the held inventory it reuses 779 files. At most 212 missing objects,
-42,231,508 bytes including the manifest, may be created for this preview.
-The schedule was captured at 08:00:32 UTC on December 15. At 08:00:32 UTC
-on December 16 or sooner if the slate becomes due or the evidence changes,
-refresh, requalify and confirm the new pins. Stop if any permission, cost,
-deployment protection or freshness requirement is unresolved.
-
-Only after approval, use the [bounded adapter](data.md#verify-the-first-release)
-in the trusted context. Verify the held pointer and ETag again after staging.
-Then use a fresh source-only directory, an authorized Vercel CLI session and
+**Preview pairing.** Immediately recheck the protected project, serving alias,
+data pins, age and all due games before deployment. Use only the existing
+project. With an authenticated Git deployment, scope the two nonsecret
+candidate pins below to **Preview** on the exact reviewed branch and verify
+the Git SHA and target. Omit the production target. For CLI deployment
+use a fresh source-only directory, an authorized Vercel CLI session and
 the verified project and team IDs in `VERCEL_PROJECT_ID` and `VERCEL_ORG_ID`.
-The connected account can inspect the project. The local CLI has no login,
-and the connector cannot supply the per-deployment environment pins below.
-Use an isolated CLI login session on an authorized host if needed.
 Keep its authentication outside the archive. Preview targeting and an explicit
 project guard production. `--skip-domain` is documented for production aliases.
 Supply the approved full SHA and data pins as `revision`, `generation` and
@@ -306,7 +277,13 @@ without promotion, schedule changes or object deletion.
 **Production authorization.** After a green preview, separately approve the
 exact code and compatible fresh release, protected backup, conditional
 activation, rollback and scheduler handoff. Recheck the served version, prior
-pointer bytes, ETag and last deployment. Build production without preview or
+pointer bytes, ETag and last deployment. Review the integration diff first. Resolve the old
+`tools/delivery_scope.mjs` modify/delete conflict together with the rebuilt
+`vercel.json` that disables Git deployments. Preserve the owner gate and
+reviewed recovery path. Keep legacy jobs until an explicit coordinated
+handoff. Verify the final merged application against the preview, renew data
+and register the reviewed [first release](data.md#verify-the-first-release)
+on the exact scheduled worker. Build production without preview or
 generation overrides. Hold traffic changes until the matching data and
 rollback are available. Test the initial switch and independent restore.
 The December 14 candidate returned 88 Wembanyama blocks in the offline
@@ -343,8 +320,10 @@ passed. Claude reproduced the held snapshot and [offline actions](#reproduce-the
 The separate clocks rebuild and hosted behavior were outside that verification.
 The agreed foundation is complete. Keep [pandas](#local-calculator-comparison).
 
-Continue with the [release decision](#release-decision) on
-`codex/nba-tools-integration-20261215-production-gate`. The December 13
+Resume at the [release decision](#release-decision). The exact preview worker
+is on `codex/nba-release-access-production-gate`. Use
+`codex/nba-preview-recovery-production-gate` for the backup helper, inert
+templates and these instructions. The December 13
 release checkpoint `721f5f4a`, including the isolated worker and recovery
 tools, is already an ancestor of the accepted revision. Preserve that branch,
 the accepted branch, the old site's schedules and the separate publication gate.

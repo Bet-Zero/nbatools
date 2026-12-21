@@ -1,6 +1,5 @@
-# Inert. Install only by separately reviewed, deployment-suppressed main PR.
-# Replace REVIEWED_COMMIT with a literal 40-character SHA in that PR. Never accept
-# a dispatch input, branch, PR checkout or mutable reference for executable code.
+# Inert example for the first preview. The approved copy lives on main.
+# Only an independently reviewed literal commit may replace REVIEWED_COMMIT.
 name: Create immutable preview objects
 run-name: "Preview storage only · ${{ inputs.decision }}"
 on:
@@ -20,11 +19,13 @@ concurrency:
 
 jobs:
   stage:
-    if: github.repository == 'Bet-Zero/nbatools' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    if: github.repository == 'Bet-Zero/nbatools' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.run_attempt == 1
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     environment: r2-publication
     env:
+      DATA_SOURCE: local
+      APPROVED_DECISION: ${{ inputs.decision }}
       APPROVED_WORKER: REVIEWED_COMMIT
     steps:
       - name: Require fixed reviewed worker and a single decision digest
@@ -47,19 +48,108 @@ jobs:
           set -eu
           test "$(git rev-parse HEAD)" = "$APPROVED_WORKER"
           python -m pip install uv==0.13.5
-          uv sync --locked --python "$(command -v python)" --extra api
+          uv sync --locked --python "$(command -v python)" --extra dev --extra api
+          .venv/bin/python -c 'from fastapi.testclient import TestClient'
           python -m tools.restore_references
-      - name: Recheck approval, independently recover and verify, create missing objects
+          git worktree add --detach "$RUNNER_TEMP/historical" e25123b7bab0555035c1069f22041b566fbdc1b6
+          (cd "$RUNNER_TEMP/historical" && python -m tools.restore_references)
+      - name: Check main CI, owner approval and worker CI before accessing storage
         env:
-          DATA_SOURCE: local
           GH_TOKEN: ${{ github.token }}
-          APPROVED_DECISION: ${{ inputs.decision }}
+        run: .venv/bin/python -c 'from tools.preview_stage import authorize; authorize()'
+      - name: Restore private checkpoints and reproduce live qualification without publication credentials
+        env:
           R2_ACCOUNT_ID: ${{ secrets.R2_PUBLICATION_ACCOUNT_ID }}
           BACKUP_ACCESS_KEY_ID: ${{ secrets.WORKER_RECOVERY_READ_ACCESS_KEY_ID }}
           BACKUP_SECRET_ACCESS_KEY: ${{ secrets.WORKER_RECOVERY_READ_SECRET_ACCESS_KEY }}
+        run: |
+          set -eu
+          umask 077
+          .venv/bin/python - 2>"$RUNNER_TEMP/recover.err" <<'PY'
+          import json, os, subprocess, sys
+          from contextlib import closing
+          from pathlib import Path
+          from tools import daily_store as store, preview_stage as ops, worker_recovery as backup
+          root = Path(os.environ['RUNNER_TEMP'])
+          work = root / 'private'
+          work.mkdir(mode=0o700)
+          with closing(ops._client('BACKUP_', backup.BUCKET)) as client:
+              store._write_once(work/'reader.sha', store.sha(os.environ['BACKUP_ACCESS_KEY_ID'].encode()).encode())
+              for name in ('R2_ACCOUNT_ID', 'BACKUP_ACCESS_KEY_ID', 'BACKUP_SECRET_ACCESS_KEY'):
+                  del os.environ[name]
+              reader = backup.Recovery(client)
+              approved = os.environ['APPROVED_DECISION']
+              bundle = reader.fetch(approved)
+              pins = json.loads(bundle)
+              if set(pins) != {'seed', 'historical', 'release'}:
+                  raise ValueError('Invalid recovery index')
+              store._write_once(work/'index.json', bundle)
+              for name, code, expected in (
+                  ('seed', Path.cwd(), 'clocks-92425ddae92e39a0e060630d'),
+                  ('historical', root/'historical', 'daily-current-ac1a0b0426d84a5f63b445b2')
+              ):
+                  path = work / (name + '.zip')
+                  store._write_once(path, reader.fetch(pins[name], backup.MAX_CHECKPOINT))
+                  result = subprocess.run(
+                      [sys.executable, '-m', 'tools.daily_handoff', 'resume', str(work/name),
+                       str(path), '--sha256', pins[name]], cwd=code, check=True,
+                      env={'PATH':os.defpath, 'DATA_SOURCE':'local', 'PYTHONPATH':str(code/'src')}, capture_output=True,
+                  )
+                  if json.loads(result.stdout)['generation'] != expected:
+                      raise ValueError('Restored an unexpected generation')
+              print('Verified both initial workers from private storage.')
+              prepared, decision = ops.recover(reader, pins['release'], work)
+              store._write_once(work/'release.json', ops.decision(**decision))
+              print('Verified release worker, original sources, live qualification and API probes.')
+          PY
+      - name: Create missing immutable objects, reassemble from R2 and check the unchanged pointer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_PUBLICATION_ACCOUNT_ID }}
           STAGE_ACCESS_KEY_ID: ${{ secrets.R2_PUBLICATION_ACCESS_KEY_ID }}
           STAGE_SECRET_ACCESS_KEY: ${{ secrets.R2_PUBLICATION_SECRET_ACCESS_KEY }}
         run: |
           set -eu
           umask 077
-          .venv/bin/python -m tools.preview_stage
+          .venv/bin/python - 2>"$RUNNER_TEMP/stage.err" <<'PY'
+          import os
+          from contextlib import closing
+          from pathlib import Path
+          from tools import daily_store as store, preview_stage as ops, published_data
+          from tools.preview_storage import verify_deployment_pins
+          work = Path(os.environ['RUNNER_TEMP'])/'private'
+          prepared = work/'preview'
+          if store.digest(work/'index.json') != ops.authorize():
+              raise ValueError('Recovery decision differs')
+          decision = store.read(work/'release.json')
+          if store.sha(ops.decision(**decision)) != store.read(work/'index.json')['release']:
+              raise ValueError('Staging bounds changed')
+          target = store.read(prepared/'qualification.json')['candidate']
+          pin = target['candidate_generation'], target['reuse_manifest_sha256']
+          verify_deployment_pins(prepared, decision['qualification'], *pin)
+          if store.sha(os.environ['STAGE_ACCESS_KEY_ID'].encode()) == (work/'reader.sha').read_text():
+              raise ValueError('Private and application access must be separate')
+          with closing(ops._client('STAGE_', ops.PUBLIC)) as client:
+              for name in ('R2_ACCOUNT_ID','STAGE_ACCESS_KEY_ID','STAGE_SECRET_ACCESS_KEY','GH_TOKEN'):
+                  del os.environ[name]
+              counts = {'GET':0, 'HEAD':0, 'LIST':0, 'PUT':0}
+              reading = False
+              def meter(request, **kw):
+                  if reading and request.method != 'GET':
+                      raise ValueError('Readback requires GET only')
+                  kind = 'LIST' if 'list-type=' in request.url else request.method
+                  counts[kind] += 1
+              client.meta.events.register_first('before-send.s3', meter)
+              before = ops.objects._read_r2_pointer(client, ops.PUBLIC)
+              print('Held generation:', before.generation_id, 'pointer digest:', before.fingerprint)
+              count, size = ops.stage(client, prepared, decision)
+              reading = True
+              class Reads:
+                  get_object = client.get_object
+              root, generation = published_data.materialize(work/'reassembled', pin=pin, connect=Reads)
+              verify_deployment_pins(prepared, decision['qualification'], *pin)
+              if ops.objects._read_r2_pointer(client, ops.PUBLIC) != before:
+                  raise ValueError('Active pointer changed during readback')
+              print('Verified from clean R2 reads. Production pointer and ETag unchanged.')
+              print('New objects:', count, 'New bytes:', size, 'Requests:', counts)
+          PY

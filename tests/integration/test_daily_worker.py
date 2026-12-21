@@ -209,6 +209,7 @@ def test_one_disabled_scheduler_template_covers_every_dispatch_slot():
     assert not (store.ROOT / ".github/workflows/daily-core-refresh.yml").exists()
     assert re.findall(r'cron: "([^"]+)"', text) == list(worker.SLOTS)
     assert text.count("timezone: America/Detroit") == 2
+    assert "--extra dev --extra api" in text
     assert "if: ${{ false }}" in text
     assert "contents: read" in text and "cancel-in-progress: false" in text
     assert all(term not in text for term in ["secrets.", "upload-artifact", "contents: write"])

@@ -93,6 +93,9 @@ def test_no_executable_staging_workflow_or_user_selected_checkout():
     assert not (root / ".github/workflows" / stage.WORKFLOW).exists()
     template = (root / "tools" / (stage.WORKFLOW + ".disabled")).read_text()
     assert "APPROVED_WORKER: REVIEWED_COMMIT" in template
+    assert "--extra dev --extra api" in template
+    assert "private and application access must be separate" in template.lower()
+    assert "published_data.materialize(" in template
     assert "ref: ${{ env.APPROVED_WORKER }}" in template
     assert "environment: r2-publication" in template
     assert "group: r2-data-publication" in template

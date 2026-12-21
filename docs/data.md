@@ -349,26 +349,11 @@ digest and observation time in the protected worker's `QUALIFIED` pins. Use
 "$work/today/cache"` and initialize once on the approved worker revision.
 There is no daily registration or frontend deployment.
 
-Keep the restored tree and `qualification.json` private. The
-[preview adapter](../tools/preview_storage.py) has no credential lookup or
-remote writer. Only after the [separate preview decision](development.md#release-decision)
-may an authorized operator use the following in a protected process.
-`reader` and `create_only` must already be approved for this bucket with
-SDK retries disabled. Never use runtime credentials for writes. Pass
-`prepared` as the absolute path to `first-release` and take the digest
-and both ceilings from the independent decision. Keep `DATA_SOURCE=local`
-for the readiness probe. Do not run this from a PR or expose protected inputs
-to a build.
-
-```python
-from tools.preview_storage import reviewed_creates
-
-for request in reviewed_creates(
-    reader, "nbatools-data", prepared, qualification=approved_sha256,
-    max_bytes=approved_bytes, max_creates=approved_objects,
-):
-    create_only.put_object(**request)
-```
+Keep the restored tree and `qualification.json` private. The [installed
+workflow](https://github.com/Bet-Zero/nbatools/blob/d91db800b66da4334e2ade632bfae22049e63117/.github/workflows/preview-stage.yml)
+is the only first-preview writer. It uses the [bounded adapter](../tools/preview_storage.py)
+and the existing owner gate. A local rehearsal does not authorize a remote write.
+Never use runtime keys for writes or send private material to builds or artifacts.
 
 Run on the exact worker commit that prepared the candidate. Preparation and
 staging stop if the schedule exceeds 24 hours or an earlier Detroit game
@@ -386,26 +371,41 @@ a release, activate a generation or confer permission to stage it.
 
 ### Protected recovery and staging
 
-The [private adapter](../tools/worker_recovery.py) uses only
-`nbatools-worker-recovery`, a proposed private Standard bucket in the same
-account. No website, development or published-data credential may read it.
-Keep the worker digest and Git SHA independently protected. With a backup-only
-no-retry client and an explicit cumulative headroom check, use
-`Recovery(client, allowance).save_checkpoint(archive, digest)`. On the original
-commit, use `Recovery(reader).resume(digest, new_store)` on a clean runner.
-Verify the restored generation, inputs and answers before releasing any prior copy.
-An expired or replayed checkpoint is useful for recovery only.
+Use the private Standard bucket `nbatools-worker-recovery` only for worker state.
+The website and development reader stay on `nbatools-data`. Use separate recovery
+**Object Read only** and **Object Read & Write** principals scoped to the recovery
+bucket. The latter also permits deletion at Cloudflare. Keep it in the protected
+backup process only. The [initial writer](../tools/preview_backup.py) allows
+one bounded inventory, reads of approved objects and create-if-absent writes.
+It rejects pointer changes, other buckets, overwrites and deletes. These controls
+and the 250 MB pair / 400 MB combined ceilings are application limits.
 
-For a live release use [preview_stage](../tools/preview_stage.py). Bind
-`pins` to `worker` and `qualification` SHA-256 digests and the exact
-`max_bytes` and `max_creates` from the rehearsal. Independently approve
-`daily_store.sha(preview_stage.decision(**pins))` after checking account
-capacity. Only then call `preview_stage.preserve(recovery, archive, prepared,
-approved=approved, **pins)` in the restricted backup process. The approved
-digest selects three immutable objects. The protected reader repeats recovery,
-qualification and manifest verification before the first stage. Keep private
-contents and component pins out of Actions inputs, artifacts and logs.
-See the [main-only gate](development.md#release-decision).
+For the first preview run the original worker checkout at `2c444181`. Make the
+checkout containing the backup helper available **last** on `PYTHONPATH` so
+`tools.daily_store` resolves to the original worker. In a protected process
+call `preview_backup.preserve(config, seed, historical, release=release,
+approved=approved, check_capacity=check_capacity)`. Each initial argument is
+`(absolute_archive_path, independent_sha256)` for the 355-game seed then the
+414-game history at `e25123b7`. Use a bucket-only R2Config and a callback
+that confirms fresh shared headroom before the first request. Never print
+keys, raw exceptions or component digests.
+
+For a new current release set `release=(archive, prepared, pins)`. Bind
+`pins` to `worker` and `qualification` SHA-256 digests and exact
+`max_bytes` and `max_creates` from the rehearsal. The approved value is
+`daily_store.sha(daily_store.encode(index))`. The index maps `seed` and
+`historical` to the independent archive digests and `release` to
+`daily_store.sha(preview_stage.decision(**pins))`. Omit the last field
+when preserving just the initial pair. The index is written last. Keep its
+digest separately protected. Only the complete aggregate goes into the
+[manual dispatch](development.md#release-decision).
+
+Restore the index with `worker_recovery.Recovery(reader).fetch(approved)`.
+Use `Recovery(reader).resume(pin, new_store)` on the exact corresponding
+checkout. For the latest worker, fetch the release decision and use its
+`worker` digest. Expired or replayed workers allow recovery only. Verify
+the exact generation, evidence and answers in a new environment before
+releasing any earlier copy.
 
 After separate scheduler authorization, wrap one serialized initialize or
 worker job in `with recovery.session(new_vault, initialize=first_run) as save:`.
