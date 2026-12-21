@@ -323,7 +323,6 @@ def test_published_copy_never_exposes_partial_download(tmp_path, fault):
 def test_published_access_uses_only_scoped_settings(monkeypatch):
     from tools import published_data
 
-    monkeypatch.delenv("NBA_R2_READ_TOKEN", raising=False)
     monkeypatch.delenv("R2_SECRET_ACCESS_KEY", raising=False)
     with pytest.raises(ValueError, match="read-only"):
         published_data.reader()

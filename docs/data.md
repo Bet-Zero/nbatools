@@ -109,22 +109,18 @@ substitution before the basket require explicit possession and lineup rules.
 Use the published R2 generation for development and review. After `make setup`
 on a trusted checkout, use a dedicated [Object Read only token](https://developers.cloudflare.com/r2/api/tokens/)
 scoped to `nbatools-data`. Keep secrets out of source, setup scripts and logs.
-Use one method available **at execution time**.
+Bucket-scoped keys work only with the S3-compatible API. Supply
+`R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` as protected
+direct runtime variables. Allow HTTPS to `<account-id>.r2.cloudflarestorage.com`.
+Setup-only secrets and network proxy placeholders cannot sign S3 requests.
+Use a trusted environment since processes there can read the key. Leave the
+bucket private. The reader checks the destination and stops on redirects.
+Lazy reads also support `DATA_SOURCE=r2` with `R2_BUCKET_NAME=nbatools-data`.
 
-- For managed environments, set `R2_ACCOUNT_ID` to the account ID. Bind the
-  token value as the network secret `NBA_R2_READ_TOKEN` only for
-  `api.cloudflare.com` and allow HTTPS there. The client sends GET only,
-  refuses redirects and allows at most two requests per second per reader.
-  In Codex, applying edits to one chat changes only its running machine.
-  Save the host and binding configuration for future chats in the intended
-  trusted environment. Each authorized user needs a personal secret binding.
-  Verify the two reads below in a fresh session before relying on persistence.
-  Run one cold restore at a time to share the account's [REST quota](https://developers.cloudflare.com/r2/platform/limits/).
-- With an S3 signer, supply `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and
-  `R2_SECRET_ACCESS_KEY` from protected variables directly to the process.
-  Allow the account's R2 endpoint. Proxy placeholder keys cannot sign requests.
-  This option also supports lazy interactive reads with `DATA_SOURCE=r2` and
-  `R2_BUCKET_NAME=nbatools-data`.
+In Codex, applying edits to one chat changes only its running machine. Save
+the host and variable configuration for future chats in the intended trusted
+environment. Each authorized user needs personal secret bindings. Verify the
+two reads below in a fresh session before relying on persistence.
 
 Confirm access with two reads, then initialize when real records are needed.
 

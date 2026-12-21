@@ -8,12 +8,10 @@ import re
 import shlex
 import sys
 import tempfile
-import time
 from contextlib import closing, redirect_stdout
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import unquote, urlsplit
 
-import requests
 from botocore.exceptions import BotoCoreError, ClientError
 from urllib3.exceptions import HTTPError as StreamError
 
@@ -28,74 +26,46 @@ from nbatools.data.generation_manifest import MANIFEST_PATH
 from nbatools.pipeline.generation_publication import validate_staged_generation
 from nbatools.pipeline.local_snapshot import check_tree
 from tools.cloud_backup import BACKUP_MAX_MANIFEST_BYTES, _verified_object, inventory
-from tools.cloud_nba_archive import _DirectArchiveSession
 
 BUCKET = "nbatools-data"
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class _CloudflareReader:
-    """GET only. A network vault can inject the bearer token after the request leaves."""
-
-    def __init__(self, account, token):
-        self._base = (
-            f"https://api.cloudflare.com/client/v4/accounts/{account}/r2/buckets/{BUCKET}/objects/"
-        )
-        self._session = _DirectArchiveSession()
-        self._session.headers.update(
-            {
-                "Authorization": f"Bearer {token}",
-                "Accept": "application/octet-stream",
-                "Accept-Encoding": "identity",
-            }
-        )
-        # Preserve proxy/TLS settings without looking up unrelated netrc credentials.
-        self._session.auth = lambda req: req
-        self._next = 0.0
-
-    def close(self):
-        self._session.close()
-
-    def get_object(self, *, Bucket, Key):
-        if (
-            Bucket != BUCKET
-            or not (Key == ACTIVE_GENERATION_PATH.as_posix() or Key.startswith("generations/"))
-            or set(Key.split("/")) & {"", "..", "."}
-            or "\\" in Key
-        ):
-            raise ValueError("Unexpected R2 read target")
-        # Leave at least half of the shared 1,200 calls/5 minutes for other clients.
-        delay = self._next - time.monotonic()
-        if delay > 0:
-            time.sleep(delay)
-        self._next = time.monotonic() + 0.5
-        try:
-            response = self._session.get(
-                self._base + quote(Key, safe="/"), stream=True, allow_redirects=False, timeout=30
-            )
-        except requests.RequestException:
-            raise ValueError("R2 connection failed. Check the protected API binding.") from None
-        if (
-            response.status_code != 200
-            or response.headers.get("Content-Encoding", "identity") != "identity"
-        ):
-            response.close()
-            raise ValueError(f"R2 object unavailable (HTTP {response.status_code}). No retry.")
-        return {"Body": response.raw}
-
-
 def reader():
+    """R2 bucket-scoped credentials require the S3 API and a local signer."""
     account = os.getenv("R2_ACCOUNT_ID", "")
     if os.getenv("VERCEL") or os.getenv("VERCEL_ENV"):
         raise ValueError("Use a trusted local checkout for retrieval")
-    token = os.getenv("NBA_R2_READ_TOKEN")
     key = os.getenv("R2_ACCESS_KEY_ID")
     secret = os.getenv("R2_SECRET_ACCESS_KEY")
-    if not (re.fullmatch("[a-f0-9]{32}", account) and (token or (key and secret))):
+    if not (re.fullmatch("[a-f0-9]{32}", account) and key and secret):
         raise ValueError("Provide protected read-only R2 access for nbatools-data")
-    if token:
-        return _CloudflareReader(account, token)
-    return create_r2_client(R2Config(account, key, secret, BUCKET), query_io_timeout=30)
+    config = R2Config(account, key, secret, BUCKET)
+    client = create_r2_client(config, query_io_timeout=30)
+
+    def restricted_get(request, **kwargs):
+        # Check the final SDK request as well as the validated manifest paths.
+        prefix = f"{config.endpoint_url}/{BUCKET}/"
+        target = urlsplit(request.url)
+        path = unquote(target.path).removeprefix(f"/{BUCKET}/")
+        if (
+            request.method != "GET"
+            or not request.url.startswith(prefix)
+            or target.query not in ("", "x-id=GetObject")
+            or not (path == ACTIVE_GENERATION_PATH.as_posix() or path.startswith("generations/"))
+            or set(path.split("/")) & {"", "..", "."}
+            or "\\" in path
+        ):
+            raise ValueError("Unexpected R2 read target")
+
+    def reject_error(response, **kwargs):
+        # Abort before S3 region redirect handling can probe or retry another host.
+        if response is None or response[0].status_code != 200:
+            raise ValueError("R2 object unavailable. Check the read-only key and endpoint.")
+
+    client.meta.events.register_first("before-send.s3", restricted_get)
+    client.meta.events.register_first("needs-retry.s3.GetObject", reject_error)
+    return client
 
 
 def _read(client, key, limit):
