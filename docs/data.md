@@ -128,7 +128,9 @@ Lazy reads also support `DATA_SOURCE=r2` with `R2_BUCKET_NAME=nbatools-data`.
 In Codex, applying edits to one chat changes only its running machine. Save
 the host and variable configuration for future chats in the intended trusted
 environment. Each authorized user needs personal secret bindings. Verify the
-two reads below in a fresh session before relying on persistence.
+two reads below in a fresh session before relying on persistence. An ordinary
+checkout needs only the three read-only R2 bindings above. Keep any setup
+environment containing `BACKUP_*` or `RECOVERY_*` restricted to maintenance.
 
 Confirm access with two reads, then initialize when real records are needed.
 
@@ -453,8 +455,8 @@ retry. It also checks the previous monitor and monthly delivery.
 
 **Owner controls.** In [Actions](https://github.com/Bet-Zero/nbatools/actions/workflows/daily-core-refresh.yml),
 **Run workflow → main → verify** repeats an independent read-only recovery.
-**Initialize** is for first enrollment only. Never rerun an old job or
-manually advance an enrolled worker. Disable this workflow in Actions
+Enrollment is complete. Do not select **initialize** again. Never rerun an
+old job or manually advance an enrolled worker. Disable this workflow in Actions
 to pause publishing during an incident. That also pauses its checks.
 Use a fresh verification after recovery and confirm the next scheduled run.
 
@@ -472,12 +474,13 @@ enable Actions failures for the scheduled actor. Follow the run summary,
 [website status](https://nbatools.vercel.app/freshness) and
 [readiness](https://nbatools.vercel.app/readiness). An ordinary morning
 source delay keeps the last release and waits for the afternoon retry.
-A failed retry, failed live verification, backup problem, unexpected identity
-or resource warning needs attention. Check the latest successful cutoff
-and any missing games. Respect integrity holds. Never edit claims to force
-a run. Disable daily maintenance in Actions if a release is unsafe. A stopped
-GitHub scheduler cannot report its own outage. Check provider notices about
-inactive public repositories and confirm real delivery after re-enabling.
+If a retry, verification or backup fails, or the run flags identity or
+resource limits, send the run link to the maintainer. Check the latest
+successful cutoff and any missing games. Respect integrity holds. Never edit
+claims to force a run. Disable daily maintenance in Actions if a release is
+unsafe. A stopped scheduler cannot report its own outage. GitHub can
+[disable scheduled jobs after 60 days without repository activity](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows).
+Keep provider notifications enabled and confirm real delivery after re-enabling.
 
 **Recovery.** The private `worker/current.json` points to a checksum-bound
 index. Keep the complete predecessor chain, including receipt and journal

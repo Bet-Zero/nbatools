@@ -208,12 +208,27 @@ repeat 0.28 seconds. The structured worker logged 1.91 seconds of server
 time on first use during activation. Later structured requests took
 0.36 and 0.26 seconds end to end. Peak process memory was 375.34 MiB.
 
-**Daily handoff.** The [daily workflow](../.github/workflows/daily-core-refresh.yml)
-uses the approved release above. Follow [daily operation](data.md#daily-operation).
-Start with **initialize** once on main. Record the independent restore,
-natural schedule and first verified automatic change here. A successful
-manual verification or a day with unchanged data cannot establish that
-a new generation was published automatically.
+**Daily operation.** [PR #866](https://github.com/Bet-Zero/nbatools/pull/866)
+installed the [scheduler](../.github/workflows/daily-core-refresh.yml) and
+retired the prior monitor and monthly job. [Initial enrollment](https://github.com/Bet-Zero/nbatools/actions/runs/51089422886)
+completed. A [separate GitHub runner](https://github.com/Bet-Zero/nbatools/actions/runs/51091229723)
+restored the protected checkpoint and compared the live answers without
+either writer. Both were manual runs. The [first scheduled monitor](https://github.com/Bet-Zero/nbatools/actions/runs/51114605082)
+confirmed the site and backup independently. The [scheduled December 22 update](https://github.com/Bet-Zero/nbatools/actions/runs/51134591809)
+checked the source, found no changes and made zero production writes.
+The live generation, manifest and four answers still matched afterwards.
+See [daily operation and recovery](data.md#daily-operation) for timing,
+alerts and controls. No agent workspace or manual transfer is needed.
+
+**Remaining setup check.** Confirm the first unattended publication of new
+statistics. The next opportunity is December 23 at 09:17 Eastern, with
+retry at 13:17. Find a successful [scheduled update](https://github.com/Bet-Zero/nbatools/actions/workflows/daily-core-refresh.yml?query=event%3Aschedule)
+whose summary says “New statistics are live.” Verify the new generation and
+manifest against `.venv/bin/python -m tools.published_data --check` and
+the public endpoints above. Confirm new finals beyond the 434-game baseline
+or a documented scorer correction, and a successful subsequent monitor
+or independent **verify** run. Record those links here. No re-enrollment,
+manual publication or application deployment is required.
 
 ### Deploy deliberately
 
