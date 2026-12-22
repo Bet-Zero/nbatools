@@ -1,5 +1,5 @@
 from copy import deepcopy
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from types import SimpleNamespace
 
@@ -8,6 +8,28 @@ import yaml
 from botocore.exceptions import ClientError
 
 from tools import daily_access as access
+
+
+def test_release_bounds_round_capacity_up_and_observation_time_down():
+    now = datetime.now(UTC)
+    reading = access.storage.Usage(now, 4_800_000_001, 1_000, 150_001)
+    snapshot = access.release_capacity(reading)
+    parsed = access.storage.Usage.manual(snapshot)
+    assert timedelta(0) <= now - parsed.observed < timedelta(minutes=5)
+    assert parsed.observed.timestamp() % 300 == 0
+    assert (parsed.size, parsed.class_a, parsed.class_b) == (4_900_000_000, 1_000, 160_000)
+
+
+def test_release_bounds_reject_stale_or_insufficient_rounded_headroom():
+    now = datetime.now(UTC)
+    for reading in (
+        access.storage.Usage(now - timedelta(hours=4), 4_800_000_001, 0, 0),
+        access.storage.Usage(now, 8_699_999_999, 0, 0),
+        access.storage.Usage(now, 4_800_000_001, 879_999, 0),
+        access.storage.Usage(now, 4_800_000_001, 0, 8_649_999),
+    ):
+        with pytest.raises(ValueError, match="headroom"):
+            access.release_capacity(reading)
 
 
 def test_only_owner_dispatch_on_reviewed_main_and_separate_role_steps():

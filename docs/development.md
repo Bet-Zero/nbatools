@@ -216,8 +216,12 @@ Never activate an expired preview or rerun the original staging actions.
 - Dispatch [protected release](https://github.com/Bet-Zero/nbatools/actions/workflows/production-release.yml)
   on main with `activate`, the new aggregate decision and a reviewed R2 snapshot
   `epoch,bytes,classA,classB` from [the account query](../tools/operations_storage.py).
-  Use the oldest latest storage timestamp across buckets. Verify these figures
-  and the exact SHA before owner approval. The main-only `r2-publication` gate
+  Use the oldest latest storage timestamp across buckets. The successful
+  access check also provides `Verified R2 release bounds` for this input.
+  It rounds the reading time down to five minutes and usage up to 100 MB,
+  1,000 class A and 10,000 class B requests. This snapshot expires after
+  three hours. Verify these figures and the exact SHA before owner approval.
+  The main-only `r2-publication` gate
   requires the repository owner with no admin bypass. Use a fresh run, never
   a rerun. A clean runner reproduces the private qualification, verifies
   previous files, creates missing immutable objects and reassembles the
