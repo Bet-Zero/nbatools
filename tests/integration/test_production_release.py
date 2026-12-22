@@ -217,10 +217,33 @@ def test_no_switch_without_matching_staging_record_recheck_and_old_answers(
     assert checked == ["identity", "bodies", "answers", "fresh", "switch"]
 
 
+@pytest.mark.parametrize("elapsed", [0, 50, 65])
+def test_restore_precedes_any_delay_and_counts_time_spent_verifying_files(
+    active, monkeypatch, elapsed
+):
+    client, _ = active
+    clock = iter([100, 100 + elapsed])
+    steps = []
+    monkeypatch.setattr(release.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(release.time, "sleep", lambda seconds: steps.append(seconds))
+    monkeypatch.setattr(release, "restore", lambda *a, **kw: steps.append("restored"))
+    monkeypatch.setattr(release, "_old_site", lambda code: steps.append(code))
+    release.restore_and_verify(client, APPROVED, code=CODE)
+    wait = release.QUERY_RATE_WINDOW_SECONDS + 1 - elapsed
+    assert steps == ["restored", *([wait] if wait > 0 else []), CODE]
+
+
 @pytest.mark.parametrize("problem", ["lost", "wrong", "competitor", "corrupt_prior"])
 def test_bad_live_check_recovers_without_overwriting_other_writers(active, monkeypatch, problem):
     client, tag = active
     other = store.encode(release.pointer(APPROVED, "2026-12-20T00:00:00+00:00"))
+    pauses = []
+
+    def pause(seconds):
+        assert client.objects[POINTER] == release.BASE
+        pauses.append(seconds)
+
+    monkeypatch.setattr(release.time, "sleep", pause)
 
     def fail(*args, **kwargs):
         if problem == "competitor":
@@ -248,7 +271,9 @@ def test_bad_live_check_recovers_without_overwriting_other_writers(active, monke
         release._switch(client, APPROVED, CODE, tag, "answers")
     if problem in {"lost", "wrong"}:
         assert client.objects[POINTER] == release.BASE and client.put_order == [POINTER, POINTER]
+        assert len(pauses) == 1 and 0 < pauses[0] <= 61
     else:
+        assert not pauses
         assert client.put_order == [POINTER]
         if problem == "competitor":
             assert client.objects[POINTER] == other
