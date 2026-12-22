@@ -103,14 +103,22 @@ class Recovery:
             path.write_bytes(self.fetch(pin, MAX_CHECKPOINT))
             return daily_handoff.resume(path, pin, destination)
 
-    def restore(self, pin, vault):
+    def restore(self, pin, vault, *, layouts=None):
         """Reassemble a protected directory without publishing a head on failure."""
+        from tools import worker_parts
+
         store._local(vault)
         if vault.exists():
             raise ValueError("Restore to a new private directory")
-        files = json.loads(self.fetch(pin))["files"]
+        index = json.loads(self.fetch(pin))
+        files = index["files"]
+        parts = index.get("layouts", {})
         if "verified.json" not in files or len(files) > MAX_FILES:
             raise ValueError("Incomplete or oversized recovery index")
+        if not isinstance(parts, dict) or not parts.keys() <= {
+            sha for name, sha in files.items() if name.endswith(".zip")
+        }:
+            raise ValueError("Unexpected recovery layout")
         with TemporaryDirectory(dir=vault.parent) as scratch:
             root = Path(scratch) / "vault"
             root.mkdir(mode=0o700)
@@ -119,18 +127,26 @@ class Recovery:
                 if not MEMBER.fullmatch(name):
                     raise ValueError("Unexpected private recovery path")
                 limit = MAX_CHECKPOINT if name.endswith(".zip") else MAX_METADATA
-                raw = self.fetch(checksum, min(limit, remaining))
+                if name.endswith(".zip") and checksum in parts:
+                    raw = worker_parts.restore(parts[checksum], checksum, remaining, self.fetch)
+                else:
+                    raw = self.fetch(checksum, min(limit, remaining))
                 store._write_once(root / name, raw)
                 remaining -= len(raw)
             root.rename(vault)
+        if layouts is not None:
+            layouts.update(parts)
         return files
 
     @contextmanager
     def session(self, vault, *, initialize=False):
         """Use a new private directory per serialized job. A failed flush poisons this run."""
+        from tools import worker_parts
+
         store._local(vault)
         if _active.get() or vault.exists():
             raise ValueError("Expected an isolated recovery session")
+        layouts = {}
         if initialize:
             previous, etag, files = None, None, {}
         else:
@@ -138,7 +154,7 @@ class Recovery:
             if not etag:
                 raise ValueError("Missing private head ETag")
             previous = _pin(json.loads(raw)["index"])
-            files = self.restore(previous, vault)
+            files = self.restore(previous, vault, layouts=layouts)
 
         failed = False
 
@@ -154,10 +170,17 @@ class Recovery:
                     if files.get(name) != pin:
                         path = pending[name]
                         if name.endswith(".zip"):
-                            self.save_checkpoint(path, pin)
+                            if path.stat().st_size > MAX_CHECKPOINT:
+                                raise ValueError("Invalid checkpoint")
+                            if pin not in layouts:
+                                layout = worker_parts.save(path.read_bytes(), pin, self.preserve)
+                                # The original whole-file digest is still authoritative.
+                                worker_parts.restore(layout, pin, MAX_CHECKPOINT, self.fetch)
+                                layouts[pin] = layout
                         else:
                             self.preserve(path.read_bytes(), pin)
-                index = store.encode(dict(previous=previous, files=current))
+                active = {key: layouts[key] for key in current.values() if key in layouts}
+                index = store.encode(dict(previous=previous, files=current, layouts=active))
                 previous = self.preserve(index, store.sha(index))
                 payload = store.encode(dict(index=previous))
                 condition = {"IfMatch": etag} if etag else {"IfNoneMatch": "*"}

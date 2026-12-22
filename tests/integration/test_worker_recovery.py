@@ -111,3 +111,65 @@ def test_unsafe_index_never_extracted(private, tmp_path, name):
     with pytest.raises(ValueError, match="path"):
         private.restore(key, tmp_path / "out")
     assert not (tmp_path / "out").exists()
+
+
+def test_reuse_exact_compressed_history_and_receipts_without_delta_chain(private, tmp_path):
+    from tools import worker_parts
+
+    def checkpoint(day):
+        data, worker = BytesIO(), BytesIO()
+        with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as archive:
+            historical = zipfile.ZipInfo("raw/old.csv", (2026, 12, day, 7, 11, 10))
+            archive.writestr(historical, b"Same data, different ZIP header" * 32)
+            archive.writestr("metadata/generation_manifest.json", bytes([day]) * 20)
+        with zipfile.ZipFile(worker, "w") as outer:
+            outer.writestr("worker.json", b"{}")
+            outer.writestr("backups/base/generation.zip", data.getvalue())
+            outer.writestr("receipts/" + "c" * 64 + ".json", b"previous")
+            outer.writestr("receipts/" + "d" * 64 + ".json", bytes([day]))
+        return worker.getvalue()
+
+    def save(day):
+        raw = checkpoint(day)
+        pin = store.sha(raw)
+        index = worker_parts.save(raw, pin, private.preserve)
+        layout = json.loads(private.fetch(index))
+        assert worker_parts.restore(index, pin, len(raw), private.fetch) == raw
+        with pytest.raises(ValueError, match="layout"):
+            worker_parts.restore(index, pin, len(raw) - 1, private.fetch)
+        return raw, index, layout
+
+    first, previous, older = save(18)
+    second, current, latest = save(19)
+    assert first != second and older["frame"] != latest["frame"]
+    assert older["history"] == latest["history"] and latest["history"]
+    assert older["spans"][1][2] == latest["spans"][1][2] == store.sha(b"previous")
+    # A new version does not depend on earlier indexes or unrelated earlier bytes.
+    private.client.objects["objects/" + previous] = b"broken"
+    assert worker_parts.restore(current, store.sha(second), len(second), private.fetch) == second
+    private.client.objects["objects/" + latest["history"]] = b"changed"
+    with pytest.raises(ValueError, match="checksum"):
+        worker_parts.restore(current, store.sha(second), len(second), private.fetch)
+
+
+def test_cannot_restore_overlapping_components_or_unbound_archive(private):
+    from tools import worker_parts
+
+    raw = b"old"
+    pin = private.preserve(raw, store.sha(raw))
+    layout = dict(format=1, archive=pin, size=3, frame=pin, history=None, spans=[])
+    for change in (dict(archive="f" * 64), dict(spans=[[4, 5, None]]), dict(spans=[[0, 2, pin]])):
+        modified = store.encode(dict(layout, **change))
+        key = private.preserve(modified, store.sha(modified))
+        with pytest.raises(ValueError):
+            worker_parts.restore(key, pin, 3, private.fetch)
+
+
+def test_existing_unsplit_private_indexes_still_restore(private, tmp_path):
+    files = {"verified.json": private.preserve(b"{}", store.sha(b"{}"))}
+    archive = b"old bytes"
+    files["initial/worker.zip"] = private.preserve(archive, store.sha(archive))
+    index = store.encode(dict(previous=None, files=files))
+    pin = private.preserve(index, store.sha(index))
+    assert private.restore(pin, tmp_path / "restored") == files
+    assert (tmp_path / "restored/initial/worker.zip").read_bytes() == archive
