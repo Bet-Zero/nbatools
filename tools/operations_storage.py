@@ -152,12 +152,13 @@ def account_usage():
 class Guard:
     """Bound all transmitted operations, including retries and failed requests."""
 
-    def __init__(self, config, role, usage, *, initialize=False):
+    def __init__(self, config, role, usage, *, initialize=False, read_only=False):
         self.bucket = config.bucket_name
         if (READ_ONLY | WRITERS).get(role) != self.bucket:
             raise ValueError("Wrong storage role")
         self.prefix = f"{config.endpoint_url}/{self.bucket}"
         self.role, self.usage = role, usage
+        self.can_write = not read_only and role in WRITERS
         self.counts = Counter()
         self.limit = (
             60_000_000 if self.bucket == PUBLIC else 150_000_000 if initialize else 45_000_000
@@ -183,7 +184,7 @@ class Guard:
             key.startswith("generations/") if public else re.fullmatch("objects/[a-f0-9]{64}", key)
         )
         method = request.method
-        if not key and method == "GET" and self.role in WRITERS:
+        if not key and method == "GET" and self.can_write:
             params = parse_qs(target.query, keep_blank_values=True)
             if params.get("list-type") != ["2"] or params.keys() - {
                 "list-type",
@@ -201,7 +202,7 @@ class Guard:
             "x-id=HeadObject",
         ):
             kind = "read"
-        elif method == "PUT" and self.role in WRITERS and target.query in ("", "x-id=PutObject"):
+        elif method == "PUT" and self.can_write and target.query in ("", "x-id=PutObject"):
             headers = request.headers
             size = int(
                 headers.get("X-Amz-Decoded-Content-Length", headers.get("Content-Length", -1))
@@ -283,7 +284,7 @@ class BoundedClient:
         self._raw.close()
 
 
-def connect(role, usage, *, initialize=False):
+def connect(role, usage, *, initialize=False, read_only=False):
     if not usage.check():
         raise ValueError("Missing account allowance")
     account = os.environ["R2_ACCOUNT_ID"]
@@ -293,7 +294,7 @@ def connect(role, usage, *, initialize=False):
     if not re.fullmatch("[a-f0-9]{32}", account) or not key or not secret:
         raise ValueError("Missing protected access")
     config = R2Config(account, key, secret, (READ_ONLY | WRITERS)[role])
-    guard = Guard(config, role, usage, initialize=initialize)
+    guard = Guard(config, role, usage, initialize=initialize, read_only=read_only)
     return BoundedClient(create_r2_client(config, query_io_timeout=60), guard)
 
 

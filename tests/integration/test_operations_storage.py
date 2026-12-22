@@ -76,11 +76,11 @@ def test_manual_consumption_statement_expires_and_cannot_be_code():
         storage.Usage.manual(f"{recent - 12000},4900000000,600,150000")
 
 
-def client(monkeypatch, role):
+def client(monkeypatch, role, *, read_only=False):
     monkeypatch.setenv("R2_ACCOUNT_ID", "1" * 32)
     monkeypatch.setenv(role + "_ACCESS_KEY_ID", "example")
     monkeypatch.setenv(role + "_SECRET_ACCESS_KEY", "example")
-    target = storage.connect(role, USAGE)
+    target = storage.connect(role, USAGE, read_only=read_only)
     assert role + "_SECRET_ACCESS_KEY" not in storage.os.environ
 
     def stop(**kwargs):
@@ -92,6 +92,17 @@ def client(monkeypatch, role):
 
 class Offline(Exception):
     pass
+
+
+@pytest.mark.parametrize("role", ["RECOVERY", "DAILY"])
+def test_preflight_can_only_read_even_with_a_publisher_key(monkeypatch, role):
+    c = client(monkeypatch, role, read_only=True)
+    bucket = c.guard.bucket
+    head = storage.worker_recovery.HEAD if role == "RECOVERY" else storage.POINTER
+    with pytest.raises(Offline):
+        c.get_object(Bucket=bucket, Key=head)
+    with pytest.raises(ValueError):
+        c.put_object(Bucket=bucket, Key=head, Body=b"x", IfMatch='"valid"')
 
 
 @pytest.mark.parametrize("role", ["DAILY", "STAGE", "RECOVERY", "BACKUP"])
