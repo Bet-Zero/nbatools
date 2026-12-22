@@ -1,18 +1,12 @@
-# Runtime data is served from the active immutable R2 generation.
-data/
-
-# Local evidence, audit workspaces, and generated repo analysis are never part
-# of a Vercel source upload.
-outputs/
-working/
-archive/
-graphify-out/
-
-# Local environments and caches.
+.env*
 .venv/
-node_modules/
-frontend/node_modules/
+**/node_modules/
+**/__pycache__/
 .pytest_cache/
 .ruff_cache/
-.testmondata*
-**/__pycache__/
+/data/
+docs/
+tests/
+outputs/
+archive/
+*.bundle

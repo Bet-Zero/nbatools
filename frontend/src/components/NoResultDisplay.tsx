@@ -11,7 +11,6 @@ import {
   isMetricUnavailableNoResult,
   qualifiedSnapshotCutoff,
   readableNoResultMessage,
-  unsupportedBoundaryTitle,
 } from "./noResultDisplayUtils";
 import styles from "./NoResultDisplay.module.css";
 
@@ -49,7 +48,6 @@ function stateProfile(
   reason: string | null | undefined,
   status: string,
   metricUnavailable = false,
-  boundaryTitle: string | null = null,
   participationUnverified = false,
 ): StateProfile {
   if (reason === "unrouted") {
@@ -58,7 +56,7 @@ function stateProfile(
       title: "Can't answer that one yet",
       label: "Outside coverage",
       message:
-        "This isn't a question the engine knows how to answer yet. It covers stat questions about players, teams, games, and seasons — try rephrasing, or pick a starter query.",
+        "Search could not interpret this question.",
       badgeVariant: "warning",
     };
   }
@@ -89,17 +87,6 @@ function stateProfile(
       title: "Unavailable Metric",
       label: "Metric unavailable",
       message: "The requested metric is not available in the current dataset.",
-      badgeVariant: "warning",
-    };
-  }
-
-  if (reason === "filter_not_supported" && boundaryTitle) {
-    return {
-      variant: "unsupported",
-      title: boundaryTitle,
-      label: "Unsupported boundary",
-      message:
-        "The requested filter or metric is not available in the current dataset.",
       badgeVariant: "warning",
     };
   }
@@ -197,8 +184,7 @@ export default function NoResultDisplay({
   const profile = stateProfile(
     reason,
     status,
-    isMetricUnavailableNoResult(reason, metadata, detailTexts),
-    unsupportedBoundaryTitle(metadata),
+    isMetricUnavailableNoResult(reason, detailTexts),
     (reason === "unsupported" || reason === "filter_not_supported") &&
       hasUnverifiedParticipation(metadata, detailTexts),
   );
@@ -208,7 +194,7 @@ export default function NoResultDisplay({
     metadata,
     detailTexts,
   );
-  const guidance = buildNoResultGuidance(reason, status, metadata, detailTexts);
+  const guidance = buildNoResultGuidance(reason, status, metadata);
   const diagnosticDetails = isDebugMode
     ? buildDiagnosticDetails({
         reason,

@@ -1,0 +1,102 @@
+"""Bounded views of one calculation, shared by command line and HTTP."""
+
+from dataclasses import replace
+from typing import Self
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic_core import to_jsonable_python
+
+from nbatools.data.data_source import data_generation_context
+from nbatools.engine.analysis import AnalysisRequest
+from nbatools.engine.models import PlayerGameRequest
+from nbatools.engine.player_games import execute
+from nbatools.engine.study.models import Name, StudyRequest
+from nbatools.engine.summary import unit
+
+
+class GenerationChanged(Exception):
+    """The active generation changed after the first page."""
+
+
+class Page(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    request: StudyRequest | AnalysisRequest | PlayerGameRequest
+    view: Name | None = None
+    generation: str | None = Field(default=None, min_length=1, max_length=160)
+    offset: int = Field(default=0, strict=True, ge=0, le=1_000_000)
+    page_size: int = Field(default=20, strict=True, ge=1, le=50)
+    drill: int | None = Field(default=None, strict=True, ge=0, le=1_000_000)
+
+    @model_validator(mode="after")
+    def require_version(self) -> Self:
+        if self.view is not None and (
+            not isinstance(self.request, StudyRequest)
+            or self.view not in {s.name for s in self.request.stages}
+        ):
+            raise ValueError("Select an existing stage")
+        if (self.view or self.offset or self.drill is not None) and not self.generation:
+            raise ValueError("Paging and inspection require a generation")
+        return self
+
+
+def resolved_request(request: PlayerGameRequest | StudyRequest) -> dict:
+    """Compact optional properties while keeping resolved groups and rank explicit."""
+    if isinstance(request, StudyRequest):
+        return request.model_dump(mode="json", exclude_defaults=True)
+    data = request.model_dump(mode="json", exclude_none=True, exclude={"steps"})
+    data["rank"] = request.rank
+    if request.basis == "game":
+        data.pop("basis")
+    if request.sequence != "rolling":
+        data.pop("overlap")
+    data["steps"] = [s.model_dump(mode="json", exclude_defaults=True) for s in request.steps]
+    return data
+
+
+def answer(page: Page) -> dict:
+    # Client versions are preconditions only. They never select a storage path.
+    with data_generation_context() as active:
+        if page.generation is not None and page.generation != active:
+            raise GenerationChanged
+        if isinstance(page.request, StudyRequest):
+            from nbatools.engine.study.result import study_page
+
+            content = to_jsonable_python(study_page(page, active))
+            content["request"] = resolved_request(page.request)
+            return content
+        start, stop = page.offset, page.offset + page.page_size
+        result = execute(
+            page.request,
+            drill=page.drill,
+            group_slice=slice(start, stop),
+            game_slice=slice(start, stop) if page.drill is not None else slice(0, 5),
+        )
+    if page.drill is None:
+        visible = result.group_count
+        if page.request.calculation != "games" and page.request.limit:
+            visible = min(visible, page.request.limit)
+        more = visible > stop
+        rows = tuple(
+            replace(
+                row,
+                game_ids=row.game_ids[: len(row.value)]
+                if isinstance(row.value, tuple)
+                else row.game_ids[:100],
+            )
+            for row in result.rows
+        )
+    else:
+        row = result.rows[0]
+        more = len(row.game_ids) > stop
+        rows = (replace(row, game_ids=row.game_ids[start:stop]),)
+    content = to_jsonable_python(replace(result, rows=rows))
+    content["request"] = resolved_request(page.request)
+    return dict(
+        content,
+        offset=start,
+        page_size=page.page_size,
+        drill=page.drill,
+        has_more=more,
+        unit=unit(page.request),
+    )

@@ -1,0 +1,393 @@
+# Development and release
+
+Use Python 3.12, uv, Make and the Node version in `.nvmrc`. Run commands from
+the repository root. `make setup` installs locked dependencies into `.venv`
+and `frontend/node_modules`. Never commit local environments or data outputs.
+
+| Command | What it verifies |
+| --- | --- |
+| `make check` | Python lint and formatting, frontend lint |
+| `make test` | Offline source replay, data integrity, independent calculations, HTTP protections and integration |
+| `make test-data` | Historical coverage, real answers, source consistency and temporary rebuilds using a [restored generation](data.md) |
+| `make test-web` | React behavior including drafts, error states and result layouts with isolated inputs |
+| `make build` | TypeScript and the production frontend bundle |
+
+For a focused check run `.venv/bin/python -m pytest tests/statistics` or
+`npm --prefix frontend test -- src/test/resultRenderer`. Keep real source
+checks marked `needs_data`. Use controlled rows for calculations and
+small independent source extracts for known answers. Keep pure
+interpretation tests in `tests/interpretation/` free of NBA files and network
+access. Integration tests may use an isolated restored generation.
+
+Run `.venv/bin/nbatools-cli --help` for data operations. After building the
+website, run `.venv/bin/nbatools-api` for the local website and API. For
+frontend development, use `npm --prefix frontend run dev` alongside the API.
+With a selected generation, the CLI accepts JSON directly or on stdin.
+
+```sh
+echo '{"season":"2025-26","season_type":"Regular Season","steps":[{"wl":"W"},{"stat":"ast","min_value":5}],"metric":"pts","calculation":"average","rank":"desc","minimum":10}' | .venv/bin/nbatools-cli structured-query -
+```
+
+The equivalent English request is
+`.venv/bin/nbatools-cli query "Who averaged the most points in wins with at least five assists in 2025–26, minimum 10 such games?"`.
+
+Pipe the same JSON into `.venv/bin/python -m tools.measure_search` for local cold
+and warm response time, file opens, peak RSS and uncompressed response bytes.
+
+## Player-game checks
+
+Run the offline examples and negative controls with
+`.venv/bin/python -m pytest -q tests/engine tests/statistics`.
+After [restoring the pinned generation](data.md#reproduce-the-held-generation),
+keep the three exported variables in the same shell and run both commands.
+
+```sh
+.venv/bin/python -m tools.player_game_examples
+.venv/bin/python -m pytest -q -m needs_data -s tests/engine
+```
+
+The [independent check](../tests/engine/test_real_games.py) derives winners from
+final scores and orders exact fractions from raw player rows.
+[Additional combinations](../tests/engine/test_combinations.py) check game IDs,
+window order, group limits and ties. Test supported and missing sources on the
+[held and rebuilt generations](data.md). Compare the two HTTP adapters and
+both inputs. In Chromium at 375 and 1366 px, verify answers, keyboard and touch,
+paging, log inspection, edits, saved questions, reopened links, export scope,
+zero matches, ambiguity, timeout and stale-response recovery.
+
+To repeat the larger milestone checks without a data generation, run
+`.venv/bin/python tests/engine/test_milestone_histories.py 2100 900`.
+The two seeds cover 2,100 scoring and rebound trials and 900 shooting
+trials. Each uses every resolution of the disputed appearances in that
+fixture. Check the displayed values, IDs, rank, cutoff and later stages
+against the independently enumerated histories.
+
+### Reproduce the action sample offline
+
+Start with the [held generation](data.md#reproduce-the-held-generation). The
+[three-game extract](../tests/fixtures/verified/actions) retains 17 source
+fields and all 1,750 records from the public Apache 2.0 archive. It omits
+play descriptions and names. Resolve identities from the held final boxes.
+The following commands create a separate local review generation in a new
+directory. Allow about 410 MiB for the local copy. No network, credentials,
+active pointer or other rebuild inputs are needed.
+
+```sh
+.venv/bin/python -m pytest -q tests/integration/test_review_actions.py
+base="$NBATOOLS_DATA_ROOT/data/generations/$NBATOOLS_DATA_GENERATION"
+work="$(mktemp -d)/actions"
+generation=$(.venv/bin/python -m tools.review_actions --base "$base" --work "$work") || exit 1
+(
+  export DATA_SOURCE=local NBATOOLS_DATA_ROOT="$work" NBATOOLS_DATA_GENERATION="$generation"
+  .venv/bin/python -m pytest -q -m needs_data tests/engine/test_action_studies.py \
+    tests/engine/test_court.py::test_clutch_actors_and_before_action_margin
+  .venv/bin/nbatools-cli query "Top 5 players by assisted corner threes by shooter and passer in games 0022500003 0022500622 and 0022500726"
+)
+```
+
+The tool checks the held manifest and source hashes, replays the existing
+normalizer, checks both sides and player credits and validates the new tree.
+To verify all three projections against an independently obtained pinned
+archive, add `--archive /path/to/cdnnba_2025.tar.xz` when creating a fresh
+review directory. The [source notice](../tests/fixtures/verified/actions/NOTICE)
+and [per-game pins](../tools/review_actions.py) identify the upstream bytes.
+Without that archive all three games can be checked against their pins
+and the final boxes, but the upstream extraction cannot be independently
+repeated. This layer exercises actions, shots and assists only. The clocks
+candidate includes additional evidence and has its own manifest.
+
+## Performance and costs
+
+Measure in fresh processes after a change to readers, selection, ranking or
+serialization. Include the opening leaderboard, a multi-season participation
+filter and a career. Use `tools.measure_search` with the same JSON the client
+sends. The first call includes application imports. The second reuses process
+caches. File opens include verification. Local timings cannot establish network
+or platform latency.
+
+To repeat the largest regular-season period checks, select a restored local
+generation, then run each command from the repository root.
+
+```sh
+for scope in quarters halves; do
+  .venv/bin/python tests/engine/period_scaling.py "$scope" | .venv/bin/python -m tools.measure_search
+done
+for copies in 1 2 3 4; do
+  .venv/bin/python tests/engine/period_scaling.py "$copies"
+done
+```
+
+The first loop uses both real seasons. The second substitutes disjoint copies
+of the verified 2025–26 regular season in memory and scales the attempt floor.
+Compare the normalized leaderboard hashes for one through three copies. The
+fourth must stop at the 300,000-record limit. This tests expansion, memory and
+ranking on controlled inputs. It cannot measure remote reads or certify other
+seasons.
+
+The query functions have 1,024 MiB and 20 seconds. The native handler allows
+17 seconds including a 0.5-second response reserve. Keep serialized replies
+below the [platform limit](https://vercel.com/docs/functions/limitations) and
+measure actual hosted cold and warm queries before switching. Confirm the
+account's remaining function, build and bandwidth allowances. Local checks
+cannot verify billing headroom.
+
+The retained measurements use local files through December 10.
+The opening English question, participation filter and career query took
+1.15/0.08, 1.25/0.43 and 2.29/1.67 seconds cold/warm. Their cold responses
+were 22,792, 10,616 and 3,655 bytes. Peak memory was below 232 MiB across
+these cases. The separate cold object-store simulation needed 7, 12 and
+50 reads respectively. The broadest rate request peaked at 582,340 KiB
+on its warm run and disclosed incomplete evidence.
+
+## Release checks
+
+CI checks PRs against `main`, the clean successor and the accepted A, B/C and D
+branches. Automatic Git deployments are disabled for every branch.
+Use a full clone and read-only CI.
+Run the five checks above after `make setup`, then both audits.
+
+```sh
+npm --prefix frontend audit --omit=dev --audit-level=low
+npm --prefix frontend audit --audit-level=low
+```
+
+The [earlier worker checks](https://github.com/Bet-Zero/nbatools/commit/506778206e48ba0365dac2b0f596cde0d5141f3b)
+remain relevant. A separate **simulation** added a game and applied a later
+scorer correction after restoring the worker. Both layouts and both input
+paths showed Anthony Davis's assists change from 55 to 62 to 61. The current
+[live archive check](data.md#start-from-the-complete-product) is independent
+of that exercise.
+
+On December 15 a clean local build ran the ten Python 3.12 handlers from
+`@vercel/python` 42.0.0 with the production frontend built on Node 24. It
+used a signed loopback object store with the prepared physical keys and the
+real reader. The largest unpacked function was 219,233,877 bytes. The opening
+search took 1.81 / 0.08 seconds cold / warm in English and 0.92 / 0.06
+structured. The two-season quarter board took 4.80 / 1.40 seconds with
+a 16,150-byte reply. Three concurrent replies agreed, a fourth received 429
+and a subsequent request succeeded. Peak RSS was 377 MiB. A delayed storage
+read returned 504 and a retry recovered. These checks cannot establish hosted
+build size, placement, cache reuse, cost or speed.
+
+## Release decision
+
+**Transition in progress, December 22, 2026.** The owner approved the rebuild.
+The [production alias](https://nbatools.vercel.app) still points to
+[deployment GPCV7jZK](https://vercel.com/zeros-projects-686e97fc/nbatools/GPCV7jZKeBqZyjFsDAzKBQccCjio)
+at `4868e8bcb171ac11d1542b48340e618e8a39357b`. Its database is
+`qualified-current-core-2026-v2-20261205`, 327 finals through December 4.
+The [production monitor](https://github.com/Bet-Zero/nbatools/actions/workflows/production-monitor.yml)
+and monthly restore remain scheduled until the handoff. The rebuilt daily
+publisher is still disabled. A green PR does not establish a live release.
+
+The accepted website and engine come from
+[`8a4b2032`](https://github.com/Bet-Zero/nbatools/commit/8a4b20322bbe978b4d11eb7e07912d45a6a73757).
+The [prior checkpoint](https://github.com/Bet-Zero/nbatools/blob/72073dd91c402d2770d20719a5483cea360ed378/docs/development.md#release-decision)
+includes the later recovery work, protected preview procedure and 99 hosted
+checks. [GitHub restored the private workers and verified 990 files](https://github.com/Bet-Zero/nbatools/actions/runs/50947520118).
+For that 424-game snapshot through December 20, follow [read-only setup](data.md#read-only-development)
+using `--pin daily-current-138cc28e1416bd05f70c3455 b3ec4074617fed28543242f337eb26bff4de27b22c3c3e54f7b277aba8e7d122`.
+Never activate an expired preview or rerun the original staging actions.
+
+### Deploy deliberately
+
+- Git deployments are disabled in [vercel.json](../vercel.json). Use only the
+  [existing project](https://vercel.com/zeros-projects-686e97fc/nbatools)
+  and an authorized deployment of the exact reviewed Git revision. For a
+  team-protected preview scope `NBATOOLS_DATA_GENERATION` and
+  `NBATOOLS_PREVIEW_CANDIDATE_MANIFEST` to that preview branch. Check anonymous
+  blocking and use [the preview verifier](../tools/preview_verification.py).
+  Production follows R2, with no generation or preview override. Keep only
+  the site reader there. Never upload a local working directory or worker state.
+- Before a release check account-wide [Vercel usage](https://vercel.com/zeros-projects-686e97fc/~/usage),
+  builds and deployments, R2 Standard storage and requests, and free public
+  GitHub runners. Allow for retries, other projects and restore operations.
+  No upgrades, paid requests, new hosting or overages. Confirm the previous
+  deployment remains available to the owner for Instant Rollback.
+- For this transition restore the verified worker at its original commit,
+  [renew and preserve it](data.md#verify-the-first-release), then independently
+  read it back. Run the [access check](https://github.com/Bet-Zero/nbatools/actions/workflows/daily-access.yml)
+  on the merged revision after CI. It checks both environment policies and
+  separate account identities using reads only. A successful read does not
+  prove write authority.
+- Deploy the reviewed main revision first. Before switching data, verify the
+  alias, website, old answers and accurate stale status. The rebuilt handlers
+  support the older generation. Require `/freshness` to report the deployed
+  `application_revision`, `active_generation` and `manifest_sha256`. Prevent
+  unrelated main changes until the manual release completes.
+- Dispatch [protected release](https://github.com/Bet-Zero/nbatools/actions/workflows/production-release.yml)
+  on main with `activate`, the new aggregate decision and a reviewed R2 snapshot
+  `epoch,bytes,classA,classB` from [the account query](../tools/operations_storage.py).
+  Use the oldest latest storage timestamp across buckets. Verify these figures
+  and the exact SHA before owner approval. The main-only `r2-publication` gate
+  requires the repository owner with no admin bypass. Use a fresh run, never
+  a rerun. A clean runner reproduces the private qualification, verifies
+  previous files, creates missing immutable objects and reassembles the
+  candidate by fresh reads. It checks the live alias, switches conditionally,
+  then compares four raw-record answers, health, freshness and readiness.
+- After success exercise both search paths, evidence, browser interactions,
+  errors and exports on desktop and mobile. Repeat default read-only setup
+  on a clean checkout. Then [enable and verify daily operation](data.md#daily-operation).
+  Record the release SHA, deployment, registration and first natural change here.
+
+### Rollback
+
+Stop daily publishing before manual intervention. Preserve all versions and
+private evidence. The initial rollback anchor is
+`dpl_GPCV7jZKeBqZyjFsDAzKBQccCjio` with [backup 47599250351](https://github.com/Bet-Zero/nbatools/releases/tag/cloud-backup-47599250351).
+The [release adapter](../tools/production_release.py) contains the exact original
+pointer, ETag digest and independent answer fingerprint. All 791 R2 files
+matched the recovered archive on December 22. The original pointer SHA-256 is
+`fb3b1cdb58c7febf9da47974760870bbb75012b568dda37ca7d0cd7c2f14e68f`.
+
+A failed first live check restores those bytes conditionally. For an interrupted
+first switch dispatch the same protected workflow with `restore`, the identical
+decision and a fresh account reading. It refuses a different successor. For
+later updates use the [private journal](data.md#daily-operation) and that update's
+own verified predecessor. Never force a pointer or reuse an old ETag.
+Restore data before returning to an older incompatible application. In Vercel
+use [Instant Rollback](https://vercel.com/docs/deployments/rollback-production-deployment)
+to the previous production deployment. Recheck the alias, cutoff, actual
+freshness and representative answers. The December 4 baseline has 82
+Wembanyama blocks, a 17–5 Lakers record and 2,085 Jokić points in 2023–24.
+
+## Expansion checkpoint
+
+Claude passed A at `14066bbf` (identical public tree `8386032e`) and
+[B/C in #855](https://github.com/Bet-Zero/nbatools/pull/855#issuecomment-7707579762)
+at `4e40d5371007b5d5189e2d1b5e19aab7a716f8bb`. The owner accepted Claude's
+[final pass on D and the full A–D foundation](https://github.com/Bet-Zero/nbatools/pull/857#issuecomment-7732950738)
+at `67fd65353051b646e6afa6bba978519f78a3f01d`. All three required corrections
+passed. Claude reproduced the held snapshot and [offline actions](#reproduce-the-action-sample-offline).
+The separate clocks rebuild and hosted behavior were outside that verification.
+The agreed foundation is complete. Keep [pandas](#local-calculator-comparison).
+
+Use the [release checkpoint](#release-decision) for operations. The accepted
+statistical scope and future product work are separate from deployment.
+
+For future work, the review notes conservative bounds for omitted subjects,
+extremes and disputed non-shot credits, window cost as conflicts grow,
+range-only display above eight changing columns and overly broad conflict
+notes. Keep full scoring verification ahead of event scoring. Validation
+copy and some English period outcomes were outside the focused recheck.
+[Draft #856](https://github.com/Bet-Zero/nbatools/pull/856) at `945ccc8f`
+stays inactive pending confirmed included Claude access and separately
+authorized, deployment-safe default-branch setup.
+
+## Stat-line checks
+
+Run `.venv/bin/python -m pytest -q tests/engine/test_stat_lines.py tests/interpretation/test_stat_line_language.py`
+and, with the data variables set, `.venv/bin/python -m pytest -q -m needs_data tests/engine/test_real_stat_lines.py tests/integration/test_http_transports.py`.
+The builder, English, CLI and structured HTTP endpoint all use the same
+[analysis schema](architecture.md#versioned-game-analysis). For example, pass
+this body to `.venv/bin/nbatools-cli structured-query -` on stdin.
+
+```json
+{
+  "season": "2024-25", "season_type": "Regular Season",
+  "group_by": ["player", "team"], "rank": "desc",
+  "analysis": {
+    "version": "1", "measures": ["avg_pts", "avg_reb", "total_fg3a", "fg3_pct"],
+    "minimums": [{"stat": "games", "minimum": 20, "by": ["player", "team"]}],
+    "having": [{"column": "avg_pts", "op": "ge", "value": 12}],
+    "rank_by": "avg_pts", "within": ["team"], "top": 3
+  }
+}
+```
+
+### Local calculator comparison
+
+Keep the verified index and pandas. The local experiment covers a positive
+box predicate, grouped totals, unique sample pairs and opponent set matches.
+Selection order, participation, group assignments, eligibility, ranking,
+paging and evidence stay in the app. No alternate route, DuckDB dependency
+or prepared data is added to the public runtime.
+
+**B/C recheck.** At `44610574ced570e91ab1c20079c1801701a85f48` on
+`clocks-92425ddae92e39a0e060630d`, each cell is median cold/warm seconds
+from three fresh Linux processes, rotating execution order. All 72 full
+response hashes matched within workloads, including uncertainty and ties.
+
+| Workload | Index | Index + DuckDB | Parquet | Parquet + DuckDB | Response bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Playoff gains, eight seasons | 1.801 / 0.975 | 1.725 / 1.035 | 1.928 / 1.362 | 1.803 / 1.321 | 27,332 |
+| Repeat qualifiers, six seasons | 1.389 / 0.855 | 1.496 / 0.975 | 1.830 / 1.089 | 1.630 / 0.972 | 3,679 |
+| English wins example above | 0.916 / 0.099 | 1.008 / 0.092 | 1.015 / 0.085 | 0.923 / 0.110 | 22,792 |
+
+Use the [playoff comparison](product.md#compare-and-calculate-locally) for 2018–19
+through 2025–26 by player and season. Keep the 50/10 floors at that grain,
+positive PPG gain and maintained FG%. Return the top 15 with PPG, FG%, FGA,
+RPG, APG, FTA/FGA, points and 3P% on both sides. Repeat qualifiers is the
+2018–19 through 2023–24 top-five defense question with both 25 PPG and 7 APG.
+
+Index reads took 362 and 180 ms cold (5.86 and 7.51 MB of distinct files).
+Pandas totals and matching took 4.8 and 4.2 ms against 34.8 and 24.8 ms with
+DuckDB. The 76 ms cold gain on comparison was smaller than the difference
+in import time. Indexed cold CPU seconds were 2.19/2.11 and 1.80/1.91 for
+pandas/DuckDB. Median warm peak RSS grew from 244 to 294 MiB and 216 to
+263 MiB. Parquet plus DuckDB reached 422 and 388 MiB. The same four modes
+matched on 15 additional checks including drills, refusals, three overlapping
+queries, a forced timeout and subsequent recovery. Revisit if a workload
+spends material time in operations the calculator can replace.
+
+**Delivery A baseline.** At `ed3736b2` on `clocks-92425ddae92e39a0e060630d` each cell below is median
+cold/warm seconds from three fresh Linux processes, one repeat per process,
+20 groups per page. The timer includes imports, validation, admission, reading,
+calculation and JSON serialization. All 96 full response hashes matched within
+each workload. Wall time includes local filesystem caching.
+
+| Workload | Index | Index + DuckDB | Parquet | Parquet + DuckDB | Response bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| English wins example above | 0.830 / 0.056 | 0.793 / 0.100 | 0.883 / 0.120 | 0.829 / 0.158 | 22,792 |
+| Opening stat line, structured | 0.517 / 0.041 | 0.607 / 0.068 | 0.597 / 0.067 | 0.606 / 0.077 | 8,566 |
+| 40-point losses, distinct games | 3.506 / 2.555 | 3.180 / 2.506 | 4.212 / 3.654 | 3.834 / 3.664 | 3,754 |
+| Playoff team leaders | 1.335 / 0.915 | 1.441 / 0.876 | 1.441 / 0.894 | 1.475 / 0.986 | 29,713 |
+
+Both broad samples span 1996–97 through 2025–26. The playoff board uses games
+with a point, grouped by player, team and season. It requires 5 games, 40 FGA
+and 3 RPG, then takes the top three FG% ranks per team-season with ties. It
+also returns PPG, APG, RPG, total turnovers, 3P%, FT%, 3PA and FGA. The 1,217
+rows include one extra tie. With the index, median cold read time was 318 ms.
+The measured predicate and reductions took 2.2 ms in pandas versus 18.2 ms in
+DuckDB. Cold process CPU was 1.74 versus 1.81 seconds. On 40-point losses the
+index opened 35 distinct files (18.4 MB) cold. The Parquet partition payload
+was 12.1 MB, but verification, reading and type restoration took 1.51 seconds
+versus 1.03 seconds for the index. Median warm peak RSS was 433, 471, 560 and
+572 MiB respectively.
+
+Four more paired trials on the indexed broad searches also matched. Across
+seven pairs, the 40-point search took 3.151 / 2.529 seconds with pandas
+and 3.095 / 2.506 with DuckDB. The grouped search took 1.335 / 0.872
+and 1.441 / 0.892 respectively. The small difference on the loss search
+was within run-to-run variation. DuckDB used about 38–48 MiB more memory
+warm. The timed work only replaces a few milliseconds of arithmetic.
+The A workloads excluded joins. Neither experiment replaces the whole engine with SQL.
+
+To repeat, select the [local candidate](data.md#rebuild-the-candidate) and
+run in a fresh shell with a private scratch directory. DuckDB 2.0.1 used
+68 MiB installed. Preparing and comparing all 60 partitions exactly took
+12.2 seconds and 14 MiB including receipts. Use the same body in every mode.
+The tool reports logical source bytes and prepared payload separately.
+
+```sh
+scratch=$(mktemp -d)
+uv pip install --target "$scratch/lib" duckdb==2.0.1
+export PYTHONPATH="$scratch/lib"
+for competition in "Regular Season" Playoffs; do
+  .venv/bin/python -m tools.measure_calculator "$scratch" 1996 2025 "$competition"
+done
+for mode in baseline duckdb parquet parquet-duckdb; do
+  .venv/bin/python -m tools.measure_search "$mode" "$scratch" < request.json
+done
+```
+
+The optional tool uses one restricted connection per admitted request, one
+thread, 128 MiB calculator memory, no spill and the shared deadline. It checks
+partition hashes, inventory, generation, schema and definition version. All
+modes agreed on drills, empty results, uncertain appearances, ties, refusals
+and changed-generation errors. Three overlapping searches (both broad queries
+and a common one) completed. A forced 25 ms timeout returned 504 and the
+following short and broad answers matched their original digests. A direct
+deadline test also interrupted active SQL. Hash and generation mismatches and
+an unlisted file were refused. Hosted
+latency, deployment size and free capacity remain unverified.

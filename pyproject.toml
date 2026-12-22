@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "nbatools"
 version = "0.8.0"
-description = "Local-first NBA analytics CLI — query player/team stats with natural language or structured commands."
+description = "NBA data acquisition, validation, recovery and website."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"
@@ -21,6 +21,8 @@ classifiers = [
 ]
 dependencies = [
     "pandas>=2.2",
+    "numpy>=1.26",
+    "requests>=2.32",
     "pydantic>=2.0",
     "typer>=0.12",
     "nba_api>=1.5",
@@ -35,16 +37,13 @@ api = [
 ]
 dev = [
     "pytest>=8.0",
-    "pytest-xdist>=3.5",
-    "pytest-testmon>=2.1",
     "ruff>=0.5",
-    "pre-commit>=3.7",
     "httpx>=0.28",
 ]
 
 [project.scripts]
-nbatools-cli = "nbatools.cli:app"
-nbatools-api = "nbatools.api_cli:main"
+nbatools-cli = "nbatools.cli.main:app"
+nbatools-api = "nbatools.cli.api_cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -54,19 +53,9 @@ nbatools = ["ui/dist/**"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-n auto"
+addopts = "-m 'not needs_data' --strict-markers"
 xfail_strict = true
-markers = [
-    "slow: marks tests as slow (deselect with '-m \"not slow\"')",
-    "needs_data: skip when local CSV data files are not available",
-    "fixture_data: runs against the committed synthetic query fixture (qa/fixtures/query_engine_sample)",
-    "served_seasons: reads the latest season from the data under test instead of the fallback",
-    "parser: pure parsing, entity resolution, boolean query parsing",
-    "query: natural query routing, intent detection, orchestration",
-    "engine: core command computation, metrics, records, streaks, pipeline",
-    "api: HTTP API layer tests",
-    "output: formatting, result contracts, export",
-]
+markers = ["needs_data: requires an independent, restored NBA generation"]
 
 [tool.ruff]
 line-length = 100

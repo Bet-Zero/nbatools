@@ -1,0 +1,528 @@
+import SourceRecord from "./SourceRecord";
+import type { SearchPage } from "../../api/search";
+import type { Identity, StudyResult, StudyRow, Support } from "../../api/study";
+import { Button } from "../../design-system";
+import {
+  describeStage,
+  readable,
+  sampleScope,
+  shapes,
+  type Shape,
+} from "../../lib/studies";
+import ResultActions from "../ResultActions";
+import ResultShell from "../results/primitives/ResultShell";
+import styles from "./Study.module.css";
+
+type Props = {
+  result: StudyResult;
+  onOpen: (page: SearchPage) => void;
+  onPage: (page: SearchPage) => void;
+  onBack?(): void;
+};
+function name(row: Identity) {
+  return (
+    Object.entries(row.labels)
+      .map(([key, value]) => {
+        if (key === "period_result") return "Period " + value;
+        if (key === "outcome" && "period_result" in row.labels)
+          return "Final " + value;
+        if (key === "passer") return "Passer " + value;
+        return value;
+      })
+      .join(" · ") || "All groups"
+  );
+}
+function columnLabel(result: StudyResult, key: string) {
+  const names = key.split(".");
+  const id = names.pop()!;
+  const label = result.columns[key].label;
+  return [
+    ...names,
+    label === id ? readable(id) : label.replace(/per Q$/, "per quarter"),
+  ].join(" · ");
+}
+function format(v: number | string | null, unit: string, precision: number) {
+  if (v === null) return "—";
+  if (typeof v === "string") return v;
+  if (unit === "fraction" || unit === "relative change")
+    return (v * 100).toFixed(2) + "%";
+  if (unit === "percentage points") return v.toFixed(2) + " pp";
+  return v.toLocaleString("en-US", { maximumFractionDigits: precision });
+}
+function Value({ r, k, row }: { r: StudyResult; k: string; row: StudyRow }) {
+  const c = r.columns[k];
+  const display = (v: string | number | null) => format(v, c.unit, c.precision);
+  const unsure = row.evidence.uncertain_measures.includes(k);
+  const inputs = row.rate_inputs[k];
+  const ranges = row.evidence.rate_ranges?.[k];
+  const parts = inputs?.map((value, i) => ranges?.[i]?.join("–") ?? value);
+  const interval = row.evidence.value_ranges[k];
+  const missing = row.missing.includes(k);
+  return (
+    <>
+      {unsure
+        ? "No exact value"
+        : missing
+          ? "Missing"
+        : row.values[k] === null
+          ? row.context.empty
+            ? "—"
+            : "Undefined"
+          : display(row.values[k])}
+      {parts?.some((v) => v != null) && (
+        <small>{parts.map((v) => v ?? "unknown").join(" / ")}</small>
+      )}
+      {unsure && (
+        <small className={styles.warn}>
+          {interval
+            ? (missing ? "Within " : "Possible ") + interval.map(display).join("–")
+            : "May change"}
+        </small>
+      )}
+    </>
+  );
+}
+
+function Abbreviated({ row, shape }: { row: StudyRow; shape?: Shape }) {
+  const position = row.evidence.verified_rank;
+  return (
+    <div className={styles.box}>
+      <strong>
+        {name(row)}
+        {position != null &&
+          " · " + (row.rank == null ? "Provisional rank " : "Rank ") + position}
+        {row.tied && row.tied > 1 ? " · " + row.tied + " tied" : null}
+      </strong>
+      <span>
+        {Object.entries(row.values)
+          .map(([k, v]) => {
+            const interval = row.evidence.value_ranges[k];
+            const display = (x: number | string | null) =>
+              typeof x === "number" ? Number(x.toFixed(5)) : (x ?? "—");
+            const value = interval
+              ? "within " + interval.map(display).join("–")
+              : row.evidence.uncertain_measures.includes(k)
+                ? "no exact value"
+                : display(v);
+            return (shape?.labels[k] ?? readable(k)) + " " + value;
+          })
+          .join(" · ")}
+      </span>
+      {row.context.as_of_date && (
+        <small>
+          Season through {row.context.as_of_date} · {row.context.games_played}{" "}
+          games
+        </small>
+      )}
+      {!row.evidence.membership_complete && (
+        <small className={styles.warn}>Membership uncertain</small>
+      )}
+    </div>
+  );
+}
+
+function Evidence({
+  record,
+  sources,
+}: {
+  record: Support;
+  sources: Map<string, Shape>;
+}) {
+  const g = record.game;
+  return (
+    <article className={styles.box}>
+      <strong>
+        {record.stage}
+        {g && " · " + g.game_date + " · " + (g.player_name ?? g.team_abbr)}
+      </strong>
+      {g && <SourceRecord record={record} game={g} />}
+      {record.rating && <Abbreviated row={record.rating} />}
+      {record.links?.map((l) => (
+        <div key={l.stage}>
+          <small>Matched through {l.stage}</small>
+          <Abbreviated row={l.row} shape={sources.get(l.stage)} />
+        </div>
+      ))}
+    </article>
+  );
+}
+
+export default function StudyAnswer({
+  result: r,
+  onBack,
+  onOpen,
+  onPage,
+}: Props) {
+  const page = {
+    request: r.request,
+    generation: r.generation,
+    view: r.view,
+    page_size: r.page_size,
+  };
+  const sources = shapes(r.request.stages);
+  const current = r.request.stages.find((s) => s.name === r.view)!;
+  const note = r.stages.find((s) => s.name === r.view)!;
+  const total = r.support?.count ?? r.group_count;
+  const ranking = current.rank;
+  const nouns: Record<string, string> = {
+    player: "player",
+    team: "team",
+    season: "season",
+    move: "team change",
+    window: "window",
+  };
+  const noun = note.keys.includes("move")
+    ? "team change"
+    : note.keys.includes("window")
+      ? "window"
+      : note.keys.length === 1
+        ? (nouns[note.keys[0]] ?? "group")
+        : "group";
+  const preferred = [
+    ranking?.column,
+    ...(ranking?.percentile ? ["percentile"] : []),
+    ...(current.compute ?? []).map((f) => f.id),
+  ];
+  const columns = [
+    ...new Set([
+      ...preferred.filter((v): v is string => !!v),
+      ...Object.keys(r.columns),
+    ]),
+  ];
+  const inspect = (i: number) => onOpen({ ...page, drill: i });
+  const move = (offset: number) =>
+    onPage({ ...page, offset, drill: r.drill ?? undefined });
+  return (
+    <ResultShell>
+      <section aria-label="Analysis result" className={styles.answer}>
+        {onBack && (
+          <div>
+            <Button size="sm" onClick={onBack}>
+              ← Back to results
+            </Button>
+          </div>
+        )}
+        <div className={styles.header}>
+          <div className={styles.row}>
+            <h2>
+              {r.drill != null
+                ? name(r.rows[0])
+                : r.group_count === 0
+                  ? r.complete
+                    ? "No qualifying groups"
+                    : "No confirmed groups"
+                  : r.group_count.toLocaleString() +
+                    " " +
+                    (r.group_count === 1 ? noun : noun + "s")}
+            </h2>
+            <span>Definitions v{r.definition_version}</span>
+          </div>
+          {r.request.stages.slice(0, r.stages.indexOf(note)).map((s) => (
+            <p key={s.name}>
+              <b>{s.name}</b> · {sampleScope(s, sources.get(s.name))}
+            </p>
+          ))}
+          <p>{describeStage(current, sources.get(current.name))}</p>
+          <nav aria-label="Analysis steps" className={styles.row}>
+            {r.stages.map((s, i) => (
+              <Button
+                size="sm"
+                key={s.name}
+                aria-current={s.name === r.view ? "step" : undefined}
+                variant={s.name === r.view ? "primary" : "secondary"}
+                onClick={() => {
+                  if (s.name !== r.view || r.drill != null)
+                    onOpen({ ...page, view: s.name });
+                }}
+                aria-disabled={s.name === r.view && r.drill == null}
+              >
+                {i + 1}. {s.name} · {s.groups}
+              </Button>
+            ))}
+          </nav>
+        </div>
+        {(!r.complete || !!r.notes.length) && (
+          <div role="note" className={r.complete ? styles.hint : styles.notice}>
+            {!r.complete && (
+              <strong>
+                Partial coverage ·{" "}
+                {!r.membership_complete
+                  ? "The qualifying groups may change."
+                  : r.rank_complete === false
+                    ? "Membership confirmed. Ranks or ties may change."
+                    : r.rank_complete
+                      ? "Ranks confirmed. Check the marked values."
+                      : "Membership confirmed. Check the marked values."}
+              </strong>
+            )}
+            {r.notes.map((n, i) => (
+              <p key={i}>{n}</p>
+            ))}
+            {!!r.withheld?.length && (
+              <p>Withheld from this calculation · {r.withheld.map(name).join(", ")}.</p>
+            )}
+            {!!r.possible_entrants.length && (
+              <p>
+                Possible additions include{" "}
+                {r.possible_entrants.map(name).join(", ")}.
+              </p>
+            )}
+          </div>
+        )}
+        <details className={styles.section}>
+          <summary>Samples, exclusions and definitions</summary>
+          <div className={styles.stack}>
+            {r.stages.map((s, i) => (
+              <div key={s.name} className={styles.box}>
+                <strong>
+                  {s.name} · {s.groups} groups ·{" "}
+                  {s.complete ? "Confirmed" : "Partial"}
+                  {s.cutoff && " · through " + s.cutoff}
+                </strong>
+                <p>{describeStage(r.request.stages[i], sources.get(s.name))}</p>
+                {Object.entries(s.excluded).map(([key, n]) =>
+                  n > 0 ? (
+                    <p key={key}>
+                      {readable(key)} · {n}
+                    </p>
+                  ) : null,
+                )}
+                {s.notes.map((text, j) => (
+                  <p key={j}>{text}</p>
+                ))}
+              </div>
+            ))}
+            {Object.entries(r.columns).map(([k, c]) => (
+              <p key={k}>
+                <strong>
+                  {columnLabel(r, k)} · {c.unit}
+                </strong>{" "}
+                {c.definition}
+                {c.denominator ? " · Basis " + c.denominator : ""}
+              </p>
+            ))}
+            <p>
+              Source through {r.cutoff} · {r.generation}. A link reopens this
+              version if it is still current. Saved searches use the latest
+              available data.
+            </p>
+          </div>
+        </details>
+        {Object.entries(r.unmatched).map(([key, items]) =>
+          items.length ? (
+            <details className={styles.section} key={key}>
+              <summary>
+                {note.excluded[key + "_unmatched"]} unmatched in {key}
+              </summary>
+              <p>
+                {items.map(name).join(", ")}
+                {items.length < note.excluded[key + "_unmatched"] ? " …" : ""}.
+                Open {key} to inspect that sample.
+              </p>
+            </details>
+          ) : null,
+        )}
+        <ResultActions result={r} />
+        {!!r.rows.length && (
+          <div
+            className={styles.scroll}
+            role="region"
+            aria-label="Grouped values"
+            tabIndex={0}
+          >
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">
+                    {ranking ? "Rank · " : ""}
+                    {note.keys.map(readable).join(" · ") || "Group"}
+                  </th>
+                  {columns.map((k) => (
+                    <th scope="col" key={k}>
+                      {columnLabel(r, k)}
+                      <small>{r.columns[k].unit}</small>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {r.rows.map((row, i) => {
+                  const e = row.evidence;
+                  return (
+                    <tr key={i}>
+                      <th scope="row">
+                        {(e.verified_rank != null || e.rank_range) && (
+                          <div>
+                            {e.verified_rank}
+                            {!e.position_complete && (
+                              <small className={styles.warn}>
+                                {e.verified_rank == null
+                                  ? "Possible rank "
+                                  : "Provisional "}
+                                {e.rank_range?.join("–")}
+                              </small>
+                            )}
+                            {!e.ties_complete ? (
+                              <small className={styles.warn}>
+                                Ties uncertain
+                              </small>
+                            ) : row.tied && row.tied > 1 ? (
+                              " · " + row.tied + " tied"
+                            ) : null}
+                          </div>
+                        )}
+                        {r.drill != null || row.context.empty ? (
+                          name(row)
+                        ) : (
+                          <button
+                            type="button"
+                            className={styles.link}
+                            onClick={() => inspect(r.offset + i)}
+                          >
+                            {name(row)}
+                          </button>
+                        )}
+                        {!!row.context.empty && (
+                          <small>No qualifying games</small>
+                        )}
+                        {!!row.context.subtotal && <small>Subtotal</small>}
+                        {!!row.context.from_team && (
+                          <small>
+                            {row.context.from_team} → {row.context.to_team} ·{" "}
+                            {row.context.change_date}
+                          </small>
+                        )}
+                        {!e.membership_complete && (
+                          <small className={styles.warn}>
+                            {!e.eligibility_complete
+                              ? "May not qualify"
+                              : "Membership uncertain"}
+                          </small>
+                        )}
+                        {Object.entries(row.context)
+                          .filter(
+                            ([k]) =>
+                              ![
+                                "empty",
+                                "subtotal",
+                                "from_team",
+                                "to_team",
+                                "change_date",
+                                "team_abbr",
+                              ].includes(k),
+                          )
+                          .map(([k, v]) => (
+                            <small key={k}>
+                              {readable(k)} {v}
+                            </small>
+                          ))}
+                      </th>
+                      {columns.map((k) => (
+                        <td key={k}>
+                          <Value r={r} row={row} k={k} />
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {r.rows.length === 1 && r.rows[0].evidence.outcomes && (
+          <details className={styles.section}>
+            <summary>Possible combinations</summary>
+            <ul>
+              {r.rows[0].evidence.outcomes.map((values, i) => (
+                <li key={i}>
+                  {Object.entries(values)
+                    .map(([k, v]) => {
+                      const c = r.columns[k];
+                      const value = v === null ? "undefined" : format(v, c.unit, c.precision);
+                      return columnLabel(r, k) + " " + value;
+                    })
+                    .join(" · ")}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        {r.support && (
+          <>
+            {r.support.scope && <p>{r.support.scope}</p>}
+            {r.support.links.length > 0 && (
+              <details className={styles.section}>
+                <summary>
+                  Contributing groups · {r.support.linked_groups}
+                </summary>
+                {r.support.links.map((l, i) => (
+                  <div key={i}>
+                    <small>{l.stage}</small>
+                    <Abbreviated row={l.row} shape={sources.get(l.stage)} />
+                  </div>
+                ))}
+                {r.support.linked_groups > r.support.links.length && (
+                  <p>
+                    Showing the first {r.support.links.length}. Explore the
+                    preceding steps for the full sets.
+                  </p>
+                )}
+              </details>
+            )}
+            <h3>Supporting records · {r.support.count}</h3>
+            <div className={styles.records}>
+              {r.support.records.map((record, i) => (
+                <Evidence key={i} record={record} sources={sources} />
+              ))}
+            </div>
+          </>
+        )}
+        {!!total && (
+          <nav aria-label="Analysis pages" className={styles.row}>
+            <Button
+              size="sm"
+              disabled={!r.offset}
+              onClick={() => move(Math.max(0, r.offset - r.page_size))}
+            >
+              Previous
+            </Button>
+            <span>
+              {r.offset + 1}–{Math.min(total, r.offset + r.page_size)} of{" "}
+              {total}
+            </span>
+            <Button
+              size="sm"
+              disabled={!r.has_more}
+              onClick={() => move(r.offset + r.page_size)}
+            >
+              Next
+            </Button>
+            <label>
+              Page size{" "}
+              <select
+                value={r.page_size}
+                onChange={(e) =>
+                  onPage({
+                    ...page,
+                    drill: r.drill ?? undefined,
+                    offset: 0,
+                    page_size: Number(e.target.value),
+                  })
+                }
+              >
+                {[...new Set([5, 10, 20, 50, r.page_size])]
+                  .sort((a, b) => a - b)
+                  .map((n) => (
+                    <option key={n}>{n}</option>
+                  ))}
+              </select>
+            </label>
+          </nav>
+        )}
+        <small>
+          Through {r.cutoff} · {r.generation}
+        </small>
+      </section>
+    </ResultShell>
+  );
+}

@@ -15,10 +15,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from nbatools.commands._player_identity import player_name_key
-from nbatools.commands.pipeline.pull_player_game_availability import validate_publication
-from nbatools.commands.pipeline.structured_participation import ARCHIVE, stage_structured_game
-from nbatools.data_source import data_exists, data_generation_context, data_glob, data_path
+from nbatools.data.data_source import data_exists, data_generation_context, data_glob, data_path
+from nbatools.data.identity.players import player_name_key
+from nbatools.pipeline.pull_player_game_availability import validate_publication
+from nbatools.pipeline.structured_participation import ARCHIVE, stage_structured_game
 from tools.availability_overlay import binding, preserve_cells, verify_append
 
 SOURCES = "raw/player_game_availability_sources/"
@@ -213,7 +213,10 @@ def build_stage(
         if len(entries) != len(manifest["files"]):
             raise ValueError("Duplicate manifest paths")
         root, baseline = work / "data", {}
-        from nbatools.participation_source_packs import packed_sources_from_manifest, unpack_sources
+        from nbatools.data.participation_source_packs import (
+            packed_sources_from_manifest,
+            unpack_sources,
+        )
 
         def read(relative):
             return data_path("data/" + relative).read_bytes()

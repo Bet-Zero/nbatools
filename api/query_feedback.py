@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from nbatools.admission_control import AdmissionRejected
-from nbatools.vercel_functions import query_feedback_response
-from nbatools.vercel_http import JsonHandler
+from nbatools.http.admission_control import AdmissionRejected
+from nbatools.http.api_handlers import query_feedback_response
+from nbatools.http.vercel_http import JsonHandler
 
 
 class handler(JsonHandler):
-    """Persist query feedback and diagnostics."""
+    """Process an explicit feedback submission."""
 
     allowed_method = "POST"
 

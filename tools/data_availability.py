@@ -19,17 +19,21 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from nbatools.commands.ops.served_coverage import _SEASON_FILE, _SLICE_FILE, _TYPE_LABELS
-from nbatools.commands.pipeline.generation_publication import _resolve_r2_target
-from nbatools.commands.pipeline.pull_player_game_availability import COLUMNS as AVAILABILITY_COLUMNS
-from nbatools.commands.source_invariants import validate_team_game_pair_invariants
-from nbatools.commands.validation_control import DATASET_SPECS, STANDARD_PERIOD_WINDOWS, DatasetSpec
-from nbatools.data_source import (
+from nbatools.data.data_source import (
     current_data_generation,
     data_generation_context,
     data_path,
     data_prefetch,
 )
+from nbatools.data.validation.source_invariants import validate_team_game_pair_invariants
+from nbatools.data.validation.validation_control import (
+    DATASET_SPECS,
+    STANDARD_PERIOD_WINDOWS,
+    DatasetSpec,
+)
+from nbatools.operations.served_coverage import _SEASON_FILE, _SLICE_FILE, _TYPE_LABELS
+from nbatools.pipeline.generation_publication import _resolve_r2_target
+from nbatools.pipeline.pull_player_game_availability import COLUMNS as AVAILABILITY_COLUMNS
 from tools.cloud_backup import inventory as manifest_inventory
 from tools.r2_publication import verify_pointer_manifest
 
@@ -316,7 +320,7 @@ def scan_generation(manifest, path_for, *, origin, evidence):
     }
 
 
-def staged_inventory(root=ROOT / "working/nba-tools-completion-program/cloud-operations"):
+def staged_inventory(root=ROOT / "data/reference/cloud-operations"):
     result = []
     for path in sorted(root.glob("*-receipt.json")):
         receipt = json.loads(path.read_text())
@@ -329,11 +333,16 @@ def staged_inventory(root=ROOT / "working/nba-tools-completion-program/cloud-ope
         if not name:
             continue
         relative = Path(name)
-        allowed_prefix = "working/nba-tools-completion-program/cloud-operations"
+        # A receipt can contain its original signed archive path. Only its basename
+        # is resolved locally, and the pinned digest must still match.
+        allowed_prefixes = {
+            "working/nba-tools-completion-program/cloud-operations",
+            "data/reference/cloud-operations",
+        }
         if (
             relative.is_absolute()
             or ".." in relative.parts
-            or (len(relative.parts) > 1 and str(relative.parent) != allowed_prefix)
+            or (len(relative.parts) > 1 and str(relative.parent) not in allowed_prefixes)
         ):
             raise ValueError(f"Unsafe staged receipt path: {name}")
         zipped = root / relative.name
@@ -348,7 +357,7 @@ def staged_inventory(root=ROOT / "working/nba-tools-completion-program/cloud-ope
         result.append(
             {
                 "location": "development_staging_in_git",
-                "bundle": name,
+                "bundle": relative.name,
                 "sha256": bundle["sha256"],
                 "dataset_paths": members,
                 "canonical_paths": [

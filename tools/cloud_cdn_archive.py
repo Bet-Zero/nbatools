@@ -18,23 +18,23 @@ from pathlib import Path
 import pandas as pd
 import requests
 
-from nbatools.commands.pipeline.generation_publication import (
-    GENERATION_MANIFEST_PATH,
-    _build_staged_generation,
-    validate_staged_generation,
-)
-from nbatools.commands.pipeline.pull_play_by_play_events import normalize_play_by_play_events
-from nbatools.commands.pipeline.validate_raw import validate_play_by_play_events_df
-from nbatools.commands.source_invariants import (
+from nbatools.data.validation.source_invariants import (
     apply_play_by_play_trust_decisions,
     expected_game_terminal_states,
 )
-from nbatools.commands.validation_control import (
+from nbatools.data.validation.validation_control import (
     DATASET_SPECS,
     build_slice_manifest,
     validate_manifest_document,
     write_slice_manifest,
 )
+from nbatools.pipeline.generation_publication import (
+    GENERATION_MANIFEST_PATH,
+    _build_staged_generation,
+    validate_staged_generation,
+)
+from nbatools.pipeline.pull_play_by_play_events import normalize_play_by_play_events
+from nbatools.pipeline.validate_raw import validate_play_by_play_events_df
 
 REVISION = "e829d4678be1e075f99e5d41a1c5f97089be446b"
 ARCHIVE_URL = (
@@ -75,6 +75,11 @@ class _CapturedLines:
 
 
 def selected_source(archive_bytes: bytes) -> bytes:
+    return selected_sources(archive_bytes, {"0022500003": 605})["0022500003"]
+
+
+def selected_sources(archive_bytes: bytes, expected_rows: dict[str, int]) -> dict[str, bytes]:
+    """Extract only requested original records in one authenticated archive pass."""
     if hashlib.sha256(archive_bytes).hexdigest() != ARCHIVE_SHA256:
         raise ValueError("Pinned source archive checksum mismatch")
     with tarfile.open(fileobj=io.BytesIO(archive_bytes), mode="r:xz") as archive:
@@ -91,19 +96,19 @@ def selected_source(archive_bytes: bytes) -> bytes:
         reader = csv.DictReader(capture)
         if not reader.fieldnames or "gameId" not in reader.fieldnames:
             raise ValueError("Source CSV has no NBA game identity")
-        parts = ["".join(capture.parts)]
+        parts = {gid: ["".join(capture.parts)] for gid in expected_rows}
         capture.parts = []
-        rows = 0
         for row in reader:
-            if row["gameId"] == "22500003":
-                parts.append("".join(capture.parts))
-                rows += 1
-                if rows > 1000:
+            game_id = row["gameId"].zfill(10)
+            if game_id in parts:
+                parts[game_id].append("".join(capture.parts))
+                if len(parts[game_id]) - 1 > min(1000, expected_rows[game_id]):
                     raise ValueError("Selected source exceeds one-game bound")
             capture.parts = []
-        if rows != 605 or archive.next() is not None:
+        counts = {gid: len(rows) - 1 for gid, rows in parts.items()}
+        if counts != expected_rows or archive.next() is not None:
             raise ValueError("Pinned source game/archive inventory changed")
-    return "".join(parts).encode("utf-8")
+    return {gid: "".join(rows).encode("utf-8") for gid, rows in parts.items()}
 
 
 def prepare(destination: Path) -> dict:
@@ -116,7 +121,7 @@ def prepare(destination: Path) -> dict:
     license_url = f"https://raw.githubusercontent.com/shufinskiy/nba_data/{REVISION}/LICENSE"
     (sources / "LICENSE").write_bytes(_download(license_url, 100_000))
     core_bundle = Path(__file__).resolve().parents[1] / (
-        "working/nba-tools-completion-program/cloud-operations/core-archive-staging.zip"
+        "data/reference/cloud-operations/core-archive-staging.zip"
     )
     payload = core_bundle.read_bytes()
     if hashlib.sha256(payload).hexdigest() != CORE_SHA256:

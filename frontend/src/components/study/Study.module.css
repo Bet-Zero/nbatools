@@ -1,0 +1,244 @@
+.answer,
+.stack,
+.stage,
+.section,
+.header,
+.box,
+.records {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+}
+.answer,
+.stack,
+.header,
+.box,
+.records {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.answer {
+  font-variant-numeric: tabular-nums;
+  gap: var(--space-4);
+}
+.header h2,
+.answer h3 {
+  margin: 0;
+  letter-spacing: var(--tracking-tight);
+}
+.header p,
+.stack p,
+.section p,
+.hint p,
+.answer small,
+.stage small,
+.header > .row > span {
+  color: var(--text-secondary);
+  font-size: var(--font-small);
+  font-weight: var(--weight-regular);
+  line-height: 1.55;
+  margin: 0;
+}
+.stage,
+.box,
+.notice,
+.section,
+.scroll {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+}
+.box,
+.notice,
+.section {
+  padding: var(--space-3);
+}
+.stage {
+  padding: var(--space-4);
+  background: var(--bg-card);
+}
+.stage[open] {
+  border-color: var(--border-strong);
+}
+.stage summary,
+.section summary,
+.box summary {
+  cursor: pointer;
+  font-weight: var(--weight-semibold);
+  line-height: 1.5;
+  padding-block: var(--space-1);
+  min-height: 32px;
+}
+.stage[open] > summary,
+.section[open] > summary {
+  margin-bottom: var(--space-3);
+}
+.section > ul {
+  padding-inline-start: 1.25em;
+  font-size: var(--font-small);
+  line-height: 1.55;
+}
+.stage summary small {
+  display: block;
+  margin-top: var(--space-2);
+}
+.step {
+  color: var(--accent-hover);
+  margin-inline: var(--space-1);
+}
+.row,
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+  align-items: end;
+  gap: var(--space-3);
+}
+.fields > * {
+  min-width: 0;
+}
+.row button,
+.fields button,
+.stack button {
+  min-height: 42px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.stack .check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 42px;
+  cursor: pointer;
+}
+.stack .check input {
+  min-height: 20px;
+  width: 20px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+.box {
+  background: var(--bg-elevated);
+  font-size: var(--font-small);
+}
+.scroll {
+  max-width: 100%;
+  overflow: auto;
+  isolation: isolate;
+}
+.scroll table {
+  border-spacing: 0;
+  font-size: var(--font-small);
+  text-align: right;
+  min-width: 100%;
+}
+.scroll th,
+.scroll td {
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+.scroll th:first-child {
+  text-align: left;
+  position: sticky;
+  left: 0;
+  background: var(--bg-card);
+  border-right: 1px solid var(--border-strong);
+  min-width: 140px;
+  max-width: 240px;
+  white-space: normal;
+}
+.scroll thead th {
+  background: var(--bg-elevated);
+  vertical-align: top;
+}
+.scroll tbody tr:hover td {
+  background: var(--bg-elevated);
+}
+.scroll small {
+  display: block;
+}
+.scroll .warn,
+.notice strong {
+  color: var(--warning, #e2b469);
+}
+.notice {
+  border-left: 3px solid var(--warning, #e2b469);
+  font-size: var(--font-small);
+}
+.notice p {
+  margin: var(--space-1) 0 0;
+}
+.link {
+  padding: var(--space-2) 0;
+  min-height: 42px;
+  color: var(--accent-hover);
+  font: inherit;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-align: left;
+}
+.facts {
+  margin: 0;
+}
+.facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
+  padding-block: var(--space-1);
+}
+.facts dt {
+  color: var(--text-secondary);
+}
+.facts dd {
+  margin: 0;
+  text-align: right;
+}
+.records {
+  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+}
+.answer select {
+  color: var(--text-primary);
+  font: inherit;
+  background: var(--bg-input);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  min-height: 40px;
+  padding: var(--space-1);
+}
+@media (max-width: 550px) {
+  .stage,
+  .section,
+  .box {
+    padding: var(--space-2);
+  }
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .scroll th:first-child {
+    min-width: 115px;
+    max-width: 130px;
+  }
+  .scroll thead th:not(:first-child) {
+    min-width: 100px;
+    max-width: 140px;
+    overflow-wrap: break-word;
+    white-space: normal;
+  }
+  .scroll th,
+  .scroll td {
+    padding: var(--space-2);
+  }
+}

@@ -1,0 +1,160 @@
+# NBA Tools
+
+Ask an NBA statistics question in ordinary English or enter the same conditions
+in the compact builder. The answer shows who qualified, which games counted,
+how the statistic was measured and where the evidence ends.
+
+Check the [production website](https://nbatools.vercel.app) and its
+[current cutoff](https://nbatools.vercel.app/freshness). The
+[release checkpoint](development.md#release-decision) distinguishes the live
+version from work under review. [Period and action samples](data.md#records-within-a-game)
+have narrower coverage than game totals.
+
+## Use the website
+
+1. Try “Who averaged the most points in wins with at least five assists in
+   2025–26, minimum 10 such games?” Luka Dončić leads 91 qualifiers at
+   35.37 PPG. His 38 games and 1,344 points stay visible while paging his log.
+2. Select a name to inspect individual games. Look for the score, the player's
+   team that night, the facts behind each filter and any exclusions. Return to
+   the same question, page and scroll position.
+3. Edit the resolved conditions. Raising five to six leaves 59 players. Exactly
+   five leaves nine. Restore the five-assist floor and rank by assists to see Nikola
+   Jokić lead at 11.43 APG. For shooting percentages, you can combine floors
+   such as “minimum 6 such games and 17 attempts.” The builder also accepts direct IDs.
+4. Save the question privately on this browser. In Saved Queries, use **Load**
+   to change filters, then search and select **Update saved**. **Edit** opens
+   the label, tags and other saved details. Pin favorites, export a backup before
+   clearing local data and import validated files to move between browsers.
+   A saved English “this season” follows the calendar on rerun.
+5. Copy a link for a reproducible question. It includes resolved dates and IDs.
+   The website checks the data version when reopening the link. Inspect the raw
+   answer or export JSON, text or CSV. Check the scope on the export before
+   treating a page as the entire log.
+
+**Edit search** opens the conditions behind an answer. Switching between
+**Ask a question**, **Game builder** and **Compare & calculate** resumes
+each editor's own draft while the page stays open. Conditions stay with their
+original draft. Editing a result or loading a saved search replaces the draft
+in the corresponding editor. Save a search before reloading or leaving the site.
+
+## Try stat lines locally
+
+Ask “Which players averaged at least 25 points, 7 rebounds and 7 assists over
+50 or more regular-season games in 2024–25? Include shooting percentages and
+turnovers.” Open a name for the games. Choose **Edit search** to change a
+cutoff, add a road-game filter or rank by assists. Starting from scratch,
+choose **Builder → Build a stat line**.
+
+For a separate leaderboard on each team try “Top 3 players per team by
+average points in 2024–25, minimum 20 games per team. Include assists and
+turnovers.” Try “Rank teams by average assists and total steals in road
+losses in the 2024 playoffs, minimum 2 games. Include FT% and turnovers.”
+Use the builder for other combinations. **Filter games** tests individual
+games. **Filter calculated columns** tests the result for a whole group.
+To compare records, try “Rank teams by win percentage and average rebounds
+in 2024–25 road games, minimum 20 games. Include wins and losses.”
+
+Try “Top 5 by true shooting in 2023–24, minimum 500 FGA” or “Top 10 FG%
+in 2002–03, minimum 20 games.” These requests include ties at the cutoff.
+In 2002–03 the first nine places are secure. Tenth shows the position on
+verified games and a possible range. Change the season to 2008–09. All ten
+positions are secure even though one percentage can change. The table,
+supporting games and exports distinguish confirmed and provisional results.
+A **Verified** game count can increase as appearances are resolved.
+
+Saved stat lines retain their resolved settings, including seasons. Running
+one again uses the latest available data. Copy a link for a generation-checked
+page or export JSON to preserve the actual answer.
+
+## Compare and calculate locally
+
+Choose **Compare & calculate** and load a starting example. Each step is
+editable. Open a sample to set its own competition, dates, game conditions,
+measures and minimums. Use **Add step** to calculate on the result, compare
+samples, summarize groups or use an earlier set or date to select games.
+Changing the page size leaves every step's input intact.
+
+Use **Record type** to select a game, a period, shots or clutch actions.
+For all quarters or both halves, group and qualify separately by period.
+Load **Q3 starts before and after the first team change** to see a date
+from one step filter two later samples. The date is the first appearance
+for the new team in the selected games. An official transaction date would
+require separate evidence.
+
+Try these questions in English, then **Edit search** to change one rule.
+
+- “Top 5 increases in points per game from regular season to playoffs in
+  2023-24 minimum 50 regular season games and 10 playoff games without a
+  drop in FG%.” Change the second minimum or remove the shooting test.
+- “Who averaged a triple-double in 2024-25 minimum 30 games?” Inspect the
+  five category tests. Or try “Top 5 players by share of team points in
+  wins in 2023-24 minimum 20 games.”
+- “Each player's best 5-game scoring stretch in 2023-24.” Switch to a team
+  clock and group by team as well. Compare with “Points in Nikola Jokic's
+  first 100 career appearances before age 21 from 2015-16 through 2016-17.”
+- “Assists per game for LeBron James after reaching 1000 points in 2022-23.”
+  Inspect the milestone, the date it supplies and the games after it.
+  You can also use “before reaching”, “through reaching” or “from reaching”.
+  Try “Points per game for Jordan Goodwin before reaching 207 points in
+  2023-24.” Both histories give 40 games. Expand **Possible combinations**
+  for the two averages, 4.95 and 5.15, and the dates that go with them.
+  The game log shows one possible history and identifies its scope.
+- “Which players averaged 25+ points and 7+ assists against top 5 defenses in
+  at least 3 seasons from 2018-19 through 2023-24 minimum 5 games per season?”
+  Dončić has five such seasons, Young four and Jokić three. Remove the assist
+  test to get 15 players. Open the first step to see ties in the defense rankings.
+
+For periods, try “Top 5 bench players by fourth quarter points per game in
+2024-25 road wins minimum 15 games include FG% and rebounds.” Wins apply to the
+final game. The minimum counts fourth quarters played. Or use “Top 5 players by
+fourth quarter eFG% in wins after losing the third quarter in 2024-25 minimum
+35 FGA.” Inspect the qualifying team games and fourth-quarter shooting totals
+separately. Compare “Top 3 teams per quarter by average points in 2024-25”
+with “Top 5 increases in points per game from the first quarter to the fourth
+quarter in the 2025-26 playoffs minimum 10 games each.”
+
+For an uncertain period credit, try “Houston second quarter field goal
+attempts in 2025-26.” The 82 periods are confirmed. The total is bounded at
+1,837–1,838 and the average at 22.40–22.41. Open the game log to inspect the
+disputed credit in game 0022500792.
+
+The rebuilt sample and the [local three-game replay](development.md#reproduce-the-action-sample-offline)
+have checked shot and clutch records. Try “Top 5 players
+by total corner threes in games 0022500003 0022500622 and 0022500726 include
+3P% and attempts.” Change it to “Top 5 players by assisted corner threes by
+shooter and passer in games 0022500003 0022500622 and 0022500726.” Passers
+receive credit on makes only. The data cannot establish attempts by passer.
+Open a pair to inspect the plays, then export the page to retain each action
+number. A clutch filter checks the margin before the play (at most five
+points) with 5:00 or less left in Q4 or any overtime. Inspection shows the
+score before and after the play. See [which seasons and games are covered](data.md#records-within-a-game).
+
+Choose a step above the result to see its full table. Select a row to see
+the records and links to earlier groups. The sample details explain exclusions,
+unmatched groups, units and minimums. A position or a list of names can be
+confirmed even when a value has a range. A partial table keeps the requested
+cutoff. If a corrected credit cannot be assigned to a specific period,
+the table can show a range of attempts and a range of percentages.
+CSV leaves the exact value blank and JSON returns null. Saved searches rerun
+on current data. Links retain the generation and page. JSON, text and CSV
+export the displayed page with the resolved analysis.
+See [definitions](statistics.md#comparisons-and-time-windows).
+
+## What counts as a completed answer
+
+- Preserve the subject, opponent, statistic, competition, time, conditions,
+  grouping and order. Ask for clarification when different readings matter.
+  Unsupported clauses remain visible. Editing a question invalidates its old answer.
+- Show the source cutoff, units, sample, qualification minimum, ties and
+  exclusions. A partial answer can help explore the available evidence.
+  Missing games can change the order of a leaderboard.
+- Separate a valid zero from an unavailable measurement. An unsupported
+  question remains unanswered. Keep the input through clarification, service
+  failures and timeouts.
+- Verify answers against source arithmetic or independent examples. See the
+  [basketball rules and coverage](statistics.md), [data guide](data.md) and
+  [release checks](development.md).
+
+The product covers search and saved questions. Player profiles, salary and trade
+tools, scouting and simulations are outside this release.

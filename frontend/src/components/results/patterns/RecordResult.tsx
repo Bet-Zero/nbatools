@@ -595,7 +595,7 @@ function teamRecordSentence(
     row,
     metadata,
   );
-  const context = recordContext(row, metadata, data.query, {
+  const context = recordContext(row, metadata, {
     suppressSeason: Boolean(opponentGroup && /playoff teams/i.test(opponentGroup)),
     suppressSeasonType: Boolean(opponentGroup),
   });
@@ -647,7 +647,8 @@ function recordLeaderboardSentence(
 ): string {
   const decade = textValue(row, "decade");
   const decadeContext = decade ? ` in the ${decade}` : "";
-  const since = sinceContext(data.query);
+  const start = data.result?.metadata.start_season;
+  const since = start ? ` since ${start}` : "";
   const metricValue = formatProseValue(row[metric], metric);
 
   if (metric === "wins") {
@@ -703,30 +704,6 @@ function recordLeaderboardMetric(
     metadataText(metadata, "stat") ?? metadataText(metadata, "metric");
   if (stat && rows.some((row) => hasValue(row[stat]))) return stat;
 
-  const query =
-    `${data.query ?? ""} ${metadata?.query_text ?? ""}`.toLowerCase();
-  if (
-    /\b(losses|worst)\b/.test(query) &&
-    rows.some((row) => hasValue(row.losses))
-  ) {
-    return "losses";
-  }
-  if (
-    /\b(winningest|most wins|wins)\b/.test(query) &&
-    rows.some((row) => hasValue(row.wins))
-  ) {
-    return "wins";
-  }
-  if (
-    /\b(win pct|winning percentage|winning pct|best record)\b/.test(query) &&
-    rows.some((row) => hasValue(row.win_pct))
-  ) {
-    return "win_pct";
-  }
-  if (/\b(games played|most games)\b/.test(query)) {
-    if (rows.some((row) => hasValue(row.games_played))) return "games_played";
-    if (rows.some((row) => hasValue(row.games))) return "games";
-  }
   if (rows.some((row) => hasValue(row.wins))) return "wins";
   if (rows.some((row) => hasValue(row.win_pct))) return "win_pct";
   return (
@@ -739,13 +716,8 @@ function recordLeaderboardMetric(
 function recordContext(
   row: SectionRow,
   metadata: ResultMetadata | undefined,
-  query: string,
   options: { suppressSeason?: boolean; suppressSeasonType?: boolean } = {},
 ): string {
-  if (!options.suppressSeason && /\bthis season\b/i.test(query)) {
-    return " this season";
-  }
-
   const season = metadataText(metadata, "season");
   const seasonType = options.suppressSeasonType
     ? null
@@ -817,11 +789,6 @@ function matchupContext(
     : "";
   const range = rangeFromMetadataOrNotices(metadata, data);
   return `${gameType}${range ? ` from ${range.start} through ${range.end}` : ""}`;
-}
-
-function sinceContext(query: string): string {
-  const match = query.match(/\bsince\s+(\d{4})\b/i);
-  return match ? ` since ${match[1]}` : "";
 }
 
 function MatchupIdentity({ teams }: { teams: TeamDisplay[] }) {

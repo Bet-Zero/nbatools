@@ -1,0 +1,950 @@
+import catalog from "../../../api/statLines.json";
+import type { ColumnId } from "../../../api/search";
+import {
+  metricLabels,
+  sequences,
+  type GameResult,
+  type ResultRow,
+  type Sample,
+  type SearchPage,
+} from "../../../api/search";
+import { Button } from "../../../design-system";
+import {
+  describeScope,
+  calculationLabel,
+  calculationLabels,
+  postseason,
+  groupLabels,
+  metricLabel,
+  groups,
+  independent,
+  rates,
+  percentages,
+  winContext,
+  shownLog,
+  rateBasis,
+  ratings,
+} from "../../../lib/search";
+import {
+  amount,
+  plural,
+  valueText,
+  placement,
+  displayUnit,
+} from "../../../lib/resultDisplay";
+import SupportingGames from "./SupportingGames";
+import ResultActions from "../../ResultActions";
+import RawJsonToggle from "../../RawJsonToggle";
+import ResultHero from "../primitives/ResultHero";
+import ResultShell from "../primitives/ResultShell";
+import ResultTable, { type ResultTableColumn } from "../primitives/ResultTable";
+import styles from "./GameAnswer.module.css";
+
+function identity(row: ResultRow) {
+  return (
+    row.label ||
+    [row.player_name || row.team_name, row.venue].filter(Boolean).join(" · ") ||
+    "All matches"
+  );
+}
+function playerTeams(row: ResultRow) {
+  if (!row.player_id || row.team_id || !row.team_abbrs?.length) return null;
+  return <small className={styles.teams}>{row.team_abbrs.join(" · ")}</small>;
+}
+function dateRange(sample: Sample) {
+  if (!sample.start_date || !sample.end_date) return "";
+  return sample.start_date === sample.end_date
+    ? sample.start_date
+    : sample.start_date + " to " + sample.end_date;
+}
+function rowNoun(result: GameResult, sample: Sample) {
+  if (result.request.period === "OT") return "overtime game";
+  if (result.request.period) return "period";
+  if (sample.games == null || sample.games === sample.performances)
+    return "game";
+  return result.request.subject === "team" ? "team game" : "performance";
+}
+function basisText(result: GameResult, row: ResultRow) {
+  const ranges = row.evidence?.rate_ranges?.[result.request.metric];
+  const { numerator, denominator } = row.sample;
+  return [numerator, denominator].map(
+    (v, i) => ranges?.[i]?.map(amount).join("–") ?? amount(v),
+  );
+}
+function totalText(result: GameResult, row: ResultRow) {
+  const key = "total_" + result.request.metric;
+  const range = row.evidence?.value_ranges[key];
+  if (range && row.evidence?.uncertain_measures.includes(key))
+    return (row.evidence.missing?.includes(key) ? "Within " : "Possible ") +
+      range.map(amount).join("–");
+  return row.sample.total == null ? "" : amount(row.sample.total);
+}
+function sampleText(result: GameResult, sample: Sample, row?: ResultRow) {
+  const { metric, calculation, basis } = result.request;
+  const total = row ? totalText(result, row) : sample.total == null ? "" : amount(sample.total);
+  if (basis === "lineup")
+    return (
+      "Five players · " + amount(sample.totals?.minutes) + " lineup minutes"
+    );
+  return [
+    basis === "clutch" &&
+      sample.totals?.clutch_events != null &&
+      plural(sample.totals.clutch_events, "credited action"),
+    basis === "on_off" && amount(sample.totals?.minutes) + " minutes",
+    plural(sample.performances, rowNoun(result, sample)),
+    calculation !== "record" &&
+      sample.wins != null &&
+      sample.losses != null &&
+      (calculation === "games" || sample.players > 1) &&
+      amount(sample.wins) + "–" + amount(sample.losses) + " W–L",
+    !total || independent.has(calculation) || basis === "on_off"
+      ? ""
+      : total +
+        " " +
+        metricLabel(metric, result.request.period).toLowerCase(),
+    row?.evidence?.rate_ranges?.[metric]
+      ? basisText(result, row).join(" / ")
+      : (calculation !== "average" && calculation !== "rate") ||
+          sample.numerator == null ||
+          sample.denominator == null
+        ? ""
+        : amount(sample.numerator) +
+          "/" +
+          amount(sample.denominator) +
+          (sample.denominator ? "" : " · rate undefined"),
+    dateRange(sample),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function counts(result: GameResult, sample: Sample, qualifier = false) {
+  if (result.request.basis === "lineup")
+    return [
+      plural(sample.performances, "lineup"),
+      plural(sample.players, "player"),
+      plural(sample.teams ?? 0, "team"),
+    ].join(" · ");
+  if (result.request.basis === "on_off")
+    return [
+      plural(sample.players, "player"),
+      plural(sample.games ?? 0, "matched game"),
+    ].join(" · ");
+  const { request, group_count } = result;
+  const franchises =
+    qualifier &&
+    request.subject === "team" &&
+    request.season_type === "Playoffs" &&
+    (request.calculation === "appearances" ||
+      postseason.has(request.calculation));
+  const population = request.subject === "team" ? sample.teams : sample.players;
+  return [
+    franchises && plural(group_count, "franchise"),
+    population != null &&
+      (franchises
+        ? plural(population, "team") + " with games"
+        : plural(
+            population,
+            qualifier ? "qualifier" : (request.subject ?? "player"),
+          )),
+    result.request.subject !== "team" &&
+      plural(sample.performances, "performance"),
+    sample.team_games != null && plural(sample.team_games, "team game"),
+    sample.games != null && plural(sample.games, "NBA game"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function headlineValue(result: GameResult, named: ResultRow) {
+  const { request } = result;
+  const unit = displayUnit(result);
+  const rate =
+    percentages.has(request.metric) && !independent.has(request.calculation);
+  const rating =
+    ratings.has(request.metric) && !independent.has(request.calculation);
+  const value = valueText(result, named);
+  const countUnit =
+    value === "1"
+      ? unit
+          .replace(
+            /(game|period|performance|player|season|run|win|title|appearance|minute)s\b/,
+            "$1",
+          )
+          .replace(/\blosses\b/, "loss")
+      : unit;
+  const label = rating
+    ? metricLabels[request.metric]
+    : rate
+      ? unit.replace("%", winContext.has(request.metric) ? "rate" : "").trim()
+      : countUnit.replaceAll("_", " ");
+  return (
+    <strong className={styles.measure}>
+      {value}{" "}
+      {label.includes(" ") ? (
+        <span className={styles.unit}>{label}</span>
+      ) : (
+        label
+      )}
+    </strong>
+  );
+}
+
+function pairTitle(result: GameResult) {
+  const { request, rows, group_count, drill } = result;
+  const court = request.basis === "on_off";
+  const by = groups(request);
+  const subject = request.subject ?? "player";
+  if (
+    drill != null ||
+    (!court && !request.split_by_player) ||
+    group_count !== 2 ||
+    rows.length !== 2 ||
+    by.length !== 1 ||
+    by[0] !== subject ||
+    (court && request.calculation === "games")
+  )
+    return null;
+  const field = court ? "presence_state" : "presence";
+  const yes = court ? "on" : "with";
+  const no = court ? "off" : "without";
+  const present = rows.find((row) => row.group?.[field] === yes);
+  const absent = rows.find((row) => row.group?.[field] === no);
+  const id = subject === "team" ? "team_id" : "player_id";
+  if (!present || !absent || !present[id] || present[id] !== absent[id])
+    return null;
+  const player = subject === "player";
+  const showSize =
+    request.calculation !== "games" && request.calculation !== "count";
+  return (
+    <>
+      <span className={styles.name}>
+        {player ? present.player_name : present.team_name}
+        {player &&
+          present.team_abbrs?.join() === absent.team_abbrs?.join() &&
+          playerTeams(present)}
+      </span>
+      {court || request.calculation === "record" ? (
+        <>
+          <strong className={styles.measure}>
+            {valueText(result, present)}
+          </strong>{" "}
+          {yes}
+          {" · "}
+          <strong className={styles.measure}>
+            {valueText(result, absent)}
+          </strong>{" "}
+          {no}
+          {court && (
+            <span className={styles.detail}>
+              {metricLabels[request.metric]} · {displayUnit(result)}
+            </span>
+          )}
+        </>
+      ) : (
+        <span className={styles.comparison}>
+          {[present, absent].map((row) => (
+            <span key={row.group?.presence}>
+              <span className={styles.detail}>
+                {row === present ? "With" : "Without"}
+                {showSize && " · " + plural(row.sample.performances, "game")}
+              </span>
+              {headlineValue(result, row)}
+            </span>
+          ))}
+        </span>
+      )}
+    </>
+  );
+}
+
+function measureNote(row: ResultRow, key?: string) {
+  const evidence = row.evidence;
+  if (!key || !evidence?.uncertain_measures.includes(key)) return null;
+  const range = evidence.value_ranges[key];
+  const spec = catalog[key as ColumnId];
+  const format = (x: number) =>
+    spec?.unit === "fraction"
+      ? (100 * x).toFixed(spec.precision) + "%"
+      : x.toFixed(spec?.precision ?? 2);
+  const distinct = range && format(range[0]) !== format(range[1]);
+  return (
+    <small className={styles.uncertain}>
+      {distinct
+        ? (evidence.missing?.includes(key) ? "Within " : "Possible ") +
+          format(range[0]) +
+          "–" +
+          format(range[1])
+        : "May change"}
+    </small>
+  );
+}
+
+function valueNote(result: GameResult, row: ResultRow) {
+  const key = result.period_measure ?? row.evidence?.uncertain_measures[0];
+  if (
+    key &&
+    row.evidence?.uncertain_measures.includes(key) &&
+    result.request.calculation === "record"
+  )
+    return <small className={styles.uncertain}>Record may change</small>;
+  return measureNote(row, key);
+}
+
+function membershipNote(result: GameResult, row: ResultRow) {
+  if (!row.evidence) return null;
+  if (!row.evidence.eligibility_complete)
+    return <small className={styles.uncertain}>May not qualify</small>;
+  if (result.request.analysis?.top && !row.evidence.membership_complete)
+    return (
+      <small className={styles.uncertain}>
+        May leave top {result.request.analysis.top}
+      </small>
+    );
+  return null;
+}
+
+function lineValue(row: ResultRow, key: ColumnId) {
+  const v = row.values?.[key],
+    spec = catalog[key],
+    basis = row.rate_inputs?.[key];
+  const display =
+    v == null
+      ? row.missing?.includes(key)
+        ? "Missing"
+        : "Undefined"
+      : spec.unit === "fraction"
+        ? (v * 100).toFixed(spec.precision) + "%"
+        : spec.precision
+          ? v.toFixed(spec.precision)
+          : amount(v);
+  return (
+    <>
+      {display}
+      {v != null && basis && (
+        <small className={styles.detail}>
+          {amount(basis[0])}/{amount(basis[1])}
+        </small>
+      )}
+      {measureNote(row, key)}
+    </>
+  );
+}
+
+function positionText(result: GameResult, row: ResultRow) {
+  const { position, tied, certain, tiesCertain } = placement(result, row);
+  const range = row.evidence?.rank_range;
+  if (position == null && range)
+    return <small className={styles.uncertain}>Possible rank {range.join("–")}</small>;
+  if (position == null)
+    return row.evidence?.position_complete === false ? "Unresolved" : "—";
+  return (
+    <>
+      {position}
+      {!certain && (
+        <small className={styles.uncertain}>
+          Provisional{range && " · " + range.join("–")}
+        </small>
+      )}
+      {certain && !tiesCertain && (
+        <small className={styles.uncertain}>Tie uncertain</small>
+      )}
+      {tied > 1 && (
+        <small className={styles.detail}>
+          {" · "}
+          {tied} tied{!tiesCertain && " on verified games"}
+        </small>
+      )}
+    </>
+  );
+}
+
+function coverageText(result: GameResult) {
+  if (result.rank_complete === true)
+    return "Rankings confirmed. Some values may change.";
+  if (result.membership_complete && result.rank_complete === false)
+    return "Membership confirmed. Positions or ties may change.";
+  if (result.request.analysis?.top && result.membership_complete === false)
+    return "The top " + result.request.analysis.top + " can change.";
+  if (result.rank_complete === false)
+    return "Check the provisional positions and ties.";
+  if (!result.request.rank && result.membership_complete)
+    return "Membership confirmed. Some values may change.";
+  if (!result.request.rank && result.membership_complete === false)
+    return "The qualifying groups may change.";
+  return "Confirmed matches only. Rankings and totals may change.";
+}
+
+function sampleCount(row: ResultRow) {
+  return (
+    <>
+      {amount(row.sample.performances)}
+      {row.evidence?.sample_complete === false && (
+        <small className={styles.detail}>Verified</small>
+      )}
+    </>
+  );
+}
+
+function title(result: GameResult) {
+  const { rows, matched, qualified, request, drill, group_count, complete } =
+    result;
+  const unit = displayUnit(result);
+  if (request.analysis) {
+    if (drill != null && rows[0]) return identity(rows[0]);
+    if (
+      !group_count &&
+      result.qualified_group_count &&
+      request.analysis.top &&
+      complete !== false
+    )
+      return "No defined values to rank";
+    if (!group_count && request.analysis.top && complete === false)
+      return "No confirmed positions";
+    if (!group_count)
+      return complete === false
+        ? "No confirmed qualifiers"
+        : "No qualifying stat lines";
+    return plural(group_count, "stat line");
+  }
+  const named =
+    drill != null || group_count === 1
+      ? rows[0]
+      : complete === false
+        ? undefined
+        : rows.find((row) => row.rank === 1);
+  // Playoff history can include a franchise with no games and a measured
+  // drought or an explicit zero. Use those answers whenever they exist.
+  if (matched.performances === 0 && !group_count) {
+    if (result.context_only) return "No verified roster dates";
+    if (complete === false) return "No confirmed matches";
+    if (
+      result.excluded &&
+      request.metric === "pregame_pct" &&
+      !independent.has(request.calculation)
+    )
+      return "No defined pregame win percentage";
+    if (request.basis === "lineup") return "0 matching lineups";
+    if (request.basis === "clutch")
+      return "0 matching rows with credited clutch actions";
+    if (request.period === "OT") return "0 matching overtime games";
+    if (request.period) return "0 matching periods";
+    return request.subject === "team"
+      ? "0 matching team games"
+      : "0 matching performances";
+  }
+  if (group_count === 0) {
+    if (complete === false) return "No confirmed qualifiers";
+    if (request.sequence === "current")
+      return "No current streak meets the minimum";
+    if (request.sequence === "rolling")
+      return "No complete window in this sample";
+    if (qualified.performances > 0 && percentages.has(request.metric))
+      return "No defined rate in this sample";
+    return "No matches met the minimum";
+  }
+  const pair = pairTitle(result);
+  if (pair) return pair;
+  if (
+    !named &&
+    qualified.players === 1 &&
+    request.group_by === "player_venue"
+  ) {
+    return (
+      <>
+        Venue splits · {unit}
+        <span className={styles.detail}>{sampleText(result, qualified)}</span>
+      </>
+    );
+  }
+  if (!named)
+    return (
+      <>
+        {plural(group_count, request.basis === "lineup" ? "lineup" : "group")} ·{" "}
+        {unit}
+      </>
+    );
+  return (
+    <>
+      <span className={styles.name}>
+        {identity(named)}
+        {playerTeams(named)}
+        {request.sequence && " · " + sequences[request.sequence]}
+        {request.calculation === "drought" && " · " + calculationLabels.drought}
+      </span>
+      {headlineValue(result, named)}
+      {valueNote(result, named)}
+      {membershipNote(result, named)}
+      {named.rank != null && (complete !== false || named.evidence) && (
+        <span className={styles.rank}>
+          {placement(result, named).certain ? " Rank " : " Verified order "}
+          {positionText(result, named)}
+        </span>
+      )}
+      <span className={styles.detail}>
+        {sampleText(result, named.sample, named)}
+      </span>
+      {named.sample.totals &&
+        (!request.basis || request.basis === "game") &&
+        request.subject !== "team" &&
+        (drill != null ||
+          (group_count === 1 &&
+            request.player_ids?.length === 1 &&
+            !percentages.has(request.metric))) && (
+          <span className={styles.detail}>
+            Totals · {amount(named.sample.totals.pts)} PTS ·{" "}
+            {amount(named.sample.totals.reb)} REB ·{" "}
+            {amount(named.sample.totals.ast)} AST
+          </span>
+        )}
+    </>
+  );
+}
+
+interface Props {
+  result: GameResult;
+  onOpen: (page: SearchPage) => void;
+  onPage: (page: SearchPage) => void;
+  onBack?: () => void;
+}
+
+export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
+  const {
+    request,
+    qualified,
+    matched,
+    generation,
+    rows,
+    drill,
+    offset,
+    page_size,
+    has_more,
+    complete,
+    excluded,
+  } = result;
+  const unit = displayUnit(result);
+  const log = shownLog(result);
+  const opened = log?.group;
+  const games = log?.games;
+  const { metric, calculation, subject } = request;
+  const lineup = request.basis === "lineup";
+  const onOff = request.basis === "on_off";
+  const rating = ratings.has(metric) && !independent.has(calculation);
+  const count = games ? games.length : rows.length;
+  const by = groups(request);
+  const group = by.length === 1 ? groupLabels[by[0]] : "Group";
+  const ranked =
+    request.rank && (complete !== false || rows.some((r) => r.evidence));
+  const columns: ResultTableColumn<ResultRow>[] = [];
+  if (request.rank)
+    columns.push({
+      key: "rank",
+      header: ranked ? "Rank" : "Verified order",
+      minWidth: "0",
+      render: (row) => positionText(result, row),
+    });
+  columns.push({
+    key: "name",
+    header: group,
+    minWidth: "7rem",
+    nowrap: false,
+    render: (row, i) =>
+      lineup || !row.sample.performances ? (
+        identity(row)
+      ) : (
+        <button
+          type="button"
+          className={styles.player}
+          onClick={() => onOpen({ request, generation, drill: offset + i })}
+          aria-label={
+            "View games for " +
+            identity(row) +
+            (request.sequence ? " " + dateRange(row.sample) : "")
+          }
+        >
+          {identity(row)}
+          {playerTeams(row)}
+          {membershipNote(result, row)}
+          {request.sequence && (
+            <small className={styles.detail}>{dateRange(row.sample)}</small>
+          )}
+        </button>
+      ),
+  });
+  if (request.analysis) {
+    const line = request.analysis;
+    if (!line.measures.includes("games"))
+      columns.push({
+        key: "games",
+        header: "GP",
+        minWidth: "0",
+        numeric: true,
+        render: sampleCount,
+      });
+    for (const k of line.measures) {
+      const spec = catalog[k];
+      columns.push({
+        key: k,
+        header: spec.unit === "fraction" ? spec.label : spec.unit,
+        minWidth: "0",
+        numeric: true,
+        render: (r) => lineValue(r, k),
+      });
+    }
+  } else {
+    if ((lineup || onOff) && metric !== "minutes")
+      columns.push({
+        key: "minutes",
+        header: "MIN",
+        minWidth: "0",
+        numeric: true,
+        render: (row) => amount(row.sample.totals?.minutes),
+      });
+    if (!lineup && calculation !== "count" && calculation !== "games")
+      columns.push({
+        key: "performances",
+        header: request.period
+          ? request.period === "OT"
+            ? "OT GP"
+            : "Periods"
+          : by.some((dim) => dim === (subject ?? "player"))
+            ? "GP"
+            : "Rows",
+        minWidth: "0",
+        numeric: true,
+        render: sampleCount,
+      });
+    if (
+      calculation !== "total" &&
+      !independent.has(calculation) &&
+      !percentages.has(metric) &&
+      !rating
+    )
+      columns.push({
+        key: "total",
+        header: "Total " + metric.toUpperCase().replaceAll("_", " "),
+        minWidth: "0",
+        numeric: true,
+        render: (row) => totalText(result, row) || "—",
+      });
+    if (
+      !lineup &&
+      rates.has(metric) &&
+      (calculation === "rate" || calculation === "average")
+    )
+      columns.push({
+        key: "basis",
+        header: "Basis",
+        minWidth: "0",
+        numeric: true,
+        render: (row) => (
+          <span className={styles.basis}>
+            {basisText(result, row).join(" / ")}
+          </span>
+        ),
+      });
+    columns.push({
+      key: "value",
+      header:
+        onOff && metric === "plus_minus"
+          ? "+/−"
+          : rating
+            ? metricLabels[metric]
+            : unit.replaceAll("_", " "),
+      minWidth: "0",
+      numeric: true,
+      render: (row) => (
+        <>
+          {valueText(result, row)}
+          {valueNote(result, row)}
+        </>
+      ),
+    });
+  }
+  function page(next: number) {
+    onPage({
+      request,
+      generation,
+      offset: next,
+      page_size,
+      drill: drill ?? undefined,
+    });
+  }
+  // Player windows and minimums can span more than one team. Restricting
+  // the team before those operations would change the drilled sample.
+  const canNarrowTeam =
+    subject === "team" ||
+    request.team_ids?.length === 1 ||
+    (request.minimum === 1 &&
+      !request.min_attempts &&
+      !request.steps.some((step) => "last" in step));
+  const split =
+    request.analysis ||
+    !opened?.sample.performances ||
+    by.length !== 1 ||
+    request.sequence ||
+    (rating && opened.sample.denominator == null) ||
+    postseason.has(calculation) ||
+    calculation === "appearances"
+      ? null
+      : by[0] === "player" && opened.player_id
+        ? {
+            player_ids: [opened.player_id],
+            group_by: "player_venue" as const,
+          }
+        : by[0] === "team" && opened.team_id && canNarrowTeam
+          ? {
+              team_ids: [opened.team_id],
+              group_by: ["team", "venue"] as ("team" | "venue")[],
+            }
+          : null;
+  const qualifiedCount =
+    subject === "team" ? qualified.teams : qualified.players;
+
+  // Keep warnings ahead of any figures. On complete, nonempty answers the
+  // sample comes first, followed by the supporting notes before the table.
+  const uncertain = (result.display_complete ?? complete) === false;
+  const partial = uncertain || (!!excluded && !result.display_complete);
+  const warnFirst = partial || result.context_only || !result.group_count;
+  const notes = (partial ||
+    result.notes.length > 0 ||
+    !!result.population_note ||
+    !!excluded) && (
+    <div role="note" className={partial ? styles.notice : styles.hint}>
+      {uncertain && <strong>Partial coverage · {coverageText(result)}</strong>}
+      {!!excluded && !request.analysis && (
+        <p>{plural(excluded, "row")} excluded.</p>
+      )}
+      {result.population_note && (
+        <details>
+          <summary>Wider qualifying population</summary>
+          <p>{result.population_note}</p>
+        </details>
+      )}
+      {result.notes.map((note, index) => (
+        <p key={index}>{note}</p>
+      ))}
+    </div>
+  );
+
+  return (
+    <ResultShell>
+      <section aria-label="Query result" className={styles.answer}>
+        {onBack && (
+          <div>
+            <Button size="sm" onClick={onBack}>
+              ← Back to results
+            </Button>
+          </div>
+        )}
+        {warnFirst && notes}
+        <ResultHero
+          tone="accent"
+          sentence={
+            <>
+              {(calculation === "high" ||
+                calculation === "low" ||
+                (calculation === "average" && winContext.has(metric))) && (
+                <span className={styles.detail}>
+                  {calculationLabel(calculation, request.period, metric)}
+                </span>
+              )}
+              {title(result)}
+            </>
+          }
+          disambiguationNote={
+            <>
+              {request.analysis && (
+                <>
+                  <span className={styles.detail}>
+                    {!!excluded && "Verified only · "}
+                    {amount(matched.performances)} matched ·{" "}
+                    {amount(qualified.performances)} qualifying{" "}
+                    {subject === "team" ? "team games" : "appearances"} in{" "}
+                    {plural(result.qualified_group_count ?? 0, "group")}
+                  </span>
+                  {opened && (
+                    <span className={styles.detail}>
+                      {request.rank && (
+                        <>Position {positionText(result, opened)} · </>
+                      )}
+                      {membershipNote(result, opened)}
+                      {plural(opened.sample.performances, "game")}{" "}
+                      {opened.evidence?.sample_complete === false &&
+                        "verified "}
+                      ·{" "}
+                      {request.analysis.measures.map((k) => (
+                        <span key={k}>
+                          {catalog[k].label} {lineValue(opened, k)}{" "}
+                        </span>
+                      ))}
+                    </span>
+                  )}
+                  <span className={styles.detail}>
+                    Verified box scores · {generation} · Definitions v
+                    {result.definition_version}
+                  </span>
+                </>
+              )}
+              {!request.analysis &&
+                !opened &&
+                matched.performances > 0 &&
+                (result.group_count !== 1 ||
+                  qualified.players > 1 ||
+                  matched.performances !== qualified.performances ||
+                  !!request.sequence) && (
+                  <span className={styles.summary}>
+                    {request.sequence && "Across matching games · "}
+                    {counts(
+                      result,
+                      qualified,
+                      qualifiedCount != null &&
+                        by.length === 1 &&
+                        by[0] === (subject ?? "player"),
+                    )}
+                    {matched.performances !== qualified.performances && (
+                      <span className={styles.detail}>
+                        {request.sequence || excluded
+                          ? "All matches"
+                          : "Before minimum"}{" "}
+                        · {counts(result, matched)}
+                      </span>
+                    )}
+                  </span>
+                )}
+              {!lineup &&
+                rateBasis[metric] &&
+                !independent.has(calculation) && (
+                  <span className={styles.detail}>
+                    {rateBasis[metric]}
+                    {metric === "tov_pct" &&
+                      ". Actions count FGA + 0.44 × FTA + turnovers."}
+                  </span>
+                )}
+              {rating && (
+                <span className={styles.detail}>
+                  {metricLabels[metric]} · {unit}
+                </span>
+              )}
+              <span className={styles.detail}>
+                {describeScope(request, result.identities)}
+              </span>
+              <span className={styles.detail}>
+                Source through {result.cutoff}
+              </span>
+            </>
+          }
+        />
+        {!warnFirst && notes}
+        {request.analysis && rows.some((r) => r.sample.performances < 5) && (
+          <p className={styles.hint}>
+            Small sample · Some rows cover fewer than five games.
+          </p>
+        )}
+        <ResultActions result={result} />
+        {((log?.preview && log.games.length < log.group.sample.performances) ||
+          split) && (
+          <div className={styles.controls}>
+            {log?.preview &&
+              log.games.length < log.group.sample.performances && (
+                <Button
+                  size="sm"
+                  aria-label={"View games for " + identity(log.group)}
+                  onClick={() => onOpen({ request, generation, drill: 0 })}
+                >
+                  Open full log
+                </Button>
+              )}
+            {split && (
+              <Button
+                size="sm"
+                onClick={() =>
+                  onOpen({
+                    generation,
+                    request: { ...request, ...split, rank: null, limit: null },
+                  })
+                }
+              >
+                {onOff
+                  ? "Compare on/off by venue"
+                  : request.split_by_player
+                    ? "Compare both groups by venue"
+                    : "Split by venue"}
+              </Button>
+            )}
+          </div>
+        )}
+        {count > 0 && (
+          <>
+            <div className={styles.head}>
+              <h2>
+                {opened
+                  ? request.period && request.period !== "OT"
+                    ? "Supporting periods"
+                    : "Supporting games"
+                  : request.analysis
+                    ? "Stat lines"
+                    : ranked
+                      ? (calculation === "drought"
+                          ? calculationLabels.drought
+                          : rating
+                            ? metricLabels[metric]
+                            : unit.replaceAll("_", " ")) + " rankings"
+                      : group + " results"}
+              </h2>
+              <span>
+                {offset + 1}–{offset + count} of{" "}
+                {amount(
+                  opened ? opened.sample.performances : result.group_count,
+                )}
+              </span>
+            </div>
+            {games ? (
+              <SupportingGames result={result} games={games} />
+            ) : (
+              <>
+                {!lineup && rows.some((row) => row.sample.performances > 0) && (
+                  <p className={styles.hint}>
+                    Select an underlined name to inspect supporting{" "}
+                    {request.period && request.period !== "OT"
+                      ? "periods"
+                      : "games"}
+                    .
+                  </p>
+                )}
+                <ResultTable
+                  columns={columns}
+                  rows={rows}
+                  className={styles.table}
+                  ariaLabel={group + " results"}
+                  highlightColumnKey={request.analysis?.rank_by ?? "value"}
+                  getRowKey={(row) =>
+                    row.group ? JSON.stringify(row.group) : identity(row)
+                  }
+                />
+              </>
+            )}
+          </>
+        )}
+        {(offset > 0 || has_more) && (
+          <nav className={styles.head} aria-label="Result pages">
+            <Button
+              disabled={offset === 0}
+              onClick={() => page(Math.max(0, offset - page_size))}
+            >
+              Previous
+            </Button>
+            <Button
+              disabled={!has_more}
+              onClick={() => page(offset + page_size)}
+            >
+              Next
+            </Button>
+          </nav>
+        )}
+        <p className={styles.hint}>Data version {generation}</p>
+        <RawJsonToggle data={result} />
+      </section>
+    </ResultShell>
+  );
+}

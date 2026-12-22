@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from nbatools.vercel_functions import readiness_response
-from nbatools.vercel_http import JsonHandler
+from nbatools.http.vercel_functions import readiness_response
+from nbatools.http.vercel_http import JsonHandler
 
 
 class handler(JsonHandler):

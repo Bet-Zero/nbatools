@@ -16,8 +16,8 @@ from zipfile import ZipFile
 
 import pandas as pd
 
-from nbatools.commands import _reported_absence_reasons as reasons
-from nbatools.commands.pipeline.pull_player_game_availability import _game_digest
+from nbatools.data.participation import absence_reasons as reasons
+from nbatools.pipeline.pull_player_game_availability import _game_digest
 from tools.availability_overlay import _indexed, _table, _unique_object, binding, verify_append
 
 _TABLE = re.compile(
@@ -150,7 +150,7 @@ def compose_overlays(
     entries = {_path(item["path"]): item for item in manifest["files"]}
     if len(entries) != len(manifest["files"]):
         raise ValueError("Duplicate BASE manifest path")
-    from nbatools.participation_source_packs import (
+    from nbatools.data.participation_source_packs import (
         packed_sources_from_manifest,
         read_disk,
         unpack_sources,

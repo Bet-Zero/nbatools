@@ -9,6 +9,10 @@
 
 import type { SavedQuery, SavedQueryInput } from "../api/savedQueryTypes";
 
+import { record } from "../lib/answerLink";
+import { parseQuestion } from "./question";
+
+export const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 const STORAGE_KEY = "nbatools_saved_queries_v1";
 
 // ---- helpers ----
@@ -19,19 +23,75 @@ function generateId(): string {
 
 // ---- read / write ----
 
+function savedItem(item: unknown): SavedQuery | null {
+  if (!record(item)) return null;
+  const question = parseQuestion(item);
+  if (
+    !question ||
+    typeof item.id !== "string" ||
+    !item.id ||
+    item.id.length > 200 ||
+    typeof item.label !== "string" ||
+    !item.label.trim() ||
+    item.label.length > 240 ||
+    (item.route != null &&
+      (typeof item.route !== "string" || item.route.length > 256)) ||
+    (item.kwargs != null &&
+      (typeof item.kwargs !== "string" || item.kwargs.length > 16384)) ||
+    (item.pinned !== undefined && typeof item.pinned !== "boolean") ||
+    (item.tags !== undefined &&
+      (!Array.isArray(item.tags) ||
+        item.tags.length > 100 ||
+        item.tags.some(
+          (tag) => typeof tag !== "string" || tag.length > 256,
+        ))) ||
+    [item.createdAt, item.updatedAt].some(
+      (date) =>
+        date !== undefined &&
+        (typeof date !== "number" ||
+          !Number.isSafeInteger(date) ||
+          date < 0 ||
+          date > 8640000000000000),
+    )
+  )
+    return null;
+  return {
+    ...question,
+    id: item.id,
+    label: item.label,
+    tags: Array.isArray(item.tags) ? [...new Set<string>(item.tags)] : [],
+    pinned: item.pinned === true,
+    route: typeof item.route === "string" ? item.route : null,
+    kwargs: typeof item.kwargs === "string" ? item.kwargs : null,
+    createdAt: typeof item.createdAt === "number" ? item.createdAt : 0,
+    updatedAt: typeof item.updatedAt === "number" ? item.updatedAt : 0,
+  };
+}
+
+function readSaved(writing = false): SavedQuery[] {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (!raw) return [];
+  const parsed: unknown = JSON.parse(raw);
+  if (!Array.isArray(parsed)) throw Error("Invalid saved queries");
+  const result = parsed.map(savedItem).filter((item) => item !== null);
+  if (writing && result.length !== parsed.length) {
+    // Never overwrite older drafts we could not read.
+    throw new Error("Some saved questions could not be loaded");
+  }
+  return result;
+}
+
 export function loadSavedQueries(): SavedQuery[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed as SavedQuery[];
+    return readSaved();
   } catch {
     return [];
   }
 }
 
 function persist(queries: SavedQuery[]): void {
+  if (!queries.every(savedItem))
+    throw new Error("Check your question and tags");
   localStorage.setItem(STORAGE_KEY, JSON.stringify(queries));
 }
 
@@ -43,6 +103,7 @@ export function addSavedQuery(input: SavedQueryInput): SavedQuery {
     id: generateId(),
     label: input.label,
     query: input.query,
+    request: input.request,
     route: input.route ?? null,
     kwargs: input.kwargs ?? null,
     tags: input.tags ?? [],
@@ -50,7 +111,7 @@ export function addSavedQuery(input: SavedQueryInput): SavedQuery {
     createdAt: now,
     updatedAt: now,
   };
-  const queries = loadSavedQueries();
+  const queries = readSaved(true);
   queries.push(entry);
   persist(queries);
   return entry;
@@ -60,7 +121,7 @@ export function updateSavedQuery(
   id: string,
   updates: Partial<SavedQueryInput>,
 ): SavedQuery | null {
-  const queries = loadSavedQueries();
+  const queries = readSaved(true);
   const idx = queries.findIndex((q) => q.id === id);
   if (idx === -1) return null;
   const existing = queries[idx];
@@ -68,6 +129,7 @@ export function updateSavedQuery(
     ...existing,
     label: updates.label ?? existing.label,
     query: updates.query ?? existing.query,
+    request: updates.request ?? existing.request,
     route:
       updates.route !== undefined ? (updates.route ?? null) : existing.route,
     kwargs:
@@ -82,7 +144,7 @@ export function updateSavedQuery(
 }
 
 export function deleteSavedQuery(id: string): boolean {
-  const queries = loadSavedQueries();
+  const queries = readSaved(true);
   const filtered = queries.filter((q) => q.id !== id);
   if (filtered.length === queries.length) return false;
   persist(filtered);
@@ -90,7 +152,7 @@ export function deleteSavedQuery(id: string): boolean {
 }
 
 export function togglePin(id: string): SavedQuery | null {
-  const queries = loadSavedQueries();
+  const queries = readSaved(true);
   const entry = queries.find((q) => q.id === id);
   if (!entry) return null;
   entry.pinned = !entry.pinned;
@@ -110,27 +172,23 @@ export function exportSavedQueries(): string {
 }
 
 export function importSavedQueries(json: string): SavedQuery[] {
-  const incoming = JSON.parse(json);
+  if (new TextEncoder().encode(json).length > MAX_IMPORT_BYTES)
+    throw Error("File too large");
+  const incoming: unknown = JSON.parse(json);
   if (!Array.isArray(incoming)) throw new Error("Expected a JSON array");
-
-  const existing = loadSavedQueries();
-  const existingIds = new Set(existing.map((q) => q.id));
-
-  // Merge: skip duplicates by id
-  for (const item of incoming) {
-    if (
-      typeof item === "object" &&
-      item !== null &&
-      typeof item.id === "string" &&
-      typeof item.label === "string" &&
-      typeof item.query === "string" &&
-      !existingIds.has(item.id)
-    ) {
-      existing.push(item as SavedQuery);
-      existingIds.add(item.id);
-    }
+  if (incoming.length > 1000) throw Error("Too many questions");
+  const existing = readSaved(true);
+  const ids = new Set(existing.map((item) => item.id));
+  let valid = 0;
+  for (const value of incoming) {
+    const item = savedItem(value);
+    if (!item) continue;
+    valid++;
+    if (ids.has(item.id)) continue;
+    existing.push(item);
+    ids.add(item.id);
   }
-
+  if (incoming.length && !valid) throw Error("No valid questions");
   persist(existing);
   return existing;
 }

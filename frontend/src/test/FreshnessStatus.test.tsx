@@ -86,6 +86,25 @@ describe("FreshnessStatus", () => {
     expect(screen.getByText("current")).toBeInTheDocument();
   });
 
+  it.each([[], ["0022600001"], ["0022600001", "0022600002"]].map((ids) => ({ ids })))(
+    "reports only the due game count under the active policy ($ids)",
+    async ({ ids }) => {
+      mockFetchFreshness.mockResolvedValue(makeFreshnessData({
+        status: ids.length ? "stale" : "fresh",
+        missing_due_game_ids: ids,
+        max_active_lag_hours: 24,
+        active_generation: "checked-restore",
+      }));
+      render(<FreshnessStatus pollInterval={0} />);
+      fireEvent.click(await screen.findByRole("button"));
+      expect(screen.getByText(
+        ids.length + " overdue " + (ids.length === 1 ? "game" : "games") + " · 24-hour update policy",
+      )).toBeVisible();
+      expect(screen.getByText("Data version checked-restore")).toBeVisible();
+      expect(screen.queryByText(/002260000/)).toBeNull();
+    },
+  );
+
   it("shows stale status", async () => {
     mockFetchFreshness.mockResolvedValue(
       makeFreshnessData({ status: "stale", current_through: "2026-04-01" }),
@@ -146,7 +165,7 @@ describe("FreshnessStatus", () => {
 
     await waitFor(() => {
       expect(screen.getByText("Data freshness")).toBeInTheDocument();
-      expect(screen.getByText("Ready for a first query.")).toBeInTheDocument();
+      expect(screen.getByText("The latest scheduled games are covered.")).toBeInTheDocument();
     });
     expect(
       screen.getByRole("button", {
@@ -484,7 +503,7 @@ describe("FreshnessStatus", () => {
       "Data freshness: 2025-26 data through 2026-04-13",
     );
     expect(screen.getByRole("status")).not.toHaveTextContent(
-      "Ready for a first query",
+      "The latest scheduled games are covered",
     );
 
     await act(async () => {
@@ -501,7 +520,7 @@ describe("FreshnessStatus", () => {
       "Data freshness: 2025-26 data through 2026-04-20",
     );
     expect(screen.getByRole("status")).not.toHaveTextContent(
-      "Ready for a first query",
+      "The latest scheduled games are covered",
     );
   });
 });

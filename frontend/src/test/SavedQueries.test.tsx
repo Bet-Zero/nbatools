@@ -105,14 +105,14 @@ describe("SavedQueries panel", () => {
     const onRun = vi.fn();
     renderPanel([makeSavedQuery()], { onRun });
     fireEvent.click(screen.getByTitle("Run query"));
-    expect(onRun).toHaveBeenCalledWith("Jokic last 10 games");
+    expect(onRun).toHaveBeenCalledWith(expect.objectContaining({ query: "Jokic last 10 games" }));
   });
 
   it("calls onRun when label is clicked", () => {
     const onRun = vi.fn();
     renderPanel([makeSavedQuery()], { onRun });
     fireEvent.click(screen.getByText("Test Query"));
-    expect(onRun).toHaveBeenCalledWith("Jokic last 10 games");
+    expect(onRun).toHaveBeenCalledWith(expect.objectContaining({ query: "Jokic last 10 games" }));
   });
 
   it("runs saved query labels from the keyboard", () => {
@@ -124,14 +124,14 @@ describe("SavedQueries panel", () => {
 
     fireEvent.keyDown(label, { key: " " });
 
-    expect(onRun).toHaveBeenCalledWith("Jokic last 10 games");
+    expect(onRun).toHaveBeenCalledWith(expect.objectContaining({ query: "Jokic last 10 games" }));
   });
 
   it("calls onEdit when Load button is clicked", () => {
     const onEdit = vi.fn();
     renderPanel([makeSavedQuery()], { onEdit });
     fireEvent.click(screen.getByTitle("Load into query bar"));
-    expect(onEdit).toHaveBeenCalledWith("Jokic last 10 games");
+    expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ query: "Jokic last 10 games" }));
   });
 
   it("calls onPin when Pin button is clicked", () => {
@@ -317,21 +317,21 @@ describe("QueryHistory panel", () => {
       name: "Run history query from label: Jokic last 10 games",
     });
     fireEvent.keyDown(label, { key: " " });
-    expect(onSelect).toHaveBeenCalledWith("Jokic last 10 games");
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ query: "Jokic last 10 games" }));
 
     fireEvent.click(
       screen.getByRole("button", {
         name: "Edit history query: Jokic last 10 games",
       }),
     );
-    expect(onEdit).toHaveBeenCalledWith("Jokic last 10 games");
+    expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ query: "Jokic last 10 games" }));
 
     fireEvent.click(
       screen.getByRole("button", {
         name: "Save history query: Jokic last 10 games",
       }),
     );
-    expect(onSave).toHaveBeenCalledWith("Jokic last 10 games");
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ query: "Jokic last 10 games" }));
   });
 });
 

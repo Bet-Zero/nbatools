@@ -13,9 +13,9 @@ from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
 
-from nbatools.commands.pipeline.pull_play_by_play_events import parse_clock_seconds_remaining
-from nbatools.commands.pipeline.pull_player_game_availability import _minutes
-from nbatools.commands.pipeline.structured_participation import _table
+from nbatools.pipeline.pull_play_by_play_events import parse_clock_seconds_remaining
+from nbatools.pipeline.pull_player_game_availability import _minutes
+from nbatools.pipeline.structured_participation import _table
 from tools.collect_season_rollover import BLOB, BYTES, REVISION, SEASON
 from tools.season_rollover_source_stats import qualify_frames, retained_stats_documents
 

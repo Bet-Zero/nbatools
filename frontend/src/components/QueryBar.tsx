@@ -9,9 +9,12 @@ interface Props {
   onHistoryPrevious?: () => boolean;
   onHistoryNext?: () => boolean;
   disabled: boolean;
+  busy?: boolean;
+  label?: string;
+  actionLabel?: string;
 }
 
-const QueryBar = forwardRef<HTMLInputElement, Props>(function QueryBar(
+const QueryBar = forwardRef<HTMLTextAreaElement, Props>(function QueryBar(
   {
     value,
     onChange,
@@ -19,19 +22,27 @@ const QueryBar = forwardRef<HTMLInputElement, Props>(function QueryBar(
     onHistoryPrevious,
     onHistoryNext,
     disabled,
+    busy = false,
+    label = "Ask an NBA question",
+    actionLabel = "Query",
   },
   ref,
 ) {
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     const q = value.trim();
-    if (q) onSubmit(q);
+    if (q && !busy && !disabled) onSubmit(q);
   }
 
-  function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+  function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.nativeEvent.isComposing) return;
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
 
+    if (e.key === "Enter") {
+      e.preventDefault();
+      e.currentTarget.form?.requestSubmit();
+      return;
+    }
     if (e.key === "Escape" && value) {
       e.preventDefault();
       onChange("");
@@ -56,20 +67,19 @@ const QueryBar = forwardRef<HTMLInputElement, Props>(function QueryBar(
     <form className={styles.queryBar} onSubmit={handleSubmit}>
       <div className={styles.queryIntro}>
         <label className={styles.label} htmlFor="nba-query-input">
-          Ask an NBA question
+          {label}
         </label>
       </div>
       <div className={styles.inputWrapper}>
-        <input
+        <textarea
           id="nba-query-input"
           ref={ref}
-          type="text"
+          rows={1}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder='Try "Shai points per game" or "celtics record without tatum"'
+          placeholder="Ask about players or teams"
           autoComplete="off"
-          autoFocus
           disabled={disabled}
         />
         {value && !disabled && (
@@ -88,11 +98,11 @@ const QueryBar = forwardRef<HTMLInputElement, Props>(function QueryBar(
         type="submit"
         className={styles.submitButton}
         disabled={disabled || !value.trim()}
-        loading={disabled}
+        loading={busy}
         variant="primary"
         size="md"
       >
-        {disabled ? "Running…" : "Query"}
+        {disabled ? "Running…" : busy ? "Searching…" : actionLabel}
       </Button>
     </form>
   );

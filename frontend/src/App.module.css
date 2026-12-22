@@ -255,11 +255,6 @@
   }
 }
 
-@media (max-width: 420px) {
-  .brandBlock {
-    flex-direction: column;
-  }
-}
 
 @keyframes stateSurfaceEnter {
   from {
@@ -279,3 +274,20 @@
     will-change: auto;
   }
 }
+
+.stateStack {
+  /* Keep the action row reachable alongside a freshly loaded answer. */
+  scroll-margin-top: calc(var(--space-12) + var(--space-10));
+}
+.stateStack:focus { outline: none; }
+.controls {
+  min-width: 0;
+  scroll-margin-top: var(--space-8);
+}
+.actions {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.actions button { min-height: 40px; }
+.actions + form { margin-top: var(--space-4); }

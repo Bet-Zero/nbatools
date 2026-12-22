@@ -1,0 +1,250 @@
+"""Game context, kept separate from identity, measurement and calendar resolution."""
+
+import re
+from dataclasses import dataclass, field
+
+from nbatools.interpretation.language import Clarification, Unsupported, unique
+from nbatools.interpretation.measures import STAT
+from nbatools.interpretation.situations import extract_situations
+
+
+@dataclass
+class Context:
+    steps: list[dict] = field(default_factory=list)
+    calculation: str | None = None
+    playoffs: bool = False
+    players: bool = False
+    teams: bool = False
+    period: str | None = None
+
+    def mark(self, **condition):
+        # A separate marker prevents a nearby player from taking ownership of a
+        # game-level condition, e.g. "without Davis in elimination games".
+        self.steps.append(condition)
+        tag = "a" if condition.get("field") in {"role", "position", "rookie"} else "c"
+        return f" @{tag}{len(self.steps) - 1} "
+
+    def player_conditions(self, expression: str, conditions: list[dict]):
+        """Make personal attributes available to the same logic as box thresholds."""
+
+        def marker(match):
+            conditions.append(self.steps[int(match[1])])
+            return f"!{len(conditions) - 1}"
+
+        expression = re.sub(r"@a(\d+)", marker, expression)
+        expression = re.sub(r"\b(?:has|have|had|with|was|is|he) ", "", expression)
+        return re.sub(r"(?<=\d) (?=!)", " and ", expression)
+
+    def bind(self, text: str, conditions: list[dict]):
+        start = len(conditions)
+        conditions.extend(self.steps)
+        return re.sub(r"@[ac](\d+)", lambda m: f"!{start + int(m[1])}", text)
+
+
+_ROUNDS = {
+    "1st round": "First Round",
+    "first round": "First Round",
+    "round 1": "First Round",
+    "2nd round": "Second Round",
+    "second round": "Second Round",
+    "round 2": "Second Round",
+    "conference semifinals": "Second Round",
+    "conference finals": "Conference Finals",
+    "nba finals": "Finals",
+    "finals": "Finals",
+}
+_PLAYOFF_MEASURES = {
+    "drought": r"(?:longest )?(?:playoff|postseason) droughts?",
+    "appearances": r"(?:playoff|postseason|finals) appearances?",
+    "series_wins": r"series (?:wins|won)|won (?:the )?series",
+    "series_losses": r"series (?:losses|lost)|lost (?:the )?series",
+    "series_count": r"(?<!by )(?<!in )(?<!per )(?<!and )series(?! clinching)(?: count| played)?",
+    "titles": r"(?:nba )?(?:titles?|championships?|rings?)",
+}
+_PLAYOFF_MEASURE = re.compile(
+    r"\b(?:" + "|".join(f"(?P<{key}>{v})" for key, v in _PLAYOFF_MEASURES.items()) + r")\b"
+)
+_SITUATION = re.compile(
+    r"\b(?:(opponent|opposing) )?(?:facing )?"
+    r"(elimination|close ?out|deciding|winner take all|clincher|series clinching|comeback)s?\b"
+)
+
+
+def _postseason(text: str, context: Context):
+    def measure(match):
+        if context.calculation:
+            raise Clarification("Choose a single playoff measure.")
+        context.calculation = match.lastgroup
+        return " finals " if match[0].startswith("finals") else " "
+
+    text = _PLAYOFF_MEASURE.sub(measure, text)
+    if context.calculation:
+        context.playoffs = True
+        text = " ".join(text.split())
+        if context.calculation == "series_count":
+            if re.search(r"\b(?:win|won)\b", text):
+                context.calculation = "series_wins"
+            elif re.search(r"\b(?:lose|lost)\b", text):
+                context.calculation = "series_losses"
+        if context.calculation in {"titles", "series_wins"}:
+            text = re.sub(r"\b(?:win|won)\b", " ", text)
+        elif context.calculation == "series_losses":
+            text = re.sub(r"\b(?:lose|lost)\b", " ", text)
+        elif context.calculation == "appearances":
+            text = re.sub(r"\b(?:make|made)\b", " ", text)
+        text = re.sub(r"\b(?:how many|number of|total|count)\b", " ", text)
+        if context.calculation != "appearances":
+            context.teams = True
+
+    def round_name(match):
+        context.playoffs = True
+        return context.mark(field="round", value=_ROUNDS[match[0]])
+
+    text = re.sub(r"\b(?:" + "|".join(_ROUNDS) + r")\b", round_name, text)
+
+    def situation(match):
+        context.playoffs = True
+        value = {
+            "winner take all": "deciding",
+            "series clinching": "clincher",
+            "close out": "closeout",
+        }.get(match[2], match[2])
+        return context.mark(field="situation", value=value, side="opponent" if match[1] else "team")
+
+    text = _SITUATION.sub(situation, text)
+
+    def numbered(match):
+        context.playoffs = True
+        number = int(match[1])
+        # Keep the predicate next to a preceding exclusion, while preserving
+        # the game unit for distinct league counts.
+        return context.mark(stat="series_game", min_value=number, max_value=number) + " games "
+
+    text = re.sub(rf"(?<!per )\bgame ([1-7])s?\b(?!\+| {STAT}\b)", numbered, text)
+    if re.search(r"\bby (?:round|series)\b", text):
+        context.playoffs = True
+    return text
+
+
+_PLAYERS = {
+    ("role", "bench"): (
+        r"(?:(?:came|comes?|coming) )?off (?:the )?bench|"
+        r"(?:as )?(?:a )?(?:bench(?: players?)?|reserves?)"
+    ),
+    ("role", "starter"): r"(?:as )?(?:a )?starters?|(?:when )?(?:he )?start(?:ed|s)?",
+    ("position", "G"): r"(?:as )?(?:a )?guards?",
+    ("position", "F"): r"(?:as )?(?:a )?forwards?",
+    ("position", "C"): r"(?:as )?(?:a )?(?:centers?|centres?)",
+    ("rookie", "no"): r"non rookies?",
+    ("rookie", "yes"): r"(?:as )?(?:a )?rookies?",
+}
+_SIDE = r"(?:(against|versus|vs|facing|opposing|opponents?) (?:the )?)?"
+_ALIGNMENT = re.compile(
+    rf"\b{_SIDE}(?:"
+    r"(east|west)(?:ern)?(?: conference)?|"
+    r"(atlantic|central|midwest|pacific|northwest|southeast|southwest) division|"
+    r"(non )?(?:playoff|postseason) (?:teams?|entrants?|opponents?)"
+    r")(?: teams?| opponents?)?\b"
+)
+
+
+def _population(text: str, context: Context):
+    text = re.sub(
+        r"\b(?:starters? (?:vs|versus|and) (?:bench|reserves?)|bench (?:vs|versus) starters?)\b",
+        "by role",
+        text,
+    )
+    if re.search(r"\bby (?:role|position)\b|\bexperience_years\b", text):
+        context.players = True
+    for (kind, value), pattern in _PLAYERS.items():
+
+        def actor(_match, field=kind, value=value):
+            return context.mark(field=field, value=value)
+
+        text = re.sub(rf"\b(?:{pattern})\b", actor, text)
+
+    def alignment(match):
+        side, conference, division, missed = match.groups()
+        if match[0] in {"east", "west"} and not text[: match.start()].endswith("the "):
+            return match[0]
+        if conference:
+            field, value = "conference", conference.title()
+        elif division:
+            field, value = "division", division.title()
+        else:
+            field, value = "playoff_team", "no" if missed else "yes"
+        opponent = side or "opponent" in match[0]
+        if not opponent and "team" in match[0]:
+            context.teams = True
+        return context.mark(field=field, value=value, side="opponent" if opponent else "team")
+
+    return _ALIGNMENT.sub(alignment, text)
+
+
+_PERIODS = {
+    "Q1": "1st quarter|first quarter|q1|1q",
+    "Q2": "2nd quarter|second quarter|q2|2q",
+    "Q3": "3rd quarter|third quarter|q3|3q",
+    "Q4": "4th quarter|fourth quarter|q4|4q",
+    "H1": "1st half|first half|1h|h1",
+    "H2": "2nd half|second half|2h|h2",
+    "OT": "overtime|ot",
+}
+_PERIOD = re.compile(r"\b(?:" + "|".join(f"(?P<{k}>{v})" for k, v in _PERIODS.items()) + r")s?\b")
+
+
+def _period(text: str, context: Context):
+    if re.search(r"\bhalf of (?:the )?(?:season|year|(?:19|20)\d\d)\b", text):
+        raise Unsupported("Give a date range to select part of a season.")
+
+    # Overtime games use complete boxes, while scoring in OT uses a period box.
+    def extra(match):
+        count = {None: 1, "double": 2, "triple": 3}[match[1]]
+        return context.mark(
+            stat="overtimes", min_value=count, max_value=count if count > 1 else None
+        )
+
+    text = re.sub(
+        r"\b(?:(double|triple) )?(?:(?:went|go|going) to (?:overtime|ot)|"
+        r"(?:overtime|ot)(?= (?:(?:home|road|away|neutral) )?(?:games?|wins?|losses|loss)\b))",
+        extra,
+        text,
+    )
+    context.period = unique(
+        (m.lastgroup for m in _PERIOD.finditer(text)),
+        "Select one quarter, one half or overtime.",
+    )
+    return _PERIOD.sub(" ", text)
+
+
+def extract_context(text: str, notes: list[str]):
+    context = Context()
+    text = _period(text, context)
+    text = extract_situations(" ".join(text.split()), context, notes)
+    text = _population(text, context)
+    text = _postseason(text, context)
+    if context.playoffs:
+        text += " playoffs"
+    return " ".join(text.split()), context
+
+
+_BASIS = re.compile(
+    r"\b(?:(?P<clutch>clutch(?: time)?(?:[ _]events?)?)|"
+    r"(?P<on_off>on(?: */ *| (?:and |vs |versus )?)off(?: (?:the )?court)?)|"
+    r"(?P<lineup>(?:5 (?:man|player) )?line ?ups?))\b"
+)
+
+
+def extract_basis(text: str, game_ids: list[str]):
+    """Choose the evidence source explicitly, independently of participant filters."""
+    basis = unique(
+        (m.lastgroup for m in _BASIS.finditer(text)),
+        "Choose one of clutch events, matched on/off or five-player lineups.",
+        "game",
+    )
+    if basis in {"clutch", "on_off"} and not game_ids:
+        raise Unsupported("Include explicit game IDs to check event or rotation coverage.")
+    if basis == "lineup" and game_ids:
+        raise Unsupported("Lineup data covers season units without individual game IDs.")
+    text = _BASIS.sub(lambda m: "clutch_events" if "event" in m[0] else " ", text)
+    return " ".join(text.split()), basis

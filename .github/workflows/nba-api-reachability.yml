@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: nba-api-reachability
+  group: nba-api-reachability-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:

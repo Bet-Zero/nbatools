@@ -9,15 +9,7 @@ interface Props {
   afterHero?: ReactNode;
 }
 
-/**
- * Generic raw-table renderer. Used for any route that has not yet been
- * migrated to a dedicated pattern, and as the safe default when the
- * route lookup fails.
- *
- * Renders one card with a header + DataTable per non-empty section in
- * the response. This is intentionally plain — patterns deliver polish;
- * the fallback's job is to surface the data without losing anything.
- */
+/** Show every non-empty section when the caller has not specified a layout. */
 export default function FallbackTableResult({ data, afterHero }: Props) {
   const sections = data.result?.sections ?? {};
   const keys = Object.keys(sections).filter((key) => {

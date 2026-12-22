@@ -1,9 +1,0 @@
-{
-  "checked_at": "2026-12-06T03:35:43.079714+00:00",
-  "duplicate_result": "No advancing qualified source clock",
-  "duplicate_staging_directory_created": false,
-  "exact_base_manifest": "e7197ef1ff629a101af686b2d70618d1cf8f70c7a41de89823e01c1d739b4957",
-  "late_source_original_sha256": "6503e2137e5505b2c47f626974b155a16f1621b8b34e709589affb0cd2e3a5c0",
-  "late_source_result": "Retained schedule source time precedes a reported in-progress tipoff",
-  "production_writes": 0
-}

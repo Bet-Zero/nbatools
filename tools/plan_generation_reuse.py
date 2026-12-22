@@ -7,7 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from nbatools.generation_manifest import plan_object_reuse
+from nbatools.data.generation_manifest import plan_object_reuse
 
 
 def _read_exact(path: Path, expected: str) -> dict:

@@ -1,0 +1,387 @@
+{
+  "games": {
+    "label": "Games",
+    "metric": "pts",
+    "calculation": "count",
+    "inputs": [],
+    "unit": "games",
+    "denominator": null,
+    "precision": 0
+  },
+  "wins": {
+    "label": "Wins",
+    "metric": "win_pct",
+    "calculation": "wins",
+    "inputs": ["wl"],
+    "unit": "W",
+    "denominator": null,
+    "precision": 0
+  },
+  "losses": {
+    "label": "Losses",
+    "metric": "win_pct",
+    "calculation": "losses",
+    "inputs": ["wl"],
+    "unit": "L",
+    "denominator": null,
+    "precision": 0
+  },
+  "win_pct": {
+    "label": "Win %",
+    "metric": "win_pct",
+    "calculation": "rate",
+    "inputs": ["wl"],
+    "unit": "fraction",
+    "denominator": "wins + losses",
+    "precision": 2,
+    "maximum_fraction": 1.0
+  },
+  "avg_pts": {
+    "label": "Points per game",
+    "metric": "pts",
+    "calculation": "average",
+    "inputs": ["pts"],
+    "unit": "PTS/G",
+    "denominator": "games",
+    "precision": 2
+  },
+  "total_pts": {
+    "label": "Total points",
+    "metric": "pts",
+    "calculation": "total",
+    "inputs": ["pts"],
+    "unit": "PTS",
+    "denominator": null,
+    "precision": 0
+  },
+  "avg_reb": {
+    "label": "Rebounds per game",
+    "metric": "reb",
+    "calculation": "average",
+    "inputs": ["reb"],
+    "unit": "REB/G",
+    "denominator": "games",
+    "precision": 2
+  },
+  "total_reb": {
+    "label": "Total rebounds",
+    "metric": "reb",
+    "calculation": "total",
+    "inputs": ["reb"],
+    "unit": "REB",
+    "denominator": null,
+    "precision": 0
+  },
+  "avg_ast": {
+    "label": "Assists per game",
+    "metric": "ast",
+    "calculation": "average",
+    "inputs": ["ast"],
+    "unit": "AST/G",
+    "denominator": "games",
+    "precision": 2
+  },
+  "total_ast": {
+    "label": "Total assists",
+    "metric": "ast",
+    "calculation": "total",
+    "inputs": ["ast"],
+    "unit": "AST",
+    "denominator": null,
+    "precision": 0
+  },
+  "avg_tov": {
+    "label": "Turnovers per game",
+    "metric": "tov",
+    "calculation": "average",
+    "inputs": ["tov"],
+    "unit": "TOV/G",
+    "denominator": "games",
+    "precision": 2
+  },
+  "total_tov": {
+    "label": "Total turnovers",
+    "metric": "tov",
+    "calculation": "total",
+    "inputs": ["tov"],
+    "unit": "TOV",
+    "denominator": null,
+    "precision": 0
+  },
+  "avg_stl": {
+    "label": "Steals per game",
+    "metric": "stl",
+    "calculation": "average",
+    "inputs": ["stl"],
+    "unit": "STL/G",
+    "denominator": "games",
+    "precision": 2
+  },
+  "total_stl": {
+    "label": "Total steals",
+    "metric": "stl",
+    "calculation": "total",
+    "inputs": ["stl"],
+    "unit": "STL",
+    "denominator": null,
+    "precision": 0
+  },
+  "avg_blk": {
+    "label": "Blocks per game",
+    "metric": "blk",
+    "calculation": "average",
+    "inputs": ["blk"],
+    "unit": "BLK/G",
+    "denominator": "games",
+    "precision": 2
+  },
+  "total_blk": {
+    "label": "Total blocks",
+    "metric": "blk",
+    "calculation": "total",
+    "inputs": ["blk"],
+    "unit": "BLK",
+    "denominator": null,
+    "precision": 0
+  },
+  "avg_oreb": {
+    "label": "Offensive rebounds per game",
+    "metric": "oreb",
+    "calculation": "average",
+    "inputs": ["oreb"],
+    "unit": "OREB/G",
+    "denominator": "games",
+    "precision": 2
+  },
+  "total_oreb": {
+    "label": "Total offensive rebounds",
+    "metric": "oreb",
+    "calculation": "total",
+    "inputs": ["oreb"],
+    "unit": "OREB",
+    "denominator": null,
+    "precision": 0
+  },
+  "avg_dreb": {
+    "label": "Defensive rebounds per game",
+    "metric": "dreb",
+    "calculation": "average",
+    "inputs": ["dreb"],
+    "unit": "DREB/G",
+    "denominator": "games",
+    "precision": 2
+  },
+  "total_dreb": {
+    "label": "Total defensive rebounds",
+    "metric": "dreb",
+    "calculation": "total",
+    "inputs": ["dreb"],
+    "unit": "DREB",
+    "denominator": null,
+    "precision": 0
+  },
+  "avg_pf": {
+    "label": "Personal fouls per game",
+    "metric": "pf",
+    "calculation": "average",
+    "inputs": ["pf"],
+    "unit": "PF/G",
+    "denominator": "games",
+    "precision": 2
+  },
+  "total_pf": {
+    "label": "Total personal fouls",
+    "metric": "pf",
+    "calculation": "total",
+    "inputs": ["pf"],
+    "unit": "PF",
+    "denominator": null,
+    "precision": 0
+  },
+  "avg_plus_minus": {
+    "label": "Plus/minus per game",
+    "metric": "plus_minus",
+    "calculation": "average",
+    "inputs": ["plus_minus"],
+    "unit": "±/G",
+    "denominator": "games",
+    "precision": 2
+  },
+  "total_plus_minus": {
+    "label": "Total plus/minus",
+    "metric": "plus_minus",
+    "calculation": "total",
+    "inputs": ["plus_minus"],
+    "unit": "±",
+    "denominator": null,
+    "precision": 0
+  },
+  "avg_fgm": {
+    "label": "Field goals made per game",
+    "metric": "fgm",
+    "calculation": "average",
+    "inputs": ["fgm"],
+    "unit": "FGM/G",
+    "denominator": "games",
+    "precision": 2
+  },
+  "total_fgm": {
+    "label": "Total field goals made",
+    "metric": "fgm",
+    "calculation": "total",
+    "inputs": ["fgm"],
+    "unit": "FGM",
+    "denominator": null,
+    "precision": 0
+  },
+  "avg_fga": {
+    "label": "Field goal attempts per game",
+    "metric": "fga",
+    "calculation": "average",
+    "inputs": ["fga"],
+    "unit": "FGA/G",
+    "denominator": "games",
+    "precision": 2
+  },
+  "total_fga": {
+    "label": "Total field goal attempts",
+    "metric": "fga",
+    "calculation": "total",
+    "inputs": ["fga"],
+    "unit": "FGA",
+    "denominator": null,
+    "precision": 0
+  },
+  "avg_fg3m": {
+    "label": "Threes made per game",
+    "metric": "fg3m",
+    "calculation": "average",
+    "inputs": ["fg3m"],
+    "unit": "FG3M/G",
+    "denominator": "games",
+    "precision": 2
+  },
+  "total_fg3m": {
+    "label": "Total threes made",
+    "metric": "fg3m",
+    "calculation": "total",
+    "inputs": ["fg3m"],
+    "unit": "FG3M",
+    "denominator": null,
+    "precision": 0
+  },
+  "avg_fg3a": {
+    "label": "Three-point attempts per game",
+    "metric": "fg3a",
+    "calculation": "average",
+    "inputs": ["fg3a"],
+    "unit": "FG3A/G",
+    "denominator": "games",
+    "precision": 2
+  },
+  "total_fg3a": {
+    "label": "Total three-point attempts",
+    "metric": "fg3a",
+    "calculation": "total",
+    "inputs": ["fg3a"],
+    "unit": "FG3A",
+    "denominator": null,
+    "precision": 0
+  },
+  "avg_ftm": {
+    "label": "Free throws made per game",
+    "metric": "ftm",
+    "calculation": "average",
+    "inputs": ["ftm"],
+    "unit": "FTM/G",
+    "denominator": "games",
+    "precision": 2
+  },
+  "total_ftm": {
+    "label": "Total free throws made",
+    "metric": "ftm",
+    "calculation": "total",
+    "inputs": ["ftm"],
+    "unit": "FTM",
+    "denominator": null,
+    "precision": 0
+  },
+  "avg_fta": {
+    "label": "Free throw attempts per game",
+    "metric": "fta",
+    "calculation": "average",
+    "inputs": ["fta"],
+    "unit": "FTA/G",
+    "denominator": "games",
+    "precision": 2
+  },
+  "total_fta": {
+    "label": "Total free throw attempts",
+    "metric": "fta",
+    "calculation": "total",
+    "inputs": ["fta"],
+    "unit": "FTA",
+    "denominator": null,
+    "precision": 0
+  },
+  "fg_pct": {
+    "label": "FG%",
+    "metric": "fg_pct",
+    "calculation": "rate",
+    "inputs": ["fgm", "fga"],
+    "unit": "fraction",
+    "denominator": "fga",
+    "precision": 2,
+    "maximum_fraction": 1.0
+  },
+  "fg3_pct": {
+    "label": "3P%",
+    "metric": "fg3_pct",
+    "calculation": "rate",
+    "inputs": ["fg3m", "fg3a"],
+    "unit": "fraction",
+    "denominator": "fg3a",
+    "precision": 2,
+    "maximum_fraction": 1.0
+  },
+  "ft_pct": {
+    "label": "FT%",
+    "metric": "ft_pct",
+    "calculation": "rate",
+    "inputs": ["ftm", "fta"],
+    "unit": "fraction",
+    "denominator": "fta",
+    "precision": 2,
+    "maximum_fraction": 1.0
+  },
+  "fta_rate": {
+    "label": "FTA / FGA",
+    "metric": "fta_rate",
+    "calculation": "rate",
+    "inputs": ["fta", "fga"],
+    "unit": "fraction",
+    "denominator": "fga",
+    "precision": 2,
+    "maximum_fraction": null
+  },
+  "efg_pct": {
+    "label": "eFG%",
+    "metric": "efg_pct",
+    "calculation": "rate",
+    "inputs": ["fgm", "fg3m", "fga"],
+    "unit": "fraction",
+    "denominator": "fga",
+    "precision": 2,
+    "maximum_fraction": 1.5
+  },
+  "ts_pct": {
+    "label": "TS%",
+    "metric": "ts_pct",
+    "calculation": "rate",
+    "inputs": ["pts", "fga", "fta"],
+    "unit": "fraction",
+    "denominator": "2 × (FGA + 0.44 × FTA)",
+    "precision": 2,
+    "maximum_fraction": 1.5
+  }
+}

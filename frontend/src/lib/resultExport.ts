@@ -1,0 +1,394 @@
+import { sourceLabel } from "./records";
+import type { SearchResult, StudyResult, Support } from "../api/study";
+import { studyTitle } from "./studies";
+import type { GameResult, Participant, ResultRow } from "../api/search";
+import { displayUnit, placement, valueText } from "./resultDisplay";
+import { describeRequest, shownLog } from "./search";
+
+type Field = string | number | null;
+type ReportRow = Record<string, Field>;
+
+export function exportScope(result: SearchResult) {
+  if ("view" in result)
+    return (
+      "Current page of " +
+      result.view +
+      (result.drill != null ? " supporting records" : " groups") +
+      " from " +
+      (result.offset + 1)
+    );
+  if (result.context_only) return "Context only · no verified roster dates";
+  const { rows, offset, has_more, group_count } = result;
+  const log = shownLog(result)?.games;
+  const count = log ? log.length : rows.length;
+  const total = log ? rows[0].sample.performances : group_count;
+  const scope =
+    result.request.basis === "lineup"
+      ? "lineups"
+      : log
+        ? result.request.period && result.request.period !== "OT"
+          ? "periods"
+          : "games"
+        : "groups";
+  if (!total)
+    return (
+      (result.complete === false ? "No confirmed " : "No qualifying ") + scope
+    );
+  if (!offset && !has_more && count === total)
+    return total === 1
+      ? "1 " + scope.slice(0, -1)
+      : "All " + total + " " + scope;
+  return (
+    "Only " +
+    scope +
+    " " +
+    (offset + 1) +
+    "–" +
+    (offset + count) +
+    " of " +
+    total
+  );
+}
+
+function status(certain?: boolean | null) {
+  return certain == null ? null : certain ? "Confirmed" : "Uncertain";
+}
+
+function evidenceFields(row: ResultRow, result: GameResult): ReportRow {
+  const e = row.evidence;
+  const { position, certain, tiesCertain } = placement(result, row);
+  const cells: ReportRow = {};
+  // The original export reserves this pair for a settled rank AND tie.
+  // A known position alone is retained with its own explicit status below.
+  if (certain && tiesCertain) {
+    cells.rank = row.rank;
+    cells.tied = row.tied;
+  }
+  if (!e) return cells;
+  if (result.request.rank) {
+    cells.position_status = status(e.position_complete);
+    cells.tie_status = status(e.ties_complete);
+    if (!certain || !tiesCertain) {
+      cells.verified_position = position;
+      cells.verified_tie_size = position == null ? null : e.verified_tied;
+      if (e.rank_range)
+        [cells.best_position, cells.worst_position] = e.rank_range;
+    }
+  }
+  cells.sample_status = status(e.sample_complete);
+  cells.eligibility_status = status(e.eligibility_complete);
+  cells.membership_status = status(e.membership_complete);
+  if (e.missing?.length) cells.missing_measures = e.missing.join(", ");
+  for (const [key, bounds] of Object.entries(e.rate_ranges ?? {})) {
+    bounds.forEach((range, i) => {
+      if (!range) return;
+      const part = key + (i ? "_denominator" : "_numerator");
+      [cells[part + "_min"], cells[part + "_max"]] = range;
+    });
+  }
+  if (e.uncertain_measures.length)
+    cells.uncertain_measures = e.uncertain_measures.join(", ");
+  for (const [measure, range] of Object.entries(e.value_ranges)) {
+    if (range) [cells[measure + "_min"], cells[measure + "_max"]] = range;
+  }
+  return cells;
+}
+
+function fields(row: ResultRow, result: GameResult): ReportRow {
+  const lineup = result.request.basis === "lineup";
+  return {
+    ...row.values,
+    ...Object.fromEntries(
+      Object.entries(row.rate_inputs ?? {}).flatMap(([key, [num, den]]) => [
+        [key + "_numerator", num],
+        [key + "_denominator", den],
+      ]),
+    ),
+    ...(row.missing && { missing_measures: row.missing.join(", ") }),
+    group: row.label ?? null,
+    ...row.group,
+    team_id: row.team_id ?? null,
+    team: row.team_name ?? null,
+    team_abbrs: row.team_abbrs?.join(" · ") ?? null,
+    player_id: row.player_id,
+    player: row.player_name,
+    venue: row.venue,
+    ...evidenceFields(row, result),
+    performances: row.sample.performances,
+    total: row.sample.total,
+    average: row.sample.average,
+    numerator: row.sample.numerator ?? null,
+    denominator: row.sample.denominator ?? null,
+    ...(!lineup && {
+      wins: row.sample.wins ?? null,
+      losses: row.sample.losses ?? null,
+      games: row.sample.games ?? null,
+      team_games: row.sample.team_games ?? null,
+    }),
+    players: row.sample.players,
+    ...(!lineup && {
+      first_game: row.sample.start_date,
+      last_game: row.sample.end_date,
+    }),
+    ...Object.fromEntries(
+      Object.entries(row.sample.totals ?? {}).map(([key, value]) => [
+        "sample_" + key,
+        value,
+      ]),
+    ),
+  };
+}
+
+function playerFields(players: Participant[] = []) {
+  const cells: ReportRow = {};
+  for (const player of players) {
+    // One player can be absent on the requested team and play for its opponent.
+    const prefix = player.side + "_" + player.player_id + "_";
+    cells[prefix + "name"] = player.player_name;
+    cells[prefix + "participation"] = player.participation;
+    cells[prefix + "appearance_team"] = player.appearance_team_abbr ?? null;
+    for (const [stat, value] of Object.entries(player.stats))
+      cells[prefix + stat] = value;
+  }
+  return cells;
+}
+
+function exportRows(result: GameResult): ReportRow[] {
+  const { rows, request } = result;
+  const log = shownLog(result);
+  if (!log) {
+    return rows.map((row) => ({
+      ...fields(row, result),
+      displayed_value: valueText(result, row),
+      value: Array.isArray(row.value) ? row.sample.performances : row.value,
+    }));
+  }
+  const { group, games } = log;
+  return games.map(({ stats, participants, ...game }) => ({
+    ...fields(group, result),
+    group_answer: valueText(result, group),
+    ...game,
+    ...stats,
+    ...playerFields(participants),
+    metric: request.metric,
+  }));
+}
+
+// Quote cells for CSV and neutralize formula-style text in spreadsheet readers.
+function csvCell(value: Field): string {
+  if (value == null) return "";
+  if (typeof value === "number") return String(value);
+  const escaped = (/^\s*[=+@-]/.test(value) ? "'" : "") + value;
+  return '"' + escaped.replaceAll('"', '""') + '"';
+}
+
+export function report(
+  result: SearchResult,
+  format: "csv" | "txt" | "json",
+): string {
+  const export_scope = exportScope(result);
+  if ("view" in result) return studyReport(result, format, export_scope);
+  if (format === "json")
+    return JSON.stringify(
+      { export_scope, display_unit: displayUnit(result), result },
+      null,
+      2,
+    );
+  const context = {
+    export_scope,
+    ...(result.definition_version && {
+      definition_version: result.definition_version,
+      resolved_request: JSON.stringify(result.request),
+      qualified_groups: result.qualified_group_count ?? result.group_count,
+    }),
+    metric: result.request.metric,
+    unit: displayUnit(result),
+    query: describeRequest(result.request),
+    matched_performances: result.matched.performances,
+    qualified_performances: result.qualified.performances,
+    through: result.cutoff,
+    generation: result.generation,
+    period:
+      result.request.period ??
+      (!result.request.basis || result.request.basis === "game"
+        ? "Full game"
+        : null),
+    source: result.request.basis ?? "game",
+    coverage: result.complete === false ? "Partial" : "Complete",
+    ...(result.membership_complete != null && {
+      display_coverage: status(result.display_complete),
+      wider_population: result.population_note ?? null,
+      result_membership: status(result.membership_complete),
+      result_ranking: status(result.rank_complete),
+      additional_possible_groups: result.additional_possible_groups ?? null,
+      possible_entrants: result.possible_entrants?.join(" · ") ?? null,
+    }),
+    excluded: result.excluded ?? 0,
+    notes: result.notes.join(" · "),
+  };
+  const rows = exportRows(result);
+  if (format === "txt")
+    return [
+      context.query,
+      ...(context.definition_version
+        ? [
+            "Definitions v" +
+              context.definition_version +
+              " · " +
+              context.qualified_groups +
+              " qualifying groups",
+            "Resolved request " + context.resolved_request,
+          ]
+        : []),
+      export_scope,
+      "Source through " + result.cutoff + " · " + result.generation,
+      (result.display_complete && !result.complete
+        ? "Displayed rows confirmed · Wider population partial"
+        : context.coverage) +
+        " · Excluded " +
+        context.excluded,
+      result.population_note,
+      context.result_membership &&
+        "Result membership " + context.result_membership,
+      context.result_ranking && "Result ranking " + context.result_ranking,
+      context.notes,
+      ...rows.map((row) =>
+        Object.entries(row)
+          .filter(([, value]) => value != null)
+          .map(
+            ([key, value]) =>
+              (key === "displayed_value"
+                ? context.unit
+                : key.replaceAll("_", " ")) +
+              " " +
+              value,
+          )
+          .join(" · "),
+      ),
+    ]
+      .filter(Boolean)
+      .join("\n");
+  const records: ReportRow[] = rows.length
+    ? rows.map((row) => ({ ...row, ...context }))
+    : [context];
+  const keys = [...new Set(records.flatMap((row) => Object.keys(row)))];
+  return [keys, ...records.map((row) => keys.map((key) => row[key]))]
+    .map((line) => line.map(csvCell).join(","))
+    .join("\r\n");
+}
+
+export function download(content: string, filename: string, type: string) {
+  const objectUrl = URL.createObjectURL(
+    new Blob([content], { type: type + ";charset=utf-8" }),
+  );
+  const anchor = document.createElement("a");
+  anchor.href = objectUrl;
+  anchor.download = filename;
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+}
+
+function supportingFields(result: StudyResult, record: Support): ReportRow {
+  const stage = result.request.stages.find((s) => s.name === record.stage);
+  const g = record.game;
+  if (!g || stage?.kind !== "games") return {};
+  const flat: ReportRow = {
+    record_type: sourceLabel(stage),
+    game_date: g.game_date,
+    team: g.team_abbr,
+    team_id: g.team_id,
+    opponent: g.opponent_team_abbr,
+    opponent_id: g.opponent_team_id,
+    venue: g.venue,
+    final_outcome: g.wl,
+    player_id: g.player_id ?? null,
+    player: g.player_name ?? null,
+  };
+  for (const [prefix, values] of [
+    ["stats", g.stats],
+    ["action", record.action],
+    ["context", record.context],
+  ] as const) {
+    for (const [key, value] of Object.entries(values ?? {})) {
+      flat[prefix + "." + key] =
+        typeof value === "boolean" ? Number(value) : value;
+    }
+  }
+  return flat;
+}
+
+function studyReport(
+  result: StudyResult,
+  format: "csv" | "json" | "txt",
+  export_scope: string,
+) {
+  if (format === "json")
+    return JSON.stringify({ export_scope, result }, null, 2);
+  const context = {
+    export_scope,
+    resolved_request: JSON.stringify(result.request),
+    generation: result.generation,
+    through: result.cutoff,
+    definition_version: result.definition_version,
+    scope: studyTitle(result.request),
+    coverage: result.complete ? "Complete" : "Partial",
+    stages: JSON.stringify(result.stages),
+    columns: JSON.stringify(result.columns),
+    notes: result.notes.join(" · "),
+    unmatched: JSON.stringify(result.unmatched),
+    possible_entrants: JSON.stringify(result.possible_entrants),
+    withheld: JSON.stringify(result.withheld ?? []),
+    support_scope: result.support?.scope ?? null,
+  };
+  const records: ReportRow[] = result.rows.map((row) => ({
+    ...context,
+    ...Object.fromEntries(
+      Object.entries(row.keys).map(([k, v]) => ["key." + k, v]),
+    ),
+    labels: JSON.stringify(row.labels),
+    ...Object.fromEntries(
+      Object.entries(row.values).map(([k, v]) => ["value." + k, v]),
+    ),
+    rank: row.rank,
+    tied: row.tied,
+    verified_position: row.evidence.verified_rank,
+    ...(row.evidence.rank_range && {
+      best_position: row.evidence.rank_range[0],
+      worst_position: row.evidence.rank_range[1],
+    }),
+    ...Object.fromEntries(
+      Object.entries(row.evidence.value_ranges).flatMap(([key, range]) => [
+        ["minimum." + key, range[0]],
+        ["maximum." + key, range[1]],
+      ]),
+    ),
+    evidence: JSON.stringify(row.evidence),
+    missing: row.missing.join(", "),
+    denominators: JSON.stringify(row.rate_inputs),
+    context: JSON.stringify(row.context),
+  }));
+  if (!records.length) records.push(context);
+  const data = result.support?.records.length
+    ? result.support.records.map((record) => ({
+        ...records[0],
+        source: record.stage,
+        game_id: record.game?.game_id ?? null,
+        ...supportingFields(result, record),
+        record: JSON.stringify(record),
+        supporting_groups: JSON.stringify(result.support!.links),
+      }))
+    : records;
+  const keys = [...new Set(data.flatMap((row) => Object.keys(row)))];
+  if (format === "txt")
+    return data
+      .map((row) =>
+        Object.entries(row)
+          .filter(([, v]) => v != null)
+          .map(([k, v]) => k + " " + v)
+          .join("\n"),
+      )
+      .join("\n\n");
+  return [keys, ...data.map((row: ReportRow) => keys.map((key) => row[key]))]
+    .map((line) => line.map(csvCell).join(","))
+    .join("\r\n");
+}

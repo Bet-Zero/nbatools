@@ -31,7 +31,7 @@ const TRIAGE_DECISIONS: AdminFeedbackTriageDecision[] = [
   "duplicate",
   "no_action",
   "needs_more_data",
-  "parser_routing_risk",
+  "interpretation_risk",
   "ui_copy_issue",
 ];
 

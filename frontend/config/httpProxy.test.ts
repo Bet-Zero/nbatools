@@ -22,11 +22,10 @@ describe("Vite public HTTP proxy contract", () => {
   it("keeps operator-only proxies separate from the public contract", () => {
     expect(Object.keys(LOCAL_ONLY_API_PROXY).sort()).toEqual([
       "/api/admin/feedback",
-      "/api/dev/fixtures",
     ]);
     expect(
       publicHttpContract.intentional_differences.fastapi_local_only_routes,
-    ).toContain("/api/dev/fixtures");
+    ).not.toContain("/api/dev/fixtures");
     expect(
       publicHttpContract.intentional_differences.fastapi_local_only_routes,
     ).toContain("/api/admin/feedback/*");

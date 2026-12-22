@@ -12,15 +12,15 @@ import type {
   AdminFeedbackGroupsResponse,
   AdminFeedbackTriagePayload,
   AdminFeedbackTriageResponse,
-  DevFixturesResponse,
   ErrorResponse,
   FreshnessResponse,
   HealthResponse,
   QueryFeedbackPayload,
   QueryFeedbackResponse,
-  QueryResponse,
-  RoutesResponse,
 } from "./types";
+import type { Game, SearchInput, GameRequest, Identities } from "./search";
+import {isStudy, type SearchResult} from "./study";
+import { budgetError, record, validRequest } from "../lib/answerLink";
 import { ApiRequestError, retryAfterSeconds } from "./requestError";
 
 const BASE = "";
@@ -125,41 +125,6 @@ export async function fetchHealth(): Promise<HealthResponse> {
   return request<HealthResponse>("/health");
 }
 
-export async function fetchRoutes(): Promise<RoutesResponse> {
-  return request<RoutesResponse>("/routes");
-}
-
-export async function postQuery(
-  query: string,
-  options?: { signal?: AbortSignal; sourcePage?: string },
-): Promise<QueryResponse> {
-  return request<QueryResponse>("/query", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-NBATools-Source-Page": options?.sourcePage ?? currentSourcePage(),
-    },
-    signal: options?.signal,
-    body: JSON.stringify({ query }),
-  });
-}
-
-export async function postStructuredQuery(
-  route: string,
-  kwargs: Record<string, unknown>,
-  options?: { signal?: AbortSignal; sourcePage?: string },
-): Promise<QueryResponse> {
-  return request<QueryResponse>("/structured-query", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-NBATools-Source-Page": options?.sourcePage ?? currentSourcePage(),
-    },
-    signal: options?.signal,
-    body: JSON.stringify({ route, kwargs }),
-  });
-}
-
 export async function postQueryFeedback(
   payload: QueryFeedbackPayload,
 ): Promise<QueryFeedbackResponse> {
@@ -187,10 +152,6 @@ export async function fetchFreshness(options?: {
     "/freshness",
     options?.signal ? { signal: options.signal } : undefined,
   );
-}
-
-export async function fetchDevFixtures(): Promise<DevFixturesResponse> {
-  return request<DevFixturesResponse>("/api/dev/fixtures");
 }
 
 export async function fetchAdminFeedbackGroups(
@@ -236,4 +197,159 @@ export async function saveAdminFeedbackTriage(
       body: JSON.stringify(payload),
     },
   );
+}
+
+function validNames(names: Pick<Identities, "players" | "teams">) {
+  return [names.players, names.teams].every(
+    (entries) =>
+      Array.isArray(entries) &&
+      entries.every(
+        (entry) =>
+          Number.isSafeInteger(entry?.id) && typeof entry.name === "string",
+      ),
+  );
+}
+
+function validStats(value: unknown) {
+  return (
+    record(value) &&
+    Object.values(value).every(
+      (entry) =>
+        entry == null || typeof entry === "string" || Number.isFinite(entry),
+    )
+  );
+}
+
+function validGame(game: Game) {
+  return (
+    typeof game?.game_id === "string" &&
+    (game.stats === undefined || validStats(game.stats)) &&
+    (game.participants === undefined ||
+      (Array.isArray(game.participants) &&
+        game.participants.every(
+          (player) =>
+            Number.isSafeInteger(player?.player_id) &&
+            (player.player_name == null ||
+              typeof player.player_name === "string") &&
+            (player.side === "team" || player.side === "opponent") &&
+            ["played", "did_not_play", "unknown"].includes(
+              player.participation,
+            ) &&
+            (player.appearance_team_abbr == null ||
+              typeof player.appearance_team_abbr === "string") &&
+            validStats(player.stats),
+        )))
+  );
+}
+
+function matchesPage(result: SearchResult, page: SearchInput) {
+  const settings = "query" in page ? null : page;
+  if ("view" in result) return validRequest(result.request) && isStudy(result.request) &&
+    (!settings || isStudy(settings.request)) &&
+    result.view===(settings?.view??result.request.stages.at(-1)?.name) &&
+    result.offset===(settings?.offset??0) && result.drill===(settings?.drill??null) &&
+    result.page_size===(settings?.page_size??20) && typeof result.cutoff==="string" &&
+    typeof result.has_more==="boolean" && typeof result.complete==="boolean" &&
+    Number.isSafeInteger(result.group_count) && Array.isArray(result.notes) && record(result.columns) &&
+    Array.isArray(result.stages) && result.stages.length===result.request.stages.length &&
+    result.stages.every((s,i)=>s.name===result.request.stages[i].name && Array.isArray(s.notes)&&record(s.excluded)) &&
+    Array.isArray(result.rows) && result.rows.length<=result.page_size &&
+    result.rows.every(r=>record(r.values)&&record(r.keys)&&record(r.labels)&&Array.isArray(r.missing)&&record(r.evidence)&&Array.isArray(r.evidence.uncertain_measures)) &&
+    (result.drill==null ? result.support===null : result.support && Array.isArray(result.support.records) &&
+      result.support.records.length<=result.page_size && result.support.records.every(r=>r.game?validGame(r.game):record(r.rating)));
+  if (settings && isStudy(settings.request)) return false;
+  return (
+    validRequest(result.request) &&
+    typeof result.unit === "string" &&
+    typeof result.cutoff === "string" &&
+    result.offset === (settings?.offset ?? 0) &&
+    result.drill === (settings?.drill ?? null) &&
+    result.page_size === (settings?.page_size ?? 20) &&
+    typeof result.has_more === "boolean" &&
+    (result.context_only === undefined ||
+      typeof result.context_only === "boolean") &&
+    Array.isArray(result.notes) &&
+    result.notes.every((note) => typeof note === "string") &&
+    (!result.identities || validNames(result.identities)) &&
+    Number.isSafeInteger(result.group_count) &&
+    Number.isSafeInteger(result.matched?.performances) &&
+    Number.isSafeInteger(result.qualified?.performances) &&
+    Array.isArray(result.rows) &&
+    result.rows.length <= result.page_size &&
+    result.rows.every(
+      (row) =>
+        Number.isSafeInteger(row?.sample?.performances) &&
+        Array.isArray(row.game_ids) &&
+        (row.answer_value == null || Number.isFinite(row.answer_value)) &&
+        (Array.isArray(row.value)
+          ? row.value.every(validGame)
+          : row.value === null || Number.isFinite(row.value)),
+    )
+  );
+}
+
+export async function runSearch(
+  page: SearchInput,
+  signal: AbortSignal,
+): Promise<SearchResult> {
+  const issue = budgetError(page);
+  if (issue) throw new ApiRequestError(issue, "validation_error");
+  const { ok, result } = await request<{ ok: boolean; result: SearchResult }>(
+    "query" in page ? "/query" : "/structured-query",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(page),
+      signal,
+    },
+  );
+  if (
+    !ok ||
+    typeof result?.generation !== "string" ||
+    !result.generation ||
+    !matchesPage(result, page)
+  ) {
+    throw new ApiRequestError(
+      "The service returned an incomplete answer. Please try again.",
+      "invalid_response",
+    );
+  }
+  if (
+    "generation" in page &&
+    page.generation &&
+    result.generation !== page.generation
+  ) {
+    throw new ApiRequestError(
+      "The data changed. Run your search again to see the latest version.",
+      "generation_changed",
+    );
+  }
+  return result;
+}
+
+const identities = new Map<string, Promise<Identities>>();
+
+export function seasonIdentities(
+  season: string,
+  season_type: GameRequest["season_type"],
+) {
+  const key = season + season_type;
+  const cached = identities.get(key);
+  if (cached) return cached;
+  const load = request<Identities>("/structured-query", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ identities: { season, season_type } }),
+    signal: AbortSignal.timeout(15_000),
+  })
+    .then((data) => {
+      if (!validNames(data)) throw Error("Missing names");
+      return data;
+    })
+    .catch((error) => {
+      identities.delete(key);
+      throw error;
+    });
+  identities.set(key, load);
+  return load;
 }

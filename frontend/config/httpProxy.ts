@@ -9,7 +9,6 @@ export const PUBLIC_API_PROXY = Object.fromEntries(
 );
 
 export const LOCAL_ONLY_API_PROXY = {
-  "/api/dev/fixtures": API_TARGET,
   "/api/admin/feedback": API_TARGET,
 };
 

@@ -47,6 +47,7 @@
 }
 
 .input {
+  min-height: var(--space-10);
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -69,6 +70,7 @@
 
 .checkbox {
   min-width: 0;
+  min-height: var(--space-10);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -80,6 +82,8 @@
 }
 
 .checkbox input[type="checkbox"] {
+  width: var(--space-6);
+  height: var(--space-6);
   accent-color: var(--accent);
 }
 
@@ -92,6 +96,7 @@
 
 .actions > * {
   min-width: 0;
+  min-height: var(--space-10);
 }
 
 .cancel {
@@ -147,4 +152,13 @@
   .actions > * {
     flex: 1 1 100%;
   }
+}
+
+.dialog textarea {
+  resize: vertical;
+  line-height: 1.45;
+}
+@media (max-width: 640px) {
+  .dialog .input { font-size: 16px; }
+  .dialog button { min-height: 44px; }
 }

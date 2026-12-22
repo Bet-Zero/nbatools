@@ -8,6 +8,7 @@ import os
 import sys
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
+from math import isfinite
 from pathlib import Path
 from time import monotonic
 from zoneinfo import ZoneInfo
@@ -15,7 +16,21 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import requests
 
-from nbatools.commands.pipeline import (
+from nbatools.data.generation_manifest import (
+    MANIFEST_PATH,
+    parse_generation_files,
+    plan_object_reuse,
+)
+from nbatools.data.qualified_slices import RECEIPT, build_receipt, directory
+from nbatools.operations.daily_evidence import (
+    CURRENT_FILES,
+    DAILY_DATASETS,
+    ROSTER_PROOF,
+    candidate_name,
+    capture_mode,
+    context_after,
+)
+from nbatools.pipeline import (
     build_game_features,
     build_league_season_stats,
     build_player_game_features,
@@ -26,28 +41,23 @@ from nbatools.commands.pipeline import (
     pull_schedule,
     pull_team_game_stats,
 )
-from nbatools.commands.pipeline.generation_publication import (
+from nbatools.pipeline.generation_publication import (
     _write_generation_manifest,
     validate_staged_generation,
 )
-from nbatools.commands.pipeline.official_schedule import (
+from nbatools.pipeline.local_snapshot import check_tree
+from nbatools.pipeline.official_schedule import (
     official_final_rows,
     validate_schedule_game_coverage,
     validate_schedule_team_coverage,
 )
-from nbatools.generation_manifest import MANIFEST_PATH, parse_generation_files, plan_object_reuse
-from nbatools.qualified_slices import RECEIPT, build_receipt, directory
 from tools.cloud_backup import restore_backup
 from tools.cloud_nba_archive import fetch_capture
 from tools.cloud_refresh import _inspect_mirror_core, _read_retained_original, acquire_mirror_core
-from tools.readiness_refresh import KIND, SEASON, SourceCache, _write
+from tools.readiness_refresh import KIND, MIRROR_CORE_PATHS, SEASON, SourceCache, _write
 
 ROOT = Path(__file__).resolve().parents[1]
-BACKUP_RECEIPT = (
-    ROOT
-    / "working/nba-tools-completion-program/source-evidence"
-    / "w9-refresh-327/production/backup-receipt.json"
-)
+BACKUP_RECEIPT = ROOT / "data/reference/sources" / "w9-refresh-327/production/backup-receipt.json"
 BASE_URL = "https://nbatools.vercel.app"
 REPLAY = "39448cada4a15d324a64f787062d0a17f399ee4a"
 REPLAY_AT = datetime(2026, 12, 11, 15, tzinfo=UTC)
@@ -79,9 +89,68 @@ CONFIRMED_TURNOVERS = {
 }
 
 
-def check_slate(schedule, prior_schedule, observed, day):
+def _timed_replacements(schedule, prior_schedule, observed, day, prior, shifted):
+    """A new official tip is evidence only for the same previously unplayed game."""
+    source = observed["sources"]["schedule"]
+    captured = datetime.fromisoformat(source["source_as_of"])
+    checked = datetime.fromisoformat(source["checked_at"])
+    if (
+        not datetime.fromisoformat(prior["source_as_of"]) < captured <= checked
+        or checked.astimezone(EASTERN).date() != day
+        or source["sha256"] == prior["source_schedule_sha256"]
+        or not prior_schedule.schedule_source_sha256.eq(prior["source_schedule_sha256"]).all()
+        or not schedule.schedule_source_sha256.eq(source["sha256"]).all()
+    ):
+        raise ValueError("Unverified replacement schedule or observation time")
+    official_final_rows(prior_schedule)
+    # official_final_rows already rejected duplicates and mixed schedule scopes.
+    before = prior_schedule.set_index("game_id")
+    after = schedule.set_index("game_id")
+    replacements = []
+    for key in sorted(shifted):
+        old, new = before.loc[key], after.loc[key]
+        home, away = int(old.source_home_team_id), int(old.source_away_team_id)
+        tip = datetime.fromisoformat(new.game_datetime)
+        local = tip.astimezone(EASTERN)
+        label = f"{local.hour % 12 or 12}:{local.minute:02} {'am' if local.hour < 12 else 'pm'} et"
+        if (
+            not datetime.fromisoformat(old.game_datetime) < checked < tip
+            or str(new.source_game_status_text).strip().casefold() != label
+            or old.source_is_neutral != new.source_is_neutral
+            or home == away
+            or not {home, away} <= set(range(1610612737, 1610612767))
+            or any(
+                row.season != SEASON
+                or row.season_type != KIND
+                or row.status != "Scheduled"
+                or row.home_score != 0
+                or row.away_score != 0
+                or (row.source_home_team_id, row.source_away_team_id) != (home, away)
+                or {row.team_a_id, row.team_b_id} != {home, away}
+                for row in (old, new)
+            )
+        ):
+            raise ValueError(f"Unverified replacement tip or sides for {key}")
+        replacements.append(
+            dict(
+                game_id=str(key).zfill(10),
+                home_team_id=home,
+                away_team_id=away,
+                prior_tip=old.game_datetime,
+                replacement_tip=new.game_datetime,
+            )
+        )
+    return replacements
+
+
+def unfinished_before(schedule, day):
+    """The release and updater require every earlier Detroit game date to be final."""
+    return schedule.loc[schedule.game_date.lt(str(day)) & schedule.status.ne("Final")]
+
+
+def check_slate(schedule, prior_schedule, observed, day, *, prior=None, report=None):
     finals = official_final_rows(schedule)
-    pending = schedule.loc[schedule.game_date.lt(str(day)) & schedule.status.ne("Final")]
+    pending = unfinished_before(schedule, day)
     lost = set(prior_schedule.game_id) - set(schedule.game_id)
     shifted = set(prior_schedule.loc[prior_schedule.game_date.lt(str(day)), "game_id"]) & set(
         schedule.loc[schedule.game_date.ge(str(day)), "game_id"]
@@ -93,6 +162,11 @@ def check_slate(schedule, prior_schedule, observed, day):
             *observed["missing_team_or_player_sides"],
         }
     )
+    if shifted and prior is not None and report is not None:
+        report["rescheduled_games"] = _timed_replacements(
+            schedule, prior_schedule, observed, day, prior, shifted
+        )
+        shifted = set()
     if lost or missing or shifted or finals.empty:
         raise ValueError(
             f"Incomplete slate: missing or unfinished {missing}, lost {sorted(lost)}, "
@@ -114,7 +188,47 @@ def box_disagreements(team, player):
     return team[list(ADDITIVE)].compare(sums.reindex(team.index), result_names=("team", "players"))
 
 
-def reconcile_boxes(teams, players, prior_team, prior_player, revision, work, report):
+def validate_reconciled_lines(team, player, prior_team):
+    # Recheck exact-box substitutions too. Sums alone miss two offsetting bad lines.
+    for frame in (team, player):
+        counts = frame[list(ADDITIVE)]
+        if not (counts.notna() & counts.ge(0) & counts.mod(1).eq(0)).all().all():
+            raise ValueError("Invalid counting statistic after box reconciliation")
+        if not (
+            frame.REB.eq(frame.OREB + frame.DREB)
+            & frame.FG3M.le(frame.FGM)
+            & frame.FG3A.le(frame.FGA)
+            & frame.FG3M.le(frame.FG3A)
+            & (frame.FGM - frame.FG3M).le(frame.FGA - frame.FG3A)
+            & frame.FTM.le(frame.FTA)
+            & frame.PTS.eq(2 * frame.FGM + frame.FG3M + frame.FTM)
+        ).all():
+            raise ValueError("Inconsistent rebound, field goal or point totals")
+        if not (frame.MIN.map(isfinite) & frame.MIN.ge(0)).all():
+            raise ValueError("Invalid archived minutes")
+    # Prior minutes have their own checks against verified scorer precision.
+    old = prior_team.index.get_level_values(0)
+    new = team.loc[~team.index.get_level_values(0).isin(old)]
+    if new.empty:
+        return
+    lines = player.loc[~player.index.get_level_values(0).isin(old), "MIN"]
+    totals = lines.groupby(level=SIDE).sum().reindex(new.index)
+    overtime = ((totals - 240) / 25).round()
+    expected = 240 + 25 * overtime
+    if (
+        not totals.sub(expected).abs().le(1e-7).all()
+        or not overtime.ge(0).all()
+        or not overtime.groupby(level=0).nunique().eq(1).all()
+        or not new.groupby(level=0).size().eq(2).all()
+        or not new.MIN.sub(expected).abs().le(3).all()
+        or not lines.groupby(level=SIDE).max().reindex(new.index).le(expected / 5 + 1e-7).all()
+    ):
+        raise ValueError("New game minutes disagree across players, sides or overtime")
+
+
+def reconcile_boxes(
+    teams, players, prior_team, prior_player, revision, work, report, *, capture=fetch_capture
+):
     # Reject a duplicate player across opposing sides before the pipeline can deduplicate it.
     if players.duplicated(["GAME_ID", "PLAYER_ID"]).any():
         raise ValueError("Duplicate player in a game")
@@ -147,7 +261,8 @@ def reconcile_boxes(teams, players, prior_team, prior_player, revision, work, re
     for game_id in affected:
         path = f"nba_stats/json/boxscoretraditionalv3/{SEASON[:2]}{SEASON[-2:]}/{game_id}.json"
         original = work / f"box-{game_id}.json"
-        source = fetch_capture(path, original, revision, direct_200=True, max_body_bytes=100_000)
+        source = capture(path, original, revision, direct_200=True, max_body_bytes=100_000)
+        report.setdefault("exact_boxes", {})[game_id] = source
         box = json.loads(original.read_bytes())["boxScoreTraditional"]
         sides = [box["homeTeam"], box["awayTeam"]]
         if box["gameId"] != game_id or {x["teamId"] for x in sides} != set(team.loc[game_id].index):
@@ -189,10 +304,19 @@ def reconcile_boxes(teams, players, prior_team, prior_player, revision, work, re
     if not box_disagreements(team, player).empty:
         raise ValueError("Player counts do not sum to the team box")
 
+    validate_reconciled_lines(team, player, prior_team)
     for label, current, prior in (("team", team, prior_team), ("player", player, prior_player)):
         lost = prior.index.difference(current.index)
         if len(lost):
             raise ValueError(f"Published {label} rows disappeared: {lost.tolist()[:20]}")
+        old_games = prior.index.get_level_values(0)
+        old_keys = current.index[current.index.get_level_values(0).isin(old_games)]
+        added = old_keys.difference(prior.index)
+        if len(added) or old_keys.has_duplicates:
+            raise ValueError(
+                f"Changed published {label} identities require separate qualification: "
+                f"{added.tolist()[:20]}"
+            )
         fields = list(ADDITIVE)
         before = prior[[field.lower() for field in fields]].set_axis(fields, axis=1)
         after = current.loc[before.index, fields]
@@ -277,6 +401,193 @@ def build_candidate(work, stage, schedule_raw, teams, players):
             builder.run(SEASON, KIND)
     finally:
         os.chdir(previous)
+        # A later process interruption must not leave a dangling staging link
+        # that prevents the next isolated recovery from opening its store.
+        (pipeline / "data").unlink()
+
+
+def _header(path):
+    with path.open("rb") as stream:
+        return stream.readline().rstrip(b"\r\n")
+
+
+def require_daily_schema(datasets, expected_headers, root):
+    if len(datasets) != len(DAILY_DATASETS) or set(datasets) != DAILY_DATASETS:
+        raise ValueError("Only the approved current core may advance on the daily path")
+    for name, columns in expected_headers.items():
+        if _header(root / name) != columns:
+            raise ValueError(f"Daily schema changed for {name}")
+
+
+def prepare_candidate(
+    work,
+    stage,
+    receipt,
+    checked_at,
+    cache,
+    inventory,
+    report,
+    *,
+    capture=fetch_capture,
+    renewal=None,
+):
+    """Rebuild a disposable copy from retained official inputs and its actual parent."""
+    observed, schedule, _, teams, players = _inspect_mirror_core(
+        cache, inventory, checked_at=checked_at
+    )
+    if {s["path"] for s in observed["sources"].values()} != MIRROR_CORE_PATHS:
+        raise ValueError("Daily inputs require the approved NBA schedule, team and player sources")
+    revision = inventory["revision"]
+    commit_time = datetime.fromisoformat(inventory["revision_committed_at"])
+    report.update(
+        source_revision=revision,
+        source_committed_at=commit_time.isoformat(),
+        sources=observed["sources"],
+        team_rows=len(teams),
+        player_rows=len(players),
+        archive_age_seconds=observed["schedule_age_seconds"],
+    )
+    if (
+        commit_time > checked_at
+        or datetime.fromisoformat(observed["sources"]["schedule"]["source_as_of"]) > commit_time
+    ):
+        raise ValueError("Archive revision and source capture clocks do not match observation")
+    if sha256((stage / MANIFEST_PATH).read_bytes()).hexdigest() != receipt["manifest_sha256"]:
+        raise ValueError("Predecessor manifest differs from its receipt")
+    base_manifest = json.loads((stage / MANIFEST_PATH).read_bytes())
+    before = parse_generation_files(base_manifest, receipt["generation_id"])
+    if (ROSTER_PROOF in before) != (renewal is not None):
+        raise ValueError("Fully qualified slates require automatic supplemental renewal")
+    slice_root = stage / directory(SEASON, KIND)
+    prior = json.loads((slice_root / RECEIPT).read_bytes())
+
+    report.update(base_generation=receipt["generation_id"], base_through=prior["through"])
+
+    if datetime.fromisoformat(
+        observed["sources"]["schedule"]["source_as_of"]
+    ) < datetime.fromisoformat(prior["source_as_of"]):
+        raise ValueError("Source clock predates predecessor")
+    day = checked_at.astimezone(EASTERN).date()
+    expected_headers = {
+        row["path"]: _header(slice_root / row["path"]) for row in prior["validation"]["datasets"]
+    }
+    prior_schedule = read_table(slice_root, "schedule")
+    prior_schedule["game_id"] = prior_schedule.game_id.astype(int)
+    through = check_slate(schedule, prior_schedule, observed, day, prior=prior, report=report)
+    old_games = set(read_table(slice_root, "games").game_id)
+    finals = official_final_rows(schedule)
+    final_games = set(finals.game_id.astype(str).str.zfill(10))
+    if lost := old_games - final_games:
+        raise ValueError(f"Published games disappeared: {sorted(lost)}")
+    yesterday = str(day - timedelta(days=1))
+    yesterday_games = int(finals.game_date.eq(yesterday).sum())
+    report.update(
+        base_finals=len(old_games),
+        finals=len(final_games),
+        latest_complete_slate=through,
+        yesterday=yesterday,
+        yesterday_games=yesterday_games,
+        finals_by_date=finals.game_date.value_counts().to_dict(),
+        added_game_ids=sorted(final_games - old_games),
+    )
+    # The calendar can be unchanged on an off day, but do not let a quiet
+    # schedule hide a feed that has stopped updating for three days.
+    if observed["schedule_age_seconds"] > 72 * 3600 or (
+        yesterday_games and not observed["schedule_within_freshness_target"]
+    ):
+        raise ValueError("Archive schedule source clock is stale for the observed slate")
+    prior_teams = read_table(slice_root, "team_game_stats")
+    prior_team = prior_teams.set_index([field.lower() for field in SIDE])
+    prior_player = read_table(slice_root, "player_game_stats").set_index(
+        [field.lower() for field in PLAYER]
+    )
+    teams, players = reconcile_boxes(
+        teams, players, prior_team, prior_player, revision, work, report, capture=capture
+    )
+    proof = observed["sources"]["schedule"]
+    schedule_raw, _ = _read_retained_original(cache, revision, proof["blob"], proof["path"])
+    build_candidate(work, slice_root, schedule_raw, teams, players)
+    core = [row for row in prior["validation"]["datasets"] if row["name"] in DAILY_DATASETS]
+    paths = [row["path"] for row in core]
+    datasets = tuple(row["name"] for row in core)
+    require_daily_schema(datasets, expected_headers, slice_root)
+    # Stable across reruns of identical inputs. Observations still record their actual run time.
+    hashed_inputs = {
+        path: sha256((slice_root / path).read_bytes()).hexdigest() for path in sorted(paths)
+    }
+    active, withheld = context_after(prior, hashed_inputs, len(players))
+    changed_core = any(hashed_inputs[row["path"]] != row["file_sha256"] for row in core)
+    changed_inputs = renewal.required(prior, core_changed=changed_core) if renewal else changed_core
+    if not changed_inputs:
+        generation = receipt["generation_id"]
+        # A quiet slate still runs the builders. An unintended write elsewhere
+        # must fail even if the current core would otherwise be a no-op.
+        check_tree(stage, receipt["manifest_sha256"], generation)
+        footprint = {"planned_candidate_puts": 0, "planned_candidate_write_bytes": 0}
+    else:
+        if prior.get("supplemental_files"):
+            from nbatools.pipeline.pull_player_game_availability import validate_publication
+
+            try:
+                validate_publication(slice_root)
+            except ValueError:
+                if renewal is not None:
+                    raise
+                active, withheld = context_after(
+                    prior, hashed_inputs, len(players), drop_availability=True
+                )
+        refreshed = build_receipt(
+            slice_root,
+            season=SEASON,
+            kind=KIND,
+            through=through,
+            # The NBA capture clock stays the same if a later archive commit
+            # reuses these exact sources. The report records our actual check.
+            observed_at=proof["source_as_of"],
+            source_as_of=proof["source_as_of"],
+            source_schedule_sha256=proof["sha256"],
+            datasets=active,
+            withheld_files=withheld,
+            unqualified_metrics=prior.get("unqualified_metrics"),
+        )
+        _write(slice_root / RECEIPT, refreshed)
+        scope = {str(directory(SEASON, KIND) / path) for path in (*paths, RECEIPT)}
+        if renewal:
+            report["capture_mode"] = capture_mode(inventory, renewal.replay)
+            refreshed = renewal.apply(stage, report)
+            require_daily_schema(datasets, expected_headers, slice_root)
+            active = tuple(row["name"] for row in refreshed["validation"]["datasets"])
+            withheld = refreshed.get("withheld_files", {})
+            scope = CURRENT_FILES
+            hashed_inputs = {
+                path: sha256((stage / path).read_bytes()).hexdigest() for path in scope
+            }
+        else:
+            hashed_inputs[RECEIPT] = sha256((slice_root / RECEIPT).read_bytes()).hexdigest()
+        generation = candidate_name(
+            hashed_inputs, receipt["manifest_sha256"], current=bool(renewal)
+        )
+        (stage / MANIFEST_PATH).unlink()
+        _write_generation_manifest(stage, generation)
+        candidate_manifest = validate_staged_generation(stage, generation)
+        after = parse_generation_files(candidate_manifest, generation)
+        changed = {
+            path
+            for path in before.keys() | after.keys()
+            if path not in before or path not in after or before[path].sha256 != after[path].sha256
+        }
+        if set(before) != set(after) or changed - scope:
+            raise ValueError(
+                f"Candidate changed files outside the current slice: {changed - scope}"
+            )
+        report["changed_files"] = sorted(changed)
+        _, footprint = plan_object_reuse(candidate_manifest, base_manifest)
+    report.update(candidate=generation, object_reuse=footprint)
+    # The candidate is staged locally. It cannot authorize production publication.
+    report["validated_datasets"] = sorted(active)
+    if withheld:
+        report["withheld_context"] = sorted(withheld)
+    report["production_writes"] = 0
 
 
 def run(work, archive, checked_at, replay, report):
@@ -291,128 +602,23 @@ def run(work, archive, checked_at, replay, report):
         raise ValueError(f"Archive collection failed: {source.get('error', source['state'])}")
     cache = SourceCache(work / "source")
     inventory = json.loads((work / "observation/inventory.json").read_bytes())
-    observed, schedule, _, teams, players = _inspect_mirror_core(
-        cache, inventory, checked_at=checked_at
-    )
-    revision = inventory["revision"]
-    commit_time = datetime.fromisoformat(inventory["revision_committed_at"])
-    report.update(
-        source_revision=revision,
-        source_committed_at=commit_time.isoformat(),
-        sources=observed["sources"],
-        team_rows=len(teams),
-        player_rows=len(players),
-        archive_age_seconds=observed["schedule_age_seconds"],
-    )
-    if commit_time > checked_at:
-        raise ValueError("Archive revision did not exist at the observation time")
     receipt = json.loads(BACKUP_RECEIPT.read_bytes())
     stage = work / "candidate-unvalidated"
     # This exact archive was independently restored and checked at publication.
     # Hash every object here, then run the full validation on the changed candidate.
     restore_backup(archive, receipt, stage, verify_inventory_only=True)
-    base_manifest = json.loads((stage / MANIFEST_PATH).read_bytes())
-    slice_root = stage / directory(SEASON, KIND)
-    prior = json.loads((slice_root / RECEIPT).read_bytes())
+    prior = json.loads((stage / directory(SEASON, KIND) / RECEIPT).read_bytes())
     if not replay:
         live_base_matches(receipt, prior["through"])
-    report.update(base_generation=receipt["generation_id"], base_through=prior["through"])
-
-    day = checked_at.astimezone(EASTERN).date()
-    prior_schedule = read_table(slice_root, "schedule")
-    prior_schedule["game_id"] = prior_schedule.game_id.astype(int)
-    through = check_slate(schedule, prior_schedule, observed, day)
-    old_games = set(read_table(slice_root, "games").game_id)
-    finals = official_final_rows(schedule)
-    final_games = set(finals.game_id.astype(str).str.zfill(10))
-    if lost := old_games - final_games:
-        raise ValueError(f"Published games disappeared: {sorted(lost)}")
-    yesterday = str(day - timedelta(days=1))
-    yesterday_games = int(finals.game_date.eq(yesterday).sum())
-    report.update(
-        base_finals=len(old_games),
-        finals=len(final_games),
-        latest_complete_slate=through,
-        yesterday=yesterday,
-        yesterday_games=yesterday_games,
-        added_game_ids=sorted(final_games - old_games),
-    )
-    # The calendar can be unchanged on an off day, but do not let a quiet
-    # schedule hide a feed that has stopped updating for three days.
-    if observed["schedule_age_seconds"] > 72 * 3600 or (
-        yesterday_games and not observed["schedule_within_freshness_target"]
-    ):
-        raise ValueError("Archive schedule source clock is stale for the observed slate")
-    prior_teams = read_table(slice_root, "team_game_stats")
-    lakers = prior_teams.loc[prior_teams.team_id.eq(1610612747), "wl"]
-    report["base_lakers_record"] = [int(lakers.eq(win_loss).sum()) for win_loss in ("W", "L")]
-    prior_team = prior_teams.set_index([field.lower() for field in SIDE])
-    prior_player = read_table(slice_root, "player_game_stats").set_index(
-        [field.lower() for field in PLAYER]
-    )
-    teams, players = reconcile_boxes(
-        teams, players, prior_team, prior_player, revision, work, report
-    )
-    proof = observed["sources"]["schedule"]
-    schedule_raw, _ = _read_retained_original(cache, revision, proof["blob"], proof["path"])
-    build_candidate(work, slice_root, schedule_raw, teams, players)
-    paths = [row["path"] for row in prior["validation"]["datasets"]]
-    datasets = tuple(row["name"] for row in prior["validation"]["datasets"])
-    # Stable across reruns of identical inputs. Observations still record their actual run time.
-    hashed_inputs = {
-        path: sha256((slice_root / path).read_bytes()).hexdigest() for path in sorted(paths)
-    }
-    if all(
-        hashed_inputs[row["path"]] == row["file_sha256"] for row in prior["validation"]["datasets"]
-    ):
-        generation = receipt["generation_id"]
-        footprint = {"planned_candidate_puts": 0, "planned_candidate_write_bytes": 0}
-    else:
-        refreshed = build_receipt(
-            slice_root,
-            season=SEASON,
-            kind=KIND,
-            through=through,
-            # The NBA capture clock stays the same if a later archive commit
-            # reuses these exact sources. The report records our actual check.
-            observed_at=proof["source_as_of"],
-            source_as_of=proof["source_as_of"],
-            source_schedule_sha256=proof["sha256"],
-            datasets=datasets,
-            unqualified_metrics=prior.get("unqualified_metrics"),
-        )
-        _write(slice_root / RECEIPT, refreshed)
-        hashed_inputs[RECEIPT] = sha256((slice_root / RECEIPT).read_bytes()).hexdigest()
-        hashed_inputs["base"] = receipt["manifest_sha256"]
-        fingerprint = sha256(json.dumps(hashed_inputs, sort_keys=True).encode()).hexdigest()
-        generation = f"daily-shadow-{fingerprint[:24]}"
-        (stage / MANIFEST_PATH).unlink()
-        _write_generation_manifest(stage, generation)
-        candidate_manifest = validate_staged_generation(stage, generation)
-        before = parse_generation_files(base_manifest, receipt["generation_id"])
-        after = parse_generation_files(candidate_manifest, generation)
-        scope = {str(directory(SEASON, KIND) / path) for path in (*paths, RECEIPT)}
-        changed = {
-            path
-            for path in before.keys() | after.keys()
-            if path not in before or path not in after or before[path].sha256 != after[path].sha256
-        }
-        if set(before) != set(after) or changed - scope:
-            raise ValueError(
-                f"Candidate changed files outside the current slice: {changed - scope}"
-            )
-        report["changed_files"] = sorted(changed)
-        _, footprint = plan_object_reuse(candidate_manifest, base_manifest)
-    report.update(candidate=generation, object_reuse=footprint)
-    from tools.daily_data_trial_queries import check_answers
-
-    report["answers"] = check_answers(work, stage, generation, day, teams, players)
+    prepare_candidate(work, stage, receipt, checked_at, cache, inventory, report)
     if replay:
         assert_replay(report)
     else:
         live_base_matches(receipt, prior["through"])
     stage.rename(work / "candidate")
-    report["state"] = "checked_unchanged" if generation == receipt["generation_id"] else "checked"
+    report["state"] = (
+        "checked_unchanged" if report["candidate"] == receipt["generation_id"] else "checked"
+    )
 
 
 def assert_replay(report):
@@ -429,12 +635,6 @@ def assert_replay(report):
             raise ValueError(f"December replay {field}: expected {value}, got {report[field]}")
     if "0022601228" not in report["added_game_ids"]:
         raise ValueError("December replay omitted Dallas–Portland 0022601228")
-    record = report["answers"]["Lakers record this season"]
-    top = report["answers"]["Who scored the most points last night"]
-    if report["base_lakers_record"] != [17, 5] or (record["wins"], record["losses"]) != (18, 6):
-        raise ValueError("December replay Lakers record did not advance from 17–5 to 18–6")
-    if (top["player_name"], top["pts"], top["game_date"]) != ("Austin Reaves", 34, "2026-12-10"):
-        raise ValueError("December replay did not identify Reaves's December 10 scoring lead")
 
 
 def main():

@@ -1,0 +1,369 @@
+import type { PeriodScope } from "../api/study";
+import { describeLine } from "./statLines";
+import {
+  contexts,
+  periods,
+  sequences,
+  sources,
+  dimensions,
+  metricLabels,
+  type GameRequest,
+  type GameResult,
+  type Metric,
+  type Step,
+} from "../api/search";
+
+export const calculationLabels = {
+  average: "Per game",
+  total: "Total",
+  count: "Count",
+  games: "Game log",
+  high: "High",
+  low: "Low",
+  rate: "Rate",
+  record: "Win–loss record",
+  wins: "Wins",
+  losses: "Losses",
+  distinct_games: "Distinct NBA games",
+  team_games: "Team games",
+  distinct_players: "Distinct players",
+  series_wins: "Series won",
+  series_losses: "Series lost",
+  series_count: "Completed series",
+  titles: "Championships",
+  appearances: "Seasons with appearances",
+  drought: "Longest playoff drought",
+};
+
+export function calculationLabel(
+  calculation: GameRequest["calculation"],
+  period?: GameRequest["period"],
+  metric?: Metric,
+) {
+  if (calculation === "average" && metric && winContext.has(metric))
+    return "Average per team game";
+  if (calculation === "high" || calculation === "low") {
+    const basis =
+      period === "OT" ? "Overtime game" : period ? "Period" : "Game";
+    return basis + " " + calculation;
+  }
+  if (period && calculation === "average")
+    return period === "OT" ? "Per OT game" : "Per period";
+  return calculationLabels[calculation];
+}
+export const groupLabels = {
+  ...dimensions,
+  player_venue: "Player and venue",
+  all: "All matches",
+};
+
+export const ratings = new Set<Metric>([
+  "off_rating",
+  "def_rating",
+  "net_rating",
+  "pace",
+]);
+export const advanced = new Set<Metric>([
+  "usg_pct",
+  "ast_pct",
+  "reb_pct",
+  "tov_pct",
+]);
+// Show the basis of the returned rate. Only the engine evaluates these measures.
+export const rateBasis: Partial<Record<Metric, string>> = {
+  fta_rate: "Free throws attempted / field goals attempted",
+  fg_pct: "Field goals made / attempted",
+  fg3_pct: "Threes made / attempted",
+  ft_pct: "Free throws made / attempted",
+  efg_pct: "Field goals made plus half of threes made / field goal attempts",
+  ts_pct: "Points / twice the sum of FGA and 0.44 × FTA",
+  win_pct: "Wins / decided team games",
+  usg_pct:
+    "Player actions / (minute share × team actions). Minute share is player minutes / (team minutes ÷ 5)",
+  ast_pct: "Assists / teammate field goals estimated from minute share",
+  reb_pct: "Rebounds / rebounds by both teams adjusted for minutes",
+  tov_pct: "Turnovers / player actions",
+};
+export const canSetAttempts = new Set<Metric>([
+  "fg_pct",
+  "fg3_pct",
+  "ft_pct",
+  "efg_pct",
+  "fta_rate",
+]);
+export const rates = new Set<Metric>([
+  ...canSetAttempts,
+  ...advanced,
+  "ts_pct",
+  "win_pct",
+]);
+export const winContext = new Set<Metric>(["standing_pct", "pregame_pct"]);
+export const percentages = new Set<Metric>([...rates, ...winContext]);
+export const playerOnly = new Set<Metric>([
+  "plus_minus",
+  "game_score",
+  "double_double",
+  "triple_double",
+  "experience_years",
+  ...advanced,
+]);
+export const postseason = new Set<GameRequest["calculation"]>([
+  "series_wins",
+  "series_losses",
+  "series_count",
+  "titles",
+  "drought",
+]);
+export const individual = new Set(["role", "position", "rookie"]);
+export const independent = new Set<GameRequest["calculation"]>([
+  "games",
+  "count",
+  "wins",
+  "losses",
+  "record",
+  "distinct_games",
+  "team_games",
+  "distinct_players",
+  "appearances",
+  ...postseason,
+]);
+export const negative = new Set<Metric>([
+  "game_score",
+  "margin",
+  "final_margin",
+  "plus_minus",
+  "rest_advantage",
+  "net_rating",
+]);
+
+export function groups(request: GameRequest) {
+  const by = request.group_by;
+  return Array.isArray(by)
+    ? by
+    : by === "all"
+      ? []
+      : by === "player_venue"
+        ? (["player", "venue"] as const)
+        : [by];
+}
+
+/** Group rows page independently of supporting game logs. A single requested
+ * game list already contains a bounded first slice supplied by the server. */
+export function shownLog(result: GameResult) {
+  const group = result.rows[0];
+  const preview = result.drill == null;
+  if (
+    preview &&
+    (result.request.calculation !== "games" || result.group_count !== 1)
+  )
+    return null;
+  if (!group || !Array.isArray(group.value)) return null;
+  return { group, games: group.value, preview };
+}
+
+type Names = GameResult["identities"];
+function namesFor(ids: number[], kind: "players" | "teams", names?: Names) {
+  return ids
+    .map(
+      (id) => names?.[kind]?.find((item) => item.id === id)?.name || "#" + id,
+    )
+    .join(", ");
+}
+
+export function metricLabel(metric: Metric, period?: PeriodScope | null) {
+  if (period && metric === "margin") return "Period margin";
+  if (period && metric === "abs_margin") return "Period margin (absolute)";
+  return metricLabels[metric];
+}
+
+const asPercent = new Intl.NumberFormat("en-US", {
+  style: "percent",
+  maximumSignificantDigits: 17,
+  useGrouping: false,
+});
+
+function threshold(metric: Metric, value?: number | null) {
+  if (value == null || !percentages.has(metric)) return value;
+  return advanced.has(metric) ? value + "%" : asPercent.format(value);
+}
+
+export function describeStep(
+  step: Step,
+  names?: Names,
+  period?: PeriodScope | null,
+): string {
+  if ("field" in step)
+    return [
+      step.side === "opponent" && "Opponent",
+      contexts[step.field].label,
+      step.value,
+    ]
+      .filter(Boolean)
+      .join(" ");
+  if ("wl" in step) return step.wl === "W" ? "Wins" : "Losses";
+  if ("last" in step)
+    return "Last " + step.last + (step.last === 1 ? " game" : " games");
+  if ("venue" in step) return step.venue;
+  if ("op" in step)
+    return (
+      (step.op === "not" ? "Exclude " : "") +
+      "(" +
+      step.conditions
+        .map((child) => describeStep(child, names, period))
+        .join(step.op === "or" ? " OR " : " AND ") +
+      ")"
+    );
+  if ("ids" in step)
+    return (
+      (step.side === "team" ? "Team " : "Opponent ") +
+      namesFor(step.ids, "teams", names)
+    );
+  if ("player_id" in step)
+    return [
+      step.side === "opponent" ? "Opponent" : "Team",
+      step.state === "missed" ? "games missed by" : (step.state ?? "with"),
+      namesFor([step.player_id], "players", names),
+      step.reason === "reported_rest" && "(reported rest)",
+      step.conditions
+        ?.map((child) => describeStep(child, names, period))
+        .join(" AND "),
+    ]
+      .filter(Boolean)
+      .join(" ");
+  const low = threshold(step.stat, step.min_value);
+  const high = threshold(step.stat, step.max_value);
+  const bounds =
+    low == null
+      ? (step.strict_max ? "< " : "≤ ") + high
+      : high == null
+        ? (step.strict_min ? "> " : "≥ ") + low
+        : step.max_value === step.min_value &&
+            !step.strict_min &&
+            !step.strict_max
+          ? "= " + low
+          : (step.strict_min ? "(" : "[") +
+            low +
+            ", " +
+            high +
+            (step.strict_max ? ")" : "]");
+  const owner =
+    step.owner === "team"
+      ? "Team "
+      : step.owner === "opponent"
+        ? "Opponent "
+        : "";
+  return owner + metricLabel(step.stat, period) + " " + bounds;
+}
+
+export function describeScope(request: GameRequest, names?: Names): string {
+  const team = request.subject === "team";
+  const by = groups(request);
+  return [
+    [request.season, request.end_season].filter(Boolean).join(" through ") +
+      " " +
+      request.season_type.toLowerCase(),
+    request.period === "OT"
+      ? "All overtime periods per game"
+      : request.period && periods[request.period],
+    request.basis && request.basis !== "game" && sources[request.basis],
+    request.start_date && "From " + request.start_date,
+    request.end_date && "Through " + request.end_date,
+    request.player_ids?.length
+      ? (request.basis === "lineup" ? "Includes " : "") +
+        namesFor(request.player_ids, "players", names)
+      : !team && !request.team_ids
+        ? "All players"
+        : "",
+    request.team_ids?.length
+      ? namesFor(request.team_ids, "teams", names)
+      : team && "All teams",
+    request.opponent_ids?.length &&
+      "vs " + namesFor(request.opponent_ids, "teams", names),
+    request.game_ids?.length && "Games " + request.game_ids.join(", "),
+    request.steps
+      .map((step) => describeStep(step, names, request.period))
+      .join(" → "),
+    request.sequence && sequences[request.sequence],
+    request.width &&
+      request.width +
+        " games · " +
+        (request.overlap === false ? "No overlap" : "Overlap allowed"),
+    request.split_by_player &&
+      "With and without " +
+        namesFor([request.split_by_player], "players", names),
+    request.analysis && describeLine(request.analysis),
+    request.minimum > 1
+      ? "Min. " +
+        request.minimum +
+        (request.period === "OT"
+          ? " overtime games per "
+          : request.period
+            ? " periods per "
+            : " games per ") +
+        (request.sequence && request.sequence !== "rolling"
+          ? "streak"
+          : (team ? "team" : "player") +
+            (by.some((k) => k === "season") ? " per season" : "") +
+            (request.basis === "on_off" ? " on and off" : ""))
+      : "",
+    request.min_attempts &&
+      "Min. " +
+        request.min_attempts +
+        " attempts" +
+        (request.sequence === "rolling"
+          ? " per window"
+          : request.sequence
+            ? " per streak"
+            : ""),
+    request.group_by !== (request.subject ?? "player")
+      ? by.length
+        ? "By " + by.map((dim) => dimensions[dim].toLowerCase()).join(" and ")
+        : "All matches"
+      : "",
+    request.rank
+      ? request.rank === "asc"
+        ? "Lowest first"
+        : "Highest first"
+      : "",
+    request.limit ? "Display limit " + request.limit : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+export function describeRequest(request: GameRequest) {
+  if (request.analysis) return "Stat lines · " + describeScope(request);
+  return [
+    metricLabel(request.metric, request.period),
+    calculationLabel(request.calculation, request.period, request.metric),
+    describeScope(request),
+  ].join(" · ");
+}
+
+export function seasonName(year: number) {
+  return String(year) + "-" + String(year + 1).slice(-2);
+}
+
+export function currentSeasonYear(nowAt = new Date()) {
+  const now = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Detroit",
+    year: "numeric",
+    month: "numeric",
+  }).formatToParts(nowAt);
+  const part = (key: string) =>
+    Number(now.find((item) => item.type === key)?.value);
+  return part("year") - (part("month") < 8 ? 1 : 0);
+}
+
+export function newRequest(): GameRequest {
+  return {
+    season: seasonName(currentSeasonYear()),
+    season_type: "Regular Season",
+    steps: [],
+    metric: "pts",
+    calculation: "average",
+    minimum: 1,
+    group_by: "player",
+    rank: "desc",
+  };
+}

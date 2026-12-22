@@ -1,0 +1,112 @@
+import {
+  metricLabels,
+  type GameResult,
+  type BoxStats,
+  type Metric,
+  type ResultRow,
+} from "../api/search";
+import { advanced, independent, percentages, ratings } from "./search";
+
+export function displayUnit(result: GameResult) {
+  if (
+    result.request.metric === "usg_pct" &&
+    !independent.has(result.request.calculation)
+  )
+    return metricLabels.usg_pct;
+  if (result.request.period === "OT") {
+    if (result.unit === "periods") return "overtime games";
+    return result.unit.replace(" / OT", " / OT game");
+  }
+  if (result.unit === "series_count") return "series";
+  return result.unit;
+}
+
+const standard = new Intl.NumberFormat("en-US");
+const small = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 4 });
+
+function displayNumber(value: number, fixed = false) {
+  // A verified tenth of a second is 1/600 minute. Keep positive playing
+  // time and other small nonzero values distinct from a measured zero.
+  if (value !== 0 && Math.abs(value) < 0.01) return small.format(value);
+  return fixed ? value.toFixed(2) : standard.format(value);
+}
+
+export function amount(value?: number | null) {
+  return value == null ? "—" : displayNumber(value);
+}
+export function plural(value: number, singular: string) {
+  return amount(value) + " " + singular + (value === 1 ? "" : "s");
+}
+
+export function percentage(metric: Metric, value?: number | null) {
+  if (value == null) return "—";
+  return displayNumber(value * (advanced.has(metric) ? 1 : 100), true) + "%";
+}
+
+export function gameStat(
+  key: string,
+  value?: string | number | null,
+  stats?: BoxStats,
+) {
+  if (value == null && stats) {
+    const low = stats[key + "_min"];
+    const high = stats[key + "_max"];
+    if (typeof low === "number" && typeof high === "number")
+      return low === high ? amount(low) : amount(low) + "–" + amount(high);
+  }
+  if (typeof value === "string") return value;
+  const metric = key.replace(/^(opp|team)_/, "") as Metric;
+  if (value != null && ratings.has(metric)) return displayNumber(value, true);
+  return percentages.has(metric) ? percentage(metric, value) : amount(value);
+}
+
+export function valueText(result: GameResult, row: ResultRow) {
+  const { calculation, metric } = result.request;
+  if (calculation === "games") return amount(row.sample.performances);
+  if (calculation === "record")
+    return amount(row.sample.wins) + "–" + amount(row.sample.losses);
+  const value =
+    row.answer_value !== undefined
+      ? row.answer_value
+      : Array.isArray(row.value)
+        ? calculation === "average" || calculation === "rate"
+          ? row.sample.average
+          : calculation === "count"
+            ? row.sample.performances
+            : row.sample.total
+        : row.value;
+  if (value == null && result.period_measure) {
+    if (row.evidence?.uncertain_measures.includes(result.period_measure))
+      return "No exact value";
+    return row.evidence?.missing?.includes(result.period_measure)
+      ? "Missing"
+      : "Undefined";
+  }
+  if (value == null) return "—";
+  if (
+    result.request.basis === "on_off" &&
+    metric === "plus_minus" &&
+    calculation === "total"
+  )
+    return (value > 0 ? "+" : "") + amount(value);
+  if (percentages.has(metric) && !independent.has(calculation))
+    return percentage(metric, value);
+  return displayNumber(
+    value,
+    calculation === "average" ||
+      calculation === "rate" ||
+      (ratings.has(metric) && !independent.has(calculation)),
+  );
+}
+
+// Legacy rankings retain the order of the verified games in row.rank.
+// The evidence is authoritative even when a different row is uncertain.
+export function placement(result: GameResult, row: ResultRow) {
+  const e = row.evidence;
+  return {
+    position: e ? e.verified_rank : row.rank,
+    tied: e?.verified_tied ?? row.tied ?? 1,
+    certain: e?.position_complete ?? result.complete !== false,
+    tiesCertain: e?.ties_complete ?? result.complete !== false,
+  };
+}

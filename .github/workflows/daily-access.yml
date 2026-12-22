@@ -1,0 +1,64 @@
+name: Verify daily access before handoff
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+concurrency:
+  group: r2-data-publication
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.repository == 'Bet-Zero/nbatools' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && github.actor_id == '205859440'
+    environment: nbatools-daily
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATA_SOURCE: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+      - name: Install locked dependencies
+        run: |
+          python -m pip install uv==0.13.5
+          uv sync --locked --python "$(command -v python)" --extra dev --extra api
+      - name: Require reviewed main and separate environment restrictions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .venv/bin/python -m tools.daily_access authorize
+      - name: Check private reader
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          CLOUDFLARE_ANALYTICS_TOKEN: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN }}
+          BACKUP_ACCESS_KEY_ID: ${{ secrets.BACKUP_ACCESS_KEY_ID }}
+          BACKUP_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_SECRET_ACCESS_KEY }}
+        run: |
+          umask 077
+          .venv/bin/python -m tools.daily_access BACKUP
+      - name: Check private writer in read-only mode
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          CLOUDFLARE_ANALYTICS_TOKEN: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN }}
+          RECOVERY_ACCESS_KEY_ID: ${{ secrets.RECOVERY_ACCESS_KEY_ID }}
+          RECOVERY_SECRET_ACCESS_KEY: ${{ secrets.RECOVERY_SECRET_ACCESS_KEY }}
+        run: |
+          umask 077
+          .venv/bin/python -m tools.daily_access RECOVERY
+      - name: Check daily publisher in read-only mode
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          CLOUDFLARE_ANALYTICS_TOKEN: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN }}
+          DAILY_ACCESS_KEY_ID: ${{ secrets.DAILY_ACCESS_KEY_ID }}
+          DAILY_SECRET_ACCESS_KEY: ${{ secrets.DAILY_SECRET_ACCESS_KEY }}
+        run: |
+          umask 077
+          .venv/bin/python -m tools.daily_access DAILY

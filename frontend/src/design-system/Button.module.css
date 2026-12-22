@@ -83,7 +83,7 @@
 .danger {
   background: var(--danger);
   border-color: var(--danger);
-  color: var(--text-primary);
+  color: var(--text-on-accent);
 }
 
 .danger:hover:not(:disabled) {
@@ -120,13 +120,7 @@
   padding: 0;
 }
 
-.iconButton.sm {
-  width: var(--space-8);
-  min-width: var(--space-8);
-  height: var(--space-8);
-  min-height: var(--space-8);
-}
-
+.iconButton.sm,
 .iconButton.md {
   width: var(--space-10);
   min-width: var(--space-10);

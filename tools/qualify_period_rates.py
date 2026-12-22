@@ -1,37 +1,17 @@
-"""Qualify grouped corrected-count rates offline, with explicit missing dependencies.
-
-Reported rates and possessions are never inputs to the calculation. Original
-snapshots and every cell outside the declared withheld population are preserved.
-"""
+"""Validate grouped rates independently from original counts, lineups and possession events."""
 
 from __future__ import annotations
 
-import csv
-import io
 import json
 import re
-import zipfile
 from collections import Counter, defaultdict
-from datetime import UTC, datetime
 from fractions import Fraction
-from pathlib import Path
 
 import pandas as pd
 
 from tools.period_event_evidence import _alias, clock_facts, event_clock, period_facts, require
-from tools.qualify_period_counts import (
-    EVIDENCE as PRIOR,
-)
-from tools.qualify_period_counts import (
-    FIELDS_BY_COLUMN,
-    _window,
-    count_events,
-    retained_sources,
-    sha,
-)
-from tools.stage_current_season import CURRENT, SUFFIX, _whole_original
+from tools.qualify_period_counts import FIELDS_BY_COLUMN, count_events
 
-STAGE_SHA = "6cecb60c127321c794733c65818054711445fcf9d6c049de342607fcb614060b"
 FT = re.compile(r"Free Throw ([123]) of ([123])")
 INPUTS = {
     "ast_pct": {"ast", "fgm"},
@@ -39,16 +19,6 @@ INPUTS = {
     "tov_pct": {"fga", "fta", "tov", "ast"},
     "usg_pct": {"fga", "fta", "tov"},
 }
-
-
-def whole_original(gid):
-    if gid in {"0022600138", "0022600142"}:
-        from tools.season_rollover_source_stats import retained_stats_documents
-
-        retained_stats_documents(CURRENT.parent)
-        with zipfile.ZipFile(CURRENT.parent / "stats-sources.zip") as z:
-            return z.read(f"representative-sources/traditional_{gid}.json")
-    return _whole_original(gid)
 
 
 def free_throw_facts(acts, teams):
@@ -384,75 +354,38 @@ def game_basis(raw, whole_raw, periods):
     return counts, actions, whole, result
 
 
-def fresh_schedule_due(root, checked_at):
-    """Reassess the exact cutoff from the authenticated retained official body."""
-    from nbatools.commands.pipeline.official_schedule import normalize_official_schedule
-    from nbatools.readiness import _missing_due_game_ids
-
-    archive = PRIOR / "freshness-timing-originals.zip"
-    require(
-        sha(archive.read_bytes())
-        == "2ca9194808c2856a510f52f48ab07ef5a06bb197aa3a96fc9f8969f9d654846e",
-        "Retained official schedule archive differs",
-    )
-    with zipfile.ZipFile(archive) as z:
-        raw = z.read("fresh-schedule.json")
-    require(
-        sha(raw) == "53e6083424d33d8941eff07a655e2922b63169f4185392ee0545ff19b0e46563",
-        "Retained official schedule body differs",
-    )
-    schedule = normalize_official_schedule(raw, "2026-27")
-    games = pd.read_csv(root / f"data/raw/games/{SUFFIX}")
-    due = _missing_due_game_ids(schedule, games.iloc[:0], checked_at, "2026-27", "Regular Season")
-    missing = _missing_due_game_ids(schedule, games, checked_at, "2026-27", "Regular Season")
-    require(due is not None and missing is not None, "Exact due coverage unknown")
-    return dict(
-        checked_at=checked_at.isoformat(),
-        lag_hours=24,
-        due_game_ids=list(due),
-        missing_due_game_ids=list(missing),
-        schedule_sha256=sha(raw),
-        archive_revision="2b57bdead60b670e161e4f9d265380dbab97c4e0",
-        production_freshness_accepted=False,
-    )
-
-
 def teams_in_whole(whole):
     return {whole[s]["teamId"] for s in ("homeTeam", "awayTeam")}
 
 
-def qualify(output: Path, *, now=None):
-    from nbatools.commands.validation_control import build_slice_manifest
-    from tools.assess_readiness_recovery import due_population
-    from tools.qualify_rollover_q1 import _local_stage
+def qualify_withheld_rates(frame, core, targets, sources, whole_original):
+    """Reconstruct previously withheld rate cells only for fully supported windows.
 
-    output = Path(output).resolve()
-    output.mkdir(parents=True, exist_ok=False)
-    archive = PRIOR / "qualification-evidence.zip"
-    require(sha(archive.read_bytes()) == STAGE_SHA, "PR579 stage differs")
-    with zipfile.ZipFile(archive) as z:
-        prior = json.loads(z.read("qualification.json"))
-        original = {
-            n: z.read(n) for n in z.namelist() if n.startswith("stage/data/") and n.endswith(".csv")
-        }
-    for name, raw in original.items():
-        path = output / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(raw)
-    name = f"stage/data/raw/player_game_period_stats/{SUFFIX}"
-    frame = pd.read_csv(io.BytesIO(original[name]))
-    core = pd.read_csv(output / f"stage/data/raw/player_game_stats/{SUFFIX}")
-    targets = prior["explicit_rate_invalidations"]
+    Targets are zero-based row positions and field names from a prior count
+    correction. Sources map game IDs to event bytes. whole_original supplies
+    the independent full game box for each game. Inputs are never mutated.
+    """
+    targets = list(targets)
     require(
-        len(targets) == 1365 and all(c["dataset"] == "player" for c in targets),
-        "Withheld population differs",
+        all(
+            c["field"] in INPUTS and type(c["row"]) is int and 0 <= c["row"] < len(frame)
+            for c in targets
+        ),
+        "Invalid rate target",
     )
+    require(len({(c["row"], c["field"]) for c in targets}) == len(targets), "Duplicate rate target")
+
+    def _window(row):
+        start, end = int(row.source_start_period), int(row.source_end_period)
+        require(1 <= start <= end <= 14, "Invalid period window")
+        return range(start, end + 1)
+
     groups = defaultdict(list)
     for c in targets:
         row = frame.iloc[c["row"]]
         require(pd.isna(row[c["field"]]), "Withheld observation is not unknown")
         groups[str(int(row.game_id)).zfill(10), tuple(_window(row)), c["field"]].append(c)
-    sources, calculated, unknown, vectors, ledgers = retained_sources(), [], [], [], []
+    calculated, unknown, vectors, ledgers = [], [], [], []
     cache = {}
     for gid, periods, field in sorted(groups):
         if gid not in cache:
@@ -593,62 +526,4 @@ def qualify(output: Path, *, now=None):
                 reason=error,
             )
         )
-    records = list(csv.reader(io.StringIO(original[name].decode())))
-    lines = original[name].decode().splitlines(keepends=True)
-    for c in calculated:
-        records[c["row"] + 1][records[0].index(c["field"])] = str(c["after"])
-    for i in {c["row"] for c in calculated}:
-        stream = io.StringIO()
-        csv.writer(stream, lineterminator="\n").writerow(records[i + 1])
-        lines[i + 1] = stream.getvalue()
-    (output / name).write_text("".join(lines))
-    replay = {}
-    for gid, (_, _, _, basis) in cache.items():
-        replay[gid] = {q: {k: v for k, v in b.items() if k != "counts"} for q, b in basis.items()}
-    (output / "event-basis.json").write_text(json.dumps(replay, indent=2, default=str) + "\n")
-    checked_at = now or datetime.now(UTC)
-    fresh_due = fresh_schedule_due(output / "stage", checked_at)
-    with _local_stage(output / "stage"):
-        assessment = build_slice_manifest(
-            "2026-27",
-            "Regular Season",
-            data_root=output / "stage/data",
-            generation_id="unpublished-grouped-rate-copy",
-        )
-        due = due_population(output / "stage", checked_at)
-    require(due["due_game_ids"] == fresh_due["due_game_ids"], "Staged and fresh due IDs differ")
-    report = dict(
-        classification="grouped_rate_qualified_partial_unpublished_copy",
-        original_withheld=1365,
-        qualified=len(calculated),
-        unresolved=len(unknown),
-        qualified_by_field=dict(Counter(c["field"] for c in calculated)),
-        unresolved_by_field=dict(Counter(c["field"] for c in unknown)),
-        changes=calculated,
-        unknown=unknown,
-        groups=ledgers,
-        complete_vectors=vectors,
-        dataset_assessment=assessment,
-        due_population=fresh_due,
-        staged_schedule_due_population=due,
-        reported_rates_used_as_oracle=False,
-        reported_possessions_used_as_oracle=False,
-        production_ready=False,
-        full_numerical_acceptance=False,
-        production_writes=0,
-        source_hashes={
-            gid: dict(events=sha(sources[gid]), whole=sha(whole_original(gid))) for gid in cache
-        },
-    )
-    require(len(calculated) + len(unknown) == 1365, "Incomplete rate accounting")
-    (output / "qualification.json").write_text(json.dumps(report, indent=2, default=str) + "\n")
-    return report
-
-
-if __name__ == "__main__":
-    import argparse
-
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", required=True, type=Path)
-    args = parser.parse_args()
-    qualify(args.output)
+    return dict(calculated=calculated, unknown=unknown, vectors=vectors, qualifications=ledgers)

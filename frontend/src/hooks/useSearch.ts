@@ -1,0 +1,227 @@
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { runSearch } from "../api/client";
+import { ApiRequestError } from "../api/requestError";
+import type { SearchResult } from "../api/study";
+import type { SearchInput } from "../api/search";
+import { sharedPage } from "../lib/answerLink";
+
+interface Snapshot {
+  result: SearchResult;
+  source: SearchInput;
+  scroll?: number;
+  focusIndex?: number;
+  parent?: string;
+}
+
+interface Failure {
+  message: string;
+  code: string;
+  page: SearchInput;
+  action: Action;
+}
+
+type Action = "new" | "open" | "page" | "shared";
+interface Options {
+  restore: (input: SearchInput) => void;
+  record?: (input: SearchInput, result: SearchResult) => void;
+}
+
+export default function useSearch({ restore, record }: Options) {
+  const [view, setView] = useState<Snapshot | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const active = useRef<AbortController | null>(null);
+  const region = useRef<HTMLDivElement>(null);
+  const controls = useRef<HTMLDivElement>(null);
+  const trail = useRef(new Map<string, Snapshot>());
+
+  function stop() {
+    active.current?.abort();
+    active.current = null;
+    setBusy(false);
+    setFailure(null);
+  }
+
+  function reset() {
+    stop();
+    setView(null);
+    if (window.location.hash.startsWith("#answer=")) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }
+
+  // React may commit a tall table after the frame in which a fetch resolves.
+  // Move focus only after the current answer or error has reached the DOM.
+  useEffect(() => {
+    if (busy || (!view && !failure)) return;
+    const frame = requestAnimationFrame(() => {
+      const prior = view?.focusIndex;
+      const origin =
+        !failure && prior != null && prior >= 0
+          ? region.current?.querySelectorAll("button")[prior]
+          : undefined;
+      (origin ?? region.current)?.focus({ preventScroll: true });
+      if (!failure && view?.scroll != null) window.scrollTo?.(0, view.scroll);
+      else if (
+        !failure &&
+        controls.current &&
+        controls.current.offsetHeight < window.innerHeight / 5
+      )
+        controls.current.scrollIntoView?.({ block: "start" });
+      else region.current?.scrollIntoView?.({ block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [busy, view, failure]);
+
+  function show(
+    result: SearchResult,
+    page: SearchInput,
+    action: Action,
+    scroll: number,
+    focusIndex: number,
+  ) {
+    const opening = action === "open" && view !== null;
+    const entry: Snapshot = {
+      result,
+      source:
+        action === "new" || action === "shared" || !view ? page : view.source,
+      parent: opening
+        ? window.history.state?.nbaView
+        : action === "page"
+          ? view?.parent
+          : undefined,
+    };
+    // Browser history holds only an opaque key. Drafts and data stay in memory.
+    const key = crypto.randomUUID();
+    if (opening && entry.parent) {
+      trail.current.set(entry.parent, { ...view, scroll, focusIndex });
+      window.history.pushState({ nbaView: key }, "", window.location.pathname);
+    } else {
+      window.history.replaceState(
+        { nbaView: key },
+        "",
+        window.location.pathname +
+          (action === "shared" ? window.location.hash : ""),
+      );
+    }
+    trail.current.set(key, entry);
+    if (trail.current.size > 30) {
+      const oldest = trail.current.keys().next();
+      if (!oldest.done) trail.current.delete(oldest.value);
+    }
+    setView(entry);
+    if (action === "new" || action === "shared") record?.(page, result);
+  }
+
+  async function search(page: SearchInput, action: Action = "new") {
+    const scroll = window.scrollY;
+    const focusIndex = Array.from(
+      region.current?.querySelectorAll("button") ?? [],
+    ).findIndex((button) => button === document.activeElement);
+    if (action === "new") reset();
+    else {
+      stop();
+      if (action === "shared") setView(null);
+    }
+    setBusy(true);
+    const controller = new AbortController();
+    active.current = controller;
+    const timer = window.setTimeout(() => controller.abort(), 22_000);
+    try {
+      const result = await runSearch(page, controller.signal);
+      if (active.current !== controller) return;
+      if (controller.signal.aborted)
+        throw new DOMException("Timed out", "AbortError");
+      show(result, page, action, scroll, focusIndex);
+    } catch (error) {
+      if (active.current !== controller) return;
+      const problem =
+        error instanceof ApiRequestError && error.code !== "invalid_response"
+          ? error
+          : controller.signal.aborted
+            ? new ApiRequestError(
+                "The request timed out. Try again or narrow the sample.",
+                "execution_timeout",
+              )
+            : new ApiRequestError(
+                "The service could not return a valid answer.",
+                "invalid_response",
+              );
+      setFailure({
+        message: problem.message,
+        code: problem.code,
+        page,
+        action,
+      });
+    } finally {
+      window.clearTimeout(timer);
+      if (active.current === controller) {
+        active.current = null;
+        setBusy(false);
+      }
+    }
+  }
+
+  const navigate = useEffectEvent(() => {
+    if (window.location.hash.startsWith("#answer=")) {
+      const link = sharedPage(window.location.hash);
+      if (link) {
+        restore(link);
+        void search(link, "shared");
+      } else {
+        reset();
+        setFailure({
+          code: "invalid_link",
+          message:
+            "The shared answer has invalid settings. Start a new search or ask for another link.",
+          action: "new",
+          page: { query: "" },
+        });
+      }
+      return;
+    }
+
+    const snapshot = trail.current.get(window.history.state?.nbaView);
+    if (!snapshot) {
+      if (window.history.state?.nbaView) reset();
+      return;
+    }
+    stop();
+    restore(snapshot.source);
+    setView(snapshot);
+  });
+
+  useEffect(() => {
+    const onNavigation = () => navigate();
+    const initial = requestAnimationFrame(onNavigation);
+    window.addEventListener("popstate", onNavigation);
+    return () => {
+      window.removeEventListener("popstate", onNavigation);
+      cancelAnimationFrame(initial);
+      active.current?.abort();
+      active.current = null;
+    };
+  }, []);
+
+  function retry() {
+    if (!failure) return;
+    if (failure.code === "generation_changed" && "request" in failure.page) {
+      void search({ request: failure.page.request });
+    } else {
+      void search(failure.page, failure.action);
+    }
+  }
+
+  return {
+    current: view?.result,
+    source: view?.source,
+    busy,
+    failure,
+    region,
+    controls,
+    search,
+    reset,
+    retry,
+    back: view?.parent ? () => window.history.back() : undefined,
+  };
+}

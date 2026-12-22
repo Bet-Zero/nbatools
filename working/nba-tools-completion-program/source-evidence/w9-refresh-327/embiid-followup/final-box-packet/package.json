@@ -1,9 +1,0 @@
-{
-  "base_generation": "qualified-current-core-2026-v2-20261205",
-  "base_manifest_sha256": "e7197ef1ff629a101af686b2d70618d1cf8f70c7a41de89823e01c1d739b4957",
-  "generation_id": "qualified-current-core-2026-maxey-embiid-local",
-  "overlay_sha256": "c0443c7b8fc9a04787212dc403db1c9ba77ca20f0d80d63bbfa5b85d3d920b62",
-  "schema_version": 1,
-  "season": "2026-27",
-  "season_type": "Regular Season"
-}

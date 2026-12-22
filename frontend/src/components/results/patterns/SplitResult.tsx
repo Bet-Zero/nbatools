@@ -139,7 +139,7 @@ export default function SplitResult({
 
   const summaryRows = summaryKey ? data.result?.sections?.[summaryKey] ?? [] : [];
   const summaryRow = summaryRows[0] ?? rows[0];
-  const resolvedSubject = subject ?? subjectFromRoute(data);
+  const resolvedSubject = subject ?? "player";
   const splitName =
     splitLabelOverride ??
     splitLabel(textValue(summaryRow, "split") ?? metadataText(data.result?.metadata, "split_type"));
@@ -420,11 +420,6 @@ function entityDisplay(
       textValue(row, "team_abbr") ??
       textValue(row, "team"),
   };
-}
-
-function subjectFromRoute(data: QueryResponse): SplitSubject {
-  const route = data.route ?? data.result?.metadata?.route;
-  return route === "team_split_summary" ? "team" : "player";
 }
 
 function splitLabel(value: string | null): string {

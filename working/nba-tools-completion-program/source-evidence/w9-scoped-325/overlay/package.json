@@ -1,9 +1,0 @@
-{
-  "base_generation": "availability-gsw-phx-team-2025-v1-20261130",
-  "base_manifest_sha256": "eabe82506ed6aec0eabd349ca4a358f9ff388129571164b941f5f980ed296a7d",
-  "generation_id": "qualified-current-core-2026-v1-20261205",
-  "overlay_sha256": "03eb2281b2d80f3bbfb7c740aa94e4e0accccc13c63938e14e68f2dfcd047849",
-  "schema_version": 1,
-  "season": "2026-27",
-  "season_type": "Regular Season"
-}

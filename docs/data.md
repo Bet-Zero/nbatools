@@ -1,0 +1,507 @@
+# NBA data and recovery
+
+## What is available
+
+Read [live coverage](https://nbatools.vercel.app/freshness) and the
+[release checkpoint](development.md#release-decision) first. The historical
+counts below describe recoverable snapshots. For development, use the
+[published generation](#read-only-development).
+
+The [held backup](https://github.com/Bet-Zero/nbatools/releases/tag/cloud-backup-47599250351)
+contains 791 data files. Regular-season and playoff game logs span 1996–97 through
+2025–26. Optional datasets have narrower coverage. Older seasons use historical
+completion flags. A flag alone does not establish full coverage for an advanced
+statistic. See [basketball rules and exceptions](statistics.md).
+
+The backup's 2026–27 regular season has **327 finals through December 4, 2026**.
+Its team turnovers are explicitly unqualified. The isolated product
+`clocks-92425ddae92e39a0e060630d` has **355 finals through December 10, 2026**,
+710 team rows and 7,844 player rows. It includes game `0022601228` and the later
+official corrections. It carries separate turnover, clock, standings, ratings,
+roster, court and history evidence. The December 15 [isolated renewal](#start-from-the-complete-product)
+advanced that full product to **380 finals through December 14**. All 760
+team sides, 8,394 player lines and roles, 3,800 starts, 498 participants and
+30 standings and advanced summaries reconciled. The latest roster snapshot
+alone lacks service years for eight participants. Earlier official rosters
+from the same season fill all eight gaps. The final service table covers all
+498 players, including 64 rookies. This renewal adds no new action or period coverage.
+A validated snapshot can be stale.
+Freshness uses final-game dates and validation evidence. Readiness also checks
+the active season against due games after a 24-hour allowance.
+
+### Records within a game
+
+Both snapshots have the same period files. The counts below come from matching
+player and team boxes to the final games. An appearance here is one player
+with time or a credit in one view. Quarters and halves overlap.
+
+| Competition | Accepted finals | With overtime | Player appearances across all views | Player games with later credit differences |
+| --- | ---: | ---: | ---: | ---: |
+| 2024–25 regular season | 1,230 | 60 | 138,488 | 8 |
+| 2025–26 regular season | 1,230 | 54 | 141,073 | 18 |
+| 2025–26 playoffs | 85 | 5 | 9,584 | 28 |
+
+The 84 finals of the 2024–25 playoffs have repeated full-game figures in
+the period files. Reject the competition for period questions. No other season
+has qualified periods. Individual scorer reports and correction witnesses
+cannot provide a complete 2026–27 sample. Later differences affect plus/minus
+and, in the 2025–26 regular season, one FGA and some rebound, block and turnover
+credits. See [how affected inputs are handled](statistics.md#period-samples).
+
+Both snapshots have five verified starters per side for the four completed
+competitions above, including the rejected playoff period files. The renewed
+candidate adds the 380 current games. Full-game boxes establish dated player
+and team IDs. The 30 historical roster files (13,268 rows) are season snapshots.
+The historical directory (1,018 rows) and current service records help
+with identity and career questions. None establishes exact transactions,
+continuous roster spells or coaching tenures. Inactive lists cover the 2023–24
+and 2024–25 regular seasons. Specific absence reasons cover only 18 regular
+season games in 2025–26.
+
+The following extra court evidence belongs to the rebuilt snapshot only.
+All three games are from the 2025–26 regular season.
+
+| Evidence | Verified scope | What it can establish |
+| --- | --- | --- |
+| Ordered play-by-play and original NBA actions | `0022500003`, `0022500622`, `0022500726` · 1,750 actions, 536 attempts, 143 assists | Credited clutch actions, attempts, assisted makes and three-point areas. No playoff sample. |
+| Matched rotations | First two games · 96 player on/off rows | Minutes and differential. The third game's stint differentials fail reconciliation. |
+| Season lineups | 2,594 five-player units at the published 10-minute minimum | Unit minutes and published season rates only. |
+
+Search computes clutch eligibility from the complete ordered timeline,
+using the score before each event. On these games 174 events meet the
+time and score tests. Of these, 170 have a team credit and 152 a player
+credit. They account for 57 points. Neither generation needs a change to
+its stored events. The optional processed player and team clutch files
+must identify `play_by_play_events.pre_action.v2`. Legacy post-action
+totals are rejected and can only be regenerated from trusted events.
+The optional `clutch_seconds` field sums the span between the subject’s
+first and last qualifying actions separately in each period. It cannot
+establish playing time, possession length or time spent within five points.
+
+The 402 substitution actions need an ordered join to verified five-player
+intervals, including ties on the clock and checks against scores and minutes.
+The separate historical rotation witnesses address participation only.
+Whole-game team possession counts support the [covered ratings](statistics.md#capabilities-and-data-coverage).
+There is no verified event-level possession boundary, second-chance attribution,
+shot-lineup join, defender assignment or tracking feed. Each needs independent
+qualification. For example, multiple offensive rebounds on a trip and a
+substitution before the basket require explicit possession and lineup rules.
+
+## Storage and source evidence
+
+- Historical acquisition uses NBA Stats through `nba_api`. Cloud acquisition
+  reads retained captures from [the public NBA archive](https://github.com/sportsdataverse/hoopR-nba-stats-raw).
+  Direct NBA access varies by network. Separate collectors accept official
+  schedules, final box score reports and supported supplementary feeds.
+- Raw games, team and player box scores are keyed by season and competition.
+  `processed/` holds derived features. `metadata/` contains manifests and
+  receipts. `qualified_slices/` holds current-season files, evidence and
+  metric restrictions. Use the logical readers under `nbatools.data` to find them.
+- The existing R2 bucket is `nbatools-data`. Immutable versions live under
+  `generations/<id>/`. Unchanged objects can belong to earlier versions.
+  Never delete a version based on age alone. The active and previous versions
+  are recorded in `metadata/active_generation.json`. Runtime credentials
+  must be read-only. Offline rehearsals use independent copies.
+- Local inputs in `data/reference/` include original captures, reports,
+  corrections and receipts. Keep the bytes unchanged. Historical source paths
+  inside receipts record provenance. The original directory tree is recoverable
+  from the [archive](https://github.com/Bet-Zero/nbatools/tree/archive/phase0-20261212).
+  Reference files are excluded from Git, generation staging and sync. Never publish
+  synthetic fixtures or a provisional development snapshot.
+
+## Read-only development
+
+Use the published R2 generation for development and review. After `make setup`
+on a trusted checkout, use a dedicated [Object Read only token](https://developers.cloudflare.com/r2/api/tokens/)
+scoped to `nbatools-data`. Keep secrets out of source, setup scripts and logs.
+Bucket-scoped keys work only with the S3-compatible API. Supply
+`R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` as protected
+direct runtime variables. Allow HTTPS to `<account-id>.r2.cloudflarestorage.com`.
+Setup-only secrets and network proxy placeholders cannot sign S3 requests.
+Use a trusted environment since processes there can read the key. Leave the
+bucket private. The reader checks the destination and stops on redirects.
+Lazy reads also support `DATA_SOURCE=r2` with `R2_BUCKET_NAME=nbatools-data`.
+
+In Codex, applying edits to one chat changes only its running machine. Save
+the host and variable configuration for future chats in the intended trusted
+environment. Each authorized user needs personal secret bindings. Verify the
+two reads below in a fresh session before relying on persistence.
+
+Confirm access with two reads, then initialize when real records are needed.
+
+```sh
+.venv/bin/python -m tools.published_data --check
+make published-data && . .venv/published-data.sh
+```
+
+This downloads a private local copy outside the checkout. The first run reads
+the pointer twice, the manifest once and each listed file once. It refuses a
+mid-download switch. Repeating the command verifies the cache after one pointer
+read. For a retained version, use the reviewed ID and manifest SHA-256 together.
+A verified cache hit with both pins needs no network access.
+
+```sh
+.venv/bin/python -m tools.published_data --pin "$generation" "$manifest" > .venv/published-data.sh &&
+  . .venv/published-data.sh
+```
+
+Use a new private `--cache` directory if local verification fails. A published
+baseline can predate features under review. Check the generation and cutoff.
+Keep unpublished changes as separately verified private worker checkpoints
+until publication. Never include source captures in a public release or a
+website build. The review command has no updater or publication role.
+
+## Restore reference files
+
+A full Git clone already holds the original source bytes. `make setup` runs
+`python3 -m tools.restore_references` to read 65 specific files by object ID,
+verify their SHA-256 hashes against `data/reference-inputs.tsv` and place them
+under the ignored `data/reference/` directory. It never checks out older code,
+runs acquisition scripts, rewrites existing files or contacts a remote service.
+A shallow checkout needs the original objects from
+`git fetch origin tag archive/phase0-20261212` or the owner's retained-inputs
+ZIP extracted at the repository root before setup. The full product rebuild
+also reads six pinned historical objects from Git in [roster qualification](../tools/qualify_current_roster.py).
+Use a full clone with the archive objects for that command.
+
+## Reproduce the held generation
+
+Run from a clean checkout after `make setup`. These commands use a new temporary
+directory. The release archive and receipt have separate pinned SHA-256 digests.
+
+```sh
+export DATA_SOURCE=local
+export NBATOOLS_DATA_ROOT="$(mktemp -d)"
+export NBATOOLS_DATA_GENERATION=qualified-current-core-2026-v2-20261205
+release=https://github.com/Bet-Zero/nbatools/releases/download/cloud-backup-47599250351
+(
+  set -e
+  cd "$NBATOOLS_DATA_ROOT"
+  curl -fsSL "$release/generation.zip" -o generation.zip
+  curl -fsSL "$release/backup-receipt.json" -o backup-receipt.json
+  echo '1f7a5e31ab7e5676ed257c6cc1ac4793cb83d6d5e634b15f8263ba2aa5deda3b  generation.zip' | sha256sum -c -
+  echo '75ee953c5f251ad777e9e9f1b8ecd40099be00ce9d9daf520eed6b3626358e76  backup-receipt.json' | sha256sum -c -
+) &&
+.venv/bin/python -m tools.cloud_backup "$NBATOOLS_DATA_ROOT/generation.zip" \
+  "$NBATOOLS_DATA_ROOT/backup-receipt.json" \
+  "$NBATOOLS_DATA_ROOT/data/generations/$NBATOOLS_DATA_GENERATION" &&
+make test-data &&
+.venv/bin/python -m nbatools.operations.served_coverage
+```
+
+The environment root is the **parent** of the data folder. Selecting an immutable
+generation is necessary for the qualified current season. A loose directory of
+CSVs only exposes historical paths. The restore refuses to overwrite an existing
+destination and writes a local `restore-receipt.json`. No active pointer changes.
+
+Reuse this root, its ZIP and its receipt throughout development. Reselect the
+generation with the same variables in a new shell. Do not redownload it for a
+new worktree.
+
+## Rebuild the candidate
+
+Use a clean committed checkout and an absolute scratch directory with several
+GB free. Each output directory must be new. The first run uses bounded public
+archive reads and the original Git inputs. It never writes to a remote service.
+Keep the inputs and result outside the checkout.
+
+```sh
+export DATA_SOURCE=local
+held="$NBATOOLS_DATA_ROOT"
+work="$(mktemp -d)"
+.venv/bin/python -m tools.rebuild_candidate --archive "$held/generation.zip" \
+  --work "$work/product" --full
+```
+
+For an offline rebuild, supply `--retained "$work/product/inputs"` to the same
+command with a new destination. It verifies the retained source fingerprints.
+The [rebuild](../tools/rebuild_candidate.py) replays the recurring core and
+qualifies each additional layer against its exact predecessor. The index for
+the 60 completed competitions must reproduce the original columns, types and
+row order. The historical clock supplement verifies a fixed set of 40 games
+with inconsistent durations. No routine job can amend history.
+
+Confirm `state=verified` in `product/result.json`. The final local layer has
+990 files and manifest SHA-256
+`996d0ed1d26d5679d846027554738e82ac43601c7a21d0f07e3d39425991ca21`.
+Select it for [search and testing](development.md).
+
+```sh
+export NBATOOLS_DATA_ROOT="$work/product/clocks"
+export NBATOOLS_DATA_GENERATION=clocks-92425ddae92e39a0e060630d
+make test-data
+```
+
+## Rehearse updates and recovery
+
+```sh
+.venv/bin/python -m tools.rehearse_daily --archive "$held/generation.zip" \
+  --work "$work/rehearsal" --retained "$work/product/inputs/daily" \
+  --qualified "$work/product/clocks"
+```
+
+When using an existing input directory, reference its `daily/` child instead.
+The [rehearsal](../tools/rehearse_daily.py) starts at 327 games, adds 15 and
+then 13 from consecutive source revisions, then checks a correction at 355.
+It evaluates the official schedule at each recorded time. It checks changed
+and stable answers, no-op updates, failure before and after switching, competing
+predecessors, an independent restore and simulated retention. The result records
+the code revision, exact manifests and answers. Simulations and archive replays
+cannot establish production freshness. The original fixed-archive
+[trial](../tools/daily_data_trial.py) remains available separately.
+
+### Start from the complete product
+
+Run from a clean, committed checkout. Use the `held` and `work` variables
+above and the actual inputs directory if you supplied `--retained`. Each
+path below is private. Keep the protected directory separate from the worker
+and outside the repository. No R2 or Vercel credentials are needed.
+
+```sh
+umask 077
+export DATA_SOURCE=local
+unset NBATOOLS_DATA_ROOT NBATOOLS_DATA_GENERATION
+inputs="$work/product/inputs"
+.venv/bin/python -m tools.daily_update seed-qualified "$work/initial" \
+  --source "$work/product/clocks" --inputs "$inputs"
+.venv/bin/python -m tools.daily_worker initialize "$work/initial" "$work/private"
+.venv/bin/python -m tools.daily_worker update "$work/today" "$work/private"
+.venv/bin/python -m tools.daily_worker monitor "$work/today" "$work/private"
+.venv/bin/python -m tools.daily_worker restore "$work/today" "$work/private"
+.venv/bin/python -m tools.daily_jobs retention "$work/today"
+```
+
+A new worker directory restores the last verified backup before claiming a
+due slot. Use the same protected directory across runs. Early calls can
+return `not_due`. Duplicate claims return their recorded result. For an
+immediate check without scheduler enrollment, use `tools.daily_update advance
+STORE` on a separate seed. Never advance an enrolled store behind the worker.
+
+The updater checks the official schedule, team and player logs, 30 team rosters,
+standings, player directory and bios, game and season advanced inputs, inclusive
+team turnovers and the reconciliation box at a single archive revision.
+Reuse the 37 verified supplemental inputs from the rebuild by content hash.
+Read Traditional boxes for new games, corrections and revised starter evidence.
+The first live advance from the pinned 355-game slice may reuse up to 59
+additional cached boxes from the December 19 archive. Check their contents
+against both revisions at acquisition and restore. A changed box counts against
+the normal 64-box limit. The network, byte and time ceilings are unchanged.
+No replay or subsequent daily update receives that allowance.
+A roster or role change can matter on a day with no new finals. Validate
+identities, paired scores, five starters per side, rookie eligibility,
+possessions, rankings and turnover credits against the same game population.
+Keep rebounds from the paired final boxes. Beyond the original Chicago check,
+a one-rebound shortfall in the Base turnover feed requires the same missing
+defensive rebound in one player's log, confirmed by that revision's Traditional
+box, the team total and the corrected player sum. Retain the original box and
+bind its digest and both credits to the turnover proof. Other discrepancies stop renewal.
+Unchanged inputs produce no publication.
+
+In the daily update report, `renewal.context.unknown_service_years`
+measures gaps before the roster supplement. The roster step requires a
+single verified value per participant and rejects conflicting sources.
+The [coverage check](../tests/engine/test_basketball_context.py) compares
+the final answers against the service table.
+
+In project Actions, the isolated trial and daily updates use the job's
+read-only token for the public archive's GitHub commit and tree metadata.
+This avoids the shared anonymous quota. Raw files and local runs still use
+public reads. A denied request stops the run without switching credentials.
+
+Per acquisition, allow at most 64 requests, 32 MB and 600 seconds including
+metadata and ranged reads. The next slot can reuse verified work after a
+transient failure. Preserve integrity failures for investigation. If games are
+overdue or required sources disagree, keep the last verified generation.
+A reschedule needs the same unplayed game, teams, venue, previous schedule and
+a verified new tip. Keep new schemas, competitions, seasons and historical
+changes outside routine updates. Optional evidence still has its own limits.
+
+In [issue #854](https://github.com/Bet-Zero/nbatools/issues/854), the earlier
+trial on the old site encountered a metadata rate limit. At the December 14
+retry (07:59 UTC) the [then-current archive](https://github.com/sportsdataverse/hoopR-nba-stats-raw/commit/7365b2ee1b6f278996025f9671c340c83abbf5f8)
+still listed games `0022600349`–`0022600354` as scheduled. The rebuilt
+slate check also stopped there. The [next day's data](https://github.com/sportsdataverse/hoopR-nba-stats-raw/commit/e1a21528a221e0e40a96fef284642f1b87bd1e55)
+resolved all six with 12 team lines and 129 player lines. The retry ran
+before the rebuilt worker's first slot. Never infer schedule delivery from
+the cron expression. Check actual dispatch times and monitor missed slots.
+
+On December 15 the rebuilt check first refused all 11 missing December 14
+finals. The [13:14 UTC revision](https://github.com/sportsdataverse/hoopR-nba-stats-raw/commit/bf50c886fe0c1ce8436aebacb8b5c587d31d84f0)
+then supplied the complete slate. The first live advance from the 355-game
+seed used 48 requests and 10,650,056 bytes. The repeat used 22 requests and
+212,729 bytes, with zero changes. The [release check](development.md#release-decision)
+uses the full held-to-candidate difference. The 23 objects and 5,993,904
+bytes relative to the private seed alone would omit required evidence.
+
+In the first next-day revisions for October 20–December 19, 2026,
+[schedule](https://github.com/sportsdataverse/hoopR-nba-stats-raw/commits/main/nba_stats/json/scheduleleaguev2/2027.json),
+team, player and advanced game logs changed together for 56 of 57 game dates.
+The 56 original league game finder files had both sides of all 411 due games.
+Those commits ranged from 08:08:52 to 08:20:15 Eastern (median 08:13:26).
+The three October 29 games appeared in the [October 31 catch-up](https://github.com/sportsdataverse/hoopR-nba-stats-raw/commit/182f6e1538a783720609cc6b96635425e9be311e).
+Commit times measure mirror availability. They cannot guarantee every supplement,
+statistical reconciliation or scheduler dispatch. Keep the two slots and catch up
+all outstanding games after a missed day. The 24-hour service grace from tip
+is distinct from the prior-date requirement and the preview schedule age limit.
+
+### Verify the first release
+
+```sh
+.venv/bin/python -m tools.preview_storage --held "$held" --candidate "$work/product/clocks"
+# After a real isolated update has advanced the complete product
+.venv/bin/python -m tools.preview_storage --held "$held" --candidate "$work/today" \
+  --prepare "$work/first-release"
+```
+
+The first command replays the frozen preview at its recorded time. The second
+requires a current live source and an unbroken chain back to that qualification.
+It restores the new independent backup, checks the exact object layout against
+the held release and compares native HTTP answers. Both use an in-memory bucket.
+The resulting `qualification.json` cannot authorize itself. Keep the restored
+tree, private archive and approval components outside the checkout. Follow the
+[protected release procedure](development.md#release-decision) for first
+activation. The scheduler derives its first baseline from the verified
+aggregate decision, deployed generation, manifest and publication timestamp.
+The superseded preview staging workflow is archived. Never rerun it.
+
+Run on the exact worker commit that prepared the candidate. Preparation and
+staging stop if the schedule exceeds 24 hours or an earlier Detroit game
+date has an unfinished game, even during a batch. The public monitor can
+still be green during its per-game grace period. Repeat the time and slate
+checks immediately before deployment.
+
+The iterator checks the latest due games, held pointer, manifest, bucket
+budget and existing object bodies. It yields one create-only stream at a
+time for missing physical keys, with the exact candidate manifest last.
+Exhaust it for final verification. Any interruption, conflict or changed
+pointer stops the attempt. Leave existing objects alone. Recheck the
+authority, freshness and allowance before retrying. This does not register
+a release, activate a generation or confer permission to stage it.
+
+### Protected recovery and staging
+
+Use the private Standard bucket `nbatools-worker-recovery` only for worker state.
+The website and development reader stay on `nbatools-data`. Use separate recovery
+**Object Read only** and **Object Read & Write** principals scoped to the recovery
+bucket. The latter also permits deletion at Cloudflare. Keep it in the protected
+backup process only. The [initial writer](../tools/preview_backup.py) allows
+one bounded inventory, reads of approved objects and create-if-absent writes.
+It rejects pointer changes, other buckets, overwrites and deletes. These controls
+and the 250 MB pair / 400 MB combined ceilings are application limits.
+
+For the first production backup use the release worker at `8a4b2032`. Make the
+checkout containing the backup helper available **last** on `PYTHONPATH` so
+`tools.daily_store` resolves to the original worker. In a protected process
+call `preview_backup.preserve(config, seed, historical, release=release,
+approved=approved, check_capacity=check_capacity)`. Each initial argument is
+`(absolute_archive_path, independent_sha256)` for the 355-game seed at `2c444181` then the
+414-game history at `e25123b7`. Use a bucket-only R2Config and a callback
+that confirms fresh shared headroom before the first request. Never print
+keys, raw exceptions or component digests.
+
+For a new current release set `release=(archive, prepared, pins)`. Bind
+`pins` to `worker` and `qualification` SHA-256 digests and exact
+`max_bytes` and `max_creates` from the rehearsal. The approved value is
+`daily_store.sha(daily_store.encode(index))`. The index maps `seed` and
+`historical` to the independent archive digests and `release` to
+`daily_store.sha(preview_stage.decision(**pins))`. Omit the last field
+when preserving just the initial pair. The index is written last. Keep its
+digest separately protected. Only the complete aggregate goes into the
+[manual dispatch](development.md#release-decision).
+
+For the initial three workers, take the aggregate digest from the title of
+[run 50942029678](https://github.com/Bet-Zero/nbatools/actions/runs/50942029678)
+on `7930b22b`. A protected replacement runner uses just the recovery reader.
+Parse the verified JSON from `worker_recovery.Recovery(reader).fetch(approved)`.
+Fetch its `release` decision the same way and verify its `qualification` object.
+Use the release worker's reader to fetch the archive by its digest with
+`fetch(pin, MAX_CHECKPOINT)`. Use the index's `seed` or `historical` digest,
+or the decision's `worker` digest for 424 games. In the matching original
+checkout, run `python -m tools.restore_references`, then
+`python -m tools.daily_handoff resume NEW_STORE PRIVATE.zip --sha256 HASH`
+with the verified private archive and that digest.
+Expiry blocks staging
+but permits restoring a worker to collect new live evidence. Check the exact
+generation and answers before releasing any earlier copy.
+
+## Daily operation
+
+Consult the [release checkpoint](development.md#release-decision) for current
+activation status. The [workflow definition](../tools/daily-core-refresh.yml.disabled)
+is inert outside GitHub's workflow directory. It binds the worker to the
+approved application commit even if main advances. A GitHub schedule, a
+successful manual run and a live automatic publication are separate facts.
+
+| Responsibility | Clock | Verification |
+| --- | --- | --- |
+| Acquire and qualify | 09:17 America/New_York | One real source revision, all due games, corrections, backup and live answers |
+| Retry | 13:17 America/New_York | Reuse the morning claim and skip acquisition after success |
+| Monitor | Even UTC hours at :47 | Public identity, health, readiness, freshness, four independent answers, backup availability and missed runs |
+| Recover | First day of each month at 11:43 UTC | Restore the worker and an independent serving tree with the private reader, then compare the website |
+
+**One-time handoff.** After verified first activation, use its successful
+GitHub run number on the exact merged release revision. From a clean checkout
+on a new branch run `.venv/bin/python -m tools.schedule_release RUN_NUMBER`
+with a repository read token in `GH_TOKEN` and the ordinary data reader.
+Review the resulting PR. It installs the fixed main-only workflow and retires
+the old monitor and monthly task together. Merge after CI. In
+[Actions](https://github.com/Bet-Zero/nbatools/actions) dispatch **NBA Tools
+daily maintenance** on main with **initialize** once, while the qualification
+is current. This can create the first private head only if absent. It then
+restores with the separate reader. Manual **verify** repeats independent
+recovery without publishing. A missed or failed initialization blocks updates.
+
+Use the existing `nbatools-daily` environment, restricted to the single
+branch `main` with no routine approval. Keep `r2-publication` separate and
+owner-reviewed. The account ID and an Account Analytics Read token supply
+usage. Use different bucket-scoped keys for the daily data publisher
+(`DAILY`), private recovery writer (`RECOVERY`) and reader (`BACKUP`). The
+website and development readers have separate read-only identities. Only
+the scheduled update receives both writers. All publication paths share
+`r2-data-publication` concurrency. No PR, arbitrary input, replay, new
+deployment or AI session can perform routine publication.
+
+**Investigate a failure.** In [GitHub notifications](https://github.com/settings/notifications)
+enable Actions failures for the scheduled actor. Follow the run summary,
+[website status](https://nbatools.vercel.app/freshness) and
+[readiness](https://nbatools.vercel.app/readiness). An ordinary morning
+source delay keeps the last release and waits for the afternoon retry.
+A failed retry, failed live verification, backup problem, unexpected identity
+or resource warning needs attention. Check the latest successful cutoff
+and any missing games. Respect integrity holds. Never edit claims to force
+a run. Disable daily maintenance in Actions if a release is unsafe. A stopped
+GitHub scheduler cannot report its own outage. Check provider notices about
+inactive public repositories and confirm real delivery after re-enabling.
+
+**Recovery.** The private `worker/current.json` points to a checksum-bound
+index. Keep the complete predecessor chain, including receipt and journal
+objects. Each update restores to a fresh directory. The worker saves slot
+claims and verified recovery bytes before changing the active pointer.
+It reuses unchanged data, verifies every predecessor and candidate body
+and switches with the exact prior ETag. A bad live check restores only
+its own pending version. A fresh protected worker reconciles interruptions
+and recognizes a lost response after a completed switch. A competing pointer
+or corrupt evidence stops publication. Never force a write or remove objects.
+For earlier versions, follow the immutable index's `previous` link, verify
+the expected generation and restore to a new directory with
+`Recovery.restore(index_digest, new_vault)`. Use the registered checkout and
+the complete vault, not just its ZIP. The worker archive includes private
+source evidence. Keep it out of GitHub artifacts, Vercel, logs and public storage.
+
+**Capacity.** A clean recovery drill used 92.9 MB for the initial worker.
+Tests with the verified 355-, 414- and 424-game archives reused 89.2 MB of
+identical compressed history. The latter increments were 4.39 and 4.50 MB
+before operational records. Each checkpoint can be reconstructed directly
+and must reproduce its original SHA-256. Budget for new statistical objects,
+source captures, claims, receipts, journals, retries and growth throughout
+the season. Keep all previous generations. No automated pruning is enabled.
+
+The [storage guard](../tools/operations_storage.py) reads account-wide
+Cloudflare analytics. It warns at 7.8 GB, 750,000 Class A or 7 million
+Class B operations. It reserves 300 MB, 20,000 A and 350,000 B beneath
+local ceilings of 9 GB, 900,000 A and 9 million B. Missing or old usage
+readings stop the job. These software thresholds cannot limit a provider
+bill. Recheck other projects and [R2 pricing](https://developers.cloudflare.com/r2/pricing/)
+before changes. Use standard public Ubuntu runners and no persistent
+Actions artifacts. Seven normal probes every two hours mean 84 website
+requests per day, plus actual switches, monthly checks and bounded retries.

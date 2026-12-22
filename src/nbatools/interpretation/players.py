@@ -1,0 +1,373 @@
+"""Translate basketball questions into ordered selections and a separate measurement."""
+
+import re
+from dataclasses import dataclass, field
+
+from pydantic import ValidationError
+
+from nbatools.data.identity.entity_resolution import player_identity_context
+from nbatools.data.player_games import BOX
+from nbatools.data.ratings import RATINGS
+from nbatools.engine import PlayerGameRequest
+from nbatools.interpretation.calendar import extract_calendar
+from nbatools.interpretation.context import extract_basis, extract_context
+from nbatools.interpretation.language import (
+    Clarification,
+    Resolver,
+    Unsupported,
+    normalize,
+    player_id,
+    unique,
+)
+from nbatools.interpretation.logic import compile_conditions
+from nbatools.interpretation.measures import (
+    METRICS as _STATS,
+)
+from nbatools.interpretation.measures import (
+    PER_GAME,
+    PLAYER_RATES,
+    RATES,
+    canonicalize,
+    extract_attempt_floor,
+    extract_conditions,
+    extract_game_floor,
+    verify_basis,
+    verify_rate_owners,
+)
+from nbatools.interpretation.measures import (
+    STAT as _METRIC,
+)
+from nbatools.interpretation.sequences import extract_sequence, extract_window
+from nbatools.interpretation.subjects import direct_ids, full_names, subjects
+from nbatools.interpretation.views import count_games, extract_view
+
+_DIRECTION = {
+    "most": "desc",
+    "highest": "desc",
+    "descending": "desc",
+    "desc": "desc",
+    "top": "desc",
+    "best": "desc",
+    "fewest": "asc",
+    "lowest": "asc",
+    "ascending": "asc",
+    "asc": "asc",
+    "bottom": "asc",
+    "worst": "asc",
+}
+# Leave negation, alternatives and unsupported modifiers unconsumed.
+_LINKS = set(
+    (
+        "in for by of the a an nba league during someone player players team teams "
+        "among did do does on what which who "
+        "when where had have has with they he his their was were is are and such qualifying "
+        "matching season please me tell get score scored games game times appearances play played "
+    ).split()
+)
+
+
+@dataclass
+class _Slots:
+    notes: list[str] = field(default_factory=list)
+    directions: list[str] = field(default_factory=list)
+    metrics: list[str] = field(default_factory=list)
+    modes: list[str] = field(default_factory=list)
+    rank: bool = False
+    list_games: bool = False
+    comparison: bool = False
+
+
+def _consume(words: list[str], slots: _Slots):
+    for word in words:
+        if word == "record":
+            slots.modes.append("record")
+        elif word in _STATS:
+            slots.metrics.append(_STATS[word])
+            if word in PER_GAME:
+                slots.modes.append("average")
+        elif word in _DIRECTION:
+            slots.directions.append(_DIRECTION[word])
+        elif word in {"average", "averaged", "averages", "averaging", "avg"}:
+            slots.modes.append("average")
+        elif word in {"total", "totals", "sum", "combined"}:
+            slots.modes.append("total")
+        elif word in {"count", "frequency"}:
+            slots.modes.append("count")
+        elif word in {
+            "rank",
+            "ranked",
+            "ranking",
+            "leaders",
+            "leaderboard",
+            "led",
+            "leads",
+            "leader",
+            "leading",
+            "sort",
+        }:
+            slots.rank = True
+        elif word in {"show", "list", "log", "find", "logs", "display"}:
+            slots.list_games = True
+        elif word in {"compare", "comparison"}:
+            slots.comparison = True
+        elif word not in _LINKS:
+            raise Unsupported("Check the name or enter the conditions in the builder.")
+
+
+def interpret(
+    query: str, *, resolver: Resolver = player_id
+) -> tuple[PlayerGameRequest, tuple[str, ...]]:
+    """Translate the complete question and report applied defaults without querying statistics."""
+    with player_identity_context():
+        return _translate(query, resolver)
+
+
+def _translate(query: str, resolver: Resolver):
+    text = normalize(query)
+    if not text or len(text.split()) > 128:
+        raise Clarification("Ask a single basketball question.")
+    if text.count("(") != text.count(")") or text.count("(") > 8:
+        raise Clarification("Check the parentheses around the conditions.")
+    if "@" in text:
+        raise Unsupported("Use names and write against to identify an opponent.")
+    if re.search(r"\b(?:(?:point|shooting) guards?|(?:power|small) forwards?)\b", text):
+        raise Unsupported("Position evidence covers guards, forwards and centers.")
+    from nbatools.interpretation.stat_lines import stat_line
+    from nbatools.interpretation.studies import study_line
+
+    if study := study_line(text, resolver):
+        return study
+    if line := stat_line(text):
+        return line
+    text, game_ids = direct_ids(text)
+    text = full_names(text, resolver)
+    text, basis = extract_basis(text, game_ids)
+    text = canonicalize(text)
+    slots = _Slots()
+    individual = re.search(
+        r"\b(?:who|which player|leaders?|players|rank(?:ed)?|top|bottom)\b", text
+    )
+    text, context = extract_context(text, slots.notes)
+    if context.calculation:
+        slots.modes.append(context.calculation)
+    text, view = extract_view(text)
+    text, calendar = extract_calendar(text, slots.notes, game_ids, historical=view.historical)
+    text, minimum = extract_game_floor(text)
+    single_stretch = bool(re.search(r"\b(?:stretch|window|span)\b", text))
+    text, sequence, length = extract_sequence(text, slots.notes)
+    text = " ".join(text.split())
+    rolling = sequence.get("sequence") == "rolling"
+    if sequence and not rolling:
+        slots.modes.append("count")
+        if length:
+            if minimum not in {1, length}:
+                raise Clarification("Choose one minimum streak length.")
+            minimum = length
+    text, attempts, attempt_basis = extract_attempt_floor(text)
+    limits = []
+
+    def limit(m):
+        slots.directions.append(_DIRECTION[m[1]])
+        limits.append(int(m[2]))
+        return m[1]
+
+    text = re.sub(r"\b(top|bottom) (\d+)\b", limit, text)
+    game_extreme = bool(
+        re.search(
+            rf"\b(?:in|for) (?:a|1) (?:single )?game\b|"
+            rf"\bsingle game (?:{_METRIC})\b|"
+            rf"\b(?:highest|lowest|best|worst|top|bottom) (?:{_METRIC}) games?\b|"
+            rf"\b(?:{_METRIC}) (?:high|low)\b|\b(?:high|low)s? (?:in )?(?:{_METRIC})\b",
+            text,
+        )
+    )
+    text = re.sub(r"\bsingle game\b", "game", text)
+    text = re.sub(r"\b(high|low)s?\b", lambda m: "highest" if m[1] == "high" else "lowest", text)
+    count_unit = view.count
+    text, window = extract_window(text, slots.notes)
+    if (sequence and not rolling) or re.search(r"\b(?:when|where|with|record)\b", text):
+        text = re.sub(r"(?<!\d )(double_double|triple_double)\b", r"1+ \1", text)
+    remaining, conditions = extract_conditions(" ".join(text.split()), period=context.period)
+    markers = iter(range(len(conditions)))
+    remaining = re.sub("!", lambda m: f"!{next(markers)}", remaining)
+    text, scope = subjects(
+        remaining,
+        conditions,
+        calendar["season"],
+        calendar["season_type"],
+        slots.notes,
+        resolver,
+        end_season=calendar["end_season"],
+        lineup=basis == "lineup",
+        context=context,
+        team_scope=context.teams or bool(RATINGS.intersection(remaining.split())),
+    )
+    text = re.sub(r"\( *\)", " ", text)
+    text = context.bind(text, conditions)
+    if window:
+        words, conditions, steps = window.compile(text, conditions)
+    else:
+        words, conditions = compile_conditions(text, conditions)
+        steps = conditions
+    text = " ".join(words)
+    text, count_unit = count_games(
+        text, count_unit, scope, conditions, player_population=context.players
+    )
+    team_population = (
+        context.players and scope.teams and not scope.players and not individual and not count_unit
+    )
+    if team_population and re.search(r"\bhow many games\b", text):
+        slots.modes.append("distinct_games")
+        text = re.sub(r"\bhow many games\b", " ", text)
+    text = re.sub(r"\bper game\b", "average", text)
+    quantity = bool(re.search(rf"\bhow many (?:total )?{_METRIC}\b", text))
+    text = re.sub(r"\bhow many\b", " " if quantity else "count", text)
+    if re.search(r"\b(?:stats|statistics)\b", text):
+        if not scope.players and not scope.teams:
+            raise Clarification("Whose statistics would you like?")
+        text = re.sub(r"\b(?:stats|statistics)\b", " ", text)
+        if not any(word in _STATS for word in text.split()):
+            slots.metrics.append("pts")
+            slots.notes.append("Points per game shown with totals for other available box scores.")
+    _consume(text.split(), slots)
+    named = bool(scope.teams if scope.team or team_population else scope.players)
+    if count_unit:
+        slots.modes.append(count_unit)
+        scope.overall = True
+    primary = "team" if team_population else scope.subject
+    if basis == "lineup":
+        primary = "lineup"
+    group = view.grouping(primary, scope.overall)
+    if len(scope.players) > 1 and {"combined", "combined_pts"}.intersection(text.split()):
+        raise Unsupported("A combined total across different players is unavailable.")
+
+    if "def_rating" in slots.metrics and {"best", "worst"}.intersection(text.split()):
+        if len(slots.directions) > 1:
+            raise Clarification("Should defensive rating rank highest or lowest first?")
+        slots.directions = ["asc" if "best" in text.split() else "desc"]
+    rank = unique(slots.directions, "Rank highest or lowest first?")
+    if rank is None and (slots.rank or (not named and not scope.overall)):
+        rank = "desc"
+    if (
+        basis != "lineup"
+        and len(scope.players) > 1
+        and not slots.comparison
+        and (conditions or window)
+    ):
+        raise Clarification("Do you want a comparison or games when both players qualified?")
+    if slots.comparison and max(len(scope.players), len(scope.teams)) < 2:
+        raise Clarification("Which players should be compared?")
+    metric = unique(slots.metrics, "Which statistic should the answer measure?")
+    mode = unique(slots.modes, "Do you want a total, a per-game average, or a game count?")
+    if (
+        named
+        and metric == "game_score"
+        and rank
+        and not mode
+        and not sequence
+        and group == scope.subject
+    ):
+        game_extreme = True
+    if sequence and not rolling and not conditions:
+        raise Clarification("What has to happen each game for the streak to continue?")
+    if rolling:
+        if not (rank and metric):
+            raise Clarification("Give a statistic and direction for the ranked stretches.")
+        candidates = scope.teams if scope.team else scope.players
+        if (
+            single_stretch
+            and len(candidates) == 1
+            and group == scope.subject
+            and not (limits or slots.rank or slots.comparison)
+            and re.search(r"\b(?:best|worst|highest|lowest|most|fewest)\b", text)
+        ):
+            limits.append(1)
+    if context.calculation and metric:
+        raise Clarification("Choose a playoff result or a statistical measure.")
+    if context.calculation and not scope.team and context.calculation != "appearances":
+        raise Unsupported("A team result cannot establish a player’s titles or series wins.")
+    if mode == "record" and metric:
+        raise Clarification("Do you want a record or a measured statistic?")
+    if (mode == "count" or count_unit) and metric:
+        raise Clarification("Do you want the number of games or a statistic over those games?")
+    if basis == "on_off" and not metric:
+        raise Clarification("Compare on/off plus-minus or minutes?")
+    if (quantity or (basis != "game" and metric)) and not mode:
+        mode = "total"
+    if not metric and not steps and not named and not mode:
+        raise Clarification("Which statistic should the answer measure?")
+    if mode is None:
+        if slots.list_games and metric and not rank and "games" in text.split():
+            mode = "games"
+        elif metric:
+            mode = (
+                "total"
+                if (rank and (not named or rolling) or metric in {"triple_double", "double_double"})
+                else "average"
+            )
+        elif scope.team and "games" in text.split() and conditions and not rank:
+            mode = "games"
+        elif scope.team and not scope.overall and not slots.list_games and not rank:
+            mode = "record"
+        else:
+            mode = "count" if rank else "games"
+    if mode in {"average", "total"} and not metric:
+        raise Clarification("Which statistic should the answer measure?")
+    verify_basis(metric, attempts, attempt_basis)
+    verify_rate_owners(steps, scope.subject)
+    if metric in PLAYER_RATES and scope.team:
+        raise Clarification("Give a player or player population for this rate.")
+    if metric in RATINGS and not scope.team:
+        raise Unsupported("Ratings and pace use team results.")
+    if metric in RATES:
+        if "total" in slots.modes:
+            raise Clarification("Rates cannot be added. Which measurement should be totalled?")
+        mode = "rate"
+    if view.season_ranking:
+        if not rank or not (metric or conditions or mode == "record"):
+            raise Clarification("Choose a measure and sort direction for the seasons.")
+        if metric and metric not in RATES and not slots.modes:
+            if not {"most", "fewest"}.intersection(text.split()):
+                raise Clarification("Rank seasons by total or per-game average?")
+            mode = "total"
+        if named and not limits:
+            limits.append(1)
+    if game_extreme and (metric or rank):
+        if not metric or not rank or group != scope.subject:
+            raise Clarification("Which statistic and direction for the game ranking?")
+        if named:
+            group = (scope.subject, "game")
+            mode = "rate" if metric in RATES else "total"
+            if not limits:
+                limits.append(1)
+        else:
+            mode = "high" if rank == "desc" else "low"
+    if mode == "count" and not sequence and not metric:
+        # Keep the count's auxiliary totals on the question's box statistic.
+        measured = {s["stat"] for s in steps if s.get("stat") in BOX and not s.get("owner")}
+        if len(measured) == 1:
+            metric = measured.pop()
+    try:
+        request = PlayerGameRequest(
+            **calendar,
+            **sequence,
+            basis=basis,
+            period=context.period,
+            game_ids=game_ids or None,
+            **scope.fields(),
+            steps=steps,
+            metric=metric or "pts",
+            calculation=mode,
+            minimum=minimum,
+            min_attempts=attempts,
+            group_by=group,
+            rank=rank,
+            limit=unique(limits, "Choose one result limit."),
+        )
+    except ValidationError as exc:
+        raise Clarification("Check the game thresholds, limits and player names.") from exc
+    return request, tuple(slots.notes)
+
+
+def translate(query: str, *, resolver: Resolver = player_id) -> PlayerGameRequest:
+    return interpret(query, resolver=resolver)[0]

@@ -1,0 +1,147 @@
+# Install with tools.schedule_release after the protected activation. The worker
+# checks the exact installed workflow against the template from the approved code.
+name: NBA Tools daily maintenance
+run-name: "NBA Tools · ${{ github.event.schedule || inputs.operation }}"
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "Verify recovery or initialize once after the protected release"
+        type: choice
+        options: [verify, initialize]
+        default: verify
+        required: true
+  schedule:
+    - cron: "17 9 * * *"
+      timezone: America/New_York
+    - cron: "17 13 * * *"
+      timezone: America/New_York
+    - cron: "47 */2 * * *"
+    - cron: "43 11 1 * *"
+
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: r2-data-publication
+  cancel-in-progress: false
+
+jobs:
+  maintenance:
+    if: >-
+      false &&
+      github.repository == 'Bet-Zero/nbatools' && github.ref == 'refs/heads/main' &&
+      github.run_attempt == 1 && (github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && github.actor_id == '205859440'))
+    runs-on: ubuntu-latest
+    environment: nbatools-daily
+    timeout-minutes: 60
+    env:
+      DATA_SOURCE: local
+      SLOT: ${{ github.event.schedule }}
+      OPERATION: ${{ inputs.operation }}
+      REVIEWED_CODE: "__REVISION__"
+      ACTIVATION: "__ACTIVATION__"
+      APPROVED_DECISION: "__DECISION__"
+      FIRST_GENERATION: "__GENERATION__"
+      FIRST_MANIFEST: "__MANIFEST__"
+      FIRST_PUBLISHED_AT: "__PUBLISHED_AT__"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.REVIEWED_CODE }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+      - name: Install locked dependencies and verify reference files
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$REVIEWED_CODE"
+          python -m pip install uv==0.13.5
+          uv sync --locked --python "$(command -v python)" --extra dev --extra api
+          python -m tools.restore_references
+      - name: Check main event, access policy and exact workflow before storage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          umask 077
+          .venv/bin/python -c 'from tools import daily_worker as w, schedule_release as s
+          import os
+          task = w.SLOTS[os.environ["SLOT"]] if os.environ["SLOT"] else ("initialize" if os.environ["OPERATION"]=="initialize" else "restore")
+          s.authorize(task)' 2>"$RUNNER_TEMP/authorization.err"
+          if [[ "$OPERATION" == initialize ]]; then
+            git worktree add --detach "$RUNNER_TEMP/original" 8a4b20322bbe978b4d11eb7e07912d45a6a73757
+            (cd "$RUNNER_TEMP/original" && python -m tools.restore_references)
+          fi
+      - name: Restore the approved private release
+        if: github.event_name == 'workflow_dispatch' && inputs.operation == 'initialize'
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          CLOUDFLARE_ANALYTICS_TOKEN: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN }}
+          BACKUP_ACCESS_KEY_ID: ${{ secrets.BACKUP_ACCESS_KEY_ID }}
+          BACKUP_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_SECRET_ACCESS_KEY }}
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/original"
+          PYTHONPATH="$PWD/src:$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/.venv/bin/python" \
+            -m tools.release_bundle >"$RUNNER_TEMP/original.log" 2>&1
+      - name: Establish the first private head only if absent
+        if: github.event_name == 'workflow_dispatch' && inputs.operation == 'initialize'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          CLOUDFLARE_ANALYTICS_TOKEN: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN }}
+          RECOVERY_ACCESS_KEY_ID: ${{ secrets.RECOVERY_ACCESS_KEY_ID }}
+          RECOVERY_SECRET_ACCESS_KEY: ${{ secrets.RECOVERY_SECRET_ACCESS_KEY }}
+        run: |
+          set -eu
+          umask 077
+          .venv/bin/python -m tools.daily_runner initialize 2>"$RUNNER_TEMP/maintenance.err"
+      - name: Recover independently and compare the website
+        if: github.event.schedule == '43 11 1 * *' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          CLOUDFLARE_ANALYTICS_TOKEN: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN }}
+          BACKUP_ACCESS_KEY_ID: ${{ secrets.BACKUP_ACCESS_KEY_ID }}
+          BACKUP_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_SECRET_ACCESS_KEY }}
+        run: |
+          set -eu
+          umask 077
+          .venv/bin/python -m tools.daily_runner restore 2>"$RUNNER_TEMP/maintenance.err"
+      - name: Verify live data, timing and backup availability
+        if: github.event.schedule == '47 */2 * * *'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          CLOUDFLARE_ANALYTICS_TOKEN: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN }}
+          BACKUP_ACCESS_KEY_ID: ${{ secrets.BACKUP_ACCESS_KEY_ID }}
+          BACKUP_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_SECRET_ACCESS_KEY }}
+        run: |
+          set -eu
+          umask 077
+          .venv/bin/python -m tools.daily_runner monitor 2>"$RUNNER_TEMP/maintenance.err"
+      - name: Run one due update or skip the unnecessary retry
+        if: github.event_name == 'schedule' && (github.event.schedule == '17 9 * * *' || github.event.schedule == '17 13 * * *')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          CLOUDFLARE_ANALYTICS_TOKEN: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN }}
+          DAILY_ACCESS_KEY_ID: ${{ secrets.DAILY_ACCESS_KEY_ID }}
+          DAILY_SECRET_ACCESS_KEY: ${{ secrets.DAILY_SECRET_ACCESS_KEY }}
+          RECOVERY_ACCESS_KEY_ID: ${{ secrets.RECOVERY_ACCESS_KEY_ID }}
+          RECOVERY_SECRET_ACCESS_KEY: ${{ secrets.RECOVERY_SECRET_ACCESS_KEY }}
+        run: |
+          set -eu
+          umask 077
+          .venv/bin/python -m tools.daily_runner update 2>"$RUNNER_TEMP/maintenance.err"
+      - name: Explain setup failures
+        if: failure()
+        run: |
+          echo 'If setup stopped before the checks, website freshness is unconfirmed. Check GitHub permissions, Cloudflare usage and the latest successful run. Future schedules will still be attempted.' >> "$GITHUB_STEP_SUMMARY"
+          echo '[Operations guide](https://github.com/Bet-Zero/nbatools/blob/main/docs/data.md#daily-operation)' >> "$GITHUB_STEP_SUMMARY"

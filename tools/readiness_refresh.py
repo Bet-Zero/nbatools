@@ -3,8 +3,8 @@
 The cache stores originals and transport provenance, not statistical acceptance.
 Seed it once from retained collection ZIPs. Each invocation uses a newly checked
 schedule and immutable mirror inventory; unchanged blobs and successful direct
-request identities are reused. Failed/interrupted transports need diagnosis,
-never an implicit retry. The existing collector handles direct-source requests.
+request identities are reused. Only an explicit subsequent daily run can resume
+an interrupted daily mirror read. Direct requests and integrity failures stay held.
 """
 
 from __future__ import annotations
@@ -12,16 +12,19 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import tempfile
 import time
 import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
+from uuid import uuid4
 
 import pandas as pd
+import requests
 
-from nbatools.readiness import _missing_due_game_ids
+from nbatools.operations.readiness import _missing_due_game_ids
 from tools.cloud_nba_archive import MAX_CAPTURE_BYTES, MIRROR, _DirectArchiveSession, fetch_capture
 from tools.collect_rollover_readiness_laptop import build_owner_bundle, validate_request
 from tools.collection_bundle import unpack
@@ -39,6 +42,8 @@ WINDOWS = {
 }
 PATH = re.compile(
     r"nba_stats/json/(?:scheduleleaguev2/2027\.json|"
+    r"playerindex/2027\.json|teamgamelogs/2027/regular-season_(?:base|advanced)_totals\.json|"
+    r"leaguedashplayerbiostats/2027/regular-season_totals\.json|"
     r"(?:playergamelogs|leaguegamefinder|leaguedashplayerstats|leaguedashteamstats|"
     r"leaguestandingsv3)/2027/[a-z_-]+\.json|"
     r"commonteamroster/2027/[0-9]{10}\.json|"
@@ -58,6 +63,15 @@ MIRROR_FILES = {
     "leaguedashplayerstats": "regular-season_advanced_pergame.json",
     "leaguedashteamstats": "regular-season_advanced_pergame.json",
     "leaguestandingsv3": "regular-season.json",
+}
+# Routine metadata is deliberately narrower than the exploratory mirror inventory.
+CURRENT_FILES = {
+    **{key: (value,) for key, value in MIRROR_FILES.items() if key != "leaguedashplayerstats"},
+    "playerindex": ("2027.json",),
+    "teamgamelogs": ("regular-season_base_totals.json", "regular-season_advanced_totals.json"),
+    "leaguedashplayerbiostats": ("regular-season_totals.json",),
+    "commonteamroster": (),
+    "boxscoretraditionalv3": (),
 }
 MIRROR_CORE_PATHS = {
     f"nba_stats/json/scheduleleaguev2/{MIRROR_CORE_FILES['scheduleleaguev2']}",
@@ -261,11 +275,59 @@ def _check_loose_batches(members, origin_sha256, verified_successes):
     return jobs_seen, failures
 
 
+class DailyTransport:
+    """One bounded acquisition across metadata, core, exact boxes and supplements."""
+
+    def __init__(self):
+        self.run_id = uuid4().hex
+        self.deadline = time.monotonic() + MAX_SECONDS
+        self.requests = 0
+        self.bytes = 0
+
+    def reserve(self, count, size):
+        if self.requests + count > MAX_REQUESTS or self.bytes + size > MAX_BYTES:
+            raise ValueError("Daily archive request or byte budget exhausted")
+        self.check_time(count)
+        self.requests += count
+        self.bytes += size
+
+    def check_time(self, remaining=0):
+        if time.monotonic() + 31 * remaining > self.deadline:
+            raise TimeoutError("Daily archive time budget exhausted")
+
+    def capture(self, path, destination, revision, **options):
+        """Bound direct reconciliation for the older core-only rehearsal."""
+        limit = options["max_body_bytes"]
+        self.reserve(1, limit)
+        result = fetch_capture(path, destination, revision, **options)
+        self.bytes -= limit - result["bytes"]
+        self.check_time()
+        return result
+
+
+def _interrupted(exc):
+    if isinstance(exc, requests.HTTPError):
+        return getattr(exc.response, "status_code", None) in {408, 429, 500, 502, 503, 504}
+    if isinstance(exc, requests.exceptions.SSLError):
+        return False
+    return isinstance(
+        exc,
+        (
+            TimeoutError,
+            KeyboardInterrupt,
+            requests.Timeout,
+            requests.ConnectionError,
+            requests.exceptions.ChunkedEncodingError,
+        ),
+    )
+
+
 class SourceCache:
     """One writer; immutable bodies with atomic ledger updates and hash reentry."""
 
-    def __init__(self, root):
+    def __init__(self, root, *, daily=None):
         self.root = Path(root)
+        self.daily = daily
         if self.root.is_symlink():
             raise ValueError("Cache must not be a symlink")
         self.root.mkdir(parents=True, exist_ok=True)
@@ -341,11 +403,26 @@ class SourceCache:
                 unresolved[key] = record
         return unresolved
 
+    def can_resume_daily(self, key, attempt):
+        """A later run may retry a lost connection, never an invalid response."""
+        run = attempt.get("daily_run", "")
+        return (
+            self.daily is not None
+            and isinstance(run, str)
+            and re.fullmatch("[0-9a-f]{32}", run)
+            and run != self.daily.run_id
+            and key == attempt["path"] + ":" + attempt["blob"]
+            and (
+                attempt["state"] == "started"
+                or (attempt["state"] == "failed" and attempt.get("interrupted") is True)
+            )
+        )
+
     def unresolved_transport_blocks(self):
         archive = {
             key: record
             for key, record in self.data["attempts"].items()
-            if key not in self.data["mirror"]
+            if key not in self.data["mirror"] and not self.can_resume_daily(key, record)
         }
         runs = {
             key: {
@@ -955,11 +1032,27 @@ def direct_delta(cache, due_ids, *, period_counts=None):
     }
 
 
-def _mirror_metadata(resource):
+def _metadata_auth(request):
+    """Use the read-only job token only for fixed GitHub metadata requests."""
+    if (
+        os.getenv("GITHUB_ACTIONS") == "true"
+        and os.getenv("GITHUB_REPOSITORY") == "Bet-Zero/nbatools"
+        and (token := os.getenv("GITHUB_TOKEN"))
+    ):
+        request.headers["Authorization"] = f"Bearer {token}"
+    return request
+
+
+def _mirror_metadata(resource, *, daily=None):
+    if not re.fullmatch(r"commits\?per_page=1|git/(?:commits|trees)/[0-9a-f]{40}", resource):
+        raise ValueError("Unexpected mirror metadata resource")
+    if daily:
+        daily.reserve(1, MAX_METADATA_BYTES)
     with (
         _DirectArchiveSession() as session,
         session.get(
             f"{MIRROR_API}/{resource}",
+            auth=_metadata_auth,
             headers={"Accept": "application/vnd.github+json", "Accept-Encoding": "identity"},
             allow_redirects=False,
             stream=True,
@@ -977,13 +1070,20 @@ def _mirror_metadata(resource):
             body.extend(chunk)
             if len(body) > MAX_METADATA_BYTES or time.monotonic() > deadline:
                 raise ValueError("Mirror metadata exceeded its response budget")
+    if daily:
+        daily.bytes -= MAX_METADATA_BYTES - len(body)
+        daily.check_time()
     return json.loads(body)
 
 
-def _mirror_tree(sha):
+def _metadata(resource, daily):
+    return _mirror_metadata(resource, daily=daily) if daily else _mirror_metadata(resource)
+
+
+def _mirror_tree(sha, *, daily=None):
     if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha):
         raise ValueError("Full immutable mirror tree identity required")
-    tree = _mirror_metadata(f"git/trees/{sha}")
+    tree = _metadata(f"git/trees/{sha}", daily)
     if tree["sha"] != sha or tree["truncated"] is not False:
         raise ValueError("Mirror tree identity or completeness differs")
     entries = {row["path"]: row for row in tree["tree"]}
@@ -1008,15 +1108,19 @@ def discover_mirror(
     include_period_evidence=False,
     cache=None,
     core_only=False,
+    current=False,
 ):
     """Inventory pinned source metadata, optionally limited to the three core files."""
+    if current and (core_only or include_summaries or include_period_evidence):
+        raise ValueError("Routine current inventory cannot include other source families")
     if core_only and (include_summaries or include_period_evidence):
         raise ValueError("Core-only discovery cannot include supplemental source families")
+    daily = cache.daily if cache is not None else None
     if revision is None:
-        (commit,) = _mirror_metadata("commits?per_page=1")
+        (commit,) = _metadata("commits?per_page=1", daily)
         metadata = commit["commit"]
     elif re.fullmatch(r"[0-9a-f]{40}", revision):
-        commit = metadata = _mirror_metadata(f"git/commits/{revision}")
+        commit = metadata = _metadata(f"git/commits/{revision}", daily)
     else:
         raise ValueError("Full immutable mirror revision required")
     if not re.fullmatch(r"[0-9a-f]{40}", commit["sha"]) or (
@@ -1028,13 +1132,15 @@ def discover_mirror(
         row = tree[name]
         if row["type"] != "tree":
             raise ValueError("Mirror source directory is not a Git tree")
-        return _mirror_tree(row["sha"])
+        return _mirror_tree(row["sha"], daily=daily)
 
-    root = _mirror_tree(metadata["tree"]["sha"])
+    root = _mirror_tree(metadata["tree"]["sha"], daily=daily)
     source = subtree(subtree(root, "nba_stats"), "json")
     entries = {}
     endpoints = list(MIRROR_CORE_FILES)
-    if not core_only:
+    if current:
+        endpoints = list(CURRENT_FILES)
+    elif not core_only:
         endpoints = [*MIRROR_FILES, "commonteamroster", "boxscoretraditionalv3"]
         if include_period_evidence:
             endpoints.extend(PERIOD_EVIDENCE_ENDPOINTS[1:])
@@ -1043,10 +1149,12 @@ def discover_mirror(
     for endpoint in endpoints:
         tree = subtree(source, endpoint)
         path = f"nba_stats/json/{endpoint}"
-        if endpoint != "scheduleleaguev2":
+        if endpoint not in {"scheduleleaguev2", "playerindex"}:
             tree = subtree(tree, MIRROR_SEASON)
             path += f"/{MIRROR_SEASON}"
-        if endpoint in MIRROR_FILES:
+        if current and CURRENT_FILES[endpoint]:
+            tree = {name: tree[name] for name in CURRENT_FILES[endpoint]}
+        elif endpoint in MIRROR_FILES:
             tree = {name: tree[name] for name in (MIRROR_FILES[endpoint],)}
         records = []
         for name, row in sorted(tree.items()):
@@ -1095,6 +1203,25 @@ def discover_mirror(
             cache.save()
         inventory["new_cached_revision_bindings"] = len(bindings)
     return inventory
+
+
+def traditional_blobs(revision, *, daily=None):
+    """Read just the prior Traditional tree on initial handoff. Never fetch old game bodies."""
+    if not re.fullmatch("[0-9a-f]{40}", revision):
+        raise ValueError("Missing prior Traditional source revision")
+    commit = _metadata(f"git/commits/{revision}", daily)
+    if commit["sha"] != revision:
+        raise ValueError("Prior Traditional commit differs")
+    tree = _mirror_tree(commit["tree"]["sha"], daily=daily)
+    for part in ("nba_stats", "json", "boxscoretraditionalv3", MIRROR_SEASON):
+        if tree[part]["type"] != "tree":
+            raise ValueError("Invalid prior Traditional tree")
+        tree = _mirror_tree(tree[part]["sha"], daily=daily)
+    return {
+        name[:-5]: row["sha"]
+        for name, row in tree.items()
+        if re.fullmatch(r"00226[0-9]{5}\.json", name) and row["type"] == "blob"
+    }
 
 
 def mirror_delta(cache, inventory, due_ids, *, core_only=False):
@@ -1216,7 +1343,7 @@ def observe_period_batch(cache, inventory, game_ids):
 def stage_mirror(
     cache, plan, *, max_requests=MAX_REQUESTS, max_bytes=MAX_BYTES, max_seconds=MAX_SECONDS
 ):
-    """No failed-request retry; reentry reuses every completed immutable blob."""
+    """Reuse complete originals. A daily transport can resume an earlier interruption."""
     cache.require_transport_unblocked()
     if not (
         1 <= max_requests <= MAX_REQUESTS
@@ -1246,15 +1373,24 @@ def stage_mirror(
         key = job["path"] + ":" + job["blob"]
         if key in cache.data["mirror"]:
             continue
-        if key in cache.data["attempts"]:
+        prior = cache.data["attempts"].get(key)
+        if prior is not None and not cache.can_resume_daily(key, prior):
             raise ValueError("Prior failed/interrupted archive request requires diagnosis")
         requests_needed = _mirror_request_count(job)
         if time.monotonic() - started + 31 * requests_needed > max_seconds:
             return {"state": "elapsed_limit", "completed": completed, "production_writes": 0}
         attempt = {**job, "state": "started", "started_at": datetime.now(UTC).isoformat()}
+        name = _sha(key.encode())
+        if cache.daily:
+            cache.daily.reserve(requests_needed, job["bytes"])
+            attempt["daily_run"] = cache.daily.run_id
+            # Never overwrite a partial body, including a successful first range.
+            name += "." + cache.daily.run_id
+            if prior is not None:
+                cache.data.setdefault("daily_interruptions", []).append(prior)
         cache.data["attempts"][key] = attempt
         cache.save()
-        destination = cache.root / (_sha(key.encode()) + ".original")
+        destination = cache.root / (name + ".original")
         try:
             if requests_needed == 1:
                 source = fetch_capture(
@@ -1266,7 +1402,11 @@ def stage_mirror(
                 )
                 captures = [destination]
             else:
-                captures, source = _fetch_mirror_ranges(job, destination)
+                captures, source = _fetch_mirror_ranges(job, destination, daily=cache.daily)
+            if cache.daily:
+                # Until verification completes, an abrupt runner exit leaves
+                # only "started" on disk. A diagnosed invalid response is held.
+                attempt["state"] = "validating"
             raw = b"".join(path.read_bytes() for path in captures)
             if len(raw) != job["bytes"]:
                 raise ValueError("Archive body differs from pinned inventory size")
@@ -1276,10 +1416,14 @@ def stage_mirror(
             attempt["state"] = "completed"
             completed += 1
         except BaseException as exc:
+            if cache.daily and attempt["state"] == "started" and _interrupted(exc):
+                attempt["interrupted"] = True
             attempt.update(state="failed", error_type=type(exc).__name__)
             cache.save()
             raise
         cache.save()
+        if cache.daily:
+            cache.daily.check_time()
         for path in captures:
             path.unlink()
     return {
@@ -1289,11 +1433,13 @@ def stage_mirror(
     }
 
 
-def _fetch_mirror_ranges(job, destination):
+def _fetch_mirror_ranges(job, destination, *, daily=None):
     """Retain both separate originals if the second range or complete Git hash fails."""
     total = job["bytes"]
     paths, receipts = [], []
     for start, end in ((0, MAX_CAPTURE_BYTES - 1), (MAX_CAPTURE_BYTES, total - 1)):
+        if daily:
+            daily.check_time(1)
         path = destination.with_name(f"{destination.name}.{start}")
         receipts.append(
             fetch_capture(
@@ -1388,7 +1534,7 @@ def build_reusable_bundle(
     import base64
     import zlib
 
-    from tools.build_readiness_recovery import MAC_LAUNCHER, WINDOWS_LAUNCHER
+    from tools.capture_launchers import MAC_LAUNCHER, WINDOWS_LAUNCHER
 
     if (
         git_blob(schedule_raw) != schedule_blob

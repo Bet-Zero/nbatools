@@ -46,8 +46,7 @@ const ROUND_UNAVAILABLE = "Round unavailable";
 const RESULT_UNAVAILABLE = "Result unavailable";
 
 export default function PlayoffHistoryResult({ data, mode, afterHero }: Props) {
-  const route = data.route ?? data.result?.metadata?.route;
-  const resolvedMode = mode ?? modeFromRoute(route);
+  const resolvedMode = mode ?? "history";
 
   if (resolvedMode === "matchup") {
     return <PlayoffMatchupResult data={data} afterHero={afterHero} />;
@@ -322,7 +321,7 @@ function roundRecordSentence(
   const round = roundLabel(metadata, row);
   const record = recordText(row);
   const metricKey = roundRecordMetricKey([row], data);
-  const context = roundRecordContext(metadata, row, data);
+  const context = roundRecordContext(metadata, row);
   const games =
     numericValue(row, "games_played") ??
     numericValue(row, "games") ??
@@ -777,13 +776,6 @@ function teamDisplay(
   };
 }
 
-function modeFromRoute(route: string | null | undefined): PlayoffMode {
-  if (route === "playoff_round_record") return "round_record";
-  if (route === "playoff_matchup_history") return "matchup";
-  if (route === "playoff_appearances") return "appearances";
-  return "history";
-}
-
 function seasonRange(
   metadata: ResultMetadata | undefined,
   row: SectionRow | undefined,
@@ -863,37 +855,14 @@ function roundRecordMetricKey(
   rows: SectionRow[],
   data?: QueryResponse,
 ): string | undefined {
-  const query =
-    `${data?.query ?? ""} ${data?.result?.metadata?.query_text ?? ""}`.toLowerCase();
-  if (/\b(most wins|wins|won|winningest)\b/.test(query)) {
-    return rows.some((row) => hasValue(row.wins)) ? "wins" : undefined;
-  }
-  if (/\b(most games|games played)\b/.test(query)) {
-    if (rows.some((row) => hasValue(row.games_played))) return "games_played";
-    if (rows.some((row) => hasValue(row.games))) return "games";
-  }
-  if (
-    /\b(best record|win pct|winning percentage|winning pct|record)\b/.test(
-      query,
-    ) &&
-    rows.some((row) => hasValue(row.win_pct))
-  ) {
-    return "win_pct";
-  }
+  const stat = data?.result?.metadata?.stat;
+  if (typeof stat === "string" && rows.some((row) => hasValue(row[stat]))) return stat;
   return ["win_pct", "wins", "games_played", "games", "series"].find((key) =>
     rows.some((row) => hasValue(row[key])),
   );
 }
 
-function roundRecordContext(
-  metadata: ResultMetadata | undefined,
-  row: SectionRow,
-  data: QueryResponse,
-): string {
-  const query = `${data.query ?? ""} ${metadata?.query_text ?? ""}`;
-  const since = query.match(/\bsince\s+(\d{4})\b/i);
-  if (since) return ` since ${since[1]}`;
-
+function roundRecordContext(metadata: ResultMetadata | undefined, row: SectionRow): string {
   const range = seasonRange(metadata, row);
   return range ? ` from ${range}` : "";
 }

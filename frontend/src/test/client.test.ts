@@ -6,12 +6,8 @@ globalThis.fetch = mockFetch as unknown as typeof fetch;
 
 // Import after mock is set up
 const {
-  fetchDevFixtures,
   fetchHealth,
-  fetchRoutes,
-  postQuery,
   postQueryFeedback,
-  postStructuredQuery,
   fetchFreshness,
   fetchAdminFeedbackGroups,
   fetchAdminFeedbackGroupDetail,
@@ -79,23 +75,13 @@ describe("fetchHealth", () => {
   });
 });
 
-describe("fetchRoutes", () => {
-  it("returns routes list", async () => {
-    mockFetch.mockResolvedValueOnce(
-      jsonResponse({ routes: ["player_game_finder", "season_leaders"] }),
-    );
-    const result = await fetchRoutes();
-    expect(result.routes).toEqual(["player_game_finder", "season_leaders"]);
-  });
-});
-
-describe("postQuery", () => {
+describe("Request failures", () => {
   it("preserves the machine status, request ID and retry delay for rate limits", async () => {
     mockFetch.mockResolvedValueOnce(new Response(
       JSON.stringify({ error: "rate_limited", detail: "Query request limit exceeded." }),
       { status: 429, headers: { "Retry-After": "17", "X-Request-ID": "req_example" } },
     ));
-    await expect(postQuery("Cavaliers record")).rejects.toMatchObject({
+    await expect(fetchFreshness()).rejects.toMatchObject({
       status: 429, code: "rate_limited", requestId: "req_example", retryAfterSeconds: 17,
     });
   });
@@ -104,7 +90,7 @@ describe("postQuery", () => {
     mockFetch.mockResolvedValueOnce(new Response("<html>host failure</html>", {
       status: 504, headers: { "X-Vercel-Id": "host-request" },
     }));
-    await expect(postQuery("Cavaliers record")).rejects.toMatchObject({
+    await expect(fetchFreshness()).rejects.toMatchObject({
       status: 504, code: "execution_timeout", requestId: "host-request",
       message: "The server timed out before it returned an answer.",
     });
@@ -114,132 +100,10 @@ describe("postQuery", () => {
     const cancellation = new DOMException("Request cancelled", "AbortError");
     mockFetch.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     mockFetch.mockRejectedValueOnce(cancellation);
-    await expect(postQuery("Cavaliers record")).rejects.toMatchObject({ code: "network_error" });
-    await expect(postQuery("Cavaliers record")).rejects.toBe(cancellation);
+    await expect(fetchFreshness()).rejects.toMatchObject({ code: "network_error" });
+    await expect(fetchFreshness()).rejects.toBe(cancellation);
   });
 
-  it("sends POST with query body", async () => {
-    const mockResponse = {
-      ok: true,
-      query: "Jokic last 10",
-      route: "player_game_finder",
-      result_status: "ok",
-      result_reason: null,
-      current_through: "2025-04-01",
-      notes: [],
-      caveats: [],
-      result: {
-        query_class: "finder",
-        result_status: "ok",
-        metadata: {},
-        notes: [],
-        caveats: [],
-        sections: { finder: [] },
-      },
-    };
-    mockFetch.mockResolvedValueOnce(jsonResponse(mockResponse));
-
-    const result = await postQuery("Jokic last 10");
-    expect(result.query).toBe("Jokic last 10");
-    expect(mockFetch).toHaveBeenCalledWith("/query", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-NBATools-Source-Page": "/",
-      },
-      body: JSON.stringify({ query: "Jokic last 10" }),
-    });
-  });
-
-  it("sends the current source page header", async () => {
-    window.history.replaceState(null, "", "/visual-qa");
-    mockFetch.mockResolvedValueOnce(
-      jsonResponse({
-        ok: true,
-        query: "Visual QA query",
-        route: null,
-        result_status: "no_result",
-        result_reason: "unsupported",
-        current_through: null,
-        notes: [],
-        caveats: [],
-        result: {
-          query_class: "unknown",
-          result_status: "no_result",
-          metadata: {},
-          notes: [],
-          caveats: [],
-          sections: {},
-        },
-      }),
-    );
-
-    await postQuery("Visual QA query");
-    expect(mockFetch).toHaveBeenCalledWith(
-      "/query",
-      expect.objectContaining({
-        headers: expect.objectContaining({
-          "X-NBATools-Source-Page": "/visual-qa",
-        }),
-      }),
-    );
-  });
-
-  it("does not automatically retry a 429 response", async () => {
-    mockFetch.mockResolvedValueOnce(
-      jsonResponse(
-        { error: "rate_limited", detail: "Retry later." },
-        { ok: false, status: 429 },
-      ),
-    );
-
-    await expect(postQuery("Jokic last 10")).rejects.toThrow("Retry later.");
-    expect(mockFetch).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("postStructuredQuery", () => {
-  it("sends POST with route and kwargs", async () => {
-    const mockResponse = {
-      ok: true,
-      query: "structured",
-      route: "season_leaders",
-      result_status: "ok",
-      result_reason: null,
-      current_through: null,
-      notes: [],
-      caveats: [],
-      result: {
-        query_class: "leaderboard",
-        result_status: "ok",
-        metadata: {},
-        notes: [],
-        caveats: [],
-        sections: { leaderboard: [] },
-      },
-    };
-    mockFetch.mockResolvedValueOnce(jsonResponse(mockResponse));
-
-    const controller = new AbortController();
-    const result = await postStructuredQuery(
-      "season_leaders",
-      { stat: "pts" },
-      { signal: controller.signal, sourcePage: "/structured-source" },
-    );
-    expect(result.route).toBe("season_leaders");
-    expect(mockFetch).toHaveBeenCalledWith("/structured-query", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-NBATools-Source-Page": "/structured-source",
-      },
-      signal: controller.signal,
-      body: JSON.stringify({
-        route: "season_leaders",
-        kwargs: { stat: "pts" },
-      }),
-    });
-  });
 });
 
 describe("postQueryFeedback", () => {
@@ -376,24 +240,6 @@ describe("fetchFreshness", () => {
     expect(mockFetch).toHaveBeenCalledWith("/freshness", {
       signal: controller.signal,
     });
-  });
-});
-
-describe("fetchDevFixtures", () => {
-  it("returns the parser example fixture list", async () => {
-    mockFetch.mockResolvedValueOnce(
-      jsonResponse({
-        source_path: "docs/architecture/parser/examples.md",
-        fixtures: [{ case_id: "S2_2_1_01", query: "First query" }],
-      }),
-    );
-
-    const result = await fetchDevFixtures();
-    expect(result.source_path).toBe("docs/architecture/parser/examples.md");
-    expect(result.fixtures).toEqual([
-      { case_id: "S2_2_1_01", query: "First query" },
-    ]);
-    expect(mockFetch).toHaveBeenCalledWith("/api/dev/fixtures", undefined);
   });
 });
 

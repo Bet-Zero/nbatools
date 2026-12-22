@@ -1,0 +1,86 @@
+name: NBA Tools protected release
+run-name: "NBA Tools · ${{ inputs.operation }} · ${{ inputs.decision }}"
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "Activate the reviewed first release or restore its exact predecessor"
+        type: choice
+        options: [activate, restore]
+        required: true
+      decision:
+        description: "Approved aggregate release SHA-256 only"
+        required: true
+        type: string
+      capacity:
+        description: "Verified R2 account reading (UTC epoch, bytes, class A, class B)"
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+concurrency:
+  group: r2-data-publication
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'Bet-Zero/nbatools' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.run_attempt == 1
+    environment: r2-publication
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      DATA_SOURCE: local
+      OPERATION: ${{ inputs.operation }}
+      APPROVED_DECISION: ${{ inputs.decision }}
+      CAPACITY: ${{ inputs.capacity }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+      - name: Prepare reviewed code and original reader
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python -m pip install uv==0.13.5
+          uv sync --locked --python "$(command -v python)" --extra dev --extra api
+          python -m tools.restore_references
+          git worktree add --detach "$RUNNER_TEMP/original" 8a4b20322bbe978b4d11eb7e07912d45a6a73757
+          (cd "$RUNNER_TEMP/original" && python -m tools.restore_references)
+      - name: Require owner approval, exact main, successful CI and fresh headroom
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .venv/bin/python -m tools.production_release check
+      - name: Independently verify private qualification without a publication key
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_PUBLICATION_ACCOUNT_ID }}
+          BACKUP_ACCESS_KEY_ID: ${{ secrets.WORKER_RECOVERY_READ_ACCESS_KEY_ID }}
+          BACKUP_SECRET_ACCESS_KEY: ${{ secrets.WORKER_RECOVERY_READ_SECRET_ACCESS_KEY }}
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/original"
+          PYTHONPATH="$PWD/src:$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/.venv/bin/python" \
+            -m tools.release_bundle 2>"$RUNNER_TEMP/reader.err"
+      - name: Recheck authority and conditionally publish or restore the approved pair
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_PUBLICATION_ACCOUNT_ID }}
+          STAGE_ACCESS_KEY_ID: ${{ secrets.R2_PUBLICATION_ACCESS_KEY_ID }}
+          STAGE_SECRET_ACCESS_KEY: ${{ secrets.R2_PUBLICATION_SECRET_ACCESS_KEY }}
+        run: |
+          set -eu
+          umask 077
+          .venv/bin/python -m tools.production_release publish 2>"$RUNNER_TEMP/release.err"
+      - name: Explain a stopped release
+        if: failure()
+        run: |
+          echo 'The protected release did not finish. Check the last confirmed database and website before retrying. Keep the updater disabled until both have been verified.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Use the [release and rollback guide](https://github.com/Bet-Zero/nbatools/blob/main/docs/development.md#release-decision).' >> "$GITHUB_STEP_SUMMARY"

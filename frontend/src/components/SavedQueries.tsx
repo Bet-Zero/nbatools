@@ -1,20 +1,22 @@
 import { useRef, useState } from "react";
 import type { SavedQuery, SavedQueryInput } from "../api/savedQueryTypes";
 import { Badge, Button, Card, SectionHeader } from "../design-system";
+import { download } from "../lib/resultExport";
+import { MAX_IMPORT_BYTES } from "../storage/savedQueryStorage";
 import SaveQueryDialog from "./SaveQueryDialog";
 import styles from "./SavedQueries.module.css";
 
 interface Props {
   queries: SavedQuery[];
-  onRun: (query: string) => void;
-  onEdit: (query: string) => void;
+  onRun?: (item: SavedQuery) => void;
+  onEdit: (item: SavedQuery) => void;
   onSave: (input: SavedQueryInput) => void;
-  onUpdate: (id: string, updates: Partial<SavedQueryInput>) => void;
+  onUpdate: (id: string, updates: Partial<SavedQueryInput>) => boolean | void;
   onDelete: (id: string) => void;
   onPin: (id: string) => void;
   onClearAll: () => void;
   onExport: () => string;
-  onImport: (json: string) => void;
+  onImport: (json: string) => number | void;
 }
 
 function timeLabel(ts: number): string {
@@ -59,14 +61,7 @@ export default function SavedQueries({
     : null;
 
   function handleExport() {
-    const json = onExport();
-    const blob = new Blob([json], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "nbatools-saved-queries.json";
-    a.click();
-    URL.revokeObjectURL(url);
+    download(onExport(), "nbatools-saved-queries.json", "application/json");
   }
 
   function handleImportClick() {
@@ -77,14 +72,27 @@ export default function SavedQueries({
   function handleImportFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > MAX_IMPORT_BYTES) {
+      setImportStatus({
+        kind: "error",
+        message: "Import failed. Choose a file up to 2 MB.",
+      });
+      e.target.value = "";
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        onImport(reader.result as string);
+        const count = onImport(reader.result as string);
         setFilterTag(null);
         setImportStatus({
           kind: "success",
-          message: "Imported saved queries.",
+          message:
+            typeof count === "number"
+              ? "Added " +
+                count +
+                " saved questions. Duplicates and invalid entries were skipped."
+              : "Imported saved queries.",
         });
       } catch {
         setImportStatus({
@@ -263,17 +271,17 @@ export default function SavedQueries({
                 <div className={styles.itemInfo}>
                   <span
                     className={styles.itemLabel}
-                    aria-label={`Run saved query from label: ${sq.label}`}
-                    onClick={() => onRun(sq.query)}
+                    aria-label={`${onRun ? "Run" : "Load"} saved query from label: ${sq.label}`}
+                    onClick={() => (onRun ?? onEdit)(sq)}
                     role="button"
                     tabIndex={0}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
-                        onRun(sq.query);
+                        (onRun ?? onEdit)(sq);
                       }
                     }}
-                    title="Run saved query"
+                    title={onRun ? "Run saved query" : "Load saved query"}
                   >
                     {sq.label}
                   </span>
@@ -287,6 +295,11 @@ export default function SavedQueries({
                     {tag}
                   </span>
                 ))}
+                {sq.request && (
+                  <Badge variant="accent" size="sm">
+                    Builder
+                  </Badge>
+                )}
                 {sq.route && (
                   <Badge variant="accent" size="sm">
                     {sq.route}
@@ -296,21 +309,23 @@ export default function SavedQueries({
               </div>
 
               <div className={styles.itemActions}>
+                {onRun && (
+                  <Button
+                    type="button"
+                    className={styles.itemActionButton}
+                    onClick={() => onRun(sq)}
+                    aria-label={`Run saved query: ${sq.label}`}
+                    title="Run query"
+                    size="sm"
+                    variant="ghost"
+                  >
+                    Run
+                  </Button>
+                )}
                 <Button
                   type="button"
                   className={styles.itemActionButton}
-                  onClick={() => onRun(sq.query)}
-                  aria-label={`Run saved query: ${sq.label}`}
-                  title="Run query"
-                  size="sm"
-                  variant="ghost"
-                >
-                  Run
-                </Button>
-                <Button
-                  type="button"
-                  className={styles.itemActionButton}
-                  onClick={() => onEdit(sq.query)}
+                  onClick={() => onEdit(sq)}
                   aria-label={`Load saved query into query bar: ${sq.label}`}
                   title="Load into query bar"
                   size="sm"
@@ -383,8 +398,7 @@ export default function SavedQueries({
           editing={editingQuery}
           onSave={onSave}
           onUpdate={(id, updates) => {
-            onUpdate(id, updates);
-            setEditingId(null);
+            if (onUpdate(id, updates) !== false) setEditingId(null);
           }}
           onCancel={() => setEditingId(null)}
         />

@@ -1,0 +1,97 @@
+"""Shared lexical rules. Only known vocabulary and resolved identities may be consumed."""
+
+import re
+import unicodedata
+from collections.abc import Callable
+
+from nbatools.data.identity import entity_resolution
+from nbatools.data.identity.aliases import NEVER_AUTO_RESOLVE_LAST_NAMES
+
+Resolver = Callable[[str], int | None]
+
+
+class Clarification(ValueError):
+    """Several readings could produce different answers."""
+
+
+class Unsupported(ValueError):
+    """An expressed condition cannot be represented safely."""
+
+
+def player_id(phrase: str, *, season: str | None = None) -> int | None:
+    """Resolve a complete mention without choosing among people with the same name."""
+    name = entity_resolution.resolve_player(phrase)
+    candidates = name.candidates
+    surname = entity_resolution.player_last_name_candidates(phrase) if " " not in phrase else []
+    if surname and (len(surname) > 1 or phrase in NEVER_AUTO_RESOLVE_LAST_NAMES):
+        candidates = surname
+    if len(candidates) > 1 and season:
+        # Some active slices predate the ledger. Absence there cannot resolve a collision.
+        covered = [n for n in candidates if entity_resolution.player_seasons_for_name(n, [season])]
+        candidates = covered or candidates
+    if len(candidates) > 1 or phrase in NEVER_AUTO_RESOLVE_LAST_NAMES:
+        # An arbitrary prefix of the league directory may omit every match on
+        # the requested team. Only show examples when the whole list fits.
+        message = "Which player? Please give the full name."
+        if 1 < len(candidates) <= 3:
+            message += f" Possible matches include {', '.join(candidates)}."
+        raise Clarification(message)
+    if not candidates and phrase.count(" ") == 1:
+        # A retained first-name alias can be paired with its full surname.
+        first, last = phrase.split()
+        alias = entity_resolution.resolve_player(first)
+        if alias.is_confident and alias.source in {"nickname", "alias"}:
+            if alias.resolved in entity_resolution.player_last_name_candidates(last):
+                candidates = [alias.resolved]
+    if not candidates:
+        return None
+    ids = entity_resolution.player_ids_for_name(candidates[0])
+    if len(ids) > 1:
+        raise Clarification("Several players share that name. Use a player ID in the builder.")
+    return int(next(iter(ids))) if ids else None
+
+
+_NUMBERS = dict(
+    enumerate(
+        (
+            "zero one two three four five six seven eight nine ten eleven twelve thirteen "
+            "fourteen fifteen sixteen seventeen eighteen nineteen"
+        ).split()
+    )
+)
+_NUMBERS.update(
+    {
+        i * 10: word
+        for i, word in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)
+    }
+)
+_BY_NAME = {word: str(n) for n, word in _NUMBERS.items()}
+
+
+def normalize(query: str) -> str:
+    # NFKD decomposes ≠ into "=" and a combining slash, which accent removal erases.
+    text = unicodedata.normalize("NFKD", query.casefold().replace("≠", "!="))
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    text = re.sub("[‐‑‒–—−]", "-", text).replace("’", "'").replace("≥", ">=").replace("≤", "<=")
+    text = text.replace("!=", "≠")
+    text = re.sub(r"(?<=[a-z])\.", "", text)
+    text = re.sub(r"'s\b|(?<=s)'(?!\w)|[!?,:;]|\.(?!\d)", " ", text)
+    text = text.replace("(", " ( ").replace(")", " ) ")
+    text = re.sub(r"(?<=\w)\s*-\s*(?=[a-z])", " ", text)
+    text = re.sub(r"\b((?:19|20)\d\d) *[-/] *(\d{2}|\d{4})\b", r"\1-\2", text)
+    # Hyphenated and written compound numerals are one value.
+    text = re.sub(
+        r"\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety) "
+        r"(one|two|three|four|five|six|seven|eight|nine)\b",
+        lambda m: str(int(_BY_NAME[m[1]]) + int(_BY_NAME[m[2]])),
+        text,
+    )
+    text = re.sub(r"\b(?:" + "|".join(_BY_NAME) + r")\b", lambda m: _BY_NAME[m[0]], text)
+    return " ".join(text.split())
+
+
+def unique(options, message: str, default=None):
+    values = set(options)
+    if len(values) > 1:
+        raise Clarification(message)
+    return next(iter(values), default)
