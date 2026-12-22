@@ -9,6 +9,7 @@ from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
+from nbatools.http.admission_control import QUERY_RATE_WINDOW_SECONDS
 from nbatools.pipeline import generation_publication as objects
 from tools import daily_probe, live_service, published_data, release_bundle, worker_recovery
 from tools import daily_store as store
@@ -125,6 +126,20 @@ def restore(client, approved, *, attempted=None):
     print("Previous database pointer and version verified.", flush=True)
 
 
+def restore_and_verify(client, approved, *, code=None, attempted=None):
+    # The pre-switch and live checks can use eight of ten searches. Restore
+    # immediately. Only the four follow-up searches need a fresh rate window.
+    next_window = time.monotonic() + QUERY_RATE_WINDOW_SECONDS + 1
+    restore(client, approved, attempted=attempted)
+    remaining = next_window - time.monotonic()
+    if remaining > 0:
+        print("Waiting for a fresh search window to verify restored answers.", flush=True)
+        time.sleep(remaining)
+    _old_site(code or live_service.status()["application_revision"])
+    original(client)
+    print("Verified the restored website and previous database.", flush=True)
+
+
 def _switch(client, approved, code, etag, answers):
     candidate = pointer(approved, datetime.now(UTC).isoformat())
     payload = store.encode(candidate)
@@ -143,8 +158,7 @@ def _switch(client, approved, code, etag, answers):
         if objects._read_r2_pointer(client, PUBLIC) != after:
             raise ValueError("Pointer changed during hosted checks")
     except BaseException:
-        restore(client, approved, attempted=payload)
-        _old_site(code)
+        restore_and_verify(client, approved, code=code, attempted=payload)
         raise
     print("Verified live application", code, "through", observed["cutoff"], flush=True)
     return candidate
@@ -275,8 +289,7 @@ def main():
     with closing(storage.connect("STAGE", usage)) as client:
         try:
             if os.environ["OPERATION"] == "restore":
-                restore(client, approved)
-                _old_site(live_service.status()["application_revision"])
+                restore_and_verify(client, approved)
             elif staging:
                 stage(client, work, approved, code, pins, review, usage)
             else:

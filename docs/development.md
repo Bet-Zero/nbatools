@@ -251,7 +251,9 @@ pointer, ETag digest and independent answer fingerprint. All 791 R2 files
 matched the recovered archive on December 22. The original pointer SHA-256 is
 `fb3b1cdb58c7febf9da47974760870bbb75012b568dda37ca7d0cd7c2f14e68f`.
 
-A failed first live check restores those bytes conditionally. For an interrupted
+A failed first live check restores those bytes conditionally. The pointer
+is checked immediately. The four follow-up searches wait for the remainder
+of the one-minute rate window after rollback. For an interrupted
 first switch dispatch the same protected workflow with `restore`, the identical
 decision and a fresh account reading. It refuses a different successor. For
 later updates use the [private journal](data.md#daily-operation) and that update's
