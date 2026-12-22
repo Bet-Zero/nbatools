@@ -94,6 +94,15 @@ class Offline(Exception):
     pass
 
 
+def test_staging_can_create_immutable_files_without_permission_to_switch(monkeypatch):
+    c = client(monkeypatch, "STAGE")
+    c.guard.allow_pointer = False
+    with pytest.raises(Offline):
+        c.put_object(Bucket=storage.PUBLIC, Key="generations/one/file", Body=b"x", IfNoneMatch="*")
+    with pytest.raises(ValueError):
+        c.put_object(Bucket=storage.PUBLIC, Key=storage.POINTER, Body=b"x", IfMatch='"prior"')
+
+
 @pytest.mark.parametrize("role", ["RECOVERY", "DAILY"])
 def test_preflight_can_only_read_even_with_a_publisher_key(monkeypatch, role):
     c = client(monkeypatch, role, read_only=True)

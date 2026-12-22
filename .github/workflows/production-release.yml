@@ -69,6 +69,21 @@ jobs:
           cd "$RUNNER_TEMP/original"
           PYTHONPATH="$PWD/src:$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/.venv/bin/python" \
             -m tools.release_bundle 2>"$RUNNER_TEMP/reader.err"
+      - name: Stage immutable files and verify independent reassembly with the old pointer intact
+        if: inputs.operation == 'activate'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_PUBLICATION_ACCOUNT_ID }}
+          STAGE_ACCESS_KEY_ID: ${{ secrets.R2_PUBLICATION_ACCESS_KEY_ID }}
+          STAGE_SECRET_ACCESS_KEY: ${{ secrets.R2_PUBLICATION_SECRET_ACCESS_KEY }}
+        run: |
+          set -eu
+          umask 077
+          .venv/bin/python -m tools.production_release stage 2>"$RUNNER_TEMP/stage.err"
+      - name: Wait for the reviewed Vercel deployment on the production URL
+        if: inputs.operation == 'activate'
+        timeout-minutes: 20
+        run: .venv/bin/python -m tools.production_release wait
       - name: Recheck authority and conditionally publish or restore the approved pair
         env:
           GH_TOKEN: ${{ github.token }}

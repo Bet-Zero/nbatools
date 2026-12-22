@@ -207,14 +207,12 @@ Never activate an expired preview or rerun the original staging actions.
 - For this transition restore the verified worker at its original commit,
   [renew and preserve it](data.md#verify-the-first-release), then independently
   read it back. Run the [access check](https://github.com/Bet-Zero/nbatools/actions/workflows/daily-access.yml)
-  on the merged revision after CI. It checks both environment policies and
-  separate account identities using reads only. A successful read does not
-  prove write authority.
-- Deploy the reviewed main revision first. Before switching data, verify the
-  alias, website, old answers and accurate stale status. The rebuilt handlers
-  support the older generation. Require `/freshness` to report the deployed
-  `application_revision`, `active_generation` and `manifest_sha256`. Prevent
-  unrelated main changes until the manual release completes.
+  on the merged revision after CI. It verifies both environment policies,
+  separate identities, denial across buckets and conditional preservation
+  of the exact December 4 pointer. Each writer stores one immutable rollback
+  record in its own bucket. The private reader must read the record and be
+  refused a conditional create against those already verified bytes.
+  This check cannot update the live pointer. Keep main stable during release.
 - Dispatch [protected release](https://github.com/Bet-Zero/nbatools/actions/workflows/production-release.yml)
   on main with `activate`, the new aggregate decision and a reviewed R2 snapshot
   `epoch,bytes,classA,classB` from [the account query](../tools/operations_storage.py).
@@ -223,12 +221,25 @@ Never activate an expired preview or rerun the original staging actions.
   requires the repository owner with no admin bypass. Use a fresh run, never
   a rerun. A clean runner reproduces the private qualification, verifies
   previous files, creates missing immutable objects and reassembles the
-  candidate by fresh reads. It checks the live alias, switches conditionally,
-  then compares four raw-record answers, health, freshness and readiness.
+  candidate by fresh reads. It then pauses for the deliberate Vercel deployment.
+  The active database stays unchanged during this step.
+- When that run reaches **Wait for the reviewed Vercel deployment**, deploy
+  the reviewed main revision to production within 15 minutes. The rebuilt
+  handlers support the older generation. The wait has no storage credentials
+  and requires the exact `application_revision`, `active_generation` and
+  `manifest_sha256` from `/freshness`. The runner rechecks authority, remote
+  bodies and the old answers before the conditional switch. It then compares
+  four raw-record answers, health, freshness and readiness. A timeout before
+  the switch leaves the original data active. Start a fresh approved run
+  with the same decision if it remains current.
 - After success exercise both search paths, evidence, browser interactions,
   errors and exports on desktop and mobile. Repeat default read-only setup
   on a clean checkout. Then [enable and verify daily operation](data.md#daily-operation).
   Record the release SHA, deployment, registration and first natural change here.
+  For hosted measurements, filter the private Vercel logs by deployment and
+  `public_request_complete`. Compare matching request IDs and worker samples
+  for first use and repeat, peak RSS and cache activity. CPU time is cumulative
+  in that process. Use account usage for quota checks.
 
 ### Rollback
 

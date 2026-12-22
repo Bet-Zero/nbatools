@@ -36,7 +36,7 @@ def test_owner_gate_has_no_scheduler_or_untrusted_executable_input():
         "github.repository == 'Bet-Zero/nbatools' && github.ref == 'refs/heads/main' "
         "&& github.event_name == 'workflow_dispatch' && github.run_attempt == 1"
     )
-    setup, reader, publish = job["steps"][-4:-1]
+    setup, reader, stage, wait, publish = job["steps"][-6:-1]
     assert "tools.production_release check" in setup["run"]
     assert set(reader["env"]) == {
         "R2_ACCOUNT_ID",
@@ -51,16 +51,44 @@ def test_owner_gate_has_no_scheduler_or_untrusted_executable_input():
         "GH_TOKEN",
     }
     assert "tools.production_release publish" in publish["run"]
+    assert stage["if"] == wait["if"] == "inputs.operation == 'activate'"
+    assert stage["env"] == publish["env"]
+    assert "tools.production_release stage" in stage["run"]
+    assert "tools.production_release wait" in wait["run"] and not wait.get("env")
     assert private.ORIGINAL in text
     assert "upload-artifact" not in text and "continue-on-error" not in text
     for step in job["steps"]:
-        if step not in (reader, publish):
+        if step not in (reader, stage, publish):
             assert "secrets." not in str(step)
         if "uses" in step:
             assert re.fullmatch("actions/[a-z-]+@[0-9a-f]{40}", step["uses"])
         if "run" in step:
             assert "${{" not in step["run"]
             subprocess.run(["bash", "-n"], input=step["run"], text=True, check=True)
+
+
+def test_wait_requires_exact_build_on_original_database_and_has_no_credentials(monkeypatch):
+    delayed = []
+    monkeypatch.setattr(release.time, "sleep", delayed.append)
+    current = dict(
+        application_revision=CODE,
+        active_generation=store.SEED,
+        manifest_sha256=release.BASE_PIN,
+        checked_at=datetime.now(UTC).isoformat(),
+    )
+    responses = iter([{}, {"current_through": "2026-12-04"}, current])
+    monkeypatch.setattr(live, "status", lambda: next(responses))
+    release.wait_for_application(CODE)
+    assert delayed == [30, 30]
+    for field in ("application_revision", "manifest_sha256", "active_generation"):
+        monkeypatch.setattr(live, "status", lambda: {**current, field: "other"})
+        with pytest.raises(ValueError):
+            release.wait_for_application(CODE)
+    delayed.clear()
+    monkeypatch.setattr(live, "status", lambda: {})
+    with pytest.raises(ValueError):
+        release.wait_for_application(CODE)
+    assert sum(delayed) == 900
 
 
 def test_dispatch_checks_main_approval_and_account_capacity(monkeypatch):
@@ -151,6 +179,42 @@ def test_switch_and_exact_rollback_are_conditional_and_idempotent(active, monkey
     for _ in range(2):
         release.restore(client, APPROVED)
     assert client.put_order == [POINTER, POINTER] and client.objects[POINTER] == release.BASE
+
+
+def test_no_switch_without_matching_staging_record_recheck_and_old_answers(
+    active, monkeypatch, tmp_path
+):
+    client, tag = active
+    checked = []
+    monkeypatch.setattr(
+        release,
+        "_candidate",
+        lambda *args: (GENERATION, MANIFEST, tmp_path, lambda: checked.append("fresh")),
+    )
+    monkeypatch.setattr(release.daily_probe, "reference_samples", lambda root: {})
+    answers = release.daily_probe.answer_fingerprint({})
+    monkeypatch.setattr(live, "status", lambda: {})
+    monkeypatch.setattr(live, "identity", lambda *args: checked.append("identity"))
+    monkeypatch.setattr(release, "_old_site", lambda code: checked.append("answers"))
+    monkeypatch.setattr(
+        release.objects, "verify_r2_candidate", lambda *args: checked.append("bodies")
+    )
+    monkeypatch.setattr(release, "_switch", lambda *args: checked.append("switch"))
+    usage = release.storage.Usage(datetime.now(UTC), 5_000_000_000, 1000, 150_000)
+    args = client, tmp_path, APPROVED, CODE, {}, {}, usage
+    with pytest.raises(FileNotFoundError):
+        release.activate(*args)
+    staged = dict(
+        code=CODE, approved=APPROVED, answers=answers, predecessor=store.sha(release.BASE)
+    )
+    for key in staged:
+        (tmp_path / "staged.json").write_bytes(store.encode({**staged, key: "other"}))
+        with pytest.raises(ValueError):
+            release.activate(*args)
+    assert not checked and release.original(client).etag == tag
+    (tmp_path / "staged.json").write_bytes(store.encode(staged))
+    release.activate(*args)
+    assert checked == ["identity", "bodies", "answers", "fresh", "switch"]
 
 
 @pytest.mark.parametrize("problem", ["lost", "wrong", "competitor", "corrupt_prior"])
