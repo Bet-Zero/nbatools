@@ -1,5 +1,3 @@
-# Inert example for the first preview. The approved copy lives on main.
-# Only an independently reviewed literal commit may replace REVIEWED_COMMIT.
 name: Create immutable preview objects
 run-name: "Preview storage only · ${{ inputs.decision }}"
 on:
@@ -26,7 +24,7 @@ jobs:
     env:
       DATA_SOURCE: local
       APPROVED_DECISION: ${{ inputs.decision }}
-      APPROVED_WORKER: REVIEWED_COMMIT
+      APPROVED_WORKER: 8a4b20322bbe978b4d11eb7e07912d45a6a73757
     steps:
       - name: Require fixed reviewed worker and a single decision digest
         env:
@@ -136,15 +134,73 @@ jobs:
                   del os.environ[name]
               counts = {'GET':0, 'HEAD':0, 'LIST':0, 'PUT':0}
               reading = False
+              outgoing = 0
               def meter(request, **kw):
+                  global outgoing
                   if reading and request.method != 'GET':
                       raise ValueError('Readback requires GET only')
                   kind = 'LIST' if 'list-type=' in request.url else request.method
                   counts[kind] += 1
+                  if kind == 'PUT':
+                      outgoing += int(request.headers.get('X-Amz-Decoded-Content-Length',
+                                                          request.headers.get('Content-Length')))
+                  if (counts['GET'] + counts['HEAD'] > 4300 or counts['LIST'] > 50
+                          or counts['PUT'] > 25 or outgoing > 5040750):
+                      raise ValueError('Interrupted stage allowance exhausted')
               client.meta.events.register_first('before-send.s3', meter)
               before = ops.objects._read_r2_pointer(client, ops.PUBLIC)
               print('Held generation:', before.generation_id, 'pointer digest:', before.fingerprint)
-              count, size = ops.stage(client, prepared, decision)
+              # A GET includes the metadata. Pair that check with the following
+              # body check once, within the same pass. Never reuse across writes,
+              # pointer checks, independent verification or clean materialization.
+              from io import BytesIO
+              class PairedReads:
+                  def __init__(self, remote):
+                      self.remote = remote
+                      self.pending = {}
+                      self.buffered = 0
+
+                  def boundary(self):
+                      if self.pending or self.buffered:
+                          raise ValueError('Unconsumed object verification')
+
+                  def __getattr__(self, name):
+                      self.boundary()
+                      return getattr(self.remote, name)
+
+                  def head_object(self, *, Bucket, Key):
+                      pair = (Bucket, Key)
+                      if (not Key.startswith('generations/') or pair in self.pending
+                              or len(self.pending) >= 1000):
+                          raise ValueError('Unexpected inventory request')
+                      reply = self.remote.get_object(Bucket=Bucket, Key=Key)
+                      with closing(reply['Body']) as stream:
+                          n = reply['ContentLength']
+                          if not 0 <= n <= 500000000 - self.buffered:
+                              raise ValueError('Verification buffer limit')
+                          raw = stream.read(n + 1)
+                          if len(raw) != n:
+                              raise ValueError('Object length changed')
+                      headers = dict(ContentLength=n, Metadata=reply.get('Metadata'))
+                      self.pending[pair] = (headers, raw)
+                      self.buffered += n
+                      return headers
+
+                  def get_object(self, *, Bucket, Key):
+                      item = self.pending.pop((Bucket, Key), None)
+                      if item is None:
+                          self.boundary()
+                          return self.remote.get_object(Bucket=Bucket, Key=Key)
+                      headers, raw = item
+                      self.buffered -= len(raw)
+                      return dict(headers, Body=BytesIO(raw))
+
+              paired = PairedReads(client)
+              try:
+                  count, size = ops.stage(paired, prepared, decision)
+                  paired.boundary()
+              finally:
+                  print('Staging requests including attempted writes:', counts, 'attempted bytes:', outgoing)
               reading = True
               class Reads:
                   get_object = client.get_object

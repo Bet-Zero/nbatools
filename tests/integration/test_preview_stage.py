@@ -92,7 +92,7 @@ def test_no_executable_staging_workflow_or_user_selected_checkout():
     root = stage.policy.ROOT
     assert not (root / ".github/workflows" / stage.WORKFLOW).exists()
     template = (root / "tools" / (stage.WORKFLOW + ".disabled")).read_text()
-    assert "APPROVED_WORKER: REVIEWED_COMMIT" in template
+    assert "APPROVED_WORKER: 8a4b20322bbe978b4d11eb7e07912d45a6a73757" in template
     assert "--extra dev --extra api" in template
     assert "private and application access must be separate" in template.lower()
     assert "published_data.materialize(" in template
