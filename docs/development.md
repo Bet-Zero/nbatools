@@ -171,84 +171,87 @@ build size, placement, cache reuse, cost or speed.
 
 ## Release decision
 
-**Transition in progress, December 22, 2026.** The owner approved the rebuild.
-The [production alias](https://nbatools.vercel.app) still points to
-[deployment GPCV7jZK](https://vercel.com/zeros-projects-686e97fc/nbatools/GPCV7jZKeBqZyjFsDAzKBQccCjio)
-at `4868e8bcb171ac11d1542b48340e618e8a39357b`. Its database is
-`qualified-current-core-2026-v2-20261205`, 327 finals through December 4.
-The [production monitor](https://github.com/Bet-Zero/nbatools/actions/workflows/production-monitor.yml)
-and monthly restore remain scheduled until the handoff. The rebuilt daily
-publisher is still disabled. A green PR does not establish a live release.
+[Production](https://nbatools.vercel.app) serves the approved rebuild.
+Check [/freshness](https://nbatools.vercel.app/freshness) for the running
+application, generation, manifest and cutoff. Use
+[/readiness](https://nbatools.vercel.app/readiness) for overdue games.
+The live R2 pointer advances independently of code. Start new work from
+`main` with [read-only setup](data.md#read-only-development).
 
-The accepted website and engine come from
-[`8a4b2032`](https://github.com/Bet-Zero/nbatools/commit/8a4b20322bbe978b4d11eb7e07912d45a6a73757).
-The [prior checkpoint](https://github.com/Bet-Zero/nbatools/blob/72073dd91c402d2770d20719a5483cea360ed378/docs/development.md#release-decision)
-includes the later recovery work, protected preview procedure and 99 hosted
-checks. [GitHub restored the private workers and verified 990 files](https://github.com/Bet-Zero/nbatools/actions/runs/50947520118).
-For that 424-game snapshot through December 20, follow [read-only setup](data.md#read-only-development)
-using `--pin daily-current-138cc28e1416bd05f70c3455 b3ec4074617fed28543242f337eb26bff4de27b22c3c3e54f7b277aba8e7d122`.
-Never activate an expired preview or rerun the original staging actions.
+| Verified first release on December 22, 2026 | Reference |
+| --- | --- |
+| Application | [`7174bc35e7f38d768aaa8e42532d2291432d1926`](https://github.com/Bet-Zero/nbatools/commit/7174bc35e7f38d768aaa8e42532d2291432d1926) · [Vercel deployment](https://vercel.com/zeros-projects-686e97fc/nbatools/FMedS8kG4mHE6Pje8aBHiKXiKNkJ) |
+| Production database | `daily-current-064f8f5752f138390bc82018` · 434 finals through December 21 · 990 files |
+| Manifest SHA-256 | `39a936c1f4f48c47d6c399cbbd70f19a5e6f982a6ea15656cc3fb293a7e48c89` |
+| Authorization and evidence | [Access checks](https://github.com/Bet-Zero/nbatools/actions/runs/51070925930) · [Protected activation](https://github.com/Bet-Zero/nbatools/actions/runs/51071847604) · [Daily maintenance](https://github.com/Bet-Zero/nbatools/actions/workflows/daily-core-refresh.yml) |
+
+The accepted [engine and website](https://github.com/Bet-Zero/nbatools/commit/8a4b20322bbe978b4d11eb7e07912d45a6a73757)
+retain their statistical behavior. The [previous checkpoint](https://github.com/Bet-Zero/nbatools/blob/72073dd91c402d2770d20719a5483cea360ed378/docs/development.md#release-decision)
+records the 424-game preview. All 387 data tests passed on the new snapshot.
+Ten new games and four corrected games matched the updated official logs.
+The older Traditional boxes retained the original credits on the four games.
+The corrected team totals agree with both team feeds.
+
+The release staged 23 new immutable objects using 6,713,592 bytes, checked
+the old answers on the rebuilt site and changed the live pointer once. The
+deployment passed health, readiness and freshness checks. A clean checkout
+downloaded all 990 files with ordinary read access. Repeating setup read just
+the pointer. Four current and historical answers matched in the CLI, local
+API and live structured searches.
+
+All 52 recorded public requests behaved as expected, including two 422
+responses for ambiguity and missing evidence. Desktop and mobile checks
+covered edits, saved searches, reopened links, supporting games, paging
+and exports. Independent CSV calculations confirmed the answers and
+uncertainty bounds. The first English search took 2.44 seconds and its
+repeat 0.28 seconds. The structured worker logged 1.91 seconds of server
+time on first use during activation. Later structured requests took
+0.36 and 0.26 seconds end to end. Peak process memory was 375.34 MiB.
+
+**Daily handoff.** The [daily workflow](../.github/workflows/daily-core-refresh.yml)
+uses the approved release above. Follow [daily operation](data.md#daily-operation).
+Start with **initialize** once on main. Record the independent restore,
+natural schedule and first verified automatic change here. A successful
+manual verification or a day with unchanged data cannot establish that
+a new generation was published automatically.
 
 ### Deploy deliberately
 
-- Git deployments are disabled in [vercel.json](../vercel.json). Use only the
-  [existing project](https://vercel.com/zeros-projects-686e97fc/nbatools)
-  and an authorized deployment of the exact reviewed Git revision. For a
-  team-protected preview scope `NBATOOLS_DATA_GENERATION` and
-  `NBATOOLS_PREVIEW_CANDIDATE_MANIFEST` to that preview branch. Check anonymous
-  blocking and use [the preview verifier](../tools/preview_verification.py).
-  Production follows R2, with no generation or preview override. Keep only
-  the site reader there. Never upload a local working directory or worker state.
-- Before a release check account-wide [Vercel usage](https://vercel.com/zeros-projects-686e97fc/~/usage),
-  builds and deployments, R2 Standard storage and requests, and free public
-  GitHub runners. Allow for retries, other projects and restore operations.
-  No upgrades, paid requests, new hosting or overages. Confirm the previous
-  deployment remains available to the owner for Instant Rollback.
-- For this transition restore the verified worker at its original commit,
-  [renew and preserve it](data.md#verify-the-first-release), then independently
-  read it back. Run the [access check](https://github.com/Bet-Zero/nbatools/actions/workflows/daily-access.yml)
-  on the merged revision after CI. It verifies both environment policies,
-  separate identities, denial across buckets and conditional preservation
-  of the exact December 4 pointer. Each writer stores one immutable rollback
-  record in its own bucket. The private reader must read the record and be
-  refused a conditional create against those already verified bytes.
-  This check cannot update the live pointer. Keep main stable during release.
-- Dispatch [protected release](https://github.com/Bet-Zero/nbatools/actions/workflows/production-release.yml)
-  on main with `activate`, the new aggregate decision and a reviewed R2 snapshot
-  `epoch,bytes,classA,classB` from [the account query](../tools/operations_storage.py).
-  Use the oldest latest storage timestamp across buckets. The successful
-  access check also provides `Verified R2 release bounds` for this input.
-  It rounds the reading time down to five minutes and usage up to 100 MB,
-  1,000 class A and 10,000 class B requests. This snapshot expires after
-  three hours. Verify these figures and the exact SHA before owner approval.
-  The main-only `r2-publication` gate
-  requires the repository owner with no admin bypass. Use a fresh run, never
-  a rerun. A clean runner reproduces the private qualification, verifies
-  previous files, creates missing immutable objects and reassembles the
-  candidate by fresh reads. It then pauses for the deliberate Vercel deployment.
-  The active database stays unchanged during this step.
-- When that run reaches **Wait for the reviewed Vercel deployment**, deploy
-  the reviewed main revision to production within 15 minutes. The rebuilt
-  handlers support the older generation. The wait has no storage credentials
-  and requires the exact `application_revision`, `active_generation` and
-  `manifest_sha256` from `/freshness`. The runner rechecks authority, remote
-  bodies and the old answers before the conditional switch. It then compares
-  four raw-record answers, health, freshness and readiness. A timeout before
-  the switch leaves the original data active. Start a fresh approved run
-  with the same decision if it remains current.
-- After success exercise both search paths, evidence, browser interactions,
-  errors and exports on desktop and mobile. Repeat default read-only setup
-  on a clean checkout. Then [enable and verify daily operation](data.md#daily-operation).
-  Record the release SHA, deployment, registration and first natural change here.
-  For hosted measurements, filter the private Vercel logs by deployment and
-  `public_request_complete`. Compare matching request IDs and worker samples
-  for first use and repeat, peak RSS and cache activity. CPU time is cumulative
-  in that process. Use account usage for quota checks.
+- Git deployments remain disabled in [vercel.json](../vercel.json). Use the
+  [existing Vercel project](https://vercel.com/zeros-projects-686e97fc/nbatools)
+  and the exact reviewed Git commit. Never upload a local checkout or backup.
+  Keep `NBATOOLS_DATA_GENERATION` and `NBATOOLS_PREVIEW_CANDIDATE_MANIFEST`
+  limited to the protected preview branch. Check anonymous blocking and use
+  the [preview verifier](../tools/preview_verification.py). Production has
+  only the data reader, with no preview override or feedback store.
+- Check [account-wide Hobby usage](https://vercel.com/zeros-projects-686e97fc/~/usage),
+  deployment history, R2 Standard usage, requests and public GitHub runner
+  availability. Include retries, other projects and independent restores.
+  Keep additional spending at zero. Preserve a known-good pair of application
+  and data versions and verify access to Instant Rollback.
+- The [protected release](https://github.com/Bet-Zero/nbatools/actions/workflows/production-release.yml)
+  handled the first transition only. It required owner approval on main,
+  independent private recovery and verified immutable staging before
+  deployment. The new application served the previous data first. The
+  runner then checked the public revision and old answers, changed the
+  pointer conditionally and checked the new answers. Keep the
+  [original procedure](https://github.com/Bet-Zero/nbatools/blob/7174bc35e7f38d768aaa8e42532d2291432d1926/docs/development.md#deploy-deliberately)
+  for recovery. Never replay that activation for a later release.
+- For a later application change, first exercise a clean restore against the
+  proposed application. The daily workflow verifies the deployed revision,
+  and the worker archive records the commit that created it. A new deployment
+  needs a reviewed handoff preserving those checks and prior state. Verify the
+  live pair, both search paths, recovery and the next scheduled job. Editing
+  a pin alone cannot migrate a worker. Main can advance normally in the meantime.
+- Measure hosted requests in Vercel logs for that exact deployment. Match
+  `public_request_complete` records by request ID and worker sample. Peak RSS
+  and CPU time are cumulative per process. Use account usage for quota checks.
 
 ### Rollback
 
 Stop daily publishing before manual intervention. Preserve all versions and
-private evidence. The initial rollback anchor is
+private evidence. The initial rollback anchor at application revision
+`4868e8bcb171ac11d1542b48340e618e8a39357b` is
 `dpl_GPCV7jZKeBqZyjFsDAzKBQccCjio` with [backup 47599250351](https://github.com/Bet-Zero/nbatools/releases/tag/cloud-backup-47599250351).
 The [release adapter](../tools/production_release.py) contains the exact original
 pointer, ETag digest and independent answer fingerprint. All 791 R2 files
@@ -259,7 +262,10 @@ A failed first live check restores those bytes conditionally. The pointer
 is checked immediately. The four follow-up searches wait for the remainder
 of the one-minute rate window after rollback. For an interrupted
 first switch dispatch the same protected workflow with `restore`, the identical
-decision and a fresh account reading. It refuses a different successor. For
+decision and a fresh account reading. Use `epoch,bytes,classA,classB`
+from the [account query and usage checks](../tools/operations_storage.py).
+The completed pre-release access check is disabled. Its original readings
+expire after three hours. Recovery refuses a different successor. For
 later updates use the [private journal](data.md#daily-operation) and that update's
 own verified predecessor. Never force a pointer or reuse an old ETag.
 Restore data before returning to an older incompatible application. In Vercel

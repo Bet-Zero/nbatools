@@ -3,9 +3,11 @@
 ## What is available
 
 Read [live coverage](https://nbatools.vercel.app/freshness) and the
-[release checkpoint](development.md#release-decision) first. The historical
-counts below describe recoverable snapshots. For development, use the
-[published generation](#read-only-development).
+[release checkpoint](development.md#release-decision) first. The rebuilt
+site launched with **434 finals through December 21, 2026**, 868 team
+rows, 9,552 player lines, 4,340 starts and 501 players. For the latest
+statistics, use the [published generation](#read-only-development). The
+following counts describe recoverable historical snapshots.
 
 The [held backup](https://github.com/Bet-Zero/nbatools/releases/tag/cloud-backup-47599250351)
 contains 791 data files. Regular-season and playoff game logs span 1996–97 through
@@ -49,9 +51,10 @@ and, in the 2025–26 regular season, one FGA and some rebound, block and turnov
 credits. See [how affected inputs are handled](statistics.md#period-samples).
 
 Both snapshots have five verified starters per side for the four completed
-competitions above, including the rejected playoff period files. The renewed
-candidate adds the 380 current games. Full-game boxes establish dated player
-and team IDs. The 30 historical roster files (13,268 rows) are season snapshots.
+competitions above, including the rejected playoff period files. The first
+release added verified starters for 434 current games. Full-game boxes
+establish dated player and team IDs. The 30 historical roster files
+(13,268 rows) are season snapshots.
 The historical directory (1,018 rows) and current service records help
 with identity and career questions. None establishes exact transactions,
 continuous roster spells or coaching tenures. Inactive lists cover the 2023–24
@@ -303,7 +306,7 @@ single verified value per participant and rejects conflicting sources.
 The [coverage check](../tests/engine/test_basketball_context.py) compares
 the final answers against the service table.
 
-In project Actions, the isolated trial and daily updates use the job's
+In project Actions, the daily updater uses the job's
 read-only token for the public archive's GitHub commit and tree metadata.
 This avoids the shared anonymous quota. Raw files and local runs still use
 public reads. A denied request stops the run without switching credentials.
@@ -360,8 +363,9 @@ the held release and compares native HTTP answers. Both use an in-memory bucket.
 The resulting `qualification.json` cannot authorize itself. Keep the restored
 tree, private archive and approval components outside the checkout. Follow the
 [protected release procedure](development.md#release-decision) for first
-activation. The scheduler derives its first baseline from the verified
-aggregate decision, deployed generation, manifest and publication timestamp.
+activation. The scheduler derives its first baseline from the approved
+[release decision](https://github.com/Bet-Zero/nbatools/actions/runs/51071847604),
+deployed generation, manifest and publication timestamp.
 The superseded preview staging workflow is archived. Never rerun it.
 
 Run on the exact worker commit that prepared the candidate. Preparation and
@@ -389,8 +393,8 @@ one bounded inventory, reads of approved objects and create-if-absent writes.
 It rejects pointer changes, other buckets, overwrites and deletes. These controls
 and the 250 MB pair / 400 MB combined ceilings are application limits.
 
-For the first production backup use the release worker at `8a4b2032`. Make the
-checkout containing the backup helper available **last** on `PYTHONPATH` so
+To reproduce the first production backup, use the release worker at
+`8a4b2032`. Put the backup helper checkout **last** on `PYTHONPATH` so
 `tools.daily_store` resolves to the original worker. In a protected process
 call `preview_backup.preserve(config, seed, historical, release=release,
 approved=approved, check_capacity=check_capacity)`. Each initial argument is
@@ -420,46 +424,48 @@ or the decision's `worker` digest for 424 games. In the matching original
 checkout, run `python -m tools.restore_references`, then
 `python -m tools.daily_handoff resume NEW_STORE PRIVATE.zip --sha256 HASH`
 with the verified private archive and that digest.
-Expiry blocks staging
-but permits restoring a worker to collect new live evidence. Check the exact
+The [434-game release](https://github.com/Bet-Zero/nbatools/actions/runs/51071847604)
+uses the same recovery format. Expiry blocks staging but permits restoring
+a worker to collect new live evidence. Check the exact
 generation and answers before releasing any earlier copy.
 
 ## Daily operation
 
-Consult the [release checkpoint](development.md#release-decision) for current
-activation status. The [workflow definition](../tools/daily-core-refresh.yml.disabled)
-is inert outside GitHub's workflow directory. It binds the worker to the
-approved application commit even if main advances. A GitHub schedule, a
-successful manual run and a live automatic publication are separate facts.
+[Open daily maintenance](https://github.com/Bet-Zero/nbatools/actions/workflows/daily-core-refresh.yml)
+or read the [production checkpoint](development.md#release-decision).
+GitHub starts a clean public Ubuntu runner. The
+[installed workflow](../.github/workflows/daily-core-refresh.yml) checks
+out the reviewed application revision even when main has advanced. Each
+job verifies the exact definition and environment rules. A data update
+does not deploy code. The old trial, monitor and monthly job stay retired.
 
-| Responsibility | Clock | Verification |
+| Responsibility | Clock | Normal result |
 | --- | --- | --- |
-| Acquire and qualify | 09:17 America/New_York | One real source revision, all due games, corrections, backup and live answers |
-| Retry | 13:17 America/New_York | Reuse the morning claim and skip acquisition after success |
-| Monitor | Even UTC hours at :47 | Public identity, health, readiness, freshness, four independent answers, backup availability and missed runs |
-| Recover | First day of each month at 11:43 UTC | Restore the worker and an independent serving tree with the private reader, then compare the website |
+| Acquire and qualify | 09:17 America/New_York | Check all outstanding games and corrections at one source revision. Back up, publish changes and compare live answers. |
+| Retry | 13:17 America/New_York | Skip acquisition after a successful morning claim. Otherwise recover and try again. |
+| Monitor | Every even UTC hour at :47 | Compare public identity, health, readiness, cutoff and four answers. Check backup availability and missed runs. |
+| Recover | First day of each month at 11:43 UTC | Use the private reader to restore the worker and a second clean serving tree, then compare the website. |
 
-**One-time handoff.** After verified first activation, use its successful
-GitHub run number on the exact merged release revision. From a clean checkout
-on a new branch run `.venv/bin/python -m tools.schedule_release RUN_NUMBER`
-with a repository read token in `GH_TOKEN` and the ordinary data reader.
-Review the resulting PR. It installs the fixed main-only workflow and retires
-the old monitor and monthly task together. Merge after CI. In
-[Actions](https://github.com/Bet-Zero/nbatools/actions) dispatch **NBA Tools
-daily maintenance** on main with **initialize** once, while the qualification
-is current. This can create the first private head only if absent. It then
-restores with the separate reader. Manual **verify** repeats independent
-recovery without publishing. A missed or failed initialization blocks updates.
+GitHub applies U.S. daylight saving changes to the Eastern slots. Delivery
+can be late. The next successful update catches up all due games. A monitor
+checks for a missing update after a 90-minute grace period following the
+retry. It also checks the previous monitor and monthly delivery.
 
-Use the existing `nbatools-daily` environment, restricted to the single
-branch `main` with no routine approval. Keep `r2-publication` separate and
-owner-reviewed. The account ID and an Account Analytics Read token supply
-usage. Use different bucket-scoped keys for the daily data publisher
-(`DAILY`), private recovery writer (`RECOVERY`) and reader (`BACKUP`). The
-website and development readers have separate read-only identities. Only
-the scheduled update receives both writers. All publication paths share
-`r2-data-publication` concurrency. No PR, arbitrary input, replay, new
-deployment or AI session can perform routine publication.
+**Owner controls.** In [Actions](https://github.com/Bet-Zero/nbatools/actions/workflows/daily-core-refresh.yml),
+**Run workflow → main → verify** repeats an independent read-only recovery.
+**Initialize** is for first enrollment only. Never rerun an old job or
+manually advance an enrolled worker. Disable this workflow in Actions
+to pause publishing during an incident. That also pauses its checks.
+Use a fresh verification after recovery and confirm the next scheduled run.
+
+**Trust boundary.** Keep the `nbatools-daily` environment restricted to the
+single branch `main` with no routine approval. The `r2-publication` environment
+stays separate with owner review. The account ID and Account Analytics Read
+token supply usage. The data publisher (`DAILY`), private writer
+(`RECOVERY`) and private reader (`BACKUP`) have different bucket-scoped
+keys. Only a scheduled update gets both writers. The website and normal
+development use only their respective data readers. All publication jobs
+share `r2-data-publication` concurrency. Never give a PR access to these keys.
 
 **Investigate a failure.** In [GitHub notifications](https://github.com/settings/notifications)
 enable Actions failures for the scheduled actor. Follow the run summary,
@@ -488,13 +494,20 @@ the expected generation and restore to a new directory with
 the complete vault, not just its ZIP. The worker archive includes private
 source evidence. Keep it out of GitHub artifacts, Vercel, logs and public storage.
 
-**Capacity.** A clean recovery drill used 92.9 MB for the initial worker.
-Tests with the verified 355-, 414- and 424-game archives reused 89.2 MB of
-identical compressed history. The latter increments were 4.39 and 4.50 MB
-before operational records. Each checkpoint can be reconstructed directly
-and must reproduce its original SHA-256. Budget for new statistical objects,
-source captures, claims, receipts, journals, retries and growth throughout
-the season. Keep all previous generations. No automated pruning is enabled.
+**Capacity.** The first 434-game archive used 93.73 MB. A reconstruction
+from reusable parts reproduced it byte for byte. It shares 89.22 MB of
+compressed history with earlier snapshots. The last daily change required
+6.71 MB in statistical files and a manifest plus 4.54 MB in checkpoint
+parts before journal records. Keep all generations and source evidence.
+No automated pruning is enabled.
+
+The December 22 estimate covers the 796 remaining games over 103 game dates
+through April 11. Scaling all current files and the changing backup parts
+with game count, plus 1.21 MB per change for operational records, gives
+0.45–0.46 GB in 30 days and 2.35–2.54 GB through the regular season. The
+higher estimate allows a change every calendar day. Check headroom again
+before postseason expansion, a new season or material growth in other
+projects. A new season needs its own approved data qualification.
 
 The [storage guard](../tools/operations_storage.py) reads account-wide
 Cloudflare analytics. It warns at 7.8 GB, 750,000 Class A or 7 million
