@@ -4,6 +4,7 @@ import json
 import os
 import re
 import sys
+import time
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
@@ -149,8 +150,7 @@ def _switch(client, approved, code, etag, answers):
     return candidate
 
 
-def activate(client, work, approved, code, pins, review, usage):
-    """Hold the reviewed predecessor through staging and a second, clean materialization."""
+def _candidate(work, approved, pins, review):
     target = approved["candidate"]
     generation, manifest = target["candidate_generation"], target["reuse_manifest_sha256"]
     prepared = work / "preview"
@@ -163,9 +163,15 @@ def activate(client, work, approved, code, pins, review, usage):
         raise ValueError("Unexpected recovered generation")
     fresh = preview._release_guard(root, review)
     fresh()
+    return generation, manifest, root, fresh
+
+
+def stage(client, work, approved, code, pins, review, usage):
+    """Finish all immutable writes and independent reassembly before deploying the app."""
+    client.guard.allow_pointer = False
+    generation, manifest, root, fresh = _candidate(work, approved, pins, review)
     candidate = store.check_tree(root, manifest)
     before = original(client)
-    _old_site(code)
     prior = _base_files(client)
     projection = preview._initial_storage(prior, candidate)
     if (
@@ -204,16 +210,60 @@ def activate(client, work, approved, code, pins, review, usage):
     ):
         raise ValueError("Independent reassembly or API verification failed")
     answers = daily_probe.answer_fingerprint(probe["answers"])
-    live_service.identity(live_service.status(), code, store.SEED, BASE_PIN)
     guard()
+    store._write_once(
+        work / "staged.json",
+        store.encode(
+            dict(code=code, approved=approved, answers=answers, predecessor=before.fingerprint)
+        ),
+    )
+    print("Verified staged generation", generation, manifest, "with the old pointer intact.")
+
+
+def wait_for_application(code):
+    """Wait without storage credentials. A timeout leaves the predecessor live."""
+    for attempt in range(31):
+        try:
+            observed = live_service.status()
+        except (OSError, ValueError):
+            observed = {}
+        if observed.get("application_revision"):
+            live_service.identity(observed, code, store.SEED, BASE_PIN)
+            return
+        if attempt < 30:
+            time.sleep(30)
+    raise ValueError("The approved application was not observed within the release window")
+
+
+def activate(client, work, approved, code, pins, review, usage):
+    """Recheck approval, remote bodies, freshness and live compatibility after deployment."""
+    generation, manifest, root, fresh = _candidate(work, approved, pins, review)
+    before = original(client)
+    samples = daily_probe.reference_samples(root)
+    answers = daily_probe.answer_fingerprint(daily_probe.answer_hashes(samples))
+    expected = dict(code=code, approved=approved, answers=answers, predecessor=before.fingerprint)
+    if (work / "staged.json").read_bytes() != store.encode(expected):
+        raise ValueError("The independently verified staging record differs")
+    live_service.identity(live_service.status(), code, store.SEED, BASE_PIN)
+    paired = storage.PairedReads(client)
+    objects.verify_r2_candidate(paired, PUBLIC, generation, manifest)
+    paired.boundary()
+    _old_site(code)
+    usage.check()
+    fresh()
+    if original(client) != before:
+        raise ValueError("Production changed during the deployment window")
     return _switch(client, approved, code, before.etag, answers)
 
 
 def main():
+    if sys.argv[1:] == ["wait"] and os.environ["OPERATION"] == "activate":
+        return wait_for_application(store.code_revision())
     code, decision, usage = authorize()
     if sys.argv[1:] == ["check"]:
         return
-    if sys.argv[1:] != ["publish"]:
+    staging = sys.argv[1:] == ["stage"] and os.environ["OPERATION"] == "activate"
+    if not staging and sys.argv[1:] != ["publish"]:
         raise ValueError("Unknown operation")
     work = Path(os.environ["RUNNER_TEMP"]) / "release"
     pins, review = release_bundle.load(work, decision)
@@ -227,6 +277,8 @@ def main():
             if os.environ["OPERATION"] == "restore":
                 restore(client, approved)
                 _old_site(live_service.status()["application_revision"])
+            elif staging:
+                stage(client, work, approved, code, pins, review, usage)
             else:
                 activate(client, work, approved, code, pins, review, usage)
         finally:

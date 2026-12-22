@@ -8,10 +8,13 @@ import os
 import resource
 import sys
 from functools import lru_cache
+from itertools import count
 from pathlib import Path
 from tempfile import gettempdir
+from time import process_time
 from typing import Any
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 from nbatools.data.dataframe_cache import frame_cache_info
 
@@ -28,6 +31,9 @@ PUBLIC_OBSERVED_ENDPOINTS = frozenset(
 
 _LOGGER = logging.getLogger("nbatools.operational")
 _LOGGER.setLevel(logging.INFO)
+# Process-local, uncorrelated with any visitor. Keep these in provider logs only.
+_WORKER_SAMPLE = uuid4().hex[:16]
+_COMPLETIONS = count(1)
 _OUTCOME_FIELDS = (
     "result_status",
     "result_reason",
@@ -128,6 +134,11 @@ def log_request_complete(
     try:
         if os.environ.get("VERCEL") == "1" and normalized in {"/query", "/structured-query"}:
             event.update(_native_worker_limits())
+            event.update(
+                worker_sample=_WORKER_SAMPLE,
+                worker_completions=next(_COMPLETIONS),
+                worker_cpu_ms=round(process_time() * 1000),
+            )
         _LOGGER.info(json.dumps(event, sort_keys=True, separators=(",", ":")))
     except Exception:
         # Monitoring must never change the public response path.

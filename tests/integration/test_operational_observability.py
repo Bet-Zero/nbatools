@@ -214,6 +214,16 @@ def test_native_query_worker_limits_are_logged_without_exposing_inputs(monkeypat
         )
     native, health = [json.loads(record.message) for record in caplog.records]
     assert native["worker_allocated_memory_mib"] == 2048
+    assert len(native["worker_sample"]) == 16 and native["worker_completions"] >= 1
+    assert native["worker_cpu_ms"] >= 0
+    with caplog.at_level(logging.INFO):
+        log_request_complete(
+            request_id="req_again", endpoint="/query", method="POST", status=200, duration_ms=5
+        )
+    repeat = json.loads(caplog.records[-1].message)
+    assert repeat["worker_sample"] == native["worker_sample"]
+    assert repeat["worker_completions"] == native["worker_completions"] + 1
+    assert repeat["worker_cpu_ms"] >= native["worker_cpu_ms"]
     assert 0 <= native["worker_tmp_available_bytes"] <= native["worker_tmp_volume_bytes"]
     assert all("worker_" not in key for key in health.keys())
     assert "irrelevant" not in caplog.text

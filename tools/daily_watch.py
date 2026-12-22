@@ -90,19 +90,25 @@ def _runs(day):
 
 
 def delivered(cron, due, *, success):
+    # GitHub filters by creation day. A late 22:47 UTC run can arrive after midnight.
+    deadline = due + timedelta(hours=2)
+    days = [due.date()]
+    if deadline.date() != due.date():
+        days.append(deadline.date())
     return any(
         run["event"] == "schedule"
         and run["head_branch"] == "main"
         and run["path"] == WORKFLOW_PATH
         and run["run_attempt"] == 1
         and run["display_title"] == "NBA Tools · " + cron
-        and due <= datetime.fromisoformat(run["created_at"]) < due + timedelta(hours=2)
+        and due <= datetime.fromisoformat(run["created_at"]) < deadline
         and (
             run["conclusion"] == "success"
             if success
             else run["conclusion"] in ("success", "failure")
         )
-        for run in _runs(due.date())
+        for day in days
+        for run in _runs(day)
     )
 
 

@@ -1,7 +1,11 @@
 from copy import deepcopy
+from datetime import UTC, datetime
+from io import BytesIO
+from types import SimpleNamespace
 
 import pytest
 import yaml
+from botocore.exceptions import ClientError
 
 from tools import daily_access as access
 
@@ -22,7 +26,7 @@ def test_only_owner_dispatch_on_reviewed_main_and_separate_role_steps():
         assert required in job["if"]
     assert "secrets." not in str(job["steps"][:-3])
     assert "daily_access authorize" in job["steps"][-4]["run"]
-    for step, role in zip(job["steps"][-3:], ("BACKUP", "RECOVERY", "DAILY"), strict=True):
+    for step, role in zip(job["steps"][-3:], ("DAILY", "RECOVERY", "BACKUP"), strict=True):
         assert set(step["env"]) == {
             "R2_ACCOUNT_ID",
             "CLOUDFLARE_ANALYTICS_TOKEN",
@@ -30,6 +34,101 @@ def test_only_owner_dispatch_on_reviewed_main_and_separate_role_steps():
             role + "_SECRET_ACCESS_KEY",
         }
         assert step["run"].strip().endswith("tools.daily_access " + role)
+
+
+def _guard(role):
+    storage = access.storage
+    usage = storage.Usage(datetime.now(UTC), 5_000_000_000, 900, 150_000)
+    bucket = storage.PUBLIC if role == "DAILY" else storage.PRIVATE
+    config = storage.R2Config("a" * 32, "test", "test", bucket)
+    return access.RollbackGuard(config, role, usage)
+
+
+@pytest.mark.parametrize("role", ["DAILY", "RECOVERY", "BACKUP"])
+def test_only_the_fixed_copy_is_writable_once_without_overwriting(role):
+    guard = _guard(role)
+    headers = {"Content-Length": str(len(access.release.BASE)), "If-None-Match": "*"}
+    request = SimpleNamespace(method="PUT", url=guard.destination, headers=headers)
+    guard(SimpleNamespace(method="HEAD", url=guard.denied))
+    for bad in (
+        dict(method="DELETE"),
+        dict(url=guard.denied),
+        dict(url=guard.prefix + "/worker/current.json"),
+        dict(url=guard.prefix + "/" + access.storage.POINTER),
+        dict(url=guard.prefix + "/generations/another"),
+        dict(url=guard.destination + "?acl"),
+        dict(headers={}),
+        dict(headers={**headers, "If-Match": "old"}),
+        dict(headers={**headers, "Content-Length": "0"}),
+    ):
+        with pytest.raises(ValueError):
+            guard(SimpleNamespace(**(vars(request) | bad)))
+    if role == "BACKUP":
+        with pytest.raises(ValueError):
+            guard(request)
+        guard.verified = True
+    guard(request)
+    with pytest.raises(ValueError):
+        guard(request)
+
+
+class Conditional:
+    def __init__(self, role, *, broad=False, writer=False):
+        self.guard = _guard(role)
+        self.broad = broad
+        self.writer = writer
+        self.saved = None
+        self.created = 0
+
+    @staticmethod
+    def deny(status):
+        raise ClientError({"ResponseMetadata": {"HTTPStatusCode": status}}, "check")
+
+    def head_object(self, *, Bucket, Key):
+        assert (Bucket, Key) == self.guard.other
+        if not self.broad:
+            self.deny(403)
+
+    def get_object(self, *, Bucket, Key):
+        assert (Bucket, Key) == (self.guard.bucket, self.guard.key)
+        if self.saved is None:
+            self.deny(404)
+        return {"Body": BytesIO(self.saved)}
+
+    def put_object(self, *, Bucket, Key, Body, ContentLength, IfNoneMatch):
+        assert (Bucket, Key) == (self.guard.bucket, self.guard.key)
+        assert IfNoneMatch == "*" and ContentLength == len(Body) and Body == access.release.BASE
+        if not self.writer:
+            self.deny(403)
+        if self.saved is not None:
+            self.deny(412)
+        self.created += 1
+        self.saved = Body
+
+
+@pytest.mark.parametrize("role", ["DAILY", "RECOVERY"])
+def test_bucket_scope_immutability_and_reader_permission_are_mandatory(role):
+    client = Conditional(role, writer=True)
+    access.prove_permissions(client)
+    access.prove_permissions(client)
+    assert client.created == 1
+    reader = Conditional("BACKUP")
+    with pytest.raises(ClientError):
+        access.prove_permissions(reader)
+    reader.saved = client.saved
+    access.prove_permissions(reader)
+    assert reader.created == 0
+    reader.writer = True
+    with pytest.raises(ClientError):
+        access.prove_permissions(reader)
+    with pytest.raises(ValueError):
+        access.prove_permissions(Conditional(role, writer=True, broad=True))
+    with pytest.raises(ClientError):
+        access.prove_permissions(Conditional(role))
+    client.saved = b"wrong"
+    with pytest.raises(ValueError):
+        access.prove_permissions(client)
+    assert client.created == 1
 
 
 @pytest.mark.parametrize(

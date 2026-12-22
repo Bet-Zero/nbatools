@@ -159,6 +159,7 @@ class Guard:
         self.prefix = f"{config.endpoint_url}/{self.bucket}"
         self.role, self.usage = role, usage
         self.can_write = not read_only and role in WRITERS
+        self.allow_pointer = self.can_write
         self.counts = Counter()
         self.limit = (
             60_000_000 if self.bucket == PUBLIC else 150_000_000 if initialize else 45_000_000
@@ -212,9 +213,13 @@ class Guard:
             if size < 0:
                 raise ValueError("Unknown R2 write length")
             if key == head:
-                if size > 4096 or not (
-                    (match and match not in ("*", b"*") and not create)
-                    or (not public and create and not match)
+                if (
+                    not self.allow_pointer
+                    or size > 4096
+                    or not (
+                        (match and match not in ("*", b"*") and not create)
+                        or (not public and create and not match)
+                    )
                 ):
                     raise ValueError("Missing compare-and-swap condition")
                 kind = "pointer"
@@ -284,7 +289,7 @@ class BoundedClient:
         self._raw.close()
 
 
-def connect(role, usage, *, initialize=False, read_only=False):
+def role_config(role, usage):
     if not usage.check():
         raise ValueError("Missing account allowance")
     account = os.environ["R2_ACCOUNT_ID"]
@@ -293,7 +298,11 @@ def connect(role, usage, *, initialize=False, read_only=False):
     )
     if not re.fullmatch("[a-f0-9]{32}", account) or not key or not secret:
         raise ValueError("Missing protected access")
-    config = R2Config(account, key, secret, (READ_ONLY | WRITERS)[role])
+    return R2Config(account, key, secret, (READ_ONLY | WRITERS)[role])
+
+
+def connect(role, usage, *, initialize=False, read_only=False):
+    config = role_config(role, usage)
     guard = Guard(config, role, usage, initialize=initialize, read_only=read_only)
     return BoundedClient(create_r2_client(config, query_io_timeout=60), guard)
 

@@ -223,6 +223,24 @@ def test_monthly_drill_requires_the_scheduled_success_not_an_owner_run(monkeypat
             assert not watch.delivered(cron, due, success=True)
 
 
+def test_monitor_delivery_may_cross_midnight_utc(monkeypatch):
+    due = datetime(2026, 12, 31, 22, 47, tzinfo=UTC)
+    arrived = due + timedelta(minutes=90)
+    cron = "47 */2 * * *"
+    run = dict(
+        event="schedule",
+        head_branch="main",
+        path=install.WORKFLOW_PATH,
+        run_attempt=1,
+        display_title="NBA Tools · " + cron,
+        created_at=arrived.isoformat(),
+        conclusion="success",
+    )
+    monkeypatch.setattr(watch, "_runs", lambda day: [run] if day == arrived.date() else [])
+    assert watch.delivered(cron, due, success=False)
+    assert not watch.delivered(cron, due - timedelta(hours=2), success=False)
+
+
 def test_afternoon_shortcut_requires_a_durable_successful_morning_claim(monkeypatch, tmp_path):
     head = dict(code_sha=CODE)
     monkeypatch.setattr(watch, "inspect", lambda reader, work: (head, {}))

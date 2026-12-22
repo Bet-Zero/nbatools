@@ -35,25 +35,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: .venv/bin/python -m tools.daily_access authorize
-      - name: Check private reader
-        env:
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          CLOUDFLARE_ANALYTICS_TOKEN: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN }}
-          BACKUP_ACCESS_KEY_ID: ${{ secrets.BACKUP_ACCESS_KEY_ID }}
-          BACKUP_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_SECRET_ACCESS_KEY }}
-        run: |
-          umask 077
-          .venv/bin/python -m tools.daily_access BACKUP
-      - name: Check private writer in read-only mode
-        env:
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          CLOUDFLARE_ANALYTICS_TOKEN: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN }}
-          RECOVERY_ACCESS_KEY_ID: ${{ secrets.RECOVERY_ACCESS_KEY_ID }}
-          RECOVERY_SECRET_ACCESS_KEY: ${{ secrets.RECOVERY_SECRET_ACCESS_KEY }}
-        run: |
-          umask 077
-          .venv/bin/python -m tools.daily_access RECOVERY
-      - name: Check daily publisher in read-only mode
+      - name: Verify daily publisher on a fixed rollback copy
         env:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           CLOUDFLARE_ANALYTICS_TOKEN: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN }}
@@ -62,3 +44,21 @@ jobs:
         run: |
           umask 077
           .venv/bin/python -m tools.daily_access DAILY
+      - name: Verify writer on a private rollback copy
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          CLOUDFLARE_ANALYTICS_TOKEN: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN }}
+          RECOVERY_ACCESS_KEY_ID: ${{ secrets.RECOVERY_ACCESS_KEY_ID }}
+          RECOVERY_SECRET_ACCESS_KEY: ${{ secrets.RECOVERY_SECRET_ACCESS_KEY }}
+        run: |
+          umask 077
+          .venv/bin/python -m tools.daily_access RECOVERY
+      - name: Verify independent recovery and denied writes
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          CLOUDFLARE_ANALYTICS_TOKEN: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN }}
+          BACKUP_ACCESS_KEY_ID: ${{ secrets.BACKUP_ACCESS_KEY_ID }}
+          BACKUP_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_SECRET_ACCESS_KEY }}
+        run: |
+          umask 077
+          .venv/bin/python -m tools.daily_access BACKUP
