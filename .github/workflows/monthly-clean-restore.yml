@@ -1,18 +1,20 @@
-name: Clean Backup Restore
+name: Monthly Clean Backup Restore
 
 on:
+  schedule:
+    - cron: "43 11 1 * *"
   workflow_dispatch: {}
 
 permissions:
   contents: read
 
 concurrency:
-  group: clean-backup-restore-${{ github.ref }}
+  group: monthly-clean-backup-restore
   cancel-in-progress: false
 
 jobs:
   restore:
-    if: github.repository == 'Bet-Zero/nbatools'
+    if: github.repository == 'Bet-Zero/nbatools' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
