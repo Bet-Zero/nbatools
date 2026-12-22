@@ -105,6 +105,50 @@ def test_preflight_can_only_read_even_with_a_publisher_key(monkeypatch, role):
         c.put_object(Bucket=bucket, Key=head, Body=b"x", IfMatch='"valid"')
 
 
+def test_production_admission_binds_only_one_guarded_client_and_the_actual_event(monkeypatch):
+    from tools import daily_publication as publication
+    from tools import daily_worker as worker
+
+    publisher = client(monkeypatch, "DAILY")
+    other = client(monkeypatch, "DAILY")
+    code, head = "a" * 40, "b" * 40
+    event = dict(
+        repository="Bet-Zero/nbatools",
+        ref="refs/heads/main",
+        workflow_ref="Bet-Zero/nbatools/.github/workflows/daily-core-refresh.yml@refs/heads/main",
+        run_attempt="1",
+        run_id="456",
+        event_name="schedule",
+        schedule="17 9 * * *",
+        sha=head,
+        worker_sha=code,
+    )
+    scheduled = worker.Scheduled(publisher, storage.PUBLIC, event, USAGE.check, head)
+    with pytest.raises(ValueError):
+        scheduled.authorize(code)
+    for wrong in (
+        other.guard,
+        client(monkeypatch, "BACKUP"),
+        client(monkeypatch, "STAGE"),
+        client(monkeypatch, "DAILY", read_only=True),
+    ):
+        with (
+            pytest.raises(publication.GenerationPublicationError),
+            publication.scheduled_client(wrong),
+        ):
+            pytest.fail("Admitted an unauthorized publisher")
+    with publication.scheduled_client(publisher):
+        assert scheduled.authorize(code) == "456"
+        assert not publication.admits(other, storage.PUBLIC)
+        assert not publication.admits(publisher, storage.PRIVATE)
+        for key in event:
+            with monkeypatch.context() as patch:
+                patch.setitem(event, key, "different")
+                with pytest.raises(ValueError):
+                    scheduled.authorize(code)
+    assert not publication.admits(publisher, storage.PUBLIC)
+
+
 @pytest.mark.parametrize("role", ["DAILY", "STAGE", "RECOVERY", "BACKUP"])
 def test_on_wire_guard_blocks_changed_buckets_overwrites_and_wrong_paths(monkeypatch, role):
     c = client(monkeypatch, role)

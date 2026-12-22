@@ -55,8 +55,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SEED_RECEIPT = "75ee953c5f251ad777e9e9f1b8ecd40099be00ce9d9daf520eed6b3626358e76"
 SEED = "qualified-current-core-2026-v2-20261205"
 COMPLETE_QUALIFICATION = "130b90d40ddedbfc63cf254d7d93c0ff0bcaf607e35276a0f153a57c21d50813"
-# Approved *rehearsal* baselines only. A qualification is an independent operation
-# and never enters a daily switch or a hosted activation.
+# Offline baselines. The protected worker also registers the reviewed first
+# production release from its fixed GitHub workflow, never from the data itself.
 QUALIFIED = {
     "033e0f6f4be224f92849590fa7ecde6a429e778853f07f0953ccd01ac52e614f": (
         "ratings-3e5b09aafa7aff4dcd867b41",
@@ -474,7 +474,7 @@ def previous_pointer(store, receipt):
         return dict(
             schema_version=1,
             generation_id=generation,
-            previous_generation_id=None,
+            previous_generation_id=SEED if "decision" in source else None,
             manifest_sha256=pin,
             published_at=stamp,
             receipt_sha256=key,

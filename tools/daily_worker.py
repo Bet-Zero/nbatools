@@ -1,4 +1,4 @@
-"""One disabled scheduler handoff. Only isolated storage is available from the CLI.
+"""Durable scheduler handoff. Only isolated storage is available from the CLI.
 
 The protected directory is private, independent of the worker, and persists
 across jobs. It holds the trusted backup digest, slot claims and recovery journal.
@@ -27,9 +27,7 @@ from tools import daily_jobs as jobs
 from tools import daily_publication as publication
 from tools import daily_store as store
 from tools import daily_update as update
-from tools import worker_recovery
-from tools.daily_data_trial import BASE_URL
-from tools.daily_probe import scheduled_monitor
+from tools import live_service, worker_recovery
 from tools.daily_store import COMPLETE_QUALIFICATION as CLOCKS_QUALIFICATION
 
 HEAD = "verified.json"
@@ -49,19 +47,25 @@ class Scheduled:
     bucket: str
     event: dict
     check_allowance: object
+    workflow_revision: str | None = None
 
     def authorize(self, code, task="update"):
         event = self.event
         if (
-            not publication.SCHEDULED_BUCKET
-            or self.client is None
-            or self.bucket != publication.SCHEDULED_BUCKET
+            not publication.admits(self.client, self.bucket)
             or event.get("repository") != REPOSITORY
             or event.get("workflow_ref") != f"{REPOSITORY}/{WORKFLOW_PATH}@refs/heads/main"
             or event.get("event_name") != "schedule"
             or SLOTS.get(event.get("schedule")) != task
             or event.get("ref") != "refs/heads/main"
-            or event.get("sha") != code
+            or event.get("sha") != (self.workflow_revision or code)
+            or (
+                self.workflow_revision is not None
+                and (
+                    not re.fullmatch("[a-f0-9]{40}", self.workflow_revision)
+                    or event.get("worker_sha") != code
+                )
+            )
             or event.get("run_attempt") != "1"
             or not re.fullmatch("[1-9][0-9]*", event.get("run_id", ""))
         ):
@@ -126,8 +130,12 @@ def initialize(root, vault):
 
 def _hosted_probe(generation, authority, checked):
     observation = dict(checked_at=checked)
-    result = scheduled_monitor(
-        BASE_URL, generation, authority.answers_sha256, observation=observation
+    result = live_service.verify(
+        authority.code_sha,
+        generation,
+        authority.prepared_manifest_sha256,
+        authority.answers_sha256,
+        observation=observation,
     )
     if not result["ok"] or "served_at" not in observation:
         raise ValueError("Hosted readiness, generation or independent answers failed")
@@ -413,7 +421,12 @@ def run(root, vault, task, *, at=None, replay=None, exact=None, scheduled=None):
                         _, expected = store.archive_pins(path)
                 else:
                     expected = pins.answers_sha256
-                live = scheduled_monitor(BASE_URL, previous["generation_id"], expected)
+                live = live_service.verify(
+                    head["code_sha"],
+                    previous["generation_id"],
+                    previous["manifest_sha256"],
+                    expected,
+                )
                 if not live["ok"] or local["state"] != "healthy":
                     raise ValueError("The service or protected backup failed monitoring")
                 local.update(target="r2")

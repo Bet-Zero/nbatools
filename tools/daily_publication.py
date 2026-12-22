@@ -1,8 +1,7 @@
-"""Apply a verified daily transition to an injected, isolated object store.
+"""Apply a verified transition to a rehearsal or a protected scheduled client.
 
-There is no credential lookup or command-line writer. A protected scheduler would
-have to supply the writer, durable journal, independently verified authority and
-backup, and a probe of the actual serving application. Its target is disabled.
+The CLI has no writer. A live call also needs the scoped client, independently
+verified pins, a durable journal and the probe of the actual serving application.
 """
 
 from __future__ import annotations
@@ -11,7 +10,8 @@ import json
 import os
 import re
 from collections import Counter
-from contextlib import closing
+from contextlib import closing, contextmanager
+from contextvars import ContextVar
 from dataclasses import asdict
 from datetime import UTC, datetime
 from io import BytesIO
@@ -35,12 +35,44 @@ from tools import worker_recovery
 from tools.cloud_backup import inventory
 from tools.r2_publication import REGISTRY, bucket_budget
 
-# No live target, including via CLI flags, repository variables or runtime credentials.
+# The default and CLI remain unbound. Only the admitted client can use the real bucket.
 SCHEDULED_BUCKET = None
+_active = ContextVar("scheduled_publisher", default=None)
+
+
+@contextmanager
+def scheduled_client(client):
+    from tools.operations_storage import PUBLIC, BoundedClient
+
+    if (
+        _active.get() is not None
+        or not isinstance(client, BoundedClient)
+        or client.guard.bucket != PUBLIC
+        or client.guard.role != "DAILY"
+        or not client.guard.can_write
+        or not client.guard.usage.check()
+    ):
+        raise GenerationPublicationError("Expected the guarded daily publisher")
+    token = _active.set(client)
+    try:
+        yield
+    finally:
+        _active.reset(token)
+
+
+def admits(client, bucket):
+    return bool(
+        client is not None
+        and bucket
+        and (
+            bucket == SCHEDULED_BUCKET
+            or (_active.get() is client and bucket == client.guard.bucket)
+        )
+    )
 
 
 def _authorize(client, bucket, receipt, authority):
-    if client is None or not bucket or bucket not in ("isolated", SCHEDULED_BUCKET):
+    if client is None or (bucket != "isolated" and not admits(client, bucket)):
         raise GenerationPublicationError("Remote daily publication is disabled")
     generation = verify_daily_receipt(receipt, authority, rehearsal=True)
     if not re.fullmatch(r"daily-current-[0-9a-f]{24}", generation):
@@ -137,6 +169,17 @@ class _Changes:
         return response
 
 
+def _verified_remote(client, bucket, generation, manifest):
+    if _active.get() is not client:
+        return objects.verify_r2_candidate(client, bucket, generation, manifest)
+    from tools.operations_storage import PairedReads
+
+    pair = PairedReads(client)
+    checked = objects.verify_r2_candidate(pair, bucket, generation, manifest)
+    pair.boundary()
+    return checked
+
+
 def _stage(client, bucket, stage, receipt, authority):
     generation = receipt["generation_id"]
     manifest = check_tree(stage, authority.prepared_manifest_sha256, generation)
@@ -154,12 +197,10 @@ def _stage(client, bucket, stage, receipt, authority):
     if not usage["inventory_list_requests"] or not usage["current_bytes"]:
         raise GenerationValidationError("Missing object-store inventory")
     # Validate every predecessor body, including all borrowed origins, before writes.
-    objects.verify_r2_candidate(
-        client, bucket, authority.base_generation, authority.base_manifest_sha256
-    )
+    _verified_remote(client, bucket, authority.base_generation, authority.base_manifest_sha256)
     reused = {name for name, item in entries.items() if item.storage_generation is not None}
     objects._publish_r2_files(delta, bucket, stage, generation, reused_paths=reused)
-    objects.verify_r2_candidate(client, bucket, generation, authority.prepared_manifest_sha256)
+    _verified_remote(client, bucket, generation, authority.prepared_manifest_sha256)
     return delta.count
 
 
@@ -196,9 +237,7 @@ def _recover(client, bucket, journal, receipt, authority):
     _base(prior, receipt, authority)
     active = objects._read_r2_pointer(client, bucket)
     if active.fingerprint == sha(_pending(intent)):
-        objects.verify_r2_candidate(
-            client, bucket, authority.base_generation, authority.base_manifest_sha256
-        )
+        _verified_remote(client, bucket, authority.base_generation, authority.base_manifest_sha256)
         objects._write_r2_pointer_atomic(client, bucket, prior, expected_etag=active.etag)
         _expect(client, bucket, prior)
     elif active.fingerprint != sha(prior):
@@ -289,6 +328,8 @@ def publish(
         _save(journal / "intent.json", intent)
         pending = _pending(intent)
         try:
+            if _active.get() is client:
+                client.guard.usage.check()
             objects._write_r2_pointer_atomic(client, bucket, pending, expected_etag=prior["ETag"])
             etag = _expect(client, bucket, pending)
             observed = probe(generation)
