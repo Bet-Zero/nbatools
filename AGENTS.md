@@ -1,7 +1,8 @@
 # Working on NBA Tools
 
-[The engine expansion plan](docs/engine-expansion-plan.md) is authoritative for engine expansion.
-Use the [resume checkpoint](docs/development.md#expansion-checkpoint) when continuing.
+Start with the [release checkpoint](docs/development.md#release-decision)
+for production work. The [engine review](docs/development.md#expansion-checkpoint)
+records the accepted statistical foundation.
 
 For work needing published records, follow [read-only access](docs/data.md#read-only-development)
 after setup. Skip data downloads for code-only work.
@@ -21,7 +22,7 @@ and its focused tests together in the same change.
 - Use read-only credentials for runtime. Keep secrets and personal feedback
   out of source control and logs. Feedback storage stays off. Protect immutable
   generations, prior versions, retention limits and conditional writes.
-- Keep this branch isolated. No production writes, pointer changes, deployment,
+- Keep ordinary development isolated. No production writes, pointer changes, deployment,
   merge to main, new costs, credentials, large backfills or changes to security
   settings without explicit owner authorization. Preserve other people’s work.
 - Run the focused commands in docs/development.md and report any failures or

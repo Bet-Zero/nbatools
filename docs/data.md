@@ -2,6 +2,11 @@
 
 ## What is available
 
+Read [live coverage](https://nbatools.vercel.app/freshness) and the
+[release checkpoint](development.md#release-decision) first. The historical
+counts below describe recoverable snapshots. For development, use the
+[published generation](#read-only-development).
+
 The [held backup](https://github.com/Bet-Zero/nbatools/releases/tag/cloud-backup-47599250351)
 contains 791 data files. Regular-season and playoff game logs span 1996–97 through
 2025–26. Optional datasets have narrower coverage. Older seasons use historical
@@ -96,7 +101,7 @@ substitution before the basket require explicit possession and lineup rules.
   `generations/<id>/`. Unchanged objects can belong to earlier versions.
   Never delete a version based on age alone. The active and previous versions
   are recorded in `metadata/active_generation.json`. Runtime credentials
-  must be read-only. The local instructions below require no R2 access.
+  must be read-only. Offline rehearsals use independent copies.
 - Local inputs in `data/reference/` include original captures, reports,
   corrections and receipts. Keep the bytes unchanged. Historical source paths
   inside receipts record provenance. The original directory tree is recoverable
@@ -298,7 +303,7 @@ single verified value per participant and rejects conflicting sources.
 The [coverage check](../tests/engine/test_basketball_context.py) compares
 the final answers against the service table.
 
-In project Actions, the isolated trial and disabled scheduler use the job's
+In project Actions, the isolated trial and daily updates use the job's
 read-only token for the public archive's GitHub commit and tree metadata.
 This avoids the shared anonymous quota. Raw files and local runs still use
 public reads. A denied request stops the run without switching credentials.
@@ -352,18 +357,12 @@ The first command replays the frozen preview at its recorded time. The second
 requires a current live source and an unbroken chain back to that qualification.
 It restores the new independent backup, checks the exact object layout against
 the held release and compares native HTTP answers. Both use an in-memory bucket.
-The resulting `qualification.json` cannot authorize itself. At the separately
-approved first activation, register its reviewed SHA-256, generation, manifest
-digest and observation time in the protected worker's `QUALIFIED` pins. Use
-`seed-qualified` on a new store with `--source "$work/first-release" --cache
-"$work/today/cache"` and initialize once on the approved worker revision.
-There is no daily registration or frontend deployment.
-
-Keep the restored tree and `qualification.json` private. The [installed
-workflow](https://github.com/Bet-Zero/nbatools/blob/a00b24eaa0c907987491b107693251e792e4c3b6/.github/workflows/preview-stage.yml)
-is the only first-preview writer. It uses the [bounded adapter](../tools/preview_storage.py)
-and the existing owner gate. A local rehearsal does not authorize a remote write.
-Never use runtime keys for writes or send private material to builds or artifacts.
+The resulting `qualification.json` cannot authorize itself. Keep the restored
+tree, private archive and approval components outside the checkout. Follow the
+[protected release procedure](development.md#release-decision) for first
+activation. The scheduler derives its first baseline from the verified
+aggregate decision, deployed generation, manifest and publication timestamp.
+The superseded preview staging workflow is archived. Never rerun it.
 
 Run on the exact worker commit that prepared the candidate. Preparation and
 staging stop if the schedule exceeds 24 hours or an earlier Detroit game
@@ -390,7 +389,7 @@ one bounded inventory, reads of approved objects and create-if-absent writes.
 It rejects pointer changes, other buckets, overwrites and deletes. These controls
 and the 250 MB pair / 400 MB combined ceilings are application limits.
 
-For the first preview run the release worker checkout at `8a4b2032`. Make the
+For the first production backup use the release worker at `8a4b2032`. Make the
 checkout containing the backup helper available **last** on `PYTHONPATH` so
 `tools.daily_store` resolves to the original worker. In a protected process
 call `preview_backup.preserve(config, seed, historical, release=release,
@@ -425,65 +424,84 @@ Expiry blocks staging
 but permits restoring a worker to collect new live evidence. Check the exact
 generation and answers before releasing any earlier copy.
 
-After separate scheduler authorization, wrap one serialized initialize or
-worker job in `with recovery.session(new_vault, initialize=first_run) as save:`.
-Use a fresh vault and worker path each time. Preserve the returned `save()`
-index digest independently. Conditional private head updates follow verified
-object reads at slot claims, worker commits, journal saves and successful exit.
-A failed save requires a clean restart. The latest index covers current, pending
-and retry material and the last six claims per task. Older claims and previous
-verified checkpoints remain in predecessor indexes. Recover an earlier vault
-with `recovery.restore(index_digest, new_vault)` and reconcile pending work.
-No automatic deletion. The initial recovery batch is 283.1 MB. A new full
-checkpoint costs roughly 94 MB at 424 games, before any in-flight copy or
-growth. Retain the initial anchors, active and rollback states, pending journals,
-the latest four verified daily workers and all referenced objects. Reserve space
-for the next save and restore test. Reprice at actual sizes before every job.
-Require separate approval before pruning unreferenced objects after restore
-checks. Stop before the shared account projects 9 GB, 900,000 Class A or
-9 million Class B operations in the billing period. These are local thresholds.
+## Daily operation
 
-## Disabled operations
+Consult the [release checkpoint](development.md#release-decision) for current
+activation status. The [workflow definition](../tools/daily-core-refresh.yml.disabled)
+is inert outside GitHub's workflow directory. It binds the worker to the
+approved application commit even if main advances. A GitHub schedule, a
+successful manual run and a live automatic publication are separate facts.
 
-The [scheduler template](../tools/daily-core-refresh.yml.disabled) is outside
-the workflows directory and disabled. It dispatches isolated slots only.
-The [worker](../tools/daily_worker.py) has no CLI or environment switch for
-remote writes. An approved runner must supply the protected state, explicit
-bucket and credentials, an account allowance check and the authenticated
-first attempt of a scheduled main run at the exact worker commit. A hosted
-writer rejects simulated and replayed evidence. Runtime credentials never
-enter the worker. Preserve prior manual publication checks separately.
-
-| Responsibility | Clock | Failure handling |
+| Responsibility | Clock | Verification |
 | --- | --- | --- |
-| Refresh | 09:17 Detroit, retry at 13:17 if needed | Keep the prior release and report failed retries |
-| Monitor | Every even UTC hour at :47 | Compare the backup, API answers, cutoff, health, freshness and readiness. Report missed slots, even on off days |
-| Restore | Day one at 11:43 UTC | Restore to a clean directory and verify every hash and sample. Alert on failure or recovery over eight hours |
+| Acquire and qualify | 09:17 America/New_York | One real source revision, all due games, corrections, backup and live answers |
+| Retry | 13:17 America/New_York | Reuse the morning claim and skip acquisition after success |
+| Monitor | Even UTC hours at :47 | Public identity, health, readiness, freshness, four independent answers, backup availability and missed runs |
+| Recover | First day of each month at 11:43 UTC | Restore the worker and an independent serving tree with the private reader, then compare the website |
 
-Use one scheduler per responsibility. Keep the old jobs until the approved
-handoff. Route failed or missed jobs to the existing operator notifications.
-A notification should give the last verified cutoff, missing games or failed
-step, whether the live version changed, the retry time and a run link. Keep
-raw errors, credentials and worker evidence private.
-A stopped scheduler cannot alert on itself. Confirm actual delivery before
-relying on the schedule. See the [release decision](development.md#release-decision).
+**One-time handoff.** After verified first activation, use its successful
+GitHub run number on the exact merged release revision. From a clean checkout
+on a new branch run `.venv/bin/python -m tools.schedule_release RUN_NUMBER`
+with a repository read token in `GH_TOKEN` and the ordinary data reader.
+Review the resulting PR. It installs the fixed main-only workflow and retires
+the old monitor and monthly task together. Merge after CI. In
+[Actions](https://github.com/Bet-Zero/nbatools/actions) dispatch **NBA Tools
+daily maintenance** on main with **initialize** once, while the qualification
+is current. This can create the first private head only if absent. It then
+restores with the separate reader. Manual **verify** repeats independent
+recovery without publishing. A missed or failed initialization blocks updates.
 
-Before every switch, independently verify the backup and retain the prior
-version. Create only changed immutable objects. Compare the exact predecessor
-and ETag, journal the intent and switch conditionally. A failed served check
-restores the previous pointer only while this run owns the change. A new
-worker resolves an interrupted transaction before advancing. A completed
-switch with a lost response stays committed. Stop on a competing pointer.
+Use the existing `nbatools-daily` environment, restricted to the single
+branch `main` with no routine approval. Keep `r2-publication` separate and
+owner-reviewed. The account ID and an Account Analytics Read token supply
+usage. Use different bucket-scoped keys for the daily data publisher
+(`DAILY`), private recovery writer (`RECOVERY`) and reader (`BACKUP`). The
+website and development readers have separate read-only identities. Only
+the scheduled update receives both writers. All publication paths share
+`r2-data-publication` concurrency. No PR, arbitrary input, replay, new
+deployment or AI session can perform routine publication.
 
-Keep the entire private directory, including its head, checksums, claims,
-archives, authority and journal, on independently protected storage. The
-[checkpoint](../tools/daily_handoff.py) includes restricted source inputs.
-Never upload it to public releases, logs or CI caches. For a detached store,
-use `tools.daily_handoff save STORE PRIVATE.zip` and `tools.daily_handoff
-resume NEW_STORE PRIVATE.zip --sha256 HASH` with a separately protected
-digest and the exact code. For an enrolled worker restore from the protected
-directory so the final receipt, outstanding transactions and claims also survive.
+**Investigate a failure.** In [GitHub notifications](https://github.com/settings/notifications)
+enable Actions failures for the scheduled actor. Follow the run summary,
+[website status](https://nbatools.vercel.app/freshness) and
+[readiness](https://nbatools.vercel.app/readiness). An ordinary morning
+source delay keeps the last release and waits for the afternoon retry.
+A failed retry, failed live verification, backup problem, unexpected identity
+or resource warning needs attention. Check the latest successful cutoff
+and any missing games. Respect integrity holds. Never edit claims to force
+a run. Disable daily maintenance in Actions if a release is unsafe. A stopped
+GitHub scheduler cannot report its own outage. Check provider notices about
+inactive public repositories and confirm real delivery after re-enabling.
 
-The data loss limit is 24 hours. Retention only simulates keeping the newest
-four versions, active, previous, their physical origins and protected backups.
-The CLI cannot publish, roll back production or prune. No deletion is authorized.
+**Recovery.** The private `worker/current.json` points to a checksum-bound
+index. Keep the complete predecessor chain, including receipt and journal
+objects. Each update restores to a fresh directory. The worker saves slot
+claims and verified recovery bytes before changing the active pointer.
+It reuses unchanged data, verifies every predecessor and candidate body
+and switches with the exact prior ETag. A bad live check restores only
+its own pending version. A fresh protected worker reconciles interruptions
+and recognizes a lost response after a completed switch. A competing pointer
+or corrupt evidence stops publication. Never force a write or remove objects.
+For earlier versions, follow the immutable index's `previous` link, verify
+the expected generation and restore to a new directory with
+`Recovery.restore(index_digest, new_vault)`. Use the registered checkout and
+the complete vault, not just its ZIP. The worker archive includes private
+source evidence. Keep it out of GitHub artifacts, Vercel, logs and public storage.
+
+**Capacity.** A clean recovery drill used 92.9 MB for the initial worker.
+Tests with the verified 355-, 414- and 424-game archives reused 89.2 MB of
+identical compressed history. The latter increments were 4.39 and 4.50 MB
+before operational records. Each checkpoint can be reconstructed directly
+and must reproduce its original SHA-256. Budget for new statistical objects,
+source captures, claims, receipts, journals, retries and growth throughout
+the season. Keep all previous generations. No automated pruning is enabled.
+
+The [storage guard](../tools/operations_storage.py) reads account-wide
+Cloudflare analytics. It warns at 7.8 GB, 750,000 Class A or 7 million
+Class B operations. It reserves 300 MB, 20,000 A and 350,000 B beneath
+local ceilings of 9 GB, 900,000 A and 9 million B. Missing or old usage
+readings stop the job. These software thresholds cannot limit a provider
+bill. Recheck other projects and [R2 pricing](https://developers.cloudflare.com/r2/pricing/)
+before changes. Use standard public Ubuntu runners and no persistent
+Actions artifacts. Seven normal probes every two hours mean 84 website
+requests per day, plus actual switches, monthly checks and bounded retries.

@@ -37,7 +37,7 @@ Each production request follows the R2 pointer and retains the selected
 manifest for the whole request. Missing pointers, unverified manifests and
 fixed production selections fail closed. A protected preview instead requires
 both a deployment-scoped generation and its manifest digest. It cannot store
-feedback or select the active pointer. See [operations](data.md#disabled-operations).
+feedback or select the active pointer. See [operations](data.md#daily-operation).
 
 ## Statistical execution
 

@@ -4,15 +4,11 @@ Ask an NBA statistics question in ordinary English or enter the same conditions
 in the compact builder. The answer shows who qualified, which games counted,
 how the statistic was measured and where the evidence ends.
 
-**Status** · The [integrated candidate](https://github.com/Bet-Zero/nbatools/tree/codex/nba-tools-integration-20261215-production-gate)
-combines the accepted engine with the website and renewal worker. The
-December 15 local check covers **380 finals through December 14, 2026**.
-The [period and action samples](data.md#records-within-a-game) have their own
-coverage. The existing site, published generation and schedules are unchanged.
-
-**Next** · Confirm the remaining permissions and free capacity for
-[one protected preview](development.md#release-decision). Production activation
-requires a separate decision.
+Check the [production website](https://nbatools.vercel.app) and its
+[current cutoff](https://nbatools.vercel.app/freshness). The
+[release checkpoint](development.md#release-decision) distinguishes the live
+version from work under review. [Period and action samples](data.md#records-within-a-game)
+have narrower coverage than game totals.
 
 ## Use the website
 
@@ -69,8 +65,7 @@ A **Verified** game count can increase as appearances are resolved.
 
 Saved stat lines retain their resolved settings, including seasons. Running
 one again uses the latest available data. Copy a link for a generation-checked
-page or export JSON to preserve the actual answer. These features belong to
-the isolated expansion branch and have no production release yet.
+page or export JSON to preserve the actual answer.
 
 ## Compare and calculate locally
 

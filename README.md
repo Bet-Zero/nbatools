@@ -13,11 +13,18 @@ make setup
 make check test test-web build
 ```
 
-[Restore the held data](docs/data.md#reproduce-the-held-generation) once and keep
-its variables in this shell. [Rebuild the candidate](docs/data.md#rebuild-the-candidate)
-for the later slate and additional evidence. Start `.venv/bin/nbatools-api` and
-open [the local website](http://127.0.0.1:8000). No credentials are needed.
-See the [development guide](docs/development.md) for CLI examples and checks.
+For real records, use [read-only access](docs/data.md#read-only-development).
+In the same shell run the following commands.
+
+```sh
+make published-data && . .venv/published-data.sh
+.venv/bin/nbatools-api
+```
+
+Open [the local website](http://127.0.0.1:8000). The default download follows
+the active production pointer. The [release checkpoint](docs/development.md#release-decision)
+identifies the live version and any separate candidate pins. Routine development
+needs no private backup, publisher access or database rebuild.
 
 - [Using the website and current status](docs/product.md)
 - [Architecture and integration boundaries](docs/architecture.md)

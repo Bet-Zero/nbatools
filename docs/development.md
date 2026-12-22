@@ -142,7 +142,7 @@ on its warm run and disclosed incomplete evidence.
 ## Release checks
 
 CI checks PRs against `main`, the clean successor and the accepted A, B/C and D
-branches. The review branches disable automatic Git deployments.
+branches. Automatic Git deployments are disabled for every branch.
 Use a full clone and read-only CI.
 Run the five checks above after `make setup`, then both audits.
 
@@ -171,180 +171,85 @@ build size, placement, cache reuse, cost or speed.
 
 ## Release decision
 
-**Production remains on hold.** The preview candidate is
-[`8a4b2032`](https://github.com/Bet-Zero/nbatools/commit/8a4b20322bbe978b4d11eb7e07912d45a6a73757)
-on `codex/nba-release-renewal-production-gate`. Its [manual CI](https://github.com/Bet-Zero/nbatools/actions/runs/50812729768)
-and 387 database tests passed. The December 21 live qualification of
-`daily-current-138cc28e1416bd05f70c3455` covers 424 games through December 20.
-The 355-, 414- and 424-game checkpoints and private evidence are in
-[worker recovery](data.md#protected-recovery-and-staging). A separate reader
-restored all three from R2 into empty directories on their original commits
-and reproduced the release qualification and API samples.
-[Run 50947520118](https://github.com/Bet-Zero/nbatools/actions/runs/50947520118)
-repeated recovery on a clean GitHub runner and verified all 990 files.
-After an R2 HTTP 500 interrupted the first run, only missing objects were
-created. The two runs added 212 objects (42,815,145 bytes) in total.
-The December 4 pointer and production deployment stayed unchanged.
+**Transition in progress, December 22, 2026.** The owner approved the rebuild.
+The [production alias](https://nbatools.vercel.app) still points to
+[deployment GPCV7jZK](https://vercel.com/zeros-projects-686e97fc/nbatools/GPCV7jZKeBqZyjFsDAzKBQccCjio)
+at `4868e8bcb171ac11d1542b48340e618e8a39357b`. Its database is
+`qualified-current-core-2026-v2-20261205`, 327 finals through December 4.
+The [production monitor](https://github.com/Bet-Zero/nbatools/actions/workflows/production-monitor.yml)
+and monthly restore remain scheduled until the handoff. The rebuilt daily
+publisher is still disabled. A green PR does not establish a live release.
 
-For [read-only initialization](data.md#read-only-development) on a fresh
-checkout of the revision above, use `--pin` with the listed generation and
-manifest SHA-256
-`b3ec4074617fed28543242f337eb26bff4de27b22c3c3e54f7b277aba8e7d122`.
-The default command still follows production. No recovery key is needed.
+The accepted website and engine come from
+[`8a4b2032`](https://github.com/Bet-Zero/nbatools/commit/8a4b20322bbe978b4d11eb7e07912d45a6a73757).
+The [prior checkpoint](https://github.com/Bet-Zero/nbatools/blob/72073dd91c402d2770d20719a5483cea360ed378/docs/development.md#release-decision)
+includes the later recovery work, protected preview procedure and 99 hosted
+checks. [GitHub restored the private workers and verified 990 files](https://github.com/Bet-Zero/nbatools/actions/runs/50947520118).
+For that 424-game snapshot through December 20, follow [read-only setup](data.md#read-only-development)
+using `--pin daily-current-138cc28e1416bd05f70c3455 b3ec4074617fed28543242f337eb26bff4de27b22c3c3e54f7b277aba8e7d122`.
+Never activate an expired preview or rerun the original staging actions.
 
-Vercel preview `dpl_7LWciHX99WtZwTWo92j35ctE7gaK` passed
-anonymous blocking and authenticated service checks. Cold and repeat searches
-took 3.30/0.32 s in English and 2.26/0.25 s via the structured API.
-Hosted Chromium checks passed at 1366 and 375 px with keyboard and touch.
-Across 99 logged requests, the maximum server time was 4.72 s and the highest
-reported process memory was 303 MiB. Quarter and action coverage is limited.
-Keep this preview pinned for review. Renew the release for production.
-The first missing prior-day game or a schedule older than 24 hours blocks staging.
-A fresh Codex environment verified [read-only development](data.md#read-only-development)
-against all 791 files of the held December 4 generation. Keep the restricted
-worker, original inputs, qualification and component checksums out of the
-application bucket. Reproduce any earlier worker on its exact original checkout.
+### Deploy deliberately
 
-- Vercel reported an active Hobby team, protected previews and existing
-  preview R2 configuration. Confirm permitted use and remaining builds,
-  invocations, CPU, memory, transfer and daily deployments before staging.
-  The project uses 10 functions against the recorded limit of 12. The daily
-  limit is 100 deployments. Use the rolling 30-day dashboard
-  and the separate 24-hour deployment count.
-  The live and preceding deployments were marked as rollback candidates.
-  The separate rollback permission check returned 403. Verify authority
-  before the production transition without performing a rollback.
-- Confirm R2 Standard and **account-wide** storage and operations for the
-  month. The [free tier](https://developers.cloudflare.com/r2/pricing/)
-  includes 10 GB-month, 1 million Class A and 10 million Class B operations.
-  Check the account, including other projects, again before each remote step.
-  Count in-flight, retained and missing objects, inventory pages, GETs,
-  HEADs, hosted traffic and retries. Software limits cannot cap a provider bill.
-- Verify existing read-only runtime access and a separately authorized
-  inventory, read and create-only staging context. The protected main-only
-  environment is not a PR writer. Keep secrets, captures and backups out of
-  builds, releases, logs and PRs. Use only standard
-  [public runners](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
+- Git deployments are disabled in [vercel.json](../vercel.json). Use only the
+  [existing project](https://vercel.com/zeros-projects-686e97fc/nbatools)
+  and an authorized deployment of the exact reviewed Git revision. For a
+  team-protected preview scope `NBATOOLS_DATA_GENERATION` and
+  `NBATOOLS_PREVIEW_CANDIDATE_MANIFEST` to that preview branch. Check anonymous
+  blocking and use [the preview verifier](../tools/preview_verification.py).
+  Production follows R2, with no generation or preview override. Keep only
+  the site reader there. Never upload a local working directory or worker state.
+- Before a release check account-wide [Vercel usage](https://vercel.com/zeros-projects-686e97fc/~/usage),
+  builds and deployments, R2 Standard storage and requests, and free public
+  GitHub runners. Allow for retries, other projects and restore operations.
+  No upgrades, paid requests, new hosting or overages. Confirm the previous
+  deployment remains available to the owner for Instant Rollback.
+- For this transition restore the verified worker at its original commit,
+  [renew and preserve it](data.md#verify-the-first-release), then independently
+  read it back. Run the [access check](https://github.com/Bet-Zero/nbatools/actions/workflows/daily-access.yml)
+  on the merged revision after CI. It checks both environment policies and
+  separate account identities using reads only. A successful read does not
+  prove write authority.
+- Deploy the reviewed main revision first. Before switching data, verify the
+  alias, website, old answers and accurate stale status. The rebuilt handlers
+  support the older generation. Require `/freshness` to report the deployed
+  `application_revision`, `active_generation` and `manifest_sha256`. Prevent
+  unrelated main changes until the manual release completes.
+- Dispatch [protected release](https://github.com/Bet-Zero/nbatools/actions/workflows/production-release.yml)
+  on main with `activate`, the new aggregate decision and a reviewed R2 snapshot
+  `epoch,bytes,classA,classB` from [the account query](../tools/operations_storage.py).
+  Use the oldest latest storage timestamp across buckets. Verify these figures
+  and the exact SHA before owner approval. The main-only `r2-publication` gate
+  requires the repository owner with no admin bypass. Use a fresh run, never
+  a rerun. A clean runner reproduces the private qualification, verifies
+  previous files, creates missing immutable objects and reassembles the
+  candidate by fresh reads. It checks the live alias, switches conditionally,
+  then compares four raw-record answers, health, freshness and readiness.
+- After success exercise both search paths, evidence, browser interactions,
+  errors and exports on desktop and mobile. Repeat default read-only setup
+  on a clean checkout. Then [enable and verify daily operation](data.md#daily-operation).
+  Record the release SHA, deployment, registration and first natural change here.
 
-[PR #859](https://github.com/Bet-Zero/nbatools/pull/859) installed the manual
-staging gate, checks and build suppression. [PR #860](https://github.com/Bet-Zero/nbatools/pull/860)
-pinned the corrected worker at main revision [`7930b22b`](https://github.com/Bet-Zero/nbatools/actions/runs/50817462366).
-[PR #861](https://github.com/Bet-Zero/nbatools/pull/861) at `a00b24ea`
-limited the continuation to 25 missing objects, 5,040,750 bytes, 4,300 reads
-and 50 list pages. It checks metadata and body in one GET per pass.
-All three ignored builds were canceled. The protected `r2-publication`
-environment must allow only main and require the owner without admin bypass.
-Keep its existing publication credentials and separate bucket-only
-`WORKER_RECOVERY_READ_ACCESS_KEY_ID` and `WORKER_RECOVERY_READ_SECRET_ACCESS_KEY`.
-[Staging run 50942029678](https://github.com/Bet-Zero/nbatools/actions/runs/50942029678)
-binds the [aggregate decision](data.md#protected-recovery-and-staging).
-Do not redispatch or rerun it. Require successful post-merge and exact
-worker CI before accessing storage. Confirm the
-exact worker, generation, manifest, capacity and recovery before approval.
-The fixed runner rechecks both older archives, the release archive, its live
-qualification and CI. It limits staging to 100 list pages, 6,500 reads and
-the approved increment within 250 creates and 60 MB. Recovery reads are
-separate. Require a new clean materialization and unchanged held pointer and
-ETag. A partial run confers no retry authority.
+### Rollback
 
-**Preview pairing.** Immediately recheck the protected project, serving alias,
-data pins, age and all due games before deployment. Use only the existing
-project. With an authenticated Git deployment, scope the two nonsecret
-candidate pins below to **Preview** on the exact reviewed branch and verify
-the Git SHA and target. Omit the production target. For CLI deployment
-use a fresh source-only directory, an authorized Vercel CLI session and
-the verified project and team IDs in `VERCEL_PROJECT_ID` and `VERCEL_ORG_ID`.
-Keep its authentication outside the archive. Preview targeting and an explicit
-project guard production. `--skip-domain` is documented for production aliases.
-Supply the approved full SHA and data pins as `revision`, `generation` and
-`manifest`. Keep the private preparation directory (`prepared`) and its
-independently approved digest (`approved_sha256`) outside the upload.
-Never pass a write credential to Vercel.
+Stop daily publishing before manual intervention. Preserve all versions and
+private evidence. The initial rollback anchor is
+`dpl_GPCV7jZKeBqZyjFsDAzKBQccCjio` with [backup 47599250351](https://github.com/Bet-Zero/nbatools/releases/tag/cloud-backup-47599250351).
+The [release adapter](../tools/production_release.py) contains the exact original
+pointer, ETag digest and independent answer fingerprint. All 791 R2 files
+matched the recovered archive on December 22. The original pointer SHA-256 is
+`fb3b1cdb58c7febf9da47974760870bbb75012b568dda37ca7d0cd7c2f14e68f`.
 
-```sh
-set -eu
-test "$(git rev-parse HEAD)" = "$revision"
-test -n "$VERCEL_PROJECT_ID"
-test -n "$VERCEL_ORG_ID"
-test -n "$generation"
-test -n "$manifest"
-worktree=$(mktemp -d)
-src="$worktree/site"
-mkdir "$src"
-git archive "$revision" -- . ':(exclude)docs' ':(exclude)tests' ':(exclude)data' ':(exclude).env*' > "$worktree/source.tar"
-tar -xf "$worktree/source.tar" -C "$src"
-DATA_SOURCE=local .venv/bin/python - "$prepared" "$approved_sha256" "$generation" "$manifest" <<'PY'
-import sys
-from pathlib import Path
-from tools.preview_storage import verify_deployment_pins
-verify_deployment_pins(Path(sys.argv[1]), *sys.argv[2:])
-PY
-vercel deploy "$src" --environment preview --skip-domain \
-  --meta "reviewedGitSha=$revision" --env DATA_SOURCE=r2 \
-  --env "NBATOOLS_DATA_GENERATION=$generation" \
-  --env "NBATOOLS_PREVIEW_CANDIDATE_MANIFEST=$manifest"
-```
-
-Confirm READY, the immutable project URL, build and function sizes, team-only
-access, unchanged production alias and disabled feedback. Before any search or
-builder lookup, use the existing approved authenticated session for that exact
-origin in a protected process. The verifier first requires an anonymous block.
-Use `preview_session(origin)` for a new session on managed networks. It uses
-the HTTPS proxy and certificate roots without ambient logins. The verifier
-checks the actual shell, two cold/warm pairs on matching workers, health,
-freshness, readiness, every sampled game ID and four independent answers.
-
-```python
-from tools.preview_verification import verify_candidate
-
-tree = prepared / "data/generations" / generation
-print(verify_candidate(session, origin, tree, manifest))
-```
-
-A warm first call, different workers or missing measurements leave cold behavior
-unproven. Never retry to select a favorable result. Check actual usage, latency,
-sizes, memory and concurrency. Pace desktop and phone checks within the public
-limit. Check both input paths, inspection, links, saves, exports and missing
-evidence. Recheck the held pointer and production identity. Stop on failure
-without promotion, schedule changes or object deletion.
-
-**Production authorization.** After a green preview, separately approve the
-exact code and compatible fresh release, protected backup, conditional
-activation, rollback and scheduler handoff. Recheck the served version, prior
-pointer bytes, ETag and last deployment. Review the integration diff first. Resolve the old
-`tools/delivery_scope.mjs` modify/delete conflict together with the rebuilt
-`vercel.json` that disables Git deployments. Account for the main-only preview
-workflow and its policy test when retiring the one-use staging path. Preserve
-the owner gate and reviewed recovery path. Keep legacy jobs until an explicit coordinated
-handoff. Verify the final merged application against the preview, renew data
-and register the reviewed [first release](data.md#verify-the-first-release)
-on the exact scheduled worker. Build production without preview or
-generation overrides. Hold traffic changes until the matching data and
-rollback are available. Test the initial switch and independent restore.
-The December 20 candidate returned 105 Wembanyama blocks in the offline
-switch from the December 4 backup. The verified rollback restored all prior
-pointer bytes, 82 blocks and the stale status. A stale ETag failed to write.
-Jokić's 2023–24 total remained 2,085 throughout.
-On failure stop updates, verify the prior manifest and restore the original
-pointer only if still owned. Use [Instant Rollback](https://vercel.com/docs/deployments/rollback-production-deployment)
-to the immediately preceding production deployment. Verify both identities,
-cutoff, answers and the actual freshness state. Never overwrite a competitor.
-
-The [manual trial](https://github.com/Bet-Zero/nbatools/actions/runs/48947914144)
-and [restore](https://github.com/Bet-Zero/nbatools/actions/runs/48955616332)
-passed. The [existing monitor](https://github.com/Bet-Zero/nbatools/actions/runs/48987506543)
-reported a readiness failure on the December 4 generation. Scheduled delivery
-is unproven. Replace the trial, monitor and restore schedules together with the
-[disabled handoff](data.md#disabled-operations) after verifying delivery,
-protected storage and permissions. Preserve the manual publication environment.
-Give the approved scheduled worker only inventory, reading, immutable creation and
-conditional pointer access, with separate private backup access and no deletion.
-The running site uses read-only credentials. Daily jobs need neither a code
-deployment nor owner review. Keep retention in simulation. Accept live operation
-only after the next real automatic update is visible on the website within
-24 hours of game completion. Check missed-job alerts, retry behavior,
-backup restoration and fresh read-only initialization against the activated
-generation before closing out the original worker.
+A failed first live check restores those bytes conditionally. For an interrupted
+first switch dispatch the same protected workflow with `restore`, the identical
+decision and a fresh account reading. It refuses a different successor. For
+later updates use the [private journal](data.md#daily-operation) and that update's
+own verified predecessor. Never force a pointer or reuse an old ETag.
+Restore data before returning to an older incompatible application. In Vercel
+use [Instant Rollback](https://vercel.com/docs/deployments/rollback-production-deployment)
+to the previous production deployment. Recheck the alias, cutoff, actual
+freshness and representative answers. The December 4 baseline has 82
+Wembanyama blocks, a 17–5 Lakers record and 2,085 Jokić points in 2023–24.
 
 ## Expansion checkpoint
 
@@ -357,13 +262,8 @@ passed. Claude reproduced the held snapshot and [offline actions](#reproduce-the
 The separate clocks rebuild and hosted behavior were outside that verification.
 The agreed foundation is complete. Keep [pandas](#local-calculator-comparison).
 
-Resume at the [release decision](#release-decision). The exact preview worker
-is on `codex/nba-release-renewal-production-gate`. Use
-`codex/nba-preview-recovery-production-gate` for the backup helper, inert
-templates and these instructions. The December 13
-release checkpoint `721f5f4a`, including the isolated worker and recovery
-tools, is already an ancestor of the accepted revision. Preserve that branch,
-the accepted branch, the old site's schedules and the separate publication gate.
+Use the [release checkpoint](#release-decision) for operations. The accepted
+statistical scope and future product work are separate from deployment.
 
 For future work, the review notes conservative bounds for omitted subjects,
 extremes and disputed non-shot credits, window cost as conflicts grow,

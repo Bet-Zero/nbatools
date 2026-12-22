@@ -35,8 +35,8 @@ The rest is for the builder. Sections 2–3 cover the starting code and architec
 
 ## 2. Start from the right code
 
-Repository · [Bet-Zero/nbatools](https://github.com/Bet-Zero/nbatools)  
-Verified rebuild · [721f5f4acb9df2c793c4b9e5eaf646849469be2d](https://github.com/Bet-Zero/nbatools/commit/721f5f4acb9df2c793c4b9e5eaf646849469be2d)  
+Repository · [Bet-Zero/nbatools](https://github.com/Bet-Zero/nbatools)<br>
+Verified rebuild · [721f5f4acb9df2c793c4b9e5eaf646849469be2d](https://github.com/Bet-Zero/nbatools/commit/721f5f4acb9df2c793c4b9e5eaf646849469be2d)<br>
 Review branch · [codex/nba-tools-review-20261213-production-gate](https://github.com/Bet-Zero/nbatools/tree/codex/nba-tools-review-20261213-production-gate)
 
 At plan time the review branch points to the rebuild above. `main` points to `d4a07e38`, which predates it. The [original roadmap](https://github.com/Bet-Zero/nbatools/blob/d4a07e389befaec1baa4489c1a63a76803dd8e51/ROADMAP.md) gives product context. Its [earlier execution plan](https://github.com/Bet-Zero/nbatools/blob/d4a07e389befaec1baa4489c1a63a76803dd8e51/working/nba-tools-completion-program/execution-plan.md) was closed. Preserve its product commitments and useful tests. Do not restart its work packages or substitute its wording scoreboard for this work.
