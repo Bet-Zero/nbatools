@@ -567,6 +567,8 @@ def test_freshness_keeps_one_cache_and_refresh_log_during_rollover(tmp_path, mon
     objects = old | {key: value for key, value in latest.items() if key != pointer_key}
     _configure_managed_cache(monkeypatch, tmp_path, FakeR2Client(objects))
     monkeypatch.setattr(_seasons, "_LATEST_SERVED_CACHE", {})
+    monkeypatch.setenv("VERCEL_GIT_COMMIT_SHA", "c" * 40)
+    monkeypatch.setenv("RECOVERY_ACCESS_KEY_ID", "never-send-this")
     with data_generation_context():
         old_path = data_path(path)
 
@@ -595,6 +597,9 @@ def test_freshness_keeps_one_cache_and_refresh_log_during_rollover(tmp_path, mon
     assert status == 200
     assert result["seasons"][0]["season"] == "2023-24"
     assert result["last_refresh_at"] == "2024-04-11T13:00:00"
+    assert result["manifest_sha256"] == json.loads(old[pointer_key])["manifest_sha256"]
+    assert result["application_revision"] == "c" * 40
+    assert "never-send-this" not in json.dumps(result)
     assert not old_path.exists()
 
 

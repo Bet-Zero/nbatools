@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import re
 from http import HTTPStatus
 from typing import Any
 
@@ -38,9 +40,20 @@ def routes_response() -> tuple[int, dict[str, Any]]:
 
 def freshness_response() -> tuple[int, dict[str, Any]]:
     """Return the freshness endpoint response."""
+    from nbatools.data.data_source import current_data_manifest_sha256, data_generation_context
     from nbatools.data.freshness import build_freshness_info
 
-    return HTTPStatus.OK, build_freshness_info().to_dict()
+    if os.getenv("VERCEL_ENV") != "production":
+        return HTTPStatus.OK, build_freshness_info().to_dict()
+    # Read the pointer once. A switch during this request must never pair an
+    # earlier cutoff with the next manifest. Only expose public release IDs.
+    with data_generation_context():
+        response = build_freshness_info().to_dict()
+        response["manifest_sha256"] = current_data_manifest_sha256()
+        revision = os.getenv("VERCEL_GIT_COMMIT_SHA", "")
+        if re.fullmatch("[0-9a-f]{40}", revision):
+            response["application_revision"] = revision
+        return HTTPStatus.OK, response
 
 
 def readiness_response() -> tuple[int, dict[str, Any]]:
