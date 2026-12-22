@@ -1,8 +1,14 @@
 """The preview installer can neither schedule nor activate a release."""
 
+import ast
 import subprocess
+from contextlib import closing
+from io import BytesIO
 from pathlib import Path
+from textwrap import dedent
+from types import SimpleNamespace
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -87,3 +93,81 @@ def test_protected_preview_operates_only_from_reviewed_main():
             "continue-on-error",
         )
     )
+
+
+def resume_checks():
+    script = PATH.read_text().split("<<'PY'\n")[-1].split("\n          PY")[0]
+
+    tree = ast.parse(dedent(script))
+    nodes = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.ClassDef))
+        and node.name in {"PairedReads", "meter"}
+    ]
+    env = dict(
+        BytesIO=BytesIO,
+        closing=closing,
+        counts=dict(GET=0, LIST=0, HEAD=0, PUT=0),
+        reading=False,
+        outgoing=0,
+    )
+    exec(compile(ast.Module(body=nodes, type_ignores=[]), "<resume>", "exec"), env)
+    return env
+
+
+def test_resume_checks_one_real_response_per_pair_and_never_reuses_across_passes():
+    requests = []
+
+    def fetch(**kw):
+        requests.append(kw)
+        return dict(Body=BytesIO(bytes([len(requests)])), ContentLength=1, Metadata={"marker": "x"})
+
+    client = resume_checks()["PairedReads"](SimpleNamespace(get_object=fetch))
+    obj = dict(Bucket="test", Key="generations/one/item")
+    for i in (1, 2):
+        assert client.head_object(**obj)["Metadata"]["marker"] == "x"
+        with pytest.raises(ValueError):
+            client.get_object(Bucket="test", Key="metadata/active_generation.json")
+        with pytest.raises(ValueError):
+            client.boundary()
+        with closing(client.get_object(**obj)["Body"]) as body:
+            assert body.read() == bytes([i])
+        client.boundary()
+    assert requests == [obj, obj]
+    assert client.get_object(**obj)["Body"].read() == bytes([3])
+    with pytest.raises(ValueError):
+        client.head_object(Bucket="test", Key="metadata/active_generation.json")
+
+
+@pytest.mark.parametrize("size", [2, 500_000_001])
+def test_resume_rejects_truncation_and_excess_before_trusting_metadata(size):
+    body = BytesIO(b"x")
+    remote = SimpleNamespace(get_object=lambda **kw: dict(Body=body, ContentLength=size))
+    with pytest.raises(ValueError):
+        resume_checks()["PairedReads"](remote).head_object(Bucket="test", Key="generations/x/a")
+    assert body.closed
+
+
+def test_resume_enforces_remaining_allowance_at_transport():
+    def request(method, length=1, query=""):
+        return SimpleNamespace(method=method, url=query, headers={"Content-Length": str(length)})
+
+    for name, limit, probe in [
+        ("GET", 4300, request("HEAD")),
+        ("LIST", 50, request("GET", query="?list-type=2")),
+        ("PUT", 25, request("PUT")),
+    ]:
+        env = resume_checks()
+        env["counts"][name] = limit - 1
+        env["meter"](probe)
+        with pytest.raises(ValueError):
+            env["meter"](probe)
+    env = resume_checks()
+    env["meter"](request("PUT", 5_040_750))
+    with pytest.raises(ValueError):
+        env["meter"](request("PUT"))
+    env = resume_checks()
+    env["reading"] = True
+    with pytest.raises(ValueError):
+        env["meter"](request("PUT"))
