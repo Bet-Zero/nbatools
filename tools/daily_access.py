@@ -152,6 +152,24 @@ def prove_permissions(client):
     print("Rollback copy and expected permissions verified.", flush=True)
 
 
+def release_capacity(usage):
+    """Give the owner conservative bounds without logging individual account readings."""
+    usage.check()
+
+    def ceiling(value, unit):
+        return ((value + unit - 1) // unit) * unit
+
+    values = (
+        int(usage.observed.timestamp()) // 300 * 300,
+        ceiling(usage.size, 100_000_000),
+        ceiling(usage.class_a, 1_000),
+        ceiling(usage.class_b, 10_000),
+    )
+    snapshot = ",".join(map(str, values))
+    storage.Usage.manual(snapshot)
+    return snapshot
+
+
 def check_role(role):
     # Compare fingerprints between steps without passing a key to another step.
     work = Path(os.environ["RUNNER_TEMP"])
@@ -171,6 +189,7 @@ def check_role(role):
         prove_permissions(client)
         if role == "DAILY":
             release.original(client)
+            print("Verified R2 release bounds", release_capacity(usage), flush=True)
     store._write_once(work / f"nba-{role}.identity", fingerprint)
 
 
