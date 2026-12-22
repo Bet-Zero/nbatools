@@ -360,7 +360,7 @@ digest and observation time in the protected worker's `QUALIFIED` pins. Use
 There is no daily registration or frontend deployment.
 
 Keep the restored tree and `qualification.json` private. The [installed
-workflow](https://github.com/Bet-Zero/nbatools/blob/7930b22b126f9eeb8976faeae95ac08d36a02458/.github/workflows/preview-stage.yml)
+workflow](https://github.com/Bet-Zero/nbatools/blob/a00b24eaa0c907987491b107693251e792e4c3b6/.github/workflows/preview-stage.yml)
 is the only first-preview writer. It uses the [bounded adapter](../tools/preview_storage.py)
 and the existing owner gate. A local rehearsal does not authorize a remote write.
 Never use runtime keys for writes or send private material to builds or artifacts.
@@ -410,12 +410,20 @@ when preserving just the initial pair. The index is written last. Keep its
 digest separately protected. Only the complete aggregate goes into the
 [manual dispatch](development.md#release-decision).
 
-Restore the index with `worker_recovery.Recovery(reader).fetch(approved)`.
-Use `Recovery(reader).resume(pin, new_store)` on the exact corresponding
-checkout. For the latest worker, fetch the release decision and use its
-`worker` digest. Expired or replayed workers allow recovery only. Verify
-the exact generation, evidence and answers in a new environment before
-releasing any earlier copy.
+For the initial three workers, take the aggregate digest from the title of
+[run 50942029678](https://github.com/Bet-Zero/nbatools/actions/runs/50942029678)
+on `7930b22b`. A protected replacement runner uses just the recovery reader.
+Parse the verified JSON from `worker_recovery.Recovery(reader).fetch(approved)`.
+Fetch its `release` decision the same way and verify its `qualification` object.
+Use the release worker's reader to fetch the archive by its digest with
+`fetch(pin, MAX_CHECKPOINT)`. Use the index's `seed` or `historical` digest,
+or the decision's `worker` digest for 424 games. In the matching original
+checkout, run `python -m tools.restore_references`, then
+`python -m tools.daily_handoff resume NEW_STORE PRIVATE.zip --sha256 HASH`
+with the verified private archive and that digest.
+Expiry blocks staging
+but permits restoring a worker to collect new live evidence. Check the exact
+generation and answers before releasing any earlier copy.
 
 After separate scheduler authorization, wrap one serialized initialize or
 worker job in `with recovery.session(new_vault, initialize=first_run) as save:`.

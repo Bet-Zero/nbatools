@@ -176,12 +176,30 @@ build size, placement, cache reuse, cost or speed.
 on `codex/nba-release-renewal-production-gate`. Its [manual CI](https://github.com/Bet-Zero/nbatools/actions/runs/50812729768)
 and 387 database tests passed. The December 21 live qualification of
 `daily-current-138cc28e1416bd05f70c3455` covers 424 games through December 20.
-All three checkpoints, the signed storage client and clean database readback
-passed locally. The rehearsal required 42,815,145 new bytes in 212 objects,
-5,768 database reads and one simulated inventory page. Keep the private
-archives until independent R2 recovery succeeds. Neither staging nor hosted
-verification follows from this rehearsal. Recheck qualification before use. The
-first missing prior-day game or a schedule older than 24 hours blocks staging.
+The 355-, 414- and 424-game checkpoints and private evidence are in
+[worker recovery](data.md#protected-recovery-and-staging). A separate reader
+restored all three from R2 into empty directories on their original commits
+and reproduced the release qualification and API samples.
+[Run 50947520118](https://github.com/Bet-Zero/nbatools/actions/runs/50947520118)
+repeated recovery on a clean GitHub runner and verified all 990 files.
+After an R2 HTTP 500 interrupted the first run, only missing objects were
+created. The two runs added 212 objects (42,815,145 bytes) in total.
+The December 4 pointer and production deployment stayed unchanged.
+
+For [read-only initialization](data.md#read-only-development) on a fresh
+checkout of the revision above, use `--pin` with the listed generation and
+manifest SHA-256
+`b3ec4074617fed28543242f337eb26bff4de27b22c3c3e54f7b277aba8e7d122`.
+The default command still follows production. No recovery key is needed.
+
+Vercel preview `dpl_7LWciHX99WtZwTWo92j35ctE7gaK` passed
+anonymous blocking and authenticated service checks. Cold and repeat searches
+took 3.30/0.32 s in English and 2.26/0.25 s via the structured API.
+Hosted Chromium checks passed at 1366 and 375 px with keyboard and touch.
+Across 99 logged requests, the maximum server time was 4.72 s and the highest
+reported process memory was 303 MiB. Quarter and action coverage is limited.
+Keep this preview pinned for review. Renew the release for production.
+The first missing prior-day game or a schedule older than 24 hours blocks staging.
 A fresh Codex environment verified [read-only development](data.md#read-only-development)
 against all 791 files of the held December 4 generation. Keep the restricted
 worker, original inputs, qualification and component checksums out of the
@@ -191,10 +209,11 @@ application bucket. Reproduce any earlier worker on its exact original checkout.
   preview R2 configuration. Confirm permitted use and remaining builds,
   invocations, CPU, memory, transfer and daily deployments before staging.
   The project uses 10 functions against the recorded limit of 12. The daily
-  limit is 100 deployments. The usage response did not establish headroom.
+  limit is 100 deployments. Use the rolling 30-day dashboard
+  and the separate 24-hour deployment count.
   The live and preceding deployments were marked as rollback candidates.
   The separate rollback permission check returned 403. Verify authority
-  without performing a rollback.
+  before the production transition without performing a rollback.
 - Confirm R2 Standard and **account-wide** storage and operations for the
   month. The [free tier](https://developers.cloudflare.com/r2/pricing/)
   includes 10 GB-month, 1 million Class A and 10 million Class B operations.
@@ -210,13 +229,17 @@ application bucket. Reproduce any earlier worker on its exact original checkout.
 [PR #859](https://github.com/Bet-Zero/nbatools/pull/859) installed the manual
 staging gate, checks and build suppression. [PR #860](https://github.com/Bet-Zero/nbatools/pull/860)
 pinned the corrected worker at main revision [`7930b22b`](https://github.com/Bet-Zero/nbatools/actions/runs/50817462366).
-Both ignored builds were canceled. The protected `r2-publication`
+[PR #861](https://github.com/Bet-Zero/nbatools/pull/861) at `a00b24ea`
+limited the continuation to 25 missing objects, 5,040,750 bytes, 4,300 reads
+and 50 list pages. It checks metadata and body in one GET per pass.
+All three ignored builds were canceled. The protected `r2-publication`
 environment must allow only main and require the owner without admin bypass.
 Keep its existing publication credentials and separate bucket-only
 `WORKER_RECOVERY_READ_ACCESS_KEY_ID` and `WORKER_RECOVERY_READ_SECRET_ACCESS_KEY`.
-Only dispatch `preview-stage.yml` once from the reviewed main revision with
-the [aggregate decision](data.md#protected-recovery-and-staging). Require successful
-post-merge and exact worker CI before dispatch. Confirm the
+[Staging run 50942029678](https://github.com/Bet-Zero/nbatools/actions/runs/50942029678)
+binds the [aggregate decision](data.md#protected-recovery-and-staging).
+Do not redispatch or rerun it. Require successful post-merge and exact
+worker CI before accessing storage. Confirm the
 exact worker, generation, manifest, capacity and recovery before approval.
 The fixed runner rechecks both older archives, the release archive, its live
 qualification and CI. It limits staging to 100 list pages, 6,500 reads and
