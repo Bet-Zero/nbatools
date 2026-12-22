@@ -201,19 +201,95 @@ def test_first_live_successor_needs_separate_independent_registration(job, monke
             assert store.read(first / worker.HEAD)["receipt_sha256"] == key
 
 
-def test_one_disabled_scheduler_template_covers_every_dispatch_slot():
+def test_single_scheduler_template_is_sealed_and_guards_the_only_daily_writer():
     import re
+    import subprocess
 
-    path = store.ROOT / "tools/daily-core-refresh.yml.disabled"
-    text = path.read_text()
-    assert not (store.ROOT / ".github/workflows/daily-core-refresh.yml").exists()
+    import yaml
+
+    from tools import schedule_release as schedule
+
+    assert worker.publication.SCHEDULED_BUCKET is None
+    assert "      false &&\n" in schedule.TEMPLATE.read_text()
+    if schedule.WORKFLOW.exists():
+        text = schedule.WORKFLOW.read_text()
+        env = yaml.load(text, Loader=yaml.BaseLoader)["jobs"]["maintenance"]["env"]
+        assert (
+            text
+            == schedule.Binding(
+                env["REVIEWED_CODE"],
+                env["ACTIVATION"],
+                env["APPROVED_DECISION"],
+                env["FIRST_GENERATION"],
+                env["FIRST_MANIFEST"],
+                env["FIRST_PUBLISHED_AT"],
+            ).render()
+        )
+        active = [f for f in schedule.WORKFLOW.parent.glob("*.yml") if "cron:" in f.read_text()]
+        assert active == [schedule.WORKFLOW]
+    else:
+        text = schedule.Binding(
+            CODE,
+            "1234",
+            "b" * 64,
+            "daily-current-" + "3" * 24,
+            "a" * 64,
+            "2026-12-22T15:00:00+00:00",
+        ).render()
+    workflow = yaml.load(text, Loader=yaml.BaseLoader)
+    assert set(workflow["on"]) == {"schedule", "workflow_dispatch"}
+    assert set(workflow["permissions"].values()) == {"read"}
+    assert workflow["concurrency"] == {
+        "group": "r2-data-publication",
+        "cancel-in-progress": "false",
+    }
+    assert workflow["on"]["schedule"] == [
+        {"cron": "17 9 * * *", "timezone": "America/New_York"},
+        {"cron": "17 13 * * *", "timezone": "America/New_York"},
+        {"cron": "47 */2 * * *"},
+        {"cron": "43 11 1 * *"},
+    ]
     assert re.findall(r'cron: "([^"]+)"', text) == list(worker.SLOTS)
-    assert text.count("timezone: America/Detroit") == 2
+    inputs = workflow["on"]["workflow_dispatch"]["inputs"]
+    assert list(inputs) == ["operation"] and inputs["operation"]["options"] == [
+        "verify",
+        "initialize",
+    ]
+    (job,) = workflow["jobs"].values()
+    assert job["environment"] == "nbatools-daily" and job["runs-on"] == "ubuntu-latest"
+    assert "false &&" not in job["if"]
+    for term in (
+        "Bet-Zero/nbatools",
+        "refs/heads/main",
+        "github.run_attempt == 1",
+        "github.actor_id == '205859440'",
+    ):
+        assert term in job["if"]
+    steps = job["steps"]
+    assert steps[0]["with"]["ref"] == "${{ env.REVIEWED_CODE }}"
+    assert steps[0]["with"]["persist-credentials"] == "false"
+    assert "secrets." not in str(steps[:4])
+    assert "s.authorize(" in steps[3]["run"]
     assert "--extra dev --extra api" in text
-    assert "if: ${{ false }}" in text
-    assert "contents: read" in text and "cancel-in-progress: false" in text
-    assert all(term not in text for term in ["secrets.", "upload-artifact", "contents: write"])
-    assert "tools.daily_worker slot" in text and worker.publication.SCHEDULED_BUCKET is None
+    assert all(
+        term not in text
+        for term in ("upload-artifact", "continue-on-error", "secrets.R2_PUBLICATION")
+    )
+    for step in steps:
+        if "uses" in step:
+            assert re.fullmatch("actions/[a-z-]+@[a-f0-9]{40}", step["uses"])
+        script = step.get("run", "")
+        assert "${{" not in script
+        subprocess.run(["bash", "-n"], input=script, text=True, check=True)
+        if "DAILY_ACCESS_KEY_ID" in str(step):
+            assert step["if"] == (
+                "github.event_name == 'schedule' && (github.event.schedule == '17 9 * * *' "
+                "|| github.event.schedule == '17 13 * * *')"
+            )
+            assert "tools.daily_runner update" in script
+        if "daily_runner monitor" in script or "daily_runner restore" in script:
+            assert "BACKUP_ACCESS_KEY_ID" in str(step) and "RECOVERY_" not in str(step)
+    assert text.count("secrets.DAILY_ACCESS_KEY_ID") == 1
 
 
 def test_protected_claim_records_final_writes_and_deduplicates(job, monkeypatch):

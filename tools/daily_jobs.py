@@ -124,7 +124,7 @@ def _claim(path, base, due):
     return saved
 
 
-def missed_slots(vault, code, since, now):
+def missed_slots(vault, code, since, now, *, updates_only=False):
     """Find a silent scheduler gap even on an off day with healthy answers."""
     if since.utcoffset() is None or now.utcoffset() is None or since > now:
         raise ValueError("Invalid scheduler handoff time")
@@ -153,6 +153,11 @@ def missed_slots(vault, code, since, now):
         if stamp >= since
     ):
         missed["update"] = retry.isoformat()
+
+    # Read-only checks leave no claim in protected storage. Those deliveries
+    # are verified separately against GitHub's own scheduled run history.
+    if updates_only:
+        return missed
 
     previous = slot("monitor", now)[0] - timedelta(hours=2)
     if previous >= since and state("monitor", previous) not in {"healthy", "failed"}:

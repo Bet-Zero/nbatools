@@ -103,7 +103,7 @@ def _commit(vault, before, head):
     worker_recovery.flush()
 
 
-def initialize(root, vault):
+def initialize(root, vault, *, initial_answers=None):
     """One-time handoff of the exact, independently qualified product."""
     handoff._separate(root, vault)
     pointer = store.read(root / store.POINTER)
@@ -122,6 +122,11 @@ def initialize(root, vault):
     saved = handoff.checkpoint(root, initial / "worker.zip")
     head = _record(root, vault, initial, saved)
     head["initialized_at"] = datetime.now(UTC).isoformat()
+    if initial_answers is not None:
+        path = root / "backups" / pointer["generation_id"] / "generation.zip"
+        if store.archive_pins(path) != (pointer["manifest_sha256"], initial_answers):
+            raise ValueError("The registered answers differ from the independent archive")
+        head["answers_sha256"] = initial_answers
     if head["receipt_sha256"] != key:
         raise ValueError("Worker advanced during first handoff")
     _commit(vault, None, head)
@@ -361,8 +366,18 @@ def run(root, vault, task, *, at=None, replay=None, exact=None, scheduled=None):
             raise ValueError("An interrupted switch requires the protected update worker")
         head = _reconcile(root, vault, head, scheduled)
         previous, pins = _load(root, vault, head, scheduled=bool(scheduled))
+        phase = "state"
 
         def advance(root, **source):
+            nonlocal phase
+            if scheduled and publication._active.get() is scheduled.client:
+                live_service.identity(
+                    live_service.status(),
+                    head["code_sha"],
+                    previous["generation_id"],
+                    previous["manifest_sha256"],
+                )
+            phase = "acquisition"
             ledger = root / "cache/ledger.json"
             prior_cache = store.digest(ledger) if ledger.exists() else None
             try:
@@ -376,6 +391,7 @@ def run(root, vault, task, *, at=None, replay=None, exact=None, scheduled=None):
                     # A disposable worker can hit a source timeout or budget.
                     # Carry progress and integrity holds into the next bounded
                     # slot without moving the verified publication.
+                    phase = "backup"
                     retry = vault / uuid4().hex
                     retry.mkdir(mode=0o700)
                     saved = handoff.checkpoint(root, retry / "worker.zip")
@@ -384,13 +400,16 @@ def run(root, vault, task, *, at=None, replay=None, exact=None, scheduled=None):
                         head,
                         dict(head, retry=dict(directory=retry.name, sha256=saved["sha256"])),
                     )
+                    phase = "acquisition"
                 raise
+            phase = "verification"
             if result["state"] == "unchanged":
                 if scheduled:
                     monitor(root, checked=None)
                 return result
             if result.get("state") != "verified":
                 raise ValueError("Unexpected daily worker outcome")
+            phase = "publication"
             directory = vault / uuid4().hex
             try:
                 directory.mkdir(mode=0o700)
@@ -441,7 +460,7 @@ def run(root, vault, task, *, at=None, replay=None, exact=None, scheduled=None):
                         local.update(state="failed", missed_slots=missed)
             return local
 
-        return jobs.run(
+        outcome = jobs.run(
             root,
             task,
             at=at,
@@ -452,6 +471,9 @@ def run(root, vault, task, *, at=None, replay=None, exact=None, scheduled=None):
             claims=vault,
             scheduled=bool(scheduled),
         )
+        if scheduled and outcome["state"] == "failed":
+            outcome["failure_stage"] = phase
+        return outcome
 
 
 def main():
