@@ -1,3 +1,4 @@
+import WideTable from "./WideTable";
 import RetryButton from "../RetryButton";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { GameRequest, Metric } from "../../api/search";
@@ -242,7 +243,7 @@ export default function Person({
               )}
             </>
           )}
-          <div className="pan">
+          <WideTable owner={row} label="statistics">
             <table>
               <thead>
                 <tr>
@@ -270,7 +271,7 @@ export default function Person({
                 ))}
               </tbody>
             </table>
-          </div>
+          </WideTable>
         </>
       )}
       <div hidden={full && !context}>

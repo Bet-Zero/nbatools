@@ -269,12 +269,7 @@ def _translate(query: str, resolver: Resolver):
             raise Clarification("Whose statistics would you like?")
         text = re.sub(r"\b(?:stats|statistics)\b", " ", text)
         if not any(word in _STATS for word in text.split()):
-            if (
-                basis == "game"
-                and not context.period
-                and not scope.split_by_player
-                and not sequence
-            ):
+            if basis == "game" and not context.period and not sequence:
                 slots.metrics.extend(
                     ("pts", "reb", "ast", "stl", "blk", "tov", "fg_pct", "fg3_pct", "ft_pct")
                 )
@@ -322,7 +317,6 @@ def _translate(query: str, resolver: Resolver):
         and named
         and not rank
         and not (sequence or limits or attempts or count_unit or game_extreme)
-        and not scope.split_by_player
         and basis == "game"
         and not context.period
         and group == scope.subject

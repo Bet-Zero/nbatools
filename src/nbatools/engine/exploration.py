@@ -8,6 +8,7 @@ from nbatools.data.basketball import _roles
 from nbatools.data.data_source import DataSourceError
 from nbatools.data.period_samples import period_scores
 from nbatools.data.player_games import BOX, CoverageGap, load_player_season, team_rows
+from nbatools.engine.analysis import AnalysisRequest
 from nbatools.engine.models import PlayerGameRequest, Presence, Season
 from nbatools.engine.summary import SHOTS, measurement, number
 
@@ -92,15 +93,19 @@ def related_line(sample):
 def counterpart(request):
     """Only flip a simple same-side predicate, never a clock, nested rule or floor."""
     if (
-        type(request) is not PlayerGameRequest
+        type(request) not in (PlayerGameRequest, AnalysisRequest)
         or request.split_by_player
         or request.sequence
         or request.basis != "game"
         or request.period
         or request.end_season
-        or request.groups != ("player",)
-        or len(request.player_ids or ()) != 1
-        or request.calculation not in ("average", "rate")
+        or request.groups != (request.subject,)
+        or len(getattr(request, request.subject + "_ids") or ()) != 1
+        or request.calculation not in ("average", "rate", "total", "record")
+        or (
+            isinstance(request, AnalysisRequest)
+            and (request.analysis.minimums or request.analysis.having or request.analysis.top)
+        )
         or request.minimum != 1
         or request.rank
         or request.limit
@@ -117,6 +122,15 @@ def counterpart(request):
     return request.model_copy(
         update={"steps": tuple(other if s is person else s for s in request.steps)}
     )
+
+
+def measured(row):
+    return row.get("values") or {"primary": row["value"]}
+
+
+def differences(a, b):
+    """First minus second at source precision, for columns measured on both sides."""
+    return {k: value - b[k] for k, value in a.items() if value is not None and b.get(k) is not None}
 
 
 def compare_subjects(request, rows):
@@ -141,15 +155,8 @@ def compare_subjects(request, rows):
     if set(indexed) != set(ids) or any("line" not in row for row in rows):
         return None
 
-    def measured(row):
-        return row.get("values") or {"primary": row["value"]}
-
     a, b = (measured(indexed[i]) for i in ids)
-    signed = {
-        key: value - b[key]
-        for key, value in a.items()
-        if value is not None and b.get(key) is not None
-    }
+    signed = differences(a, b)
     if not signed:
         return None
     return dict(

@@ -296,13 +296,14 @@ export default function App() {
       onOpen: (page: SearchPage) => void search(page, "open"),
       onPage: (page: SearchPage) => void search(page, "page"),
     };
+    const english = source && "query" in source ? source.query : undefined;
     const shared = {
       manage,
       steps,
       back,
       bookmarked: duplicate,
       save: bookmark,
-      english: source && "query" in source ? source.query : undefined,
+      english,
       edit: () => editSearch(current.request),
       ask: (query: string) => {
         transfer.reset();
@@ -325,7 +326,7 @@ export default function App() {
           key={key}
           {...shared}
           result={compact}
-          wording={shared.english ?? wordingFor(compact)}
+          wording={english ?? wordingFor(compact)}
         />
       );
     if (board)

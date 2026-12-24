@@ -1,5 +1,8 @@
+import catalog from "../../api/statLines.json";
+import { primary } from "../../lib/statLines";
 import { seasonName } from "../../lib/search";
 import type {
+  ColumnId,
   GameRequest,
   GameResult,
   Metric,
@@ -53,6 +56,51 @@ export function venueFilter(q: GameRequest) {
 export function resultFilter(q: GameRequest) {
   return q.steps.find((s) => "wl" in s)?.wl;
 }
+export const splitKeys = (Object.keys(catalog) as ColumnId[]).filter((k) => {
+  const c = catalog[k];
+  return (
+    (labels[c.metric] || c.metric === "win_pct") &&
+    ["average", "total", "rate"].includes(c.calculation)
+  );
+});
+export function withMeasures(
+  q: GameRequest,
+  measures: ColumnId[],
+): GameRequest {
+  return {
+    ...q,
+    ...primary(measures[0]),
+    analysis: {
+      version: "1",
+      within: [],
+      minimums: [],
+      having: [],
+      ...q.analysis,
+      measures,
+    },
+  };
+}
+export function titleFor(k: ColumnId) {
+  const spec = catalog[k];
+  return k === "win_pct"
+    ? "Win %"
+    : k.startsWith("total_")
+      ? "Total " + spec.unit
+      : labels[spec.metric] || spec.unit;
+}
+export function splitTitle(q: GameRequest) {
+  if (q.analysis) return q.analysis.measures.map(titleFor).join(" · ");
+  if (q.calculation === "record") return "W–L";
+  if (q.calculation === "total") return "Total " + q.metric.toUpperCase();
+  if (q.metric === "win_pct") return "Win %";
+  return labels[q.metric];
+}
+function surname(name?: string) {
+  return name
+    ?.replace(/ (?:Jr\.?|Sr\.?|II|III|IV|V)$/i, "")
+    .split(" ")
+    .at(-1);
+}
 export function splitInfo(result: GameResult) {
   const q = result.request,
     p = participant(q),
@@ -60,7 +108,7 @@ export function splitInfo(result: GameResult) {
   const name =
     result.identities?.players.find((x) => x.id === id)?.name ||
     "Player #" + id;
-  const last = name.split(" ").at(-1);
+  const last = surname(name);
   const selected = q.split_by_player ? "with and without" : p?.state || "with";
   const wl = resultFilter(q),
     venue = venueFilter(q);
@@ -68,13 +116,18 @@ export function splitInfo(result: GameResult) {
     (venue ? venue + " " : "") +
     (wl === "W" ? "wins" : wl === "L" ? "losses" : "games");
   const player =
-    result.rows[0]?.player_name ||
-    result.counterpart?.rows[0]?.player_name ||
-    result.identities?.players.find((x) => x.id === q.player_ids?.[0])?.name;
+    q.subject === "team"
+      ? result.rows[0]?.team_name ||
+        result.counterpart?.rows[0]?.team_name ||
+        result.identities?.teams.find((x) => x.id === q.team_ids?.[0])?.name
+      : result.rows[0]?.player_name ||
+        result.counterpart?.rows[0]?.player_name ||
+        result.identities?.players.find((x) => x.id === q.player_ids?.[0])
+          ?.name;
   const title =
-    player?.split(" ").at(-1) +
+    (q.subject === "team" ? player : surname(player)) +
     " " +
-    labels[q.metric] +
+    splitTitle(q) +
     " " +
     (selected === "without"
       ? "w/o"
@@ -135,19 +188,23 @@ export function inline(r: GameResult) {
     r.drill == null &&
     !r.has_more &&
     !r.offset &&
-    !q.analysis &&
-    (q.calculation === "average" || q.calculation === "rate") &&
-    q.player_ids?.length === 1 &&
-    q.group_by === "player" &&
+    (!q.analysis ||
+      (!q.analysis.having.length &&
+        !q.analysis.minimums.length &&
+        q.analysis.measures.every((k) => splitKeys.includes(k)))) &&
+    ["average", "rate", "total", "record"].includes(q.calculation) &&
+    (q.subject === "team"
+      ? q.team_ids?.length === 1
+      : !q.team_ids && q.player_ids?.length === 1) &&
+    q.group_by === (q.subject ?? "player") &&
     !q.period &&
     !q.sequence &&
-    !q.team_ids &&
     !q.opponent_ids &&
     !q.start_date &&
     !q.end_date &&
     !q.end_season &&
     !q.game_ids &&
-    labels[q.metric] &&
+    (labels[q.metric] || q.metric === "win_pct") &&
     (q.split_by_player || r.counterpart) &&
     q.steps.every((s) => "wl" in s || "venue" in s || "player_id" in s) &&
     r.rows.length &&
@@ -175,11 +232,20 @@ const counting: Record<string, string> = {
 export function wordingFor(r: GameResult) {
   const { player, name, selected, outcome } = splitInfo(r);
   const q = r.request;
-  const metric =
-    q.calculation === "rate"
-      ? labels[q.metric]
-      : (Object.keys(counting).find((k) => counting[k] === q.metric) ||
-          "plus minus") + " per game";
+  const metric = q.analysis
+    ? q.analysis.measures.map((k) => catalog[k].label).join(" and ")
+    : q.calculation === "record"
+      ? "record"
+      : q.metric === "win_pct"
+        ? "win percentage"
+        : q.calculation === "total"
+          ? "total " +
+            (Object.keys(counting).find((k) => counting[k] === q.metric) ||
+              "plus minus")
+          : q.calculation === "rate"
+            ? labels[q.metric]
+            : (Object.keys(counting).find((k) => counting[k] === q.metric) ||
+                "plus minus") + " per game";
   return (
     player +
     " " +
@@ -216,11 +282,62 @@ export function follow(q: GameRequest, raw: string): GameRequest | null {
       ...q,
       steps: [...q.steps, { venue: text.startsWith("home") ? "home" : "away" }],
     };
-  const key =
+  const named = (word: string) =>
     Object.keys(labels).find(
-      (k) => labels[k].toLowerCase() === text || k === text,
-    ) || counting[text];
+      (k) => labels[k].toLowerCase() === word || k === word,
+    ) || counting[word];
+  const key = named(text);
+  const add = text.match(/^(?:also(?: show)?|add|include) (.+)$/);
+  const swap = text.match(/^(?:replace|change) (.+) (?:with|to) (.+)$/);
+  if (
+    (add || swap) &&
+    !q.rank &&
+    !q.sequence &&
+    !q.period &&
+    !q.min_attempts &&
+    !q.matchup &&
+    (q.basis ?? "game") === "game" &&
+    !q.analysis?.having.length &&
+    ["average", "rate", "total"].includes(q.calculation)
+  ) {
+    const target = named((add?.[1] ?? swap?.[2])!);
+    const current =
+      q.analysis?.measures ??
+      splitKeys.filter(
+        (k) =>
+          catalog[k].calculation === q.calculation &&
+          catalog[k].metric === q.metric,
+      );
+    if (!target || !current.length) return null;
+    const from = swap ? named(swap[1]) : null;
+    const existing = current.filter((k) => catalog[k].metric === from);
+    if (swap && existing.length !== 1) return null;
+    const calc = swap ? catalog[existing[0]].calculation : q.calculation;
+    const next = splitKeys.find(
+      (k) =>
+        catalog[k].metric === target &&
+        catalog[k].calculation ===
+          (target.endsWith("_pct")
+            ? "rate"
+            : calc === "total"
+              ? "total"
+              : "average"),
+    );
+    if (!next || current.includes(next) || (add && current.length >= 20))
+      return null;
+    return withMeasures(
+      q,
+      add
+        ? [...current, next]
+        : current.map((k) => (k === existing[0] ? next : k)),
+    );
+  }
   if (key && q.analysis) {
+    if (!q.rank && !/^rank by /i.test(raw.trim())) {
+      if (q.analysis.measures.length !== 1 || q.analysis.having.length)
+        return null;
+      return follow(q, "replace " + q.metric + " with " + key);
+    }
     const matches = q.analysis.measures.filter(
       (k) => k === "avg_" + key || k === "total_" + key || k === key,
     );

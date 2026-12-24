@@ -147,3 +147,15 @@ def test_group_rank_clocks_and_fixed_list_word_orders():
     ]:
         with pytest.raises(Clarification):
             translate(wording)
+
+
+def test_stat_lines_preserve_two_sided_intent_and_associated_ids():
+    q = ask("Maxey PPG and APG with and without Joel Embiid in wins")
+    assert q.player_ids == (1,) and q.split_by_player == 2
+    assert q.analysis.measures == ("avg_pts", "avg_ast") and q.steps[0].wl == "W"
+    q = ask("Tyrese Maxey stats with and without Embiid")
+    assert len(q.analysis.measures) == 9 and "fg3_pct" in q.analysis.measures
+    assert ask("Maxey total points and assists w/o Embiid").analysis.measures == (
+        "total_pts",
+        "total_ast",
+    )

@@ -426,3 +426,73 @@ def test_named_comparisons_with_distinct_denominators_and_minimum(boxes):
         assert r["sample"]["wins"] == victories
         assert r["sample"]["losses"] == 82 - victories
         assert r["value"] == victories / 82
+
+
+def test_full_line_and_team_splits_from_independent_games(boxes, restored_data):
+    from nbatools.http.search import run_search
+
+    players, winners = boxes
+    path = restored_data / "raw/team_game_stats/2025-26_regular_season.csv"
+    philly = {r["game_id"]: r["team_id"] for r in read(path) if r["team_abbr"] == "PHI"}
+    assert len(philly) == 82
+    maxey = {p["game_id"]: p for p in players if int(p["player_id"]) == MAXEY}
+    embiid = {
+        p["game_id"]
+        for p in players
+        if int(p["player_id"]) == 203954
+        and p["team_id"] == philly.get(p["game_id"])
+        and float(p["minutes"]) > 0
+    }
+    assert len(embiid) == 38 and len(maxey) == 70
+
+    def ask(text):
+        status, body = run_search("/query", dict(query=text + " in 2025-26"))
+        assert status == 200 and body["result"]["complete"]
+        return body["result"]
+
+    team = ask("Sixers record without Embiid")
+    stats = ask("Maxey stats w/o Embiid")
+    totals = ask("How many points total did Maxey score without Embiid?")
+    shots = ask("Maxey FG%, TS% and 3P% without Embiid")
+    two = ask("Maxey PPG and APG with and without Joel Embiid in wins")
+    assert "counterpart" not in two
+    for present in (False, True):
+        games = {gid for gid in philly if (gid in embiid) == present}
+        played = games.intersection(maxey)
+        won = {gid for gid in games if winners[gid] == philly[gid]}
+
+        def row(result):
+            source = result["counterpart"] if present else result
+            assert source["request"]["steps"][0].get("state", "with") == (
+                "with" if present else "without"
+            )
+            return source["rows"][0]
+
+        def total(k):
+            return sum(int(maxey[g][k]) for g in played)
+
+        record = row(team)
+        assert set(record["game_ids"]) == games and record["value"] == len(won) / len(games)
+        assert record["sample"]["losses"] == len(games - won)
+        assert set(row(stats)["game_ids"]) == played and len(played) == 35
+        assert row(totals)["value"] == total("pts")
+        assert row(stats)["values"] == {
+            **{
+                "avg_" + k: total(k) / len(played)
+                for k in ["pts", "ast", "reb", "stl", "blk", "tov"]
+            },
+            **{k + "_pct": total(k + "m") / total(k + "a") for k in ["fg", "fg3", "ft"]},
+        }
+        assert row(shots)["values"] == {
+            "fg_pct": total("fgm") / total("fga"),
+            "fg3_pct": total("fg3m") / total("fg3a"),
+            "ts_pct": total("pts") / (2 * (total("fga") + 0.44 * total("fta"))),
+        }
+        win = next(r for r in two["rows"] if (r["group"]["presence"] == "with") == present)
+        assert set(win["game_ids"]) == won & played
+        assert win["values"] == {
+            "avg_" + k: sum(int(maxey[g][k]) for g in won & played) / len(won & played)
+            for k in ("pts", "ast")
+        }
+    assert totals["differences"]["primary"] == 982 - 998
+    assert stats["differences"]["avg_pts"] == 982 / 35 - 998 / 35

@@ -1,3 +1,4 @@
+import WideTable from "./WideTable";
 import RetryButton from "../RetryButton";
 import Icon from "./Icon";
 import Art from "./Art";
@@ -175,7 +176,15 @@ export default function Board({
     <th
       scope="col"
       key={key}
-      className={key === primary.key ? "featured" : ""}
+      className={
+        key === "Name"
+          ? "identity"
+          : key === primary.key
+            ? "featured"
+            : requested.some((c) => c.key === key)
+              ? "requested"
+              : ""
+      }
       aria-sort={
         sort === key && !data.has_more
           ? asc
@@ -439,7 +448,7 @@ export default function Board({
               {resume}
             </p>
           )}
-          <div className="pan">
+          <WideTable owner={result} label="results">
             <table className="board">
               <thead>
                 <tr>
@@ -501,7 +510,16 @@ export default function Board({
                       </th>
                       {separateGP && <td>{r.sample.performances}</td>}
                       {cols.map((k, j) => (
-                        <td key={k.key} className={!j ? "featured" : ""}>
+                        <td
+                          key={k.key}
+                          className={
+                            !j
+                              ? "featured"
+                              : j < requested.length
+                                ? "requested"
+                                : ""
+                          }
+                        >
                           {k.show(r)}
                         </td>
                       ))}
@@ -510,7 +528,7 @@ export default function Board({
                 })}
               </tbody>
             </table>
-          </div>
+          </WideTable>
           {(total > size || offset > 0) && (
             <nav className="spread">
               <button

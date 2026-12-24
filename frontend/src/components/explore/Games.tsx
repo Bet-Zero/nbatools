@@ -1,3 +1,4 @@
+import WideTable from "./WideTable";
 import RetryButton from "../RetryButton";
 import { ApiRequestError } from "../../api/requestError";
 import usePresentation from "../../hooks/usePresentation";
@@ -14,6 +15,7 @@ import { describeScope } from "../../lib/search";
 
 import {
   gameLabel,
+  gameFields,
   gameCell,
   orderedGames,
   defaultLog,
@@ -305,12 +307,7 @@ export function Box({
               <h3>
                 {t.abbr} · {t.venue}
               </h3>
-              <div
-                className="pan"
-                role="region"
-                aria-label={t.abbr + " box score"}
-                tabIndex={0}
-              >
+              <WideTable owner={t} label={t.abbr + " box score"}>
                 <table>
                   <thead>
                     <tr>
@@ -356,7 +353,7 @@ export function Box({
                     </tr>
                   </tbody>
                 </table>
-              </div>
+              </WideTable>
             </section>
           ))}
           <small>
@@ -391,7 +388,7 @@ export function GameLog({
   const [all, expand] = usePresentation(games, "all", false);
   const [index, setIndex] = useState<number | null>(null);
   const [selected, mark] = usePresentation(games, "selected", "");
-  const fields = [...new Set([metric, "pts", "reb", "ast"])].slice(0, 3);
+  const fields = gameFields(result, metric);
   const list = orderedGames(games, options);
   const visible = all ? list : list.slice(0, 5);
   function open(i: number) {
@@ -416,7 +413,7 @@ export function GameLog({
         </p>
       )}
       {!list.length && <p>No games in this view.</p>}
-      <div className="pan">
+      <WideTable owner={games} label="game log">
         <table>
           <thead>
             <tr>
@@ -479,7 +476,7 @@ export function GameLog({
             ))}
           </tbody>
         </table>
-      </div>
+      </WideTable>
       <div className="spread">
         <select
           aria-label="Filter log by venue"

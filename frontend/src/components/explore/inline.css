@@ -219,3 +219,31 @@
 .handoff .recognized { background: var(--bg-card); border-radius: 12px; padding: 12px; margin: 8px 0 }
 .handoff .recognized pre { white-space: pre-wrap; font-size: 13px; overflow-wrap: anywhere }
 .handoff .recognized summary { cursor: pointer; min-height: 36px }
+.measureBasis{display:block;font-variant-numeric:tabular-nums}
+.hero .measureList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 5px;margin:9px 0 6px}
+.hero .measureList:is([data-count="2"],[data-count="4"]){grid-template-columns:repeat(2,minmax(0,1fr))}
+.explore .requested{font-weight:600}
+.explore thead .requested{color:var(--ink)}
+.hero:has(.measureList):after{opacity:.1}
+.hero .measureList span{display:flex;flex-direction:column;font-size:12px}
+.answerCard .hero .measureList strong{font-size:clamp(20px,6.2vw,25px);letter-spacing:-.9px}
+.answerCard .hero .measureList span{overflow-wrap:normal;min-width:max-content}
+.hero .measureList:has(strong[data-wide]){grid-template-columns:repeat(auto-fit,minmax(min(100%,124px),1fr))}
+.heroValue small{display:block;letter-spacing:0}
+.answerCard .hero .wideValue strong{font-size:clamp(31px,8vw,46px);letter-spacing:-1.5px}
+.wideTable{container-type:inline-size;max-width:100%}
+.columnControls{display:flex;align-items:center;justify-content:center;gap:7px;line-height:1}
+.columnControls button{width:44px;display:grid;place-items:center;color:var(--ink)}
+.columnControls button:last-child svg{transform:rotate(180deg)}
+.wideTable>.pan:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+.splitTable>thead>tr>th:first-child,.splitTable>tbody>tr>th:first-child,.board thead th.identity{position:sticky;left:0;background:var(--bg-page);z-index:1}
+.splitTable>tbody>tr>th:first-child button{min-width:min(44cqi,110px);max-width:min(46cqi,200px);width:max-content;white-space:normal;overflow-wrap:break-word;text-align:left}
+.splitTable .inset>.log{position:sticky;left:0;width:100cqi;box-sizing:border-box}
+.log .wideTable .columnControls button{margin-left:0}
+.log .wideTable .columnControls small{font-size:11px}
+@container (max-width:480px){.board tbody th button,.gameBox th:first-child{max-width:45cqi;white-space:normal}}
+
+.splitTable>thead>tr>th:nth-child(n+3),.splitTable>tbody>tr>td:not(.inset){min-width:38px}
+.splitTable>tbody>tr>td:first-of-type:not(.inset){min-width:28px}
+.wideTable:has(>.columnControls)>.pan>.splitTable>thead>tr>th:nth-child(n+3){padding-inline:9px}
+.log .wideTable:has(>.columnControls) thead th{padding-inline:6px}

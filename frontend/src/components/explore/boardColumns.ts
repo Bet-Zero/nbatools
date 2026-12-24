@@ -1,8 +1,13 @@
-import type { GameRequest, GameResult, ResultRow } from "../../api/search";
+import type {
+  ColumnId,
+  GameRequest,
+  GameResult,
+  ResultRow,
+} from "../../api/search";
 import catalog from "../../api/statLines.json";
 import { metricLabel, percentages, advanced } from "../../lib/search";
 import { valueText } from "../../lib/resultDisplay";
-import { display, labels, families } from "./split";
+import { display, labels, families, titleFor, splitTitle } from "./split";
 
 export type Column = {
   key: string;
@@ -125,6 +130,37 @@ export function tableColumns(
       }),
     );
   return [...selected, ...extra];
+}
+
+export function splitColumns(
+  result: GameResult,
+  family: string,
+  mine: string[],
+) {
+  const q = result.request;
+  const requested = requestedColumns(result).map(
+    (c): Column => ({
+      ...c,
+      title: q.analysis ? titleFor(c.key as ColumnId) : splitTitle(q),
+      show:
+        c.key === "avg_pts"
+          ? (r) => (c.get(r) == null ? c.show(r) : display(c.get(r), "pts"))
+          : q.analysis ||
+              q.calculation === "record" ||
+              q.calculation === "total"
+            ? c.show
+            : (r) => display(c.get(r), c.metric),
+    }),
+  );
+  return {
+    requested,
+    columns: tableColumns(
+      result,
+      requested,
+      "Mine",
+      family === "Mine" ? mine : families[family],
+    ),
+  };
 }
 
 export function signed(n: number, precision = 2) {

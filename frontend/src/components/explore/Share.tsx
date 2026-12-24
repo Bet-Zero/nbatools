@@ -11,6 +11,7 @@ import PageActions from "../PageActions";
 import {
   gameCell,
   gameLabel,
+  gameFields,
   logMetric,
   orderedGames,
   defaultLog,
@@ -55,7 +56,7 @@ function logSource(
   const sorted =
     " · " + view.sort.toUpperCase() + (view.asc ? " ascending" : " descending");
   const metric = logMetric(item.result);
-  const stats = Array.from(new Set([metric, "pts", "reb", "ast"]));
+  const stats = gameFields(item.result, metric);
   const data: GameResult = {
     ...item.result,
     counterpart: undefined,

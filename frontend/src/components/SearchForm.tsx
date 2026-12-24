@@ -620,7 +620,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy,onText }: P
           onChange={(steps) => patch({ steps })}
         />
       </fieldset>
-      {game && !request.period && !request.sequence && !compare.trim() && (
+      {game && !request.period && !request.sequence && (
         <div className={styles.buttons}>
           <Button
             size="sm"
@@ -916,7 +916,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy,onText }: P
               </select>
             </label>
           )}
-          {game && !line && !request.period && (
+          {game && !request.period && (
             <IdentityInput
               label="With vs. without"
               names={names?.players}

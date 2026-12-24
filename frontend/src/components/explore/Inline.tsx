@@ -1,10 +1,11 @@
+import WideTable from "./WideTable";
 import RetryButton from "../RetryButton";
 import Icon from "./Icon";
 import Art from "./Art";
 import usePresentation from "../../hooks/usePresentation";
 import { Settings } from "../../hooks/preferences";
 import { Fragment, useContext, type CSSProperties, useState } from "react";
-import type { GameRequest, GameResult, Metric } from "../../api/search";
+import type { GameRequest, GameResult } from "../../api/search";
 import { describeScope } from "../../lib/search";
 import Chart from "./Chart";
 import Columns from "./Columns";
@@ -14,6 +15,10 @@ import QueryBar from "../QueryBar";
 import Share from "./Share";
 import { GameLog } from "./Games";
 import useGameLogs from "./useGameLogs";
+import { definitionText } from "../../lib/definitionText";
+import { logMetric } from "./logs";
+import { gap, splitColumns } from "./boardColumns";
+import { MeasurePicker, SplitBasis } from "./SplitMeasures";
 import FormatMenu from "./FormatMenu";
 import {
   families,
@@ -21,7 +26,6 @@ import {
   splitGap,
   venueFilter,
   display,
-  labels,
   splitInfo,
   follow,
   withOutcome,
@@ -51,7 +55,10 @@ function Quick({
   cancel,
 }: Pick<Props, "result" | "apply" | "edit"> & { cancel: () => void }) {
   const [q, change] = useState(result.request);
-  const [subject, setSubject] = useState(String(q.player_ids![0]));
+  const club = q.subject === "team";
+  const [subject, setSubject] = useState(
+    String(club ? q.team_ids![0] : q.player_ids![0]),
+  );
   const [partner, setPartner] = useState(
     String(q.split_by_player || participant(q)?.player_id),
   );
@@ -61,10 +68,20 @@ function Quick({
   const [error, fail] = useState("");
   const { names } = useIdentities(q);
   function confirm() {
-    const a = identify(subject, names?.players),
+    const a = identify(subject, club ? names?.teams : names?.players),
       b = identify(partner, names?.players);
-    if (a?.length !== 1 || b?.length !== 1 || !a[0] || !b[0] || a[0] === b[0])
-      return fail("Choose two distinct players by full name or ID.");
+    if (
+      a?.length !== 1 ||
+      b?.length !== 1 ||
+      !a[0] ||
+      !b[0] ||
+      (!club && a[0] === b[0])
+    )
+      return fail(
+        club
+          ? "Choose a team and player by full name or ID."
+          : "Choose two distinct players by full name or ID.",
+      );
     const previous = participant(q);
     const presence = {
       ...previous,
@@ -79,7 +96,7 @@ function Quick({
           : [...q.steps, presence];
     apply({
       ...q,
-      player_ids: a,
+      ...(club ? { team_ids: a } : { player_ids: a }),
       split_by_player: state === "both" ? b[0] : null,
       steps,
     });
@@ -94,42 +111,27 @@ function Quick({
     >
       <h3>Quick edit</h3>
       <p>{describeScope(q, result.identities)}</p>
-      <label>
-        Measure
-        <select
-          aria-label="Measure"
-          value={q.metric}
-          onChange={(e) =>
-            change({
-              ...q,
-              metric: e.target.value as Metric,
-              calculation: e.target.value.endsWith("_pct") ? "rate" : "average",
-            })
-          }
-        >
-          {Object.keys(labels).map((k) => (
-            <option value={k} key={k}>
-              {labels[k]}
-            </option>
-          ))}
-        </select>
-      </label>
+      <MeasurePicker q={q} change={change} />
       <label>
         Participation
-        <select value={state} onChange={(e) => setState(e.target.value)}>
+        <select
+          aria-label="Participation"
+          value={state}
+          onChange={(e) => setState(e.target.value)}
+        >
           <option value="with">With</option>
           <option value="without">Without</option>
           <option value="both">With and without</option>
         </select>
       </label>
       <details>
-        <summary>Change players</summary>
+        <summary>{club ? "Change team or player" : "Change players"}</summary>
         <IdentityInput
           single
-          label="Player"
+          label={club ? "Team" : "Player"}
           text={subject}
           setText={setSubject}
-          names={names?.players}
+          names={club ? names?.teams : names?.players}
         />
         <IdentityInput
           single
@@ -233,7 +235,9 @@ export default function Inline({
     [family, setFamily] = usePresentation(result, "family", "Compact"),
     [chosen, style] = usePresentation(result, "card", prefs.card);
   const card = chosen === "Comparison" && rows.length < 2 ? "Classic" : chosen;
-  const [draft, write] = useState(wording);
+  const [draft, write] = useState(
+    english ?? (q.analysis ? definitionText(q) : wording),
+  );
   const [panel, setPanel] = useState(""),
     [text, type] = useState(""),
     [issue, setIssue] = useState("");
@@ -253,19 +257,19 @@ export default function Inline({
         "Choose a result, a measure or a participation side, or edit the full question.",
       );
   }
-  const cols = [
-    ...new Set([
-      metric,
-      ...(family === "Mine" ? prefs.mine : families[family]),
-    ]),
-  ];
+  const { requested, columns: cols } = splitColumns(result, family, prefs.mine);
+  const multi = requested.length > 1;
+  const primary = requested[0];
   const sample = rows.reduce((n, item) => n + item.row.sample.performances, 0);
   const hero = rows[0].row,
-    unit = labels[metric];
+    unit = primary.title;
   const team = hero.team_abbrs?.join(" · ");
-  const rate = q.calculation === "rate";
+  const record = q.calculation === "record";
+  const axis = record ? "win_pct" : metric;
+  const total = q.calculation === "total";
+  const formatScale = (n: number) => (total ? String(n) : display(n, axis));
   const scope = q.season.replace("-", "–") + " " + q.season_type.toLowerCase();
-  const delta = result.differences?.[metric];
+  const delta = result.differences?.[primary.key];
   const dual =
     !!q.split_by_player || card === "Comparison" || card === "Context";
   const values = rows.map((x) => Number(x.row.value));
@@ -336,8 +340,31 @@ export default function Inline({
               {outcome !== "games" ? " · " + outcome : ""}
             </h4>
             {rows.slice(0, dual ? 2 : 1).map(({ row, label }) => (
-              <div key={label} className="heroValue">
-                <strong>{display(row.value, metric)}</strong> {unit}{" "}
+              <div
+                key={label}
+                className={
+                  "heroValue" +
+                  (primary.show(row).length > 5 ? " wideValue" : "")
+                }
+              >
+                {multi ? (
+                  <div className="measureList" data-count={requested.length}>
+                    {requested.map((c) => (
+                      <span key={c.key} title={c.description}>
+                        <strong
+                          data-wide={c.show(row).length > 6 ? true : undefined}
+                        >
+                          {c.show(row)}
+                        </strong>{" "}
+                        {c.title}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <>
+                    <strong>{primary.show(row)}</strong> {unit}{" "}
+                  </>
+                )}
                 {dual && (
                   <small>
                     {label} · {count(row.sample.performances)}
@@ -363,11 +390,24 @@ export default function Inline({
           </div>
           {card === "Comparison" && (
             <p className="note">
-              Common scale {display(min, metric)} to {display(max, metric)}{" "}
-              {unit}
+              Common scale {formatScale(min)} to {formatScale(max)}{" "}
+              {record ? "Win %" : unit}
             </p>
           )}
-          {dual && delta != null && <p>{splitGap(delta, metric, rows)}</p>}
+          {dual &&
+            rows.length === 2 &&
+            (multi || total ? (
+              <p>
+                {rows[0].label} minus {rows[1].label} ·{" "}
+                {requested
+                  .map(
+                    (c) => c.title + " " + gap(c, result.differences?.[c.key]),
+                  )
+                  .join(" · ")}
+              </p>
+            ) : (
+              delta != null && <p>{splitGap(delta, axis, rows)}</p>
+            ))}
           {rows.length === 1 && (
             <p className="note">
               No qualifying{" "}
@@ -377,17 +417,46 @@ export default function Inline({
               {name}.
             </p>
           )}
-          <p>
-            {player} {rate ? "posted" : "averaged"}{" "}
-            <b>
-              {display(hero.value, metric)} {unit}
-            </b>{" "}
-            in {count(hero.sample.performances)}{" "}
-            {q.split_by_player
-              ? rows[0].label.toLowerCase().split(" ")[0]
-              : selected}{" "}
-            {name} during the {scope}.
-          </p>
+          {q.split_by_player && rows.length === 2 ? (
+            <p>
+              {player} · {count(rows[0].row.sample.performances)}{" "}
+              {rows[0].label.toLowerCase().split(" ")[0]} {name} and{" "}
+              {count(rows[1].row.sample.performances)}{" "}
+              {rows[1].label.toLowerCase().split(" ")[0]} him during the {scope}
+              .
+            </p>
+          ) : (
+            <p>
+              {multi ? (
+                player + " ·"
+              ) : (
+                <>
+                  {player}{" "}
+                  {record
+                    ? "went"
+                    : total
+                      ? "totaled"
+                      : q.calculation === "rate"
+                        ? "posted"
+                        : "averaged"}{" "}
+                  <b>
+                    {primary.show(hero)}{" "}
+                    {record
+                      ? "(" + display(hero.value, "win_pct") + ")"
+                      : total
+                        ? unit.replace(/^Total /, "")
+                        : unit}
+                  </b>{" "}
+                  in
+                </>
+              )}{" "}
+              {count(hero.sample.performances)}{" "}
+              {q.split_by_player
+                ? rows[0].label.toLowerCase().split(" ")[0]
+                : selected}{" "}
+              {name} during the {scope}.
+            </p>
+          )}
           {Array.from(
             new Set(
               rows.flatMap((x) =>
@@ -426,7 +495,7 @@ export default function Inline({
             <Share
               result={result}
               wording={wording}
-              english={english ?? wording}
+              english={english ?? (q.analysis ? undefined : wording)}
               label="Split summary"
               close={() => menu("share")}
               data={{
@@ -445,17 +514,15 @@ export default function Inline({
                 columns: [
                   { name: "Split", fixed: true },
                   { name: "GP", fixed: true },
-                  ...cols.map((k) => ({
-                    name: labels[k] || k.toUpperCase() + "/G",
-                    featured: k === metric,
+                  ...cols.map((c, i) => ({
+                    name: c.title,
+                    featured: !i,
                   })),
                 ],
                 rows: rows.map(({ row, label }) => [
                   label,
                   String(row.sample.performances),
-                  ...cols.map((k) =>
-                    display(k === metric ? row.value : row.line?.[k], k),
-                  ),
+                  ...cols.map((c) => c.show(row)),
                 ]),
               }}
               logs={{
@@ -509,15 +576,25 @@ export default function Inline({
             <h3>With and without {last}</h3>
             <small>{count(sample)}</small>
           </div>
-          <div className="pan">
+          <WideTable owner={result} label="splits">
             <table className="splitTable">
               <thead>
                 <tr>
                   <th>Split</th>
                   <th>GP</th>
-                  {cols.map((k) => (
-                    <th key={k} className={k === metric ? "featured" : ""}>
-                      {labels[k] || k.toUpperCase() + "/G"}
+                  {cols.map((c, i) => (
+                    <th
+                      key={c.key}
+                      title={c.description}
+                      className={
+                        !i
+                          ? "featured"
+                          : i < requested.length
+                            ? "requested"
+                            : ""
+                      }
+                    >
+                      {c.title}
                     </th>
                   ))}
                 </tr>
@@ -547,15 +624,18 @@ export default function Inline({
                           </button>
                         </th>
                         <td>{row.sample.performances}</td>
-                        {cols.map((k) => (
+                        {cols.map((c, i) => (
                           <td
-                            key={k}
-                            className={k === metric ? "featured" : ""}
+                            key={c.key}
+                            className={
+                              !i
+                                ? "featured"
+                                : i < requested.length
+                                  ? "requested"
+                                  : ""
+                            }
                           >
-                            {display(
-                              k === metric ? row.value : row.line?.[k],
-                              k,
-                            )}
+                            {c.show(row)}
                           </td>
                         ))}
                       </tr>
@@ -567,7 +647,7 @@ export default function Inline({
                                 view={log.view}
                                 onView={(view) => setView(label, view)}
                                 games={log.games}
-                                metric={metric}
+                                metric={logMetric(item.result)}
                                 result={item.result}
                                 hide={() => expand(item, false)}
                               />
@@ -602,7 +682,7 @@ export default function Inline({
                 })}
               </tbody>
             </table>
-          </div>
+          </WideTable>
           <nav className="spread">
             {["Show chart", "What counted?", "Follow up"].map((v, i) => (
               <button
@@ -628,19 +708,10 @@ export default function Inline({
               </p>
               {rows.map(({ label, row }) => (
                 <p key={label}>
-                  {label} ·{" "}
-                  {rate ? (
-                    <>
-                      {row.sample.numerator ?? "—"} ÷{" "}
-                      {row.sample.denominator ?? "—"} · {unit} across{" "}
-                      {count(row.sample.performances)}
-                    </>
-                  ) : (
-                    <>
-                      {row.sample.total} {metric.toUpperCase()} ÷{" "}
-                      {row.sample.performances} appearances
-                    </>
-                  )}
+                  <b>
+                    {label} · {count(row.sample.performances)}
+                  </b>
+                  <SplitBasis q={q} row={row} columns={requested} />
                 </p>
               ))}
               <small>

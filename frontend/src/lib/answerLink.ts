@@ -561,7 +561,6 @@ function validLine(request: Record<string, unknown>) {
     (!request.basis || request.basis === "game") &&
     !request.period &&
     !request.sequence &&
-    !request.split_by_player &&
     request.minimum === 1 &&
     request.min_attempts == null &&
     by.includes(subject) &&

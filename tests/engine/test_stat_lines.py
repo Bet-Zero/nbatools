@@ -1187,3 +1187,31 @@ def test_trend_uses_the_complete_qualifying_line_before_paging():
     matching = run(request, rows, drill=0, game_slice=slice(1, 3)).rows[0].value
     assert [game.pts for game in matching] == [20, 1]
     assert [game.stats["rolling5_pts"] for game in matching] == [6, 3]
+
+
+def test_multiple_measures_share_exact_presence_and_keep_disputed_games_out():
+    other = fixture(
+        [2, 0, 2, 0],
+        player_id=2,
+        player_name="B",
+        participation=["played", "did_not_play", "played", "did_not_play"],
+    )
+    rows = fixture([15, 20, 25, 30], ast=[4, 5, 3, 10], fgm=[1, 0, 9, 0], fga=[2, 0, 10, 5])
+    line = query(["avg_pts", "avg_ast", "fg_pct", "total_pts"], player_ids=[1], split_by_player=2)
+    result = run(line, pd.concat([rows, other], ignore_index=True))
+    assert result.complete
+    actual = {r.group["presence"]: r for r in result.rows}
+    assert set(actual) == {"with", "without"}
+    assert actual["with"].values == {
+        "avg_pts": 20,
+        "avg_ast": 3.5,
+        "fg_pct": 10 / 12,
+        "total_pts": 40,
+    }
+    assert actual["without"].values == {"avg_pts": 25, "avg_ast": 7.5, "fg_pct": 0, "total_pts": 50}
+    assert actual["without"].rate_inputs["fg_pct"] == (0, 5)
+    other.loc[3, "participation"] = "unknown"
+    partial = run(line, pd.concat([rows, other], ignore_index=True))
+    assert not partial.complete and partial.excluded == 1
+    assert all("0000000004" not in r.game_ids for r in partial.rows)
+    assert all(r.evidence and not r.evidence.sample_complete for r in partial.rows)

@@ -89,6 +89,17 @@ export function logMetric(result: GameResult) {
   const key = spec ? spec.metric : q.metric;
   return q.calculation === "record" || key === "win_pct" ? "pts" : key;
 }
+export function gameFields(result: GameResult, first = logMetric(result)) {
+  const requested =
+    result.request.analysis?.measures
+      .map((k) => catalog[k].metric)
+      .filter((k) => k !== "win_pct") ?? [];
+  const promoted = [...new Set([first, ...requested])];
+  return [...new Set([...promoted, "pts", "reb", "ast"])].slice(
+    0,
+    Math.max(3, promoted.length),
+  );
+}
 export const gameLabel = (k: string) =>
   (
     ({

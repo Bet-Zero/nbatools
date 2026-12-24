@@ -8,7 +8,13 @@ from pydantic_core import to_jsonable_python
 
 from nbatools.data.data_source import data_generation_context
 from nbatools.engine.analysis import AnalysisRequest
-from nbatools.engine.exploration import compare_subjects, counterpart, related_line
+from nbatools.engine.exploration import (
+    compare_subjects,
+    counterpart,
+    differences,
+    measured,
+    related_line,
+)
 from nbatools.engine.models import PlayerGameRequest
 from nbatools.engine.player_games import execute
 from nbatools.engine.study.models import Name, StudyRequest
@@ -119,14 +125,17 @@ def answer(page: Page, *, include_related=True) -> dict:
             pair = content["rows"] + content.get("counterpart", {}).get("rows", [])
             if (
                 len(pair) == 2
+                and not start
                 and not more
+                and all("line" in row for row in pair)
+                and pair[0][page.request.subject + "_id"] == pair[1][page.request.subject + "_id"]
                 and content["complete"]
                 and content.get("counterpart", {}).get("complete", True)
             ):
-                a, b = (row.get("line", {}) for row in pair)
-                content["differences"] = {
-                    k: v - b[k] for k, v in a.items() if v is not None and b.get(k) is not None
-                }
+                a, b = pair
+                content["differences"] = differences(
+                    a.get("line", {}), b.get("line", {})
+                ) | differences(measured(a), measured(b))
     return dict(
         content,
         offset=start,
