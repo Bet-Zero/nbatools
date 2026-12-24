@@ -3,7 +3,7 @@ import { Button } from "../design-system";
 import styles from "./CopyButton.module.css";
 
 interface Props {
-  text: string;
+  text: string | (() => string);
   label?: string;
   className?: string;
   variant?: "default" | "share";
@@ -37,9 +37,9 @@ export default function CopyButton({
 
   useEffect(() => clearResetTimer, [clearResetTimer]);
 
-  const copyWithFallback = useCallback((): boolean => {
+  const copyWithFallback = useCallback((value: string): boolean => {
     const textarea = document.createElement("textarea");
-    textarea.value = text;
+    textarea.value = value;
     textarea.style.position = "fixed";
     textarea.style.opacity = "0";
     textarea.setAttribute("readonly", "");
@@ -53,18 +53,19 @@ export default function CopyButton({
     } finally {
       document.body.removeChild(textarea);
     }
-  }, [text]);
+  }, []);
 
   const handleCopy = useCallback(async () => {
     clearResetTimer();
+    const value = typeof text === "string" ? text : text();
     try {
       if (!navigator.clipboard?.writeText) {
         throw new Error("Clipboard API unavailable");
       }
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(value);
       setStatus("copied");
     } catch {
-      setStatus(copyWithFallback() ? "copied" : "failed");
+      setStatus(copyWithFallback(value) ? "copied" : "failed");
     }
     scheduleReset();
   }, [clearResetTimer, copyWithFallback, scheduleReset, text]);

@@ -38,3 +38,11 @@ it("keeps malicious multiline spreadsheet strings in one quoted cell", () => {
   expect(tsv.split("\r\n")).toHaveLength(2);
   expect(tsv).toContain('"\'   =cmd "" +value"');
 });
+
+it("keeps signed numeric data usable while neutralizing spreadsheet formulas", () => {
+  expect(
+    tabular(["Value"], [["-0.566"], ["-2%"], ["-2+8"]])
+      .split("\r\n")
+      .slice(1),
+  ).toEqual(["-0.566", "-2%", '"\'-2+8"']);
+});

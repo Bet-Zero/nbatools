@@ -13,14 +13,14 @@ import QueryBar from "../QueryBar"
 import {participant} from "./split"
 import Share from "./Share"
 import {GameLog} from "./Games"
-import {loadGames,type SampleRow} from "./logs"
+import {loadGames,type SampleRow,type LogView} from "./logs"
 import {display,labels,splitInfo,follow,withOutcome,resultFilter} from "./split"
 import "./inline.css"
 
 type Props={manage?:React.ReactNode;wording:string;bookmarked:boolean;ask:(query:string)=>void;steps:{title:string;go:()=>void}[];result:GameResult;apply:(request:GameRequest)=>void;save:()=>void;edit:()=>void;back? :()=>void}
 const families:Record<string,string[]>={Compact:["pts","reb","ast"],Traditional:["pts","reb","ast","minutes","tov","stl","blk"],Shooting:["fgm","fga","fg_pct","fg3m","fg3a","fg3_pct","ftm","fta","ft_pct"],Advanced:["efg_pct","ts_pct","plus_minus"]}
 
-type Log={open:boolean;games?:Game[];error?:string}
+type Log={open:boolean;view?:LogView;games?:Game[];error?:string}
 function Quick({result,apply,edit,cancel}:Pick<Props,"result"|"apply"|"edit">&{cancel:()=>void}){
  const [q,change]=useState(result.request)
  const [subject,setSubject]=useState(String(q.player_ids![0]))
@@ -54,6 +54,7 @@ export default function Inline({manage,result,apply,save,edit,back,ask,wording,s
  const [draft,write]=useState(wording)
  const [panel,setPanel]=useState(""),[text,type]=useState(""),[issue,setIssue]=useState("")
  const [logs,setLogs]=usePresentation<Record<string,Log>>(result,"logs",{})
+ const [attempted,attempt]=useState<string[]>([])
  const requests=useRef(new Map<string,AbortController>())
  useEffect(()=>{const pending=requests.current;return ()=>pending.forEach(c=>c.abort())},[])
  function expand(item:SampleRow,open=true,chart=false){
@@ -63,6 +64,7 @@ export default function Inline({manage,result,apply,save,edit,back,ask,wording,s
  if((!open&&!chart)||logs[key]?.games||requests.current.has(key))return
  const controller=new AbortController()
  requests.current.set(key,controller)
+ attempt(keys=>[...new Set([...keys,key])])
  update({error:undefined})
  loadGames(item,AbortSignal.any([controller.signal,AbortSignal.timeout(25000)])).then(games=>{if(!controller.signal.aborted)update({games})}).catch(e=>{if(!controller.signal.aborted)update({error:e.message})}).finally(()=>requests.current.delete(key))
  }
@@ -114,7 +116,7 @@ export default function Inline({manage,result,apply,save,edit,back,ask,wording,s
  <tbody>{rows.map(item=>{
  const {row,label}=item,log=logs[label]
  return <Fragment key={label}><tr onClick={()=>expand(item,!log?.open)}><th><button aria-expanded={!!log?.open} onClick={e=>{e.stopPropagation();expand(item,!log?.open)}}>{label} <span><Icon size={15} name={log?.open?"up":"down"}/></span></button></th><td>{row.sample.performances}</td>{cols.map(k=><td key={k} className={k===metric?"featured":""}>{display(k===metric?row.value:row.line?.[k],k)}</td>)}</tr>
- {log&&<tr hidden={!log.open}><td colSpan={cols.length+2} className="inset">{log.games?<GameLog games={log.games} metric={metric} result={item.result} hide={()=>expand(item,false)}/>:log.error?<p role="alert">{log.error} <button onClick={()=>expand(item)}>Retry</button></p>:<p role="status">Loading games…</p>}</td></tr>}
+ {log&&<tr hidden={!log.open}><td colSpan={cols.length+2} className="inset">{log.games?<GameLog view={log.view} onView={view=>setLogs(old=>({...old,[label]:{...old[label],view}}))} games={log.games} metric={metric} result={item.result} hide={()=>expand(item,false)}/>:log.error||!attempted.includes(label)?<p role="alert">{log.error||"Game loading was interrupted."} <button onClick={()=>expand(item)}>Retry</button></p>:<p role="status">Loading games…</p>}</td></tr>}
  </Fragment>
  })}</tbody></table></div>
  <nav className="spread">{["Show chart","What counted?","Follow up"].map((v,i)=><button key={v} aria-expanded={extra===v} onClick={()=>toggle(extra===v?"":v)}><Icon name={i===0?"chart":i===1?"info":"follow"} size={16}/> {extra===v&&!i?"Hide chart":v}</button>)}</nav>

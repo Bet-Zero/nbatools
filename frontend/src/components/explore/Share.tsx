@@ -1,19 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SearchResult } from "../../api/study";
 import type { Game, GameResult } from "../../api/search";
-import {definitionText} from "../../lib/definitionText"
+import { definitionText } from "../../lib/definitionText";
 import { shareUrl } from "../../lib/answerLink";
 import { download, report, tabular } from "../../lib/resultExport";
 import { shownLog } from "../../lib/search";
 import CopyButton from "../CopyButton";
 import PageActions from "../PageActions";
-import { gameValue, type SampleRow } from "./logs";
-import { panels, snapshot, type ImageScope, type Grid } from "./image";
+import {
+  gameValue,
+  orderedGames,
+  defaultLog,
+  type LogView,
+  type SampleRow,
+} from "./logs";
+import { panels, type ImageScope, type Grid } from "./image";
 
 type Source = { data: SearchResult; grid: Grid; label: string };
 type Logs = {
   samples: SampleRow[];
-  loaded: Record<string, { games?: Game[]; error?: string }>;
+  loaded: Record<string, { games?: Game[]; error?: string; view?: LogView }>;
   load: (item: SampleRow) => void;
 };
 type Props = Source & {
@@ -28,7 +34,18 @@ const formats = {
   txt: "text/plain",
 };
 
-function logSource(item: SampleRow, games: Game[]): Source {
+function logSource(
+  item: SampleRow,
+  full: Game[],
+  view: LogView = defaultLog,
+  filtered = false,
+): Source {
+  const games = orderedGames(full, filtered ? view : { ...view, venue: "" });
+  const qualifier = filtered
+    ? " · " + view.venue + " only (" + games.length + " of " + full.length + ")"
+    : "";
+  const sorted =
+    " · " + view.sort.toUpperCase() + (view.asc ? " ascending" : " descending");
   const metric = item.result.request.metric;
   const stats = Array.from(new Set([metric, "pts", "reb", "ast"]));
   const data: GameResult = {
@@ -39,6 +56,7 @@ function logSource(item: SampleRow, games: Game[]): Source {
     rows: [
       {
         ...item.row,
+        game_ids: games.map((g) => g.game_id),
         answer_value:
           typeof item.row.value === "number" ? item.row.value : null,
         value: games,
@@ -61,7 +79,7 @@ function logSource(item: SampleRow, games: Game[]): Source {
       ...stats.map((k) => String(gameValue(g, k) ?? "—")),
     ]),
   };
-  return { label: item.label + " · Game log", data, grid };
+  return { label: item.label + " · Game log" + qualifier + sorted, data, grid };
 }
 
 function subset(data: SearchResult, from: number, to: number): SearchResult {
@@ -114,7 +132,10 @@ function Preview({
     let active = true,
       url = "";
     const timer = window.setTimeout(() => {
-      snapshot(card, page, scope, context, at + 1, groups.length)
+      import("./snapshot")
+        .then(({ snapshot }) =>
+          snapshot(card, page, scope, context, at + 1, groups.length),
+        )
         .then((data) => {
           if (!active) return;
           url = URL.createObjectURL(data);
@@ -347,14 +368,16 @@ function Selection({
           </div>
           <CopyButton
             label="Copy table"
-            text={tabular(
-              columns.map((c) => c.name),
-              rows,
-            )}
+            text={() =>
+              tabular(
+                columns.map((c) => c.name),
+                rows,
+              )
+            }
           />
           <CopyButton
             label="Copy text"
-            text={report(selected, "txt", description)}
+            text={() => report(selected, "txt", description)}
           />
         </>
       ) : (
@@ -372,11 +395,14 @@ export default function Share({
   ...source
 }: Props) {
   const [index, choose] = useState(-1);
+  const [filtered, filter] = useState(false);
   const sample = logs?.samples[index],
     loaded = sample && logs?.loaded[sample.label];
   const link = shareUrl(result);
   const chosen =
-    sample && loaded?.games ? logSource(sample, loaded.games) : source;
+    sample && loaded?.games
+      ? logSource(sample, loaded.games, loaded.view, filtered)
+      : source;
   return (
     <section className="share subpanel" aria-label="Share answer">
       <div className="spread">
@@ -391,6 +417,7 @@ export default function Share({
             onChange={(e) => {
               const i = Number(e.target.value);
               choose(i);
+              filter(false);
               if (i >= 0) logs.load(logs.samples[i]);
             }}
           >
@@ -403,6 +430,16 @@ export default function Share({
           </select>
         </label>
       )}
+      {loaded?.view?.venue && (
+        <label>
+          <input
+            type="checkbox"
+            checked={filtered}
+            onChange={(e) => filter(e.target.checked)}
+          />
+          Only {loaded.view.venue} games (local filter)
+        </label>
+      )}
       {sample && !loaded?.games ? (
         loaded?.error ? (
           <p role="alert">
@@ -413,11 +450,18 @@ export default function Share({
           <p role="status">Loading verified games…</p>
         )
       ) : (
-        <Selection key={index} {...chosen} wording={wording} />
+        <Selection
+          key={String(index) + chosen.label}
+          {...chosen}
+          wording={wording}
+        />
       )}
       <hr />
       <CopyButton label="Copy search" text={wording} />
-      <CopyButton label="Copy definition" text={definitionText(result.request)}/>
+      <CopyButton
+        label="Copy definition"
+        text={definitionText(result.request)}
+      />
       {link ? (
         <CopyButton label="Copy answer link" text={link} />
       ) : (

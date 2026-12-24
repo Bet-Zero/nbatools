@@ -1,4 +1,4 @@
-import usePresentation from "../../hooks/usePresentation"
+import usePresentation from "../../hooks/usePresentation";
 import {
   useCallback,
   useLayoutEffect,
@@ -7,10 +7,10 @@ import {
   useState,
 } from "react";
 import { fetchBox, type GameBox } from "../../api/client";
-import type { Game, GameResult,GameRequest } from "../../api/search";
+import type { Game, GameResult, GameRequest } from "../../api/search";
 import { describeScope } from "../../lib/search";
 
-import { gameValue } from "./logs";
+import { gameValue, orderedGames, defaultLog, type LogView } from "./logs";
 const categories = {
   Traditional: [
     "minutes",
@@ -26,16 +26,58 @@ const categories = {
   More: ["oreb", "dreb", "pf", "plus_minus"],
 };
 const formatted = (n: number | null | undefined) =>
-  n == null ? "—" : n!==0&&Math.abs(n)<0.05?"<0.1":Number(n.toFixed(1));
-type GameOrigin=GameResult|{generation:string;request:Pick<GameRequest,"season"|"season_type">;caption:string}
+  n == null
+    ? "—"
+    : n !== 0 && Math.abs(n) < 0.05
+      ? n < 0
+        ? "−<0.1"
+        : "<0.1"
+      : Number(n.toFixed(1));
+type GameOrigin =
+  | GameResult
+  | {
+      generation: string;
+      request: Pick<GameRequest, "season" | "season_type">;
+      caption: string;
+    };
 
-export function BoxLink({result,games,game}:{result:GameOrigin;games:Game[];game:Game}){
- const [selected,open]=useState<number|null>(null)
- const close=useCallback(()=>open(null),[])
- const at=games.indexOf(game)
- if(at<0||!/^00[24]\d{7}$/.test(game.game_id))return null
- return <span className="explore"><button type="button" className="boxLink" aria-label={"Full box score for "+game.game_id+" "+game.game_date} onClick={()=>{history.pushState({...history.state,nbaBox:true},"");open(at)}}>Box score</button>
- {selected!=null&&<Box games={games} index={selected} result={result} setIndex={open} close={close}/>}</span>
+export function BoxLink({
+  result,
+  games,
+  game,
+}: {
+  result: GameOrigin;
+  games: Game[];
+  game: Game;
+}) {
+  const [selected, open] = useState<number | null>(null);
+  const close = useCallback(() => open(null), []);
+  const at = games.indexOf(game);
+  if (at < 0 || !/^00[24]\d{7}$/.test(game.game_id)) return null;
+  return (
+    <span className="explore">
+      <button
+        type="button"
+        className="boxLink"
+        aria-label={"Full box score for " + game.game_id + " " + game.game_date}
+        onClick={() => {
+          history.pushState({ ...history.state, nbaBox: true }, "");
+          open(at);
+        }}
+      >
+        Box score
+      </button>
+      {selected != null && (
+        <Box
+          games={games}
+          index={selected}
+          result={result}
+          setIndex={open}
+          close={close}
+        />
+      )}
+    </span>
+  );
 }
 
 export function Box({
@@ -125,11 +167,21 @@ export function Box({
         {g.game_date} · {result.request.season_type} · Final
       </small>
       <h2>
-        {g.team_abbr} {box?.teams.find(t=>t.id===g.team_id)?.stats.pts??g.stats?.final_team_pts??(!g.stats?.period?g.stats?.team_pts:null)??"…"} – {box?.teams.find(t=>t.id===g.opponent_team_id)?.stats.pts??g.stats?.final_opp_pts??(!g.stats?.period?g.stats?.opp_pts:null)??"…"}{" "}
+        {g.team_abbr}{" "}
+        {box?.teams.find((t) => t.id === g.team_id)?.stats.pts ??
+          g.stats?.final_team_pts ??
+          (!g.stats?.period ? g.stats?.team_pts : null) ??
+          "…"}{" "}
+        –{" "}
+        {box?.teams.find((t) => t.id === g.opponent_team_id)?.stats.pts ??
+          g.stats?.final_opp_pts ??
+          (!g.stats?.period ? g.stats?.opp_pts : null) ??
+          "…"}{" "}
         {g.opponent_team_abbr}
       </h2>
       <p>
-        {g.player_name&&g.player_name+" · "}{g.wl === "W" ? "Win" : "Loss"} · {g.venue}
+        {g.player_name && g.player_name + " · "}
+        {g.wl === "W" ? "Win" : "Loss"} · {g.venue}
       </p>
       {g.participants?.map((p) => (
         <p key={p.player_id}>
@@ -147,9 +199,24 @@ export function Box({
       ))}
       <details>
         <summary>Why it counted</summary>
-        {"caption" in result?result.caption:describeScope(result.request, result.identities)}
-        {g.stats?.period?" · "+g.stats.period+" "+g.stats.period_result:""}
-        {Object.entries(g.stats||{}).filter(([key])=>key.startsWith("diff_")||key==="matched_test").map(([k,v])=><span key={k}> · {k.replace("diff_","Δ ").replace("matched_test","Matched")} {v}</span>)} · Game {g.game_id}
+        {"caption" in result
+          ? result.caption
+          : describeScope(result.request, result.identities)}
+        {g.stats?.period
+          ? " · " + g.stats.period + " " + g.stats.period_result
+          : ""}
+        {Object.entries(g.stats || {})
+          .filter(([key]) => key.startsWith("diff_") || key === "matched_test")
+          .map(([k, v]) => (
+            <span key={k}>
+              {" "}
+              · {k
+                .replace("diff_", "Δ ")
+                .replace("matched_test", "Matched")}{" "}
+              {v}
+            </span>
+          ))}{" "}
+        · Game {g.game_id}
       </details>
       {error ? (
         <p role="alert">
@@ -217,7 +284,12 @@ export function Box({
               <h3>
                 {t.abbr} · {t.venue}
               </h3>
-              <div className="pan" role="region" aria-label={t.abbr+" box score"} tabIndex={0}>
+              <div
+                className="pan"
+                role="region"
+                aria-label={t.abbr + " box score"}
+                tabIndex={0}
+              >
                 <table>
                   <thead>
                     <tr>
@@ -240,7 +312,7 @@ export function Box({
                         className={p.id === g.player_id ? "featured" : ""}
                       >
                         <th>
-                          {p.name} {p.role&&<small>{p.role}</small>}
+                          {p.name} {p.role && <small>{p.role}</small>}
                         </th>
                         {p.participation === "played" ? (
                           fields.map((k) => (
@@ -280,40 +352,26 @@ export function GameLog({
   metric,
   result,
   hide,
+  view,
+  onView,
 }: {
   games: Game[];
   metric: string;
   result: GameResult;
   hide: () => void;
+  view?: LogView;
+  onView?: (v: LogView) => void;
 }) {
-  const [sort, setSort] = usePresentation(games,"sort","Date"),
-    [asc, direction] = usePresentation(games,"asc",false),
-    [all, expand] = usePresentation(games,"all",false);
+  const [local, setLocal] = usePresentation(games, "logView", defaultLog);
+  const options = view ?? local;
+  const { sort, asc, venue } = options;
+  const change = (next: Partial<LogView>) =>
+    (onView ?? setLocal)({ ...options, ...next });
+  const [all, expand] = usePresentation(games, "all", false);
   const [index, setIndex] = useState<number | null>(null);
-  const [selected, mark] = usePresentation(games,"selected","");
-  const [venue, filter] = usePresentation(games,"venue","");
+  const [selected, mark] = usePresentation(games, "selected", "");
   const fields = [...new Set([metric, "pts", "reb", "ast"])].slice(0, 3);
-  function value(g: Game) {
-    return sort === "Date"
-      ? g.game_date
-      : sort === "Opp"
-        ? g.opponent_team_abbr
-        : sort === "Result"
-          ? g.stats?.margin
-          : gameValue(g, sort);
-  }
-  const list = games
-    .filter((g) => !venue || g.venue === venue)
-    .sort((a, b) => {
-      const x = value(a),
-        y = value(b);
-      return (
-        (x == null || y == null
-          ? Number(x == null) - Number(y == null)
-          : (x > y ? 1 : x < y ? -1 : 0) * (asc ? 1 : -1)) ||
-        b.game_id.localeCompare(a.game_id)
-      );
-    });
+  const list = orderedGames(games, options);
   const visible = all ? list : list.slice(0, 5);
   function open(i: number) {
     history.pushState({ ...history.state, nbaBox: true }, "");
@@ -330,6 +388,12 @@ export function GameLog({
         </small>
         <button onClick={hide}>Hide games</button>
       </div>
+      {venue && (
+        <p className="note">
+          Showing {venue} games only. The original sample is unchanged.
+        </p>
+      )}
+      {!list.length && <p>No games in this view.</p>}
       <table>
         <thead>
           <tr>
@@ -343,8 +407,7 @@ export function GameLog({
               >
                 <button
                   onClick={() => {
-                    setSort(k);
-                    direction(sort === k ? !asc : false);
+                    change({ sort: k, asc: sort === k ? !asc : false });
                   }}
                 >
                   {fields.includes(k) ? k.toUpperCase() : k}
@@ -397,7 +460,7 @@ export function GameLog({
         <select
           aria-label="Filter log by venue"
           value={venue}
-          onChange={(e) => filter(e.target.value)}
+          onChange={(e) => change({ venue: e.target.value })}
         >
           <option value="">All venues</option>
           <option value="home">Home</option>

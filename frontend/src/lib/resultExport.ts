@@ -194,7 +194,13 @@ function exportRows(result: GameResult): ReportRow[] {
 export function tabular(headings: string[], rows: string[][]) {
   return [headings, ...rows]
     .map((row) =>
-      row.map((v) => csvCell(v.replace(/[\r\n\t]/g, " "))).join("\t"),
+      row
+        .map((v) =>
+          /^-\d+(?:\.\d+)?%?$/.test(v)
+            ? v
+            : csvCell(v.replace(/[\r\n\t]/g, " ")),
+        )
+        .join("\t"),
     )
     .join("\r\n");
 }

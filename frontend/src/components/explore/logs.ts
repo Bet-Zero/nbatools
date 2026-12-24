@@ -1,18 +1,78 @@
-import {runSearch} from "../../api/client"
-import type {Game,GameResult,ResultRow} from "../../api/search"
-export type SampleRow={row:ResultRow; result:GameResult; drill:number; label:string}
-export async function loadGames({row,result,drill}:SampleRow,signal:AbortSignal) {
- const games:Game[]=[]
- const {generation,request}=result
- for(;;){
-  const page=await runSearch({request,generation,drill,offset:games.length,page_size:50},signal)
-  if("view" in page || !Array.isArray(page.rows[0]?.value)) throw Error("Game details unavailable.")
-  const batch=page.rows[0].value
-  if(!batch.length && page.has_more)throw Error("Incomplete game log.")
-  games.push(...batch)
-  if(!page.has_more)break
- }
- if(games.length!==row.sample.performances || new Set(games.map(g=>g.game_id)).size!==games.length || row.game_ids.some(id=>!games.some(g=>g.game_id===id)))throw Error("The full sample could not be verified.")
- return games
+import { runSearch } from "../../api/client";
+import type { Game, GameResult, ResultRow } from "../../api/search";
+export type SampleRow = {
+  row: ResultRow;
+  result: GameResult;
+  drill: number;
+  label: string;
+};
+export async function loadGames(
+  { row, result, drill }: SampleRow,
+  signal: AbortSignal,
+) {
+  const games: Game[] = [];
+  const { generation, request } = result;
+  for (;;) {
+    signal.throwIfAborted();
+    const page = await runSearch(
+      { request, generation, drill, offset: games.length, page_size: 50 },
+      signal,
+    );
+    if ("view" in page || !Array.isArray(page.rows[0]?.value))
+      throw Error("Game details unavailable.");
+    const match = page.rows[0];
+    if (
+      page.cutoff !== result.cutoff ||
+      match.player_id !== row.player_id ||
+      match.team_id !== row.team_id ||
+      match.sample.performances !== row.sample.performances ||
+      JSON.stringify(page.request) !== JSON.stringify(request)
+    )
+      throw Error("The selected sample changed. Run the question again.");
+    const batch = page.rows[0].value;
+    if (
+      batch.length + games.length > row.sample.performances ||
+      (!batch.length && page.has_more)
+    )
+      throw Error("Incomplete game log.");
+    games.push(...batch);
+    if (!page.has_more) break;
+  }
+  if (
+    games.length !== row.sample.performances ||
+    new Set(games.map((g) => g.game_id)).size !== games.length ||
+    row.game_ids.some((id) => !games.some((g) => g.game_id === id))
+  )
+    throw Error("The full sample could not be verified.");
+  return games;
 }
-export const gameValue=(g:Game,k:string)=>k==="pts"||k==="ast"||k==="reb"?g[k]:g.stats?.[k]
+export const gameValue = (g: Game, k: string) =>
+  k === "pts" || k === "ast" || k === "reb" ? g[k] : g.stats?.[k];
+
+export type LogView = { sort: string; asc: boolean; venue: string };
+export const defaultLog: LogView = { sort: "Date", asc: false, venue: "" };
+/** A presentation sort always keeps nulls last. Date breaks equal display
+ * values, while the original order remains available for chronological series. */
+export function orderedGames(games: Game[], { sort, asc, venue }: LogView) {
+  const value = (g: Game) =>
+    sort === "Date"
+      ? g.game_date
+      : sort === "Opp"
+        ? g.opponent_team_abbr
+        : sort === "Result"
+          ? g.stats?.margin
+          : gameValue(g, sort);
+  return games
+    .filter((g) => !venue || g.venue === venue)
+    .sort((a, b) => {
+      const x = value(a),
+        y = value(b);
+      return (
+        (x == null || y == null
+          ? Number(x == null) - Number(y == null)
+          : (x > y ? 1 : x < y ? -1 : 0) * (asc ? 1 : -1)) ||
+        b.game_date.localeCompare(a.game_date) ||
+        b.game_id.localeCompare(a.game_id)
+      );
+    });
+}
