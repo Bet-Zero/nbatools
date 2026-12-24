@@ -8,7 +8,7 @@ import {useIdentities,identify} from "../builder/inputs"
 import IdentityInput from "../builder/IdentityInput"
 import QueryBar from "../QueryBar"
 import {participant} from "./split"
-import ResultActions from "../ResultActions"
+import Share from "./Share"
 import {GameLog} from "./Games"
 import {loadGames,type SampleRow} from "./logs"
 import {display,labels,splitInfo,follow,withOutcome,resultFilter} from "./split"
@@ -92,7 +92,11 @@ export default function Inline({result,apply,save,edit,back,ask,wording,steps}:P
  {Array.from(new Set(rows.flatMap(x=>x.result.notes.filter(note=>note!=="Regular season by default.")))).map(note=><p className="note" key={note}>{note}</p>)}
  {result.excluded? <p>{result.excluded} excluded or unresolved. Verified games shown.</p>:null}
  <footer><small>Through {result.cutoff}</small><button aria-label="Save query" onClick={save}>♡</button><button aria-label="Share" onClick={()=>menu("share")}>⇧</button><button aria-label="More options" onClick={()=>menu("more")}>•••</button></footer>
- {panel==="share"&&<ResultActions result={result}/>}
+ {panel==="share"&&<Share result={result} wording={wording} label="Split summary" close={()=>menu("share")}
+ data={{...result,counterpart:undefined,rows:rows.map(({row,label,result:r})=>({...row,label,sample_definition:r.request,group:{...row.group,split:label}})),group_count:rows.length,notes:[...new Set(rows.flatMap(x=>x.result.notes))]}}
+ grid={{columns:[{name:"Split",fixed:true},{name:"GP",fixed:true},...cols.map(k=>({name:labels[k]||k.toUpperCase()+"/G",featured:k===metric}))],
+ rows:rows.map(({row,label})=>[label,String(row.sample.performances),...cols.map(k=>display(k===metric?row.value:row.line?.[k],k))])}}
+ logs={{samples:rows,loaded:logs,load:item=>expand(item,false,true)}}/>}
  {panel==="more"&&<section className="subpanel"><h3>Answer style</h3>{cards.map(k=><button key={k} aria-pressed={card===k} onClick={()=>{undo(card);style(k)}}>{k}</button>)}{prior&&<button onClick={()=>{style(prior);undo("")}}>Undo style</button>}<button disabled={prefs.card===card} onClick={()=>update({card})}>Make default</button><h3>Table columns</h3>{Object.keys(families).map(k=><button key={k} aria-pressed={family===k} onClick={()=>setFamily(k)}>{k}</button>)}<button onClick={()=>menu("mine")}>Mine</button><button onClick={edit}>Guided search</button>
  {steps.length>0&&<><h3>Search steps</h3>{steps.map((step,i)=><button key={i} onClick={step.go}>{step.title}</button>)}</>}</section>}
  {panel==="mine"&&<section className="subpanel"><Columns initial={prefs.mine} options={[...new Set(Object.values(families).flat())]} apply={mine=>{update({mine});setFamily("Mine");menu("")}} cancel={()=>menu("more")}/></section>}

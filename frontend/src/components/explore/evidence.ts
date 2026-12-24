@@ -1,0 +1,260 @@
+import type { GameResult, ResultRow, Game } from "../../api/search";
+import type {
+  SearchResult,
+  StudyResult,
+  StudyRow,
+  Support,
+} from "../../api/study";
+import catalog from "../../api/statLines.json";
+import { describeRequest, shownLog } from "../../lib/search";
+import { studyTitle } from "../../lib/studies";
+import { columnLabel, name, format } from "../../lib/studyDisplay";
+import {
+  displayUnit,
+  gameStat,
+  placement,
+  valueText,
+} from "../../lib/resultDisplay";
+import type { Grid } from "./image";
+
+function position(r: StudyRow | ResultRow, game?: GameResult) {
+  const e = r.evidence;
+  if (
+    ("sample" in r && game && !placement(game, r).certain) ||
+    e?.position_complete === false
+  )
+    return e?.rank_range ? "Possible " + e.rank_range.join("–") : "Unresolved";
+  const n = e?.verified_rank ?? r.rank;
+  if (n == null) return "—";
+  return (
+    String(n) +
+    (e?.ties_complete === false
+      ? " · Tie uncertain"
+      : (r.tied ?? 0) > 1
+        ? "="
+        : "")
+  );
+}
+const membership = (row: StudyRow | ResultRow) =>
+  row.evidence?.membership_complete === false ? " · Membership uncertain" : "";
+const identity = (r: ResultRow) =>
+  r.label || r.player_name || r.team_name || "All";
+
+function studyGrid(data: StudyResult): Grid {
+  const sorted = Object.keys(data.columns);
+  const stage = data.request.stages.find((x) => x.name === data.view);
+  const ranked = !!stage?.rank;
+  if (data.support) {
+    const extra = Array.from(
+      new Set(
+        data.support.records.flatMap((s) => Object.keys(s.game?.stats || {})),
+      ),
+    ).filter((k) => !k.endsWith("_min") && !k.endsWith("_max"));
+    const action = data.support.records.some((s) => s.action);
+    const fields = (s: Support) => {
+      const g = s.game,
+        a = s.action;
+      return [
+        s.stage,
+        g?.game_date || "—",
+        s.rating
+          ? name(s.rating)
+          : (g?.player_name || g?.team_abbr || "") +
+            " vs " +
+            g?.opponent_team_abbr,
+        ...(action
+          ? [
+              a
+                ? "Q" + a.period + " · " + a.clock_seconds_remaining + "s"
+                : "—",
+              a?.action_type || "—",
+              a?.passer_name || "—",
+            ]
+          : []),
+        ...extra.map((k) => gameStat(k, g?.stats?.[k], g?.stats)),
+      ];
+    };
+    return {
+      columns: [
+        { name: "Step", fixed: true },
+        { name: "Date", fixed: true },
+        { name: "Record", fixed: true },
+        ...(action ? ["Clock", "Action", "Passer"] : []).map((name) => ({
+          name,
+        })),
+        ...extra.map((name) => ({ name })),
+      ],
+      rows: data.support.records.map(fields),
+    };
+  }
+  return {
+    columns: [
+      ...(ranked ? [{ name: "#", fixed: true }] : []),
+      { name: "Group", fixed: true },
+      ...sorted.map((k) => ({
+        name: columnLabel(data, k) + " · " + data.columns[k].unit,
+        featured: k === stage?.rank?.column,
+      })),
+    ],
+    rows: data.rows.map((r) => [
+      ...(ranked ? [position(r)] : []),
+      name(r) + membership(r),
+      ...sorted.map((k) => {
+        const c = data.columns[k];
+        const show = (v: number | string | null) =>
+          format(v, c.unit, c.precision);
+        const range = r.evidence.value_ranges[k];
+        const basis = r.rate_inputs[k]
+          ?.map(
+            (v, i) => r.evidence.rate_ranges?.[k]?.[i]?.join("–") ?? v ?? "?",
+          )
+          .join("/");
+        const label = r.evidence.uncertain_measures.includes(k)
+          ? range
+            ? "Possible " + range.map(show).join("–")
+            : "No exact value"
+          : r.missing.includes(k)
+            ? "Missing"
+            : r.values[k] == null
+              ? "Undefined"
+              : show(r.values[k]);
+        return label + (basis ? " · " + basis : "");
+      }),
+    ]),
+  };
+}
+function gameGrid(data: GameResult): Grid {
+  const log = shownLog(data);
+  if (log) {
+    const fields = Array.from(
+      new Set([
+        data.request.metric,
+        "pts",
+        "reb",
+        "ast",
+        ...log.games.flatMap((g) =>
+          Object.keys(g.stats || {}).filter(
+            (k) => k.startsWith("diff_") || k === "matched_test",
+          ),
+        ),
+      ]),
+    );
+    return {
+      columns: [
+        { name: "Date", fixed: true },
+        { name: "Game", fixed: true },
+        { name: "Result", fixed: true },
+        ...fields.map((k) => ({
+          name: k.toUpperCase(),
+          featured: k === data.request.metric,
+        })),
+      ],
+      rows: log.games.map((g: Game) => [
+        g.game_date,
+        (g.player_name || g.team_abbr) + " vs " + g.opponent_team_abbr,
+        g.wl,
+        ...fields.map((k) =>
+          gameStat(
+            k,
+            g.stats?.[k] ??
+              (k === "pts" || k === "ast" || k === "reb" ? g[k] : null),
+            g.stats,
+          ),
+        ),
+      ]),
+    };
+  }
+  const ids =
+    data.request.matchup?.kind === "matrix" ? data.request.team_ids || [] : [];
+  const team = (id: number) =>
+    data.identities?.teams.find((t) => t.id === id)?.abbr || String(id);
+  const q = data.request,
+    measures = q.analysis?.measures;
+  const sample = q.period
+    ? "Periods"
+    : q.basis === "lineup"
+      ? "Lineups"
+      : "Sample";
+  return {
+    columns: [
+      ...(q.rank ? [{ name: "#", fixed: true }] : []),
+      { name: "Group", fixed: true },
+      { name: sample, fixed: true },
+      ...(measures
+        ? measures.map((k) => ({ name: catalog[k].label, featured: true }))
+        : [{ name: displayUnit(data), featured: true }]),
+      ...ids.map((id) => ({ name: team(id) })),
+    ],
+    rows: data.rows.map((r) => [
+      ...(q.rank ? [position(r, data)] : []),
+      (r.team_id && ids.length ? team(r.team_id) : identity(r)) + membership(r),
+      String(r.sample.performances) +
+        (r.evidence?.sample_complete === false ? " verified" : ""),
+      ...(measures
+        ? measures.map((k) => {
+            const spec = catalog[k],
+              v = r.values?.[k];
+            const show = (n: number) => format(n, spec.unit, spec.precision);
+            const range = r.evidence?.value_ranges[k];
+            const value = r.evidence?.uncertain_measures.includes(k)
+              ? range
+                ? "Possible " + range.map(show).join("–")
+                : "No exact value"
+              : v == null
+                ? r.missing?.includes(k)
+                  ? "Missing"
+                  : "Undefined"
+                : show(v);
+            const basis = r.rate_inputs?.[k]
+              ?.map(
+                (n, i) =>
+                  r.evidence?.rate_ranges?.[k]?.[i]?.join("–") ?? n ?? "?",
+              )
+              .join("/");
+            return value + (basis ? " · " + basis : "");
+          })
+        : [
+            r.evidence?.uncertain_measures.length
+              ? Object.entries(r.evidence.value_ranges)
+                  .map(([k, v]) => k + " " + v?.join("–"))
+                  .join(" · ") || "No exact value"
+              : valueText(data, r) +
+                (r.sample.denominator != null
+                  ? " · " +
+                    (r.sample.numerator ?? "?") +
+                    "/" +
+                    r.sample.denominator
+                  : ""),
+          ]),
+      ...ids.map((id) => {
+        const c = data.matchup?.cells?.find(
+          (c) => c.team === r.team_id && c.opponent === id,
+        );
+        return id === r.team_id
+          ? "—"
+          : !c || c.unknown
+            ? "Unknown"
+            : !c.wins && !c.losses
+              ? "Unplayed"
+              : c.wins + "–" + c.losses;
+      }),
+    ]),
+  };
+}
+export function evidence(data: SearchResult) {
+  if ("view" in data)
+    return {
+      grid: studyGrid(data),
+      wording: studyTitle(data.request),
+      label: data.view + (data.support ? " · Supporting records" : " · Groups"),
+    };
+  return {
+    grid: gameGrid(data),
+    wording: describeRequest(data.request),
+    label: shownLog(data)
+      ? "Supporting records"
+      : data.request.matchup
+        ? "Team matchups"
+        : "Result",
+  };
+}

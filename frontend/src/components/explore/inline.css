@@ -99,3 +99,17 @@
 .person{width:min(520px,100%)}
 .person.full{width:min(960px,100%)}
 @media(max-width:600px){.board tbody th button{width:116px}.board td,.board th{padding:0 5px}.person{margin:auto auto 0;border-radius:18px 18px 0 0}.evidence input[type=search]{width:60%}}
+.share.subpanel{border:0;border-top:1px solid var(--line);border-radius:0;margin:0}
+.share small,.share strong{display:block;margin:8px 0}
+.share input[type=number]{width:66px}
+.share :is(button,summary,a){cursor:pointer;color:var(--ink);padding:7px}
+.share .checks{display:flex;gap:10px;flex-wrap:wrap}
+.share .checks label{margin:0}
+.share hr{border:0;border-top:1px solid var(--line);margin:6px 0}
+.preview{margin:10px 0;padding:6px;border-radius:14px;background:var(--bg-page)}
+.preview img{width:100%;display:block}
+.preview a{display:inline-block;min-height:44px}
+.preview button{font-size:18px}
+.exportRoot{color:var(--text-primary)}
+.answerCard.research{max-width:650px;margin:12px auto}
+.answerCard.research .hero h2{display:block}

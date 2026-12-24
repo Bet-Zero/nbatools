@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { runSearch } from "../../api/client";
+import { extend } from "../../lib/collection";
 import type { GameResult } from "../../api/search";
 import { ApiRequestError } from "../../api/requestError";
 
@@ -8,6 +8,7 @@ export function useCollection(result: GameResult, initial: number) {
   const [data, set] = useState(result);
   const [busy, working] = useState(false),
     [error, fail] = useState("");
+  const [changed,invalidate]=useState(false)
   const [target, want] = useState(initial);
   const [attempt, again] = useState(0);
   const active = useRef<AbortController | null>(null);
@@ -18,31 +19,14 @@ export function useCollection(result: GameResult, initial: number) {
     const timer = setTimeout(async () => {
       working(true);
       try {
-        const next = await runSearch(
-          {
-            generation: data.generation,
-            request: data.request,
-            offset: data.rows.length,
-            page_size: 50,
-          },
+        const next = await extend(
+          data,
           AbortSignal.any([controller.signal, AbortSignal.timeout(21000)]),
         );
-        if (controller.signal.aborted) return;
-        if (
-          "view" in next ||
-          next.cutoff !== data.cutoff ||
-          next.group_count !== data.group_count ||
-          next.rows.length === 0 ||
-          JSON.stringify(next.request) !== JSON.stringify(data.request)
-        )
-          throw Error("The result changed. Run the search again.");
-        set({
-          ...data,
-          rows: [...data.rows, ...next.rows],
-          has_more: next.has_more,
-        });
+        if (!controller.signal.aborted && !("view" in next)) set(next);
       } catch (e) {
         if (!controller.signal.aborted) {
+          invalidate(e instanceof ApiRequestError && e.code === "generation_changed")
           fail(
             e instanceof ApiRequestError && e.code === "generation_changed"
               ? "Data changed. Rerun the search before continuing."
@@ -63,8 +47,9 @@ export function useCollection(result: GameResult, initial: number) {
   return {
     data,
     busy,
-    error,
+    error, changed,
     more(n = Infinity) {
+      if(changed)return
       fail("");
       want(n);
       again((v) => v + 1);

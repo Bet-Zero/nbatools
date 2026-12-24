@@ -841,7 +841,7 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
             Small sample · Some rows cover fewer than five games.
           </p>
         )}
-        <ResultActions result={result} />
+        <ResultActions result={result} graphic={title(result)} />
         {((log?.preview && log.games.length < log.group.sample.performances) ||
           split) && (
           <div className={styles.controls}>

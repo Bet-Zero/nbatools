@@ -308,6 +308,7 @@ export interface RowEvidence {
 }
 
 export interface ResultRow {
+  sample_definition?: GameRequest;
   line?: Record<string, number | null>;
   evidence?: RowEvidence;
   values?: Partial<Record<ColumnId, number | null>>;

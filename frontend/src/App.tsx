@@ -65,7 +65,7 @@ export default function App() {
   const saved = useSavedQueries();
   const input = useRef<HTMLTextAreaElement>(null);
   const {
-    current,source,cancel,steps,
+    key,current,source,cancel,steps,
     busy,
     failure,
     region,
@@ -359,7 +359,7 @@ export default function App() {
         {current&&(busy||failure)&&<strong>Previous answer</strong>}
         {failure && <SearchFailure issue={failure} onRetry={retry} />}
         {current &&
-          (board?<Board key={JSON.stringify(board.request)+board.generation} result={board} wording={question.query} back={back} edit={()=>editSearch(board.request)} save={bookmark} ask={query=>{setDraft(query);setLoaded(null);setBuilder(false);void search({query})}}/>:!("view" in current)&&current.matchup&&current.drill==null?<Matchups key={JSON.stringify(current.request)} result={current}/>:compact?<Inline wording={source&&"query" in source?source.query:compact.rows[0].player_name+" "+compact.request.metric+" "+describeScope(compact.request,compact.identities)} steps={steps} ask={query=>{setBuilder(false);setLoaded(null);setDraft(query);void search({query})}} key={JSON.stringify(compact.request)+compact.generation} result={compact} edit={()=>editSearch(compact.request)} save={bookmark} back={back} apply={request=>{notify("");void search({request,generation:compact.generation},"edit")}}/>:"view" in current ? (
+          (board?<Board key={key} refresh={()=>void search({request:board.request})} result={board} wording={question.query} back={back} edit={()=>editSearch(board.request)} save={bookmark} ask={query=>{setDraft(query);setLoaded(null);setBuilder(false);void search({query})}}/>:!("view" in current)&&current.matchup&&current.drill==null?<Matchups key={key} result={current}/>:compact?<Inline wording={source&&"query" in source?source.query:compact.rows[0].player_name+" "+compact.request.metric+" "+describeScope(compact.request,compact.identities)} steps={steps} ask={query=>{setBuilder(false);setLoaded(null);setDraft(query);void search({query})}} key={key} result={compact} edit={()=>editSearch(compact.request)} save={bookmark} back={back} apply={request=>{notify("");void search({request,generation:compact.generation},"edit")}}/>:"view" in current ? (
             <StudyAnswer
               result={current}
               onBack={back}

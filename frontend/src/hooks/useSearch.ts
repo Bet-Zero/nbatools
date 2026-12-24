@@ -7,6 +7,7 @@ import {questionFor} from "../storage/question"
 import { sharedPage } from "../lib/answerLink";
 
 interface Snapshot {
+  key:string;
   result: SearchResult;
   source: SearchInput;
   scroll?: number;
@@ -95,7 +96,9 @@ export default function useSearch({ restore, record }: Options) {
     focusIndex: number,
   ) {
     const opening = (action === "open" || action === "edit") && view !== null;
+    const key = crypto.randomUUID();
     const entry: Snapshot = {
+      key,
       result,
       source:
         action === "edit" || action === "new" || action === "shared" || !view ? page : view.source,
@@ -107,7 +110,6 @@ export default function useSearch({ restore, record }: Options) {
           : undefined,
     };
     // Browser history holds only an opaque key. Drafts and data stay in memory.
-    const key = crypto.randomUUID();
     if (opening && entry.parent) {
       trail.current.set(entry.parent, { ...view, scroll, focusIndex });
       window.history.pushState({ nbaView: key }, "", window.location.pathname);
@@ -229,7 +231,7 @@ export default function useSearch({ restore, record }: Options) {
   }
 
   return {
-    steps,current: view?.result,
+    key:view?.key, steps,current: view?.result,
     source: view?.source,
     busy,
     failure,

@@ -1,0 +1,76 @@
+import { it, expect, vi } from "vitest";
+import { extend, isComplete } from "./collection";
+import type { GameResult } from "../api/search";
+import type { StudyResult } from "../api/study";
+import { runSearch } from "../api/client";
+vi.mock("../api/client", () => ({ runSearch: vi.fn() }));
+const next = vi.mocked(runSearch);
+const signal = new AbortController().signal;
+const a = {
+  generation: "same",
+  request: { season: "2002-03" },
+  cutoff: "2003-04-01",
+  has_more: true,
+  group_count: 3,
+  offset: 0,
+  drill: null,
+  rows: [{ rank: 1 }, { rank: 2 }],
+} as GameResult;
+const b = { ...a, offset: 2, has_more: false, rows: [{ ...a.rows[1] }] };
+it("retains the cutoff tie and never treats a prefix as the selected population", async () => {
+  next.mockResolvedValueOnce(b);
+  expect(isComplete(a)).toBe(false);
+  const result = await extend(a, signal);
+  expect(result.rows.map((r) => r.rank)).toEqual([1, 2, 2]);
+  expect(isComplete(result)).toBe(true);
+  expect(isComplete(b)).toBe(false);
+  expect(a.rows).toHaveLength(2);
+});
+it.each([
+  { generation: "new" },
+  { cutoff: "other" },
+  { offset: 0 },
+  { group_count: 4 },
+  { rows: [] },
+  { has_more: true },
+  { request: { season: "2003-04" } },
+])("refuses a mixed or incomplete continuation %o", async (change) => {
+  next.mockResolvedValueOnce({ ...b, ...change } as GameResult);
+  await expect(extend(a, signal)).rejects.toMatchObject({
+    code: "generation_changed",
+  });
+});
+it("uses evidence counts, retaining one history and multiple actions from one game", async () => {
+  const study = {
+    ...a,
+    view: "history",
+    request: { stages: [] },
+    drill: 2,
+    support: {
+      count: 2,
+      records: [{ action: { action_number: 6 } }],
+      scope: "One possible history",
+    },
+  } as unknown as StudyResult;
+  next.mockResolvedValueOnce({
+    ...study,
+    offset: 1,
+    has_more: false,
+    support: { ...study.support!, records: [{ action: { action_number: 7 } }] },
+  } as StudyResult);
+  const data = await extend(study, signal);
+  expect(next).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      view: "history",
+      offset: 1,
+      drill: 2,
+      page_size: 50,
+      generation: "same",
+    }),
+    signal,
+  );
+  expect(
+    "view" in data && data.support?.records.map((r) => r.action?.action_number),
+  ).toEqual([6, 7]);
+  expect("view" in data && data.support?.scope).toBe("One possible history");
+});

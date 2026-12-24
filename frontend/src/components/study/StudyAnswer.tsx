@@ -1,6 +1,7 @@
 import SourceRecord from "./SourceRecord";
 import type { SearchPage } from "../../api/search";
-import type { Identity, StudyResult, StudyRow, Support } from "../../api/study";
+import {name,columnLabel,format} from "../../lib/studyDisplay"
+import type { StudyResult, StudyRow, Support } from "../../api/study";
 import { Button } from "../../design-system";
 import {
   describeStage,
@@ -19,36 +20,6 @@ type Props = {
   onPage: (page: SearchPage) => void;
   onBack?(): void;
 };
-function name(row: Identity) {
-  return (
-    Object.entries(row.labels)
-      .map(([key, value]) => {
-        if (key === "period_result") return "Period " + value;
-        if (key === "outcome" && "period_result" in row.labels)
-          return "Final " + value;
-        if (key === "passer") return "Passer " + value;
-        return value;
-      })
-      .join(" · ") || "All groups"
-  );
-}
-function columnLabel(result: StudyResult, key: string) {
-  const names = key.split(".");
-  const id = names.pop()!;
-  const label = result.columns[key].label;
-  return [
-    ...names,
-    label === id ? readable(id) : label.replace(/per Q$/, "per quarter"),
-  ].join(" · ");
-}
-function format(v: number | string | null, unit: string, precision: number) {
-  if (v === null) return "—";
-  if (typeof v === "string") return v;
-  if (unit === "fraction" || unit === "relative change")
-    return (v * 100).toFixed(2) + "%";
-  if (unit === "percentage points") return v.toFixed(2) + " pp";
-  return v.toLocaleString("en-US", { maximumFractionDigits: precision });
-}
 function Value({ r, k, row }: { r: StudyResult; k: string; row: StudyRow }) {
   const c = r.columns[k];
   const display = (v: string | number | null) => format(v, c.unit, c.precision);
@@ -322,7 +293,7 @@ export default function StudyAnswer({
             </details>
           ) : null,
         )}
-        <ResultActions result={r} />
+        <ResultActions result={r} graphic={r.drill!=null?name(r.rows[0]):r.group_count+" "+(r.group_count===1?noun:noun+"s")} />
         {!!r.rows.length && (
           <div
             className={styles.scroll}

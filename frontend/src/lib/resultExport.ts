@@ -98,6 +98,15 @@ function fields(row: ResultRow, result: GameResult): ReportRow {
   const lineup = result.request.basis === "lineup";
   return {
     ...row.values,
+    ...(row.sample_definition && {
+      sample_definition: JSON.stringify(row.sample_definition),
+    }),
+    ...Object.fromEntries(
+      Object.entries(row.line ?? {}).map(([k, v]) => [
+        k.endsWith("_pct") ? k + "_fraction" : k + "_per_game",
+        v,
+      ]),
+    ),
     ...Object.fromEntries(
       Object.entries(row.rate_inputs ?? {}).flatMap(([key, [num, den]]) => [
         [key + "_numerator", num],
@@ -119,12 +128,13 @@ function fields(row: ResultRow, result: GameResult): ReportRow {
     average: row.sample.average,
     numerator: row.sample.numerator ?? null,
     denominator: row.sample.denominator ?? null,
-    ...(!lineup && {
-      wins: row.sample.wins ?? null,
-      losses: row.sample.losses ?? null,
-      games: row.sample.games ?? null,
-      team_games: row.sample.team_games ?? null,
-    }),
+    ...(!lineup &&
+      result.request.matchup?.kind !== "frequency" && {
+        wins: row.sample.wins ?? null,
+        losses: row.sample.losses ?? null,
+        games: row.sample.games ?? null,
+        team_games: row.sample.team_games ?? null,
+      }),
     players: row.sample.players,
     ...(!lineup && {
       first_game: row.sample.start_date,
@@ -159,6 +169,12 @@ function exportRows(result: GameResult): ReportRow[] {
   if (!log) {
     return rows.map((row) => ({
       ...fields(row, result),
+      ...(result.matchup?.cells && {
+        pair_records: JSON.stringify(
+          result.matchup.cells.filter((c) => c.team === row.team_id),
+        ),
+      }),
+      ...(row.game_ids.length && { game_ids: row.game_ids.join(" ") }),
       displayed_value: valueText(result, row),
       value: Array.isArray(row.value) ? row.sample.performances : row.value,
     }));
@@ -175,6 +191,14 @@ function exportRows(result: GameResult): ReportRow[] {
 }
 
 // Quote cells for CSV and neutralize formula-style text in spreadsheet readers.
+export function tabular(headings: string[], rows: string[][]) {
+  return [headings, ...rows]
+    .map((row) =>
+      row.map((v) => csvCell(v.replace(/[\r\n\t]/g, " "))).join("\t"),
+    )
+    .join("\r\n");
+}
+
 function csvCell(value: Field): string {
   if (value == null) return "";
   if (typeof value === "number") return String(value);
@@ -185,8 +209,8 @@ function csvCell(value: Field): string {
 export function report(
   result: SearchResult,
   format: "csv" | "txt" | "json",
+  export_scope = exportScope(result),
 ): string {
-  const export_scope = exportScope(result);
   if ("view" in result) return studyReport(result, format, export_scope);
   if (format === "json")
     return JSON.stringify(
@@ -198,8 +222,17 @@ export function report(
     export_scope,
     ...(result.definition_version && {
       definition_version: result.definition_version,
-      resolved_request: JSON.stringify(result.request),
       qualified_groups: result.qualified_group_count ?? result.group_count,
+    }),
+    ...((result.definition_version || result.complete !== false) && {
+      resolved_request: JSON.stringify(result.request),
+    }),
+    ...(result.matchup && {
+      eligible: result.matchup.eligible,
+      unresolved: result.matchup.unresolved,
+      finals: result.matchup.finals,
+      tied_finals: result.matchup.ties ?? null,
+      matched_finals: result.matchup.successes ?? null,
     }),
     metric: result.request.metric,
     unit: displayUnit(result),

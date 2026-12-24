@@ -22,7 +22,7 @@ import { GameLog } from "./Games";
 import { gameValue, loadGames, type SampleRow } from "./logs";
 import { useCollection } from "./collection";
 import { display, labels } from "./split";
-import ResultActions from "../ResultActions";
+import Share from "./Share";
 import QueryBar from "../QueryBar";
 
 type Column = {
@@ -259,6 +259,7 @@ export default function Board({
   save,
   edit,
   ask,
+  refresh,
   wording,
   back,
 }: {
@@ -266,13 +267,15 @@ export default function Board({
   save: () => void;
   edit: () => void;
   ask: (text: string) => void;
+  refresh:()=>void;
   wording: string;
   back?: () => void;
 }) {
   const { prefs, accent } = useContext(Settings);
   const [size, resize] = useState(prefs.size),
     [start, page] = useState(0);
-  const { data, busy, error, more, cancel } = useCollection(result, size);
+  const { data, busy, error, changed, more, cancel } = useCollection(result, size);
+  const resume=changed?<button onClick={refresh}>Run on latest data</button>:<button onClick={()=>more()}>Resume</button>
   const q = data.request;
   const [selected, inspect] = useState<SampleRow>();
   const [sort, order] = useState(""),
@@ -316,6 +319,7 @@ export default function Board({
       );
     });
   function sortBy(key: string) {
+    if(changed)return
     order(key);
     direction(key === sort ? !asc : key === "Name");
     page(0);
@@ -452,7 +456,45 @@ export default function Board({
             </button>
           </footer>
           {panel === "more" && <button onClick={edit}>Edit conditions</button>}
-          {panel === "share" && <ResultActions result={result} />}
+          {panel === "share" &&
+            (data.has_more ? (
+              <p role="status">
+                {error||("Gathering all "+total+" results · "+data.rows.length+" ready ")}
+                {busy ? (
+                  <button onClick={cancel}>Cancel</button>
+                ) : (
+                  resume
+                )}
+              </p>
+            ) : (
+              <Share
+                key={sort + asc}
+                result={result}
+                wording={wording}
+                label={heading+(sort?" · Sorted by "+(column?.title||sort)+(asc?" ascending":" descending"):"")}
+                close={() => toggle("share")}
+                data={{ ...data, rows: sorted.map((x) => x.row) }}
+                grid={{
+                  columns: [
+                    ...(ranked ? [{ name: "#", fixed: true }] : []),
+                    {
+                      name: q.subject === "team" ? "Team" : "Player",
+                      fixed: true,
+                    },
+                    { name: "GP", fixed: true },
+                    ...cols.map((c, i) => ({ name: c.title, featured: !i })),
+                  ],
+                  rows: sorted.map(({ row: r }) => [
+                    ...(ranked
+                      ? [String(r.rank) + ((r.tied ?? 0) > 1 ? "=" : "")]
+                      : []),
+                    name(r),
+                    String(r.sample.performances),
+                    ...cols.map((c) => c.show(r)),
+                  ]),
+                }}
+              />
+            ))}
         </article>
         <section className="evidence">
           <div className="spread">
@@ -492,16 +534,16 @@ export default function Board({
           {find && index < 0 && !data.has_more && (
             <p>No match in this result</p>
           )}
-          {busy && (
+          {busy && panel!=="share" && (
             <p role="status">
               Loading results · {pool.length} of {total}{" "}
               <button onClick={cancel}>Cancel</button>
             </p>
           )}
-          {error && (
+          {error && panel!=="share" && (
             <p role="alert">
               {error}
-              <button onClick={() => more()}>Resume</button>
+              {resume}
             </p>
           )}
           <div className="pan">
