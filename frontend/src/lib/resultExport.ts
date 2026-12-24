@@ -196,6 +196,10 @@ function exportRows(result: GameResult): ReportRow[] {
   if (!log) {
     return rows.map((row) => ({
       ...fields(row, result),
+      ...(result.display_order && {
+        display_order: result.display_order,
+        drill_index: row.drill_index,
+      }),
       ...teamRank(result, row.team_id),
       ...(result.matchup?.cells && {
         pair_records: JSON.stringify(

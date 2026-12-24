@@ -483,7 +483,9 @@ export function shareUrl(result: SearchResult): string {
   const page: SearchPage = {
     request,
     generation,
-    offset,
+    // A local sort is presentation only. Its row offset would point to
+    // different names in the unsorted server result.
+    offset: "display_order" in result && result.display_order ? 0 : offset,
     page_size: Math.min(page_size, 50),
     drill: drill ?? undefined,
     ...("view" in result

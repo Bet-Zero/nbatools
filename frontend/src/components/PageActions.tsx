@@ -19,6 +19,11 @@ export default function PageActions({ result }: { result: SearchResult }) {
       {link && (
         <CopyButton key={link} text={link} label="Copy link" variant="share" />
       )}
+      {"display_order" in result && result.display_order && (
+        <small>
+          The link opens the original order. Exports keep this sort.
+        </small>
+      )}
       <details>
         <summary>Export</summary>
         <div className={styles.export}>

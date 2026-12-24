@@ -1,11 +1,14 @@
 import usePresentation from "../../hooks/usePresentation";
 import { useEffect, useRef, useState } from "react";
-import { extend } from "../../lib/collection";
-import type { GameResult } from "../../api/search";
+import { countData, extend, isComplete } from "../../lib/collection";
+import type { SearchResult } from "../../api/study";
 import { ApiRequestError } from "../../api/requestError";
 
 /** Grow a contiguous prefix. Ordinals always refer to the unsorted server view. */
-export function useCollection(result: GameResult, initial: number) {
+export function useCollection<T extends SearchResult>(
+  result: T,
+  initial: number,
+) {
   const [data, set] = usePresentation(result, "collection", result);
   const [busy, working] = useState(false),
     [error, fail] = useState("");
@@ -15,7 +18,12 @@ export function useCollection(result: GameResult, initial: number) {
   const [attempt, again] = useState(0);
   const active = useRef<AbortController | null>(null);
   useEffect(() => {
-    if (!data.has_more || data.rows.length >= target || data.offset) return;
+    if (
+      !target ||
+      isComplete(data) ||
+      (!data.offset && countData(data).count >= target)
+    )
+      return;
     const controller = new AbortController();
     active.current = controller;
     const timer = setTimeout(async () => {
@@ -25,7 +33,8 @@ export function useCollection(result: GameResult, initial: number) {
           data,
           AbortSignal.any([controller.signal, AbortSignal.timeout(21000)]),
         );
-        if (!controller.signal.aborted && !("view" in next)) set(next);
+        // extend checks the response type, view, cutoff, order and generation.
+        if (!controller.signal.aborted) set(next as T);
       } catch (e) {
         if (!controller.signal.aborted) {
           delay(e instanceof ApiRequestError ? e.retryAt : undefined);
@@ -51,6 +60,7 @@ export function useCollection(result: GameResult, initial: number) {
   }, [data, target, attempt, set]);
   return {
     data,
+    requested: target > 0 && !error,
     busy,
     error,
     changed,
@@ -63,7 +73,7 @@ export function useCollection(result: GameResult, initial: number) {
     },
     cancel() {
       active.current?.abort();
-      want(data.rows.length);
+      want(0);
       working(false);
       fail("Collection stopped. No partial file was saved.");
     },

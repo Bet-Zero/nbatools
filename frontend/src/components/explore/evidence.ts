@@ -322,6 +322,8 @@ export function evidence(data: SearchResult) {
       ? "Supporting records"
       : data.request.matchup
         ? "Team matchups"
-        : "Result",
+        : data.display_order
+          ? "Result · Sorted by " + data.display_order
+          : "Result",
   };
 }

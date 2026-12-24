@@ -19,6 +19,9 @@ import ResultShell from "../results/primitives/ResultShell";
 import styles from "./Study.module.css";
 
 type Props = {
+  scrollOwner?: object;
+  tableTools?: ReactNode;
+  highlight?: number;
   tools?: (definition: ReactNode) => ReactNode;
   result: StudyResult;
   onOpen: (page: SearchPage) => void;
@@ -144,6 +147,9 @@ function Evidence({
 
 export default function StudyAnswer({
   result: r,
+  scrollOwner,
+  tableTools,
+  highlight,
   tools,
   onBack,
   onOpen,
@@ -355,6 +361,7 @@ export default function StudyAnswer({
           </div>
         )}
         {!compact && definitions}
+        {tableTools}
         {sortKey && (
           <div className={styles.row}>
             <span>
@@ -371,7 +378,7 @@ export default function StudyAnswer({
         )}
         {!!r.rows.length && (
           <WideTable
-            owner={r}
+            owner={scrollOwner ?? r}
             focusable
             className={styles.scroll}
             label="Grouped values"
@@ -429,7 +436,7 @@ export default function StudyAnswer({
                 {r.rows.map((row, i) => {
                   const e = row.evidence;
                   return (
-                    <tr key={i}>
+                    <tr key={i} aria-current={i === highlight || undefined}>
                       <th scope="row">
                         {(e.verified_rank != null || e.rank_range) && (
                           <div>

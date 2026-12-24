@@ -12,10 +12,11 @@ type Props = { result: SearchResult; graphic?: ReactNode; english?: string };
 
 export function FullSelection({
   result,
+  originalPage,
   graphic,
   english,
   close,
-}: Props & { close: () => void }) {
+}: Props & { close: () => void; originalPage?: SearchResult }) {
   const [data, set] = useState(result);
   const [error, fail] = useState("");
   const [attempt, again] = useState(0);
@@ -92,7 +93,7 @@ export function FullSelection({
     <Share
       {...selection}
       english={english}
-      result={result}
+      result={originalPage ?? result}
       data={data}
       close={close}
     />

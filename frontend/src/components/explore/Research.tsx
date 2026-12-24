@@ -1,4 +1,5 @@
 import usePresentation from "../../hooks/usePresentation";
+import useGroupTable from "./useGroupTable";
 import { Settings } from "../../hooks/preferences";
 import { studyScale } from "./studyCard";
 import { StyleChoices } from "./FormatMenu";
@@ -29,6 +30,7 @@ type Props = {
   english?: string;
   onOpen: (page: SearchPage) => void;
   onPage: (page: SearchPage) => void;
+  refresh?: () => void;
   ask: (query: string) => void;
   apply: (q: ResolvedRequest) => void;
   back?: () => void;
@@ -39,12 +41,13 @@ type Props = {
   steps: { title: string; go: () => void }[];
 };
 export default function Research({
-  result: r,
-  presentation = r,
+  result,
+  presentation = result,
   wording,
   english,
   onOpen,
   onPage,
+  refresh,
   ask,
   apply,
   back,
@@ -54,6 +57,13 @@ export default function Research({
   manage,
   steps,
 }: Props) {
+  const table = useGroupTable(
+    result,
+    onPage,
+    refresh ?? (() => apply(result.request)),
+  );
+  const r = table.current;
+  const answer = table.canonical;
   const [panel, open] = useState("");
   const [draft, write] = useState(english ?? definitionText(r.request));
   const study = "view" in r;
@@ -73,7 +83,7 @@ export default function Research({
     r.drill != null || (study && r.request.stages.at(-1)?.name !== r.view);
   const { prefs } = useContext(Settings);
   const [card, choose] = usePresentation(presentation, "card", prefs.card);
-  const canCompare = study && !!studyScale(r);
+  const canCompare = "view" in answer && !!studyScale(answer);
   const shown = card === "Comparison" && !canCompare ? "Classic" : card;
   function tools(definition?: ReactNode) {
     return (
@@ -205,12 +215,12 @@ export default function Research({
       <div className="layout">
         <div className="explore">
           <article className={"answerCard researchCard " + shown}>
-            {study ? (
-              <StudyHeadline result={r} wording={summary} style={shown} />
-            ) : r.matchup && r.drill == null ? (
-              <MatchupHeadline result={r} />
+            {"view" in answer ? (
+              <StudyHeadline result={answer} wording={summary} style={shown} />
+            ) : answer.matchup && answer.drill == null ? (
+              <MatchupHeadline result={answer} />
             ) : (
-              <GameHeadline result={r} />
+              <GameHeadline result={answer} />
             )}
             {shown === "Context" && (
               <div className="differences">
@@ -229,8 +239,9 @@ export default function Research({
                   </>
                 ) : (
                   <>
-                    {r.qualified} qualifying of {r.matched} matched ·{" "}
-                    {r.group_count} {r.group_count === 1 ? "group" : "groups"}
+                    {r.qualified.performances} qualifying of{" "}
+                    {r.matched.performances} matched · {r.group_count}{" "}
+                    {r.group_count === 1 ? "group" : "groups"}
                   </>
                 )}
               </div>
@@ -246,6 +257,7 @@ export default function Research({
               </button>
               <button
                 aria-label="Share"
+                disabled={table.pending}
                 aria-expanded={panel === "share"}
                 onClick={() => show("share")}
               >
@@ -262,7 +274,8 @@ export default function Research({
             {panel === "share" &&
               (countData(r).total > 0 ? (
                 <FullSelection
-                  result={r}
+                  result={table.selection}
+                  originalPage={r}
                   english={nested ? undefined : english}
                   close={close}
                 />
@@ -325,9 +338,12 @@ export default function Research({
           )}
           {study ? (
             <StudyAnswer
+              scrollOwner={result}
               result={r}
               onOpen={onOpen}
-              onPage={onPage}
+              onPage={table.move}
+              tableTools={table.controls}
+              highlight={table.highlight}
               tools={tools}
             />
           ) : r.matchup && r.drill == null ? (
@@ -337,9 +353,13 @@ export default function Research({
             </>
           ) : (
             <GameAnswer
+              scrollOwner={result}
               result={r}
               onOpen={onOpen}
-              onPage={onPage}
+              onPage={table.move}
+              tableTools={table.controls}
+              highlight={table.highlight}
+              sorting={table.sorting}
               tools={tools}
             />
           )}

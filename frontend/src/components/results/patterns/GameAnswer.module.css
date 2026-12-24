@@ -8,6 +8,19 @@
 .answer button {
   min-height: 40px;
 }
+.answer .sort {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+}
+.answer .sort:hover,
+.answer .sort:focus-visible {
+  text-decoration: underline;
+}
 .name,
 .measure,
 .detail,
@@ -170,6 +183,35 @@
 }
 .table table tbody td {
   padding-block: var(--space-1);
+}
+.table table .identity {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  padding: var(--space-1) var(--space-2);
+  max-width: min(14rem, 36vw);
+  background: var(--bg-card);
+  border-right: 1px solid var(--border-strong);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.table table thead th.identity {
+  background: var(--bg-elevated);
+  z-index: 2;
+}
+.table table tbody .identity {
+  border-top: 1px solid var(--border-subtle);
+}
+.table table tbody .identity small {
+  display: block;
+  margin-inline: 0;
+}
+.table table:has(.identity) {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.table table:has(.identity) th:not(.identity) button {
+  scroll-margin-inline-start: min(14rem, 36vw);
 }
 @media (max-width: 640px) {
   .table table {

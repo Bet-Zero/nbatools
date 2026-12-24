@@ -1,4 +1,9 @@
 import type { ReactNode } from "react";
+import {
+  groupIdentity as identity,
+  type GroupSort,
+} from "../../../lib/groupDisplay";
+import { countData } from "../../../lib/collection";
 import catalog from "../../../api/statLines.json";
 import type { ColumnId } from "../../../api/search";
 import {
@@ -41,13 +46,6 @@ import ResultShell from "../primitives/ResultShell";
 import ResultTable, { type ResultTableColumn } from "../primitives/ResultTable";
 import styles from "./GameAnswer.module.css";
 
-function identity(row: ResultRow) {
-  return (
-    row.label ||
-    [row.player_name || row.team_name, row.venue].filter(Boolean).join(" · ") ||
-    "All matches"
-  );
-}
 function playerTeams(row: ResultRow) {
   if (!row.player_id || row.team_id || !row.team_abbrs?.length) return null;
   return <small className={styles.teams}>{row.team_abbrs.join(" · ")}</small>;
@@ -518,6 +516,13 @@ function title(result: GameResult) {
 }
 
 interface Props {
+  scrollOwner?: object;
+  tableTools?: ReactNode;
+  highlight?: number;
+  sorting?: {
+    sort?: GroupSort;
+    sortBy: (column: string, label: string) => void;
+  };
   tools?: (definition: ReactNode) => ReactNode;
   result: GameResult;
   onOpen: (page: SearchPage) => void;
@@ -527,6 +532,10 @@ interface Props {
 
 export default function GameAnswer({
   result,
+  scrollOwner,
+  tableTools,
+  sorting,
+  highlight,
   onOpen,
   onPage,
   onBack,
@@ -568,8 +577,11 @@ export default function GameAnswer({
     });
   columns.push({
     key: "name",
+    rowHeader: !!tools,
+    headerClassName: tools ? styles.identity : undefined,
+    cellClassName: tools ? styles.identity : undefined,
     header: group,
-    minWidth: "7rem",
+    minWidth: tools ? "min(7rem, 35vw)" : "7rem",
     nowrap: false,
     render: (row, i) =>
       lineup || !row.sample.performances ? (
@@ -578,7 +590,13 @@ export default function GameAnswer({
         <button
           type="button"
           className={styles.player}
-          onClick={() => onOpen({ request, generation, drill: offset + i })}
+          onClick={() =>
+            onOpen({
+              request,
+              generation,
+              drill: row.drill_index ?? offset + i,
+            })
+          }
           aria-label={
             "View games for " +
             identity(row) +
@@ -683,6 +701,44 @@ export default function GameAnswer({
         </>
       ),
     });
+  }
+  const displayColumns = columns.map((column): ResultTableColumn<ResultRow> => {
+    // A pair of inputs has no single scalar order. A rank is the original
+    // placement and never changes with presentation order.
+    if (
+      !sorting ||
+      ["rank", "basis"].includes(column.key) ||
+      typeof column.header !== "string"
+    )
+      return column;
+    const label = column.header;
+    const active = sorting.sort?.column === column.key;
+    const ascending = sorting.sort?.ascending;
+    return {
+      ...column,
+      sort: !active ? "none" : ascending ? "ascending" : "descending",
+      header: (
+        <button
+          type="button"
+          className={styles.sort}
+          onClick={() => sorting.sortBy(column.key, label)}
+        >
+          {label}
+          <span aria-hidden="true">
+            {active ? (ascending ? " ↑" : " ↓") : " ↕"}
+          </span>
+        </button>
+      ),
+    };
+  });
+  if (tools) {
+    const priority = (key: string) => {
+      if (key === "rank") return 0;
+      if (key === "name") return 1;
+      if (key === "performances" || key === "games") return 2;
+      return key === "value" ? 3 : 4;
+    };
+    displayColumns.sort((a, b) => priority(a.key) - priority(b.key));
   }
   function page(next: number) {
     onPage({
@@ -928,11 +984,10 @@ export default function GameAnswer({
               </h2>
               <span>
                 {offset + 1}–{offset + count} of{" "}
-                {amount(
-                  opened ? opened.sample.performances : result.group_count,
-                )}
+                {amount(countData(result).total)}
               </span>
             </div>
+            {tableTools}
             {games ? (
               <SupportingGames result={result} games={games} />
             ) : (
@@ -947,7 +1002,9 @@ export default function GameAnswer({
                   </p>
                 )}
                 <ResultTable
-                  columns={columns}
+                  scrollOwner={scrollOwner}
+                  highlightRow={highlight}
+                  columns={displayColumns}
                   rows={rows}
                   className={styles.table}
                   ariaLabel={group + " results"}

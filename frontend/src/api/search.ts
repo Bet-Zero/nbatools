@@ -343,6 +343,8 @@ export interface RowEvidence {
 }
 
 export interface ResultRow {
+  /** Ordinal in the original result before local display sorting. */
+  drill_index?: number;
   sample_definition?: GameRequest;
   line?: Record<string, number | null>;
   evidence?: RowEvidence;
@@ -366,6 +368,7 @@ export interface ResultRow {
 }
 
 export interface GameResult {
+  display_order?: string;
   differences?: Record<string, number>;
   comparison?: {
     first: number;
