@@ -71,7 +71,7 @@ function paint(root: HTMLElement) {
         "z-index",
       );
     if (el.matches("table,.exportRoot")) rules.push("width");
-    if (el.matches("th,td")) rules.push("height");
+    if (el.matches("th,td,.barTrack,.barTrack>span")) rules.push("height");
     if (el.matches(".hero")) {
       // Computed pseudo-elements are absent from serialized HTML.
       for (const pseudo of ["::before", "::after"]) {
@@ -108,11 +108,25 @@ function paint(root: HTMLElement) {
       if (!v.includes("url(")) el.style.setProperty(k, v);
   }
 }
+// Export just the rendered answer. UI controls and saved work stay local.
+export function copyCard(card: HTMLElement) {
+  const copy = card.cloneNode(false) as HTMLElement;
+  for (const child of [...card.children])
+    if (child.matches(".hero,p,footer,.compareRows,.differences"))
+      copy.append(child.cloneNode(true));
+  copy
+    .querySelectorAll(
+      "button,form,input,img:not([src^='data:image/']),a,dialog,details,svg,textarea,select",
+    )
+    .forEach((n) => n.remove());
+  copy.style.marginTop = "12px";
+  return copy;
+}
 export async function snapshot(
   card: HTMLElement,
   grid: Grid,
   scope: ImageScope,
-  context: string,
+  context: string[],
   number: number,
   total: number,
 ) {
@@ -133,19 +147,15 @@ export async function snapshot(
   brand.append(node("b", "NBA Tools"), node("small", number + " / " + total));
   root.append(brand);
   if (scope !== "Table") {
-    const copy = card.cloneNode(false) as HTMLElement;
-    for (const child of [...card.children])
-      if (child.matches(".hero,p,footer,.compareRows"))
-        copy.append(child.cloneNode(true));
-    copy
-      .querySelectorAll(
-        "button,form,input,img:not([src^='data:image/']),a,dialog,details,svg,textarea,select",
-      )
-      .forEach((n) => n.remove());
-    copy.style.marginTop = "12px";
-    root.append(copy);
+    root.append(copyCard(card));
   }
-  const info = node("p", context);
+  // Every table panel must stand alone. When a card is present, its visible
+  // scope, cutoff and caveats need to appear only once in the image.
+  const content = root.textContent || "";
+  const info = node(
+    "p",
+    context.filter((line) => !content.includes(line)).join(" · "),
+  );
   info.style.margin = "12px 0";
   root.append(info);
   if (scope !== "Card") {

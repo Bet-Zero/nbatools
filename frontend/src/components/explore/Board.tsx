@@ -228,7 +228,7 @@ export default function Board({
       ? "Stat line"
       : "Comparison";
   return (
-    <div className="explore">
+    <div className="explore" style={{ "--ink": accent(team) } as CSSProperties}>
       {panel === "question" ? (
         <QueryBar
           value={draft}
@@ -265,10 +265,7 @@ export default function Board({
         />
       )}
       <div className="layout">
-        <article
-          className={"answerCard " + shownStyle}
-          style={{ "--ink": accent(team) } as CSSProperties}
-        >
+        <article className={"answerCard " + shownStyle}>
           <BoardHeadline
             result={data}
             columns={requested}

@@ -1,5 +1,5 @@
 import { createContext, useEffect, useState } from "react";
-import { getTeamColors } from "../lib/identity";
+import { teamTone } from "../lib/teamTone";
 export const themes = ["Black", "Graphite", "Blue", "Light", "System"];
 export const cards = ["Classic", "Context", "Comparison", "Minimal"];
 export const pageSizes = [10, 25, 50, 100];
@@ -90,15 +90,7 @@ export function usePreferences() {
   }, [theme, prefs.density]);
   function accent(team?: string, secondary = false) {
     if (!prefs.adaptive[prefs.theme]) return "var(--text-primary)";
-    const color = getTeamColors(team)?.[secondary ? "secondary" : "primary"];
-    if (!color || (team === "PHI" && !secondary)) return "var(--accent)";
-    return (
-      "color-mix(in srgb, " +
-      color +
-      " 42%, " +
-      (theme === "Light" ? "#080808" : "white") +
-      ")"
-    );
+    return teamTone(team, theme, secondary);
   }
   return { prefs, update, blocked, accent };
 }

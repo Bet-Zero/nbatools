@@ -58,6 +58,8 @@ it("labels direction and units, preserves the requested order, and distinguishes
   expect(screen.getByText("−10.00 pp")).toBeVisible();
   expect(screen.getByText("+<0.01")).toBeVisible();
   expect(screen.getAllByText("Tie")).toHaveLength(1);
+  expect(gap(cols[0], 4.02)).toBe("+4.0");
+  expect(gap(cols[0], -0.003)).toBe("−<0.1");
   expect(gap(cols[1], null)).toBe("Unavailable");
   expect(gap(cols[1], 0)).toBe("Tie");
   expect(screen.getByText("3 games")).toBeVisible();

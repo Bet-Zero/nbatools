@@ -182,7 +182,7 @@ export function gap(col: Column, delta: number | null | undefined) {
   if (!delta) return "Tie";
   return col.fraction || col.percent
     ? signed(delta * (col.fraction ? 100 : 1)) + " pp"
-    : signed(delta);
+    : signed(delta, col.title === "PPG" ? 1 : 2);
 }
 export function cardValue(r: ResultRow, c: Column) {
   const v = c.get(r);

@@ -287,4 +287,4 @@
 }
 .actions button { min-height: 40px; }
 .actions + form { margin-top: var(--space-4); }
-.headerContent{gap:6px}
+.headerContent{gap:0 6px;flex-wrap:wrap}

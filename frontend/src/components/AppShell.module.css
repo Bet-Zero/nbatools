@@ -133,9 +133,9 @@
 }
 
 .shell {background:var(--bg-page);color:var(--text-primary);--text-secondary:var(--subtle,#c0c0c0);--text-tertiary:var(--subtle,#aaa)}
-.container {width:min(100%,1360px);padding:0 clamp(14px,2.75vw,35px) 48px;gap:0}
+.container {width:min(100%,1360px);padding:env(safe-area-inset-top,0px) max(clamp(14px,2.75vw,35px), env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom,0px)) max(clamp(14px,2.75vw,35px),env(safe-area-inset-left));gap:0}
 .header,.queryRegion {background:none;box-shadow:none;border:none;padding:0}
-.header {height:57px}
+.header {min-height:57px}
 .workspace {display:flex;flex-direction:column;gap:0}
 .primary,.secondary {width:100%;gap:14px}
 .primary:has(:global(.explore)) {gap:0}

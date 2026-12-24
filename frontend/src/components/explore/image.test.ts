@@ -1,4 +1,5 @@
 import { it, expect } from "vitest";
+import { copyCard } from "./snapshot";
 import { panels } from "./image";
 import { tabular } from "../../lib/resultExport";
 
@@ -45,4 +46,20 @@ it("keeps signed numeric data usable while neutralizing spreadsheet formulas", (
       .split("\r\n")
       .slice(1),
   ).toEqual(["-0.566", "-2%", '"\'-2+8"']);
+});
+
+it("exports both series and their difference without including private controls", () => {
+  const card = document.createElement("article");
+  card.innerHTML = `
+    <div class="hero"><div class="barTrack"><span>33.5</span></div>
+      <div class="barTrack"><span>23.3</span></div>
+      <details>Private label</details><button>Private choice</button></div>
+    <div class="differences">First minus second +10.2 PPG</div>
+    <form>Private draft</form><footer>Season and coverage</footer>`;
+  const exported = copyCard(card);
+  expect(exported.querySelectorAll(".barTrack > span")).toHaveLength(2);
+  expect(exported.textContent).toContain("First minus second +10.2 PPG");
+  expect(exported.textContent).toContain("Season and coverage");
+  expect(exported.textContent).not.toContain("Private");
+  expect(card.querySelector("details")).not.toBeNull();
 });

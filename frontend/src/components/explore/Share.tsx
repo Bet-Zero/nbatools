@@ -131,7 +131,7 @@ function Preview({
 }: {
   grid: Grid;
   scope: ImageScope;
-  context: string;
+  context: string[];
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const groups = useMemo(() => panels(grid, scope), [grid, scope]);
@@ -277,9 +277,7 @@ function Selection({
           : "",
       !("view" in data) ? data.population_note : "",
     ]),
-  )
-    .filter(Boolean)
-    .join(" · ");
+  ).filter((line): line is string => Boolean(line));
   const key = JSON.stringify([scope, context, columns, rows]);
   return (
     <>
