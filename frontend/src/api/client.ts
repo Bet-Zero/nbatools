@@ -18,8 +18,9 @@ import type {
   QueryFeedbackPayload,
   QueryFeedbackResponse,
 } from "./types";
+import { validGameEvidence, validStudyRow, sameSplit } from "./searchEvidence";
 import type { Game, SearchInput, GameRequest, Identities } from "./search";
-import {isStudy, type SearchResult} from "./study";
+import { isStudy, type SearchResult } from "./study";
 import { budgetError, record, validRequest } from "../lib/answerLink";
 import { ApiRequestError, retryAfterSeconds } from "./requestError";
 
@@ -33,9 +34,16 @@ function bodyPreview(body: string): string {
 
 function isErrorResponse(value: unknown): value is ErrorResponse {
   return (
-    typeof value === "object" &&
-    value !== null &&
-    ("detail" in value || "error" in value)
+    record(value) &&
+    (typeof value.detail === "string" || typeof value.error === "string") &&
+    (value.detail == null || typeof value.detail === "string") &&
+    (value.error === undefined || typeof value.error === "string") &&
+    (value.problem === undefined ||
+      (record(value.problem) &&
+        typeof value.problem.kind === "string" &&
+        (value.problem.clause === undefined ||
+          (typeof value.problem.clause === "string" &&
+            value.problem.clause.length <= 120))))
   );
 }
 
@@ -46,7 +54,11 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     res = await fetch(BASE + url, init);
     body = await res.text();
   } catch (err) {
-    const aborted = typeof err === "object" && err !== null && "name" in err && err.name === "AbortError";
+    const aborted =
+      typeof err === "object" &&
+      err !== null &&
+      "name" in err &&
+      err.name === "AbortError";
     if (init?.signal?.aborted || aborted) throw err;
     throw new ApiRequestError(
       "The connection was interrupted. Try again when you're online.",
@@ -54,11 +66,55 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     );
   }
   const requestId =
-    res.headers?.get("X-Request-ID") ?? res.headers?.get("X-Vercel-Id") ?? undefined;
+    res.headers?.get("X-Request-ID") ??
+    res.headers?.get("X-Vercel-Id") ??
+    undefined;
   const retryAfter = retryAfterSeconds(res.headers?.get("Retry-After"));
-  const search=url==="/query"||url==="/structured-query";
-  const failure = (message: string, code: string,problem?:ErrorResponse["problem"]) =>
-    new ApiRequestError(search&&(code==="invalid_response"||code==="http_error"||res.status>=500&&code!=="execution_timeout")?"The search service could not provide an answer. Try again.":message, code, res.status, requestId, retryAfter,problem);
+  const search = url === "/query" || url === "/structured-query";
+  const failure = (
+    message: string,
+    code: string,
+    problem?: ErrorResponse["problem"],
+  ) => {
+    if (search && res.status === 504)
+      return new ApiRequestError(
+        "The server timed out before it returned an answer.",
+        "execution_timeout",
+        res.status,
+        requestId,
+        retryAfter,
+      );
+    if (search && res.status === 429)
+      return new ApiRequestError(
+        "This search reached the request limit. Wait a moment, then try again.",
+        "rate_limited",
+        res.status,
+        requestId,
+        retryAfter,
+      );
+    if (
+      search &&
+      (code === "invalid_response" ||
+        code === "http_error" ||
+        (res.status >= 500 && code !== "execution_timeout"))
+    ) {
+      return new ApiRequestError(
+        "The search service could not provide an answer. Try again.",
+        code,
+        res.status,
+        requestId,
+        retryAfter,
+      );
+    }
+    return new ApiRequestError(
+      message,
+      code,
+      res.status,
+      requestId,
+      retryAfter,
+      problem,
+    );
+  };
   let data: unknown = null;
 
   if (body.trim()) {
@@ -66,7 +122,10 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
       data = JSON.parse(body);
     } catch {
       if (res.status === 504) {
-        throw failure("The server timed out before it returned an answer.", "execution_timeout");
+        throw failure(
+          "The server timed out before it returned an answer.",
+          "execution_timeout",
+        );
       }
       throw failure(
         `HTTP ${res.status} returned non-JSON response: ${bodyPreview(body)}`,
@@ -77,16 +136,26 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 
   if (!res.ok) {
     if (isErrorResponse(data)) {
-      throw failure(data.detail ?? data.error ?? `HTTP ${res.status}`, data.error ?? "http_error",data.problem);
+      throw failure(
+        data.detail ?? data.error ?? `HTTP ${res.status}`,
+        data.error ?? "http_error",
+        data.problem,
+      );
     }
     if (res.status === 504) {
-      throw failure("The server timed out before it returned an answer.", "execution_timeout");
+      throw failure(
+        "The server timed out before it returned an answer.",
+        "execution_timeout",
+      );
     }
     throw failure(`HTTP ${res.status}: ${bodyPreview(body)}`, "http_error");
   }
 
   if (data === null) {
-    throw failure(`HTTP ${res.status}: empty response body`, "invalid_response");
+    throw failure(
+      `HTTP ${res.status}: empty response body`,
+      "invalid_response",
+    );
   }
 
   return data as T;
@@ -224,6 +293,11 @@ function validStats(value: unknown) {
 function validGame(game: Game) {
   return (
     typeof game?.game_id === "string" &&
+    typeof game.game_date === "string" &&
+    (game.wl === "W" || game.wl === "L") &&
+    Number.isSafeInteger(game.team_id) &&
+    Number.isSafeInteger(game.opponent_team_id) &&
+    game.opponent_team_id !== game.team_id &&
     (game.stats === undefined || validStats(game.stats)) &&
     (game.participants === undefined ||
       (Array.isArray(game.participants) &&
@@ -243,21 +317,45 @@ function validGame(game: Game) {
   );
 }
 
-function matchesPage(result: SearchResult, page: SearchInput) {
+function matchesPage(result: SearchResult, page: SearchInput): boolean {
   const settings = "query" in page ? null : page;
-  if ("view" in result) return validRequest(result.request) && isStudy(result.request) &&
-    (!settings || isStudy(settings.request)) &&
-    result.view===(settings?.view??result.request.stages.at(-1)?.name) &&
-    result.offset===(settings?.offset??0) && result.drill===(settings?.drill??null) &&
-    result.page_size===(page.page_size??20) && typeof result.cutoff==="string" &&
-    typeof result.has_more==="boolean" && typeof result.complete==="boolean" &&
-    Number.isSafeInteger(result.group_count) && Array.isArray(result.notes) && record(result.columns) &&
-    Array.isArray(result.stages) && result.stages.length===result.request.stages.length &&
-    result.stages.every((s,i)=>s.name===result.request.stages[i].name && Array.isArray(s.notes)&&record(s.excluded)) &&
-    Array.isArray(result.rows) && result.rows.length<=result.page_size &&
-    result.rows.every(r=>record(r.values)&&record(r.keys)&&record(r.labels)&&Array.isArray(r.missing)&&record(r.evidence)&&Array.isArray(r.evidence.uncertain_measures)) &&
-    (result.drill==null ? result.support===null : result.support && Array.isArray(result.support.records) &&
-      result.support.records.length<=result.page_size && result.support.records.every(r=>r.game?validGame(r.game):record(r.rating)));
+  if ("view" in result)
+    return !!(
+      validRequest(result.request) &&
+      isStudy(result.request) &&
+      (!settings || isStudy(settings.request)) &&
+      result.view === (settings?.view ?? result.request.stages.at(-1)?.name) &&
+      result.offset === (settings?.offset ?? 0) &&
+      result.drill === (settings?.drill ?? null) &&
+      result.page_size === (page.page_size ?? 20) &&
+      typeof result.cutoff === "string" &&
+      typeof result.has_more === "boolean" &&
+      typeof result.complete === "boolean" &&
+      Number.isSafeInteger(result.group_count) &&
+      Array.isArray(result.notes) &&
+      record(result.columns) &&
+      Array.isArray(result.stages) &&
+      result.stages.length === result.request.stages.length &&
+      result.stages.every(
+        (s, i) =>
+          s?.name === result.request.stages[i].name &&
+          Array.isArray(s.notes) &&
+          record(s.excluded),
+      ) &&
+      Array.isArray(result.rows) &&
+      result.rows.length <= result.page_size &&
+      result.rows.every(validStudyRow) &&
+      (result.drill == null
+        ? result.support === null
+        : result.support &&
+          Array.isArray(result.support.records) &&
+          result.support.records.length <= result.page_size &&
+          result.support.records.every((r) =>
+            r?.game
+              ? validGame(r.game)
+              : !!r?.rating && validStudyRow(r.rating),
+          ))
+    );
   if (settings && isStudy(settings.request)) return false;
   return (
     validRequest(result.request) &&
@@ -277,6 +375,11 @@ function matchesPage(result: SearchResult, page: SearchInput) {
     Number.isSafeInteger(result.qualified?.performances) &&
     Array.isArray(result.rows) &&
     result.rows.length <= result.page_size &&
+    validGameEvidence(result) &&
+    (!result.counterpart ||
+      (!result.counterpart.counterpart &&
+        matchesPage(result.counterpart, page) &&
+        sameSplit(result, result.counterpart))) &&
     result.rows.every(
       (row) =>
         Number.isSafeInteger(row?.sample?.performances) &&
@@ -345,10 +448,14 @@ export function seasonIdentities(
   })
     .then((data) => {
       if (!validNames(data)) throw Error("Missing names");
-      if(data.clubs) data.players=data.players.map(person=>{
-        const clubs=data.clubs?.[person.id]
-        return Array.isArray(clubs)&&clubs.every(c=>typeof c==="string")?{...person,clubs}:person
-      })
+      if (data.clubs)
+        data.players = data.players.map((person) => {
+          const clubs = data.clubs?.[person.id];
+          return Array.isArray(clubs) &&
+            clubs.every((c) => typeof c === "string")
+            ? { ...person, clubs }
+            : person;
+        });
       return data;
     })
     .catch((error) => {
@@ -360,36 +467,104 @@ export function seasonIdentities(
   return load;
 }
 
-type Stats = Record<string, number|null>;
+type Stats = Record<string, number | null>;
 export interface GameBox {
-  generation:string; game_id:string; date:string; note?:string;
-  teams:{id:number; abbr:string; venue:string;periods?:Stats; stats:Stats; players:{id:number;name:string;role?:string;participation:string;stats:Stats}[]}[]
+  generation: string;
+  game_id: string;
+  date: string;
+  note?: string;
+  teams: {
+    id: number;
+    abbr: string;
+    venue: string;
+    periods?: Stats;
+    stats: Stats;
+    players: {
+      id: number;
+      name: string;
+      role?: string;
+      participation: string;
+      stats: Stats;
+    }[];
+  }[];
 }
-const boxes=new Map<string,GameBox>()
-export async function fetchBox(game:Game, scope:Pick<GameRequest,"season"|"season_type">, generation:string,signal:AbortSignal) {
-  const {game_id}=game
-  const season=game.stats?.season??scope.season
-  const key=JSON.stringify([generation,season,scope.season_type,game_id])
-  const cached=boxes.get(key)
-  const {box}=cached?{box:cached}:await request<{box:GameBox}>("/structured-query",{
-    method:"POST",headers:{"Content-Type":"application/json"},signal,
-    body:JSON.stringify({box:{generation,game_id,season,season_type:scope.season_type}})
-  })
-  if(box?.generation!==generation || box.game_id!==game_id || box.date!==game.game_date || box.teams?.length!==2 || ![game.team_id,game.opponent_team_id].every(id=>box.teams.some(t=>t.id===id && validStats(t.stats) && Array.isArray(t.players)&&t.players.every(p=>typeof p.name==="string"&&validStats(p.stats))))) throw Error("The game could not be verified. Refresh the search.")
-  const team=box.teams.find(t=>t.id===game.team_id)!,opponent=box.teams.find(t=>t.id===game.opponent_team_id)!
-  if(team.id===opponent.id||typeof team.stats.pts!=="number"||typeof opponent.stats.pts!=="number"||team.stats.pts===opponent.stats.pts||(team.stats.pts>opponent.stats.pts)!==(game.wl==="W")||box.teams.some(t=>t.periods&&!validStats(t.periods)))throw Error("The final did not match the selected game.")
-  if(!cached&&!signal.aborted){
-    boxes.set(key,box)
-    if(boxes.size>12)boxes.delete(boxes.keys().next().value!)
+const boxes = new Map<string, GameBox>();
+export async function fetchBox(
+  game: Game,
+  scope: Pick<GameRequest, "season" | "season_type">,
+  generation: string,
+  signal: AbortSignal,
+) {
+  const { game_id } = game;
+  const season = game.stats?.season ?? scope.season;
+  const key = JSON.stringify([generation, season, scope.season_type, game_id]);
+  const cached = boxes.get(key);
+  const { box } = cached
+    ? { box: cached }
+    : await request<{ box: GameBox }>("/structured-query", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal,
+        body: JSON.stringify({
+          box: { generation, game_id, season, season_type: scope.season_type },
+        }),
+      });
+  if (
+    box?.generation !== generation ||
+    box.game_id !== game_id ||
+    box.date !== game.game_date ||
+    box.teams?.length !== 2 ||
+    ![game.team_id, game.opponent_team_id].every((id) =>
+      box.teams.some(
+        (t) =>
+          t?.id === id &&
+          typeof t.abbr === "string" &&
+          validStats(t.stats) &&
+          Array.isArray(t.players) &&
+          t.players.every(
+            (p) =>
+              typeof p?.name === "string" &&
+              Number.isSafeInteger(p.id) &&
+              ["played", "did_not_play", "unknown"].includes(p.participation) &&
+              validStats(p.stats),
+          ),
+      ),
+    )
+  )
+    throw Error("The game could not be verified. Refresh the search.");
+  const team = box.teams.find((t) => t.id === game.team_id)!,
+    opponent = box.teams.find((t) => t.id === game.opponent_team_id)!;
+  if (
+    team.id === opponent.id ||
+    typeof team.stats.pts !== "number" ||
+    typeof opponent.stats.pts !== "number" ||
+    team.stats.pts === opponent.stats.pts ||
+    team.stats.pts > opponent.stats.pts !== (game.wl === "W") ||
+    box.teams.some((t) => t.periods && !validStats(t.periods))
+  )
+    throw Error("The final did not match the selected game.");
+  if (!cached && !signal.aborted) {
+    boxes.set(key, box);
+    if (boxes.size > 12) boxes.delete(boxes.keys().next().value!);
   }
-  return box
+  return box;
 }
 
-export async function interpretQuestion(query:string,signal:AbortSignal){
- const problem=budgetError({query})
- if(problem)throw Error(problem)
- const response=await request<{request:import("./study").ResolvedRequest,notes:string[]}>("/structured-query",{
- method:"POST",headers:{"Content-Type":"application/json"},signal,body:JSON.stringify({interpret:query})})
- if(!validRequest(response.request))throw Error("Could not transfer this definition. Your original text is unchanged.")
- return response.request
+export async function interpretQuestion(query: string, signal: AbortSignal) {
+  const problem = budgetError({ query });
+  if (problem) throw Error(problem);
+  const response = await request<{
+    request: import("./study").ResolvedRequest;
+    notes: string[];
+  }>("/structured-query", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    signal,
+    body: JSON.stringify({ interpret: query }),
+  });
+  if (!validRequest(response.request))
+    throw Error(
+      "Could not transfer this definition. Your original text is unchanged.",
+    );
+  return response.request;
 }

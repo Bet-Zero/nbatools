@@ -1,3 +1,5 @@
+import RetryButton from "../RetryButton";
+import { ApiRequestError } from "../../api/requestError";
 import usePresentation from "../../hooks/usePresentation";
 import {
   useCallback,
@@ -102,6 +104,8 @@ export function Box({
   const ref = useRef<HTMLDialogElement>(null);
   const [tab, select] = useState<keyof typeof categories>("Traditional");
   const [attempt, retry] = useState(0);
+  const [retryAt, delay] = useState<number>();
+  const [changed, invalidate] = useState(false);
   const [box, setBox] = useState<GameBox>();
   const [error, fail] = useState("");
   const g = games[index],
@@ -128,7 +132,17 @@ export function Box({
         if (!abort.signal.aborted) setBox(b);
       })
       .catch((e) => {
-        if (!abort.signal.aborted) fail(e.message);
+        if (!abort.signal.aborted) {
+          delay(e instanceof ApiRequestError ? e.retryAt : undefined);
+          invalidate(
+            e instanceof ApiRequestError && e.code === "generation_changed",
+          );
+          fail(
+            e.name === "TimeoutError"
+              ? "Loading the game evidence timed out."
+              : e.message,
+          );
+        }
       });
     return () => abort.abort();
   }, [g, result, attempt]);
@@ -227,14 +241,15 @@ export function Box({
       {error ? (
         <p role="alert">
           {error}{" "}
-          <button
-            onClick={() => {
-              fail("");
-              retry(attempt + 1);
-            }}
-          >
-            Retry
-          </button>
+          {!changed && (
+            <RetryButton
+              until={retryAt}
+              onClick={() => {
+                fail("");
+                retry(attempt + 1);
+              }}
+            />
+          )}
         </p>
       ) : !box ? (
         <p role="status">Loading game…</p>

@@ -4,7 +4,13 @@ import { ApiRequestError } from "../../api/requestError";
 import usePresentation from "../../hooks/usePresentation";
 import { loadGames, type SampleRow, type LogView } from "./logs";
 
-type Log = { open?: boolean; view?: LogView; games?: Game[]; error?: string };
+type Log = {
+  open?: boolean;
+  view?: LogView;
+  games?: Game[];
+  error?: string;
+  retryAt?: number;
+};
 /** One verified copy per row and answer. A table, chart, panel and export
  * can read it independently without issuing another drill. */
 export default function useGameLogs(result: GameResult) {
@@ -32,6 +38,7 @@ export default function useGameLogs(result: GameResult) {
       stale
     )
       return;
+    if ((logs[key]?.retryAt ?? 0) > Date.now()) return;
     const controller = new AbortController();
     requests.current.set(key, controller);
     queue((old) => [...old, key]);
@@ -53,6 +60,7 @@ export default function useGameLogs(result: GameResult) {
           mark(true);
         }
         update(key, {
+          retryAt: e instanceof ApiRequestError ? e.retryAt : undefined,
           error: signal.aborted ? "The game log timed out." : e.message,
         });
       })

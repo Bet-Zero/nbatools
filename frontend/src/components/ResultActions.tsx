@@ -1,3 +1,4 @@
+import RetryButton from "./RetryButton";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { SearchResult } from "../api/study";
 import { ApiRequestError } from "../api/requestError";
@@ -19,6 +20,7 @@ export function FullSelection({
   const [error, fail] = useState("");
   const [attempt, again] = useState(0);
   const active = useRef<AbortController | null>(null);
+  const [retryAt, delay] = useState<number>();
   const [invalid, invalidate] = useState(false);
   useEffect(() => {
     if (error || isComplete(data)) return;
@@ -35,6 +37,7 @@ export function FullSelection({
         })
         .catch((e) => {
           if (controller.signal.aborted) return;
+          delay(e instanceof ApiRequestError ? e.retryAt : undefined);
           invalidate(
             e instanceof ApiRequestError && e.code === "generation_changed",
           );
@@ -58,14 +61,14 @@ export function FullSelection({
           <p role="alert">
             {error}{" "}
             {!invalid && (
-              <Button
+              <RetryButton
+                until={retryAt}
+                label="Resume"
                 onClick={() => {
                   fail("");
                   again((a) => a + 1);
                 }}
-              >
-                Resume
-              </Button>
+              />
             )}
           </p>
         ) : (

@@ -1,3 +1,4 @@
+import RetryButton from "../RetryButton";
 import Icon from "./Icon";
 import Art from "./Art";
 import usePresentation from "../../hooks/usePresentation";
@@ -580,9 +581,10 @@ export default function Inline({
                             ) : log.error || !pending.includes(label) ? (
                               <p role="alert">
                                 {log.error || "Game loading was interrupted."}{" "}
-                                <button onClick={() => expand(item)}>
-                                  Retry
-                                </button>
+                                <RetryButton
+                                  until={log.retryAt}
+                                  onClick={() => expand(item)}
+                                />
                               </p>
                             ) : (
                               <p role="status">

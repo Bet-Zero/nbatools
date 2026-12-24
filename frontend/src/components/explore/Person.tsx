@@ -1,3 +1,4 @@
+import RetryButton from "../RetryButton";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { GameRequest, Metric } from "../../api/search";
 import { describeScope } from "../../lib/search";
@@ -22,6 +23,7 @@ type Props = {
   more: () => void;
   busy: boolean;
   error: string;
+  retryAt?: number;
   incomplete: boolean;
   openSearch: (q: GameRequest) => void;
   refresh: () => void;
@@ -36,6 +38,7 @@ export default function Person({
   more,
   busy,
   error,
+  retryAt,
   incomplete,
   openSearch,
   refresh,
@@ -207,7 +210,13 @@ export default function Person({
               {incomplete && (
                 <p role="status">
                   {error || "Loading comparison choices…"}{" "}
-                  {error && <button onClick={more}>Resume</button>}
+                  {error && (
+                    <RetryButton
+                      until={retryAt}
+                      label="Resume"
+                      onClick={more}
+                    />
+                  )}
                 </p>
               )}
               {other ? (
@@ -334,9 +343,10 @@ export default function Person({
         ) : issue || !source.pending.includes(label) ? (
           <p role="alert">
             {issue || "Game loading was interrupted."}{" "}
-            <button onClick={() => source.expand(item, false, true)}>
-              Retry
-            </button>
+            <RetryButton
+              until={source.logs[label]?.retryAt}
+              onClick={() => source.expand(item, false, true)}
+            />
           </p>
         ) : (
           <p role="status">

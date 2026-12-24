@@ -1,3 +1,4 @@
+import RetryButton from "../RetryButton";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SearchResult } from "../../api/study";
 import type { Game, GameResult } from "../../api/search";
@@ -22,7 +23,10 @@ type Source = { data: SearchResult; grid: Grid; label: string };
 type Logs = {
   logOnly?: boolean;
   samples: SampleRow[];
-  loaded: Record<string, { games?: Game[]; error?: string; view?: LogView }>;
+  loaded: Record<
+    string,
+    { games?: Game[]; error?: string; view?: LogView; retryAt?: number }
+  >;
   load: (item: SampleRow) => void;
 };
 type Props = Source & {
@@ -484,7 +488,10 @@ export default function Share({
         loaded?.error ? (
           <p role="alert">
             {loaded.error}
-            <button onClick={() => logs?.load(sample)}>Retry</button>
+            <RetryButton
+              until={loaded.retryAt}
+              onClick={() => logs?.load(sample)}
+            />
           </p>
         ) : (
           <p role="status">Loading verified games…</p>

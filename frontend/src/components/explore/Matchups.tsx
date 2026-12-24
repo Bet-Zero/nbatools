@@ -1,3 +1,5 @@
+import RetryButton from "../RetryButton";
+import { ApiRequestError } from "../../api/requestError";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { GameRequest, GameResult, SearchPage } from "../../api/search";
 import {
@@ -29,6 +31,8 @@ function Details({
     [batch, set] = useState<GameResult>(),
     [game, select] = useState<number | null>(null);
   const [attempt, retry] = useState(0);
+  const [retryAt, delay] = useState<number>();
+  const [changed, invalidate] = useState(false);
   const close = useCallback(() => select(null), []);
   const heading = useRef<HTMLHeadingElement>(null);
   const row = result.rows[drill - result.offset];
@@ -82,7 +86,17 @@ function Details({
         set(r);
       })
       .catch((e) => {
-        if (!controller.signal.aborted) fail(e.message);
+        if (!controller.signal.aborted) {
+          delay(e instanceof ApiRequestError ? e.retryAt : undefined);
+          invalidate(
+            e instanceof ApiRequestError && e.code === "generation_changed",
+          );
+          fail(
+            e.name === "TimeoutError"
+              ? "Loading the game evidence timed out."
+              : e.message,
+          );
+        }
       });
     return () => controller.abort();
   }, [offset, result, drill, attempt, opponent, row]);
@@ -98,14 +112,15 @@ function Details({
       {issue ? (
         <p role="alert">
           {issue}{" "}
-          <button
-            onClick={() => {
-              fail("");
-              retry(attempt + 1);
-            }}
-          >
-            Retry
-          </button>
+          {!changed && (
+            <RetryButton
+              until={retryAt}
+              onClick={() => {
+                fail("");
+                retry(attempt + 1);
+              }}
+            />
+          )}
         </p>
       ) : !batch || batch.offset !== offset || !Array.isArray(rows) ? (
         <p role="status">Loading games…</p>

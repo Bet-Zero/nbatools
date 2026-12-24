@@ -1,4 +1,4 @@
-import usePresentation from "../../hooks/usePresentation"
+import usePresentation from "../../hooks/usePresentation";
 import { useEffect, useRef, useState } from "react";
 import { extend } from "../../lib/collection";
 import type { GameResult } from "../../api/search";
@@ -6,10 +6,11 @@ import { ApiRequestError } from "../../api/requestError";
 
 /** Grow a contiguous prefix. Ordinals always refer to the unsorted server view. */
 export function useCollection(result: GameResult, initial: number) {
-  const [data, set] = usePresentation(result,"collection",result);
+  const [data, set] = usePresentation(result, "collection", result);
   const [busy, working] = useState(false),
     [error, fail] = useState("");
-  const [changed,invalidate]=useState(false)
+  const [retryAt, delay] = useState<number>();
+  const [changed, invalidate] = useState(false);
   const [target, want] = useState(initial);
   const [attempt, again] = useState(0);
   const active = useRef<AbortController | null>(null);
@@ -27,7 +28,10 @@ export function useCollection(result: GameResult, initial: number) {
         if (!controller.signal.aborted && !("view" in next)) set(next);
       } catch (e) {
         if (!controller.signal.aborted) {
-          invalidate(e instanceof ApiRequestError && e.code === "generation_changed")
+          delay(e instanceof ApiRequestError ? e.retryAt : undefined);
+          invalidate(
+            e instanceof ApiRequestError && e.code === "generation_changed",
+          );
           fail(
             e instanceof ApiRequestError && e.code === "generation_changed"
               ? "Data changed. Rerun the search before continuing."
@@ -48,9 +52,11 @@ export function useCollection(result: GameResult, initial: number) {
   return {
     data,
     busy,
-    error, changed,
+    error,
+    changed,
+    retryAt,
     more(n = Infinity) {
-      if(changed)return
+      if (changed || (retryAt && retryAt > Date.now())) return;
       fail("");
       want(n);
       again((v) => v + 1);

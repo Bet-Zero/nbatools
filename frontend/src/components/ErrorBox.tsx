@@ -1,4 +1,5 @@
-import { Badge, Button, Card } from "../design-system";
+import RetryButton from "./RetryButton";
+import { Badge, Card } from "../design-system";
 import styles from "./ErrorBox.module.css";
 
 interface Props {
@@ -6,6 +7,8 @@ interface Props {
   onRetry?: () => void;
   retryLabel?: string;
   apiOnline?: boolean | null;
+  retryAt?: number;
+  title?: string;
 }
 
 export default function ErrorBox({
@@ -13,6 +16,8 @@ export default function ErrorBox({
   onRetry,
   retryLabel = "Retry",
   apiOnline,
+  retryAt,
+  title = "Request failed",
 }: Props) {
   const offline = apiOnline === false;
 
@@ -30,9 +35,7 @@ export default function ErrorBox({
           <span className={styles.eyebrow}>
             {offline ? "Connection status" : "Request status"}
           </span>
-          <div className={styles.title}>
-            {offline ? "API offline" : "Request failed"}
-          </div>
+          <div className={styles.title}>{offline ? "API offline" : title}</div>
         </div>
         <Badge variant={offline ? "danger" : "warning"} size="sm" uppercase>
           {offline ? "offline" : "error"}
@@ -49,9 +52,7 @@ export default function ErrorBox({
       </div>
       {onRetry && (
         <div className={styles.actions}>
-          <Button type="button" variant="primary" size="sm" onClick={onRetry}>
-            {retryLabel}
-          </Button>
+          <RetryButton until={retryAt} onClick={onRetry} label={retryLabel} />
         </div>
       )}
     </Card>

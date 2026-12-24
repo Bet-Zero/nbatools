@@ -11,7 +11,12 @@ const titles = {
 };
 
 interface Props {
-  issue: { code: string; message: string;problem?:import("../api/types").SearchProblem };
+  issue: {
+    retryAt?: number;
+    code: string;
+    message: string;
+    problem?: import("../api/types").SearchProblem;
+  };
   onRetry: () => void;
 }
 
@@ -23,6 +28,18 @@ export default function SearchFailure({ issue, onRetry }: Props) {
     return (
       <ErrorBox
         message={issue.message}
+        title={
+          issue.code === "network_error"
+            ? "Connection interrupted"
+            : issue.code === "rate_limited"
+              ? "Request limit reached"
+              : issue.code === "execution_timeout"
+                ? "Search timed out"
+                : issue.code === "generation_changed"
+                  ? "Data version changed"
+                  : undefined
+        }
+        retryAt={issue.retryAt}
         onRetry={onRetry}
         retryLabel={
           issue.code === "generation_changed"
@@ -34,7 +51,11 @@ export default function SearchFailure({ issue, onRetry }: Props) {
   }
   return (
     <Card role="alert" depth="card" padding="md" className={styles.message}>
-      <h2>{issue.problem?.kind==="wording"?"Check this wording":titles[issue.code as keyof typeof titles]}</h2>
+      <h2>
+        {issue.problem?.kind === "wording"
+          ? "Check this wording"
+          : titles[issue.code as keyof typeof titles]}
+      </h2>
       <p>{issue.message}</p>
     </Card>
   );

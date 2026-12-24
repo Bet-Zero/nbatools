@@ -1,3 +1,4 @@
+import RetryButton from "../RetryButton";
 import Icon from "./Icon";
 import Art from "./Art";
 import usePresentation from "../../hooks/usePresentation";
@@ -66,14 +67,14 @@ export default function Board({
       initialSize ?? prefs.size,
     ),
     [start, page] = usePresentation(result, "page", 0);
-  const { data, busy, error, changed, more, cancel } = useCollection(
+  const { data, busy, error, changed, more, cancel, retryAt } = useCollection(
     result,
     size,
   );
   const resume = changed ? (
     <button onClick={refresh}>Run on latest data</button>
   ) : (
-    <button onClick={() => more()}>Resume</button>
+    <RetryButton until={retryAt} label="Resume" onClick={() => more()} />
   );
   const q = data.request;
   const gameSource = useGameLogs(result);
@@ -649,6 +650,7 @@ export default function Board({
               wording={wording}
               busy={busy}
               error={error}
+              retryAt={retryAt}
               more={() => more()}
               incomplete={data.has_more}
               refresh={refresh}

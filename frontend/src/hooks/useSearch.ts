@@ -19,6 +19,7 @@ interface Snapshot {
 
 interface Failure {
   problem?: ApiRequestError["problem"];
+  retryAt?: number;
   message: string;
   code: string;
   page: SearchInput;
@@ -208,6 +209,7 @@ export default function useSearch({ restore, record, pageSize = 25 }: Options) {
       setFailure({
         message: problem.message,
         problem: problem.problem,
+        retryAt: problem.retryAt,
         code: problem.code,
         page,
         action,
