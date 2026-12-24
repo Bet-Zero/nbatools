@@ -38,8 +38,10 @@ export default function useGroupTable(
   const tools = useRef<HTMLDivElement>(null);
   const reveal = useRef(false);
   const [occurrence, choose] = usePresentation(result, "matchNumber", 0);
+  const [browse, expand] = useState(false);
   const full = enabled && isComplete(data);
-  const pending = enabled && !full && !!(sort || find);
+  const pending = enabled && !full && !!(sort || find || browse);
+  const evidence = "view" in result && !!result.support;
   const sorted = useMemo(() => orderedGroups(data, sort), [data, sort]);
   const matches = useMemo(() => {
     if (!find || !full) return [];
@@ -56,8 +58,12 @@ export default function useGroupTable(
     if (at == null) return;
     const row = tools.current
       ?.closest(".researchEvidence")
-      ?.querySelector<HTMLElement>('tr[aria-current="true"]');
-    const focus = row?.querySelector<HTMLButtonElement>("th button");
+      ?.querySelector<HTMLElement>(
+        evidence ? 'article[aria-current="true"]' : 'tr[aria-current="true"]',
+      );
+    const focus = row?.querySelector<HTMLButtonElement>(
+      evidence ? ".boxLink" : "th button",
+    );
     focus?.focus({ preventScroll: true });
     (focus ?? row)?.scrollIntoView?.({ block: "center", inline: "nearest" });
   });
@@ -99,6 +105,7 @@ export default function useGroupTable(
     reveal.current = false;
     cancel();
     order(undefined);
+    expand(false);
     locate("");
     go(result.offset);
   }
@@ -136,6 +143,17 @@ export default function useGroupTable(
               : "Find"}
           </button>
         </form>
+        {evidence && !full && !pending && (
+          <button
+            type="button"
+            onClick={() => {
+              expand(true);
+              more();
+            }}
+          >
+            Load all {total} records
+          </button>
+        )}
         {!study && (
           <label>
             Rows{" "}

@@ -1,4 +1,11 @@
-import type { ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { evidenceGames } from "../../lib/studyGames";
 import WideTable from "../explore/WideTable";
 import { featured, studyColumns } from "../explore/studyCard";
 import { BoxLink } from "../explore/Games";
@@ -19,6 +26,7 @@ import ResultShell from "../results/primitives/ResultShell";
 import styles from "./Study.module.css";
 
 type Props = {
+  allRecords?: Support[];
   scrollOwner?: object;
   tableTools?: ReactNode;
   highlight?: number;
@@ -105,24 +113,40 @@ function Evidence({
   result,
   record,
   sources,
+  position,
+  current,
+  navigation,
+  pageOnly,
+  returnTo,
 }: {
   result: StudyResult;
   record: Support;
   sources: Map<string, Shape>;
+  position: number;
+  current: boolean;
+  navigation: ReturnType<ReturnType<typeof evidenceGames>>;
+  pageOnly: boolean;
+  returnTo: (position: number) => void;
 }) {
   const g = record.game;
   const stage = result.request.stages.find((s) => s.name === record.stage);
   return (
-    <article className={styles.box}>
+    <article
+      className={styles.box}
+      aria-current={current || undefined}
+      data-record={position}
+    >
       <strong>
         {record.stage}
         {g && " · " + g.game_date + " · " + (g.player_name ?? g.team_abbr)}
       </strong>
       {g && <SourceRecord record={record} game={g} />}
-      {g && stage?.kind === "games" && (
+      {g && navigation && stage?.kind === "games" && (
         <BoxLink
           game={g}
-          games={[g]}
+          games={navigation.games}
+          onReturn={(index) => returnTo(navigation.positions[index])}
+          pageOnly={pageOnly}
           result={{
             generation: result.generation,
             request: stage,
@@ -146,6 +170,7 @@ function Evidence({
 }
 
 export default function StudyAnswer({
+  allRecords,
   result: r,
   scrollOwner,
   tableTools,
@@ -166,6 +191,21 @@ export default function StudyAnswer({
   const current = r.request.stages.find((s) => s.name === r.view)!;
   const note = r.stages.find((s) => s.name === r.view)!;
   const total = r.support?.count ?? r.group_count;
+  const records = allRecords ?? r.support?.records;
+  const navigation = useMemo(() => evidenceGames(records ?? []), [records]);
+  const list = useRef<HTMLDivElement>(null);
+  const [returned, select] = useState<{ position: number }>();
+  const pending = useRef(false);
+  useLayoutEffect(() => {
+    if (!pending.current || !returned) return;
+    const trigger = list.current?.querySelector<HTMLButtonElement>(
+      '[data-record="' + returned.position + '"] .boxLink',
+    );
+    if (!trigger) return;
+    pending.current = false;
+    trigger.focus({ preventScroll: true });
+    trigger.scrollIntoView?.({ block: "center", inline: "nearest" });
+  }, [returned, r]);
   const ranking = current.rank;
   const nouns: Record<string, string> = {
     player: "player",
@@ -213,6 +253,12 @@ export default function StudyAnswer({
       offset,
       drill: r.drill ?? undefined,
     });
+  function returnTo(position: number) {
+    const row = position + (allRecords ? 0 : r.offset);
+    pending.current = true;
+    select({ position: row });
+    if (allRecords) move(Math.floor(row / r.page_size) * r.page_size);
+  }
   const definitions = (
     <>
       <div className={styles.header}>
@@ -361,7 +407,7 @@ export default function StudyAnswer({
           </div>
         )}
         {!compact && definitions}
-        {tableTools}
+        {!r.support && tableTools}
         {sortKey && (
           <div className={styles.row}>
             <span>
@@ -436,7 +482,12 @@ export default function StudyAnswer({
                 {r.rows.map((row, i) => {
                   const e = row.evidence;
                   return (
-                    <tr key={i} aria-current={i === highlight || undefined}>
+                    <tr
+                      key={i}
+                      aria-current={
+                        (!r.support && i === highlight) || undefined
+                      }
+                    >
                       <th scope="row">
                         {(e.verified_rank != null || e.rank_range) && (
                           <div>
@@ -565,13 +616,23 @@ export default function StudyAnswer({
               </details>
             )}
             <h3>Supporting records · {r.support.count}</h3>
-            <div className={styles.records}>
+            {tableTools}
+            <div className={styles.records} ref={list}>
               {r.support.records.map((record, i) => (
                 <Evidence
                   key={i}
                   result={r}
                   record={record}
                   sources={sources}
+                  position={r.offset + i}
+                  current={
+                    highlight != null
+                      ? highlight === i
+                      : returned?.position === r.offset + i
+                  }
+                  navigation={navigation(record)}
+                  pageOnly={(records?.length ?? 0) !== total}
+                  returnTo={returnTo}
                 />
               ))}
             </div>

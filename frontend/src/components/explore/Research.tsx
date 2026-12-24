@@ -340,6 +340,11 @@ export default function Research({
             <StudyAnswer
               scrollOwner={result}
               result={r}
+              allRecords={
+                table.full && "view" in answer
+                  ? answer.support?.records
+                  : undefined
+              }
               onOpen={onOpen}
               onPage={table.move}
               tableTools={table.controls}

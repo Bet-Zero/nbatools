@@ -20,12 +20,30 @@ export function canBrowseGroups(r: SearchResult) {
   return (
     countData(r).total > 1 &&
     ("view" in r
-      ? !r.support && r.drill == null
+      ? !!r.support || r.drill == null
       : !r.matchup && (r.drill == null || !!shownLog(r)))
   );
 }
 
 export function groupNames(r: SearchResult) {
+  if ("view" in r && r.support)
+    return r.support.records.map(({ stage, game, action, rating }) =>
+      [
+        stage,
+        game?.game_date,
+        game?.game_id,
+        game?.team_abbr,
+        game?.opponent_team_abbr,
+        game?.player_name,
+        action?.player_name,
+        action?.passer_name,
+        action?.action_type,
+        action?.area,
+        rating && name(rating),
+      ]
+        .filter(Boolean)
+        .join(" "),
+    );
   const log = "view" in r ? null : shownLog(r);
   if (log)
     return log.games.map((g) =>
@@ -142,6 +160,15 @@ export function groupPage(
     has_more: offset + size < countData(r).total,
   };
   if (!offset && !page.has_more && size === r.page_size) return r;
+  if ("view" in r && r.support)
+    return {
+      ...r,
+      ...page,
+      support: {
+        ...r.support,
+        records: r.support.records.slice(offset, offset + size),
+      },
+    };
   if (!("view" in r)) {
     const log = shownLog(r);
     if (log) {
