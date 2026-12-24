@@ -1,56 +1,238 @@
-import {useEffect,useState} from "react"
-import {seasonIdentities} from "../../api/client"
-import type {Identities} from "../../api/search"
-import {currentSeasonYear,seasonName} from "../../lib/search"
-import {normalize} from "../builder/inputs"
-import {EXAMPLES} from "./examples"
-const clean=(s:string)=>normalize(s).replace(/[.\u2019'-]/g,"")
-export function useSuggestions(text:string,end:number,show:boolean,ambiguity=false){
- const year=text.match(/\b(19\d\d|20\d\d)(?:[-–/]\d\d)?\b/)
- const season=seasonName(year?Number(year[1])-(year[0].length===4?1:0):currentSeasonYear())
- const competition=/playoffs?/i.test(text)?"Playoffs":"Regular Season"
- const key=season+competition
- const [loaded,set]=useState<{key:string;data:Identities}>()
- const data=key===loaded?.key?loaded.data:undefined
- const word=text.slice(0,end).match(/[\p{L}’'.-]+$/u)?.[0]||""
- const need=show&&(word.length>=2||ambiguity)
- useEffect(()=>{
- if(!need)return
- let active=true
- const timer=setTimeout(()=>seasonIdentities(season,competition).then(data=>{if(active)set({key,data})},()=>{}),ambiguity?0:380)
- return ()=>{active=false;clearTimeout(timer)}
- },[key,season,competition,need,ambiguity])
- const choices:{label:string;text:string;caret?:number;kind:string}[]=[]
- if(!show)return choices
- const fragment=clean(word)
- const teams=data?.teams||[]
- for(const item of [...data?.players||[],...teams]){
- const name=clean(item.name),parts=name.split(" ")
- const clubs=Array.isArray(item.clubs)?item.clubs:[]
- let start=end-word.length,stop=end
- if(ambiguity){
- if(item.abbr||parts.length<2)continue
- const tokens=Array.from(text.matchAll(/[\p{L}’'.-]+/gu))
- const match=tokens.findIndex(t=>parts.slice(1).includes(clean(t[0])))
- if(match<0)continue
- const token=tokens[match],prior=tokens[match-1]
- start=token.index;stop=start+token[0].length
- if(prior&&clean(prior[0]).length===1){
- if(!name.startsWith(clean(prior[0])))continue
- start=prior.index
- }
- const club=teams.find(t=>tokens.some(w=>clean(w[0])===clean(t.abbr??"")))
- if(club&&clubs.length&&!clubs.includes(club.abbr!))continue
- }else{
- if(fragment.length<2||!(parts.some(p=>p.startsWith(fragment))||clean(item.abbr||"").startsWith(fragment)))continue
- const previous=text.slice(0,start).trimEnd().match(/[\p{L}’'.-]+$/u)?.[0]
- if(previous&&parts[0]===clean(previous)&&parts[1]?.startsWith(fragment))start=text.slice(0,start).trimEnd().length-previous.length
- stop+=text.slice(end).match(/^[\p{L}’'.-]*/u)?.[0].length||0
- }
- const next=text.slice(0,start)+item.name+text.slice(stop)
- choices.push({label:item.name+" · "+(item.abbr||clubs.join("/")||"#"+item.id)+" · "+season,kind:item.abbr?"Team":"Player",text:next,caret:start+item.name.length})
- if(choices.length>=(ambiguity?10:5))break
- }
- if(!ambiguity)for(const question of EXAMPLES.filter(q=>clean(q).includes(clean(text))).slice(0,3))choices.push({label:question,text:question,kind:"Question"})
- return choices
+import { useEffect, useState } from "react";
+import { seasonIdentities } from "../../api/client";
+import type { GameRequest, Identities, Identity } from "../../api/search";
+import { currentSeasonYear, seasonName } from "../../lib/search";
+import { normalize } from "../builder/inputs";
+import { EXAMPLES } from "./examples";
+
+export type Choice = {
+  label: string;
+  text: string;
+  caret?: number;
+  kind: "Player" | "Team" | "Question";
+};
+export type Ambiguity = { mention?: string; useId?: boolean };
+const clean = (s: string) => normalize(s).replace(/[.\u2019'‐‑-]/g, "");
+const words = /[\p{L}\p{M}0-9’'.‐‑-]+/gu;
+
+// Match the question calendar. These labels help someone complete a name.
+// The interpreter still resolves the submitted wording on its own request day.
+export function suggestionScope(text: string, now = new Date()) {
+  const competition: GameRequest["season_type"] =
+    /\b(playoffs?|postseason)\b/i.test(text) ? "Playoffs" : "Regular Season";
+  const current = currentSeasonYear(now);
+  const month = Number(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/Detroit",
+      month: "numeric",
+    }).format(now),
+  );
+  const date = text.match(/\b((?:19|20)\d\d)-(\d\d)-\d\d\b/);
+  const season = text.match(
+    /\b(since )?((?:19|20)\d\d)(?:[-–—/](\d{2,4}))?\b/i,
+  );
+  let start = current;
+  if (date) {
+    start =
+      Number(date[1]) - Number(Number(date[2]) < (date[1] === "2020" ? 11 : 8));
+  } else if (season) {
+    start = Number(season[2]) - Number(!season[3] && !season[1]);
+  } else if (/\b(?:last|previous) (?:season|year)\b/i.test(text)) {
+    start--;
+  } else if (
+    competition === "Playoffs" &&
+    (month < 4 || month >= 8) &&
+    !/\b(?:this|current) season\b/i.test(text)
+  )
+    start--;
+  return { season: seasonName(start), competition };
+}
+
+function replace(
+  text: string,
+  start: number,
+  stop: number,
+  item: Identity,
+  season: string,
+  useId: boolean,
+): Choice {
+  const insert = useId ? "player #" + item.id : item.name;
+  const context = item.abbr || item.clubs?.join("/") || "";
+  return {
+    label: [item.name, context, (useId || !context) && "#" + item.id, season]
+      .filter(Boolean)
+      .join(" · "),
+    text: text.slice(0, start) + insert + text.slice(stop),
+    caret: start + insert.length,
+    kind: item.abbr ? "Team" : "Player",
+  };
+}
+
+function mentionSpan(text: string, mention: string) {
+  const parts = clean(mention).split(" ");
+  const tokens = [...text.matchAll(words)];
+  const found = tokens.filter((_, i) =>
+    parts.every((p, j) => clean(tokens[i + j]?.[0] ?? "") === p),
+  );
+  if (found.length !== 1) return;
+  const first = found[0],
+    last = tokens[tokens.indexOf(first) + parts.length - 1];
+  return { start: first.index, stop: last.index + last[0].length };
+}
+
+export function entityChoices(
+  text: string,
+  end: number,
+  data: Identities,
+  season: string,
+  ambiguity?: Ambiguity,
+) {
+  // A parser hint can refer to a different word than the one under the caret.
+  // Never use a guessed span if a name occurs twice in the question.
+  const span = ambiguity?.mention
+    ? mentionSpan(text, ambiguity.mention)
+    : undefined;
+  if (ambiguity?.mention && !span) return [];
+  const word = text.slice(0, end).match(/[\p{L}\p{M}0-9’'.‐‑-]+$/u)?.[0] ?? "";
+  const fragment = clean(ambiguity?.mention || word);
+  if (!ambiguity && fragment.length < 2) return [];
+  const tokens = [...text.matchAll(words)];
+  // A team in a "vs" clause can be the opponent, so only restrict explicit
+  // subject context. An identity directory does not prove a particular stint.
+  const team =
+    ambiguity &&
+    data.teams.find(
+      (t) =>
+        t.abbr &&
+        tokens.some(
+          (w) =>
+            clean(w[0]) === clean(t.abbr!) &&
+            !/\b(?:vs\.?|versus|against|facing) (?:the )?$/i.test(
+              text.slice(0, w.index),
+            ),
+        ),
+    );
+  const options: { choice: Choice; score: number }[] = [];
+  const counts = new Map<string, number>();
+  for (const p of data.players)
+    counts.set(clean(p.name), (counts.get(clean(p.name)) || 0) + 1);
+  for (const item of ambiguity
+    ? data.players
+    : [...data.players, ...data.teams]) {
+    const name = clean(item.name),
+      parts = name.split(/\s+/);
+    let start = span?.start ?? end - word.length;
+    let stop =
+      span?.stop ??
+      end +
+        (text.slice(end).match(/^[\p{L}\p{M}0-9’'.‐‑-]*/u)?.[0].length ?? 0);
+    let score = 0;
+    if (ambiguity) {
+      if (team?.abbr && item.clubs?.length && !item.clubs.includes(team.abbr))
+        continue;
+      if (!span) {
+        const token = tokens.find((t) => parts.slice(1).includes(clean(t[0])));
+        if (!token) continue;
+        start = token.index;
+        stop = start + token[0].length;
+      } else if (
+        name !== fragment &&
+        !parts.slice(1).includes(fragment) &&
+        !name.startsWith(fragment + " ")
+      )
+        continue;
+    } else {
+      const abbr = clean(item.abbr || "");
+      const initials = normalize(item.name)
+        .split(/[\s-]+/)
+        .map((p) => p[0])
+        .join("");
+      if (
+        abbr === fragment ||
+        parts.includes(fragment) ||
+        (fragment.length >= 3 && initials === fragment)
+      )
+        score = 3;
+      else if (
+        abbr.startsWith(fragment) ||
+        parts.some((p) => p.startsWith(fragment))
+      )
+        score = 1;
+      else continue;
+    }
+    const prior = text
+      .slice(0, start)
+      .trimEnd()
+      .match(/(?:^|\s)([\p{L}\p{M}’'.‐‑-]+)$/u)?.[1];
+    if (
+      prior &&
+      !item.abbr &&
+      (parts
+        .slice(1)
+        .some((p) => p.startsWith(clean(text.slice(start, stop)))) ||
+        (span && !fragment.includes(" ")))
+    ) {
+      const first = clean(prior),
+        initial =
+          (first.length === 1 && first !== "a") || /^[A-Z]\.?$/.test(prior);
+      if (initial && !name.startsWith(first)) continue;
+      if (initial || parts[0] === first) {
+        start = text.slice(0, start).trimEnd().length - prior.length;
+        score += 5;
+      }
+    }
+    const useId =
+      !item.abbr && (ambiguity?.useId || (counts.get(name) ?? 0) > 1);
+    options.push({
+      choice: replace(text, start, stop, item, season, !!useId),
+      score,
+    });
+  }
+  return options
+    .sort((a, b) => b.score - a.score)
+    .slice(0, ambiguity ? 10 : 5)
+    .map((o) => o.choice);
+}
+
+export function useSuggestions(
+  text: string,
+  end: number,
+  show: boolean,
+  ambiguity?: Ambiguity,
+) {
+  const { season, competition } = suggestionScope(text);
+  const key = season + competition;
+  const [loaded, set] = useState<{ key: string; data: Identities }>();
+  const data = key === loaded?.key ? loaded.data : undefined;
+  const need =
+    show &&
+    (!!ambiguity || /[\p{L}\p{M}’'.‐‑-]{2,}$/u.test(text.slice(0, end)));
+  const delay = ambiguity ? 0 : 380;
+  useEffect(() => {
+    if (!need || data) return;
+    let active = true;
+    const timer = setTimeout(
+      () =>
+        seasonIdentities(season, competition).then(
+          (data) => {
+            if (active) set({ key, data });
+          },
+          () => {},
+        ),
+      delay,
+    );
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [key, season, competition, need, delay, data]);
+  if (!show) return [];
+  const choices: Choice[] =
+    data && need ? entityChoices(text, end, data, season, ambiguity) : [];
+  if (!ambiguity)
+    for (const question of EXAMPLES.filter((q) =>
+      clean(q).includes(clean(text)),
+    ).slice(0, 3))
+      choices.push({ label: question, text: question, kind: "Question" });
+  return choices;
 }

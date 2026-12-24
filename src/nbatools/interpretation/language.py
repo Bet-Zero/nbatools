@@ -14,6 +14,16 @@ class Clarification(ValueError):
     """Several readings could produce different answers."""
 
 
+class PlayerChoice(Clarification):
+    """Point to one ambiguous mention, even in a question with other names."""
+
+    def __init__(self, phrase: str, message: str, *, needs_id=False):
+        # A normalized mention is a hint, never a replacement span.
+        self.clause = phrase if len(phrase) <= 120 else None
+        self.resolve_as = "player_id" if needs_id else "player"
+        super().__init__(message)
+
+
 class Unsupported(ValueError):
     """An expressed condition cannot be represented safely."""
 
@@ -45,7 +55,7 @@ def player_id(phrase: str, *, season: str | None = None) -> int | None:
         message = "Which player? Please give the full name."
         if 1 < len(candidates) <= 3:
             message += f" Possible matches include {', '.join(candidates)}."
-        raise Clarification(message)
+        raise PlayerChoice(phrase, message)
     if not candidates and phrase.count(" ") == 1:
         # A retained first-name alias can be paired with its full surname.
         first, last = phrase.split()
@@ -57,7 +67,9 @@ def player_id(phrase: str, *, season: str | None = None) -> int | None:
         return None
     ids = entity_resolution.player_ids_for_name(candidates[0])
     if len(ids) > 1:
-        raise Clarification("Several players share that name. Use a player ID in the builder.")
+        raise PlayerChoice(
+            phrase, "Several players share that name. Choose a player ID.", needs_id=True
+        )
     return int(next(iter(ids))) if ids else None
 
 

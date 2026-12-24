@@ -417,8 +417,12 @@ export default function App() {
             {!builder && !compact && !board && !research && (
               <QueryBar
                 ambiguity={
-                  failure?.code === "clarification" &&
-                  failure.message.includes("player")
+                  failure?.problem?.resolve_as
+                    ? {
+                        mention: failure.problem.clause,
+                        useId: failure.problem.resolve_as === "player_id",
+                      }
+                    : undefined
                 }
                 value={draft}
                 onChange={(value) => {

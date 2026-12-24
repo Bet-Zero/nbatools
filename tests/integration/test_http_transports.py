@@ -1173,3 +1173,41 @@ def test_study_display_order_is_a_checked_continuation_across_adapters(monkeypat
     assert data["leaders"][0] == base["rows"][0]
     for invalid in ({"order_by": "avg_ast"}, {"drill": 0}, {"generation": None}):
         assert both("/structured-query", page | invalid, 422)["error"] == "validation_error"
+
+
+def test_ambiguity_names_the_affected_phrase_without_making_it_a_removable_clause(monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+    from nbatools.interpretation.language import PlayerChoice
+
+    def ambiguous(query):
+        raise PlayerChoice("lee", "Choose a player.", needs_id=True)
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    monkeypatch.setattr("nbatools.interpretation.interpret", ambiguous)
+    for path, key in (("/query", "query"), ("/structured-query", "interpret")):
+        issue = both(path, {key: "Baker vs Lee PPG in wins"}, 422)
+        assert issue["problem"] == {"kind": "choice", "clause": "lee", "resolve_as": "player_id"}
+
+
+@pytest.mark.needs_data
+def test_choose_between_same_named_players_in_english(monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    question = "Marcus Williams PPG in 2007–08"
+    issue = both("/query", dict(query=question), 422)
+    assert issue["problem"] == {
+        "kind": "choice",
+        "clause": "marcus williams",
+        "resolve_as": "player_id",
+    }
+    games = []
+    for pid, teams in ((200766, ["NJN"]), (201173, ["LAC", "SAS"])):
+        query = question.replace("Marcus Williams", f"player #{pid}")
+        result = both("/query", dict(query=query))["result"]
+        assert result["request"]["player_ids"] == [pid]
+        (row,) = result["rows"]
+        assert sorted(row["team_abbrs"]) == teams
+        assert row["sample"]["average"] == row["sample"]["total"] / row["sample"]["games"]
+        games.append(set(row["game_ids"]))
+    assert all(games) and games[0] != games[1]

@@ -46,6 +46,9 @@ function isErrorResponse(value: unknown): value is ErrorResponse {
     (value.problem === undefined ||
       (record(value.problem) &&
         typeof value.problem.kind === "string" &&
+        (value.problem.resolve_as === undefined ||
+          value.problem.resolve_as === "player" ||
+          value.problem.resolve_as === "player_id") &&
         (value.problem.clause === undefined ||
           (typeof value.problem.clause === "string" &&
             value.problem.clause.length <= 120))))

@@ -45,7 +45,9 @@ def _serve_page(page: Page) -> dict:
     return _HISTORY.submit(copy_context().run, run).result()
 
 
-def failure(status: int, code: str, detail: str, *, clause=None) -> tuple[int, dict]:
+def failure(
+    status: int, code: str, detail: str, *, clause=None, resolve_as=None
+) -> tuple[int, dict]:
     response = {"ok": False, "error": code, "detail": detail}
     kind = {
         "clarification": "choice",
@@ -54,7 +56,11 @@ def failure(status: int, code: str, detail: str, *, clause=None) -> tuple[int, d
         "generation_changed": "version",
     }.get(code)
     if clause:
-        response["problem"] = {"kind": "wording", "clause": clause}
+        response["problem"] = {
+            "kind": "choice" if code == "clarification" else "wording",
+            "clause": clause,
+            **({"resolve_as": resolve_as} if resolve_as else {}),
+        }
     elif kind:
         response["problem"] = {"kind": kind}
     return status, response
@@ -97,7 +103,13 @@ def run_search(endpoint: str, body: dict) -> tuple[int, dict]:
             try:
                 request, notes = interpret(body["query"])
             except Clarification as exc:
-                return failure(422, "clarification", str(exc))
+                return failure(
+                    422,
+                    "clarification",
+                    str(exc),
+                    clause=getattr(exc, "clause", None),
+                    resolve_as=getattr(exc, "resolve_as", None),
+                )
             except Unsupported as exc:
                 return failure(422, "unsupported", str(exc), clause=getattr(exc, "clause", None))
             page = Page(request=request, page_size=size)
