@@ -1,8 +1,6 @@
 import type { ReactNode } from "react";
-import {
-  groupIdentity as identity,
-  type GroupSort,
-} from "../../../lib/groupDisplay";
+import { groupIdentity as identity } from "../../../lib/groupDisplay";
+import { sortableColumns, type Sorting } from "./sortableColumns";
 import { countData } from "../../../lib/collection";
 import catalog from "../../../api/statLines.json";
 import type { ColumnId } from "../../../api/search";
@@ -517,12 +515,10 @@ function title(result: GameResult) {
 
 interface Props {
   scrollOwner?: object;
+  selection?: GameResult;
   tableTools?: ReactNode;
   highlight?: number;
-  sorting?: {
-    sort?: GroupSort;
-    sortBy: (column: string, label: string) => void;
-  };
+  sorting?: Sorting;
   tools?: (definition: ReactNode) => ReactNode;
   result: GameResult;
   onOpen: (page: SearchPage) => void;
@@ -534,6 +530,7 @@ export default function GameAnswer({
   result,
   scrollOwner,
   tableTools,
+  selection,
   sorting,
   highlight,
   onOpen,
@@ -702,35 +699,7 @@ export default function GameAnswer({
       ),
     });
   }
-  const displayColumns = columns.map((column): ResultTableColumn<ResultRow> => {
-    // A pair of inputs has no single scalar order. A rank is the original
-    // placement and never changes with presentation order.
-    if (
-      !sorting ||
-      ["rank", "basis"].includes(column.key) ||
-      typeof column.header !== "string"
-    )
-      return column;
-    const label = column.header;
-    const active = sorting.sort?.column === column.key;
-    const ascending = sorting.sort?.ascending;
-    return {
-      ...column,
-      sort: !active ? "none" : ascending ? "ascending" : "descending",
-      header: (
-        <button
-          type="button"
-          className={styles.sort}
-          onClick={() => sorting.sortBy(column.key, label)}
-        >
-          {label}
-          <span aria-hidden="true">
-            {active ? (ascending ? " ↑" : " ↓") : " ↕"}
-          </span>
-        </button>
-      ),
-    };
-  });
+  const displayColumns = sortableColumns(columns, sorting);
   if (tools) {
     const priority = (key: string) => {
       if (key === "rank") return 0;
@@ -989,7 +958,15 @@ export default function GameAnswer({
             </div>
             {tableTools}
             {games ? (
-              <SupportingGames result={result} games={games} />
+              <SupportingGames
+                result={result}
+                games={games}
+                sorting={sorting}
+                highlight={highlight}
+                scrollOwner={scrollOwner}
+                page={page}
+                full={selection && shownLog(selection)?.games}
+              />
             ) : (
               <>
                 {!lineup && rows.some((row) => row.sample.performances > 0) && (

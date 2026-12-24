@@ -77,20 +77,31 @@ export function BoxLink({
   result,
   games,
   game,
+  onReturn,
+  pageOnly,
 }: {
   result: GameOrigin;
   games: Game[];
   game: Game;
+  onReturn?: (index: number) => void;
+  pageOnly?: boolean;
 }) {
   const [selected, open] = useState<number | null>(null);
-  const close = useCallback(() => open(null), []);
   const at = games.indexOf(game);
+  const moved = useRef<number | undefined>(undefined);
+  const close = useCallback(() => {
+    open(null);
+    if (moved.current != null && moved.current !== at)
+      onReturn?.(moved.current);
+    moved.current = undefined;
+  }, [onReturn, at]);
   if (at < 0 || !/^00[24]\d{7}$/.test(game.game_id)) return null;
   return (
     <span className="explore">
       <button
         type="button"
         className="boxLink"
+        data-box-entry={at}
         aria-label={"Full box score for " + game.game_id + " " + game.game_date}
         onClick={() => {
           history.pushState({ ...history.state, nbaBox: true }, "");
@@ -104,7 +115,11 @@ export function BoxLink({
           games={games}
           index={selected}
           result={result}
-          setIndex={open}
+          pageOnly={pageOnly}
+          setIndex={(next) => {
+            moved.current = next;
+            open(next);
+          }}
           close={close}
         />
       )}
@@ -118,12 +133,14 @@ export function Box({
   setIndex,
   result,
   close,
+  pageOnly,
 }: {
   games: Game[];
   index: number;
   setIndex: (i: number) => void;
   result: GameOrigin;
   close: () => void;
+  pageOnly?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [tab, select] = useState<keyof typeof categories>("Traditional");
@@ -210,6 +227,7 @@ export function Box({
             ←
           </button>
           {index + 1} / {games.length}
+          {pageOnly && " on page"}
           <button
             aria-label="Next game"
             disabled={index === games.length - 1}

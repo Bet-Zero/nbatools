@@ -354,6 +354,11 @@ export default function Research({
           ) : (
             <GameAnswer
               scrollOwner={result}
+              selection={
+                !("view" in table.selection) && table.full
+                  ? table.selection
+                  : undefined
+              }
               result={r}
               onOpen={onOpen}
               onPage={table.move}

@@ -1,6 +1,7 @@
-import {BoxLink} from "../../explore/Games"
-import catalog from "../../../api/statLines.json";
-import { useId, useState } from "react";
+import { BoxLink } from "../../explore/Games";
+import { supportingKeys } from "../../../lib/gameOrder";
+import { sortableColumns, type Sorting } from "./sortableColumns";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { Game, GameResult } from "../../../api/search";
 import { amount, gameStat } from "../../../lib/resultDisplay";
 import ResultTable, { type ResultTableColumn } from "../primitives/ResultTable";
@@ -34,49 +35,44 @@ const headers: Record<string, string> = {
 export default function SupportingGames({
   result,
   games,
+  sorting,
+  highlight,
+  scrollOwner,
+  full,
+  page,
 }: {
   result: GameResult;
   games: Game[];
+  sorting?: Sorting;
+  highlight?: number;
+  scrollOwner?: object;
+  full?: Game[];
+  page?: (offset: number) => void;
 }) {
   const [open, setOpen] = useState<Game | null>(null);
+  const [target, focus] = useState<Game>();
+  const root = useRef<HTMLDivElement>(null);
+  const pending = useRef(false);
+  useLayoutEffect(() => {
+    if (!pending.current || !target) return;
+    const i = (full ?? games).indexOf(target);
+    if (i < 0) return;
+    const button = root.current?.querySelector<HTMLButtonElement>(
+      '[data-box-entry="' + i + '"]',
+    );
+    if (!button) return;
+    pending.current = false;
+    button.focus({ preventScroll: true });
+    button.scrollIntoView?.({ block: "center", inline: "nearest" });
+  }, [target, games, full]);
+  function returnTo(index: number) {
+    pending.current = true;
+    focus((full ?? games)[index]);
+    if (full) page?.(Math.floor(index / result.page_size) * result.page_size);
+  }
   const detailId = useId();
   const metric = result.request.metric;
-  const shotBasis = {
-    fg_pct: ["fgm", "fga"],
-    fg3_pct: ["fg3m", "fg3a"],
-    ft_pct: ["ftm", "fta"],
-    efg_pct: ["fgm", "fga", "fg3m"],
-    ts_pct: ["pts", "fga", "fta"],
-    off_rating: ["pts", "possessions"],
-    def_rating: ["opp_pts", "opp_possessions"],
-    pace: ["possessions", "opp_possessions", "elapsed"],
-    net_rating: ["pts", "opp_pts", "possessions"],
-  };
-  const inputs = Object.hasOwn(shotBasis, metric)
-    ? shotBasis[metric as keyof typeof shotBasis]
-    : [];
-  const extras = [metric, ...inputs].filter((key) =>
-    games.some((game) => key in (game.stats ?? {})),
-  );
-  const common =
-    result.request.basis === "on_off"
-      ? ["minutes", "plus_minus"]
-      : result.request.basis === "clutch"
-        ? ["pts", "clutch_events", "fga"]
-        : ["pts", "reb", "ast"];
-  const keys = result.request.analysis
-    ? Array.from(
-        new Set([
-          // The outcome already has its own column.
-          ...result.request.analysis.measures
-            .flatMap((k) => catalog[k].inputs)
-            .filter((key) => key !== "wl"),
-          ...result.request.analysis.minimums.flatMap((m) =>
-            m.stat === "games" ? [] : [m.stat],
-          ),
-        ]),
-      )
-    : Array.from(new Set([...extras, ...common])).slice(0, 3);
+  const keys = supportingKeys(result, games);
   const showSeconds =
     keys.includes("minutes") &&
     games.some((game) => typeof game.stats?.appearance_seconds === "number");
@@ -84,21 +80,40 @@ export default function SupportingGames({
   const columns: ResultTableColumn<Game>[] = [
     {
       key: "date",
+      rowHeader: !!sorting,
+      headerClassName: sorting ? styles.identity : undefined,
+      cellClassName: sorting ? styles.identity : undefined,
       header: "Date · ID",
-      minWidth: "0",
+      minWidth: sorting ? "min(6.6rem, 35vw)" : "0",
       render: (game) => (
-        <><button
-          type="button"
-          className={styles.player}
-          aria-expanded={open === game}
-          aria-controls={open === game ? detailId : undefined}
-          aria-label={`Game details for ${game.player_name || game.team_abbr} on ${game.game_date}, ${game.game_id}`}
-          onClick={() => setOpen(open === game ? null : game)}
-        >
-          <time dateTime={game.game_date}>{game.game_date}</time>
-          <small className={styles.detail}>{game.game_id}</small>
-          {mixed && <small className={styles.detail}>{game.player_name}</small>}
-        </button><BoxLink result={result} games={games} game={game}/></>
+        <>
+          <button
+            type="button"
+            className={styles.player}
+            aria-expanded={open === game}
+            aria-controls={open === game ? detailId : undefined}
+            aria-label={`Game details for ${game.player_name || game.team_abbr} on ${game.game_date}, ${game.game_id}`}
+            onClick={() => setOpen(open === game ? null : game)}
+          >
+            <time dateTime={game.game_date}>{game.game_date}</time>
+            <small className={styles.detail}>{game.game_id}</small>
+            {mixed && (
+              <small className={styles.detail}>{game.player_name}</small>
+            )}
+          </button>
+          <BoxLink
+            result={result}
+            games={full ?? games}
+            game={game}
+            onReturn={returnTo}
+            pageOnly={
+              !full &&
+              (result.has_more ||
+                result.offset > 0 ||
+                games.length < result.rows[0].sample.performances)
+            }
+          />
+        </>
       ),
     },
     {
@@ -163,13 +178,15 @@ export default function SupportingGames({
     })),
   ];
   return (
-    <>
+    <div ref={root}>
       <p className={styles.hint}>
         Select a date for game details.
         {showSeconds && " Times show reported seconds (s) or minutes (m)."}
       </p>
       <ResultTable
-        columns={columns}
+        columns={sortableColumns(columns, sorting)}
+        scrollOwner={scrollOwner}
+        highlightRow={highlight ?? (target ? games.indexOf(target) : undefined)}
         rows={games}
         className={styles.table}
         ariaLabel={
@@ -194,6 +211,6 @@ export default function SupportingGames({
         highlightColumnKey={metric}
         getRowKey={(row) => [row.game_id, row.team_id, row.player_id].join("-")}
       />
-    </>
+    </div>
   );
 }

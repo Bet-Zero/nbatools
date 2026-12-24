@@ -1,9 +1,9 @@
 import { render, fireEvent, screen } from "@testing-library/react";
 import { it, expect, vi } from "vitest";
-import type { GameResult } from "../api/search";
+import type { Game, GameResult } from "../api/search";
 import Research from "../components/explore/Research";
-import { newRequest } from "./search";
-import { orderedGroups, groupPage } from "./groupDisplay";
+import { newRequest, shownLog } from "./search";
+import { orderedGroups, groupNames, groupPage } from "./groupDisplay";
 
 const sample = {
   players: 1,
@@ -13,6 +13,53 @@ const sample = {
   start_date: "2025-11-01",
   end_date: "2025-12-30",
 };
+
+it("orders the complete log by the final, not a quarter margin, and keeps matching game IDs", () => {
+  const games = [-10, 8, 2].map(
+    (final, i): Game => ({
+      team_id: 1,
+      opponent_team_id: 2,
+      venue: "home",
+      wl: final > 0 ? "W" : "L",
+      reb: 2,
+      ast: 3,
+      game_id: "002250000" + i,
+      game_date: "2025-11-0" + (i + 1),
+      team_abbr: "PHI",
+      opponent_team_abbr: "ATL",
+      pts: 12,
+      stats: {
+        period: "Q4",
+        margin: -final,
+        final_team_pts: 100 + final,
+        final_opp_pts: 100,
+      },
+    }),
+  );
+  const data: GameResult = {
+    ...fixture,
+    drill: 2,
+    rows: [
+      {
+        ...fixture.rows[0],
+        sample,
+        game_ids: games.map((g) => g.game_id),
+        value: games,
+      },
+    ],
+  };
+  const sorted = orderedGroups(data, {
+    column: "wl",
+    label: "Final",
+    ascending: false,
+  }) as GameResult;
+  expect(groupNames(sorted)[0]).toContain("2025-11-02 PHI ATL");
+  const last = groupPage(sorted, 2, 2) as GameResult;
+  expect(last.rows[0].game_ids).toEqual(["0022500000"]);
+  expect(shownLog(last)?.games).toEqual([games[0]]);
+  expect(last.has_more).toBe(false);
+  expect(data.rows[0].game_ids).toEqual(games.map((g) => g.game_id));
+});
 const fixture: GameResult = {
   request: { ...newRequest(), rank: "desc", season: "2025-26", steps: [] },
   rows: ["First", "Émile", "Third", "Fourth"].map((player_name, i) => ({

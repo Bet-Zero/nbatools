@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { SearchPage } from "../../api/search";
 import type { SearchResult } from "../../api/study";
 import { countData, isComplete } from "../../lib/collection";
+import { shownLog } from "../../lib/search";
 import {
   canBrowseGroups,
   groupNames,
@@ -67,6 +68,7 @@ export default function useGroupTable(
   );
   const total = countData(data).total;
   const study = "view" in result;
+  const log = !study && !!shownLog(result);
   function move(page: SearchPage) {
     // Keep server sorting and link semantics for studies and ordinary paging.
     if (!full || (study && result.order_by !== page.order_by)) {
@@ -165,7 +167,7 @@ export default function useGroupTable(
         <div role={error ? "alert" : "status"}>
           {error ||
             "Checking the full result · " +
-              (data.offset ? 0 : data.rows.length) +
+              (data.offset ? 0 : countData(data).count) +
               " of " +
               total}
           {changed ? (
@@ -198,8 +200,8 @@ export default function useGroupTable(
           {sort && (
             <p role="status">
               Sorted by {sort.label} ·{" "}
-              {sort.ascending ? "ascending" : "descending"}. Original ranks
-              retained. Unknown values last.{" "}
+              {sort.ascending ? "ascending" : "descending"}.{" "}
+              {!log && "Original ranks retained. "}Unknown values last.{" "}
               <button onClick={() => sortBy()}>Restore order</button>
             </p>
           )}
@@ -209,6 +211,7 @@ export default function useGroupTable(
   );
   return {
     controls,
+    full,
     pending,
     current,
     selection: full ? sorted : result,

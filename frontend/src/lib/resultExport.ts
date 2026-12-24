@@ -214,6 +214,7 @@ function exportRows(result: GameResult): ReportRow[] {
   const { group, games } = log;
   return games.map(({ stats, participants, ...game }) => ({
     ...fields(group, result),
+    ...(result.display_order && { display_order: result.display_order }),
     ...teamRank(result, group.team_id),
     group_answer: exportedValue(result, group),
     ...game,

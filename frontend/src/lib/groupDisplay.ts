@@ -4,6 +4,7 @@ import { name } from "./studyDisplay";
 import { fileRow } from "./exportEvidence";
 import { countData, isComplete } from "./collection";
 import { shownLog } from "./search";
+import { orderedGames } from "./gameOrder";
 
 export type GroupSort = { column: string; label: string; ascending: boolean };
 
@@ -17,13 +18,25 @@ export function groupIdentity(row: ResultRow) {
 
 export function canBrowseGroups(r: SearchResult) {
   return (
-    r.drill == null &&
     countData(r).total > 1 &&
-    ("view" in r ? !r.support : !r.matchup && !shownLog(r))
+    ("view" in r
+      ? !r.support && r.drill == null
+      : !r.matchup && (r.drill == null || !!shownLog(r)))
   );
 }
 
 export function groupNames(r: SearchResult) {
+  const log = "view" in r ? null : shownLog(r);
+  if (log)
+    return log.games.map((g) =>
+      [
+        g.game_date,
+        g.team_abbr,
+        g.opponent_team_abbr,
+        g.player_name,
+        g.game_id,
+      ].join(" "),
+    );
   return "view" in r
     ? r.rows.map((row) => name(row))
     : r.rows.map((row) =>
@@ -73,6 +86,22 @@ export function orderedGroups(
 ): SearchResult {
   if (!sort || "view" in data || !canBrowseGroups(data) || !isComplete(data))
     return data;
+  const display_order = sort.label + (sort.ascending ? " asc" : " desc");
+  const log = shownLog(data);
+  if (log) {
+    const games = orderedGames(log.games, {
+      sort: sort.column,
+      asc: sort.ascending,
+      venue: "",
+    });
+    return {
+      ...data,
+      display_order,
+      rows: [
+        { ...log.group, value: games, game_ids: games.map((g) => g.game_id) },
+      ],
+    };
+  }
   const rows = data.rows.map((row, index) => ({
     row: { ...row, drill_index: row.drill_index ?? index },
     key: value(data, row, sort.column),
@@ -97,7 +126,7 @@ export function orderedGroups(
   return {
     ...data,
     rows: rows.map(({ row }) => row),
-    display_order: sort.label + (sort.ascending ? " asc" : " desc"),
+    display_order,
   };
 }
 
@@ -110,9 +139,22 @@ export function groupPage(
   const page = {
     offset,
     page_size: size,
-    has_more: offset + size < r.rows.length,
+    has_more: offset + size < countData(r).total,
   };
   if (!offset && !page.has_more && size === r.page_size) return r;
+  if (!("view" in r)) {
+    const log = shownLog(r);
+    if (log) {
+      const games = log.games.slice(offset, offset + size);
+      return {
+        ...r,
+        ...page,
+        rows: [
+          { ...log.group, value: games, game_ids: games.map((g) => g.game_id) },
+        ],
+      };
+    }
+  }
   const slice = { ...r, ...page };
   slice.rows = r.rows.slice(offset, offset + size);
   return slice;

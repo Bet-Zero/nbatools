@@ -8,6 +8,7 @@ import type {
   Support,
 } from "../../api/study";
 import catalog from "../../api/statLines.json";
+import { supportingKeys } from "../../lib/gameOrder";
 import { describeRequest, shownLog } from "../../lib/search";
 import { readable, studyTitle } from "../../lib/studies";
 import {
@@ -162,10 +163,7 @@ function gameGrid(data: GameResult): Grid {
   if (log) {
     const fields = Array.from(
       new Set([
-        data.request.metric,
-        "pts",
-        "reb",
-        "ast",
+        ...supportingKeys(data, log.games),
         ...log.games.flatMap((g) =>
           Object.keys(g.stats || {}).filter(
             (k) =>
@@ -319,7 +317,8 @@ export function evidence(data: SearchResult) {
     grid: gameGrid(data),
     wording: describeRequest(data.request, data.identities),
     label: shownLog(data)
-      ? "Supporting records"
+      ? "Supporting records" +
+        (data.display_order ? " · Sorted by " + data.display_order : "")
       : data.request.matchup
         ? "Team matchups"
         : data.display_order

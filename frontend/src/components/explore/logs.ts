@@ -2,6 +2,7 @@ import catalog from "../../api/statLines.json";
 import { gameStat } from "../../lib/resultDisplay";
 import { ApiRequestError } from "../../api/requestError";
 import { runSearch } from "../../api/client";
+import { gameValue } from "../../lib/gameOrder";
 import type { Game, GameResult, ResultRow } from "../../api/search";
 export type SampleRow = {
   row: ResultRow;
@@ -65,37 +66,12 @@ export async function loadGames(
     throw Error("The full sample could not be verified.");
   return games;
 }
-export const gameValue = (g: Game, k: string) =>
-  k === "pts" || k === "ast" || k === "reb" ? g[k] : g.stats?.[k];
-
-export type LogView = { sort: string; asc: boolean; venue: string };
-export const defaultLog: LogView = { sort: "Date", asc: false, venue: "" };
-/** A presentation sort always keeps nulls last. Date breaks equal display
- * values, while the original order remains available for chronological series. */
-export function orderedGames(games: Game[], { sort, asc, venue }: LogView) {
-  const value = (g: Game) =>
-    sort === "Date"
-      ? g.game_date
-      : sort === "Opp"
-        ? g.opponent_team_abbr
-        : sort === "Result"
-          ? g.stats?.margin
-          : gameValue(g, sort);
-  return games
-    .filter((g) => !venue || g.venue === venue)
-    .sort((a, b) => {
-      const x = value(a),
-        y = value(b);
-      return (
-        (x == null || y == null
-          ? Number(x == null) - Number(y == null)
-          : (x > y ? 1 : x < y ? -1 : 0) * (asc ? 1 : -1)) ||
-        b.game_date.localeCompare(a.game_date) ||
-        b.game_id.localeCompare(a.game_id)
-      );
-    });
-}
-
+export {
+  gameValue,
+  orderedGames,
+  defaultLog,
+  type LogView,
+} from "../../lib/gameOrder";
 export function logMetric(result: GameResult) {
   const q = result.request;
   const spec = q.analysis?.rank_by && catalog[q.analysis.rank_by];
