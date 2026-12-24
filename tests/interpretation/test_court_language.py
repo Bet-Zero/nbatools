@@ -20,6 +20,15 @@ def test_matched_rotation_intervals_are_not_game_presence():
     assert ask("Knicks record with and without Jalen Brunson").basis == "game"
 
 
+@pytest.mark.parametrize(
+    "clause",
+    ["when sharing the court with", "on the floor w/", "shared minutes with"],
+)
+def test_teammate_presence_never_answers_an_overlap_request(clause):
+    with pytest.raises(Unsupported, match="overlapping rotations"):
+        ask(f"Edwards points per game {clause} Gobert in 2025-26")
+
+
 def test_clutch_requires_verified_game_ids_and_keeps_credited_units():
     q = ask("Denver clutch points in game ID 0022500726")
     assert q.basis == "clutch" and q.team_ids == (DEN,) and q.subject == "team"

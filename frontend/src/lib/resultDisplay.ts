@@ -86,6 +86,8 @@ export function valueText(result: GameResult, row: ResultRow) {
       ? "Missing"
       : "Undefined";
   }
+  if (value == null && calculation === "rate")
+    return row.sample.denominator === 0 ? "Undefined" : "Missing";
   if (value == null) return "—";
   if (
     result.request.basis === "on_off" &&

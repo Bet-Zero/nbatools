@@ -18,14 +18,31 @@ function cell(r: StudyResult, row: StudyRow, k: string) {
       : "No exact value";
   if (row.missing.includes(k)) return "Missing";
   if (row.values[k] == null) return row.context.empty ? "—" : "Undefined";
-  return format(row.values[k], c.unit, c.precision);
+  const value = row.values[k];
+  // Keep the study table and uncertain histories at inspection precision.
+  if (
+    k.split(".").at(-1) === "avg_pts" &&
+    c.unit === "PTS/G" &&
+    typeof value === "number"
+  )
+    return value.toFixed(1);
+  return format(value, c.unit, c.precision);
 }
 function feature(r: StudyResult) {
   const stage = r.request.stages.find((s) => s.name === r.view)!;
   const columns = Object.keys(r.columns);
+  const formulas = stage.compute ?? [];
+  // A winning margin needs the two sides of the comparison, even if a
+  // matched stage has dozens of intervening source columns.
+  const main = formulas.find((m) => m.id === stage.rank?.column) ?? formulas[0];
+  const operands =
+    main?.args?.filter((x): x is string => typeof x === "string") ?? [];
   const preferred = [
     stage.rank?.column,
-    ...(stage.compute ?? []).map((m) => m.id),
+    main?.id,
+    ...operands,
+    ...formulas.map((m) => m.id),
+    ...columns.filter((k) => k.endsWith(".games")),
     ...(stage.kind === "games" || stage.kind === "ratings"
       ? stage.measures
       : []),
@@ -36,6 +53,22 @@ function feature(r: StudyResult) {
       !!r.columns[k] &&
       !["first_date", "last_date", "games"].includes(k),
   );
+}
+
+function headlineLabel(r: StudyResult, key: string) {
+  const label = columnLabel(r, key);
+  const unit = r.columns[key].unit;
+  const formula = r.request.stages
+    .find((stage) => stage.name === r.view)
+    ?.compute?.find((m) => m.id === key);
+  if (!formula) return label;
+  if (["scaled", "per_minute"].includes(key) && /\/(\d+ )?min$/.test(unit))
+    return unit;
+  const title =
+    key === "delta" && formula.op === "difference" ? "Difference" : label;
+  return ["fraction", "relative change", "percentage points"].includes(unit)
+    ? title
+    : title + " · " + unit;
 }
 export default function StudyHeadline({
   result: r,
@@ -114,7 +147,7 @@ export default function StudyHeadline({
                   <div className="researchMetrics">
                     {values.slice(0, 5).map((k) => (
                       <div key={k}>
-                        <small>{columnLabel(r, k)}</small>{" "}
+                        <small>{headlineLabel(r, k)}</small>{" "}
                         <b>{cell(r, row, k)}</b>
                         {row.rate_inputs[k] && (
                           <small>
@@ -136,6 +169,12 @@ export default function StudyHeadline({
                     ))}
                   </div>
                 )}
+                {stage.compute?.some(
+                  (m) =>
+                    m.op === "difference" &&
+                    values.slice(0, 5).includes(m.id) &&
+                    r.columns[m.id]?.unit === "percentage points",
+                ) && <small>pp = percentage points</small>}
                 {row.values.first_date && row.values.last_date && (
                   <small>
                     {row.values.first_date} to {row.values.last_date}

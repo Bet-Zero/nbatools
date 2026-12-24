@@ -1,7 +1,7 @@
 import { useContext, type CSSProperties } from "react";
 import type { GameResult, ResultRow } from "../../api/search";
-import { describeScope } from "../../lib/search";
-import { plural } from "../../lib/resultDisplay";
+import { canSetAttempts, describeScope } from "../../lib/search";
+import { amount, plural } from "../../lib/resultDisplay";
 import { Settings } from "../../hooks/preferences";
 import { name, gap, cardValue, type Column } from "./boardColumns";
 import Art from "./Art";
@@ -59,7 +59,7 @@ export function BoardHeadline({
     high = Math.max(0, ...values);
   const scaled =
     style === "Comparison" && high > low && values.length === shown.length;
-  const amount = (x: number) =>
+  const scaleLabel = (x: number) =>
     primary.fraction ? (100 * x).toFixed(1) + "%" : x.toFixed(1);
   const title = ranked
     ? heading +
@@ -72,16 +72,25 @@ export function BoardHeadline({
       ? "Partial comparison"
       : heading;
   function bases(r: ResultRow) {
+    const formatBasis = (num?: number | null, den?: number | null) =>
+      amount(num) + "/" + amount(den);
     const basis = q.analysis
       ? columns.flatMap((c) => {
           const parts = r.rate_inputs?.[c.key as keyof typeof r.rate_inputs];
-          return parts
-            ? [c.title + " " + parts.map((x) => x ?? "—").join("/")]
-            : [];
+          return parts ? [c.title + " " + formatBasis(...parts)] : [];
         })
       : r.sample.numerator != null && r.sample.denominator != null
-        ? [r.sample.numerator + "/" + r.sample.denominator]
+        ? [formatBasis(r.sample.numerator, r.sample.denominator)]
         : [];
+    const empty =
+      q.calculation === "rate" &&
+      !q.analysis &&
+      r.sample.denominator === 0 &&
+      (canSetAttempts.has(q.metric) || q.metric === "ts_pct");
+    if (empty)
+      basis.push(
+        q.metric === "fta_rate" ? "No field goal attempts" : "No attempts",
+      );
     return basis.join(" · ");
   }
   return (
@@ -98,6 +107,7 @@ export function BoardHeadline({
         {shown.map((r, i) => {
           const club = r.team_abbrs?.length === 1 ? r.team_abbrs[0] : undefined;
           const v = primary.get(r);
+          const basis = bases(r);
           return (
             <div
               className="cardSubject"
@@ -114,7 +124,10 @@ export function BoardHeadline({
               </h2>
               {(!q.analysis || ranked || columns.length === 1) && (
                 <div className="heroValue">
-                  <strong>{cardValue(r, primary)}</strong> {primary.title}
+                  <strong className={v == null ? "wordValue" : undefined}>
+                    {cardValue(r, primary)}
+                  </strong>{" "}
+                  {primary.title}
                 </div>
               )}
               <small>
@@ -151,13 +164,11 @@ export function BoardHeadline({
                   />
                 </span>
               )}
+              {basis && <small>{basis}</small>}
               {style === "Context" && (
-                <>
-                  <small>
-                    {r.sample.start_date} – {r.sample.end_date}
-                  </small>
-                  {bases(r) && <small>{bases(r)}</small>}
-                </>
+                <small>
+                  {r.sample.start_date} – {r.sample.end_date}
+                </small>
               )}
             </div>
           );
@@ -165,7 +176,7 @@ export function BoardHeadline({
         {scaled && (
           <small className="scale">
             {primary.title === "W–L" ? "Win %" : primary.title} · Common scale{" "}
-            {amount(low)} to {amount(high)}
+            {scaleLabel(low)} to {scaleLabel(high)}
           </small>
         )}
         {ranked && (lead.tied ?? 0) > 1 && (

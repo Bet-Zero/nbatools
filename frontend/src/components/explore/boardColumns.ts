@@ -58,7 +58,7 @@ export function requestedColumns(result: GameResult): Column[] {
               : "Undefined"
             : spec.unit === "fraction"
               ? (100 * n).toFixed(2) + "%"
-              : n.toFixed(spec.precision);
+              : n.toFixed(k === "avg_pts" ? 1 : spec.precision);
         },
       };
     });
@@ -80,7 +80,12 @@ export function requestedColumns(result: GameResult): Column[] {
       percent: rate,
       description: metricLabel(q.metric) + " · " + q.calculation,
       get: (r) => (typeof r.value === "number" ? r.value : null),
-      show: (r) => valueText(result, r),
+      show: (r) =>
+        q.metric === "pts" &&
+        q.calculation === "average" &&
+        typeof r.value === "number"
+          ? display(r.value, "pts")
+          : valueText(result, r),
     },
   ];
 }

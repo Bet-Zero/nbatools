@@ -179,6 +179,7 @@
 .boardHero .scale{grid-column:1/-1}
 .boardHero .multi{gap:4px 12px}
 .boardHero .cardSubject .heroValue{font-size:14px}
+.boardHero .cardSubject .heroValue .wordValue{font-size:1.4em;letter-spacing:-.5px}
 .boardHero .cardSubject .barTrack{--ink:var(--person);margin:8px 0 4px}
 .boardHero.paired .heroValue,.boardHero.paired b{color:var(--person)}
 .boardHero.paired .cardSubject h2{align-content:start;align-items:center;gap:7px}

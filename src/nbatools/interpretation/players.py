@@ -143,6 +143,16 @@ def _translate(query: str, resolver: Resolver):
         raise Clarification("Check the parentheses around the conditions.")
     if "@" in text:
         raise Unsupported("Use names and write against to identify an opponent.")
+    if re.search(
+        r"\b(?:shar(?:e|ed|es|ing) (?:the )?(?:court|floor|minutes)|"
+        r"on (?:the )?(?:court|floor) (?:together|with)|minutes together)\b",
+        text,
+    ):
+        raise Unsupported(
+            "Shared minutes require verified overlapping rotations. "
+            "Appearing in the same game does not establish time together. "
+            "For individual on/off minutes, specify a covered game ID."
+        )
     if re.search(r"\b(?:(?:point|shooting) guards?|(?:power|small) forwards?)\b", text):
         raise Unsupported("Position evidence covers guards, forwards and centers.")
     # Unqualified period shot attempts use the box-score FGA basis. A

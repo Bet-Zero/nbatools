@@ -4,6 +4,7 @@ import { newRequest } from "../../lib/search";
 import type { GameResult } from "../../api/search";
 import { requestedColumns, tableColumns, gap } from "./boardColumns";
 import { BoardHeadline } from "./BoardHeadline";
+import { valueText } from "../../lib/resultDisplay";
 
 const data = {
   request: {
@@ -84,4 +85,41 @@ it("does not assign a value or a win to an unavailable comparison", () => {
     "No difference calculated.",
   );
   expect(screen.queryByText(/minus/)).toBeNull();
+});
+
+it("keeps a measured zero, no attempts, and missing evidence distinct", () => {
+  const shots = {
+    ...data,
+    unit: "FG%",
+    request: {
+      ...data.request,
+      metric: "fg_pct",
+      calculation: "rate",
+      analysis: undefined,
+    },
+    comparison: undefined,
+    rows: data.rows.map((r, i) => ({
+      ...r,
+      value: i ? null : 0,
+      sample: { ...r.sample, numerator: 0, denominator: i ? 0 : 5 },
+    })),
+  } as GameResult;
+  render(
+    <BoardHeadline
+      result={shots}
+      columns={requestedColumns(shots)}
+      heading="Comparison"
+      total={2}
+      style="Classic"
+    />,
+  );
+  for (const label of ["0/5", "0.00%", "Undefined", "0/0 · No attempts"])
+    expect(screen.getByText(label)).toBeVisible();
+  const empty = shots.rows[1];
+  expect(
+    valueText(shots, {
+      ...empty,
+      sample: { ...empty.sample, denominator: null },
+    }),
+  ).toBe("Missing");
 });

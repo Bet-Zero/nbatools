@@ -79,3 +79,53 @@ it("prevents apparent certainty from a rounded interval", () => {
     bounds([0.50000011, 0.50000012], "fraction", 2).split("–")[0],
   ).not.toEqual(bounds([0.50000011, 0.50000012], "fraction", 2).split("–")[1]);
 });
+
+it("puts both operands on the card even when many measures separate them", () => {
+  const stage = {
+    name: "comparison",
+    kind: "match",
+    rank: { column: "delta" },
+    compute: [
+      { id: "delta", op: "difference", args: ["prior.fg_pct", "later.fg_pct"] },
+    ],
+  };
+  const rate = { unit: "fraction", label: "FG%", precision: 2 };
+  const result = {
+    request: { stages: [stage] },
+    stages: [stage],
+    view: "comparison",
+    columns: {
+      "prior.fg_pct": rate,
+      ...Object.fromEntries(
+        ["games", "total_pts", "total_fga", "first_date", "last_date"].map(
+          (k) => ["prior." + k, { unit: "games", label: k }],
+        ),
+      ),
+      "later.fg_pct": rate,
+      delta: { unit: "percentage points", label: "delta", precision: 2 },
+    },
+    group_count: 1,
+    complete: true,
+    membership_complete: true,
+    rank_complete: true,
+    rows: [
+      {
+        labels: { player: "West" },
+        values: { "prior.fg_pct": 0.4, "later.fg_pct": 0.5, delta: -10 },
+        evidence: { uncertain_measures: [], value_ranges: {} },
+        rate_inputs: {},
+        missing: [],
+        context: {},
+      },
+    ],
+    notes: [],
+  } as unknown as StudyResult;
+  render(<StudyHeadline result={result} wording="Compare FG%" />);
+  for (const label of [
+    "40.00%",
+    "50.00%",
+    "-10.00 pp",
+    "pp = percentage points",
+  ])
+    expect(screen.getByText(label)).toBeVisible();
+});
