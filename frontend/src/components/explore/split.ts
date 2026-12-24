@@ -1,6 +1,6 @@
 import catalog from "../../api/statLines.json";
 import { primary } from "../../lib/statLines";
-import { seasonName, matchupStat } from "../../lib/search";
+import { seasonName, matchupStat, groups } from "../../lib/search";
 import type {
   ColumnId,
   GameRequest,
@@ -111,6 +111,20 @@ function surname(name?: string) {
     .split(" ")
     .at(-1);
 }
+export function splitDimension(q: GameRequest) {
+  const [primary, by, ...rest] = groups(q);
+  return primary === (q.subject ?? "player") &&
+    !rest.length &&
+    (by === "venue" || by === "outcome" || by === "role")
+    ? by
+    : null;
+}
+function groupLabel(value: string | number | undefined) {
+  if (value === "W") return "Wins";
+  if (value === "L") return "Losses";
+  const word = String(value ?? "Unknown").replaceAll("_", " ");
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
 export function splitInfo(result: GameResult) {
   const q = result.request,
     p = participant(q),
@@ -134,6 +148,33 @@ export function splitInfo(result: GameResult) {
         result.counterpart?.rows[0]?.player_name ||
         result.identities?.players.find((x) => x.id === q.player_ids?.[0])
           ?.name;
+  const by = splitDimension(q);
+  if (by) {
+    const title =
+      (q.subject === "team" ? player : surname(player)) +
+      " " +
+      splitTitle(q) +
+      " by " +
+      by +
+      (wl || venue ? " in " + outcome : "") +
+      " · " +
+      q.season;
+    const rows = result.rows.map((row, drill) => ({
+      row,
+      drill,
+      result,
+      label: groupLabel(row.group?.[by]),
+    }));
+    return {
+      rows,
+      title,
+      name: by,
+      last: undefined,
+      player,
+      selected: "by",
+      outcome,
+    };
+  }
   const title =
     (q.subject === "team" ? player : surname(player)) +
     " " +
@@ -168,14 +209,20 @@ export function splitInfo(result: GameResult) {
 export function inline(r: GameResult) {
   const q = r.request;
   const p = participant(q);
+  const dimension = splitDimension(q);
   if (
-    q.split_by_player
-      ? p
-      : !p ||
-        p.side === "opponent" ||
-        p.conditions?.length ||
-        p.reason ||
-        p.state === "missed"
+    dimension
+      ? p ||
+        q.split_by_player ||
+        r.counterpart ||
+        r.rows.some((x) => x.group?.[dimension] == null)
+      : q.split_by_player
+        ? p
+        : !p ||
+          p.side === "opponent" ||
+          p.conditions?.length ||
+          p.reason ||
+          p.state === "missed"
   )
     return false;
   if (
@@ -206,7 +253,7 @@ export function inline(r: GameResult) {
     (q.subject === "team"
       ? q.team_ids?.length === 1
       : !q.team_ids && q.player_ids?.length === 1) &&
-    q.group_by === (q.subject ?? "player") &&
+    (dimension || q.group_by === (q.subject ?? "player")) &&
     !q.period &&
     !q.sequence &&
     !q.opponent_ids &&
@@ -215,7 +262,7 @@ export function inline(r: GameResult) {
     !q.end_season &&
     !q.game_ids &&
     (labels[q.metric] || q.metric === "win_pct") &&
-    (q.split_by_player || r.counterpart) &&
+    (dimension || q.split_by_player || r.counterpart) &&
     q.steps.every((s) => "wl" in s || "venue" in s || "player_id" in s) &&
     r.rows.length &&
     r.rows.every((x) => x.line && typeof x.value === "number") &&
@@ -444,7 +491,8 @@ export function follow(q: GameRequest, raw: string): GameRequest | null {
     !q.steps.some((s) => "last" in s)
   ) {
     const subject = q.subject || "player";
-    if (q.group_by !== subject) return null;
+    const dimension = splitDimension(q);
+    if (q.group_by !== subject && !dimension) return null;
     const analysis = q.analysis
       ? {
           ...q.analysis,
@@ -459,7 +507,9 @@ export function follow(q: GameRequest, raw: string): GameRequest | null {
       analysis,
       season: seasonName(Number(q.season.slice(0, 4)) - 1),
       end_season: q.season,
-      group_by: [subject, "season"],
+      group_by: dimension
+        ? [subject, "season", dimension]
+        : [subject, "season"],
     };
   }
   return null;

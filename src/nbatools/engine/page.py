@@ -124,12 +124,26 @@ def answer(page: Page, *, include_related=True) -> dict:
     if page.request.include_ties:
         content["extra_ties"] = max(0, result.group_count - page.request.limit)
     if page.drill is None and not page.request.period and page.request.basis == "game":
+        # Only compare exhaustive partitions of one subject. Never treat
+        # page neighbours or the first two leaderboard rows as a split.
+        subject = page.request.subject
+        keys = page.request.groups
+        breakdown = (
+            subject in ("player", "team")
+            and len(keys) == 2
+            and keys[0] == subject
+            and keys[1] in ("venue", "outcome", "role")
+            and len(getattr(page.request, subject + "_ids") or ()) == 1
+            and not page.request.split_by_player
+            and not page.request.rank
+            and not page.request.limit
+        )
         for item in content["rows"]:
             if (
                 content["complete"]
                 and not page.request.matchup
                 and not page.request.sequence
-                and page.request.groups == (page.request.subject,)
+                and (keys == (subject,) or breakdown)
                 and (
                     isinstance(page.request, AnalysisRequest)
                     or page.request.calculation in ("average", "rate", "total", "record")
@@ -145,7 +159,7 @@ def answer(page: Page, *, include_related=True) -> dict:
                 Page(request=other, generation=active, page_size=page.page_size),
                 include_related=False,
             )
-        if page.request.split_by_player or "counterpart" in content:
+        if page.request.split_by_player or "counterpart" in content or breakdown:
             pair = content["rows"] + content.get("counterpart", {}).get("rows", [])
             if (
                 len(pair) == 2

@@ -18,7 +18,7 @@ export function displayUnit(result: GameResult) {
     return result.unit.replace(" / OT", " / OT game");
   }
   if (result.unit === "series_count") return "series";
-  return result.unit;
+  return result.unit.replace("FG3M", "3PM").replace("FG3A", "3PA");
 }
 
 const standard = new Intl.NumberFormat("en-US");

@@ -669,6 +669,39 @@ def test_league_pool_and_named_team_clock(boxes, restored_data):
     assert row["values"]["avg_pts"] == sum(int(p["pts"]) for p in played) / len(played)
 
 
+def test_named_splits_use_exact_game_sides_and_label_differences_in_row_order(boxes, restored_data):
+    from nbatools.engine.page import Page, answer
+    from nbatools.interpretation import translate
+
+    players, winners = boxes
+    me = {r["game_id"]: r for r in players if int(r["player_id"]) == MAXEY}
+    venues = {
+        r["game_id"]: "away" if r["is_away"] == "1" else "home"
+        for r in read(restored_data / "raw/team_game_stats/2025-26_regular_season.csv")
+        if r["team_abbr"] == "PHI"
+    }
+    outcomes = {g: "W" if winners[g] == row["team_id"] else "L" for g, row in me.items()}
+    for dim, partition in (("venue", venues), ("outcome", outcomes)):
+        q = translate(f"Maxey PPG and APG by {dim} in 2025-26")
+        result = answer(Page(request=q))
+        assert result["complete"] and result["group_count"] == 2
+        assert not result.get("counterpart")
+        assert not answer(Page(request=q, page_size=1)).get("differences")
+        for i, row in enumerate(result["rows"]):
+            selected = {g for g in me if partition[g] == row["group"][dim]}
+            assert set(row["game_ids"]) == selected
+            drill = answer(Page(request=q, drill=i, generation=result["generation"], page_size=50))
+            assert {g["game_id"] for g in drill["rows"][0]["value"]} == selected
+            for stat in ("pts", "ast", "reb"):
+                avg = sum(int(me[g][stat]) for g in selected) / len(selected)
+                assert row["line"][stat] == avg
+                if stat != "reb":
+                    assert row["values"]["avg_" + stat] == avg
+        for stat in ("avg_pts", "avg_ast"):
+            a, b = [row["values"][stat] for row in result["rows"]]
+            assert result["differences"][stat] == a - b
+
+
 def test_named_study_benchmarks_preserve_full_league_and_exact_appearance_totals(boxes):
     from statistics import median
 

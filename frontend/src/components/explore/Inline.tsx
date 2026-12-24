@@ -28,6 +28,7 @@ import {
   splitGap,
   venueFilter,
   display,
+  splitDimension,
   splitInfo,
   withOutcome,
   resultFilter,
@@ -57,6 +58,7 @@ function Quick({
 }: Pick<Props, "result" | "apply" | "edit"> & { cancel: () => void }) {
   const [q, change] = useState(result.request);
   const club = q.subject === "team";
+  const dimension = splitDimension(q);
   const [subject, setSubject] = useState(
     String(club ? q.team_ids![0] : q.player_ids![0]),
   );
@@ -69,8 +71,14 @@ function Quick({
   const [error, fail] = useState("");
   const { names } = useIdentities(q);
   function confirm() {
-    const a = identify(subject, club ? names?.teams : names?.players),
-      b = identify(partner, names?.players);
+    const a = identify(subject, club ? names?.teams : names?.players);
+    if (dimension) {
+      if (a?.length !== 1 || !a[0])
+        return fail("Choose one subject by full name or ID.");
+      apply({ ...q, ...(club ? { team_ids: a } : { player_ids: a }) });
+      return;
+    }
+    const b = identify(partner, names?.players);
     if (
       a?.length !== 1 ||
       b?.length !== 1 ||
@@ -113,20 +121,50 @@ function Quick({
       <h3>Quick edit</h3>
       <p>{describeScope(q, result.identities)}</p>
       <MeasurePicker q={q} change={change} />
-      <label>
-        Participation
-        <select
-          aria-label="Participation"
-          value={state}
-          onChange={(e) => setState(e.target.value)}
-        >
-          <option value="with">With</option>
-          <option value="without">Without</option>
-          <option value="both">With and without</option>
-        </select>
-      </label>
+      {dimension ? (
+        <label>
+          Split by
+          <select
+            value={dimension}
+            onChange={(e) =>
+              change({
+                ...q,
+                group_by: [
+                  club ? "team" : "player",
+                  e.target.value as "venue" | "outcome" | "role",
+                ],
+              })
+            }
+          >
+            <option value="venue">Venue</option>
+            <option value="outcome">Outcome</option>
+            {!club && <option value="role">Role</option>}
+          </select>
+        </label>
+      ) : (
+        <label>
+          Participation
+          <select
+            aria-label="Participation"
+            value={state}
+            onChange={(e) => setState(e.target.value)}
+          >
+            <option value="with">With</option>
+            <option value="without">Without</option>
+            <option value="both">With and without</option>
+          </select>
+        </label>
+      )}
       <details>
-        <summary>{club ? "Change team or player" : "Change players"}</summary>
+        <summary>
+          {dimension
+            ? club
+              ? "Change team"
+              : "Change player"
+            : club
+              ? "Change team or player"
+              : "Change players"}
+        </summary>
         <IdentityInput
           single
           label={club ? "Team" : "Player"}
@@ -134,13 +172,15 @@ function Quick({
           setText={setSubject}
           names={club ? names?.teams : names?.players}
         />
-        <IdentityInput
-          single
-          label="Other player"
-          text={partner}
-          setText={setPartner}
-          names={names?.players}
-        />
+        {!dimension && (
+          <IdentityInput
+            single
+            label="Other player"
+            text={partner}
+            setText={setPartner}
+            names={names?.players}
+          />
+        )}
       </details>
       {error && <p role="alert">{error}</p>}
       <label>
@@ -258,8 +298,12 @@ export default function Inline({
   const formatScale = (n: number) => (total ? String(n) : display(n, axis));
   const scope = q.season.replace("-", "–") + " " + q.season_type.toLowerCase();
   const delta = result.differences?.[primary.key];
+  const dimension = splitDimension(q);
   const dual =
-    !!q.split_by_player || card === "Comparison" || card === "Context";
+    !!dimension ||
+    !!q.split_by_player ||
+    card === "Comparison" ||
+    card === "Context";
   const values = rows.map((x) => Number(x.row.value));
   const min = Math.min(0, ...values),
     max = Math.max(1, ...values);
@@ -327,7 +371,7 @@ export default function Inline({
               {selected} {name}
               {outcome !== "games" ? " · " + outcome : ""}
             </h4>
-            {rows.slice(0, dual ? 2 : 1).map(({ row, label }) => (
+            {rows.slice(0, dual ? rows.length : 1).map(({ row, label }) => (
               <div
                 key={label}
                 className={
@@ -356,6 +400,7 @@ export default function Inline({
                 {dual && (
                   <small>
                     {label} · {count(row.sample.performances)}
+                    {record && " · " + display(row.value, "win_pct") + " wins"}
                   </small>
                 )}
                 {card === "Comparison" && (
@@ -396,7 +441,7 @@ export default function Inline({
             ) : (
               delta != null && <p>{splitGap(delta, axis, rows)}</p>
             ))}
-          {rows.length === 1 && (
+          {!dimension && rows.length === 1 && (
             <p className="note">
               No qualifying{" "}
               {rows[0].label.startsWith("With ")
@@ -405,7 +450,11 @@ export default function Inline({
               {name}.
             </p>
           )}
-          {q.split_by_player && rows.length === 2 ? (
+          {dimension ? (
+            <p>
+              {player} · {count(sample)} by {dimension} during the {scope}.
+            </p>
+          ) : q.split_by_player && rows.length === 2 ? (
             <p>
               {player} · {count(rows[0].row.sample.performances)}{" "}
               {rows[0].label.toLowerCase().split(" ")[0]} {name} and{" "}
@@ -529,7 +578,7 @@ export default function Inline({
                 family={family}
                 select={setFamily}
                 mine={() => menu("mine")}
-                canCompare={rows.length === 2}
+                canCompare={rows.length >= 2}
               />
               <button onClick={edit}>Guided search</button>
               {manage}
@@ -562,7 +611,9 @@ export default function Inline({
         </article>
         <div className="evidence">
           <div className="spread">
-            <h3>With and without {last}</h3>
+            <h3>
+              {dimension ? "By " + dimension : "With and without " + last}
+            </h3>
             <small>{count(sample)}</small>
           </div>
           <WideTable owner={result} label="splits">
@@ -681,11 +732,13 @@ export default function Inline({
           {extra === "What counted?" && (
             <div className="subpanel">
               <p>{describeScope(q, result.identities)}</p>
-              <p>
-                With means an appearance for the same team. Without includes
-                games outside roster overlap. Neither proves injury or shared
-                minutes.
-              </p>
+              {!dimension && (
+                <p>
+                  With means an appearance for the same team. Without includes
+                  games outside roster overlap. Neither proves injury or shared
+                  minutes.
+                </p>
+              )}
               {rows.map(({ label, row }) => (
                 <p key={label}>
                   <b>

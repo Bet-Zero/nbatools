@@ -39,6 +39,52 @@ const result = {
     sample: { performances: 4, totals: { pts: 99, ast: 24 } },
   })),
 } as unknown as GameResult;
+it.each([
+  ["outcome", ["L", "W"], ["Losses", "Wins"]],
+  ["venue", ["away", "home"], ["Away", "Home"]],
+  ["role", ["starter", "bench"], ["Starter", "Bench"]],
+] as const)(
+  "keeps %s partitions on their original drills with no implicit teammate",
+  (by, values, names) => {
+    const grouped: GameResult = {
+      ...result,
+      request: {
+        ...stats,
+        steps: [],
+        split_by_player: null,
+        group_by: ["player", by],
+      },
+      rows: result.rows.map((row, i) => ({
+        ...row,
+        group: { player: 3, [by]: values[i] },
+      })),
+    };
+    expect(inline(grouped)).toBe(true);
+    const info = splitInfo(grouped);
+    expect(info.title).toContain("by " + by);
+    expect(info.rows.map((r) => r.label)).toEqual(names);
+    expect(info.rows.map((r) => r.drill)).toEqual([0, 1]);
+    expect(follow(grouped.request, "compare last year")?.group_by).toEqual([
+      "player",
+      "season",
+      by,
+    ]);
+    expect(inline({ ...grouped, has_more: true })).toBe(false);
+    expect(
+      inline({
+        ...grouped,
+        request: { ...grouped.request, player_ids: [3, 4] },
+      }),
+    ).toBe(false);
+    expect(
+      inline({
+        ...grouped,
+        request: { ...grouped.request, steps: [{ player_id: 11 }] },
+      }),
+    ).toBe(false);
+  },
+);
+
 it("keeps both sides and the measure order through sharing, cell formatting and individual game fields", () => {
   expect(validRequest(stats)).toBe(true);
   expect(sharedPage(new URL(shareUrl(result)).hash)?.request).toEqual(stats);

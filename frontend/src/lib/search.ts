@@ -183,7 +183,11 @@ export function rankedScope(rule: WinRank, date?: string | null) {
   );
 }
 export const matchupStat = (key: string) =>
-  key.replace("fg3m", "3PM").replace("fg3a", "3PA").toUpperCase();
+  key === "double_double" || key === "triple_double" || key === "game_score"
+    ? metricLabels[key]
+    : key === "plus_minus"
+      ? "±"
+      : key.replace("fg3m", "3PM").replace("fg3a", "3PA").toUpperCase();
 export function matchupSide(m: Extract<Matchup, { kind: "frequency" }>) {
   const stat = (key: string) =>
     key === "fg3m"

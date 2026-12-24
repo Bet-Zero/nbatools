@@ -98,6 +98,8 @@ function sampleText(result: GameResult, sample: Sample, row?: ResultRow) {
     calculation !== "record" &&
       sample.wins != null &&
       sample.losses != null &&
+      (sample.wins + sample.losses === sample.performances ||
+        calculation === "games") &&
       (calculation === "games" || sample.players > 1) &&
       amount(sample.wins) + "–" + amount(sample.losses) + " W–L",
     !total || independent.has(calculation) || basis === "on_off"
@@ -157,14 +159,21 @@ function counts(result: GameResult, sample: Sample, qualifier = false) {
     .join(" · ");
 }
 
-function headlineValue(result: GameResult, named: ResultRow) {
+function headlineValue(result: GameResult, named: ResultRow, card = false) {
   const { request } = result;
   const unit = displayUnit(result);
   const rate =
     percentages.has(request.metric) && !independent.has(request.calculation);
   const rating =
     ratings.has(request.metric) && !independent.has(request.calculation);
-  const value = valueText(result, named);
+  const value =
+    card &&
+    request.metric === "pts" &&
+    request.calculation === "average" &&
+    typeof named.value === "number" &&
+    !named.evidence?.uncertain_measures.length
+      ? named.value.toFixed(1)
+      : valueText(result, named);
   const countUnit =
     value === "1"
       ? unit
@@ -191,7 +200,7 @@ function headlineValue(result: GameResult, named: ResultRow) {
   );
 }
 
-function pairTitle(result: GameResult) {
+function pairTitle(result: GameResult, card: boolean) {
   const { request, rows, group_count, drill } = result;
   const court = request.basis === "on_off";
   const by = groups(request);
@@ -250,7 +259,7 @@ function pairTitle(result: GameResult) {
                 {row === present ? "With" : "Without"}
                 {showSize && " · " + plural(row.sample.performances, "game")}
               </span>
-              {headlineValue(result, row)}
+              {headlineValue(result, row, card)}
             </span>
           ))}
         </span>
@@ -398,7 +407,7 @@ function sampleCount(row: ResultRow) {
   );
 }
 
-function title(result: GameResult) {
+function title(result: GameResult, card = false) {
   const { rows, matched, qualified, request, drill, group_count, complete } =
     result;
   const unit = displayUnit(result);
@@ -455,7 +464,7 @@ function title(result: GameResult) {
       return "No defined rate in this sample";
     return "No matches met the minimum";
   }
-  const pair = pairTitle(result);
+  const pair = pairTitle(result, card);
   if (pair) return pair;
   if (
     !named &&
@@ -484,7 +493,7 @@ function title(result: GameResult) {
         {request.sequence && " · " + sequences[request.sequence]}
         {request.calculation === "drought" && " · " + calculationLabels.drought}
       </span>
-      {headlineValue(result, named)}
+      {headlineValue(result, named, card)}
       {valueNote(result, named)}
       {membershipNote(result, named)}
       {named.rank != null && (complete !== false || named.evidence) && (
@@ -1065,7 +1074,7 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
             <h4>
               {leaders[0].tied} {singleGame ? "games " : ""}tied for first
             </h4>
-            {headlineValue(r, leaders[0])}
+            {headlineValue(r, leaders[0], true)}
             {leaders.slice(0, 6).map((x, i) => (
               <div key={i}>
                 {singleGame
@@ -1115,7 +1124,7 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
             </small>
           </>
         ) : (
-          <div className="researchValue">{title(r)}</div>
+          <div className="researchValue">{title(r, true)}</div>
         )}
       </div>
       <p>{scope}</p>

@@ -397,7 +397,19 @@ def _measurement(text, resolver):
         and not (sequence or limits or attempts or count_unit or game_extreme)
         and basis == "game"
         and not context.period
-        and group == scope.subject
+        and (
+            group == scope.subject
+            or (
+                len(scope.players or scope.teams) == 1
+                and group
+                in {
+                    "player_venue",
+                    (scope.subject, "outcome"),
+                    (scope.subject, "venue"),
+                    ("player", "role"),
+                }
+            )
+        )
         and not quantity
         and not slots.list_games
         and set(slots.modes) <= {"average", "total"}

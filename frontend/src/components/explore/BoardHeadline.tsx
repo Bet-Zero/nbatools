@@ -1,6 +1,6 @@
 import { useContext, type CSSProperties } from "react";
 import type { GameResult, ResultRow } from "../../api/search";
-import { canSetAttempts, describeScope } from "../../lib/search";
+import { canSetAttempts, describeScope, matchupStat } from "../../lib/search";
 import { amount, plural } from "../../lib/resultDisplay";
 import { Settings } from "../../hooks/preferences";
 import { name, gap, cardValue, type Column } from "./boardColumns";
@@ -148,7 +148,7 @@ export function BoardHeadline({
                     ? " · " +
                       Number(r.sample.total.toFixed(2)) +
                       " " +
-                      q.metric.toUpperCase() +
+                      matchupStat(q.metric) +
                       " total"
                     : ""}
               </small>
