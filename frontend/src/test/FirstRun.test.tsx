@@ -26,7 +26,7 @@ describe("Local drafts", () => {
     vi.stubGlobal("fetch", requests);
     const user = userEvent.setup();
     render(<App />);
-    expect(screen.getByRole("button", { name: "Builder" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Guided search" })).toBeVisible();
     const draft = screen.getByLabelText("Ask an NBA question");
     expect(draft).toHaveValue("LeBron");
     await user.clear(draft);
@@ -54,4 +54,33 @@ describe("Local drafts", () => {
     expect(await screen.findByText("API offline")).toBeVisible();
     expect(screen.getByLabelText("Ask an NBA question")).toBeEnabled();
   });
+});
+
+it("keeps recent English completions local and suppresses them when history is off", async () => {
+  const words = "Maxey assists per game last season";
+  localStorage.setItem(
+    "nbatools_history_v1",
+    JSON.stringify([{ query: words, timestamp: 1 }]),
+  );
+  const fetcher = vi.fn(async () => Response.json({ status: "ok" }));
+  vi.stubGlobal("fetch", fetcher);
+  const user = userEvent.setup();
+  render(<App />);
+  const input = screen.getByLabelText("Ask an NBA question");
+  await user.click(input);
+  expect(screen.getAllByRole("option")[0]).toHaveTextContent(words);
+  await user.click(screen.getByRole("button", { name: "Fill " + words }));
+  expect(input).toHaveValue(words);
+  await user.click(screen.getByRole("button", { name: "Clear query" }));
+  await user.click(screen.getByRole("button", { name: "Preferences" }));
+  await user.click(screen.getByLabelText("Keep recent searches"));
+  await user.click(screen.getByRole("button", { name: "Preferences" }));
+  await user.click(input);
+  expect(
+    screen.getAllByRole("option").every((o) => !o.textContent?.includes(words)),
+  ).toBe(true);
+  expect(localStorage.getItem("nbatools_history_v1")).toContain(words);
+  expect(
+    fetcher.mock.calls.every((args) => !JSON.stringify(args).includes(words)),
+  ).toBe(true);
 });

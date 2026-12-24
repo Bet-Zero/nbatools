@@ -286,7 +286,7 @@ it("resumes all three unfinished drafts when switching between search modes", as
   const user = userEvent.setup();
   render(<App />);
   await user.type(screen.getByLabelText("Ask an NBA question"), "Luka in");
-  await user.click(screen.getByRole("button", { name: "Builder" }));
+  await user.click(screen.getByRole("button", { name: "Guided search" }));
   await user.selectOptions(
     screen.getByRole("combobox", { name: "Season" }),
     "2024-25",
@@ -308,7 +308,7 @@ it("resumes all three unfinished drafts when switching between search modes", as
   await user.click(screen.getByRole("button", { name: "Ask a question" }));
   expect(screen.getByLabelText("Ask an NBA question")).toHaveValue("Luka in");
   expect(screen.queryByRole("form", { name: "Build a search" })).toBeNull();
-  await user.click(screen.getByRole("button", { name: "Builder" }));
+  await user.click(screen.getByRole("button", { name: "Guided search" }));
   expect(screen.getByRole("combobox", { name: "Season" })).toHaveValue(
     "2024-25",
   );
@@ -354,7 +354,7 @@ it("ignores late replies after editing and keeps known zero visible", async () =
   mockApi(api);
   const user = userEvent.setup();
   render(<App />);
-  await user.click(screen.getByRole("button", { name: "Builder" }));
+  await user.click(screen.getByRole("button", { name: "Guided search" }));
   const form = within(screen.getByRole("form", { name: "Build a search" }));
   await user.click(form.getByRole("button", { name: "Search" }));
   await user.selectOptions(
@@ -384,7 +384,7 @@ it("refuses a changed version on page two and offers a fresh search", async () =
   mockApi(api);
   const user = userEvent.setup();
   render(<App />);
-  await user.click(screen.getByRole("button", { name: "Builder" }));
+  await user.click(screen.getByRole("button", { name: "Guided search" }));
   await user.click(screen.getByRole("button", { name: "Search" }));
   await user.click(await screen.findByRole("button", { name: "Next" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -928,7 +928,7 @@ it("restores keyboard focus and scroll position after opening supporting games",
   });
   const user = userEvent.setup();
   render(<App />);
-  await user.click(screen.getByRole("button", { name: "Builder" }));
+  await user.click(screen.getByRole("button", { name: "Guided search" }));
   await user.click(screen.getByRole("button", { name: "Search" }));
   const choice = { name: "View games for First Player" };
   const first = await screen.findByRole("button", choice);
@@ -1061,7 +1061,7 @@ it("keeps malformed and mismatched pages out of results and local history", asyn
   mockApi(api);
   const user = userEvent.setup();
   render(<App />);
-  await user.click(screen.getByRole("button", { name: "Builder" }));
+  await user.click(screen.getByRole("button", { name: "Guided search" }));
   await user.click(screen.getByRole("button", { name: "Search" }));
   for (let i = 0; i < 2; i++) {
     expect(await screen.findByRole("alert")).toHaveTextContent("valid answer");

@@ -143,3 +143,14 @@
 .secondary>div:not([hidden]) {margin:0 auto 15px;width:min(100%,760px)}
 .primary:not(:has(:global(.explore))) .queryRegion {margin-inline:auto;width:min(100%,840px)}
 .primary:not(:has(:global(.explore))) .mainRegion:has(h2[id="example-questions"]) {margin-inline:auto;width:min(100%,840px)}
+.primary:has([id="suggested"]) [aria-labelledby="example-questions"] {display:none}
+.primary:has([id="nba-query-input"]) .queryRegion,
+.primary:not(:has(:global(.explore))) .mainRegion:has(h2[id="example-questions"]) {
+  margin-inline:auto;
+  width:min(100%,772px);
+}
+@media(min-width:860px){
+  .header {min-height:80px; border-bottom:1px solid color-mix(in srgb,currentColor 12%,transparent);}
+  .primary:has([id="nba-query-input"]) .queryRegion {margin-top:clamp(20px,6vh,72px)}
+}
+.secondary:has([data-home-recent="true"]) {order:1}

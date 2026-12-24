@@ -9,11 +9,13 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
-import { Button, IconButton } from "../design-system";
+import Icon from "./explore/Icon";
 import styles from "./QueryBar.module.css";
 
 interface Props {
   ambiguity?: Ambiguity;
+  recent?: string[];
+  suggestOnFocus?: boolean;
   value: string;
   onChange: (value: string) => void;
   onSubmit: (query: string) => void;
@@ -28,6 +30,8 @@ interface Props {
 const QueryBar = forwardRef<HTMLTextAreaElement, Props>(function QueryBar(
   {
     ambiguity,
+    recent = [],
+    suggestOnFocus = true,
     value,
     onChange,
     onSubmit,
@@ -48,15 +52,29 @@ const QueryBar = forwardRef<HTMLTextAreaElement, Props>(function QueryBar(
   const [selected, highlight] = useState("");
   const [dismissed, dismiss] = useState("");
   const definition = isDefinition(value);
-  const choices = useSuggestions(
+  const suggestions = useSuggestions(
     value,
     cursor,
     (show || (!!ambiguity && dismissed !== value)) &&
+      (suggestOnFocus || !!value.trim()) &&
       !busy &&
       !definition &&
       !disabled,
     ambiguity,
   );
+  const prior = new Set(
+    suggestions.length && !value.trim() ? recent.slice(0, 3) : [],
+  );
+  const choices: typeof suggestions = prior.size
+    ? [
+        ...[...prior].map((text) => ({
+          label: text,
+          text,
+          kind: "Recent" as const,
+        })),
+        ...suggestions.filter((c) => !prior.has(c.text)),
+      ]
+    : suggestions;
   // A delayed identity response may move an already selected question.
   const active = choices.findIndex((c) => c.label === selected);
   useEffect(() => {
@@ -180,6 +198,7 @@ const QueryBar = forwardRef<HTMLTextAreaElement, Props>(function QueryBar(
         </p>
       )}
       <div className={styles.inputWrapper}>
+        <Icon name="search" size={18} />
         <textarea
           id="nba-query-input"
           ref={field}
@@ -216,12 +235,13 @@ const QueryBar = forwardRef<HTMLTextAreaElement, Props>(function QueryBar(
             onChange(e.target.value);
           }}
           onKeyDown={handleKeyDown}
-          placeholder="Ask about players or teams"
+          placeholder="Ask an NBA question"
+          enterKeyHint="search"
           autoComplete="off"
           disabled={disabled}
         />
         {value && !disabled && (
-          <IconButton
+          <button
             type="button"
             className={styles.clearButton}
             onClick={() => {
@@ -230,59 +250,101 @@ const QueryBar = forwardRef<HTMLTextAreaElement, Props>(function QueryBar(
               focusAt(0);
             }}
             aria-label="Clear query"
-            icon="✕"
-            size="sm"
-            variant="ghost"
-          />
+          >
+            <Icon name="clear" size={17} />
+          </button>
         )}
-      </div>
-      <Button
-        type="submit"
-        className={styles.submitButton}
-        disabled={disabled || !value.trim()}
-        loading={busy}
-        variant="primary"
-        size="md"
-      >
-        {disabled ? "Running…" : busy ? "Searching…" : actionLabel}
-      </Button>
-      {!!choices.length && (
-        <div
-          className={styles.suggestions}
-          id="suggested"
-          role="listbox"
-          onMouseDown={(e) => e.preventDefault()}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              e.preventDefault();
-              field.current?.focus();
-              close();
-            }
-          }}
-          aria-label={ambiguity ? "Choose a player" : "Suggestions"}
+        <button
+          type="submit"
+          className={styles.submitButton}
+          disabled={disabled || busy || !value.trim()}
+          aria-label={disabled ? "Running…" : busy ? "Searching…" : actionLabel}
+          title={actionLabel}
         >
-          {choices.map((c, i) => (
-            <div
-              key={c.label}
-              role="option"
-              aria-selected={active === i}
-              id={"choice-" + i}
+          <Icon name="submit" size={21} />
+        </button>
+      </div>
+      {!!choices.length && (
+        <>
+          <div className={styles.listHeader}>
+            {ambiguity
+              ? "Choose a player"
+              : choices[0].kind === "Recent"
+                ? "Recent searches"
+                : "Suggestions"}
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                field.current?.focus();
+                close();
+              }}
             >
-              <button type="button" onClick={() => choose(i)}>
-                <small>{c.kind}</small> {c.label}
-              </button>
-              {c.kind === "Question" && (
+              Cancel
+            </button>
+          </div>
+          <div
+            className={styles.suggestions}
+            id="suggested"
+            role="listbox"
+            onMouseDown={(e) => e.preventDefault()}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                field.current?.focus();
+                close();
+              }
+            }}
+            aria-label={ambiguity ? "Choose a player" : "Suggestions"}
+          >
+            {choices.map((c, i) => (
+              <div
+                key={c.label}
+                role="option"
+                aria-selected={active === i}
+                id={"choice-" + i}
+              >
                 <button
                   type="button"
-                  aria-label={"Fill " + c.text}
-                  onClick={() => choose(i, true)}
+                  className={styles.choice}
+                  onClick={() => choose(i)}
                 >
-                  Fill
+                  {c.name ? (
+                    <span className={styles.initials} aria-hidden="true">
+                      {c.name
+                        .split(" ")
+                        .slice(0, 2)
+                        .map((s) => s[0])
+                        .join("")}
+                    </span>
+                  ) : (
+                    <Icon
+                      name={c.kind === "Recent" ? "recent" : "search"}
+                      size={16}
+                    />
+                  )}
+                  <span>
+                    {c.name ?? c.label}
+                    {c.detail && (
+                      <small>
+                        {c.kind} · {c.detail}
+                      </small>
+                    )}
+                  </span>
                 </button>
-              )}
-            </div>
-          ))}
-        </div>
+                {c.caret == null && (
+                  <button
+                    type="button"
+                    aria-label={"Fill " + c.text}
+                    onClick={() => choose(i, true)}
+                  >
+                    <Icon name="fill" size={18} />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </>
       )}
     </form>
   );

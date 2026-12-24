@@ -68,7 +68,7 @@
 .gameBox th:first-child{position:sticky;left:0;background:var(--bg-card)}
 .explore button:disabled{opacity:.45;cursor:default}
 @media(max-width:355px){.log{padding:0 4px}.log table{font-size:0.65625rem}.explore td,.explore th{padding:0 2px}.evidence nav,.wording{font-size:0.71875rem}.toplinks{gap:8px}.brand{font-size:1rem}.explore tbody th{font-size:0.6875rem}}
-@media(min-width:860px){.layout{grid-template-columns:min(35vw,410px) minmax(0,1fr);gap:36px}.askLine{max-width:810px;margin:12px 0 26px}.hero{padding:22px}.heroValue strong{font-size:min(4.0625rem,27cqi)}.evidence h3{font-size:1.3125rem}.explore tbody th,.explore .log table,.evidence nav{font-size:0.875rem}.explore td{height:54px}.evidence nav{justify-content:flex-start;gap:30px}.answerCard p{font-size:1rem}}
+@media(min-width:860px){.layout{grid-template-columns:min(35vw,410px) minmax(0,1fr);gap:36px}.askLine{max-width:772px;margin:22px auto 26px}.hero{padding:22px}.heroValue strong{font-size:min(4.0625rem,27cqi)}.evidence h3{font-size:1.3125rem}.explore tbody th,.explore .log table,.evidence nav{font-size:0.875rem}.explore td{height:54px}.evidence nav{justify-content:flex-start;gap:30px}.answerCard p{font-size:1rem}}
 .askLine .wording{font-size:0.8125rem}
 @media(max-width:350px){.askLine .wording{font-size:0.75rem}}
 .handoff{margin:12px 0;border:1px solid var(--border-default);border-radius:14px;padding:12px;overflow-wrap:anywhere}
@@ -279,3 +279,4 @@
 .log .logPages button{margin:0}
 .log th:last-child,.log td:last-child{position:relative;padding-right:15px}
 .log td:last-child:after{content:"";position:absolute;top:calc(50% - 3px);right:4px;width:6px;height:6px;border-right:2px solid var(--text-secondary);border-top:2px solid var(--text-secondary);transform:rotate(45deg)}
+@media(min-width:860px){.askLine .wording{font-size:1rem}.askLine{min-height:54px;border-radius:28px}}

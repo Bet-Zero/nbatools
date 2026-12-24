@@ -9,7 +9,9 @@ export type Choice = {
   label: string;
   text: string;
   caret?: number;
-  kind: "Player" | "Team" | "Question";
+  kind: "Player" | "Team" | "Question" | "Recent";
+  detail?: string;
+  name?: string;
 };
 export type Ambiguity = { mention?: string; useId?: boolean };
 const clean = (s: string) => normalize(s).replace(/[.\u2019'‐‑-]/g, "");
@@ -58,10 +60,13 @@ function replace(
 ): Choice {
   const insert = useId ? "player #" + item.id : item.name;
   const context = item.abbr || item.clubs?.join("/") || "";
+  const detail = [context, (useId || !context) && "#" + item.id, season]
+    .filter(Boolean)
+    .join(" · ");
   return {
-    label: [item.name, context, (useId || !context) && "#" + item.id, season]
-      .filter(Boolean)
-      .join(" · "),
+    name: item.name,
+    detail,
+    label: item.name + " · " + detail,
     text: text.slice(0, start) + insert + text.slice(stop),
     caret: start + insert.length,
     kind: item.abbr ? "Team" : "Player",

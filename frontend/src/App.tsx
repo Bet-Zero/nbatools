@@ -424,6 +424,10 @@ export default function App() {
                       }
                     : undefined
                 }
+                recent={settings.prefs.history && settings.prefs.home !== "Recent"
+                  ? history.history.filter((q) => !q.request).map((q) => q.query)
+                  : []}
+                suggestOnFocus={settings.prefs.home !== "Nothing"}
                 value={draft}
                 onChange={(value) => {
                   reset();
@@ -437,7 +441,7 @@ export default function App() {
               />
             )}
             {!compact && !board && !research && (
-              <div className={styles.actions}>
+              <div className={styles.actions} data-home={!current && !builder}>
                 {builder && !changing && (
                   <Button
                     size="sm"
@@ -451,7 +455,7 @@ export default function App() {
                 )}
                 {!current && !builder && (
                   <Button
-                    aria-label="Builder"
+                    title="Guided search builder"
                     size="sm"
                     onClick={() => {
                       setLoaded(null);
@@ -488,7 +492,7 @@ export default function App() {
                     Edit search
                   </Button>
                 )}
-                {(!builder || current) && (
+                {(!builder || current) && question.query.trim() && (
                   <Button
                     size="sm"
                     disabled={busy || !question.query.trim()}
@@ -679,6 +683,7 @@ export default function App() {
               </p>
             )}
             <div
+              data-home-recent={!drawer && !current && !builder && settings.prefs.home === "Recent"}
               hidden={
                 drawer !== "Recent" &&
                 !!(
@@ -759,6 +764,7 @@ export default function App() {
             !failure &&
             settings.prefs.home === "Examples" && (
               <SampleQueries
+                onFill={loadDraft}
                 onSelect={(query) => {
                   setLoaded(null);
                   setDraft(query);
