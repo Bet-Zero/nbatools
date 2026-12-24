@@ -6,6 +6,7 @@ from decimal import Decimal
 from pydantic import ValidationError
 
 from nbatools.engine import AnalysisRequest
+from nbatools.engine.summary import ATTEMPTS
 from nbatools.interpretation.calendar import extract_calendar
 from nbatools.interpretation.language import Clarification, Unsupported
 from nbatools.interpretation.logic import compile_conditions
@@ -32,6 +33,14 @@ _MINIMUM = re.compile(
     rf"(?: (?:per|for each) ({_DIMENSION}))?"
 )
 _OPS = {">=": "ge", "<=": "le", ">": "gt", "<": "lt", "=": "eq", "!=": "ne"}
+_GAME_BOUND = re.compile(
+    r"\b(fewer than|less than|under|at most|no more than|more than|over) "
+    r"(\d+) (?:such |matching )?(?:games?|appearances?|gp)\b"
+)
+
+
+def _bound(prefix):
+    return next(sign for pattern, sign in BOUNDS.items() if re.fullmatch(pattern, prefix))
 
 
 def _column(metric, mode):
@@ -70,6 +79,75 @@ def stat_line_cue(text):
     )
 
 
+def _qualified_board(text):
+    """Bind per-game qualifications to group means and keep game filters separate."""
+    if m := re.fullmatch(
+        r"(?:which|what) teams (?:are|were|went) (undefeated|unbeaten|winless) "
+        r"(?:when|in games (?:when|with)) (.+)",
+        text,
+    ):
+        games = re.sub(
+            r"^(?:shooting|they shot) (\d+(?:\.\d+)?)(?: percent|%)( or better| or worse)?"
+            r"(?: from (the field|3|the line))?(?= |$)",
+            lambda shot: (
+                {" or better": "at least", " or worse": "at most", None: "exactly"}[shot[2]]
+                + " "
+                + shot[1]
+                + "% "
+                + {"3": "fg3_pct", "the line": "ft_pct"}.get(shot[3], "fg_pct")
+            ),
+            m[2],
+        )
+        wins = 0 if m[1] == "winless" else 100
+        return f"teams exactly {wins}% win_pct include wins and losses in games with {games}"
+    if m := re.fullmatch(
+        r"(?:who|which players?) (?:had|shot) (?:the )?(highest|lowest|best|worst) "
+        r"(\w+) (?:on|with) ((?:(?:at least|minimum|min) )?\d+(?:\.\d+)?\+?) "
+        r"(attempts|fga|fta|fg3a) (?:a|per) game(.*)",
+        text,
+    ):
+        direction, metric, floor, attempts, tail = m.groups()
+        if metric not in {"fg_pct", "fg3_pct", "ft_pct", "efg_pct"} or attempts not in (
+            "attempts",
+            ATTEMPTS[metric],
+        ):
+            raise Clarification("Specify matching attempts for the shooting rate.")
+        direction = "highest" if direction in ("best", "highest") else "lowest"
+        return (
+            f"players {metric} average {floor} {ATTEMPTS[metric]}{tail} "
+            f"rank by {direction} {metric}"
+        )
+    if m := re.fullmatch(
+        rf"(?:who|which players?) (?:had|averaged) (?:the )?(most|fewest|highest|lowest) "
+        rf"({STAT})( per game)?(.*\b(?:for each|within each|on each) (?:{_DIMENSION})\b.*)",
+        text,
+    ):
+        direction = "top" if m[1] in ("most", "highest") else "bottom"
+        per_game = m[3] or m[2] in PER_GAME or " averaged " in text
+        mode = "average" if per_game or m[2] in MEASURES else "total"
+        # The trailing "min N games for each team" may also bind the
+        # floor. Keep the rank's peer group explicit in both cases.
+        peer = re.search(rf"\b(?:for each|within each|on each) ({_DIMENSION})\b", m[4])
+        return f"{direction} 1 players within each {peer[1]} by {mode} {m[2]}{m[4]}"
+    if re.match(r"^(?:top|bottom) \d+ ", text) and (
+        _GAME_BOUND.search(text)
+        or re.search(
+            rf"\b(?:{COMPARISON}) {NUMBER} (?:{STAT} per game|{'|'.join(PER_GAME)})\b", text
+        )
+    ):
+        text = re.sub(rf"\b({STAT}) average\b", r"average \1", text)
+        m = re.match(rf"^((?:top|bottom) \d+ (?:(?:players|teams) )?(?:by )?)({STAT})\b", text)
+        if (
+            m
+            and m[2] not in PER_GAME
+            and m[2] not in MEASURES
+            and not text[m.end() :].startswith(" per game")
+        ):
+            text = m[1] + "total " + text[m.start(2) :]
+        return text
+    return None
+
+
 def stat_line(text):
     """Return None unless a stat-line cue warrants taking ownership of the question."""
     if re.search(r"\b(?:for|of) (?:each|every) (?:player|team)\b", text):
@@ -86,6 +164,8 @@ def stat_line(text):
         return None
     text = line_words(text)
     text = re.sub(r"^((?:top|bottom) \d+ (?:players |teams )?)in ", r"\1", text)
+    if qualified := _qualified_board(text):
+        return _read_line(qualified, qualified=True)
     if population and stat_line_cue(text):
         return _read_line(text)
     # An explicit aggregate leaderboard uses analytical ranks
@@ -107,7 +187,7 @@ def stat_line(text):
     return None
 
 
-def _read_line(text, *, game_ids=None, attributes=None, game_filters=None):
+def _read_line(text, *, game_ids=None, attributes=None, game_filters=None, qualified=False):
     notes = []
     text, calendar = extract_calendar(text, notes, game_ids or [])
     text = re.sub(r"\b(?:at home|on the road)\b", lambda m: m[0].split()[-1], text)
@@ -170,14 +250,21 @@ def _read_line(text, *, game_ids=None, attributes=None, game_filters=None):
         if len(exact) != 1 or not int(exact[0]):
             raise Clarification("Give one positive number of qualifying games.")
         text = re.sub(r"\bexactly \d+ (?:such |matching )?(?:games?|appearances?|gp)\b", " ", text)
+    bounds = _GAME_BOUND.findall(text)
+    text = _GAME_BOUND.sub(" ", text)
     text = _MINIMUM.sub(minimum, text)
     window = None
-    if any(len(rule["by"]) > 1 for rule in minimums):
+    if qualified or any(len(rule["by"]) > 1 for rule in minimums):
         # A scoped minimum is not expressible as a legacy overall floor.
         # Keep the same window attachment as the single-measure interpreter.
         text, window = extract_window(" ".join(text.split()), notes)
         if steps and window:
             raise Clarification("Order the window and individual game tests in the builder.")
+    text = re.sub(
+        rf"\bwith ((?:{COMPARISON}) {NUMBER} (?:{STAT} per game|{'|'.join(PER_GAME)}))\b",
+        r"with average \1",
+        text,
+    )
     if re.search(rf"\bwith (?:(?:{COMPARISON}) )?{NUMBER}\+? {STAT}\b", text):
         raise Clarification(
             "Should that condition apply to individual games or to the resulting stat line?"
@@ -246,14 +333,7 @@ def _read_line(text, *, game_ids=None, attributes=None, game_filters=None):
             ):
                 raise Clarification("Specify an average, a total, or an individual game condition.")
             col = _column(metric, mode)
-            sign = next(
-                (
-                    sign
-                    for pattern, sign in BOUNDS.items()
-                    if prefix and re.fullmatch(pattern, prefix)
-                ),
-                None,
-            )
+            sign = _bound(prefix) if prefix else None
             if suffix:
                 sign = "<=" if suffix == " or fewer" else ">="
             sign = sign or inherited
@@ -314,6 +394,9 @@ def _read_line(text, *, game_ids=None, attributes=None, game_filters=None):
     if exact:
         add("games")
         having.append(dict(column="games", op="eq", value=int(exact[0])))
+    for prefix, count in bounds:
+        add("games")
+        having.append(dict(column="games", op=_OPS[_bound(prefix)], value=int(count)))
     if "or" in tokens or "not" in tokens or "(" in tokens or ")" in tokens:
         raise Unsupported("Use explicit OR and NOT groups in the game filters.")
     if window:

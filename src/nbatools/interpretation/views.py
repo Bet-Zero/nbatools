@@ -11,7 +11,7 @@ _DIMENSION = (
     r"(?:venue|location|player|team|opponent|outcome|month|season|decade|game|"
     r"round|series|conference|division|role|position)"
 )
-_SPLIT = re.compile(rf"\b(?:(?:split|grouped) )?by ({_DIMENSION}(?: and {_DIMENSION})*)\b")
+_SPLIT = re.compile(rf"\b(?:(?:splits?|grouped) )?by ({_DIMENSION}(?: and {_DIMENSION})*)\b")
 _SEASON_RANK = re.compile(
     r"\b(?:in|for) (?:a|1) (?:single )?season\b|"
     r"\b((?:(?:top|bottom)(?: \d+)?|highest|lowest|best|worst|most|fewest)"
@@ -90,8 +90,8 @@ def extract_view(text: str):
     seasonal = bool(_SEASON_RANK.search(text))
     view = View(["season"] if seasonal else [], seasonal)
     text = _SEASON_RANK.sub(lambda m: m[1] or " ", text)
-    text = re.sub(r"\bhome (?:and |vs |versus |/ )?(?:away|road)(?: split)?\b", "by venue", text)
-    text = re.sub(r"\bwins (?:vs|versus) losses\b", "by outcome", text)
+    text = re.sub(r"\bhome (?:and |vs |versus |/ )?(?:away|road)(?: splits?)?\b", "by venue", text)
+    text = re.sub(r"\b(?:wins (?:vs|versus)|in wins and) losses(?: splits?)?\b", "by outcome", text)
 
     def by(match):
         view.dimensions.extend(match[1].replace("location", "venue").split(" and "))

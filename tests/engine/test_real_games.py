@@ -707,6 +707,38 @@ def test_named_study_benchmarks_preserve_full_league_and_exact_appearance_totals
     assert scale["scaled"] == pytest.approx(
         36 * sum(int(p["ast"]) for p in group) / sum(float(p["minutes"]) for p in group)
     )
+    ratio = lookup("Maxey AST/TO")
+    assert ratio["ratio"] == sum(int(p["ast"]) for p in group) / sum(int(p["tov"]) for p in group)
+
+
+def test_opponent_played_versus_listed_absence_from_reports(boxes, restored_data):
+    from nbatools.http.search import run_search
+
+    players, _ = boxes
+    jokic = {p["game_id"]: p for p in players if int(p["player_id"]) == JOKIC}
+    assert all(float(p["minutes"]) > 0 for p in jokic.values())
+    reports = read(restored_data / "raw/player_game_availability/2025-26_regular_season.csv")
+    games = defaultdict(set)
+    for r in reports:
+        if int(r["player_id"]) == 201939 and r["game_id"] in jokic:
+            assert r["team_id"] != jokic[r["game_id"]]["team_id"]
+            games[r["participation_state"]].add(r["game_id"])
+    played, out = games["played"], games["did_not_play"]
+    assert len(played) == 1 and len(out) == 3 and not played & out
+    status, body = run_search(
+        "/query",
+        dict(
+            query="Jokic PPG against Stephen Curry vs games when Stephen Curry was out in 2025-26"
+        ),
+    )
+    assert status == 200 and body["result"]["complete"]
+    (row,) = body["result"]["rows"]
+    scores = {}
+    for key, group in (("played", played), ("out", out)):
+        assert row["values"][key + ".games"] == len(group)
+        scores[key] = Fraction(sum(int(jokic[g]["pts"]) for g in group), len(group))
+        assert row["values"][key + ".avg_pts"] == float(scores[key])
+    assert row["values"]["difference"] == float(scores["played"] - scores["out"])
 
 
 def test_frequency_zero_and_conditional_denominators_including_misses(boxes):

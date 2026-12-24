@@ -255,6 +255,14 @@ def _measurement(text, resolver):
     text = full_names(text, resolver)
     text, basis = extract_basis(text, game_ids)
     text = canonicalize(text)
+    # A double-double is a Boolean per appearance. A minimum count
+    # therefore applies to the sample of matching games.
+    text = re.sub(
+        r"^(?:(?:list|show) )?(?:all |which )?players with "
+        r"(?:at least (\d+)|(\d+)\+) (triple_double|double_double)\b",
+        lambda m: f"players with {m[3]} minimum {m[1] or m[2]} games",
+        text,
+    )
     slots = _Slots()
     individual = re.search(
         r"\b(?:who|which player|leaders?|players|rank(?:ed)?|top|bottom)\b", text

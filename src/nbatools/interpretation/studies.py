@@ -21,6 +21,7 @@ from nbatools.statistics.studies import GAME_MEASURES
 
 SEASON = r"(?:19|20)\d\d-\d\d"
 RANK = r"(?:(top|bottom) (\d+) (?:players? )?(?:(?:by|in|for) )?)?"
+TOTAL_RATIO = rf"({STAT}) to ({STAT}) ratio"
 REGULAR = "Regular Season"
 POST = "Playoffs"
 
@@ -227,6 +228,24 @@ def _metrics(words, calendar, minimum):
             )
         ]
 
+    if match := re.fullmatch(
+        r"(?:(?:who|which players?) (?:had|has|have) (?:the )?(best|highest|lowest) )?"
+        + TOTAL_RATIO,
+        body,
+    ):
+        order, numerator, denominator = match.groups()
+        if direction and order:
+            raise Clarification("Give a single ranking direction for the ratio.")
+        totals = ["total_" + stat for stat in (numerator, denominator)]
+        if numerator == denominator or any(k not in GAME_MEASURES for k in totals):
+            raise Clarification("Choose two different box totals for the ratio.")
+        return build(
+            totals,
+            "ratio",
+            "asc" if order == "lowest" else "desc",
+            compute=[dict(id="ratio", op="ratio", args=totals)],
+        )
+
     if re.fullmatch(
         r"(?:who|which players|players) (?:averaged|averaging|average) a triple_double", body
     ):
@@ -258,14 +277,19 @@ def _metrics(words, calendar, minimum):
         return build(measures, "share", compute=compute)
     if with_rate:
         raise Unsupported("Specify the first measure to pair with points per minute.")
-    if m := re.fullmatch(rf"({STAT}) per (?:(\d+) )?minutes?", body):
+    if m := re.fullmatch(
+        rf"({STAT}) per (?:(\d+) )?minutes?"
+        r"(?: (?:with )?(?:at least|min(?:imum)?(?: of)?) (\d+) (?:total )?minutes)?",
+        body,
+    ):
         total = "total_" + METRICS[m[1]]
         rate = [dict(id="per_minute", op="per_minute", args=[total, "total_minutes"])]
         if m[2]:
             if not int(m[2]):
                 raise Clarification("Choose a positive minute scale.")
             rate.append(dict(id="scaled", op="product", args=["per_minute", int(m[2])]))
-        return build([total, "total_minutes"], rate[-1]["id"], compute=rate)
+        having = [dict(column="total_minutes", op="ge", value=int(m[3]))] if m[3] else []
+        return build([total, "total_minutes"], rate[-1]["id"], compute=rate, having=having)
     if m := re.fullmatch(
         rf"median ({STATISTIC}) and (?:the )?standard deviation( with percentiles?)?",
         body,
@@ -516,6 +540,7 @@ def _named_measure(words, calendar, minimum, resolver):
     words = re.sub(r"\b(?:pts|scoring) share of team (?:pts|scoring)\b", "pts share", words)
     expr = (
         rf"(?:median {STATISTIC}|standard deviation of {STATISTIC}|"
+        rf"{STAT} to {STAT} ratio|"
         rf"{STAT} per (?:\d+ )?minutes?|(?:pts |scoring )?share of team (?:pts|scoring)|"
         rf"(?:pts|scoring) share|{STATISTIC} (?:vs|versus|above) "
         r"(?:the )?(?:league average|personal (?:average|baseline)))"
@@ -542,6 +567,39 @@ def _named_measure(words, calendar, minimum, resolver):
         if stage["kind"] == "games" and stage["name"] != "population":
             stage["player_ids"] = [player]
     return _named(stages)
+
+
+def _opponent_absence(words, calendar, minimum, resolver, notes):
+    """Compare two verified opposing samples, never the complement of an appearance."""
+    match = re.fullmatch(
+        rf"(?:compare )?(.+?) ({STATISTIC}) (?:in games )?(?:against|facing) (.+?) "
+        r"(?:vs|versus|compared (?:to|with)) (?:games )?(?:when|where) (.+?) "
+        r"(?:was|is) out(?: (?:in )?(wins|losses))?",
+        words,
+    )
+    if not match:
+        return None
+    subject, stat, first, repeated, outcome = match.groups()
+    player, opponent = _identity(subject, resolver), _identity(first, resolver)
+    if player == opponent or (
+        repeated not in {"that opponent", "the opponent"}
+        and opponent != _identity(repeated, resolver)
+    ):
+        raise Clarification("Name one scorer and the same opponent for both samples.")
+    column = _metric(stat)
+
+    def sample(name, state):
+        return _sample(
+            name,
+            calendar,
+            [column],
+            minimum,
+            player_ids=[player],
+            steps=[dict(player_id=opponent, side="opponent", state=state), *_filter(outcome)],
+        )
+
+    notes.append("Played minus out. Out requires a verified absence on the opposing roster.")
+    return _pair(sample("out", "missed"), sample("played", "with"), column, "difference", None)
 
 
 def _league(words, calendar, minimum, notes):
@@ -589,7 +647,7 @@ def study_line(text, resolver):
         r"gains?|increases?|difference|change|ratio|rest advantage|improvements?|went up|"
         r"improved|increased|raised|rose|regular season.*(?:playoffs?|postseason)|"
         r"averaged more .+ than|(?:playoffs?|postseason).*regular season|"
-        r"triple double|head to "
+        r"triple double|(?:was|is) out|head to "
         r"head|defenses|offenses|stretch|appearances?|running|reach|reaching|team "
         r"games|team (?:first|last)|career games?|calendar days|reached|hit|crossing|crossed|"
         r"(?:before|through|after|from) "
@@ -612,7 +670,10 @@ def study_line(text, resolver):
             words, calendar, minimum = _scope(canonical, notes)
             if league := _league(words, calendar, minimum, notes):
                 return league
-            if m := re.fullmatch(r"(?:compare )?(.+?) (?:and|vs|versus) (.+?) head to head", words):
+            if m := re.fullmatch(
+                r"(?:compare )?(.+?) (?:and|vs|versus) (.+?)(?: stats| statistics)? head to head",
+                words,
+            ):
                 players = [_identity(name, resolver) for name in m.groups()]
                 stages = [
                     _sample(
@@ -625,8 +686,10 @@ def study_line(text, resolver):
                     )
                 ]
             else:
-                stages = _metrics(words, calendar, minimum) or _named_measure(
-                    words, calendar, minimum, resolver
+                stages = (
+                    _opponent_absence(words, calendar, minimum, resolver, notes)
+                    or _metrics(words, calendar, minimum)
+                    or _named_measure(words, calendar, minimum, resolver)
                 )
         if stages:
             return StudyRequest(version="2", stages=stages), tuple(notes)

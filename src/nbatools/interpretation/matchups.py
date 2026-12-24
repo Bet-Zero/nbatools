@@ -105,6 +105,14 @@ def matchup_line(text):
         words = canonicalize(re.sub(r"\b3 (?:point|pt) battle\b", "threes battle", words))
         words = re.sub(r"\bwin_pct\b", "win rate", words)
         words = re.sub(
+            r"^when (?:a team|teams) (.+) what (?:is|was|were) (?:their|its) records?$",
+            r"what was the win rate for teams that \1",
+            words,
+        )
+        words = re.sub(
+            r" (and|but|while) (?:(?:were|got|was) )?out ?rebounded$", r" \1 fewer reb", words
+        )
+        words = re.sub(
             r"\bout ?rebounded(?: by (?:at least )?(\d+))?\b",
             lambda m: (m[1] or "1") + " fewer reb",
             words,

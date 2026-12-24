@@ -233,6 +233,92 @@ def test_scorers_per_team_from_boxes_including_uncertain_zeroes(restored_data):
     assert [(r.team_id, r.player_id, r.values["avg_pts"]) for r in result.rows] == expected
 
 
+def test_leading_scorers_in_losses_qualify_and_rank_on_each_club(restored_data):
+    season = "2025-26_regular_season"
+    sides = read(restored_data, "team_game_stats", season)
+    scores = {(s["game_id"], s["team_id"]): int(s["pts"]) for s in sides}
+    lost = {
+        (s["game_id"], s["team_id"])
+        for s in sides
+        if int(s["pts"]) < scores[s["game_id"], s["opponent_team_id"]]
+    }
+    assert len(lost) == 1230
+    stints = defaultdict(list)
+    for r in read(restored_data, "player_game_stats", season):
+        if (r["game_id"], r["team_id"]) in lost:
+            stints[int(r["team_id"]), int(r["player_id"])].append(r)
+    clubs = defaultdict(list)
+    for (club, pid), rows in stints.items():
+        if len(rows) >= 5:
+            # No possible interpretation of a rounded zero can move a
+            # lower scorer into first place. Compare both bounds as fractions.
+            minimum = max(5, sum(float(r["minutes"]) > 0 for r in rows))
+            points = total(rows, "pts")
+            clubs[club].append((Fraction(points, len(rows)), Fraction(points, minimum), pid))
+    expected = {}
+    for club, values in clubs.items():
+        best = max(low for low, _, _ in values)
+        for low, high, pid in values:
+            assert high < best or low == high == best
+            if low == best:
+                expected[club, pid] = float(best)
+    assert len(clubs) == 30
+    q, _ = interpret(
+        "Which players had the most points per game in losses, min 5 games, "
+        "for each team in 2025-26?"
+    )
+    result = execute(q)
+    assert result.complete and result.group_count == len(expected)
+    assert {(r.team_id, r.player_id): r.values["avg_pts"] for r in result.rows} == expected
+    for row in result.rows:
+        assert row.rank == 1
+        assert row.game_ids == ids(stints[row.team_id, row.player_id])
+
+
+def test_pooled_fg_board_on_mean_attempts_and_group_game_count(restored_data):
+    groups = defaultdict(list)
+    for row in read(restored_data, "player_game_stats", "2025-26_regular_season"):
+        groups[int(row["player_id"])].append(row)
+
+    def key(game):
+        return game["game_id"].zfill(10), game["team_id"], game["player_id"], game["game_date"]
+
+    expected = {}
+    short_games = {}
+    for pid, games in groups.items():
+        attempts = total(games, "fga")
+        short = sum(float(r["minutes"]) > 0 for r in games)
+        if len(games) < 50 or attempts < 10 * max(short, 50):
+            continue
+        for game in games:
+            if not float(game["minutes"]):
+                short_games[key(game)] = {}
+        if attempts >= 10 * len(games):
+            expected[pid] = (Fraction(total(games, "fgm"), attempts), attempts / len(games))
+    # Two short appearances are present in both aggregate qualification
+    # and row IDs. Check the positive official period clocks independently.
+    assert len(short_games) == 2
+    for p in read(restored_data, "player_game_period_stats", "2025-26_regular_season"):
+        if key(p) in short_games:
+            short_games[key(p)][p["period_value"].lower()] = round(60 * float(p["minutes"]))
+    for clock in short_games.values():
+        assert clock["1"] + clock["2"] == clock["first"]
+        assert clock["3"] + clock["4"] == clock["second"]
+        assert 0 < clock["first"] + clock["second"] < 60
+    request, _ = interpret(
+        "Who shot the highest FG% on at least 10 attempts a game and at least 50 games in 2025-26?"
+    )
+    result = execute(request)
+    assert result.complete and len(expected) == result.group_count == 103
+    assert {row.player_id for row in result.rows} == expected.keys()
+    scores = sorted((rate for rate, _ in expected.values()), reverse=True)
+    for row in result.rows:
+        rate, volume = expected[row.player_id]
+        assert row.game_ids == ids(groups[row.player_id])
+        assert row.rank == scores.index(rate) + 1
+        assert row.values == {"fg_pct": float(rate), "avg_fga": volume}
+
+
 @pytest.mark.parametrize("mixed", [False, True])
 def test_optional_team_turnover_basis_on_each_generation(restored_data, mixed):
     current = "2026-27_regular_season"

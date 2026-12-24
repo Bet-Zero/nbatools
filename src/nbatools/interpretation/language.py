@@ -134,6 +134,14 @@ def question_words(text: str) -> str:
     """Normalize the wording of complete clauses, leaving their order and limits intact."""
     text = re.sub(r"^(?:please |(?:can|could|would) you (?:please )?)", "", text)
     text = re.sub(r"^(?:give|tell) me ", "", text)
+    text = re.sub(r"^what the (?=(?:nba )?league average\b)", "what is the ", text)
+    text = re.sub(r"\bgame by game (?:stats|statistics|numbers|results)\b", "game log", text)
+    text = re.sub(
+        r"\b(?:ast|assists?)\s*/\s*(?:to|tov|turnovers?)\b(?: ratio)?",
+        "assists to turnovers ratio",
+        text,
+    )
+    text = re.sub(r"\b(?:recorded|posted|logged) (?=(?:the )?(?:most|fewest) )", "had ", text)
     text = re.sub(r"^(?:(?:rank|show|list) )?(?:the )?((?:top|bottom) \d+ )", r"\1", text)
     # Move a leading season only when it scopes the whole question.
     text = re.sub(

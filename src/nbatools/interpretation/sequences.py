@@ -33,6 +33,11 @@ def extract_sequence(text: str, notes: list[str]):
     text = re.sub(r"\b(?:most|longest) (?:straight|consecutive)\b", "longest streak of", text)
     if not re.search(rf"\b{_RUN}\b", text):
         return text, {}, None
+    text, implicit = re.subn(
+        rf"\b((?:longest|active|current|ongoing) )fg3m (?={_RUN}\b)", r"\g<1>1+ fg3m ", text
+    )
+    if implicit:
+        notes.append("A 3PM streak requires at least one made three in each appearance.")
     if re.search(r"\bhow many (?:teams|players)\b", text):
         raise Clarification("Choose a run count per team or per player.")
     count = bool(re.search(r"\b(?:how many|count|number of)\b", text))

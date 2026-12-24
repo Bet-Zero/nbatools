@@ -319,6 +319,16 @@ def subjects(
     if end_season:
         season = None
     text, names = _mentions(text, resolver, scope, season, competition)
+    text = re.sub(r"(@\d+) also (?=sat|sits|played|plays|did not play)", r"\1 ", text)
+    if len(names) == 2:
+        # The pronoun refers to the only second participant. Repeated
+        # names and other subjects still need independent role resolution.
+        text = re.sub(
+            r"\bwith @1 (?:compared (?:to|with)|vs|versus|and) without (?:him|them)\b",
+            "with and without @1",
+            text,
+        )
+        text = re.sub(r"^how much (?:did|does) (.+?) change (?=with and without )", r"\1 ", text)
     if len(names) >= 2 and (
         re.search(r"\b(?:compare|comparison|stats|statistics)\b", text)
         or re.search(r"@\d+(?: @\d+)+ and @\d+", text)
