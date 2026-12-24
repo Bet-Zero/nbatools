@@ -172,7 +172,11 @@ def render_row(study, name, i):
     if ranges and not table.open_keys:
         evidence["rate_ranges"] = ranges
     meta = {
-        k: _number(v[i]) for k, v in table.meta.items() if isinstance(v, np.ndarray) and i < len(v)
+        k: _number(v[i])
+        for k, v in table.meta.items()
+        if isinstance(v, np.ndarray)
+        and i < len(v)
+        and not (k.endswith("boundary_date") and (table.open_keys or pd.isna(v[i])))
     }
     # Context fields describe a particular window, never a substitute
     # for a changing date or count in the table.
@@ -378,9 +382,15 @@ def render(study, *, generation, view=None, offset=0, page_size=20, drill=None, 
         presentation["order_by"] = order_by
         for row, index in zip(rows, ordinals, strict=True):
             row["drill_index"] = int(index)
-    if drill is None and (offset or order_by):
+    if drill is None and (offset or order_by or more):
         stage = next(s for s in study.request.stages if s.name == name)
-        if stage.rank and not stage.rank.within:
+        if stage.rank and stage.rank.within and table.coverage["complete"]:
+            # A short set of peer leaders (e.g. one per quarter) belongs
+            # together on every page. Never imply a partial set is all.
+            first = table.order[table.rank[table.order] == 1]
+            if 0 < len(first) <= 6:
+                presentation["leaders"] = [render_row(study, name, i) for i in first]
+        elif stage.rank and not stage.rank.within and (offset or order_by or page_size == 1):
             # A sort or later page must never turn its first visible row into a leader.
             presentation["leaders"] = [
                 render_row(study, name, i) for i in table.order[:2] if table.rank[i] == 1

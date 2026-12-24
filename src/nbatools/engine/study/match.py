@@ -136,6 +136,7 @@ def compare(stage, shape, previous):
             "from_team",
             "to_team",
             "change_date",
+            "boundary_date",
             "window_size",
             "window_start",
             "window_end",
@@ -143,7 +144,7 @@ def compare(stage, shape, previous):
             if key not in source.meta:
                 continue
             col = source.meta[key]
-            field = name + "." + key if key.startswith("window") else key
+            field = name + "." + key if key.startswith(("window", "boundary")) else key
             meta[field] = np.array([col[n] if n < len(col) else None for n in idx])
     if "change_date" in meta:
         notes.append(

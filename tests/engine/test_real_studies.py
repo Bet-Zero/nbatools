@@ -299,6 +299,7 @@ def test_milestone_and_after_date_from_raw_running_total(restored_data):
     )
     q, _ = interpret("Assists per game for LeBron James after reaching 1000 points in 2022-23")
     result = answer(Page(request=q, generation=restored_data.name, page_size=50, drill=0))
+    assert result["rows"][0]["context"]["boundary_date"] == games[index - 1]["game_date"]
     assert result["complete"] and result["rows"][0]["values"]["avg_ast"] == total(
         games[index:], "ast"
     ) / len(games[index:])

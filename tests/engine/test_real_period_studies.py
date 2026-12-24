@@ -232,6 +232,53 @@ def test_unlocated_attempt_cannot_reach_any_quarter_and_role_cutoff(restored_dat
     ]
 
 
+def test_per_quarter_leaders_are_independent_of_table_order_and_page(restored_data):
+    totals = defaultdict(int)
+    ids = defaultdict(set)
+    for game in source(restored_data, "team_game_period_stats"):
+        if game["period_family"] != "quarter":
+            continue
+        key = "Q" + game["period_value"], int(game["team_id"])
+        totals[key] += int(float(game["pts"]))
+        ids[key].add(game["game_id"])
+    assert len(totals) == 120 and all(len(games) == 82 for games in ids.values())
+    leaders = {
+        (period, tid): value / 82
+        for (period, tid), value in totals.items()
+        if value == max(n for (q, _), n in totals.items() if q == period)
+    }
+    top = [
+        (period, tid)
+        for (period, tid), value in totals.items()
+        if sum(n > value for (q, _), n in totals.items() if q == period) < 3
+    ]
+    q, _ = interpret(
+        "Which three teams scored the most points per game in each quarter in 2024–25?"
+    )
+    result = answer(Page(request=q, page_size=25))
+    assert result["complete"] and result["group_count"] == len(top) == 12
+    assert {(row["keys"]["period"], row["keys"]["team"]) for row in result["rows"]} == set(top)
+    for start in (0, 4):
+        small = answer(
+            Page(
+                request=q,
+                page_size=2,
+                offset=start,
+                generation=restored_data.name,
+                order_by="avg_pts",
+            )
+        )
+        assert {
+            (row["keys"]["period"], row["keys"]["team"]): row["values"]["avg_pts"]
+            for row in small["leaders"]
+            if row["rank"] == 1
+        } == leaders
+        assert len(small["leaders"]) == 4
+        assert [row["values"]["avg_pts"] for row in small["rows"]] == sorted(
+            totals[k] / 82 for k in top
+        )[start : start + 2]
+
+
 def test_final_winners_losing_q3_feed_fourth_quarter_effective_shooting(restored_data):
     teams = {side(r): r for r in source(restored_data, "team_game_stats")}
     q3 = {
@@ -475,6 +522,7 @@ def test_observed_team_changes_feed_a_role_filtered_quarter_comparison(restored_
         pid = row["keys"]["player"]
         assert row["values"]["gain"] == float(expected[pid])
         for name, rows in zip(("prior", "later"), data[pid], strict=True):
+            assert row["context"][name + ".boundary_date"] == changes[pid]
             assert row["values"][name + ".games"] == len(rows)
             assert row["rate_inputs"][name + ".fg_pct"] == [total(rows, "fgm"), total(rows, "fga")]
     leader = result["rows"][0]["keys"]["player"]

@@ -976,6 +976,7 @@ def test_guaranteed_ranked_group_survives_summary_and_date_binding(monkeypatch):
     (row,) = result["rows"]
     assert row["evidence"]["value_ranges"]["avg_pts"] == [10, 12.5]
     assert row["evidence"]["value_ranges"]["games"] == [2, 3]
+    assert "boundary_date" not in row["context"]
     assert [r["game"]["pts"] for r in result["support"]["records"]] == [15, 10]
 
 

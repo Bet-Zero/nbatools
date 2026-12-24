@@ -66,6 +66,10 @@ def evaluate(request: StudyRequest, *, inspect=False) -> Study:
             work += len(source.season.rows)
             guard(work, 2_000_000, "source records across samples")
             table = game_table(stage, shape, source, tables, inspect, linked=linked)
+            if stage.boundary:
+                from nbatools.engine.study.bindings import boundary_context
+
+                boundary_context(table, stage.boundary, tables[stage.boundary.stage])
             reads[key] -= 1
             if not reads[key]:
                 del cache[key]

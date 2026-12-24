@@ -61,7 +61,7 @@ export function validDisplayOrder(result: StudyResult, expected?: string) {
     result.leaders !== undefined &&
     !(
       Array.isArray(result.leaders) &&
-      result.leaders.length <= 2 &&
+      result.leaders.length <= 6 &&
       result.leaders.every(validStudyRow)
     )
   )
