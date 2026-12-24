@@ -305,6 +305,7 @@ export interface RowEvidence {
 }
 
 export interface ResultRow {
+  line?: Record<string, number | null>;
   evidence?: RowEvidence;
   values?: Partial<Record<ColumnId, number | null>>;
   missing?: ColumnId[];
@@ -326,6 +327,7 @@ export interface ResultRow {
 }
 
 export interface GameResult {
+  counterpart?: GameResult;
   membership_complete?: boolean;
   rank_complete?: boolean | null;
   display_complete?: boolean | null;

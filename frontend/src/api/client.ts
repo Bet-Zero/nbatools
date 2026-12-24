@@ -353,3 +353,18 @@ export function seasonIdentities(
   identities.set(key, load);
   return load;
 }
+
+type Stats = Record<string, number|null>;
+export interface GameBox {
+  generation:string; game_id:string; date:string; note?:string;
+  teams:{id:number; abbr:string; venue:string;periods?:Stats; stats:Stats; players:{id:number;name:string;role?:string;participation:string;stats:Stats}[]}[]
+}
+export async function fetchBox(game:Game, scope:GameRequest, generation:string,signal:AbortSignal) {
+  const {game_id}=game
+  const {box}=await request<{box:GameBox}>("/structured-query",{
+    method:"POST",headers:{"Content-Type":"application/json"},signal,
+    body:JSON.stringify({box:{generation,game_id,season:scope.season,season_type:scope.season_type}})
+  })
+  if(box?.generation!==generation || box.game_id!==game_id || box.date!==game.game_date || box.teams?.length!==2 || ![game.team_id,game.opponent_team_id].every(id=>box.teams.some(t=>t.id===id && validStats(t.stats) && Array.isArray(t.players)&&t.players.every(p=>typeof p.name==="string"&&validStats(p.stats))))) throw Error("The game could not be verified. Refresh the search.")
+  return box
+}

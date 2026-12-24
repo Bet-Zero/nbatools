@@ -245,3 +245,77 @@ def test_empty_scope_and_absent_season():
     assert empty.rows == ()
     with pytest.raises(EvidenceUnavailable):
         execute(request(season="1990-91"))
+
+
+@pytest.mark.parametrize(
+    "player,other,name,partner,metric,outcome",
+    [
+        (MAXEY, 203954, "Maxey", "Embiid", "pts", None),
+        (MAXEY, 203954, "Maxey", "Embiid", "pts", "W"),
+        (MAXEY, 203954, "Maxey", "Embiid", "ast", "W"),
+        (JOKIC, 1627750, "Nikola Jokic", "Jamal Murray", "reb", "L"),
+        (JOKIC, 203932, "Nikola Jokic", "Aaron Gordon", "reb", "L"),
+    ],
+)
+def test_inline_companion(boxes, player, other, name, partner, metric, outcome):
+    from nbatools.http.search import run_search
+
+    players, winners = boxes
+    rows = [
+        r
+        for r in players
+        if int(r["player_id"]) == player
+        and (not outcome or (winners[r["game_id"]] == r["team_id"]) == (outcome == "W"))
+    ]
+    appearances = {(r["game_id"], r["team_id"]) for r in players if int(r["player_id"]) == other}
+    assert all(float(r["minutes"]) > 0 for r in players if int(r["player_id"]) in (player, other))
+    unit = {"pts": "PPG", "ast": "APG", "reb": "RPG"}[metric]
+    clause = {None: "", "W": " in wins", "L": " in losses"}[outcome]
+    text = f"{name} {unit} w/o {partner}{clause} in 2025–26"
+    code, body = run_search("/query", {"query": text})
+    assert code == 200, body.get("detail")
+    result = body["result"]
+    observed = set()
+    for present, side in enumerate([result, result["counterpart"]]):
+        assert side["request"]["player_ids"] == [player]
+        expected = [
+            r for r in rows if ((r["game_id"], r["team_id"]) in appearances) == bool(present)
+        ]
+        if not expected:
+            assert side["rows"] == [] and side["matched"]["average"] is None
+            continue
+        (group,) = side["rows"]
+        ids = {r["game_id"] for r in expected}
+        assert set(group["game_ids"]) == ids and observed.isdisjoint(ids)
+        observed.update(ids)
+        assert group["value"] == sum(int(r[metric]) for r in expected) / len(ids)
+        assert group["line"]["ast"] == sum(int(r["ast"]) for r in expected) / len(ids)
+        game = expected[0]["game_id"]
+        status, details = run_search(
+            "/structured-query",
+            {
+                "box": dict(
+                    game_id=game,
+                    season="2025-26",
+                    season_type="Regular Season",
+                    generation=side["generation"],
+                )
+            },
+        )
+        assert status == 200
+        assert details["box"]["game_id"] == game
+        for team in details["box"]["teams"]:
+            actual = {
+                p["id"]: p["stats"]["pts"]
+                for p in team["players"]
+                if p["participation"] == "played"
+            }
+            assert actual == {
+                int(r["player_id"]): int(r["pts"])
+                for r in players
+                if r["game_id"] == game
+                and int(r["team_id"]) == team["id"]
+                and float(r["minutes"]) > 0
+            }
+            assert sum(actual.values()) == team["stats"]["pts"]
+    assert observed == {r["game_id"] for r in rows}

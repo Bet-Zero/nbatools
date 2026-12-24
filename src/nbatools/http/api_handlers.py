@@ -36,6 +36,8 @@ def routes_payload() -> dict[str, Any]:
     page["request"] = {
         "description": "The resolved request from request_schema, analysis_schema or study_schema."
     }
+    from nbatools.engine.exploration import BoxRequest
+
     schema = PlayerGameRequest.model_json_schema()
     analysis = AnalysisRequest.model_json_schema()
     # The first requested column supplies these fields when omitted.
@@ -59,6 +61,7 @@ def routes_payload() -> dict[str, Any]:
                 "page": page,
                 "pagination": "Send the result generation with offsets and zero-based drills. "
                 "In a drill, offset counts games. A changed generation returns HTTP 409.",
+                "box": BoxRequest.model_json_schema(),
                 "identities": {k: schema["properties"][k] for k in ("season", "season_type")},
                 "limits": limits("/structured-query", STRUCTURED_JSON_LIMITS),
             },

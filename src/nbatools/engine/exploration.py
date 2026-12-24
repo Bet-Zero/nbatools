@@ -1,0 +1,119 @@
+"""Evidence for one game and companion samples on a resolved player answer."""
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from nbatools.data.basketball import _roles
+from nbatools.data.data_source import DataSourceError
+from nbatools.data.period_samples import period_scores
+from nbatools.data.player_games import BOX, CoverageGap, load_player_season, team_rows
+from nbatools.engine.models import PlayerGameRequest, Presence, Season
+from nbatools.engine.summary import SHOTS, measurement, number
+
+
+class BoxRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    generation: str = Field(min_length=1, max_length=160)
+    season: Season
+    season_type: Literal["Regular Season", "Playoffs"]
+    game_id: str = Field(pattern=r"^[0-9]{10}$")
+
+
+def game_box(request: BoxRequest):
+    # Never use the supplied identifier to select a file. Match only a verified final.
+    PlayerGameRequest(
+        season=request.season, season_type=request.season_type, calculation="games", metric="pts"
+    )
+    season = load_player_season(request.season, request.season_type)
+    players = season.rows[season.rows.game_id.eq(request.game_id)]
+    if players.empty or len(players) > 80 or request.game_id.startswith("005"):
+        raise CoverageGap("No verified box score for that game and competition.")
+
+    def stats(row):
+        return {k: number(row.get(k)) for k in BOX}
+
+    periods = period_scores(season.rows, request.season, request.season_type, request.game_id)
+    try:
+        players = _roles(players, request.season, request.season_type).sort_values(
+            "role", ascending=False
+        )
+    except (DataSourceError, OSError, KeyError, ValueError):
+        pass  # Role coverage is independent of final credits.
+    teams = []
+    for _, team in team_rows(players).iterrows():
+        roster = players[players.team_id.eq(team.team_id)]
+        teams.append(
+            dict(
+                id=int(team.team_id),
+                abbr=team.team_abbr,
+                venue=team.venue,
+                stats=stats(team),
+                periods=periods.get(team.team_id),
+                players=[
+                    dict(
+                        id=int(p.player_id),
+                        name=p.player_name,
+                        participation="unknown"
+                        if number(p.get("side_disputed"))
+                        else p.participation,
+                        role=number(p.get("role")),
+                        stats=stats(p)
+                        if p.participation == "played" and not number(p.get("side_disputed"))
+                        else {},
+                    )
+                    for _, p in roster.iterrows()
+                ],
+            )
+        )
+    if len(teams) != 2:
+        raise CoverageGap("The two team boxes could not be verified.")
+    return dict(
+        generation=season.generation,
+        game_id=request.game_id,
+        date=players.game_date.iloc[0].date().isoformat(),
+        teams=teams,
+        note=season.clock_note,
+    )
+
+
+def related_line(sample):
+    """Apply the same pooled definitions as the requested metric."""
+    totals = sample["totals"]
+    size = sample["performances"]
+    if not size or not totals:
+        return {}
+    metrics = [k for k in BOX if k in totals]
+    if all(totals.get(k) is not None for k in ("pts", "fgm", "fga", "fg3m", "fg3a", "ftm", "fta")):
+        metrics.extend(sorted(SHOTS))
+    return {k: measurement(k, totals, size, sample["wins"], sample["losses"])[1] for k in metrics}
+
+
+def counterpart(request):
+    """Only flip a simple same-side predicate, never a clock, nested rule or floor."""
+    if (
+        type(request) is not PlayerGameRequest
+        or request.split_by_player
+        or request.sequence
+        or request.basis != "game"
+        or request.period
+        or request.end_season
+        or request.groups != ("player",)
+        or len(request.player_ids or ()) != 1
+        or request.calculation != "average"
+        or request.minimum != 1
+        or request.rank
+        or request.limit
+        or request.min_attempts
+    ):
+        return None
+    people = [s for s in request.steps if isinstance(s, Presence)]
+    if len(people) != 1 or any(hasattr(s, "last") or hasattr(s, "op") for s in request.steps):
+        return None
+    person = people[0]
+    if person.side != "team" or person.state == "missed" or person.conditions or person.reason:
+        return None
+    other = person.model_copy(update={"state": "with" if person.state == "without" else "without"})
+    return request.model_copy(
+        update={"steps": tuple(other if s is person else s for s in request.steps)}
+    )

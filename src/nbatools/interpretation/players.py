@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from nbatools.data.identity.entity_resolution import player_identity_context
 from nbatools.data.player_games import BOX
 from nbatools.data.ratings import RATINGS
-from nbatools.engine import PlayerGameRequest
+from nbatools.engine import AnalysisRequest, PlayerGameRequest
 from nbatools.interpretation.calendar import extract_calendar
 from nbatools.interpretation.context import extract_basis, extract_context
 from nbatools.interpretation.language import (
@@ -257,6 +257,44 @@ def _translate(query: str, resolver: Resolver):
         raise Clarification("Do you want a comparison or games when both players qualified?")
     if slots.comparison and max(len(scope.players), len(scope.teams)) < 2:
         raise Clarification("Which players should be compared?")
+    # A list of measures for named subjects has one common population.
+    # Never choose a ranking column or infer thresholds from such a list.
+    metrics = list(dict.fromkeys(slots.metrics))
+    if (
+        len(metrics) > 1
+        and named
+        and not rank
+        and not (sequence or limits or attempts or count_unit or game_extreme)
+        and not scope.split_by_player
+        and basis == "game"
+        and not context.period
+        and group == scope.subject
+        and not quantity
+        and not slots.list_games
+        and set(slots.modes) <= {"average", "total"}
+    ):
+        from nbatools.statistics.stat_lines import MEASURES
+
+        mode = unique(slots.modes, "Give one unit for the counting statistics.")
+        prefix = "total_" if mode == "total" else "avg_"
+        keys = [k if k in RATES else prefix + k for k in metrics]
+        if any(k not in MEASURES for k in keys) or (mode == "total" and set(metrics) & RATES):
+            raise Clarification("Choose supported stat line measures and units.")
+        floors = [dict(stat="games", minimum=minimum, by=[scope.subject])] if minimum > 1 else []
+        try:
+            return AnalysisRequest.model_validate(
+                dict(
+                    **calendar,
+                    **scope.fields(),
+                    game_ids=game_ids or None,
+                    steps=steps,
+                    group_by=group,
+                    rank=None,
+                    analysis=dict(version="1", measures=keys, minimums=floors),
+                )
+            ), tuple(slots.notes)
+        except ValidationError as exc:
+            raise Clarification("Check the subjects, games and stat line columns.") from exc
     metric = unique(slots.metrics, "Which statistic should the answer measure?")
     mode = unique(slots.modes, "Do you want a total, a per-game average, or a game count?")
     if (
@@ -311,6 +349,9 @@ def _translate(query: str, resolver: Resolver):
             mode = "record"
         else:
             mode = "count" if rank else "games"
+    if mode == "average" and not metric and len(scope.players) == 1 and not rank:
+        metric = "pts"
+        slots.notes.append("Average interpreted as points per game.")
     if mode in {"average", "total"} and not metric:
         raise Clarification("Which statistic should the answer measure?")
     verify_basis(metric, attempts, attempt_basis)

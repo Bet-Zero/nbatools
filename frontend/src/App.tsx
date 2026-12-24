@@ -5,6 +5,8 @@ import { isStudy, type ResolvedRequest } from "./api/study";
 import StudyBuilder from "./components/study/StudyBuilder";
 import StudyAnswer from "./components/study/StudyAnswer";
 import { newStudy } from "./components/study/examples";
+import Inline from "./components/explore/Inline";
+import { inline } from "./components/explore/split";
 import AppShell from "./components/AppShell";
 import FreshnessStatus from "./components/FreshnessStatus";
 import Loading from "./components/Loading";
@@ -28,6 +30,8 @@ type Editor = "game" | "study";
 type Draft = { mode: Editor; revision: number; initial: ResolvedRequest };
 
 export default function App() {
+  const [drawer,show]=useState("")
+  const [notice,notify]=useState("")
   const [online, setOnline] = useState<boolean | null>(null);
   const [draft, setDraft] = useState(
     () => new URLSearchParams(window.location.search).get("q") ?? "",
@@ -41,7 +45,7 @@ export default function App() {
   const saved = useSavedQueries();
   const input = useRef<HTMLTextAreaElement>(null);
   const {
-    current,
+    current,source,cancel,
     busy,
     failure,
     region,
@@ -120,7 +124,7 @@ export default function App() {
     run: boolean,
     savedItem: SavedQuery | null = null,
   ) {
-    setLoaded(savedItem);
+    show("");setLoaded(savedItem);
     if (item.request) {
       editSearch(item.request);
       if (run) void search({ request: item.request });
@@ -129,10 +133,13 @@ export default function App() {
       if (run) void search({ query: item.query });
     }
   }
-  const question =
-    current && (builder || isStudy(current.request) || current.request.analysis)
-      ? questionFor({ request: current.request })
-      : { query: draft };
+  const compact = current && !("view" in current) && inline(current) ? current : null
+  const question = current && source ? questionFor(source) : {query:draft}
+  function home(){reset();show("");setLoaded(null);setBuilder(false);setDraft("");notify("")}
+  function bookmark(){
+    const duplicate=saved.queries.some(item=>item.query===question.query&&JSON.stringify(question.request)===JSON.stringify(item.request))
+    if(duplicate || saved.add({...question,label:question.query.slice(0,70)})) notify(duplicate?"Already saved":"Saved on this browser")
+  }
   const allowUpdate =
     loaded &&
     Boolean(loaded.request) === !!question.request &&
@@ -142,22 +149,15 @@ export default function App() {
     <AppShell
       header={
         <div className={styles.headerContent}>
-          <div className={styles.brandBlock}>
-            <div className={styles.logoMark} aria-hidden="true">
-              NT
-            </div>
-            <div>
-              <h1 className={styles.appTitle}>nbatools</h1>
-              <p className={styles.tagline}>NBA statistical search</p>
-            </div>
-          </div>
+          <button className="brand" onClick={home}><svg viewBox="0 0 32 32" width="25" height="25" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="13" cy="13" r="10"/><path d="M20 20l10 10M4 8l18 10M8 22l10-18M4 16Q12 15 11 3M15 23Q15 13 23 12"/></svg> NBA Tools</button>
+          <nav className="toplinks">{["Recent","Saved","Preferences"].map((k,i)=><button key={k} aria-label={k} aria-expanded={drawer===k} onClick={()=>show(drawer===k?"":k)}>{i===2?"☷":k}</button>)}</nav>
           {online === false && <Badge variant="danger">API offline</Badge>}
         </div>
       }
-      status={online && <FreshnessStatus />}
+      status={online && <div hidden={drawer!=="Preferences"}><FreshnessStatus /></div>}
       query={
         <div ref={controls} className={styles.controls}>
-          {!builder && (
+          {!builder && !compact && (
             <QueryBar
               value={draft}
               onChange={(value) => {
@@ -171,7 +171,7 @@ export default function App() {
               actionLabel="Search"
             />
           )}
-          <div className={styles.actions}>
+          {!compact&&<div className={styles.actions}>
             {builder && (
               <Button
                 size="sm"
@@ -185,13 +185,13 @@ export default function App() {
             )}
             {!current && !builder && (
               <Button
-                size="sm"
+                aria-label="Builder" size="sm"
                 onClick={() => {
                   setLoaded(null);
                   editSearch();
                 }}
               >
-                Builder
+                Guided search
               </Button>
             )}
             {!current && !builder && (
@@ -242,7 +242,7 @@ export default function App() {
                 Update saved
               </Button>
             )}
-          </div>
+          </div>}
           {forms.map(({ mode, initial, revision }, index) => (
             <Activity
               key={mode + revision}
@@ -270,7 +270,7 @@ export default function App() {
       secondary={
         <>
           {saved.error && !saving && <p role="alert">{saved.error}</p>}
-          <SavedQueries
+          <div hidden={drawer!=="Saved"}><SavedQueries
             queries={saved.queries}
             onRun={(item) => openQuestion(item, true, item)}
             onEdit={(item) => openQuestion(item, false, item)}
@@ -282,10 +282,10 @@ export default function App() {
             onExport={saved.exportJSON}
             onImport={saved.importJSON}
           />
-          {history.storageError && (
+          </div>{history.storageError && (
             <p role="alert">History could not be stored in this browser.</p>
           )}
-          <QueryHistory
+          <div hidden={drawer!=="Recent"}>{!history.history.length&&"No recent searches."}<QueryHistory
             entries={history.history}
             onSelect={(item) => openQuestion(item, true)}
             onEdit={(item) => openQuestion(item, false)}
@@ -295,7 +295,7 @@ export default function App() {
               setLoaded(null);
               setSaving(item);
             }}
-          />
+          /></div>
         </>
       }
       dialog={
@@ -306,7 +306,7 @@ export default function App() {
             defaultRequest={saving.request}
             error={saved.error}
             onSave={(value) => {
-              if (saved.add(value)) setSaving(null);
+              if (saved.add(value)) {setSaving(null);show("Saved")}
             }}
             onUpdate={(id, value) => {
               if (saved.update(id, value)) setSaving(null);
@@ -326,11 +326,12 @@ export default function App() {
             }}
           />
         )}
-        {busy && <Loading />}
+        {notice&&<button className="notice" role="status" onClick={()=>notify("")}>{notice} ×</button>}
+        {busy && <><Loading /><button onClick={cancel}>Cancel</button></>}
+        {current&&(busy||failure)&&<strong>Previous answer</strong>}
         {failure && <SearchFailure issue={failure} onRetry={retry} />}
         {current &&
-          !busy &&
-          ("view" in current ? (
+          (compact?<Inline key={JSON.stringify(compact.request)+compact.generation} result={compact} edit={()=>editSearch(compact.request)} save={bookmark} back={back} apply={request=>{notify("");void search({request,generation:compact.generation},"edit")}}/>:"view" in current ? (
             <StudyAnswer
               result={current}
               onBack={back}

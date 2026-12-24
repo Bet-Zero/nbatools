@@ -434,6 +434,10 @@ def subjects(
             state = "missed"
         elif connector == "without" or action in {"not playing", "did not play", "dnp"}:
             state = "without"
+        elif scope.players and action in {"sits", "sat", "sitting"} and not as_role:
+            # A scorer split asks about appearances. Keep explicit roster,
+            # team absence and reported-rest questions on their stricter path.
+            state = "without"
         elif missed:
             state = "missed"
         else:

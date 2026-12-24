@@ -8,6 +8,7 @@ from pydantic_core import to_jsonable_python
 
 from nbatools.data.data_source import data_generation_context
 from nbatools.engine.analysis import AnalysisRequest
+from nbatools.engine.exploration import counterpart, related_line
 from nbatools.engine.models import PlayerGameRequest
 from nbatools.engine.player_games import execute
 from nbatools.engine.study.models import Name, StudyRequest
@@ -54,7 +55,7 @@ def resolved_request(request: PlayerGameRequest | StudyRequest) -> dict:
     return data
 
 
-def answer(page: Page) -> dict:
+def answer(page: Page, *, include_related=True) -> dict:
     # Client versions are preconditions only. They never select a storage path.
     with data_generation_context() as active:
         if page.generation is not None and page.generation != active:
@@ -92,6 +93,15 @@ def answer(page: Page) -> dict:
         rows = (replace(row, game_ids=row.game_ids[start:stop]),)
     content = to_jsonable_python(replace(result, rows=rows))
     content["request"] = resolved_request(page.request)
+    if page.drill is None and not page.request.period and page.request.basis == "game":
+        for item in content["rows"]:
+            if not item.get("evidence") and page.request.calculation == "average":
+                item["line"] = related_line(item["sample"])
+        if include_related and not start and (other := counterpart(page.request)):
+            content["counterpart"] = answer(
+                Page(request=other, generation=active, page_size=page.page_size),
+                include_related=False,
+            )
     return dict(
         content,
         offset=start,

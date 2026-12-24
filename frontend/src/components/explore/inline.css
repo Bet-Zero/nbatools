@@ -1,0 +1,72 @@
+:root{--bg-page:#060606;--bg-card:#191919;--accent:#83baff;--accent-hover:#aad2ff;--accent-muted:color-mix(in srgb,var(--accent) 13%,transparent);--accent-glow:var(--accent-muted);--font-sans:Inter,Arial,sans-serif}
+.brand,.toplinks button,.explore button,.notice{background:none;border:0;font:inherit;color:inherit;cursor:pointer;min-height:44px}
+.brand{display:flex;align-items:center;font-size:19px;font-weight:700;letter-spacing:-.8px;gap:6px}
+.toplinks{display:flex;align-items:center;gap:12px}
+.toplinks button{font-size:13px;color:var(--text-secondary)}
+.toplinks button:last-child{font-size:24px}
+.notice,.explore button:hover,.explore button[aria-pressed=true],.explore button[aria-expanded=true],.explore button span{color:var(--ink,var(--accent))}
+.explore{min-width:0;font-size:14px;line-height:1.45;--ink:var(--accent);--line:color-mix(in srgb,currentColor 17%,transparent);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.explore *{min-width:0}
+.explore small{font-size:12px;color:var(--text-secondary);font-weight:400;letter-spacing:0}
+.askLine,.spread,.answerCard footer{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.askLine{border-radius:24px;background:var(--bg-card);border:1px solid var(--line);padding:0 2px;margin-bottom:14px}
+.askLine button:not(.wording),.answerCard footer button,.gameBox button{min-width:44px;font-size:21px}
+.wording{flex:1;text-align:left;letter-spacing:-.25px}
+.wording:first-child{padding-left:14px}
+.layout{display:grid;gap:24px;align-items:start;grid-template-columns:minmax(0,1fr)}
+.answerCard,.subpanel,.gameBox{color:var(--text-primary);background:var(--bg-card);border:1px solid var(--line);border-radius:21px;overflow:hidden}
+.hero{position:relative;isolation:isolate;padding:17px 16px 15px;border-bottom:1px solid var(--line);background:linear-gradient(112deg,transparent 34%,color-mix(in srgb,var(--ink) 20%,transparent))}
+.hero:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(circle,var(--ink) .8px,transparent 1px) 0 0/8px 8px;opacity:.2;mask-image:linear-gradient(to left,black,transparent 65%)}
+.hero:after{content:"";position:absolute;z-index:-1;right:-15px;top:26%;width:114px;aspect-ratio:1;border:5px double var(--ink);border-radius:50%;opacity:.25;background:linear-gradient(90deg,transparent 48%,var(--ink) 49% 51%,transparent 52%),linear-gradient(transparent 48%,var(--ink) 49% 51%,transparent 52%),radial-gradient(ellipse at -36% 50%,transparent 42%,var(--ink) 43% 44%,transparent 45%),radial-gradient(ellipse at 136% 50%,transparent 42%,var(--ink) 43% 44%,transparent 45%);transform:rotate(-25deg)}
+.hero h2{font-size:21px;letter-spacing:-.8px;display:flex;align-items:center;gap:9px}
+.crest{font-size:10px;letter-spacing:0;border:1px solid var(--ink);color:var(--ink);padding:4px;border-radius:20px}
+.hero h4{text-transform:uppercase;letter-spacing:1px;font-size:11px;margin:8px 0 3px;color:var(--ink)}
+.heroValue{color:var(--ink);font-weight:700;font-size:16px;letter-spacing:-.5px}
+.heroValue strong{font-size:56px;line-height:1.15;letter-spacing:-3.6px}
+.answerCard p{padding:13px 16px 2px;font-size:14.5px;line-height:1.48}
+.answerCard .note{font-size:12px;color:var(--text-secondary)}
+.answerCard footer{padding:2px 6px 5px 16px;gap:0}
+.answerCard footer small{margin-right:auto}
+.answerCard footer button{font-size:20px}
+.Minimal .hero:after{display:none}
+.Minimal .heroValue strong,.Comparison .heroValue strong,.Context .heroValue:not(:first-of-type) strong{font-size:35px;letter-spacing:-1px}
+.evidence h3{font-size:17px;letter-spacing:-.6px}
+.evidence>.spread:first-child{margin-bottom:10px}
+.pan{overflow:auto;max-width:100%;overscroll-behavior-x:contain}
+.explore table{border-collapse:separate;border-spacing:0;width:100%;text-align:center;font-size:14px}
+.explore th,.explore td{border-bottom:1px solid var(--line);padding:0 5px;font-weight:400;white-space:nowrap;height:49px}
+.explore thead th{font-size:12px;color:var(--text-secondary);height:34px}
+.explore tr>:first-child{text-align:left;padding-left:1px}
+.explore tbody th{font-size:12px}
+.explore .featured{color:var(--ink);background:color-mix(in srgb,var(--ink) 14%,transparent);font-weight:700}
+.explore thead .featured{border-radius:9px 9px 0 0}
+.splitTable>tbody>tr>td.featured{font-size:16px}
+.explore td.inset{padding:5px 0;height:auto;white-space:normal}
+.explore tr[onclick],.splitTable>tbody>tr:not(:has(.inset)),.log tbody tr{cursor:pointer}
+.explore tr[aria-selected=true],.log tbody tr:hover{background:var(--accent-muted)}
+.evidence nav{color:var(--text-secondary);font-size:12px;margin-top:6px}
+.log{padding:0 8px 4px;background:color-mix(in srgb,var(--bg-card) 55%,var(--bg-page));border-radius:13px}
+.log .spread{justify-content:flex-start}
+.log .spread button{margin-left:auto;font-size:12px;color:var(--ink)}
+.log table{font-size:11.5px}
+.log td,.log th,.log thead th{padding:0 2px;height:39px;font-size:inherit}
+.log td:nth-child(2),.log th:nth-child(2){text-align:left}
+[data-result=W]{color:var(--win)}[data-result=L]{color:var(--loss)}
+.explore :is(input,select){color:inherit;background:var(--bg-card);border:1px solid var(--line);padding:8px;border-radius:10px;font:inherit;max-width:100%}
+.log select{font-size:11px}
+.subpanel{padding:14px;margin:10px 0}
+.subpanel label{display:flex;justify-content:space-between;align-items:center;margin:8px 0;gap:5px}
+.subpanel button,.gameBox button{padding:0 9px;font-size:13px}
+.subpanel p{margin:7px 0}
+.subpanel meter{display:block;width:100%}
+.gameBox{width:min(850px,100%);max-width:100%;max-height:95dvh;margin:auto;padding:16px;overflow:auto}
+.gameBox::backdrop{background:#000b}
+.gameBox h3,.gameBox nav,.gameBox details{margin:12px 0}
+.gameBox table{font-size:12px}
+.gameBox th,.gameBox td{height:36px}
+.gameBox th:first-child{position:sticky;left:0;background:var(--bg-card)}
+.explore button:disabled{opacity:.45;cursor:default}
+@media(max-width:355px){.log{padding:0 4px}.log table{font-size:10.5px}.explore td,.explore th{padding:0 2px}.evidence nav,.wording{font-size:11.5px}.toplinks{gap:8px}.brand{font-size:16px}.explore tbody th{font-size:11px}}
+@media(min-width:860px){.layout{grid-template-columns:min(35vw,410px) minmax(0,1fr);gap:36px}.askLine{max-width:810px;margin:12px 0 26px}.hero{padding:22px}.heroValue strong{font-size:65px}.evidence h3{font-size:21px}.explore tbody th,.explore .log table,.evidence nav{font-size:14px}.explore td{height:54px}.evidence nav{justify-content:flex-start;gap:30px}.answerCard p{font-size:16px}}
+.askLine .wording{font-size:13px}
+@media(max-width:350px){.askLine .wording{font-size:12px}}

@@ -73,6 +73,8 @@ def normalize(query: str) -> str:
     text = unicodedata.normalize("NFKD", query.casefold().replace("≠", "!="))
     text = "".join(c for c in text if not unicodedata.combining(c))
     text = re.sub("[‐‑‒–—−]", "-", text).replace("’", "'").replace("≥", ">=").replace("≤", "<=")
+    text = re.sub(r"\bw/o(?=\s|$)", "without", text)
+    text = re.sub(r"\bw/(?=\s)", "with", text)
     text = text.replace("!=", "≠")
     text = re.sub(r"(?<=[a-z])\.", "", text)
     text = re.sub(r"'s\b|(?<=s)'(?!\w)|[!?,:;]|\.(?!\d)", " ", text)

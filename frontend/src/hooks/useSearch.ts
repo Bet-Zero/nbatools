@@ -20,7 +20,7 @@ interface Failure {
   action: Action;
 }
 
-type Action = "new" | "open" | "page" | "shared";
+type Action = "new" | "open" | "page" | "shared" | "edit";
 interface Options {
   restore: (input: SearchInput) => void;
   record?: (input: SearchInput, result: SearchResult) => void;
@@ -80,11 +80,11 @@ export default function useSearch({ restore, record }: Options) {
     scroll: number,
     focusIndex: number,
   ) {
-    const opening = action === "open" && view !== null;
+    const opening = (action === "open" || action === "edit") && view !== null;
     const entry: Snapshot = {
       result,
       source:
-        action === "new" || action === "shared" || !view ? page : view.source,
+        action === "edit" || action === "new" || action === "shared" || !view ? page : view.source,
       parent: opening
         ? window.history.state?.nbaView
         : action === "page"
@@ -110,7 +110,7 @@ export default function useSearch({ restore, record }: Options) {
       if (!oldest.done) trail.current.delete(oldest.value);
     }
     setView(entry);
-    if (action === "new" || action === "shared") record?.(page, result);
+    if (action === "edit" || action === "new" || action === "shared") record?.(page, result);
   }
 
   async function search(page: SearchInput, action: Action = "new") {
@@ -118,7 +118,7 @@ export default function useSearch({ restore, record }: Options) {
     const focusIndex = Array.from(
       region.current?.querySelectorAll("button") ?? [],
     ).findIndex((button) => button === document.activeElement);
-    if (action === "new") reset();
+    if (action === "new") stop();
     else {
       stop();
       if (action === "shared") setView(null);
@@ -221,6 +221,7 @@ export default function useSearch({ restore, record }: Options) {
     controls,
     search,
     reset,
+    cancel:stop,
     retry,
     back: view?.parent ? () => window.history.back() : undefined,
   };

@@ -208,10 +208,6 @@
 }
 
 @media (max-width: 640px) {
-  .headerContent {
-    align-items: flex-start;
-    flex-direction: column;
-  }
 
   .brandBlock {
     align-items: flex-start;
@@ -291,3 +287,4 @@
 }
 .actions button { min-height: 40px; }
 .actions + form { margin-top: var(--space-4); }
+.headerContent{gap:6px}
