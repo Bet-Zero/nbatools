@@ -18,6 +18,7 @@ from nbatools.interpretation.language import (
     Unsupported,
     normalize,
     player_id,
+    question_words,
     unique,
 )
 from nbatools.interpretation.logic import compile_conditions
@@ -132,10 +133,7 @@ def interpret(
 
 def _translate(query: str, resolver: Resolver):
     text = normalize(query)
-    text = re.sub(r"\b(this|last|previous) year\b", r"\1 season", text)
-    text = re.sub(
-        r"\bwhen they (?:faced|played) (?:each other|one another)\b", "head to head", text
-    )
+    text = question_words(text)
     text = re.sub(r"\b(best|worst) (3 point|3pt) shooting team\b", r"\1 \2 shooting teams", text)
     if re.search(r"\b(?:best|worst) shooter\b", text):
         raise Clarification("Which shooting measure? Choose FG%, 3P%, eFG% or TS%.")
@@ -158,8 +156,22 @@ def _translate(query: str, resolver: Resolver):
 
     if paired := matchup_line(text):
         return paired
+    text = re.sub(
+        r"^how often (?:did|does|do) (.+?) win(?= (?:in|with|without|against|on|at|during|when|over)|$)",
+        r"\1 win percentage",
+        text,
+    )
+    text = re.sub(r"\bwin rate\b", "win percentage", text)
     if study := study_line(text, resolver):
         return study
+    if re.search(r"\b(?:team (?:first|last) \d+|(?:first|last) \d+ team games?)\b", text):
+        raise Clarification(
+            "Specify a player, measure and team-game window, or ask for a team's own games."
+        )
+    if "league average" in text:
+        raise Clarification(
+            "Choose a pooled league statistic or specify a comparison with the league average."
+        )
     if line := stat_line(text):
         return line
     if re.search(r"\b(?:vs|versus)\b", text):

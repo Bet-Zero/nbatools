@@ -127,8 +127,8 @@ def matchup_line(text):
             words = words[: band.start()]
             bands = dict(band=band[1], cuts=list(map(int, band[2].split())))
         all_games = re.fullmatch(
-            r"(?:in )?what (?:fraction|percentage|share|percent) of"
-            r" (?:all )?games (?:did|does) (?:the )?winner (.+)",
+            r"(?:(?:in )?what (?:fraction|percentage|share|percent) of (?:all )?games|how often)"
+            r" (?:did|does) (?:the )?winner (.+)",
             words,
         )
         eligible = re.fullmatch(
@@ -164,7 +164,7 @@ def matchup_line(text):
             r"(?:(?:made|makes?|had|has|have|attempts?|take|takes"
             r"|gets?|got|hit|hits|hitting|making) )?"
             r"(?:(?:at least )?(\d+)\+? )?(more|fewer) (\w+)"
-            r"(?: than (?:their|its|the) opponents?)?",
+            r"(?: than (?:their|its|the) (?:opponents?|loser))?",
             clause,
         )
         if not primary:

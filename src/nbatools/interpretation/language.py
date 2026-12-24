@@ -107,3 +107,40 @@ def unique(options, message: str, default=None):
     if len(values) > 1:
         raise Clarification(message)
     return next(iter(values), default)
+
+
+def question_words(text: str) -> str:
+    """Normalize the wording of complete clauses, leaving their order and limits intact."""
+    text = re.sub(r"^(?:please |(?:can|could|would) you (?:please )?)", "", text)
+    text = re.sub(r"^(?:give|tell) me ", "", text)
+    # Move a leading season only when it scopes the whole question.
+    text = re.sub(
+        r"^(?:in|during|for) (?:the )?((?:19|20)\d\d-\d\d(?: (?:regular season|playoffs))?) "
+        r"((?:what|who|which|how|when|show|compare|rank|top|bottom)\b.+)$",
+        r"\2 in \1",
+        text,
+    )
+    text = re.sub(r"\b(?:didn't|didnt) play\b", "did not play", text)
+    text = re.sub(r"\b(?:doesn't|doesnt) play\b", "not playing", text)
+    text = re.sub(r"\bnumbers(?= (?:when|with|without|in|against)|$)", "stats", text)
+    text = re.sub(r"\b(?:3s|3's|treys)\b", "threes", text)
+    text = re.sub(r"\b(\d+) plus (?!minus\b)(?=[a-z])", r"\1+ ", text)
+    text = re.sub(
+        r"\b(?:dished|handed) out (?=(?:at least )?\d+[+]? (?:or more )?(?:assists|ast|dimes)\b)",
+        "",
+        text,
+    )
+    text = re.sub(
+        r"\b(?:hit|made|makes|hits|sank|drained) (?:the )?"
+        r"(?=(?:most|fewest) (?:threes|3 pointers|3pm|field goals|free throws)\b)",
+        "",
+        text,
+    )
+    text = re.sub(
+        r"\b(?:just |only )?(?:in )?games (?:against|facing) (?:each other|1 another)\b",
+        "head to head",
+        text,
+    )
+    text = re.sub(r"\bwhen they (?:faced|played) (?:each other|1 another)\b", "head to head", text)
+    text = re.sub(r"\b(this|last|previous) year\b", r"\1 season", text)
+    return text

@@ -4,6 +4,7 @@ import re
 
 from pydantic import ValidationError
 
+from nbatools.engine.models import PlayerGameRequest
 from nbatools.engine.study.models import StudyRequest
 from nbatools.interpretation.calendar import extract_calendar
 from nbatools.interpretation.context import _PERIOD, _PERIODS
@@ -388,6 +389,39 @@ def _opponent_set(text, notes):
     ]
 
 
+def _league(words, calendar, minimum, notes):
+    """A pooled rate or an average over appearances, never a ranked player list."""
+    m = re.fullmatch(
+        rf"(?:(?:show(?: me)?|what (?:is|was)) )?(?:the )?(?:nba )?league average "
+        rf"(?:(team|player) )?({STATISTIC})(?: (?:in )?({SPLIT}))?",
+        words,
+    )
+    if not m:
+        return None
+    if minimum != 1:
+        raise Clarification("Apply the minimum to individual players or the entire league?")
+    column = GAME_MEASURES[_metric(m[2])]
+    if column.calculation not in {"average", "rate"}:
+        raise Clarification("Choose an average or rate for the league sample.")
+    subject = m[1] or "player"
+    if column.calculation == "rate":
+        notes.append("Pooled over all qualifying " + subject + " games using combined totals.")
+    else:
+        notes.append(
+            "Each qualifying "
+            + ("team game" if subject == "team" else "player appearance")
+            + " has equal weight."
+        )
+    return PlayerGameRequest(
+        **calendar,
+        subject=subject,
+        group_by="all",
+        metric=column.metric,
+        calculation=column.calculation,
+        steps=_filter(m[3]),
+    ), tuple(notes)
+
+
 def study_line(text, resolver):
     """Only claim a whole analysis. Specialized existing syntax stays on its prior path."""
     from nbatools.interpretation.records import record_line
@@ -400,7 +434,7 @@ def study_line(text, resolver):
         r"gains?|increases?|difference|change|ratio|rest advantage|"
         r"triple double|head to "
         r"head|defenses|offenses|stretch|appearances?|running|reach|reaching|team "
-        r"games|calendar days|(?:before|through|after|from) "
+        r"games|team (?:first|last)|career games?|calendar days|reached|hit|(?:before|through|after|from) "
         r"\d+ (?:points?|assists?|rebounds?|pts|ast|reb))\b",
         text,
     ):
@@ -417,6 +451,8 @@ def study_line(text, resolver):
         )
         if stages is None:
             words, calendar, minimum = _scope(canonical, notes)
+            if league := _league(words, calendar, minimum, notes):
+                return league
             if m := re.fullmatch(r"(?:compare )?(.+?) (?:and|vs|versus) (.+?) head to head", words):
                 players = [_identity(name, resolver) for name in m.groups()]
                 stages = [

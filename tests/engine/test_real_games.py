@@ -496,3 +496,37 @@ def test_full_line_and_team_splits_from_independent_games(boxes, restored_data):
         }
     assert totals["differences"]["primary"] == 982 - 998
     assert stats["differences"]["avg_pts"] == 982 / 35 - 998 / 35
+
+
+def test_league_pool_and_named_team_clock(boxes, restored_data):
+    from nbatools.http.search import run_search
+
+    def search(text):
+        status, answer = run_search("/query", dict(query=text + " in 2025–26"))
+        assert status == 200
+        return answer["result"]
+
+    players, winners = boxes
+    (row,) = search("What was the league average FG%")["rows"]
+    makes = sum(int(p["fgm"]) for p in players)
+    attempts = sum(int(p["fga"]) for p in players)
+    assert row["value"] == makes / attempts
+    assert [row["sample"][k] for k in ("numerator", "denominator")] == [makes, attempts]
+    sides = list(read(restored_data / "raw/team_game_stats/2025-26_regular_season.csv"))
+    won = [int(r["pts"]) for r in sides if winners[r["game_id"]] == r["team_id"]]
+    (row,) = search("League average team points per game in wins")["rows"]
+    assert row["value"] == sum(won) / len(won)
+    # Team schedule includes missed games. A win rate in the last N
+    # appearances takes its window before testing which side won.
+    maxey = [r for r in players if int(r["player_id"]) == MAXEY]
+    last = maxey[:15]
+    (row,) = search("How often did Maxey win in his last 15 games")["rows"]
+    assert set(row["game_ids"]) == {r["game_id"] for r in last}
+    assert row["value"] == sum(winners[r["game_id"]] == r["team_id"] for r in last) / 15
+    schedule = sorted((r["game_date"], r["game_id"]) for r in sides if r["team_abbr"] == "PHI")
+    recent = {g for _, g in schedule[-15:]}
+    played = [p for p in maxey if p["game_id"] in recent]
+    assert 0 < len(played) < 15
+    result = search("Maxey PPG in the team's last 15 games")
+    (row,) = result["rows"]
+    assert row["values"]["avg_pts"] == sum(int(p["pts"]) for p in played) / len(played)

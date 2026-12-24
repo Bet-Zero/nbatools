@@ -62,6 +62,32 @@ def _milestone(name, number, stat, tail, notes, resolver, measure=None, side="af
 
 
 def history_line(text, notes, resolver):
+    text = re.sub(r"^what (?:was|is|were|are) ", "", text)
+    text = re.sub(
+        r"\b(before|through|after|from) (?:he |they )?(?:reached|hit)\b", r"\1 reaching", text
+    )
+    text = re.sub(r"\b(?:before turning|younger than) (\d+)\b", r"before age \1", text)
+    text = re.sub(
+        r"\b(?:his|the|their) team (first|last) (\d+) games?\b", r"\1 \2 team games", text
+    )
+    text = re.sub(
+        r"\bteam games? (?:including|counting) (?:missed games|absences|dnps)\b", "team games", text
+    )
+    # Read the clock before stripping conversational words. "His team's
+    # last N games" includes dates on which the player never appeared.
+    if m := re.fullmatch(
+        rf"(.+?) ({STATISTIC}) (?:in|over|during|across) (?:(?:his|their|the) )?"
+        r"((?:first|last) \d+ (?:career (?:games?|appearances?)|team games?|calendar days?)\b.*)",
+        text,
+    ):
+        text = f"{m[2]} in {m[1]} {m[3]}"
+    if m := re.fullmatch(
+        rf"how many ({STAT}) did (.+?) (?:score|record|tally|have|get)( before age \d+)? "
+        r"(?:in|over|during) (?:(?:his|their|the) )?((?:first|last) \d+ (?:career )?"
+        r"(?:appearances?|games?|team games?|calendar days?))( .+)?",
+        text,
+    ):
+        text = f"{m[1]} in {m[2]} {m[4]}{m[3] or ''}{m[5] or ''}"
     # Use the same ordered milestone chain for both subject-first and
     # measure-first versions. Require a count and metric at the boundary.
     if m := re.fullmatch(
