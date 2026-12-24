@@ -3,6 +3,7 @@ import { runSearch } from "../api/client";
 import { ApiRequestError } from "../api/requestError";
 import type { SearchResult } from "../api/study";
 import type { SearchInput } from "../api/search";
+import {questionFor} from "../storage/question"
 import { sharedPage } from "../lib/answerLink";
 
 interface Snapshot {
@@ -11,6 +12,7 @@ interface Snapshot {
   scroll?: number;
   focusIndex?: number;
   parent?: string;
+  ancestors?:string[];
 }
 
 interface Failure {
@@ -28,6 +30,7 @@ interface Options {
 
 export default function useSearch({ restore, record }: Options) {
   const [view, setView] = useState<Snapshot | null>(null);
+  const [steps,setSteps]=useState<{title:string;go:()=>void}[]>([])
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const active = useRef<AbortController | null>(null);
@@ -73,6 +76,17 @@ export default function useSearch({ restore, record }: Options) {
     return () => cancelAnimationFrame(frame);
   }, [busy, view, failure]);
 
+  function displaySnapshot(entry:Snapshot){
+    const path=entry.ancestors??[]
+    setSteps(path.flatMap((id,i)=>{
+      const earlier=trail.current.get(id)
+      if(!earlier)return []
+      const title="query" in earlier.source?earlier.source.query:questionFor(earlier.source).query
+      return [{title,go:()=>window.history.go(i-path.length)}]
+    }))
+    setView(entry)
+  }
+
   function show(
     result: SearchResult,
     page: SearchInput,
@@ -85,6 +99,7 @@ export default function useSearch({ restore, record }: Options) {
       result,
       source:
         action === "edit" || action === "new" || action === "shared" || !view ? page : view.source,
+      ancestors:opening?[...view.ancestors??[],window.history.state?.nbaView].slice(-29):action==="page"?view?.ancestors:[],
       parent: opening
         ? window.history.state?.nbaView
         : action === "page"
@@ -109,7 +124,7 @@ export default function useSearch({ restore, record }: Options) {
       const oldest = trail.current.keys().next();
       if (!oldest.done) trail.current.delete(oldest.value);
     }
-    setView(entry);
+    displaySnapshot(entry);
     if (action === "edit" || action === "new" || action === "shared") record?.(page, result);
   }
 
@@ -187,8 +202,9 @@ export default function useSearch({ restore, record }: Options) {
       return;
     }
     stop();
+    if(view?.result===snapshot.result)return
     restore(snapshot.source);
-    setView(snapshot);
+    displaySnapshot(snapshot);
   });
 
   useEffect(() => {
@@ -213,7 +229,7 @@ export default function useSearch({ restore, record }: Options) {
   }
 
   return {
-    current: view?.result,
+    steps,current: view?.result,
     source: view?.source,
     busy,
     failure,

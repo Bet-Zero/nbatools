@@ -6,8 +6,11 @@ import StudyBuilder from "./components/study/StudyBuilder";
 import StudyAnswer from "./components/study/StudyAnswer";
 import { newStudy } from "./components/study/examples";
 import Matchups,{PairEditor} from "./components/explore/Matchups"
+import Board from "./components/explore/Board"
 import Inline from "./components/explore/Inline";
 import { inline } from "./components/explore/split";
+import Preferences from "./components/explore/Preferences"
+import {Settings,usePreferences} from "./hooks/preferences"
 import AppShell from "./components/AppShell";
 import FreshnessStatus from "./components/FreshnessStatus";
 import Loading from "./components/Loading";
@@ -24,13 +27,16 @@ import useSavedQueries from "./hooks/useSavedQueries";
 import useQueryHistory from "./hooks/useQueryHistory";
 import { questionFor } from "./storage/question";
 import useSearch from "./hooks/useSearch";
-import { newRequest } from "./lib/search";
+import { describeScope,newRequest } from "./lib/search";
 import styles from "./App.module.css";
 
 type Editor = "game" | "study";
 type Draft = { mode: Editor; revision: number; initial: ResolvedRequest };
 
 export default function App() {
+  const settings=usePreferences()
+  const [find,filter]=useState("")
+  const [removed,remember]=useState<SavedQuery>()
   const handoff=useRef<AbortController|null>(null)
   const [transfer,setTransfer]=useState("")
   async function transferDraft(){
@@ -59,7 +65,7 @@ export default function App() {
   const saved = useSavedQueries();
   const input = useRef<HTMLTextAreaElement>(null);
   const {
-    current,source,cancel,
+    current,source,cancel,steps,
     busy,
     failure,
     region,
@@ -69,7 +75,7 @@ export default function App() {
     retry,
     back,
   } = useSearch({
-    record: history.addEntry,
+    record: settings.prefs.history?history.addEntry:undefined,
     restore(input) {
       setLoaded(null);
       if ("request" in input) openForm(input.request);
@@ -148,6 +154,7 @@ export default function App() {
     }
   }
   const compact = current && !("view" in current) && inline(current) ? current : null
+  const board=current&&!("view" in current)&&!compact&&!current.offset&&current.drill==null&&current.complete&&!current.request.split_by_player&&!current.request.end_season&&current.rows.length&&current.rows.every(row=>row.line)&&current.request.group_by===(current.request.subject??"player")&&!current.request.analysis?.within.length?current:null
   const question = current && source ? questionFor(source) : {query:draft}
   function home(){handoff.current?.abort();reset();show("");setLoaded(null);setBuilder(false);setDraft("");notify("")}
   function bookmark(){
@@ -160,18 +167,18 @@ export default function App() {
     saved.queries.find((item) => item.id === loaded.id);
 
   return (
-    <AppShell
+    <Settings.Provider value={settings}><AppShell
       header={
         <div className={styles.headerContent}>
           <button className="brand" onClick={home}><svg viewBox="0 0 32 32" width="25" height="25" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="13" cy="13" r="10"/><path d="M20 20l10 10M4 8l18 10M8 22l10-18M4 16Q12 15 11 3M15 23Q15 13 23 12"/></svg> NBA Tools</button>
-          <nav className="toplinks">{["Recent","Saved","Preferences"].map((k,i)=><button key={k} aria-label={k} aria-expanded={drawer===k} onClick={()=>show(drawer===k?"":k)}>{i===2?"☷":k}</button>)}</nav>
+          <nav className="toplinks">{["Recent","Saved","Preferences"].map((k,i)=><button key={k} aria-label={k} aria-expanded={drawer===k} onClick={()=>(filter(""),show(drawer===k?"":k))}>{i===2?"☷":k}</button>)}</nav>
           {online === false && <Badge variant="danger">API offline</Badge>}
         </div>
       }
       status={online && <div hidden={drawer!=="Preferences"}><FreshnessStatus /></div>}
       query={
         <div ref={controls} className={styles.controls}>
-          {!builder && !compact && (
+          {!builder && !compact && !board && (
             <QueryBar
               ambiguity={failure?.code==="clarification"&&failure.message.includes("player")} value={draft}
               onChange={(value) => {
@@ -185,7 +192,7 @@ export default function App() {
               actionLabel="Search"
             />
           )}
-          {!compact&&<div className={styles.actions}>
+          {!compact&&!board&&<div className={styles.actions}>
             {builder && (
               <Button
                 size="sm"
@@ -286,14 +293,18 @@ export default function App() {
       }
       secondary={
         <>
+          {settings.blocked&&<p role="alert">Preferences are available for this session only.</p>}
+          {drawer==="Preferences"&&<Preferences/>}
+          {["Saved","Recent"].includes(drawer)&&<div className="explore"><input aria-label={"Find in "+drawer} placeholder={"Find in "+drawer} value={find} onChange={e=>filter(e.target.value)}/><button onClick={()=>{filter("");show("")}}>Close</button></div>}
+          {removed&&<button className="notice" onClick={()=>{if(saved.add(removed))remember(undefined)}}>Undo removal of {removed.label}</button>}
           {saved.error && !saving && <p role="alert">{saved.error}</p>}
           <div hidden={drawer!=="Saved"}><SavedQueries
-            queries={saved.queries}
+            queries={saved.queries.filter(q=>[q.label,q.query,...q.tags].join(" ").toLowerCase().includes(find.toLowerCase()))}
             onRun={(item) => openQuestion(item, true, item)}
             onEdit={(item) => openQuestion(item, false, item)}
             onSave={saved.add}
             onUpdate={saved.update}
-            onDelete={saved.remove}
+            onDelete={id=>{if(saved.remove(id))remember(saved.queries.find(q=>q.id===id))}}
             onPin={saved.pin}
             onClearAll={saved.clearAll}
             onExport={saved.exportJSON}
@@ -302,8 +313,8 @@ export default function App() {
           </div>{history.storageError && (
             <p role="alert">History could not be stored in this browser.</p>
           )}
-          <div hidden={drawer!=="Recent"}>{!history.history.length&&"No recent searches."}<QueryHistory
-            entries={history.history}
+          <div hidden={drawer!=="Recent"&&!!(drawer||current||builder||settings.prefs.home!=="Recent")}>{!history.history.length&&"No recent searches."}<QueryHistory
+            entries={history.history.filter(q=>q.query.toLowerCase().includes(find.toLowerCase()))}
             onSelect={(item) => openQuestion(item, true)}
             onEdit={(item) => openQuestion(item, false)}
             onClear={history.clearHistory}
@@ -334,7 +345,7 @@ export default function App() {
       }
     >
       <div className={styles.stateStack} ref={region} tabIndex={-1}>
-        {!current && !builder && !busy && !failure && (
+        {!current && !builder && !busy && !failure && settings.prefs.home==="Examples" && (
           <SampleQueries
             onSelect={(query) => {
               setLoaded(null);
@@ -348,7 +359,7 @@ export default function App() {
         {current&&(busy||failure)&&<strong>Previous answer</strong>}
         {failure && <SearchFailure issue={failure} onRetry={retry} />}
         {current &&
-          (!("view" in current)&&current.matchup&&current.drill==null?<Matchups key={JSON.stringify(current.request)} result={current}/>:compact?<Inline key={JSON.stringify(compact.request)+compact.generation} result={compact} edit={()=>editSearch(compact.request)} save={bookmark} back={back} apply={request=>{notify("");void search({request,generation:compact.generation},"edit")}}/>:"view" in current ? (
+          (board?<Board key={JSON.stringify(board.request)+board.generation} result={board} wording={question.query} back={back} edit={()=>editSearch(board.request)} save={bookmark} ask={query=>{setDraft(query);setLoaded(null);setBuilder(false);void search({query})}}/>:!("view" in current)&&current.matchup&&current.drill==null?<Matchups key={JSON.stringify(current.request)} result={current}/>:compact?<Inline wording={source&&"query" in source?source.query:compact.rows[0].player_name+" "+compact.request.metric+" "+describeScope(compact.request,compact.identities)} steps={steps} ask={query=>{setBuilder(false);setLoaded(null);setDraft(query);void search({query})}} key={JSON.stringify(compact.request)+compact.generation} result={compact} edit={()=>editSearch(compact.request)} save={bookmark} back={back} apply={request=>{notify("");void search({request,generation:compact.generation},"edit")}}/>:"view" in current ? (
             <StudyAnswer
               result={current}
               onBack={back}
@@ -364,6 +375,6 @@ export default function App() {
             />
           ))}
       </div>
-    </AppShell>
+    </AppShell></Settings.Provider>
   );
 }

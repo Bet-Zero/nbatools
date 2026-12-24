@@ -764,6 +764,37 @@ def _evaluate(
     )
 
 
+def _drill_games(request, group, game_slice):
+    visible = group.iloc[game_slice or slice(None)]
+    records = games(visible)
+    if (
+        request.calculation != "average"
+        or request.period
+        or request.sequence
+        or request.basis != "game"
+        or request.groups != ("player",)
+        or len(group) > 1500
+        or group.game_id.duplicated().any()
+    ):
+        return records
+    ordered = group.sort_values(["game_date", "game_id"]).set_index("game_id")
+    fields = [k for k in ("pts", "reb", "ast") if k in ordered]
+    averages = ordered[fields].rolling(5, min_periods=5).mean()
+    return tuple(
+        replace(
+            game,
+            stats=game.stats
+            | {
+                "rolling5_" + k: float(averages.at[game.game_id, k])
+                if pd.notna(averages.at[game.game_id, k])
+                else None
+                for k in fields
+            },
+        )
+        for game in records
+    )
+
+
 def _materialize(request, qualified, population, drill, game_slice, group_slice):
     if not qualified.empty and can_batch(request, qualified):
         dims = _dimensions(request, qualified)
@@ -782,7 +813,7 @@ def _materialize(request, qualified, population, drill, game_slice, group_slice)
                 labels["runs"] = int(groups.run_counts[idx])
             row = _row(request, labels, group, game_slice)
             if drill is not None:
-                row = replace(row, value=games(group.iloc[game_slice or slice(None)]))
+                row = replace(row, value=_drill_games(request, group, game_slice))
             result.append(replace(row, rank=rank, tied=tied))
         return result, count, coverage
     rows = []
@@ -847,7 +878,7 @@ def _materialize(request, qualified, population, drill, game_slice, group_slice)
             raise MissingGroup("No such group")
         row = rows[drill]
         part = qualified.loc[indices[tuple(row.group.values())]]
-        rows = [replace(row, value=games(part.iloc[game_slice or slice(None)]))]
+        rows = [replace(row, value=_drill_games(request, part, game_slice))]
     elif group_slice is not None:
         rows = rows[group_slice]
     return rows, group_count, coverage

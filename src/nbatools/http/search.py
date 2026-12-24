@@ -170,10 +170,10 @@ def identities(scope) -> tuple[int, dict]:
     if len(teams) > 40 or len(players) > 1200:
         return failure(422, "missing_evidence", "Too many identities in this competition.")
     clubs = labels.groupby("player_id").team_abbr.unique()
-    players["clubs"] = [sorted(clubs.loc[pid]) for pid in players.id]
     return 200, {
         "ok": True,
         "generation": part.generation,
         "players": players.to_dict("records"),
+        "clubs": {str(pid): sorted(values) for pid, values in clubs.items()},
         "teams": sorted(teams.values(), key=lambda t: t["name"]),
     }

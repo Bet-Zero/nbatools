@@ -330,6 +330,7 @@ export interface ResultRow {
 }
 
 export interface GameResult {
+  differences?:Record<string,number>;
  matchup?:{eligible:number;finals:number;unresolved:number;ties?:number;successes?:number;excluded?:number;cells?:{team:number;opponent:number;wins:number;losses:number;unknown:number}[]};
   counterpart?: GameResult;
   membership_complete?: boolean;
@@ -369,6 +370,7 @@ export interface Identity {
   abbr?: string;
 }
 export interface Identities {
+  clubs?:Record<string,string[]>;
   generation: string;
   players: Identity[];
   teams: Identity[];

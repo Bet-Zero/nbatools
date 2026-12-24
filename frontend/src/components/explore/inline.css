@@ -74,3 +74,28 @@
 .handoff button{color:var(--accent);background:none;min-height:44px;border:none;cursor:pointer}
 .matrix th:first-child{position:sticky;left:0;background:var(--bg-page);z-index:1}
 .matrix button{color:var(--accent);min-width:44px}
+:root[data-theme=Graphite]{--bg-page:#131415;--bg-card:#1f2022}
+:root[data-theme=Blue]{--bg-page:#0a1221;--bg-card:#132037;--bg-elevated:#172843;--border-default:#364765}
+:root[data-theme=Light]{color-scheme:light;--bg-page:#f2f3f5;--bg-card:white;--bg-elevated:white;--bg-input:#f3f5f9;--subtle:#545964;--text-primary:#14171d;--text-secondary:#545964;--text-tertiary:#545964;--text-on-accent:white;--accent:#0755ae;--accent-hover:#003e8c;--border-default:#d2d6df;--border-subtle:#e4e6eb;--border-strong:#b9bfca;--win:#006947;--loss:#b8272c}
+:root[data-density=Roomy] .explore tbody :is(td,th){height:64px}
+.preferences{max-width:580px;margin:0 auto 16px}
+.preferences h3{border-bottom:1px solid var(--line);padding-bottom:6px}
+.preferences input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
+.chart>button{width:100%;text-align:left;margin:7px 0}
+.chart>.spread:first-child{background:var(--bg-page);border-radius:13px;margin-bottom:15px;padding:4px;gap:0}
+.chart>.spread:first-child button{font-size:12px;flex:1;padding:0}
+.chart button[aria-pressed=true]{background:var(--ink);color:var(--bg-page);border-radius:10px}
+.bars{height:155px;display:flex;overflow:auto;border-bottom:1px solid var(--line);margin:10px 0;gap:2px}
+.bars button{position:relative;min-width:10px;flex:1;padding:0}
+.bars span{position:absolute;left:0;right:0;border-radius:4px 4px 0 0;background:var(--ink)}
+.bars button:hover span{filter:brightness(.75)}
+.board tbody th,.board thead th:nth-child(2){text-align:left}
+.board tbody th{position:sticky;left:0;background:var(--bg-page);z-index:1}
+.board td,.board th{padding:0 9px}
+.board .crest{font-size:9px;display:inline-block;min-width:28px;text-align:center}
+.board tbody th button{white-space:normal;text-align:left;width:145px}
+.board tr[aria-selected=true] th{background:var(--bg-card)}
+.multi{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:8px}
+.person{width:min(520px,100%)}
+.person.full{width:min(960px,100%)}
+@media(max-width:600px){.board tbody th button{width:116px}.board td,.board th{padding:0 5px}.person{margin:auto auto 0;border-radius:18px 18px 0 0}.evidence input[type=search]{width:60%}}

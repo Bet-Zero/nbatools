@@ -95,13 +95,32 @@ def answer(page: Page, *, include_related=True) -> dict:
     content["request"] = resolved_request(page.request)
     if page.drill is None and not page.request.period and page.request.basis == "game":
         for item in content["rows"]:
-            if not item.get("evidence") and page.request.calculation == "average":
+            if (
+                content["complete"]
+                and not page.request.matchup
+                and not page.request.sequence
+                and page.request.groups == (page.request.subject,)
+                and page.request.calculation in ("average", "rate", "total", "record")
+                and (not item.get("evidence") or item["evidence"]["sample_complete"])
+            ):
                 item["line"] = related_line(item["sample"])
         if include_related and not start and (other := counterpart(page.request)):
             content["counterpart"] = answer(
                 Page(request=other, generation=active, page_size=page.page_size),
                 include_related=False,
             )
+        if page.request.split_by_player or "counterpart" in content:
+            pair = content["rows"] + content.get("counterpart", {}).get("rows", [])
+            if (
+                len(pair) == 2
+                and not more
+                and content["complete"]
+                and content.get("counterpart", {}).get("complete", True)
+            ):
+                a, b = (row.get("line", {}) for row in pair)
+                content["differences"] = {
+                    k: v - b[k] for k, v in a.items() if v is not None and b.get(k) is not None
+                }
     return dict(
         content,
         offset=start,

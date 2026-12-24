@@ -1,40 +1,63 @@
-import {Fragment,useEffect,useState,useRef} from "react"
+import {Settings,cards} from "../../hooks/preferences"
+import {Fragment,useContext,type CSSProperties,useEffect,useState,useRef} from "react"
 import type {GameRequest,GameResult,Game,Metric} from "../../api/search"
 import {describeScope} from "../../lib/search"
+import Chart from "./Chart"
+import Columns from "./Columns"
+import {useIdentities,identify} from "../builder/inputs"
+import IdentityInput from "../builder/IdentityInput"
+import QueryBar from "../QueryBar"
+import {participant} from "./split"
 import ResultActions from "../ResultActions"
 import {GameLog} from "./Games"
 import {loadGames,type SampleRow} from "./logs"
 import {display,labels,splitInfo,follow,withOutcome,resultFilter} from "./split"
 import "./inline.css"
 
-type Props={result:GameResult;apply:(request:GameRequest)=>void;save:()=>void;edit:()=>void;back? :()=>void}
+type Props={wording:string;ask:(query:string)=>void;steps:{title:string;go:()=>void}[];result:GameResult;apply:(request:GameRequest)=>void;save:()=>void;edit:()=>void;back? :()=>void}
 const families:Record<string,string[]>={Compact:["pts","reb","ast"],Traditional:["pts","reb","ast","minutes","tov","stl","blk"],Shooting:["fgm","fga","fg_pct","fg3m","fg3a","fg3_pct","ftm","fta","ft_pct"],Advanced:["efg_pct","ts_pct","plus_minus"]}
-const cards=["Classic","Context","Comparison","Minimal"]
+
 type Log={open:boolean;games?:Game[];error?:string}
 function Quick({result,apply,edit,cancel}:Pick<Props,"result"|"apply"|"edit">&{cancel:()=>void}){
  const [q,change]=useState(result.request)
- return <form className="subpanel" onSubmit={e=>{e.preventDefault();apply(q)}}>
+ const [subject,setSubject]=useState(String(q.player_ids![0]))
+ const [partner,setPartner]=useState(String(q.split_by_player||participant(q)?.player_id))
+ const [state,setState]=useState(q.split_by_player?"both":participant(q)?.state||"with")
+ const [error,fail]=useState("")
+ const {names}=useIdentities(q)
+ function confirm(){
+ const a=identify(subject,names?.players),b=identify(partner,names?.players)
+ if(a?.length!==1||b?.length!==1||!a[0]||!b[0]||a[0]===b[0])return fail("Choose two distinct players by full name or ID.")
+ const clean=q.steps.filter(s=>!("player_id" in s))
+ apply({...q,player_ids:a,split_by_player:state==="both"?b[0]:null,steps:state==="both"?clean:[...clean,{player_id:b[0],state:state as "with"|"without"}]})
+ }
+ return <form className="subpanel" onSubmit={e=>{e.preventDefault();confirm()}}>
  <h3>Quick edit</h3><p>{describeScope(q,result.identities)}</p>
  <label>Measure<select aria-label="Measure" value={q.metric} onChange={e=>change({...q,metric:e.target.value as Metric})}>{Object.keys(labels).filter(k=>!k.endsWith("_pct")).map(k=><option value={k} key={k}>{labels[k]}</option>)}</select></label>
+ <label>Participation<select value={state} onChange={e=>setState(e.target.value)}><option value="with">With</option><option value="without">Without</option><option value="both">With and without</option></select></label>
+ <details><summary>Change players</summary><IdentityInput single label="Player" text={subject} setText={setSubject} names={names?.players}/><IdentityInput single label="Other player" text={partner} setText={setPartner} names={names?.players}/></details>
+ {error&&<p role="alert">{error}</p>}
  <label>Outcome<select aria-label="Outcome" value={resultFilter(q)??""} onChange={e=>change(withOutcome(q,e.target.value))}><option value="">All games</option><option value="W">Wins</option><option value="L">Losses</option></select></label>
  <label>Season<input required pattern="[0-9]{4}-[0-9]{2}" value={q.season} onChange={e=>change({...q,season:e.target.value})}/></label>
  <label>Competition<select aria-label="Competition" value={q.season_type} onChange={e=>change({...q,season_type:e.target.value as GameRequest["season_type"]})}><option>Regular Season</option><option>Playoffs</option></select></label>
  <button type="submit">Update answer</button><button type="button" onClick={edit}>Edit question in Guided</button><button type="button" onClick={cancel}>Cancel</button>
  </form>
 }
-export default function Inline({result,apply,save,edit,back}:Props){
+export default function Inline({result,apply,save,edit,back,ask,wording,steps}:Props){
+ const {prefs,update,accent}=useContext(Settings)
  const q=result.request,{metric}=q
  const {rows,title,name,last,player,selected,outcome}=splitInfo(result)
- const [extra,toggle]=useState(""),[family,setFamily]=useState("Compact"),[card,style]=useState("Classic")
+ const [extra,toggle]=useState(""),[family,setFamily]=useState("Compact"),[card,style]=useState(prefs.card),[prior,undo]=useState("")
+ const [draft,write]=useState(wording)
  const [panel,setPanel]=useState(""),[text,type]=useState(""),[issue,setIssue]=useState("")
  const [logs,setLogs]=useState<Record<string,Log>>({})
  const requests=useRef(new Map<string,AbortController>())
  useEffect(()=>{const pending=requests.current;return ()=>pending.forEach(c=>c.abort())},[])
- function expand(item:SampleRow,open=true){
+ function expand(item:SampleRow,open=true,chart=false){
  const key=item.label
  function update(patch:Partial<Log>){setLogs(old=>({...old,[key]:{...old[key],...patch}}))}
- update({open})
- if(!open||logs[key]?.games||requests.current.has(key))return
+ if(!chart)update({open})
+ if((!open&&!chart)||logs[key]?.games||requests.current.has(key))return
  const controller=new AbortController()
  requests.current.set(key,controller)
  update({error:undefined})
@@ -45,16 +68,17 @@ export default function Inline({result,apply,save,edit,back}:Props){
  if(next)apply(next)
  else setIssue("Choose a result, a measure or a participation side, or edit the full question.")
  }
- const cols=[...new Set([metric,...families[family]])]
+ const cols=[...new Set([metric,...(family==="Mine"?prefs.mine:families[family])])]
  const sample=rows.reduce((n,item)=>n+item.row.sample.performances,0)
  const hero=rows[0].row,unit=labels[metric]
  const team=hero.team_abbrs?.join(" · ")
  const scope=q.season.replace("-","–")+" "+q.season_type.toLowerCase()
+ const delta=result.differences?.[metric]
  const dual=!!q.split_by_player||card==="Comparison"||card==="Context"
  const count=(n:number)=>n+" "+(n===1?outcome==="losses"?"loss":outcome.slice(0,-1):outcome)
  function menu(value:string){setPanel(panel===value?"":value)}
- return <div className="explore">
- <div className="askLine">{back&&<button aria-label="Previous answer" onClick={back}>‹</button>}<button className="wording" onClick={()=>menu("question")}>{title}</button><button aria-label="Quick edit" onClick={()=>menu("quick")}>✎</button></div>
+ return <div className="explore" style={{"--ink":accent(team)} as CSSProperties}>
+ {panel==="question"?<div><QueryBar value={draft} onChange={write} onSubmit={ask} actionLabel="Search" disabled={false}/><button onClick={()=>menu("")}>Cancel</button></div>:<div className="askLine">{back&&<button aria-label="Previous answer" onClick={back}>‹</button>}<button className="wording" onClick={()=>menu("question")}>{title}</button><button aria-label="Quick edit" onClick={()=>menu("quick")}>✎</button></div>}
  {panel==="quick"&&<Quick result={result} apply={apply} edit={edit} cancel={()=>menu("")}/>}
  {panel==="question"&&<p>{describeScope(q,result.identities)} <button onClick={edit}>Edit search</button></p>}
  <div className="layout">
@@ -63,12 +87,15 @@ export default function Inline({result,apply,save,edit,back}:Props){
  <h4>{selected} {last}{resultFilter(q)?" · "+outcome:""}</h4>
  {rows.slice(0,dual?2:1).map(({row,label})=><div key={label} className="heroValue"><strong>{display(row.value,metric)}</strong> {unit} {dual&&<small>{label} · {count(row.sample.performances)}</small>}</div>)}
  </div>
+ {dual&&delta!=null&&<p>{delta===0?"Equal averages":(Math.abs(delta)<0.05?"Less than 0.1":display(Math.abs(delta),metric))+" "+unit+" higher · "+rows[delta>0?0:1].label}</p>}
  <p>{player} averaged <b>{display(hero.value,metric)} {unit}</b> in {count(hero.sample.performances)} {q.split_by_player?rows[0].label.toLowerCase().split(" ")[0]:selected} {name} during the {scope}.</p>
  {Array.from(new Set(rows.flatMap(x=>x.result.notes.filter(note=>note!=="Regular season by default.")))).map(note=><p className="note" key={note}>{note}</p>)}
  {result.excluded? <p>{result.excluded} excluded or unresolved. Verified games shown.</p>:null}
  <footer><small>Through {result.cutoff}</small><button aria-label="Save query" onClick={save}>♡</button><button aria-label="Share" onClick={()=>menu("share")}>⇧</button><button aria-label="More options" onClick={()=>menu("more")}>•••</button></footer>
  {panel==="share"&&<ResultActions result={result}/>}
- {panel==="more"&&<section className="subpanel"><h3>Answer style</h3>{cards.map(k=><button key={k} aria-pressed={card===k} onClick={()=>style(k)}>{k}</button>)}<h3>Table columns</h3>{Object.keys(families).map(k=><button key={k} aria-pressed={family===k} onClick={()=>setFamily(k)}>{k}</button>)}<button onClick={edit}>Guided search</button></section>}
+ {panel==="more"&&<section className="subpanel"><h3>Answer style</h3>{cards.map(k=><button key={k} aria-pressed={card===k} onClick={()=>{undo(card);style(k)}}>{k}</button>)}{prior&&<button onClick={()=>{style(prior);undo("")}}>Undo style</button>}<button disabled={prefs.card===card} onClick={()=>update({card})}>Make default</button><h3>Table columns</h3>{Object.keys(families).map(k=><button key={k} aria-pressed={family===k} onClick={()=>setFamily(k)}>{k}</button>)}<button onClick={()=>menu("mine")}>Mine</button><button onClick={edit}>Guided search</button>
+ {steps.length>0&&<><h3>Search steps</h3>{steps.map((step,i)=><button key={i} onClick={step.go}>{step.title}</button>)}</>}</section>}
+ {panel==="mine"&&<section className="subpanel"><Columns initial={prefs.mine} options={[...new Set(Object.values(families).flat())]} apply={mine=>{update({mine});setFamily("Mine");menu("")}} cancel={()=>menu("more")}/></section>}
  </article>
  <div className="evidence"><div className="spread"><h3>With and without {last}</h3><small>{count(sample)}</small></div>
  <div className="pan"><table className="splitTable"><thead><tr><th>Split</th><th>GP</th>{cols.map(k=><th key={k} className={k===metric?"featured":""}>{labels[k]||k.toUpperCase()+"/G"}</th>)}</tr></thead>
@@ -80,7 +107,7 @@ export default function Inline({result,apply,save,edit,back}:Props){
  })}</tbody></table></div>
  <nav className="spread">{["Show chart","What counted?","Follow up"].map((v,i)=><button key={v} aria-expanded={extra===v} onClick={()=>toggle(extra===v?"":v)}>{["⌁","ⓘ","→"][i]} {extra===v&&!i?"Hide chart":v}</button>)}</nav>
  {extra==="What counted?"&&<div className="subpanel"><p>{describeScope(q,result.identities)}</p><p>With means an appearance for the same team. Without includes games outside roster overlap. Neither proves injury or shared minutes.</p>{rows.map(({label,row})=><p key={label}>{label} · {row.sample.total} {metric.toUpperCase()} ÷ {row.sample.performances} appearances</p>)}<small>Through {result.cutoff} · {result.generation}</small></div>}
- {extra==="Show chart"&&<div className="subpanel">{rows.map(({label,row})=><p key={label}>{label} · {display(row.value,metric)} {unit}<meter min={0} max={Math.max(...rows.map(x=>Number(x.row.value)),1)} value={Number(row.value)}/></p>)}</div>}
- {extra==="Follow up"&&<form className="subpanel" onSubmit={e=>{e.preventDefault();submit(text)}}><label>Follow up<input autoFocus value={text} placeholder="Wins only" onChange={e=>type(e.target.value)}/></label><button>Apply</button>{["In wins","In losses","Assists instead"].map(v=><button key={v} type="button" onClick={()=>submit(v)}>{v}</button>)}{issue&&<p role="alert">{issue}</p>}</form>}
+ {extra==="Show chart"&&<Chart rows={rows} logs={logs} load={(item,reveal)=>expand(item,reveal,!reveal)}/>}
+ {extra==="Follow up"&&<form className="subpanel" onSubmit={e=>{e.preventDefault();submit(text)}}><label>Follow up<input autoFocus value={text} placeholder="Wins only" onChange={e=>type(e.target.value)}/></label><button>Apply</button>{prefs.follow&&["In wins","In losses","Assists instead"].map(v=><button key={v} type="button" onClick={()=>submit(v)}>{v}</button>)}{issue&&<p role="alert">{issue}</p>}</form>}
  </div></div></div>
 }

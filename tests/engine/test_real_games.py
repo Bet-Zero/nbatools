@@ -319,3 +319,48 @@ def test_inline_companion(boxes, player, other, name, partner, metric, outcome):
             }
             assert sum(actual.values()) == team["stats"]["pts"]
     assert observed == {r["game_id"] for r in rows}
+
+
+def test_chart_uses_qualifying_dates_before_paging(boxes):
+    from nbatools.http.search import run_search
+
+    players, winners = boxes
+    teammates = {(p["game_id"], p["team_id"]) for p in players if p["player_id"] == "203954"}
+
+    def sample(present):
+        return [
+            p
+            for p in reversed(players)
+            if int(p["player_id"]) == MAXEY
+            and winners[p["game_id"]] == p["team_id"]
+            and ((p["game_id"], p["team_id"]) in teammates) == present
+        ]
+
+    without, with_ = sample(False), sample(True)
+    _, body = run_search("/query", {"query": "Maxey PPG w/o Embiid in wins in 2025-26"})
+    r = body["result"]
+    for k in ("pts", "ast", "reb"):
+        assert r["differences"][k] == pytest.approx(
+            sum(int(p[k]) for p in without) / len(without)
+            - sum(int(p[k]) for p in with_) / len(with_)
+        )
+    seen = []
+    for offset in range(0, len(without), 7):
+        code, detail = run_search(
+            "/structured-query",
+            {
+                "request": r["request"],
+                "drill": 0,
+                "generation": r["generation"],
+                "offset": offset,
+                "page_size": 7,
+            },
+        )
+        assert code == 200, detail.get("detail")
+        for g in detail["result"]["rows"][0]["value"]:
+            seen.append(g["game_id"])
+            i = next(i for i, p in enumerate(without) if p["game_id"] == g["game_id"])
+            for k in ("pts", "ast", "reb"):
+                expected = sum(int(p[k]) for p in without[i - 4 : i + 1]) / 5 if i >= 4 else None
+                assert g["stats"]["rolling5_" + k] == expected
+    assert seen == [p["game_id"] for p in reversed(without)]

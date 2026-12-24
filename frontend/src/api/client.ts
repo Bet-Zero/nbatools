@@ -344,6 +344,10 @@ export function seasonIdentities(
   })
     .then((data) => {
       if (!validNames(data)) throw Error("Missing names");
+      if(data.clubs) data.players=data.players.map(person=>{
+        const clubs=data.clubs?.[person.id]
+        return Array.isArray(clubs)&&clubs.every(c=>typeof c==="string")?{...person,clubs}:person
+      })
       return data;
     })
     .catch((error) => {
