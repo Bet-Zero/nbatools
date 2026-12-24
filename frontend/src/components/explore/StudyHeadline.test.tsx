@@ -56,6 +56,31 @@ it("keeps every peer leader on a sorted page that displays none of them", () => 
   expect(screen.queryByText(/DAL/)).toBeNull();
 });
 
+it("identifies the two opposing samples from their conditions", () => {
+  const result = {
+    view: "difference",
+    request: {
+      stages: [
+        {
+          name: "a",
+          kind: "games",
+          season: "2025-26",
+          steps: [{ player_id: 42, side: "opponent", state: "missed" }],
+        },
+        {
+          name: "b",
+          kind: "games",
+          season: "2025-26",
+          steps: [{ player_id: 42, side: "opponent", state: "with" }],
+        },
+        { name: "difference", kind: "match", left: "a", right: "b" },
+      ],
+    },
+  } as unknown as StudyResult;
+  expect(sideLabel(result, "a")).toBe("Opponent out");
+  expect(sideLabel(result, "b")).toBe("Opponent played");
+});
+
 it("uses only verified boundaries and actual window sizes, including short sides", () => {
   const result = {
     view: "compare",

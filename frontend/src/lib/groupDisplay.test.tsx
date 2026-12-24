@@ -2,6 +2,7 @@ import { render, fireEvent, screen } from "@testing-library/react";
 import { it, expect, vi } from "vitest";
 import type { Game, GameResult } from "../api/search";
 import Research from "../components/explore/Research";
+import { GameHeadline } from "../components/results/patterns/GameAnswer";
 import { newRequest, shownLog } from "./search";
 import { orderedGroups, groupNames, groupPage } from "./groupDisplay";
 
@@ -101,6 +102,42 @@ const fixture: GameResult = {
   notes: [],
   complete: false,
 };
+
+it("shows separate first places and ties rather than choosing a single overall leader", () => {
+  const result: GameResult = {
+    ...fixture,
+    complete: true,
+    request: {
+      ...fixture.request,
+      group_by: ["player", "team"],
+      analysis: {
+        version: "1",
+        measures: ["avg_pts"],
+        minimums: [],
+        having: [],
+        rank_by: "avg_pts",
+        within: ["team"],
+        top: 1,
+      },
+    },
+    group_count: 3,
+    rows: fixture.rows.slice(0, 3).map((row, i) => ({
+      ...row,
+      rank: 1,
+      tied: i < 2 ? 2 : 1,
+      label: row.player_name + (i < 2 ? " · PHI" : " · BOS"),
+      values: { avg_pts: i < 2 ? 21 : 19.01 },
+    })),
+  };
+  const { container } = render(<GameHeadline result={result} />);
+  const peers = container.querySelector(".peerLeaders")!;
+  expect(peers).toHaveTextContent("Highest points per game by team");
+  expect(peers).toHaveTextContent("First · PHI · Tied");
+  expect(peers).toHaveTextContent("Émile · PHI · Tied");
+  expect(peers).toHaveTextContent("Third · BOS");
+  expect(peers).toHaveTextContent("19.0");
+  expect(peers).not.toHaveTextContent("Fourth");
+});
 
 it("orders only complete selections, keeping uncertain values last and breaking exact ties by original position", () => {
   const sort = { column: "performances", label: "GP", ascending: false };

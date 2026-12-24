@@ -1049,8 +1049,17 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
   const q = r.request,
     first = r.rows[0];
   const partial = (r.display_complete ?? r.complete) === false;
+  const peers = q.analysis?.within ?? [];
+  const within = peers.length && r.drill == null && !!q.rank;
+  const peerMetric = q.analysis?.rank_by;
+  const peerLeaders =
+    within && !partial
+      ? r.rows.filter((x) => x.rank === 1 && placement(r, x).certain)
+      : [];
   const lead =
-    q.analysis && r.rows.find((x) => x.rank === 1 && placement(r, x).certain);
+    !within &&
+    q.analysis &&
+    r.rows.find((x) => x.rank === 1 && placement(r, x).certain);
   const period =
     q.calculation === "total"
       ? first?.evidence?.value_ranges[r.period_measure ?? ""]
@@ -1069,7 +1078,36 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
     <>
       <div className="hero researchHero">
         {partial && <h4>Partial coverage · {coverageText(r)}</h4>}
-        {leaders.length ? (
+        {within && peerMetric && r.group_count && !partial ? (
+          <div className="peerLeaders">
+            <h4>
+              {plural(r.group_count, "qualifying group")} · Separate rankings
+            </h4>
+            <h2>
+              {q.rank === "asc" ? "Lowest" : "Highest"}{" "}
+              {catalog[peerMetric].label.toLowerCase()} by{" "}
+              {peers.map((key) => groupLabels[key].toLowerCase()).join(" and ")}
+            </h2>
+            {peerLeaders.slice(0, 4).map((row, index) => (
+              <div key={index}>
+                <span>
+                  {identity(row)}
+                  {(row.tied ?? 1) > 1 && " · Tied"}
+                </span>
+                <b>{lineValue(row, peerMetric)}</b>
+                {peerMetric !== "games" && (
+                  <small>{row.sample.performances} GP</small>
+                )}
+              </div>
+            ))}
+            {!!(r.has_more || r.offset || peerLeaders.length > 4) && (
+              <small>
+                {peerLeaders.length ? "Preview of first-place results. " : ""}
+                See the table for all groups.
+              </small>
+            )}
+          </div>
+        ) : leaders.length ? (
           <>
             <h4>
               {leaders[0].tied} {singleGame ? "games " : ""}tied for first

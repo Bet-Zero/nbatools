@@ -22,12 +22,11 @@ function cell(r: StudyResult, row: StudyRow, k: string) {
   if (row.values[k] == null) return row.context.empty ? "—" : "Undefined";
   const value = row.values[k];
   // Keep the study table and uncertain histories at inspection precision.
-  if (
-    k.split(".").at(-1) === "avg_pts" &&
-    c.unit === "PTS/G" &&
-    typeof value === "number"
-  )
+  if (c.unit === "PTS/G" && typeof value === "number") {
+    if (value !== 0 && Math.abs(value) < 0.05)
+      return value > 0 ? "<0.1" : "−<0.1";
     return value.toFixed(1);
+  }
   return format(value, c.unit, c.precision);
 }
 function headlineLabel(r: StudyResult, key: string) {
@@ -37,6 +36,7 @@ function headlineLabel(r: StudyResult, key: string) {
     .find((stage) => stage.name === r.view)
     ?.compute?.find((m) => m.id === key);
   if (!formula) return label;
+  if (formula.op === "ratio" && formula.id === "ratio") return unit;
   if (["scaled", "per_minute"].includes(key) && /\/(\d+ )?min$/.test(unit))
     return unit;
   const [a, b] = formula.args ?? [];
@@ -105,7 +105,11 @@ export default function StudyHeadline({
   const step =
     stage.kind === "match" && stage.mode === "benchmark"
       ? "Benchmark comparison"
-      : readable(r.view);
+      : stage.kind === "games" && ["players", "teams"].includes(r.view)
+        ? rank
+          ? "Ranking"
+          : "Game sample"
+        : readable(r.view);
   const unsafe = !r.complete;
   const label = !r.membership_complete
     ? "Qualifying groups may change"
@@ -135,7 +139,28 @@ export default function StudyHeadline({
                   {(row.tied ?? 0) > 1 && " · Tied"}
                 </span>
                 <b>{cell(r, row, rank.column)}</b>
-                {row.values.games != null && (
+                {row.values.games != null && rank.column !== "games" && (
+                  <small>{row.values.games} GP</small>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : !displayed.length &&
+          !rank &&
+          r.complete &&
+          !r.support &&
+          stage.kind === "games" &&
+          !stage.grid &&
+          stage.measures.length &&
+          r.rows.length ? (
+          <div className="peerLeaders">
+            <h2>{headlineLabel(r, stage.measures[0])}</h2>
+            <small>Sample of results · Unranked</small>
+            {r.rows.slice(0, 4).map((row, i) => (
+              <div key={i}>
+                <span>{name(row)}</span>
+                <b>{cell(r, row, stage.measures[0])}</b>
+                {row.values.games != null && stage.measures[0] !== "games" && (
                   <small>{row.values.games} GP</small>
                 )}
               </div>

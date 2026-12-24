@@ -61,6 +61,22 @@ export function poolLabel(r: StudyResult, stage: Stage) {
 const relation = { gt: "After", ge: "From", lt: "Before", le: "Through" };
 
 function splitLabel(s: GameStage) {
+  const opponent = s.steps?.find(
+    (step) =>
+      "player_id" in step &&
+      step.side === "opponent" &&
+      !step.conditions?.length,
+  );
+  if (
+    opponent &&
+    "player_id" in opponent &&
+    s.steps?.filter((step) => "player_id" in step).length === 1
+  )
+    return opponent.state === "missed"
+      ? "Opponent out"
+      : opponent.state === "without"
+        ? "Opponent absent"
+        : "Opponent played";
   if (s.steps?.length !== 1) return;
   const step = s.steps[0];
   if ("wl" in step) return step.wl === "W" ? "Wins" : "Losses";
