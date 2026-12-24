@@ -62,10 +62,23 @@ def _milestone(name, number, stat, tail, notes, resolver, measure=None, side="af
 
 
 def history_line(text, notes, resolver):
+    # Use the same ordered milestone chain for both subject-first and
+    # measure-first versions. Require a count and metric at the boundary.
+    if m := re.fullmatch(
+        rf"how many ({STAT}) (?:per game )?did (.+?) average (before|through|after|from) "
+        rf"(?:reaching )?(\d+) ({STAT})( .+)?",
+        text,
+    ):
+        return _milestone(m[2], m[4], m[5], m[6] or "", notes, resolver, m[1], m[3])
+    if m := re.fullmatch(
+        rf"(.+?) ({STATISTIC}) (before|through|after|from) (?:reaching )?(\d+) ({STAT})( .+)?",
+        text,
+    ):
+        return _milestone(m[1], m[4], m[5], m[6] or "", notes, resolver, m[2], m[3])
     if m := re.fullmatch(rf"when did (.+?) (?:first )?reach (\d+) ({STAT})( .+)?", text):
         return _milestone(m[1], m[2], m[3], m[4] or "", notes, resolver)
     if m := re.fullmatch(
-        rf"({STATISTIC}) for (.+?) (before|through|after|from) reaching (\d+) ({STAT})( .+)?",
+        rf"({STATISTIC}) for (.+?) (before|through|after|from) (?:reaching )?(\d+) ({STAT})( .+)?",
         text,
     ):
         return _milestone(m[2], m[4], m[5], m[6] or "", notes, resolver, m[1], m[3])

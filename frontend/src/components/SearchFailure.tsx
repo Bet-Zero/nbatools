@@ -11,7 +11,7 @@ const titles = {
 };
 
 interface Props {
-  issue: { code: string; message: string };
+  issue: { code: string; message: string;problem?:import("../api/types").SearchProblem };
   onRetry: () => void;
 }
 
@@ -34,7 +34,7 @@ export default function SearchFailure({ issue, onRetry }: Props) {
   }
   return (
     <Card role="alert" depth="card" padding="md" className={styles.message}>
-      <h2>{titles[issue.code as keyof typeof titles]}</h2>
+      <h2>{issue.problem?.kind==="wording"?"Check this wording":titles[issue.code as keyof typeof titles]}</h2>
       <p>{issue.message}</p>
     </Card>
   );

@@ -292,6 +292,7 @@ def games(group: pd.DataFrame) -> tuple[Game, ...]:
         for k in (
             *BOX,
             "margin",
+            "season",
             "presence_state",
             "clutch_events",
             "assisted_fgm",

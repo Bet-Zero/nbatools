@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 import { fetchBox, type GameBox } from "../../api/client";
-import type { Game, GameResult } from "../../api/search";
+import type { Game, GameResult,GameRequest } from "../../api/search";
 import { describeScope } from "../../lib/search";
 
 import { gameValue } from "./logs";
@@ -26,7 +26,18 @@ const categories = {
   More: ["oreb", "dreb", "pf", "plus_minus"],
 };
 const formatted = (n: number | null | undefined) =>
-  n == null ? "—" : Number(n.toFixed(1));
+  n == null ? "—" : n!==0&&Math.abs(n)<0.05?"<0.1":Number(n.toFixed(1));
+type GameOrigin=GameResult|{generation:string;request:Pick<GameRequest,"season"|"season_type">;caption:string}
+
+export function BoxLink({result,games,game}:{result:GameOrigin;games:Game[];game:Game}){
+ const [selected,open]=useState<number|null>(null)
+ const close=useCallback(()=>open(null),[])
+ const at=games.indexOf(game)
+ if(at<0||!/^00[24]\d{7}$/.test(game.game_id))return null
+ return <span className="explore"><button type="button" className="boxLink" aria-label={"Full box score for "+game.game_id+" "+game.game_date} onClick={()=>{history.pushState({...history.state,nbaBox:true},"");open(at)}}>Box score</button>
+ {selected!=null&&<Box games={games} index={selected} result={result} setIndex={open} close={close}/>}</span>
+}
+
 export function Box({
   games,
   index,
@@ -37,7 +48,7 @@ export function Box({
   games: Game[];
   index: number;
   setIndex: (i: number) => void;
-  result: GameResult;
+  result: GameOrigin;
   close: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -114,11 +125,11 @@ export function Box({
         {g.game_date} · {result.request.season_type} · Final
       </small>
       <h2>
-        {g.team_abbr} {g.stats?.team_pts} – {g.stats?.opp_pts}{" "}
+        {g.team_abbr} {box?.teams.find(t=>t.id===g.team_id)?.stats.pts??g.stats?.final_team_pts??(!g.stats?.period?g.stats?.team_pts:null)??"…"} – {box?.teams.find(t=>t.id===g.opponent_team_id)?.stats.pts??g.stats?.final_opp_pts??(!g.stats?.period?g.stats?.opp_pts:null)??"…"}{" "}
         {g.opponent_team_abbr}
       </h2>
       <p>
-        {g.player_name} · {g.wl === "W" ? "Win" : "Loss"} · {g.venue}
+        {g.player_name&&g.player_name+" · "}{g.wl === "W" ? "Win" : "Loss"} · {g.venue}
       </p>
       {g.participants?.map((p) => (
         <p key={p.player_id}>
@@ -136,7 +147,9 @@ export function Box({
       ))}
       <details>
         <summary>Why it counted</summary>
-        {describeScope(result.request, result.identities)} · Game {g.game_id}
+        {"caption" in result?result.caption:describeScope(result.request, result.identities)}
+        {g.stats?.period?" · "+g.stats.period+" "+g.stats.period_result:""}
+        {Object.entries(g.stats||{}).filter(([key])=>key.startsWith("diff_")||key==="matched_test").map(([k,v])=><span key={k}> · {k.replace("diff_","Δ ").replace("matched_test","Matched")} {v}</span>)} · Game {g.game_id}
       </details>
       {error ? (
         <p role="alert">
@@ -204,7 +217,7 @@ export function Box({
               <h3>
                 {t.abbr} · {t.venue}
               </h3>
-              <div className="pan">
+              <div className="pan" role="region" aria-label={t.abbr+" box score"} tabIndex={0}>
                 <table>
                   <thead>
                     <tr>
@@ -227,7 +240,7 @@ export function Box({
                         className={p.id === g.player_id ? "featured" : ""}
                       >
                         <th>
-                          {p.name} {p.role}
+                          {p.name} {p.role&&<small>{p.role}</small>}
                         </th>
                         {p.participation === "played" ? (
                           fields.map((k) => (

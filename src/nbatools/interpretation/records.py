@@ -199,6 +199,8 @@ def record_line(text, resolver):
         words = _COLLECTION.sub(" ", words, count=1)
     words = line_words(" ".join(words.split()))
     words = re.sub(r"\btotal shots\b", "total fga", words)
+    if result and re.search(r"\b(?:efg_pct|fg_pct)\b", words):
+        words = re.sub(r"\b(minimum|min|at least) (\d+) attempts\b", r"\1 \2 fga", words)
     area = _AREA.search(words)
     shots = bool(area or re.search(r"\b(?:on|from) (?:all )?shots\b", words))
     clutch = bool(re.search(r"\bclutch\b", words))

@@ -168,7 +168,9 @@ export interface QueryResponse {
   result: ResultPayload;
 }
 
+export type SearchProblem = {kind:"wording"|"choice"|"operation"|"evidence"|"version";clause?:string}
 export interface ErrorResponse {
+  problem?:SearchProblem;
   ok: false;
   error: string;
   detail: string | null;

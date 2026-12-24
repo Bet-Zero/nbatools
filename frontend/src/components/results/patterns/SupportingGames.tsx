@@ -1,3 +1,4 @@
+import {BoxLink} from "../../explore/Games"
 import catalog from "../../../api/statLines.json";
 import { useId, useState } from "react";
 import type { Game, GameResult } from "../../../api/search";
@@ -86,7 +87,7 @@ export default function SupportingGames({
       header: "Date · ID",
       minWidth: "0",
       render: (game) => (
-        <button
+        <><button
           type="button"
           className={styles.player}
           aria-expanded={open === game}
@@ -97,7 +98,7 @@ export default function SupportingGames({
           <time dateTime={game.game_date}>{game.game_date}</time>
           <small className={styles.detail}>{game.game_id}</small>
           {mixed && <small className={styles.detail}>{game.player_name}</small>}
-        </button>
+        </button><BoxLink result={result} games={games} game={game}/></>
       ),
     },
     {

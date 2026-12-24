@@ -45,8 +45,19 @@ def _serve_page(page: Page) -> dict:
     return _HISTORY.submit(copy_context().run, run).result()
 
 
-def failure(status: int, code: str, detail: str) -> tuple[int, dict]:
-    return status, {"ok": False, "error": code, "detail": detail}
+def failure(status: int, code: str, detail: str, *, clause=None) -> tuple[int, dict]:
+    response = {"ok": False, "error": code, "detail": detail}
+    kind = {
+        "clarification": "choice",
+        "unsupported": "operation",
+        "missing_evidence": "evidence",
+        "generation_changed": "version",
+    }.get(code)
+    if clause:
+        response["problem"] = {"kind": "wording", "clause": clause}
+    elif kind:
+        response["problem"] = {"kind": kind}
+    return status, response
 
 
 def run_search(endpoint: str, body: dict) -> tuple[int, dict]:
@@ -85,7 +96,7 @@ def run_search(endpoint: str, body: dict) -> tuple[int, dict]:
             except Clarification as exc:
                 return failure(422, "clarification", str(exc))
             except Unsupported as exc:
-                return failure(422, "unsupported", str(exc))
+                return failure(422, "unsupported", str(exc), clause=getattr(exc, "clause", None))
             page = Page(request=request)
         else:
             try:

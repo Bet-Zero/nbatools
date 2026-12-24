@@ -1,3 +1,4 @@
+import {BoxLink} from "../explore/Games"
 import SourceRecord from "./SourceRecord";
 import type { SearchPage } from "../../api/search";
 import {name,columnLabel,format} from "../../lib/studyDisplay"
@@ -93,13 +94,14 @@ function Abbreviated({ row, shape }: { row: StudyRow; shape?: Shape }) {
 }
 
 function Evidence({
-  record,
+  result,record,
   sources,
 }: {
-  record: Support;
+  result:StudyResult;record: Support;
   sources: Map<string, Shape>;
 }) {
   const g = record.game;
+  const stage=result.request.stages.find(s=>s.name===record.stage)
   return (
     <article className={styles.box}>
       <strong>
@@ -107,6 +109,7 @@ function Evidence({
         {g && " · " + g.game_date + " · " + (g.player_name ?? g.team_abbr)}
       </strong>
       {g && <SourceRecord record={record} game={g} />}
+      {g&&stage?.kind==="games"&&<BoxLink game={g} games={[g]} result={{generation:result.generation,request:stage,caption:record.stage+" · "+describeStage(stage,sources.get(record.stage))+(result.support?.scope?" · "+result.support.scope:"")}}/>}
       {record.rating && <Abbreviated row={record.rating} />}
       {record.links?.map((l) => (
         <div key={l.stage}>
@@ -443,7 +446,7 @@ export default function StudyAnswer({
             <h3>Supporting records · {r.support.count}</h3>
             <div className={styles.records}>
               {r.support.records.map((record, i) => (
-                <Evidence key={i} record={record} sources={sources} />
+                <Evidence key={i} result={r} record={record} sources={sources} />
               ))}
             </div>
           </>

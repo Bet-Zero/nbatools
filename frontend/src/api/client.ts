@@ -56,8 +56,9 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const requestId =
     res.headers?.get("X-Request-ID") ?? res.headers?.get("X-Vercel-Id") ?? undefined;
   const retryAfter = retryAfterSeconds(res.headers?.get("Retry-After"));
-  const failure = (message: string, code: string) =>
-    new ApiRequestError(message, code, res.status, requestId, retryAfter);
+  const search=url==="/query"||url==="/structured-query";
+  const failure = (message: string, code: string,problem?:ErrorResponse["problem"]) =>
+    new ApiRequestError(search&&(code==="invalid_response"||code==="http_error"||res.status>=500&&code!=="execution_timeout")?"The search service could not provide an answer. Try again.":message, code, res.status, requestId, retryAfter,problem);
   let data: unknown = null;
 
   if (body.trim()) {
@@ -76,7 +77,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 
   if (!res.ok) {
     if (isErrorResponse(data)) {
-      throw failure(data.detail ?? data.error ?? `HTTP ${res.status}`, data.error ?? "http_error");
+      throw failure(data.detail ?? data.error ?? `HTTP ${res.status}`, data.error ?? "http_error",data.problem);
     }
     if (res.status === 504) {
       throw failure("The server timed out before it returned an answer.", "execution_timeout");
@@ -364,13 +365,23 @@ export interface GameBox {
   generation:string; game_id:string; date:string; note?:string;
   teams:{id:number; abbr:string; venue:string;periods?:Stats; stats:Stats; players:{id:number;name:string;role?:string;participation:string;stats:Stats}[]}[]
 }
-export async function fetchBox(game:Game, scope:GameRequest, generation:string,signal:AbortSignal) {
+const boxes=new Map<string,GameBox>()
+export async function fetchBox(game:Game, scope:Pick<GameRequest,"season"|"season_type">, generation:string,signal:AbortSignal) {
   const {game_id}=game
-  const {box}=await request<{box:GameBox}>("/structured-query",{
+  const season=game.stats?.season??scope.season
+  const key=JSON.stringify([generation,season,scope.season_type,game_id])
+  const cached=boxes.get(key)
+  const {box}=cached?{box:cached}:await request<{box:GameBox}>("/structured-query",{
     method:"POST",headers:{"Content-Type":"application/json"},signal,
-    body:JSON.stringify({box:{generation,game_id,season:scope.season,season_type:scope.season_type}})
+    body:JSON.stringify({box:{generation,game_id,season,season_type:scope.season_type}})
   })
   if(box?.generation!==generation || box.game_id!==game_id || box.date!==game.game_date || box.teams?.length!==2 || ![game.team_id,game.opponent_team_id].every(id=>box.teams.some(t=>t.id===id && validStats(t.stats) && Array.isArray(t.players)&&t.players.every(p=>typeof p.name==="string"&&validStats(p.stats))))) throw Error("The game could not be verified. Refresh the search.")
+  const team=box.teams.find(t=>t.id===game.team_id)!,opponent=box.teams.find(t=>t.id===game.opponent_team_id)!
+  if(team.id===opponent.id||typeof team.stats.pts!=="number"||typeof opponent.stats.pts!=="number"||team.stats.pts===opponent.stats.pts||(team.stats.pts>opponent.stats.pts)!==(game.wl==="W")||box.teams.some(t=>t.periods&&!validStats(t.periods)))throw Error("The final did not match the selected game.")
+  if(!cached&&!signal.aborted){
+    boxes.set(key,box)
+    if(boxes.size>12)boxes.delete(boxes.keys().next().value!)
+  }
   return box
 }
 

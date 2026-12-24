@@ -69,3 +69,22 @@ def test_exact_sample_is_an_aggregate_condition():
     ]
     assert q.analysis.rank_by == "avg_pts" and not q.analysis.minimums
     assert not q.steps
+
+
+def test_period_and_boundary_short_forms_keep_earlier_conditions_and_denominators():
+    checks, period = ask("Q4 eFG% in wins after losing Q3 minimum 40 attempts").stages
+    assert (checks.period, checks.subject, checks.steps[0].strict_max) == ("Q3", "team", True)
+    assert period.period == "Q4" and period.steps[0].wl == "W"
+    assert [(r.minimum, r.stat) for r in period.minimums] == [(40, "fga")]
+    q = ask("Houston Q2 attempts")
+    assert (q.period, q.calculation, q.metric) == ("Q2", "total", "fga")
+    assert ask("Maxey PPG before 199 points") == ask(
+        "How many points did Maxey average before 199 points?"
+    )
+    assert ask("Maxey PPG before 199 points") == ask("PPG for Maxey before reaching 199 points")
+
+
+def test_explicit_three_player_list_keeps_measure_order():
+    q = ask("Compare Davis, Maxey, and Embiid APG and PPG")
+    assert q.player_ids == (3, 1, 2)
+    assert q.analysis.measures == ("avg_ast", "avg_pts") and not q.steps

@@ -18,6 +18,16 @@ class Unsupported(ValueError):
     """An expressed condition cannot be represented safely."""
 
 
+class Unresolved(Unsupported):
+    """An unrecognized word group, distinct from an unsupported operation."""
+
+    def __init__(self, clause: str):
+        self.clause = clause[:120]
+        super().__init__(
+            f"Could not resolve “{self.clause}”. Check the name or edit that condition."
+        )
+
+
 def player_id(phrase: str, *, season: str | None = None) -> int | None:
     """Resolve a complete mention without choosing among people with the same name."""
     name = entity_resolution.resolve_player(phrase)

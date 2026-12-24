@@ -140,3 +140,11 @@
 .hero.paired:after{display:none}
 .paired .crest{border-color:var(--person);color:var(--person)}
 @media(max-width:355px){.toplinks{gap:3px}.askLine .wording{font-size:12px}.explore .evidence>nav button{gap:2px}.evidence>nav svg{width:13px}}
+.explore button.boxLink{font-size:12px;color:var(--accent);display:block;min-height:44px}
+.gameBox .pan :is(td,th){padding:3px 6px}
+.gameBox .pan th small{display:block;font-size:10.5px}
+.gameBox .pan th:first-child{padding-left:0}
+.gameBox .pan tr:last-child th,.gameBox .pan tr:last-child td{font-weight:700}
+.gameBox .pan th:first-child{max-width:155px;white-space:normal}
+.gameBox .pan thead th{min-width:40px}
+@media(max-width:500px){.gameBox{padding:12px}.gameBox .pan th:first-child{min-width:104px;max-width:117px}.gameBox .pan th:first-child small{line-height:1.1}.gameBox .pan thead th:not(:first-child){min-width:35px}.gameBox .pan :is(td,th){padding:4px}}

@@ -18,6 +18,7 @@ interface Snapshot {
 }
 
 interface Failure {
+  problem?:ApiRequestError["problem"];
   message: string;
   code: string;
   page: SearchInput;
@@ -172,7 +173,7 @@ export default function useSearch({ restore, record }: Options) {
                 "invalid_response",
               );
       setFailure({
-        message: problem.message,
+        message: problem.message,problem:problem.problem,
         code: problem.code,
         page,
         action,

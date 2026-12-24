@@ -400,7 +400,8 @@ def study_line(text, resolver):
         r"gains?|increases?|difference|change|ratio|rest advantage|"
         r"triple double|head to "
         r"head|defenses|offenses|stretch|appearances?|running|reach|reaching|team "
-        r"games|calendar days)\b",
+        r"games|calendar days|(?:before|through|after|from) "
+        r"\d+ (?:points?|assists?|rebounds?|pts|ast|reb))\b",
         text,
     ):
         return None

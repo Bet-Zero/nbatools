@@ -319,6 +319,10 @@ def subjects(
     if end_season:
         season = None
     text, names = _mentions(text, resolver, scope, season, competition)
+    if len(names) >= 2 and re.search(r"\b(?:compare|comparison|stats|statistics)\b", text):
+        # Normalization drops punctuation. Adjacent *resolved* names in a
+        # comparison are a list, not a team-presence condition.
+        text = re.sub(r"(@\d+) (?=@\d+)", r"\1 and ", text)
     if lineup:
         scope.team = True
         scope.players = [pid for pid, _ in names]

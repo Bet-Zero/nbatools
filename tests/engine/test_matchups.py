@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date
 
 import pandas as pd
@@ -96,7 +97,7 @@ def test_reciprocal_cells_and_absent_team_fact():
     assert cells[b, c]["unknown"] == cells[b, c]["wins"] == cells[b, c]["losses"] == 0
     for (x, y), cell in cells.items():
         assert cells[y, x]["wins"] == cell["losses"]
-    data.rows.drop(index=1, inplace=True)
+    data = replace(data, rows=data.rows.drop(index=1))
     incomplete = paired_result(q, data)
     assert not incomplete.complete and incomplete.matchup["unresolved"] == 1
     assert sum(x["unknown"] for x in incomplete.matchup["cells"]) == 2

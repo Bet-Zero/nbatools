@@ -14,6 +14,7 @@ from nbatools.interpretation.context import extract_basis, extract_context
 from nbatools.interpretation.language import (
     Clarification,
     Resolver,
+    Unresolved,
     Unsupported,
     normalize,
     player_id,
@@ -78,7 +79,8 @@ class _Slots:
 
 
 def _consume(words: list[str], slots: _Slots):
-    for word in words:
+    unresolved = []
+    for i, word in enumerate(words):
         if word == "record":
             slots.modes.append("record")
         elif word in _STATS:
@@ -111,9 +113,13 @@ def _consume(words: list[str], slots: _Slots):
         elif word in {"compare", "comparison"}:
             slots.comparison = True
         elif word not in _LINKS:
-            raise Unsupported(
-                f"Could not resolve “{word[:60]}”. Check the name or edit that condition."
-            )
+            unresolved.append(i)
+    if unresolved:
+        start = unresolved[0]
+        stop = start + 1
+        while stop in unresolved:
+            stop += 1
+        raise Unresolved(" ".join(words[start:stop]))
 
 
 def interpret(
@@ -141,6 +147,11 @@ def _translate(query: str, resolver: Resolver):
         raise Unsupported("Use names and write against to identify an opponent.")
     if re.search(r"\b(?:(?:point|shooting) guards?|(?:power|small) forwards?)\b", text):
         raise Unsupported("Position evidence covers guards, forwards and centers.")
+    # Unqualified period shot attempts use the box-score FGA basis. A
+    # specific three or free throw attempt phrase must keep its own unit.
+    text = re.sub(
+        r"\b(q[1-4]|[12]h|(?:first|second|third|fourth) quarter) attempts\b", r"\1 total fga", text
+    )
     from nbatools.interpretation.matchups import matchup_line
     from nbatools.interpretation.stat_lines import stat_line
     from nbatools.interpretation.studies import study_line

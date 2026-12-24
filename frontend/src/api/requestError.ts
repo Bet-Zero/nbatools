@@ -1,5 +1,7 @@
+import type {SearchProblem} from "./types";
 export class ApiRequestError extends Error {
   readonly code: string;
+  readonly problem?:SearchProblem;
   readonly status?: number;
   readonly requestId?: string;
   readonly retryAfterSeconds?: number;
@@ -9,11 +11,11 @@ export class ApiRequestError extends Error {
     code: string,
     status?: number,
     requestId?: string,
-    retryAfterSeconds?: number,
+    retryAfterSeconds?: number,problem?:SearchProblem,
   ) {
     super(message);
     this.name = "ApiRequestError";
-    this.code = code;
+    this.code = code;this.problem=problem;
     this.status = status;
     this.requestId = requestId;
     this.retryAfterSeconds = retryAfterSeconds;

@@ -1108,3 +1108,20 @@ def test_unsupported_passer_denominator_has_a_safe_explanation(monkeypatch):
         result = both("/structured-query", dict(version="2", stages=[scope]), 422)
         assert result["error"] == "unsupported"
         assert "Misses have no credited passer" in result["detail"] and "points" in result["detail"]
+
+
+def test_safe_wording_failure_distinct_from_clarification_and_calculation(monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    question = "Who scored the most points in 2025-26 with dunk touchdowns?"
+    for endpoint, message in [
+        ("/query", {"query": question}),
+        ("/structured-query", {"interpret": question}),
+    ]:
+        issue = both(endpoint, message, 422)
+        assert issue["error"] == "unsupported"
+        assert issue["problem"] == {"kind": "wording", "clause": "dunk touchdowns"}
+        assert "result" not in issue
+    choice = both("/query", {"query": "Best shooter in 2024-25"}, 422)
+    assert choice["problem"] == {"kind": "choice"}

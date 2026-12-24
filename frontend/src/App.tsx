@@ -1,3 +1,4 @@
+import {ApiRequestError} from "./api/requestError"
 import Icon from "./components/explore/Icon"
 import {definitionText,isDefinition,readDefinition} from "./lib/definitionText"
 import { Activity, useEffect, useRef, useState } from "react";
@@ -41,7 +42,15 @@ export default function App() {
   const [removed,remember]=useState<SavedQuery>()
   const handoff=useRef<AbortController|null>(null)
   const [transfer,setTransfer]=useState("")
+  const [unresolved,flag]=useState("")
+  function revised(clause?:string){
+    if(typeof clause!=="string"||!clause)return null
+    const phrase=clause.toLowerCase(),full=draft.toLowerCase(),i=full.indexOf(phrase)
+    if(i<0||i!==full.lastIndexOf(phrase))return null
+    return (draft.slice(0,i)+draft.slice(i+clause.length)).trim()
+  }
   async function transferDraft(){
+    flag("")
     handoff.current?.abort()
     const control=new AbortController()
     handoff.current=control
@@ -49,7 +58,10 @@ export default function App() {
     try{
       const request=isDefinition(draft)?readDefinition(draft):await interpretQuestion(draft,AbortSignal.any([control.signal,AbortSignal.timeout(18000)]))
       if(!control.signal.aborted){openForm(request);setTransfer("Definition loaded. Your original text is retained.")}
-    }catch(e){if(!control.signal.aborted)setTransfer(e instanceof Error?e.message:"Check the wording.")}
+    }catch(e){if(!control.signal.aborted){
+      if(e instanceof ApiRequestError&&e.problem?.kind==="wording")flag(e.problem.clause??"")
+      setTransfer(e instanceof Error?e.message:"Check the wording.")
+    }}
   }
   const [editing,retain]=useState<string>()
   const [original,preserve]=useState<string>()
@@ -291,6 +303,7 @@ export default function App() {
           {["Player","Team","Leaders"].map((name,i)=><button key={name} onClick={()=>{const subject=i===1?"team":"player";openForm({...newRequest(),subject,group_by:subject,rank:i===2?"desc":null})}}>{name}</button>)}</div>}
           {builder&&!current&&!changing&&draft.trim()&&<div className="handoff"><p>Original question · {draft}</p><button type="button" onClick={transferDraft}>Use my question in Guided</button> <span role="status">{transfer||"Your independent builder draft is open."}</span>
           {!!transfer&&!transfer.startsWith("Definition loaded")&&<><button onClick={()=>loadDraft(draft)}>Revise wording</button>
+          {revised(unresolved)&&<button onClick={()=>{const next=revised(unresolved)!;loadDraft(next);preserve(draft)}}>Remove “{unresolved}” and review</button>}
           <button onClick={()=>{handoff.current?.abort();setTransfer("")}}>Keep my independent draft</button></>}</div>}
           {builder&&!current&&!changing&&<Button size="sm" onClick={()=>setPair(!pair)}>{pair?"Return to builder":"Team matchups"}</Button>}
           {builder&&!current&&pair&&<PairEditor busy={busy} run={runGuided}/>}
@@ -385,6 +398,7 @@ export default function App() {
         {busy && <><Loading /><button onClick={cancel}>Cancel</button></>}
         {current&&(busy||failure)&&<strong>Previous answer</strong>}
         {failure && <SearchFailure issue={failure} onRetry={retry} />}
+        {!current&&!builder&&failure?.problem?.kind==="wording"&&revised(failure.problem.clause)&&<button className="notice" onClick={()=>{const next=revised(failure.problem?.clause)!;loadDraft(next);preserve(draft)}}>Remove “{failure.problem.clause}” and review</button>}
         {current&&failure&&<button className="notice" onClick={cancel}>Return to previous answer</button>}
         {current &&
           (board?<Board key={key} steps={steps} apply={request=>{notify("");void search({request,generation:board.generation},"edit")}} refresh={()=>void search({request:board.request})} result={board} wording={question.query} back={back} edit={()=>editSearch(board.request)} bookmarked={duplicate} save={bookmark} ask={query=>{setDraft(query);setLoaded(null);setBuilder(false);void search({query})}}/>:!("view" in current)&&current.matchup&&current.drill==null?<Matchups key={key} result={current}/>:compact?<Inline wording={source&&"query" in source?source.query:wordingFor(compact)} steps={steps} ask={query=>{setBuilder(false);setLoaded(null);setDraft(query);void search({query})}} key={key} result={compact} edit={()=>editSearch(compact.request)} bookmarked={duplicate} save={bookmark} back={back} apply={request=>{notify("");void search({request,generation:compact.generation},"edit")}}/>:"view" in current ? (
