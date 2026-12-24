@@ -72,6 +72,15 @@ def stat_line_cue(text):
 
 def stat_line(text):
     """Return None unless a stat-line cue warrants taking ownership of the question."""
+    if re.search(r"\b(?:for|of) (?:each|every) (?:player|team)\b", text):
+        # A measure of each team means team rows. A player leaderboard
+        # *within* each team keeps its explicit player and team dimensions.
+        if match := re.fullmatch(
+            rf"(?:show |list )?(?:the )?((?:(?:{_MODE}) )?{STAT}(?: per game)?"
+            rf"(?: (?:and )?{STAT}(?: per game)?)*) (?:for|of) (?:each|every) (player|team)(.*)",
+            line_words(text),
+        ):
+            return _read_line(f"{match[2]}s by {match[1]}{match[3]}")
     population = re.search(r"\b(?:players|teams|who|stat lines?)\b", text)
     if not population and not re.match(r"^(?:top|bottom) \d+ ", text):
         return None
@@ -101,6 +110,7 @@ def stat_line(text):
 def _read_line(text, *, game_ids=None, attributes=None, game_filters=None):
     notes = []
     text, calendar = extract_calendar(text, notes, game_ids or [])
+    text = re.sub(r"\b(?:at home|on the road)\b", lambda m: m[0].split()[-1], text)
     conditions = []
     if attributes:
         text = attributes.bind(text, conditions)

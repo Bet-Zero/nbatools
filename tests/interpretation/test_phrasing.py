@@ -209,6 +209,40 @@ def test_action_shorthand_distinguishes_passes_from_attempts():
         read("Which shooter passer pairs made the most corner three point attempts" + scope)
 
 
+def test_rank_size_and_direction_apply_to_the_requested_subject():
+    (each,) = read(
+        "Which four players recorded the fewest rebounds per game in each half in 2024-25?"
+    ).stages
+    assert each.period == "halves" and each.by == ("player", "period")
+    assert each.rank.top == 4 and each.rank.within == ("period",) and each.rank.order == "asc"
+    assert each.rank.column == "avg_reb"
+    scope = " in games 0022500003,0022500622"
+    (pairs,) = read(
+        "Rank the top six passer and shooter duos in assisted left corner threes made" + scope
+    ).stages
+    assert pairs.by == ("player", "passer") and pairs.rank.top == 6
+    assert pairs.shots.zone == "left_corner" and pairs.rank.column == "total_fg3m"
+    assert pairs.game_ids == ("0022500003", "0022500622")
+    (teams,) = read("Which teams led in clutch turnovers and points" + scope + "? Top 3").stages
+    assert teams.subject == "team" and teams.measures == ("total_tov", "total_pts")
+    assert teams.rank.top == 3 and teams.rank.column == "total_tov"
+    rate = read("Top 3 teams by clutch points per game" + scope)
+    assert rate.basis == "clutch" and rate.calculation == "average"
+    with pytest.raises((Clarification, Unsupported)):
+        read("Which three players hit the most right corner threes" + scope + ", bottom four")
+
+
+def test_distributive_for_each_wording_binds_the_subject_and_filters():
+    teams = read("Give me the FG% and PPG of every team at home in 2024-25")
+    assert teams.subject == teams.group_by == "team" and teams.steps[0].venue == "home"
+    assert teams.analysis.measures == ("fg_pct", "avg_pts")
+    people = read("Show assists per game for each player on the road in 2023-24")
+    assert people.subject == people.group_by == "player" and people.steps[0].venue == "away"
+    assert people.analysis.measures == ("avg_ast",)
+    with pytest.raises((Clarification, Unsupported)):
+        read("The PPG of each player only on Thursdays in 2024-25")
+
+
 @pytest.mark.parametrize(
     "question",
     [

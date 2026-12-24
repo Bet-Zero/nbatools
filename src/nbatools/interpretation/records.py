@@ -162,30 +162,43 @@ def _apply_result(stage, result, notes):
 
 def _record_words(text: str) -> str:
     """Bind the actor of a superlative, the grain and how the stat is measured."""
+    duo = r"(?:shooter (?:and )?passer|passer (?:and )?shooter) (?:duos?|pairs?|combinations?)"
     text = re.sub(
         r"^(top|bottom) (players|teams) by ",
         lambda m: m[2] + " " + ("descending" if m[1] == "top" else "ascending") + " by ",
         text,
     )
-    text = re.sub(
-        r"^(which|what) (?:shooter (?:and )?passer|passer (?:and )?shooter) "
-        r"(?:duos?|pairs?|combinations?) (?:had|hit|made|recorded) (?:the )?(most|fewest) ",
-        lambda m: ("top" if m[2] == "most" else "bottom") + " 1 players by shooter and passer by ",
-        text,
-    )
     if m := re.match(
-        r"^(who|(?:which|what) (?:teams?|players?)) (?:had|hit|made|recorded|scored|put up) "
-        r"(?:the )?(most|fewest) (.+)",
+        rf"^(?:who|(?:which|what) (?:(\d+) )?(teams?|players?|{duo})) "
+        r"(?:had|hit|made|recorded|scored|put up) (?:the )?(most|fewest) (.+)",
         text,
     ):
-        subject = "teams" if "team" in m[1] else "players"
-        what = m[3]
-        if "scored" in m[0][: m.start(3)] and re.match(r"(?:per game|in |for |each )", what):
+        subject = m[2] or "players"
+        subject = {"team": "teams", "player": "players"}.get(subject, subject)
+        what = m[4]
+        if "scored" in m[0][: m.start(4)] and re.match(r"(?:per game|in |for |each )", what):
             what = "points " + what
-        text = ("top" if m[2] == "most" else "bottom") + " 1 " + subject + " by " + what
+        direction = "top" if m[3] == "most" else "bottom"
+        text = f"{direction} {m[1] or '1'} {subject} by {what}"
+    text = re.sub(
+        rf"^((?:top|bottom) \d+) {duo} (?:by|in|for) ",
+        r"\1 players by shooter and passer by ",
+        text,
+    )
     if "clutch" in text:
         # Unqualified volume over a set of actions is a sum of the
         # matching credits. Keep per-game and percentage wording explicit.
+        if m := re.fullmatch(
+            r"(?:who led (teams|players)|(?:which|what) (teams|players) led) in (.+?)(?: top (\d+))?",
+            text,
+        ):
+            text = f"top {m[4] or '1'} {m[1] or m[2]} by {m[3]}"
+        text = re.sub(
+            r"^((?:top|bottom) \d+ (?:players|teams)) (?:in|by) "
+            r"(?=clutch (?:pts|points|turnovers?|tov|threes)\b(?! per game))",
+            r"\1 by total ",
+            text,
+        )
         if m := re.fullmatch(r"(?:show|list|rank) (.+) (?:by|for each) (team|player)( .*)?", text):
             what = line_words(m[1])
             if re.fullmatch(
