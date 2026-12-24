@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { displayPage } from "../lib/collection";
+import { displayPage, localStudyPage } from "../lib/collection";
 import { ApiRequestError } from "../api/requestError";
 import type { SearchResult } from "../api/study";
 import type { SearchInput } from "../api/search";
@@ -13,6 +13,7 @@ interface Snapshot {
   source: SearchInput;
   scroll?: number;
   focusIndex?: number;
+  sortedBy?: string;
   parent?: string;
   ancestors?: string[];
 }
@@ -67,6 +68,18 @@ export default function useSearch({ restore, record, pageSize = 25 }: Options) {
   useEffect(() => {
     if (busy || (!view && !failure)) return;
     const frame = requestAnimationFrame(() => {
+      const sorted =
+        view?.sortedBy &&
+        Array.from(
+          region.current?.querySelectorAll<HTMLButtonElement>(
+            "button[data-column]",
+          ) ?? [],
+        ).find((b) => b.dataset.column === view.sortedBy);
+      if (!failure && sorted) {
+        sorted.focus({ preventScroll: true });
+        sorted.scrollIntoView?.({ block: "center", inline: "center" });
+        return;
+      }
       const prior = view?.focusIndex;
       const origin =
         !failure && prior != null && prior >= 0
@@ -118,6 +131,13 @@ export default function useSearch({ restore, record, pageSize = 25 }: Options) {
     const key = crypto.randomUUID();
     const entry: Snapshot = {
       key,
+      ...(action === "page" &&
+      view &&
+      "view" in view.result &&
+      "view" in result &&
+      result.order_by !== view.result.order_by
+        ? { sortedBy: result.order_by?.replace(/^-/, "") }
+        : {}),
       result,
       source:
         action === "edit" || action === "new" || action === "shared" || !view
@@ -136,7 +156,12 @@ export default function useSearch({ restore, record, pageSize = 25 }: Options) {
     };
     // Browser history holds only an opaque key. Drafts and data stay in memory.
     if (opening && entry.parent) {
-      trail.current.set(entry.parent, { ...view, scroll, focusIndex });
+      trail.current.set(entry.parent, {
+        ...view,
+        scroll,
+        focusIndex,
+        sortedBy: undefined,
+      });
       window.history.pushState({ nbaView: key }, "", window.location.pathname);
     } else {
       window.history.replaceState(
@@ -178,7 +203,10 @@ export default function useSearch({ restore, record, pageSize = 25 }: Options) {
           );
         }
       }
-      const result = await displayPage(page, pageSize, controller.signal);
+      const local =
+        action === "page" ? localStudyPage(view?.result, page) : undefined;
+      const result =
+        local ?? (await displayPage(page, pageSize, controller.signal));
       if (active.current !== controller) return;
       if (controller.signal.aborted)
         throw new DOMException("Timed out", "AbortError");

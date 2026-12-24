@@ -30,6 +30,12 @@ class Page(BaseModel):
 
     request: StudyRequest | AnalysisRequest | PlayerGameRequest
     view: Name | None = None
+    order_by: str | None = Field(
+        default=None,
+        max_length=97,
+        pattern=r"^-?[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$",
+        description="Study column. Prefix with - for descending order. Unknown values last.",
+    )
     generation: str | None = Field(default=None, min_length=1, max_length=160)
     offset: int = Field(default=0, strict=True, ge=0, le=1_000_000)
     page_size: int = Field(default=20, strict=True, ge=1, le=50)
@@ -42,7 +48,17 @@ class Page(BaseModel):
             or self.view not in {s.name for s in self.request.stages}
         ):
             raise ValueError("Select an existing stage")
-        if (self.view or self.offset or self.drill is not None) and not self.generation:
+        if self.order_by is not None:
+            from nbatools.engine.study.schema import compile_stages
+
+            if not isinstance(self.request, StudyRequest) or self.drill is not None:
+                raise ValueError("Sort groups in a study view only")
+            name = self.view or self.request.stages[-1].name
+            if self.order_by.removeprefix("-") not in compile_stages(self.request)[name].columns:
+                raise ValueError("Sort by an existing measured column")
+        if (
+            self.view or self.offset or self.drill is not None or self.order_by
+        ) and not self.generation:
             raise ValueError("Paging and inspection require a generation")
         return self
 

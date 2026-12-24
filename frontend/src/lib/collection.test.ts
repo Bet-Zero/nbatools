@@ -1,5 +1,11 @@
 import { it, expect, vi } from "vitest";
-import { countData, extend, isComplete, displayPage } from "./collection";
+import {
+  countData,
+  extend,
+  isComplete,
+  displayPage,
+  localStudyPage,
+} from "./collection";
 import type { GameResult } from "../api/search";
 import type { StudyResult } from "../api/study";
 import { runSearch } from "../api/client";
@@ -154,4 +160,59 @@ it("collects through the last tied row without widening older display limits", a
   const answer = await extend(first, signal);
   expect(isComplete(answer)).toBe(true);
   expect(answer.rows).toHaveLength(3);
+});
+
+it("locally sorts all measured values before unknowns without losing canonical ordinals", () => {
+  const data = {
+    ...a,
+    view: "score",
+    offset: 0,
+    page_size: 10,
+    has_more: false,
+    group_count: 4,
+    columns: { avg_pts: {} },
+    rows: [null, 3, 1, 3].map((k, i) => ({
+      values: { avg_pts: k },
+      rank: i + 1,
+    })),
+  } as unknown as StudyResult;
+  const page = {
+    view: data.view,
+    generation: data.generation,
+    request: data.request,
+  };
+  const sorted = localStudyPage(data, { ...page, order_by: "-avg_pts" })!;
+  expect(sorted.rows.map((r) => r.drill_index)).toEqual([1, 3, 2, 0]);
+  const reversed = localStudyPage(sorted, { ...page, order_by: "avg_pts" })!;
+  expect(reversed.rows.map((r) => r.drill_index)).toEqual([2, 1, 3, 0]);
+  expect(localStudyPage(reversed, page)?.rows.map((r) => r.rank)).toEqual([
+    1, 2, 3, 4,
+  ]);
+  expect(localStudyPage({ ...data, has_more: true }, page)).toBeUndefined();
+  expect(localStudyPage(data, { ...page, view: "earlier" })).toBeUndefined();
+  expect(localStudyPage(data, { ...page, generation: "new" })).toBeUndefined();
+});
+
+it("rejects a changed study order or repeated locator between collected pages", async () => {
+  const prefix = {
+    ...a,
+    view: "score",
+    order_by: "-avg_pts",
+    rows: [{ drill_index: 2 }, { drill_index: 0 }],
+  } as unknown as StudyResult;
+  for (const changes of [
+    { order_by: "avg_pts" },
+    { rows: [{ drill_index: 0 }] },
+  ]) {
+    next.mockResolvedValueOnce({
+      ...prefix,
+      has_more: false,
+      offset: 2,
+      rows: [{ drill_index: 1 }],
+      ...changes,
+    } as StudyResult);
+    await expect(extend(prefix, signal)).rejects.toMatchObject({
+      code: "generation_changed",
+    });
+  }
 });

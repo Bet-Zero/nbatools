@@ -3,6 +3,7 @@ import type { ResolvedRequest, SearchResult, StudyRequest } from "../api/study";
 import { isStudy } from "../api/study";
 import {
   measures,
+  shapes,
   operations,
   modes,
   clocks,
@@ -485,7 +486,9 @@ export function shareUrl(result: SearchResult): string {
     offset,
     page_size: Math.min(page_size, 50),
     drill: drill ?? undefined,
-    ...("view" in result ? { view: result.view } : {}),
+    ...("view" in result
+      ? { view: result.view, order_by: result.order_by }
+      : {}),
   };
   // A copied link must pass exactly the same checks as a received link.
   const hash = PREFIX + encodeURIComponent(JSON.stringify(page));
@@ -506,6 +509,7 @@ export function sharedPage(hash: string): SearchPage | null {
         "page_size",
         "drill",
         "view",
+        "order_by",
       ]) ||
       !validRequest(page.request) ||
       typeof page.generation !== "string" ||
@@ -520,6 +524,23 @@ export function sharedPage(hash: string): SearchPage | null {
           !page.request.stages.some((s) => s.name === page.view)))
     )
       return null;
+    if (page.order_by !== undefined) {
+      if (
+        page.drill !== undefined ||
+        !isStudy(page.request) ||
+        typeof page.order_by !== "string" ||
+        page.order_by.length > 97 ||
+        !/^-?[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$/.test(page.order_by)
+      )
+        return null;
+      const view = String(page.view ?? page.request.stages.at(-1)?.name);
+      if (
+        !shapes(page.request.stages)
+          .get(view)
+          ?.columns.includes(page.order_by.replace(/^-/, ""))
+      )
+        return null;
+    }
     const search = page as unknown as SearchPage;
     return budgetError(search) ? null : search;
   } catch {

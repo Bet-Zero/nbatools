@@ -270,6 +270,7 @@ export interface GameRequest {
 }
 
 export interface SearchPage {
+  order_by?: string;
   request: import("./study").ResolvedRequest;
   view?: string;
   generation?: string;

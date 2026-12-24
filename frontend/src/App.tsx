@@ -345,6 +345,7 @@ export default function App() {
           key={key}
           {...shared}
           result={research}
+          presentation={source ?? research}
           wording={wording}
           {...navigation}
         />

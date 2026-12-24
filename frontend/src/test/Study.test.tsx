@@ -521,3 +521,24 @@ it("shows the valid combinations on a single result before opening its records",
   expect(screen.getByText("Seasons 2")).toBeVisible();
   expect(screen.getByText("Seasons 3")).toBeVisible();
 });
+
+it("keeps a study's presentation sort in page links but never applies it as a drill index", () => {
+  const data=response(), onOpen=vi.fn(), onPage=vi.fn();
+  data.order_by="-seasons";
+  data.rows[0].drill_index=9;
+  render(<StudyAnswer result={data} onOpen={onOpen} onPage={onPage} tools={content=>content} />);
+  const column=screen.getByRole("button",{name:"Sort by Seasons"});
+  expect(column.closest("th")).toHaveAttribute("aria-sort","descending");
+  fireEvent.click(column);
+  expect(onPage).toHaveBeenLastCalledWith(expect.objectContaining({order_by:"seasons",offset:0}));
+  fireEvent.click(screen.getByText("Next"));
+  expect(onPage).toHaveBeenLastCalledWith(expect.objectContaining({order_by:"-seasons",offset:10}));
+  fireEvent.click(screen.getByRole("button",{name:"River Bell"}));
+  expect(onOpen.mock.lastCall?.[0]).toMatchObject({drill:9,view:"players"});
+  expect(onOpen.mock.lastCall?.[0]).not.toHaveProperty("order_by");
+  const link=shareUrl(data);
+  expect(sharedPage(new URL(link).hash)).toMatchObject({order_by:"-seasons",offset:5});
+  expect(shareUrl({...data,drill:0})).toBe("");
+  expect(shareUrl({...data,order_by:"other"})).toBe("");
+  expect(report(data,"csv")).toContain("seasons desc");
+});

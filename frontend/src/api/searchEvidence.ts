@@ -1,6 +1,6 @@
 /** Validate optional evidence before it can enter history, a card or a download. */
 import type { GameResult, ResultRow } from "./search";
-import type { StudyRow } from "./study";
+import type { StudyResult, StudyRow } from "./study";
 import { record } from "../lib/answerLink";
 
 const count = (n: unknown) =>
@@ -53,6 +53,29 @@ export function validStudyRow(row: StudyRow) {
         row.evidence.outcomes.every(
           (o) => record(o) && Object.values(o).every(scalar),
         )))
+  );
+}
+export function validDisplayOrder(result: StudyResult, expected?: string) {
+  if (expected !== result.order_by) return false;
+  if (
+    result.leaders !== undefined &&
+    !(
+      Array.isArray(result.leaders) &&
+      result.leaders.length <= 2 &&
+      result.leaders.every(validStudyRow)
+    )
+  )
+    return false;
+  if (!expected) return result.rows.every((x) => x.drill_index === undefined);
+  if (
+    result.drill != null ||
+    !Object.hasOwn(result.columns, expected.replace(/^-/, ""))
+  )
+    return false;
+  const positions = result.rows.map((x) => x.drill_index);
+  return (
+    positions.every((i) => count(i) && i! < result.group_count) &&
+    new Set(positions).size === positions.length
   );
 }
 function validMatrix(result: GameResult) {

@@ -654,3 +654,53 @@ def test_regulation_shooting_in_wins_through_a_full_game_milestone(restored_data
     ]
     assert [r["game"]["game_id"] for r in records] == ordered(boxes[leader])
     assert {r["links"][0]["row"]["values"]["day"] for r in records} == {dates[leader]}
+
+
+def test_final_win_after_losing_q3_sorted_by_q4_participation_across_pages(restored_data):
+    """A display sort is independent of the requested eFG% rank and of its denominator."""
+    key = "2025-26_regular_season"
+    wins = {side(r) for r in source(restored_data, "team_game_stats", key) if r["wl"] == "W"}
+    q3 = {
+        side(r): r
+        for r in source(restored_data, "team_game_period_stats", key)
+        if r["period_value"] == "3"
+    }
+    lost = {
+        s
+        for s, row in q3.items()
+        if float(row["pts"]) < float(q3[s[0], row["opponent_team_id"]]["pts"])
+    }
+    by_player = defaultdict(list)
+    for r in source(restored_data, "player_game_period_stats", key):
+        if r["period_value"] == "4" and side(r) in wins and side(r) in lost and plays(r):
+            by_player[int(r["player_id"])].append(r)
+    rates = {
+        pid: Fraction(2 * total(rows, "fgm") + total(rows, "fg3m"), 2 * total(rows, "fga"))
+        for pid, rows in by_player.items()
+        if total(rows, "fga") >= 40
+    }
+    question = "Q4 eFG% in wins after losing Q3 minimum 40 attempts in 2025-26"
+    request, _ = interpret(question)
+    base = Page(request=request, generation=restored_data.name, page_size=25, order_by="-games")
+    displayed = []
+    originals = sorted(rates, key=lambda p: (-rates[p], p))
+    expected = sorted(originals, key=lambda pid: -len(by_player[pid]))
+    for start in range(0, len(expected), 25):
+        result = answer(base.model_copy(update={"offset": start}))
+        assert result["complete"] and result["group_count"] == len(expected)
+        assert result["leaders"][0]["keys"]["player"] == originals[0]
+        displayed.extend(result["rows"])
+    assert [r["keys"]["player"] for r in displayed] == expected
+    for r in displayed:
+        pid = r["keys"]["player"]
+        assert r["values"]["games"] == len(by_player[pid])
+        assert r["values"]["efg_pct"] == float(rates[pid])
+        assert r["rank"] == 1 + sum(x > rates[pid] for x in rates.values())
+        assert r["drill_index"] == originals.index(pid)
+    chosen = displayed[25]
+    inspected = answer(
+        Page(request=request, generation=restored_data.name, drill=chosen["drill_index"])
+    )
+    assert [r["game"]["game_id"] for r in inspected["support"]["records"]] == ordered(
+        by_player[expected[25]]
+    )

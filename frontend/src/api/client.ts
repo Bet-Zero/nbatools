@@ -18,7 +18,12 @@ import type {
   QueryFeedbackPayload,
   QueryFeedbackResponse,
 } from "./types";
-import { validGameEvidence, validStudyRow, sameSplit } from "./searchEvidence";
+import {
+  validGameEvidence,
+  validStudyRow,
+  sameSplit,
+  validDisplayOrder,
+} from "./searchEvidence";
 import type { Game, SearchInput, GameRequest, Identities } from "./search";
 import { isStudy, type SearchResult } from "./study";
 import { budgetError, record, validRequest } from "../lib/answerLink";
@@ -345,6 +350,7 @@ function matchesPage(result: SearchResult, page: SearchInput): boolean {
       Array.isArray(result.rows) &&
       result.rows.length <= result.page_size &&
       result.rows.every(validStudyRow) &&
+      validDisplayOrder(result, settings?.order_by) &&
       (result.drill == null
         ? result.support === null
         : result.support &&

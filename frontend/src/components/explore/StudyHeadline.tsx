@@ -63,7 +63,7 @@ export default function StudyHeadline({
         (arg) => typeof arg === "string" && r.columns[arg]?.unit === "tests",
       ),
   );
-  const leaders = r.rows.filter(
+  const leaders = (r.leaders ?? r.rows).filter(
     (x) => x.rank === 1 && x.evidence.position_complete !== false,
   );
   const displayed =

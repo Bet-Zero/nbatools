@@ -189,9 +189,24 @@ export default function StudyAnswer({
           ...Object.keys(r.columns),
         ]),
       ];
+  const sortKey = r.order_by?.replace(/^-/, "");
+  const sortable = compact && r.drill == null && total > 1;
+  const direction = r.order_by?.startsWith("-") ? "descending" : "ascending";
+  function orderBy(key?: string) {
+    onPage({
+      ...page,
+      offset: 0,
+      order_by: key ? (r.order_by === "-" + key ? key : "-" + key) : undefined,
+    });
+  }
   const inspect = (i: number) => onOpen({ ...page, drill: i });
   const move = (offset: number) =>
-    onPage({ ...page, offset, drill: r.drill ?? undefined });
+    onPage({
+      ...page,
+      order_by: r.order_by,
+      offset,
+      drill: r.drill ?? undefined,
+    });
   const definitions = (
     <>
       <div className={styles.header}>
@@ -340,6 +355,20 @@ export default function StudyAnswer({
           </div>
         )}
         {!compact && definitions}
+        {sortKey && (
+          <div className={styles.row}>
+            <span>
+              Sorted by {columnLabel(r, sortKey)} · {direction}.{" "}
+              {ranking && "Original ranks retained."}{" "}
+              {(!r.complete ||
+                r.rows.some((row) => row.values[sortKey] == null)) &&
+                "Unknown values last."}
+            </span>
+            <Button size="sm" onClick={() => orderBy()}>
+              Restore order
+            </Button>
+          </div>
+        )}
         {!!r.rows.length && (
           <WideTable
             owner={r}
@@ -358,10 +387,40 @@ export default function StudyAnswer({
                     <th
                       scope="col"
                       key={k}
+                      aria-sort={
+                        sortable
+                          ? k === sortKey
+                            ? direction
+                            : "none"
+                          : undefined
+                      }
                       className={k === primary ? styles.feature : undefined}
                     >
-                      {columnLabel(r, k)}
-                      <small>{r.columns[k].unit}</small>
+                      {sortable ? (
+                        <button
+                          type="button"
+                          className={styles.sort}
+                          data-column={k}
+                          title={r.columns[k].definition}
+                          onClick={() => orderBy(k)}
+                          aria-label={"Sort by " + columnLabel(r, k)}
+                        >
+                          {columnLabel(r, k)}{" "}
+                          <span aria-hidden>
+                            {k === sortKey
+                              ? direction === "ascending"
+                                ? "↑"
+                                : "↓"
+                              : "↕"}
+                          </span>
+                          <small>{r.columns[k].unit}</small>
+                        </button>
+                      ) : (
+                        <>
+                          {columnLabel(r, k)}
+                          <small>{r.columns[k].unit}</small>
+                        </>
+                      )}
                     </th>
                   ))}
                 </tr>
@@ -398,7 +457,9 @@ export default function StudyAnswer({
                           <button
                             type="button"
                             className={styles.link}
-                            onClick={() => inspect(r.offset + i)}
+                            onClick={() =>
+                              inspect(row.drill_index ?? r.offset + i)
+                            }
                           >
                             {name(row)}
                           </button>
@@ -536,6 +597,7 @@ export default function StudyAnswer({
                 onChange={(e) =>
                   onPage({
                     ...page,
+                    order_by: r.order_by,
                     drill: r.drill ?? undefined,
                     offset: 0,
                     page_size: Number(e.target.value),

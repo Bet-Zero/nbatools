@@ -296,6 +296,11 @@ export function evidence(data: SearchResult) {
       wording: studyTitle(data.request),
       label:
         data.view +
+        (data.order_by
+          ? " · Sorted by " +
+            columnLabel(data, data.order_by.replace(/^-/, "")) +
+            (data.order_by.startsWith("-") ? " ↓" : " ↑")
+          : "") +
         (data.support ? " · Supporting records" : " · Groups") +
         (data.support && data.rows[0]?.evidence.outcomes?.length
           ? " · Possible histories · " +

@@ -252,3 +252,18 @@
 .scroll td.feature {
   border-inline: 1px solid var(--border-subtle);
 }
+
+.sort {
+  text-align: inherit;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.sort span {
+  color: var(--accent);
+}

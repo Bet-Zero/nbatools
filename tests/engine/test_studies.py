@@ -1331,3 +1331,64 @@ def test_combined_league_shot_accuracy_excludes_zero_attempts_only_from_denomina
     assert table.values["delta"][1] == pytest.approx(-100 * 10 / 17)
     assert pd.isna(table.values["delta"][2])
     assert table.shape.columns["delta"].unit == "percentage points"
+
+
+def test_study_display_sort_keeps_analytical_ties_and_canonical_drill_indices(monkeypatch):
+    from nbatools.engine.page import Page
+    from nbatools.engine.study.result import render
+
+    frame = pd.concat(
+        [
+            boxes(11, [22], fgm=0, fga=0),
+            boxes(13, [20], fgm=2, fga=5),
+            boxes(12, [20], fgm=3, fga=6),
+            boxes(14, [20], fgm=4, fga=8),
+            boxes(15, [19], fgm=6, fga=6),
+        ]
+    )
+    q = sample(
+        measures=["avg_pts", "fg_pct"],
+        by=["player"],
+        rank={"column": "avg_pts", "order": "desc", "top": 2},
+    )
+    data = run(monkeypatch, frame, q)
+    canonical = render(data, generation="current")
+    assert [x["keys"]["player"] for x in canonical["rows"]] == [11, 12, 13, 14]
+    for order, expected in [("-fg_pct", [12, 14, 13, 11]), ("fg_pct", [13, 12, 14, 11])]:
+        for idx, who in enumerate(expected):
+            page = Page(
+                request=data.request, generation="current", order_by=order, offset=idx, page_size=1
+            )
+            result = render(
+                data, generation="current", order_by=page.order_by, offset=idx, page_size=1
+            )
+            (row,) = result["rows"]
+            assert row["rank"] == (1 if who == 11 else 2)
+            assert row["keys"]["player"] == who
+            assert result["order_by"] == order and result["group_count"] == 4
+            assert result["leaders"] == canonical["rows"][:1]
+            assert result["has_more"] == (idx < 3)
+            log = render(data, generation="current", drill=row["drill_index"])
+            assert log["support"]["records"][0]["game"]["player_id"] == who
+    assert render(data, generation="current") == canonical
+    for options in (
+        {"order_by": "avg_pts"},
+        {"order_by": "fg_pct", "generation": "current", "drill": 0},
+        {"order_by": "--fg_pct", "generation": "current"},
+        {"order_by": "not_a_measure", "generation": "current"},
+    ):
+        with pytest.raises(ValidationError):
+            Page(request=data.request, **options)
+
+
+def test_study_sort_does_not_order_by_one_possible_history(monkeypatch):
+    from nbatools.engine.study.result import render
+
+    disputed = boxes(1, [20, 35, 10, 1, 0, 30, 8, 12])
+    disputed.loc[1, "participation"] = "unknown"
+    study = run(monkeypatch, pd.concat([disputed, boxes(2, [61, 5, 5])]), *_crossing(60))
+    for order in ("avg_pts", "-avg_pts"):
+        known, unknown = render(study, generation="test", order_by=order)["rows"]
+        assert known["values"]["avg_pts"] == 5
+        assert unknown["values"]["avg_pts"] is None
+        assert unknown["evidence"]["value_ranges"]["avg_pts"] == [10, 10.2]

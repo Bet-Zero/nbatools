@@ -16,7 +16,7 @@ STATISTIC = rf"(?:{STAT})(?: per game)?"
 SEASON = r"(?:19|20)\d\d-\d\d"
 SPLIT = r"home|away|road|wins|losses"
 PERIOD_WORDS = "|".join(_PERIODS.values())
-RANK = r"(?:(top|bottom) (\d+) (?:players? )?(?:by )?)?"
+RANK = r"(?:(top|bottom) (\d+) (?:players? )?(?:(?:by|in|for) )?)?"
 REGULAR = "Regular Season"
 POST = "Playoffs"
 

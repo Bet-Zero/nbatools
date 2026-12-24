@@ -22,6 +22,7 @@ import QuickBoard from "./QuickBoard";
 import { follow } from "./split";
 
 type Props = {
+  presentation?: object;
   result: SearchResult;
   wording: string;
   english?: string;
@@ -38,6 +39,7 @@ type Props = {
 };
 export default function Research({
   result: r,
+  presentation = r,
   wording,
   english,
   onOpen,
@@ -71,7 +73,7 @@ export default function Research({
   const nested =
     r.drill != null || (study && r.request.stages.at(-1)?.name !== r.view);
   const { prefs } = useContext(Settings);
-  const [card, choose] = usePresentation(r, "card", prefs.card);
+  const [card, choose] = usePresentation(presentation, "card", prefs.card);
   const canCompare = study && !!studyScale(r);
   const shown = card === "Comparison" && !canCompare ? "Classic" : card;
   function tools(definition?: ReactNode) {

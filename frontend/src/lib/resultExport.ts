@@ -400,6 +400,13 @@ function studyReport(
     through: result.cutoff,
     definition_version: result.definition_version,
     scope: studyTitle(result.request),
+    ...(result.order_by
+      ? {
+          display_order:
+            result.order_by.replace(/^-/, "") +
+            (result.order_by.startsWith("-") ? " desc" : " asc"),
+        }
+      : {}),
     coverage: result.complete ? "Complete" : "Partial",
     stages: JSON.stringify(result.stages),
     columns: JSON.stringify(result.columns),

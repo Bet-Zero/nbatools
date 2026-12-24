@@ -53,7 +53,7 @@ export async function extend(
       generation: data.generation,
       offset,
       page_size: 50,
-      ...("view" in data ? { view: data.view } : {}),
+      ...("view" in data ? { view: data.view, order_by: data.order_by } : {}),
       drill: data.drill ?? (log?.preview ? 0 : undefined),
     },
     signal,
@@ -76,6 +76,7 @@ export async function extend(
     if (
       !("view" in page) ||
       data.view !== page.view ||
+      data.order_by !== page.order_by ||
       page.drill !== data.drill
     )
       mismatch();
@@ -91,9 +92,15 @@ export async function extend(
         has_more: page.has_more,
       };
     }
+    const rows = [...data.rows, ...page.rows];
+    if (
+      data.order_by &&
+      new Set(rows.map((x) => x.drill_index)).size !== rows.length
+    )
+      mismatch();
     return {
       ...data,
-      rows: [...data.rows, ...page.rows],
+      rows,
       has_more: page.has_more,
     };
   }
@@ -151,4 +158,48 @@ export async function displayPage(
   signal.throwIfAborted();
   const combined = await extend(first, signal, true);
   return { ...combined, page_size: size === 100 ? 100 : combined.page_size };
+}
+
+/** If every group is already here, a display change needs no new request.
+ * The canonical ordinal breaks ties and is also the only drill locator. */
+export function localStudyPage(
+  current: SearchResult | undefined,
+  input: SearchInput,
+) {
+  if (
+    !current ||
+    !("view" in current) ||
+    !("request" in input) ||
+    current.request !== input.request ||
+    current.view !== input.view ||
+    input.generation !== current.generation ||
+    input.drill != null ||
+    current.drill != null ||
+    input.offset ||
+    !isComplete(current) ||
+    (input.page_size ?? current.page_size) < current.rows.length
+  )
+    return;
+  const key = input.order_by?.replace(/^-/, "");
+  if (key && !Object.hasOwn(current.columns, key)) return;
+  const direction = input.order_by?.startsWith("-") ? -1 : 1;
+  const rows = current.rows.map((row, i) => ({
+    ...row,
+    drill_index: row.drill_index ?? i,
+  }));
+  rows.sort((a, b) => {
+    const x = key ? a.values[key] : null,
+      y = key ? b.values[key] : null;
+    const order =
+      x == null || y == null
+        ? Number(x == null) - Number(y == null)
+        : direction * (x > y ? 1 : x < y ? -1 : 0);
+    return order || a.drill_index - b.drill_index;
+  });
+  return {
+    ...current,
+    order_by: input.order_by,
+    page_size: input.page_size ?? current.page_size,
+    rows: key ? rows : rows.map((row) => ({ ...row, drill_index: undefined })),
+  };
 }

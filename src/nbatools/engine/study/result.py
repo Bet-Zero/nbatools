@@ -311,7 +311,20 @@ def _support(study, name, index, start, stop):
     )
 
 
-def render(study, *, generation, view=None, offset=0, page_size=20, drill=None):
+def _display_order(table, order_by):
+    """Permutation of canonical drill ordinals. Sort only disclosed exact values."""
+    key = order_by.removeprefix("-")
+    scores = table.values[key][table.order].astype(float)
+    if order_by.startswith("-"):
+        scores = -scores
+    if table.open_keys:
+        return np.arange(len(table.order))
+    unknown = table.missing[key][table.order] | table.changes[key][table.order]
+    scores[unknown | ~np.isfinite(scores)] = np.inf
+    return np.argsort(scores, kind="stable")
+
+
+def render(study, *, generation, view=None, offset=0, page_size=20, drill=None, order_by=None):
     name = view or study.request.stages[-1].name
     if name not in study.tables:
         raise MissingGroup("Unknown stage")
@@ -356,8 +369,22 @@ def render(study, *, generation, view=None, offset=0, page_size=20, drill=None):
         support = _support(study, name, order[0], offset, stop)
         more = support["count"] > stop
     else:
-        order = table.order[offset:stop]
+        ordinals = _display_order(table, order_by)[offset:stop] if order_by else None
+        order = table.order[ordinals] if order_by else table.order[offset:stop]
         more = total > stop
+    rows = [render_row(study, name, i) for i in order]
+    presentation = {}
+    if drill is None and order_by:
+        presentation["order_by"] = order_by
+        for row, index in zip(rows, ordinals, strict=True):
+            row["drill_index"] = int(index)
+    if drill is None and (offset or order_by):
+        stage = next(s for s in study.request.stages if s.name == name)
+        if stage.rank and not stage.rank.within:
+            # A sort or later page must never turn its first visible row into a leader.
+            presentation["leaders"] = [
+                render_row(study, name, i) for i in table.order[:2] if table.rank[i] == 1
+            ]
     unmatched = {
         parent: [identity(study.tables[parent], j) for j in ids[:8]]
         for parent, ids in table.meta.get("unmatched", {}).items()
@@ -395,7 +422,8 @@ def render(study, *, generation, view=None, offset=0, page_size=20, drill=None):
             for who, label in list(omitted.items())[:5]
         ],
         columns={k: asdict(v) for k, v in table.shape.columns.items()},
-        rows=[render_row(study, name, i) for i in order],
+        rows=rows,
+        **presentation,
         **table.coverage,
     )
 
@@ -409,4 +437,5 @@ def study_page(page, generation):
         offset=page.offset,
         page_size=page.page_size,
         drill=page.drill,
+        order_by=page.order_by,
     )

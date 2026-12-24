@@ -239,3 +239,10 @@ def test_named_benchmarks_include_the_weight_and_do_not_imply_a_league_rank():
     assert read("Avery scoring change from losses to wins in 2025-26").stages[-1].rank is None
     assert read("Avery assists per 36 minutes in 2025-26").stages[0].rank is None
     assert read("Top 10 FG% above league average in 2025-26").stages[-1].rank.top == 10
+
+
+def test_statistical_rank_accepts_in_by_or_for_before_the_measure():
+    for phrase in ("in", "by", "for"):
+        (stage,) = read(f"Top 6 players {phrase} median points in wins in 2025-26").stages
+        assert stage.rank.top == 6 and stage.rank.column == "median_pts"
+        assert stage.steps[0].wl == "W"

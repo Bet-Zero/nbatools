@@ -137,6 +137,7 @@ export type Identity = {
   labels: Record<string, string | number>;
 };
 export type StudyRow = Identity & {
+  drill_index?: number;
   rank: number | null;
   tied: number | null;
   values: Record<string, number | string | null>;
@@ -201,6 +202,8 @@ type Coverage = {
   additional_possible_groups: number | null;
 };
 export type StudyResult = Coverage & {
+  order_by?: string;
+  leaders?: StudyRow[];
   request: StudyRequest;
   generation: string;
   cutoff: string;

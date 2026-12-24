@@ -1155,3 +1155,21 @@ def test_english_presentation_sizes_preserve_legacy_ordinals_and_ties(monkeypatc
         assert result["page_size"] == len(result["rows"]) == n
         assert result["rows"] == direct["rows"]
         assert result["rows"][:20] == legacy["rows"][:n]
+
+
+@pytest.mark.needs_data
+def test_study_display_order_is_a_checked_continuation_across_adapters(monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    base = both("/query", {"query": "Top 6 in median points in 2025-26", "page_size": 10})["result"]
+    page = dict(
+        request=base["request"], generation=base["generation"], order_by="-games", page_size=2
+    )
+    data = both("/structured-query", page)["result"]
+    expected = sorted(range(len(base["rows"])), key=lambda i: -base["rows"][i]["values"]["games"])
+    assert [x["drill_index"] for x in data["rows"]] == expected[:2]
+    assert data["rows"][0]["keys"] == base["rows"][expected[0]]["keys"]
+    assert data["leaders"][0] == base["rows"][0]
+    for invalid in ({"order_by": "avg_ast"}, {"drill": 0}, {"generation": None}):
+        assert both("/structured-query", page | invalid, 422)["error"] == "validation_error"
