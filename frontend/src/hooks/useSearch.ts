@@ -3,7 +3,9 @@ import { displayPage, localStudyPage } from "../lib/collection";
 import { ApiRequestError } from "../api/requestError";
 import type { SearchResult } from "../api/study";
 import type { SearchInput } from "../api/search";
-import { questionFor } from "../storage/question";
+import { questionKey } from "../storage/question";
+import { describeRequest } from "../lib/search";
+import { studyTitle } from "../lib/studies";
 import { isDefinition, readDefinition } from "../lib/definitionText";
 import { sharedPage } from "../lib/answerLink";
 
@@ -106,14 +108,21 @@ export default function useSearch({ restore, record, pageSize = 25 }: Options) {
 
   function displaySnapshot(entry: Snapshot) {
     const path = entry.ancestors ?? [];
+    // Detail views share the original source. Keep browser distances intact
+    // but list a question only once, at the point it was first answered.
+    const seen = new Set([entry.source]);
     setSteps(
       path.flatMap((id, i) => {
         const earlier = trail.current.get(id);
-        if (!earlier) return [];
+        if (!earlier || seen.has(earlier.source)) return [];
+        seen.add(earlier.source);
+        const r = earlier.result;
         const title =
           "query" in earlier.source
             ? earlier.source.query
-            : questionFor(earlier.source).query;
+            : "view" in r
+              ? studyTitle(r.request, r.rows)
+              : describeRequest(r.request, r.identities);
         return [{ title, go: () => window.history.go(i - path.length) }];
       }),
     );
@@ -164,6 +173,9 @@ export default function useSearch({ restore, record, pageSize = 25 }: Options) {
       });
       window.history.pushState({ nbaView: key }, "", window.location.pathname);
     } else {
+      // A replacement page no longer exists in browser history. Paging
+      // through a large study must not evict its actual ancestors.
+      if (action === "page" && view) trail.current.delete(view.key);
       window.history.replaceState(
         { nbaView: key },
         "",
@@ -182,6 +194,16 @@ export default function useSearch({ restore, record, pageSize = 25 }: Options) {
   }
 
   async function search(page: SearchInput, action: Action = "new") {
+    // Some legacy controls (e.g. "Split by venue") open a changed
+    // statistical definition. Treat these as edits, unlike a drill.
+    if (
+      action === "open" &&
+      view &&
+      "request" in page &&
+      questionKey({ query: "", request: view.result.request }) !==
+        questionKey({ query: "", request: page.request })
+    )
+      action = "edit";
     const scroll = window.scrollY;
     const focusIndex = Array.from(
       region.current?.querySelectorAll("button") ?? [],

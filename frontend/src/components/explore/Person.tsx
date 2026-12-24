@@ -111,6 +111,7 @@ export default function Person({
       steps,
       rank: null,
       limit: null,
+      include_ties: undefined,
       ...(row.player_id
         ? { player_ids: [row.player_id] }
         : { team_ids: [row.team_id!] }),
