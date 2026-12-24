@@ -1110,3 +1110,30 @@ def test_attempt_rate_uses_pooled_volume_filters_and_never_assumes_a_100_percent
         query(["fta_rate"], having=[dict(column="fta_rate", op="ne", value=0)]), rows.iloc[2:]
     )
     assert not none.rows and none.complete
+
+
+def test_exact_and_minimum_fifty_games_on_unrounded_averages():
+    groups = []
+    for pid, n in enumerate((49, 50, 51), 1):
+        rows = fixture(
+            [24, 26] + [25] * (n - 2),
+            player_id=pid,
+            player_name=str(pid),
+            ast=[8, 6] + [7] * (n - 2),
+            reb=7,
+        )
+        groups.append(rows)
+    all_rows = pd.concat(groups, ignore_index=True)
+    floor = dict(stat="games", minimum=50, by=["player"])
+    rule = dict(column="games", op="eq", value=50)
+    minimum = run(query(minimums=[floor], having=TESTS), all_rows)
+    exact = run(query(having=[*TESTS, rule]), all_rows)
+    assert {r.player_id: r.sample.performances for r in minimum.rows} == {2: 50, 3: 51}
+    assert [(r.player_id, r.sample.performances) for r in exact.rows] == [(2, 50)]
+    individual = run(
+        query(
+            minimums=[floor], steps=[dict(stat="pts", min_value=25), dict(stat="ast", min_value=7)]
+        ),
+        all_rows,
+    )
+    assert not individual.rows

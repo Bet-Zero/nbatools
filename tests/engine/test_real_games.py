@@ -364,3 +364,25 @@ def test_chart_uses_qualifying_dates_before_paging(boxes):
                 expected = sum(int(p[k]) for p in without[i - 4 : i + 1]) / 5 if i >= 4 else None
                 assert g["stats"]["rolling5_" + k] == expected
     assert seen == [p["game_id"] for p in reversed(without)]
+
+
+def test_exactly_five_assists_in_a_win(boxes):
+    from nbatools.interpretation import interpret
+
+    raw = reference(boxes, "W", 5)
+    expected = {pid: [r for r in rows if int(r["ast"]) == 5] for pid, rows in raw.items()}
+    eligible = {pid: rows for pid, rows in expected.items() if len(rows) >= 10}
+    assert len(eligible) == 9
+    q, _ = interpret(
+        "Who averaged the most points in wins with exactly five assists in 2025–26, minimum 10 such games?"
+    )
+    actual = execute(q)
+    assert [r.player_id for r in actual.rows] == sorted(
+        eligible,
+        key=lambda pid: (
+            -Fraction(sum(int(r["pts"]) for r in eligible[pid]), len(eligible[pid])),
+            pid,
+        ),
+    )
+    for row in actual.rows:
+        check_row(row, eligible[row.player_id], "pts")

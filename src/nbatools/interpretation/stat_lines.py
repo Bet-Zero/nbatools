@@ -78,7 +78,7 @@ def stat_line(text):
     text = line_words(text)
     if population and stat_line_cue(text):
         return _read_line(text)
-    # An explicit aggregate leaderboard with a volume rule uses analytical ranks
+    # An explicit aggregate leaderboard uses analytical ranks
     # including ties. Leave other single-stat syntax (identities, periods,
     # windows, game thresholds) to its original interpreter.
     board = re.match(r"^(?:top|bottom) \d+ (?:(?:players|teams) )?(?:by )?(\w+)\b", text)
@@ -90,7 +90,7 @@ def stat_line(text):
     ):
         try:
             request, notes = _read_line(text)
-            if request.analysis.minimums:
+            if request.analysis.top:
                 return request, notes
         except (Clarification, Unsupported):
             return None
@@ -147,6 +147,11 @@ def _read_line(text, *, game_ids=None, attributes=None, game_filters=None):
         )
         return " "
 
+    exact = re.findall(r"\bexactly (\d+) (?:such |matching )?(?:games?|appearances?|gp)\b", text)
+    if exact:
+        if len(exact) != 1 or not int(exact[0]):
+            raise Clarification("Give one positive number of qualifying games.")
+        text = re.sub(r"\bexactly \d+ (?:such |matching )?(?:games?|appearances?|gp)\b", " ", text)
     text = _MINIMUM.sub(minimum, text)
     window = None
     if any(len(rule["by"]) > 1 for rule in minimums):
@@ -288,6 +293,9 @@ def _read_line(text, *, game_ids=None, attributes=None, game_filters=None):
         add(rank_by)
     else:
         rank_by = measures[0]
+    if exact:
+        add("games")
+        having.append(dict(column="games", op="eq", value=int(exact[0])))
     if "or" in tokens or "not" in tokens or "(" in tokens or ")" in tokens:
         raise Unsupported("Use explicit OR and NOT groups in the game filters.")
     if window:

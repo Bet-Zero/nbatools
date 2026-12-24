@@ -257,8 +257,23 @@ def _translate(query: str, resolver: Resolver):
             raise Clarification("Whose statistics would you like?")
         text = re.sub(r"\b(?:stats|statistics)\b", " ", text)
         if not any(word in _STATS for word in text.split()):
-            slots.metrics.append("pts")
-            slots.notes.append("Points per game shown with totals for other available box scores.")
+            if (
+                basis == "game"
+                and not context.period
+                and not scope.split_by_player
+                and not sequence
+            ):
+                slots.metrics.extend(
+                    ("pts", "reb", "ast", "stl", "blk", "tov", "fg_pct", "fg3_pct", "ft_pct")
+                )
+                slots.notes.append(
+                    "Counting statistics per game and combined shooting percentages."
+                )
+            else:
+                slots.metrics.append("pts")
+                slots.notes.append(
+                    "Points per game shown with totals for other available box scores."
+                )
     _consume(text.split(), slots)
     named = bool(scope.teams if scope.team or team_population else scope.players)
     if count_unit:
