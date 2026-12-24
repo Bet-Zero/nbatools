@@ -301,3 +301,51 @@ def test_league_ranked_matrices_from_prior_raw_scores(restored_data):
         for c in grid.matchup["cells"]:
             x, y = c["team"], c["opponent"]
             assert (c["wins"], c["losses"], c["unknown"]) == (counted[x, y], counted[y, x], 0)
+
+
+@pytest.mark.needs_data
+@pytest.mark.parametrize(
+    ("scope", "file"),
+    [("2025-26", "2025-26_regular_season"), ("the 2024-25 playoffs", "2024-25_playoffs")],
+)
+def test_oriented_margin_and_secondary_filters_by_raw_game(restored_data, scope, file):
+    import csv
+    from bisect import bisect_right
+    from collections import defaultdict
+
+    from nbatools.engine import execute
+
+    finals = defaultdict(list)
+    with (restored_data / "raw/team_game_stats" / f"{file}.csv").open(
+        encoding="utf-8-sig"
+    ) as source:
+        for row in csv.DictReader(source):
+            finals[row["game_id"].zfill(10)].append(row)
+
+    margin, lost_boards = {}, {}
+    groups = [{} for _ in range(5)]
+    for game, sides in finals.items():
+        high, low = sorted(sides, key=lambda s: int(s["fg3m"]), reverse=True)
+        if int(high["fg3m"]) - int(low["fg3m"]) < 5:
+            continue
+        won = int(high["pts"]) > int(low["pts"])
+        margin[game] = won
+        if int(high["reb"]) >= int(low["reb"]):
+            continue
+        lost_boards[game] = won
+        signed = int(high["fta"]) - int(low["fta"])
+        groups[bisect_right([-5, 0, 1, 5], signed)][game] = won
+
+    first = "How often did teams with at least 5 more threes"
+    second = first + " but losing the rebounding battle"
+    for question, expected in [
+        (first + " win", [margin]),
+        (second + " win", [lost_boards]),
+        (second + " win by FTA differential bands at -5 0 1 5", groups),
+    ]:
+        result = execute(translate(f"{question} in {scope}"))
+        assert result.matchup["finals"] == len(finals)
+        assert result.matchup["eligible"] == sum(map(len, expected))
+        for row, games in zip(result.rows, expected, strict=True):
+            assert set(row.game_ids) == set(games)
+            assert row.value == (sum(games.values()) / len(games) if games else None)

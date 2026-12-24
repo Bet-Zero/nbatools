@@ -262,12 +262,19 @@ export function wordingFor(r: GameResult) {
   );
 }
 export function follow(q: GameRequest, raw: string): GameRequest | null {
+  const ranking = /^rank by /i.test(raw.trim());
   const text = raw
     .toLowerCase()
     .trim()
     .replace(/[?.!]$/, "")
     .replace(/^(what about |how about |only |in |rank by )/, "")
     .replace(/ (instead|only)$/, "");
+  const named = (word: string) =>
+    Object.keys(labels).find(
+      (k) => labels[k].toLowerCase() === word || k === word,
+    ) || (Object.hasOwn(counting, word) ? counting[word] : undefined);
+  const key = named(text);
+  if (ranking && !key) return null;
   if (
     /^(wins|losses|all games)$/.test(text) &&
     !q.steps.some((s) => "op" in s) &&
@@ -275,18 +282,22 @@ export function follow(q: GameRequest, raw: string): GameRequest | null {
   )
     return withOutcome(q, text === "wins" ? "W" : text === "losses" ? "L" : "");
   if (
-    /^(home|away|road)(?: games)?$/.test(text) &&
-    !q.steps.some((s) => "op" in s || "venue" in s)
-  )
+    /^(?:at |on the )?(home|away|road|all venues)(?: games)?$/.test(text) &&
+    !q.steps.some((s) => "op" in s) &&
+    q.steps.filter((s) => "venue" in s).length <= 1
+  ) {
+    const venue = text.includes("home") ? "home" : "away";
+    if (text.includes("all venues"))
+      return venueFilter(q)
+        ? { ...q, steps: q.steps.filter((s) => !("venue" in s)) }
+        : null;
     return {
       ...q,
-      steps: [...q.steps, { venue: text.startsWith("home") ? "home" : "away" }],
+      steps: venueFilter(q)
+        ? q.steps.map((s) => ("venue" in s ? { venue } : s))
+        : [...q.steps, { venue }],
     };
-  const named = (word: string) =>
-    Object.keys(labels).find(
-      (k) => labels[k].toLowerCase() === word || k === word,
-    ) || counting[word];
-  const key = named(text);
+  }
   const add = text.match(/^(?:also(?: show)?|add|include) (.+)$/);
   const swap = text.match(/^(?:replace|change) (.+) (?:with|to) (.+)$/);
   if (
@@ -333,7 +344,7 @@ export function follow(q: GameRequest, raw: string): GameRequest | null {
     );
   }
   if (key && q.analysis) {
-    if (!q.rank && !/^rank by /i.test(raw.trim())) {
+    if (!q.rank && !ranking) {
       if (q.analysis.measures.length !== 1 || q.analysis.having.length)
         return null;
       return follow(q, "replace " + q.metric + " with " + key);
@@ -357,6 +368,7 @@ export function follow(q: GameRequest, raw: string): GameRequest | null {
     !q.min_attempts
   ) {
     if (key.endsWith("_pct") && q.calculation === "total") return null;
+    if (ranking && !q.rank) return null;
     return {
       ...q,
       metric: key as Metric,

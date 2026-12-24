@@ -1,3 +1,5 @@
+import FollowUp from "./FollowUp";
+import { gameChanges } from "./refine";
 import WideTable from "./WideTable";
 import RetryButton from "../RetryButton";
 import Icon from "./Icon";
@@ -22,7 +24,7 @@ import Chart from "./Chart";
 import useGameLogs from "./useGameLogs";
 import { useCollection } from "./collection";
 import QuickBoard from "./QuickBoard";
-import { families, follow } from "./split";
+import { families } from "./split";
 import Share from "./Share";
 import QueryBar from "../QueryBar";
 
@@ -103,16 +105,6 @@ export default function Board({
   useLayoutEffect(() => {
     if (!selected) trigger.current?.focus({ preventScroll: true });
   }, [selected]);
-  const [text, type] = useState(""),
-    [problem, fail] = useState("");
-  function submit(words: string) {
-    const next = follow(q, words);
-    if (next) apply(next);
-    else
-      fail(
-        "Which condition or measure should change? Use Quick edit to choose the field.",
-      );
-  }
   const requested = requestedColumns(data);
   const cols = tableColumns(data, requested, family, prefs.mine);
   const separateGP = !cols.some((c) => c.key === "games");
@@ -624,37 +616,17 @@ export default function Board({
             </section>
           )}
           {panel === "Follow up" && (
-            <form
-              className="subpanel"
-              onSubmit={(e) => {
-                e.preventDefault();
-                submit(text);
-              }}
-            >
-              <label>
-                Follow up
-                <input
-                  autoFocus
-                  value={text}
-                  onChange={(e) => type(e.target.value)}
-                />
-              </label>
-              <button>Apply</button>
-              {prefs.follow &&
-                [
-                  "Wins only",
-                  "Road games",
-                  "Rank by assists",
-                  "Remove the minimum",
-                ]
-                  .filter((x) => follow(q, x))
-                  .map((v) => (
-                    <button key={v} type="button" onClick={() => submit(v)}>
-                      {v}
-                    </button>
-                  ))}
-              {problem && <p role="alert">{problem}</p>}
-            </form>
+            <FollowUp
+              changes={(text) => gameChanges(q, text)}
+              examples={[
+                "Wins only",
+                "Road games",
+                "Rank by assists",
+                "Remove the minimum",
+              ]}
+              apply={apply}
+              edit={() => open("quick")}
+            />
           )}
           {selected && (
             <Person

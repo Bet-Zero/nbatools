@@ -19,7 +19,8 @@ import QuickStudy from "./QuickStudy";
 import { PairEditor } from "./PairEditor";
 import Matchups, { MatchupHeadline } from "./Matchups";
 import QuickBoard from "./QuickBoard";
-import { follow } from "./split";
+import FollowUp from "./FollowUp";
+import { gameChanges, studyChanges } from "./refine";
 
 type Props = {
   presentation?: object;
@@ -55,8 +56,6 @@ export default function Research({
 }: Props) {
   const [panel, open] = useState("");
   const [draft, write] = useState(english ?? definitionText(r.request));
-  const [text, type] = useState(""),
-    [problem, fail] = useState("");
   const study = "view" in r;
   const summary = study && !english ? studyTitle(r.request, r.rows) : wording;
   const show = (k: string) => open(panel === k ? "" : k);
@@ -114,42 +113,37 @@ export default function Research({
             )))}
         <div className="explore">
           {panel === "follow" &&
-            (pairEditor ||
-              (study ? (
-                <QuickStudy
-                  initial={r.request}
-                  view={r.view}
-                  apply={apply}
-                  edit={edit}
-                  cancel={close}
-                />
-              ) : (
-                <form
-                  className="subpanel"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const next = follow(r.request, text);
-                    if (next) apply(next);
-                    else
-                      fail(
-                        "Choose an outcome or a measure, or edit all conditions in Guided.",
-                      );
-                  }}
-                >
-                  <label>
-                    Follow up
-                    <input
-                      value={text}
-                      onChange={(e) => type(e.target.value)}
-                    />
-                  </label>
-                  <button>Apply</button>
-                  <button type="button" onClick={edit}>
-                    Guided search
-                  </button>
-                  {problem && <p role="alert">{problem}</p>}
-                </form>
-              )))}
+            (study ? (
+              <FollowUp
+                changes={(text) => studyChanges(r.request, text)}
+                apply={apply}
+                edit={() => show("quick")}
+                examples={[
+                  "Wins only",
+                  "Road games",
+                  "Remove the minimum",
+                  "Top 5",
+                ]}
+              />
+            ) : (
+              <FollowUp
+                changes={(text) => gameChanges(r.request, text)}
+                apply={apply}
+                edit={() => show("quick")}
+                examples={
+                  r.request.matchup?.kind === "frequency"
+                    ? [
+                        "At least 5 more",
+                        "All games",
+                        "Exclude ties",
+                        "Playoffs",
+                      ]
+                    : r.request.matchup
+                      ? ["Last season", "Playoffs", "Top 10 teams"]
+                      : ["Wins only", "Road games", "Remove the minimum"]
+                }
+              />
+            ))}
         </div>
       </div>
     );

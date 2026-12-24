@@ -1,3 +1,5 @@
+import FollowUp from "./FollowUp";
+import { gameChanges } from "./refine";
 import WideTable from "./WideTable";
 import LogProgress from "./LogProgress";
 import Icon from "./Icon";
@@ -27,7 +29,6 @@ import {
   venueFilter,
   display,
   splitInfo,
-  follow,
   withOutcome,
   resultFilter,
 } from "./split";
@@ -238,19 +239,9 @@ export default function Inline({
   const [draft, write] = useState(
     english ?? (q.analysis ? definitionText(q) : wording),
   );
-  const [panel, setPanel] = useState(""),
-    [text, type] = useState(""),
-    [issue, setIssue] = useState("");
+  const [panel, setPanel] = useState("");
   const gameSource = useGameLogs(result);
   const { logs, expand, view: setView } = gameSource;
-  function submit(raw: string) {
-    const next = follow(q, raw);
-    if (next) apply(next);
-    else
-      setIssue(
-        "Choose a result, a measure or a participation side, or edit the full question.",
-      );
-  }
   const { requested, columns: cols } = splitColumns(result, family, prefs.mine);
   const multi = requested.length > 1;
   const primary = requested[0];
@@ -706,33 +697,18 @@ export default function Inline({
             />
           )}
           {extra === "Follow up" && (
-            <form
-              className="subpanel"
-              onSubmit={(e) => {
-                e.preventDefault();
-                submit(text);
-              }}
-            >
-              <label>
-                Follow up
-                <input
-                  autoFocus
-                  value={text}
-                  placeholder="Wins only"
-                  onChange={(e) => type(e.target.value)}
-                />
-              </label>
-              <button>Apply</button>
-              {prefs.follow &&
-                ["In wins", "In losses", "Assists instead", "Compare last year"]
-                  .filter((v) => follow(q, v))
-                  .map((v) => (
-                    <button key={v} type="button" onClick={() => submit(v)}>
-                      {v}
-                    </button>
-                  ))}
-              {issue && <p role="alert">{issue}</p>}
-            </form>
+            <FollowUp
+              changes={(text) => gameChanges(q, text)}
+              placeholder="Wins only"
+              examples={[
+                "In wins",
+                "In losses",
+                "Assists instead",
+                "Compare last year",
+              ]}
+              apply={apply}
+              edit={() => menu("quick")}
+            />
           )}
         </div>
       </div>
