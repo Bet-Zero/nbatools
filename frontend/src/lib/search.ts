@@ -10,6 +10,7 @@ import {
   type GameRequest,
   type GameResult,
   type Matchup,
+  type WinRank,
   type Metric,
   type Step,
 } from "../api/search";
@@ -166,6 +167,21 @@ type Names = GameResult["identities"];
 export function teamName(names: Names, id: number) {
   return names?.teams.find((t) => t.id === id)?.abbr || String(id);
 }
+export function rankedScope(rule: WinRank, date?: string | null) {
+  const clock =
+    rule.clock === "final"
+      ? "using the final standings"
+      : rule.clock === "entering"
+        ? "entering each game"
+        : "as of " + date;
+  return (
+    (rule.order === "desc" ? "Top " : "Bottom ") +
+    rule.size +
+    " by league win percentage " +
+    clock +
+    " · Cutoff ties included"
+  );
+}
 export const matchupStat = (key: string) =>
   key.replace("fg3m", "3PM").replace("fg3a", "3PA").toUpperCase();
 export function matchupSide(m: Extract<Matchup, { kind: "frequency" }>) {
@@ -311,7 +327,10 @@ export function describeScope(
         ? request.matchup && names
           ? request.team_ids.map((id) => teamName(names, id)).join(", ")
           : namesFor(request.team_ids, "teams", names)
-        : team && "All teams",
+        : team &&
+          (request.matchup?.kind === "matrix" && request.matchup.ranking
+            ? rankedScope(request.matchup.ranking, request.end_date)
+            : "All teams"),
     request.opponent_ids?.length &&
       "vs " + namesFor(request.opponent_ids, "teams", names),
     request.game_ids?.length && "Games " + request.game_ids.join(", "),
@@ -327,7 +346,10 @@ export function describeScope(
       "With and without " +
         namesFor([request.split_by_player], "players", names),
     request.matchup?.kind === "matrix"
-      ? "Records against one another"
+      ? request.matchup.pair
+        ? "Meetings between " +
+          request.matchup.pair.map((id) => teamName(names, id)).join(" and ")
+        : "Records against one another"
       : request.matchup?.kind === "frequency"
         ? [
             (request.matchup.denominator === "all"

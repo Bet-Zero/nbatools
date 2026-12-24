@@ -128,3 +128,15 @@ it("does not combine the second half of a display page from a new generation", a
     displayPage({ query: "Leaders" }, 100, signal),
   ).rejects.toMatchObject({ code: "generation_changed" });
 });
+
+it("pages ranked groups without fetching every member for the first screen", async () => {
+  const first = {
+    ...a,
+    request: { ...a.request, matchup: { kind: "matrix" as const } },
+    page_size: 10,
+  };
+  next.mockClear();
+  next.mockResolvedValueOnce(first);
+  expect(await displayPage({ query: "Team records" }, 10, signal)).toBe(first);
+  expect(next).toHaveBeenCalledOnce();
+});

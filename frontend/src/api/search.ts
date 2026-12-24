@@ -202,8 +202,13 @@ export const battleStats = [
   "pf",
   "pts",
 ];
+export type WinRank = {
+  clock: "as_of" | "entering" | "final";
+  size: number;
+  order: "desc" | "asc";
+};
 export type Matchup =
-  | { kind: "matrix" }
+  | { kind: "matrix"; ranking?: WinRank; pair?: [number, number] }
   | {
       kind: "frequency";
       stat: string;
@@ -373,6 +378,14 @@ export interface GameResult {
     ties?: number;
     successes?: number;
     excluded?: number;
+    members?: {
+      id: number;
+      rank?: number;
+      wins?: number;
+      losses?: number;
+      days?: number;
+    }[];
+    missing_prior?: number;
     cells?: {
       team: number;
       opponent: number;

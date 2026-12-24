@@ -104,3 +104,45 @@ it("edits a fixed group in place and retains the time window", async () => {
   expect(run).toHaveBeenCalledWith({ ...q, team_ids: [1, 9] });
   expect(q.team_ids).toEqual([1, 2]);
 });
+
+it("requires a ranking clock and keeps it distinct from a named list", () => {
+  const request: GameRequest = {
+    ...base,
+    season: "2025-26",
+    group_by: "team",
+    end_date: "2026-01-01",
+    matchup: {
+      kind: "matrix",
+      ranking: { clock: "as_of", size: 10, order: "desc" },
+    },
+  };
+  expect(readDefinition(definitionText(request))).toEqual(request);
+  expect(describeRequest(request)).toContain("as of 2026-01-01");
+  for (const change of [
+    { team_ids: [1, 2] },
+    { end_date: null },
+    { season_type: "Playoffs" },
+    { end_season: "2026-27" },
+  ]) {
+    expect(validRequest({ ...request, ...change })).toBe(false);
+  }
+  expect(
+    validRequest({ ...request, matchup: { ...request.matchup, pair: [1, 1] } }),
+  ).toBe(false);
+  const run = vi.fn();
+  render(<PairEditor initial={request} busy={false} run={run} />);
+  fireEvent.change(screen.getByLabelText("Membership"), {
+    target: { value: "entering" },
+  });
+  fireEvent.change(screen.getByLabelText("Cutoff rank"), {
+    target: { value: "5" },
+  });
+  fireEvent.click(screen.getByText("Search matchups"));
+  expect(run).toHaveBeenCalledWith({
+    ...request,
+    matchup: {
+      kind: "matrix",
+      ranking: { clock: "entering", size: 5, order: "desc" },
+    },
+  });
+});

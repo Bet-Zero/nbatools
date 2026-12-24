@@ -126,7 +126,7 @@ export default function Research({
               <GameHeadline result={r} />
             )}
             <footer>
-              <small>Through {r.cutoff}</small>
+              <small>Data through {r.cutoff}</small>
               <button
                 aria-label="Save query"
                 aria-pressed={bookmarked}
@@ -207,11 +207,11 @@ export default function Research({
           {study ? (
             <StudyAnswer result={r} onOpen={onOpen} onPage={onPage} compact />
           ) : r.matchup && r.drill == null ? (
-            <Matchups result={r} />
+            <Matchups result={r} apply={apply} onPage={onPage} />
           ) : (
             <GameAnswer result={r} onOpen={onOpen} onPage={onPage} compact />
           )}
-          <div className="explore">
+          <div className="explore researchTools">
             {pairEditor && (
               <button
                 aria-expanded={panel === "counted"}

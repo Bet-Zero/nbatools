@@ -413,10 +413,11 @@ def _execute(
                     .itertuples()
                 ):
                     player_labels[r.player_id] = dict(id=r.player_id, name=r.player_name)
-            if requested_teams:
-                for r in (
-                    rows[rows.team_id.isin(requested_teams)].drop_duplicates("team_id").itertuples()
-                ):
+            if requested_teams or getattr(request.matchup, "ranking", None):
+                identity_rows = (
+                    rows if not requested_teams else rows[rows.team_id.isin(requested_teams)]
+                )
+                for r in identity_rows.drop_duplicates("team_id").itertuples():
                     team_labels[r.team_id] = dict(id=r.team_id, name=r.team_name, abbr=r.team_abbr)
             if missing_teams:
                 missing_teams.difference_update(rows.team_id.unique())

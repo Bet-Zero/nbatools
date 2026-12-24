@@ -140,10 +140,9 @@ export async function displayPage(
     { ...input, page_size: Math.min(size, 50) },
     signal,
   );
-  const matrix = !("view" in first) && first.request.matchup?.kind === "matrix";
   if (
     !first.has_more ||
-    (size !== 100 && !matrix) ||
+    size !== 100 ||
     (!("view" in first) && shownLog(first)?.preview)
   )
     return size === 100 ? { ...first, page_size: 100 } : first;

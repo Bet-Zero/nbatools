@@ -125,3 +125,25 @@ def test_two_club_records_and_top_ranks():
     head_to_head = ask("Lakers record vs Celtics")
     assert head_to_head.team_ids + head_to_head.opponent_ids == same_time.team_ids
     assert ask("top 10 in PPG").analysis.top == 10
+
+
+def test_group_rank_clocks_and_fixed_list_word_orders():
+    from nbatools.interpretation import Clarification, translate
+
+    names = "BOS, LAL and CLE"
+    assert translate(f"Records against one another for {names} in 2025-26") == translate(
+        f"{names} records against each other in 2025-26"
+    )
+    dated = translate(
+        "What were the records of the top 10 teams by win% against each other as of 2026-01-01?"
+    )
+    assert dated.team_ids is None and dated.matchup.ranking.clock == "as_of"
+    assert dated.end_date.isoformat() == "2026-01-01"
+    for wording in [
+        "Top 10 teams by win percentage records against each other in 2025-26",
+        "Records of top seven teams by defensive rating against each other as of 2025-12-25",
+        "Top 3 teams by final win percentage entering each game records against each other",
+        "Top 3 teams by win percentage before each game records against each other in the playoffs",
+    ]:
+        with pytest.raises(Clarification):
+            translate(wording)

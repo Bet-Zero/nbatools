@@ -30,6 +30,46 @@ def group_names(text):
     return ids
 
 
+def _ranked_matrix(words, text, calendar):
+    """Only a defined metric and clock establish the group. Never assume a final table."""
+    if not re.search(r"\b(?:top|bottom) \d+\b", words):
+        return None
+    each = r"(?:each other|1 another)"
+    words = re.sub(
+        r"^(?:what (?:are|were) |show (?:me )?)?(?:the )?records? (?:for |of )?", "", words
+    )
+    words = re.sub(rf"\b(?:against|vs|versus) {each}\b", "", words)
+    words = re.sub(r"\b(?:records?|among|for|of|the)\b", "", words)
+    words = " ".join(words.split())
+    group = re.fullmatch(
+        r"(top|bottom) (\d+) (?:nba )?teams? (?:ranked )?by (final )?"
+        r"(?:win (?:percentage|pct|%)|win%|winning percentage|win_pct)"
+        r"( entering each game| before each game| going into each game| at season end)?",
+        words,
+    )
+    if not group:
+        raise Clarification(
+            "Choose teams by win percentage and give a date, final or entering each game."
+        )
+    dated = re.search(r"\bas of\b", text)
+    final = group[3] or group[4] == " at season end"
+    entering = group[4] and not group[4].endswith("season end")
+    if sum(map(bool, (dated, final, entering))) != 1 or dated and not calendar["end_date"]:
+        raise Clarification(
+            "Which ranking should apply? Use as of a date, final, or entering each game."
+        )
+    if calendar["season_type"] != "Regular Season" or calendar["end_season"]:
+        raise Clarification("Rank teams in one regular season.")
+    return dict(
+        kind="matrix",
+        ranking=dict(
+            clock="as_of" if dated else "final" if final else "entering",
+            size=int(group[2]),
+            order="desc" if group[1] == "top" else "asc",
+        ),
+    )
+
+
 def matchup_line(text):
     each = r"(?:each other|1 another)"
     if not re.search(rf"\b(?:{each}|more|fewer|battle|outrebounded|out rebounded)\b", text):
@@ -42,13 +82,22 @@ def matchup_line(text):
     notes = []
     words, calendar = extract_calendar(text, notes, [])
     words = re.sub(r"(?: (?:during|in|for|the))+$", "", words)
-    teams = re.fullmatch(
+    reverse = re.fullmatch(
+        rf"(?:what (?:are|were) )?(?:the )?records? (?:against|vs|versus) {each} "
+        r"(?:for|among|of) (.+)",
+        words,
+    )
+    teams = reverse or re.fullmatch(
         r"(?:what (?:are|were) )?(?:the )?(?:records? (?:for |of )?)?"
         rf"(.+?)(?: records?)? (?:against|vs|versus) {each}",
         words,
     )
     base = dict(**calendar, subject="team", metric="win_pct", calculation="record")
     try:
+        if re.search(rf"\b(?:against|vs|versus) {each}\b", words) and (
+            ranked := _ranked_matrix(words, text, calendar)
+        ):
+            return PlayerGameRequest(**base, group_by="team", matchup=ranked), tuple(notes)
         if teams:
             return PlayerGameRequest(
                 **base, team_ids=group_names(teams[1]), group_by="team", matchup={"kind": "matrix"}

@@ -270,9 +270,28 @@ export function validRequest(value: unknown): value is ResolvedRequest {
     )
       return false;
     if (m.kind === "matrix") {
-      if (
-        !record(m, ["kind"]) ||
-        value.group_by !== "team" ||
+      if (!record(m, ["kind", "ranking", "pair"]) || value.group_by !== "team")
+        return false;
+      if (m.ranking !== undefined) {
+        const rule = m.ranking;
+        if (
+          !record(rule, ["clock", "order", "size"]) ||
+          !between(rule.size, 1, 30) ||
+          (rule.order !== "asc" && rule.order !== "desc") ||
+          (rule.clock !== "entering" &&
+            rule.clock !== "final" &&
+            !(rule.clock === "as_of" && value.end_date)) ||
+          value.team_ids ||
+          value.season_type !== "Regular Season" ||
+          (value.end_season && value.season !== value.end_season) ||
+          (m.pair !== undefined &&
+            (!Array.isArray(m.pair) ||
+              m.pair.length !== 2 ||
+              !validIds(m.pair, 2)))
+        )
+          return false;
+      } else if (
+        m.pair !== undefined ||
         !Array.isArray(value.team_ids) ||
         value.team_ids.length < 2 ||
         value.team_ids.length > 16

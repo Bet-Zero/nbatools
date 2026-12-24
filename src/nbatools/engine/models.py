@@ -241,8 +241,17 @@ class Last(_Input):
     last: Positive = Field(le=100000)
 
 
+class WinRank(_Input):
+    clock: Literal["as_of", "final", "entering"]
+    size: Positive = Field(le=30)
+    order: Literal["desc", "asc"] = "desc"
+
+
 class Matrix(_Input):
     kind: Literal["matrix"]
+    ranking: WinRank | None = None
+    # An inspected pair restricts the output *after* deriving league membership.
+    pair: tuple[Positive, Positive] | None = None
 
 
 BattleMetric = Literal[
@@ -365,6 +374,15 @@ class PlayerGameRequest(_Input):
                 raise ValueError("Specify distinct IDs or omit for the league")
         if self.matchup:
             matrix = isinstance(self.matchup, Matrix)
+            ranked = matrix and self.matchup.ranking
+            if ranked and (
+                self.season_type != "Regular Season"
+                or (self.end_season and self.end_season != self.season)
+                or (ranked.clock == "as_of" and not self.end_date)
+            ):
+                raise ValueError("Rank one regular season and give a date for a dated ranking")
+            if matrix and self.matchup.pair and (not ranked or len(set(self.matchup.pair)) != 2):
+                raise ValueError("Inspect two distinct teams from a ranked group")
             if (
                 self.subject != "team"
                 or self.basis != "game"
@@ -384,7 +402,9 @@ class PlayerGameRequest(_Input):
                 or self.calculation != "record"
                 or self.group_by != ("team" if matrix else "all")
                 or (
-                    not 2 <= len(self.team_ids or ()) <= 16 if matrix else self.team_ids is not None
+                    not 2 <= len(self.team_ids or ()) <= 16
+                    if matrix and not ranked
+                    else self.team_ids is not None
                 )
             ):
                 raise ValueError("Use a team record with one paired population")

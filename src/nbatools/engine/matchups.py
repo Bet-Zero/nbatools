@@ -1,5 +1,6 @@
 """Team-side studies. Establish reciprocal finals before selecting an orientation."""
 
+from collections import Counter
 from dataclasses import dataclass, field, replace
 
 import pandas as pd
@@ -7,6 +8,7 @@ import pandas as pd
 from nbatools.data.player_games import CoverageGap
 from nbatools.engine.models import Battle, MissingGroup, PlayerGameResult, PlayerRow
 from nbatools.engine.summary import games, sample
+from nbatools.engine.team_ranks import ranked_group
 
 
 @dataclass(frozen=True)
@@ -100,32 +102,39 @@ def orient(paired, definition):
 
 
 def matrix(paired, bad, ids):
-    groups = []
-    cells = []
+    groups, cells = [], []
+    wins = Counter(
+        paired.loc[paired.wl.eq("W"), ["team_id", "opponent_team_id"]].itertuples(
+            index=False, name=None
+        )
+    )
+    missing = Counter(
+        frozenset((r.team_id, r.opponent_team_id))
+        for r in bad.drop_duplicates("game_id").itertuples()
+    )
     for team in ids:
-        own = paired[paired.team_id.eq(team)]
-        groups.append((str(team), own))
+        groups.append((str(team), paired[paired.team_id.eq(team)]))
         for opponent in ids:
-            if opponent == team:
-                continue
-            games = own[own.opponent_team_id.eq(opponent)]
-            missing = bad[
-                bad.team_id.isin([team, opponent]) & bad.opponent_team_id.isin([team, opponent])
-            ]
-            cells.append(
-                dict(
-                    team=team,
-                    opponent=opponent,
-                    wins=int(games.wl.eq("W").sum()),
-                    losses=int(games.wl.eq("L").sum()),
-                    unknown=missing.game_id.nunique(),
+            if opponent != team:
+                cells.append(
+                    dict(
+                        team=team,
+                        opponent=opponent,
+                        wins=wins[team, opponent],
+                        losses=wins[opponent, team],
+                        unknown=missing[frozenset((team, opponent))],
+                    )
                 )
-            )
     return groups, paired, dict(cells=cells, eligible=paired.game_id.nunique(), unresolved=0)
 
 
 def paired_result(request, season, drill=None, game_slice=None, group_slice=None):
     rows = season.rows
+    if season.ongoing and request.start_date and request.start_date > season.cutoff:
+        raise CoverageGap(
+            f"The latest verified final is {season.cutoff}. Later games have no coverage yet."
+        )
+    partial = bool(season.ongoing and request.end_date and request.end_date > season.cutoff)
     if request.game_ids:
         rows = rows[rows.game_id.isin(request.game_ids)]
     if request.start_date:
@@ -136,12 +145,19 @@ def paired_result(request, season, drill=None, game_slice=None, group_slice=None
         rows = rows[
             rows.team_id.isin(request.team_ids) & rows.opponent_team_id.isin(request.team_ids)
         ]
-    rows = rows.sort_values(["game_date", "game_id"], ascending=False)
-    paired, bad = pair(rows)
     battle = isinstance(request.matchup, Battle)
-    groups, selected, info = (
-        orient(paired, request.matchup) if battle else matrix(paired, bad, request.team_ids)
-    )
+    membership = {}
+    ids = request.team_ids
+    if not battle and request.matchup.ranking:
+        verified, bad = pair(season.rows)
+        paired, membership = ranked_group(request, season, verified, bad, set(rows.game_id))
+        ids = [team["id"] for team in membership["members"]]
+        bad = bad[bad.game_id.isin(rows.game_id)]
+    else:
+        paired, bad = pair(rows)
+    paired = paired.sort_values(["game_date", "game_id"], ascending=False)
+    groups, selected, info = orient(paired, request.matchup) if battle else matrix(paired, bad, ids)
+    info.update(membership)
     info["unresolved"] += bad.game_id.nunique()
     info["finals"] = rows.game_id.nunique()
     missing = info["unresolved"]
@@ -160,7 +176,11 @@ def paired_result(request, season, drill=None, game_slice=None, group_slice=None
                 sample_row = replace(sample_row, wins=None, losses=None)
         if drill is not None:
             part = group.iloc[game_slice or slice(None)]
-            columns = [k for k in part if k.startswith("diff_") or k == "matched_test"]
+            columns = [
+                k
+                for k in part
+                if k.startswith(("diff_", "prior_", "opp_prior_")) or k == "matched_test"
+            ]
             value = tuple(
                 replace(g, stats=g.stats | extra)
                 for g, extra in zip(
@@ -193,6 +213,26 @@ def paired_result(request, season, drill=None, game_slice=None, group_slice=None
         )
         if request.matchup.denominator == "all":
             aggregate = replace(aggregate, wins=None, losses=None)
+    notes = []
+    if missing:
+        notes.append(f"{missing} unresolved finals. Counts cover verified games only.")
+    if partial:
+        notes.append(f"Only finals through {season.cutoff} are included.")
+    if membership:
+        notes.append(
+            "Win percentage includes cutoff ties. Teams without a prior result have no rank."
+        )
+        if request.matchup.ranking.clock == "entering":
+            notes.append(
+                f"Both teams must qualify before the game date. "
+                f"{info['missing_prior']} games lacked a prior record for at least one side."
+            )
+        else:
+            date = season.cutoff if request.matchup.ranking.clock == "final" else request.end_date
+            notes.append(
+                f"Membership is fixed using league results through {date}, "
+                "including games outside the group."
+            )
     return PairedResult(
         request,
         season.generation,
@@ -201,10 +241,8 @@ def paired_result(request, season, drill=None, game_slice=None, group_slice=None
         aggregate,
         len(groups),
         tuple(output),
-        notes=(f"{missing} unresolved finals. Counts cover verified games only.",)
-        if missing
-        else (),
-        complete=not missing,
+        notes=tuple(notes),
+        complete=not missing and not partial,
         excluded=missing,
         matchup=info,
     )

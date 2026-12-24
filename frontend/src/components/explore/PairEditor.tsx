@@ -4,6 +4,7 @@ import {
   type GameRequest,
   type GameResult,
   type Matchup,
+  type WinRank,
 } from "../../api/search";
 import { newRequest } from "../../lib/search";
 import { useIdentities, identify } from "../builder/inputs";
@@ -56,6 +57,18 @@ export function PairEditor({
   function update(patch: Partial<Extract<Matchup, { kind: "frequency" }>>) {
     if (m.kind === "frequency") change({ ...q, matchup: { ...m, ...patch } });
   }
+  function rank(ranking?: WinRank, clearPair = false) {
+    change({
+      ...q,
+      team_ids: undefined,
+      matchup: {
+        kind: "matrix",
+        ranking,
+        pair: ranking && !clearPair && m.kind === "matrix" ? m.pair : undefined,
+      },
+    });
+    fail("");
+  }
   const stats = battleStats.map((k) => (
     <option key={k} value={k}>
       {measure(k)}
@@ -74,6 +87,25 @@ export function PairEditor({
               ? onText
               : run;
           if (m.kind === "matrix") {
+            if (m.ranking) {
+              if (
+                q.season_type !== "Regular Season" ||
+                (q.end_season && q.end_season !== q.season)
+              )
+                return fail(
+                  "Team rankings use one regular season. Check competition and seasons.",
+                );
+              if (m.ranking.clock === "as_of" && !q.end_date)
+                return fail("Set the Through date for the ranking and games.");
+              if (
+                !Number.isInteger(m.ranking.size) ||
+                m.ranking.size < 1 ||
+                m.ranking.size > 30
+              )
+                return fail("Enter a cutoff rank from 1 to 30.");
+              send({ ...q, group_by: "team", team_ids: undefined });
+              return;
+            }
             const ids = identify(teams, names?.teams);
             if (
               !ids ||
@@ -161,7 +193,16 @@ export function PairEditor({
             <option>Playoffs</option>
           </select>
         </label>
-        <details open={!!(q.start_date || q.end_date || q.game_ids)}>
+        <details
+          open={
+            !!(
+              q.start_date ||
+              q.end_date ||
+              q.game_ids ||
+              (m.kind === "matrix" && m.ranking?.clock === "as_of")
+            )
+          }
+        >
           <summary>Date and game limits</summary>
           <label>
             From
@@ -197,19 +238,98 @@ export function PairEditor({
         </details>
         {m.kind === "matrix" ? (
           <>
-            <IdentityInput
-              label="Teams, separated by commas"
-              text={teams}
-              setText={choose}
-              names={names?.teams}
-            />
-            {names === null && (
-              <p>
-                Names unavailable. Use IDs or{" "}
-                <button type="button" onClick={retry}>
-                  Retry
-                </button>
-              </p>
+            <label>
+              Membership
+              <select
+                value={m.ranking?.clock ?? "fixed"}
+                onChange={(e) =>
+                  rank(
+                    e.target.value === "fixed"
+                      ? undefined
+                      : {
+                          clock: e.target.value as WinRank["clock"],
+                          size: m.ranking?.size ?? 10,
+                          order: m.ranking?.order ?? "desc",
+                        },
+                  )
+                }
+              >
+                <option value="fixed">Fixed team list</option>
+                <option value="as_of">Win percentage as of a date</option>
+                <option value="final">
+                  Final regular-season win percentage
+                </option>
+                <option value="entering">
+                  Win percentage entering each game
+                </option>
+              </select>
+            </label>
+            {m.ranking ? (
+              <>
+                <label>
+                  Order
+                  <select
+                    value={m.ranking.order}
+                    onChange={(e) =>
+                      rank({
+                        ...m.ranking!,
+                        order: e.target.value as WinRank["order"],
+                      })
+                    }
+                  >
+                    <option value="desc">Top</option>
+                    <option value="asc">Bottom</option>
+                  </select>
+                </label>
+                <label>
+                  Cutoff rank
+                  <input
+                    type="number"
+                    min={1}
+                    max={30}
+                    required
+                    value={m.ranking.size || ""}
+                    onChange={(e) =>
+                      rank({ ...m.ranking!, size: Number(e.target.value) })
+                    }
+                  />
+                </label>
+                <p>
+                  One regular season. League win percentage includes all ties at
+                  the cutoff.{" "}
+                  {m.ranking.clock === "as_of"
+                    ? "Through sets the date for standings and games. From only limits meetings."
+                    : m.ranking.clock === "final"
+                      ? "Final standings apply retrospectively to all selected games."
+                      : "Both teams must qualify before the game date. Teams without a prior result have no rank."}
+                </p>
+                {m.pair && (
+                  <p>
+                    Selected pair ·{" "}
+                    {m.pair.map((id) => teamName(identities, id)).join(" vs ")}{" "}
+                    <button type="button" onClick={() => rank(m.ranking, true)}>
+                      Show whole group
+                    </button>
+                  </p>
+                )}
+              </>
+            ) : (
+              <>
+                <IdentityInput
+                  label="Teams, separated by commas"
+                  text={teams}
+                  setText={choose}
+                  names={names?.teams}
+                />
+                {names === null && (
+                  <p>
+                    Names unavailable. Use IDs or{" "}
+                    <button type="button" onClick={retry}>
+                      Retry
+                    </button>
+                  </p>
+                )}
+              </>
             )}
           </>
         ) : (

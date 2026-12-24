@@ -163,12 +163,24 @@ function playerFields(players: Participant[] = []) {
   return cells;
 }
 
+function teamRank(result: GameResult, id?: number | null): ReportRow {
+  const member = result.matchup?.members?.find((m) => m.id === id);
+  return member
+    ? {
+        league_rank: member.rank ?? null,
+        league_wins: member.wins ?? null,
+        league_losses: member.losses ?? null,
+        qualifying_dates: member.days ?? null,
+      }
+    : {};
+}
 function exportRows(result: GameResult): ReportRow[] {
   const { rows, request } = result;
   const log = shownLog(result);
   if (!log) {
     return rows.map((row) => ({
       ...fields(row, result),
+      ...teamRank(result, row.team_id),
       ...(result.matchup?.cells && {
         pair_records: JSON.stringify(
           result.matchup.cells.filter((c) => c.team === row.team_id),
@@ -182,6 +194,7 @@ function exportRows(result: GameResult): ReportRow[] {
   const { group, games } = log;
   return games.map(({ stats, participants, ...game }) => ({
     ...fields(group, result),
+    ...teamRank(result, group.team_id),
     group_answer: valueText(result, group),
     ...game,
     ...stats,

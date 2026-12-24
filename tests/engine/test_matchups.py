@@ -165,3 +165,115 @@ def test_decided_finals_and_ten_club_grid_from_raw_boxes(restored_data):
     assert set(relation.rows[0].game_ids) == makes
     assert relation.rows[0].value == len(successes) / len(makes)
     assert relation.matchup["ties"] == 1230 - len(makes)
+
+
+def test_ranked_membership_date_ties_clocks_and_cell_drill():
+    from nbatools.data.player_games import CoverageGap
+
+    # Two finals a day. Through day two, 3 is unbeaten, 1 and 2 tie for
+    # second, and 4 is winless. The last four games must not shift those ranks.
+    outcomes = [(1, 2), (3, 4), (3, 1), (2, 4), (2, 3), (1, 4), (2, 1), (4, 3)]
+    data = season([(g, x, y, 1, 1, 1, 1) for g, (x, y) in zip("ABCDEFGH", outcomes, strict=True)])
+    data.rows["game_date"] = pd.date_range("2025-12-01", periods=4).repeat(4)
+    data = replace(data, cutoff=date(2025, 12, 4), ongoing=False)
+    dated = translate(
+        "Records of the top 2 teams by win percentage against each other as of December 2, 2025"
+    )
+    answer = paired_result(dated, data)
+    assert [(m["id"], m["rank"], m["wins"], m["losses"]) for m in answer.matchup["members"]] == [
+        (3, 1, 2, 0),
+        (1, 2, 1, 1),
+        (2, 2, 1, 1),
+    ]
+    assert answer.matchup["eligible"] == 2
+    assert {r.team_id: r.game_ids for r in answer.rows} == {3: ("C",), 1: ("C", "A"), 2: ("A",)}
+    final = translate("Bottom 1 team by final win percentage records against each other in 2025-26")
+    assert [r.team_id for r in paired_result(final, data).rows] == [4]
+    entering = translate(
+        "Top 2 teams by win percentage entering each game records against one another in 2025-26"
+    )
+    moving = paired_result(entering, data)
+    assert moving.matchup["eligible"] == 3 and moving.matchup["missing_prior"] == 2
+    assert {r.team_id: r.game_ids for r in moving.rows} == {
+        1: ("G", "C"),
+        2: ("G", "E"),
+        3: ("E", "C"),
+    }
+    cell = entering.model_copy(
+        update={"matchup": entering.matchup.model_copy(update={"pair": (2, 3)})}
+    )
+    row = paired_result(cell, data, drill=0).rows[0]
+    assert row.game_ids == ("E",)
+    assert row.value[0].stats["prior_rank"] == 2 and row.value[0].stats["opp_prior_rank"] == 1
+    assert row.value[0].stats["prior_wins"] == row.value[0].stats["prior_losses"] == 1
+    with pytest.raises(CoverageGap, match="completed"):
+        paired_result(final, replace(data, ongoing=True))
+    with pytest.raises(CoverageGap, match="unresolved"):
+        paired_result(dated, replace(data, rows=data.rows.iloc[1:]))
+    # Missing evidence after the dated cutoff cannot affect these games.
+    assert paired_result(dated, replace(data, rows=data.rows.iloc[:-1])).rows == answer.rows
+
+
+@pytest.mark.needs_data
+def test_league_ranked_matrices_from_prior_raw_scores(restored_data):
+    import csv
+    from collections import Counter, defaultdict
+    from fractions import Fraction
+
+    from nbatools.engine import execute
+
+    finals = defaultdict(list)
+    with (restored_data / "raw/team_game_stats/2025-26_regular_season.csv").open(
+        encoding="utf-8-sig"
+    ) as source:
+        for r in csv.DictReader(source):
+            finals[r["game_date"], r["game_id"]].append((int(r["pts"]), int(r["team_id"])))
+    games = []
+    for (day, game), sides in sorted(finals.items()):
+        (low, loser), (high, winner) = sorted(sides)
+        assert low < high
+        games.append((day, game, winner, loser))
+
+    def leaders(d, prior):
+        wins, plays = Counter(), Counter()
+        for day, _, a, b in games:
+            if day > d or (prior and day == d):
+                break
+            plays.update([a, b])
+            wins[a] += 1
+        rates = {t: Fraction(wins[t], n) for t, n in plays.items()}
+        return {t for t, r in rates.items() if sum(v > r for v in rates.values()) < 10}
+
+    stamp = "2026-01-01"
+    top = leaders(stamp, False)
+    previous = {d: leaders(d, True) for d in {day for day, *_ in games if day <= stamp}}
+    fixed = translate(
+        "Lakers Celtics records against each other in 2025-26 through January 1, 2026"
+    ).model_copy(update={"team_ids": tuple(sorted(top))})
+    dated = translate(
+        "Records against one another for the top ten teams by win percentage as of January 1, 2026"
+    )
+    moving = translate(
+        "Top 10 teams by win percentage entering each game records against each other through January 1, 2026"
+    )
+    end = translate("Top 10 teams by final win percentage records against each other in 2025-26")
+    for q in [fixed, dated, moving, end]:
+        targets = leaders("2026-04-12", False) if q is end else top
+        counted = Counter()
+        expected = defaultdict(set)
+        for day, game, a, b in games:
+            if q is not end and day > stamp:
+                continue
+            if {a, b} <= (previous[day] if q is moving else targets):
+                counted[a, b] += 1
+                expected[a].add(game)
+                expected[b].add(game)
+        grid = execute(q)
+        assert grid.matchup["eligible"] == sum(counted.values())
+        ids = {r.team_id for r in grid.rows}
+        assert ids == (set().union(*previous.values()) if q is moving else targets)
+        assert all(set(r.game_ids) == expected[r.team_id] for r in grid.rows)
+        assert ids <= {t["id"] for t in grid.identities["teams"]}
+        for c in grid.matchup["cells"]:
+            x, y = c["team"], c["opponent"]
+            assert (c["wins"], c["losses"], c["unknown"]) == (counted[x, y], counted[y, x], 0)

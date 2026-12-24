@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { GameResult } from "../../api/search";
+import type { GameRequest, GameResult, SearchPage } from "../../api/search";
 import {
   teamName,
+  rankedScope,
   matchupStat as measure,
   matchupSide,
 } from "../../lib/search";
@@ -42,9 +43,13 @@ function Details({
     const controller = new AbortController();
     // A cell is exactly the selected team's row in a two-member group.
     // Restrict before paging so a meeting outside the first page cannot disappear.
-    const pair = opponent && row.team_id ? [row.team_id, opponent] : null;
-    const request = pair
-      ? { ...result.request, team_ids: pair }
+    const pair: [number, number] | null =
+      opponent && row.team_id ? [row.team_id, opponent] : null;
+    const m = result.request.matchup;
+    const request: GameRequest = pair
+      ? m?.kind === "matrix" && m.ranking
+        ? { ...result.request, matchup: { ...m, pair } }
+        : { ...result.request, team_ids: pair }
       : result.request;
     const cell = result.matchup?.cells?.find(
       (c) => c.team === row.team_id && c.opponent === opponent,
@@ -117,6 +122,14 @@ function Details({
                 <small>{g.game_date}</small> · {g.team_abbr} {g.pts}–
                 {g.stats?.opp_pts} {g.opponent_team_abbr} ·{" "}
                 <b data-result={g.wl}>{g.wl}</b>
+                {g.stats?.prior_rank != null && (
+                  <small>
+                    {" "}
+                    · Entering #{g.stats.prior_rank} ({g.stats.prior_wins}–
+                    {g.stats.prior_losses}) vs #{g.stats.opp_prior_rank} (
+                    {g.stats.opp_prior_wins}–{g.stats.opp_prior_losses})
+                  </small>
+                )}
                 {g.stats?.matched_test != null &&
                   (g.stats.matched_test ? " · Hit" : " · Miss")}{" "}
                 {Object.entries(g.stats || {})
@@ -189,6 +202,7 @@ export function MatchupHeadline({ result }: { result: GameResult }) {
             <div className="heroValue">
               <strong>{info.eligible}</strong> distinct finals
             </div>
+            {m.ranking && <b>{rankedScope(m.ranking, q.end_date)}</b>}
             {q.team_ids
               ?.map((id) => teamName(result.identities, id))
               .join(" · ")}
@@ -232,33 +246,58 @@ export function MatchupHeadline({ result }: { result: GameResult }) {
         </>
       ) : (
         <p>
-          Only meetings between the {q.team_ids?.length} selected teams count.
+          {m.ranking?.clock === "entering"
+            ? "Both teams must qualify before the game date. " +
+              info.missing_prior +
+              " games lacked a prior record."
+            : "Only meetings between the " +
+              (q.team_ids?.length ?? info.members?.length) +
+              " selected teams count."}{" "}
           Read each record from the row team’s perspective.
         </p>
       )}
       {(q.start_date || q.end_date || q.game_ids) && (
         <p>
-          {q.start_date && "From " + q.start_date + " "}
+          Games {q.start_date && "from " + q.start_date + " "}
           {q.end_date && "through " + q.end_date}
           {q.game_ids && " · " + q.game_ids.length + " selected games"}
         </p>
       )}
       {!result.complete && (
         <p className="note">
-          {info.unresolved} unresolved finals. Counts cover verified games only.
+          {info.unresolved > 0 && info.unresolved + " unresolved finals. "}
+          Counts cover verified games through {result.cutoff} only.
         </p>
       )}
     </>
   );
 }
 
-export default function Matchups({ result }: { result: GameResult }) {
+export default function Matchups({
+  result,
+  apply,
+  onPage,
+}: {
+  result: GameResult;
+  apply?: (request: GameRequest) => void;
+  onPage?: (page: SearchPage) => void;
+}) {
   const [open, inspect] = useState<{ index: number; opponent?: number }>();
   const origin = useRef<HTMLButtonElement | null>(null);
   const q = result.request,
     m = q.matchup!,
     info = result.matchup!,
-    ids = q.team_ids || [];
+    ids = q.team_ids ?? info.members?.map((t) => t.id) ?? [];
+  const moving = m.kind === "matrix" && m.ranking?.clock === "entering";
+  function page(offset: number) {
+    inspect(undefined);
+    onPage?.({
+      request: q,
+      offset,
+      page_size: result.page_size,
+      generation: result.generation,
+    });
+  }
   const team = (id: number) => teamName(result.identities, id);
   function show(button: HTMLButtonElement, index: number, opponent?: number) {
     origin.current = button;
@@ -277,6 +316,38 @@ export default function Matchups({ result }: { result: GameResult }) {
             ? measure(m.band) + " margin"
             : "Game outcomes"}
       </h3>
+      {info.members && (
+        <details>
+          <summary>
+            {moving
+              ? "Ranked teams by qualifying date count"
+              : "League records used for membership"}{" "}
+            · {ids.length} teams
+          </summary>
+          <p>
+            {moving
+              ? "Number of selected game dates in the group. Membership can change each day."
+              : "Season-to-date wins and losses include all opponents. Equal percentages share a rank."}
+          </p>
+          {info.members.map((t) => (
+            <div key={t.id}>
+              <b>{team(t.id)}</b>{" "}
+              {moving
+                ? t.days + " dates"
+                : "#" + t.rank + " · " + t.wins + "–" + t.losses}
+            </div>
+          ))}
+          {!moving && apply && ids.length >= 2 && ids.length <= 16 && (
+            <button
+              onClick={() =>
+                apply({ ...q, team_ids: ids, matchup: { kind: "matrix" } })
+              }
+            >
+              Use as a fixed list
+            </button>
+          )}
+        </details>
+      )}
       <small>
         Choose a row or record to see its games.
         {m.kind === "matrix"
@@ -366,6 +437,24 @@ export default function Matchups({ result }: { result: GameResult }) {
           </tbody>
         </table>
       </div>
+      {(result.offset > 0 || result.has_more) && (
+        <div className="spread">
+          <button
+            disabled={!result.offset}
+            onClick={() => page(Math.max(0, result.offset - result.page_size))}
+          >
+            Previous
+          </button>
+          {result.offset + 1}–{result.offset + result.rows.length} of{" "}
+          {result.group_count}
+          <button
+            disabled={!result.has_more}
+            onClick={() => page(result.offset + result.page_size)}
+          >
+            Next
+          </button>
+        </div>
+      )}
       {open && (
         <Details
           key={JSON.stringify(open)}

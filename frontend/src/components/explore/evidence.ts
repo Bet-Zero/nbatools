@@ -158,7 +158,10 @@ function gameGrid(data: GameResult): Grid {
         "ast",
         ...log.games.flatMap((g) =>
           Object.keys(g.stats || {}).filter(
-            (k) => k.startsWith("diff_") || k === "matched_test",
+            (k) =>
+              k.startsWith("diff_") ||
+              k.includes("prior_") ||
+              k === "matched_test",
           ),
         ),
       ]),
@@ -189,7 +192,9 @@ function gameGrid(data: GameResult): Grid {
     };
   }
   const ids =
-    data.request.matchup?.kind === "matrix" ? data.request.team_ids || [] : [];
+    data.request.matchup?.kind === "matrix"
+      ? (data.request.team_ids ?? data.matchup?.members?.map((t) => t.id) ?? [])
+      : [];
   const team = (id: number) =>
     data.identities?.teams.find((t) => t.id === id)?.abbr || String(id);
   const q = data.request,
@@ -291,7 +296,7 @@ export function evidence(data: SearchResult) {
     };
   return {
     grid: gameGrid(data),
-    wording: describeRequest(data.request,data.identities),
+    wording: describeRequest(data.request, data.identities),
     label: shownLog(data)
       ? "Supporting records"
       : data.request.matchup
