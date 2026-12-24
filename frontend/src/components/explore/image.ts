@@ -62,7 +62,8 @@ export function panelSize(grid: Grid) {
     Group: 120,
     Sample: 66,
     Split: 128,
-    Date: 94,
+    // Reserve the full ISO date and cell padding on every game-log panel.
+    Date: 114,
     Opponent: 80,
     Result: 92,
     Game: 110,

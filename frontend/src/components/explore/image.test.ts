@@ -98,6 +98,17 @@ it("carries rank evidence across column panels and allows for long status labels
   expect(panelSize({ ...first, rows: [["12="]] }).cells[0]).toBeLessThan(60);
 });
 
+it("reserves room for full game dates even on the last partial panel", () => {
+  const grid = {
+    columns: [{ name: "Date", fixed: true }, { name: "PTS" }],
+    rows: Array.from({ length: 17 }, () => ["2025-11-30", "38"]),
+  };
+  const pages = panels(grid, "Both");
+  expect(pages.map((page) => page.rows.length)).toEqual([16, 1]);
+  for (const page of pages)
+    expect(panelSize(page).cells[0]).toBeGreaterThanOrEqual(110);
+});
+
 it("starts a new panel for a shooting family that would otherwise be split", () => {
   const metrics = [
     "pts",
