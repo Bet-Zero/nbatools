@@ -456,6 +456,18 @@ def test_observed_team_changes_feed_a_role_filtered_quarter_comparison(restored_
     ]
     result = query(*steps)
     assert result["complete"] and result["group_count"] == len(expected) == 17
+    # Derive the same first appearance boundary and per-side floor from prose.
+    translated, _ = interpret(
+        "Top starters by Q3 PPG change before and after switching teams in 2024-25, minimum 8 games"
+    )
+    from_text = answer(Page(request=translated, page_size=5))
+    assert from_text["group_count"] == len(expected) and from_text["complete"]
+    assert [r["keys"]["player"] for r in from_text["rows"]] == sorted(
+        expected, key=expected.get, reverse=True
+    )[:5]
+    for r in from_text["rows"]:
+        assert r["values"]["difference"] == float(expected[r["keys"]["player"]])
+
     assert [r["keys"]["player"] for r in result["rows"]] == sorted(
         expected, key=expected.get, reverse=True
     )

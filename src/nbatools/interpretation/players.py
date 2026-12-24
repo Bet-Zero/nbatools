@@ -157,11 +157,31 @@ def _translate(query: str, resolver: Resolver):
     if paired := matchup_line(text):
         return paired
     text = re.sub(
-        r"^how often (?:did|does|do) (.+?) win(?= (?:in|with|without|against|on|at|during|when|over)|$)",
+        r"^how often (?:did|does|do) (.+?) win"
+        r"(?= (?:in|with|without|against|on|at|during|when|over)|$)",
         r"\1 win percentage",
         text,
     )
     text = re.sub(r"\bwin rate\b", "win percentage", text)
+    # On-court player possessions cannot be inferred from team pace.
+    text = re.sub(r"\bper 36(?!\d| (?:minutes?|mins?|possessions?)\b)", "per 36 minutes", text)
+    if re.search(r"\bper 100 (?:possessions?|poss)\b", text):
+        if re.search(r"\b(?:player|players)\b", text):
+            raise Unsupported(
+                "Per-player possession counts are not verified. Choose a team rating."
+            )
+        text = re.sub(
+            r"\b(points allowed|opponent points|points scored|points|pts|net points)"
+            r" per 100 (?:possessions?|poss)\b",
+            lambda m: (
+                "defensive rating"
+                if m[1] in ("points allowed", "opponent points")
+                else "net rating"
+                if m[1] == "net points"
+                else "offensive rating"
+            ),
+            text,
+        )
     if study := study_line(text, resolver):
         return study
     if re.search(r"\b(?:team (?:first|last) \d+|(?:first|last) \d+ team games?)\b", text):

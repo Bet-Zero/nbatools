@@ -210,6 +210,15 @@ def formula_column(formula, columns):
             unit = (a.unit if left else "1") + "/" + b.unit
             dimension = (a.dimension if left else "1") + "/" + b.dimension
         return Column(formula.id, unit, dimension, 4, desc, str(formula.args[1]))
+    if op == "product" and a.unit.endswith("/min") and not (left and right):
+        # A minutes normalization changes the rate's unit. It is not
+        # interchangeable with a per-minute rate for a later subtraction.
+        scale = formula.args[1 if left else 0]
+        if 1 < scale and int(scale) == scale:
+            unit = a.unit.removesuffix("/min") + f"/{int(scale)} min"
+            return Column(
+                formula.id, unit, unit, 3, desc + f" per {int(scale)} minutes", a.denominator
+            )
     if op == "product" and left and right:
         return Column(formula.id, a.unit + " × " + b.unit, a.dimension + "*" + b.dimension, 3, desc)
     return Column(formula.id, a.unit, a.dimension, 3, desc)

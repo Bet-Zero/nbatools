@@ -2,9 +2,17 @@
 
 import re
 
+from nbatools.interpretation.context import _PERIOD
 from nbatools.interpretation.language import Clarification, Unsupported
 from nbatools.interpretation.measures import METRICS, STAT
-from nbatools.interpretation.studies import STATISTIC, _identity, _metric, _sample, _scope
+from nbatools.interpretation.studies import (
+    PERIOD_WORDS,
+    STATISTIC,
+    _identity,
+    _metric,
+    _sample,
+    _scope,
+)
 from nbatools.statistics.studies import GAME_MEASURES
 
 
@@ -61,7 +69,115 @@ def _milestone(name, number, stat, tail, notes, resolver, measure=None, side="af
     return [running, marker, sample]
 
 
+def _move_sections(text, notes):
+    """Keep adjacent appearances separate from date-based pre/post samples."""
+    if m := re.fullmatch(
+        rf"(?:compare )?(?:the )?(\d+) (?:games|appearances) before and after "
+        rf"(?:a player |each player |the )?(first |each |a )?team change(.*?) "
+        rf"by ({STATISTIC})( .+)?",
+        text,
+    ):
+        words, calendar, minimum = _scope(m[3] + (m[5] or ""), notes)
+        if words or minimum != 1:
+            raise Clarification("Specify the two window sizes and the seasons of observed games.")
+        col = _metric(m[4])
+        sides = []
+        for side in ("before", "after"):
+            window = dict(mode=side + "_move", size=int(m[1]))
+            stage = _sample(side, calendar, [col], by=["player"], window=window)
+            if m[2] == "first ":
+                stage["rank"] = dict(column="first_date", order="asc", top=1, within=["player"])
+            sides.append(stage)
+        return _adjacent(sides, col)
+    # The first full-game appearance in a new uniform defines the date
+    # *before* selecting period minutes, starters, or any minimum.
+    m = re.fullmatch(
+        rf"(?:(top|bottom)(?: (\d+))? )?(players|starters|reserves|bench players) by "
+        rf"(?:({PERIOD_WORDS}) )?({STATISTIC}) (?:change|difference) before and after "
+        r"(?:switching teams|(?:their |the )?first team change)( .+)?",
+        text,
+    )
+    if not m:
+        return None
+    words, calendar, minimum = _scope(m[6] or "", notes)
+    if words:
+        raise Unsupported("Choose the role, period, seasons and minimum for each side.")
+    period = _PERIOD.fullmatch(m[4]).lastgroup if m[4] else None
+    col = _metric(m[5])
+    role = (
+        []
+        if m[3] == "players"
+        else [dict(field="role", value="starter" if m[3] == "starters" else "bench")]
+    )
+    move = _sample(
+        "move", calendar, ["games"], by=["player"], window=dict(mode="after_move", size=1)
+    )
+    debut = dict(
+        name="debut",
+        kind="summary",
+        source="move",
+        by=["player"],
+        metrics=[dict(id="first_change", op="min", column="first_date")],
+    )
+    sides = []
+    for name, op in (("prior", "lt"), ("later", "ge")):
+        boundary = dict(stage="debut", on=dict(player="player"), column="first_change", op=op)
+        sides.append(
+            _sample(
+                name,
+                calendar,
+                [col],
+                by=["player"],
+                period=period,
+                steps=role,
+                boundary=boundary,
+                minimums=[dict(stat="games", minimum=minimum, by=["player"])],
+            )
+        )
+    notes.append(
+        "The later sample begins with the first observed new-team appearance. "
+        "Roles and minimums apply independently on each side."
+    )
+    return [
+        move,
+        debut,
+        *sides,
+        dict(
+            name="change",
+            kind="match",
+            left="prior",
+            right="later",
+            on=["player"],
+            compute=[dict(id="difference", op="difference", args=["later." + col, "prior." + col])],
+            rank=dict(
+                column="difference",
+                order="asc" if m[1] == "bottom" else "desc",
+                top=int(m[2]) if m[2] else None,
+            ),
+        ),
+    ]
+
+
+def _adjacent(sides, col):
+    return [
+        *sides,
+        dict(
+            name="changes",
+            kind="match",
+            left="before",
+            right="after",
+            on=["player", "move"],
+            compute=[
+                dict(id="difference", op="difference", args=["after." + col, "before." + col])
+            ],
+            rank=dict(column="difference", order="desc"),
+        ),
+    ]
+
+
 def history_line(text, notes, resolver):
+    if stages := _move_sections(text, notes):
+        return stages
     text = re.sub(r"^what (?:was|is|were|are) ", "", text)
     text = re.sub(
         r"\b(before|through|after|from) (?:he |they )?(?:reached|hit)\b", r"\1 reaching", text
@@ -207,18 +323,5 @@ def history_line(text, notes, resolver):
             )
             for side, size in (("before", m[2]), ("after", m[3]))
         ]
-        return [
-            *sides,
-            dict(
-                name="changes",
-                kind="match",
-                left="before",
-                right="after",
-                on=["player", "move"],
-                compute=[
-                    dict(id="difference", op="difference", args=["after." + col, "before." + col])
-                ],
-                rank=dict(column="difference", order="desc"),
-            ),
-        ]
+        return _adjacent(sides, col)
     return None

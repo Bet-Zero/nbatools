@@ -65,7 +65,7 @@ def _sample(name, calendar, measures, minimum=1, **changes):
 def _scope(text, notes):
     text, calendar = extract_calendar(text, notes, [])
     text, minimum = extract_game_floor(text)
-    text = re.sub(r"\b(?:in|during|for|with|the|of|over|across|by|from|at)\b(?= *$)", " ", text)
+    text = re.sub(r"(?:\b(?:in|during|for|with|the|of|over|across|by|from|at)\b *)+$", " ", text)
     return " ".join(text.split()), calendar, minimum
 
 
@@ -98,6 +98,74 @@ def _pair(left, right, stat, mode, rank, keep=None):
             rank=rank,
         ),
     ]
+
+
+def _analysis_words(canonical):
+    """Parse equivalent subject, ranking and comparison orders before reading the slots."""
+    text = re.sub(r"\b(as measured by|measured by|using)\b(?= standard deviation)", "by", canonical)
+    text = re.sub(r"^(?:who (?:are|were)|which players (?:are|were)) (?:the )?", "", text)
+    text = re.sub(r"^rank (?:the )?players by ", "", text)
+    text = re.sub(
+        rf"^(?:who|which player) (?:had|has|recorded|averaged) (?:the )?"
+        rf"(?:most|highest) (?={STAT} per (?:\d+ )?minutes?\b)",
+        "top 1 ",
+        text,
+    )
+    text = re.sub(r"^break down ", "", text)
+    text = re.sub(r"\b(?:include|including) subtotals\b", "with subtotals", text)
+    text = re.sub(
+        r"\b(?:wins or losses|wins and losses)\b(?= (?:with subtotals|in \d{4}))", "outcome", text
+    )
+    text = re.sub(r"\b(and|or) result\b", r"\1 outcome", text)
+    text = re.sub(
+        r"\b(?:put up|had|posted) (?:a )?triple_double averages?\b",
+        "averaged a triple_double",
+        text,
+    )
+    text = re.sub(
+        r"^(?:who|which player) (?:accounted for|had|posted|scored) (?:the )?"
+        r"(?:largest|highest|greatest) share\b",
+        "top 1 by share",
+        text,
+    )
+    text = re.sub(
+        rf"^(?:who|which players) (?:beat|exceeded|topped) (?:the )?league average ({STATISTIC})\b",
+        r"\1 above league average",
+        text,
+    )
+    text = re.sub(
+        rf"^(?:who|which player) averaged (?:the )?most ({STATISTIC}) (?:above|over) "
+        r"(?:his|their) (?:own )?(?:season|personal) average\b",
+        r"top 1 \1 above personal baseline",
+        text,
+    )
+    text = re.sub(
+        rf"^whose ({STATISTIC}) (?:rose|improved|went up) (?:the )?most (?:in|at) "
+        rf"({SPLIT}) (?:compared (?:with|to)|vs|versus) ({SPLIT})\b",
+        r"top 1 gains in \1 from \3 to \2",
+        text,
+    )
+    text = re.sub(
+        rf"^((?:(?:top|bottom) \d+ )?)(?:in )?(?:playoff|postseason) ({STATISTIC}) "
+        r"(?:improvement|gain|increase)s? (?:over|from|compared to) (?:the )?regular season\b",
+        r"\1gains in \2 from regular season to playoffs",
+        text,
+    )
+    text = (
+        re.sub(r"\b(\d+) (?:games? )?in (?:the )?(postseason|playoffs)\b", r"\1 \2 games", text)
+        if "regular season to playoffs" in text
+        else text
+    )
+    text = re.sub(
+        rf"^how much did (playoff|postseason|regular season) ({STATISTIC}) change from "
+        rf"({PERIOD_WORDS}) to ({PERIOD_WORDS})\b",
+        lambda m: (
+            f"difference in {m[2]} from {m[3]} to {m[4]} in "
+            + ("regular season" if m[1] == "regular season" else "playoffs")
+        ),
+        text,
+    )
+    return text
 
 
 def _comparison(text, notes):
@@ -194,6 +262,8 @@ def _comparison(text, notes):
 
 
 def _metrics(words, calendar, minimum):
+    words = re.sub(r"\b(?:in|during)\s+by standard deviation\b", "by standard deviation", words)
+    words = re.sub(r"\b(?:in|during) with percentiles?\b", "with percentiles", words)
     m = re.fullmatch(RANK + r"(.+)", words)
     direction, count, body = m.groups()
     me = "players"
@@ -226,6 +296,9 @@ def _metrics(words, calendar, minimum):
             compute=[dict(id="categories", op="count_if", tests=tests)],
             having=[dict(column="categories", op="ge", value=3)],
         )
+    with_rate = body.endswith(" and pts per minutes")
+    if with_rate:
+        body = body.removesuffix(" and pts per minutes")
     if body in (
         "share of team pts",
         "pts share",
@@ -233,17 +306,37 @@ def _metrics(words, calendar, minimum):
         "scoring share",
         "pts as a share of team pts",
     ):
-        return build(
-            ["total_pts", "total_team_pts"],
-            "share",
-            compute=[dict(id="share", op="share", args=["total_pts", "total_team_pts"])],
-        )
+        measures = ["total_pts", "total_team_pts"]
+        compute = [dict(id="share", op="share", args=["total_pts", "total_team_pts"])]
+        if with_rate:
+            measures.append("total_minutes")
+            compute.append(
+                dict(id="per_minute", op="per_minute", args=["total_pts", "total_minutes"])
+            )
+        return build(measures, "share", compute=compute)
+    if with_rate:
+        raise Unsupported("Specify the first measure to pair with points per minute.")
     if m := re.fullmatch(rf"({STAT}) per (?:(\d+) )?minutes?", body):
         total = "total_" + METRICS[m[1]]
         rate = [dict(id="per_minute", op="per_minute", args=[total, "total_minutes"])]
         if m[2]:
+            if not int(m[2]):
+                raise Clarification("Choose a positive minute scale.")
             rate.append(dict(id="scaled", op="product", args=["per_minute", int(m[2])]))
         return build([total, "total_minutes"], rate[-1]["id"], compute=rate)
+    if m := re.fullmatch(
+        rf"median ({STATISTIC}) and (?:the )?standard deviation( with percentiles?)?",
+        body,
+    ):
+        key = METRICS[m[1].split()[0]]
+        middle = "median_" + key
+        (stage,) = build(["avg_" + key, middle, "sd_" + key], middle)
+        stage["rank"]["percentile"] = bool(m[2])
+        return [stage]
+    if "most consistent" in body and "standard deviation" not in body:
+        raise Clarification(
+            "How should consistency be measured? Specify standard deviation or another measure."
+        )
     if m := re.fullmatch(
         rf"(median|standard deviation of|most consistent) ({STATISTIC})(?: by standard deviation)?",
         body,
@@ -329,6 +422,17 @@ def _metrics(words, calendar, minimum):
 def _opponent_set(text, notes):
     """Break up season-count, rating and game thresholds before parsing calendar words."""
     condition = rf"(?:(?:at least )?\d+(?:\.\d+)?\+? {STATISTIC})"
+    text = re.sub(r"\b(?:versus)\b", "vs", text)
+    text = re.sub(
+        r"\b(\d+) (best|worst) (defenses|offenses)\b",
+        lambda m: ("top" if m[2] == "best" else "bottom") + " " + m[1] + " " + m[3],
+        text,
+    )
+    text = re.sub(r"\b(\d+) or more seasons\b", r"at least \1 seasons", text)
+    text = re.sub(r"\beach season$", "per season", text)
+    if re.search(r"\b(?:per|a) game (?:vs|against)\b", text):
+        text = re.sub(r"\bput up\b", "averaged", text)
+        text = text.replace(" a game ", " per game ")
     m = re.fullmatch(
         rf"(?:who|which players|players) (?:averaged|average|averaging) "
         rf"({condition}(?: and {condition})*) (?:against|vs) (?:the )?"
@@ -430,11 +534,13 @@ def study_line(text, resolver):
         return result
     if not re.search(
         r"\b(?:share|per (?:\d+ )?minutes?|median|consistent|standard deviation|"
-        r"percentiles?|league average|personal (?:average|baseline)|"
-        r"gains?|increases?|difference|change|ratio|rest advantage|"
+        r"percentiles?|league average|personal (?:average|baseline)|season average|"
+        r"gains?|increases?|difference|change|ratio|rest advantage|improvements?|went up|"
+        r"improved|rose|"
         r"triple double|head to "
         r"head|defenses|offenses|stretch|appearances?|running|reach|reaching|team "
-        r"games|team (?:first|last)|career games?|calendar days|reached|hit|(?:before|through|after|from) "
+        r"games|team (?:first|last)|career games?|calendar days|reached|hit|"
+        r"(?:before|through|after|from) "
         r"\d+ (?:points?|assists?|rebounds?|pts|ast|reb))\b",
         text,
     ):
@@ -442,7 +548,7 @@ def study_line(text, resolver):
     from nbatools.interpretation.history import history_line
 
     notes = []
-    canonical = canonicalize(text)
+    canonical = _analysis_words(canonicalize(text))
     try:
         stages = (
             history_line(canonical, notes, resolver)

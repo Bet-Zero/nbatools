@@ -116,6 +116,7 @@ def test_math_uses_same_games_including_unequal_denominators(monkeypatch):
             dict(id="share", op="share", args=["total_pts", "total_team_pts"]),
             dict(id="ppm", op="per_minute", args=["total_pts", "total_minutes"]),
             dict(id="per36", op="product", args=["ppm", 36]),
+            dict(id="per48", op="product", args=[48, "ppm"]),
         ],
         having=[dict(column="categories", op="ge", value=3)],
         rank=dict(column="share", order="desc"),
@@ -128,11 +129,16 @@ def test_math_uses_same_games_including_unequal_denominators(monkeypatch):
         share=56 / 200,
         ppm=56 / 40,
         per36=50.4,
+        per48=67.2,
         fta_rate=9 / 30,
         median_pts=median([24, 32]),
         sd_pts=pstdev([24, 32]),
     ).items():
         assert t.values[k][0] == pytest.approx(v)
+    assert t.shape.columns["ppm"].unit == "PTS/min"
+    for minutes in (36, 48):
+        column = t.shape.columns[f"per{minutes}"]
+        assert column.unit == f"PTS/{minutes} min" and column.denominator == "total_minutes"
     assert set(t.records[0].game_id) == {"0000000001", "0000000002"}
 
 

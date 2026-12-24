@@ -61,3 +61,112 @@ def test_contractions_shorthand_and_independent_predicates():
     assert q.stages[0].opposed and q.stages[0].player_ids == (10, 31)
     q = read("In 2025-26 how often did the winner make more threes than the loser?")
     assert q.matchup.denominator == "all" and q.matchup.stat == "fg3m"
+
+
+def test_natural_comparison_direction_eligibility_and_baseline():
+    regular, post, paired = read(
+        "Top 6 in playoff APG improvement over regular season in 2024-25 with no drop in FT%, "
+        "at least 42 regular season games and 7 in playoffs"
+    ).stages
+    assert [s.minimums[0].minimum for s in (regular, post)] == [42, 7]
+    assert paired.rank.top == 6 and paired.compute[0].args == ("post.avg_ast", "regular.avg_ast")
+    assert paired.having[-1].value == "regular.ft_pct"
+    a, b, c = read("Whose 3P% went up most in wins compared to losses in 2025-26?").stages
+    assert a.steps[0].wl == "L" and b.steps[0].wl == "W"
+    assert c.compute[0].op == "difference" and c.rank.top == 1
+    a, b, c = read("How much did playoff scoring change from Q2 to Q4 in 2025-26?").stages
+    assert a.period == "Q2" and b.period == "Q4" and a.season_type == b.season_type == "Playoffs"
+    a, b, c = read("Which players beat the league average RPG in 2025-26?").stages
+    assert b.metrics[0].weight == "games" and c.having[0].op == "gt"
+    a, b, c = read(
+        "Who averaged the most APG above their season average in wins in 2025-26?"
+    ).stages
+    assert a.steps[0].wl == "W" and not b.steps and c.on == ("player",)
+    assert c.compute[0].args == ("sample.avg_ast", "baseline.avg_ast")
+
+
+def test_distributions_ranking_and_clocks():
+    (s,) = read(
+        "Who were the most consistent scorers in 2025-26 as measured by standard deviation?"
+    ).stages
+    assert s.rank.column == "sd_pts" and s.rank.order == "asc"
+    (s,) = read(
+        "Rank players by median rebounds and standard deviation in 2025–26 with percentiles"
+    ).stages
+    assert s.rank.percentile and s.measures == ("avg_reb", "median_reb", "sd_reb")
+    (s,) = read(
+        "Break down APG by rest advantage and wins or losses, include subtotals in 2024-25"
+    ).stages
+    assert s.grid and s.by == ("player", "outcome") and s.subtotals == ("rest_band",)
+    (s,) = read("Top 7 scoring share and points per minute in wins, min 16 games in 2024-25").stages
+    assert [op.op for op in s.compute] == ["share", "per_minute"] and s.minimums[0].minimum == 16
+    assert s.rank.top == 7 and s.rank.column == "share"
+    (s,) = read("Who had the most assists per 36 in 2024-25? At least 41 games.").stages
+    assert s.compute[0].args == ("total_ast", "total_minutes") and s.compute[1].args == (
+        "per_minute",
+        36,
+    )
+    assert s.minimums[0].minimum == 41 and s.rank.top == 1
+    (s,) = read("Who put up triple double averages in 2024-25 in at least 30 games?").stages
+    assert s.compute[0].op == "count_if" and s.having[0].value == 3
+    a, b, c = read(
+        "Compare the 12 games before and after a player's first team change in 2024-25 by APG"
+    ).stages
+    for step in (a, b):
+        assert step.rank.top == 1 and step.rank.within == ("player",) and step.window.size == 12
+    assert c.on == ("player", "move") and c.compute[0].args == ("after.avg_ast", "before.avg_ast")
+    q = read("Top 7 teams by points allowed per 100 possessions in 2025-26")
+    assert q.subject == "team" and q.metric == "def_rating" and q.limit == 7
+
+
+def test_upstream_and_period_clauses_go_to_their_own_stages():
+    a, b, c = read(
+        "Who put up at least 23 points and 8 rebounds a game versus the 6 best defenses in 2 or "
+        "more seasons from 2019–20 to 2023–24 with at least 11 games each season?"
+    ).stages
+    assert a.rank.top == 6 and a.rank.order == "asc" and a.rank.within == ("season",)
+    assert b.minimums[0].minimum == 11 and b.member.on == {"opponent": "team", "season": "season"}
+    assert b.measures == ("avg_pts", "avg_reb") and [t.value for t in b.having] == [23, 8]
+    assert c.having[0].value == 2
+    (s,) = read("Which team scored the most per game in each quarter in 2024-25?").stages
+    assert s.by == ("team", "period") and s.rank.within == ("period",) and s.rank.top == 1
+    a, b = read(
+        "Top players by Q4 eFG% in wins after losing the third quarter, minimum 32 attempts in 2025-26"
+    ).stages
+    assert a.period == "Q3" and a.subject == "team" and b.period == "Q4"
+    assert b.steps[0].wl == "W" and b.minimums[0].minimum == 32 and b.minimums[0].stat == "fga"
+    q = read(
+        "Bottom 3 reserves by Q2 FG% change before and after switching teams in 2024-25, minimum 6 games"
+    )
+    move, debut, a, b, c = q.stages
+    assert not move.steps and move.window.mode == "after_move" and debut.metrics[0].op == "min"
+    assert a.boundary.op == "lt" and b.boundary.op == "ge" and a.period == b.period == "Q2"
+    assert a.steps[0].value == "bench" and b.minimums[0].minimum == 6
+    assert c.rank.order == "asc" and c.rank.top == 3
+
+
+def test_action_shorthand_distinguishes_passes_from_attempts():
+    scope = " in games 0022500003 and 0022500622"
+    (s,) = read("Who made the most left corner 3s" + scope).stages
+    assert s.shots.zone == "left_corner" and s.measures == ("total_fg3m",)
+    (s,) = read("Which shooter passer pairs made the most assisted corner threes" + scope).stages
+    assert s.shots.zone == "corner" and s.by == ("player", "passer") and s.rank.top == 1
+    (s,) = read("Show clutch turnovers and points by team" + scope).stages
+    assert s.basis == "clutch" and s.measures == ("total_tov", "total_pts") and s.by == ("team",)
+    with pytest.raises((Clarification, Unsupported)):
+        read("Which shooter passer pairs made the most corner three point attempts" + scope)
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Most consistent scorers in 2024-25",
+        "Top 5 players by points per 100 possessions in 2024-25",
+        "Top 5 assists per 0 minutes in 2024-25",
+        "Top starters by Q3 PPG change before and after switching teams in 2024-25 only in June on TV",
+        "Who put up 23 points and 8 rebounds versus the 6 best defenses in 2024-25?",
+    ],
+)
+def test_calculations_reject_unknown_qualifiers_or_missing_units(question):
+    with pytest.raises((Clarification, Unsupported)):
+        read(question)
