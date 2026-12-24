@@ -26,7 +26,9 @@ from nbatools.statistics.stat_lines import MEASURES
 _DIMENSION = r"team|season|venue|conference|division|month|opponent|outcome|round"
 _AVERAGE = r"averag(?:e|ed|ing|es)|avg"
 _MODE = rf"{_AVERAGE}|totals?"
-_TEST = re.compile(rf"(?<!\S)(?:({COMPARISON}) *)?({NUMBER})(\+| or more| or fewer)? ({STAT})\b")
+AGGREGATE_TEST = re.compile(
+    rf"(?<!\S)(?:({COMPARISON}) *)?({NUMBER})(\+| or more| or fewer)? ({STAT})\b"
+)
 _MINIMUM = re.compile(
     rf"\b(?:(?:over |in |across )?(?:(?:at least|min(?:imum)?(?: of)?) (\d+)|(\d+)(?: or more|\+))"
     r" (?:such |matching )?(games?|appearances?|gp|fga|fg3a|fta)\b)"
@@ -51,6 +53,26 @@ def _column(metric, mode):
     if key not in MEASURES:
         raise Unsupported(f"{stat} isn't a supported stat line column.")
     return key
+
+
+def aggregate_cutoff(match, mode, inherited=None):
+    """Use the same columns, units and bounds in flat and grouped conditions."""
+    prefix, n, suffix, metric = match.groups()
+    if (prefix and suffix) or (not mode and metric not in PER_GAME and metric not in MEASURES):
+        raise Clarification("Specify an average, a total, or an individual game condition.")
+    col = _column(metric, mode)
+    sign = _bound(prefix) if prefix else None
+    if suffix:
+        sign = "<=" if suffix == " or fewer" else ">="
+    sign = sign or inherited
+    if not sign or n == "no":
+        raise Clarification("Give a comparison such as at least or under for the calculated value.")
+    value = float(n.rstrip("%"))
+    if n.endswith("%") and MEASURES[col].unit != "fraction":
+        raise Clarification("Which rate is that percentage for?")
+    if MEASURES[col].unit == "fraction" and (n.endswith("%") or (value > 1 and col != "fta_rate")):
+        value = float(Decimal(n.rstrip("%")) / 100)
+    return dict(column=col, op=_OPS[sign], value=value), sign
 
 
 def _games(text):
@@ -326,31 +348,10 @@ def _read_line(text, *, game_ids=None, attributes=None, game_filters=None, quali
     tokens = []
     rest = " ".join(text.split())
     while rest:
-        if match := _TEST.match(rest):
-            prefix, n, suffix, metric = match.groups()
-            if (prefix and suffix) or (
-                not mode and metric not in PER_GAME and metric not in MEASURES
-            ):
-                raise Clarification("Specify an average, a total, or an individual game condition.")
-            col = _column(metric, mode)
-            sign = _bound(prefix) if prefix else None
-            if suffix:
-                sign = "<=" if suffix == " or fewer" else ">="
-            sign = sign or inherited
-            if not sign or n == "no":
-                raise Clarification(
-                    "Give a comparison such as at least or under for the calculated value."
-                )
-            inherited = sign
-            value = float(n.rstrip("%"))
-            if n.endswith("%") and MEASURES[col].unit != "fraction":
-                raise Clarification("Which rate is that percentage for?")
-            if MEASURES[col].unit == "fraction" and (
-                n.endswith("%") or (value > 1 and col != "fta_rate")
-            ):
-                value = float(Decimal(n.rstrip("%")) / 100)
-            add(col)
-            having.append(dict(column=col, op=_OPS[sign], value=value))
+        if match := AGGREGATE_TEST.match(rest):
+            test, inherited = aggregate_cutoff(match, mode, inherited)
+            add(test["column"])
+            having.append(test)
             rest = rest[match.end() :].strip()
             continue
         word, _, rest = rest.partition(" ")

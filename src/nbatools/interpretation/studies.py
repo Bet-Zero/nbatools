@@ -198,6 +198,79 @@ def _comparison(text, notes):
     return _pair(left, right, col, mode, rank, keep)
 
 
+def _grouped_cutoffs(words, calendar, minimum):
+    """Test each average on the same population using the validated study operations."""
+    from nbatools.interpretation.logic import condition_tree
+    from nbatools.interpretation.stat_lines import AGGREGATE_TEST, aggregate_cutoff
+
+    m = re.fullmatch(
+        r"(?:who|which players|players) (?:averaged|averaging|average) (?:either )?(.+)", words
+    )
+    if (
+        not m
+        or not re.search(r"\bor (?!more\b|fewer\b)", m[1])
+        or re.search(r"\b(?:when|where|in games with)\b", m[1])
+    ):
+        return None
+    body = m[1]
+    by_season = body.endswith(" per season")
+    if calendar.get("end_season") and not by_season:
+        raise Clarification("State whether the alternatives apply per season.")
+    if by_season:
+        body = body.removesuffix(" per season")
+    order = None
+    if rank := re.search(rf" rank by (?:(highest|lowest) )?({STATISTIC})$", body):
+        order = _rank(None, None, _metric(rank[2]), "asc" if rank[1] == "lowest" else "desc")
+        body = body[: rank.start()]
+    steps = []
+    if split := re.search(rf" in ({SPLIT})$", body):
+        steps = _filter(split[1])
+        body = body[: split.start()]
+    body = re.sub(rf"\b({STAT}) per game\b", r"\1", body)
+    tests = []
+
+    def replace(match):
+        if not match[1] and not match[3]:
+            raise Clarification(
+                "State each comparison separately, for example 25+ points or 10+ rebounds."
+            )
+        test, _ = aggregate_cutoff(match, "average")
+        tests.append(test)
+        return "!" + str(len(tests) - 1)
+
+    tokens = AGGREGATE_TEST.sub(replace, body).split()
+    if any(t not in {"(", ")", "and", "or"} and not t.startswith("!") for t in tokens):
+        raise Unsupported("Use AND or OR between explicit average thresholds.")
+    tree = condition_tree(tokens, tests)
+    compute = []
+
+    def bind(node):
+        if "column" in node:
+            return node
+        children = [bind(branch) for branch in node["conditions"]]
+        all_required = node["op"] == "and"
+        key = ("all_" if all_required else "any_") + str(len(compute) + 1)
+        compute.append(dict(id=key, op="count_if", tests=children))
+        return dict(column=key, op="ge", value=len(children) if all_required else 1)
+
+    required = bind(tree)
+    columns = [t["column"] for t in tests]
+    if order:
+        columns.append(order["column"])
+    return [
+        _sample(
+            "players",
+            calendar,
+            columns,
+            minimum,
+            steps=steps,
+            compute=compute,
+            having=[required],
+            rank=order,
+        )
+    ]
+
+
 def _metrics(words, calendar, minimum):
     words = re.sub(r"\b(?:in|during)\s+by standard deviation\b", "by standard deviation", words)
     words = re.sub(r"\b(?:in|during) with percentiles?\b", "with percentiles", words)
@@ -647,7 +720,7 @@ def study_line(text, resolver):
         r"gains?|increases?|difference|change|ratio|rest advantage|improvements?|went up|"
         r"improved|increased|raised|rose|regular season.*(?:playoffs?|postseason)|"
         r"averaged more .+ than|(?:playoffs?|postseason).*regular season|"
-        r"triple double|(?:was|is) out|head to "
+        r"triple double|(?:was|is) out|averag(?:e|ed|ing) .+ or|head to "
         r"head|defenses|offenses|stretch|appearances?|running|reach|reaching|team "
         r"games|team (?:first|last)|career games?|calendar days|reached|hit|crossing|crossed|"
         r"(?:before|through|after|from) "
@@ -688,6 +761,7 @@ def study_line(text, resolver):
             else:
                 stages = (
                     _opponent_absence(words, calendar, minimum, resolver, notes)
+                    or _grouped_cutoffs(words, calendar, minimum)
                     or _metrics(words, calendar, minimum)
                     or _named_measure(words, calendar, minimum, resolver)
                 )

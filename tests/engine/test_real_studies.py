@@ -25,6 +25,45 @@ def total(rows, key):
     return sum(int(r[key]) for r in rows)
 
 
+def test_parenthesized_player_averages_and_explicit_game_floor(restored_data):
+    games = defaultdict(list)
+    for r in raw(restored_data, "player_game_stats", "2025-26"):
+        games[int(r["player_id"])].append(r)
+    left, right, either = set(), set(), set()
+    for pid, rows in games.items():
+        if len(rows) < 50:
+            continue
+        short = max(50, sum(float(r["minutes"]) > 0 for r in rows))
+        pts, reb = total(rows, "pts"), total(rows, "reb")
+        if pts < 25 * short and reb < 10 * short:
+            continue
+        assert len(rows) == short and total(rows, "fga") > 0
+        scores, boards = pts >= 25 * len(rows), reb >= 10 * len(rows)
+        shooting = total(rows, "fgm") * 2 >= total(rows, "fga")
+        if scores or (boards and shooting):
+            left.add(pid)
+        if (scores or boards) and shooting:
+            right.add(pid)
+        if scores or boards:
+            either.add(pid)
+    assert len(right) == 9 and len(left) == 17 and len(either) == 19
+    assert right < left < either
+    for clause, expected in (
+        ("25+ points or 10+ rebounds and 50%+ FG%", left),
+        ("(25+ points or 10+ rebounds) and at least 50% FG%", right),
+        ("at least 25 PPG or at least 10 RPG", either),
+    ):
+        request, _ = interpret(f"Who averaged {clause} in at least 50 games in 2025-26?")
+        result = answer(Page(request=request, page_size=25))
+        assert result["complete"]
+        assert {r["keys"]["player"] for r in result["rows"]} == expected
+        for row in result["rows"]:
+            rows = games[row["keys"]["player"]]
+            assert row["values"]["games"] == len(rows)
+            assert row["values"]["avg_pts"] == total(rows, "pts") / len(rows)
+            assert row["values"]["avg_reb"] == total(rows, "reb") / len(rows)
+
+
 def ids(rows):
     return [
         r["game_id"]

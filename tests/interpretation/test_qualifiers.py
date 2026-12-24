@@ -106,3 +106,27 @@ def test_rank_and_minimum_have_independent_peer_scopes():
     assert len(q.steps) == 1 and q.steps[0].last == 10
     assert q.analysis.rank_by == "avg_pts" and q.analysis.top == 10
     assert [(t.column, t.op, t.value) for t in q.analysis.having] == [("avg_minutes", "ge", 35)]
+
+
+def test_explicit_group_alternatives_preserve_precedence_and_units():
+    (q,) = ask(
+        "Who averaged at least 25 points or at least 10 rebounds and 50%+ FG% "
+        "in wins minimum 20 games rank by APG"
+    ).stages
+    assert q.steps[0].wl == "W" and q.minimums[0].minimum == 20
+    assert q.rank.column == "avg_ast"
+    assert q.measures == ("avg_pts", "avg_reb", "fg_pct", "avg_ast")
+    both, either = q.compute
+    assert [(t.column, t.value) for t in both.tests] == [("avg_reb", 10), ("fg_pct", 0.5)]
+    assert [(t.column, t.value) for t in either.tests] == [("avg_pts", 25), (both.id, 2)]
+    assert q.having[0].column == either.id and q.having[0].value == 1
+    (changed,) = ask(
+        "Who averaged (25+ points or 10+ rebounds) and at least 50% FG% in at least 50 games"
+    ).stages
+    either, both = changed.compute
+    assert changed.minimums[0].minimum == 50
+    assert [t.column for t in either.tests] == ["avg_pts", "avg_reb"]
+    assert [(t.column, t.value) for t in both.tests] == [(either.id, 1), ("fg_pct", 0.5)]
+    assert changed.having[0].value == 2
+    with pytest.raises(Clarification):
+        ask("Who averaged at least 25 points or 10 rebounds in at least 50 games")
