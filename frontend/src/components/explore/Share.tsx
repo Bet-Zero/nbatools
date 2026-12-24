@@ -76,7 +76,11 @@ function logSource(
       { name: "Date", fixed: true },
       { name: "Opponent", fixed: true },
       { name: "Result", fixed: true },
-      ...stats.map((k) => ({ name: gameLabel(k), featured: k === metric })),
+      ...stats.map((k) => ({
+        name: gameLabel(k),
+        metric: k,
+        featured: k === metric,
+      })),
     ],
     rows: games.map((g) => [
       g.game_date,
@@ -268,7 +272,10 @@ function Selection({
       data.complete === false ? "Partial coverage" : "",
       "view" in data
         ? data.support?.scope
-        : data.excluded
+        : data.excluded &&
+            !data.notes.some((n) =>
+              n.startsWith("Excluded " + data.excluded + " "),
+            )
           ? data.excluded + " excluded"
           : "",
       !("view" in data) ? data.population_note : "",

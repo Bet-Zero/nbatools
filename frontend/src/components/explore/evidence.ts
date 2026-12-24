@@ -122,6 +122,7 @@ function studyGrid(data: StudyResult): Grid {
         name: columnLabel(data, k) + " · " + data.columns[k].unit,
         featured: k === primary,
         fixed: k === "games",
+        rankBy: stage?.rank?.column === k,
       })),
     ],
     rows: data.rows.map((r) => [
@@ -218,8 +219,13 @@ function gameGrid(data: GameResult): Grid {
       { name: "Group", fixed: true },
       { name: sample, fixed: true },
       ...(measures
-        ? measures.map((k) => ({ name: catalog[k].label, featured: true }))
-        : [{ name: displayUnit(data), featured: true }]),
+        ? measures.map((k) => ({
+            name: catalog[k].label,
+            metric: catalog[k].metric,
+            featured: (q.analysis?.rank_by ?? measures[0]) === k,
+            rankBy: q.analysis?.rank_by === k,
+          }))
+        : [{ name: displayUnit(data), featured: true, rankBy: !!q.rank }]),
       ...ids.map((id) => ({ name: team(id) })),
     ],
     rows: data.rows.map((r) => [

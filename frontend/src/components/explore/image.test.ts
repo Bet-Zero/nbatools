@@ -1,6 +1,6 @@
 import { it, expect } from "vitest";
 import { copyCard } from "./snapshot";
-import { panels } from "./image";
+import { panelSize, panels } from "./image";
 import { tabular } from "../../lib/resultExport";
 
 it("paginates both dimensions while preserving original rank, sample and every selected cell exactly once", () => {
@@ -62,4 +62,61 @@ it("exports both series and their difference without including private controls"
   expect(exported.textContent).toContain("Season and coverage");
   expect(exported.textContent).not.toContain("Private");
   expect(card.querySelector("details")).not.toBeNull();
+});
+
+it("carries rank evidence across column panels and allows for long status labels", () => {
+  const grid = {
+    columns: [
+      { name: "#", fixed: true },
+      { name: "Group", fixed: true },
+      { name: "Sample", fixed: true },
+      { name: "FG%", rankBy: true },
+      { name: "PPG" },
+      { name: "RPG" },
+      { name: "APG" },
+      { name: "+/−" },
+    ],
+    rows: [
+      [
+        "Possible 10–18",
+        "Player",
+        "25 verified",
+        "53.06–54%",
+        "3.1",
+        "1.2",
+        "0.2",
+        "-0.6",
+      ],
+    ],
+  };
+  const [first, second] = panels(grid, "Table");
+  expect(first.columns).toHaveLength(7);
+  expect(second.rows[0]).toEqual([...grid.rows[0].slice(0, 4), "-0.6"]);
+  const size = panelSize(first);
+  expect(size.cells[0]).toBeGreaterThanOrEqual(80);
+  expect(size.width).toBeGreaterThan(600);
+  expect(panelSize({ ...first, rows: [["12="]] }).cells[0]).toBeLessThan(60);
+});
+
+it("starts a new panel for a shooting family that would otherwise be split", () => {
+  const metrics = [
+    "pts",
+    "reb",
+    "ast",
+    "fgm",
+    "fga",
+    "fg_pct",
+    "fg3m",
+    "fg3a",
+    "fg3_pct",
+  ];
+  const grid = {
+    columns: metrics.map((metric) => ({ name: metric, metric })),
+    rows: [metrics],
+  };
+  expect(panels(grid, "Both").map((p) => p.rows[0])).toEqual([
+    ["pts", "reb", "ast"],
+    ["fgm", "fga", "fg_pct"],
+    ["fg3m", "fg3a", "fg3_pct"],
+  ]);
 });

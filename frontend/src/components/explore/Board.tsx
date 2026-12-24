@@ -371,7 +371,12 @@ export default function Board({
                       fixed: true,
                     },
                     ...(separateGP ? [{ name: "GP", fixed: true }] : []),
-                    ...cols.map((c, i) => ({ name: c.title, featured: !i })),
+                    ...cols.map((c, i) => ({
+                      name: c.title,
+                      metric: c.metric,
+                      featured: !i,
+                      rankBy: !!ranked && !i,
+                    })),
                   ],
                   rows: sorted.map(({ row: r }) => [
                     ...(ranked

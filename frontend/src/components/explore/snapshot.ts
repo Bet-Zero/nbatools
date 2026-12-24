@@ -1,4 +1,4 @@
-import type { Grid, ImageScope } from "./image";
+import { panelSize, type Grid, type ImageScope } from "./image";
 function node<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   text?: string,
@@ -135,7 +135,8 @@ export async function snapshot(
   wrapper.style.cssText =
     "position:fixed;left:-12000px;top:0;pointer-events:none;";
   const root = node("div", undefined, "explore exportRoot");
-  root.style.width = (grid.columns.length > 5 ? 590 : 456) + "px";
+  const size = panelSize(grid);
+  root.style.width = size.width + "px";
   root.style.padding = "18px";
   root.style.backgroundColor = getComputedStyle(document.body).backgroundColor;
   root.style.setProperty(
@@ -151,32 +152,25 @@ export async function snapshot(
   }
   // Every table panel must stand alone. When a card is present, its visible
   // scope, cutoff and caveats need to appear only once in the image.
-  const content = root.textContent || "";
+  const content = root.textContent?.toLowerCase() || "";
   const info = node(
     "p",
-    context.filter((line) => !content.includes(line)).join(" · "),
+    context
+      .filter((line) => {
+        const scope = line.toLowerCase().replace(/^stat lines · /, "");
+        return !content.includes(scope);
+      })
+      .join(" · "),
   );
   info.style.margin = "12px 0";
-  root.append(info);
+  if (info.textContent) root.append(info);
   if (scope !== "Card") {
     const table = node("table");
     table.style.tableLayout = "fixed";
     const header = table.createTHead().insertRow();
-    grid.columns.forEach((c) => {
+    grid.columns.forEach((c, i) => {
       const cell = node("th", c.name, c.featured ? "featured" : "");
-      if (c.fixed) {
-        const preferred: Record<string, number> = {
-          "#": 38,
-          GP: 44,
-          Player: 160,
-          Team: 146,
-          Split: 128,
-          Date: 92,
-          Opponent: 81,
-          Result: 92,
-        };
-        if (preferred[c.name]) cell.style.width = preferred[c.name] + "px";
-      }
+      if (size.cells[i]) cell.style.width = size.cells[i] + "px";
       header.append(cell);
     });
     const body = table.createTBody();
@@ -190,14 +184,15 @@ export async function snapshot(
     }
     for (const cell of table.querySelectorAll<HTMLElement>("td,th")) {
       if (
-        ["Player", "Team", "Split"].includes(
+        ["Player", "Team", "Split", "Group", "Record", "Game"].includes(
           grid.columns[(cell as HTMLTableCellElement).cellIndex].name,
         )
       )
         cell.style.textAlign = "left";
       cell.style.whiteSpace = "normal";
       cell.style.overflowWrap = "anywhere";
-      cell.style.fontSize = "13px";
+      cell.style.fontSize = "14px";
+      cell.style.lineHeight = "1.3";
       cell.style.padding = "5px";
     }
     root.append(table);

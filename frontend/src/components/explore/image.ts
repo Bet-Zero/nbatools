@@ -1,22 +1,48 @@
-/** Make a self-contained image of the actual card and table at export width.
- * Only public answer elements are copied. No forms, links, menus or remote art.
- */
-export type ImageColumn = { name: string; fixed?: boolean; featured?: boolean };
+/** A standalone panel keeps the identity, sample and ranking basis in view. */
+export type ImageColumn = {
+  name: string;
+  fixed?: boolean;
+  featured?: boolean;
+  rankBy?: boolean;
+  metric?: string;
+};
 export type Grid = { columns: ImageColumn[]; rows: string[][] };
 export type ImageScope = "Card" | "Table" | "Both";
+
 function chunk<T>(list: T[], size: number) {
   return Array.from({ length: Math.ceil(list.length / size) }, (_, i) =>
     list.slice(i * size, i * size + size),
   );
 }
+// Keep adjacent makes, attempts and accuracy together without overriding
+// the order chosen by the user. Never split a trio to fill one spare cell.
+function columnGroups(columns: ImageColumn[], limit: number) {
+  const family = (c: ImageColumn) =>
+    c.metric?.match(/^(fg3?|ft)(m|a|_pct)$/)?.[1];
+  const groups: ImageColumn[][] = [[]];
+  for (let i = 0; i < columns.length; ) {
+    const key = family(columns[i]);
+    let end = i + 1;
+    while (
+      key &&
+      end < columns.length &&
+      end - i < limit &&
+      family(columns[end]) === key
+    )
+      end++;
+    if (groups.at(-1)!.length + end - i > limit) groups.push([]);
+    groups.at(-1)!.push(...columns.slice(i, end));
+    i = end;
+  }
+  return groups;
+}
 export function panels(grid: Grid, scope: ImageScope) {
   if (scope === "Card") return [{ columns: [], rows: [] }];
-  const fixed = grid.columns.filter((c) => c.fixed);
-  const groups = chunk(
-    grid.columns.filter((c) => !c.fixed),
-    4,
+  const fixed = grid.columns.filter((c) => c.fixed || c.rankBy);
+  const groups = columnGroups(
+    grid.columns.filter((c) => !fixed.includes(c)),
+    fixed.some((c) => c.rankBy && !c.fixed) ? 3 : 4,
   );
-  if (!groups.length) groups.push([]);
   return chunk(grid.rows, 16).flatMap((rows) =>
     groups.map((group) => {
       const columns = [...fixed, ...group];
@@ -24,4 +50,33 @@ export function panels(grid: Grid, scope: ImageScope) {
       return { columns, rows: rows.map((row) => positions.map((i) => row[i])) };
     }),
   );
+}
+
+export function panelSize(grid: Grid) {
+  // A plain number fits a narrow rank cell. A rank range, possible tie or
+  // uncertain sample needs space for whole words, even in a seven-column table.
+  const widths: Record<string, number> = {
+    GP: 48,
+    Player: 142,
+    Team: 122,
+    Group: 120,
+    Sample: 66,
+    Split: 128,
+    Date: 94,
+    Opponent: 80,
+    Result: 92,
+    Game: 110,
+    Step: 78,
+    Record: 106,
+  };
+  const cells = grid.columns.map((c, i) => {
+    if (!c.fixed) return 0;
+    if (c.name === "#")
+      return grid.rows.some((r) => /[a-z]/i.test(r[i])) ? 86 : 46;
+    return widths[c.name] || 76;
+  });
+  return {
+    cells,
+    width: Math.max(456, 36 + cells.reduce((sum, w) => sum + (w || 87), 0)),
+  };
 }

@@ -501,6 +501,7 @@ export default function Inline({
                   { name: "GP", fixed: true },
                   ...cols.map((c, i) => ({
                     name: c.title,
+                    metric: c.metric,
                     featured: !i,
                   })),
                 ],
