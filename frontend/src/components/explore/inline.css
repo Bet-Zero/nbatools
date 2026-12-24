@@ -70,3 +70,5 @@
 @media(min-width:860px){.layout{grid-template-columns:min(35vw,410px) minmax(0,1fr);gap:36px}.askLine{max-width:810px;margin:12px 0 26px}.hero{padding:22px}.heroValue strong{font-size:65px}.evidence h3{font-size:21px}.explore tbody th,.explore .log table,.evidence nav{font-size:14px}.explore td{height:54px}.evidence nav{justify-content:flex-start;gap:30px}.answerCard p{font-size:16px}}
 .askLine .wording{font-size:13px}
 @media(max-width:350px){.askLine .wording{font-size:12px}}
+.handoff{margin:12px 0;border:1px solid var(--border-default);border-radius:14px;padding:12px;overflow-wrap:anywhere}
+.handoff button{color:var(--accent);background:none;min-height:44px;border:none;cursor:pointer}

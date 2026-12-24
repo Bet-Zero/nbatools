@@ -350,6 +350,7 @@ export function seasonIdentities(
       identities.delete(key);
       throw error;
     });
+  if (identities.size >= 8) identities.delete(identities.keys().next().value!);
   identities.set(key, load);
   return load;
 }
@@ -367,4 +368,13 @@ export async function fetchBox(game:Game, scope:GameRequest, generation:string,s
   })
   if(box?.generation!==generation || box.game_id!==game_id || box.date!==game.game_date || box.teams?.length!==2 || ![game.team_id,game.opponent_team_id].every(id=>box.teams.some(t=>t.id===id && validStats(t.stats) && Array.isArray(t.players)&&t.players.every(p=>typeof p.name==="string"&&validStats(p.stats))))) throw Error("The game could not be verified. Refresh the search.")
   return box
+}
+
+export async function interpretQuestion(query:string,signal:AbortSignal){
+ const problem=budgetError({query})
+ if(problem)throw Error(problem)
+ const response=await request<{request:import("./study").ResolvedRequest,notes:string[]}>("/structured-query",{
+ method:"POST",headers:{"Content-Type":"application/json"},signal,body:JSON.stringify({interpret:query})})
+ if(!validRequest(response.request))throw Error("Could not transfer this definition. Your original text is unchanged.")
+ return response.request
 }

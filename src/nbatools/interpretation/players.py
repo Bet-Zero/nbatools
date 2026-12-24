@@ -111,7 +111,9 @@ def _consume(words: list[str], slots: _Slots):
         elif word in {"compare", "comparison"}:
             slots.comparison = True
         elif word not in _LINKS:
-            raise Unsupported("Check the name or enter the conditions in the builder.")
+            raise Unsupported(
+                f"Could not resolve “{word[:60]}”. Check the name or edit that condition."
+            )
 
 
 def interpret(
@@ -124,6 +126,13 @@ def interpret(
 
 def _translate(query: str, resolver: Resolver):
     text = normalize(query)
+    text = re.sub(r"\b(this|last|previous) year\b", r"\1 season", text)
+    text = re.sub(
+        r"\bwhen they (?:faced|played) (?:each other|one another)\b", "head to head", text
+    )
+    text = re.sub(r"\b(best|worst) (3 point|3pt) shooting team\b", r"\1 \2 shooting teams", text)
+    if re.search(r"\b(?:best|worst) shooter\b", text):
+        raise Clarification("Which shooting measure? Choose FG%, 3P%, eFG% or TS%.")
     if not text or len(text.split()) > 128:
         raise Clarification("Ask a single basketball question.")
     if text.count("(") != text.count(")") or text.count("(") > 8:
@@ -139,6 +148,24 @@ def _translate(query: str, resolver: Resolver):
         return study
     if line := stat_line(text):
         return line
+    if re.search(r"\b(?:vs|versus)\b", text):
+        # Only a bare pair means separate samples. A named opponent in
+        # a measured question is still a game condition.
+        notes = []
+        pair_words, dates = extract_calendar(text, notes, [])
+        pair = re.fullmatch(r"(?:compare )?(.+?) (?:vs|versus) (.+?)(?: in)?", pair_words.strip())
+        if pair and (left := resolver(pair[1])) and (right := resolver(pair[2])):
+            if left == right:
+                raise Clarification("Choose two different players.")
+            return AnalysisRequest.model_validate(
+                dict(
+                    **dates,
+                    player_ids=[left, right],
+                    analysis=dict(
+                        version="1", measures=["avg_pts", "avg_reb", "avg_ast", "fg_pct"]
+                    ),
+                )
+            ), tuple([*notes, "Separate player appearances. Add head to head for opposing games."])
     text, game_ids = direct_ids(text)
     text = full_names(text, resolver)
     text, basis = extract_basis(text, game_ids)

@@ -66,7 +66,12 @@ def run_search(endpoint: str, body: dict) -> tuple[int, dict]:
                     422, "missing_evidence", "No verified box for this game and competition."
                 )
         notes = ()
-        if endpoint == "/query":
+        preview = endpoint == "/structured-query" and set(body) == {"interpret"}
+        if preview:
+            body = {"query": body["interpret"]}
+            if len(json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode()) > 4096:
+                return failure(422, "validation_error", "Shorten the question to 4 KiB.")
+        if endpoint == "/query" or preview:
             from nbatools.interpretation import Clarification, Unsupported, interpret
 
             if (
@@ -119,6 +124,8 @@ def run_search(endpoint: str, body: dict) -> tuple[int, dict]:
                 "json_budget_exceeded",
                 "The resolved search is too large to page. Use fewer conditions or IDs.",
             )
+        if preview:
+            return 200, dict(ok=True, request=envelope["request"], notes=notes, generation=active)
         try:
             result = _serve_page(page)
             result["notes"] = [*notes, *result["notes"]]
@@ -162,6 +169,8 @@ def identities(scope) -> tuple[int, dict]:
     )
     if len(teams) > 40 or len(players) > 1200:
         return failure(422, "missing_evidence", "Too many identities in this competition.")
+    clubs = labels.groupby("player_id").team_abbr.unique()
+    players["clubs"] = [sorted(clubs.loc[pid]) for pid in players.id]
     return 200, {
         "ok": True,
         "generation": part.generation,

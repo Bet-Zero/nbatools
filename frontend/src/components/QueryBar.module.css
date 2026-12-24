@@ -107,3 +107,8 @@
 .queryIntro {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 .queryBar textarea {border:0;background:transparent;min-height:44px;padding:10px 40px 10px 14px;font-size:16px}
 .queryBar .submitButton {border-radius:22px;min-width:auto}
+.suggestions{grid-column:1/-1;padding:4px 10px}
+.suggestions>div{display:flex;align-items:center;border-top:1px solid var(--border-default)}
+.suggestions button,.suggestions small{color:var(--accent);background:none;border:0;cursor:pointer;min-height:44px;text-align:left;padding:6px}
+.suggestions button:first-child{color:var(--text-primary);flex:1}
+.suggestions [aria-selected=true]{background:var(--accent-muted)}

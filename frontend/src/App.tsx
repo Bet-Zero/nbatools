@@ -1,5 +1,5 @@
 import { Activity, useEffect, useRef, useState } from "react";
-import { fetchHealth } from "./api/client";
+import { interpretQuestion,fetchHealth } from "./api/client";
 import type { Question, SavedQuery } from "./api/savedQueryTypes";
 import { isStudy, type ResolvedRequest } from "./api/study";
 import StudyBuilder from "./components/study/StudyBuilder";
@@ -30,6 +30,18 @@ type Editor = "game" | "study";
 type Draft = { mode: Editor; revision: number; initial: ResolvedRequest };
 
 export default function App() {
+  const handoff=useRef<AbortController|null>(null)
+  const [transfer,setTransfer]=useState("")
+  async function transferDraft(){
+    handoff.current?.abort()
+    const control=new AbortController()
+    handoff.current=control
+    setTransfer("Reading question…")
+    try{
+      const request=await interpretQuestion(draft,AbortSignal.any([control.signal,AbortSignal.timeout(18000)]))
+      if(!control.signal.aborted){openForm(request);setTransfer("Definition loaded. Your original text is retained.")}
+    }catch(e){if(!control.signal.aborted)setTransfer(e instanceof Error?e.message:"Check the wording.")}
+  }
   const [drawer,show]=useState("")
   const [notice,notify]=useState("")
   const [online, setOnline] = useState<boolean | null>(null);
@@ -81,7 +93,7 @@ export default function App() {
   }, []);
 
   function loadDraft(query: string) {
-    reset();
+    handoff.current?.abort();setTransfer("");reset();
     setBuilder(false);
     setDraft(query);
     requestAnimationFrame(() => input.current?.focus());
@@ -135,7 +147,7 @@ export default function App() {
   }
   const compact = current && !("view" in current) && inline(current) ? current : null
   const question = current && source ? questionFor(source) : {query:draft}
-  function home(){reset();show("");setLoaded(null);setBuilder(false);setDraft("");notify("")}
+  function home(){handoff.current?.abort();reset();show("");setLoaded(null);setBuilder(false);setDraft("");notify("")}
   function bookmark(){
     const duplicate=saved.queries.some(item=>item.query===question.query&&JSON.stringify(question.request)===JSON.stringify(item.request))
     if(duplicate || saved.add({...question,label:question.query.slice(0,70)})) notify(duplicate?"Already saved":"Saved on this browser")
@@ -159,7 +171,7 @@ export default function App() {
         <div ref={controls} className={styles.controls}>
           {!builder && !compact && (
             <QueryBar
-              value={draft}
+              ambiguity={failure?.code==="clarification"&&failure.message.includes("player")} value={draft}
               onChange={(value) => {
                 reset();
                 setDraft(value);
@@ -243,6 +255,7 @@ export default function App() {
               </Button>
             )}
           </div>}
+          {builder&&!current&&draft.trim()&&<div className="handoff"><p>Original question · {draft}</p><button type="button" onClick={transferDraft}>Use my question in Guided</button> <span role="status">{transfer||"Your independent builder draft is open."}</span></div>}
           {forms.map(({ mode, initial, revision }, index) => (
             <Activity
               key={mode + revision}

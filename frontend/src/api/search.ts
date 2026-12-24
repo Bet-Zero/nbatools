@@ -359,6 +359,7 @@ export interface GameResult {
 export type SearchInput = SearchPage | { query: string };
 
 export interface Identity {
+  clubs?: string[];
   id: number;
   name: string;
   abbr?: string;

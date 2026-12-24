@@ -29,7 +29,7 @@ TERMS = {
     "fta": "free throw attempts|free throws attempted",
     "fta_rate": "free throw attempt rate|free throw rate|fta rate|fta per fga|fta/fga|ftr",
     "fg_pct": "field goal percentage|field goal %|field goal%|fg%|fg percentage",
-    "fg3_pct": "3p%|3pt%|3 point percentage|3 point %|3 point%",
+    "fg3_pct": "3 point shooting|3pt shooting|3p%|3pt%|3 point percentage|3 point %|3 point%",
     "ft_pct": "ft%|free throw percentage|free throw %|free throw%",
     "efg_pct": "effective field goal percentage|effective fg%|efg%|efg",
     "ts_pct": "true shooting percentage|true shooting %|true shooting%|true shooting|ts%",
