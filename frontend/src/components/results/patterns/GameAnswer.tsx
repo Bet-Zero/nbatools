@@ -271,7 +271,7 @@ function measureNote(row: ResultRow, key?: string) {
   const format = (x: number) =>
     spec?.unit === "fraction"
       ? (100 * x).toFixed(spec.precision) + "%"
-      : x.toFixed(spec?.precision ?? 2);
+      : x.toFixed(key === "avg_pts" ? 1 : (spec?.precision ?? 2));
   const distinct = range && format(range[0]) !== format(range[1]);
   return (
     <small className={styles.uncertain}>
@@ -312,7 +312,9 @@ function membershipNote(result: GameResult, row: ResultRow) {
 function lineValue(row: ResultRow, key: ColumnId) {
   const v = row.values?.[key],
     spec = catalog[key],
-    basis = row.rate_inputs?.[key];
+    basis = row.rate_inputs?.[key],
+    limits = row.evidence?.rate_ranges?.[key],
+    uncertain = row.evidence?.uncertain_measures.includes(key);
   const display =
     v == null
       ? row.missing?.includes(key)
@@ -320,15 +322,20 @@ function lineValue(row: ResultRow, key: ColumnId) {
         : "Undefined"
       : spec.unit === "fraction"
         ? (v * 100).toFixed(spec.precision) + "%"
-        : spec.precision
-          ? v.toFixed(spec.precision)
-          : amount(v);
+        : key === "avg_pts"
+          ? v.toFixed(1)
+          : spec.precision
+            ? v.toFixed(spec.precision)
+            : amount(v);
   return (
     <>
+      {uncertain && v != null && "Verified "}
       {display}
       {v != null && basis && (
         <small className={styles.detail}>
-          {amount(basis[0])}/{amount(basis[1])}
+          {basis
+            .map((n, i) => limits?.[i]?.map(amount).join("–") ?? amount(n))
+            .join("/")}
         </small>
       )}
       {measureNote(row, key)}
@@ -1053,7 +1060,10 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
               ))}
             </div>
             <small>
-              {single.sample.performances} games{lead && " · Rank 1"}
+              {single.evidence?.sample_complete === false &&
+                "Verified sample · "}
+              {plural(single.sample.performances, "game")}
+              {lead && " · Rank 1"}
               {single.tied && single.tied > 1
                 ? " · " + single.tied + " tied"
                 : ""}

@@ -231,11 +231,12 @@ function gameGrid(data: GameResult): Grid {
         ? measures.map((k) => {
             const spec = catalog[k],
               v = r.values?.[k];
-            const show = (n: number) => format(n, spec.unit, spec.precision);
+            const precision = k === "avg_pts" ? 1 : spec.precision;
+            const show = (n: number) => format(n, spec.unit, precision);
             const range = r.evidence?.value_ranges[k];
             const value = r.evidence?.uncertain_measures.includes(k)
               ? range
-                ? "Possible " + bounds(range, spec.unit, spec.precision)
+                ? "Possible " + bounds(range, spec.unit, precision)
                 : "No exact value"
               : v == null
                 ? r.missing?.includes(k)

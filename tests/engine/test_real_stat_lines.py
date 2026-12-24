@@ -375,6 +375,12 @@ def test_disputed_shot_at_the_cutoff_preserves_other_ranks_and_page_order(restor
     assert row.evidence.eligibility_complete and not row.evidence.membership_complete
     assert row.evidence.rank_range == (10, 11)
     assert result.rows[-2].rate_inputs["fg_pct"] == (237, 438)
+    longer, _ = interpret(
+        "Top 150 players by FG% with PPG, RPG, APG and plus-minus in 2002-03 minimum 20 games"
+    )
+    uncertain = next(x for x in execute(longer).rows if x.player_id == 1073)
+    assert uncertain.evidence.rate_ranges["fg_pct"] == ((26, 27), (49, 50))
+    assert uncertain.evidence.value_ranges["fg_pct"] == (float(rates[0]), float(rates[-1]))
     page = answer(Page(request=request, generation=result.generation, offset=7, page_size=7))
     assert not page["has_more"] and page["group_count"] == 10
     assert [r["evidence"]["verified_rank"] for r in page["rows"]] == [8, 9, 10]
@@ -402,6 +408,7 @@ def test_unresolved_miss_changes_the_score_but_not_any_position(restored_data):
     ninth = result.rows[8]
     assert ninth.player_id == 101177 and ninth.game_ids == ids(verified)
     assert ninth.evidence.uncertain_measures == ("fg_pct",)
+    assert ninth.evidence.rate_ranges == {"fg_pct": (None, (103, 104))}
     assert ninth.evidence.value_ranges == {"fg_pct": (float(low), float(high))}
 
 

@@ -1,6 +1,6 @@
 """Present the shared period calculation through the single-statistic contract."""
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 
 import numpy as np
 from pydantic import ValidationError
@@ -29,7 +29,6 @@ from nbatools.statistics.studies import GAME_MEASURES, STUDY_VERSION
 
 @dataclass(frozen=True)
 class PeriodEvidence(RowEvidence):
-    rate_ranges: dict = field(default_factory=dict)
     outcomes: tuple = ()
     missing: tuple = ()
 

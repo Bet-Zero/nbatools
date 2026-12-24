@@ -1215,3 +1215,14 @@ def test_multiple_measures_share_exact_presence_and_keep_disputed_games_out():
     assert not partial.complete and partial.excluded == 1
     assert all("0000000004" not in r.game_ids for r in partial.rows)
     assert all(r.evidence and not r.evidence.sample_complete for r in partial.rows)
+
+
+def test_rate_inputs_can_change_even_when_the_fraction_does_not():
+    rows = fixture(
+        [2, 2], player_id=[9, 9], participation=["played", "unknown"], fgm=[1, 1], fga=[2, 2]
+    )
+    (row,) = run(query(["fg_pct"]), rows).rows
+    assert row.values["fg_pct"] == 0.5
+    assert row.evidence.uncertain_measures == ()
+    assert row.evidence.rate_ranges["fg_pct"] == ((1, 2), (2, 4))
+    assert row.rate_inputs["fg_pct"] == (1, 2)

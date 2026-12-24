@@ -1,3 +1,4 @@
+import { fileRow, primaryMeasure, type FileRow } from "./exportEvidence";
 import { sourceLabel } from "./records";
 import type { SearchResult, StudyResult, Support } from "../api/study";
 import { studyTitle } from "./studies";
@@ -94,10 +95,16 @@ function evidenceFields(row: ResultRow, result: GameResult): ReportRow {
   return cells;
 }
 
-function fields(row: ResultRow, result: GameResult): ReportRow {
+function fields(row: FileRow, result: GameResult): ReportRow {
   const lineup = result.request.basis === "lineup";
   return {
     ...row.values,
+    ...Object.fromEntries(
+      Object.entries(row.verified_only ?? {}).map(([k, v]) => [
+        "verified_" + k,
+        v,
+      ]),
+    ),
     ...(row.sample_definition && {
       sample_definition: JSON.stringify(row.sample_definition),
     }),
@@ -123,6 +130,7 @@ function fields(row: ResultRow, result: GameResult): ReportRow {
     player: row.player_name,
     venue: row.venue,
     ...evidenceFields(row, result),
+    ...(row.sample_basis && { sample_basis: row.sample_basis }),
     performances: row.sample.performances,
     total: row.sample.total,
     average: row.sample.average,
@@ -174,6 +182,12 @@ function teamRank(result: GameResult, id?: number | null): ReportRow {
       }
     : {};
 }
+function exportedValue(result: GameResult, row: ResultRow) {
+  const key = primaryMeasure(result, row);
+  if (key && row.evidence?.uncertain_measures.includes(key))
+    return "No exact value";
+  return valueText(result, row);
+}
 function exportRows(result: GameResult): ReportRow[] {
   const { rows, request } = result;
   const log = shownLog(result);
@@ -187,7 +201,7 @@ function exportRows(result: GameResult): ReportRow[] {
         ),
       }),
       ...(row.game_ids.length && { game_ids: row.game_ids.join(" ") }),
-      displayed_value: valueText(result, row),
+      displayed_value: exportedValue(result, row),
       value: Array.isArray(row.value) ? row.sample.performances : row.value,
     }));
   }
@@ -195,7 +209,7 @@ function exportRows(result: GameResult): ReportRow[] {
   return games.map(({ stats, participants, ...game }) => ({
     ...fields(group, result),
     ...teamRank(result, group.team_id),
-    group_answer: valueText(result, group),
+    group_answer: exportedValue(result, group),
     ...game,
     ...stats,
     ...playerFields(participants),
@@ -231,9 +245,13 @@ export function report(
   export_scope = exportScope(result),
 ): string {
   if ("view" in result) return studyReport(result, format, export_scope);
+  const file = {
+    ...result,
+    rows: result.rows.map((row) => fileRow(result, row)),
+  };
   if (format === "json")
     return JSON.stringify(
-      { export_scope, display_unit: displayUnit(result), result },
+      { export_scope, display_unit: displayUnit(result), result: file },
       null,
       2,
     );
@@ -295,7 +313,7 @@ export function report(
     excluded: result.excluded ?? 0,
     notes: result.notes.join(" · "),
   };
-  const rows = exportRows(result);
+  const rows = exportRows(file);
   if (format === "txt")
     return [
       context.query,
