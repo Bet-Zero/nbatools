@@ -933,7 +933,7 @@ export default function GameAnswer({
                   })
                 }
               >
-                {onOff
+                {onOff && !request.court_minutes
                   ? "Compare on/off by venue"
                   : request.split_by_player
                     ? "Compare both groups by venue"
@@ -1043,6 +1043,15 @@ export default function GameAnswer({
   );
 }
 
+function rotationTime(result: GameResult, row: ResultRow) {
+  if (result.request.calculation === "average" || row.sample.total == null)
+    return valueText(result, row) + " min per game";
+  const ticks = Math.round(row.sample.total * 600);
+  return (
+    Math.floor(ticks / 600) + " min " + ((ticks % 600) / 10).toFixed(1) + " s"
+  );
+}
+
 /** The short form keeps the exact result, relevant scope and the consequence
  * of any uncertainty in the card. Definitions and source notes stay nearby. */
 export function GameHeadline({ result: r }: { result: GameResult }) {
@@ -1070,6 +1079,9 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
       : [];
   const singleGame = Array.isArray(q.group_by) && q.group_by.includes("game");
   const scope = describeScope(q, r.identities);
+  const partner =
+    q.court_minutes &&
+    r.identities?.players.find((p) => p.id === q.player_ids?.[1])?.name;
   const single =
     first && q.analysis && (r.drill != null || r.group_count === 1)
       ? first
@@ -1078,7 +1090,25 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
     <>
       <div className="hero researchHero">
         {partial && <h4>Partial coverage · {coverageText(r)}</h4>}
-        {within && peerMetric && r.group_count && !partial ? (
+        {q.court_minutes &&
+        first &&
+        (r.group_count === 1 || r.drill != null) ? (
+          <>
+            <h4>
+              Verified rotations ·{" "}
+              {plural(first.sample.performances, "matched game")}
+            </h4>
+            <h2>
+              {q.court_minutes === "together"
+                ? "Time together"
+                : first.player_name + " without " + (partner || "teammate")}
+            </h2>
+            <div className="heroValue">
+              <strong>{rotationTime(r, first)}</strong>
+            </div>
+            <small>{dateRange(first.sample)}</small>
+          </>
+        ) : within && peerMetric && r.group_count && !partial ? (
           <div className="peerLeaders">
             <h4>
               {plural(r.group_count, "qualifying group")} · Separate rankings

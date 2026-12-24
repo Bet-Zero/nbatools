@@ -337,6 +337,7 @@ def games(group: pd.DataFrame) -> tuple[Game, ...]:
             "margin",
             "season",
             "presence_state",
+            "clock_ranges",
             "clutch_events",
             "assisted_fgm",
             "assisted_pts",

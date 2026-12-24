@@ -230,6 +230,7 @@ export interface GameRequest {
   end_date?: string | null;
   subject?: "player" | "team";
   basis?: Basis;
+  court_minutes?: "together" | "without" | null;
   period?: keyof typeof periods | null;
   sequence?: keyof typeof sequences | null;
   split_by_player?: number | null;

@@ -30,6 +30,7 @@ const headers: Record<string, string> = {
   opp_possessions: "Opp poss",
   opp_pts: "Opp pts",
   elapsed: "Min",
+  clock_ranges: "Elapsed intervals (min:sec)",
 };
 
 export default function SupportingGames({
@@ -162,8 +163,9 @@ export default function SupportingGames({
         key === "minutes" && showSeconds
           ? "Time"
           : (headers[key] ?? key.toUpperCase().replaceAll("_", " ")),
-      minWidth: "0",
-      numeric: true,
+      minWidth: key === "clock_ranges" ? "12rem" : "0",
+      numeric: key !== "clock_ranges",
+      nowrap: key === "clock_ranges" ? false : undefined,
       render: (game: Game) => {
         const stat =
           game.stats?.[key] ??

@@ -55,3 +55,21 @@ it("retains the difference between a historical cap and a rank cutoff", () => {
     readDefinition(definitionText({ ...through, limit: undefined })),
   ).toThrow();
 });
+it("retains ordered rotation subjects and rejects scoring on shared stints", () => {
+  const q = {
+    ...newRequest(),
+    basis: "on_off" as const,
+    court_minutes: "without" as const,
+    player_ids: [23, 17],
+    game_ids: ["0022500003"],
+    metric: "minutes" as const,
+    calculation: "total" as const,
+  };
+  expect(readDefinition(definitionText(q))).toEqual(q);
+  expect(() =>
+    readDefinition(definitionText({ ...q, metric: "plus_minus" })),
+  ).toThrow();
+  expect(() =>
+    readDefinition(definitionText({ ...q, player_ids: [23] })),
+  ).toThrow();
+});

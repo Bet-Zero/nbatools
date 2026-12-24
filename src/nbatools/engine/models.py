@@ -305,6 +305,7 @@ class PlayerGameRequest(_Input):
     end_date: date | None = None
     subject: Literal["player", "team"] = "player"
     basis: Literal["game", "clutch", "on_off", "lineup"] = "game"
+    court_minutes: Literal["together", "without"] | None = None
     period: Period | None = None
     player_ids: tuple[Positive, ...] | None = None
     team_ids: tuple[Positive, ...] | None = None
@@ -365,6 +366,17 @@ class PlayerGameRequest(_Input):
 
     @model_validator(mode="after")
     def check_scope(self) -> Self:
+        if self.court_minutes and (
+            self.basis != "on_off"
+            or self.subject != "player"
+            or len(self.player_ids or ()) != 2
+            or not self.game_ids
+            or self.metric != "minutes"
+            or self.calculation not in {"total", "average"}
+            or self.split_by_player
+            or hasattr(self, "analysis")
+        ):
+            raise ValueError("Choose two teammates and rotation minutes for explicit game IDs")
         if self.include_ties and (
             not self.limit
             or not self.rank

@@ -108,7 +108,10 @@ export default function SearchForm({
     name: GameRequest["calculation"],
     metric: Metric,
     isTeam: boolean,
-  ) => calculationAllowed(name, metric, isTeam, basis);
+  ) =>
+    request.court_minutes
+      ? metric === "minutes" && (name === "total" || name === "average")
+      : calculationAllowed(name, metric, isTeam, basis);
   const rating = ratings.has(request.metric);
   const periodAllowed =
     !rating &&
@@ -320,6 +323,12 @@ export default function SearchForm({
       return;
     }
     const ids = team && !lineup ? null : identify(players, names?.players);
+    if (request.court_minutes && ids?.length !== 2) {
+      setError(
+        "Choose two teammates, with the player whose minutes you want first.",
+      );
+      return;
+    }
     const teamIds = identify(teams, names?.teams);
     const opponentIds = lineup ? null : identify(opponents, names?.teams);
     const split =
@@ -485,6 +494,33 @@ export default function SearchForm({
         </p>
       )}
       <div className={styles.subjects}>
+        {rotation && (
+          <label>
+            Rotation clock
+            <select
+              value={request.court_minutes ?? ""}
+              onChange={(e) => {
+                const clock = e.target.value as GameRequest["court_minutes"];
+                patch(
+                  clock
+                    ? {
+                        court_minutes: clock,
+                        metric: "minutes",
+                        calculation:
+                          request.calculation === "average"
+                            ? "average"
+                            : "total",
+                      }
+                    : { court_minutes: null },
+                );
+              }}
+            >
+              <option value="">Individual on/off</option>
+              <option value="together">Two teammates together</option>
+              <option value="without">First player without second</option>
+            </select>
+          </label>
+        )}
         {game && (
           <label>
             Period
@@ -508,8 +544,18 @@ export default function SearchForm({
         )}
         {(!team || lineup || needsParticipation) && (
           <IdentityInput
-            label={lineup ? "Lineup members" : "Player IDs (optional)"}
-            placeholder="All players"
+            label={
+              lineup
+                ? "Lineup members"
+                : request.court_minutes
+                  ? "Two teammates, in order"
+                  : "Player IDs (optional)"
+            }
+            placeholder={
+              request.court_minutes
+                ? "First player, second player"
+                : "All players"
+            }
             names={names?.players}
             text={players}
             setText={(value) => {
@@ -685,6 +731,7 @@ export default function SearchForm({
                   .filter(
                     (key) =>
                       measureAllowed(basis, key as Metric) &&
+                      (!request.court_minutes || key === "minutes") &&
                       (request.period ||
                         !key.startsWith("final_") ||
                         request.metric === key),

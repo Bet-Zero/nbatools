@@ -58,8 +58,9 @@ export function supportingKeys(result: GameResult, games: Game[]) {
   const extras = [metric, ...inputs].filter((key) =>
     games.some((game) => key in (game.stats ?? {})),
   );
-  const common =
-    result.request.basis === "on_off"
+  const common = result.request.court_minutes
+    ? ["minutes", "clock_ranges"]
+    : result.request.basis === "on_off"
       ? ["minutes", "plus_minus"]
       : result.request.basis === "clutch"
         ? ["pts", "clutch_events", "fga"]

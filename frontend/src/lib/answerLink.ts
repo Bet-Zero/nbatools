@@ -232,6 +232,7 @@ export function validRequest(value: unknown): value is ResolvedRequest {
       "sequence",
       "width",
       "split_by_player",
+      "court_minutes",
       "overlap",
       "player_ids",
       "team_ids",
@@ -417,6 +418,15 @@ export function validRequest(value: unknown): value is ResolvedRequest {
         (by === "player" ||
           by === "player_venue" ||
           (Array.isArray(by) && by.includes("player"))))) &&
+    (value.court_minutes == null ||
+      ((value.court_minutes === "together" ||
+        value.court_minutes === "without") &&
+        value.basis === "on_off" &&
+        !value.analysis &&
+        value.metric === "minutes" &&
+        (value.calculation === "total" || value.calculation === "average") &&
+        Array.isArray(value.player_ids) &&
+        value.player_ids.length === 2)) &&
     (value.subject !== "team" ||
       value.basis === "lineup" ||
       (!value.player_ids &&

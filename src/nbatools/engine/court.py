@@ -164,6 +164,68 @@ def validate_basis(request, conditions, drill):
         raise UnsupportedOperation("Compare matched on/off minutes or differentials by player.")
 
 
+def _clock_slices(first, other, *, together):
+    """Partition the first player's verified time. Zero-length shifts add no time."""
+    changes = {}
+    for flag, spans in ((1, first), (2, other)):
+        for start, end in spans:
+            changes[start] = changes.get(start, 0) + flag
+            changes[end] = changes.get(end, 0) - flag
+    wanted = 3 if together else 1
+    state = previous = 0
+    result = []
+    for tick in sorted(changes):
+        if state == wanted and tick > previous:
+            if result and result[-1][1] == previous:
+                result[-1] = (result[-1][0], tick)
+            else:
+                result.append((previous, tick))
+        previous = tick
+        state += changes[tick]
+    return result
+
+
+def _elapsed(ticks):
+    minutes, seconds = divmod(ticks, 600)
+    return f"{minutes}:{seconds // 10:02}.{seconds % 10}"
+
+
+def _teammate_minutes(request, intervals, games, keys):
+    first, other = request.player_ids
+    on = intervals[intervals.presence_state.eq("on")]
+    pairs = on[on.player_id.eq(first)].merge(
+        on[on.player_id.eq(other)],
+        on=["game_id", "team_id"],
+        suffixes=("", "_other"),
+        validate="one_to_one",
+    )
+    if len(pairs) != len(request.game_ids):
+        raise CoverageGap("Both players must have verified rotations as teammates in every game.")
+    together = request.court_minutes == "together"
+    spans = [
+        _clock_slices(a, b, together=together)
+        for a, b in zip(pairs._spans, pairs._spans_other, strict=True)
+    ]
+    # The individual scoring differentials are not valid for a partial shift.
+    clocks = pairs[keys].assign(
+        presence_state=request.court_minutes,
+        minutes=[sum(b - a for a, b in ranges) / 600 for ranges in spans],
+        clock_ranges=[
+            ", ".join(f"{_elapsed(a)}–{_elapsed(b)}" for a, b in ranges) or "No interval"
+            for ranges in spans
+        ],
+    )
+    derived = games.merge(clocks, on=keys, validate="one_to_one")
+    if len(derived) != len(pairs):
+        raise CoverageGap("Missing games for these rotations.")
+    relation = "with" if together else "without"
+    return derived, (
+        f"{pairs.player_name.iloc[0]} on the court {relation} {pairs.player_name_other.iloc[0]}. "
+        "Only verified rotation intervals count. Ranges use elapsed game time, including overtime. "
+        "Each matched game counts once, even with zero qualifying minutes."
+    )
+
+
 def court_rows(request, rows, *, detail=False):
     """Replace the entire statistical basis. Preserve final outcome and identities only."""
     games = rows[rows.game_id.isin(request.game_ids)]
@@ -211,7 +273,14 @@ def court_rows(request, rows, *, detail=False):
                 "Wins and losses are final outcomes. "
                 "A game counts only for subjects with a matching action."
             )
-        intervals = on_off(request.season, request.season_type, request.game_ids)
+        intervals = on_off(
+            request.season,
+            request.season_type,
+            request.game_ids,
+            include_spans=bool(request.court_minutes),
+        )
+        if request.court_minutes:
+            return _teammate_minutes(request, intervals, games[labels], keys)
         stats = [*keys, "presence_state", "minutes", "plus_minus"]
         derived = games[labels].merge(intervals[stats], on=keys, validate="one_to_many")
         if (

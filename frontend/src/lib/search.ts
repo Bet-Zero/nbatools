@@ -345,17 +345,25 @@ export function describeScope(
     request.period === "OT"
       ? "All overtime periods per game"
       : request.period && periods[request.period],
-    request.basis && request.basis !== "game" && sources[request.basis],
+    request.court_minutes
+      ? "Matched rotations"
+      : request.basis && request.basis !== "game" && sources[request.basis],
     request.start_date && "From " + request.start_date,
     request.end_date && "Through " + request.end_date,
-    identified && !team
-      ? ""
-      : request.player_ids?.length
-        ? (request.basis === "lineup" ? "Includes " : "") +
-          namesFor(request.player_ids, "players", names)
-        : !team && !request.team_ids
-          ? "All players"
-          : "",
+    request.court_minutes && request.player_ids?.length === 2
+      ? namesFor([request.player_ids[0]], "players", names) +
+        (request.court_minutes === "together"
+          ? " on court with "
+          : " on court without ") +
+        namesFor([request.player_ids[1]], "players", names)
+      : identified && !team
+        ? ""
+        : request.player_ids?.length
+          ? (request.basis === "lineup" ? "Includes " : "") +
+            namesFor(request.player_ids, "players", names)
+          : !team && !request.team_ids
+            ? "All players"
+            : "",
     identified && team
       ? ""
       : request.team_ids?.length
@@ -418,7 +426,9 @@ export function describeScope(
           ? "streak"
           : (team ? "team" : "player") +
             (by.some((k) => k === "season") ? " per season" : "") +
-            (request.basis === "on_off" ? " on and off" : ""))
+            (request.basis === "on_off" && !request.court_minutes
+              ? " on and off"
+              : ""))
       : "",
     request.min_attempts &&
       "Min. " +

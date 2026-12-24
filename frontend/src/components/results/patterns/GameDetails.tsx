@@ -33,6 +33,7 @@ function label(key: string, period?: GameRequest["period"]): string {
   if (key.startsWith("opp_"))
     return "Opponent " + label(key.slice(4), period).toLowerCase();
   if (key === "elapsed") return "Elapsed minutes";
+  if (key === "clock_ranges") return "Elapsed intervals (min:sec)";
   if (key === "presence_state") return "On/off court";
   if (key === "appearance_seconds") return "Time played";
   return key.charAt(0).toUpperCase() + key.slice(1).replaceAll("_", " ");
@@ -119,6 +120,7 @@ export default function GameDetails({
       "plus_minus",
       "clutch_events",
       "presence_state",
+      "clock_ranges",
     ]),
   ].filter((key) => stats[key] != null);
   const other = Object.keys(stats)

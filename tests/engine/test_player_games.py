@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 from nbatools.data.player_games import PlayerSeason, _join_boxes
 from nbatools.engine import EvidenceUnavailable, PlayerGameRequest, execute
+from nbatools.engine.court import _clock_slices
 from nbatools.engine.player_games import _evaluate
 
 
@@ -36,11 +37,27 @@ def request(**changes):
         {"minimum": 0},
         {"rank": "desc", "calculation": "games"},
         {"minimun": 1},
+        {"court_minutes": "together"},
+        {
+            "court_minutes": "without",
+            "basis": "on_off",
+            "player_ids": [1, 2],
+            "game_ids": ["0022300001"],
+            "metric": "plus_minus",
+        },
     ],
 )
 def test_invalid_request(changes):
     with pytest.raises(ValidationError):
         request(**changes)
+
+
+def test_rotation_boundaries_and_zero_duration_shifts():
+    first = [(9, 15), (0, 5), (6, 6), (15, 20)]
+    second = [(2, 4), (5, 9), (10, 17), (18, 18)]
+    assert _clock_slices(first, second, together=True) == [(2, 4), (10, 17)]
+    assert _clock_slices(first, second, together=False) == [(0, 2), (4, 5), (9, 10), (17, 20)]
+    assert not _clock_slices([(1, 2)], [(2, 3)], together=True)
 
 
 def test_unavailable_generation(tmp_path, monkeypatch):

@@ -39,6 +39,7 @@ from nbatools.interpretation.measures import (
 from nbatools.interpretation.measures import (
     STAT as _METRIC,
 )
+from nbatools.interpretation.rotations import rotation_question
 from nbatools.interpretation.sequences import extract_sequence, extract_window
 from nbatools.interpretation.subjects import direct_ids, full_names, subjects
 from nbatools.interpretation.views import count_games, extract_view
@@ -143,16 +144,8 @@ def _translate(query: str, resolver: Resolver):
         raise Clarification("Check the parentheses around the conditions.")
     if "@" in text:
         raise Unsupported("Use names and write against to identify an opponent.")
-    if re.search(
-        r"\b(?:shar(?:e|ed|es|ing) (?:the )?(?:court|floor|minutes)|"
-        r"on (?:the )?(?:court|floor) (?:together|with)|minutes together)\b",
-        text,
-    ):
-        raise Unsupported(
-            "Shared minutes require verified overlapping rotations. "
-            "Appearing in the same game does not establish time together. "
-            "For individual on/off minutes, specify a covered game ID."
-        )
+    if rotations := rotation_question(text, resolver):
+        return rotations
     if re.search(r"\b(?:(?:point|shooting) guards?|(?:power|small) forwards?)\b", text):
         raise Unsupported("Position evidence covers guards, forwards and centers.")
     # Unqualified period shot attempts use the box-score FGA basis. A
