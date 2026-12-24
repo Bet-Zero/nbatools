@@ -1,3 +1,9 @@
+import {
+  questionKey,
+  questionFor,
+  parseQuestion,
+  withScope,
+} from "../storage/question";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { GameResult } from "../api/search";
@@ -82,4 +88,36 @@ it("keeps relative English for multiple measures, records the resolved season an
     lastScope: "2025-26 Regular Season · through 2026-02-24",
   });
   expect(result.current.history[0].request).toBeUndefined();
+});
+
+it("retains the previous cutoff of a fixed definition through reload and metadata-only edits", () => {
+  const request = { ...newRequest(), season: "2025-26" };
+  const source = { request, cutoff: "2026-02-15" } as GameResult;
+  const fixed = withScope(questionFor({ request }), source);
+  expect(fixed.lastScope).toBe("2025-26 Regular Season · through 2026-02-15");
+  expect(parseQuestion(fixed)).toEqual(fixed);
+  const { result } = renderHook(useSavedQueries);
+  act(() => {
+    result.current.add({ ...fixed, label: "Fixed sample" });
+  });
+  const savedId = result.current.queries[0].id;
+  act(() => {
+    result.current.update(savedId, { request, label: "Revised label" });
+  });
+  expect(result.current.queries[0].lastScope).toBe(fixed.lastScope);
+  const rerun = withScope(fixed, { ...source, cutoff: "2026-03-02" });
+  expect(rerun.lastScope).not.toBe(fixed.lastScope);
+  expect(questionKey(fixed)).toEqual(questionKey(rerun));
+  expect(questionKey(fixed)).not.toEqual(questionKey({ query: fixed.query }));
+});
+
+it("deduplicates English spacing and definition property order without reordering filters", () => {
+  const q = { ...newRequest(), steps: [{ wl: "W" as const }, { last: 4 }] };
+  const reordered = Object.fromEntries(Object.entries(q).reverse()) as typeof q;
+  const key = (request: typeof q) => questionKey({ query: "Sample", request });
+  expect(key(q)).toEqual(key(reordered));
+  expect(key(q)).not.toEqual(key({ ...q, steps: q.steps.slice().reverse() }));
+  expect(questionKey({ query: " Avery   avg pts" })).toBe(
+    questionKey({ query: "avery avg PTS" }),
+  );
 });

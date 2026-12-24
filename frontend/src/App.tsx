@@ -30,7 +30,7 @@ import SearchForm from "./components/SearchForm";
 import { Badge, Button } from "./design-system";
 import useSavedQueries from "./hooks/useSavedQueries";
 import useQueryHistory from "./hooks/useQueryHistory";
-import { questionFor, withScope } from "./storage/question";
+import { questionFor, questionKey, withScope } from "./storage/question";
 import useSearch from "./hooks/useSearch";
 import { describeRequest, newRequest } from "./lib/search";
 import styles from "./App.module.css";
@@ -241,7 +241,8 @@ export default function App() {
         ? describeRequest(current.request, current.identities)
         : question.query;
   const moved =
-    reopened?.query === question.query &&
+    reopened &&
+    questionKey(reopened) === questionKey(question) &&
     reopened.lastScope &&
     question.lastScope &&
     reopened.lastScope !== question.lastScope;
@@ -258,13 +259,9 @@ export default function App() {
     setDraft("");
     notify("");
   }
+  const questionId = current && questionKey(question);
   const duplicate =
-    !!current &&
-    saved.queries.some(
-      (item) =>
-        item.query === question.query &&
-        JSON.stringify(question.request) === JSON.stringify(item.request),
-    );
+    !!current && saved.queries.some((item) => questionKey(item) === questionId);
   function bookmark() {
     if (duplicate || saved.add({ ...question, label: wording.slice(0, 70) }))
       notify(duplicate ? "Already saved" : "Bookmarked");
@@ -490,7 +487,7 @@ export default function App() {
                 {(!builder || current) && (
                   <Button
                     size="sm"
-                    disabled={!question.query.trim()}
+                    disabled={busy || !question.query.trim()}
                     onClick={() => {
                       setLoaded(null);
                       setSaving(question);
@@ -502,7 +499,7 @@ export default function App() {
                 {allowUpdate && (!builder || current) && (
                   <Button
                     size="sm"
-                    disabled={!question.query.trim()}
+                    disabled={busy || !question.query.trim()}
                     onClick={() => {
                       setUpdating(true);
                       setSaving(question);
@@ -772,7 +769,12 @@ export default function App() {
           )}
           {notice && (
             <button className="notice" role="status" onClick={() => notify("")}>
-              {notice} ×
+              {notice}
+              {saved.blocked &&
+                (notice === "Bookmarked" ||
+                  notice === "Saved question updated") &&
+                " for this session only. Export a backup from Saved."}{" "}
+              ×
             </button>
           )}
           {busy && <Pending prior={!!current} cancel={cancel} />}

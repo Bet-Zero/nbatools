@@ -3,7 +3,12 @@ import type { SearchResult } from "../api/study";
 import type { SearchInput } from "../api/search";
 import type { QueryHistoryEntry } from "../api/types";
 import { record } from "../lib/answerLink";
-import { parseQuestion, questionFor, withScope } from "../storage/question";
+import {
+  parseQuestion,
+  questionFor,
+  questionKey,
+  withScope,
+} from "../storage/question";
 
 const KEY = "nbatools_history_v1";
 const LIMIT = 20;
@@ -75,11 +80,8 @@ export default function useQueryHistory() {
       query_class: null,
       result_status: result.group_count ? "ok" : "no_result",
     };
-    const prior = history.filter(
-      (item) =>
-        item.query !== question.query ||
-        JSON.stringify(item.request) !== JSON.stringify(question.request),
-    );
+    const key = questionKey(question);
+    const prior = history.filter((item) => questionKey(item) !== key);
     persist([entry, ...prior].slice(0, LIMIT));
   }
   return {

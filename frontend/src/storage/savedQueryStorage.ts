@@ -10,7 +10,7 @@
 import type { SavedQuery, SavedQueryInput } from "../api/savedQueryTypes";
 
 import { record } from "../lib/answerLink";
-import { parseQuestion } from "./question";
+import { parseQuestion, questionKey } from "./question";
 
 export const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 const STORAGE_KEY = "nbatools_saved_queries_v1";
@@ -149,9 +149,9 @@ export function savedStore(storage: Store = browser) {
       query: updates.query ?? existing.query,
       lastScope:
         updates.lastScope ??
-        ((updates.query && updates.query !== existing.query) || updates.request
-          ? undefined
-          : existing.lastScope),
+        (questionKey({ ...existing, ...updates }) === questionKey(existing)
+          ? existing.lastScope
+          : undefined),
       request: updates.request ?? existing.request,
       route:
         updates.route !== undefined ? (updates.route ?? null) : existing.route,

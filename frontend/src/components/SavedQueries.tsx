@@ -294,6 +294,12 @@ export default function SavedQueries({
                     {sq.label}
                   </span>
                   <span className={styles.itemQuery}>{sq.query}</span>
+                  {sq.lastScope && (
+                    <small className={styles.itemQuery}>
+                      {sq.request ? "Fixed definition" : "Saved scope"} ·{" "}
+                      {sq.lastScope}
+                    </small>
+                  )}
                 </div>
               </div>
 
