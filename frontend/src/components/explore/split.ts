@@ -1,5 +1,5 @@
 import type {GameRequest,GameResult,Metric,Presence} from "../../api/search"
-import type {SampleRow} from "./Games"
+import type {SampleRow} from "./logs"
 export const labels:Record<string,string>={pts:"PPG",reb:"RPG",ast:"APG",stl:"SPG",blk:"BPG",tov:"TOV/G",minutes:"MPG",fg_pct:"FG%",fg3_pct:"3P%",ft_pct:"FT%",efg_pct:"eFG%",ts_pct:"TS%",plus_minus:"±/G"}
 export function display(n:unknown,key:string){
  return typeof n!=="number"?"—":key.endsWith("_pct")?(100*n).toFixed(1)+"%":n.toFixed(1)

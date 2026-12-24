@@ -185,7 +185,10 @@ export interface StatLine {
   within: Dimension[];
   top?: number;
 }
+export const battleStats=["fg3m","fgm","fga","fg3a","ftm","fta","reb","oreb","dreb","ast","stl","blk","tov","pf","pts"]
+export type Matchup={kind:"matrix"}|{kind:"frequency";stat:string;margin:number;direction:"more"|"fewer";denominator:"eligible"|"all";lose?:string;band?:string;cuts:number[]}
 export interface GameRequest {
+ matchup?:Matchup;
   analysis?: StatLine;
   season: string;
   season_type: "Regular Season" | "Playoffs";
@@ -327,6 +330,7 @@ export interface ResultRow {
 }
 
 export interface GameResult {
+ matchup?:{eligible:number;finals:number;unresolved:number;ties?:number;successes?:number;excluded?:number;cells?:{team:number;opponent:number;wins:number;losses:number;unknown:number}[]};
   counterpart?: GameResult;
   membership_complete?: boolean;
   rank_complete?: boolean | null;

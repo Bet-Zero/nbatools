@@ -5,6 +5,7 @@ import { isStudy, type ResolvedRequest } from "./api/study";
 import StudyBuilder from "./components/study/StudyBuilder";
 import StudyAnswer from "./components/study/StudyAnswer";
 import { newStudy } from "./components/study/examples";
+import Matchups,{PairEditor} from "./components/explore/Matchups"
 import Inline from "./components/explore/Inline";
 import { inline } from "./components/explore/split";
 import AppShell from "./components/AppShell";
@@ -51,6 +52,7 @@ export default function App() {
   const [saving, setSaving] = useState<Question | null>(null);
   const [loaded, setLoaded] = useState<SavedQuery | null>(null);
   const history = useQueryHistory();
+  const [pair,setPair]=useState(false)
   const [builder, setBuilder] = useState(false);
   const [forms, setForms] = useState<Draft[]>([]);
   const comparing = forms[0]?.mode === "study";
@@ -119,7 +121,7 @@ export default function App() {
         ...other,
       ];
     });
-    setBuilder(true);
+    setPair(false);setBuilder(true);
   }
 
   function editSearch(target: Editor | ResolvedRequest = "game") {
@@ -256,12 +258,14 @@ export default function App() {
             )}
           </div>}
           {builder&&!current&&draft.trim()&&<div className="handoff"><p>Original question · {draft}</p><button type="button" onClick={transferDraft}>Use my question in Guided</button> <span role="status">{transfer||"Your independent builder draft is open."}</span></div>}
+          {builder&&!current&&<Button size="sm" onClick={()=>setPair(!pair)}>{pair?"Return to builder":"Team matchups"}</Button>}
+          {builder&&!current&&pair&&<PairEditor busy={busy} run={request=>void search({request})}/>}
           {forms.map(({ mode, initial, revision }, index) => (
             <Activity
               key={mode + revision}
-              mode={builder && !current && index === 0 ? "visible" : "hidden"}
+              mode={builder && !pair && !current && index === 0 ? "visible" : "hidden"}
             >
-              {isStudy(initial) ? (
+              {!isStudy(initial)&&initial.matchup?<PairEditor initial={initial} busy={busy} run={request=>void search({request})}/>:isStudy(initial) ? (
                 <StudyBuilder
                   initial={initial}
                   busy={busy}
@@ -344,7 +348,7 @@ export default function App() {
         {current&&(busy||failure)&&<strong>Previous answer</strong>}
         {failure && <SearchFailure issue={failure} onRetry={retry} />}
         {current &&
-          (compact?<Inline key={JSON.stringify(compact.request)+compact.generation} result={compact} edit={()=>editSearch(compact.request)} save={bookmark} back={back} apply={request=>{notify("");void search({request,generation:compact.generation},"edit")}}/>:"view" in current ? (
+          (!("view" in current)&&current.matchup&&current.drill==null?<Matchups key={JSON.stringify(current.request)} result={current}/>:compact?<Inline key={JSON.stringify(compact.request)+compact.generation} result={compact} edit={()=>editSearch(compact.request)} save={bookmark} back={back} apply={request=>{notify("");void search({request,generation:compact.generation},"edit")}}/>:"view" in current ? (
             <StudyAnswer
               result={current}
               onBack={back}

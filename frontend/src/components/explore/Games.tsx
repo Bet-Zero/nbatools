@@ -1,24 +1,9 @@
-import {useEffect,useRef,useState} from "react"
-import {fetchBox,runSearch,type GameBox} from "../../api/client"
-import type {Game,GameResult,ResultRow} from "../../api/search"
+import {useCallback,useEffect,useRef,useState} from "react"
+import {fetchBox,type GameBox} from "../../api/client"
+import type {Game,GameResult} from "../../api/search"
 import {describeScope} from "../../lib/search"
 
-export type SampleRow={row:ResultRow; result:GameResult; drill:number; label:string}
-export async function loadGames({row,result,drill}:SampleRow,signal:AbortSignal) {
- const games:Game[]=[]
- const {generation,request}=result
- for(;;){
-  const page=await runSearch({request,generation,drill,offset:games.length,page_size:50},signal)
-  if("view" in page || !Array.isArray(page.rows[0]?.value)) throw Error("Game details unavailable.")
-  const batch=page.rows[0].value
-  if(!batch.length && page.has_more)throw Error("Incomplete game log.")
-  games.push(...batch)
-  if(!page.has_more)break
- }
- if(games.length!==row.sample.performances || new Set(games.map(g=>g.game_id)).size!==games.length || row.game_ids.some(id=>!games.some(g=>g.game_id===id)))throw Error("The full sample could not be verified.")
- return games
-}
-export const gameValue=(g:Game,k:string)=>k==="pts"||k==="ast"||k==="reb"?g[k]:g.stats?.[k]
+import {gameValue} from "./logs"
 const categories={Traditional:["minutes","pts","reb","ast","stl","blk","tov","plus_minus"],Shooting:["fgm","fga","fg3m","fg3a","ftm","fta"],More:["oreb","dreb","pf","plus_minus"]}
 const formatted=(n:number|null|undefined)=>n==null?"—":Number(n.toFixed(1))
 export function Box({games,index,setIndex,result,close}:{games:Game[];index:number;setIndex:(i:number)=>void;result:GameResult;close:()=>void}){
@@ -71,13 +56,13 @@ export function GameLog({games,metric,result,hide}:{games:Game[],metric:string,r
  })
  const visible=all?list:list.slice(0,5)
  function open(i:number){history.pushState({...history.state,nbaBox:true},"");setIndex(i);mark(list[i].game_id)}
- const close=useRef(()=>setIndex(null))
+ const close=useCallback(()=>setIndex(null),[])
  return <section className="log"><div className="spread"><strong>Game log</strong><small>{visible.length} of {list.length} games</small><button onClick={hide}>Hide games</button></div>
  <table><thead><tr>{["Date","Opp","Result",...fields].map(k=><th key={k} className={k===metric?"featured":""} aria-sort={sort===k?asc?"ascending":"descending":"none"}><button onClick={()=>{setSort(k);direction(sort===k?!asc:false)}}>{fields.includes(k)?k.toUpperCase():k}{sort===k?(asc?" ↑":" ↓"):""}</button></th>)}</tr></thead><tbody>
  {visible.map((g,i)=><tr key={g.game_id} data-game={g.game_id} aria-selected={selected===g.game_id} onClick={()=>open(i)}><td><button aria-label={"Open game "+g.game_id+" "+g.game_date} onClick={e=>{e.stopPropagation();open(i)}}>{new Date(g.game_date+"T12:00").toLocaleDateString("en-US",{month:"short",day:"numeric"})}</button></td><td>{g.venue==="away"?"@":g.venue==="home"?"vs":"·"} {g.opponent_team_abbr}</td><td><b data-result={g.wl}>{g.wl}</b> {g.stats?.team_pts??"—"}–{g.stats?.opp_pts??"—"}</td>{fields.map(k=><td key={k} className={k===metric?"featured":""}>{gameValue(g,k)??"—"}</td>)}</tr>)}
  </tbody></table>
  <div className="spread"><select aria-label="Filter log by venue" value={venue} onChange={e=>filter(e.target.value)}><option value="">All venues</option><option value="home">Home</option><option value="away">Away</option></select>
  {list.length>5&&<button onClick={()=>expand(!all)}>{all?"Show fewer":"Show all "+list.length+" games"}</button>}</div>
- {index!=null&&<Box games={list} result={result} index={index} setIndex={i=>{setIndex(i);mark(list[i].game_id)}} close={close.current}/>}
+ {index!=null&&<Box games={list} result={result} index={index} setIndex={i=>{setIndex(i);mark(list[i].game_id)}} close={close}/>}
  </section>
 }

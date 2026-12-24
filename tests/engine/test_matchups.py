@@ -1,0 +1,155 @@
+from datetime import date
+
+import pandas as pd
+import pytest
+
+from nbatools.data.player_games import PlayerSeason
+from nbatools.engine.matchups import paired_result
+from nbatools.interpretation import translate
+
+
+def season(items):
+    rows = []
+    for name, a, b, threes, reb, fta, win in items:
+        for side in [1, -1]:
+            team, opp = (a, b) if side == 1 else (b, a)
+            rows.append(
+                dict(
+                    game_id=name,
+                    team_id=team,
+                    opponent_team_id=opp,
+                    game_date=pd.Timestamp("2025-12-01"),
+                    fg3m=10 + max(0, side * threes),
+                    reb=30 + max(0, side * reb),
+                    fta=15 + max(0, side * fta),
+                    wl="W" if side == win else "L",
+                    team_abbr=str(team),
+                    opponent_team_abbr=str(opp),
+                    venue="home" if side == 1 else "away",
+                    overtimes=int(name == "D"),
+                )
+            )
+    return PlayerSeason("fixture", date(2025, 12, 1), pd.DataFrame(rows))
+
+
+@pytest.mark.parametrize("side", [1, -1])
+def test_fixed_orientation_and_denominators(side):
+    data = season(
+        [
+            (letter, 1, 2, side * m, side * r, side * f, side * w)
+            for letter, (m, r, f, w) in zip(
+                "ABCDEFGHIJ",
+                [
+                    (5, -3, 2, 1),
+                    (-5, 4, 3, -1),
+                    (7, -1, 0, -1),
+                    (-8, -2, -4, -1),
+                    (2, -5, -2, 1),
+                    (-4, 2, 1, 1),
+                    (1, 1, -3, 1),
+                    (-2, -1, 2, -1),
+                    (0, 1, 0, 1),
+                    (0, -1, -1, -1),
+                ],
+                strict=True,
+            )
+        ]
+    )
+
+    def ask(words, **options):
+        return paired_result(translate(words + " in 2025-26"), data, **options)
+
+    normal = "How often does the team that makes more threes win?"
+    answer = ask(normal)
+    assert answer.rows[0].value == 0.75 and answer.matchup["ties"] == 2
+    assert set(answer.rows[0].game_ids) == set("ABCDEFGH")
+    assert {g.game_id for g in ask(normal, drill=0).rows[0].value if g.wl == "W"} == set("ABDEGH")
+    all_games = ask("In what fraction of all games did the winner make more threes?")
+    assert all_games.rows[0].value == 0.6 and all_games.matchup["eligible"] == 10
+    assert ask("How often did teams with at least five more threes win").rows[0].game_ids == tuple(
+        "DCBA"
+    )
+    combo = (
+        "How often did teams with at least five more threes but losing the rebounding battle win"
+    )
+    assert ask(combo).rows[0].value == 2 / 3
+    bands = ask(combo + " by FTA differential bands at -5 0 1")
+    assert [g.game_ids for g in bands.rows] == [(), ("B",), ("C",), ("A",)]
+    assert bands.rows[0].value is None
+    data.rows.loc[(data.rows.game_id == "C") & (data.rows.team_id == 1), "reb"] = None
+    assert ask(normal).complete and ask(normal).rows[0].value == 0.75
+    incomplete = ask(combo)
+    assert incomplete.matchup["unresolved"] == 1 and set(incomplete.rows[0].game_ids) == set("AB")
+
+
+def test_reciprocal_cells_and_absent_team_fact():
+    q = translate("Lakers, Celtics and Nuggets records against one another in 2025-26")
+    a, b, c = q.team_ids
+    data = season(
+        [(str(i), x, y, 1, 1, 1, 1) for i, (x, y) in enumerate([(a, b), (a, b), (c, a), (a, 9)])]
+    )
+    result = paired_result(q, data)
+    assert result.matchup["eligible"] == 3
+    assert [(r.sample.wins, r.sample.losses) for r in result.rows] == [(2, 1), (0, 2), (1, 0)]
+    cells = {(s["team"], s["opponent"]): s for s in result.matchup["cells"]}
+    assert (a, a) not in cells and len(cells) == 6
+    assert cells[b, c]["unknown"] == cells[b, c]["wins"] == cells[b, c]["losses"] == 0
+    for (x, y), cell in cells.items():
+        assert cells[y, x]["wins"] == cell["losses"]
+    data.rows.drop(index=1, inplace=True)
+    incomplete = paired_result(q, data)
+    assert not incomplete.complete and incomplete.matchup["unresolved"] == 1
+    assert sum(x["unknown"] for x in incomplete.matchup["cells"]) == 2
+
+
+@pytest.mark.needs_data
+def test_decided_finals_and_ten_club_grid_from_raw_boxes(restored_data):
+    import csv
+    from collections import Counter, defaultdict
+
+    from nbatools.engine import execute
+
+    rows = defaultdict(list)
+    with (restored_data / "raw/team_game_stats/2025-26_regular_season.csv").open(
+        encoding="utf-8-sig"
+    ) as source:
+        for row in csv.DictReader(source):
+            rows[row["game_id"].zfill(10)].append(row)
+    assert len(rows) == 1230
+    scope = "LAL BOS DEN NYK OKC DET PHI PHX MIL TOR"
+    for group in (scope, scope.replace("TOR", "CLE")):
+        q = translate(f"{group} records against each other in 2025-26")
+        members = set(q.team_ids)
+        assert len(members) == 10
+        winners = Counter()
+        ids = defaultdict(set)
+        makes = set()
+        successes = set()
+        for game, (a, b) in rows.items():
+            if int(a["pts"]) < int(b["pts"]):
+                a, b = b, a
+            assert int(a["pts"]) > int(b["pts"])
+            if int(a["fg3m"]) != int(b["fg3m"]):
+                makes.add(game)
+                if int(a["fg3m"]) > int(b["fg3m"]):
+                    successes.add(game)
+            x, y = int(a["team_id"]), int(b["team_id"])
+            if {x, y} <= members:
+                winners[x, y] += 1
+                ids[x].add(game)
+                ids[y].add(game)
+        grid = execute(q)
+        assert len(grid.matchup["cells"]) == 90
+        assert grid.matchup["eligible"] == sum(winners.values())
+        assert {g.team_id: set(g.game_ids) for g in grid.rows} == ids
+        for cell in grid.matchup["cells"]:
+            x, y = cell["team"], cell["opponent"]
+            assert (cell["wins"], cell["losses"], cell["unknown"]) == (
+                winners[x, y],
+                winners[y, x],
+                0,
+            )
+    relation = execute(translate("How often did the team with more threes win in 2025-26?"))
+    assert set(relation.rows[0].game_ids) == makes
+    assert relation.rows[0].value == len(successes) / len(makes)
+    assert relation.matchup["ties"] == 1230 - len(makes)

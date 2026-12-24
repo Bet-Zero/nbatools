@@ -72,3 +72,5 @@
 @media(max-width:350px){.askLine .wording{font-size:12px}}
 .handoff{margin:12px 0;border:1px solid var(--border-default);border-radius:14px;padding:12px;overflow-wrap:anywhere}
 .handoff button{color:var(--accent);background:none;min-height:44px;border:none;cursor:pointer}
+.matrix th:first-child{position:sticky;left:0;background:var(--bg-page);z-index:1}
+.matrix button{color:var(--accent);min-width:44px}

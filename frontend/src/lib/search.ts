@@ -291,6 +291,7 @@ export function describeScope(request: GameRequest, names?: Names): string {
     request.split_by_player &&
       "With and without " +
         namesFor([request.split_by_player], "players", names),
+    request.matchup?.kind==="matrix"?"Records against one another":request.matchup?.kind==="frequency"?["Win frequency",request.matchup.margin+" "+request.matchup.direction+" "+request.matchup.stat.toUpperCase(),request.matchup.lose&&"fewer "+request.matchup.lose.toUpperCase(),request.matchup.band&&request.matchup.band.toUpperCase()+" difference at "+request.matchup.cuts.join(", "),request.matchup.denominator==="all"?"All finals":"Qualifying finals"].filter(Boolean).join(" · "):null,
     request.analysis && describeLine(request.analysis),
     request.minimum > 1
       ? "Min. " +

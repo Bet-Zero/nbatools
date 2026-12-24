@@ -683,6 +683,10 @@ def _evaluate(
     history: MembershipEvidence | None = None,
     population: dict | None = None,
 ) -> PlayerGameResult:
+    if request.matchup:
+        from nbatools.engine.matchups import paired_result
+
+        return paired_result(request, season, drill, game_slice, group_slice)
     selection = start_selection(request, season, players, history)
 
     from nbatools.engine.stat_lines import legacy_ranking, summarize

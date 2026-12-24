@@ -3,7 +3,7 @@ import {seasonIdentities} from "../../api/client"
 import type {Identities} from "../../api/search"
 import {currentSeasonYear,seasonName} from "../../lib/search"
 import {normalize} from "../builder/inputs"
-import {EXAMPLES} from "../SampleQueries"
+import {EXAMPLES} from "./examples"
 const clean=(s:string)=>normalize(s).replace(/[.\u2019'-]/g,"")
 export function useSuggestions(text:string,end:number,show:boolean,ambiguity=false){
  const year=text.match(/\b(19\d\d|20\d\d)(?:[-–/]\d\d)?\b/)
@@ -19,7 +19,7 @@ export function useSuggestions(text:string,end:number,show:boolean,ambiguity=fal
  let active=true
  const timer=setTimeout(()=>seasonIdentities(season,competition).then(data=>{if(active)set({key,data})},()=>{}),ambiguity?0:380)
  return ()=>{active=false;clearTimeout(timer)}
- },[key,season,competition,need])
+ },[key,season,competition,need,ambiguity])
  const choices:{label:string;text:string;caret?:number;kind:string}[]=[]
  if(!show)return choices
  const fragment=clean(word)

@@ -241,7 +241,50 @@ class Last(_Input):
     last: Positive = Field(le=100000)
 
 
+class Matrix(_Input):
+    kind: Literal["matrix"]
+
+
+BattleMetric = Literal[
+    "fg3m",
+    "fgm",
+    "fga",
+    "fg3a",
+    "ftm",
+    "fta",
+    "reb",
+    "oreb",
+    "dreb",
+    "ast",
+    "stl",
+    "blk",
+    "tov",
+    "pf",
+    "pts",
+]
+
+
+class Battle(_Input):
+    kind: Literal["frequency"]
+    stat: BattleMetric
+    margin: Positive = Field(default=1, le=1000)
+    direction: Literal["more", "fewer"] = "more"
+    lose: BattleMetric | None = None
+    denominator: Literal["eligible", "all"] = "eligible"
+    band: BattleMetric | None = None
+    cuts: tuple[Bound, ...] = Field(default=(), max_length=12)
+
+    @model_validator(mode="after")
+    def valid_bands(self) -> Self:
+        if bool(self.band) != bool(self.cuts) or sorted(set(self.cuts)) != list(self.cuts):
+            raise ValueError("Bands need one measure and increasing edges")
+        if self.denominator == "all" and self.band:
+            raise ValueError("Bands require an oriented sample")
+        return self
+
+
 class PlayerGameRequest(_Input):
+    matchup: Matrix | Battle | None = None
     named_sample: ClassVar[bool] = False
     season: Season
     season_type: Literal["Regular Season", "Playoffs"]
@@ -317,6 +360,31 @@ class PlayerGameRequest(_Input):
         for ids in (self.player_ids, self.team_ids, self.opponent_ids, self.game_ids):
             if ids is not None and (not 1 <= len(ids) <= 64 or len(set(ids)) != len(ids)):
                 raise ValueError("Specify distinct IDs or omit for the league")
+        if self.matchup:
+            matrix = isinstance(self.matchup, Matrix)
+            if (
+                self.subject != "team"
+                or self.basis != "game"
+                or self.period
+                or self.sequence
+                or self.steps
+                or self.player_ids
+                or self.split_by_player
+                or self.opponent_ids
+                or self.rank
+                or self.min_attempts
+                or self.minimum != 1
+                or self.limit
+                or self.named_sample
+                or hasattr(self, "analysis")
+                or self.metric != "win_pct"
+                or self.calculation != "record"
+                or self.group_by != ("team" if matrix else "all")
+                or (
+                    not 2 <= len(self.team_ids or ()) <= 16 if matrix else self.team_ids is not None
+                )
+            ):
+                raise ValueError("Use a team record with one paired population")
         if self.basis == "lineup":
             if "subject" not in self.model_fields_set:
                 object.__setattr__(self, "subject", "team")
