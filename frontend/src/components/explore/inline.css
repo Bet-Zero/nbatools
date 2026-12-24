@@ -559,6 +559,26 @@
 }
 
 /* Chart and ranked rows */
+.chart > small {
+  display: block;
+  margin-block: 4px;
+}
+.chart .pointPicker {
+  flex-wrap: wrap;
+}
+.pointPicker select {
+  min-height: 44px;
+}
+.chart meter::-webkit-meter-bar {
+  background: var(--line);
+  border: none;
+}
+.chart meter::-webkit-meter-optimum-value {
+  background: var(--ink);
+}
+.chart meter::-moz-meter-bar {
+  background: var(--ink);
+}
 .chart > button {
   width: 100%;
   text-align: left;
@@ -576,7 +596,7 @@
   flex: 1;
   padding: 0;
 }
-.chart button[aria-pressed="true"] {
+.chart > .spread:first-child button[aria-pressed="true"] {
   background: var(--ink);
   color: var(--bg-page);
   border-radius: 10px;
@@ -604,6 +624,13 @@
 }
 .bars button:hover span {
   filter: brightness(0.75);
+}
+.bars button[aria-pressed="true"] {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+.bars button[aria-pressed="true"] span {
+  background: var(--text-primary);
 }
 .board tbody th,
 .board thead th:nth-child(2) {

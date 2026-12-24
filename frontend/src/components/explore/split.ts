@@ -1,6 +1,13 @@
 import catalog from "../../api/statLines.json";
 import { primary } from "../../lib/statLines";
-import { seasonName, matchupStat, groups } from "../../lib/search";
+import {
+  describeRequest,
+  describeStep,
+  seasonName,
+  matchupStat,
+  groups,
+  namesFor,
+} from "../../lib/search";
 import type {
   ColumnId,
   GameRequest,
@@ -125,6 +132,29 @@ function groupLabel(value: string | number | undefined) {
   const word = String(value ?? "Unknown").replaceAll("_", " ");
   return word.charAt(0).toUpperCase() + word.slice(1);
 }
+/** Limits common to each side, beyond the subject, venue and outcome. */
+export function splitConstraints({ request: q, identities }: GameResult) {
+  return [
+    q.start_date && q.start_date === q.end_date
+      ? "On " + q.start_date
+      : [
+          q.start_date && "From " + q.start_date,
+          q.end_date && (q.start_date ? "through " : "Through ") + q.end_date,
+        ]
+          .filter(Boolean)
+          .join(" "),
+    q.subject !== "team" &&
+      q.team_ids?.length &&
+      "For " + namesFor(q.team_ids, "teams", identities),
+    q.opponent_ids?.length &&
+      "vs " + namesFor(q.opponent_ids, "teams", identities),
+    ...q.steps
+      .filter((s) => !("wl" in s || "venue" in s || "player_id" in s))
+      .map((s) => describeStep(s, identities)),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
 export function splitInfo(result: GameResult) {
   const q = result.request,
     p = participant(q),
@@ -149,6 +179,8 @@ export function splitInfo(result: GameResult) {
         result.identities?.players.find((x) => x.id === q.player_ids?.[0])
           ?.name;
   const by = splitDimension(q);
+  const constraints = splitConstraints(result);
+  const when = [q.season, constraints].filter(Boolean).join(" · ");
   if (by) {
     const title =
       (q.subject === "team" ? player : surname(player)) +
@@ -158,7 +190,7 @@ export function splitInfo(result: GameResult) {
       by +
       (wl || venue ? " in " + outcome : "") +
       " · " +
-      q.season;
+      when;
     const rows = result.rows.map((row, drill) => ({
       row,
       drill,
@@ -189,7 +221,7 @@ export function splitInfo(result: GameResult) {
     last +
     (wl || venue ? " in " + outcome : "") +
     " · " +
-    q.season;
+    when;
   const rows: SampleRow[] = [];
   for (const r of [result, result.counterpart]) {
     if (!r) continue;
@@ -252,18 +284,16 @@ export function inline(r: GameResult) {
     ["average", "rate", "total", "record"].includes(q.calculation) &&
     (q.subject === "team"
       ? q.team_ids?.length === 1
-      : !q.team_ids && q.player_ids?.length === 1) &&
+      : q.player_ids?.length === 1) &&
     (dimension || q.group_by === (q.subject ?? "player")) &&
     !q.period &&
     !q.sequence &&
-    !q.opponent_ids &&
-    !q.start_date &&
-    !q.end_date &&
+    (!q.basis || q.basis === "game") &&
     !q.end_season &&
     !q.game_ids &&
     (labels[q.metric] || q.metric === "win_pct") &&
     (dimension || q.split_by_player || r.counterpart) &&
-    q.steps.every((s) => "wl" in s || "venue" in s || "player_id" in s) &&
+    q.steps.every((s) => !("last" in s || "op" in s)) &&
     r.rows.length &&
     r.rows.every((x) => x.line && typeof x.value === "number") &&
     (!r.counterpart || r.counterpart.generation === r.generation)
@@ -294,6 +324,7 @@ const counting: Record<string, string> = {
   "free throw attempt rate": "fta_rate",
 };
 export function wordingFor(r: GameResult) {
+  if (splitConstraints(r)) return describeRequest(r.request, r.identities);
   const { player, name, selected, outcome } = splitInfo(r);
   const q = r.request;
   const metric = q.analysis

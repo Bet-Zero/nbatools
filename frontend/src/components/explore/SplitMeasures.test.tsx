@@ -5,7 +5,14 @@ import { newRequest } from "../../lib/search";
 import { shareUrl, sharedPage, validRequest } from "../../lib/answerLink";
 import { splitColumns } from "./boardColumns";
 import { MeasurePicker, SplitBasis } from "./SplitMeasures";
-import { follow, withMeasures, inline, splitInfo } from "./split";
+import {
+  follow,
+  withMeasures,
+  inline,
+  splitInfo,
+  splitConstraints,
+  wordingFor,
+} from "./split";
 import { gameFields } from "./logs";
 
 const request: GameRequest = {
@@ -85,6 +92,29 @@ it.each([
   },
 );
 
+it("keeps the common date, team and performance limits on both sides and through edits", () => {
+  const q: GameRequest = {
+    ...request,
+    start_date: "2025-11-01",
+    end_date: "2025-11-30",
+    team_ids: [12],
+    opponent_ids: [14],
+    steps: [{ wl: "W" }, { stat: "pts", min_value: 11 }],
+  };
+  const sample = { ...result, request: q };
+  expect(inline(sample)).toBe(true);
+  const context = splitConstraints(sample);
+  expect(context).toContain("From 2025-11-01 through 2025-11-30");
+  expect(context).toContain("For #12 · vs #14");
+  expect(context).toContain("11");
+  expect(splitInfo(sample).title).toContain(context);
+  expect(wordingFor(sample)).toContain("Through 2025-11-30");
+  expect(follow(q, "assists instead")).toEqual({ ...q, metric: "ast" });
+  expect(follow(q, "compare last year")).toBeNull();
+  expect(
+    inline({ ...sample, request: { ...q, steps: [...q.steps, { last: 10 }] } }),
+  ).toBe(false);
+});
 it("keeps both sides and the measure order through sharing, cell formatting and individual game fields", () => {
   expect(validRequest(stats)).toBe(true);
   expect(sharedPage(new URL(shareUrl(result)).hash)?.request).toEqual(stats);

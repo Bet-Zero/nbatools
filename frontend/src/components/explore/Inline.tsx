@@ -28,6 +28,7 @@ import {
   splitGap,
   venueFilter,
   display,
+  splitConstraints,
   splitDimension,
   splitInfo,
   withOutcome,
@@ -227,6 +228,32 @@ function Quick({
           onChange={(e) => change({ ...q, season: e.target.value })}
         />
       </label>
+      {(result.request.start_date || result.request.end_date) && (
+        <>
+          <label>
+            From date
+            <input
+              type="date"
+              value={q.start_date ?? ""}
+              max={q.end_date ?? undefined}
+              onChange={(e) =>
+                change({ ...q, start_date: e.target.value || null })
+              }
+            />
+          </label>
+          <label>
+            Through date
+            <input
+              type="date"
+              value={q.end_date ?? ""}
+              min={q.start_date ?? undefined}
+              onChange={(e) =>
+                change({ ...q, end_date: e.target.value || null })
+              }
+            />
+          </label>
+        </>
+      )}
       <label>
         Competition
         <select
@@ -276,8 +303,10 @@ export default function Inline({
     [family, setFamily] = usePresentation(result, "family", "Compact"),
     [chosen, style] = usePresentation(result, "card", prefs.card);
   const card = chosen === "Comparison" && rows.length < 2 ? "Classic" : chosen;
+  const constraints = splitConstraints(result);
+  const structured = q.analysis || constraints;
   const [draft, write] = useState(
-    english ?? (q.analysis ? definitionText(q) : wording),
+    english ?? (structured ? definitionText(q) : wording),
   );
   const [panel, setPanel] = useState("");
   const { requested, columns: cols } = splitColumns(result, family, prefs.mine);
@@ -494,6 +523,7 @@ export default function Inline({
               {name} during the {scope}.
             </p>
           )}
+          {constraints && <p className="note">{constraints}</p>}
           {Array.from(
             new Set(
               rows.flatMap((x) =>
@@ -513,7 +543,10 @@ export default function Inline({
             </p>
           ) : null}
           <footer>
-            <small>Through {result.cutoff}</small>
+            <small>
+              {q.start_date || q.end_date ? "Data through" : "Through"}{" "}
+              {result.cutoff}
+            </small>
             <button
               aria-label="Save query"
               aria-pressed={bookmarked}
@@ -532,7 +565,7 @@ export default function Inline({
             <Share
               result={result}
               wording={wording}
-              english={english ?? (q.analysis ? undefined : wording)}
+              english={english ?? (structured ? undefined : wording)}
               label="Split summary"
               close={() => menu("share")}
               data={{
@@ -768,7 +801,7 @@ export default function Inline({
                 "In wins",
                 "In losses",
                 "Assists instead",
-                "Compare last year",
+                ...(q.start_date || q.end_date ? [] : ["Compare last year"]),
               ]}
               apply={apply}
               edit={() => menu("quick")}

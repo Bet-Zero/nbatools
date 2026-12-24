@@ -215,7 +215,11 @@ export function matchupSide(m: Extract<Matchup, { kind: "frequency" }>) {
       : "")
   );
 }
-function namesFor(ids: number[], kind: "players" | "teams", names?: Names) {
+export function namesFor(
+  ids: number[],
+  kind: "players" | "teams",
+  names?: Names,
+) {
   return ids
     .map(
       (id) => names?.[kind]?.find((item) => item.id === id)?.name || "#" + id,

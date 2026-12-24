@@ -2,6 +2,7 @@ import LogProgress from "./LogProgress";
 import type { GameLogs } from "./useGameLogs";
 import { useState } from "react";
 import type { Game } from "../../api/search";
+import { plural } from "../../lib/resultDisplay";
 import { seasonSpan } from "../../lib/search";
 import { gameValue, gameLabel, logMetric, type SampleRow } from "./logs";
 import { display, isFraction, labels, splitGap } from "./split";
@@ -25,9 +26,10 @@ export default function Chart({
   ].filter((k) => labels[k] && rows.some((x) => x.row.line?.[k] != null));
   const [view, set] = useState("Compare"),
     [side, select] = useState(0),
-    [metric, measure] = useState<string>(keys[0]);
-  const [rolling, roll] = useState(false),
-    [points, pick] = useState<Game[]>([]);
+    [metric, measure] = useState<string>(keys[0] ?? first);
+  const [wantRolling, roll] = useState(false),
+    [selection, pick] = useState<{ games: Game[]; label: string }>();
+  if (!keys.length) return <p>No verified chart measures for this sample.</p>;
   const item = rows[side],
     log = source.logs[item.key ?? item.label];
   const games = [...(log?.games || [])].sort(
@@ -35,7 +37,12 @@ export default function Chart({
       a.game_date.localeCompare(b.game_date) ||
       a.game_id.localeCompare(b.game_id),
   );
-  const key = rolling && view === "Trend" ? "rolling5_" + metric : metric;
+  const rollingKey = "rolling5_" + metric;
+  const canRoll =
+    games.length >= 5 &&
+    games.some((g) => g.stats && Object.hasOwn(g.stats, rollingKey));
+  const rolling = wantRolling && view === "Trend" && canRoll;
+  const key = rolling ? rollingKey : metric;
   const series = games.map((g) => gameValue(g, key));
   const values = series.filter((v): v is number => typeof v === "number");
   const max = Math.max(1, ...values),
@@ -44,6 +51,7 @@ export default function Chart({
   const rate = isFraction(metric);
   const width = rate ? 10 : metric === "pts" ? 5 : 2;
   const tick = (n: number) => (rate ? n + "%" : n);
+  const band = (edge: number) => tick(edge) + " to under " + tick(edge + width);
   if (view === "Distribution")
     games.forEach((g, i) => {
       const v = series[i];
@@ -56,7 +64,25 @@ export default function Chart({
     .filter((v): v is number => typeof v === "number");
   const upper = Math.max(1, ...averages),
     lower = Math.min(0, ...averages);
-  const delta = rows[0].result.differences?.[metric];
+  // The response may include a companion sample outside this view.
+  const delta =
+    rows.length === 2 ? rows[0].result.differences?.[metric] : undefined;
+  function inspect(index: number) {
+    const value = series[index];
+    if (typeof value !== "number") return pick(undefined);
+    const span = games.slice(rolling ? index - 4 : index, index + 1);
+    const from = rolling ? span[0].game_date + " to " : "";
+    pick({
+      games: span,
+      label:
+        from +
+        games[index].game_date +
+        " · " +
+        display(value, metric) +
+        " " +
+        gameLabel(metric),
+    });
+  }
   return (
     <section className="subpanel chart">
       <div className="spread">
@@ -66,11 +92,11 @@ export default function Chart({
             aria-pressed={k === view}
             onClick={() => {
               set(k);
-              pick([]);
+              pick(undefined);
               if (k !== "Compare") load(item);
             }}
           >
-            {k}
+            {k === "Compare" && rows.length === 1 ? "Summary" : k}
           </button>
         ))}
       </div>
@@ -84,7 +110,7 @@ export default function Chart({
           value={metric}
           onChange={(e) => {
             measure(e.target.value);
-            pick([]);
+            pick(undefined);
             roll(false);
           }}
         >
@@ -102,7 +128,7 @@ export default function Chart({
             <button key={x.label} onClick={() => reveal(x)}>
               <div className="spread">
                 {x.label}
-                <small>{x.row.sample.performances} games</small>
+                <small>{plural(x.row.sample.performances, "game")}</small>
                 <b>{display(x.row.line?.[metric], metric)}</b>
               </div>
               {x.row.line?.[metric] != null && (
@@ -124,7 +150,7 @@ export default function Chart({
               onChange={(e) => {
                 const n = Number(e.target.value);
                 select(n);
-                pick([]);
+                pick(undefined);
                 load(rows[n]);
               }}
             >
@@ -140,27 +166,30 @@ export default function Chart({
           ) : (
             <>
               <small>
-                {games.length} games · {values.length} measurements
+                {plural(games.length, "game")} ·{" "}
+                {plural(values.length, "measurement")}
               </small>
               {view === "Trend" ? (
                 <>
-                  {games.length >= 5 &&
-                    games.some(
-                      (g) =>
-                        g.stats && Object.hasOwn(g.stats, "rolling5_" + metric),
-                    ) && (
-                      <label>
-                        Rolling five qualifying games
-                        <input
-                          type="checkbox"
-                          checked={rolling}
-                          onChange={(e) => {
-                            roll(e.target.checked);
-                            pick([]);
-                          }}
-                        />
-                      </label>
-                    )}
+                  {canRoll && (
+                    <label>
+                      Rolling five qualifying games
+                      <input
+                        type="checkbox"
+                        checked={rolling}
+                        onChange={(e) => {
+                          roll(e.target.checked);
+                          pick(undefined);
+                        }}
+                      />
+                    </label>
+                  )}
+                  {games.length < 5 && wantRolling && (
+                    <small>
+                      Showing individual games. Rolling five needs five
+                      qualifying games.
+                    </small>
+                  )}
                   {rolling && rate && (
                     <small>
                       Rate from combined totals over each five-game window.
@@ -180,6 +209,9 @@ export default function Chart({
                       return (
                         <button
                           key={g.game_id}
+                          aria-pressed={
+                            selection?.games.at(-1)?.game_id === g.game_id
+                          }
                           disabled={typeof v !== "number"}
                           aria-label={
                             g.game_date +
@@ -192,9 +224,7 @@ export default function Chart({
                                 ? display(v, metric)
                                 : v)
                           }
-                          onClick={() =>
-                            pick(rolling ? games.slice(i - 4, i + 1) : [g])
-                          }
+                          onClick={() => inspect(i)}
                         >
                           {typeof v === "number" && (
                             <span
@@ -214,32 +244,63 @@ export default function Chart({
                       );
                     })}
                   </div>
+                  <label className="pointPicker">
+                    {rolling ? "Window ending" : "Inspect game"}
+                    <select
+                      value={selection?.games.at(-1)?.game_id ?? ""}
+                      onChange={(e) =>
+                        inspect(
+                          games.findIndex((g) => g.game_id === e.target.value),
+                        )
+                      }
+                    >
+                      <option value="">Choose a date</option>
+                      {games.map((g, i) => (
+                        <option
+                          key={g.game_id}
+                          value={g.game_id}
+                          disabled={typeof series[i] !== "number"}
+                        >
+                          {g.game_date} · {display(series[i], metric)}{" "}
+                          {gameLabel(metric)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                 </>
               ) : (
                 Array.from(counts)
                   .sort(([a], [b]) => a - b)
                   .map(([edge, group]) => (
-                    <button key={edge} onClick={() => pick(group)}>
-                      {tick(edge)} to under {tick(edge + width)} ·{" "}
-                      {group.length} games
+                    <button
+                      key={edge}
+                      onClick={() =>
+                        pick({
+                          games: group,
+                          label:
+                            band(edge) +
+                            " " +
+                            gameLabel(metric) +
+                            " · " +
+                            plural(group.length, "game"),
+                        })
+                      }
+                    >
+                      {band(edge)} · {plural(group.length, "game")}
                       <meter min={0} max={games.length} value={group.length} />
                     </button>
                   ))
               )}
-              {points.length > 0 && (
+              {selection && (
                 <>
-                  <p>
-                    {points.at(-1)?.game_date} ·{" "}
-                    {display(gameValue(points.at(-1)!, key), metric)}{" "}
-                    {gameLabel(metric)}
-                  </p>
+                  <p aria-live="polite">{selection.label}</p>
                   <GameLog
                     columns={source.columns}
-                    key={points[0].game_id}
-                    games={points}
+                    key={selection.games[0].game_id}
+                    games={selection.games}
                     metric={metric}
                     result={item.result}
-                    hide={() => pick([])}
+                    hide={() => pick(undefined)}
                   />
                 </>
               )}
