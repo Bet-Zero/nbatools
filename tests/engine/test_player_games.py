@@ -101,6 +101,13 @@ def test_unrounded_ranks_competition_ties_and_cutoff():
     assert [(r.player_id, r.rank, r.tied) for r in result.rows] == [(2, 1, 2), (3, 1, 2), (1, 3, 1)]
     first = _evaluate(request(rank="desc", minimum=2, limit=1), season)
     assert first.rows == result.rows[:1] and first.qualified == result.qualified
+    # A legacy display limit still takes one row. A requested top rank must
+    # include the exact fraction tie and count the third qualifier separately.
+    cutoff = request(rank="desc", minimum=2, limit=1, include_ties=True)
+    tied = _evaluate(cutoff, season)
+    assert [r.player_id for r in tied.rows] == [2, 3]
+    assert tied.group_count == 2 and tied.qualified_group_count == 3
+    assert tied.qualified == result.qualified
     assert (first.matched.players, first.qualified.players) == (4, 3)
 
 

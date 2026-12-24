@@ -80,6 +80,7 @@ def test_recombination_and_direction():
         metric="reb",
         calculation="total",
         rank="asc",
+        include_ties=True,
         limit=7,
         minimum=3,
     )

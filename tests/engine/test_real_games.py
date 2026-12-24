@@ -613,3 +613,46 @@ def test_frequency_zero_and_conditional_denominators_including_misses(boxes):
         assert {s["game"]["game_id"] for s in records} == eligible.keys()
         assert {s["game"]["game_id"] for s in records if s["context"]["test_matched"]} == hits
         assert all(s["context"]["test_eligible"] == 1 for s in records)
+
+
+@pytest.mark.parametrize(
+    "question,year,metric",
+    [
+        ("Show all tied holders of the single-game record for steals", "2025-26", "stl"),
+        ("Which players tied the single game high for assists", "2024-25", "ast"),
+        ("Stephen Curry season high threes", "2024-25", "fg3m"),
+    ],
+)
+def test_each_record_occurrence_across_one_row_pages(restored_data, question, year, metric):
+    from nbatools.engine.page import Page, answer
+    from nbatools.interpretation import translate
+
+    source = list(read(restored_data / "raw" / "player_game_stats" / f"{year}_regular_season.csv"))
+    if "Curry" in question:
+        source = [row for row in source if int(row["player_id"]) == 201939]
+    high = max(int(row[metric]) for row in source)
+    expected = {
+        (int(row["player_id"]), row["game_id"]) for row in source if int(row[metric]) == high
+    }
+    assert len(expected) == 2
+    q = translate(f"{question} in {year}")
+    a = answer(Page(request=q, page_size=1))
+    assert a["has_more"] and a["group_count"] == 2 and a["extra_ties"] == 1
+    assert a["qualified_group_count"] > 2
+    rest = dict(generation=a["generation"], request=q, page_size=1)
+    b = answer(Page(**rest, offset=1))
+    assert not b["has_more"]
+    found = set()
+    for i, page in enumerate((a, b)):
+        (r,) = page["rows"]
+        assert r["value"] == high and r["rank"] == 1 and r["tied"] == 2
+        # Fully qualified single-stat rows have page-level certainty.
+        assert page["complete"]
+        if proof := r.get("evidence"):
+            assert proof["position_complete"] and proof["ties_complete"]
+        (game,) = answer(Page(**rest, drill=i))["rows"][0]["value"]
+        assert game["game_id"] == r["game_ids"][0]
+        found.add((r["player_id"], game["game_id"]))
+    assert found == expected
+    legacy = answer(Page(request=q.model_copy(update=dict(include_ties=None))))
+    assert len(legacy["rows"]) == 1 and not legacy["has_more"] and legacy["group_count"] > 2

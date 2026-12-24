@@ -266,6 +266,7 @@ export interface GameRequest {
   min_attempts?: number | null;
   rank: "desc" | "asc" | null;
   limit?: number | null;
+  include_ties?: boolean | null;
 }
 
 export interface SearchPage {

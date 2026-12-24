@@ -81,7 +81,11 @@ def answer(page: Page, *, include_related=True) -> dict:
         )
     if page.drill is None:
         visible = result.group_count
-        if page.request.calculation != "games" and page.request.limit:
+        if (
+            page.request.calculation != "games"
+            and page.request.limit
+            and not page.request.include_ties
+        ):
             visible = min(visible, page.request.limit)
         more = visible > stop
         rows = tuple(
@@ -99,6 +103,10 @@ def answer(page: Page, *, include_related=True) -> dict:
         rows = (replace(row, game_ids=row.game_ids[start:stop]),)
     content = to_jsonable_python(replace(result, rows=rows))
     content["request"] = resolved_request(page.request)
+    if content.get("qualified_group_count") is None:
+        content.pop("qualified_group_count", None)
+    if page.request.include_ties:
+        content["extra_ties"] = max(0, result.group_count - page.request.limit)
     if page.drill is None and not page.request.period and page.request.basis == "game":
         for item in content["rows"]:
             if (

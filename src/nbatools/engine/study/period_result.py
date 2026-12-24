@@ -62,7 +62,13 @@ def _stage(request, columns, groups):
         by=groups,
         measures=columns,
         minimums=floors,
-        rank=dict(column=columns[0], order=request.rank) if request.rank else None,
+        rank=dict(
+            column=columns[0],
+            order=request.rank,
+            top=request.limit if request.include_ties else None,
+        )
+        if request.rank
+        else None,
     )
 
 
@@ -102,7 +108,7 @@ def period_result(request, season, selection, drill, game_slice, group_slice):
     if not stage.rank and ids:
         position = {key: i for i, key in enumerate(ids)}
         order = order[table.keys[request.subject].iloc[order].map(position).argsort(kind="stable")]
-    if request.calculation != "games":
+    if request.calculation != "games" and not request.include_ties:
         order = order[: request.limit]
     if drill is not None:
         if not 0 <= drill < len(order):

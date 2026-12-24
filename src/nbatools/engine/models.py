@@ -342,6 +342,9 @@ class PlayerGameRequest(_Input):
     min_attempts: Positive | None = None
     rank: Literal["asc", "desc"] | None = None
     limit: Positive | None = Field(default=None, le=100000)
+    # Old saved limits are fixed display caps. Only an explicit rank cutoff
+    # changes the result population and keeps every tie across that cutoff.
+    include_ties: bool | None = Field(default=None, strict=True)
 
     @field_validator("start_date", "end_date", mode="before")
     @classmethod
@@ -362,6 +365,14 @@ class PlayerGameRequest(_Input):
 
     @model_validator(mode="after")
     def check_scope(self) -> Self:
+        if self.include_ties and (
+            not self.limit
+            or not self.rank
+            or self.calculation == "games"
+            or self.matchup
+            or hasattr(self, "analysis")
+        ):
+            raise ValueError("Choose a ranked game result and a cutoff, or use stat line top ranks")
         for season in (self.season, self.end_season):
             if season and season != int_to_season(int(season[:4])):
                 raise ValueError("Expected consecutive season years")
@@ -545,3 +556,4 @@ class PlayerGameResult:
     complete: bool = True
     identities: dict = field(default_factory=dict)
     context_only: bool = False
+    qualified_group_count: int | None = None

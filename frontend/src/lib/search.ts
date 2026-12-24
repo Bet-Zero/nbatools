@@ -400,7 +400,11 @@ export function describeScope(
         ? "Lowest first"
         : "Highest first"
       : "",
-    request.limit ? "Display limit " + request.limit : "",
+    request.limit
+      ? request.include_ties
+        ? "Through rank " + request.limit + " including ties"
+        : "Display limit " + request.limit
+      : "",
   ]
     .filter(Boolean)
     .join(" · ");

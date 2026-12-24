@@ -1,5 +1,5 @@
 import { it, expect, vi } from "vitest";
-import { extend, isComplete, displayPage } from "./collection";
+import { countData, extend, isComplete, displayPage } from "./collection";
 import type { GameResult } from "../api/search";
 import type { StudyResult } from "../api/study";
 import { runSearch } from "../api/client";
@@ -139,4 +139,19 @@ it("pages ranked groups without fetching every member for the first screen", asy
   next.mockResolvedValueOnce(first);
   expect(await displayPage({ query: "Team records" }, 10, signal)).toBe(first);
   expect(next).toHaveBeenCalledOnce();
+});
+
+it("collects through the last tied row without widening older display limits", async () => {
+  const capped = {
+    ...a,
+    request: { ...a.request, rank: "desc" as const, limit: 2 },
+  };
+  expect(countData(capped).total).toBe(2);
+  const request = { ...capped.request, include_ties: true };
+  const first = { ...capped, request };
+  expect(countData(first).total).toBe(3);
+  next.mockResolvedValueOnce({ ...b, request });
+  const answer = await extend(first, signal);
+  expect(isComplete(answer)).toBe(true);
+  expect(answer.rows).toHaveLength(3);
 });

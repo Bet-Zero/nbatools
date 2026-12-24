@@ -897,7 +897,13 @@ export default function GameAnswer({
                 onClick={() =>
                   onOpen({
                     generation,
-                    request: { ...request, ...split, rank: null, limit: null },
+                    request: {
+                      ...request,
+                      ...split,
+                      rank: null,
+                      limit: null,
+                      include_ties: undefined,
+                    },
                   })
                 }
               >
@@ -997,6 +1003,11 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
     q.calculation === "total"
       ? first?.evidence?.value_ranges[r.period_measure ?? ""]
       : null;
+  const leaders =
+    !partial && !q.analysis && r.drill == null && q.rank
+      ? r.rows.filter((x) => x.rank === 1 && (x.tied ?? 0) > 1)
+      : [];
+  const singleGame = Array.isArray(q.group_by) && q.group_by.includes("game");
   const scope = describeScope(q, r.identities);
   const single =
     first && q.analysis && (r.drill != null || r.group_count === 1)
@@ -1006,7 +1017,30 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
     <>
       <div className="hero researchHero">
         {partial && <h4>Partial coverage · {coverageText(r)}</h4>}
-        {single && q.analysis ? (
+        {leaders.length ? (
+          <>
+            <h4>
+              {leaders[0].tied} {singleGame ? "games " : ""}tied for first
+            </h4>
+            {headlineValue(r, leaders[0])}
+            {leaders.slice(0, 6).map((x, i) => (
+              <div key={i}>
+                {singleGame
+                  ? x.player_name || x.team_name || identity(x)
+                  : identity(x)}
+                {singleGame && (
+                  <small>
+                    {" "}
+                    {playerTeams(x)} · {dateRange(x.sample)}
+                  </small>
+                )}
+              </div>
+            ))}
+            {(leaders[0].tied ?? 0) > Math.min(leaders.length, 6) && (
+              <small>See the table for remaining ties.</small>
+            )}
+          </>
+        ) : single && q.analysis ? (
           <>
             <h2>{identity(single)}</h2>
             <div className="multi">

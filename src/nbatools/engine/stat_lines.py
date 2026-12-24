@@ -92,7 +92,12 @@ def legacy_ranking(request):
     columns = legacy_columns(request, MEASURES)
     if not columns:
         return None
-    return StatLine(version=VERSION, measures=columns, rank_by=columns[0])
+    return StatLine(
+        version=VERSION,
+        measures=columns,
+        rank_by=columns[0],
+        top=request.limit if request.include_ties else None,
+    )
 
 
 def legacy_columns(request, measures):
@@ -440,9 +445,10 @@ def summarize(request, plan, season, selection, matched, dims, *, drill, group_s
     )
     # Legacy limits are display caps. Preserve the full result's evidence,
     # but assess the *whole* requested prefix once, before paging or inspection.
-    prefix = order[: request.limit]
+    cap = None if request.include_ties else request.limit
+    prefix = order[:cap]
     display_complete = proof.complete
-    if request.limit and len(prefix) == request.limit and plan.rank_by and not within:
+    if cap and len(prefix) == cap and plan.rank_by and not within:
         display_complete = bool(
             proof.membership_fixed[prefix].all()
             and proof.position_fixed[prefix].all()
@@ -465,7 +471,7 @@ def summarize(request, plan, season, selection, matched, dims, *, drill, group_s
         entrants = possible_entrants(request, proof, samples.keys, matched, selection.unresolved)
         explain_certainty(request, plan, selection, proof, order, extra, entrants)
     group_count = len(order)
-    order = order[: request.limit]
+    order = prefix
     if drill is not None:
         order = order[drill : drill + 1]
     elif group_slice:
@@ -557,6 +563,8 @@ def summarize(request, plan, season, selection, matched, dims, *, drill, group_s
             stages=tuple(stages),
         )
     )
+    if request.include_ties:
+        details["qualified_group_count"] = len(eligible)
     result_type = RankedResult if legacy else StatResult
     return result_type(
         request,

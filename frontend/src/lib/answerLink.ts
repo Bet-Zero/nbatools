@@ -244,6 +244,7 @@ export function validRequest(value: unknown): value is ResolvedRequest {
       "min_attempts",
       "rank",
       "limit",
+      "include_ties",
     ])
   )
     return false;
@@ -426,6 +427,13 @@ export function validRequest(value: unknown): value is ResolvedRequest {
     (value.min_attempts == null ||
       between(value.min_attempts, 1, 2147483647)) &&
     (value.limit == null || between(value.limit, 1, 100000)) &&
+    (value.include_ties == null ||
+      value.include_ties === false ||
+      (value.include_ties === true &&
+        !!value.rank &&
+        !!value.limit &&
+        !value.analysis &&
+        !value.matchup)) &&
     (value.rank === null ||
       (value.calculation !== "games" &&
         (value.rank === "desc" || value.rank === "asc")))

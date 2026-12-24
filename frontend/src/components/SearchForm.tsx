@@ -52,7 +52,7 @@ import styles from "./SearchForm.module.css";
 interface Props {
   initial: GameRequest;
   onEdit: () => void;
-  onText?:(request:GameRequest)=>void;
+  onText?: (request: GameRequest) => void;
   onSearch: (request: GameRequest) => void;
   busy: boolean;
 }
@@ -74,7 +74,13 @@ interface SourceDraft {
   compare: string;
 }
 
-export default function SearchForm({ initial, onEdit, onSearch, busy,onText }: Props) {
+export default function SearchForm({
+  initial,
+  onEdit,
+  onSearch,
+  busy,
+  onText,
+}: Props) {
   const drafts = useRef<Partial<Record<Basis, SourceDraft>>>({});
   const [request, setRequest] = useState(initial);
   const [players, setPlayers] = useState(initial.player_ids?.join(", ") ?? "");
@@ -140,7 +146,10 @@ export default function SearchForm({ initial, onEdit, onSearch, busy,onText }: P
     onEdit();
   }
   function patch(changes: Partial<GameRequest>) {
-    setRequest({ ...request, ...changes });
+    const next = { ...request, ...changes };
+    if (!next.rank || !next.limit || next.analysis || next.matchup)
+      delete next.include_ties;
+    setRequest(next);
     edit();
   }
   function chooseSource(source: Basis) {
@@ -380,16 +389,41 @@ export default function SearchForm({ initial, onEdit, onSearch, busy,onText }: P
       );
       return;
     }
-    if(onText&&((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement)?.value==="text")onText(resolved)
+    if (
+      onText &&
+      ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement)
+        ?.value === "text"
+    )
+      onText(resolved);
     else onSearch(resolved);
   }
 
   return (
     <form className={styles.form} onSubmit={submit} aria-label="Build a search">
       <div className="guidedPreview">
-      <b>{calculationLabel(request.calculation,request.period,request.metric)} · {metricLabel(request.metric,request.period)}</b>
-      <p>{describeScope({...request,player_ids:identify(players,names?.players),team_ids:identify(teams,names?.teams),opponent_ids:identify(opponents,names?.teams),split_by_player:identify(compare,names?.players)?.[0],game_ids:games?games.split(","):null},names??undefined)}</p>
-      </div><div className={styles.grid}>
+        <b>
+          {calculationLabel(
+            request.calculation,
+            request.period,
+            request.metric,
+          )}{" "}
+          · {metricLabel(request.metric, request.period)}
+        </b>
+        <p>
+          {describeScope(
+            {
+              ...request,
+              player_ids: identify(players, names?.players),
+              team_ids: identify(teams, names?.teams),
+              opponent_ids: identify(opponents, names?.teams),
+              split_by_player: identify(compare, names?.players)?.[0],
+              game_ids: games ? games.split(",") : null,
+            },
+            names ?? undefined,
+          )}
+        </p>
+      </div>
+      <div className={styles.grid}>
         <label>
           Source
           <select
@@ -826,7 +860,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy,onText }: P
           </>
         )}
         <label>
-          Display limit
+          {request.include_ties ? "Rank cutoff" : "Display limit"}
           <input
             type="number"
             min="1"
@@ -841,6 +875,21 @@ export default function SearchForm({ initial, onEdit, onSearch, busy,onText }: P
           />
         </label>
       </div>
+      {request.rank &&
+        !!request.limit &&
+        !request.analysis &&
+        !request.matchup && (
+          <label>
+            <input
+              type="checkbox"
+              checked={!!request.include_ties}
+              onChange={(e) =>
+                patch({ include_ties: e.target.checked || undefined })
+              }
+            />
+            Include ties at the cutoff
+          </label>
+        )}
       {incompatibleAttempts && (
         <p role="status" className={styles.hint}>
           The attempt minimum only applies to shooting measures with an attempt
@@ -942,7 +991,16 @@ export default function SearchForm({ initial, onEdit, onSearch, busy,onText }: P
       >
         {busy ? "Searching…" : "Search"}
       </Button>
-      {onText&&<Button type="submit" value="text" disabled={resolvingNames||busy} size="sm">Edit as text</Button>}
+      {onText && (
+        <Button
+          type="submit"
+          value="text"
+          disabled={resolvingNames || busy}
+          size="sm"
+        >
+          Edit as text
+        </Button>
+      )}
     </form>
   );
 }

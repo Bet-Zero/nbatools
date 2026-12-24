@@ -479,6 +479,9 @@ def _execute(
             units, summary, credit = lineup_rows(request, part)
             if request.rank:
                 units = _rank(units, request.rank == "desc")
+            pool = len(units)
+            if request.include_ties:
+                units = [u for u in units if u.rank is not None and u.rank <= request.limit]
             return PlayerGameResult(
                 request,
                 part.generation,
@@ -486,9 +489,14 @@ def _execute(
                 summary,
                 summary,
                 len(units),
-                tuple(units[: request.limit][group_slice or slice(None)]),
+                tuple(
+                    (units if request.include_ties else units[: request.limit])[
+                        group_slice or slice(None)
+                    ]
+                ),
                 (credit,),
                 identities=identities,
+                qualified_group_count=pool if request.include_ties else None,
             )
         combined = _combine(parts)
         if request.basis != "game":
@@ -733,7 +741,7 @@ def _evaluate(
     matched = _measurable(request, matched, selection)
     prepare(request, matched)
     qualified = eligible_rows(request, matched, selection)
-    rows, group_count, qualified = _materialize(
+    rows, group_count, qualified, pool_size = _materialize(
         request, qualified, population, drill, game_slice, group_slice
     )
     if drill is not None or request.calculation == "games":
@@ -762,6 +770,7 @@ def _evaluate(
         selection.excluded,
         not selection.uncertain,
         context_only=bool(selection.no_roster and matched.empty),
+        qualified_group_count=pool_size if request.include_ties else None,
     )
 
 
@@ -774,7 +783,7 @@ def _materialize(request, qualified, population, drill, game_slice, group_slice)
             else Batch.grouped(qualified, list(dims.values()))
         )
         result = []
-        count, entries, coverage = groups.select(request, qualified, group_slice, drill)
+        count, entries, coverage, pool_size = groups.select(request, qualified, group_slice, drill)
         for idx, rank, tied in entries:
             remaining_query_work()
             group = qualified.iloc[groups.positions(idx)]
@@ -785,7 +794,7 @@ def _materialize(request, qualified, population, drill, game_slice, group_slice)
             if drill is not None:
                 row = replace(row, value=drill_games(request, group, game_slice))
             result.append(replace(row, rank=rank, tied=tied))
-        return result, count, coverage
+        return result, count, coverage, pool_size
     rows = []
     indices = {}
     for dimensions, group in _groups(request, qualified):
@@ -840,8 +849,11 @@ def _materialize(request, qualified, population, drill, game_slice, group_slice)
         coverage = qualified[qualified.index.isin(used)]
     elif request.sequence:
         coverage = qualified.iloc[:0]
-    group_count = len(rows)
-    if request.calculation != "games":
+    pool_size = group_count = len(rows)
+    if request.include_ties:
+        rows = [r for r in rows if r.rank is not None and r.rank <= request.limit]
+        group_count = len(rows)
+    elif request.calculation != "games":
         rows = rows[: request.limit]
     if drill is not None:
         if not 0 <= drill < len(rows):
@@ -851,4 +863,4 @@ def _materialize(request, qualified, population, drill, game_slice, group_slice)
         rows = [replace(row, value=drill_games(request, part, game_slice))]
     elif group_slice is not None:
         rows = rows[group_slice]
-    return rows, group_count, coverage
+    return rows, group_count, coverage, pool_size

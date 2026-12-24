@@ -137,9 +137,10 @@ export default function Board({
     inspect(item);
     gameSource.expand(item, false, true);
   }
-  const total = q.limit
-    ? Math.min(data.group_count, q.limit)
-    : data.group_count;
+  const total =
+    q.limit && !q.include_ties
+      ? Math.min(data.group_count, q.limit)
+      : data.group_count;
   const primary = cols[0],
     leader = data.rows[0];
   const sorted = pool.slice();

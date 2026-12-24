@@ -170,10 +170,36 @@ def _translate(query: str, resolver: Resolver):
     return _measurement(text, resolver)
 
 
+def _record_words(text):
+    """Identify requests for actual record games, including repeated highs by one holder."""
+    text = re.sub(r"\b(in|for) 1 (single )?game\b", r"\1 a \2game", text)
+    single = re.search(r"\b(?:single game|in a game|season high|season low)\b", text)
+    if not single:
+        return text, False
+    records = re.search(r"\b(tie|ties|tied|holders?|record|share|shared)\b", text)
+    if records:
+        text = re.sub(
+            r"^(?:show |list )?(?:all )?(?:tied )?(?:record )?holders? (?:of|for) (?:the )?",
+            "who had the ",
+            text,
+        )
+        text = re.sub(
+            r"^((?:which (?:players?|teams?)|who)) (?:hold|holds|held|share|shared|tied)"
+            r"(?: for)? (?:the )?",
+            r"\1 had the ",
+            text,
+        )
+        text = re.sub(r"\b(?:including|include|with) (?:all )?ties\b", " ", text)
+        text = re.sub(r"\brecord (?:for|in)\b", "high in", text)
+        text = re.sub(r"\b(high|low) for\b", r"\1 in", text)
+    return " ".join(text.split()), bool(records)
+
+
 def _measurement(text, resolver):
     from nbatools.interpretation.stat_lines import stat_line
     from nbatools.interpretation.studies import study_line
 
+    text, record_games = _record_words(text)
     text = re.sub(r"\bwin rate\b", "win percentage", text)
     # On-court player possessions cannot be inferred from team pace.
     text = re.sub(r"\bper 36(?!\d| (?:minutes?|mins?|possessions?)\b)", "per 36 minutes", text)
@@ -471,7 +497,7 @@ def _measurement(text, resolver):
     if game_extreme and (metric or rank):
         if not metric or not rank or group != scope.subject:
             raise Clarification("Which statistic and direction for the game ranking?")
-        if named:
+        if named or record_games:
             group = (scope.subject, "game")
             mode = "rate" if metric in RATES else "total"
             if not limits:
@@ -499,6 +525,7 @@ def _measurement(text, resolver):
             group_by=group,
             rank=rank,
             limit=unique(limits, "Choose one result limit."),
+            include_ties=True if limits and rank and mode != "games" else None,
         )
     except ValidationError as exc:
         raise Clarification("Check the game thresholds, limits and player names.") from exc

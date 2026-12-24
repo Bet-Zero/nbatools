@@ -15,7 +15,9 @@ export function countData(data: SearchResult) {
   if (log)
     return { count: log.games.length, total: log.group.sample.performances };
   const limit =
-    data.request.calculation === "games" ? null : data.request.limit;
+    data.request.calculation === "games" || data.request.include_ties
+      ? null
+      : data.request.limit;
   return {
     count: data.rows.length,
     total: limit ? Math.min(limit, data.group_count) : data.group_count,
