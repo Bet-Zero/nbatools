@@ -203,7 +203,6 @@ export default function App() {
     current.drill == null &&
     current.complete &&
     !current.request.split_by_player &&
-    !current.request.end_season &&
     current.rows.length &&
     current.rows.every((row) => row.line) &&
     current.request.group_by === (current.request.subject ?? "player") &&

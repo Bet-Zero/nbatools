@@ -48,9 +48,9 @@ export function cutoffLimits(key: ColumnId) {
   };
 }
 
-export function describeLine(line: StatLine) {
+export function describeLine(line: StatLine, includeMeasures = true) {
   return [
-    line.measures.map((k) => catalog[k].label).join(", "),
+    includeMeasures && line.measures.map((k) => catalog[k].label).join(", "),
     ...line.minimums.map(
       (m) =>
         "Minimum " +

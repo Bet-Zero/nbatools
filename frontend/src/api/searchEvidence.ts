@@ -137,13 +137,22 @@ function validMatrix(result: GameResult) {
 }
 export function validGameEvidence(result: GameResult) {
   const comparison = result.comparison;
+  const team = result.request.subject === "team";
+  const pair = team ? result.request.team_ids : result.request.player_ids;
   return (
     validMatrix(result) &&
     (!result.differences || numbers(result.differences)) &&
     (!comparison ||
-      (count(comparison.first) &&
-        count(comparison.second) &&
+      (pair?.length === 2 &&
+        result.rows.length === 2 &&
+        comparison.first === pair[0] &&
+        comparison.second === pair[1] &&
         comparison.first !== comparison.second &&
+        pair.every((id) =>
+          result.rows.some(
+            (row) => id === (team ? row?.team_id : row?.player_id),
+          ),
+        ) &&
         numbers(comparison.relative) &&
         numbers(comparison.differences))) &&
     result.rows.every(

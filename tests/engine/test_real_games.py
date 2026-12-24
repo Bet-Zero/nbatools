@@ -412,6 +412,53 @@ def test_exactly_five_assists_in_a_win(boxes):
         check_row(row, eligible[row.player_id], "pts")
 
 
+@pytest.mark.parametrize("end", ["2022-23", "2023-24"])
+def test_opposing_appearances_keep_every_valid_game_and_its_own_season(restored_data, end):
+    from nbatools.http.search import run_search
+
+    pair = [JOKIC, 203954]
+    played = {pid: {} for pid in pair}
+    for season in ("2020-21", "2021-22", "2022-23", "2023-24"):
+        for game in read(
+            restored_data / "raw/player_game_stats" / (season + "_regular_season.csv")
+        ):
+            pid = int(game["player_id"])
+            if pid in pair and float(game["minutes"]) > 0:
+                played[pid][game["game_id"]] = game
+        if season == end:
+            break
+    both = played[pair[0]].keys() & played[pair[1]].keys()
+    assert 1 < len(both) < len(played[pair[1]])
+    for gid in both:
+        assert played[pair[0]][gid]["team_id"] == played[pair[1]][gid]["opponent_team_id"]
+    status, body = run_search(
+        "/query",
+        {"query": f"Jokic vs Embiid head-to-head PPG APG FG% and FGA from 2020-21 through {end}"},
+    )
+    assert status == 200
+    result = body["result"]
+    assert result["complete"] and [row["player_id"] for row in result["rows"]] == pair
+    for index, row in enumerate(result["rows"]):
+        games = [played[pair[index]][gid] for gid in both]
+        sums = {stat: sum(int(g[stat]) for g in games) for stat in ("pts", "ast", "fgm", "fga")}
+        assert set(row["game_ids"]) == both and row["sample"]["performances"] == len(both)
+        assert row["values"] == {
+            "avg_pts": sums["pts"] / len(both),
+            "avg_ast": sums["ast"] / len(both),
+            "fg_pct": sums["fgm"] / sums["fga"],
+            "avg_fga": sums["fga"] / len(both),
+        }
+        code, drill = run_search(
+            "/structured-query",
+            dict(request=result["request"], drill=index, generation=result["generation"]),
+        )
+        assert code == 200
+        log = drill["result"]["rows"][0]["value"]
+        assert {g["game_id"]: g["stats"]["season"] for g in log} == {
+            g["game_id"]: g["season"] for g in games
+        }
+
+
 def test_named_comparisons_with_distinct_denominators_and_minimum(boxes):
     from nbatools.engine.page import Page, answer
     from nbatools.interpretation import interpret

@@ -296,6 +296,39 @@ export function describeStep(
   return owner + metricLabel(step.stat, period) + " " + bounds;
 }
 
+export function seasonSpan({
+  season,
+  end_season,
+}: Pick<GameRequest, "season" | "end_season">) {
+  return end_season && end_season !== season
+    ? season + " through " + end_season
+    : season;
+}
+
+/** The opponent OR is a reciprocal appearance check only for exactly
+ * these two players. A performance condition or roster state changes it. */
+function opposingPair(request: GameRequest, step: Step) {
+  const ids = request.player_ids;
+  return (
+    (request.subject ?? "player") === "player" &&
+    ids?.length === 2 &&
+    "op" in step &&
+    step.op === "or" &&
+    step.conditions.length === ids.length &&
+    ids.every((id) =>
+      step.conditions.some(
+        (s) =>
+          "player_id" in s &&
+          s.player_id === id &&
+          s.side === "opponent" &&
+          (s.state ?? "with") === "with" &&
+          !s.conditions?.length &&
+          !s.reason,
+      ),
+    )
+  );
+}
+
 export function describeScope(
   request: GameRequest,
   names?: Names,
@@ -304,9 +337,7 @@ export function describeScope(
   const team = request.subject === "team";
   const by = groups(request);
   return [
-    [request.season, request.end_season].filter(Boolean).join(" through ") +
-      " " +
-      request.season_type.toLowerCase(),
+    seasonSpan(request) + " " + request.season_type.toLowerCase(),
     request.period === "OT"
       ? "All overtime periods per game"
       : request.period && periods[request.period],
@@ -335,7 +366,11 @@ export function describeScope(
       "vs " + namesFor(request.opponent_ids, "teams", names),
     request.game_ids?.length && "Games " + request.game_ids.join(", "),
     request.steps
-      .map((step) => describeStep(step, names, request.period))
+      .map((step) =>
+        opposingPair(request, step)
+          ? "Head to head · Both appeared for opposing teams"
+          : describeStep(step, names, request.period),
+      )
       .join(" → "),
     request.sequence && sequences[request.sequence],
     request.width &&
@@ -366,7 +401,7 @@ export function describeScope(
             .filter(Boolean)
             .join(" · ")
         : null,
-    request.analysis && describeLine(request.analysis),
+    request.analysis && describeLine(request.analysis, !identified),
     request.minimum > 1
       ? "Min. " +
         request.minimum +

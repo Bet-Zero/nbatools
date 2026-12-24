@@ -9,6 +9,7 @@ import type {
 } from "../../api/search";
 import catalog from "../../api/statLines.json";
 import { describeScope, metricLabel } from "../../lib/search";
+import { validSeason } from "../../lib/answerLink";
 import { isFraction, labels, resultFilter, withOutcome } from "./split";
 type Props = {
   result: GameResult;
@@ -20,6 +21,13 @@ type Props = {
 export default function QuickBoard({ result, apply, cancel, edit }: Props) {
   const [q, write] = useState(result.request);
   const plan = q.analysis;
+  const range = !!result.request.end_season;
+  const seasonError =
+    !validSeason(q.season) || (range && !validSeason(q.end_season))
+      ? "Use consecutive years for each season, such as 2024–25."
+      : q.end_season && q.end_season < q.season
+        ? "The last season must be the same as or later than the first season."
+        : "";
   function set(changes: Partial<GameRequest>) {
     write({ ...q, ...changes });
   }
@@ -37,13 +45,13 @@ export default function QuickBoard({ result, apply, cancel, edit }: Props) {
       className="subpanel quickBoard"
       onSubmit={(e) => {
         e.preventDefault();
-        apply(q);
+        if (!seasonError) apply(q);
       }}
     >
       <h3>Quick edit</h3>
       <p>{describeScope(q, result.identities)}</p>
       <label>
-        Season
+        {range ? "First season" : "Season"}
         <input
           required
           pattern="[0-9]{4}-[0-9]{2}"
@@ -51,6 +59,18 @@ export default function QuickBoard({ result, apply, cancel, edit }: Props) {
           onChange={(e) => set({ season: e.target.value })}
         />
       </label>
+      {range && (
+        <label>
+          Last season
+          <input
+            required
+            pattern="[0-9]{4}-[0-9]{2}"
+            value={q.end_season ?? ""}
+            onChange={(e) => set({ end_season: e.target.value })}
+          />
+        </label>
+      )}
+      {seasonError && <p role="alert">{seasonError}</p>}
       <label>
         Competition
         <select
@@ -304,7 +324,9 @@ export default function QuickBoard({ result, apply, cancel, edit }: Props) {
           </select>
         </label>
       )}
-      <button type="submit">Update answer</button>
+      <button type="submit" disabled={!!seasonError}>
+        Update answer
+      </button>
       <button type="button" onClick={edit}>
         All fields in Guided
       </button>

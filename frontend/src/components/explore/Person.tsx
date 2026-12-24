@@ -3,7 +3,7 @@ import WideTable from "./WideTable";
 import RetryButton from "../RetryButton";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { GameRequest, Metric } from "../../api/search";
-import { describeScope } from "../../lib/search";
+import { describeScope, seasonSpan } from "../../lib/search";
 import { plural } from "../../lib/resultDisplay";
 import type useGameLogs from "./useGameLogs";
 import {
@@ -313,7 +313,7 @@ export default function Person({
               <article className="answerCard research">
                 <div className="hero">
                   <h4>
-                    Game log · {q.season} {q.season_type}
+                    Game log · {seasonSpan(q)} {q.season_type}
                   </h4>
                   <h2>{name(row)}</h2>
                   <p>

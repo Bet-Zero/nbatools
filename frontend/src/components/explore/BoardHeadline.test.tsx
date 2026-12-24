@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { it, expect } from "vitest";
-import { newRequest } from "../../lib/search";
+import { newRequest, describeScope } from "../../lib/search";
 import type { GameResult } from "../../api/search";
 import { requestedColumns, tableColumns, gap } from "./boardColumns";
 import { BoardHeadline } from "./BoardHeadline";
@@ -87,6 +87,44 @@ it("does not assign a value or a win to an unavailable comparison", () => {
     "No difference calculated.",
   );
   expect(screen.queryByText(/minus/)).toBeNull();
+});
+
+it("labels only reciprocal opposing appearances as meetings, keeping samples in operand order", () => {
+  const sides = [1, 2].map((player_id) => ({
+    player_id,
+    side: "opponent" as const,
+  }));
+  const request = {
+    ...data.request,
+    season: "2020-21",
+    end_season: "2023-24",
+    steps: [{ op: "or" as const, conditions: sides }],
+  };
+  render(
+    <BoardHeadline
+      result={{ ...data, request, rows: data.rows.slice().reverse() }}
+      columns={requestedColumns(data)}
+      heading="Comparison"
+      total={2}
+      style="Classic"
+    />,
+  );
+  expect(screen.getByText("Near minus West")).toBeVisible();
+  expect(screen.getByText(/Both appeared/)).toHaveTextContent(
+    "2020-21 through 2023-24",
+  );
+  expect(screen.getByText(/Small sample/)).toHaveTextContent("Near and West");
+  expect(
+    describeScope({
+      ...request,
+      steps: [
+        { op: "or", conditions: [sides[0], { ...sides[1], state: "without" }] },
+      ],
+    }),
+  ).not.toContain("Head to head");
+  expect(describeScope({ ...request, player_ids: [1, 3] })).not.toContain(
+    "Head to head",
+  );
 });
 
 it("keeps a measured zero, no attempts, and missing evidence distinct", () => {

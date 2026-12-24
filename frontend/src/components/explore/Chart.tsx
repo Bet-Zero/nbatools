@@ -2,6 +2,7 @@ import LogProgress from "./LogProgress";
 import type { GameLogs } from "./useGameLogs";
 import { useState } from "react";
 import type { Game } from "../../api/search";
+import { seasonSpan } from "../../lib/search";
 import { gameValue, gameLabel, logMetric, type SampleRow } from "./logs";
 import { display, isFraction, labels, splitGap } from "./split";
 import { GameLog } from "./Games";
@@ -76,7 +77,7 @@ export default function Chart({
       <div className="spread">
         <h3>
           {item.row.player_name || item.row.team_name} ·{" "}
-          {item.result.request.season}
+          {seasonSpan(item.result.request)}
         </h3>
         <select
           aria-label="Chart measure"

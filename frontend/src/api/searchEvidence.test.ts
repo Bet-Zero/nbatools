@@ -53,6 +53,27 @@ it("accepts opposite presence on a shared version, date and definition", async (
     "counterpart",
   );
 });
+it("keeps the signed comparison attached to the two requested IDs", async () => {
+  const pair = {
+    ...data,
+    group_count: 2,
+    request: { ...request, player_ids: [1, 2], steps: [] },
+    rows: [{ ...data.rows[0], player_id: 2 }, data.rows[0]],
+    comparison: {
+      first: 1,
+      second: 2,
+      differences: { primary: 0 },
+      relative: { primary: 0 },
+    },
+  };
+  await expect(read(pair)).resolves.toHaveProperty("comparison");
+  await expect(
+    read({ ...pair, comparison: { ...pair.comparison, first: 2, second: 1 } }),
+  ).rejects.toThrow();
+  await expect(
+    read({ ...pair, rows: [data.rows[0], data.rows[0]] }),
+  ).rejects.toThrow();
+});
 it.each([
   { generation: "new" },
   { cutoff: "2026-01-05" },

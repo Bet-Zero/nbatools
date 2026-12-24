@@ -43,8 +43,16 @@ export function BoardHeadline({
   );
   const pair = !ranked && total === 2;
   const stacked = !ranked && total > 2;
+  // Sorting the evidence or reversing a displayed page never reverses
+  // the server's signed comparison. Use the operands' identities.
+  const pairRows =
+    pair && data.comparison
+      ? [data.comparison.first, data.comparison.second].flatMap((key) =>
+          data.rows.filter((r) => id(r) === key),
+        )
+      : undefined;
   const rows = (
-    ranked ? data.rows.filter((r) => r.rank === 1) : data.rows
+    ranked ? data.rows.filter((r) => r.rank === 1) : (pairRows ?? data.rows)
   ).slice(0, stacked ? 6 : 5);
   const shown = rows.length ? rows : [lead];
   const support = describeScope(
@@ -199,7 +207,7 @@ export function BoardHeadline({
           {pair || total === 1 ? "No difference calculated." : ""}
         </p>
       ) : null}
-      {pair && data.comparison && (
+      {pairRows?.length === 2 && data.comparison && (
         <div className="differences">
           <small>
             {name(shown[0])} minus {name(shown[1])}
@@ -218,6 +226,16 @@ export function BoardHeadline({
         </div>
       )}
       <p className={style === "Minimal" ? "note" : ""}>{support}</p>
+      {q.analysis && shown.some((r) => r.sample.performances < 5) && (
+        <p className="note">
+          Small sample · Fewer than five games for{" "}
+          {shown
+            .filter((r) => r.sample.performances < 5)
+            .map(name)
+            .join(" and ")}
+          .
+        </p>
+      )}
       {q.analysis?.top != null && (
         <p className="note">
           Top {q.analysis.top} ranks including ties

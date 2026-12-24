@@ -195,7 +195,7 @@ export function validIds(ids: unknown, limit = 64) {
   );
 }
 
-function validSeason(value: unknown): value is string {
+export function validSeason(value: unknown): value is string {
   return (
     typeof value === "string" &&
     /^\d{4}-\d\d$/.test(value) &&
