@@ -104,7 +104,8 @@ def _analysis_words(canonical):
     """Parse equivalent subject, ranking and comparison orders before reading the slots."""
     text = re.sub(r"\b(as measured by|measured by|using)\b(?= standard deviation)", "by", canonical)
     text = re.sub(r"^(?:who (?:are|were)|which players (?:are|were)) (?:the )?", "", text)
-    text = re.sub(r"^rank (?:the )?players by ", "", text)
+    text = re.sub(r"^(?:rank )?(?:the )?players by ", "", text)
+    text = re.sub(r"^how many (?=\w+ per (?:\d+ )?minutes?\b)", "", text)
     text = re.sub(
         rf"^(?:who|which player) (?:had|has|recorded|averaged) (?:the )?"
         rf"(?:most|highest) (?={STAT} per (?:\d+ )?minutes?\b)",
@@ -343,7 +344,7 @@ def _metrics(words, calendar, minimum):
     ):
         stat = METRICS[m[2].split()[0]]
         key = ("median_" if m[1] == "median" else "sd_") + stat
-        return build(["avg_" + stat, key], key, "asc" if m[1] == "most consistent" else "desc")
+        return build([key, "avg_" + stat], key, "asc" if m[1] == "most consistent" else "desc")
     if m := re.fullmatch(rf"({STATISTIC}) percentiles?( per team| within each team)?", body):
         col = _metric(m[1])
         within = ["team"] if m[2] else []
@@ -363,18 +364,29 @@ def _metrics(words, calendar, minimum):
         body,
     ):
         col = _metric(m[1])
-        if col in ("fg_pct", "ft_pct", "fg3_pct", "ts_pct", "efg_pct", "fta_rate"):
-            raise Unsupported("Specify an attempt basis or equal weighting for a league rate.")
         sample = _sample("sample", calendar, [col], minimum, steps=steps)
         op = dict(id="delta", op="difference", args=[f"sample.{col}", "baseline.average"])
         if m[3] == "league average":
+            if col in ("ts_pct", "fta_rate"):
+                raise Unsupported(
+                    "Use pooled attempts for this league comparison, or ask for the league rate."
+                )
+            # Weight shot accuracy by attempts, never equally by player or by games.
+            weight = {
+                "fg_pct": "total_fga",
+                "efg_pct": "total_fga",
+                "fg3_pct": "total_fg3a",
+                "ft_pct": "total_fta",
+            }.get(col, "games")
+            if weight != "games":
+                sample["measures"].append(weight)
             keys = [k for k in sample["by"] if k != "player"]
             baseline = dict(
                 kind="summary",
                 name="baseline",
                 by=keys,
                 source="sample",
-                metrics=[dict(id="average", op="mean", column=col, weight="games")],
+                metrics=[dict(id="average", op="mean", column=col, weight=weight)],
             )
         else:
             if not steps:
@@ -493,6 +505,70 @@ def _opponent_set(text, notes):
     ]
 
 
+def _named_comparison(text, notes, resolver):
+    """Keep the identity on both sides and the baseline in the second operand."""
+    text = re.sub(r"^(?:what (?:was|is)|show(?: me)?|compare) ", "", text)
+    if m := re.fullmatch(
+        r"(.+?) ((?:percent(?:age)? change|difference|ratio|gain|increase) in .+)",
+        text,
+    ):
+        name, phrase = m.groups()
+    elif m := re.fullmatch(
+        rf"(.+?) ({STATISTIC}) (percent(?:age)? change|difference|ratio|gain|increase|change)"
+        r" (from .+)",
+        text,
+    ):
+        name, stat, mode, span = m.groups()
+        phrase = f"{'difference' if mode == 'change' else mode} in {stat} {span}"
+    else:
+        return None
+    stages = _comparison(phrase, notes)
+    if not stages:
+        return None
+    player = _identity(name, resolver)
+    for stage in stages[:2]:
+        stage["player_ids"] = [player]
+    return stages
+
+
+def _named_measure(words, calendar, minimum, resolver):
+    """Restrict a named calculation without narrowing the benchmark population."""
+    words = re.sub(r"^(?:what (?:are|is|was|were)|what's|show(?: me)?|compare) ", "", words)
+    words = re.sub(r" (?:did|does) (.+?) (?:average|have|record)$", r" for \1", words)
+    words = re.sub(
+        r"\b(?:his|their) (?:personal|season) (average|baseline)\b", r"personal \1", words
+    )
+    words = re.sub(r"\b(?:pts|scoring) share of team (?:pts|scoring)\b", "pts share", words)
+    expr = (
+        rf"(?:median {STATISTIC}|standard deviation of {STATISTIC}|"
+        rf"{STAT} per (?:\d+ )?minutes?|(?:pts |scoring )?share of team (?:pts|scoring)|"
+        rf"(?:pts|scoring) share|{STATISTIC} (?:vs|versus|above) "
+        r"(?:the )?(?:league average|personal (?:average|baseline)))"
+    )
+    outcome = rf"(?: (?:in )?(?:{SPLIT}))?"
+    if m := re.fullmatch(rf"({expr}) for (.+?)({outcome})", words):
+        name, body = m[2], m[1] + m[3]
+    elif m := re.fullmatch(rf"(.+?) ({expr}{outcome})", words):
+        name, body = m[1], m[2]
+    else:
+        return None
+    if name in ("players", "all players", "who", "rank", "the"):
+        return None
+    stages = _metrics(body, calendar, minimum)
+    if not stages:
+        return None
+    player = _identity(name, resolver)
+    if len(stages) == 3 and stages[1]["kind"] == "summary":
+        # A copy of the same *unrestricted* sample feeds the league summary.
+        pool = stages[0] | dict(name="population")
+        stages[1]["source"] = "population"
+        stages.insert(1, pool)
+    for stage in stages:
+        if stage["kind"] == "games" and stage["name"] != "population":
+            stage["player_ids"] = [player]
+    return stages
+
+
 def _league(words, calendar, minimum, notes):
     """A pooled rate or an average over appearances, never a ranked player list."""
     m = re.fullmatch(
@@ -554,6 +630,7 @@ def study_line(text, resolver):
             history_line(canonical, notes, resolver)
             or _opponent_set(canonical, notes)
             or _comparison(canonical, notes)
+            or _named_comparison(canonical, notes, resolver)
         )
         if stages is None:
             words, calendar, minimum = _scope(canonical, notes)
@@ -572,7 +649,9 @@ def study_line(text, resolver):
                     )
                 ]
             else:
-                stages = _metrics(words, calendar, minimum)
+                stages = _metrics(words, calendar, minimum) or _named_measure(
+                    words, calendar, minimum, resolver
+                )
         if stages:
             return StudyRequest(version="2", stages=stages), tuple(notes)
     except ValidationError as exc:

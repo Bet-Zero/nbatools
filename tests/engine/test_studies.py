@@ -1308,3 +1308,25 @@ def test_one_expensive_reference_preserves_other_resolved_dates(monkeypatch):
     assert first["evidence"]["value_ranges"]["avg_pts"] == [25 / 3, 15]
     assert other["values"]["avg_pts"] == 20
     assert all(x["evidence"]["membership_complete"] for x in data["rows"])
+
+
+def test_combined_league_shot_accuracy_excludes_zero_attempts_only_from_denominator(monkeypatch):
+    from nbatools.interpretation import translate
+
+    frame = pd.concat(
+        [
+            boxes(1, [2, 18], fgm=[1, 9], fga=[2, 10]),
+            boxes(2, [0], fgm=[0], fga=[5]),
+            boxes(3, [0], fgm=[0], fga=[0]),
+        ]
+    )
+    request = translate("FG% vs league average in 2023-24")
+    table = run(monkeypatch, frame, *request.stages).tables["relative"]
+    assert list(table.values["baseline.average"]) == pytest.approx([10 / 17] * 3)
+    assert table.values["sample.fg_pct"][0] == pytest.approx(10 / 12)
+    assert table.values["sample.fg_pct"][1] == 0
+    assert pd.isna(table.values["sample.fg_pct"][2])
+    assert table.values["delta"][0] == pytest.approx(100 * (10 / 12 - 10 / 17))
+    assert table.values["delta"][1] == pytest.approx(-100 * 10 / 17)
+    assert pd.isna(table.values["delta"][2])
+    assert table.shape.columns["delta"].unit == "percentage points"

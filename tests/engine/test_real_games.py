@@ -530,3 +530,42 @@ def test_league_pool_and_named_team_clock(boxes, restored_data):
     result = search("Maxey PPG in the team's last 15 games")
     (row,) = result["rows"]
     assert row["values"]["avg_pts"] == sum(int(p["pts"]) for p in played) / len(played)
+
+
+def test_named_study_benchmarks_preserve_full_league_and_exact_appearance_totals(boxes):
+    from statistics import median
+
+    from nbatools.http.search import run_search
+
+    players, winners = boxes
+
+    def lookup(text):
+        status, body = run_search("/query", dict(query=text + " in 2025-26"))
+        assert status == 200 and body["result"]["complete"]
+        (row,) = body["result"]["rows"]
+        assert row["keys"]["player"] == MAXEY
+        return row["values"]
+
+    def fg(rows):
+        return Fraction(sum(int(p["fgm"]) for p in rows), sum(int(p["fga"]) for p in rows))
+
+    group = [p for p in players if int(p["player_id"]) == MAXEY]
+    won = [p for p in group if p["team_id"] == winners[p["game_id"]]]
+    lost = [p for p in group if p["team_id"] != winners[p["game_id"]]]
+    scoped = lookup("Tyrese Maxey FG% vs league average")
+    assert scoped["sample.fg_pct"] == float(fg(group))
+    assert scoped["baseline.average"] == pytest.approx(float(fg(players)))
+    assert scoped["delta"] == pytest.approx(float(100 * (fg(group) - fg(players))))
+    assert lookup("Maxey FG% change from losses to wins")["difference"] == pytest.approx(
+        float(100 * (fg(won) - fg(lost)))
+    )
+    assert lookup("Maxey percentage change in FG% from losses to wins")[
+        "relative"
+    ] == pytest.approx(float((fg(won) - fg(lost)) / fg(lost)))
+    assert lookup("What was Maxey's median points in wins")["median_pts"] == median(
+        int(p["pts"]) for p in won
+    )
+    scale = lookup("How many assists per 36 did Maxey average")
+    assert scale["scaled"] == pytest.approx(
+        36 * sum(int(p["ast"]) for p in group) / sum(float(p["minutes"]) for p in group)
+    )
