@@ -118,13 +118,29 @@ export async function extend(
       more.group.team_id !== log.group.team_id
     )
       mismatch();
+    const games = [...log.games, ...more.games];
+    const ids = [...log.group.game_ids, ...more.group.game_ids];
+    // A paired drill contributes one oriented side per final. The rule
+    // does not apply to player or action logs with several entries per game.
+    if (
+      data.request.matchup &&
+      (more.group.label !== log.group.label ||
+        ids.length !== games.length ||
+        new Set(ids).size !== ids.length ||
+        games.some(
+          (g, i) =>
+            ids[i] !== g.game_id ||
+            (log.group.team_id != null && g.team_id !== log.group.team_id),
+        ))
+    )
+      mismatch();
     return {
       ...data,
       rows: [
         {
           ...log.group,
-          game_ids: [...log.group.game_ids, ...more.group.game_ids],
-          value: [...log.games, ...more.games],
+          game_ids: ids,
+          value: games,
         },
       ],
       has_more: page.has_more,

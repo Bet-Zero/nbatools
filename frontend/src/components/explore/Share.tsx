@@ -228,7 +228,7 @@ function Selection({
     end <= n;
   const range =
     start === 1 && end === n
-      ? "All " + n + " rows"
+      ? "All " + n + (n === 1 ? " row" : " rows")
       : "Selected rows " + start + "–" + end + " of " + n;
   const description = label + " · " + range;
   const selected = exportSelection(data, start - 1, end);

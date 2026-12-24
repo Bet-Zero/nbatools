@@ -116,7 +116,11 @@ export function FullSelection({
   );
 }
 
-export default function ResultActions({ result, graphic }: Props) {
+export default function ResultActions({
+  result,
+  graphic,
+  collected,
+}: Props & { collected?: SearchResult }) {
   const [opened, open] = useState<SearchResult>();
   return (
     <>
@@ -131,7 +135,8 @@ export default function ResultActions({ result, graphic }: Props) {
       )}
       {opened === result ? (
         <FullSelection
-          result={result}
+          result={collected ?? result}
+          originalPage={result}
           graphic={graphic}
           close={() => open(undefined)}
         />

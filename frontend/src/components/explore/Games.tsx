@@ -17,6 +17,7 @@ import type { Support } from "../../api/study";
 import GameDetails from "../results/patterns/GameDetails";
 import SourceRecord from "../study/SourceRecord";
 import { describeScope } from "../../lib/search";
+import { focusGame } from "../../lib/gameFocus";
 
 import {
   gameLabel,
@@ -138,6 +139,7 @@ export function Box({
   result,
   close,
   pageOnly,
+  continuation,
 }: {
   games: Game[];
   index: number;
@@ -145,6 +147,14 @@ export function Box({
   result: GameOrigin;
   close: () => void;
   pageOnly?: boolean;
+  continuation?: {
+    total: number;
+    load: () => Promise<boolean>;
+    loading: boolean;
+    error?: string;
+    retryAt?: number;
+    changed?: boolean;
+  };
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [tab, select] = useState<keyof typeof categories>("Traditional");
@@ -223,6 +233,10 @@ export function Box({
     setBox(undefined);
     ref.current?.scrollTo(0, 0);
   }
+  const boundary = index + 1 === games.length && continuation;
+  async function advance() {
+    if (!boundary || (await boundary.load())) change(index + 1);
+  }
   return (
     <dialog
       className="gameBox"
@@ -239,22 +253,36 @@ export function Box({
         <div>
           <button
             aria-label="Previous game"
-            disabled={!index}
+            disabled={!index || continuation?.loading}
             onClick={() => change(index - 1)}
           >
             ←
           </button>
-          {index + 1} / {games.length}
+          {index + 1} / {continuation?.total ?? games.length}
           {pageOnly && " on page"}
           <button
             aria-label="Next game"
-            disabled={index === games.length - 1}
-            onClick={() => change(index + 1)}
+            disabled={
+              index === games.length - 1 &&
+              (!boundary || boundary.loading || !!boundary.error)
+            }
+            onClick={advance}
           >
             →
           </button>
         </div>
       </div>
+      {boundary && boundary.loading && (
+        <p role="status">Loading the next games…</p>
+      )}
+      {boundary && boundary.error && (
+        <p role="alert">
+          {boundary.error}{" "}
+          {!boundary.changed && (
+            <RetryButton until={boundary.retryAt} onClick={advance} />
+          )}
+        </p>
+      )}
       <small>
         {g.game_date} · {result.request.season_type} · Final
       </small>
@@ -559,9 +587,7 @@ export function GameLog({
     const button = root.current?.querySelector<HTMLButtonElement>(
       'tr[aria-selected="true"] button',
     );
-    button?.focus({ preventScroll: true });
-    if (changed)
-      button?.scrollIntoView?.({ block: "center", inline: "nearest" });
+    focusGame(button, changed);
   }, [index, selected]);
   const paged = all && list.length > logPageSize;
   return (

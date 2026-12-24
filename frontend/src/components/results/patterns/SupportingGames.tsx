@@ -1,3 +1,4 @@
+import { focusGame } from "../../../lib/gameFocus";
 import { BoxLink } from "../../explore/Games";
 import { supportingKeys } from "../../../lib/gameOrder";
 import { sortableColumns, type Sorting } from "./sortableColumns";
@@ -63,8 +64,7 @@ export default function SupportingGames({
     );
     if (!button) return;
     pending.current = false;
-    button.focus({ preventScroll: true });
-    button.scrollIntoView?.({ block: "center", inline: "nearest" });
+    focusGame(button);
   }, [target, games, full]);
   function returnTo(index: number) {
     pending.current = true;

@@ -1,3 +1,4 @@
+import { focusGame } from "../../lib/gameFocus";
 import {
   useLayoutEffect,
   useMemo,
@@ -206,8 +207,7 @@ export default function StudyAnswer({
     );
     if (!trigger) return;
     pending.current = false;
-    trigger.focus({ preventScroll: true });
-    trigger.scrollIntoView?.({ block: "center", inline: "nearest" });
+    focusGame(trigger);
   }, [returned, r]);
   const ranking = current.rank;
   const nouns: Record<string, string> = {

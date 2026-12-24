@@ -24,6 +24,39 @@ const a = {
   rows: [{ rank: 1 }, { rank: 2 }],
 } as GameResult;
 const b = { ...a, offset: 2, has_more: false, rows: [{ ...a.rows[1] }] };
+it("joins a paired drill only when each game and side matches its locator", async () => {
+  function batch(id: string, offset: number, team = 3, locator = id) {
+    return {
+      ...a,
+      offset,
+      drill: 0,
+      has_more: !offset,
+      request: { ...a.request, matchup: { kind: "matrix" } },
+      rows: [
+        {
+          team_id: 3,
+          game_ids: [locator],
+          sample: { performances: 2 },
+          value: [{ game_id: id, team_id: team }],
+        },
+      ],
+    } as GameResult;
+  }
+  const first = batch("a", 0);
+  next.mockResolvedValueOnce(batch("b", 1));
+  const result = await extend(first, signal);
+  expect(result.rows[0]).toMatchObject({ game_ids: ["a", "b"] });
+  for (const wrong of [
+    batch("a", 1),
+    batch("b", 1, 9),
+    batch("b", 1, 3, "x"),
+  ]) {
+    next.mockResolvedValueOnce(wrong);
+    await expect(extend(first, signal)).rejects.toMatchObject({
+      code: "generation_changed",
+    });
+  }
+});
 it("retains the cutoff tie and never treats a prefix as the selected population", async () => {
   next.mockResolvedValueOnce(b);
   expect(isComplete(a)).toBe(false);

@@ -1082,6 +1082,10 @@
 .pairedLog > div > button {
   text-align: left;
 }
+.pairedLog button[aria-current="true"] {
+  background: var(--accent-muted);
+  box-shadow: inset 3px 0 var(--accent);
+}
 .pairedLog > div:not(.spread) {
   border-bottom: 1px solid var(--line);
 }
