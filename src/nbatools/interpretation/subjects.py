@@ -15,7 +15,7 @@ from nbatools.data.identity.franchise import franchise_team_id
 from nbatools.data.identity.teammates import resolve_teammate
 from nbatools.interpretation.language import Clarification, Resolver, player_id
 from nbatools.interpretation.logic import bind_owners, player_predicate
-from nbatools.interpretation.measures import METRICS
+from nbatools.interpretation.measures import ALIASES, METRICS
 
 _HISTORICAL = {
     "SEA": ("OKC", 1996, 2007),
@@ -56,7 +56,9 @@ _PERSON = re.compile(
     r"(?: (as (?:an? )?(?:teammate|opponent)|on his team|while rostered|"
     r"(?:against|vs|versus) (?:them|him)))?(?!\S)"
 )
-# Grammar terms never initiate a name lookup. Unknown tokens remain for validation.
+# Whole names are protected before metric aliases are canonicalized. Treat
+# single-word aliases as grammar here too, so an all-player board doesn't
+# need to load the player directory to look for names like "points in".
 _RESERVED = set(
     (
         "at in to on by of his their he the an a and or not without for with both each where "
@@ -67,10 +69,10 @@ _RESERVED = set(
         "highest lowest most fewest best worst ascending descending top bottom win wins won loss "
         "lost losses victories defeats team teams players player season log stats statistics "
         "home away road neutral score scored league nba time times qualifying matching such "
-        "compare comparison over under at least more less than exactly on as injured "
+        "compare comparison over under at least more less than exactly on as injured minimum "
         "left right head clutch bench reserve starter starters rest rested rests"
     ).split()
-) | set(METRICS)
+).union(METRICS, ALIASES)
 
 
 @dataclass

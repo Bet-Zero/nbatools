@@ -12,6 +12,25 @@ def ask(text):
 
 
 @pytest.mark.parametrize(
+    ("question", "metric"),
+    [
+        (
+            "Who averaged the most points in wins with at least five assists in 2025–26, minimum 10 such games?",
+            "pts",
+        ),
+        ("Most rebounds in losses with at least 2 steals in 2024-25, minimum 8 games", "reb"),
+    ],
+)
+def test_unnamed_leaders_do_not_resolve_stat_words_as_players(question, metric):
+    def no_name(phrase):
+        pytest.fail(f"Unexpected player lookup for {phrase}")
+
+    request, _ = interpret(question, resolver=no_name)
+    assert request.metric == metric and request.rank == "desc"
+    assert not request.player_ids
+
+
+@pytest.mark.parametrize(
     "words",
     [
         "Maxey PPG w/o Embiid",

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections import OrderedDict
+from collections import OrderedDict, defaultdict
 from collections.abc import Iterable, Iterator, Mapping
 from concurrent.futures import Future
 from contextlib import contextmanager
@@ -301,10 +301,12 @@ def _player_ledger_seasons(
     inventory = _ledger_season_inventory(ledger)
     if not inventory:
         return {}, frozenset()
-    return {
-        player_id: frozenset(rows["season"].astype(str))
-        for player_id, rows in ledger.groupby("player_id", sort=False)
-    }, inventory
+    # The validated ledger already pairs IDs with seasons. One pass avoids
+    # building and converting a separate DataFrame for every historical ID.
+    memberships: dict[str, set[str]] = defaultdict(set)
+    for player_id, season in zip(ledger["player_id"], ledger["season"].astype(str), strict=True):
+        memberships[player_id].add(season)
+    return {key: frozenset(values) for key, values in memberships.items()}, inventory
 
 
 def _ledger_season_inventory(ledger: pd.DataFrame) -> frozenset[str]:
