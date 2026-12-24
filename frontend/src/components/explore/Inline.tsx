@@ -17,7 +17,7 @@ import {loadGames,type SampleRow} from "./logs"
 import {display,labels,splitInfo,follow,withOutcome,resultFilter} from "./split"
 import "./inline.css"
 
-type Props={wording:string;bookmarked:boolean;ask:(query:string)=>void;steps:{title:string;go:()=>void}[];result:GameResult;apply:(request:GameRequest)=>void;save:()=>void;edit:()=>void;back? :()=>void}
+type Props={manage?:React.ReactNode;wording:string;bookmarked:boolean;ask:(query:string)=>void;steps:{title:string;go:()=>void}[];result:GameResult;apply:(request:GameRequest)=>void;save:()=>void;edit:()=>void;back? :()=>void}
 const families:Record<string,string[]>={Compact:["pts","reb","ast"],Traditional:["pts","reb","ast","minutes","tov","stl","blk"],Shooting:["fgm","fga","fg_pct","fg3m","fg3a","fg3_pct","ftm","fta","ft_pct"],Advanced:["efg_pct","ts_pct","plus_minus"]}
 
 type Log={open:boolean;games?:Game[];error?:string}
@@ -46,7 +46,7 @@ function Quick({result,apply,edit,cancel}:Pick<Props,"result"|"apply"|"edit">&{c
  <button type="submit">Update answer</button><button type="button" onClick={edit}>Edit question in Guided</button><button type="button" onClick={cancel}>Cancel</button>
  </form>
 }
-export default function Inline({result,apply,save,edit,back,ask,wording,steps,bookmarked}:Props){
+export default function Inline({manage,result,apply,save,edit,back,ask,wording,steps,bookmarked}:Props){
  const {prefs,update,accent}=useContext(Settings)
  const q=result.request,{metric}=q
  const {rows,title,name,last,player,selected,outcome}=splitInfo(result)
@@ -105,7 +105,7 @@ export default function Inline({result,apply,save,edit,back,ask,wording,steps,bo
  grid={{columns:[{name:"Split",fixed:true},{name:"GP",fixed:true},...cols.map(k=>({name:labels[k]||k.toUpperCase()+"/G",featured:k===metric}))],
  rows:rows.map(({row,label})=>[label,String(row.sample.performances),...cols.map(k=>display(k===metric?row.value:row.line?.[k],k))])}}
  logs={{samples:rows,loaded:logs,load:item=>expand(item,false,true)}}/>}
- {panel==="more"&&<section className="subpanel"><h3>Answer style</h3>{cards.map(k=><button key={k} aria-pressed={card===k} onClick={()=>{undo(card);style(k)}}>{k}</button>)}{prior&&<button onClick={()=>{style(prior);undo("")}}>Undo style</button>}<button disabled={prefs.card===card} onClick={()=>update({card})}>Make default</button><h3>Table columns</h3>{Object.keys(families).map(k=><button key={k} aria-pressed={family===k} onClick={()=>setFamily(k)}>{k}</button>)}<button onClick={()=>menu("mine")}>Mine</button><button onClick={edit}>Guided search</button>
+ {panel==="more"&&<section className="subpanel"><h3>Answer style</h3>{cards.map(k=><button key={k} aria-pressed={card===k} onClick={()=>{undo(card);style(k)}}>{k}</button>)}{prior&&<button onClick={()=>{style(prior);undo("")}}>Undo style</button>}<button disabled={prefs.card===card} onClick={()=>update({card})}>Make default</button><h3>Table columns</h3>{Object.keys(families).map(k=><button key={k} aria-pressed={family===k} onClick={()=>setFamily(k)}>{k}</button>)}<button onClick={()=>menu("mine")}>Mine</button><button onClick={edit}>Guided search</button>{manage}
  {steps.length>0&&<><h3>Search steps</h3>{steps.map((step,i)=><button key={i} onClick={step.go}>{step.title}</button>)}</>}</section>}
  {panel==="mine"&&<section className="subpanel"><Columns initial={prefs.mine} options={[...new Set(Object.values(families).flat())]} apply={mine=>{update({mine});setFamily("Mine");menu("")}} cancel={()=>menu("more")}/></section>}
  </article>

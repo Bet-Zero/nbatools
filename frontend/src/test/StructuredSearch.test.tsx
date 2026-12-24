@@ -434,6 +434,7 @@ it("translates only on natural submit and reuses its resolved request when editi
   expect(posts[1]).toEqual([
     "/structured-query",
     {
+      generation: "local-one",
       request: {
         ...request,
         player_ids: null,

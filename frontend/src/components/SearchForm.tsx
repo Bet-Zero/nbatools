@@ -389,7 +389,6 @@ export default function SearchForm({ initial, onEdit, onSearch, busy,onText }: P
       <div className="guidedPreview">
       <b>{calculationLabel(request.calculation,request.period,request.metric)} · {metricLabel(request.metric,request.period)}</b>
       <p>{describeScope({...request,player_ids:identify(players,names?.players),team_ids:identify(teams,names?.teams),opponent_ids:identify(opponents,names?.teams),split_by_player:identify(compare,names?.players)?.[0],game_ids:games?games.split(","):null},names??undefined)}</p>
-      {onText&&<Button type="submit" value="text" disabled={resolvingNames||busy} size="sm">Edit as text</Button>}
       </div><div className={styles.grid}>
         <label>
           Source
@@ -943,6 +942,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy,onText }: P
       >
         {busy ? "Searching…" : "Search"}
       </Button>
+      {onText&&<Button type="submit" value="text" disabled={resolvingNames||busy} size="sm">Edit as text</Button>}
     </form>
   );
 }

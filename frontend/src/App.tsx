@@ -28,7 +28,7 @@ import SearchForm from "./components/SearchForm";
 import { Badge, Button } from "./design-system";
 import useSavedQueries from "./hooks/useSavedQueries";
 import useQueryHistory from "./hooks/useQueryHistory";
-import { questionFor } from "./storage/question";
+import { questionFor, withScope } from "./storage/question";
 import useSearch from "./hooks/useSearch";
 import { newRequest } from "./lib/search";
 import styles from "./App.module.css";
@@ -39,6 +39,7 @@ type Draft = { mode: Editor; revision: number; initial: ResolvedRequest };
 export default function App() {
   const settings=usePreferences()
   const [find,filter]=useState("")
+  const [reopened,reopen]=useState<Question|null>(null)
   const [removed,remember]=useState<SavedQuery>()
   const handoff=useRef<AbortController|null>(null)
   const [transfer,setTransfer]=useState("")
@@ -123,9 +124,10 @@ export default function App() {
     if(!isDefinition(draft))preserve(draft)
     loadDraft(definitionText(request))
   }
+  const pendingTransfer=!!transfer&&!transfer.startsWith("Definition loaded")
   function runGuided(request:ResolvedRequest){
-    if(transfer&&transfer!=="Definition loaded. Your original text is retained.")return
-    if(changing)void search({request},"edit")
+    if(pendingTransfer)return
+    if(changing)void search({request,generation:answer.generation},"edit")
     else void search({request})
   }
   function loadDraft(query: string) {
@@ -177,7 +179,7 @@ export default function App() {
     run: boolean,
     savedItem: SavedQuery | null = null,
   ) {
-    show("");setLoaded(savedItem);
+    show("");setLoaded(savedItem);reopen(item);notify("");
     if (item.request) {
       setDraft("");editSearch(item.request,true);
       if (run) void search({ request: item.request });
@@ -187,18 +189,23 @@ export default function App() {
     }
   }
   const compact = current && !("view" in current) && inline(current) ? current : null
+  const initialSize=source&&"request" in source?source.page_size:undefined
   const board=current&&!("view" in current)&&!compact&&!current.offset&&current.drill==null&&current.complete&&!current.request.split_by_player&&!current.request.end_season&&current.rows.length&&current.rows.every(row=>row.line)&&current.request.group_by===(current.request.subject??"player")&&!current.request.analysis?.within.length?current:null
-  const question = current && source ? questionFor(source) : {query:draft}
-  function home(){preserve(undefined);retain(undefined);setTransfer("");handoff.current?.abort();reset();show("");setLoaded(null);setBuilder(false);setDraft("");notify("")}
+  const question:Question = current && source ? withScope(questionFor(source),current) : {query:draft}
+  const moved = reopened?.query===question.query&&reopened.lastScope&&question.lastScope&&reopened.lastScope!==question.lastScope
+  const [updating,setUpdating]=useState(false)
+  function home(){reopen(null);preserve(undefined);retain(undefined);setTransfer("");handoff.current?.abort();reset();show("");setLoaded(null);setBuilder(false);setDraft("");notify("")}
   const duplicate=!!current&&saved.queries.some(item=>item.query===question.query&&JSON.stringify(question.request)===JSON.stringify(item.request))
   function bookmark(){
-    if(duplicate || saved.add({...question,label:question.query.slice(0,70)})) notify(duplicate?"Already saved":"Saved on this browser")
+    if(duplicate || saved.add({...question,label:question.query.slice(0,70)})) notify(duplicate?"Already saved":"Bookmarked")
   }
   const allowUpdate =
     loaded &&
-    Boolean(loaded.request) === !!question.request &&
+    (!loaded.request||question.request) &&
     saved.queries.find((item) => item.id === loaded.id);
 
+  const manage=<><h3>Saved work</h3><button onClick={()=>setSaving(question)}>Save a copy</button>
+    {allowUpdate&&<button onClick={()=>{setUpdating(true);setSaving(question)}}>Update saved</button>}</>
   return (
     <Settings.Provider value={settings}><AppShell
       header={
@@ -293,7 +300,7 @@ export default function App() {
               <Button
                 size="sm"
                 disabled={!question.query.trim()}
-                onClick={() => setSaving(question)}
+                onClick={() => {setUpdating(true);setSaving(question)}}
               >
                 Update saved
               </Button>
@@ -306,6 +313,7 @@ export default function App() {
           {revised(unresolved)&&<button onClick={()=>{const next=revised(unresolved)!;loadDraft(next);preserve(draft)}}>Remove “{unresolved}” and review</button>}
           <button onClick={()=>{handoff.current?.abort();setTransfer("")}}>Keep my independent draft</button></>}</div>}
           {builder&&!current&&!changing&&<Button size="sm" onClick={()=>setPair(!pair)}>{pair?"Return to builder":"Team matchups"}</Button>}
+          <div inert={pendingTransfer||undefined} hidden={pendingTransfer}>
           {builder&&!current&&pair&&<PairEditor busy={busy} run={runGuided}/>}
           {forms.map(({ mode, initial, revision }, index) => (
             <Activity
@@ -328,7 +336,7 @@ export default function App() {
                 />
               )}
             </Activity>
-          ))}
+          ))}</div>
         </div>
       }
       secondary={
@@ -336,7 +344,8 @@ export default function App() {
           {settings.blocked&&<p role="alert">Preferences are available for this session only.</p>}
           {drawer==="Preferences"&&<Preferences/>}
           {["Saved","Recent"].includes(drawer)&&<div className="explore"><input aria-label={"Find in "+drawer} placeholder={"Find in "+drawer} value={find} onChange={e=>filter(e.target.value)}/><button onClick={()=>{filter("");show("")}}>Close</button></div>}
-          {removed&&<button className="notice" onClick={()=>{if(saved.add(removed))remember(undefined)}}>Undo removal of {removed.label}</button>}
+          {removed&&<button className="notice" onClick={()=>{if(saved.restore(removed))remember(undefined)}}>Undo removal of {removed.label}</button>}
+          {saved.blocked&&<p role="alert">Saved questions could not be stored safely. Changes are session-only. Export a backup before leaving.</p>}
           {saved.error && !saving && <p role="alert">{saved.error}</p>}
           <div hidden={drawer!=="Saved"}><SavedQueries
             queries={saved.queries.filter(q=>[q.label,q.query,...q.tags].join(" ").toLowerCase().includes(find.toLowerCase()))}
@@ -346,18 +355,18 @@ export default function App() {
             onUpdate={saved.update}
             onDelete={id=>{if(saved.remove(id))remember(saved.queries.find(q=>q.id===id))}}
             onPin={saved.pin}
-            onClearAll={saved.clearAll}
+            total={saved.queries.length} onClearAll={()=>{if(saved.clearAll())remember(undefined)}}
             onExport={saved.exportJSON}
             onImport={saved.importJSON}
           />
           </div>{history.storageError && (
-            <p role="alert">History could not be stored in this browser.</p>
+            <p role="alert">Changes to Recent are session-only. Stored history could not be read or updated safely.</p>
           )}
           <div hidden={drawer!=="Recent"&&!!(drawer||current||builder||settings.prefs.home!=="Recent")}>{!history.history.length&&"No recent searches."}<QueryHistory
             entries={history.history.filter(q=>q.query.toLowerCase().includes(find.toLowerCase()))}
             onSelect={(item) => openQuestion(item, true)}
             onEdit={(item) => openQuestion(item, false)}
-            onClear={history.clearHistory}
+            total={history.history.length} onClear={history.clearHistory}
             onDelete={history.removeEntry}
             onSave={(item) => {
               setLoaded(null);
@@ -369,17 +378,17 @@ export default function App() {
       dialog={
         saving && (
           <SaveQueryDialog
-            editing={allowUpdate || null}
+            editing={updating&&allowUpdate || null}
             defaultQuery={saving.query}
             defaultRequest={saving.request}
             error={saved.error}
             onSave={(value) => {
-              if (saved.add(value)) {setSaving(null);show("Saved")}
+              if (saved.add({...value,lastScope:value.query===saving.query?saving.lastScope:undefined})) {setUpdating(false);setSaving(null);show("Saved")}
             }}
             onUpdate={(id, value) => {
-              if (saved.update(id, value)) setSaving(null);
+              if (saved.update(id, {...value,lastScope:value.query===saving.query?saving.lastScope:undefined})) {setUpdating(false);setSaving(null);notify("Saved question updated")}
             }}
-            onCancel={() => setSaving(null)}
+            onCancel={() => {setUpdating(false);setSaving(null)}}
           />
         )
       }
@@ -394,14 +403,15 @@ export default function App() {
             }}
           />
         )}
+        {moved&&<p role="status">Last run · {reopened.lastScope}. Now · {question.lastScope}.</p>}
         {notice&&<button className="notice" role="status" onClick={()=>notify("")}>{notice} ×</button>}
-        {busy && <><Loading /><button onClick={cancel}>Cancel</button></>}
+        {busy && <Pending prior={!!current} cancel={cancel}/>}
         {current&&(busy||failure)&&<strong>Previous answer</strong>}
         {failure && <SearchFailure issue={failure} onRetry={retry} />}
         {!current&&!builder&&failure?.problem?.kind==="wording"&&revised(failure.problem.clause)&&<button className="notice" onClick={()=>{const next=revised(failure.problem?.clause)!;loadDraft(next);preserve(draft)}}>Remove “{failure.problem.clause}” and review</button>}
         {current&&failure&&<button className="notice" onClick={cancel}>Return to previous answer</button>}
         {current &&
-          (board?<Board key={key} steps={steps} apply={request=>{notify("");void search({request,generation:board.generation},"edit")}} refresh={()=>void search({request:board.request})} result={board} wording={question.query} back={back} edit={()=>editSearch(board.request)} bookmarked={duplicate} save={bookmark} ask={query=>{setDraft(query);setLoaded(null);setBuilder(false);void search({query})}}/>:!("view" in current)&&current.matchup&&current.drill==null?<Matchups key={key} result={current}/>:compact?<Inline wording={source&&"query" in source?source.query:wordingFor(compact)} steps={steps} ask={query=>{setBuilder(false);setLoaded(null);setDraft(query);void search({query})}} key={key} result={compact} edit={()=>editSearch(compact.request)} bookmarked={duplicate} save={bookmark} back={back} apply={request=>{notify("");void search({request,generation:compact.generation},"edit")}}/>:"view" in current ? (
+          (board?<Board initialSize={initialSize} manage={manage} key={key} steps={steps} apply={request=>{notify("");void search({request,generation:board.generation},"edit")}} refresh={()=>void search({request:board.request})} result={board} wording={question.query} back={back} edit={()=>editSearch(board.request)} bookmarked={duplicate} save={bookmark} ask={query=>{setDraft(query);setLoaded(null);setBuilder(false);void search({query})}}/>:!("view" in current)&&current.matchup&&current.drill==null?<Matchups key={key} result={current}/>:compact?<Inline manage={manage} wording={source&&"query" in source?source.query:wordingFor(compact)} steps={steps} ask={query=>{setBuilder(false);setLoaded(null);setDraft(query);void search({query})}} key={key} result={compact} edit={()=>editSearch(compact.request)} bookmarked={duplicate} save={bookmark} back={back} apply={request=>{notify("");void search({request,generation:compact.generation},"edit")}}/>:"view" in current ? (
             <StudyAnswer
               result={current}
               onBack={back}
@@ -419,4 +429,10 @@ export default function App() {
       </div>
     </AppShell></Settings.Provider>
   );
+}
+
+function Pending({prior,cancel}:{prior:boolean;cancel:()=>void}){
+  const [show,reveal]=useState(false)
+  useEffect(()=>{const timer=setTimeout(()=>reveal(true),220);return ()=>clearTimeout(timer)},[])
+  return show?<div className="pending">{prior?<span role="status">Updating answer…</span>:<Loading/>}<Button onClick={cancel}>Cancel</Button></div>:null
 }

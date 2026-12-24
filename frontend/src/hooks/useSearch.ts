@@ -3,22 +3,22 @@ import { runSearch } from "../api/client";
 import { ApiRequestError } from "../api/requestError";
 import type { SearchResult } from "../api/study";
 import type { SearchInput } from "../api/search";
-import {questionFor} from "../storage/question"
-import {isDefinition,readDefinition} from "../lib/definitionText"
+import { questionFor } from "../storage/question";
+import { isDefinition, readDefinition } from "../lib/definitionText";
 import { sharedPage } from "../lib/answerLink";
 
 interface Snapshot {
-  key:string;
+  key: string;
   result: SearchResult;
   source: SearchInput;
   scroll?: number;
   focusIndex?: number;
   parent?: string;
-  ancestors?:string[];
+  ancestors?: string[];
 }
 
 interface Failure {
-  problem?:ApiRequestError["problem"];
+  problem?: ApiRequestError["problem"];
   message: string;
   code: string;
   page: SearchInput;
@@ -33,7 +33,7 @@ interface Options {
 
 export default function useSearch({ restore, record }: Options) {
   const [view, setView] = useState<Snapshot | null>(null);
-  const [steps,setSteps]=useState<{title:string;go:()=>void}[]>([])
+  const [steps, setSteps] = useState<{ title: string; go: () => void }[]>([]);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const active = useRef<AbortController | null>(null);
@@ -51,7 +51,11 @@ export default function useSearch({ restore, record }: Options) {
   function reset() {
     stop();
     setView(null);
-    if (window.location.hash.startsWith("#answer=")) {
+    setSteps([]);
+    if (
+      window.history.state?.nbaView ||
+      window.location.hash.startsWith("#answer=")
+    ) {
       window.history.replaceState(null, "", window.location.pathname);
     }
   }
@@ -68,7 +72,12 @@ export default function useSearch({ restore, record }: Options) {
           : undefined;
       (origin ?? region.current)?.focus({ preventScroll: true });
       if (!failure && view?.scroll != null) window.scrollTo?.(0, view.scroll);
-      else if (!failure&&region.current?.querySelector(".askLine")&&document.documentElement.scrollHeight>window.innerHeight)window.scrollTo?.(0,0)
+      else if (
+        !failure &&
+        region.current?.querySelector(".askLine") &&
+        document.documentElement.scrollHeight > window.innerHeight
+      )
+        window.scrollTo?.(0, 0);
       else if (
         !failure &&
         controls.current &&
@@ -80,15 +89,20 @@ export default function useSearch({ restore, record }: Options) {
     return () => cancelAnimationFrame(frame);
   }, [busy, view, failure]);
 
-  function displaySnapshot(entry:Snapshot){
-    const path=entry.ancestors??[]
-    setSteps(path.flatMap((id,i)=>{
-      const earlier=trail.current.get(id)
-      if(!earlier)return []
-      const title="query" in earlier.source?earlier.source.query:questionFor(earlier.source).query
-      return [{title,go:()=>window.history.go(i-path.length)}]
-    }))
-    setView(entry)
+  function displaySnapshot(entry: Snapshot) {
+    const path = entry.ancestors ?? [];
+    setSteps(
+      path.flatMap((id, i) => {
+        const earlier = trail.current.get(id);
+        if (!earlier) return [];
+        const title =
+          "query" in earlier.source
+            ? earlier.source.query
+            : questionFor(earlier.source).query;
+        return [{ title, go: () => window.history.go(i - path.length) }];
+      }),
+    );
+    setView(entry);
   }
 
   function show(
@@ -104,8 +118,14 @@ export default function useSearch({ restore, record }: Options) {
       key,
       result,
       source:
-        action === "edit" || action === "new" || action === "shared" || !view ? page : view.source,
-      ancestors:opening?[...view.ancestors??[],window.history.state?.nbaView].slice(-29):action==="page"?view?.ancestors:[],
+        action === "edit" || action === "new" || action === "shared" || !view
+          ? page
+          : view.source,
+      ancestors: opening
+        ? [...(view.ancestors ?? []), window.history.state?.nbaView].slice(-29)
+        : action === "page"
+          ? view?.ancestors
+          : [],
       parent: opening
         ? window.history.state?.nbaView
         : action === "page"
@@ -130,7 +150,8 @@ export default function useSearch({ restore, record }: Options) {
       if (!oldest.done) trail.current.delete(oldest.value);
     }
     displaySnapshot(entry);
-    if (action === "edit" || action === "new" || action === "shared") record?.(page, result);
+    if (action === "edit" || action === "new" || action === "shared")
+      record?.(page, result);
   }
 
   async function search(page: SearchInput, action: Action = "new") {
@@ -138,25 +159,36 @@ export default function useSearch({ restore, record }: Options) {
     const focusIndex = Array.from(
       region.current?.querySelectorAll("button") ?? [],
     ).findIndex((button) => button === document.activeElement);
-    if (action === "new") stop();
-    else {
-      stop();
-      if (action === "shared") setView(null);
-    }
+    stop();
+    if (action === "shared") setView(null);
     setBusy(true);
     const controller = new AbortController();
     active.current = controller;
     const timer = window.setTimeout(() => controller.abort(), 22_000);
     try {
-      if("query" in page&&isDefinition(page.query)){
-        try{page={request:readDefinition(page.query)}}
-        catch(e){throw new ApiRequestError(e instanceof Error?e.message:"Check the edited definition.","validation_error")}
+      if ("query" in page && isDefinition(page.query)) {
+        try {
+          page = { request: readDefinition(page.query) };
+        } catch (e) {
+          throw new ApiRequestError(
+            e instanceof Error ? e.message : "Check the edited definition.",
+            "validation_error",
+          );
+        }
       }
       const result = await runSearch(page, controller.signal);
       if (active.current !== controller) return;
       if (controller.signal.aborted)
         throw new DOMException("Timed out", "AbortError");
-      if(action==="edit"&&view&&view.result.generation!==result.generation)throw new ApiRequestError("Data changed. Run your edited search on the new version to continue.","generation_changed")
+      if (
+        action === "edit" &&
+        view &&
+        view.result.generation !== result.generation
+      )
+        throw new ApiRequestError(
+          "Data changed. Run your edited search on the new version to continue.",
+          "generation_changed",
+        );
       show(result, page, action, scroll, focusIndex);
     } catch (error) {
       if (active.current !== controller) return;
@@ -173,7 +205,8 @@ export default function useSearch({ restore, record }: Options) {
                 "invalid_response",
               );
       setFailure({
-        message: problem.message,problem:problem.problem,
+        message: problem.message,
+        problem: problem.problem,
         code: problem.code,
         page,
         action,
@@ -188,6 +221,15 @@ export default function useSearch({ restore, record }: Options) {
   }
 
   const navigate = useEffectEvent(() => {
+    const snapshot = trail.current.get(window.history.state?.nbaView);
+    if (snapshot) {
+      // Closing a detail within a shared link keeps the same URL and answer.
+      if (view?.key === snapshot.key) return;
+      stop();
+      restore(snapshot.source);
+      displaySnapshot(snapshot);
+      return;
+    }
     if (window.location.hash.startsWith("#answer=")) {
       const link = sharedPage(window.location.hash);
       if (link) {
@@ -206,15 +248,7 @@ export default function useSearch({ restore, record }: Options) {
       return;
     }
 
-    const snapshot = trail.current.get(window.history.state?.nbaView);
-    if (!snapshot) {
-      if (window.history.state?.nbaView) reset();
-      return;
-    }
-    stop();
-    if(view?.result===snapshot.result)return
-    restore(snapshot.source);
-    displaySnapshot(snapshot);
+    if (window.history.state?.nbaView) reset();
   });
 
   useEffect(() => {
@@ -239,7 +273,9 @@ export default function useSearch({ restore, record }: Options) {
   }
 
   return {
-    key:view?.key, steps,current: view?.result,
+    key: view?.key,
+    steps,
+    current: view?.result,
     source: view?.source,
     busy,
     failure,
@@ -247,7 +283,7 @@ export default function useSearch({ restore, record }: Options) {
     controls,
     search,
     reset,
-    cancel:stop,
+    cancel: stop,
     retry,
     back: view?.parent ? () => window.history.back() : undefined,
   };

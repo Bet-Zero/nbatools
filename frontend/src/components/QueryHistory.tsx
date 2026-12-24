@@ -8,6 +8,7 @@ interface Props {
   entries: QueryHistoryEntry[];
   onSelect: (item: QueryHistoryEntry) => void;
   onEdit: (item: QueryHistoryEntry) => void;
+  total?: number;
   onClear: () => void;
   onDelete?: (id: number) => void;
   onSave?: (item: QueryHistoryEntry) => void;
@@ -39,6 +40,7 @@ export default function QueryHistory({
   entries,
   onSelect,
   onEdit,
+  total = entries.length,
   onClear,
   onDelete,
   onSave,
@@ -69,6 +71,12 @@ export default function QueryHistory({
           </Button>
         }
       />
+      {confirm && (
+        <p role="status">
+          Clear all {total} recent searches, including hidden ones?{" "}
+          <button onClick={() => setConfirm(false)}>Cancel</button>
+        </p>
+      )}
       <div className={styles.list}>
         {entries.map((entry) => (
           <div key={entry.id} className={styles.item}>

@@ -436,10 +436,10 @@ export default function StudyBuilder({
         </Button>
       </div>
       {issue && <p role="alert">{issue}</p>}
-      {onText&&<Button type="submit" value="text" disabled={busy}>Edit as text</Button>}
       <Button type="submit" variant="primary" disabled={busy}>
         {busy ? "Calculating…" : "Run analysis"}
       </Button>
+      {onText&&<Button type="submit" value="text" disabled={busy}>Edit as text</Button>}
     </form>
   );
 }

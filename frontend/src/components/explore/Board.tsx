@@ -260,7 +260,7 @@ function Person({
 
 export default function Board({
   result,
-  save,bookmarked,
+  save,bookmarked,manage,initialSize,
   edit,
   ask,
   refresh,apply,steps,
@@ -268,7 +268,7 @@ export default function Board({
   back,
 }: {
   result: GameResult;
-  save: () => void;bookmarked:boolean;
+  save: () => void;bookmarked:boolean;manage?:React.ReactNode;initialSize?:number;
   edit: () => void;
   ask: (text: string) => void;
   refresh:()=>void;apply:(q:GameRequest)=>void;steps:{title:string;go:()=>void}[];
@@ -276,7 +276,7 @@ export default function Board({
   back?: () => void;
 }) {
   const { prefs, accent } = useContext(Settings);
-  const [size, resize] = usePresentation(result,"size",prefs.size),
+  const [size, resize] = usePresentation(result,"size",initialSize??prefs.size),
     [start, page] = usePresentation(result,"page",0);
   const { data, busy, error, changed, more, cancel } = useCollection(result, size);
   const resume=changed?<button onClick={refresh}>Run on latest data</button>:<button onClick={()=>more()}>Resume</button>
@@ -467,7 +467,7 @@ export default function Board({
               <Icon name="more"/>
             </button>
           </footer>
-          {panel==="more"&&<section className="subpanel"><button onClick={edit}>Edit conditions in Guided</button>
+          {panel==="more"&&<section className="subpanel"><button onClick={edit}>Edit conditions in Guided</button>{manage}
           {steps.length>0&&<><h3>Search steps</h3>{steps.map((step,i)=><button key={i} onClick={step.go}>{step.title}</button>)}</>}</section>}
           {panel === "share" &&
             (data.has_more ? (
@@ -537,7 +537,7 @@ export default function Board({
                 more(n);
               }}
             >
-              {pageSizes.map((n) => (
+              {[...new Set([...pageSizes,size])].sort((a,b)=>a-b).map((n) => (
                 <option key={n} value={n}>
                   {n} rows
                 </option>

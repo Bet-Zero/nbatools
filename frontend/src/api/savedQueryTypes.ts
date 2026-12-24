@@ -3,6 +3,8 @@ import type { ResolvedRequest } from "./study";
 export interface Question {
   /** Natural text or the display label for a structured question. */
   query: string;
+  /** Local comparison only. Never sent to the engine or placed in a link. */
+  lastScope?: string;
   /** A resolved request is present only for a structured save. */
   request?: ResolvedRequest;
 }

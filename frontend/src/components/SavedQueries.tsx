@@ -14,6 +14,7 @@ interface Props {
   onUpdate: (id: string, updates: Partial<SavedQueryInput>) => boolean | void;
   onDelete: (id: string) => void;
   onPin: (id: string) => void;
+  total?: number;
   onClearAll: () => void;
   onExport: () => string;
   onImport: (json: string) => number | void;
@@ -35,6 +36,7 @@ export default function SavedQueries({
   onUpdate,
   onDelete,
   onPin,
+  total = queries.length,
   onClearAll,
   onExport,
   onImport,
@@ -147,13 +149,13 @@ export default function SavedQueries({
               className={styles.importInput}
               onChange={handleImportFile}
             />
-            {queries.length > 0 && (
+            {total > 0 && (
               <>
                 <Button
                   type="button"
                   onClick={handleExport}
-                  aria-label={`Export ${queries.length} saved ${
-                    queries.length === 1 ? "query" : "queries"
+                  aria-label={`Export ${total} saved ${
+                    total === 1 ? "query" : "queries"
                   } as JSON`}
                   title="Export saved queries as JSON"
                   size="sm"
@@ -181,6 +183,12 @@ export default function SavedQueries({
         }
       />
 
+      {confirmClear && (
+        <p role="status">
+          This removes all {total} saved questions, including hidden ones.{" "}
+          <button onClick={() => setConfirmClear(false)}>Cancel</button>
+        </p>
+      )}
       {importStatus && (
         <div
           className={[
