@@ -1,6 +1,7 @@
 :root{--bg-page:#060606;--bg-card:#191919;--accent:#83baff;--accent-hover:#aad2ff;--accent-muted:color-mix(in srgb,var(--accent) 13%,transparent);--accent-glow:var(--accent-muted);--font-sans:Inter,Arial,sans-serif}
 .brand,.toplinks button,.explore button,.notice{background:none;border:0;font:inherit;color:inherit;cursor:pointer;min-height:44px}
 .brand{display:flex;align-items:center;font-size:1.1875rem;font-weight:700;letter-spacing:-.8px;gap:6px}
+.brand,.explore :is(h1,h2,h3,.heroValue,.researchValue,.featured){font-family:"DM Sans",var(--font-sans)}
 .toplinks{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 .toplinks button{font-size:0.8125rem;color:var(--text-secondary)}
 .toplinks button:last-child{font-size:1.5rem}
@@ -291,7 +292,8 @@
 .explore .evidence>nav button svg{flex-shrink:0}
 .hero .crest{flex-shrink:0}
 .hero .cardSubject .crest{max-width:100%;overflow-wrap:normal;word-break:normal;flex-shrink:0}
-.askLine .wording{overflow-wrap:anywhere}
+.askLine .wording{overflow-wrap:anywhere;text-wrap:pretty}
+@media(max-width:480px){.askLine{gap:0}.askLine>svg{margin-right:6px}.askLine .wording{padding-inline:0;letter-spacing:-.3px}}
 .hero h2,.heroValue{overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){
  .explore *,.researchPage *{scroll-behavior:auto;transition:none;animation:none}

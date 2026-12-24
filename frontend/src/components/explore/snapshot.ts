@@ -1,4 +1,5 @@
 import { panelSize, type Grid, type ImageScope } from "./image";
+import { snapshotFonts } from "./snapshotFonts";
 function node<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   text?: string,
@@ -206,6 +207,8 @@ export async function snapshot(
       throw Error(
         "This image does not fit. Select fewer columns or use a data file.",
       );
+    const fonts = await snapshotFonts();
+    if (fonts) root.prepend(node("style", fonts));
     const xml = new XMLSerializer().serializeToString(root);
     const svg =
       '<svg xmlns="http://www.w3.org/2000/svg" width="' +

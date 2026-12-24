@@ -497,6 +497,14 @@ def test_ui_assets_in_local_server(tmp_path, monkeypatch, filename):
     assert response.text == "<svg/>"
 
 
+def test_bundled_type_and_license_content_types(tmp_path):
+    from nbatools.http.api_ui import ui_asset_response
+
+    for file, mime in [("face.woff2", "font/woff2"), ("OFL.txt", "text/plain; charset=utf-8")]:
+        (tmp_path / file).write_bytes(b"example")
+        assert ui_asset_response(file, tmp_path) == (200, b"example", mime)
+
+
 def both(path, body, status=200):
     response = CLIENT.post(path, json=body)
     handler = _new_vercel_handler(path, method="POST")
