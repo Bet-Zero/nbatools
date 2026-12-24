@@ -1,7 +1,7 @@
-import {BoxLink} from "../explore/Games"
+import { BoxLink } from "../explore/Games";
 import SourceRecord from "./SourceRecord";
 import type { SearchPage } from "../../api/search";
-import {name,columnLabel,format} from "../../lib/studyDisplay"
+import { name, columnLabel, format, bounds } from "../../lib/studyDisplay";
 import type { StudyResult, StudyRow, Support } from "../../api/study";
 import { Button } from "../../design-system";
 import {
@@ -16,6 +16,7 @@ import ResultShell from "../results/primitives/ResultShell";
 import styles from "./Study.module.css";
 
 type Props = {
+  compact?: boolean;
   result: StudyResult;
   onOpen: (page: SearchPage) => void;
   onPage: (page: SearchPage) => void;
@@ -36,18 +37,19 @@ function Value({ r, k, row }: { r: StudyResult; k: string; row: StudyRow }) {
         ? "No exact value"
         : missing
           ? "Missing"
-        : row.values[k] === null
-          ? row.context.empty
-            ? "—"
-            : "Undefined"
-          : display(row.values[k])}
+          : row.values[k] === null
+            ? row.context.empty
+              ? "—"
+              : "Undefined"
+            : display(row.values[k])}
       {parts?.some((v) => v != null) && (
         <small>{parts.map((v) => v ?? "unknown").join(" / ")}</small>
       )}
       {unsure && (
         <small className={styles.warn}>
           {interval
-            ? (missing ? "Within " : "Possible ") + interval.map(display).join("–")
+            ? (missing ? "Within " : "Possible ") +
+              bounds(interval, c.unit, c.precision)
             : "May change"}
         </small>
       )}
@@ -72,7 +74,7 @@ function Abbreviated({ row, shape }: { row: StudyRow; shape?: Shape }) {
             const display = (x: number | string | null) =>
               typeof x === "number" ? Number(x.toFixed(5)) : (x ?? "—");
             const value = interval
-              ? "within " + interval.map(display).join("–")
+              ? "within " + bounds(interval, "number", 5)
               : row.evidence.uncertain_measures.includes(k)
                 ? "no exact value"
                 : display(v);
@@ -94,14 +96,16 @@ function Abbreviated({ row, shape }: { row: StudyRow; shape?: Shape }) {
 }
 
 function Evidence({
-  result,record,
+  result,
+  record,
   sources,
 }: {
-  result:StudyResult;record: Support;
+  result: StudyResult;
+  record: Support;
   sources: Map<string, Shape>;
 }) {
   const g = record.game;
-  const stage=result.request.stages.find(s=>s.name===record.stage)
+  const stage = result.request.stages.find((s) => s.name === record.stage);
   return (
     <article className={styles.box}>
       <strong>
@@ -109,7 +113,21 @@ function Evidence({
         {g && " · " + g.game_date + " · " + (g.player_name ?? g.team_abbr)}
       </strong>
       {g && <SourceRecord record={record} game={g} />}
-      {g&&stage?.kind==="games"&&<BoxLink game={g} games={[g]} result={{generation:result.generation,request:stage,caption:record.stage+" · "+describeStage(stage,sources.get(record.stage))+(result.support?.scope?" · "+result.support.scope:"")}}/>}
+      {g && stage?.kind === "games" && (
+        <BoxLink
+          game={g}
+          games={[g]}
+          result={{
+            generation: result.generation,
+            request: stage,
+            caption:
+              record.stage +
+              " · " +
+              describeStage(stage, sources.get(record.stage)) +
+              (result.support?.scope ? " · " + result.support.scope : ""),
+          }}
+        />
+      )}
       {record.rating && <Abbreviated row={record.rating} />}
       {record.links?.map((l) => (
         <div key={l.stage}>
@@ -123,6 +141,7 @@ function Evidence({
 
 export default function StudyAnswer({
   result: r,
+  compact,
   onBack,
   onOpen,
   onPage,
@@ -159,6 +178,7 @@ export default function StudyAnswer({
   ];
   const columns = [
     ...new Set([
+      ...(compact && r.columns.games ? ["games"] : []),
       ...preferred.filter((v): v is string => !!v),
       ...Object.keys(r.columns),
     ]),
@@ -166,6 +186,143 @@ export default function StudyAnswer({
   const inspect = (i: number) => onOpen({ ...page, drill: i });
   const move = (offset: number) =>
     onPage({ ...page, offset, drill: r.drill ?? undefined });
+  const definitions = (
+    <>
+      <div className={styles.header}>
+        <div className={styles.row}>
+          <h2>
+            {r.drill != null
+              ? name(r.rows[0])
+              : r.group_count === 0
+                ? r.complete
+                  ? "No qualifying groups"
+                  : "No confirmed groups"
+                : r.group_count.toLocaleString() +
+                  " " +
+                  (r.group_count === 1 ? noun : noun + "s")}
+          </h2>
+          <span>Definitions v{r.definition_version}</span>
+        </div>
+        {r.request.stages.slice(0, r.stages.indexOf(note)).map((s) => (
+          <p key={s.name}>
+            <b>{s.name}</b> · {sampleScope(s, sources.get(s.name))}
+          </p>
+        ))}
+        <p>{describeStage(current, sources.get(current.name))}</p>
+        <nav aria-label="Analysis steps" className={styles.row}>
+          {r.stages.map((s, i) => (
+            <Button
+              size="sm"
+              key={s.name}
+              aria-current={s.name === r.view ? "step" : undefined}
+              variant={s.name === r.view ? "primary" : "secondary"}
+              onClick={() => {
+                if (s.name !== r.view || r.drill != null)
+                  onOpen({ ...page, view: s.name });
+              }}
+              aria-disabled={s.name === r.view && r.drill == null}
+            >
+              {i + 1}. {s.name} · {s.groups}
+            </Button>
+          ))}
+        </nav>
+      </div>
+      {(!r.complete || !!r.notes.length) && (
+        <div role="note" className={r.complete ? styles.hint : styles.notice}>
+          {!r.complete && (
+            <strong>
+              Partial coverage ·{" "}
+              {!r.membership_complete
+                ? "The qualifying groups may change."
+                : r.rank_complete === false
+                  ? "Membership confirmed. Ranks or ties may change."
+                  : r.rank_complete
+                    ? "Ranks confirmed. Check the marked values."
+                    : "Membership confirmed. Check the marked values."}
+            </strong>
+          )}
+          {r.notes.map((n, i) => (
+            <p key={i}>{n}</p>
+          ))}
+          {!!r.withheld?.length && (
+            <p>
+              Withheld from this calculation · {r.withheld.map(name).join(", ")}
+              .
+            </p>
+          )}
+          {!!r.possible_entrants.length && (
+            <p>
+              Possible additions include{" "}
+              {r.possible_entrants.map(name).join(", ")}.
+            </p>
+          )}
+        </div>
+      )}
+      <details className={styles.section}>
+        <summary>Samples, exclusions and definitions</summary>
+        <div className={styles.stack}>
+          {r.stages.map((s, i) => (
+            <div key={s.name} className={styles.box}>
+              <strong>
+                {s.name} · {s.groups} groups ·{" "}
+                {s.complete ? "Confirmed" : "Partial"}
+                {s.cutoff && " · through " + s.cutoff}
+              </strong>
+              <p>{describeStage(r.request.stages[i], sources.get(s.name))}</p>
+              {Object.entries(s.excluded).map(([key, n]) =>
+                n > 0 ? (
+                  <p key={key}>
+                    {readable(key)} · {n}
+                  </p>
+                ) : null,
+              )}
+              {s.notes.map((text, j) => (
+                <p key={j}>{text}</p>
+              ))}
+            </div>
+          ))}
+          {Object.entries(r.columns).map(([k, c]) => (
+            <p key={k}>
+              <strong>
+                {columnLabel(r, k)} · {c.unit}
+              </strong>{" "}
+              {c.definition}
+              {c.denominator ? " · Basis " + c.denominator : ""}
+            </p>
+          ))}
+          <p>
+            Source through {r.cutoff} · {r.generation}. A link reopens this
+            version if it is still current. Saved searches use the latest
+            available data.
+          </p>
+        </div>
+      </details>
+      {Object.entries(r.unmatched).map(([key, items]) =>
+        items.length ? (
+          <details className={styles.section} key={key}>
+            <summary>
+              {note.excluded[key + "_unmatched"]} unmatched in {key}
+            </summary>
+            <p>
+              {items.map(name).join(", ")}
+              {items.length < note.excluded[key + "_unmatched"] ? " …" : ""}.
+              Open {key} to inspect that sample.
+            </p>
+          </details>
+        ) : null,
+      )}
+      {!compact && (
+        <ResultActions
+          result={r}
+          graphic={
+            r.drill != null
+              ? name(r.rows[0])
+              : r.group_count + " " + (r.group_count === 1 ? noun : noun + "s")
+          }
+        />
+      )}
+    </>
+  );
   return (
     <ResultShell>
       <section aria-label="Analysis result" className={styles.answer}>
@@ -176,127 +333,13 @@ export default function StudyAnswer({
             </Button>
           </div>
         )}
-        <div className={styles.header}>
-          <div className={styles.row}>
-            <h2>
-              {r.drill != null
-                ? name(r.rows[0])
-                : r.group_count === 0
-                  ? r.complete
-                    ? "No qualifying groups"
-                    : "No confirmed groups"
-                  : r.group_count.toLocaleString() +
-                    " " +
-                    (r.group_count === 1 ? noun : noun + "s")}
-            </h2>
-            <span>Definitions v{r.definition_version}</span>
-          </div>
-          {r.request.stages.slice(0, r.stages.indexOf(note)).map((s) => (
-            <p key={s.name}>
-              <b>{s.name}</b> · {sampleScope(s, sources.get(s.name))}
-            </p>
-          ))}
-          <p>{describeStage(current, sources.get(current.name))}</p>
-          <nav aria-label="Analysis steps" className={styles.row}>
-            {r.stages.map((s, i) => (
-              <Button
-                size="sm"
-                key={s.name}
-                aria-current={s.name === r.view ? "step" : undefined}
-                variant={s.name === r.view ? "primary" : "secondary"}
-                onClick={() => {
-                  if (s.name !== r.view || r.drill != null)
-                    onOpen({ ...page, view: s.name });
-                }}
-                aria-disabled={s.name === r.view && r.drill == null}
-              >
-                {i + 1}. {s.name} · {s.groups}
-              </Button>
-            ))}
-          </nav>
-        </div>
-        {(!r.complete || !!r.notes.length) && (
-          <div role="note" className={r.complete ? styles.hint : styles.notice}>
-            {!r.complete && (
-              <strong>
-                Partial coverage ·{" "}
-                {!r.membership_complete
-                  ? "The qualifying groups may change."
-                  : r.rank_complete === false
-                    ? "Membership confirmed. Ranks or ties may change."
-                    : r.rank_complete
-                      ? "Ranks confirmed. Check the marked values."
-                      : "Membership confirmed. Check the marked values."}
-              </strong>
-            )}
-            {r.notes.map((n, i) => (
-              <p key={i}>{n}</p>
-            ))}
-            {!!r.withheld?.length && (
-              <p>Withheld from this calculation · {r.withheld.map(name).join(", ")}.</p>
-            )}
-            {!!r.possible_entrants.length && (
-              <p>
-                Possible additions include{" "}
-                {r.possible_entrants.map(name).join(", ")}.
-              </p>
-            )}
-          </div>
+        {compact && (
+          <details className={styles.section}>
+            <summary>What counted?</summary>
+            <div className={styles.stack}>{definitions}</div>
+          </details>
         )}
-        <details className={styles.section}>
-          <summary>Samples, exclusions and definitions</summary>
-          <div className={styles.stack}>
-            {r.stages.map((s, i) => (
-              <div key={s.name} className={styles.box}>
-                <strong>
-                  {s.name} · {s.groups} groups ·{" "}
-                  {s.complete ? "Confirmed" : "Partial"}
-                  {s.cutoff && " · through " + s.cutoff}
-                </strong>
-                <p>{describeStage(r.request.stages[i], sources.get(s.name))}</p>
-                {Object.entries(s.excluded).map(([key, n]) =>
-                  n > 0 ? (
-                    <p key={key}>
-                      {readable(key)} · {n}
-                    </p>
-                  ) : null,
-                )}
-                {s.notes.map((text, j) => (
-                  <p key={j}>{text}</p>
-                ))}
-              </div>
-            ))}
-            {Object.entries(r.columns).map(([k, c]) => (
-              <p key={k}>
-                <strong>
-                  {columnLabel(r, k)} · {c.unit}
-                </strong>{" "}
-                {c.definition}
-                {c.denominator ? " · Basis " + c.denominator : ""}
-              </p>
-            ))}
-            <p>
-              Source through {r.cutoff} · {r.generation}. A link reopens this
-              version if it is still current. Saved searches use the latest
-              available data.
-            </p>
-          </div>
-        </details>
-        {Object.entries(r.unmatched).map(([key, items]) =>
-          items.length ? (
-            <details className={styles.section} key={key}>
-              <summary>
-                {note.excluded[key + "_unmatched"]} unmatched in {key}
-              </summary>
-              <p>
-                {items.map(name).join(", ")}
-                {items.length < note.excluded[key + "_unmatched"] ? " …" : ""}.
-                Open {key} to inspect that sample.
-              </p>
-            </details>
-          ) : null,
-        )}
-        <ResultActions result={r} graphic={r.drill!=null?name(r.rows[0]):r.group_count+" "+(r.group_count===1?noun:noun+"s")} />
+        {!compact && definitions}
         {!!r.rows.length && (
           <div
             className={styles.scroll}
@@ -403,7 +446,7 @@ export default function StudyAnswer({
             </table>
           </div>
         )}
-        {r.rows.length === 1 && r.rows[0].evidence.outcomes && (
+        {!compact && r.rows.length === 1 && r.rows[0].evidence.outcomes && (
           <details className={styles.section}>
             <summary>Possible combinations</summary>
             <ul>
@@ -412,7 +455,10 @@ export default function StudyAnswer({
                   {Object.entries(values)
                     .map(([k, v]) => {
                       const c = r.columns[k];
-                      const value = v === null ? "undefined" : format(v, c.unit, c.precision);
+                      const value =
+                        v === null
+                          ? "undefined"
+                          : format(v, c.unit, c.precision);
                       return columnLabel(r, k) + " " + value;
                     })
                     .join(" · ")}
@@ -446,7 +492,12 @@ export default function StudyAnswer({
             <h3>Supporting records · {r.support.count}</h3>
             <div className={styles.records}>
               {r.support.records.map((record, i) => (
-                <Evidence key={i} result={r} record={record} sources={sources} />
+                <Evidence
+                  key={i}
+                  result={r}
+                  record={record}
+                  sources={sources}
+                />
               ))}
             </div>
           </>
@@ -484,7 +535,7 @@ export default function StudyAnswer({
                   })
                 }
               >
-                {[...new Set([5, 10, 20, 50, r.page_size])]
+                {[...new Set([5, 10, 20, 25, 50, r.page_size])]
                   .sort((a, b) => a - b)
                   .map((n) => (
                     <option key={n}>{n}</option>

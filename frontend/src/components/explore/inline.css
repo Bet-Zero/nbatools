@@ -148,3 +148,20 @@
 .gameBox .pan th:first-child{max-width:155px;white-space:normal}
 .gameBox .pan thead th{min-width:40px}
 @media(max-width:500px){.gameBox{padding:12px}.gameBox .pan th:first-child{min-width:104px;max-width:117px}.gameBox .pan th:first-child small{line-height:1.1}.gameBox .pan thead th:not(:first-child){min-width:35px}.gameBox .pan :is(td,th){padding:4px}}
+.researchPage,.researchEvidence{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.researchValue{display:flex;flex-direction:column;align-items:flex-start;font-size:20px;gap:6px;font-weight:600;line-height:1.24}
+.researchHero:after{opacity:.1}
+.researchHero h2{margin-top:8px;display:block}
+.researchHero .caution{padding:0;font-size:13px;color:var(--ink);font-weight:600}
+.researchHero .heroValue strong{font-size:34px;letter-spacing:-1.4px}
+.researchMetrics,.alternatives{display:grid;gap:6px;padding-block:6px}
+.researchMetrics>div{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+.researchMetrics b{color:var(--ink);font-size:18px}
+.alternatives div{font-size:14px;border-top:1px solid var(--line);padding-top:5px}
+.stepList{display:flex;flex-wrap:wrap;gap:3px 10px;align-items:center;margin:5px 0 15px}
+.stepList button{padding:4px 9px;background:var(--bg-card);font-size:12px;border-radius:11px}
+.stepList [aria-current=step]{color:var(--ink);background:var(--accent-muted);font-weight:600}
+.stepList button:disabled{cursor:default}
+.pending{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:14px}
+
+.stepList button[aria-current=step]:disabled{opacity:1;color:var(--ink);-webkit-text-fill-color:currentColor}

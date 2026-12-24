@@ -1,0 +1,246 @@
+import { useState, type ReactNode } from "react";
+import type { SearchResult, ResolvedRequest } from "../../api/study";
+import type { SearchPage } from "../../api/search";
+import { countData } from "../../lib/collection";
+import { readable } from "../../lib/studies";
+import { definitionText } from "../../lib/definitionText";
+import { FullSelection } from "../ResultActions";
+import PageActions from "../PageActions";
+import GameAnswer, { GameHeadline } from "../results/patterns/GameAnswer";
+import StudyAnswer from "../study/StudyAnswer";
+import QueryBar from "../QueryBar";
+import Icon from "./Icon";
+import StudyHeadline from "./StudyHeadline";
+import QuickStudy from "./QuickStudy";
+import QuickBoard from "./QuickBoard";
+import { follow } from "./split";
+
+type Props = {
+  result: SearchResult;
+  wording: string;
+  english?: string;
+  onOpen: (page: SearchPage) => void;
+  onPage: (page: SearchPage) => void;
+  ask: (query: string) => void;
+  apply: (q: ResolvedRequest) => void;
+  back?: () => void;
+  edit: () => void;
+  bookmarked: boolean;
+  save: () => void;
+  manage: ReactNode;
+  steps: { title: string; go: () => void }[];
+};
+export default function Research({
+  result: r,
+  wording,
+  english,
+  onOpen,
+  onPage,
+  ask,
+  apply,
+  back,
+  edit,
+  bookmarked,
+  save,
+  manage,
+  steps,
+}: Props) {
+  const [panel, open] = useState("");
+  const [draft, write] = useState(english ?? definitionText(r.request));
+  const [text, type] = useState(""),
+    [problem, fail] = useState("");
+  const study = "view" in r;
+  const show = (k: string) => open(panel === k ? "" : k);
+  const close = () => open("");
+  const nested =
+    r.drill != null || (study && r.request.stages.at(-1)?.name !== r.view);
+  const label = study
+    ? nested
+      ? "Viewing " + readable(r.view)
+      : "Analysis"
+    : "Search";
+  return (
+    <div className="researchPage">
+      <div className="explore">
+        {panel === "question" ? (
+          <>
+            <QueryBar
+              value={draft}
+              onChange={write}
+              onSubmit={ask}
+              actionLabel="Search"
+              disabled={false}
+            />
+            <button onClick={close}>Cancel</button>
+          </>
+        ) : (
+          <div className="askLine">
+            {back ? (
+              <button aria-label="Previous answer" onClick={back}>
+                <Icon name="back" />
+              </button>
+            ) : (
+              <Icon name="search" size={18} />
+            )}
+            <button className="wording" onClick={() => show("question")}>
+              {wording}
+            </button>
+            <button aria-label="Quick edit" onClick={() => show("quick")}>
+              <Icon name="edit" />
+            </button>
+          </div>
+        )}
+        {panel === "quick" &&
+          (study ? (
+            <QuickStudy
+              initial={r.request}
+              view={r.view}
+              apply={apply}
+              edit={edit}
+              cancel={close}
+            />
+          ) : (
+            <QuickBoard result={r} apply={apply} edit={edit} cancel={close} />
+          ))}
+      </div>
+      <div className="layout">
+        <div className="explore">
+          <article className="answerCard">
+            {study ? (
+              <StudyHeadline result={r} wording={wording} />
+            ) : (
+              <GameHeadline result={r} />
+            )}
+            <footer>
+              <small>Through {r.cutoff}</small>
+              <button
+                aria-label="Save query"
+                aria-pressed={bookmarked}
+                onClick={save}
+              >
+                <Icon name="bookmark" filled={bookmarked} />
+              </button>
+              <button
+                aria-label="Share"
+                aria-expanded={panel === "share"}
+                onClick={() => show("share")}
+              >
+                <Icon name="share" />
+              </button>
+              <button
+                aria-label="More options"
+                aria-expanded={panel === "more"}
+                onClick={() => show("more")}
+              >
+                <Icon name="more" />
+              </button>
+            </footer>
+            {panel === "share" &&
+              (countData(r).total > 0 ? (
+                <FullSelection result={r} close={close} />
+              ) : (
+                <div className="subpanel">
+                  <PageActions result={r} />
+                  <button onClick={close}>Close</button>
+                </div>
+              ))}
+            {panel === "more" && (
+              <section className="subpanel">
+                <button onClick={edit}>Edit search</button>
+                <button onClick={() => show("question")}>Edit question</button>
+                {manage}
+                {steps.length > 0 && (
+                  <>
+                    <h3>Search steps</h3>
+                    {steps.map((s, i) => (
+                      <button key={i} onClick={s.go}>
+                        {s.title}
+                      </button>
+                    ))}
+                  </>
+                )}
+                <h3>Current page</h3>
+                <PageActions result={r} />
+              </section>
+            )}
+          </article>
+        </div>
+        <div className="researchEvidence">
+          {study && r.stages.length > 1 && (
+            <div className="explore">
+              <h3>{label}</h3>
+              <nav className="stepList" aria-label="Inspect analysis steps">
+                {r.stages.map((s, i) => (
+                  <button
+                    key={s.name}
+                    aria-current={s.name === r.view ? "step" : undefined}
+                    disabled={s.name === r.view && r.drill == null}
+                    onClick={() =>
+                      onOpen({
+                        request: r.request,
+                        generation: r.generation,
+                        view: s.name,
+                        page_size: r.page_size,
+                      })
+                    }
+                  >
+                    {i + 1}. {readable(s.name)} · {s.groups}
+                  </button>
+                ))}
+              </nav>
+            </div>
+          )}
+          {study ? (
+            <StudyAnswer result={r} onOpen={onOpen} onPage={onPage} compact />
+          ) : (
+            <GameAnswer result={r} onOpen={onOpen} onPage={onPage} compact />
+          )}
+          <div className="explore">
+            <button
+              onClick={() => show("follow")}
+              aria-expanded={panel === "follow"}
+            >
+              <Icon name="follow" size={16} /> Follow up
+            </button>
+            {panel === "follow" &&
+              (study ? (
+                <QuickStudy
+                  initial={r.request}
+                  view={r.view}
+                  apply={apply}
+                  edit={edit}
+                  cancel={close}
+                />
+              ) : (
+                <form
+                  className="subpanel"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const next = follow(r.request, text);
+                    if (next) apply(next);
+                    else
+                      fail(
+                        "Choose an outcome or a measure, or edit all conditions in Guided.",
+                      );
+                  }}
+                >
+                  <label>
+                    Follow up
+                    <input
+                      value={text}
+                      onChange={(e) => type(e.target.value)}
+                    />
+                  </label>
+                  <button>Apply</button>
+                  <button type="button" onClick={edit}>
+                    Guided search
+                  </button>
+                  {problem && <p role="alert">{problem}</p>}
+                </form>
+              ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

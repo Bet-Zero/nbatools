@@ -218,7 +218,7 @@ def test_milestone_and_after_date_from_raw_running_total(restored_data):
     assert all(x["links"][0]["row"]["values"]["reached"] == "2023-01-16" for x in records)
 
 
-def top_teams(root, season, metric):
+def top_teams(root, season, metric, cutoff=5):
     ratings = list(raw(root, "team_season_advanced", season))
     scores = {x["team_id"]: Fraction(x[metric]) for x in ratings}
     descending = metric == "off_rating"
@@ -226,7 +226,7 @@ def top_teams(root, season, metric):
     def rank(score):
         return 1 + sum((v > score if descending else v < score) for v in scores.values())
 
-    return {k: v for k, v in scores.items() if rank(v) <= 5}
+    return {k: v for k, v in scores.items() if rank(v) <= cutoff}
 
 
 def test_tied_fifth_defenses_and_paging_from_original_opponents(restored_data):
@@ -273,22 +273,25 @@ def test_tied_fifth_defenses_and_paging_from_original_opponents(restored_data):
 
 
 @pytest.mark.parametrize(
-    "metric,stat,start,end,threshold,assists,floor,n",
+    "metric,stat,start,end,threshold,assists,cutoff,floor,n",
     [
-        ("def_rating", "pts", 2018, 2023, 25, 0, 5, 15),
-        ("def_rating", "pts", 2018, 2023, 25, 7, 5, 3),
-        ("off_rating", "reb", 2019, 2022, 9, 0, 6, 13),
+        ("def_rating", "pts", 2018, 2023, 25, 0, 5, 5, 15),
+        ("def_rating", "pts", 2018, 2023, 25, 7, 5, 5, 3),
+        ("def_rating", "pts", 2018, 2023, 25, 7, 5, 10, 3),
+        ("def_rating", "pts", 2018, 2023, 25, 7, 4, 10, 1),
+        ("def_rating", "pts", 2018, 2023, 25, 7, 6, 10, 3),
+        ("off_rating", "reb", 2019, 2022, 9, 0, 5, 6, 13),
     ],
 )
 def test_second_summary_against_independent_player_seasons(
-    restored_data, metric, stat, start, end, threshold, assists, floor, n
+    restored_data, metric, stat, start, end, threshold, assists, cutoff, floor, n
 ):
     # Bound every rounded-zero appearance both ways without relying on the
     # engine's classification. The thresholds below are settled either way.
     qualified = defaultdict(dict)
     for year in range(start, end + 1):
         season = f"{year}-{(year + 1) % 100:02d}"
-        opponents = top_teams(restored_data, season, metric)
+        opponents = top_teams(restored_data, season, metric, cutoff)
         by_player = defaultdict(list)
         for row in raw(restored_data, "player_game_stats", season):
             if row["opponent_team_id"] in opponents:
@@ -312,7 +315,8 @@ def test_second_summary_against_independent_player_seasons(
     q, _ = interpret(
         f"Which players averaged {threshold}+ {stat}"
         + (" and 7+ assists" if assists else "")
-        + (" against top 5 defenses" if metric == "def_rating" else " against top 5 offenses")
+        + f" against top {cutoff} "
+        + ("defenses" if metric == "def_rating" else "offenses")
         + f" in at least 3 seasons from {start}-{(start + 1) % 100:02d} through {end}-{(end + 1) % 100:02d} minimum {floor} games per season?"
     )
     result = answer(Page(request=q, page_size=50))
@@ -325,6 +329,33 @@ def test_second_summary_against_independent_player_seasons(
     assert small["rows"] == result["rows"][:1] and small["has_more"]
     assert {x["row"]["keys"]["season"] for x in small["support"]["links"]} == set(qualified[pid])
     assert small["support"]["count"] == sum(map(len, qualified[pid].values()))
+    if floor == 10 and cutoff == 5:
+        # Check the actual game membership as well as the intermediate sets.
+        for size in (1, 7, 50):
+            for stage in q.stages:
+                view = answer(
+                    Page(request=q, generation=restored_data.name, view=stage.name, page_size=size)
+                )
+                assert view["stages"] == result["stages"]
+                if stage == q.stages[-1]:
+                    assert view["rows"] == result["rows"][:size]
+        for i, row in enumerate(result["rows"]):
+            expected_games = qualified[row["keys"]["player"]]
+            wanted = {g["game_id"] for games in expected_games.values() for g in games}
+            actual = []
+            while len(actual) < len(wanted):
+                drill = answer(
+                    Page(
+                        request=q,
+                        generation=restored_data.name,
+                        drill=i,
+                        page_size=50,
+                        offset=len(actual),
+                    )
+                )
+                assert drill["support"]["records"]
+                actual.extend(r["game"]["game_id"] for r in drill["support"]["records"])
+            assert len(actual) == len(wanted) and set(actual) == wanted
 
 
 def test_individual_best_stretches_and_both_sides_of_a_move(restored_data):

@@ -34,3 +34,34 @@ export function format(
   if (unit === "percentage points") return v.toFixed(2) + " pp";
   return v.toLocaleString("en-US", { maximumFractionDigits: precision });
 }
+
+/** Rounding cannot turn a non-zero uncertainty interval into an exact value. */
+export function bounds(
+  range: [string | number, string | number],
+  unit: string,
+  precision: number,
+) {
+  let values = range.map((v) => format(v, unit, precision));
+  if (range[0] !== range[1] && values[0] === values[1]) {
+    const isRate = unit === "fraction" || unit === "relative change";
+    values = range.map((v) =>
+      typeof v !== "number" ? v : isRate ? String(100 * v) + "%" : String(v),
+    );
+  }
+  return values.join("–");
+}
+
+export function histories(
+  r: StudyResult,
+  row: import("../api/study").StudyRow,
+) {
+  return (row.evidence.outcomes ?? []).map((outcome) =>
+    Object.entries(outcome)
+      .map(([k, v]) => {
+        const c = r.columns[k];
+        if (!c) return readable(k) + " " + (v ?? "—");
+        return columnLabel(r, k) + " " + format(v, c.unit, c.precision);
+      })
+      .join(" · "),
+  );
+}

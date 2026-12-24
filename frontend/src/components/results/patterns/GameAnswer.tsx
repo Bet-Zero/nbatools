@@ -75,13 +75,19 @@ function totalText(result: GameResult, row: ResultRow) {
   const key = "total_" + result.request.metric;
   const range = row.evidence?.value_ranges[key];
   if (range && row.evidence?.uncertain_measures.includes(key))
-    return (row.evidence.missing?.includes(key) ? "Within " : "Possible ") +
-      range.map(amount).join("–");
+    return (
+      (row.evidence.missing?.includes(key) ? "Within " : "Possible ") +
+      range.map(amount).join("–")
+    );
   return row.sample.total == null ? "" : amount(row.sample.total);
 }
 function sampleText(result: GameResult, sample: Sample, row?: ResultRow) {
   const { metric, calculation, basis } = result.request;
-  const total = row ? totalText(result, row) : sample.total == null ? "" : amount(sample.total);
+  const total = row
+    ? totalText(result, row)
+    : sample.total == null
+      ? ""
+      : amount(sample.total);
   if (basis === "lineup")
     return (
       "Five players · " + amount(sample.totals?.minutes) + " lineup minutes"
@@ -99,9 +105,7 @@ function sampleText(result: GameResult, sample: Sample, row?: ResultRow) {
       amount(sample.wins) + "–" + amount(sample.losses) + " W–L",
     !total || independent.has(calculation) || basis === "on_off"
       ? ""
-      : total +
-        " " +
-        metricLabel(metric, result.request.period).toLowerCase(),
+      : total + " " + metricLabel(metric, result.request.period).toLowerCase(),
     row?.evidence?.rate_ranges?.[metric]
       ? basisText(result, row).join(" / ")
       : (calculation !== "average" && calculation !== "rate") ||
@@ -335,7 +339,11 @@ function positionText(result: GameResult, row: ResultRow) {
   const { position, tied, certain, tiesCertain } = placement(result, row);
   const range = row.evidence?.rank_range;
   if (position == null && range)
-    return <small className={styles.uncertain}>Possible rank {range.join("–")}</small>;
+    return (
+      <small className={styles.uncertain}>
+        Possible rank {range.join("–")}
+      </small>
+    );
   if (position == null)
     return row.evidence?.position_complete === false ? "Unresolved" : "—";
   return (
@@ -502,13 +510,20 @@ function title(result: GameResult) {
 }
 
 interface Props {
+  compact?: boolean;
   result: GameResult;
   onOpen: (page: SearchPage) => void;
   onPage: (page: SearchPage) => void;
   onBack?: () => void;
 }
 
-export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
+export default function GameAnswer({
+  result,
+  onOpen,
+  onPage,
+  onBack,
+  compact,
+}: Props) {
   const {
     request,
     qualified,
@@ -737,111 +752,132 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
             </Button>
           </div>
         )}
-        {warnFirst && notes}
-        <ResultHero
-          tone="accent"
-          sentence={
-            <>
-              {(calculation === "high" ||
-                calculation === "low" ||
-                (calculation === "average" && winContext.has(metric))) && (
-                <span className={styles.detail}>
-                  {calculationLabel(calculation, request.period, metric)}
-                </span>
-              )}
-              {title(result)}
-            </>
-          }
-          disambiguationNote={
-            <>
-              {request.analysis && (
+        {compact ? (
+          <details className={styles.definition}>
+            <summary>What counted?</summary>
+            {notes}
+            <p>{describeScope(request, result.identities)}</p>
+            <p>
+              {counts(result, matched)} matched · {counts(result, qualified)}{" "}
+              qualifying
+            </p>
+            <p>
+              {rateBasis[metric]} · Through {result.cutoff} ·{" "}
+              {result.generation}
+            </p>
+          </details>
+        ) : (
+          <>
+            {warnFirst && notes}
+            <ResultHero
+              tone="accent"
+              sentence={
                 <>
-                  <span className={styles.detail}>
-                    {!!excluded && "Verified only · "}
-                    {amount(matched.performances)} matched ·{" "}
-                    {amount(qualified.performances)} qualifying{" "}
-                    {subject === "team" ? "team games" : "appearances"} in{" "}
-                    {plural(result.qualified_group_count ?? 0, "group")}
-                  </span>
-                  {opened && (
+                  {(calculation === "high" ||
+                    calculation === "low" ||
+                    (calculation === "average" && winContext.has(metric))) && (
                     <span className={styles.detail}>
-                      {request.rank && (
-                        <>Position {positionText(result, opened)} · </>
-                      )}
-                      {membershipNote(result, opened)}
-                      {plural(opened.sample.performances, "game")}{" "}
-                      {opened.evidence?.sample_complete === false &&
-                        "verified "}
-                      ·{" "}
-                      {request.analysis.measures.map((k) => (
-                        <span key={k}>
-                          {catalog[k].label} {lineValue(opened, k)}{" "}
+                      {calculationLabel(calculation, request.period, metric)}
+                    </span>
+                  )}
+                  {title(result)}
+                </>
+              }
+              disambiguationNote={
+                <>
+                  {request.analysis && (
+                    <>
+                      <span className={styles.detail}>
+                        {!!excluded && "Verified only · "}
+                        {amount(matched.performances)} matched ·{" "}
+                        {amount(qualified.performances)} qualifying{" "}
+                        {subject === "team" ? "team games" : "appearances"} in{" "}
+                        {plural(result.qualified_group_count ?? 0, "group")}
+                      </span>
+                      {opened && (
+                        <span className={styles.detail}>
+                          {request.rank && (
+                            <>Position {positionText(result, opened)} · </>
+                          )}
+                          {membershipNote(result, opened)}
+                          {plural(opened.sample.performances, "game")}{" "}
+                          {opened.evidence?.sample_complete === false &&
+                            "verified "}
+                          ·{" "}
+                          {request.analysis.measures.map((k) => (
+                            <span key={k}>
+                              {catalog[k].label} {lineValue(opened, k)}{" "}
+                            </span>
+                          ))}
                         </span>
-                      ))}
+                      )}
+                      <span className={styles.detail}>
+                        Verified box scores · {generation} · Definitions v
+                        {result.definition_version}
+                      </span>
+                    </>
+                  )}
+                  {!request.analysis &&
+                    !opened &&
+                    matched.performances > 0 &&
+                    (result.group_count !== 1 ||
+                      qualified.players > 1 ||
+                      matched.performances !== qualified.performances ||
+                      !!request.sequence) && (
+                      <span className={styles.summary}>
+                        {request.sequence && "Across matching games · "}
+                        {counts(
+                          result,
+                          qualified,
+                          qualifiedCount != null &&
+                            by.length === 1 &&
+                            by[0] === (subject ?? "player"),
+                        )}
+                        {matched.performances !== qualified.performances && (
+                          <span className={styles.detail}>
+                            {request.sequence || excluded
+                              ? "All matches"
+                              : "Before minimum"}{" "}
+                            · {counts(result, matched)}
+                          </span>
+                        )}
+                      </span>
+                    )}
+                  {!lineup &&
+                    rateBasis[metric] &&
+                    !independent.has(calculation) && (
+                      <span className={styles.detail}>
+                        {rateBasis[metric]}
+                        {metric === "tov_pct" &&
+                          ". Actions count FGA + 0.44 × FTA + turnovers."}
+                      </span>
+                    )}
+                  {rating && (
+                    <span className={styles.detail}>
+                      {metricLabels[metric]} · {unit}
                     </span>
                   )}
                   <span className={styles.detail}>
-                    Verified box scores · {generation} · Definitions v
-                    {result.definition_version}
+                    {describeScope(request, result.identities)}
+                  </span>
+                  <span className={styles.detail}>
+                    Source through {result.cutoff}
                   </span>
                 </>
+              }
+            />
+            {!warnFirst && notes}
+            {request.analysis &&
+              rows.some((r) => r.sample.performances < 5) && (
+                <p className={styles.hint}>
+                  Small sample · Some rows cover fewer than five games.
+                </p>
               )}
-              {!request.analysis &&
-                !opened &&
-                matched.performances > 0 &&
-                (result.group_count !== 1 ||
-                  qualified.players > 1 ||
-                  matched.performances !== qualified.performances ||
-                  !!request.sequence) && (
-                  <span className={styles.summary}>
-                    {request.sequence && "Across matching games · "}
-                    {counts(
-                      result,
-                      qualified,
-                      qualifiedCount != null &&
-                        by.length === 1 &&
-                        by[0] === (subject ?? "player"),
-                    )}
-                    {matched.performances !== qualified.performances && (
-                      <span className={styles.detail}>
-                        {request.sequence || excluded
-                          ? "All matches"
-                          : "Before minimum"}{" "}
-                        · {counts(result, matched)}
-                      </span>
-                    )}
-                  </span>
-                )}
-              {!lineup &&
-                rateBasis[metric] &&
-                !independent.has(calculation) && (
-                  <span className={styles.detail}>
-                    {rateBasis[metric]}
-                    {metric === "tov_pct" &&
-                      ". Actions count FGA + 0.44 × FTA + turnovers."}
-                  </span>
-                )}
-              {rating && (
-                <span className={styles.detail}>
-                  {metricLabels[metric]} · {unit}
-                </span>
-              )}
-              <span className={styles.detail}>
-                {describeScope(request, result.identities)}
-              </span>
-              <span className={styles.detail}>
-                Source through {result.cutoff}
-              </span>
-            </>
-          }
-        />
-        {!warnFirst && notes}
-        {request.analysis && rows.some((r) => r.sample.performances < 5) && (
-          <p className={styles.hint}>
-            Small sample · Some rows cover fewer than five games.
-          </p>
+            {!compact && (
+              <ResultActions result={result} graphic={title(result)} />
+            )}
+          </>
         )}
-        <ResultActions result={result} graphic={title(result)} />
         {((log?.preview && log.games.length < log.group.sample.performances) ||
           split) && (
           <div className={styles.controls}>
@@ -943,8 +979,90 @@ export default function GameAnswer({ result, onOpen, onPage, onBack }: Props) {
           </nav>
         )}
         <p className={styles.hint}>Data version {generation}</p>
-        <RawJsonToggle data={result} />
+        {!compact && <RawJsonToggle data={result} />}
       </section>
     </ResultShell>
+  );
+}
+
+/** The short form keeps the exact result, relevant scope and the consequence
+ * of any uncertainty in the card. Definitions and source notes stay nearby. */
+export function GameHeadline({ result: r }: { result: GameResult }) {
+  const q = r.request,
+    first = r.rows[0];
+  const partial = (r.display_complete ?? r.complete) === false;
+  const lead =
+    q.analysis && r.rows.find((x) => x.rank === 1 && placement(r, x).certain);
+  const period =
+    q.calculation === "total"
+      ? first?.evidence?.value_ranges[r.period_measure ?? ""]
+      : null;
+  const scope = describeScope(q, r.identities);
+  const single =
+    first && q.analysis && (r.drill != null || r.group_count === 1)
+      ? first
+      : lead;
+  return (
+    <>
+      <div className="hero researchHero">
+        {partial && <h4>Partial coverage · {coverageText(r)}</h4>}
+        {single && q.analysis ? (
+          <>
+            <h2>{identity(single)}</h2>
+            <div className="multi">
+              {q.analysis.measures.map((k) => (
+                <b key={k}>
+                  {catalog[k].label} {lineValue(single, k)}
+                </b>
+              ))}
+            </div>
+            <small>
+              {single.sample.performances} games{lead && " · Rank 1"}
+              {single.tied && single.tied > 1
+                ? " · " + single.tied + " tied"
+                : ""}
+            </small>
+          </>
+        ) : period && first && r.group_count === 1 ? (
+          <>
+            <h2>{identity(first)}</h2>
+            <div className="heroValue">
+              <strong>{period.map(amount).join("–")}</strong> {displayUnit(r)}
+            </div>
+            <small>
+              {plural(first.sample.performances, rowNoun(r, first.sample))} ·{" "}
+              {dateRange(first.sample)}
+            </small>
+          </>
+        ) : (
+          <div className="researchValue">{title(r)}</div>
+        )}
+      </div>
+      <p>{scope}</p>
+      {!!r.excluded && (
+        <p className="note">
+          {plural(r.excluded, "row")} excluded.
+          {r.display_complete && " Displayed results confirmed."}
+        </p>
+      )}
+      {r.possible_entrants?.length ? (
+        <p>Possible additions include {r.possible_entrants.join(", ")}.</p>
+      ) : null}
+      {partial &&
+        r.notes
+          .filter((n) =>
+            /membership is secure|affected period|contradic|not covered/i.test(
+              n,
+            ),
+          )
+          .map((n) => <p key={n}>{n}</p>)}
+      {r.population_note && <p className="note">{r.population_note}</p>}
+      {q.analysis && r.rows.some((x) => x.sample.performances < 5) && (
+        <p className="note">
+          Small sample · Some rows cover fewer than five games.
+        </p>
+      )}
+      {r.context_only && r.notes.map((n) => <p key={n}>{n}</p>)}
+    </>
   );
 }

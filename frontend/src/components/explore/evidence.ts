@@ -8,7 +8,13 @@ import type {
 import catalog from "../../api/statLines.json";
 import { describeRequest, shownLog } from "../../lib/search";
 import { studyTitle } from "../../lib/studies";
-import { columnLabel, name, format } from "../../lib/studyDisplay";
+import {
+  columnLabel,
+  name,
+  format,
+  histories,
+  bounds,
+} from "../../lib/studyDisplay";
 import {
   displayUnit,
   gameStat,
@@ -41,7 +47,11 @@ const identity = (r: ResultRow) =>
   r.label || r.player_name || r.team_name || "All";
 
 function studyGrid(data: StudyResult): Grid {
-  const sorted = Object.keys(data.columns);
+  const columns = Object.keys(data.columns);
+  const sorted = ["games", ...columns.filter((k) => k !== "games")].filter(
+    (k) => k in data.columns,
+  );
+  const alternatives = data.rows.some((r) => r.evidence.outcomes?.length);
   const stage = data.request.stages.find((x) => x.name === data.view);
   const ranked = !!stage?.rank;
   if (data.support) {
@@ -50,13 +60,20 @@ function studyGrid(data: StudyResult): Grid {
         data.support.records.flatMap((s) => Object.keys(s.game?.stats || {})),
       ),
     ).filter((k) => !k.endsWith("_min") && !k.endsWith("_max"));
+    const ratings = Array.from(
+      new Set(
+        data.support.records.flatMap((s) =>
+          Object.keys(s.rating?.values ?? {}),
+        ),
+      ),
+    );
     const action = data.support.records.some((s) => s.action);
     const fields = (s: Support) => {
       const g = s.game,
         a = s.action;
       return [
         s.stage,
-        g?.game_date || "—",
+        g?.game_date || String(s.rating?.context?.as_of_date ?? "—"),
         s.rating
           ? name(s.rating)
           : (g?.player_name || g?.team_abbr || "") +
@@ -72,6 +89,7 @@ function studyGrid(data: StudyResult): Grid {
             ]
           : []),
         ...extra.map((k) => gameStat(k, g?.stats?.[k], g?.stats)),
+        ...ratings.map((k) => String(s.rating?.values[k] ?? "—")),
       ];
     };
     return {
@@ -83,6 +101,7 @@ function studyGrid(data: StudyResult): Grid {
           name,
         })),
         ...extra.map((name) => ({ name })),
+        ...ratings.map((name) => ({ name })),
       ],
       rows: data.support.records.map(fields),
     };
@@ -94,11 +113,16 @@ function studyGrid(data: StudyResult): Grid {
       ...sorted.map((k) => ({
         name: columnLabel(data, k) + " · " + data.columns[k].unit,
         featured: k === stage?.rank?.column,
+        fixed: k === "games",
       })),
     ],
     rows: data.rows.map((r) => [
       ...(ranked ? [position(r)] : []),
-      name(r) + membership(r),
+      name(r) +
+        membership(r) +
+        (alternatives && r.evidence.outcomes?.length
+          ? " · Possible histories · " + histories(data, r).join(" OR ")
+          : ""),
       ...sorted.map((k) => {
         const c = data.columns[k];
         const show = (v: number | string | null) =>
@@ -111,7 +135,7 @@ function studyGrid(data: StudyResult): Grid {
           .join("/");
         const label = r.evidence.uncertain_measures.includes(k)
           ? range
-            ? "Possible " + range.map(show).join("–")
+            ? "Possible " + bounds(range, c.unit, c.precision)
             : "No exact value"
           : r.missing.includes(k)
             ? "Missing"
@@ -198,7 +222,7 @@ function gameGrid(data: GameResult): Grid {
             const range = r.evidence?.value_ranges[k];
             const value = r.evidence?.uncertain_measures.includes(k)
               ? range
-                ? "Possible " + range.map(show).join("–")
+                ? "Possible " + bounds(range, spec.unit, spec.precision)
                 : "No exact value"
               : v == null
                 ? r.missing?.includes(k)
@@ -216,7 +240,18 @@ function gameGrid(data: GameResult): Grid {
         : [
             r.evidence?.uncertain_measures.length
               ? Object.entries(r.evidence.value_ranges)
-                  .map(([k, v]) => k + " " + v?.join("–"))
+                  .map(
+                    ([k, v]) =>
+                      k +
+                      " " +
+                      (v
+                        ? bounds(
+                            v,
+                            k.endsWith("_pct") ? "fraction" : "number",
+                            3,
+                          )
+                        : "No exact value"),
+                  )
                   .join(" · ") || "No exact value"
               : valueText(data, r) +
                 (r.sample.denominator != null
@@ -246,7 +281,13 @@ export function evidence(data: SearchResult) {
     return {
       grid: studyGrid(data),
       wording: studyTitle(data.request),
-      label: data.view + (data.support ? " · Supporting records" : " · Groups"),
+      label:
+        data.view +
+        (data.support ? " · Supporting records" : " · Groups") +
+        (data.support && data.rows[0]?.evidence.outcomes?.length
+          ? " · Possible histories · " +
+            histories(data, data.rows[0]).join(" OR ")
+          : ""),
     };
   return {
     grid: gameGrid(data),

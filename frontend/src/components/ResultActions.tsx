@@ -9,7 +9,7 @@ import PageActions from "./PageActions";
 
 type Props = { result: SearchResult; graphic?: ReactNode };
 
-function FullSelection({
+export function FullSelection({
   result,
   graphic,
   close,
@@ -18,7 +18,7 @@ function FullSelection({
   const [error, fail] = useState("");
   const [attempt, again] = useState(0);
   const active = useRef<AbortController | null>(null);
-  const [invalid,invalidate] = useState(false);
+  const [invalid, invalidate] = useState(false);
   useEffect(() => {
     if (error || isComplete(data)) return;
     const controller = new AbortController();
@@ -35,7 +35,8 @@ function FullSelection({
         .catch((e) => {
           if (controller.signal.aborted) return;
           invalidate(
-            e instanceof ApiRequestError && e.code === "generation_changed");
+            e instanceof ApiRequestError && e.code === "generation_changed",
+          );
           fail(
             e instanceof ApiRequestError
               ? e.message

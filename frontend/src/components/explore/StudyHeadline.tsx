@@ -1,0 +1,189 @@
+import type { StudyResult, StudyRow } from "../../api/study";
+import {
+  name,
+  columnLabel,
+  format,
+  bounds,
+  histories,
+} from "../../lib/studyDisplay";
+import { readable } from "../../lib/studies";
+
+function cell(r: StudyResult, row: StudyRow, k: string) {
+  const c = r.columns[k],
+    e = row.evidence;
+  const range = e.value_ranges[k];
+  if (e.uncertain_measures.includes(k))
+    return range
+      ? "Possible " + bounds(range, c.unit, c.precision)
+      : "No exact value";
+  if (row.missing.includes(k)) return "Missing";
+  if (row.values[k] == null) return row.context.empty ? "—" : "Undefined";
+  return format(row.values[k], c.unit, c.precision);
+}
+function feature(r: StudyResult) {
+  const stage = r.request.stages.find((s) => s.name === r.view)!;
+  const columns = Object.keys(r.columns);
+  const preferred = [
+    stage.rank?.column,
+    ...(stage.compute ?? []).map((m) => m.id),
+    ...(stage.kind === "games" || stage.kind === "ratings"
+      ? stage.measures
+      : []),
+  ];
+  return [...new Set([...preferred, ...columns])].filter(
+    (k): k is string =>
+      !!k &&
+      !!r.columns[k] &&
+      !["first_date", "last_date", "games"].includes(k),
+  );
+}
+export default function StudyHeadline({
+  result: r,
+  wording,
+}: {
+  result: StudyResult;
+  wording: string;
+}) {
+  const at = r.stages.findIndex((s) => s.name === r.view);
+  const stage = r.request.stages[at];
+  const rank = stage.rank;
+  const leaders = r.rows.filter(
+    (x) => x.rank === 1 && x.evidence.position_complete !== false,
+  );
+  const displayed =
+    r.drill != null || r.group_count === 1
+      ? r.rows
+      : !rank?.within?.length && rank
+        ? leaders.slice(0, 2)
+        : r.group_count <= 3 && !rank
+          ? r.rows
+          : [];
+  const keys = feature(r);
+  const step = readable(r.view);
+  const unsafe = !r.complete;
+  const label = !r.membership_complete
+    ? "Qualifying groups may change"
+    : r.rank_complete === false
+      ? "Ranks or ties may change"
+      : r.rank_complete
+        ? "Ranks confirmed · Check marked values"
+        : "Membership confirmed · Check marked values";
+  const sample = r.support
+    ? r.support.count + " supporting records"
+    : r.group_count + " " + (r.group_count === 1 ? "group" : "groups");
+  return (
+    <>
+      <div className="hero researchHero">
+        <h4>
+          {step} · {sample}
+        </h4>
+        {unsafe && <p className="caution">Partial coverage · {label}</p>}
+        {!r.group_count ? (
+          <h2>{r.complete ? "No qualifying groups" : "No confirmed groups"}</h2>
+        ) : !displayed.length ? (
+          <h2>
+            {r.group_count.toLocaleString()}{" "}
+            {r.membership_complete ? "qualifying" : "verified"} groups
+          </h2>
+        ) : (
+          displayed.map((row, i) => {
+            const outcomes = histories(r, row);
+            const e = row.evidence;
+            const values = keys.length
+              ? keys
+              : ["games", "first_date", "last_date"].filter(
+                  (k) => r.columns[k],
+                );
+            const count = row.values.games;
+            return (
+              <div key={i}>
+                <h2>{name(row)}</h2>
+                {count != null && (
+                  <small>
+                    {columnLabel(r, "games")} · {count}
+                  </small>
+                )}
+                {outcomes.length ? (
+                  <div className="alternatives">
+                    <b>Possible histories</b>
+                    {outcomes.map((s, j) => (
+                      <div key={j}>{s}</div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="researchMetrics">
+                    {values.slice(0, 5).map((k) => (
+                      <div key={k}>
+                        <small>{columnLabel(r, k)}</small>{" "}
+                        <b>{cell(r, row, k)}</b>
+                        {row.rate_inputs[k] && (
+                          <small>
+                            {" "}
+                            ·{" "}
+                            {row.rate_inputs[k]
+                              .map(
+                                (v, i) =>
+                                  row.evidence.rate_ranges?.[k]?.[i]?.join(
+                                    "–",
+                                  ) ??
+                                  v ??
+                                  "?",
+                              )
+                              .join(" / ")}
+                          </small>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {row.values.first_date && row.values.last_date && (
+                  <small>
+                    {row.values.first_date} to {row.values.last_date}
+                  </small>
+                )}
+                {row.rank != null && (
+                  <div>
+                    {e.position_complete === false
+                      ? "Provisional " + (e.rank_range?.join("–") ?? "")
+                      : "Rank " + row.rank}
+                    {e.ties_complete === false
+                      ? " · Tie uncertain"
+                      : (row.tied ?? 0) > 1
+                        ? " · " + row.tied + " tied"
+                        : ""}
+                  </div>
+                )}
+                {e.membership_complete === false && (
+                  <div>Membership uncertain</div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+      <p>{wording}</p>
+      {r.support?.scope && <p>{r.support.scope}</p>}
+      {!!r.withheld?.length && (
+        <p>
+          Withheld from this calculation · {r.withheld.map(name).join(", ")}.
+        </p>
+      )}
+      {!!r.possible_entrants?.length && (
+        <p>
+          Possible additions include {r.possible_entrants.map(name).join(", ")}.
+        </p>
+      )}
+      {r.notes
+        .filter((n) =>
+          /unresolved appearances|unavailable|alternative histor|remaining coverage|partial sample|only one possible/i.test(
+            n,
+          ),
+        )
+        .map((n) => (
+          <p className="note" key={n}>
+            {n}
+          </p>
+        ))}
+    </>
+  );
+}

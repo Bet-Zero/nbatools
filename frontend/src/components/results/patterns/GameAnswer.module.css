@@ -202,3 +202,17 @@
   white-space: normal;
   line-height: 1.3;
 }
+.definition {
+  font-size: var(--font-small);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.definition summary {
+  min-height: 44px;
+  display: list-item;
+  cursor: pointer;
+  line-height: 44px;
+}
+.definition p {
+  margin-block: 8px;
+}
