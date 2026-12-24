@@ -31,12 +31,12 @@ const page = {
   drill: 12,
   rows: [{ ...row, value: [{ game_id: "001" }, { game_id: "002" }] }],
   has_more: false,
-} as GameResult;
+} as unknown as GameResult;
 const next = vi.mocked(runSearch);
 it("reuses the same verified records in panels, charts and share on a return", async () => {
   next.mockResolvedValueOnce(page);
-  const hook = () => useGameLogs(data);
-  const v = renderHook(hook);
+  const useSample = () => useGameLogs(data);
+  const v = renderHook(useSample);
   act(() => {
     v.result.current.expand(sample);
     v.result.current.expand(sample, false, true);
@@ -46,7 +46,7 @@ it("reuses the same verified records in panels, charts and share on a return", a
   );
   act(() => v.result.current.expand(sample, false));
   v.unmount();
-  const restored = renderHook(hook);
+  const restored = renderHook(useSample);
   act(() => restored.result.current.expand(sample));
   expect(next).toHaveBeenCalledTimes(1);
   expect(restored.result.current.logs.Subject.open).toBe(true);

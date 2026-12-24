@@ -328,7 +328,7 @@ export default function Board({
           )}
           {panel === "share" &&
             (data.has_more ? (
-              <p role="status">
+              <p role="status" className="collectionStatus">
                 {error ||
                   "Gathering all " +
                     total +
@@ -432,7 +432,7 @@ export default function Board({
             </p>
           )}
           {error && panel !== "share" && (
-            <p role="alert">
+            <p role="alert" className="collectionStatus">
               {error}
               {resume}
             </p>

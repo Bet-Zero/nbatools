@@ -492,3 +492,42 @@ def test_points_board_scope_persists_across_pages_and_separates_wider_eligibilit
         assert [(r["value"], r["player_id"], tuple(r["game_ids"])) for r in rows] == [
             (float(v), p, g) for v, p, g in target
         ]
+
+
+def test_road_stat_line_floors_and_assist_rank_from_away_boxes(restored_data):
+    road = defaultdict(list)
+    for row in read(restored_data, "player_game_stats", "2024-25_regular_season"):
+        if row["is_away"] == "1":
+            road[int(row["player_id"])].append(row)
+    assert max(map(len, road.values())) < 50
+    expected = {}
+    for pid, rows in road.items():
+        floor = max(20, sum(float(r["minutes"]) > 0 for r in rows))
+        if len(rows) < 20 or any(
+            total(rows, k) < v * floor for k, v in [("pts", 25), ("ast", 7), ("reb", 7)]
+        ):
+            continue
+        assert all(float(r["minutes"]) > 0 for r in rows)
+        expected[pid] = rows
+    order = sorted(
+        expected, key=lambda p: Fraction(total(expected[p], "ast"), len(expected[p])), reverse=True
+    )
+    assert order == [203999, 1629029]
+    for minimum in [50, 20]:
+        question = (
+            f"Which players averaged at least 25 points, 7 rebounds and 7 assists in {minimum} "
+            "or more regular-season road games in 2024–25? Include shooting percentages and "
+            "turnovers. Rank by APG."
+        )
+        result = execute(interpret(question)[0])
+        assert result.complete
+        assert [r.player_id for r in result.rows] == ([] if minimum == 50 else order)
+        for i, row in enumerate(result.rows):
+            source = expected[row.player_id]
+            assert row.rank == i + 1 and row.game_ids == ids(source)
+            assert row.values["avg_ast"] == total(source, "ast") / len(source)
+            assert row.values["avg_tov"] == total(source, "tov") / len(source)
+            for stat in ("fg", "fg3", "ft"):
+                assert row.values[stat + "_pct"] == total(source, stat + "m") / total(
+                    source, stat + "a"
+                )

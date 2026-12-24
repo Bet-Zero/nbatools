@@ -76,6 +76,24 @@ def sample(*scores):
     )
 
 
+def test_ordered_appearance_clock_and_best_five():
+    season = sample(list(range(1, 13)))
+    season.rows["game_date"] = pd.date_range("2023-12-01", periods=12)
+    season.rows["wl"] = ["W"] * 10 + ["L"] * 2
+    win, last = dict(wl="W"), dict(last=10)
+    for steps, first, points in (([win, last], 1, 55), ([last, win], 3, 52)):
+        result = _evaluate(request(steps=steps, calculation="total"), season)
+        (row,) = result.rows
+        assert (row.sample.performances, row.value) == (11 - first, points)
+        assert row.game_ids == tuple(f"{i:010}" for i in range(10, first - 1, -1))
+    rolling = _evaluate(
+        request(sequence="rolling", width=5, rank="desc", calculation="total"), season
+    )
+    assert len(rolling.rows) == 8
+    assert rolling.rows[0].value == 8 + 9 + 10 + 11 + 12
+    assert rolling.rows[0].game_ids == tuple(f"{i:010}" for i in range(12, 7, -1))
+
+
 def test_unrounded_ranks_competition_ties_and_cutoff():
     # 1/22 and 1/21 both display as 0.05. Player 1 must still rank third.
     season = sample([1] + [0] * 21, [1] + [0] * 20, [2] + [0] * 41, [99])

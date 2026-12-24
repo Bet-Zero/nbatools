@@ -248,3 +248,28 @@ def test_both_sides_of_a_move_have_the_requested_team_floor():
     for stage in q.stages[:2]:
         (rule,) = stage.minimums
         assert rule.by == ("player", "team") and rule.minimum == 10
+
+
+@pytest.mark.parametrize(
+    "phrase,venue",
+    [
+        ("50 or more regular-season road games", "away"),
+        ("at least 50 away appearances", "away"),
+        ("minimum 50 home games", "home"),
+        ("50+ road games", "away"),
+    ],
+)
+def test_floor_in_venue_phrase(phrase, venue):
+    q = ask(
+        f"Which players averaged at least 25 points, 7 rebounds and 7 assists in {phrase} "
+        "in 2024–25? Include shooting percentages and turnovers. Rank by APG."
+    )
+    assert len(q.steps) == 1 and q.steps[0].venue == venue
+    (floor,) = q.analysis.minimums
+    assert (floor.minimum, floor.stat, floor.by) == (50, "games", ("player",))
+    assert q.analysis.rank_by == "avg_ast" and q.rank == "desc"
+    assert [(t.column, t.op, t.value) for t in q.analysis.having] == [
+        ("avg_pts", "ge", 25),
+        ("avg_reb", "ge", 7),
+        ("avg_ast", "ge", 7),
+    ]

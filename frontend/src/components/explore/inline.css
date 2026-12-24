@@ -205,3 +205,10 @@
 .person select{margin:5px;max-width:95%}
 .person .pan th{white-space:normal}
 .person .pan table{min-width:240px}
+.collectionStatus button {
+  display: block;
+  color: var(--accent);
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

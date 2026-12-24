@@ -148,6 +148,13 @@ def _read_line(text, *, game_ids=None, attributes=None, game_filters=None):
         )
         return " "
 
+    # Keep the venue as an ordered game filter while binding the number
+    # to the size of that sample, even when they share a noun phrase.
+    text = re.sub(
+        r"\b(\d+(?: or more|\+)?) (road|away|home) (games?|appearances?)\b",
+        r"\1 \3 \2",
+        text,
+    )
     exact = re.findall(r"\bexactly (\d+) (?:such |matching )?(?:games?|appearances?|gp)\b", text)
     if exact:
         if len(exact) != 1 or not int(exact[0]):
