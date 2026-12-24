@@ -1137,3 +1137,45 @@ def test_exact_and_minimum_fifty_games_on_unrounded_averages():
         all_rows,
     )
     assert not individual.rows
+
+
+def test_requested_comparison_order_minutes_and_divisors():
+    from pydantic_core import to_jsonable_python
+
+    from nbatools.engine.exploration import compare_subjects, related_line
+
+    rows = fixture(
+        [2, 18, 30],
+        player_id=[2, 2, 1],
+        player_name=["B", "B", "A"],
+        minutes=[8, 12, 30],
+        fgm=[1, 9, 5],
+        fga=[2, 10, 10],
+        ast=[0, 0, 4],
+        reb=[2, 2, 2],
+    )
+    q = query(["fg_pct", "avg_minutes", "avg_pts", "avg_ast", "avg_reb"], player_ids=[1, 2])
+    result = run(q, rows)
+    assert [r.player_id for r in result.rows] == [1, 2]
+    assert result.rows[1].values["fg_pct"] == 10 / 12
+    sides = to_jsonable_python(result.rows)
+    for r in sides:
+        r["line"] = related_line(r["sample"])
+    checked = compare_subjects(q, sides[::-1])
+    assert checked["differences"] == {
+        "fg_pct": 0.5 - 10 / 12,
+        "avg_minutes": 20,
+        "avg_pts": 20,
+        "avg_ast": 4,
+        "avg_reb": 0,
+    }
+    assert checked["relative"]["avg_ast"] is None
+    assert checked["relative"]["avg_reb"] == 0
+    assert checked["relative"]["avg_pts"] == 2
+    assert compare_subjects(q, sides[:1]) is None
+    sides[1]["values"]["fg_pct"] = None
+    assert "fg_pct" not in compare_subjects(q, sides)["differences"]
+    sides[1]["values"]["fg_pct"] = 0.4
+    fraction = compare_subjects(q, sides)
+    assert fraction["relative"]["fg_pct"] == pytest.approx(0.25)
+    assert fraction["differences"]["fg_pct"] == pytest.approx(0.1)

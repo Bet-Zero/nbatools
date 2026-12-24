@@ -76,6 +76,7 @@ def stat_line(text):
     if not population and not re.match(r"^(?:top|bottom) \d+ ", text):
         return None
     text = line_words(text)
+    text = re.sub(r"^((?:top|bottom) \d+ (?:players |teams )?)in ", r"\1", text)
     if population and stat_line_cue(text):
         return _read_line(text)
     # An explicit aggregate leaderboard uses analytical ranks

@@ -18,7 +18,7 @@ import {display,labels,splitInfo,follow,withOutcome,resultFilter} from "./split"
 import "./inline.css"
 
 type Props={manage?:React.ReactNode;wording:string;bookmarked:boolean;ask:(query:string)=>void;steps:{title:string;go:()=>void}[];result:GameResult;apply:(request:GameRequest)=>void;save:()=>void;edit:()=>void;back? :()=>void}
-const families:Record<string,string[]>={Compact:["pts","reb","ast"],Traditional:["pts","reb","ast","minutes","tov","stl","blk"],Shooting:["fgm","fga","fg_pct","fg3m","fg3a","fg3_pct","ftm","fta","ft_pct"],Advanced:["efg_pct","ts_pct","plus_minus"]}
+import {families} from "./split"
 
 type Log={open:boolean;view?:LogView;games?:Game[];error?:string}
 function Quick({result,apply,edit,cancel}:Pick<Props,"result"|"apply"|"edit">&{cancel:()=>void}){

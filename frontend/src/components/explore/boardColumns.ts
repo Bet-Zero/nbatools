@@ -1,0 +1,149 @@
+import type { GameRequest, GameResult, ResultRow } from "../../api/search";
+import catalog from "../../api/statLines.json";
+import { metricLabel, percentages, advanced } from "../../lib/search";
+import { valueText } from "../../lib/resultDisplay";
+import { display, labels, families } from "./split";
+
+export type Column = {
+  key: string;
+  title: string;
+  description: string;
+  metric: string;
+  fraction?: boolean;
+  percent?: boolean;
+  get: (r: ResultRow) => number | null | undefined;
+  show: (r: ResultRow) => string;
+};
+
+export function name(row: ResultRow) {
+  return row.player_name || row.team_name || row.label || "All";
+}
+
+export function requestedColumns(result: GameResult): Column[] {
+  const q = result.request;
+  if (q.analysis) {
+    const plan = q.analysis;
+    const keys = plan.measures.filter(
+      (k) =>
+        k !== "games" || plan.measures.length === 1 || plan.rank_by === "games",
+    );
+    if (plan.rank_by)
+      keys.unshift(...keys.splice(keys.indexOf(plan.rank_by), 1));
+    return keys.map((k) => {
+      const spec = catalog[k];
+      return {
+        key: k,
+        title:
+          k === "games"
+            ? "GP"
+            : k.startsWith("avg_")
+              ? labels[spec.metric] || spec.unit
+              : spec.unit === "fraction"
+                ? spec.label
+                : spec.unit,
+        description: spec.label,
+        metric: spec.metric,
+        fraction: spec.unit === "fraction",
+        get: (r) => r.values?.[k],
+        show: (r) => {
+          const n = r.values?.[k];
+          return n == null
+            ? r.missing?.includes(k)
+              ? "Missing"
+              : "Undefined"
+            : spec.unit === "fraction"
+              ? (100 * n).toFixed(2) + "%"
+              : n.toFixed(spec.precision);
+        },
+      };
+    });
+  }
+  const rate = q.calculation === "rate" && percentages.has(q.metric);
+  return [
+    {
+      key: "primary",
+      metric: q.metric,
+      title:
+        q.calculation === "record"
+          ? "W–L"
+          : q.calculation === "average"
+            ? labels[q.metric] || result.unit
+            : q.calculation === "total"
+              ? q.metric.toUpperCase()
+              : result.unit,
+      fraction: q.calculation === "record" || (rate && !advanced.has(q.metric)),
+      percent: rate,
+      description: metricLabel(q.metric) + " · " + q.calculation,
+      get: (r) => (typeof r.value === "number" ? r.value : null),
+      show: (r) => valueText(result, r),
+    },
+  ];
+}
+
+const wide = [
+  "pts",
+  "reb",
+  "ast",
+  "tov",
+  "stl",
+  "blk",
+  "fg_pct",
+  "fg3_pct",
+  "ts_pct",
+];
+export function tableColumns(
+  result: GameResult,
+  selected: Column[],
+  family: string,
+  mine: string[],
+) {
+  const preset =
+    family === "Mine"
+      ? mine
+      : family === "Compact"
+        ? result.request.analysis
+          ? []
+          : wide
+        : families[family];
+  const used = new Set(
+    result.request.calculation === "record"
+      ? []
+      : selected.map((c) => c.metric),
+  );
+  const extra = preset
+    .filter((k) => !used.has(k) && result.rows.some((r) => r.line?.[k] != null))
+    .map(
+      (k): Column => ({
+        key: "line_" + k,
+        metric: k,
+        title: labels[k] || k.toUpperCase() + "/G",
+        description:
+          metricLabel(k as GameRequest["metric"]) +
+          (k.endsWith("_pct") ? " · pooled" : " · per game"),
+        get: (r) => r.line?.[k],
+        show: (r) => display(r.line?.[k], k),
+      }),
+    );
+  return [...selected, ...extra];
+}
+
+export function signed(n: number, precision = 2) {
+  if (!n) return "0";
+  const value = Math.abs(n);
+  const small = 10 ** -precision;
+  return (
+    (n < 0 ? "−" : "+") +
+    (value < small ? "<" + small : value.toFixed(precision))
+  );
+}
+export function gap(col: Column, delta: number | null | undefined) {
+  if (delta == null) return "Unavailable";
+  if (!delta) return "Tie";
+  return col.fraction || col.percent
+    ? signed(delta * (col.fraction ? 100 : 1)) + " pp"
+    : signed(delta);
+}
+export function cardValue(r: ResultRow, c: Column) {
+  const v = c.get(r);
+  return c.title === "PPG" && v != null ? display(v, "pts") : c.show(r);
+}

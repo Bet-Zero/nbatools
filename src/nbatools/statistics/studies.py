@@ -45,7 +45,6 @@ def game_measures():
     for field, label, unit, subjects in (
         ("team_pts", "Team points in the same games", "PTS", ("player", "team")),
         ("opp_pts", "Opponent points in the same games", "PTS", ("player", "team")),
-        ("minutes", "Minutes played", "min", ("player", "team")),
         ("rest", "Days of rest", "days", ("player", "team")),
         ("rest_advantage", "Rest minus opponent rest", "days", ("player", "team")),
         ("margin", "Scoring margin", "PTS", ("player", "team")),
@@ -76,7 +75,7 @@ def game_measures():
         "intervals",
     )
     for measure in MEASURES.values():
-        if measure.calculation != "total":
+        if measure.calculation != "total" or measure.metric == "minutes":
             continue
         for method, prefix in (("median", "Median"), ("sd", "Population SD")):
             yield replace(

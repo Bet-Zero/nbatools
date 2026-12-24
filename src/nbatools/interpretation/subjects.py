@@ -319,10 +319,29 @@ def subjects(
     if end_season:
         season = None
     text, names = _mentions(text, resolver, scope, season, competition)
-    if len(names) >= 2 and re.search(r"\b(?:compare|comparison|stats|statistics)\b", text):
-        # Normalization drops punctuation. Adjacent *resolved* names in a
-        # comparison are a list, not a team-presence condition.
+    if len(names) >= 2 and (
+        re.search(r"\b(?:compare|comparison|stats|statistics)\b", text)
+        or re.search(r"@\d+(?: @\d+)+ and @\d+", text)
+    ):
+        # Only combine adjacent, resolved mentions that are part of a list.
         text = re.sub(r"(@\d+) (?=@\d+)", r"\1 and ", text)
+    if (
+        not lineup
+        and not scope.teams
+        and len(names) == 2
+        and "head to head" not in text
+        and (pair := re.match(r"^(?:compare )?@0 (?:vs|versus) @1(?= )", text))
+        and (
+            pair[0].startswith("compare ")
+            or not text[pair.end() :].startswith((" playing", " as ", " played"))
+        )
+    ):
+        # A leading pair followed by measures asks for separate samples.
+        # "A PPG vs B" and "A against B" still require B as an opponent.
+        if names[0][0] == names[1][0]:
+            raise Clarification("Choose two different players.")
+        text = "compare @0 and @1" + text[pair.end() :]
+        notes.append("Separate player appearances. Add head to head for opposing games.")
     if lineup:
         scope.team = True
         scope.players = [pid for pid, _ in names]

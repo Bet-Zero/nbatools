@@ -1,6 +1,6 @@
-import Icon from "./Icon"
-import Art from "./Art"
-import usePresentation from "../../hooks/usePresentation"
+import Icon from "./Icon";
+import Art from "./Art";
+import usePresentation from "../../hooks/usePresentation";
 import {
   useCallback,
   useLayoutEffect,
@@ -16,92 +16,30 @@ import type {
   ResultRow,
   GameRequest,
 } from "../../api/search";
-import catalog from "../../api/statLines.json";
-import { describeScope, metricLabel } from "../../lib/search";
-import { valueText } from "../../lib/resultDisplay";
+import { plural } from "../../lib/resultDisplay";
+import { describeScope } from "../../lib/search";
 import { Settings, pageSizes } from "../../hooks/preferences";
 import { normalize } from "../builder/inputs";
 import { GameLog } from "./Games";
 import { gameValue, loadGames, type SampleRow } from "./logs";
 import { useCollection } from "./collection";
-import QuickBoard from "./QuickBoard"
-import { display, labels,follow } from "./split";
+import QuickBoard from "./QuickBoard";
+import { families, follow } from "./split";
 import Share from "./Share";
 import QueryBar from "../QueryBar";
 
-type Column = {
-  key: string;
-  title: string;
-  description: string;
-  get: (r: ResultRow) => number | null | undefined;
-  show: (r: ResultRow) => string;
-};
-function name(row: ResultRow) {
-  return row.player_name || row.team_name || row.label || "All";
-}
-function columns(result: GameResult): Column[] {
-  const q = result.request;
-  if (q.analysis)
-    return q.analysis.measures.map((k) => {
-      const spec = catalog[k];
-      return {
-        key: k,
-        title: k.startsWith("avg_")
-          ? labels[spec.metric] || spec.unit
-          : spec.unit === "fraction"
-            ? spec.label
-            : spec.unit,
-        description: spec.label,
-        get: (r) => r.values?.[k],
-        show: (r) => {
-          const n = r.values?.[k];
-          return n == null
-            ? r.missing?.includes(k)
-              ? "Missing"
-              : "Undefined"
-            : spec.unit === "fraction"
-              ? (100 * n).toFixed(2) + "%"
-              : n.toFixed(spec.precision);
-        },
-      };
-    });
-  const first: Column = {
-    key: "primary",
-    title:
-      q.calculation === "record"
-        ? "W–L"
-        : q.calculation === "average"
-          ? labels[q.metric] || result.unit
-          : q.calculation === "total"
-            ? q.metric.toUpperCase()
-            : result.unit,
-    description: metricLabel(q.metric) + " · " + q.calculation,
-    get: (r) => (typeof r.value === "number" ? r.value : null),
-    show: (r) => valueText(result, r),
-  };
-  const other: Column[] = [
-    "pts",
-    "reb",
-    "ast",
-    "tov",
-    "stl",
-    "blk",
-    "fg_pct",
-    "fg3_pct",
-    "ts_pct",
-  ]
-    .filter(
-      (k) => k !== q.metric && result.rows.some((r) => r.line?.[k] != null),
-    )
-    .map((k) => ({
-      key: k,
-      title: labels[k],
-      description: metricLabel(k as GameRequest["metric"]),
-      get: (r) => r.line?.[k],
-      show: (r) => display(r.line?.[k], k),
-    }));
-  return [first, ...other];
-}
+import {
+  requestedColumns,
+  tableColumns,
+  name,
+  signed,
+  type Column,
+} from "./boardColumns";
+import { BoardHeadline } from "./BoardHeadline";
+import FormatMenu from "./FormatMenu";
+import Columns from "./Columns";
+import { definitionText } from "../../lib/definitionText";
+
 function Person({
   item,
   cols,
@@ -260,52 +198,87 @@ function Person({
 
 export default function Board({
   result,
-  save,bookmarked,manage,initialSize,
+  save,
+  bookmarked,
+  manage,
+  initialSize,
   edit,
   ask,
-  refresh,apply,steps,
+  refresh,
+  apply,
+  steps,
   wording,
+  english,
   back,
 }: {
   result: GameResult;
-  save: () => void;bookmarked:boolean;manage?:React.ReactNode;initialSize?:number;
+  save: () => void;
+  bookmarked: boolean;
+  manage?: React.ReactNode;
+  initialSize?: number;
   edit: () => void;
   ask: (text: string) => void;
-  refresh:()=>void;apply:(q:GameRequest)=>void;steps:{title:string;go:()=>void}[];
+  refresh: () => void;
+  apply: (q: GameRequest) => void;
+  steps: { title: string; go: () => void }[];
   wording: string;
+  english?: string;
   back?: () => void;
 }) {
-  const { prefs, accent } = useContext(Settings);
-  const [size, resize] = usePresentation(result,"size",initialSize??prefs.size),
-    [start, page] = usePresentation(result,"page",0);
-  const { data, busy, error, changed, more, cancel } = useCollection(result, size);
-  const resume=changed?<button onClick={refresh}>Run on latest data</button>:<button onClick={()=>more()}>Resume</button>
+  const { prefs, accent, update } = useContext(Settings);
+  const [size, resize] = usePresentation(
+      result,
+      "size",
+      initialSize ?? prefs.size,
+    ),
+    [start, page] = usePresentation(result, "page", 0);
+  const { data, busy, error, changed, more, cancel } = useCollection(
+    result,
+    size,
+  );
+  const resume = changed ? (
+    <button onClick={refresh}>Run on latest data</button>
+  ) : (
+    <button onClick={() => more()}>Resume</button>
+  );
   const q = data.request;
   const [selected, inspect] = useState<SampleRow>();
-  const [sort, order] = usePresentation(result,"sort",""),
-    [asc, direction] = usePresentation(result,"asc",false);
-  const [find, filter] = usePresentation(result,"find",""),
+  const [sort, order] = usePresentation(result, "sort", ""),
+    [asc, direction] = usePresentation(result, "asc", false);
+  const [find, filter] = usePresentation(result, "find", ""),
     [panel, open] = useState("");
-  const [draft, write] = useState(wording);
+  const [draft, write] = useState(english ?? definitionText(result.request));
+  const [family, setFamily] = usePresentation(result, "family", "Compact");
+  const [card, style] = usePresentation(result, "card", prefs.card);
+  function changeTable(next: string) {
+    setFamily(next);
+    if (
+      !requestedColumns(data).some((c) => c.key === sort) &&
+      sort !== "Name" &&
+      sort !== "GP"
+    ) {
+      order("");
+      direction(false);
+    }
+  }
   const trigger = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => inspect(undefined), []);
   useLayoutEffect(() => {
     if (!selected) trigger.current?.focus({ preventScroll: true });
   }, [selected]);
-  const [text,type]=useState(""),[problem,fail]=useState("")
-  function submit(words:string){
-    const next=follow(q,words)
-    if(next)apply(next)
-    else fail("Which condition or measure should change? Use Quick edit to choose the field.")
+  const [text, type] = useState(""),
+    [problem, fail] = useState("");
+  function submit(words: string) {
+    const next = follow(q, words);
+    if (next) apply(next);
+    else
+      fail(
+        "Which condition or measure should change? Use Quick edit to choose the field.",
+      );
   }
-  const cols=columns(data).filter(c=>c.key!=="games"||q.analysis?.measures.length===1||q.analysis?.rank_by==="games")
-  const separateGP=!cols.some(c=>c.key==="games")
-  const ranking=cols.find(c=>c.key===q.analysis?.rank_by)
-  if(ranking)cols.unshift(...cols.splice(cols.indexOf(ranking),1))
-  function cardValue(r:ResultRow,c:Column){
-   const v=c.get(r)
-   return c.title==="PPG"&&v!=null?display(v,"pts"):c.show(r)
-  }
+  const requested = requestedColumns(data);
+  const cols = tableColumns(data, requested, family, prefs.mine);
+  const separateGP = !cols.some((c) => c.key === "games");
   const pool = data.rows.map((row, drill) => ({
     row,
     drill,
@@ -336,7 +309,7 @@ export default function Board({
       );
     });
   function sortBy(key: string) {
-    if(changed)return
+    if (changed) return;
     order(key);
     direction(key === sort ? !asc : key === "Name");
     page(0);
@@ -370,13 +343,18 @@ export default function Board({
     open(panel === k ? "" : k);
   }
   const ranked = !!q.rank;
-  const team = !ranked&&total===1&&leader.team_abbrs?.length === 1 ? leader.team_abbrs[0] : undefined;
-  const heroRows = ranked
-    ? data.rows.filter((r) => r.rank === 1)
-    : data.rows.slice(0, 5);
+  const team =
+    !ranked && total === 1 && leader.team_abbrs?.length === 1
+      ? leader.team_abbrs[0]
+      : undefined;
+  const canCompare = !ranked && total >= 2 && total <= 6 && !data.has_more;
+  const shownStyle = card === "Comparison" && !canCompare ? "Classic" : card;
   const heading = ranked
-    ? primary.title + " leaders"
-    : total === 1
+    ? q.rank === "asc"
+      ? "Lowest " + primary.title
+      : primary.title + " leaders"
+    : total === 1 &&
+        (q.subject === "team" ? q.team_ids : q.player_ids)?.length !== 2
       ? "Stat line"
       : "Comparison";
   return (
@@ -391,68 +369,51 @@ export default function Board({
         />
       ) : (
         <div className="askLine">
-          {back && <button aria-label="Previous answer" onClick={back}><Icon name="back"/></button>}
-          {!back&&<Icon name="search" size={18}/>}<button className="wording" onClick={() => toggle("question")}>
+          {back && (
+            <button aria-label="Previous answer" onClick={back}>
+              <Icon name="back" />
+            </button>
+          )}
+          {!back && <Icon name="search" size={18} />}
+          <button className="wording" onClick={() => toggle("question")}>
             {wording}
           </button>
-          <button aria-label="Quick edit" onClick={()=>toggle("quick")}>
-            <Icon name="edit"/>
+          <button aria-label="Quick edit" onClick={() => toggle("quick")}>
+            <Icon name="edit" />
           </button>
         </div>
       )}
-      {panel==="question"&&<button onClick={()=>toggle("question")}>Cancel</button>}
-      {panel==="quick"&&<QuickBoard result={result} apply={apply} cancel={()=>toggle("quick")} edit={edit}/>}
+      {panel === "question" && (
+        <button onClick={() => toggle("question")}>Cancel</button>
+      )}
+      {panel === "quick" && (
+        <QuickBoard
+          result={result}
+          apply={apply}
+          cancel={() => toggle("quick")}
+          edit={edit}
+        />
+      )}
       <div className="layout">
         <article
-          className="answerCard"
+          className={"answerCard " + shownStyle}
           style={{ "--ink": accent(team) } as CSSProperties}
         >
-          <div className={"hero"+(!ranked&&total===2?" paired":"")}>
-            {total===1&&<Art person={leader.player_id} portrait/>}
-            <h4>{heading}</h4>
-            {heroRows.map((r, i) => (
-              <div className="cardSubject" key={i} style={{"--person":accent(r.team_abbrs?.length===1?r.team_abbrs[0]:undefined)} as CSSProperties}>
-                <h2>{!ranked&&<Art team={r.team_abbrs?.[0]} label={r.team_abbrs?.join("/")}/>}{name(r)}</h2>
-                {(!q.analysis||ranked||cols.length===1)&&<div className="heroValue">
-                  <strong>{cardValue(r,primary)}</strong> {primary.title}
-                </div>}
-                <small>
-                  {r.sample.performances} games
-                  {q.calculation === "average" && !q.analysis && r.sample.total != null
-                    ? " · " +
-                      r.sample.total +
-                      " " +
-                      q.metric.toUpperCase() +
-                      " total"
-                    : ""}
-                </small>
-                {q.analysis && cols.length>1 && (
-                  <div className="multi">
-                    {cols.slice(ranked?1:0).map((k) => (
-                      <b key={k.key}>
-                        {cardValue(r,k)} {k.title}
-                      </b>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
-            {ranked && leader.tied && leader.tied > 1 ? (
-              <p>{leader.tied} tied for first</p>
-            ) : null}
-          </div>
-          <p>{describeScope(q, data.identities)}</p>
-          {data.notes
-            .filter((n) => n !== "Regular season by default.")
-            .map((n) => (
-              <p key={n} className="note">
-                {n}
-              </p>
-            ))}
+          <BoardHeadline
+            result={data}
+            columns={requested}
+            style={shownStyle}
+            heading={heading}
+            total={total}
+          />
           <footer>
             <small>Through {data.cutoff}</small>
-            <button aria-label="Save query" aria-pressed={bookmarked} onClick={save}>
-              <Icon name="bookmark" filled={bookmarked}/>
+            <button
+              aria-label="Save query"
+              aria-pressed={bookmarked}
+              onClick={save}
+            >
+              <Icon name="bookmark" filled={bookmarked} />
             </button>
             <button
               aria-label="Share"
@@ -461,30 +422,75 @@ export default function Board({
                 if (data.has_more) more();
               }}
             >
-              <Icon name="share"/>
+              <Icon name="share" />
             </button>
             <button aria-label="More options" onClick={() => toggle("more")}>
-              <Icon name="more"/>
+              <Icon name="more" />
             </button>
           </footer>
-          {panel==="more"&&<section className="subpanel"><button onClick={edit}>Edit conditions in Guided</button>{manage}
-          {steps.length>0&&<><h3>Search steps</h3>{steps.map((step,i)=><button key={i} onClick={step.go}>{step.title}</button>)}</>}</section>}
+          {panel === "mine" && (
+            <section className="subpanel">
+              <Columns
+                initial={prefs.mine}
+                options={[...new Set(Object.values(families).flat())]}
+                apply={(mine) => {
+                  update({ mine });
+                  changeTable("Mine");
+                  open("");
+                }}
+                cancel={() => open("more")}
+              />
+            </section>
+          )}
+          {panel === "more" && (
+            <section className="subpanel">
+              <FormatMenu
+                card={card}
+                style={style}
+                family={family}
+                select={changeTable}
+                mine={() => open("mine")}
+                canCompare={canCompare}
+              />
+              <h3>Question</h3>
+              <button onClick={edit}>Edit conditions in Guided</button>
+              {manage}
+              {steps.length > 0 && (
+                <>
+                  <h3>Search steps</h3>
+                  {steps.map((step, i) => (
+                    <button key={i} onClick={step.go}>
+                      {step.title}
+                    </button>
+                  ))}
+                </>
+              )}
+            </section>
+          )}
           {panel === "share" &&
             (data.has_more ? (
               <p role="status">
-                {error||("Gathering all "+total+" results · "+data.rows.length+" ready ")}
-                {busy ? (
-                  <button onClick={cancel}>Cancel</button>
-                ) : (
-                  resume
-                )}
+                {error ||
+                  "Gathering all " +
+                    total +
+                    " results · " +
+                    data.rows.length +
+                    " ready "}
+                {busy ? <button onClick={cancel}>Cancel</button> : resume}
               </p>
             ) : (
               <Share
                 key={sort + asc}
                 result={result}
                 wording={wording}
-                label={heading+(sort?" · Sorted by "+(column?.title||sort)+(asc?" ascending":" descending"):"")}
+                label={
+                  heading +
+                  (sort
+                    ? " · Sorted by " +
+                      (column?.title || sort) +
+                      (asc ? " ascending" : " descending")
+                    : "")
+                }
                 close={() => toggle("share")}
                 data={{ ...data, rows: sorted.map((x) => x.row) }}
                 grid={{
@@ -494,7 +500,7 @@ export default function Board({
                       name: q.subject === "team" ? "Team" : "Player",
                       fixed: true,
                     },
-                    ...(separateGP?[{ name: "GP", fixed: true }]:[]),
+                    ...(separateGP ? [{ name: "GP", fixed: true }] : []),
                     ...cols.map((c, i) => ({ name: c.title, featured: !i })),
                   ],
                   rows: sorted.map(({ row: r }) => [
@@ -502,7 +508,7 @@ export default function Board({
                       ? [String(r.rank) + ((r.tied ?? 0) > 1 ? "=" : "")]
                       : []),
                     name(r),
-                    ...(separateGP?[String(r.sample.performances)]:[]),
+                    ...(separateGP ? [String(r.sample.performances)] : []),
                     ...cols.map((c) => c.show(r)),
                   ]),
                 }}
@@ -513,47 +519,51 @@ export default function Board({
           <div className="spread">
             <h3>{heading}</h3>
             <small>
-              {total} {q.subject === "team" ? "teams" : "players"}
+              {plural(total, q.subject === "team" ? "team" : "player")}
             </small>
           </div>
-          {total>10&&<div className="spread">
-            <input
-              type="search"
-              aria-label="Find within results"
-              placeholder="Find within results"
-              value={find}
-              onChange={(e) => {
-                filter(e.target.value);
-                if (e.target.value && data.has_more) more();
-              }}
-            />
-            <select
-              aria-label="Rows per page"
-              value={size}
-              onChange={(e) => {
-                const n = Number(e.target.value);
-                resize(n);
-                page(0);
-                more(n);
-              }}
-            >
-              {[...new Set([...pageSizes,size])].sort((a,b)=>a-b).map((n) => (
-                <option key={n} value={n}>
-                  {n} rows
-                </option>
-              ))}
-            </select>
-          </div>}
+          {total > 10 && (
+            <div className="spread">
+              <input
+                type="search"
+                aria-label="Find within results"
+                placeholder="Find within results"
+                value={find}
+                onChange={(e) => {
+                  filter(e.target.value);
+                  if (e.target.value && data.has_more) more();
+                }}
+              />
+              <select
+                aria-label="Rows per page"
+                value={size}
+                onChange={(e) => {
+                  const n = Number(e.target.value);
+                  resize(n);
+                  page(0);
+                  more(n);
+                }}
+              >
+                {[...new Set([...pageSizes, size])]
+                  .sort((a, b) => a - b)
+                  .map((n) => (
+                    <option key={n} value={n}>
+                      {n} rows
+                    </option>
+                  ))}
+              </select>
+            </div>
+          )}
           {find && index < 0 && !data.has_more && (
             <p>No match in this result</p>
           )}
-          {busy && panel!=="share" && (
+          {busy && panel !== "share" && (
             <p role="status">
               Loading results · {pool.length} of {total}{" "}
               <button onClick={cancel}>Cancel</button>
             </p>
           )}
-          {error && panel!=="share" && (
+          {error && panel !== "share" && (
             <p role="alert">
               {error}
               {resume}
@@ -565,7 +575,7 @@ export default function Board({
                 <tr>
                   {ranked && <th>#</th>}
                   {header("Name", q.subject === "team" ? "Team" : "Player")}
-                  {separateGP&&header("GP", "GP", "Games played")}
+                  {separateGP && header("GP", "GP", "Games played")}
                   {cols.map((c) => header(c.key, c.title, c.description))}
                 </tr>
               </thead>
@@ -601,20 +611,34 @@ export default function Board({
                         >
                           {badge && (
                             <span
-                              className="crest"
                               style={
                                 {
-                                  "--ink": accent(r.team_abbrs?.[0]),
+                                  "--ink": accent(
+                                    r.team_abbrs?.length === 1
+                                      ? r.team_abbrs[0]
+                                      : undefined,
+                                  ),
                                 } as CSSProperties
                               }
                             >
-                              {badge}
+                              <Art
+                                person={r.player_id}
+                                team={
+                                  r.team_abbrs?.length === 1
+                                    ? r.team_abbrs[0]
+                                    : undefined
+                                }
+                                thumbnail={
+                                  prefs.art === "Headshots" && !!r.player_id
+                                }
+                                label={badge}
+                              />
                             </span>
                           )}{" "}
                           {name(r)}
                         </button>
                       </th>
-                      {separateGP&&<td>{r.sample.performances}</td>}
+                      {separateGP && <td>{r.sample.performances}</td>}
                       {cols.map((k, j) => (
                         <td key={k.key} className={!j ? "featured" : ""}>
                           {k.show(r)}
@@ -626,35 +650,115 @@ export default function Board({
               </tbody>
             </table>
           </div>
-          {(total>size||offset>0)&&<nav className="spread">
-            <button
-              disabled={!offset}
-              onClick={() => {
-                filter("");
-                page(offset - size);
+          {(total > size || offset > 0) && (
+            <nav className="spread">
+              <button
+                disabled={!offset}
+                onClick={() => {
+                  filter("");
+                  page(offset - size);
+                }}
+              >
+                Previous
+              </button>
+              {offset + 1}–{offset + visible.length} of {total}
+              <button
+                disabled={offset + size >= total || busy}
+                onClick={() => {
+                  filter("");
+                  page(offset + size);
+                  more(offset + 2 * size);
+                }}
+              >
+                Next
+              </button>
+            </nav>
+          )}
+          <nav className="spread">
+            {["What counted?", "Follow up"].map((v) => (
+              <button
+                key={v}
+                aria-expanded={panel === v}
+                onClick={() => toggle(v)}
+              >
+                {v}
+              </button>
+            ))}
+          </nav>
+          {panel === "What counted?" && (
+            <section className="subpanel">
+              <h4>Qualifying sample</h4>
+              <p>{describeScope(q, data.identities)}</p>
+              <p>
+                {data.matched.performances} matched ·{" "}
+                {data.qualified.performances} qualifying ·{" "}
+                {data.qualified_group_count ?? data.group_count} groups
+              </p>
+              {q.analysis?.top && (
+                <p>
+                  Top {q.analysis.top} ranks including cutoff ties ·{" "}
+                  {data.extra_ties ?? 0} extra rows
+                </p>
+              )}
+              {data.comparison && (
+                <>
+                  <h4>Relative change</h4>
+                  <p>
+                    {name(data.rows[0])} relative to {name(data.rows[1])}. A
+                    zero baseline has no defined percent change.
+                  </p>
+                  {requested.map((col) => {
+                    const delta = data.comparison?.relative[col.key];
+                    return (
+                      <p key={col.key}>
+                        {col.title === "W–L" ? "Win %" : col.title} ·{" "}
+                        {delta == null
+                          ? "Undefined"
+                          : signed(100 * delta) + "%"}
+                      </p>
+                    );
+                  })}
+                </>
+              )}
+              <p>
+                Through {data.cutoff} · {data.generation}
+              </p>
+              <p>Choose a row to inspect the games behind it.</p>
+            </section>
+          )}
+          {panel === "Follow up" && (
+            <form
+              className="subpanel"
+              onSubmit={(e) => {
+                e.preventDefault();
+                submit(text);
               }}
             >
-              Previous
-            </button>
-            {offset + 1}–{offset + visible.length} of {total}
-            <button
-              disabled={offset + size >= total || busy}
-              onClick={() => {
-                filter("");
-                page(offset + size);
-                more(offset + 2 * size);
-              }}
-            >
-              Next
-            </button>
-          </nav>}
-          <nav className="spread">{["What counted?","Follow up"].map(v=><button key={v} aria-expanded={panel===v} onClick={()=>toggle(v)}>{v}</button>)}</nav>
-          {panel==="What counted?"&&<section className="subpanel"><h4>Qualifying sample</h4><p>{describeScope(q,data.identities)}</p><p>{data.matched.performances} matched · {data.qualified.performances} qualifying · {data.qualified_group_count??data.group_count} groups</p>
-          {q.analysis?.top&&<p>Top {q.analysis.top} ranks including cutoff ties · {data.extra_ties??0} extra rows</p>}
-          <p>Through {data.cutoff} · {data.generation}</p><p>Choose a row to inspect the games behind it.</p></section>}
-          {panel==="Follow up"&&<form className="subpanel" onSubmit={e=>{e.preventDefault();submit(text)}}><label>Follow up<input autoFocus value={text} onChange={e=>type(e.target.value)}/></label><button>Apply</button>
-          {prefs.follow&&["Wins only","Road games","Rank by assists","Remove the minimum"].filter(x=>follow(q,x)).map(v=><button key={v} type="button" onClick={()=>submit(v)}>{v}</button>)}
-          {problem&&<p role="alert">{problem}</p>}</form>}
+              <label>
+                Follow up
+                <input
+                  autoFocus
+                  value={text}
+                  onChange={(e) => type(e.target.value)}
+                />
+              </label>
+              <button>Apply</button>
+              {prefs.follow &&
+                [
+                  "Wins only",
+                  "Road games",
+                  "Rank by assists",
+                  "Remove the minimum",
+                ]
+                  .filter((x) => follow(q, x))
+                  .map((v) => (
+                    <button key={v} type="button" onClick={() => submit(v)}>
+                      {v}
+                    </button>
+                  ))}
+              {problem && <p role="alert">{problem}</p>}
+            </form>
+          )}
           {selected && (
             <Person
               item={selected}

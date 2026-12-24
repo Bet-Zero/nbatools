@@ -280,7 +280,11 @@ export function describeStep(
   return owner + metricLabel(step.stat, period) + " " + bounds;
 }
 
-export function describeScope(request: GameRequest, names?: Names): string {
+export function describeScope(
+  request: GameRequest,
+  names?: Names,
+  identified = false,
+): string {
   const team = request.subject === "team";
   const by = groups(request);
   return [
@@ -293,17 +297,21 @@ export function describeScope(request: GameRequest, names?: Names): string {
     request.basis && request.basis !== "game" && sources[request.basis],
     request.start_date && "From " + request.start_date,
     request.end_date && "Through " + request.end_date,
-    request.player_ids?.length
-      ? (request.basis === "lineup" ? "Includes " : "") +
-        namesFor(request.player_ids, "players", names)
-      : !team && !request.team_ids
-        ? "All players"
-        : "",
-    request.team_ids?.length
-      ? request.matchup && names
-        ? request.team_ids.map((id) => teamName(names, id)).join(", ")
-        : namesFor(request.team_ids, "teams", names)
-      : team && "All teams",
+    identified && !team
+      ? ""
+      : request.player_ids?.length
+        ? (request.basis === "lineup" ? "Includes " : "") +
+          namesFor(request.player_ids, "players", names)
+        : !team && !request.team_ids
+          ? "All players"
+          : "",
+    identified && team
+      ? ""
+      : request.team_ids?.length
+        ? request.matchup && names
+          ? request.team_ids.map((id) => teamName(names, id)).join(", ")
+          : namesFor(request.team_ids, "teams", names)
+        : team && "All teams",
     request.opponent_ids?.length &&
       "vs " + namesFor(request.opponent_ids, "teams", names),
     request.game_ids?.length && "Games " + request.game_ids.join(", "),

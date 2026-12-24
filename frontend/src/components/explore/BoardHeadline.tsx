@@ -1,0 +1,230 @@
+import { useContext, type CSSProperties } from "react";
+import type { GameResult, ResultRow } from "../../api/search";
+import { describeScope } from "../../lib/search";
+import { plural } from "../../lib/resultDisplay";
+import { Settings } from "../../hooks/preferences";
+import { name, gap, cardValue, type Column } from "./boardColumns";
+import Art from "./Art";
+
+export function BoardHeadline({
+  result: data,
+  columns,
+  style,
+  heading,
+  total,
+}: {
+  result: GameResult;
+  columns: Column[];
+  style: string;
+  heading: string;
+  total: number;
+}) {
+  const { accent } = useContext(Settings);
+  const q = data.request;
+  const ranked = !!q.rank;
+  const lead = data.rows[0];
+  const primary = columns[0];
+  const teammate =
+    lead.team_abbrs?.length === 1 &&
+    data.rows.every(
+      (r) =>
+        r.team_abbrs?.length === 1 && r.team_abbrs[0] === lead.team_abbrs?.[0],
+    );
+  const listed = q.subject === "team" ? q.team_ids : q.player_ids;
+  const identities =
+    q.subject === "team" ? data.identities?.teams : data.identities?.players;
+  const id = (r: ResultRow) => (q.subject === "team" ? r.team_id : r.player_id);
+  const absent =
+    !data.has_more && !q.limit && !ranked
+      ? listed?.filter((x) => !data.rows.some((r) => id(r) === x))
+      : [];
+  const missing = absent?.map(
+    (x) => identities?.find((v) => v.id === x)?.name || "#" + x,
+  );
+  const pair = !ranked && total === 2;
+  const stacked = !ranked && total > 2;
+  const rows = (
+    ranked ? data.rows.filter((r) => r.rank === 1) : data.rows
+  ).slice(0, stacked ? 6 : 5);
+  const shown = rows.length ? rows : [lead];
+  const support = describeScope(
+    q,
+    data.identities,
+    !ranked && !!listed && total === listed.length && total <= 6,
+  );
+  const values = shown
+    .map((r) => primary.get(r))
+    .filter((x): x is number => x != null);
+  const low = Math.min(0, ...values),
+    high = Math.max(0, ...values);
+  const scaled =
+    style === "Comparison" && high > low && values.length === shown.length;
+  const amount = (x: number) =>
+    primary.fraction ? (100 * x).toFixed(1) + "%" : x.toFixed(1);
+  const title = ranked
+    ? heading +
+      " · " +
+      plural(
+        data.qualified_group_count ?? data.group_count,
+        q.subject === "team" ? "team" : "player",
+      )
+    : missing?.length
+      ? "Partial comparison"
+      : heading;
+  function bases(r: ResultRow) {
+    const basis = q.analysis
+      ? columns.flatMap((c) => {
+          const parts = r.rate_inputs?.[c.key as keyof typeof r.rate_inputs];
+          return parts
+            ? [c.title + " " + parts.map((x) => x ?? "—").join("/")]
+            : [];
+        })
+      : r.sample.numerator != null && r.sample.denominator != null
+        ? [r.sample.numerator + "/" + r.sample.denominator]
+        : [];
+    return basis.join(" · ");
+  }
+  return (
+    <>
+      <div
+        className={
+          "hero boardHero" +
+          (pair ? " paired" : "") +
+          (stacked || (ranked && shown.length > 1) ? " stacked" : "")
+        }
+      >
+        {total === 1 && <Art person={lead.player_id} portrait />}
+        <h4>{title}</h4>
+        {shown.map((r, i) => {
+          const club = r.team_abbrs?.length === 1 ? r.team_abbrs[0] : undefined;
+          const v = primary.get(r);
+          return (
+            <div
+              className="cardSubject"
+              key={id(r)}
+              style={
+                {
+                  "--person": accent(club, i === 1 && !!teammate),
+                } as CSSProperties
+              }
+            >
+              <h2>
+                {!ranked && <Art team={club} label={r.team_abbrs?.join("/")} />}
+                {name(r)}
+              </h2>
+              {(!q.analysis || ranked || columns.length === 1) && (
+                <div className="heroValue">
+                  <strong>{cardValue(r, primary)}</strong> {primary.title}
+                </div>
+              )}
+              <small>
+                {plural(r.sample.performances, "game")}
+                {q.calculation === "record" && typeof r.value === "number"
+                  ? " · " + (100 * r.value).toFixed(1) + "% wins"
+                  : q.calculation === "average" &&
+                      !q.analysis &&
+                      r.sample.total != null
+                    ? " · " +
+                      Number(r.sample.total.toFixed(2)) +
+                      " " +
+                      q.metric.toUpperCase() +
+                      " total"
+                    : ""}
+              </small>
+              {q.analysis && columns.length > 1 && (
+                <div className="multi">
+                  {columns.slice(ranked ? 1 : 0).map((c) => (
+                    <b key={c.key}>
+                      {cardValue(r, c)} {c.title}
+                    </b>
+                  ))}
+                </div>
+              )}
+              {scaled && v != null && (
+                <span className="barTrack">
+                  <span
+                    style={{
+                      marginLeft:
+                        (100 * (Math.min(0, v) - low)) / (high - low) + "%",
+                      width: (100 * Math.abs(v)) / (high - low) + "%",
+                    }}
+                  />
+                </span>
+              )}
+              {style === "Context" && (
+                <>
+                  <small>
+                    {r.sample.start_date} – {r.sample.end_date}
+                  </small>
+                  {bases(r) && <small>{bases(r)}</small>}
+                </>
+              )}
+            </div>
+          );
+        })}
+        {scaled && (
+          <small className="scale">
+            {primary.title === "W–L" ? "Win %" : primary.title} · Common scale{" "}
+            {amount(low)} to {amount(high)}
+          </small>
+        )}
+        {ranked && (lead.tied ?? 0) > 1 && (
+          <small className="scale">
+            {lead.tied} tied for first
+            {lead.tied! > shown.length
+              ? " · See table for all displayed leaders"
+              : ""}
+          </small>
+        )}
+        {!ranked && shown.length < total && (
+          <small>
+            First {shown.length} of {total} · See the full comparison below.
+          </small>
+        )}
+      </div>
+      {missing?.length ? (
+        <p>
+          No qualifying sample for {missing.join(", ")}.{" "}
+          {pair || total === 1 ? "No difference calculated." : ""}
+        </p>
+      ) : null}
+      {pair && data.comparison && (
+        <div className="differences">
+          <small>
+            {name(shown[0])} minus {name(shown[1])}
+          </small>
+          <div className="multi">
+            {columns.map((c) => (
+              <span key={c.key}>
+                {c.title === "W–L" ? "Win %" : c.title}{" "}
+                <b>{gap(c, data.comparison!.differences[c.key])}</b>
+              </span>
+            ))}
+          </div>
+          {columns.some((c) => c.percent || c.fraction) && (
+            <small>pp = percentage points</small>
+          )}
+        </div>
+      )}
+      <p className={style === "Minimal" ? "note" : ""}>{support}</p>
+      {q.analysis?.top != null && (
+        <p className="note">
+          Top {q.analysis.top} ranks including ties
+          {data.extra_ties ? " · " + plural(data.extra_ties, "extra row") : ""}
+        </p>
+      )}
+      {data.notes
+        .filter(
+          (n) =>
+            n !== "Regular season by default." &&
+            (!n.startsWith("Team minutes use") ||
+              columns.some((c) => c.metric === "minutes")),
+        )
+        .map((n) => (
+          <p className="note" key={n}>
+            {n}
+          </p>
+        ))}
+    </>
+  );
+}

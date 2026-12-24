@@ -360,6 +360,12 @@ export interface ResultRow {
 
 export interface GameResult {
   differences?: Record<string, number>;
+  comparison?: {
+    first: number;
+    second: number;
+    differences: Record<string, number>;
+    relative: Record<string, number | null>;
+  };
   matchup?: {
     eligible: number;
     finals: number;

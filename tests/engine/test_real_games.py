@@ -386,3 +386,43 @@ def test_exactly_five_assists_in_a_win(boxes):
     )
     for row in actual.rows:
         check_row(row, eligible[row.player_id], "pts")
+
+
+def test_named_comparisons_with_distinct_denominators_and_minimum(boxes):
+    from nbatools.engine.page import Page, answer
+    from nbatools.interpretation import interpret
+
+    players, winners = boxes
+    ids = (MAXEY, 1628369)
+    games = {
+        pid: [row for row in players if int(row["player_id"]) == pid and float(row["minutes"]) > 0]
+        for pid in ids
+    }
+    assert [len(games[pid]) for pid in ids] == [70, 16]
+    q, _ = interpret("Maxey vs Tatum PPG, APG, MPG and FG% in 2025-26")
+    reply = answer(Page(request=q))
+    for row, pid in zip(reply["rows"], ids, strict=True):
+        selected = games[pid]
+        assert set(row["game_ids"]) == {g["game_id"] for g in selected}
+        assert row["player_id"] == pid
+        for key in ("pts", "ast"):
+            assert row["values"]["avg_" + key] == sum(int(g[key]) for g in selected) / len(selected)
+        assert row["values"]["fg_pct"] == sum(int(g["fgm"]) for g in selected) / sum(
+            int(g["fga"]) for g in selected
+        )
+        assert row["values"]["avg_minutes"] == pytest.approx(
+            sum(float(g["minutes"]) for g in selected) / len(selected), abs=0.01
+        )
+    comparison = reply["comparison"]
+    assert (comparison["first"], comparison["second"]) == ids
+    assert comparison["differences"]["avg_pts"] == 1980 / 70 - 348 / 16
+    absent = answer(
+        Page(request=interpret("Compare Maxey and Tatum PPG in 2025-26, minimum 30 games")[0])
+    )
+    assert [r["player_id"] for r in absent["rows"]] == [MAXEY] and "comparison" not in absent
+    records = answer(Page(request=interpret("Lakers and Celtics win-loss records in 2025-26")[0]))
+    for r in records["rows"]:
+        victories = sum(team == str(r["team_id"]) for team in winners.values())
+        assert r["sample"]["wins"] == victories
+        assert r["sample"]["losses"] == 82 - victories
+        assert r["value"] == victories / 82

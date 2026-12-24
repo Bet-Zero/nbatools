@@ -233,6 +233,22 @@ export function report(
     ...((result.definition_version || result.complete !== false) && {
       resolved_request: JSON.stringify(result.request),
     }),
+    ...(result.comparison && {
+      difference_first_id: result.comparison.first,
+      difference_second_id: result.comparison.second,
+      ...Object.fromEntries(
+        Object.entries(result.comparison.differences).map(([key, value]) => [
+          "difference_" + key,
+          value,
+        ]),
+      ),
+      ...Object.fromEntries(
+        Object.entries(result.comparison.relative).map(([key, value]) => [
+          "relative_change_" + key,
+          value,
+        ]),
+      ),
+    }),
     ...(result.matchup && {
       eligible: result.matchup.eligible,
       unresolved: result.matchup.unresolved,
@@ -243,7 +259,7 @@ export function report(
     }),
     metric: result.request.metric,
     unit: displayUnit(result),
-    query: describeRequest(result.request,result.identities),
+    query: describeRequest(result.request, result.identities),
     matched_performances: result.matched.performances,
     qualified_performances: result.qualified.performances,
     through: result.cutoff,

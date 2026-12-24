@@ -88,10 +88,10 @@ export function usePreferences() {
     document.documentElement.dataset.theme = theme;
     document.documentElement.dataset.density = prefs.density;
   }, [theme, prefs.density]);
-  function accent(team?: string) {
+  function accent(team?: string, secondary = false) {
     if (!prefs.adaptive[prefs.theme]) return "var(--text-primary)";
-    const color = getTeamColors(team)?.primary;
-    if (!color || team === "PHI") return "var(--accent)";
+    const color = getTeamColors(team)?.[secondary ? "secondary" : "primary"];
+    if (!color || (team === "PHI" && !secondary)) return "var(--accent)";
     return (
       "color-mix(in srgb, " +
       color +

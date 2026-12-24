@@ -103,3 +103,25 @@ def test_paired_direction_means_the_same_side_in_both_conditions():
         "How often did teams making 5+ more 3PM but grabbing fewer rebounds win in the 2025 playoffs?"
     )[0]
     assert (game.season_type, game.matchup.margin, game.matchup.lose) == ("Playoffs", 5, "reb")
+
+
+def test_player_pair_measures_order_and_opposition_are_independent():
+    q = ask("Maxey vs Embiid PPG APG and FG%")
+    assert q.player_ids == (1, 2) and not q.steps
+    assert q.analysis.measures == ("avg_pts", "avg_ast", "fg_pct")
+    assert ask("Maxey versus Embiid rebounds per game").player_ids == (1, 2)
+    assert ask("Davis, Maxey and Joel Embiid points per game").player_ids == (3, 1, 2)
+    assert ask("Davis PPG vs Maxey").steps[0].side == "opponent"
+    assert ask("Davis against Maxey PPG").steps[0].side == "opponent"
+    assert ask("Davis vs Maxey head to head PPG").steps[0].op == "or"
+    with pytest.raises(ValueError, match="different players"):
+        ask("Maxey vs Tyrese Maxey APG")
+
+
+def test_two_club_records_and_top_ranks():
+    same_time = ask("Lakers and Celtics win-loss records")
+    assert same_time.calculation == "record" and len(same_time.team_ids) == 2
+    assert not same_time.opponent_ids
+    head_to_head = ask("Lakers record vs Celtics")
+    assert head_to_head.team_ids + head_to_head.opponent_ids == same_time.team_ids
+    assert ask("top 10 in PPG").analysis.top == 10

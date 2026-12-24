@@ -8,7 +8,7 @@ from pydantic_core import to_jsonable_python
 
 from nbatools.data.data_source import data_generation_context
 from nbatools.engine.analysis import AnalysisRequest
-from nbatools.engine.exploration import counterpart, related_line
+from nbatools.engine.exploration import compare_subjects, counterpart, related_line
 from nbatools.engine.models import PlayerGameRequest
 from nbatools.engine.player_games import execute
 from nbatools.engine.study.models import Name, StudyRequest
@@ -100,10 +100,16 @@ def answer(page: Page, *, include_related=True) -> dict:
                 and not page.request.matchup
                 and not page.request.sequence
                 and page.request.groups == (page.request.subject,)
-                and page.request.calculation in ("average", "rate", "total", "record")
+                and (
+                    isinstance(page.request, AnalysisRequest)
+                    or page.request.calculation in ("average", "rate", "total", "record")
+                )
                 and (not item.get("evidence") or item["evidence"]["sample_complete"])
             ):
                 item["line"] = related_line(item["sample"])
+        if not start and not more and content["complete"]:
+            if comparison := compare_subjects(page.request, content["rows"]):
+                content["comparison"] = comparison
         if include_related and not start and (other := counterpart(page.request)):
             content["counterpart"] = answer(
                 Page(request=other, generation=active, page_size=page.page_size),

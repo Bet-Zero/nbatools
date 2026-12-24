@@ -173,3 +173,25 @@
 .pairedLog>div:not(.spread){border-bottom:1px solid var(--line)}
 .pairEditor label{flex-wrap:wrap}
 .pairEditor input[list]{flex:1 1 100%}
+.boardHero .cardSubject{overflow-wrap:anywhere}
+.boardHero .cardSubject h2{line-height:1.2}
+.boardHero .cardSubject small{display:block;margin:5px 0}
+.boardHero .scale{grid-column:1/-1}
+.boardHero .multi{gap:4px 12px}
+.boardHero .cardSubject .heroValue{font-size:14px}
+.boardHero .cardSubject .barTrack{--ink:var(--person);margin:8px 0 4px}
+.boardHero.paired .heroValue,.boardHero.paired b{color:var(--person)}
+.boardHero.paired .cardSubject h2{align-content:start;align-items:center;gap:7px}
+.boardHero.stacked .cardSubject{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:2px 8px;padding-top:10px;border-bottom:1px solid var(--line)}
+.stacked .cardSubject h2{font-size:15px;flex-wrap:wrap;gap:4px}
+.boardHero.stacked .heroValue strong,.Minimal .boardHero .heroValue strong{font-size:22px;letter-spacing:-.5px}
+.stacked .multi,.stacked .barTrack{grid-column:1/-1;margin:0 0 8px}
+.differences{padding:12px 16px;background:var(--accent-muted);font-size:13px}
+.differences b{color:var(--ink)}
+.differences .multi{gap:3px 15px;margin-block:3px}
+.boardHero.paired .cardSubject h2{min-height:2.5em}
+.Minimal .boardHero{padding-block:12px}
+.Minimal .boardHero h2{font-size:16px}
+.Context .boardHero .cardSubject{padding:9px;border-radius:12px;background:var(--bg-page)}
+.board .clubMark{vertical-align:middle}
+@media(max-width:355px){.boardHero.paired .heroValue strong{font-size:25px}.boardHero.paired h2{font-size:14px}}

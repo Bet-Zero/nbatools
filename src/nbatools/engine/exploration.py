@@ -117,3 +117,44 @@ def counterpart(request):
     return request.model_copy(
         update={"steps": tuple(other if s is person else s for s in request.steps)}
     )
+
+
+def compare_subjects(request, rows):
+    """First requested subject minus the second, on independent samples.
+
+    The ID reference stays fixed even when a client reorders the table.
+    Omit unknown measures and never infer a zero for a missing comparator.
+    """
+    ids = getattr(request, request.subject + "_ids")
+    if (
+        request.rank
+        or request.matchup
+        or request.sequence
+        or request.split_by_player
+        or request.groups != (request.subject,)
+        or len(ids or ()) != 2
+        or len(rows) != 2
+        or request.calculation == "games"
+    ):
+        return None
+    indexed = {row[request.subject + "_id"]: row for row in rows}
+    if set(indexed) != set(ids) or any("line" not in row for row in rows):
+        return None
+
+    def measured(row):
+        return row.get("values") or {"primary": row["value"]}
+
+    a, b = (measured(indexed[i]) for i in ids)
+    signed = {
+        key: value - b[key]
+        for key, value in a.items()
+        if value is not None and b.get(key) is not None
+    }
+    if not signed:
+        return None
+    return dict(
+        first=ids[0],
+        second=ids[1],
+        differences=signed,
+        relative={key: (value / b[key] if b[key] else None) for key, value in signed.items()},
+    )

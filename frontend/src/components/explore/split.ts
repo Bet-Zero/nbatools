@@ -1,6 +1,7 @@
 import {seasonName} from "../../lib/search"
 import type {GameRequest,GameResult,Metric,Presence} from "../../api/search"
 import type {SampleRow} from "./logs"
+export const families:Record<string,string[]>={Compact:["pts","reb","ast"],Traditional:["pts","reb","ast","minutes","tov","stl","blk"],Shooting:["fgm","fga","fg_pct","fg3m","fg3a","fg3_pct","ftm","fta","ft_pct"],Advanced:["efg_pct","ts_pct","plus_minus"]}
 export const labels:Record<string,string>={pts:"PPG",reb:"RPG",ast:"APG",stl:"SPG",blk:"BPG",tov:"TOV/G",minutes:"MPG",fg_pct:"FG%",fg3_pct:"3P%",ft_pct:"FT%",efg_pct:"eFG%",ts_pct:"TS%",plus_minus:"±/G"}
 export function display(n:unknown,key:string){
  return typeof n!=="number"?"—":key.endsWith("_pct")?(100*n).toFixed(1)+"%":n.toFixed(1)

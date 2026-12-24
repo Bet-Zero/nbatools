@@ -180,6 +180,7 @@ def _translate(query: str, resolver: Resolver):
                     ),
                 )
             ), tuple([*notes, "Separate player appearances. Add head to head for opposing games."])
+    text = re.sub(r"\b(?:(?:win loss|w l) records?|records)\b", "record", text)
     text, game_ids = direct_ids(text)
     text = full_names(text, resolver)
     text, basis = extract_basis(text, game_ids)
