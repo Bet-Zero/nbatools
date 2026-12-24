@@ -8,7 +8,9 @@ import { shownLog } from "../../lib/search";
 import CopyButton from "../CopyButton";
 import PageActions from "../PageActions";
 import {
-  gameValue,
+  gameCell,
+  gameLabel,
+  logMetric,
   orderedGames,
   defaultLog,
   type LogView,
@@ -18,6 +20,7 @@ import { panels, type ImageScope, type Grid } from "./image";
 
 type Source = { data: SearchResult; grid: Grid; label: string };
 type Logs = {
+  logOnly?: boolean;
   samples: SampleRow[];
   loaded: Record<string, { games?: Game[]; error?: string; view?: LogView }>;
   load: (item: SampleRow) => void;
@@ -46,12 +49,13 @@ function logSource(
     : "";
   const sorted =
     " · " + view.sort.toUpperCase() + (view.asc ? " ascending" : " descending");
-  const metric = item.result.request.metric;
+  const metric = logMetric(item.result);
   const stats = Array.from(new Set([metric, "pts", "reb", "ast"]));
   const data: GameResult = {
     ...item.result,
     counterpart: undefined,
     differences: undefined,
+    comparison: undefined,
     drill: item.drill,
     rows: [
       {
@@ -70,13 +74,13 @@ function logSource(
       { name: "Date", fixed: true },
       { name: "Opponent", fixed: true },
       { name: "Result", fixed: true },
-      ...stats.map((k) => ({ name: k.toUpperCase(), featured: k === metric })),
+      ...stats.map((k) => ({ name: gameLabel(k), featured: k === metric })),
     ],
     rows: games.map((g) => [
       g.game_date,
       (g.venue === "away" ? "@ " : "vs ") + g.opponent_team_abbr,
       g.wl + " " + (g.stats?.team_pts ?? "—") + "–" + (g.stats?.opp_pts ?? "—"),
-      ...stats.map((k) => String(gameValue(g, k) ?? "—")),
+      ...stats.map((k) => gameCell(g, k)),
     ]),
   };
   return { label: item.label + " · Game log" + qualifier + sorted, data, grid };
@@ -97,6 +101,11 @@ function subset(data: SearchResult, from: number, to: number): SearchResult {
   return {
     ...data,
     counterpart: undefined,
+    ...(!log &&
+      to - from !== data.rows.length && {
+        comparison: undefined,
+        differences: undefined,
+      }),
     rows: log
       ? [
           {
@@ -387,6 +396,35 @@ function Selection({
   );
 }
 
+export function ShareGames({
+  item,
+  games,
+  view,
+  close,
+  wording,
+}: {
+  item: SampleRow;
+  games: Game[];
+  view: LogView;
+  close: () => void;
+  wording: string;
+}) {
+  return (
+    <Share
+      result={item.result}
+      wording={wording}
+      close={close}
+      {...logSource(item, games, view)}
+      logs={{
+        samples: [item],
+        loaded: { [item.label]: { games, view } },
+        logOnly: true,
+        load: () => {},
+      }}
+    />
+  );
+}
+
 export default function Share({
   result,
   wording,
@@ -394,7 +432,7 @@ export default function Share({
   close,
   ...source
 }: Props) {
-  const [index, choose] = useState(-1);
+  const [index, choose] = useState(logs?.logOnly ? 0 : -1);
   const [filtered, filter] = useState(false);
   const sample = logs?.samples[index],
     loaded = sample && logs?.loaded[sample.label];
@@ -409,7 +447,7 @@ export default function Share({
         <h3>Share answer</h3>
         <button onClick={close}>Close</button>
       </div>
-      {logs && (
+      {logs && !logs.logOnly && (
         <label>
           Include
           <select

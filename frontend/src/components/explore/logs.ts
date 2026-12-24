@@ -1,3 +1,5 @@
+import catalog from "../../api/statLines.json";
+import { gameStat } from "../../lib/resultDisplay";
 import { runSearch } from "../../api/client";
 import type { Game, GameResult, ResultRow } from "../../api/search";
 export type SampleRow = {
@@ -22,6 +24,9 @@ export async function loadGames(
       throw Error("Game details unavailable.");
     const match = page.rows[0];
     if (
+      page.generation !== generation ||
+      page.drill !== drill ||
+      page.offset !== games.length ||
       page.cutoff !== result.cutoff ||
       match.player_id !== row.player_id ||
       match.team_id !== row.team_id ||
@@ -35,6 +40,7 @@ export async function loadGames(
       (!batch.length && page.has_more)
     )
       throw Error("Incomplete game log.");
+    signal.throwIfAborted();
     games.push(...batch);
     if (!page.has_more) break;
   }
@@ -75,4 +81,31 @@ export function orderedGames(games: Game[], { sort, asc, venue }: LogView) {
         b.game_id.localeCompare(a.game_id)
       );
     });
+}
+
+export function logMetric(result: GameResult) {
+  const q = result.request;
+  const spec = q.analysis?.rank_by && catalog[q.analysis.rank_by];
+  const key = spec ? spec.metric : q.metric;
+  return q.calculation === "record" || key === "win_pct" ? "pts" : key;
+}
+export const gameLabel = (k: string) =>
+  (
+    ({
+      minutes: "MIN",
+      plus_minus: "±",
+      fg_pct: "FG%",
+      fg3_pct: "3P%",
+      ft_pct: "FT%",
+      efg_pct: "eFG%",
+      ts_pct: "TS%",
+      fg3m: "3PM",
+      fg3a: "3PA",
+    }) as Record<string, string>
+  )[k] || k.toUpperCase();
+export function gameCell(g: Game, k: string) {
+  const v = gameValue(g, k);
+  return typeof v === "number" && k === "minutes"
+    ? v.toFixed(1)
+    : gameStat(k, v, g.stats);
 }

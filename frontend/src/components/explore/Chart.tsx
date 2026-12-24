@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Game } from "../../api/search";
-import { gameValue, type SampleRow } from "./logs";
-import { display, labels } from "./split";
+import { gameValue, gameLabel, logMetric, type SampleRow } from "./logs";
+import { display, labels, splitGap } from "./split";
 import { GameLog } from "./Games";
 
 export default function Chart({
@@ -13,9 +13,13 @@ export default function Chart({
   logs: Record<string, { games?: Game[]; error?: string }>;
   load: (row: SampleRow, reveal: boolean) => void;
 }) {
+  const first = logMetric(rows[0].result);
+  const keys = [
+    ...new Set([first, "pts", "reb", "ast", ...Object.keys(labels)]),
+  ].filter((k) => labels[k] && rows.some((x) => x.row.line?.[k] != null));
   const [view, set] = useState("Compare"),
     [side, select] = useState(0),
-    [metric, measure] = useState<string>(rows[0].result.request.metric);
+    [metric, measure] = useState<string>(keys[0]);
   const [rolling, roll] = useState(false),
     [points, pick] = useState<Game[]>([]);
   const item = rows[side],
@@ -31,12 +35,14 @@ export default function Chart({
   const max = Math.max(1, ...values),
     min = Math.min(0, ...values);
   const counts = new Map<number, Game[]>();
-  const width = metric === "pts" ? 5 : 2;
+  const rate = metric.endsWith("_pct");
+  const width = rate ? 10 : metric === "pts" ? 5 : 2;
+  const tick = (n: number) => (rate ? n + "%" : n);
   if (view === "Distribution")
     games.forEach((g, i) => {
       const v = series[i];
       if (typeof v !== "number") return;
-      const edge = Math.floor(v / width) * width;
+      const edge = Math.floor((rate ? 100 * v : v) / width) * width;
       counts.set(edge, [...(counts.get(edge) || []), g]);
     });
   const averages = rows
@@ -64,7 +70,8 @@ export default function Chart({
       </div>
       <div className="spread">
         <h3>
-          {item.row.player_name} · {item.result.request.season}
+          {item.row.player_name || item.row.team_name} ·{" "}
+          {item.result.request.season}
         </h3>
         <select
           aria-label="Chart measure"
@@ -75,30 +82,16 @@ export default function Chart({
             roll(false);
           }}
         >
-          {[
-            ...new Set([rows[0].result.request.metric, "pts", "reb", "ast"]),
-          ].map((k) => (
+          {keys.map((k) => (
             <option key={k} value={k}>
-              {view === "Compare" ? labels[k] : k.toUpperCase()}
+              {view === "Compare" ? labels[k] : gameLabel(k)}
             </option>
           ))}
         </select>
       </div>
       {view === "Compare" ? (
         <>
-          {delta != null && (
-            <p>
-              {delta === 0
-                ? "Equal averages"
-                : (Math.abs(delta) < 0.05
-                    ? "Under 0.1"
-                    : display(Math.abs(delta), metric)) +
-                  " " +
-                  labels[metric] +
-                  " higher · " +
-                  rows[delta > 0 ? 0 : 1].label}
-            </p>
-          )}
+          {delta != null && <p>{splitGap(delta, metric, rows)}</p>}
           {rows.map((x) => (
             <button key={x.label} onClick={() => load(x, true)}>
               <div className="spread">
@@ -112,8 +105,8 @@ export default function Chart({
             </button>
           ))}
           <small>
-            Scale {lower.toFixed(1)} to {upper.toFixed(1)} {labels[metric]} ·
-            Choose a bar for games
+            Scale {display(lower, metric)} to {display(upper, metric)}{" "}
+            {labels[metric]} · Choose a bar for games
           </small>
         </>
       ) : (
@@ -164,9 +157,13 @@ export default function Chart({
                     </label>
                   )}
                   <small>
-                    Oldest to newest · {min.toFixed(1)} to {max.toFixed(1)}{" "}
-                    {metric.toUpperCase()}
+                    Oldest to newest · {display(min, metric)} to{" "}
+                    {display(max, metric)} {gameLabel(metric)}
                   </small>
+                  <div className="spread">
+                    <small>{games[0]?.game_date}</small>
+                    <small>{games.at(-1)?.game_date}</small>
+                  </div>
                   <div className="bars">
                     {games.map((g, i) => {
                       const v = series[i];
@@ -179,7 +176,11 @@ export default function Chart({
                             " " +
                             metric +
                             " " +
-                            (v ?? "unavailable")
+                            (v == null
+                              ? "unavailable"
+                              : rate
+                                ? display(v, metric)
+                                : v)
                           }
                           onClick={() =>
                             pick(rolling ? games.slice(i - 4, i + 1) : [g])
@@ -209,7 +210,8 @@ export default function Chart({
                   .sort(([a], [b]) => a - b)
                   .map(([edge, group]) => (
                     <button key={edge} onClick={() => pick(group)}>
-                      {edge} to under {edge + width} · {group.length} games
+                      {tick(edge)} to under {tick(edge + width)} ·{" "}
+                      {group.length} games
                       <meter min={0} max={games.length} value={group.length} />
                     </button>
                   ))
@@ -219,7 +221,7 @@ export default function Chart({
                   <p>
                     {points.at(-1)?.game_date} ·{" "}
                     {display(gameValue(points.at(-1)!, key), metric)}{" "}
-                    {metric.toUpperCase()}
+                    {gameLabel(metric)}
                   </p>
                   <GameLog
                     key={points[0].game_id}

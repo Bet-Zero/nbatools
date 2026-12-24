@@ -12,7 +12,7 @@ from nbatools.engine.models import MissingGroup, PlayerGameResult, PlayerRow
 from nbatools.engine.qualification import eligible_rows
 from nbatools.engine.ranking import RankBounds, possible_ranks, rank_scope, verified_order
 from nbatools.engine.selection import UnsupportedOperation
-from nbatools.engine.summary import RATES, games, measurement, number, sample
+from nbatools.engine.summary import RATES, drill_games, measurement, number, sample
 from nbatools.engine.support import explain
 from nbatools.engine.uncertainty import possible_samples
 from nbatools.statistics.aggregate_metrics import shooting_basis
@@ -491,9 +491,7 @@ def summarize(request, plan, season, selection, matched, dims, *, drill, group_s
         details = vars(
             replace(
                 base,
-                value=games(group.iloc[game_slice or slice(None)])
-                if drill is not None
-                else base.value,
+                value=drill_games(request, group, game_slice) if drill is not None else base.value,
                 rank=evidence.verified_rank if final else None,
                 tied=tied if plan.rank_by and not legacy else tied or 1,
             )

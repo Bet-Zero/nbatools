@@ -195,3 +195,13 @@
 .Context .boardHero .cardSubject{padding:9px;border-radius:12px;background:var(--bg-page)}
 .board .clubMark{vertical-align:middle}
 @media(max-width:355px){.boardHero.paired .heroValue strong{font-size:25px}.boardHero.paired h2{font-size:14px}}
+.threshold,.promote{display:flex;gap:5px 11px;align-items:center;flex-wrap:wrap;margin-block:10px;font-size:13px}
+.threshold input{width:72px}
+.person .threshold button,.person .promote button{border-radius:12px;background:var(--accent-muted)}
+.person .spread,.person .log{margin-bottom:10px}
+.person h2{margin-top:9px}
+.person nav{display:flex;flex-wrap:wrap;gap:4px 8px}
+.person nav button[aria-pressed=true]{border-bottom:2px solid var(--accent)}
+.person select{margin:5px;max-width:95%}
+.person .pan th{white-space:normal}
+.person .pan table{min-width:240px}

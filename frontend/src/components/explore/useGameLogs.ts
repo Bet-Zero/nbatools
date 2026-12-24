@@ -1,0 +1,83 @@
+import { useEffect, useRef, useState } from "react";
+import type { Game, GameResult } from "../../api/search";
+import { ApiRequestError } from "../../api/requestError";
+import usePresentation from "../../hooks/usePresentation";
+import { loadGames, type SampleRow, type LogView } from "./logs";
+
+type Log = { open?: boolean; view?: LogView; games?: Game[]; error?: string };
+/** One verified copy per row and answer. A table, chart, panel and export
+ * can read it independently without issuing another drill. */
+export default function useGameLogs(result: GameResult) {
+  const [logs, set] = usePresentation<Record<string, Log>>(result, "logs", {});
+  const [pending, queue] = useState<string[]>([]);
+  const requests = useRef(new Map<string, AbortController>());
+  const [stale, mark] = usePresentation(result, "staleLogs", false);
+  useEffect(() => {
+    const active = requests.current;
+    return () => {
+      active.forEach((c) => c.abort());
+      active.clear();
+    };
+  }, []);
+  function update(key: string, patch: Partial<Log>) {
+    set((old) => ({ ...old, [key]: { ...old[key], ...patch } }));
+  }
+  function expand(item: SampleRow, open = true, background = false) {
+    const key = item.label;
+    if (!background) update(key, { open });
+    if (
+      (!open && !background) ||
+      logs[key]?.games ||
+      requests.current.has(key) ||
+      stale
+    )
+      return;
+    const controller = new AbortController();
+    requests.current.set(key, controller);
+    queue((old) => [...old, key]);
+    update(key, { error: undefined });
+    const signal = AbortSignal.any([
+      controller.signal,
+      AbortSignal.timeout(30000),
+    ]);
+    loadGames(item, signal)
+      .then((games) => {
+        if (!controller.signal.aborted) update(key, { games });
+      })
+      .catch((e) => {
+        if (controller.signal.aborted) return;
+        if (e instanceof ApiRequestError && e.code === "generation_changed") {
+          requests.current.forEach((c) => c.abort());
+          requests.current.clear();
+          queue([]);
+          mark(true);
+        }
+        update(key, {
+          error: signal.aborted ? "The game log timed out." : e.message,
+        });
+      })
+      .finally(() => {
+        if (requests.current.get(key) === controller) {
+          requests.current.delete(key);
+          queue((old) => old.filter((s) => s !== key));
+        }
+      });
+  }
+  function cancel(key: string) {
+    const active = requests.current.get(key);
+    if (active) {
+      active.abort();
+      requests.current.delete(key);
+      queue((old) => old.filter((s) => s !== key));
+      update(key, { error: "Stopped loading these games." });
+    }
+  }
+  return {
+    logs,
+    pending,
+    expand,
+    cancel,
+    stale,
+    view: (key: string, view: LogView) => update(key, { view }),
+  };
+}

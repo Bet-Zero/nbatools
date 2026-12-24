@@ -1179,3 +1179,11 @@ def test_requested_comparison_order_minutes_and_divisors():
     fraction = compare_subjects(q, sides)
     assert fraction["relative"]["fg_pct"] == pytest.approx(0.25)
     assert fraction["differences"]["fg_pct"] == pytest.approx(0.1)
+
+
+def test_trend_uses_the_complete_qualifying_line_before_paging():
+    rows = fixture([5, 4, 3, 2, 1, 20, 10], game_date=pd.date_range("2024-12-19", periods=7))
+    request = query(["avg_pts", "avg_reb"])
+    matching = run(request, rows, drill=0, game_slice=slice(1, 3)).rows[0].value
+    assert [game.pts for game in matching] == [20, 1]
+    assert [game.stats["rolling5_pts"] for game in matching] == [6, 3]

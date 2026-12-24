@@ -10,7 +10,13 @@ import { fetchBox, type GameBox } from "../../api/client";
 import type { Game, GameResult, GameRequest } from "../../api/search";
 import { describeScope } from "../../lib/search";
 
-import { gameValue, orderedGames, defaultLog, type LogView } from "./logs";
+import {
+  gameLabel,
+  gameCell,
+  orderedGames,
+  defaultLog,
+  type LogView,
+} from "./logs";
 const categories = {
   Traditional: [
     "minutes",
@@ -384,7 +390,8 @@ export function GameLog({
       <div className="spread">
         <strong>Game log</strong>
         <small>
-          {visible.length} of {list.length} games
+          {visible.length} of {list.length}{" "}
+          {list.length === 1 ? "game" : "games"}
         </small>
         <button onClick={hide}>Hide games</button>
       </div>
@@ -394,68 +401,70 @@ export function GameLog({
         </p>
       )}
       {!list.length && <p>No games in this view.</p>}
-      <table>
-        <thead>
-          <tr>
-            {["Date", "Opp", "Result", ...fields].map((k) => (
-              <th
-                key={k}
-                className={k === metric ? "featured" : ""}
-                aria-sort={
-                  sort === k ? (asc ? "ascending" : "descending") : "none"
-                }
-              >
-                <button
-                  onClick={() => {
-                    change({ sort: k, asc: sort === k ? !asc : false });
-                  }}
+      <div className="pan">
+        <table>
+          <thead>
+            <tr>
+              {["Date", "Opp", "Result", ...fields].map((k) => (
+                <th
+                  key={k}
+                  className={k === metric ? "featured" : ""}
+                  aria-sort={
+                    sort === k ? (asc ? "ascending" : "descending") : "none"
+                  }
                 >
-                  {fields.includes(k) ? k.toUpperCase() : k}
-                  {sort === k ? (asc ? " ↑" : " ↓") : ""}
-                </button>
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {visible.map((g, i) => (
-            <tr
-              key={g.game_id}
-              data-game={g.game_id}
-              aria-selected={selected === g.game_id}
-              onClick={() => open(i)}
-            >
-              <td>
-                <button
-                  aria-label={"Open game " + g.game_id + " " + g.game_date}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    open(i);
-                  }}
-                >
-                  {new Date(g.game_date + "T12:00").toLocaleDateString(
-                    "en-US",
-                    { month: "short", day: "numeric" },
-                  )}
-                </button>
-              </td>
-              <td>
-                {g.venue === "away" ? "@" : g.venue === "home" ? "vs" : "·"}{" "}
-                {g.opponent_team_abbr}
-              </td>
-              <td>
-                <b data-result={g.wl}>{g.wl}</b> {g.stats?.team_pts ?? "—"}–
-                {g.stats?.opp_pts ?? "—"}
-              </td>
-              {fields.map((k) => (
-                <td key={k} className={k === metric ? "featured" : ""}>
-                  {gameValue(g, k) ?? "—"}
-                </td>
+                  <button
+                    onClick={() => {
+                      change({ sort: k, asc: sort === k ? !asc : false });
+                    }}
+                  >
+                    {fields.includes(k) ? gameLabel(k) : k}
+                    {sort === k ? (asc ? " ↑" : " ↓") : ""}
+                  </button>
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {visible.map((g, i) => (
+              <tr
+                key={g.game_id}
+                data-game={g.game_id}
+                aria-selected={selected === g.game_id}
+                onClick={() => open(i)}
+              >
+                <td>
+                  <button
+                    aria-label={"Open game " + g.game_id + " " + g.game_date}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      open(i);
+                    }}
+                  >
+                    {new Date(g.game_date + "T12:00").toLocaleDateString(
+                      "en-US",
+                      { month: "short", day: "numeric" },
+                    )}
+                  </button>
+                </td>
+                <td>
+                  {g.venue === "away" ? "@" : g.venue === "home" ? "vs" : "·"}{" "}
+                  {g.opponent_team_abbr}
+                </td>
+                <td>
+                  <b data-result={g.wl}>{g.wl}</b> {g.stats?.team_pts ?? "—"}–
+                  {g.stats?.opp_pts ?? "—"}
+                </td>
+                {fields.map((k) => (
+                  <td key={k} className={k === metric ? "featured" : ""}>
+                    {gameCell(g, k)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <div className="spread">
         <select
           aria-label="Filter log by venue"

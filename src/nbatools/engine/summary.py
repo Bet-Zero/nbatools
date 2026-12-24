@@ -1,5 +1,6 @@
 """Summarize selected rows without depending on the visible page or display precision."""
 
+from dataclasses import replace
 from typing import get_args
 
 import numpy as np
@@ -285,6 +286,38 @@ def sample(rows: pd.DataFrame, metric: str) -> Sample:
         denominator,
         totals,
         rows.team_id.nunique() if "team_id" in rows else 0,
+    )
+
+
+def drill_games(request, group, game_slice):
+    visible = group.iloc[game_slice or slice(None)]
+    records = games(visible)
+    if (
+        request.calculation not in ("average", "rate", "total", "record")
+        and not hasattr(request, "analysis")
+        or request.period
+        or request.sequence
+        or request.basis != "game"
+        or request.groups != (request.subject,)
+        or len(group) > 1500
+        or group.game_id.duplicated().any()
+    ):
+        return records
+    ordered = group.sort_values(["game_date", "game_id"]).set_index("game_id")
+    fields = [k for k in ("pts", "reb", "ast") if k in ordered]
+    averages = ordered[fields].rolling(5, min_periods=5).mean()
+    return tuple(
+        replace(
+            game,
+            stats=game.stats
+            | {
+                "rolling5_" + k: float(averages.at[game.game_id, k])
+                if pd.notna(averages.at[game.game_id, k])
+                else None
+                for k in fields
+            },
+        )
+        for game in records
     )
 
 

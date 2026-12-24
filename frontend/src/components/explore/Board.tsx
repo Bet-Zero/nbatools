@@ -5,196 +5,30 @@ import {
   useCallback,
   useLayoutEffect,
   useContext,
-  useEffect,
   useRef,
   useState,
   type CSSProperties,
 } from "react";
-import type {
-  Game,
-  GameResult,
-  ResultRow,
-  GameRequest,
-} from "../../api/search";
+import type { GameResult, ResultRow, GameRequest } from "../../api/search";
 import { plural } from "../../lib/resultDisplay";
 import { describeScope } from "../../lib/search";
 import { Settings, pageSizes } from "../../hooks/preferences";
 import { normalize } from "../builder/inputs";
-import { GameLog } from "./Games";
-import { gameValue, loadGames, type SampleRow } from "./logs";
+import type { SampleRow } from "./logs";
+import Person from "./Person";
+import Chart from "./Chart";
+import useGameLogs from "./useGameLogs";
 import { useCollection } from "./collection";
 import QuickBoard from "./QuickBoard";
 import { families, follow } from "./split";
 import Share from "./Share";
 import QueryBar from "../QueryBar";
 
-import {
-  requestedColumns,
-  tableColumns,
-  name,
-  signed,
-  type Column,
-} from "./boardColumns";
+import { requestedColumns, tableColumns, name, signed } from "./boardColumns";
 import { BoardHeadline } from "./BoardHeadline";
 import FormatMenu from "./FormatMenu";
 import Columns from "./Columns";
 import { definitionText } from "../../lib/definitionText";
-
-function Person({
-  item,
-  cols,
-  other,
-  close,
-}: {
-  item: SampleRow;
-  cols: Column[];
-  other?: ResultRow;
-  close: () => void;
-}) {
-  const { row, result } = item;
-  const [full, expand] = useState(false),
-    [view, change] = useState("Overview");
-  const [games, set] = useState<Game[]>(),
-    [issue, fail] = useState(""),
-    [attempt, retry] = useState(0);
-  const modal = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => {
-    const el = modal.current!;
-    el.showModal();
-    function restore() {
-      if (!history.state?.nbaPerson) close();
-      else if (!history.state.full) expand(false);
-    }
-    window.addEventListener("popstate", restore);
-    return () => {
-      el.close();
-      window.removeEventListener("popstate", restore);
-    };
-  }, [close]);
-  useEffect(() => {
-    const c = new AbortController();
-    const timer = setTimeout(
-      () =>
-        loadGames(item, AbortSignal.any([c.signal, AbortSignal.timeout(40000)]))
-          .then((data) => {
-            if (!c.signal.aborted) set(data);
-          })
-          .catch((e) => {
-            if (!c.signal.aborted) fail(e.message);
-          }),
-      40,
-    );
-    return () => {
-      clearTimeout(timer);
-      c.abort();
-    };
-  }, [item, attempt]);
-  const metric = result.request.metric;
-  const values = games?.map((g) => gameValue(g, metric));
-  const [threshold, limit] = useState(20);
-  return (
-    <dialog
-      className={"gameBox person" + (full ? " full" : "")}
-      ref={modal}
-      aria-label={name(row)}
-      onCancel={(e) => {
-        e.preventDefault();
-        history.back();
-      }}
-    >
-      <div className="spread">
-        <button onClick={() => history.back()}>
-          ‹ {full ? "Back to panel" : "Back to results"}
-        </button>
-        {!full && (
-          <button
-            onClick={() => {
-              history.pushState({ ...history.state, full: true }, "");
-              expand(true);
-            }}
-          >
-            Full view ↗
-          </button>
-        )}
-      </div>
-      <small>{describeScope(result.request, result.identities)}</small>
-      <h2>{name(row)}</h2>
-      <p>
-        {row.rank && "#" + row.rank + " · "}
-        {row.sample.performances} games · {cols[0].show(row)} {cols[0].title}
-      </p>
-      {full && (
-        <nav>
-          {["Overview", "Game log", "Stats", "Compare"].map((k) => (
-            <button aria-pressed={view === k} key={k} onClick={() => change(k)}>
-              {k}
-            </button>
-          ))}
-        </nav>
-      )}
-      {(!full || view === "Overview") &&
-      values?.length &&
-      values.every((v) => typeof v === "number") &&
-      ["pts", "ast", "reb", "fg3m"].includes(metric) ? (
-        <label>
-          <input
-            aria-label="Threshold"
-            type="number"
-            value={threshold}
-            onChange={(e) => limit(Number(e.target.value))}
-          />
-          + {metric.toUpperCase()} ·{" "}
-          {values.filter((v) => Number(v) >= threshold).length} of{" "}
-          {values.length} games
-        </label>
-      ) : null}
-      {full && (view === "Stats" || view === "Compare") ? (
-        <table>
-          <thead>
-            <tr>
-              <th>Measure</th>
-              <th>{name(row)}</th>
-              {view === "Compare" && other && <th>{name(other)}</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {cols.map((k) => (
-              <tr key={k.key}>
-                <th>{k.title}</th>
-                <td>{k.show(row)}</td>
-                {view === "Compare" && other && <td>{k.show(other)}</td>}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : null}
-      <div hidden={full && !["Overview", "Game log"].includes(view)}>
-        {games ? (
-          <GameLog
-            games={games}
-            result={result}
-            metric={metric}
-            hide={() => history.back()}
-          />
-        ) : issue ? (
-          <p role="alert">
-            {issue}
-            <button
-              onClick={() => {
-                fail("");
-                retry(attempt + 1);
-              }}
-            >
-              Retry
-            </button>
-          </p>
-        ) : (
-          <p role="status">Loading games…</p>
-        )}
-      </div>
-    </dialog>
-  );
-}
 
 export default function Board({
   result,
@@ -242,6 +76,7 @@ export default function Board({
     <button onClick={() => more()}>Resume</button>
   );
   const q = data.request;
+  const gameSource = useGameLogs(result);
   const [selected, inspect] = useState<SampleRow>();
   const [sort, order] = usePresentation(result, "sort", ""),
     [asc, direction] = usePresentation(result, "asc", false);
@@ -279,12 +114,27 @@ export default function Board({
   const requested = requestedColumns(data);
   const cols = tableColumns(data, requested, family, prefs.mine);
   const separateGP = !cols.some((c) => c.key === "games");
+  const seen = new Set<string>();
+  const collisions = new Set<string>();
+  for (const row of data.rows) {
+    const key = name(row);
+    if (seen.has(key)) collisions.add(key);
+    seen.add(key);
+  }
   const pool = data.rows.map((row, drill) => ({
     row,
     drill,
     result: data,
-    label: name(row),
+    label:
+      name(row) +
+      (collisions.has(name(row)) ? " #" + (row.player_id ?? row.team_id) : ""),
   }));
+  function show(item: SampleRow, button?: HTMLButtonElement) {
+    if (button) trigger.current = button;
+    history.pushState({ ...history.state, nbaPerson: true }, "");
+    inspect(item);
+    gameSource.expand(item, false, true);
+  }
   const total = q.limit
     ? Math.min(data.group_count, q.limit)
     : data.group_count;
@@ -348,6 +198,15 @@ export default function Board({
       ? leader.team_abbrs[0]
       : undefined;
   const canCompare = !ranked && total >= 2 && total <= 6 && !data.has_more;
+  const chartable =
+    !ranked &&
+    total <= 12 &&
+    !data.has_more &&
+    data.rows.every(
+      (r) =>
+        r.sample.performances > 0 &&
+        (r.line?.pts != null || r.line?.ast != null || r.line?.reb != null),
+    );
   const shownStyle = card === "Comparison" && !canCompare ? "Classic" : card;
   const heading = ranked
     ? q.rank === "asc"
@@ -482,6 +341,15 @@ export default function Board({
               <Share
                 key={sort + asc}
                 result={result}
+                logs={
+                  chartable
+                    ? {
+                        samples: pool,
+                        loaded: gameSource.logs,
+                        load: (item) => gameSource.expand(item, false, true),
+                      }
+                    : undefined
+                }
                 wording={wording}
                 label={
                   heading +
@@ -599,16 +467,7 @@ export default function Board({
                         </td>
                       )}
                       <th>
-                        <button
-                          onClick={(e) => {
-                            trigger.current = e.currentTarget;
-                            history.pushState(
-                              { ...history.state, nbaPerson: true },
-                              "",
-                            );
-                            inspect(item);
-                          }}
-                        >
+                        <button onClick={(e) => show(item, e.currentTarget)}>
                           {badge && (
                             <span
                               style={
@@ -675,6 +534,15 @@ export default function Board({
             </nav>
           )}
           <nav className="spread">
+            {chartable && (
+              <button
+                aria-expanded={panel === "chart"}
+                onClick={() => toggle("chart")}
+              >
+                <Icon name="chart" size={16} />
+                {panel === "chart" ? "Hide chart" : "Show chart"}
+              </button>
+            )}
             {["What counted?", "Follow up"].map((v) => (
               <button
                 key={v}
@@ -685,6 +553,17 @@ export default function Board({
               </button>
             ))}
           </nav>
+          {panel === "chart" && (
+            <Chart
+              rows={pool}
+              logs={gameSource.logs}
+              load={(item, reveal) =>
+                reveal
+                  ? show(item, document.activeElement as HTMLButtonElement)
+                  : gameSource.expand(item, false, true)
+              }
+            />
+          )}
           {panel === "What counted?" && (
             <section className="subpanel">
               <h4>Qualifying sample</h4>
@@ -764,7 +643,15 @@ export default function Board({
               item={selected}
               cols={cols}
               close={close}
-              other={pool.find((x) => x.drill !== selected.drill)?.row}
+              peers={sorted}
+              source={gameSource}
+              wording={wording}
+              busy={busy}
+              error={error}
+              more={() => more()}
+              incomplete={data.has_more}
+              refresh={refresh}
+              openSearch={apply}
             />
           )}
         </section>

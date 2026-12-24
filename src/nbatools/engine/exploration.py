@@ -100,7 +100,7 @@ def counterpart(request):
         or request.end_season
         or request.groups != ("player",)
         or len(request.player_ids or ()) != 1
-        or request.calculation != "average"
+        or request.calculation not in ("average", "rate")
         or request.minimum != 1
         or request.rank
         or request.limit

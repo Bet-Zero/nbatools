@@ -1,80 +1,331 @@
-import {seasonName} from "../../lib/search"
-import type {GameRequest,GameResult,Metric,Presence} from "../../api/search"
-import type {SampleRow} from "./logs"
-export const families:Record<string,string[]>={Compact:["pts","reb","ast"],Traditional:["pts","reb","ast","minutes","tov","stl","blk"],Shooting:["fgm","fga","fg_pct","fg3m","fg3a","fg3_pct","ftm","fta","ft_pct"],Advanced:["efg_pct","ts_pct","plus_minus"]}
-export const labels:Record<string,string>={pts:"PPG",reb:"RPG",ast:"APG",stl:"SPG",blk:"BPG",tov:"TOV/G",minutes:"MPG",fg_pct:"FG%",fg3_pct:"3P%",ft_pct:"FT%",efg_pct:"eFG%",ts_pct:"TS%",plus_minus:"±/G"}
-export function display(n:unknown,key:string){
- return typeof n!=="number"?"—":key.endsWith("_pct")?(100*n).toFixed(1)+"%":n.toFixed(1)
+import { seasonName } from "../../lib/search";
+import type {
+  GameRequest,
+  GameResult,
+  Metric,
+  Presence,
+} from "../../api/search";
+import type { SampleRow } from "./logs";
+export const families: Record<string, string[]> = {
+  Compact: ["pts", "reb", "ast"],
+  Traditional: ["pts", "reb", "ast", "minutes", "tov", "stl", "blk"],
+  Shooting: [
+    "fgm",
+    "fga",
+    "fg_pct",
+    "fg3m",
+    "fg3a",
+    "fg3_pct",
+    "ftm",
+    "fta",
+    "ft_pct",
+  ],
+  Advanced: ["efg_pct", "ts_pct", "plus_minus"],
+};
+export const labels: Record<string, string> = {
+  pts: "PPG",
+  reb: "RPG",
+  ast: "APG",
+  stl: "SPG",
+  blk: "BPG",
+  tov: "TOV/G",
+  minutes: "MPG",
+  fg_pct: "FG%",
+  fg3_pct: "3P%",
+  ft_pct: "FT%",
+  efg_pct: "eFG%",
+  ts_pct: "TS%",
+  plus_minus: "±/G",
+};
+export function display(n: unknown, key: string) {
+  return typeof n !== "number"
+    ? "—"
+    : key.endsWith("_pct")
+      ? (100 * n).toFixed(1) + "%"
+      : n.toFixed(1);
 }
-export function participant(q:GameRequest){return q.steps.find((s):s is Presence=>"player_id" in s)}
-export function resultFilter(q:GameRequest){return q.steps.find(s=>"wl" in s)?.wl}
-export function splitInfo(result:GameResult){
- const q=result.request,p=participant(q),id=q.split_by_player||p?.player_id
- const name=result.identities?.players.find(x=>x.id===id)?.name||"Player #"+id
- const last=name.split(" ").at(-1)
- const selected=q.split_by_player?"with and without":p?.state||"with"
- const wl=resultFilter(q),outcome=wl==="W"?"wins":wl==="L"?"losses":"games"
- const player=result.rows[0]?.player_name||result.counterpart?.rows[0]?.player_name||result.identities?.players.find(x=>x.id===q.player_ids?.[0])?.name
- const title=player?.split(" ").at(-1)+" "+labels[q.metric]+" "+(selected==="without"?"w/o":selected==="with"?"with":"with & without")+" "+last+(wl?" in "+outcome:"")+" · "+q.season
- const rows:SampleRow[]=[]
- for(const r of [result,result.counterpart]){
- if(!r)continue
- r.rows.forEach((row,drill)=>{
- const state=row.group?.presence??participant(r.request)?.state??"with"
- rows.push({row,result:r,drill,label:(state==="with"?"With ":"Without ")+last})
- })
- }
- return {rows,title,name,last,player,selected,outcome}
+export function participant(q: GameRequest) {
+  return q.steps.find((s): s is Presence => "player_id" in s);
 }
-export function inline(r:GameResult){
- const q=r.request
- const p=participant(q)
- if(q.split_by_player?p:!p||p.side==="opponent"||p.conditions?.length||p.reason||p.state==="missed")return false
- if(q.minimum>1||q.rank||q.limit||q.steps.filter(s=>"wl" in s).length>1||q.steps.filter(s=>"player_id" in s).length>1)return false
- if(!r.complete||r.counterpart?.complete===false||r.counterpart?.rows.some(x=>typeof x.value!=="number"||!x.line))return false
- return !!(r.drill==null&&!r.has_more&&!r.offset&&!q.analysis&&q.calculation==="average"&&q.player_ids?.length===1&&q.group_by==="player"&&!q.period&&!q.sequence&&!q.team_ids&&!q.opponent_ids&&!q.start_date&&!q.end_date&&!q.end_season&&!q.game_ids&&labels[q.metric]&&(q.split_by_player||r.counterpart)&&q.steps.every(s=>"wl" in s||"player_id" in s)&&r.rows.length&&r.rows.every(x=>x.line&&typeof x.value==="number")&&(!r.counterpart||r.counterpart.generation===r.generation))
+export function venueFilter(q: GameRequest) {
+  return q.steps.find((s) => "venue" in s)?.venue;
 }
-export function withOutcome(q:GameRequest,wl:string):GameRequest{
- if(wl!=="W"&&wl!=="L")return {...q,steps:q.steps.filter(s=>!("wl" in s))}
- const steps:GameRequest["steps"]=resultFilter(q)?q.steps.map(s=>"wl" in s?{wl}:s):[...q.steps,{wl}]
- return {...q,steps}
+export function resultFilter(q: GameRequest) {
+  return q.steps.find((s) => "wl" in s)?.wl;
 }
-const counting:Record<string,string>={points:"pts",assists:"ast",rebounds:"reb",blocks:"blk",steals:"stl",minutes:"minutes",turnovers:"tov"}
-export function wordingFor(r:GameResult){
- const {player,name,selected,outcome}=splitInfo(r)
- const q=r.request
- const metric=Object.keys(counting).find(k=>counting[k]===q.metric)||"plus minus"
- return player+" "+metric+" per game "+selected+" "+name+(outcome==="games"?"":" in "+outcome)+" in the "+q.season+" "+q.season_type.toLowerCase()
+export function splitInfo(result: GameResult) {
+  const q = result.request,
+    p = participant(q),
+    id = q.split_by_player || p?.player_id;
+  const name =
+    result.identities?.players.find((x) => x.id === id)?.name ||
+    "Player #" + id;
+  const last = name.split(" ").at(-1);
+  const selected = q.split_by_player ? "with and without" : p?.state || "with";
+  const wl = resultFilter(q),
+    venue = venueFilter(q);
+  const outcome =
+    (venue ? venue + " " : "") +
+    (wl === "W" ? "wins" : wl === "L" ? "losses" : "games");
+  const player =
+    result.rows[0]?.player_name ||
+    result.counterpart?.rows[0]?.player_name ||
+    result.identities?.players.find((x) => x.id === q.player_ids?.[0])?.name;
+  const title =
+    player?.split(" ").at(-1) +
+    " " +
+    labels[q.metric] +
+    " " +
+    (selected === "without"
+      ? "w/o"
+      : selected === "with"
+        ? "with"
+        : "with & without") +
+    " " +
+    last +
+    (wl || venue ? " in " + outcome : "") +
+    " · " +
+    q.season;
+  const rows: SampleRow[] = [];
+  for (const r of [result, result.counterpart]) {
+    if (!r) continue;
+    r.rows.forEach((row, drill) => {
+      const state =
+        row.group?.presence ?? participant(r.request)?.state ?? "with";
+      rows.push({
+        row,
+        result: r,
+        drill,
+        label: (state === "with" ? "With " : "Without ") + last,
+      });
+    });
+  }
+  return { rows, title, name, last, player, selected, outcome };
 }
-export function follow(q:GameRequest,raw:string):GameRequest|null{
- const text=raw.toLowerCase().trim().replace(/[?.!]$/,"").replace(/^(what about |how about |only |in |rank by )/,"").replace(/ (instead|only)$/,"")
- if(/^(wins|losses|all games)$/.test(text)&&!q.steps.some(s=>"op" in s)&&q.steps.filter(s=>"wl" in s).length<=1)return withOutcome(q,text==="wins"?"W":text==="losses"?"L":"")
- if(/^(home|away|road)(?: games)?$/.test(text)&&!q.steps.some(s=>"op" in s||"venue" in s))return {...q,steps:[...q.steps,{venue:text.startsWith("home")?"home":"away"}]}
- const key=Object.keys(labels).find(k=>labels[k].toLowerCase()===text||k===text)||counting[text]
- if(key&&q.analysis){
- const matches=q.analysis.measures.filter(k=>k==="avg_"+key||k==="total_"+key||k===key)
- if(matches.length===1)return {...q,rank:q.rank??"desc",analysis:{...q.analysis,rank_by:matches[0]}}
- return null
- }
- if(key&&!key.endsWith("_pct")&&(q.calculation==="average"||q.calculation==="total"))return {...q,metric:key as Metric}
- const p=participant(q)
- if(/^(with|without) (him|them)$/.test(text)&&(p||q.split_by_player)&&(!p||p.state!=="missed"&&!p.conditions?.length&&!p.reason)&&q.steps.filter(s=>"player_id" in s).length<=1){
- const state=text.startsWith("with ")?"with":"without"
- if(q.split_by_player)return {...q,split_by_player:null,steps:[...q.steps,{player_id:q.split_by_player,state}]}
- return {...q,steps:q.steps.map(s=>"player_id" in s?{...s,state}:s)}
- }
- if(/^remove (the )?(minimum|floor)$/.test(text)){
- if(q.analysis)return q.analysis.minimums.length===1?{...q,analysis:{...q.analysis,minimums:[]}}:null
- if(q.min_attempts&&q.minimum>1)return null
- return q.min_attempts||q.minimum>1?{...q,minimum:1,min_attempts:null}:null
- }
- const m=text.match(/^(?:min(?:imum)?|at least) (\d+)(?: (?:such )?games)?$/)
- if(m&&!q.analysis&&Number(m[1])>0)return {...q,minimum:Number(m[1])}
- if(/^compare (?:with |to )?(?:last|previous) (?:season|year)$/.test(text)&&!q.end_season&&!q.start_date&&!q.end_date&&!q.game_ids&&!q.sequence&&!q.rank&&!q.split_by_player&&!q.steps.some(s=>"last" in s)){
- const subject=q.subject||"player"
- if(q.group_by!==subject)return null
- const analysis=q.analysis?{...q.analysis,minimums:q.analysis.minimums.map(f=>({...f,by:[...new Set([...f.by,"season" as const])] }))}:undefined
- return {...q,analysis,season:seasonName(Number(q.season.slice(0,4))-1),end_season:q.season,group_by:[subject,"season"]}
- }
- return null
+export function inline(r: GameResult) {
+  const q = r.request;
+  const p = participant(q);
+  if (
+    q.split_by_player
+      ? p
+      : !p ||
+        p.side === "opponent" ||
+        p.conditions?.length ||
+        p.reason ||
+        p.state === "missed"
+  )
+    return false;
+  if (
+    q.minimum > 1 ||
+    q.min_attempts ||
+    q.rank ||
+    q.limit ||
+    q.steps.filter((s) => "venue" in s).length > 1 ||
+    q.steps.filter((s) => "wl" in s).length > 1 ||
+    q.steps.filter((s) => "player_id" in s).length > 1
+  )
+    return false;
+  if (
+    !r.complete ||
+    r.counterpart?.complete === false ||
+    r.counterpart?.rows.some((x) => typeof x.value !== "number" || !x.line)
+  )
+    return false;
+  return !!(
+    r.drill == null &&
+    !r.has_more &&
+    !r.offset &&
+    !q.analysis &&
+    (q.calculation === "average" || q.calculation === "rate") &&
+    q.player_ids?.length === 1 &&
+    q.group_by === "player" &&
+    !q.period &&
+    !q.sequence &&
+    !q.team_ids &&
+    !q.opponent_ids &&
+    !q.start_date &&
+    !q.end_date &&
+    !q.end_season &&
+    !q.game_ids &&
+    labels[q.metric] &&
+    (q.split_by_player || r.counterpart) &&
+    q.steps.every((s) => "wl" in s || "venue" in s || "player_id" in s) &&
+    r.rows.length &&
+    r.rows.every((x) => x.line && typeof x.value === "number") &&
+    (!r.counterpart || r.counterpart.generation === r.generation)
+  );
+}
+export function withOutcome(q: GameRequest, wl: string): GameRequest {
+  if (wl !== "W" && wl !== "L")
+    return { ...q, steps: q.steps.filter((s) => !("wl" in s)) };
+  const steps: GameRequest["steps"] = resultFilter(q)
+    ? q.steps.map((s) => ("wl" in s ? { wl } : s))
+    : [...q.steps, { wl }];
+  return { ...q, steps };
+}
+const counting: Record<string, string> = {
+  points: "pts",
+  assists: "ast",
+  rebounds: "reb",
+  blocks: "blk",
+  steals: "stl",
+  minutes: "minutes",
+  turnovers: "tov",
+};
+export function wordingFor(r: GameResult) {
+  const { player, name, selected, outcome } = splitInfo(r);
+  const q = r.request;
+  const metric =
+    q.calculation === "rate"
+      ? labels[q.metric]
+      : (Object.keys(counting).find((k) => counting[k] === q.metric) ||
+          "plus minus") + " per game";
+  return (
+    player +
+    " " +
+    metric +
+    " " +
+    selected +
+    " " +
+    name +
+    (outcome === "games" ? "" : " in " + outcome) +
+    " in the " +
+    q.season +
+    " " +
+    q.season_type.toLowerCase()
+  );
+}
+export function follow(q: GameRequest, raw: string): GameRequest | null {
+  const text = raw
+    .toLowerCase()
+    .trim()
+    .replace(/[?.!]$/, "")
+    .replace(/^(what about |how about |only |in |rank by )/, "")
+    .replace(/ (instead|only)$/, "");
+  if (
+    /^(wins|losses|all games)$/.test(text) &&
+    !q.steps.some((s) => "op" in s) &&
+    q.steps.filter((s) => "wl" in s).length <= 1
+  )
+    return withOutcome(q, text === "wins" ? "W" : text === "losses" ? "L" : "");
+  if (
+    /^(home|away|road)(?: games)?$/.test(text) &&
+    !q.steps.some((s) => "op" in s || "venue" in s)
+  )
+    return {
+      ...q,
+      steps: [...q.steps, { venue: text.startsWith("home") ? "home" : "away" }],
+    };
+  const key =
+    Object.keys(labels).find(
+      (k) => labels[k].toLowerCase() === text || k === text,
+    ) || counting[text];
+  if (key && q.analysis) {
+    const matches = q.analysis.measures.filter(
+      (k) => k === "avg_" + key || k === "total_" + key || k === key,
+    );
+    if (matches.length === 1)
+      return {
+        ...q,
+        rank: q.rank ?? "desc",
+        analysis: { ...q.analysis, rank_by: matches[0] },
+      };
+    return null;
+  }
+  if (
+    key &&
+    (q.calculation === "average" ||
+      q.calculation === "total" ||
+      q.calculation === "rate") &&
+    !q.min_attempts
+  ) {
+    if (key.endsWith("_pct") && q.calculation === "total") return null;
+    return {
+      ...q,
+      metric: key as Metric,
+      calculation: key.endsWith("_pct")
+        ? "rate"
+        : q.calculation === "rate"
+          ? "average"
+          : q.calculation,
+    };
+  }
+  const p = participant(q);
+  if (
+    /^(with|without) (him|them)$/.test(text) &&
+    (p || q.split_by_player) &&
+    (!p || (p.state !== "missed" && !p.conditions?.length && !p.reason)) &&
+    q.steps.filter((s) => "player_id" in s).length <= 1
+  ) {
+    const state = text.startsWith("with ") ? "with" : "without";
+    if (q.split_by_player)
+      return {
+        ...q,
+        split_by_player: null,
+        steps: [...q.steps, { player_id: q.split_by_player, state }],
+      };
+    return {
+      ...q,
+      steps: q.steps.map((s) => ("player_id" in s ? { ...s, state } : s)),
+    };
+  }
+  if (/^remove (the )?(minimum|floor)$/.test(text)) {
+    if (q.analysis)
+      return q.analysis.minimums.length === 1
+        ? { ...q, analysis: { ...q.analysis, minimums: [] } }
+        : null;
+    if (q.min_attempts && q.minimum > 1) return null;
+    return q.min_attempts || q.minimum > 1
+      ? { ...q, minimum: 1, min_attempts: null }
+      : null;
+  }
+  const m = text.match(
+    /^(?:min(?:imum)?|at least) (\d+)(?: (?:such )?games)?$/,
+  );
+  if (m && !q.analysis && Number(m[1]) > 0)
+    return { ...q, minimum: Number(m[1]) };
+  if (
+    /^compare (?:with |to )?(?:last|previous) (?:season|year)$/.test(text) &&
+    !q.end_season &&
+    !q.start_date &&
+    !q.end_date &&
+    !q.game_ids &&
+    !q.sequence &&
+    !q.rank &&
+    !q.split_by_player &&
+    !q.steps.some((s) => "last" in s)
+  ) {
+    const subject = q.subject || "player";
+    if (q.group_by !== subject) return null;
+    const analysis = q.analysis
+      ? {
+          ...q.analysis,
+          minimums: q.analysis.minimums.map((f) => ({
+            ...f,
+            by: [...new Set([...f.by, "season" as const])],
+          })),
+        }
+      : undefined;
+    return {
+      ...q,
+      analysis,
+      season: seasonName(Number(q.season.slice(0, 4)) - 1),
+      end_season: q.season,
+      group_by: [subject, "season"],
+    };
+  }
+  return null;
+}
+
+export function splitGap(delta: number, metric: string, rows: SampleRow[]) {
+  const percentage = metric.endsWith("_pct");
+  const amount = Math.abs(delta) * (percentage ? 100 : 1);
+  if (!amount) return percentage ? "Equal percentages" : "Equal averages";
+  return (
+    (amount < 0.05 ? "Less than 0.1" : amount.toFixed(1)) +
+    " " +
+    (percentage ? "percentage points" : labels[metric]) +
+    " higher · " +
+    rows[delta > 0 ? 0 : 1].label
+  );
 }
