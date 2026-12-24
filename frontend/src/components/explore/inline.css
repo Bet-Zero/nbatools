@@ -391,21 +391,9 @@
 .gameBox details {
   margin: 12px 0;
 }
-.gameBox nav + .teamOrder {
-  margin-top: -10px;
-  align-items: center;
-  gap: 4px;
-}
-.gameBox .teamOrder small {
-  margin-right: 4px;
-}
 .gameBox nav button[aria-pressed="true"] {
   background: var(--accent-muted);
   border-radius: 10px;
-}
-.gameBox > table th,
-.gameBox > table td {
-  padding-inline: 2px;
 }
 .gameBox .featured th:first-child {
   background: color-mix(in srgb, var(--ink) 14%, var(--bg-card));
