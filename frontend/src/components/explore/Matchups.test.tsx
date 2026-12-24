@@ -146,3 +146,26 @@ it("requires a ranking clock and keeps it distinct from a named list", () => {
     },
   });
 });
+
+it("keeps a named club on the qualifying side and refuses a conflicting denominator", () => {
+  const single = {
+    ...base,
+    team_ids: [12],
+    matchup: { ...population, denominator: "eligible" as const },
+  };
+  expect(validRequest(single)).toBe(true);
+  expect(readDefinition(definitionText(single))).toEqual(single);
+  expect(validRequest({ ...single, team_ids: [12, 45] })).toBe(false);
+  expect(validRequest({ ...single, matchup: population })).toBe(false);
+  const result = {
+    request: single,
+    identities: { teams: [{ id: 12, abbr: "BOS" }] },
+    matchup: { finals: 6, ties: 1, excluded: 2, eligible: 4, successes: 3 },
+    matched: { average: 0.75 },
+    notes: [],
+    complete: true,
+  } as unknown as GameResult;
+  render(<MatchupHeadline result={result} />);
+  expect(screen.getByText("BOS win rate")).toBeVisible();
+  expect(screen.getByText("3 of 4 games")).toBeVisible();
+});

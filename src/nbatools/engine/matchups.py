@@ -141,11 +141,12 @@ def paired_result(request, season, drill=None, game_slice=None, group_slice=None
         rows = rows[rows.game_date.ge(pd.Timestamp(request.start_date))]
     if request.end_date:
         rows = rows[rows.game_date.le(pd.Timestamp(request.end_date))]
-    if request.team_ids:
-        rows = rows[
-            rows.team_id.isin(request.team_ids) & rows.opponent_team_id.isin(request.team_ids)
-        ]
     battle = isinstance(request.matchup, Battle)
+    if request.team_ids:
+        own = rows.team_id.isin(request.team_ids)
+        other = rows.opponent_team_id.isin(request.team_ids)
+        # Retain both sides until their reciprocal final has been verified.
+        rows = rows[own | other if battle else own & other]
     membership = {}
     ids = request.team_ids
     if not battle and request.matchup.ranking:
@@ -155,6 +156,8 @@ def paired_result(request, season, drill=None, game_slice=None, group_slice=None
         bad = bad[bad.game_id.isin(rows.game_id)]
     else:
         paired, bad = pair(rows)
+    if battle and ids:
+        paired = paired[paired.team_id.isin(ids)]
     paired = paired.sort_values(["game_date", "game_id"], ascending=False)
     groups, selected, info = orient(paired, request.matchup) if battle else matrix(paired, bad, ids)
     info.update(membership)

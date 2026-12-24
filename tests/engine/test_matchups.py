@@ -68,6 +68,18 @@ def test_fixed_orientation_and_denominators(side):
     all_games = ask("In what fraction of all games did the winner make more threes?")
     assert all_games.rows[0].value == 0.6 and all_games.matchup["eligible"] == 10
     assert all_games.matched.wins is all_games.rows[0].sample.losses is None
+    reverse = ask("How often did the losing team make more threes", drill=0)
+    assert reverse.matchup["successes"] == 2 and reverse.matchup["eligible"] == 10
+    assert {r.game_id for r in reverse.rows[0].value if r.stats["matched_test"]} == set("CF")
+    loser = ask("How often did the loser have at least 5 more threes but fewer rebounds", drill=0)
+    assert [r.game_id for r in loser.rows[0].value if r.stats["matched_test"]] == ["C"]
+    team = 1 if side == 1 else 2
+    named = paired_result(
+        translate(normal).model_copy(update=dict(team_ids=(team,))), data, drill=0
+    )
+    assert named.matchup["successes"] == 3 and named.matchup["eligible"] == 4
+    assert all(g.team_id == team for g in named.rows[0].value)
+    assert set(named.rows[0].game_ids) == set("ACEG")
     assert set(
         ask("How often did teams with more threes and more rebounds win").rows[0].game_ids
     ) == set("DGH")
@@ -128,6 +140,18 @@ def test_decided_finals_and_ten_club_grid_from_raw_boxes(restored_data):
         for row in csv.DictReader(source):
             rows[row["game_id"].zfill(10)].append(row)
     assert len(rows) == 1230
+    selected = translate("How often did the Knicks win when they made more threes in 2025-26?")
+    assert selected.team_ids == (1610612752,)
+    named = execute(selected)
+    meetings, victories = set(), set()
+    for gid, teams in rows.items():
+        for a, b in [teams, teams[::-1]]:
+            if int(a["team_id"]) == 1610612752 and int(a["fg3m"]) > int(b["fg3m"]):
+                meetings.add(gid)
+                if int(a["pts"]) > int(b["pts"]):
+                    victories.add(gid)
+    assert named.matchup["finals"] == 82 and set(named.rows[0].game_ids) == meetings
+    assert named.rows[0].value == len(victories) / len(meetings)
     scope = "LAL BOS DEN NYK OKC DET PHI PHX MIL TOR"
     for group in (scope, scope.replace("TOR", "CLE")):
         q = translate(f"{group} records against each other in 2025-26")

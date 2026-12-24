@@ -128,7 +128,7 @@ def matchup_line(text):
             bands = dict(band=band[1], cuts=list(map(int, band[2].split())))
         all_games = re.fullmatch(
             r"(?:(?:in )?what (?:fraction|percentage|share|percent) of (?:all )?games|how often)"
-            r" (?:did|does) (?:the )?winner (.+)",
+            r" (?:did|does) (?:the )?(winner|winning team|loser|losing team) (.+)",
             words,
         )
         eligible = re.fullmatch(
@@ -136,9 +136,12 @@ def matchup_line(text):
             r" (?:the )?(?:teams?|side) (?:that |with |making |when )?(.+?)(?: win| won)?",
             words,
         )
-        if not (all_games or eligible):
+        named = re.fullmatch(
+            r"how often (?:did|do|does) (?:the )?(.+?) win when (?:they )?(.+)", words
+        )
+        if not (all_games or eligible or named):
             return None
-        clause = (all_games or eligible)[1]
+        clause = all_games[2] if all_games else eligible[1] if eligible else named[2]
         extra = re.search(
             r" (?:but|and|while|despite) (?:also )?(?:loses?|lost|losing)"
             r" (?:the )?(\w+)(?: battle)?$",
@@ -169,13 +172,28 @@ def matchup_line(text):
         )
         if not primary:
             return None
+        if named and not eligible:
+            team = resolve_team(named[1])
+            if not team.is_confident or not (identity := franchise_team_id(team.resolved)):
+                raise Clarification("Name a single team for this comparison.")
+            base["team_ids"] = [identity]
+        reverse = all_games and all_games[1] in ("loser", "losing team")
+        direction = primary[2]
+        if reverse:
+            # All-final questions display each winning side. Reverse every
+            # predicate, not just the primary one, when asked about the loser.
+            direction = "fewer" if direction == "more" else "more"
+            secondary = {
+                ("lose" if k == "also_more" else "also_more"): v for k, v in secondary.items()
+            }
+            notes.append("The losing side's differences are reversed for the winning side.")
         return PlayerGameRequest(
             **base,
             group_by="all",
             matchup=dict(
                 kind="frequency",
                 stat=primary[3],
-                direction=primary[2],
+                direction=direction,
                 margin=int(primary[1] or 1),
                 **secondary,
                 denominator="all" if all_games else "eligible",

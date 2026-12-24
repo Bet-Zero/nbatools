@@ -206,6 +206,10 @@ export function MatchupHeadline({ result }: { result: GameResult }) {
     " " +
     q.season_type.toLowerCase();
   const all = m.kind === "frequency" && m.denominator === "all";
+  const club =
+    m.kind === "frequency" && q.team_ids?.length
+      ? teamName(result.identities, q.team_ids[0])
+      : null;
   const side = m.kind === "frequency" ? matchupSide(m) : "";
   return (
     <>
@@ -224,7 +228,13 @@ export function MatchupHeadline({ result }: { result: GameResult }) {
           </>
         ) : (
           <>
-            <h2>{all ? "Share of all finals" : "Win rate"}</h2>
+            <h2>
+              {all
+                ? "Share of all finals"
+                : club
+                  ? club + " win rate"
+                  : "Win rate"}
+            </h2>
             <div className="heroValue">
               {info.eligible ? (
                 <strong>{pct(result.matched.average)}</strong>
@@ -241,7 +251,11 @@ export function MatchupHeadline({ result }: { result: GameResult }) {
       {m.kind === "frequency" ? (
         <>
           <p>
-            {all ? "The winner had " : "The side with "}
+            {all
+              ? "The winner had "
+              : club
+                ? club + " with "
+                : "The side with "}
             {side}
             {all
               ? " in " + info.successes + " games."

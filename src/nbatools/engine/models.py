@@ -413,9 +413,14 @@ class PlayerGameRequest(_Input):
                 or self.calculation != "record"
                 or self.group_by != ("team" if matrix else "all")
                 or (
-                    not 2 <= len(self.team_ids or ()) <= 16
-                    if matrix and not ranked
+                    (
+                        self.team_ids is not None
+                        if ranked
+                        else not 2 <= len(self.team_ids or ()) <= 16
+                    )
+                    if matrix
                     else self.team_ids is not None
+                    and (len(self.team_ids) != 1 or self.matchup.denominator != "eligible")
                 )
             ):
                 raise ValueError("Use a team record with one paired population")

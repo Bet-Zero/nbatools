@@ -300,7 +300,10 @@ export function validRequest(value: unknown): value is ResolvedRequest {
         return false;
     } else if (
       m.kind !== "frequency" ||
-      value.team_ids ||
+      (value.team_ids != null &&
+        (!Array.isArray(value.team_ids) ||
+          value.team_ids.length !== 1 ||
+          m.denominator !== "eligible")) ||
       value.group_by !== "all" ||
       !record(m, [
         "kind",

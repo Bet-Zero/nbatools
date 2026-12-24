@@ -48,6 +48,11 @@ export function PairEditor({
   const [teams, choose] = useState(
     q.team_ids?.map((id) => teamName(identities, id)).join(", ") ?? "",
   );
+  const [club, setClub] = useState(
+    q.matchup?.kind === "frequency" && q.team_ids?.length
+      ? teamName(identities, q.team_ids[0])
+      : "",
+  );
   const [edges, setEdges] = useState(
     q.matchup?.kind === "frequency" ? q.matchup.cuts.join(", ") : "",
   );
@@ -132,10 +137,17 @@ export function PairEditor({
               return fail(
                 "Use up to 12 increasing numbers separated by commas.",
               );
+            const chosen = club.trim()
+              ? identify(club, names?.teams)
+              : undefined;
+            if (club.trim() && (!chosen || chosen.length !== 1 || !chosen[0]))
+              return fail(
+                "Choose one team by name or ID, or leave the field blank for the league.",
+              );
             send({
               ...q,
               group_by: "all",
-              team_ids: undefined,
+              team_ids: chosen,
               matchup: { ...m, cuts },
             });
           }
@@ -334,6 +346,14 @@ export function PairEditor({
           </>
         ) : (
           <>
+            {m.denominator === "eligible" && (
+              <IdentityInput
+                label="Only this team (optional)"
+                text={club}
+                setText={setClub}
+                names={names?.teams}
+              />
+            )}
             <label>
               Measure
               <select
@@ -405,7 +425,9 @@ export function PairEditor({
                 }
               >
                 <option value="eligible">Qualifying games</option>
-                <option value="all">All finals</option>
+                <option value="all" disabled={!!club.trim()}>
+                  All finals
+                </option>
               </select>
             </label>
             {m.denominator === "eligible" && (
