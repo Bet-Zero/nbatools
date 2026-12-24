@@ -98,8 +98,10 @@ Both transports share safe errors, deadlines, input limits and rate controls.
   returns bounded names and IDs for the form.
 - `{"interpret":"…"}` on the same endpoint resolves wording for review without
   executing a search. `{"box":{…}}` checks the generation, season, season type
-  and game ID before returning a paired final box. Optional `include_inactive`
-  checks additional participation evidence. Neither operation writes data.
+  and game ID before returning a paired final box. An optional `nearby` list
+  batches up to three adjacent game IDs in the same scope. A separate
+  single-game call with `include_inactive` checks additional participation
+  evidence. Neither operation writes data.
 - A study page can supply `order_by` with an available column, prefixed by
   `-` for descending. Sorting precedes paging, with unknowns last. Use each
   row's original `drill_index` to inspect it. Sorting leaves ranks, upstream

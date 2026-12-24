@@ -1,8 +1,8 @@
 """Evidence for one game and companion samples on a resolved player answer."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from nbatools.data.basketball import _roles
 from nbatools.data.data_source import DataSourceError, data_exists
@@ -19,17 +19,28 @@ from nbatools.engine.analysis import AnalysisRequest
 from nbatools.engine.models import PlayerGameRequest, Presence, Season
 from nbatools.engine.summary import measurement, number, shooting_line
 
+GameId = Annotated[str, Field(pattern=r"^[0-9]{10}$")]
+
 
 class BoxRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     generation: str = Field(min_length=1, max_length=160)
     season: Season
     season_type: Literal["Regular Season", "Playoffs"]
-    game_id: str = Field(pattern=r"^[0-9]{10}$")
+    game_id: GameId
+    nearby: list[GameId] = Field(default_factory=list, max_length=3)
     include_inactive: bool = False
 
+    @model_validator(mode="after")
+    def check_batch(self):
+        if len(set(self.nearby) | {self.game_id}) != 1 + len(self.nearby):
+            raise ValueError("Choose distinct games")
+        if self.include_inactive and self.nearby:
+            raise ValueError("Check supplemental evidence for one game at a time")
+        return self
 
-def _nonparticipants(request, players):
+
+def _listings(request):
     """Separate optional game-day listings from required box evidence.
 
     The supplemental season archive can require a full qualification replay
@@ -44,8 +55,18 @@ def _nonparticipants(request, players):
         if data_exists(path):
             verify(path)
         reports = load_observations(seasons, kind, include_inactive=request.include_inactive)
+        return reports, supplemental
+    except (DataSourceError, OSError, KeyError, TypeError, ValueError):
+        return None
+
+
+def _nonparticipants(request, players, listings):
+    try:
+        if listings is None:
+            raise ValueError("No verified listings")
+        reports, supplemental = listings
         rows = box_nonparticipants(players, reports)
-        available = reports.game_id.eq(int(request.game_id)).any()
+        available = reports.game_id.eq(int(players.game_id.iat[0])).any()
         return rows, dict(
             status="listed" if available else "unavailable",
             inactive_available=supplemental and not request.include_inactive,
@@ -55,16 +76,42 @@ def _nonparticipants(request, players):
         return {}, dict(status="unverified", inactive_available=False, inactive_checked=False)
 
 
-def game_box(request: BoxRequest):
+def game_boxes(request: BoxRequest):
+    """Share one qualification pass across the selected final and nearby games."""
     # Never use the supplied identifier to select a file. Match only a verified final.
     PlayerGameRequest(
         season=request.season, season_type=request.season_type, calculation="games", metric="pts"
     )
     season = load_player_season(request.season, request.season_type)
-    players = season.rows[season.rows.game_id.eq(request.game_id)]
-    if players.empty or len(players) > 80 or request.game_id.startswith("005"):
+    ids = [request.game_id, *request.nearby]
+    selected = season.rows[season.rows.game_id.isin(ids)]
+    counts = selected.groupby("game_id").size()
+    ids = [gid for gid in ids if not gid.startswith("005") and 0 < counts.get(gid, 0) <= 80]
+    if request.game_id not in ids:
         raise CoverageGap("No verified box score for that game and competition.")
+    periods = period_scores(season.rows, request.season, request.season_type, ids)
+    listings = _listings(request)
+    players = selected[selected.game_id.isin(ids)]
+    try:
+        players = _roles(players, request.season, request.season_type).sort_values(
+            "role", ascending=False, kind="stable"
+        )
+    except (DataSourceError, OSError, KeyError, ValueError):
+        pass  # Role coverage is independent of final credits.
+    results = []
+    for gid in ids:
+        rows = players[players.game_id.eq(gid)]
+        additional, coverage = _nonparticipants(request, rows, listings)
+        try:
+            results.append(_box(season, gid, rows, periods.get(gid, {}), additional, coverage))
+        except CoverageGap:
+            # A missing neighbor must never replace or invalidate the selected game.
+            if gid == request.game_id:
+                raise
+    return {"box": results[0], **({"nearby": results[1:]} if request.nearby else {})}
 
+
+def _box(season, game_id, players, periods, additional, coverage):
     def stats(row):
         credits = {k: number(row.get(k)) for k in BOX}
         return credits | shooting_line(credits)
@@ -81,14 +128,6 @@ def game_box(request: BoxRequest):
             **({"side_disputed": True} if conflict else {}),
         )
 
-    periods = period_scores(season.rows, request.season, request.season_type, request.game_id)
-    additional, coverage = _nonparticipants(request, players)
-    try:
-        players = _roles(players, request.season, request.season_type).sort_values(
-            "role", ascending=False
-        )
-    except (DataSourceError, OSError, KeyError, ValueError):
-        pass  # Role coverage is independent of final credits.
     teams = []
     for _, team in team_rows(players).iterrows():
         roster = players[players.team_id.eq(team.team_id)]
@@ -117,7 +156,7 @@ def game_box(request: BoxRequest):
         raise CoverageGap("The two team boxes could not be verified.")
     return dict(
         generation=season.generation,
-        game_id=request.game_id,
+        game_id=game_id,
         date=players.game_date.iloc[0].date().isoformat(),
         teams=teams,
         nonparticipants=coverage,

@@ -149,6 +149,7 @@ export function Box({
   const [retryAt, delay] = useState<number>();
   const [changed, invalidate] = useState(false);
   const [box, setBox] = useState<GameBox>();
+  const direction = useRef(0);
   const [error, fail] = useState("");
   const g = games[index],
     fields = categories[tab];
@@ -174,11 +175,17 @@ export function Box({
   }, [close]);
   useEffect(() => {
     const abort = new AbortController();
+    const step = direction.current;
+    const nearby = (step ? [step, 2 * step, 3 * step] : [1, -1])
+      .map((offset) => games[index + offset])
+      .filter(Boolean);
     fetchBox(
       g,
       result.request,
       result.generation,
       AbortSignal.any([abort.signal, AbortSignal.timeout(16000)]),
+      false,
+      nearby,
     )
       .then((b) => {
         if (!abort.signal.aborted) setBox(b);
@@ -197,8 +204,9 @@ export function Box({
         }
       });
     return () => abort.abort();
-  }, [g, result, attempt]);
+  }, [g, result, attempt, games, index]);
   function change(i: number) {
+    direction.current = Math.sign(i - index);
     setIndex(i);
     chooseTeam(undefined);
     fail("");

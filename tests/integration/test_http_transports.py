@@ -522,6 +522,33 @@ def both(path, body, status=200):
     return local
 
 
+@pytest.mark.needs_data
+def test_box_scope_and_batch_limits_across_transports(restored_data, monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    scope = dict(
+        game_id="0022500003",
+        season="2025-26",
+        season_type="Regular Season",
+        generation=restored_data.name,
+    )
+    path = "/structured-query"
+    nearby = ["0022500622", "0022500726"]
+    response = both(path, {"box": scope | {"nearby": nearby}})
+    assert response["box"]["game_id"] == scope["game_id"]
+    assert [b["game_id"] for b in response["nearby"]] == nearby
+    for changes in (
+        dict(nearby=nearby * 2),
+        dict(nearby=["0022500622", "0022500003"]),
+        dict(nearby=nearby, include_inactive=True),
+        dict(nearby=["../../file"]),
+        dict(nearby=[22500622]),
+    ):
+        assert both(path, {"box": scope | changes}, 422)["error"] == "validation_error"
+    assert both(path, {"box": scope | {"generation": "old"}}, 409)["error"] == "generation_changed"
+
+
 def test_search_budgets_and_strict_ids():
     base = {
         "season": "2025-26",

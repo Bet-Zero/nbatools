@@ -120,3 +120,52 @@ it("compares a period record with the final and leaves disputed participation un
     await fetchBox(record, scope, "period", new AbortController().signal),
   ).toEqual(box);
 });
+
+it("batches only adjacent finals from this season and rechecks each cache hit", async () => {
+  const next = { ...game, game_id: "0022500004", game_date: "2025-10-24" };
+  const bad = { ...game, game_id: "0022500005", game_date: "2025-10-25" };
+  const prior = {
+    ...game,
+    game_id: "0022400006",
+    stats: { season: "2024-25" },
+  };
+  const box = response("paired");
+  const second = { ...box, game_id: next.game_id, date: next.game_date };
+  const different = { ...box, game_id: bad.game_id, date: bad.game_date };
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json({
+        ok: true,
+        box,
+        nearby: [second, { ...different, generation: "other" }],
+      }),
+    )
+    .mockResolvedValueOnce(reply(different))
+    .mockResolvedValueOnce(reply({ ...second, generation: "updated" }));
+  vi.stubGlobal("fetch", fetch);
+  const signal = new AbortController().signal;
+  expect(
+    await fetchBox(game, scope, "paired", signal, false, [
+      prior,
+      next,
+      next,
+      game,
+      bad,
+    ]),
+  ).toEqual(box);
+  expect(JSON.parse(fetch.mock.calls[0][1].body).box.nearby).toEqual([
+    next.game_id,
+    bad.game_id,
+  ]);
+  expect(await fetchBox(next, scope, "paired", signal)).toEqual(second);
+  await expect(
+    fetchBox({ ...next, wl: "L" }, scope, "paired", signal),
+  ).rejects.toThrow(/final/);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(await fetchBox(bad, scope, "paired", signal)).toEqual(different);
+  expect((await fetchBox(next, scope, "updated", signal)).generation).toBe(
+    "updated",
+  );
+  expect(fetch).toHaveBeenCalledTimes(3);
+});

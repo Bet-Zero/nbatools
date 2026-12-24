@@ -327,6 +327,42 @@ def test_inline_companion(boxes, player, other, name, partner, metric, outcome):
     assert observed == {r["game_id"] for r in rows}
 
 
+def test_adjacent_boxes_keep_separate_team_and_period_credits(boxes, restored_data):
+    from nbatools.http.search import run_search
+
+    ids = ["0022500209", "0022500003", "0022500622", "0022500726"]
+    request = dict(
+        game_id=ids[0],
+        nearby=ids[1:],
+        season="2025-26",
+        season_type="Regular Season",
+        generation=restored_data.name,
+    )
+    code, result = run_search("/structured-query", {"box": request})
+    assert code == 200
+    games = [result["box"], *result["nearby"]]
+    assert [g["game_id"] for g in games] == ids
+    for game in games:
+        for team in game["teams"]:
+            expected = {
+                int(r["player_id"]): int(r["pts"])
+                for r in boxes[0]
+                if r["game_id"] == game["game_id"]
+                and int(r["team_id"]) == team["id"]
+                and float(r["minutes"]) > 0
+            }
+            assert expected == {
+                row["id"]: row["stats"]["pts"]
+                for row in team["players"]
+                if row["participation"] == "played"
+            }
+            assert sum(expected.values()) == team["stats"]["pts"] == sum(team["periods"].values())
+    assert all("OT" in t["periods"] for t in games[-1]["teams"])
+    incomplete = request | {"nearby": [ids[1], "0022400050"]}
+    code, result = run_search("/structured-query", {"box": incomplete})
+    assert code == 200 and result["box"] == games[0] and result["nearby"] == games[1:2]
+
+
 @pytest.mark.parametrize(
     "season,game,extra",
     [("2025-26", "0022500209", False), ("2024-25", "0022400050", True)],

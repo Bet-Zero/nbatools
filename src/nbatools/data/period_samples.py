@@ -547,7 +547,7 @@ def period_rows(
         ) from exc
 
 
-def period_scores(rows, season, kind, game_id):
+def period_scores(rows, season, kind, game_ids):
     """Expose only reconciled scores. OT is combined, halves are never added twice."""
     from nbatools.data.player_games import team_rows
 
@@ -557,8 +557,11 @@ def period_scores(rows, season, kind, game_id):
         return {}
     selected = partition.rows
     return {
-        int(team): {
-            r.period: int(r.pts) for r in group.itertuples() if r.period not in ("H1", "H2")
+        game: {
+            int(team): {
+                r.period: int(r.pts) for r in group.itertuples() if r.period not in ("H1", "H2")
+            }
+            for team, group in game_rows.groupby("team_id")
         }
-        for team, group in selected[selected.game_id.eq(game_id)].groupby("team_id")
+        for game, game_rows in selected[selected.game_id.isin(game_ids)].groupby("game_id")
     }

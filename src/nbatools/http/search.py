@@ -13,7 +13,7 @@ from nbatools.data.seasons import request_calendar
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine import EvidenceUnavailable, PlayerGameRequest
 from nbatools.engine.court import PasserEvidenceError
-from nbatools.engine.exploration import BoxRequest, game_box
+from nbatools.engine.exploration import BoxRequest, game_boxes
 from nbatools.engine.models import MissingGroup
 from nbatools.engine.page import GenerationChanged, Page, answer, resolved_request
 from nbatools.engine.selection import UnsupportedOperation
@@ -75,7 +75,7 @@ def run_search(endpoint: str, body: dict) -> tuple[int, dict]:
                 box = BoxRequest.model_validate(body["box"])
                 if box.generation != active:
                     return failure(409, "generation_changed", "Data changed. Rerun the question.")
-                return 200, {"ok": True, "box": game_box(box)}
+                return 200, {"ok": True, **game_boxes(box)}
             except ValidationError:
                 return failure(422, "validation_error", "Check game, season and data version.")
             except EvidenceUnavailable:

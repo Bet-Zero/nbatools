@@ -558,42 +558,17 @@ function validPeriodScores(team: GameBox["teams"][number]) {
   );
 }
 const boxes = new Map<string, GameBox>();
-export async function fetchBox(
+function checkBox(
   game: Game,
-  scope: Pick<GameRequest, "season" | "season_type">,
+  box: GameBox,
   generation: string,
-  signal: AbortSignal,
-  includeInactive = false,
+  includeInactive: boolean,
 ) {
-  const { game_id } = game;
-  const season = game.stats?.season ?? scope.season;
-  const key = JSON.stringify([generation, season, scope.season_type, game_id]);
-  const prior = boxes.get(key);
-  const cached =
-    includeInactive && !prior?.nonparticipants?.inactive_checked
-      ? undefined
-      : prior;
-  const { box } = cached
-    ? { box: cached }
-    : await request<{ box: GameBox }>("/structured-query", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal,
-        body: JSON.stringify({
-          box: {
-            generation,
-            game_id,
-            season,
-            season_type: scope.season_type,
-            ...(includeInactive ? { include_inactive: true } : {}),
-          },
-        }),
-      });
   const coverage = box?.nonparticipants;
   const seen = new Set<number>();
   if (
     box?.generation !== generation ||
-    box.game_id !== game_id ||
+    box.game_id !== game.game_id ||
     box.date !== game.game_date ||
     (box.note != null && typeof box.note !== "string") ||
     (coverage !== undefined &&
@@ -641,10 +616,78 @@ export async function fetchBox(
     (!coverage?.inactive_checked || coverage.status === "unverified")
   )
     throw Error("The season inactive report could not be verified.");
-  if (!cached && !signal.aborted) {
-    boxes.set(key, box);
-    if (boxes.size > 12) boxes.delete(boxes.keys().next().value!);
+}
+
+function retainBox(key: string, box: GameBox) {
+  boxes.set(key, box);
+  if (boxes.size > 12) boxes.delete(boxes.keys().next().value!);
+}
+
+export async function fetchBox(
+  game: Game,
+  scope: Pick<GameRequest, "season" | "season_type">,
+  generation: string,
+  signal: AbortSignal,
+  includeInactive = false,
+  candidates: Game[] = [],
+) {
+  const { game_id } = game;
+  const season = game.stats?.season ?? scope.season;
+  const key = (id: string) =>
+    JSON.stringify([generation, season, scope.season_type, id]);
+  const prior = boxes.get(key(game_id));
+  if (prior && (!includeInactive || prior.nonparticipants?.inactive_checked)) {
+    checkBox(game, prior, generation, includeInactive);
+    return prior;
   }
+  const adjacent = new Map<string, Game>();
+  if (!includeInactive) {
+    for (const g of candidates) {
+      if (
+        g.game_id !== game_id &&
+        /^00[24]\d{7}$/.test(g.game_id) &&
+        (g.stats?.season ?? scope.season) === season &&
+        !boxes.has(key(g.game_id))
+      )
+        adjacent.set(g.game_id, g);
+      if (adjacent.size === 3) break;
+    }
+  }
+  const { box, nearby } = await request<{ box: GameBox; nearby?: GameBox[] }>(
+    "/structured-query",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal,
+      body: JSON.stringify({
+        box: {
+          generation,
+          game_id,
+          season,
+          season_type: scope.season_type,
+          ...(includeInactive ? { include_inactive: true } : {}),
+          ...(adjacent.size ? { nearby: [...adjacent.keys()] } : {}),
+        },
+      }),
+    },
+  );
+  checkBox(game, box, generation, includeInactive);
+  signal.throwIfAborted();
+  // An extra box is optional. Validate it against its own game, including
+  // the source season and final score, before allowing a later cache hit.
+  if (Array.isArray(nearby) && nearby.length <= adjacent.size) {
+    for (const extra of nearby) {
+      const source = adjacent.get(extra?.game_id);
+      if (!source || boxes.has(key(extra.game_id))) continue;
+      try {
+        checkBox(source, extra, generation, false);
+        retainBox(key(extra.game_id), extra);
+      } catch {
+        // Fetch this final explicitly if the user opens it.
+      }
+    }
+  }
+  retainBox(key(game_id), box);
   return box;
 }
 
