@@ -1,4 +1,5 @@
-import { featured, studyColumns } from "./studyCard";
+import { featured, studyColumns, studyLabel } from "./studyCard";
+import { timing } from "./studyContext";
 import type { GameResult, ResultRow, Game } from "../../api/search";
 import type {
   SearchResult,
@@ -119,7 +120,7 @@ function studyGrid(data: StudyResult): Grid {
       ...(ranked ? [{ name: "#", fixed: true }] : []),
       { name: "Group", fixed: true },
       ...sorted.map((k) => ({
-        name: columnLabel(data, k) + " · " + data.columns[k].unit,
+        name: studyLabel(data, k) + " · " + data.columns[k].unit,
         featured: k === primary,
         fixed: k === "games",
         rankBy: stage?.rank?.column === k,
@@ -127,7 +128,7 @@ function studyGrid(data: StudyResult): Grid {
     ],
     rows: data.rows.map((r) => [
       ...(ranked ? [position(r)] : []),
-      name(r) +
+      [name(r), ...timing(data, r)].join(" · ") +
         membership(r) +
         (alternatives && r.evidence.outcomes?.length
           ? " · Possible histories · " + histories(data, r).join(" OR ")

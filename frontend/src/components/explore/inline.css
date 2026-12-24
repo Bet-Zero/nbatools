@@ -153,11 +153,16 @@
 .researchValue{display:flex;flex-direction:column;align-items:flex-start;font-size:1.25rem;gap:6px;font-weight:600;line-height:1.24}
 .researchHero:after{opacity:.1}
 .researchHero h2{margin-top:8px;display:block}
+.researchHero .cardSubject>small{display:block;margin-block:4px;line-height:1.4}
 .researchHero .caution{padding:0;font-size:0.8125rem;color:var(--ink);font-weight:600}
 .researchHero .heroValue strong{font-size:2.125rem;letter-spacing:-1.4px}
 .researchMetrics,.alternatives{display:grid;gap:6px;padding-block:6px}
 .researchMetrics>div{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
 .researchMetrics b{color:var(--ink);font-size:1.125rem}
+.peerLeaders>div{display:grid;grid-template-columns:1fr auto auto;align-items:baseline;gap:10px;padding-block:9px;border-bottom:1px solid var(--line);font-size:.875rem}
+.peerLeaders b{color:var(--ink);font-size:1rem}
+.peerLeaders>div:last-child{border-bottom:0;padding-bottom:0}
+.peerLeaders>div span{min-width:0;overflow-wrap:anywhere}
 .alternatives div{font-size:0.875rem;border-top:1px solid var(--line);padding-top:5px}
 .stepList{display:flex;flex-wrap:wrap;gap:3px 10px;align-items:center;margin:5px 0 15px}
 .stepList button{padding:4px 9px;background:var(--bg-card);font-size:0.75rem;border-radius:11px}

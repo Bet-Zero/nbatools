@@ -3,8 +3,135 @@ import { expect, it } from "vitest";
 import type { StudyResult } from "../../api/study";
 import { bounds } from "../../lib/studyDisplay";
 import StudyHeadline from "./StudyHeadline";
+import { poolLabel, sideLabel, timing } from "./studyContext";
 import { evidence } from "./evidence";
 import { report } from "../../lib/resultExport";
+
+it("keeps every peer leader on a sorted page that displays none of them", () => {
+  const stage = {
+    name: "teams",
+    kind: "games",
+    period: "quarters",
+    measures: ["avg_pts"],
+    rank: { column: "avg_pts", within: ["period"], order: "desc", top: 3 },
+  };
+  const row = (team: string, period: string, rank: number) => ({
+    keys: { team, period },
+    labels: { team, period },
+    rank,
+    tied: 1,
+    values: { games: 2, avg_pts: rank === 1 ? 31.5 : 27 },
+    context: {},
+    evidence: {
+      position_complete: true,
+      uncertain_measures: [],
+      value_ranges: {},
+    },
+    missing: [],
+    rate_inputs: {},
+  });
+  const r = {
+    request: { stages: [stage] },
+    view: stage.name,
+    stages: [{ ...stage, keys: ["team", "period"] }],
+    columns: {
+      avg_pts: { label: "Points per quarter", unit: "PTS/Q", precision: 2 },
+    },
+    complete: true,
+    membership_complete: true,
+    rank_complete: true,
+    group_count: 12,
+    offset: 3,
+    has_more: true,
+    rows: [row("DAL", "Q2", 3)],
+    notes: [],
+    leaders: ["DEN", "PHI", "NYK", "BOS"].map((club, i) =>
+      row(club, "Q" + (i + 1), 1),
+    ),
+  } as unknown as StudyResult;
+  render(<StudyHeadline result={r} wording="Highest points per quarter" />);
+  expect(screen.getByText("DEN · Q1")).toBeVisible();
+  expect(screen.getByText("BOS · Q4")).toBeVisible();
+  expect(screen.getAllByText("31.5")).toHaveLength(4);
+  expect(screen.queryByText(/DAL/)).toBeNull();
+});
+
+it("uses only verified boundaries and actual window sizes, including short sides", () => {
+  const result = {
+    view: "compare",
+    request: {
+      stages: [
+        {
+          name: "one",
+          kind: "games",
+          season: "2024-25",
+          window: { mode: "before_move", size: 8 },
+        },
+        {
+          name: "two",
+          kind: "games",
+          season: "2024-25",
+          window: { mode: "after_move", size: 12 },
+        },
+        { name: "compare", kind: "match", left: "one", right: "two" },
+        {
+          name: "more",
+          kind: "games",
+          boundary: { op: "gt", stage: "marker", column: "date" },
+        },
+      ],
+    },
+  } as unknown as StudyResult;
+  const row = {
+    context: {
+      from_team: "DEN",
+      to_team: "PHI",
+      change_date: "2025-01-03",
+      "one.window_size": "4 of 8",
+      "two.window_size": "11 of 12",
+    },
+  } as unknown as StudyResult["rows"][number];
+  expect(timing(result, row)).toEqual([
+    "DEN → PHI · 2025-01-03",
+    "Prior team · Last · 4 of 8 appearances",
+    "New team · First · 11 of 12 appearances",
+  ]);
+  expect(sideLabel(result, "two")).toBe("New team");
+  const direct = { ...result, view: "more" };
+  expect(timing(direct, { ...row, context: {} })).toEqual([]);
+  expect(
+    timing(direct, { ...row, context: { boundary_date: "2025-02-01" } }),
+  ).toEqual(["After 2025-02-01 · Date excluded"]);
+});
+
+it("counts the full pool and additional cutoff ties without promoting unsettled ranks", () => {
+  const stage = {
+    name: "pairs",
+    kind: "games",
+    measures: ["total_fg3m"],
+    rank: { column: "total_fg3m", order: "desc", top: 5 },
+  } as const;
+  const result = {
+    stages: [
+      { ...stage, keys: ["player", "passer"], excluded: { below_cutoff: 12 } },
+    ],
+    group_count: 6,
+    rank_complete: true,
+    membership_complete: true,
+  } as unknown as StudyResult;
+  const request = {
+    ...stage,
+    season: "2024-25",
+    season_type: "Regular Season" as const,
+    measures: [...stage.measures],
+  };
+  expect(poolLabel(result, request)).toBe(
+    "18 pairs ranked · Top 5 ranks · 1 extra row for ties",
+  );
+  expect(poolLabel({ ...result, rank_complete: false }, request)).toBe(
+    "6 pairs",
+  );
+});
 
 it("preserves separate end dates, null exact values and full precision in the answer and exports", () => {
   const result = {
@@ -206,6 +333,7 @@ it("compares the same metric with a weighted benchmark only when both bases are 
   expect(scale).toHaveTextContent("Selected · FG% · 40.00% · 5 FGA");
   expect(scale).toHaveTextContent("Benchmark · FG% · 50.00% · 40 FGA");
   expect(scale).toHaveTextContent("Benchmark · FG% higher");
+  expect(screen.getByText("Selected minus Benchmark")).toBeVisible();
   expect(screen.getByText("2024-25 Regular Season")).toBeVisible();
   expect(screen.getAllByText("40.00%")).toHaveLength(1);
   expect(screen.getByText("-10.00 pp")).toBeVisible();

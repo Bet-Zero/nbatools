@@ -7,6 +7,7 @@ import {
   histories,
 } from "../../lib/studyDisplay";
 import { featured, studyScale, studyPeriod, studyLabel } from "./studyCard";
+import { poolLabel, sideLabel, subjectLabel, timing } from "./studyContext";
 import { readable } from "../../lib/studies";
 
 function cell(r: StudyResult, row: StudyRow, k: string) {
@@ -38,8 +39,19 @@ function headlineLabel(r: StudyResult, key: string) {
   if (!formula) return label;
   if (["scaled", "per_minute"].includes(key) && /\/(\d+ )?min$/.test(unit))
     return unit;
-  const title =
-    key === "delta" && formula.op === "difference" ? "Difference" : label;
+  const [a, b] = formula.args ?? [];
+  const difference =
+    formula.op === "difference" &&
+    typeof a === "string" &&
+    typeof b === "string" &&
+    a.includes(".") &&
+    b.includes(".") &&
+    a.split(".")[0] !== b.split(".")[0];
+  const title = difference
+    ? sideLabel(r, a.split(".")[0]) + " minus " + sideLabel(r, b.split(".")[0])
+    : key === "delta" && formula.op === "difference"
+      ? "Difference"
+      : label;
   return ["fraction", "relative change", "percentage points"].includes(unit)
     ? title
     : title + " · " + unit;
@@ -66,6 +78,17 @@ export default function StudyHeadline({
   const leaders = (r.leaders ?? r.rows).filter(
     (x) => x.rank === 1 && x.evidence.position_complete !== false,
   );
+  const peers =
+    rank?.within?.length &&
+    r.group_count > 1 &&
+    !(stage.kind === "games" && stage.window) &&
+    r.complete &&
+    r.drill == null &&
+    (r.leaders || !(r.offset || r.has_more)) &&
+    leaders.length > 0 &&
+    leaders.length <= 6
+      ? leaders
+      : [];
   const displayed =
     r.drill != null || r.group_count === 1
       ? r.rows
@@ -74,7 +97,9 @@ export default function StudyHeadline({
         : r.group_count <= 3 && !rank
           ? r.rows
           : [];
-  const keys = featured(r);
+  const keys = featured(r).filter(
+    (k) => !/\.(first_date|last_date|slots)$/.test(k),
+  );
   const scale = style === "Comparison" ? studyScale(r) : undefined;
   const timeframe = studyPeriod(r);
   const step =
@@ -89,9 +114,7 @@ export default function StudyHeadline({
       : r.rank_complete
         ? "Ranks confirmed · Check marked values"
         : "Membership confirmed · Check marked values";
-  const sample = r.support
-    ? r.support.count + " supporting records"
-    : r.group_count + " " + (r.group_count === 1 ? "group" : "groups");
+  const sample = poolLabel(r, stage);
   return (
     <>
       <div className="hero researchHero">
@@ -102,6 +125,22 @@ export default function StudyHeadline({
         {unsafe && <p className="caution">Partial coverage · {label}</p>}
         {!r.group_count ? (
           <h2>{r.complete ? "No qualifying groups" : "No confirmed groups"}</h2>
+        ) : peers.length && rank ? (
+          <div className="peerLeaders">
+            <h2>{headlineLabel(r, rank.column)} leaders</h2>
+            {peers.map((row, i) => (
+              <div key={i}>
+                <span>
+                  {name(row)}
+                  {(row.tied ?? 0) > 1 && " · Tied"}
+                </span>
+                <b>{cell(r, row, rank.column)}</b>
+                {row.values.games != null && (
+                  <small>{row.values.games} GP</small>
+                )}
+              </div>
+            ))}
+          </div>
         ) : !displayed.length ? (
           <h2>
             {r.group_count.toLocaleString()}{" "}
@@ -119,7 +158,10 @@ export default function StudyHeadline({
             const count = row.values.games;
             return (
               <div key={i} className="cardSubject">
-                <h2>{name(row)}</h2>
+                <h2>{subjectLabel(row)}</h2>
+                {timing(r, row).map((detail, i) => (
+                  <small key={i}>{detail}</small>
+                ))}
                 {count != null && (
                   <small>
                     {columnLabel(r, "games")} · {count}
@@ -151,7 +193,8 @@ export default function StudyHeadline({
                 ) : (
                   <div className="researchMetrics">
                     {values
-                      .slice(0, 5)
+                      .filter((k) => k !== "slots" || !row.context.window_size)
+                      .slice(0, 6)
                       .filter((k) => !scale?.covered.includes(k))
                       .map((k) => (
                         <div key={k}>
@@ -180,12 +223,14 @@ export default function StudyHeadline({
                 {stage.compute?.some(
                   (m) =>
                     m.op === "difference" &&
-                    values.slice(0, 5).includes(m.id) &&
+                    values.slice(0, 6).includes(m.id) &&
                     r.columns[m.id]?.unit === "percentage points",
                 ) && <small>pp = percentage points</small>}
                 {row.values.first_date && row.values.last_date && (
                   <small>
-                    {row.values.first_date} to {row.values.last_date}
+                    {row.values.first_date}
+                    {row.values.first_date !== row.values.last_date &&
+                      " to " + row.values.last_date}
                   </small>
                 )}
                 {row.rank != null && (

@@ -1,5 +1,6 @@
 import type { StudyResult, StudyRow } from "../../api/study";
 import { name, columnLabel, format } from "../../lib/studyDisplay";
+import { sideLabel } from "./studyContext";
 
 export function featured(r: StudyResult) {
   const stage = r.request.stages.find((s) => s.name === r.view)!;
@@ -72,10 +73,10 @@ export function studyLabel(r: StudyResult, key: string) {
   const [prefix, id] = key.split(".");
   const label = columnLabel(r, key);
   const stage = r.request.stages.find((s) => s.name === r.view);
-  if (!id || stage?.kind !== "match" || stage.mode !== "benchmark")
-    return label;
+  if (!id || stage?.kind !== "match") return label;
   const base = r.request.stages.find((s) => s.name === stage.right);
-  if (base?.kind !== "summary") return label;
+  if (stage.mode !== "benchmark" || base?.kind !== "summary")
+    return label.replace(/^[^.·]+ · /, () => sideLabel(r, prefix) + " · ");
   if (prefix === stage.left) return label.replace(/^[^.·]+ · /, "Selected · ");
   if (prefix !== base.name) return label;
   const metric = base.metrics.find((m) => m.id === id);
