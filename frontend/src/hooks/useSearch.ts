@@ -4,6 +4,7 @@ import { ApiRequestError } from "../api/requestError";
 import type { SearchResult } from "../api/study";
 import type { SearchInput } from "../api/search";
 import {questionFor} from "../storage/question"
+import {isDefinition,readDefinition} from "../lib/definitionText"
 import { sharedPage } from "../lib/answerLink";
 
 interface Snapshot {
@@ -66,6 +67,7 @@ export default function useSearch({ restore, record }: Options) {
           : undefined;
       (origin ?? region.current)?.focus({ preventScroll: true });
       if (!failure && view?.scroll != null) window.scrollTo?.(0, view.scroll);
+      else if (!failure&&region.current?.querySelector(".askLine")&&document.documentElement.scrollHeight>window.innerHeight)window.scrollTo?.(0,0)
       else if (
         !failure &&
         controls.current &&
@@ -145,10 +147,15 @@ export default function useSearch({ restore, record }: Options) {
     active.current = controller;
     const timer = window.setTimeout(() => controller.abort(), 22_000);
     try {
+      if("query" in page&&isDefinition(page.query)){
+        try{page={request:readDefinition(page.query)}}
+        catch(e){throw new ApiRequestError(e instanceof Error?e.message:"Check the edited definition.","validation_error")}
+      }
       const result = await runSearch(page, controller.signal);
       if (active.current !== controller) return;
       if (controller.signal.aborted)
         throw new DOMException("Timed out", "AbortError");
+      if(action==="edit"&&view&&view.result.generation!==result.generation)throw new ApiRequestError("Data changed. Run your edited search on the new version to continue.","generation_changed")
       show(result, page, action, scroll, focusIndex);
     } catch (error) {
       if (active.current !== controller) return;

@@ -1,3 +1,6 @@
+import Icon from "./Icon"
+import Art from "./Art"
+import usePresentation from "../../hooks/usePresentation"
 import {
   useCallback,
   useLayoutEffect,
@@ -21,7 +24,8 @@ import { normalize } from "../builder/inputs";
 import { GameLog } from "./Games";
 import { gameValue, loadGames, type SampleRow } from "./logs";
 import { useCollection } from "./collection";
-import { display, labels } from "./split";
+import QuickBoard from "./QuickBoard"
+import { display, labels,follow } from "./split";
 import Share from "./Share";
 import QueryBar from "../QueryBar";
 
@@ -256,31 +260,31 @@ function Person({
 
 export default function Board({
   result,
-  save,
+  save,bookmarked,
   edit,
   ask,
-  refresh,
+  refresh,apply,steps,
   wording,
   back,
 }: {
   result: GameResult;
-  save: () => void;
+  save: () => void;bookmarked:boolean;
   edit: () => void;
   ask: (text: string) => void;
-  refresh:()=>void;
+  refresh:()=>void;apply:(q:GameRequest)=>void;steps:{title:string;go:()=>void}[];
   wording: string;
   back?: () => void;
 }) {
   const { prefs, accent } = useContext(Settings);
-  const [size, resize] = useState(prefs.size),
-    [start, page] = useState(0);
+  const [size, resize] = usePresentation(result,"size",prefs.size),
+    [start, page] = usePresentation(result,"page",0);
   const { data, busy, error, changed, more, cancel } = useCollection(result, size);
   const resume=changed?<button onClick={refresh}>Run on latest data</button>:<button onClick={()=>more()}>Resume</button>
   const q = data.request;
   const [selected, inspect] = useState<SampleRow>();
-  const [sort, order] = useState(""),
-    [asc, direction] = useState(false);
-  const [find, filter] = useState(""),
+  const [sort, order] = usePresentation(result,"sort",""),
+    [asc, direction] = usePresentation(result,"asc",false);
+  const [find, filter] = usePresentation(result,"find",""),
     [panel, open] = useState("");
   const [draft, write] = useState(wording);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -288,7 +292,20 @@ export default function Board({
   useLayoutEffect(() => {
     if (!selected) trigger.current?.focus({ preventScroll: true });
   }, [selected]);
-  const cols = columns(data);
+  const [text,type]=useState(""),[problem,fail]=useState("")
+  function submit(words:string){
+    const next=follow(q,words)
+    if(next)apply(next)
+    else fail("Which condition or measure should change? Use Quick edit to choose the field.")
+  }
+  const cols=columns(data).filter(c=>c.key!=="games"||q.analysis?.measures.length===1||q.analysis?.rank_by==="games")
+  const separateGP=!cols.some(c=>c.key==="games")
+  const ranking=cols.find(c=>c.key===q.analysis?.rank_by)
+  if(ranking)cols.unshift(...cols.splice(cols.indexOf(ranking),1))
+  function cardValue(r:ResultRow,c:Column){
+   const v=c.get(r)
+   return c.title==="PPG"&&v!=null?display(v,"pts"):c.show(r)
+  }
   const pool = data.rows.map((row, drill) => ({
     row,
     drill,
@@ -353,8 +370,7 @@ export default function Board({
     open(panel === k ? "" : k);
   }
   const ranked = !!q.rank;
-  const team =
-    leader.team_abbrs?.length === 1 ? leader.team_abbrs[0] : undefined;
+  const team = !ranked&&total===1&&leader.team_abbrs?.length === 1 ? leader.team_abbrs[0] : undefined;
   const heroRows = ranked
     ? data.rows.filter((r) => r.rank === 1)
     : data.rows.slice(0, 5);
@@ -375,38 +391,34 @@ export default function Board({
         />
       ) : (
         <div className="askLine">
-          {back && <button onClick={back}>‹</button>}
-          <button className="wording" onClick={() => toggle("question")}>
+          {back && <button aria-label="Previous answer" onClick={back}><Icon name="back"/></button>}
+          {!back&&<Icon name="search" size={18}/>}<button className="wording" onClick={() => toggle("question")}>
             {wording}
           </button>
-          <button aria-label="Edit search" onClick={edit}>
-            ✎
+          <button aria-label="Quick edit" onClick={()=>toggle("quick")}>
+            <Icon name="edit"/>
           </button>
         </div>
       )}
+      {panel==="question"&&<button onClick={()=>toggle("question")}>Cancel</button>}
+      {panel==="quick"&&<QuickBoard result={result} apply={apply} cancel={()=>toggle("quick")} edit={edit}/>}
       <div className="layout">
         <article
           className="answerCard"
           style={{ "--ink": accent(team) } as CSSProperties}
         >
-          <div className="hero">
+          <div className={"hero"+(!ranked&&total===2?" paired":"")}>
+            {total===1&&<Art person={leader.player_id} portrait/>}
             <h4>{heading}</h4>
             {heroRows.map((r, i) => (
-              <div key={i}>
-                <h2>{name(r)}</h2>
-                <div className="heroValue">
-                  <strong>
-                    {q.calculation === "average" &&
-                    typeof r.value === "number" &&
-                    !q.analysis
-                      ? display(r.value, q.metric)
-                      : primary.show(r)}
-                  </strong>{" "}
-                  {primary.title}
-                </div>
+              <div className="cardSubject" key={i} style={{"--person":accent(r.team_abbrs?.length===1?r.team_abbrs[0]:undefined)} as CSSProperties}>
+                <h2>{!ranked&&<Art team={r.team_abbrs?.[0]} label={r.team_abbrs?.join("/")}/>}{name(r)}</h2>
+                {(!q.analysis||ranked||cols.length===1)&&<div className="heroValue">
+                  <strong>{cardValue(r,primary)}</strong> {primary.title}
+                </div>}
                 <small>
                   {r.sample.performances} games
-                  {q.calculation === "average" && r.sample.total != null
+                  {q.calculation === "average" && !q.analysis && r.sample.total != null
                     ? " · " +
                       r.sample.total +
                       " " +
@@ -414,11 +426,11 @@ export default function Board({
                       " total"
                     : ""}
                 </small>
-                {q.analysis && (
+                {q.analysis && cols.length>1 && (
                   <div className="multi">
-                    {cols.slice(1).map((k) => (
+                    {cols.slice(ranked?1:0).map((k) => (
                       <b key={k.key}>
-                        {k.show(r)} {k.title}
+                        {cardValue(r,k)} {k.title}
                       </b>
                     ))}
                   </div>
@@ -439,8 +451,8 @@ export default function Board({
             ))}
           <footer>
             <small>Through {data.cutoff}</small>
-            <button aria-label="Save query" onClick={save}>
-              ♡
+            <button aria-label="Save query" aria-pressed={bookmarked} onClick={save}>
+              <Icon name="bookmark" filled={bookmarked}/>
             </button>
             <button
               aria-label="Share"
@@ -449,13 +461,14 @@ export default function Board({
                 if (data.has_more) more();
               }}
             >
-              ⇧
+              <Icon name="share"/>
             </button>
             <button aria-label="More options" onClick={() => toggle("more")}>
-              •••
+              <Icon name="more"/>
             </button>
           </footer>
-          {panel === "more" && <button onClick={edit}>Edit conditions</button>}
+          {panel==="more"&&<section className="subpanel"><button onClick={edit}>Edit conditions in Guided</button>
+          {steps.length>0&&<><h3>Search steps</h3>{steps.map((step,i)=><button key={i} onClick={step.go}>{step.title}</button>)}</>}</section>}
           {panel === "share" &&
             (data.has_more ? (
               <p role="status">
@@ -481,7 +494,7 @@ export default function Board({
                       name: q.subject === "team" ? "Team" : "Player",
                       fixed: true,
                     },
-                    { name: "GP", fixed: true },
+                    ...(separateGP?[{ name: "GP", fixed: true }]:[]),
                     ...cols.map((c, i) => ({ name: c.title, featured: !i })),
                   ],
                   rows: sorted.map(({ row: r }) => [
@@ -489,7 +502,7 @@ export default function Board({
                       ? [String(r.rank) + ((r.tied ?? 0) > 1 ? "=" : "")]
                       : []),
                     name(r),
-                    String(r.sample.performances),
+                    ...(separateGP?[String(r.sample.performances)]:[]),
                     ...cols.map((c) => c.show(r)),
                   ]),
                 }}
@@ -503,7 +516,7 @@ export default function Board({
               {total} {q.subject === "team" ? "teams" : "players"}
             </small>
           </div>
-          <div className="spread">
+          {total>10&&<div className="spread">
             <input
               type="search"
               aria-label="Find within results"
@@ -530,7 +543,7 @@ export default function Board({
                 </option>
               ))}
             </select>
-          </div>
+          </div>}
           {find && index < 0 && !data.has_more && (
             <p>No match in this result</p>
           )}
@@ -552,7 +565,7 @@ export default function Board({
                 <tr>
                   {ranked && <th>#</th>}
                   {header("Name", q.subject === "team" ? "Team" : "Player")}
-                  {header("GP", "GP", "Games played")}
+                  {separateGP&&header("GP", "GP", "Games played")}
                   {cols.map((c) => header(c.key, c.title, c.description))}
                 </tr>
               </thead>
@@ -601,7 +614,7 @@ export default function Board({
                           {name(r)}
                         </button>
                       </th>
-                      <td>{r.sample.performances}</td>
+                      {separateGP&&<td>{r.sample.performances}</td>}
                       {cols.map((k, j) => (
                         <td key={k.key} className={!j ? "featured" : ""}>
                           {k.show(r)}
@@ -613,7 +626,7 @@ export default function Board({
               </tbody>
             </table>
           </div>
-          <nav className="spread">
+          {(total>size||offset>0)&&<nav className="spread">
             <button
               disabled={!offset}
               onClick={() => {
@@ -634,7 +647,14 @@ export default function Board({
             >
               Next
             </button>
-          </nav>
+          </nav>}
+          <nav className="spread">{["What counted?","Follow up"].map(v=><button key={v} aria-expanded={panel===v} onClick={()=>toggle(v)}>{v}</button>)}</nav>
+          {panel==="What counted?"&&<section className="subpanel"><h4>Qualifying sample</h4><p>{describeScope(q,data.identities)}</p><p>{data.matched.performances} matched · {data.qualified.performances} qualifying · {data.qualified_group_count??data.group_count} groups</p>
+          {q.analysis?.top&&<p>Top {q.analysis.top} ranks including cutoff ties · {data.extra_ties??0} extra rows</p>}
+          <p>Through {data.cutoff} · {data.generation}</p><p>Choose a row to inspect the games behind it.</p></section>}
+          {panel==="Follow up"&&<form className="subpanel" onSubmit={e=>{e.preventDefault();submit(text)}}><label>Follow up<input autoFocus value={text} onChange={e=>type(e.target.value)}/></label><button>Apply</button>
+          {prefs.follow&&["Wins only","Road games","Rank by assists","Remove the minimum"].filter(x=>follow(q,x)).map(v=><button key={v} type="button" onClick={()=>submit(v)}>{v}</button>)}
+          {problem&&<p role="alert">{problem}</p>}</form>}
           {selected && (
             <Person
               item={selected}

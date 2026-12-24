@@ -1,3 +1,5 @@
+import Icon from "./components/explore/Icon"
+import {definitionText,isDefinition,readDefinition} from "./lib/definitionText"
 import { Activity, useEffect, useRef, useState } from "react";
 import { interpretQuestion,fetchHealth } from "./api/client";
 import type { Question, SavedQuery } from "./api/savedQueryTypes";
@@ -8,7 +10,7 @@ import { newStudy } from "./components/study/examples";
 import Matchups,{PairEditor} from "./components/explore/Matchups"
 import Board from "./components/explore/Board"
 import Inline from "./components/explore/Inline";
-import { inline } from "./components/explore/split";
+import { inline,wordingFor } from "./components/explore/split";
 import Preferences from "./components/explore/Preferences"
 import {Settings,usePreferences} from "./hooks/preferences"
 import AppShell from "./components/AppShell";
@@ -27,7 +29,7 @@ import useSavedQueries from "./hooks/useSavedQueries";
 import useQueryHistory from "./hooks/useQueryHistory";
 import { questionFor } from "./storage/question";
 import useSearch from "./hooks/useSearch";
-import { describeScope,newRequest } from "./lib/search";
+import { newRequest } from "./lib/search";
 import styles from "./App.module.css";
 
 type Editor = "game" | "study";
@@ -45,10 +47,12 @@ export default function App() {
     handoff.current=control
     setTransfer("Reading question…")
     try{
-      const request=await interpretQuestion(draft,AbortSignal.any([control.signal,AbortSignal.timeout(18000)]))
+      const request=isDefinition(draft)?readDefinition(draft):await interpretQuestion(draft,AbortSignal.any([control.signal,AbortSignal.timeout(18000)]))
       if(!control.signal.aborted){openForm(request);setTransfer("Definition loaded. Your original text is retained.")}
     }catch(e){if(!control.signal.aborted)setTransfer(e instanceof Error?e.message:"Check the wording.")}
   }
+  const [editing,retain]=useState<string>()
+  const [original,preserve]=useState<string>()
   const [drawer,show]=useState("")
   const [notice,notify]=useState("")
   const [online, setOnline] = useState<boolean | null>(null);
@@ -65,7 +69,7 @@ export default function App() {
   const saved = useSavedQueries();
   const input = useRef<HTMLTextAreaElement>(null);
   const {
-    key,current,source,cancel,steps,
+    key,current:answer,source,cancel,steps,
     busy,
     failure,
     region,
@@ -77,6 +81,7 @@ export default function App() {
   } = useSearch({
     record: settings.prefs.history?history.addEntry:undefined,
     restore(input) {
+      retain(undefined);handoff.current?.abort();setTransfer("");
       setLoaded(null);
       if ("request" in input) openForm(input.request);
       else {
@@ -100,7 +105,20 @@ export default function App() {
     };
   }, []);
 
+  const changing=!!editing&&editing===key&&!!answer
+  const current=changing?undefined:answer
+  function useText(request:ResolvedRequest){
+    if(!isDefinition(draft))preserve(draft)
+    loadDraft(definitionText(request))
+  }
+  function runGuided(request:ResolvedRequest){
+    if(transfer&&transfer!=="Definition loaded. Your original text is retained.")return
+    if(changing)void search({request},"edit")
+    else void search({request})
+  }
   function loadDraft(query: string) {
+    retain(undefined)
+    if(!isDefinition(query))preserve(undefined)
     handoff.current?.abort();setTransfer("");reset();
     setBuilder(false);
     setDraft(query);
@@ -130,8 +148,11 @@ export default function App() {
     setPair(false);setBuilder(true);
   }
 
-  function editSearch(target: Editor | ResolvedRequest = "game") {
-    reset();
+  function editSearch(target: Editor | ResolvedRequest = "game", independent=false) {
+    handoff.current?.abort()
+    setTransfer("")
+    if(!independent&&answer){cancel();retain(key)}
+    else {reset();retain(undefined)}
     openForm(target);
     requestAnimationFrame(() => {
       controls.current?.querySelector("select")?.focus({ preventScroll: true });
@@ -146,7 +167,7 @@ export default function App() {
   ) {
     show("");setLoaded(savedItem);
     if (item.request) {
-      editSearch(item.request);
+      setDraft("");editSearch(item.request,true);
       if (run) void search({ request: item.request });
     } else {
       loadDraft(item.query);
@@ -156,9 +177,9 @@ export default function App() {
   const compact = current && !("view" in current) && inline(current) ? current : null
   const board=current&&!("view" in current)&&!compact&&!current.offset&&current.drill==null&&current.complete&&!current.request.split_by_player&&!current.request.end_season&&current.rows.length&&current.rows.every(row=>row.line)&&current.request.group_by===(current.request.subject??"player")&&!current.request.analysis?.within.length?current:null
   const question = current && source ? questionFor(source) : {query:draft}
-  function home(){handoff.current?.abort();reset();show("");setLoaded(null);setBuilder(false);setDraft("");notify("")}
+  function home(){preserve(undefined);retain(undefined);setTransfer("");handoff.current?.abort();reset();show("");setLoaded(null);setBuilder(false);setDraft("");notify("")}
+  const duplicate=!!current&&saved.queries.some(item=>item.query===question.query&&JSON.stringify(question.request)===JSON.stringify(item.request))
   function bookmark(){
-    const duplicate=saved.queries.some(item=>item.query===question.query&&JSON.stringify(question.request)===JSON.stringify(item.request))
     if(duplicate || saved.add({...question,label:question.query.slice(0,70)})) notify(duplicate?"Already saved":"Saved on this browser")
   }
   const allowUpdate =
@@ -171,13 +192,15 @@ export default function App() {
       header={
         <div className={styles.headerContent}>
           <button className="brand" onClick={home}><svg viewBox="0 0 32 32" width="25" height="25" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="13" cy="13" r="10"/><path d="M20 20l10 10M4 8l18 10M8 22l10-18M4 16Q12 15 11 3M15 23Q15 13 23 12"/></svg> NBA Tools</button>
-          <nav className="toplinks">{["Recent","Saved","Preferences"].map((k,i)=><button key={k} aria-label={k} aria-expanded={drawer===k} onClick={()=>(filter(""),show(drawer===k?"":k))}>{i===2?"☷":k}</button>)}</nav>
+          <nav className="toplinks">{["Recent","Saved","Preferences"].map((k,i)=><button key={k} aria-label={k} aria-expanded={drawer===k} onClick={()=>(filter(""),show(drawer===k?"":k))}>{i===2?<Icon name="preferences"/>:k}</button>)}</nav>
           {online === false && <Badge variant="danger">API offline</Badge>}
         </div>
       }
       status={online && <div hidden={drawer!=="Preferences"}><FreshnessStatus /></div>}
       query={
         <div ref={controls} className={styles.controls}>
+          {changing&&<div className="handoff"><b>Editing a copy</b> <button onClick={()=>{handoff.current?.abort();retain(undefined);cancel();setBuilder(!!source&&"request" in source)}}>Cancel and return to previous answer</button></div>}
+          {original!=null&&!builder&&!current&&<button className="notice" onClick={()=>loadDraft(original)}>Restore original question</button>}
           {!builder && !compact && !board && (
             <QueryBar
               ambiguity={failure?.code==="clarification"&&failure.message.includes("player")} value={draft}
@@ -193,7 +216,7 @@ export default function App() {
             />
           )}
           {!compact&&!board&&<div className={styles.actions}>
-            {builder && (
+            {builder && !changing && (
               <Button
                 size="sm"
                 onClick={() => {
@@ -226,7 +249,7 @@ export default function App() {
                 Compare & calculate
               </Button>
             )}
-            {builder && !current && (
+            {builder && !current && !changing && (
               <Button
                 size="sm"
                 onClick={() => {
@@ -264,27 +287,31 @@ export default function App() {
               </Button>
             )}
           </div>}
-          {builder&&!current&&draft.trim()&&<div className="handoff"><p>Original question · {draft}</p><button type="button" onClick={transferDraft}>Use my question in Guided</button> <span role="status">{transfer||"Your independent builder draft is open."}</span></div>}
-          {builder&&!current&&<Button size="sm" onClick={()=>setPair(!pair)}>{pair?"Return to builder":"Team matchups"}</Button>}
-          {builder&&!current&&pair&&<PairEditor busy={busy} run={request=>void search({request})}/>}
+          {builder&&!current&&!comparing&&!pair&&!changing&&<div className="explore starters">
+          {["Player","Team","Leaders"].map((name,i)=><button key={name} onClick={()=>{const subject=i===1?"team":"player";openForm({...newRequest(),subject,group_by:subject,rank:i===2?"desc":null})}}>{name}</button>)}</div>}
+          {builder&&!current&&!changing&&draft.trim()&&<div className="handoff"><p>Original question · {draft}</p><button type="button" onClick={transferDraft}>Use my question in Guided</button> <span role="status">{transfer||"Your independent builder draft is open."}</span>
+          {!!transfer&&!transfer.startsWith("Definition loaded")&&<><button onClick={()=>loadDraft(draft)}>Revise wording</button>
+          <button onClick={()=>{handoff.current?.abort();setTransfer("")}}>Keep my independent draft</button></>}</div>}
+          {builder&&!current&&!changing&&<Button size="sm" onClick={()=>setPair(!pair)}>{pair?"Return to builder":"Team matchups"}</Button>}
+          {builder&&!current&&pair&&<PairEditor busy={busy} run={runGuided}/>}
           {forms.map(({ mode, initial, revision }, index) => (
             <Activity
               key={mode + revision}
               mode={builder && !pair && !current && index === 0 ? "visible" : "hidden"}
             >
-              {!isStudy(initial)&&initial.matchup?<PairEditor initial={initial} busy={busy} run={request=>void search({request})}/>:isStudy(initial) ? (
+              {!isStudy(initial)&&initial.matchup?<PairEditor initial={initial} busy={busy} run={runGuided}/>:isStudy(initial) ? (
                 <StudyBuilder
                   initial={initial}
                   busy={busy}
-                  onEdit={reset}
-                  onSearch={(request) => void search({ request })}
+                  onEdit={changing?cancel:reset}
+                  onText={useText} onSearch={runGuided}
                 />
               ) : (
                 <SearchForm
                   busy={busy}
                   initial={initial}
-                  onEdit={reset}
-                  onSearch={(request) => void search({ request })}
+                  onEdit={changing?cancel:reset}
+                  onText={useText} onSearch={runGuided}
                 />
               )}
             </Activity>
@@ -358,8 +385,9 @@ export default function App() {
         {busy && <><Loading /><button onClick={cancel}>Cancel</button></>}
         {current&&(busy||failure)&&<strong>Previous answer</strong>}
         {failure && <SearchFailure issue={failure} onRetry={retry} />}
+        {current&&failure&&<button className="notice" onClick={cancel}>Return to previous answer</button>}
         {current &&
-          (board?<Board key={key} refresh={()=>void search({request:board.request})} result={board} wording={question.query} back={back} edit={()=>editSearch(board.request)} save={bookmark} ask={query=>{setDraft(query);setLoaded(null);setBuilder(false);void search({query})}}/>:!("view" in current)&&current.matchup&&current.drill==null?<Matchups key={key} result={current}/>:compact?<Inline wording={source&&"query" in source?source.query:compact.rows[0].player_name+" "+compact.request.metric+" "+describeScope(compact.request,compact.identities)} steps={steps} ask={query=>{setBuilder(false);setLoaded(null);setDraft(query);void search({query})}} key={key} result={compact} edit={()=>editSearch(compact.request)} save={bookmark} back={back} apply={request=>{notify("");void search({request,generation:compact.generation},"edit")}}/>:"view" in current ? (
+          (board?<Board key={key} steps={steps} apply={request=>{notify("");void search({request,generation:board.generation},"edit")}} refresh={()=>void search({request:board.request})} result={board} wording={question.query} back={back} edit={()=>editSearch(board.request)} bookmarked={duplicate} save={bookmark} ask={query=>{setDraft(query);setLoaded(null);setBuilder(false);void search({query})}}/>:!("view" in current)&&current.matchup&&current.drill==null?<Matchups key={key} result={current}/>:compact?<Inline wording={source&&"query" in source?source.query:wordingFor(compact)} steps={steps} ask={query=>{setBuilder(false);setLoaded(null);setDraft(query);void search({query})}} key={key} result={compact} edit={()=>editSearch(compact.request)} bookmarked={duplicate} save={bookmark} back={back} apply={request=>{notify("");void search({request,generation:compact.generation},"edit")}}/>:"view" in current ? (
             <StudyAnswer
               result={current}
               onBack={back}

@@ -296,13 +296,14 @@ interface Props {
   initial: StudyRequest;
   busy: boolean;
   onEdit: () => void;
+  onText?:(q:StudyRequest)=>void;
   onSearch: (q: StudyRequest) => void;
 }
 export default function StudyBuilder({
   initial,
   busy,
   onEdit,
-  onSearch,
+  onSearch,onText,
 }: Props) {
   const [stages, setStages] = useState(initial.stages);
   const [example, setExample] = useState("");
@@ -330,7 +331,8 @@ export default function StudyBuilder({
       );
       return;
     }
-    onSearch(request);
+    if(onText&&((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement)?.value==="text")onText(request)
+    else onSearch(request);
   }
   return (
     <form aria-label="Analysis builder" className={form.form} onSubmit={run}>
@@ -434,6 +436,7 @@ export default function StudyBuilder({
         </Button>
       </div>
       {issue && <p role="alert">{issue}</p>}
+      {onText&&<Button type="submit" value="text" disabled={busy}>Edit as text</Button>}
       <Button type="submit" variant="primary" disabled={busy}>
         {busy ? "Calculating…" : "Run analysis"}
       </Button>

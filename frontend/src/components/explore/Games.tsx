@@ -1,3 +1,4 @@
+import usePresentation from "../../hooks/usePresentation"
 import {
   useCallback,
   useLayoutEffect,
@@ -272,12 +273,12 @@ export function GameLog({
   result: GameResult;
   hide: () => void;
 }) {
-  const [sort, setSort] = useState("Date"),
-    [asc, direction] = useState(false),
-    [all, expand] = useState(false);
+  const [sort, setSort] = usePresentation(games,"sort","Date"),
+    [asc, direction] = usePresentation(games,"asc",false),
+    [all, expand] = usePresentation(games,"all",false);
   const [index, setIndex] = useState<number | null>(null);
-  const [selected, mark] = useState("");
-  const [venue, filter] = useState("");
+  const [selected, mark] = usePresentation(games,"selected","");
+  const [venue, filter] = usePresentation(games,"venue","");
   const fields = [...new Set([metric, "pts", "reb", "ast"])].slice(0, 3);
   function value(g: Game) {
     return sort === "Date"

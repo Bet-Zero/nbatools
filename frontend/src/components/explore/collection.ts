@@ -1,3 +1,4 @@
+import usePresentation from "../../hooks/usePresentation"
 import { useEffect, useRef, useState } from "react";
 import { extend } from "../../lib/collection";
 import type { GameResult } from "../../api/search";
@@ -5,7 +6,7 @@ import { ApiRequestError } from "../../api/requestError";
 
 /** Grow a contiguous prefix. Ordinals always refer to the unsorted server view. */
 export function useCollection(result: GameResult, initial: number) {
-  const [data, set] = useState(result);
+  const [data, set] = usePresentation(result,"collection",result);
   const [busy, working] = useState(false),
     [error, fail] = useState("");
   const [changed,invalidate]=useState(false)
@@ -43,7 +44,7 @@ export function useCollection(result: GameResult, initial: number) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [data, target, attempt]);
+  }, [data, target, attempt, set]);
   return {
     data,
     busy,

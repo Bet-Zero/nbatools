@@ -19,6 +19,7 @@ import {
 import { Button } from "../design-system";
 import { validIds, validRequest } from "../lib/answerLink";
 import {
+  describeScope,
   calculationLabel,
   calculationLabels,
   canSetAttempts,
@@ -51,6 +52,7 @@ import styles from "./SearchForm.module.css";
 interface Props {
   initial: GameRequest;
   onEdit: () => void;
+  onText?:(request:GameRequest)=>void;
   onSearch: (request: GameRequest) => void;
   busy: boolean;
 }
@@ -72,7 +74,7 @@ interface SourceDraft {
   compare: string;
 }
 
-export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
+export default function SearchForm({ initial, onEdit, onSearch, busy,onText }: Props) {
   const drafts = useRef<Partial<Record<Basis, SourceDraft>>>({});
   const [request, setRequest] = useState(initial);
   const [players, setPlayers] = useState(initial.player_ids?.join(", ") ?? "");
@@ -378,12 +380,17 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
       );
       return;
     }
-    onSearch(resolved);
+    if(onText&&((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement)?.value==="text")onText(resolved)
+    else onSearch(resolved);
   }
 
   return (
     <form className={styles.form} onSubmit={submit} aria-label="Build a search">
-      <div className={styles.grid}>
+      <div className="guidedPreview">
+      <b>{calculationLabel(request.calculation,request.period,request.metric)} · {metricLabel(request.metric,request.period)}</b>
+      <p>{describeScope({...request,player_ids:identify(players,names?.players),team_ids:identify(teams,names?.teams),opponent_ids:identify(opponents,names?.teams),split_by_player:identify(compare,names?.players)?.[0],game_ids:games?games.split(","):null},names??undefined)}</p>
+      {onText&&<Button type="submit" value="text" disabled={resolvingNames||busy} size="sm">Edit as text</Button>}
+      </div><div className={styles.grid}>
         <label>
           Source
           <select

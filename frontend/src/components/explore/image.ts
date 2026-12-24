@@ -45,6 +45,11 @@ function paint(root: HTMLElement) {
       "position",
       "isolation",
       "flex-direction",
+      "flex",
+      "grid-template-columns",
+      "grid-column",
+      "object-fit",
+      "object-position",
       "box-sizing",
       "background-color",
       "background-image",
@@ -80,6 +85,7 @@ function paint(root: HTMLElement) {
       "max-width",
       "vertical-align",
     ];
+    if(el.matches("img"))rules.push("top","right","bottom","left","width","height","max-height","z-index");
     if (el.matches("table,.exportRoot")) rules.push("width");
     if (el.matches("th,td")) rules.push("height");
     if (el.matches(".hero")) {
@@ -149,7 +155,7 @@ export async function snapshot(
         copy.append(child.cloneNode(true));
     copy
       .querySelectorAll(
-        "button,form,input,img,a,dialog,details,svg,textarea,select",
+        "button,form,input,img:not([src^='data:image/']),a,dialog,details,svg,textarea,select",
       )
       .forEach((n) => n.remove());
     copy.style.marginTop = "12px";

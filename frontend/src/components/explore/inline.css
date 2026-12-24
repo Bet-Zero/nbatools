@@ -113,3 +113,30 @@
 .exportRoot{color:var(--text-primary)}
 .answerCard.research{max-width:650px;margin:12px auto}
 .answerCard.research .hero h2{display:block}
+.guidedPreview{padding:14px;border-radius:14px;background:var(--bg-elevated);overflow-wrap:anywhere}
+.guidedPreview p{font-size:14px;margin:7px 0;line-height:1.45}
+.starters{display:flex;justify-content:center;gap:12px}
+.starters button{padding:8px 18px;border-radius:24px;background:var(--bg-card)}
+.quickBoard{max-width:560px}
+.quickBoard :is(input,select){max-width:50%}
+.askLine>svg{margin-left:13px;color:var(--text-secondary);flex-shrink:0}
+.askLine svg,.explore button svg,.toplinks svg{vertical-align:middle}
+.askLine button:not(.wording),.answerCard footer button{color:var(--text-secondary);min-height:44px}
+.askLine .wording{line-height:1.4;font-size:13px;padding:6px 3px}
+.toplinks button{min-width:44px}
+.explore .evidence>nav button{display:inline-flex;gap:5px;align-items:center}
+.portrait{position:absolute;right:-6%;bottom:0;object-fit:contain;object-position:bottom;max-width:50%;max-height:96%;z-index:-1}
+.hero:has(.portrait){padding-right:39%}
+.clubMark{width:24px;height:24px;object-fit:contain}
+.barTrack{display:block;background:var(--line);height:5px;border-radius:5px}
+.barTrack span{display:block;background:var(--ink);height:100%;border-radius:inherit}
+.hero.paired{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.paired h4{grid-column:1/-1}
+.paired h2{font-size:17px;flex-wrap:wrap}
+.paired .cardSubject{border-top:2px solid var(--person);padding-top:8px;display:flex;flex-direction:column}
+.paired .cardSubject h2{flex:1}
+.paired .multi{display:flex;flex-direction:column;gap:5px}
+.paired .heroValue strong{font-size:36px;letter-spacing:-1px}
+.hero.paired:after{display:none}
+.paired .crest{border-color:var(--person);color:var(--person)}
+@media(max-width:355px){.toplinks{gap:3px}.askLine .wording{font-size:12px}.explore .evidence>nav button{gap:2px}.evidence>nav svg{width:13px}}

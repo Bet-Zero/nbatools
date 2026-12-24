@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SearchResult } from "../../api/study";
 import type { Game, GameResult } from "../../api/search";
+import {definitionText} from "../../lib/definitionText"
 import { shareUrl } from "../../lib/answerLink";
 import { download, report, tabular } from "../../lib/resultExport";
 import { shownLog } from "../../lib/search";
@@ -416,6 +417,7 @@ export default function Share({
       )}
       <hr />
       <CopyButton label="Copy search" text={wording} />
+      <CopyButton label="Copy definition" text={definitionText(result.request)}/>
       {link ? (
         <CopyButton label="Copy answer link" text={link} />
       ) : (

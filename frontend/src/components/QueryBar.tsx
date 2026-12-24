@@ -1,3 +1,4 @@
+import {isDefinition} from "../lib/definitionText"
 import {useSuggestions} from "./explore/suggestions"
 import { useState,forwardRef, type FormEvent, type KeyboardEvent } from "react";
 import { Button, IconButton } from "../design-system";
@@ -31,7 +32,9 @@ const QueryBar = forwardRef<HTMLTextAreaElement, Props>(function QueryBar(
   ref,
 ) {
   const [cursor,move]=useState(0),[show,open]=useState(false),[active,highlight]=useState(-1)
-  const choices=useSuggestions(value,cursor,(show||ambiguity)&&!busy,ambiguity)
+  const [dismissed,dismiss]=useState("")
+  const definition=isDefinition(value)
+  const choices=useSuggestions(value,cursor,(show||ambiguity&&dismissed!==value)&&!busy&&!definition,ambiguity)
   function choose(index:number,fill=false){
    const choice=choices[index]
    if(!choice)return
@@ -56,7 +59,7 @@ const QueryBar = forwardRef<HTMLTextAreaElement, Props>(function QueryBar(
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
 
     if(choices.length){
-     if(e.key==="Escape"){e.preventDefault();open(false);highlight(-1);return}
+     if(e.key==="Escape"){e.preventDefault();dismiss(value);open(false);highlight(-1);return}
      if(e.key==="ArrowUp"||e.key==="ArrowDown"){e.preventDefault();highlight(e.key==="ArrowDown"?(active+1)%choices.length:active<=0?choices.length-1:active-1);return}
      if(e.key==="Enter"&&choices[active]){e.preventDefault();choose(active);return}
     }
@@ -67,7 +70,7 @@ const QueryBar = forwardRef<HTMLTextAreaElement, Props>(function QueryBar(
     }
     if (e.key === "Escape" && value) {
       e.preventDefault();
-      onChange("");
+      open(false);dismiss(value);
       return;
     }
 
@@ -88,6 +91,7 @@ const QueryBar = forwardRef<HTMLTextAreaElement, Props>(function QueryBar(
   return (
     <form className={styles.queryBar} onSubmit={handleSubmit} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))open(false)}}>
       <div className={styles.queryIntro}>
+        {definition&&<p>Editable definition · Keep field names, order and grouping. Shift + Enter adds a line.</p>}
         <label className={styles.label} htmlFor="nba-query-input">
           {label}
         </label>
@@ -96,13 +100,13 @@ const QueryBar = forwardRef<HTMLTextAreaElement, Props>(function QueryBar(
         <textarea
           id="nba-query-input"
           ref={ref}
-          rows={1}
+          rows={definition?10:1}
           value={value}
           role="combobox" aria-autocomplete="list" aria-controls="suggested" aria-expanded={!!choices.length} aria-activedescendant={choices[active]?"choice-"+active:undefined}
-          onFocus={()=>open(true)}
+          onFocus={e=>{move(e.target.selectionStart);open(true)}} onSelect={e=>move(e.currentTarget.selectionStart)}
           onCompositionStart={()=>open(false)}
           onCompositionEnd={()=>open(true)}
-          onChange={(e) => {move(e.target.selectionStart);highlight(-1);open(!(e.nativeEvent as InputEvent).isComposing);onChange(e.target.value)}}
+          onChange={(e) => {dismiss("");move(e.target.selectionStart);highlight(-1);open(!(e.nativeEvent as InputEvent).isComposing);onChange(e.target.value)}}
           onKeyDown={handleKeyDown}
           placeholder="Ask about players or teams"
           autoComplete="off"
