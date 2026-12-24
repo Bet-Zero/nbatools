@@ -6,7 +6,7 @@ import type { Game, GameResult } from "../../api/search";
 import { definitionText } from "../../lib/definitionText";
 import { shareUrl } from "../../lib/answerLink";
 import { download, report, tabular } from "../../lib/resultExport";
-import { shownLog } from "../../lib/search";
+import { exportSelection } from "../../lib/collection";
 import CopyButton from "../CopyButton";
 import PageActions from "../PageActions";
 import {
@@ -91,38 +91,6 @@ function logSource(
     ]),
   };
   return { label: item.label + " · Game log" + qualifier + sorted, data, grid };
-}
-
-function subset(data: SearchResult, from: number, to: number): SearchResult {
-  if ("view" in data)
-    return data.support
-      ? {
-          ...data,
-          support: {
-            ...data.support,
-            records: data.support.records.slice(from, to),
-          },
-        }
-      : { ...data, rows: data.rows.slice(from, to) };
-  const log = shownLog(data);
-  return {
-    ...data,
-    counterpart: undefined,
-    ...(!log &&
-      to - from !== data.rows.length && {
-        comparison: undefined,
-        differences: undefined,
-      }),
-    rows: log
-      ? [
-          {
-            ...log.group,
-            game_ids: log.games.slice(from, to).map((g) => g.game_id),
-            value: log.games.slice(from, to),
-          },
-        ]
-      : data.rows.slice(from, to),
-  };
 }
 
 function Preview({
@@ -263,7 +231,7 @@ function Selection({
       ? "All " + n + " rows"
       : "Selected rows " + start + "–" + end + " of " + n;
   const description = label + " · " + range;
-  const selected = subset(data, start - 1, end);
+  const selected = exportSelection(data, start - 1, end);
   const context = Array.from(
     new Set([
       wording,

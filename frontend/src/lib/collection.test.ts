@@ -1,6 +1,7 @@
 import { it, expect, vi } from "vitest";
 import {
   countData,
+  exportSelection,
   extend,
   isComplete,
   displayPage,
@@ -215,4 +216,45 @@ it("rejects a changed study order or repeated locator between collected pages", 
       code: "generation_changed",
     });
   }
+});
+
+it("keeps a partial study export free of unselected leaders", () => {
+  const study = {
+    ...a,
+    view: "players",
+    leaders: [a.rows[0]],
+  } as unknown as StudyResult;
+  expect(exportSelection(study, 0, 2)).toMatchObject({
+    leaders: study.leaders,
+  });
+  const selected = exportSelection(study, 1, 2);
+  expect(selected).toMatchObject({ rows: [a.rows[1]], group_count: 3 });
+  expect("view" in selected && selected.leaders).toBeUndefined();
+  expect(study.leaders).toHaveLength(1);
+});
+
+it("exports the selected teams' cells against every opponent", () => {
+  const cells = [1, 2, 3].flatMap((team) =>
+    [1, 2, 3]
+      .filter((opp) => opp !== team)
+      .map((opponent) => ({
+        team,
+        opponent,
+        wins: Number(team < opponent),
+        losses: Number(team > opponent),
+        unknown: 0,
+      })),
+  );
+  const matrix = {
+    ...a,
+    matchup: { eligible: 3, finals: 3, unresolved: 0, cells },
+    rows: [1, 2, 3].map((team_id) => ({ ...a.rows[0], team_id })),
+  };
+  const selected = exportSelection(matrix, 1, 2);
+  expect(selected).toMatchObject({
+    group_count: 3,
+    rows: [{ team_id: 2 }],
+    matchup: { eligible: 3, cells: [cells[2], cells[3]] },
+  });
+  expect(matrix.matchup.cells).toHaveLength(6);
 });

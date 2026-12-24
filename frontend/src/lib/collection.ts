@@ -203,3 +203,55 @@ export function localStudyPage(
     rows: key ? rows : rows.map((row) => ({ ...row, drill_index: undefined })),
   };
 }
+
+/** Select display rows without changing the population or its denominators. */
+export function exportSelection(
+  data: SearchResult,
+  from: number,
+  to: number,
+): SearchResult {
+  if ("view" in data)
+    return data.support
+      ? {
+          ...data,
+          support: {
+            ...data.support,
+            records: data.support.records.slice(from, to),
+          },
+        }
+      : {
+          ...data,
+          rows: data.rows.slice(from, to),
+          // The card can preview leaders outside a sorted page. Their full
+          // rows do not belong in the recipient's explicitly selected data.
+          leaders:
+            from === 0 && to === data.rows.length ? data.leaders : undefined,
+        };
+  const log = shownLog(data);
+  const rows = data.rows.slice(from, to);
+  const teams = new Set(rows.map((r) => r.team_id));
+  return {
+    ...data,
+    counterpart: undefined,
+    ...(!log &&
+      to - from !== data.rows.length && {
+        comparison: undefined,
+        differences: undefined,
+        ...(data.matchup?.cells && {
+          matchup: {
+            ...data.matchup,
+            cells: data.matchup.cells.filter((c) => teams.has(c.team)),
+          },
+        }),
+      }),
+    rows: log
+      ? [
+          {
+            ...log.group,
+            game_ids: log.games.slice(from, to).map((g) => g.game_id),
+            value: log.games.slice(from, to),
+          },
+        ]
+      : rows,
+  };
+}
