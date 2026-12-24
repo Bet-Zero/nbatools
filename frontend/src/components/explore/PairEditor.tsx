@@ -376,7 +376,19 @@ export function PairEditor({
               </select>
             </label>
             <label>
-              Minimum difference
+              Difference rule
+              <select
+                value={m.exact_margin ? "Exactly" : "At least"}
+                onChange={(e) =>
+                  update({ exact_margin: e.target.value === "Exactly" })
+                }
+              >
+                <option>At least</option>
+                <option>Exactly</option>
+              </select>
+            </label>
+            <label>
+              {m.exact_margin ? "Exact difference" : "Minimum difference"}
               <input
                 type="number"
                 required
@@ -397,6 +409,10 @@ export function PairEditor({
                   update({
                     lose: v.startsWith("-") ? v.slice(1) : undefined,
                     also_more: v.startsWith("+") ? v.slice(1) : undefined,
+                    ...(!v && {
+                      secondary_margin: undefined,
+                      exact_secondary: undefined,
+                    }),
                   });
                 }}
               >
@@ -412,6 +428,35 @@ export function PairEditor({
                 ))}
               </select>
             </label>
+            {(m.lose || m.also_more) && (
+              <>
+                <label>
+                  Second difference rule
+                  <select
+                    value={m.exact_secondary ? "Exactly" : "At least"}
+                    onChange={(e) =>
+                      update({ exact_secondary: e.target.value === "Exactly" })
+                    }
+                  >
+                    <option>At least</option>
+                    <option>Exactly</option>
+                  </select>
+                </label>
+                <label>
+                  Second difference
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    max={1000}
+                    value={m.secondary_margin ?? 1}
+                    onChange={(e) =>
+                      update({ secondary_margin: Number(e.target.value) })
+                    }
+                  />
+                </label>
+              </>
+            )}
             <label>
               Denominator
               <select

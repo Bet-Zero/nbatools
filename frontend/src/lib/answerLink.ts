@@ -312,8 +312,11 @@ export function validRequest(value: unknown): value is ResolvedRequest {
         "stat",
         "direction",
         "margin",
+        "exact_margin",
         "lose",
         "also_more",
+        "secondary_margin",
+        "exact_secondary",
         "denominator",
         "band",
         "cuts",
@@ -326,6 +329,14 @@ export function validRequest(value: unknown): value is ResolvedRequest {
         ...(m.band === undefined ? [] : [m.band]),
       ].every((k) => typeof k === "string" && battleStats.includes(k)) ||
       !between(m.margin, 1, 1000) ||
+      (m.exact_margin !== undefined && typeof m.exact_margin !== "boolean") ||
+      (m.secondary_margin !== undefined &&
+        !between(m.secondary_margin, 1, 1000)) ||
+      (m.exact_secondary !== undefined &&
+        typeof m.exact_secondary !== "boolean") ||
+      (!m.lose &&
+        !m.also_more &&
+        ((m.secondary_margin ?? 1) !== 1 || m.exact_secondary)) ||
       !(m.direction === "more" || m.direction === "fewer") ||
       !(m.denominator === "eligible" || (m.denominator === "all" && !m.band)) ||
       !Array.isArray(m.cuts) ||

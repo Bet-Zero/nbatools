@@ -277,9 +277,12 @@ class Battle(_Input):
     kind: Literal["frequency"]
     stat: BattleMetric
     margin: Positive = Field(default=1, le=1000)
+    exact_margin: bool = Field(default=False, strict=True)
     direction: Literal["more", "fewer"] = "more"
     lose: BattleMetric | None = None
     also_more: BattleMetric | None = None
+    secondary_margin: Positive = Field(default=1, le=1000)
+    exact_secondary: bool = Field(default=False, strict=True)
     denominator: Literal["eligible", "all"] = "eligible"
     band: BattleMetric | None = None
     cuts: tuple[Bound, ...] = Field(default=(), max_length=12)
@@ -288,6 +291,10 @@ class Battle(_Input):
     def valid_bands(self) -> Self:
         if self.lose and self.also_more:
             raise ValueError("Choose one secondary signed comparison")
+        if not (self.lose or self.also_more) and (
+            self.secondary_margin != 1 or self.exact_secondary
+        ):
+            raise ValueError("A secondary difference requires a secondary measure")
         if bool(self.band) != bool(self.cuts) or sorted(set(self.cuts)) != list(self.cuts):
             raise ValueError("Bands need one measure and increasing edges")
         if self.denominator == "all" and self.band:

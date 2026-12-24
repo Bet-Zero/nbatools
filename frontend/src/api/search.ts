@@ -213,10 +213,13 @@ export type Matchup =
       kind: "frequency";
       stat: string;
       margin: number;
+      exact_margin?: boolean;
       direction: "more" | "fewer";
       denominator: "eligible" | "all";
       lose?: string;
       also_more?: string;
+      secondary_margin?: number;
+      exact_secondary?: boolean;
       band?: string;
       cuts: number[];
     };

@@ -91,6 +91,22 @@ def test_fixed_orientation_and_denominators(side):
         "How often did teams with at least five more threes but losing the rebounding battle win"
     )
     assert ask(combo).rows[0].value == 2 / 3
+    exact = ask(
+        "How often did teams that hit exactly 5 more 3s but got outrebounded by at least 3 win?"
+    )
+    assert set(exact.rows[0].game_ids) == {"A", "B"}
+    assert exact.rows[0].value == 1
+    signed = ask(
+        "What was the record of teams that made at least 5 more threes "
+        "while getting exactly 3 fewer rebounds?"
+    )
+    assert signed.rows[0].game_ids == ("A",)
+    negative = ask("How often did teams win when they were outrebounded by at least 4?")
+    assert set(negative.rows[0].game_ids) == {"B", "E"}
+    assert negative.rows[0].value == 1
+    positive = ask("How often did teams that outrebounded their opponent by at least 4 win?")
+    assert set(positive.rows[0].game_ids) == {"B", "E"}
+    assert positive.rows[0].value == 0
     bands = ask(combo + " by FTA differential bands at -5 0 1")
     assert [g.game_ids for g in bands.rows] == [(), ("B",), ("C",), ("A",)]
     assert bands.rows[0].value is None
@@ -322,7 +338,7 @@ def test_oriented_margin_and_secondary_filters_by_raw_game(restored_data, scope,
         for row in csv.DictReader(source):
             finals[row["game_id"].zfill(10)].append(row)
 
-    margin, lost_boards = {}, {}
+    margin, lost_boards, exact_five, exact_both = {}, {}, {}, {}
     groups = [{} for _ in range(5)]
     for game, sides in finals.items():
         high, low = sorted(sides, key=lambda s: int(s["fg3m"]), reverse=True)
@@ -333,6 +349,12 @@ def test_oriented_margin_and_secondary_filters_by_raw_game(restored_data, scope,
         if int(high["reb"]) >= int(low["reb"]):
             continue
         lost_boards[game] = won
+        if int(high["fg3m"]) - int(low["fg3m"]) == 5:
+            conceded = int(low["reb"]) - int(high["reb"])
+            if conceded >= 3:
+                exact_five[game] = won
+            if conceded == 3:
+                exact_both[game] = won
         signed = int(high["fta"]) - int(low["fta"])
         groups[bisect_right([-5, 0, 1, 5], signed)][game] = won
 
@@ -341,6 +363,14 @@ def test_oriented_margin_and_secondary_filters_by_raw_game(restored_data, scope,
     for question, expected in [
         (first + " win", [margin]),
         (second + " win", [lost_boards]),
+        (
+            "What was the win rate of teams with exactly 5 more threes and at least 3 fewer rebounds",
+            [exact_five],
+        ),
+        (
+            "How often did teams that hit exactly five more threes but got outrebounded by exactly three win",
+            [exact_both],
+        ),
         (second + " win by FTA differential bands at -5 0 1 5", groups),
     ]:
         result = execute(translate(f"{question} in {scope}"))

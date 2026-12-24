@@ -48,14 +48,19 @@ def orient(paired, definition):
     diff = diffs[m.stat] * (1 if m.direction == "more" else -1)
     tied = paired.loc[diff.eq(0), "game_id"].unique()
     unknown = diff.isna()
-    eligible = diff.ge(m.margin)
+    eligible = diff.eq(m.margin) if m.exact_margin else diff.ge(m.margin)
     if m.denominator == "all":
         # The winner is fixed by the final. A secondary credit cannot change
         # a known miss on the primary condition.
         eligible &= paired.wl.eq("W")
     if extra := m.lose or m.also_more:
-        unknown |= eligible & diffs[extra].isna()
-        eligible &= diffs[extra].lt(0) if m.lose else diffs[extra].gt(0)
+        same_side = diffs[extra] * (-1 if m.lose else 1)
+        unknown |= eligible & same_side.isna()
+        eligible &= (
+            same_side.eq(m.secondary_margin)
+            if m.exact_secondary
+            else same_side.ge(m.secondary_margin)
+        )
     if m.band:
         unknown |= eligible & diffs[m.band].isna()
     unresolved = paired.loc[unknown, "game_id"].unique()

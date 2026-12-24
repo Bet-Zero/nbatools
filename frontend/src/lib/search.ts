@@ -195,16 +195,24 @@ export function matchupSide(m: Extract<Matchup, { kind: "frequency" }>) {
       : key === "reb"
         ? "rebounds"
         : matchupStat(key);
+  const difference = (amount = 1, exact = false) =>
+    exact
+      ? "exactly " + amount + " "
+      : amount > 1
+        ? "at least " + amount + " "
+        : "";
+  const second = m.lose || m.also_more;
   return (
-    (m.margin > 1 ? "at least " + m.margin + " " : "") +
+    difference(m.margin, m.exact_margin) +
     m.direction +
     " " +
     stat(m.stat) +
-    (m.lose
-      ? " and fewer " + stat(m.lose)
-      : m.also_more
-        ? " and more " + stat(m.also_more)
-        : "")
+    (second
+      ? " and " +
+        difference(m.secondary_margin, m.exact_secondary) +
+        (m.lose ? "fewer " : "more ") +
+        stat(second)
+      : "")
   );
 }
 function namesFor(ids: number[], kind: "players" | "teams", names?: Names) {

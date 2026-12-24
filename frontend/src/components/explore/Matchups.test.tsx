@@ -83,6 +83,37 @@ it("round trips a signed secondary test and rejects incompatible definitions", (
     );
   expect(validRequest({ ...q, player_ids: [2] })).toBe(false);
 });
+it("edits independent signed margins and clears the second rule with its measure", () => {
+  const run = vi.fn();
+  render(<PairEditor initial={query} busy={false} run={run} />);
+  const edit = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  edit("Difference rule", "Exactly");
+  edit("Exact difference", "5");
+  edit("Same side also had", "-reb");
+  edit("Second difference", "3");
+  fireEvent.click(screen.getByText("Search matchups"));
+  const request = run.mock.calls[0][0];
+  expect(describeRequest(request)).toContain(
+    "exactly 5 more made threes and at least 3 fewer rebounds",
+  );
+  expect(readDefinition(definitionText(request))).toEqual(request);
+  for (const patch of [
+    { exact_margin: 1 },
+    { exact_secondary: "yes" },
+    { secondary_margin: 0 },
+    { lose: undefined },
+  ]) {
+    expect(
+      validRequest({ ...request, matchup: { ...request.matchup, ...patch } }),
+    ).toBe(false);
+  }
+  edit("Same side also had", "");
+  fireEvent.click(screen.getByText("Search matchups"));
+  const cleared = run.mock.calls[1][0];
+  expect(validRequest(cleared)).toBe(true);
+  expect(cleared.matchup.secondary_margin).toBeUndefined();
+});
 it("edits a fixed group in place and retains the time window", async () => {
   const q: GameRequest = {
     ...base,

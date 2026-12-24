@@ -135,16 +135,26 @@ function paired(q: GameRequest, text: string): GameRequest | undefined {
     return { ...q, matchup: { ...m, denominator: "eligible" } };
   const battle = text
     .replace(/los(?:e|es|ing) (?:the )?rebounding battle$/, "fewer rebounds")
-    .match(/^(and |also |but )?(?:at least (\d+) )?(more|fewer)(?: (.+))?$/);
+    .match(
+      /^(and |also |but )?(?:(?:(at least|exactly) )?(\d+) )?(more|fewer)(?: (.+))?$/,
+    );
   if (!battle) return;
-  const [, extra, quantity, direction, label] = battle;
+  const [, extra, mode, quantity, direction, label] = battle;
+  if (quantity && (Number(quantity) < 1 || Number(quantity) > 1000)) return;
   if (label && !Object.hasOwn(battles, label)) return;
   const stat = label ? battles[label] : m.stat;
   if (extra) {
-    if (quantity || m.lose || m.also_more || !label || stat === m.stat) return;
+    if (m.lose || m.also_more || !label || stat === m.stat) return;
     return {
       ...q,
-      matchup: { ...m, [direction === "more" ? "also_more" : "lose"]: stat },
+      matchup: {
+        ...m,
+        [direction === "more" ? "also_more" : "lose"]: stat,
+        ...(quantity && {
+          secondary_margin: Number(quantity),
+          exact_secondary: mode === "exactly",
+        }),
+      },
     };
   }
   return {
@@ -153,6 +163,10 @@ function paired(q: GameRequest, text: string): GameRequest | undefined {
       ...m,
       stat,
       margin: quantity ? Number(quantity) : m.margin,
+      ...(quantity &&
+        (mode === "exactly" || m.exact_margin) && {
+          exact_margin: mode === "exactly",
+        }),
       direction: direction === "more" ? "more" : "fewer",
     },
   };

@@ -105,6 +105,27 @@ def test_paired_direction_means_the_same_side_in_both_conditions():
     assert (game.season_type, game.matchup.margin, game.matchup.lose) == ("Playoffs", 5, "reb")
 
 
+def test_attempts_active_passive_and_eligible_finals_stay_distinct():
+    assert ask("Win percentage of teams that took more free throws").matchup.stat == "fta"
+    assert ask("Win percentage of teams that made more free throws").matchup.stat == "ftm"
+    assert ask("How often did teams win if they attempted fewer 3s").matchup.stat == "fg3a"
+    assert ask("How often did teams win when outrebounded").matchup.direction == "fewer"
+    assert (
+        ask("How often did the Sixers win when they outrebounded their opponent").matchup.direction
+        == "more"
+    )
+    assert (
+        ask("What percent of games did the team that made more threes win").matchup.denominator
+        == "all"
+    )
+    secondary = ask(
+        "How often did the loser make exactly 5 more threes and have exactly 2 fewer turnovers"
+    ).matchup
+    assert secondary.direction == "fewer" and secondary.also_more == "tov"
+    assert secondary.exact_margin and secondary.margin == 5
+    assert secondary.exact_secondary and secondary.secondary_margin == 2
+
+
 def test_player_pair_measures_order_and_opposition_are_independent():
     q = ask("Maxey vs Embiid PPG APG and FG%")
     assert q.player_ids == (1, 2) and not q.steps

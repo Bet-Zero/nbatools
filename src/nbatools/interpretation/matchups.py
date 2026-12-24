@@ -70,12 +70,98 @@ def _ranked_matrix(words, text, calendar):
     )
 
 
+_MARGIN = r"(?:(?:(at least|exactly) )?(\d+)(\+)?)"
+_ATTEMPT = {"ftm": "fta", "fgm": "fga", "fg3m": "fg3a"}
+_SIDE = r"(?:(?:the|a) )?(?:teams?|side)"
+_SHARE = r"(?:in )?what (?:fraction|percentage|share|percent) of (?:all )?games"
+
+
+def _difference(words: str) -> tuple[str, bool, int, bool] | None:
+    """One signed box difference, relative to the same team throughout."""
+    words = re.sub(r"^(?:that|who|with|when|they) ", "", words)
+    battle = re.fullmatch(r"(lost|loses?|losing|won|wins?|winning) (?:the )?(\w+)( battle)?", words)
+    if battle:
+        lost = battle[1].startswith("lo")
+        negative = bool(battle[3]) and battle[2] in ("pf", "tov")
+        return battle[2], lost == negative, 1, False
+    rebound = re.fullmatch(
+        r"(?:(is|are|was|were|gets?|got|being|getting) )?out ?rebound(?:s|ed|ing)?"
+        r"(?: (?:their|its|the) (?:opponents?|other team))?"
+        rf"(?: by {_MARGIN})?",
+        words,
+    )
+    if rebound:
+        stat, more = "reb", rebound[1] is None
+        mode, number, plus = rebound.groups()[1:]
+    else:
+        comparison = re.fullmatch(
+            r"(?:(made|makes?|making|had|has|have|having|attempts?|attempted|attempting"
+            r"|takes?|took|taking|gets?|got|getting|grabs?|grabbed|grabbing|hit|hits|hitting"
+            r"|commits?|committed|committing|recorded|records?) )?"
+            rf"(?:{_MARGIN} )?(more|fewer) (\w+)"
+            r"(?: than (?:their|its|the) (?:opponents?|other team|loser|winner))?",
+            words,
+        )
+        if not comparison:
+            return None
+        verb, mode, number, plus, direction, stat = comparison.groups()
+        more = direction == "more"
+        if verb and verb.startswith(("take", "taking", "took", "attempt")):
+            stat = _ATTEMPT.get(stat, stat)
+            if stat not in _ATTEMPT.values():
+                raise Clarification("Which shooting attempts should be compared?")
+        elif verb and verb.startswith(("ma", "hit")) and stat in _ATTEMPT.values():
+            raise Clarification("Should the comparison use makes or attempts?")
+    if mode == "exactly" and plus:
+        raise Clarification("Should the difference be exact or a minimum?")
+    return stat, more, int(number or 1), mode == "exactly"
+
+
+def _population(words: str) -> tuple[str, str | None, bool, bool] | None:
+    """Extract the comparison, named club, all-final denominator and side reversal."""
+    winner = re.fullmatch(
+        rf"(?:{_SHARE}|how often) (?:did|does) (?:the )?"
+        r"(winner|winning team|loser|losing team) (.+)",
+        words,
+    )
+    if winner:
+        return winner[2], None, True, winner[1] in ("loser", "losing team")
+    passive = re.fullmatch(
+        r"how often (?:was|were|is|are) (?:the )?(winners?|losers?) (out ?rebounded.*)", words
+    )
+    if passive:
+        return "were " + passive[2], None, True, passive[1].startswith("loser")
+    rate = re.fullmatch(
+        rf"(?:what (?:is|was) )?(?:the )?(?:win rate|records?) (?:of|for) {_SIDE} (.+)", words
+    )
+    if rate:
+        return rate[1], None, False, False
+    # A win-rate question needs an outcome. Merely mentioning two differentials
+    # does not mean the user wants the win rate of the side meeting them.
+    outcome = re.fullmatch(
+        rf"(how often|{_SHARE}) (?:did|does|do) {_SIDE} (.+?) (?:win|won)", words
+    )
+    if outcome:
+        return outcome[2], None, outcome[1] != "how often", False
+    leading = re.fullmatch(
+        r"how often (?:did|do|does) (.+?) win (?:when|if|despite|while|even after) (.+)",
+        words,
+    )
+    if leading:
+        club = None if re.fullmatch(_SIDE, leading[1]) else leading[1].removeprefix("the ")
+        clause = leading[2]
+        if re.match(r"out ?rebounded(?: by|$)", clause):
+            clause = "were " + clause
+        return clause, club, False, False
+    return None
+
+
 def matchup_line(text):
     each = r"(?:each other|1 another)"
-    if not re.search(rf"\b(?:{each}|more|fewer|battle|outrebounded|out rebounded)\b", text):
+    if not re.search(rf"\b(?:{each}|more|fewer|battle|out ?rebound(?:s|ed|ing)?)\b", text):
         return None
     if not re.search(
-        r"\b(?:records?|how often|fraction|percentage|share|percent|win rate|win percentage)\b",
+        r"\b(?:records?|how often|fraction|percentage|share|percent|win rate|win%|win pct)(?= |$)",
         text,
     ):
         return None
@@ -109,21 +195,6 @@ def matchup_line(text):
             r"what was the win rate for teams that \1",
             words,
         )
-        words = re.sub(
-            r" (and|but|while) (?:(?:were|got|was) )?out ?rebounded$", r" \1 fewer reb", words
-        )
-        words = re.sub(
-            r"\bout ?rebounded(?: by (?:at least )?(\d+))?\b",
-            lambda m: (m[1] or "1") + " fewer reb",
-            words,
-        )
-        words = re.sub(
-            r"\bwin (?:despite|while|when|even after) losing (?:the )?(\w+) battle$",
-            lambda m: ("more " if m[1] in ("tov", "pf") else "fewer ") + m[1] + " win",
-            words,
-        )
-        words = re.sub(r"\b(?:(?:that|who) )?(?:were |are )?(\d+ fewer reb)\b", r"\1", words)
-
         # Parse optional trailing band definition before the primary comparison.
         bands = {}
         band = re.search(
@@ -134,75 +205,36 @@ def matchup_line(text):
         if band:
             words = words[: band.start()]
             bands = dict(band=band[1], cuts=list(map(int, band[2].split())))
-        all_games = re.fullmatch(
-            r"(?:(?:in )?what (?:fraction|percentage|share|percent) of (?:all )?games|how often)"
-            r" (?:did|does) (?:the )?(winner|winning team|loser|losing team) (.+)",
-            words,
-        )
-        eligible = re.fullmatch(
-            r"(?:how often (?:did|does|do)|what (?:is|was) the win rate (?:of|for))"
-            r" (?:the )?(?:teams?|side) (?:that |with |making |when )?(.+?)(?: win| won)?",
-            words,
-        )
-        named = re.fullmatch(
-            r"how often (?:did|do|does) (?:the )?(.+?) win when (?:they )?(.+)", words
-        )
-        if not (all_games or eligible or named):
+        population = _population(words)
+        if not population:
             return None
-        clause = all_games[2] if all_games else eligible[1] if eligible else named[2]
-        extra = re.search(
-            r" (?:but|and|while|despite) (?:also )?(?:loses?|lost|losing)"
-            r" (?:the )?(\w+)(?: battle)?$",
-            clause,
-        )
+        clause, club, all_games, reverse = population
+        conditions = re.split(r" (?:but|and|while|despite) (?:also )?", clause, maxsplit=1)
+        if not (primary := _difference(conditions[0])):
+            return None
+        stat, more, margin, exact = primary
         secondary = {}
-        if extra:
-            key = (
-                "also_more"
-                if extra[1] in ("tov", "pf") and extra[0].endswith(" battle")
-                else "lose"
-            )
-            secondary[key] = extra[1]
-            clause = clause[: extra.start()]
-        elif extra := re.search(
-            r" (?:but|and|while|despite) (?:also )?(?:making |having |grabbing |with )?"
-            r"(more|fewer) (\w+)$",
-            clause,
-        ):
-            secondary["also_more" if extra[1] == "more" else "lose"] = extra[2]
-            clause = clause[: extra.start()]
-        primary = re.fullmatch(
-            r"(?:(?:made|makes?|had|has|have|attempts?|take|takes"
-            r"|gets?|got|hit|hits|hitting|making) )?"
-            r"(?:(?:at least )?(\d+)\+? )?(more|fewer) (\w+)"
-            r"(?: than (?:their|its|the) (?:opponents?|loser))?",
-            clause,
-        )
-        if not primary:
-            return None
-        if named and not eligible:
-            team = resolve_team(named[1])
+        if len(conditions) > 1:
+            if not (extra := _difference(conditions[1])):
+                raise Clarification("Give the second difference for the same team.")
+            key = "also_more" if extra[1] != reverse else "lose"
+            secondary = {key: extra[0], "secondary_margin": extra[2], "exact_secondary": extra[3]}
+        if club:
+            team = resolve_team(club)
             if not team.is_confident or not (identity := franchise_team_id(team.resolved)):
                 raise Clarification("Name a single team for this comparison.")
             base["team_ids"] = [identity]
-        reverse = all_games and all_games[1] in ("loser", "losing team")
-        direction = primary[2]
         if reverse:
-            # All-final questions display each winning side. Reverse every
-            # predicate, not just the primary one, when asked about the loser.
-            direction = "fewer" if direction == "more" else "more"
-            secondary = {
-                ("lose" if k == "also_more" else "also_more"): v for k, v in secondary.items()
-            }
             notes.append("The losing side's differences are reversed for the winning side.")
         return PlayerGameRequest(
             **base,
             group_by="all",
             matchup=dict(
                 kind="frequency",
-                stat=primary[3],
-                direction=direction,
-                margin=int(primary[1] or 1),
+                stat=stat,
+                direction="more" if more != reverse else "fewer",
+                margin=margin,
+                exact_margin=exact,
                 **secondary,
                 denominator="all" if all_games else "eligible",
                 **bands,

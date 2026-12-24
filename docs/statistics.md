@@ -205,7 +205,9 @@ often does the team making more threes win?”, orient by made threes and use
 only unequal, verified pairs as the denominator. Asking for the fraction of
 **all finals** includes ties in the denominator. Report missing evidence
 separately. Test a second condition and compute differential bands from the
-original team's perspective, even when it lost the game.
+original team's perspective, even when it lost the game. Each difference
+can have its own minimum or exact margin. Taking more shots compares
+attempts. Making more compares baskets.
 
 For a fixed group, exclude outsiders. Each meeting contributes one win and
 one loss across reciprocal cells. The diagonal is inapplicable and an unplayed

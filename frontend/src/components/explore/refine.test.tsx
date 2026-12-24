@@ -103,6 +103,19 @@ it("keeps the first side and its signed margin for secondary conditions", () => 
     },
   };
   const [a] = gameChanges(q, "at least 5 more threes");
+  const [exact] = gameChanges(q, "exactly 5 more threes");
+  const [second] = gameChanges(exact.request, "but at least 3 fewer rebounds");
+  expect(second.request.matchup).toMatchObject({
+    margin: 5,
+    exact_margin: true,
+    lose: "reb",
+    secondary_margin: 3,
+    exact_secondary: false,
+  });
+  expect(
+    gameChanges(second.request, "at least 5 more")[0].request.matchup,
+  ).toMatchObject({ margin: 5, exact_margin: false, secondary_margin: 3 });
+  expect(gameChanges(a.request, "and 0 fewer steals")).toHaveLength(0);
   const [b] = gameChanges(a.request, "and lose the rebounding battle");
   expect(b.request.matchup).toEqual({ ...q.matchup, margin: 5, lose: "reb" });
   expect(gameChanges(b.request, "also more assists")).toHaveLength(0);
