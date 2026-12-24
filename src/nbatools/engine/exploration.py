@@ -10,7 +10,7 @@ from nbatools.data.period_samples import period_scores
 from nbatools.data.player_games import BOX, CoverageGap, load_player_season, team_rows
 from nbatools.engine.analysis import AnalysisRequest
 from nbatools.engine.models import PlayerGameRequest, Presence, Season
-from nbatools.engine.summary import SHOTS, measurement, number
+from nbatools.engine.summary import measurement, number, shooting_line
 
 
 class BoxRequest(BaseModel):
@@ -32,7 +32,8 @@ def game_box(request: BoxRequest):
         raise CoverageGap("No verified box score for that game and competition.")
 
     def stats(row):
-        return {k: number(row.get(k)) for k in BOX}
+        credits = {k: number(row.get(k)) for k in BOX}
+        return credits | shooting_line(credits)
 
     periods = period_scores(season.rows, request.season, request.season_type, request.game_id)
     try:
@@ -84,10 +85,11 @@ def related_line(sample):
     size = sample["performances"]
     if not size or not totals:
         return {}
-    metrics = [k for k in BOX if k in totals]
-    if all(totals.get(k) is not None for k in ("pts", "fgm", "fga", "fg3m", "fg3a", "ftm", "fta")):
-        metrics.extend(sorted(SHOTS))
-    return {k: measurement(k, totals, size, sample["wins"], sample["losses"])[1] for k in metrics}
+    return {
+        k: measurement(k, totals, size, sample["wins"], sample["losses"])[1]
+        for k in BOX
+        if k in totals
+    } | shooting_line(totals)
 
 
 def counterpart(request):

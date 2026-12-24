@@ -115,3 +115,43 @@ it("preserves totals and distinguishes a team record from points", () => {
   expect(follow(record, "add points")).toBeNull();
   expect(inline({ ...result, complete: false })).toBe(false);
 });
+
+it("carries shooting columns to the games and keeps the calculation basis explicit", () => {
+  const wide = {
+    ...result,
+    request,
+    rows: result.rows.map((r) => ({
+      ...r,
+      line: { ...r.line, fg3m: 2.5, fg3a: 5, fg3_pct: 0.5, fta_rate: 0.25 },
+    })),
+  };
+  const shooting = splitColumns(wide, "Shooting", []).columns;
+  expect(shooting.map((c) => c.title)).toEqual([
+    "PPG",
+    "FG%",
+    "3PM/G",
+    "3PA/G",
+    "3P%",
+  ]);
+  expect(
+    gameFields(
+      wide,
+      "pts",
+      shooting.map((c) => c.metric),
+    ),
+  ).toEqual(["pts", "fg_pct", "fg3m", "fg3a", "fg3_pct"]);
+  const advanced = splitColumns(wide, "Advanced", []).columns;
+  expect(advanced.at(-1)!.description).toContain(
+    "Free throws attempted / field goals attempted",
+  );
+  expect(advanced.at(-1)!.show(wide.rows[0])).toBe("25.0%");
+  expect(follow(request, "Free throw attempt rate")).toMatchObject({
+    metric: "fta_rate",
+    calculation: "rate",
+  });
+  expect(gameFields(wide, "pts", ["pts", "fta_rate"], "fg3m")).toEqual([
+    "pts",
+    "fta_rate",
+    "fg3m",
+  ]);
+});

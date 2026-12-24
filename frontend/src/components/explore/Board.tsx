@@ -80,7 +80,6 @@ export default function Board({
     <RetryButton until={retryAt} label="Resume" onClick={() => more()} />
   );
   const q = data.request;
-  const gameSource = useGameLogs(result);
   const [selected, inspect] = useState<SampleRow>();
   const [sort, order] = usePresentation(result, "sort", ""),
     [asc, direction] = usePresentation(result, "asc", false);
@@ -107,6 +106,10 @@ export default function Board({
   }, [selected]);
   const requested = requestedColumns(data);
   const cols = tableColumns(data, requested, family, prefs.mine);
+  const gameSource = useGameLogs(
+    result,
+    family === "Compact" ? undefined : cols.map((c) => c.metric),
+  );
   const separateGP = !cols.some((c) => c.key === "games");
   const seen = new Set<string>();
   const collisions = new Set<string>();
@@ -187,7 +190,7 @@ export default function Board({
           : "none"
       }
     >
-      <button title={description} onClick={() => sortBy(key)}>
+      <button aria-description={description} onClick={() => sortBy(key)}>
         {title}
         {sort === key && !data.has_more ? (asc ? " ↑" : " ↓") : ""}
       </button>

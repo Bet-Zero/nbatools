@@ -3,7 +3,7 @@ import type { GameLogs } from "./useGameLogs";
 import { useState } from "react";
 import type { Game } from "../../api/search";
 import { gameValue, gameLabel, logMetric, type SampleRow } from "./logs";
-import { display, labels, splitGap } from "./split";
+import { display, isFraction, labels, splitGap } from "./split";
 import { GameLog } from "./Games";
 
 export default function Chart({
@@ -40,7 +40,7 @@ export default function Chart({
   const max = Math.max(1, ...values),
     min = Math.min(0, ...values);
   const counts = new Map<number, Game[]>();
-  const rate = metric.endsWith("_pct");
+  const rate = isFraction(metric);
   const width = rate ? 10 : metric === "pts" ? 5 : 2;
   const tick = (n: number) => (rate ? n + "%" : n);
   if (view === "Distribution")
@@ -143,18 +143,27 @@ export default function Chart({
               </small>
               {view === "Trend" ? (
                 <>
-                  {["pts", "reb", "ast"].includes(metric) && (
-                    <label>
-                      Rolling five qualifying games
-                      <input
-                        type="checkbox"
-                        checked={rolling}
-                        onChange={(e) => {
-                          roll(e.target.checked);
-                          pick([]);
-                        }}
-                      />
-                    </label>
+                  {games.length >= 5 &&
+                    games.some(
+                      (g) =>
+                        g.stats && Object.hasOwn(g.stats, "rolling5_" + metric),
+                    ) && (
+                      <label>
+                        Rolling five qualifying games
+                        <input
+                          type="checkbox"
+                          checked={rolling}
+                          onChange={(e) => {
+                            roll(e.target.checked);
+                            pick([]);
+                          }}
+                        />
+                      </label>
+                    )}
+                  {rolling && rate && (
+                    <small>
+                      Rate from combined totals over each five-game window.
+                    </small>
                   )}
                   <small>
                     Oldest to newest · {display(min, metric)} to{" "}
@@ -224,6 +233,7 @@ export default function Chart({
                     {gameLabel(metric)}
                   </p>
                   <GameLog
+                    columns={source.columns}
                     key={points[0].game_id}
                     games={points}
                     metric={metric}

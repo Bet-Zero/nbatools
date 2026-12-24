@@ -5,9 +5,37 @@ import type {
   ResultRow,
 } from "../../api/search";
 import catalog from "../../api/statLines.json";
-import { metricLabel, percentages, advanced } from "../../lib/search";
+import {
+  metricLabel,
+  percentages,
+  advanced,
+  rateBasis,
+  matchupStat,
+} from "../../lib/search";
 import { valueText } from "../../lib/resultDisplay";
-import { display, labels, families, titleFor, splitTitle } from "./split";
+import {
+  display,
+  labels,
+  families,
+  titleFor,
+  splitTitle,
+  isFraction,
+} from "./split";
+
+export function definition(metric: string, basis: string) {
+  const key = metric as GameRequest["metric"];
+  const units = rateBasis[key];
+  if (units)
+    return units + (basis === "game" ? " · Single game" : " · Combined totals");
+  return (
+    (metricLabel(key) || matchupStat(metric)) +
+    (basis === "game"
+      ? " · Single game"
+      : basis === "total"
+        ? " · Total"
+        : " · Per game")
+  );
+}
 
 export type Column = {
   key: string;
@@ -45,8 +73,13 @@ export function requestedColumns(result: GameResult): Column[] {
               ? labels[spec.metric] || spec.unit
               : spec.unit === "fraction"
                 ? spec.label
-                : spec.unit,
-        description: spec.label,
+                : k.startsWith("total_")
+                  ? matchupStat(spec.metric)
+                  : spec.unit,
+        description:
+          spec.unit === "fraction"
+            ? definition(spec.metric, "rate")
+            : spec.label,
         metric: spec.metric,
         fraction: spec.unit === "fraction",
         get: (r) => r.values?.[k],
@@ -74,11 +107,14 @@ export function requestedColumns(result: GameResult): Column[] {
           : q.calculation === "average"
             ? labels[q.metric] || result.unit
             : q.calculation === "total"
-              ? q.metric.toUpperCase()
+              ? matchupStat(q.metric)
               : result.unit,
       fraction: q.calculation === "record" || (rate && !advanced.has(q.metric)),
       percent: rate,
-      description: metricLabel(q.metric) + " · " + q.calculation,
+      description:
+        q.calculation === "record"
+          ? "Wins and losses in the selected games"
+          : definition(q.metric, q.calculation),
       get: (r) => (typeof r.value === "number" ? r.value : null),
       show: (r) =>
         q.metric === "pts" &&
@@ -127,9 +163,8 @@ export function tableColumns(
         key: "line_" + k,
         metric: k,
         title: labels[k] || k.toUpperCase() + "/G",
-        description:
-          metricLabel(k as GameRequest["metric"]) +
-          (k.endsWith("_pct") ? " · pooled" : " · per game"),
+        description: definition(k, "average"),
+        fraction: isFraction(k),
         get: (r) => r.line?.[k],
         show: (r) => display(r.line?.[k], k),
       }),

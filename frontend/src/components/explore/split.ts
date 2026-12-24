@@ -1,6 +1,6 @@
 import catalog from "../../api/statLines.json";
 import { primary } from "../../lib/statLines";
-import { seasonName } from "../../lib/search";
+import { seasonName, matchupStat } from "../../lib/search";
 import type {
   ColumnId,
   GameRequest,
@@ -23,7 +23,7 @@ export const families: Record<string, string[]> = {
     "fta",
     "ft_pct",
   ],
-  Advanced: ["efg_pct", "ts_pct", "plus_minus"],
+  Advanced: ["efg_pct", "ts_pct", "fta_rate", "plus_minus"],
 };
 export const labels: Record<string, string> = {
   pts: "PPG",
@@ -33,6 +33,13 @@ export const labels: Record<string, string> = {
   blk: "BPG",
   tov: "TOV/G",
   minutes: "MPG",
+  fgm: "FGM/G",
+  fga: "FGA/G",
+  fg3m: "3PM/G",
+  fg3a: "3PA/G",
+  ftm: "FTM/G",
+  fta: "FTA/G",
+  fta_rate: "FTA/FGA",
   fg_pct: "FG%",
   fg3_pct: "3P%",
   ft_pct: "FT%",
@@ -40,10 +47,13 @@ export const labels: Record<string, string> = {
   ts_pct: "TS%",
   plus_minus: "±/G",
 };
+export function isFraction(key: string) {
+  return key === "fta_rate" || key.endsWith("_pct");
+}
 export function display(n: unknown, key: string) {
   return typeof n !== "number"
     ? "—"
-    : key.endsWith("_pct")
+    : isFraction(key)
       ? (100 * n).toFixed(1) + "%"
       : n.toFixed(1);
 }
@@ -85,13 +95,13 @@ export function titleFor(k: ColumnId) {
   return k === "win_pct"
     ? "Win %"
     : k.startsWith("total_")
-      ? "Total " + spec.unit
+      ? "Total " + matchupStat(spec.metric)
       : labels[spec.metric] || spec.unit;
 }
 export function splitTitle(q: GameRequest) {
   if (q.analysis) return q.analysis.measures.map(titleFor).join(" · ");
   if (q.calculation === "record") return "W–L";
-  if (q.calculation === "total") return "Total " + q.metric.toUpperCase();
+  if (q.calculation === "total") return "Total " + matchupStat(q.metric);
   if (q.metric === "win_pct") return "Win %";
   return labels[q.metric];
 }
@@ -228,6 +238,13 @@ const counting: Record<string, string> = {
   steals: "stl",
   minutes: "minutes",
   turnovers: "tov",
+  "field goals made": "fgm",
+  "field goal attempts": "fga",
+  "threes made": "fg3m",
+  "three point attempts": "fg3a",
+  "free throws made": "ftm",
+  "free throw attempts": "fta",
+  "free throw attempt rate": "fta_rate",
 };
 export function wordingFor(r: GameResult) {
   const { player, name, selected, outcome } = splitInfo(r);
@@ -243,7 +260,9 @@ export function wordingFor(r: GameResult) {
             (Object.keys(counting).find((k) => counting[k] === q.metric) ||
               "plus minus")
           : q.calculation === "rate"
-            ? labels[q.metric]
+            ? q.metric === "fta_rate"
+              ? "free throw attempt rate"
+              : labels[q.metric]
             : (Object.keys(counting).find((k) => counting[k] === q.metric) ||
                 "plus minus") + " per game";
   return (
@@ -328,7 +347,7 @@ export function follow(q: GameRequest, raw: string): GameRequest | null {
       (k) =>
         catalog[k].metric === target &&
         catalog[k].calculation ===
-          (target.endsWith("_pct")
+          (isFraction(target)
             ? "rate"
             : calc === "total"
               ? "total"
@@ -367,12 +386,12 @@ export function follow(q: GameRequest, raw: string): GameRequest | null {
       q.calculation === "rate") &&
     !q.min_attempts
   ) {
-    if (key.endsWith("_pct") && q.calculation === "total") return null;
+    if (isFraction(key) && q.calculation === "total") return null;
     if (ranking && !q.rank) return null;
     return {
       ...q,
       metric: key as Metric,
-      calculation: key.endsWith("_pct")
+      calculation: isFraction(key)
         ? "rate"
         : q.calculation === "rate"
           ? "average"
@@ -447,7 +466,7 @@ export function follow(q: GameRequest, raw: string): GameRequest | null {
 }
 
 export function splitGap(delta: number, metric: string, rows: SampleRow[]) {
-  const percentage = metric.endsWith("_pct");
+  const percentage = isFraction(metric);
   const amount = Math.abs(delta) * (percentage ? 100 : 1);
   if (!amount) return percentage ? "Equal percentages" : "Equal averages";
   return (

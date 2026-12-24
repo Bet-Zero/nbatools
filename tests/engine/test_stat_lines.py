@@ -1226,3 +1226,23 @@ def test_rate_inputs_can_change_even_when_the_fraction_does_not():
     assert row.evidence.uncertain_measures == ()
     assert row.evidence.rate_ranges["fg_pct"] == ((1, 2), (2, 4))
     assert row.rate_inputs["fg_pct"] == (1, 2)
+
+
+def test_rolling_rates_use_credits_from_every_game_even_after_paging():
+    rows = fixture(
+        [0, 2, 0, 0, 19, 2],
+        game_date=pd.date_range("2024-12-19", periods=6),
+        fgm=[0, 1, 0, 0, 9, 1],
+        fga=[0, 2, 0, 0, 10, 5],
+        fg3m=[0, 0, 0, 0, 1, 0],
+        fg3a=[0, 1, 0, 0, 1, 2],
+    )
+    # A points-first drill must also supply the supported secondary measures.
+    result = run(query(["avg_pts"]), rows, drill=0, game_slice=slice(1, 3))
+    fifth, fourth = result.rows[0].value
+    assert fifth.stats["fg_pct"] == 9 / 10
+    assert fifth.stats["rolling5_fg_pct"] == 10 / 12
+    assert fifth.stats["rolling5_efg_pct"] == 10.5 / 12
+    assert fifth.stats["rolling5_ft_pct"] is None
+    assert fourth.stats["fg_pct"] is None and fourth.stats["rolling5_pts"] is None
+    assert fifth.stats["rolling5_minutes"] == 30

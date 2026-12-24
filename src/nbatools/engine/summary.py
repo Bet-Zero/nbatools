@@ -289,6 +289,15 @@ def sample(rows: pd.DataFrame, metric: str) -> Sample:
     )
 
 
+def shooting_line(totals):
+    """Pooled fractions from the required credits, separately for each measure."""
+    return {
+        k: measurement(k, totals, 1, 0, 0)[1]
+        for k in sorted(SHOTS)
+        if all(totals.get(c) is not None for c in METRIC_DESCRIPTORS[k].required_columns)
+    }
+
+
 def drill_games(request, group, game_slice):
     visible = group.iloc[game_slice or slice(None)]
     records = games(visible)
@@ -304,21 +313,20 @@ def drill_games(request, group, game_slice):
     ):
         return records
     ordered = group.sort_values(["game_date", "game_id"]).set_index("game_id")
-    fields = [k for k in ("pts", "reb", "ast") if k in ordered]
-    averages = ordered[fields].rolling(5, min_periods=5).mean()
-    return tuple(
-        replace(
-            game,
-            stats=game.stats
-            | {
-                "rolling5_" + k: float(averages.at[game.game_id, k])
-                if pd.notna(averages.at[game.game_id, k])
-                else None
-                for k in fields
-            },
-        )
-        for game in records
-    )
+    # Compute complete windows before slicing, including windows crossing a
+    # page boundary. A shotless game counts toward five but adds no attempts.
+    fields = [k for k in BOX if k in ordered]
+    window = ordered[fields].rolling(5, min_periods=5).sum()
+    totals = {k: window[k].to_numpy() for k in fields}
+    size = np.full(len(window), 5)
+    averages = {k: measurement(k, totals, size, 0, 0)[1] for k in fields} | shooting_line(totals)
+
+    def enriched(game):
+        index = window.index.get_loc(game.game_id)
+        points = {"rolling5_" + k: number(v[index]) for k, v in averages.items()}
+        return replace(game, stats=game.stats | shooting_line(game.stats) | points)
+
+    return tuple(map(enriched, records))
 
 
 def games(group: pd.DataFrame) -> tuple[Game, ...]:

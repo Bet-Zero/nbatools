@@ -24,7 +24,7 @@ import { panels, type ImageScope, type Grid } from "./image";
 type Source = { data: SearchResult; grid: Grid; label: string };
 type Logs = { samples: SampleRow[] } & (
   | { logOnly?: false; source: GameLogs; refresh: () => void }
-  | { logOnly: true; games: Game[]; view: LogView }
+  | { logOnly: true; games: Game[]; view: LogView; columns?: string[] }
 );
 type Props = Source & {
   result: SearchResult;
@@ -44,6 +44,7 @@ function logSource(
   full: Game[],
   view: LogView = defaultLog,
   filtered = false,
+  columns?: string[],
 ): Source {
   const games = orderedGames(full, filtered ? view : { ...view, venue: "" });
   const qualifier = filtered
@@ -52,7 +53,7 @@ function logSource(
   const sorted =
     " · " + view.sort.toUpperCase() + (view.asc ? " ascending" : " descending");
   const metric = logMetric(item.result);
-  const stats = gameFields(item.result, metric);
+  const stats = gameFields(item.result, metric, columns, view.sort);
   const data: GameResult = {
     ...item.result,
     counterpart: undefined,
@@ -404,6 +405,7 @@ function Selection({
 }
 
 export function ShareGames({
+  columns,
   item,
   games,
   view,
@@ -411,6 +413,7 @@ export function ShareGames({
   wording,
 }: {
   item: SampleRow;
+  columns?: string[];
   games: Game[];
   view: LogView;
   close: () => void;
@@ -421,12 +424,13 @@ export function ShareGames({
       result={item.result}
       wording={wording}
       close={close}
-      {...logSource(item, games, view)}
+      {...logSource(item, games, view, false, columns)}
       logs={{
         samples: [item],
         games,
         view,
         logOnly: true,
+        columns,
       }}
     />
   );
@@ -449,7 +453,13 @@ export default function Share({
   const link = shareUrl(result);
   const chosen =
     sample && loaded?.games
-      ? logSource(sample, loaded.games, loaded.view, filtered)
+      ? logSource(
+          sample,
+          loaded.games,
+          loaded.view,
+          filtered,
+          logs?.logOnly ? logs.columns : logs?.source.columns,
+        )
       : source;
   return (
     <section className="share subpanel" aria-label="Share answer">

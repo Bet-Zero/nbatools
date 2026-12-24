@@ -102,16 +102,31 @@ export function logMetric(result: GameResult) {
   const key = spec ? spec.metric : q.metric;
   return q.calculation === "record" || key === "win_pct" ? "pts" : key;
 }
-export function gameFields(result: GameResult, first = logMetric(result)) {
+export function gameFields(
+  result: GameResult,
+  first = logMetric(result),
+  columns?: string[],
+  sort?: string,
+) {
   const requested =
     result.request.analysis?.measures
       .map((k) => catalog[k].metric)
       .filter((k) => k !== "win_pct") ?? [];
   const promoted = [...new Set([first, ...requested])];
-  return [...new Set([...promoted, "pts", "reb", "ast"])].slice(
+  const compact = [...new Set([...promoted, "pts", "reb", "ast"])].slice(
     0,
     Math.max(3, promoted.length),
   );
+  // Keep an active sort visible through a display change. Do not turn a
+  // record or a sample count into an invented game-level statistic.
+  const fields = columns ? [...new Set([...promoted, ...columns])] : compact;
+  if (
+    sort &&
+    !["Date", "Result", "Opp"].includes(sort) &&
+    !fields.includes(sort)
+  )
+    fields.push(sort);
+  return fields.filter((k) => k !== "win_pct" && k !== "games");
 }
 export const gameLabel = (k: string) =>
   (
@@ -121,6 +136,7 @@ export const gameLabel = (k: string) =>
       fg_pct: "FG%",
       fg3_pct: "3P%",
       ft_pct: "FT%",
+      fta_rate: "FTA/FGA",
       efg_pct: "eFG%",
       ts_pct: "TS%",
       fg3m: "3PM",

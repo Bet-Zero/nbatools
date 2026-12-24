@@ -14,7 +14,7 @@ type Log = {
 };
 /** One verified copy per row and answer. A table, chart, panel and export
  * can read it independently without issuing another drill. */
-export default function useGameLogs(result: GameResult) {
+export default function useGameLogs(result: GameResult, columns?: string[]) {
   const [logs, set] = usePresentation<Record<string, Log>>(result, "logs", {});
   const [pending, queue] = useState<string[]>([]);
   const requests = useRef(new Map<string, AbortController>());
@@ -93,6 +93,7 @@ export default function useGameLogs(result: GameResult) {
     }
   }
   return {
+    columns,
     logs,
     pending,
     expand,

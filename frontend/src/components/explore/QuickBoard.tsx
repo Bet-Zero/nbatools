@@ -9,7 +9,7 @@ import type {
 } from "../../api/search";
 import catalog from "../../api/statLines.json";
 import { describeScope, metricLabel } from "../../lib/search";
-import { labels, resultFilter, withOutcome } from "./split";
+import { isFraction, labels, resultFilter, withOutcome } from "./split";
 type Props = {
   result: GameResult;
   apply: (q: GameRequest) => void;
@@ -232,7 +232,7 @@ export default function QuickBoard({ result, apply, cancel, edit }: Props) {
                 {[
                   ...new Set([
                     q.metric,
-                    ...Object.keys(labels).filter((k) => !k.endsWith("_pct")),
+                    ...Object.keys(labels).filter((k) => !isFraction(k)),
                   ]),
                 ].map((k) => (
                   <option value={k} key={k}>

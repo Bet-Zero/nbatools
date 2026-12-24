@@ -1,4 +1,5 @@
 import WideTable from "./WideTable";
+import { definition } from "./boardColumns";
 import RetryButton from "../RetryButton";
 import { ApiRequestError } from "../../api/requestError";
 import usePresentation from "../../hooks/usePresentation";
@@ -32,9 +33,23 @@ const categories = {
     "tov",
     "plus_minus",
   ],
-  Shooting: ["fgm", "fga", "fg3m", "fg3a", "ftm", "fta"],
-  More: ["oreb", "dreb", "pf", "plus_minus"],
+  Shooting: [
+    "fgm",
+    "fga",
+    "fg_pct",
+    "fg3m",
+    "fg3a",
+    "fg3_pct",
+    "ftm",
+    "fta",
+    "ft_pct",
+  ],
+  More: ["oreb", "dreb", "pf", "plus_minus", "efg_pct", "ts_pct", "fta_rate"],
 };
+const boxCell = (k: string, value: number | null | undefined) =>
+  value != null && (k.endsWith("_pct") || k === "fta_rate")
+    ? (value * 100).toFixed(1) + "%"
+    : formatted(value);
 const formatted = (n: number | null | undefined) =>
   n == null
     ? "—"
@@ -314,11 +329,12 @@ export function Box({
                       <th>Player</th>
                       {fields.map((k) => (
                         <th key={k}>
-                          {k === "minutes"
-                            ? "MIN"
-                            : k === "plus_minus"
-                              ? "±"
-                              : k.toUpperCase()}
+                          <button
+                            type="button"
+                            aria-description={definition(k, "game")}
+                          >
+                            {gameLabel(k)}
+                          </button>
                         </th>
                       ))}
                     </tr>
@@ -334,7 +350,7 @@ export function Box({
                         </th>
                         {p.participation === "played" ? (
                           fields.map((k) => (
-                            <td key={k}>{formatted(p.stats[k])}</td>
+                            <td key={k}>{boxCell(k, p.stats[k])}</td>
                           ))
                         ) : (
                           <td colSpan={fields.length}>
@@ -348,7 +364,7 @@ export function Box({
                     <tr>
                       <th>Team</th>
                       {fields.map((k) => (
-                        <td key={k}>{formatted(t.stats[k])}</td>
+                        <td key={k}>{boxCell(k, t.stats[k])}</td>
                       ))}
                     </tr>
                   </tbody>
@@ -368,6 +384,7 @@ export function Box({
 const logPageSize = 50;
 
 export function GameLog({
+  columns,
   games,
   metric,
   result,
@@ -377,6 +394,7 @@ export function GameLog({
 }: {
   games: Game[];
   metric: string;
+  columns?: string[];
   result: GameResult;
   hide: () => void;
   view?: LogView;
@@ -395,7 +413,7 @@ export function GameLog({
     move(0);
     (onView ?? setLocal)({ ...options, ...next });
   };
-  const fields = gameFields(result, metric);
+  const fields = gameFields(result, metric, columns, sort);
   const list = orderedGames(games, options);
   const start = all && offset < list.length ? offset : 0;
   const visible = list.slice(start, start + (all ? logPageSize : 5));
@@ -464,6 +482,13 @@ export function GameLog({
                   }
                 >
                   <button
+                    aria-description={
+                      k === "Result"
+                        ? "Result · Sort by the signed score margin"
+                        : fields.includes(k)
+                          ? definition(k, "game")
+                          : undefined
+                    }
                     onClick={() => {
                       change({ sort: k, asc: sort === k ? !asc : false });
                     }}

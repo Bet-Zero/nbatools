@@ -284,6 +284,7 @@ export default function Person({
             {hidden && <button onClick={() => hide(false)}>Show games</button>}
             <div hidden={hidden}>
               <GameLog
+                columns={source.columns}
                 key={preview ? "matches" : "original"}
                 games={shown}
                 result={result}
@@ -326,6 +327,7 @@ export default function Person({
                   </small>
                 </div>
                 <ShareGames
+                  columns={source.columns}
                   item={item}
                   games={games}
                   view={logView}

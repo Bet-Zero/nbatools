@@ -318,6 +318,12 @@ def test_inline_companion(boxes, player, other, name, partner, metric, outcome):
                 and float(r["minutes"]) > 0
             }
             assert sum(actual.values()) == team["stats"]["pts"]
+            stats = team["stats"]
+            assert stats["fg_pct"] == stats["fgm"] / stats["fga"]
+            for participant in team["players"]:
+                if participant["participation"] == "played":
+                    line = participant["stats"]
+                    assert line["fg_pct"] == (line["fgm"] / line["fga"] if line["fga"] else None)
     assert observed == {r["game_id"] for r in rows}
 
 
@@ -363,6 +369,24 @@ def test_chart_uses_qualifying_dates_before_paging(boxes):
             for k in ("pts", "ast", "reb"):
                 expected = sum(int(p[k]) for p in without[i - 4 : i + 1]) / 5 if i >= 4 else None
                 assert g["stats"]["rolling5_" + k] == expected
+            observed = g["stats"]
+            shot = without[i]
+            assert observed["fg_pct"] == int(shot["fgm"]) / int(shot["fga"])
+            if i < 4:
+                assert observed["rolling5_fg_pct"] is None
+                continue
+            window = without[i - 4 : i + 1]
+            total = {
+                k: sum(int(p[k]) for p in window) for k in ("fgm", "fga", "fg3m", "fta", "pts")
+            }
+            assert observed["rolling5_fg_pct"] == total["fgm"] / total["fga"]
+            assert observed["rolling5_fta_rate"] == total["fta"] / total["fga"]
+            assert (
+                observed["rolling5_efg_pct"] == (total["fgm"] + 0.5 * total["fg3m"]) / total["fga"]
+            )
+            assert observed["rolling5_ts_pct"] == pytest.approx(
+                total["pts"] / (2 * (total["fga"] + 0.44 * total["fta"]))
+            )
     assert seen == [p["game_id"] for p in reversed(without)]
 
 

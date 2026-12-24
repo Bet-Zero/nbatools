@@ -280,3 +280,16 @@
 .log th:last-child,.log td:last-child{position:relative;padding-right:15px}
 .log td:last-child:after{content:"";position:absolute;top:calc(50% - 3px);right:4px;width:6px;height:6px;border-right:2px solid var(--text-secondary);border-top:2px solid var(--text-secondary);transform:rotate(45deg)}
 @media(min-width:860px){.askLine .wording{font-size:1rem}.askLine{min-height:54px;border-radius:28px}}
+.wideTable { position:relative }
+.wideTable .columnTip {
+  position:absolute; z-index:12; inset-inline:0;
+  width:fit-content; max-width:min(100%,27rem);
+  padding:10px 14px; margin-inline:auto;
+  color:var(--text-primary); background:var(--bg-elevated);
+  border:1px solid var(--border-default); border-radius:12px;
+  box-shadow:0 4px 12px #0003;
+  font-size:.875rem; font-weight:500;
+  line-height:1.45; pointer-events:none; white-space:normal;
+}
+.wideTable th button[aria-description]{color:inherit;min-height:44px;width:100%;font:inherit;padding-inline:0}
+.gameBox .wideTable th button[aria-description]{font-size:inherit;min-width:34px}

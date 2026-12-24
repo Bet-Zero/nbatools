@@ -240,9 +240,12 @@ export default function Inline({
     english ?? (q.analysis ? definitionText(q) : wording),
   );
   const [panel, setPanel] = useState("");
-  const gameSource = useGameLogs(result);
-  const { logs, expand, view: setView } = gameSource;
   const { requested, columns: cols } = splitColumns(result, family, prefs.mine);
+  const gameSource = useGameLogs(
+    result,
+    family === "Compact" ? undefined : cols.map((c) => c.metric),
+  );
+  const { logs, expand, view: setView } = gameSource;
   const multi = requested.length > 1;
   const primary = requested[0];
   const sample = rows.reduce((n, item) => n + item.row.sample.performances, 0);
@@ -567,11 +570,15 @@ export default function Inline({
               <thead>
                 <tr>
                   <th>Split</th>
-                  <th>GP</th>
+                  <th scope="col">
+                    <button aria-description="Games played in this split">
+                      GP
+                    </button>
+                  </th>
                   {cols.map((c, i) => (
                     <th
                       key={c.key}
-                      title={c.description}
+                      scope="col"
                       className={
                         !i
                           ? "featured"
@@ -580,7 +587,9 @@ export default function Inline({
                             : ""
                       }
                     >
-                      {c.title}
+                      <button aria-description={c.description}>
+                        {c.title}
+                      </button>
                     </th>
                   ))}
                 </tr>
@@ -630,6 +639,7 @@ export default function Inline({
                           <td colSpan={cols.length + 2} className="inset">
                             {log.games ? (
                               <GameLog
+                                columns={gameSource.columns}
                                 view={log.view}
                                 onView={(view) => setView(label, view)}
                                 games={log.games}

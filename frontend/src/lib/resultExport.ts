@@ -110,7 +110,9 @@ function fields(row: FileRow, result: GameResult): ReportRow {
     }),
     ...Object.fromEntries(
       Object.entries(row.line ?? {}).map(([k, v]) => [
-        k.endsWith("_pct") ? k + "_fraction" : k + "_per_game",
+        k.endsWith("_pct") || k === "fta_rate"
+          ? k + "_fraction"
+          : k + "_per_game",
         v,
       ]),
     ),
