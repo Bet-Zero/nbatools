@@ -72,6 +72,14 @@ def _milestone(name, number, stat, tail, notes, resolver, measure=None, side="af
 def _move_sections(text, notes):
     """Keep adjacent appearances separate from date-based pre/post samples."""
     if m := re.fullmatch(
+        rf"(?:compare |show )?((?:(?:{PERIOD_WORDS}) )?{STATISTIC})"
+        r"(?: (?:in (starts|bench appearances)|as (starters|reserves)))?"
+        r" before and after (?:each player |their |the )?first team change(.*)",
+        text,
+    ):
+        role = m[3] or {"starts": "starters", "bench appearances": "reserves"}.get(m[2], "players")
+        text = f"{role} by {m[1]} change before and after first team change{m[4]}"
+    if m := re.fullmatch(
         rf"(?:compare )?(?:the )?(\d+) (?:games|appearances) before and after "
         rf"(?:a player |each player |the )?(first |each |a )?team change(.*?) "
         rf"by ({STATISTIC})( .+)?",
@@ -99,7 +107,8 @@ def _move_sections(text, notes):
     )
     if not m:
         return None
-    words, calendar, minimum = _scope(m[6] or "", notes)
+    tail = re.sub(r"\b(games?) (?:on each side|per side)\b", r"\1", m[6] or "")
+    words, calendar, minimum = _scope(tail, notes)
     if words:
         raise Unsupported("Choose the role, period, seasons and minimum for each side.")
     period = _PERIOD.fullmatch(m[4]).lastgroup if m[4] else None
@@ -180,14 +189,20 @@ def history_line(text, notes, resolver):
         return stages
     text = re.sub(r"^what (?:was|is|were|are) ", "", text)
     text = re.sub(
-        r"\b(before|through|after|from) (?:he |they )?(?:reached|hit)\b", r"\1 reaching", text
+        r"\b(before|through|after|from) (?:he |they )?(?:reached|hit|crossing|crossed)\b",
+        r"\1 reaching",
+        text,
     )
     text = re.sub(r"\b(?:before turning|younger than) (\d+)\b", r"before age \1", text)
     text = re.sub(
         r"\b(?:his|the|their) team (first|last) (\d+) games?\b", r"\1 \2 team games", text
     )
+    if re.search(r"\b(?:first|last) \d+ team games?\b", text):
+        text = re.sub(r" (?:including|counting) (?:missed games|absences|dnps)\b", "", text)
     text = re.sub(
-        r"\bteam games? (?:including|counting) (?:missed games|absences|dnps)\b", "team games", text
+        rf"\b(best|highest) ({STATISTIC}|scored) (\d+) (game|day|team game) stretch\b",
+        lambda m: f"{m[1]} {m[3]} {m[4]} {'pts' if m[2] == 'scored' else m[2]} stretch",
+        text,
     )
     # Read the clock before stripping conversational words. "His team's
     # last N games" includes dates on which the player never appeared.
@@ -300,9 +315,9 @@ def history_line(text, notes, resolver):
             )
         ]
     if m := re.fullmatch(
-        rf"(?:compare )?({STATISTIC}) (?:in |over )?(?:the )?last (\d+) "
+        rf"(?:compare )?({STATISTIC}) (?:in |over )?(?:the )?(?:last|final) (\d+) "
         rf"(?:appearances|games) before (?:each |a )?team change (?:with|and|vs) (?:the "
-        rf")?first (\d+) (?:(?:appearances|games) )?after( .+)?",
+        rf")?(?:first|next) (\d+) (?:(?:appearances|games) )?after( .+)?",
         text,
     ):
         tail = re.sub(r"\b(games?|appearances?) (?:per|for each) team\b", r"\1", m[4] or "")

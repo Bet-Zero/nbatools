@@ -20,6 +20,58 @@ def test_schedule_never_silently_becomes_an_appearance_window(words):
     assert stage.by == ("player", "team")
     assert (stage.window.clock, stage.window.mode, stage.window.size) == ("team", "last", 11)
     assert stage.measures == ("avg_reb",) and stage.player_ids == (31,)
+
+
+def test_career_and_schedule_windows_keep_the_clock_even_with_trailing_qualifiers():
+    (stage,) = read(
+        "Jay Blue scoring in his first hundred career appearances before age 22, 2017-18 to 2019-20"
+    ).stages
+    assert stage.player_ids == (31,) and stage.end_season == "2019-20"
+    assert (
+        stage.window.reset == "career" and stage.window.size == 100 and stage.window.max_age == 21
+    )
+    (team,) = read(
+        "How many assists did Avery record in his team's last 14 games in 2024-25, including absences?"
+    ).stages
+    assert team.by == ("player", "team") and team.window.clock == "team"
+    assert team.window.size == 14 and team.measures == ("total_ast", "avg_ast")
+    with pytest.raises((Clarification, Unsupported)):
+        read("Avery points in his last 12 appearances including absences in 2024-25")
+
+
+def test_milestones_take_one_count_and_keep_the_comparison_boundary():
+    for count in ("1,000", "one thousand", "1000"):
+        hit, dates, sample = read(
+            f"What was Avery's APG after crossing {count} points in 2022–23?"
+        ).stages
+        assert hit.having[0].column == "total_pts" and hit.having[0].value == 1000
+        assert dates.metrics[0].op == "min" and sample.boundary.op == "gt"
+        assert sample.measures == ("avg_ast",) and sample.player_ids == (10,)
+    with pytest.raises((Clarification, Unsupported)):
+        read("Avery APG after crossing 1,00 points in 2022-23")
+
+
+def test_rolling_adjacent_and_date_based_samples_do_not_share_boundaries():
+    (best,) = read("Every player's highest scoring six-game stretch in 2023–24").stages
+    assert (
+        best.window.mode == "rolling" and best.window.size == 6 and best.rank.within == ("player",)
+    )
+    before, after, diff = read(
+        "Compare APG in the final 7 appearances before a team change and the next 9 after in 2023–24"
+    ).stages
+    assert before.window.size == 7 and after.window.size == 9 and diff.on == ("player", "move")
+    move, date, early, late, change = read(
+        "Compare second quarter assists in bench appearances before and after each player's first team change in 2024–25, minimum six games on each side"
+    ).stages
+    assert not move.steps and not move.period and date.metrics[0].op == "min"
+    assert early.period == late.period == "Q2" and early.steps[0].value == "bench"
+    assert early.boundary.op == "lt" and late.boundary.op == "ge"
+    assert early.minimums[0].minimum == late.minimums[0].minimum == 6
+    assert change.compute[0].args == ("later.avg_ast", "prior.avg_ast")
+    with pytest.raises((Clarification, Unsupported)):
+        read(
+            "Compare Q2 scoring in starts before and after each player's first team change, minimum six games on each side only in November on a weekend"
+        )
     with pytest.raises((Clarification, Unsupported)):
         read("Avery PPG in the team's last 11 games before the road trip in 2024-25")
 

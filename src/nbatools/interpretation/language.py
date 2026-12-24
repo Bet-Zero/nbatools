@@ -99,6 +99,9 @@ def normalize(query: str) -> str:
     text = re.sub(r"\bw/(?=\s)", "with", text)
     text = text.replace("!=", "≠")
     text = re.sub(r"(?<=[a-z])\.", "", text)
+    # A grouped count is one number. Commas between separate quantities
+    # or ten-digit game IDs still delimit the list.
+    text = re.sub(r"(?<![\w.,])\d{1,3}(?:,\d{3})+(?!\d|,\d)", lambda m: m[0].replace(",", ""), text)
     text = re.sub(r"'s\b|(?<=s)'(?!\w)|[!?,:;]|\.(?!\d)", " ", text)
     text = text.replace("(", " ( ").replace(")", " ) ")
     text = re.sub(r"(?<=\w)\s*-\s*(?=[a-z])", " ", text)
@@ -111,6 +114,12 @@ def normalize(query: str) -> str:
         text,
     )
     text = re.sub(r"\b(?:" + "|".join(_BY_NAME) + r")\b", lambda m: _BY_NAME[m[0]], text)
+
+    def multiple(m):
+        factor = int(m[1]) if m[1] not in (None, "a") else 1
+        return str(factor * (100 if m[2] == "hundred" else 1000))
+
+    text = re.sub(r"\b(?:([1-9]\d?|a) )?(hundred|thousand)\b", multiple, text)
     return " ".join(text.split())
 
 

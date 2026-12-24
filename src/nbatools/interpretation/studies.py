@@ -670,7 +670,7 @@ def study_line(text, resolver):
         r"averaged more .+ than|(?:playoffs?|postseason).*regular season|"
         r"triple double|head to "
         r"head|defenses|offenses|stretch|appearances?|running|reach|reaching|team "
-        r"games|team (?:first|last)|career games?|calendar days|reached|hit|"
+        r"games|team (?:first|last)|career games?|calendar days|reached|hit|crossing|crossed|"
         r"(?:before|through|after|from) "
         r"\d+ (?:points?|assists?|rebounds?|pts|ast|reb))\b",
         text,
