@@ -481,7 +481,12 @@ export interface GameBox {
   generation: string;
   game_id: string;
   date: string;
-  note?: string;
+  note?: string | null;
+  nonparticipants?: {
+    status: "listed" | "unavailable" | "unverified";
+    inactive_available: boolean;
+    inactive_checked: boolean;
+  };
   teams: {
     id: number;
     abbr: string;
@@ -491,11 +496,66 @@ export interface GameBox {
     players: {
       id: number;
       name: string;
-      role?: string;
-      participation: string;
+      role?: "starter" | "bench" | null;
+      participation: "played" | "unknown" | "did_not_play";
+      side_disputed?: boolean;
+      listing?: "inactive" | "did_not_dress" | "not_with_team" | "did_not_play";
       stats: Stats;
     }[];
   }[];
+}
+const boxStats = (stats: Stats) =>
+  record(stats) &&
+  Object.values(stats).every((n) => n === null || Number.isFinite(n));
+
+function verifiedRoster(team: GameBox["teams"][number], seen: Set<number>) {
+  return (
+    Array.isArray(team.players) &&
+    team.players.length > 0 &&
+    team.players.every((p) => {
+      if (!Number.isSafeInteger(p?.id) || p.id <= 0 || seen.has(p.id))
+        return false;
+      seen.add(p.id);
+      return (
+        typeof p.name === "string" &&
+        !!p.name.trim() &&
+        boxStats(p.stats) &&
+        (p.listing === undefined ||
+          (p.participation === "did_not_play" &&
+            [
+              "inactive",
+              "did_not_dress",
+              "not_with_team",
+              "did_not_play",
+            ].includes(p.listing))) &&
+        (p.side_disputed === undefined ||
+          (p.side_disputed === true && p.participation === "unknown")) &&
+        (p.participation === "played"
+          ? p.role == null || p.role === "starter" || p.role === "bench"
+          : (p.participation === "unknown" ||
+              p.participation === "did_not_play") &&
+            !p.role &&
+            Object.keys(p.stats).length === 0)
+      );
+    })
+  );
+}
+function validPeriodScores(team: GameBox["teams"][number]) {
+  if (team.periods == null) return true;
+  const scores = team.periods;
+  return (
+    boxStats(scores) &&
+    ["Q1", "Q2", "Q3", "Q4"].every((period) => period in scores) &&
+    Object.entries(scores).every(
+      ([key, n]) =>
+        /^(Q[1-4]|OT)$/.test(key) &&
+        n !== null &&
+        Number.isSafeInteger(n) &&
+        n >= 0,
+    ) &&
+    Object.values(scores).reduce<number>((n, x) => n + (x ?? 0), 0) ===
+      team.stats.pts
+  );
 }
 const boxes = new Map<string, GameBox>();
 export async function fetchBox(
@@ -503,11 +563,16 @@ export async function fetchBox(
   scope: Pick<GameRequest, "season" | "season_type">,
   generation: string,
   signal: AbortSignal,
+  includeInactive = false,
 ) {
   const { game_id } = game;
   const season = game.stats?.season ?? scope.season;
   const key = JSON.stringify([generation, season, scope.season_type, game_id]);
-  const cached = boxes.get(key);
+  const prior = boxes.get(key);
+  const cached =
+    includeInactive && !prior?.nonparticipants?.inactive_checked
+      ? undefined
+      : prior;
   const { box } = cached
     ? { box: cached }
     : await request<{ box: GameBox }>("/structured-query", {
@@ -515,43 +580,67 @@ export async function fetchBox(
         headers: { "Content-Type": "application/json" },
         signal,
         body: JSON.stringify({
-          box: { generation, game_id, season, season_type: scope.season_type },
+          box: {
+            generation,
+            game_id,
+            season,
+            season_type: scope.season_type,
+            ...(includeInactive ? { include_inactive: true } : {}),
+          },
         }),
       });
+  const coverage = box?.nonparticipants;
+  const seen = new Set<number>();
   if (
     box?.generation !== generation ||
     box.game_id !== game_id ||
     box.date !== game.game_date ||
+    (box.note != null && typeof box.note !== "string") ||
+    (coverage !== undefined &&
+      (!["listed", "unavailable", "unverified"].includes(coverage?.status) ||
+        typeof coverage.inactive_checked !== "boolean" ||
+        typeof coverage.inactive_available !== "boolean" ||
+        (coverage.inactive_available && coverage.inactive_checked))) ||
+    !Array.isArray(box.teams) ||
     box.teams?.length !== 2 ||
     ![game.team_id, game.opponent_team_id].every((id) =>
       box.teams.some(
         (t) =>
           t?.id === id &&
           typeof t.abbr === "string" &&
-          validStats(t.stats) &&
-          Array.isArray(t.players) &&
-          t.players.every(
-            (p) =>
-              typeof p?.name === "string" &&
-              Number.isSafeInteger(p.id) &&
-              ["played", "did_not_play", "unknown"].includes(p.participation) &&
-              validStats(p.stats),
-          ),
+          typeof t.venue === "string" &&
+          boxStats(t.stats) &&
+          verifiedRoster(t, seen),
       ),
     )
   )
     throw Error("The game could not be verified. Refresh the search.");
   const team = box.teams.find((t) => t.id === game.team_id)!,
     opponent = box.teams.find((t) => t.id === game.opponent_team_id)!;
+  const { stats } = game;
+  const final =
+    stats?.final_team_pts ?? (!stats?.period ? stats?.team_pts : null);
+  const allowed =
+    stats?.final_opp_pts ?? (!stats?.period ? stats?.opp_pts : null);
   if (
     team.id === opponent.id ||
+    team.abbr !== game.team_abbr ||
+    opponent.abbr !== game.opponent_team_abbr ||
+    (final != null && team.stats.pts !== final) ||
+    (allowed != null && opponent.stats.pts !== allowed) ||
     typeof team.stats.pts !== "number" ||
     typeof opponent.stats.pts !== "number" ||
     team.stats.pts === opponent.stats.pts ||
     team.stats.pts > opponent.stats.pts !== (game.wl === "W") ||
-    box.teams.some((t) => t.periods && !validStats(t.periods))
+    !box.teams.every(validPeriodScores) ||
+    (team.periods?.OT == null) !== (opponent.periods?.OT == null)
   )
     throw Error("The final did not match the selected game.");
+  if (
+    includeInactive &&
+    (!coverage?.inactive_checked || coverage.status === "unverified")
+  )
+    throw Error("The season inactive report could not be verified.");
   if (!cached && !signal.aborted) {
     boxes.set(key, box);
     if (boxes.size > 12) boxes.delete(boxes.keys().next().value!);

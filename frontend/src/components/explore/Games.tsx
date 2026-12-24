@@ -1,4 +1,5 @@
 import WideTable from "./WideTable";
+import BoxParticipation from "./BoxParticipation";
 import { definition } from "./boardColumns";
 import RetryButton from "../RetryButton";
 import { ApiRequestError } from "../../api/requestError";
@@ -45,6 +46,12 @@ const categories = {
     "ft_pct",
   ],
   More: ["oreb", "dreb", "pf", "plus_minus", "efg_pct", "ts_pct", "fta_rate"],
+};
+const listings = {
+  inactive: "Inactive",
+  did_not_dress: "Did not dress",
+  not_with_team: "Not with team",
+  did_not_play: "Did not play",
 };
 const boxCell = (k: string, value: number | null | undefined) =>
   value != null && (k.endsWith("_pct") || k === "fta_rate")
@@ -120,6 +127,7 @@ export function Box({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [tab, select] = useState<keyof typeof categories>("Traditional");
+  const [first, chooseTeam] = useState<number>();
   const [attempt, retry] = useState(0);
   const [retryAt, delay] = useState<number>();
   const [changed, invalidate] = useState(false);
@@ -127,6 +135,16 @@ export function Box({
   const [error, fail] = useState("");
   const g = games[index],
     fields = categories[tab];
+  const teams =
+    box?.teams
+      .slice()
+      .sort(
+        (a, b) => Number(b.id === g.team_id) - Number(a.id === g.team_id),
+      ) ?? [];
+  const order =
+    first === teams[1]?.id && first !== undefined
+      ? teams.slice().reverse()
+      : teams;
   useLayoutEffect(() => {
     const el = ref.current!;
     el.showModal();
@@ -165,6 +183,7 @@ export function Box({
   }, [g, result, attempt]);
   function change(i: number) {
     setIndex(i);
+    chooseTeam(undefined);
     fail("");
     setBox(undefined);
     ref.current?.scrollTo(0, 0);
@@ -287,7 +306,7 @@ export function Box({
                 </tr>
               </thead>
               <tbody>
-                {box.teams.map((t) => (
+                {teams.map((t) => (
                   <tr key={t.id}>
                     <th>{t.abbr}</th>
                     {Object.keys(t.periods!)
@@ -304,7 +323,14 @@ export function Box({
           ) : (
             <small>Quarter scores unavailable</small>
           )}
-          <nav>
+          <BoxParticipation
+            key={g.game_id}
+            box={box}
+            game={g}
+            scope={result.request}
+            update={setBox}
+          />
+          <nav aria-label="Box score category">
             {(Object.keys(categories) as (keyof typeof categories)[]).map(
               (k) => (
                 <button
@@ -317,7 +343,20 @@ export function Box({
               ),
             )}
           </nav>
-          {box.teams.map((t) => (
+          <nav className="teamOrder" aria-label="Show team first">
+            <small>Show first</small>
+            {teams.map((t) => (
+              <button
+                type="button"
+                key={t.id}
+                aria-pressed={order[0].id === t.id}
+                onClick={() => chooseTeam(t.id)}
+              >
+                {t.abbr}
+              </button>
+            ))}
+          </nav>
+          {order.map((t) => (
             <section key={t.id}>
               <h3>
                 {t.abbr} · {t.venue}
@@ -340,27 +379,37 @@ export function Box({
                     </tr>
                   </thead>
                   <tbody>
-                    {t.players.map((p) => (
-                      <tr
-                        key={p.id}
-                        className={p.id === g.player_id ? "featured" : ""}
-                      >
-                        <th>
-                          {p.name} {p.role && <small>{p.role}</small>}
-                        </th>
-                        {p.participation === "played" ? (
-                          fields.map((k) => (
-                            <td key={k}>{boxCell(k, p.stats[k])}</td>
-                          ))
-                        ) : (
-                          <td colSpan={fields.length}>
-                            {p.participation === "did_not_play"
-                              ? "Did not play"
-                              : "Unverified"}
-                          </td>
-                        )}
-                      </tr>
-                    ))}
+                    {t.players
+                      .filter((p) => p.participation !== "did_not_play")
+                      .map((p) => (
+                        <tr
+                          key={p.id}
+                          className={
+                            p.id === g.player_id
+                              ? "featured"
+                              : g.participants?.some(
+                                    (person) => person.player_id === p.id,
+                                  )
+                                ? "related"
+                                : ""
+                          }
+                        >
+                          <th>
+                            {p.name} {p.role && <small>{p.role}</small>}
+                          </th>
+                          {p.participation === "played" ? (
+                            fields.map((k) => (
+                              <td key={k}>{boxCell(k, p.stats[k])}</td>
+                            ))
+                          ) : (
+                            <td colSpan={fields.length}>
+                              {p.side_disputed
+                                ? "Team disputed"
+                                : "Participation unverified"}
+                            </td>
+                          )}
+                        </tr>
+                      ))}
                     <tr>
                       <th>Team</th>
                       {fields.map((k) => (
@@ -370,10 +419,40 @@ export function Box({
                   </tbody>
                 </table>
               </WideTable>
+              {t.players.some((p) => p.participation === "did_not_play") && (
+                <div className="boxAbsences">
+                  {Object.entries(listings).map(([code, label]) => {
+                    const names = t.players.filter(
+                      (p) =>
+                        p.participation === "did_not_play" &&
+                        (p.listing ?? "did_not_play") === code,
+                    );
+                    if (!names.length) return null;
+                    return (
+                      <p key={code}>
+                        <b>{label}</b>{" "}
+                        {names.map((p, i) => (
+                          <span key={p.id}>
+                            {i > 0 && ", "}
+                            {g.participants?.some(
+                              (person) => person.player_id === p.id,
+                            ) ? (
+                              <strong>{p.name}</strong>
+                            ) : (
+                              p.name
+                            )}
+                          </span>
+                        ))}
+                      </p>
+                    );
+                  })}
+                </div>
+              )}
             </section>
           ))}
           <small>
-            — unavailable · Only listed participants are shown. {box.note}
+            — unavailable or undefined ·{" "}
+            {box.note || "Team totals come from the final box."}
           </small>
         </>
       )}
@@ -439,128 +518,130 @@ export function GameLog({
   }, [index, selected]);
   const paged = all && list.length > logPageSize;
   return (
-    <section className="log" ref={root}>
-      <div className="spread">
-        <strong>Game log</strong>
-        <small aria-live="polite">
-          {paged && start + 1 + "–"}
-          {start + visible.length} of {list.length}{" "}
-          {list.length === 1 ? "game" : "games"}
-        </small>
-        <button onClick={hide}>Hide games</button>
-      </div>
-      {paged && (
-        <div className="spread logPages">
-          <button disabled={!start} onClick={() => move(start - logPageSize)}>
-            Previous games
-          </button>
-          <button
-            disabled={start + visible.length >= list.length}
-            onClick={() => move(start + logPageSize)}
-          >
-            Next games
-          </button>
+    <>
+      <section className="log" ref={root}>
+        <div className="spread">
+          <strong>Game log</strong>
+          <small aria-live="polite">
+            {paged && start + 1 + "–"}
+            {start + visible.length} of {list.length}{" "}
+            {list.length === 1 ? "game" : "games"}
+          </small>
+          <button onClick={hide}>Hide games</button>
         </div>
-      )}
-      {venue && (
-        <p className="note">
-          Showing {venue} games only. The original sample is unchanged.
-        </p>
-      )}
-      {!list.length && <p>No games in this view.</p>}
-      <WideTable owner={games} label="game log">
-        <table>
-          <thead>
-            <tr>
-              {["Date", "Opp", "Result", ...fields].map((k) => (
-                <th
-                  key={k}
-                  scope="col"
-                  className={k === metric ? "featured" : ""}
-                  aria-sort={
-                    sort === k ? (asc ? "ascending" : "descending") : "none"
-                  }
-                >
-                  <button
-                    aria-description={
-                      k === "Result"
-                        ? "Result · Sort by the signed score margin"
-                        : fields.includes(k)
-                          ? definition(k, "game")
-                          : undefined
+        {paged && (
+          <div className="spread logPages">
+            <button disabled={!start} onClick={() => move(start - logPageSize)}>
+              Previous games
+            </button>
+            <button
+              disabled={start + visible.length >= list.length}
+              onClick={() => move(start + logPageSize)}
+            >
+              Next games
+            </button>
+          </div>
+        )}
+        {venue && (
+          <p className="note">
+            Showing {venue} games only. The original sample is unchanged.
+          </p>
+        )}
+        {!list.length && <p>No games in this view.</p>}
+        <WideTable owner={games} label="game log">
+          <table>
+            <thead>
+              <tr>
+                {["Date", "Opp", "Result", ...fields].map((k) => (
+                  <th
+                    key={k}
+                    scope="col"
+                    className={k === metric ? "featured" : ""}
+                    aria-sort={
+                      sort === k ? (asc ? "ascending" : "descending") : "none"
                     }
-                    onClick={() => {
-                      change({ sort: k, asc: sort === k ? !asc : false });
-                    }}
                   >
-                    {fields.includes(k) ? gameLabel(k) : k}
-                    {sort === k ? (asc ? " ↑" : " ↓") : ""}
-                  </button>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {visible.map((g, i) => (
-              <tr
-                key={g.game_id}
-                data-game={g.game_id}
-                aria-selected={selected === g.game_id}
-                onClick={() => open(start + i)}
-              >
-                <td>
-                  <button
-                    aria-label={"Open game " + g.game_id + " " + g.game_date}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      open(start + i);
-                    }}
-                  >
-                    {new Date(g.game_date + "T12:00").toLocaleDateString(
-                      "en-US",
-                      { month: "short", day: "numeric" },
-                    )}
-                  </button>
-                </td>
-                <td>
-                  {g.venue === "away" ? "@" : g.venue === "home" ? "vs" : "·"}{" "}
-                  {g.opponent_team_abbr}
-                </td>
-                <td>
-                  <b data-result={g.wl}>{g.wl}</b> {g.stats?.team_pts ?? "—"}–
-                  {g.stats?.opp_pts ?? "—"}
-                </td>
-                {fields.map((k) => (
-                  <td key={k} className={k === metric ? "featured" : ""}>
-                    {gameCell(g, k)}
-                  </td>
+                    <button
+                      aria-description={
+                        k === "Result"
+                          ? "Result · Sort by the signed score margin"
+                          : fields.includes(k)
+                            ? definition(k, "game")
+                            : undefined
+                      }
+                      onClick={() => {
+                        change({ sort: k, asc: sort === k ? !asc : false });
+                      }}
+                    >
+                      {fields.includes(k) ? gameLabel(k) : k}
+                      {sort === k ? (asc ? " ↑" : " ↓") : ""}
+                    </button>
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </WideTable>
-      <div className="spread">
-        <select
-          aria-label="Filter log by venue"
-          value={venue}
-          onChange={(e) => change({ venue: e.target.value })}
-        >
-          <option value="">All venues</option>
-          <option value="home">Home</option>
-          <option value="away">Away</option>
-        </select>
-        {list.length > 5 && (
-          <button
-            onClick={() => {
-              move(0);
-              expand(!all);
-            }}
+            </thead>
+            <tbody>
+              {visible.map((g, i) => (
+                <tr
+                  key={g.game_id}
+                  data-game={g.game_id}
+                  aria-selected={selected === g.game_id}
+                  onClick={() => open(start + i)}
+                >
+                  <td>
+                    <button
+                      aria-label={"Open game " + g.game_id + " " + g.game_date}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        open(start + i);
+                      }}
+                    >
+                      {new Date(g.game_date + "T12:00").toLocaleDateString(
+                        "en-US",
+                        { month: "short", day: "numeric" },
+                      )}
+                    </button>
+                  </td>
+                  <td>
+                    {g.venue === "away" ? "@" : g.venue === "home" ? "vs" : "·"}{" "}
+                    {g.opponent_team_abbr}
+                  </td>
+                  <td>
+                    <b data-result={g.wl}>{g.wl}</b> {g.stats?.team_pts ?? "—"}–
+                    {g.stats?.opp_pts ?? "—"}
+                  </td>
+                  {fields.map((k) => (
+                    <td key={k} className={k === metric ? "featured" : ""}>
+                      {gameCell(g, k)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </WideTable>
+        <div className="spread">
+          <select
+            aria-label="Filter log by venue"
+            value={venue}
+            onChange={(e) => change({ venue: e.target.value })}
           >
-            {all ? "Show fewer" : "Show all " + list.length + " games"}
-          </button>
-        )}
-      </div>
+            <option value="">All venues</option>
+            <option value="home">Home</option>
+            <option value="away">Away</option>
+          </select>
+          {list.length > 5 && (
+            <button
+              onClick={() => {
+                move(0);
+                expand(!all);
+              }}
+            >
+              {all ? "Show fewer" : "Show all " + list.length + " games"}
+            </button>
+          )}
+        </div>
+      </section>
       {index != null && (
         <Box
           games={list}
@@ -575,6 +656,6 @@ export function GameLog({
           close={close}
         />
       )}
-    </section>
+    </>
   );
 }

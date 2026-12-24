@@ -5,9 +5,16 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from nbatools.data.basketball import _roles
-from nbatools.data.data_source import DataSourceError
+from nbatools.data.data_source import DataSourceError, data_exists
+from nbatools.data.participation.observations import (
+    box_nonparticipants,
+    has_inactive_reports,
+    load_observations,
+)
 from nbatools.data.period_samples import period_scores
 from nbatools.data.player_games import BOX, CoverageGap, load_player_season, team_rows
+from nbatools.data.schemas import normalize_season_type
+from nbatools.data.verified import verify
 from nbatools.engine.analysis import AnalysisRequest
 from nbatools.engine.models import PlayerGameRequest, Presence, Season
 from nbatools.engine.summary import measurement, number, shooting_line
@@ -19,6 +26,33 @@ class BoxRequest(BaseModel):
     season: Season
     season_type: Literal["Regular Season", "Playoffs"]
     game_id: str = Field(pattern=r"^[0-9]{10}$")
+    include_inactive: bool = False
+
+
+def _nonparticipants(request, players):
+    """Separate optional game-day listings from required box evidence.
+
+    The supplemental season archive can require a full qualification replay
+    on local reads. Leave the original final usable during that check.
+    """
+    seasons = [request.season]
+    kind = request.season_type
+    try:
+        supplemental = has_inactive_reports(seasons, kind)
+        suffix = normalize_season_type(kind)
+        path = f"raw/player_game_availability/{request.season}_{suffix}.csv"
+        if data_exists(path):
+            verify(path)
+        reports = load_observations(seasons, kind, include_inactive=request.include_inactive)
+        rows = box_nonparticipants(players, reports)
+        available = reports.game_id.eq(int(request.game_id)).any()
+        return rows, dict(
+            status="listed" if available else "unavailable",
+            inactive_available=supplemental and not request.include_inactive,
+            inactive_checked=supplemental and request.include_inactive,
+        )
+    except (DataSourceError, OSError, KeyError, TypeError, ValueError):
+        return {}, dict(status="unverified", inactive_available=False, inactive_checked=False)
 
 
 def game_box(request: BoxRequest):
@@ -35,7 +69,20 @@ def game_box(request: BoxRequest):
         credits = {k: number(row.get(k)) for k in BOX}
         return credits | shooting_line(credits)
 
+    def player_line(row):
+        conflict = bool(number(row.get("side_disputed")))
+        state = "unknown" if conflict else row.participation
+        return dict(
+            id=int(row.player_id),
+            name=row.player_name,
+            participation=state,
+            role=number(row.get("role")) if state == "played" else None,
+            stats=stats(row) if state == "played" else {},
+            **({"side_disputed": True} if conflict else {}),
+        )
+
     periods = period_scores(season.rows, request.season, request.season_type, request.game_id)
+    additional, coverage = _nonparticipants(request, players)
     try:
         players = _roles(players, request.season, request.season_type).sort_values(
             "role", ascending=False
@@ -52,19 +99,17 @@ def game_box(request: BoxRequest):
                 venue=team.venue,
                 stats=stats(team),
                 periods=periods.get(team.team_id),
-                players=[
+                players=[player_line(p) for _, p in roster.iterrows()]
+                + [
                     dict(
-                        id=int(p.player_id),
-                        name=p.player_name,
-                        participation="unknown"
-                        if number(p.get("side_disputed"))
-                        else p.participation,
-                        role=number(p.get("role")),
-                        stats=stats(p)
-                        if p.participation == "played" and not number(p.get("side_disputed"))
-                        else {},
+                        id=player_id,
+                        name=name,
+                        participation="did_not_play",
+                        listing=listing,
+                        role=None,
+                        stats={},
                     )
-                    for _, p in roster.iterrows()
+                    for player_id, (name, listing) in additional.get(team.team_id, {}).items()
                 ],
             )
         )
@@ -75,6 +120,7 @@ def game_box(request: BoxRequest):
         game_id=request.game_id,
         date=players.game_date.iloc[0].date().isoformat(),
         teams=teams,
+        nonparticipants=coverage,
         note=season.clock_note,
     )
 

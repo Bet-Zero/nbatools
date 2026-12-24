@@ -327,6 +327,72 @@ def test_inline_companion(boxes, player, other, name, partner, metric, outcome):
     assert observed == {r["game_id"] for r in rows}
 
 
+@pytest.mark.parametrize(
+    "season,game,extra",
+    [("2025-26", "0022500209", False), ("2024-25", "0022400050", True)],
+)
+def test_box_reports_without_changing_credits(restored_data, season, game, extra):
+    from nbatools.http.search import run_search
+
+    raw = restored_data / "raw"
+    paths = ["player_game_availability"]
+    if extra:
+        paths.append("player_game_inactive")
+    absent = {
+        (int(row["team_id"]), int(row["player_id"]))
+        for folder in paths
+        for row in read(raw / folder / f"{season}_regular_season.csv")
+        if row["game_id"].zfill(10) == game and row["participation_state"] == "did_not_play"
+    }
+    assert (1610612755, 203954) in absent  # Philadelphia explicitly listed Embiid.
+    request = dict(
+        game_id=game, season=season, season_type="Regular Season", generation=restored_data.name
+    )
+    code, original = run_search("/structured-query", {"box": request})
+    assert code == 200
+    result = original["box"]
+    assert result["nonparticipants"]["inactive_available"] == extra
+    if extra:
+        code, answer = run_search(
+            "/structured-query", {"box": request | {"include_inactive": True}}
+        )
+        assert code == 200
+        result = answer["box"]
+        assert result["nonparticipants"]["inactive_checked"]
+        for before, after in zip(original["box"]["teams"], result["teams"]):
+            assert before["stats"] == after["stats"]
+            assert before["players"] == [
+                p for p in after["players"] if p["participation"] != "did_not_play"
+            ]
+    assert result["nonparticipants"]["status"] == "listed"
+    actual = []
+    for team in result["teams"]:
+        assert sum(p["stats"].get("pts", 0) for p in team["players"]) == team["stats"]["pts"]
+        for player in team["players"]:
+            if player["participation"] == "did_not_play":
+                actual.append((team["id"], player["id"]))
+                assert player["stats"] == {} and player["role"] is None
+                if extra or player["id"] == 203954:
+                    assert player["listing"] == "inactive"
+    assert set(actual) == absent and len(actual) == len(absent)
+
+
+def test_game_box_retains_side_conflict_without_role_or_credits(restored_data):
+    from nbatools.http.search import run_search
+
+    request = dict(
+        game_id="0029600070",
+        season="1996-97",
+        season_type="Regular Season",
+        generation=restored_data.name,
+    )
+    code, result = run_search("/structured-query", {"box": request})
+    assert code == 200
+    (conflict,) = [p for t in result["box"]["teams"] for p in t["players"] if p["id"] == 36]
+    assert conflict["participation"] == "unknown" and conflict["side_disputed"]
+    assert conflict["stats"] == {} and conflict["role"] is None
+
+
 def test_chart_uses_qualifying_dates_before_paging(boxes):
     from nbatools.http.search import run_search
 
