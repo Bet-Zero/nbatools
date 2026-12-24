@@ -332,3 +332,77 @@ def test_statistical_rank_accepts_in_by_or_for_before_the_measure():
         (stage,) = read(f"Top 6 players {phrase} median points in wins in 2025-26").stages
         assert stage.rank.top == 6 and stage.rank.column == "median_pts"
         assert stage.steps[0].wl == "W"
+
+
+def test_superlatives_bind_the_direction_cutoff_and_each_floor_to_the_right_stage():
+    regular, post, difference = read(
+        "Who improved their APG most in the postseason versus the regular season in 2023–24 "
+        "with no drop in FG%, at least 43 regular season games and six playoff games? Top seven"
+    ).stages
+    assert [stage.minimums[0].minimum for stage in (regular, post)] == [43, 6]
+    assert difference.having[1].value == "regular.fg_pct" and difference.rank.top == 7
+    assert difference.compute[0].args == ("post.avg_ast", "regular.avg_ast")
+    early, late, change = read(
+        "Which four players increased their scoring the most from the second quarter to "
+        "the fourth in the 2025-26 playoffs with at least nine games?"
+    ).stages
+    assert early.period == "Q2" and late.period == "Q4"
+    assert early.season_type == late.season_type == "Playoffs"
+    assert early.minimums[0].minimum == late.minimums[0].minimum == 9
+    assert change.rank.top == 4 and change.compute[0].args == ("after.avg_pts", "before.avg_pts")
+    with pytest.raises(Clarification):
+        read("Which 5 players raised PPG the most from Q1 to Q4 in 2025-26? Top 6")
+
+
+def test_weights_and_result_specific_minima_do_not_change_the_wrong_population():
+    sample, total, rank = read(
+        "Who finished furthest above the league average RPG in 2023–24? "
+        "Weight by games played, top 12 with at least 42 games"
+    ).stages
+    assert sample.minimums[0].minimum == 42 and total.metrics[0].column == "avg_reb"
+    assert total.metrics[0].weight == "games" and rank.rank.top == 12 and rank.on == ()
+    sample, baseline, rank = read(
+        "Which eight players improved APG the most in losses compared to their own season "
+        "average in 2024-25? Minimum 17 losses."
+    ).stages
+    assert not baseline.steps and not baseline.minimums
+    assert sample.steps[0].wl == "L" and sample.minimums[0].minimum == 17
+    assert rank.compute[0].args == ("sample.avg_ast", "baseline.avg_ast") and rank.rank.top == 8
+    with pytest.raises(Clarification):
+        read("Who was furthest above league average FG% in 2023-24? Weighted by games")
+    with pytest.raises((Clarification, Unsupported)):
+        read("Which 4 players raised PPG most in wins vs their season average, minimum 15 losses?")
+
+
+def test_compound_measures_keep_their_shared_sample_and_accumulators():
+    (row,) = read(
+        "Rank the top four players by their share of team points in losses and show "
+        "points per minute in 2023-24, minimum 16 games"
+    ).stages
+    assert row.rank.top == 4 and row.steps[0].wl == "L" and row.minimums[0].minimum == 16
+    assert [op.args for op in row.compute] == [
+        ("total_pts", "total_team_pts"),
+        ("total_pts", "total_minutes"),
+    ]
+    (grid,) = read(
+        "Break down APG and free throw rate by rest advantage and venue, "
+        "including subtotals, minimum 41 games in 2023–24"
+    ).stages
+    assert grid.measures == ("avg_ast", "fta_rate") and grid.by == ("player", "venue")
+    assert grid.grid and grid.subtotals == ("rest_band",) and grid.minimums[0].by == ("player",)
+
+
+def test_consistency_requires_an_explicit_measure_and_ranks_small_spreads_first():
+    (sample,) = read(
+        "Which players averaging at least 7.5 APG were most consistent in 2024–25? "
+        "Show population standard deviation, median assists and percentiles with at least 36 games."
+    ).stages
+    assert sample.measures == ("avg_ast", "median_ast", "sd_ast") and sample.rank.percentile
+    assert sample.having[0].column == "avg_ast" and sample.having[0].value == 7.5
+    assert sample.minimums[0].minimum == 36 and sample.rank.order == "asc"
+    (best,) = read("Top five most consistent scorers by standard deviation in 2023–24").stages
+    assert best.rank.top == 5 and best.rank.order == "asc" and best.rank.column == "sd_pts"
+    with pytest.raises(Clarification):
+        read("Which 25 PPG scorers were most consistent in 2024-25?")
+    with pytest.raises(Clarification):
+        read("Which 20 PPG scorers were most consistent by standard deviation and median steals?")

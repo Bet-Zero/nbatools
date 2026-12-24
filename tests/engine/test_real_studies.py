@@ -4,6 +4,7 @@ import csv
 from collections import defaultdict
 from fractions import Fraction
 from pathlib import Path
+from statistics import median, pstdev
 
 import pytest
 
@@ -144,6 +145,94 @@ def test_unfamiliar_independent_opponent_comparison_on_team_boxes(restored_data)
         assert row["values"]["percentile"] == pytest.approx(
             sum((v > delta) + 0.5 * (v == delta) for v in expected.values()) / len(expected)
         )
+
+
+@pytest.mark.parametrize("gp,ppg,expected", [(50, 20, 43), (40, 24, 19)])
+def test_consistency_percentiles_use_the_whole_qualified_population(
+    restored_data, gp, ppg, expected
+):
+    games = defaultdict(list)
+    for row in raw(restored_data, "player_game_stats"):
+        games[int(row["player_id"])].append(row)
+    scores = {}
+    for player, rows in games.items():
+        assured = sum(float(r["minutes"]) > 0 for r in rows)
+        if len(rows) < gp or total(rows, "pts") < ppg * assured:
+            continue
+        assert assured == len(rows)
+        scores[player] = [int(r["pts"]) for r in rows]
+    spreads = {key: pstdev(points) for key, points in scores.items()}
+    query, _ = interpret(
+        f"Which {ppg} PPG scorers were most consistent in 2023–24? "
+        f"Show standard deviation, median points and percentiles with at least {gp} games."
+    )
+    page = dict(request=query, generation=restored_data.name)
+    shown = []
+    for offset in range(0, expected, 17):
+        result = answer(Page(**page, page_size=17, offset=offset))
+        assert result["complete"] and result["group_count"] == len(scores) == expected
+        shown.extend(result["rows"])
+    assert {r["keys"]["player"] for r in shown} == set(scores)
+    for row in shown:
+        player = row["keys"]["player"]
+        values, points, spread = row["values"], scores[player], spreads[player]
+        assert values["games"] == len(points)
+        assert values["avg_pts"] == sum(points) / len(points)
+        assert values["median_pts"] == median(points)
+        assert values["sd_pts"] == pytest.approx(spread)
+        assert row["rank"] == 1 + sum(v < spread for v in spreads.values())
+        assert values["percentile"] == pytest.approx(
+            sum((v > spread) + 0.5 * (v == spread) for v in spreads.values()) / len(scores)
+        )
+    leader = games[shown[0]["keys"]["player"]]
+    records = []
+    for offset in range(0, len(leader), 50):
+        records += answer(Page(**page, page_size=50, drill=0, offset=offset))["support"]["records"]
+    assert [item["game"]["game_id"] for item in records] == ids(leader)
+
+
+def test_grid_floor_precedes_rest_bands_and_outcome_subtotals(restored_data):
+    # Compare each side's last game date before tipoff. An opener on
+    # either side has no comparable rest and needs a separate cell.
+    dates, previous, outcome = {}, {}, {}
+    for row in _chronological(raw(restored_data, "team_game_stats")):
+        key = row["game_id"], row["team_id"]
+        previous[key] = dates.get(row["team_id"])
+        dates[row["team_id"]] = row["game_date"]
+        outcome[key] = row["wl"]
+    games = defaultdict(list)
+    for row in raw(restored_data, "player_game_stats"):
+        games[int(row["player_id"])].append(row)
+    player, below = 1629628, 203954
+    assert len(games[player]) == 58 and len(games[below]) < 50
+    assert all(float(row["minutes"]) > 0 for row in games[player])
+    cells = defaultdict(list)
+    for row in games[player]:
+        key = row["game_id"], row["team_id"]
+        a, b = previous[key], previous[row["game_id"], row["opponent_team_id"]]
+        band = "Unknown" if not a or not b else "≥ 1" if a < b else "< 0" if a > b else "0 to < 1"
+        for label in [band, "All"]:
+            cells[outcome[key], label].append(row)
+    assert (len(cells["W", "All"]), len(cells["L", "All"])) == (26, 32)
+    q, _ = interpret(
+        "Break down PPG and FG% by rest advantage and wins or losses, including subtotals, "
+        "minimum 50 games in 2023–24"
+    )
+    body = q.model_dump(mode="json", exclude_defaults=True)
+    body["stages"][0]["player_ids"] = [player, below]
+    page = dict(request=body, generation=restored_data.name, page_size=50)
+    result = answer(Page(**page))
+    assert result["complete"] and len(result["rows"]) == len(cells) == 9
+    for i, row in enumerate(result["rows"]):
+        keys = row["keys"]
+        assert keys["player"] == player
+        sample = cells.pop((keys["outcome"], keys["rest_band"]))
+        assert row["values"]["games"] == len(sample)
+        assert row["values"]["avg_pts"] == total(sample, "pts") / len(sample)
+        assert row["values"]["fg_pct"] == total(sample, "fgm") / total(sample, "fga")
+        support = answer(Page(**page, drill=i))["support"]["records"]
+        assert [item["game"]["game_id"] for item in support] == ids(sample)
+    assert not cells
 
 
 def _chronological(rows):

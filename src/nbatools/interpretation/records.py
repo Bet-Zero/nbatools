@@ -189,7 +189,8 @@ def _record_words(text: str) -> str:
         # Unqualified volume over a set of actions is a sum of the
         # matching credits. Keep per-game and percentage wording explicit.
         if m := re.fullmatch(
-            r"(?:who led (teams|players)|(?:which|what) (teams|players) led) in (.+?)(?: top (\d+))?",
+            r"(?:who led (teams|players)|(?:which|what) (teams|players) led)"
+            r" in (.+?)(?: top (\d+))?",
             text,
         ):
             text = f"top {m[4] or '1'} {m[1] or m[2]} by {m[3]}"

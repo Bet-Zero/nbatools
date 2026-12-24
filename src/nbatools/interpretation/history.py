@@ -6,13 +6,12 @@ from nbatools.interpretation.context import _PERIOD
 from nbatools.interpretation.language import Clarification, Unsupported
 from nbatools.interpretation.measures import METRICS, STAT
 from nbatools.interpretation.studies import (
-    PERIOD_WORDS,
-    STATISTIC,
     _identity,
     _metric,
     _sample,
     _scope,
 )
+from nbatools.interpretation.study_words import PERIOD_WORDS, STATISTIC
 from nbatools.statistics.studies import GAME_MEASURES
 
 
