@@ -213,8 +213,6 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.researchTools > button + button { margin-inline-start: 16px }
-.researchTools > button { color: var(--text-secondary) }
 .matchupGrid { scroll-padding-inline-start: 58px; scroll-padding-top: 37px }
 .researchEvidence details summary { padding-block: 10px; cursor: pointer }
 .handoff .recognized { background: var(--bg-card); border-radius: 12px; padding: 12px; margin: 8px 0 }
@@ -250,3 +248,16 @@
 .log .wideTable:has(>.columnControls) thead th{padding-inline:6px}
 
 .researchPage .askLine .wording{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;padding-block:0;margin-block:6px}
+.researchCard.Context .cardSubject{padding:9px;border-radius:12px;background:var(--bg-page);margin-top:10px}
+.researchCard.Minimal .hero{padding-block:10px}
+.researchCard.Minimal .hero h2,.researchCard.Minimal .researchValue,.researchCard.Minimal .researchMetrics b{font-size:16px}
+.researchCard.Minimal .heroValue strong{font-size:23px;letter-spacing:-.4px}
+.researchCard.Minimal>p{font-size:13px;padding-top:8px}
+.researchCard.Minimal .researchMetrics{display:flex;flex-wrap:wrap;gap:3px 14px}
+.studyScale{display:grid;gap:8px;margin-top:10px}
+.studyScale b{color:var(--ink)}
+.researchTools>.explore>button{color:var(--text-secondary);margin-right:12px}
+.researchTools .subpanel{margin-top:8px}
+.columnControls button{background:none;border:0;cursor:pointer;color:var(--ink,var(--accent));min-height:44px}
+.columnControls button:disabled{opacity:.4;cursor:auto}
+.columnControls small{font-size:12px;color:var(--text-secondary)}

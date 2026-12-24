@@ -129,3 +129,98 @@ it("puts both operands on the card even when many measures separate them", () =>
   ])
     expect(screen.getByText(label)).toBeVisible();
 });
+
+it("compares the same metric with a weighted benchmark only when both bases are verified", () => {
+  const stages = [
+    {
+      name: "sample",
+      kind: "games",
+      season: "2024-25",
+      season_type: "Regular Season",
+      measures: ["fg_pct"],
+    },
+    {
+      name: "total",
+      kind: "summary",
+      source: "sample",
+      metrics: [
+        { id: "average", op: "mean", column: "fg_pct", weight: "total_fga" },
+        { id: "total_fga", op: "sum", column: "total_fga" },
+      ],
+    },
+    {
+      name: "comparison",
+      kind: "match",
+      mode: "benchmark",
+      left: "sample",
+      right: "total",
+      compute: [
+        {
+          id: "delta",
+          op: "difference",
+          args: ["sample.fg_pct", "total.average"],
+        },
+      ],
+    },
+  ];
+  const rate = {
+    label: "FG%",
+    unit: "fraction",
+    precision: 2,
+    denominator: "fga",
+  };
+  const result = {
+    request: { stages },
+    stages,
+    view: "comparison",
+    columns: {
+      "sample.fg_pct": rate,
+      "total.average": { ...rate, label: "average" },
+      "total.total_fga": { label: "Attempts", unit: "FGA", precision: 0 },
+      delta: { unit: "percentage points", precision: 2, label: "delta" },
+    },
+    complete: true,
+    membership_complete: true,
+    group_count: 1,
+    notes: [],
+    rows: [
+      {
+        labels: { player: "West" },
+        values: {
+          "sample.fg_pct": 0.4,
+          "total.average": 0.5,
+          "total.total_fga": 40,
+          delta: -10,
+        },
+        rate_inputs: { "sample.fg_pct": [2, 5] },
+        missing: [],
+        context: {},
+        evidence: { uncertain_measures: [], value_ranges: {} },
+      },
+    ],
+  } as unknown as StudyResult;
+  const { rerender } = render(
+    <StudyHeadline result={result} wording="Compare" style="Comparison" />,
+  );
+  const scale = screen.getByLabelText("Common scale");
+  expect(scale).toHaveTextContent("Selected · FG% · 40.00% · 5 FGA");
+  expect(scale).toHaveTextContent("Benchmark · FG% · 50.00% · 40 FGA");
+  expect(scale).toHaveTextContent("Benchmark · FG% higher");
+  expect(screen.getByText("2024-25 Regular Season")).toBeVisible();
+  expect(screen.getAllByText("40.00%")).toHaveLength(1);
+  expect(screen.getByText("-10.00 pp")).toBeVisible();
+  result.rows[0].values["total.total_fga"] = null;
+  rerender(
+    <StudyHeadline result={result} wording="Compare" style="Comparison" />,
+  );
+  expect(screen.queryByLabelText("Common scale")).toBeNull();
+  result.rows[0].values["total.total_fga"] = 40;
+  rerender(
+    <StudyHeadline
+      result={{ ...result, complete: false }}
+      wording="Compare"
+      style="Comparison"
+    />,
+  );
+  expect(screen.queryByLabelText("Common scale")).toBeNull();
+});

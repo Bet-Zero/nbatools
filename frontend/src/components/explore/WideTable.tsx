@@ -7,10 +7,14 @@ import Icon from "./Icon";
 export default function WideTable({
   children,
   owner,
+  className,
+  focusable = false,
   label,
 }: {
   children: ReactNode;
   owner: object;
+  className?: string;
+  focusable?: boolean;
   label: string;
 }) {
   const [left, move] = usePresentation(owner, "horizontal " + label, 0);
@@ -63,10 +67,10 @@ export default function WideTable({
       )}
       <div
         ref={viewport}
-        className="pan"
+        className={className || "pan"}
         role="region"
         aria-label={label}
-        tabIndex={limit > 1 ? 0 : undefined}
+        tabIndex={focusable || limit > 1 ? 0 : undefined}
         onScroll={(e) => move(e.currentTarget.scrollLeft)}
       >
         {children}

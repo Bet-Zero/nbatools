@@ -1,3 +1,4 @@
+import { featured, studyColumns } from "./studyCard";
 import type { GameResult, ResultRow, Game } from "../../api/search";
 import type {
   SearchResult,
@@ -47,10 +48,8 @@ const identity = (r: ResultRow) =>
   r.label || r.player_name || r.team_name || "All";
 
 function studyGrid(data: StudyResult): Grid {
-  const columns = Object.keys(data.columns);
-  const sorted = ["games", ...columns.filter((k) => k !== "games")].filter(
-    (k) => k in data.columns,
-  );
+  const sorted = studyColumns(data);
+  const primary = featured(data)[0];
   const alternatives = data.rows.some((r) => r.evidence.outcomes?.length);
   const stage = data.request.stages.find((x) => x.name === data.view);
   const ranked = !!stage?.rank;
@@ -121,7 +120,7 @@ function studyGrid(data: StudyResult): Grid {
       { name: "Group", fixed: true },
       ...sorted.map((k) => ({
         name: columnLabel(data, k) + " · " + data.columns[k].unit,
-        featured: k === stage?.rank?.column,
+        featured: k === primary,
         fixed: k === "games",
       })),
     ],

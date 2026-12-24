@@ -555,6 +555,7 @@ def test_named_study_benchmarks_preserve_full_league_and_exact_appearance_totals
     scoped = lookup("Tyrese Maxey FG% vs league average")
     assert scoped["sample.fg_pct"] == float(fg(group))
     assert scoped["baseline.average"] == pytest.approx(float(fg(players)))
+    assert scoped["baseline.total_fga"] == sum(int(p["fga"]) for p in players)
     assert scoped["delta"] == pytest.approx(float(100 * (fg(group) - fg(players))))
     assert lookup("Maxey FG% change from losses to wins")["difference"] == pytest.approx(
         float(100 * (fg(won) - fg(lost)))

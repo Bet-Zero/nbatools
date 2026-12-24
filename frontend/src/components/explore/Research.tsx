@@ -1,4 +1,8 @@
-import { useState, type ReactNode } from "react";
+import usePresentation from "../../hooks/usePresentation";
+import { Settings } from "../../hooks/preferences";
+import { studyScale } from "./studyCard";
+import { StyleChoices } from "./FormatMenu";
+import { useContext, useState, type ReactNode } from "react";
 import type { SearchResult, ResolvedRequest } from "../../api/study";
 import type { SearchPage } from "../../api/search";
 import { countData } from "../../lib/collection";
@@ -66,6 +70,88 @@ export default function Research({
   );
   const nested =
     r.drill != null || (study && r.request.stages.at(-1)?.name !== r.view);
+  const { prefs } = useContext(Settings);
+  const [card, choose] = usePresentation(r, "card", prefs.card);
+  const canCompare = study && !!studyScale(r);
+  const shown = card === "Comparison" && !canCompare ? "Classic" : card;
+  function tools(definition?: ReactNode) {
+    return (
+      <div className="researchTools">
+        <div className="explore">
+          <button
+            aria-expanded={panel === "counted"}
+            onClick={() => show("counted")}
+          >
+            What counted?
+          </button>
+          <button
+            onClick={() => show("follow")}
+            aria-expanded={panel === "follow"}
+          >
+            <Icon name="follow" size={16} /> Follow up
+          </button>
+        </div>
+        {panel === "counted" &&
+          (definition ||
+            (!study && r.matchup && (
+              <section className="subpanel">
+                <h3>What counted?</h3>
+                <p>
+                  {r.matchup.finals} finals in scope · {r.matchup.eligible}{" "}
+                  verified games counted · {r.matchup.excluded ?? 0} excluded ·{" "}
+                  {r.matchup.unresolved} unresolved.
+                </p>
+                <p>
+                  Both teams must report the same game with opposite results.
+                  Each meeting counts once.
+                </p>
+                {r.notes.map((n) => (
+                  <p key={n}>{n}</p>
+                ))}
+              </section>
+            )))}
+        <div className="explore">
+          {panel === "follow" &&
+            (pairEditor ||
+              (study ? (
+                <QuickStudy
+                  initial={r.request}
+                  view={r.view}
+                  apply={apply}
+                  edit={edit}
+                  cancel={close}
+                />
+              ) : (
+                <form
+                  className="subpanel"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const next = follow(r.request, text);
+                    if (next) apply(next);
+                    else
+                      fail(
+                        "Choose an outcome or a measure, or edit all conditions in Guided.",
+                      );
+                  }}
+                >
+                  <label>
+                    Follow up
+                    <input
+                      value={text}
+                      onChange={(e) => type(e.target.value)}
+                    />
+                  </label>
+                  <button>Apply</button>
+                  <button type="button" onClick={edit}>
+                    Guided search
+                  </button>
+                  {problem && <p role="alert">{problem}</p>}
+                </form>
+              )))}
+        </div>
+      </div>
+    );
+  }
   const label = study
     ? nested
       ? "Viewing " + readable(r.view)
@@ -122,13 +208,36 @@ export default function Research({
       </div>
       <div className="layout">
         <div className="explore">
-          <article className="answerCard">
+          <article className={"answerCard researchCard " + shown}>
             {study ? (
-              <StudyHeadline result={r} wording={summary} />
+              <StudyHeadline result={r} wording={summary} style={shown} />
             ) : r.matchup && r.drill == null ? (
               <MatchupHeadline result={r} />
             ) : (
               <GameHeadline result={r} />
+            )}
+            {shown === "Context" && (
+              <div className="differences">
+                {study ? (
+                  r.stages.map((s, i) => (
+                    <div key={s.name}>
+                      {i + 1}. {readable(s.name)} · {s.groups}{" "}
+                      {s.groups === 1 ? "group" : "groups"}
+                      {s.complete ? "" : " · Partial"}
+                    </div>
+                  ))
+                ) : r.matchup ? (
+                  <>
+                    {r.matchup.eligible} counted · {r.matchup.finals} finals ·{" "}
+                    {r.matchup.unresolved} unresolved
+                  </>
+                ) : (
+                  <>
+                    {r.qualified} qualifying of {r.matched} matched ·{" "}
+                    {r.group_count} {r.group_count === 1 ? "group" : "groups"}
+                  </>
+                )}
+              </div>
             )}
             <footer>
               <small>Data through {r.cutoff}</small>
@@ -171,6 +280,11 @@ export default function Research({
               <section className="subpanel">
                 <button onClick={edit}>Edit search</button>
                 <button onClick={() => show("question")}>Edit question</button>
+                <StyleChoices
+                  card={card}
+                  style={choose}
+                  canCompare={canCompare}
+                />
                 {manage}
                 {steps.length > 0 && (
                   <>
@@ -214,82 +328,25 @@ export default function Research({
             </div>
           )}
           {study ? (
-            <StudyAnswer result={r} onOpen={onOpen} onPage={onPage} compact />
+            <StudyAnswer
+              result={r}
+              onOpen={onOpen}
+              onPage={onPage}
+              tools={tools}
+            />
           ) : r.matchup && r.drill == null ? (
-            <Matchups result={r} apply={apply} onPage={onPage} />
+            <>
+              <Matchups result={r} apply={apply} onPage={onPage} />
+              {tools()}
+            </>
           ) : (
-            <GameAnswer result={r} onOpen={onOpen} onPage={onPage} compact />
+            <GameAnswer
+              result={r}
+              onOpen={onOpen}
+              onPage={onPage}
+              tools={tools}
+            />
           )}
-          <div className="explore researchTools">
-            {pairEditor && (
-              <button
-                aria-expanded={panel === "counted"}
-                onClick={() => show("counted")}
-              >
-                What counted?
-              </button>
-            )}
-            <button
-              onClick={() => show("follow")}
-              aria-expanded={panel === "follow"}
-            >
-              <Icon name="follow" size={16} /> Follow up
-            </button>
-            {!study && r.matchup && panel === "counted" && (
-              <section className="subpanel">
-                <h3>What counted?</h3>
-                <p>
-                  {r.matchup.finals} finals in scope · {r.matchup.eligible}{" "}
-                  verified games counted · {r.matchup.excluded ?? 0} excluded ·{" "}
-                  {r.matchup.unresolved} unresolved.
-                </p>
-                <p>
-                  Both teams must report the same game with opposite results.
-                  Each meeting counts once.
-                </p>
-                {r.notes.map((n) => (
-                  <p key={n}>{n}</p>
-                ))}
-              </section>
-            )}
-            {panel === "follow" &&
-              (pairEditor ||
-                (study ? (
-                  <QuickStudy
-                    initial={r.request}
-                    view={r.view}
-                    apply={apply}
-                    edit={edit}
-                    cancel={close}
-                  />
-                ) : (
-                  <form
-                    className="subpanel"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const next = follow(r.request, text);
-                      if (next) apply(next);
-                      else
-                        fail(
-                          "Choose an outcome or a measure, or edit all conditions in Guided.",
-                        );
-                    }}
-                  >
-                    <label>
-                      Follow up
-                      <input
-                        value={text}
-                        onChange={(e) => type(e.target.value)}
-                      />
-                    </label>
-                    <button>Apply</button>
-                    <button type="button" onClick={edit}>
-                      Guided search
-                    </button>
-                    {problem && <p role="alert">{problem}</p>}
-                  </form>
-                )))}
-          </div>
         </div>
       </div>
     </div>

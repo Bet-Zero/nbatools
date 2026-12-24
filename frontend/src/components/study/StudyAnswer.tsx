@@ -1,3 +1,6 @@
+import type { ReactNode } from "react";
+import WideTable from "../explore/WideTable";
+import { featured, studyColumns } from "../explore/studyCard";
 import { BoxLink } from "../explore/Games";
 import SourceRecord from "./SourceRecord";
 import type { SearchPage } from "../../api/search";
@@ -16,7 +19,7 @@ import ResultShell from "../results/primitives/ResultShell";
 import styles from "./Study.module.css";
 
 type Props = {
-  compact?: boolean;
+  tools?: (definition: ReactNode) => ReactNode;
   result: StudyResult;
   onOpen: (page: SearchPage) => void;
   onPage: (page: SearchPage) => void;
@@ -141,11 +144,12 @@ function Evidence({
 
 export default function StudyAnswer({
   result: r,
-  compact,
+  tools,
   onBack,
   onOpen,
   onPage,
 }: Props) {
+  const compact = !!tools;
   const page = {
     request: r.request,
     generation: r.generation,
@@ -171,18 +175,20 @@ export default function StudyAnswer({
       : note.keys.length === 1
         ? (nouns[note.keys[0]] ?? "group")
         : "group";
+  const primary = compact ? featured(r)[0] : undefined;
   const preferred = [
     ranking?.column,
     ...(ranking?.percentile ? ["percentile"] : []),
     ...(current.compute ?? []).map((f) => f.id),
   ];
-  const columns = [
-    ...new Set([
-      ...(compact && r.columns.games ? ["games"] : []),
-      ...preferred.filter((v): v is string => !!v),
-      ...Object.keys(r.columns),
-    ]),
-  ];
+  const columns = compact
+    ? studyColumns(r)
+    : [
+        ...new Set([
+          ...preferred.filter((v): v is string => !!v),
+          ...Object.keys(r.columns),
+        ]),
+      ];
   const inspect = (i: number) => onOpen({ ...page, drill: i });
   const move = (offset: number) =>
     onPage({ ...page, offset, drill: r.drill ?? undefined });
@@ -333,19 +339,13 @@ export default function StudyAnswer({
             </Button>
           </div>
         )}
-        {compact && (
-          <details className={styles.section}>
-            <summary>What counted?</summary>
-            <div className={styles.stack}>{definitions}</div>
-          </details>
-        )}
         {!compact && definitions}
         {!!r.rows.length && (
-          <div
+          <WideTable
+            owner={r}
+            focusable
             className={styles.scroll}
-            role="region"
-            aria-label="Grouped values"
-            tabIndex={0}
+            label="Grouped values"
           >
             <table>
               <thead>
@@ -355,7 +355,11 @@ export default function StudyAnswer({
                     {note.keys.map(readable).join(" · ") || "Group"}
                   </th>
                   {columns.map((k) => (
-                    <th scope="col" key={k}>
+                    <th
+                      scope="col"
+                      key={k}
+                      className={k === primary ? styles.feature : undefined}
+                    >
                       {columnLabel(r, k)}
                       <small>{r.columns[k].unit}</small>
                     </th>
@@ -435,7 +439,10 @@ export default function StudyAnswer({
                           ))}
                       </th>
                       {columns.map((k) => (
-                        <td key={k}>
+                        <td
+                          key={k}
+                          className={k === primary ? styles.feature : undefined}
+                        >
                           <Value r={r} row={row} k={k} />
                         </td>
                       ))}
@@ -444,7 +451,7 @@ export default function StudyAnswer({
                 })}
               </tbody>
             </table>
-          </div>
+          </WideTable>
         )}
         {!compact && r.rows.length === 1 && r.rows[0].evidence.outcomes && (
           <details className={styles.section}>
@@ -554,9 +561,13 @@ export default function StudyAnswer({
             </label>
           </nav>
         )}
-        <small>
-          Through {r.cutoff} · {r.generation}
-        </small>
+        {tools ? (
+          tools(<div className={styles.stack}>{definitions}</div>)
+        ) : (
+          <small>
+            Through {r.cutoff} · {r.generation}
+          </small>
+        )}
       </section>
     </ResultShell>
   );

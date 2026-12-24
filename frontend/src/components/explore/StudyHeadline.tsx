@@ -6,6 +6,7 @@ import {
   bounds,
   histories,
 } from "../../lib/studyDisplay";
+import { featured, studyScale, studyPeriod, studyLabel } from "./studyCard";
 import { readable } from "../../lib/studies";
 
 function cell(r: StudyResult, row: StudyRow, k: string) {
@@ -28,35 +29,8 @@ function cell(r: StudyResult, row: StudyRow, k: string) {
     return value.toFixed(1);
   return format(value, c.unit, c.precision);
 }
-function feature(r: StudyResult) {
-  const stage = r.request.stages.find((s) => s.name === r.view)!;
-  const columns = Object.keys(r.columns);
-  const formulas = stage.compute ?? [];
-  // A winning margin needs the two sides of the comparison, even if a
-  // matched stage has dozens of intervening source columns.
-  const main = formulas.find((m) => m.id === stage.rank?.column) ?? formulas[0];
-  const operands =
-    main?.args?.filter((x): x is string => typeof x === "string") ?? [];
-  const preferred = [
-    stage.rank?.column,
-    main?.id,
-    ...operands,
-    ...formulas.map((m) => m.id),
-    ...columns.filter((k) => k.endsWith(".games")),
-    ...(stage.kind === "games" || stage.kind === "ratings"
-      ? stage.measures
-      : []),
-  ];
-  return [...new Set([...preferred, ...columns])].filter(
-    (k): k is string =>
-      !!k &&
-      !!r.columns[k] &&
-      !["first_date", "last_date", "games"].includes(k),
-  );
-}
-
 function headlineLabel(r: StudyResult, key: string) {
-  const label = columnLabel(r, key);
+  const label = studyLabel(r, key);
   const unit = r.columns[key].unit;
   const formula = r.request.stages
     .find((stage) => stage.name === r.view)
@@ -73,9 +47,11 @@ function headlineLabel(r: StudyResult, key: string) {
 export default function StudyHeadline({
   result: r,
   wording,
+  style = "Classic",
 }: {
   result: StudyResult;
   wording: string;
+  style?: string;
 }) {
   const at = r.stages.findIndex((s) => s.name === r.view);
   const stage = r.request.stages[at];
@@ -98,8 +74,13 @@ export default function StudyHeadline({
         : r.group_count <= 3 && !rank
           ? r.rows
           : [];
-  const keys = feature(r);
-  const step = readable(r.view);
+  const keys = featured(r);
+  const scale = style === "Comparison" ? studyScale(r) : undefined;
+  const timeframe = studyPeriod(r);
+  const step =
+    stage.kind === "match" && stage.mode === "benchmark"
+      ? "Benchmark comparison"
+      : readable(r.view);
   const unsafe = !r.complete;
   const label = !r.membership_complete
     ? "Qualifying groups may change"
@@ -117,6 +98,7 @@ export default function StudyHeadline({
         <h4>
           {step} · {sample}
         </h4>
+        {timeframe && <small>{timeframe}</small>}
         {unsafe && <p className="caution">Partial coverage · {label}</p>}
         {!r.group_count ? (
           <h2>{r.complete ? "No qualifying groups" : "No confirmed groups"}</h2>
@@ -136,7 +118,7 @@ export default function StudyHeadline({
                 );
             const count = row.values.games;
             return (
-              <div key={i}>
+              <div key={i} className="cardSubject">
                 <h2>{name(row)}</h2>
                 {count != null && (
                   <small>
@@ -168,28 +150,31 @@ export default function StudyHeadline({
                   </div>
                 ) : (
                   <div className="researchMetrics">
-                    {values.slice(0, 5).map((k) => (
-                      <div key={k}>
-                        <small>{headlineLabel(r, k)}</small>{" "}
-                        <b>{cell(r, row, k)}</b>
-                        {row.rate_inputs[k] && (
-                          <small>
-                            {" "}
-                            ·{" "}
-                            {row.rate_inputs[k]
-                              .map(
-                                (v, i) =>
-                                  row.evidence.rate_ranges?.[k]?.[i]?.join(
-                                    "–",
-                                  ) ??
-                                  v ??
-                                  "?",
-                              )
-                              .join(" / ")}
-                          </small>
-                        )}
-                      </div>
-                    ))}
+                    {values
+                      .slice(0, 5)
+                      .filter((k) => !scale?.covered.includes(k))
+                      .map((k) => (
+                        <div key={k}>
+                          <small>{headlineLabel(r, k)}</small>{" "}
+                          <b>{cell(r, row, k)}</b>
+                          {row.rate_inputs[k] && (
+                            <small>
+                              {" "}
+                              ·{" "}
+                              {row.rate_inputs[k]
+                                .map(
+                                  (v, i) =>
+                                    row.evidence.rate_ranges?.[k]?.[i]?.join(
+                                      "–",
+                                    ) ??
+                                    v ??
+                                    "?",
+                                )
+                                .join(" / ")}
+                            </small>
+                          )}
+                        </div>
+                      ))}
                   </div>
                 )}
                 {stage.compute?.some(
@@ -221,6 +206,25 @@ export default function StudyHeadline({
               </div>
             );
           })
+        )}
+        {scale && (
+          <section className="studyScale" aria-label="Common scale">
+            {scale.bars.map((b) => (
+              <div key={b.label}>
+                <small>
+                  {b.label} · <b>{b.value}</b> · {b.count}
+                </small>
+                <span className="barTrack">
+                  <span
+                    style={{ marginLeft: b.start + "%", width: b.size + "%" }}
+                  />
+                </span>
+              </div>
+            ))}
+            <small>
+              Common scale {scale.range} · {scale.direction}
+            </small>
+          </section>
         )}
       </div>
       <p>{wording}</p>

@@ -423,7 +423,10 @@ def _metrics(words, calendar, minimum):
                 name="baseline",
                 by=keys,
                 source="sample",
-                metrics=[dict(id="average", op="mean", column=col, weight=weight)],
+                metrics=[
+                    dict(id="average", op="mean", column=col, weight=weight),
+                    dict(id=weight, op="sum", column=weight),
+                ],
             )
         else:
             if not steps:
@@ -542,6 +545,20 @@ def _opponent_set(text, notes):
     ]
 
 
+def _named(stages):
+    # One named subject in a single study is a lookup. The implicit order
+    # for league boards would otherwise suggest a first-place finish.
+    rank = stages[-1].get("rank")
+    if (
+        rank
+        and not rank.get("top")
+        and not rank.get("percentile")
+        and stages[0].get("by") == ["player"]
+    ):
+        del stages[-1]["rank"]
+    return stages
+
+
 def _named_comparison(text, notes, resolver):
     """Keep the identity on both sides and the baseline in the second operand."""
     text = re.sub(r"^(?:what (?:was|is)|show(?: me)?|compare) ", "", text)
@@ -565,7 +582,7 @@ def _named_comparison(text, notes, resolver):
     player = _identity(name, resolver)
     for stage in stages[:2]:
         stage["player_ids"] = [player]
-    return stages
+    return _named(stages)
 
 
 def _named_measure(words, calendar, minimum, resolver):
@@ -603,7 +620,7 @@ def _named_measure(words, calendar, minimum, resolver):
     for stage in stages:
         if stage["kind"] == "games" and stage["name"] != "population":
             stage["player_ids"] = [player]
-    return stages
+    return _named(stages)
 
 
 def _league(words, calendar, minimum, notes):

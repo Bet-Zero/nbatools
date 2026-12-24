@@ -1323,6 +1323,7 @@ def test_combined_league_shot_accuracy_excludes_zero_attempts_only_from_denomina
     request = translate("FG% vs league average in 2023-24")
     table = run(monkeypatch, frame, *request.stages).tables["relative"]
     assert list(table.values["baseline.average"]) == pytest.approx([10 / 17] * 3)
+    assert list(table.values["baseline.total_fga"]) == [17] * 3
     assert table.values["sample.fg_pct"][0] == pytest.approx(10 / 12)
     assert table.values["sample.fg_pct"][1] == 0
     assert pd.isna(table.values["sample.fg_pct"][2])

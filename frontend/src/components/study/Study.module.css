@@ -242,3 +242,13 @@
     padding: var(--space-2);
   }
 }
+
+.scroll :is(th,td).feature {
+  background: var(--accent-muted);
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
+}
+
+.scroll td.feature {
+  border-inline: 1px solid var(--border-subtle);
+}

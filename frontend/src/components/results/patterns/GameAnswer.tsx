@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import catalog from "../../../api/statLines.json";
 import type { ColumnId } from "../../../api/search";
 import {
@@ -510,7 +511,7 @@ function title(result: GameResult) {
 }
 
 interface Props {
-  compact?: boolean;
+  tools?: (definition: ReactNode) => ReactNode;
   result: GameResult;
   onOpen: (page: SearchPage) => void;
   onPage: (page: SearchPage) => void;
@@ -522,7 +523,7 @@ export default function GameAnswer({
   onOpen,
   onPage,
   onBack,
-  compact,
+  tools,
 }: Props) {
   const {
     request,
@@ -752,21 +753,7 @@ export default function GameAnswer({
             </Button>
           </div>
         )}
-        {compact ? (
-          <details className={styles.definition}>
-            <summary>What counted?</summary>
-            {notes}
-            <p>{describeScope(request, result.identities)}</p>
-            <p>
-              {counts(result, matched)} matched · {counts(result, qualified)}{" "}
-              qualifying
-            </p>
-            <p>
-              {rateBasis[metric]} · Through {result.cutoff} ·{" "}
-              {result.generation}
-            </p>
-          </details>
-        ) : (
+        {!tools && (
           <>
             {warnFirst && notes}
             <ResultHero
@@ -873,9 +860,7 @@ export default function GameAnswer({
                   Small sample · Some rows cover fewer than five games.
                 </p>
               )}
-            {!compact && (
-              <ResultActions result={result} graphic={title(result)} />
-            )}
+            <ResultActions result={result} graphic={title(result)} />
           </>
         )}
         {((log?.preview && log.games.length < log.group.sample.performances) ||
@@ -985,7 +970,24 @@ export default function GameAnswer({
           </nav>
         )}
         <p className={styles.hint}>Data version {generation}</p>
-        {!compact && <RawJsonToggle data={result} />}
+        {tools ? (
+          tools(
+            <section className={styles.definition}>
+              {notes}
+              <p>{describeScope(request, result.identities)}</p>
+              <p>
+                {counts(result, matched)} matched · {counts(result, qualified)}{" "}
+                qualifying
+              </p>
+              <p>
+                {rateBasis[metric] && rateBasis[metric] + " · "}Through{" "}
+                {result.cutoff} · {result.generation}
+              </p>
+            </section>,
+          )
+        ) : (
+          <RawJsonToggle data={result} />
+        )}
       </section>
     </ResultShell>
   );

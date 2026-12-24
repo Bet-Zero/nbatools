@@ -228,3 +228,14 @@ def test_competition_comparisons_preserve_independent_minimums_and_named_subject
     ).stages
     assert first.minimums[0].minimum == second.minimums[0].minimum == 10
     assert first.steps[0].wl == "L" and second.steps[0].wl == "W" and improvement.rank.top == 1
+
+
+def test_named_benchmarks_include_the_weight_and_do_not_imply_a_league_rank():
+    sample, population, benchmark, relative = read("Avery FG% vs league average in 2025-26").stages
+    assert sample.player_ids == (10,) and not population.player_ids
+    assert benchmark.metrics[0].weight == benchmark.metrics[1].column == "total_fga"
+    assert benchmark.metrics[1].op == "sum"
+    assert relative.rank is None
+    assert read("Avery scoring change from losses to wins in 2025-26").stages[-1].rank is None
+    assert read("Avery assists per 36 minutes in 2025-26").stages[0].rank is None
+    assert read("Top 10 FG% above league average in 2025-26").stages[-1].rank.top == 10

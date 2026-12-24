@@ -1,3 +1,4 @@
+import WideTable from "../../explore/WideTable";
 import {
   Fragment,
   useState,
@@ -160,8 +161,7 @@ export default function ResultTable<Row>({
           column.numeric && styles.numeric,
           isHighlighted && styles.highlightCell,
           column.nowrap === false && styles.allowWrap,
-          column.mobilePriority === "secondary" &&
-            styles.mobileSecondaryColumn,
+          column.mobilePriority === "secondary" && styles.mobileSecondaryColumn,
           isHeader ? column.headerClassName : column.cellClassName,
           column.className,
         )}
@@ -175,12 +175,12 @@ export default function ResultTable<Row>({
 
   return (
     <div className={joinClassNames(styles.tableFrame, className)}>
-      <div
-        role="region"
-        aria-label={
+      <WideTable
+        owner={rows}
+        focusable
+        label={
           ariaLabel ? `${ariaLabel} scroll area` : "Scrollable results table"
         }
-        tabIndex={0}
         className={styles.tableScroll}
       >
         <table className={styles.table} aria-label={ariaLabel}>
@@ -218,10 +218,7 @@ export default function ResultTable<Row>({
               {footerRows.map((footer) => (
                 <tr
                   key={footer.key}
-                  className={joinClassNames(
-                    styles.footerRow,
-                    footer.className,
-                  )}
+                  className={joinClassNames(styles.footerRow, footer.className)}
                 >
                   {columns.map((column, columnIndex) => {
                     const value =
@@ -235,7 +232,7 @@ export default function ResultTable<Row>({
             </tfoot>
           )}
         </table>
-      </div>
+      </WideTable>
       {capped && rowLimit && (
         <button
           type="button"
