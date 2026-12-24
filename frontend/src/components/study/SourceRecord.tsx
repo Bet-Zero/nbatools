@@ -151,33 +151,39 @@ function fields(
 export default function SourceRecord({
   record,
   game: g,
+  compact = false,
 }: {
   record: Support;
   game: Game;
+  compact?: boolean;
 }) {
   const { action, context } = record;
   return (
     <>
-      <div>
-        {g.team_abbr} vs {g.opponent_team_abbr} · {g.venue}
-        {!g.stats?.period && " · Final " + g.wl} · #{g.game_id}
-      </div>
+      {!compact && (
+        <div>
+          {g.team_abbr} vs {g.opponent_team_abbr} · {g.venue}
+          {!g.stats?.period && " · Final " + g.wl} · #{g.game_id}
+        </div>
+      )}
       {action ? <EventLine action={action} game={g} /> : <BoxLine game={g} />}
       {context && Object.keys(context).length > 0 && (
         <div>{fields(context)}</div>
       )}
-      <details>
-        <summary>
-          {action ? "Action credits and IDs" : "Box score and IDs"}
-        </summary>
-        {fields({
-          ...g.stats,
-          team_id: g.team_id,
-          opponent_id: g.opponent_team_id,
-          player_id: g.player_id,
-          ...action,
-        })}
-      </details>
+      {!compact && (
+        <details>
+          <summary>
+            {action ? "Action credits and IDs" : "Box score and IDs"}
+          </summary>
+          {fields({
+            ...g.stats,
+            team_id: g.team_id,
+            opponent_id: g.opponent_team_id,
+            player_id: g.player_id,
+            ...action,
+          })}
+        </details>
+      )}
     </>
   );
 }

@@ -95,7 +95,7 @@ export default function GameDetails({
   game,
   request,
 }: {
-  id: string;
+  id?: string;
   game: Game;
   request: GameRequest;
 }) {
@@ -126,13 +126,8 @@ export default function GameDetails({
   const other = Object.keys(stats)
     .filter((key) => stats[key] != null && !main.includes(key))
     .sort();
-  return (
-    <section id={id} aria-label="Game details" className={styles.gameDetails}>
-      <h3>
-        {game.player_name && game.player_name + " · "}
-        {game.team_abbr} vs {game.opponent_team_abbr} ·{" "}
-        {period ? periods[period] : sources[basis]}
-      </h3>
+  const selected = (
+    <>
       {facts(stats, main, period)}
       {game.participants?.map((player) => (
         <NamedPlayer
@@ -141,6 +136,17 @@ export default function GameDetails({
           player={player}
         />
       ))}
+    </>
+  );
+  if (!id) return <div className={styles.gameDetails}>{selected}</div>;
+  return (
+    <section id={id} aria-label="Game details" className={styles.gameDetails}>
+      <h3>
+        {game.player_name && game.player_name + " · "}
+        {game.team_abbr} vs {game.opponent_team_abbr} ·{" "}
+        {period ? periods[period] : sources[basis]}
+      </h3>
+      {selected}
       {other.length > 0 && (
         <details>
           <summary>Other recorded stats</summary>

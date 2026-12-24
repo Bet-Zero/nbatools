@@ -13,6 +13,9 @@ import {
 } from "react";
 import { fetchBox, type GameBox } from "../../api/client";
 import type { Game, GameResult, GameRequest } from "../../api/search";
+import type { Support } from "../../api/study";
+import GameDetails from "../results/patterns/GameDetails";
+import SourceRecord from "../study/SourceRecord";
 import { describeScope } from "../../lib/search";
 
 import {
@@ -71,6 +74,7 @@ type GameOrigin =
       generation: string;
       request: Pick<GameRequest, "season" | "season_type">;
       caption: string;
+      records: Support[];
     };
 
 export function BoxLink({
@@ -153,6 +157,12 @@ export function Box({
   const [error, fail] = useState("");
   const g = games[index],
     fields = categories[tab];
+  // Match the exact selected evidence object. A game can contain several
+  // actions, participants and even different stages of this calculation.
+  const evidence =
+    "records" in result
+      ? result.records.find((item) => item.game === g)
+      : undefined;
   const teams =
     box?.teams
       .slice()
@@ -297,8 +307,19 @@ export function Box({
                 .replace("matched_test", "Matched")}{" "}
               {v}
             </span>
-          ))}{" "}
-        · Game {g.game_id}
+          ))}
+        {"caption" in result
+          ? evidence && (
+              <div>
+                <SourceRecord record={evidence} game={g} compact />
+              </div>
+            )
+          : !result.matchup && (
+              <GameDetails game={g} request={result.request} />
+            )}
+        <div>
+          <small>Game {g.game_id}</small>
+        </div>
       </details>
       {error ? (
         <p role="alert">

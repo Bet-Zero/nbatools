@@ -116,6 +116,7 @@ function Evidence({
   position,
   current,
   navigation,
+  records,
   pageOnly,
   returnTo,
 }: {
@@ -125,6 +126,7 @@ function Evidence({
   position: number;
   current: boolean;
   navigation: ReturnType<ReturnType<typeof evidenceGames>>;
+  records: Support[];
   pageOnly: boolean;
   returnTo: (position: number) => void;
 }) {
@@ -150,6 +152,7 @@ function Evidence({
           result={{
             generation: result.generation,
             request: stage,
+            records,
             caption:
               record.stage +
               " · " +
@@ -631,6 +634,7 @@ export default function StudyAnswer({
                       : returned?.position === r.offset + i
                   }
                   navigation={navigation(record)}
+                  records={records ?? []}
                   pageOnly={(records?.length ?? 0) !== total}
                   returnTo={returnTo}
                 />

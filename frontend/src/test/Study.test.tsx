@@ -4,6 +4,7 @@ import type { StudyResult, StudyRequest } from "../api/study";
 import { examples, newStudy } from "../components/study/examples";
 import StudyBuilder from "../components/study/StudyBuilder";
 import StudyAnswer from "../components/study/StudyAnswer";
+import SourceRecord from "../components/study/SourceRecord";
 import {
   budgetError,
   validRequest,
@@ -488,6 +489,15 @@ it("presents overtime actions, passer identities, order and scores through expor
   expect(
     JSON.parse(report(data, "json")).result.support.records[0].action.period,
   ).toBe(6);
+  const play = data.support.records[0];
+  const { container } = render(
+    <SourceRecord record={play} game={play.game!} compact />,
+  );
+  expect(container).toHaveTextContent("OT2 · 1:04.20 left · Left Corner 3 made");
+  expect(container).toHaveTextContent("Assisted by Quinn Ash");
+  expect(container).toHaveTextContent("Before play · Home 112–107 away");
+  expect(container).toHaveTextContent("Home 112–110 away · Action #802");
+  expect(container.querySelector("details")).toBeNull();
 });
 
 it("keeps a disputed sample conditional in details and every export", () => {
