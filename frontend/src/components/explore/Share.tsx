@@ -27,6 +27,7 @@ type Logs = {
 };
 type Props = Source & {
   result: SearchResult;
+  english?: string;
   wording: string;
   logs?: Logs;
   close: () => void;
@@ -427,6 +428,7 @@ export function ShareGames({
 
 export default function Share({
   result,
+  english,
   wording,
   logs,
   close,
@@ -495,7 +497,11 @@ export default function Share({
         />
       )}
       <hr />
-      <CopyButton label="Copy search" text={wording} />
+      {english ? (
+        <CopyButton label="Copy search" text={english} />
+      ) : (
+        <CopyButton label="Copy summary" text={wording} />
+      )}
       <CopyButton
         label="Copy definition"
         text={definitionText(result.request)}

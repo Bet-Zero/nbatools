@@ -7,11 +7,12 @@ import Share from "./explore/Share";
 import { evidence } from "./explore/evidence";
 import PageActions from "./PageActions";
 
-type Props = { result: SearchResult; graphic?: ReactNode };
+type Props = { result: SearchResult; graphic?: ReactNode; english?: string };
 
 export function FullSelection({
   result,
   graphic,
+  english,
   close,
 }: Props & { close: () => void }) {
   const [data, set] = useState(result);
@@ -85,7 +86,13 @@ export function FullSelection({
     );
   const selection = evidence(data);
   const share = (
-    <Share {...selection} result={result} data={data} close={close} />
+    <Share
+      {...selection}
+      english={english}
+      result={result}
+      data={data}
+      close={close}
+    />
   );
   return graphic ? (
     <div className="explore">

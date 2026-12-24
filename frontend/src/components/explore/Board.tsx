@@ -351,6 +351,7 @@ export default function Board({
                     : undefined
                 }
                 wording={wording}
+                english={english}
                 label={
                   heading +
                   (sort

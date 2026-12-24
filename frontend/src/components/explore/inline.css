@@ -216,3 +216,6 @@
 .researchTools > button { color: var(--text-secondary) }
 .matchupGrid { scroll-padding-inline-start: 58px; scroll-padding-top: 37px }
 .researchEvidence details summary { padding-block: 10px; cursor: pointer }
+.handoff .recognized { background: var(--bg-card); border-radius: 12px; padding: 12px; margin: 8px 0 }
+.handoff .recognized pre { white-space: pre-wrap; font-size: 13px; overflow-wrap: anywhere }
+.handoff .recognized summary { cursor: pointer; min-height: 36px }

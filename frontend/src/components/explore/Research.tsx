@@ -151,7 +151,11 @@ export default function Research({
             </footer>
             {panel === "share" &&
               (countData(r).total > 0 ? (
-                <FullSelection result={r} close={close} />
+                <FullSelection
+                  result={r}
+                  english={nested ? undefined : english}
+                  close={close}
+                />
               ) : (
                 <div className="subpanel">
                   <PageActions result={r} />

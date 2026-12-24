@@ -32,6 +32,7 @@ type Props = {
   refresh: () => void;
   manage?: React.ReactNode;
   wording: string;
+  english?: string;
   bookmarked: boolean;
   ask: (query: string) => void;
   steps: { title: string; go: () => void }[];
@@ -217,6 +218,7 @@ export default function Inline({
   edit,
   back,
   ask,
+  english,
   wording,
   steps,
   bookmarked,
@@ -423,6 +425,7 @@ export default function Inline({
             <Share
               result={result}
               wording={wording}
+              english={english ?? wording}
               label="Split summary"
               close={() => menu("share")}
               data={{
