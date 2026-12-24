@@ -96,8 +96,20 @@ Both transports share safe errors, deadlines, input limits and rate controls.
   HTTP 409. A version never selects storage.
   `{"identities":{"season":"2025-26","season_type":"Regular Season"}}`
   returns bounded names and IDs for the form.
+- `{"interpret":"…"}` on the same endpoint resolves wording for review without
+  executing a search. `{"box":{…}}` checks the generation, season, season type
+  and game ID before returning a paired final box. Optional `include_inactive`
+  checks additional participation evidence. Neither operation writes data.
+- A study page can supply `order_by` with an available column, prefixed by
+  `-` for descending. Sorting precedes paging, with unknowns last. Use each
+  row's original `drill_index` to inspect it. Sorting leaves ranks, upstream
+  results and eligibility unchanged.
 - `POST /query` takes `{"query":"…"}`. Both modes share the generation,
-  Detroit request day, execution, deadline and response. Unresolved meaning
+  Detroit request day, execution, deadline and response. Both accept an optional
+  `page_size` of 1–50 (default 20). The browser requests 25 by default and
+  combines two bounded responses for a 100-row page. Full exports collect
+  pages serially, checking generation, cutoff, definition, scope and offsets.
+  Ambiguity or an unsupported question
   returns `clarification` or `unsupported`. Invalid inputs and missing sources
   use `validation_error` and `missing_evidence`. See `/routes` for the request schema.
 - Stored feedback uses separate credentials and is disabled by default. Admin

@@ -172,6 +172,11 @@ and any rate that needs them are unavailable for the current slice.
   qualifying events. The second game has no such events. Matched on/off
   intervals are available in the first two games. The double-overtime game's
   stint differentials disagree with the player boxes, so withhold on/off there.
+  For shared minutes, match both teammates in **every** requested game.
+  Intersect their verified elapsed intervals before converting deciseconds to
+  minutes. “On the floor without” counts only the first player's time outside
+  the second player's shifts. Include a matched game with zero qualifying
+  time. Whole-shift points and differentials cannot be assigned to the overlap.
   Season lineup comparisons use actual five-player units, unit minutes and
   published rates. A unit's game log cannot be derived from its season totals.
 
@@ -189,7 +194,25 @@ wins and losses. Unless specified, the minimum is one appearance or team game
 with no attempt floor. Apply explicit game minimums per subject before ordinary
 splits and per subject-season on season boards. A rolling attempt minimum belongs
 to each window. Ranks use full precision, share a tie position and skip the
-corresponding following positions. Limits change only the displayed rows.
+corresponding following positions. A requested top or bottom rank includes
+cutoff ties. Older game definitions with a plain limit retain their display
+cap. A page size never changes the population.
+
+## Paired finals and groups
+
+Match reciprocal team records by game ID. Count each final once. In “how
+often does the team making more threes win?”, orient by made threes and use
+only unequal, verified pairs as the denominator. Asking for the fraction of
+**all finals** includes ties in the denominator. Report missing evidence
+separately. Test a second condition and compute differential bands from the
+original team's perspective, even when it lost the game.
+
+For a fixed group, exclude outsiders. Each meeting contributes one win and
+one loss across reciprocal cells. The diagonal is inapplicable and an unplayed
+pair has no decided games. For a ranked group, compare exact win fractions
+across the regular season and include cutoff ties. A dated ranking uses games
+through that date. Final-season membership requires a completed season.
+Entering ranks use only earlier dates. Teams at 0–0 are unranked.
 
 ## Independent examples
 

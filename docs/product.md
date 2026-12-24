@@ -1,7 +1,7 @@
 # NBA Tools
 
-Ask an NBA statistics question in ordinary English or enter the same conditions
-in the compact builder. The answer shows who qualified, which games counted,
+Ask an NBA statistics question in ordinary English or basketball shorthand.
+Guided search can also build or edit a definition. The answer shows who qualified, which games counted,
 how the statistic was measured and where the evidence ends.
 
 Check the [production website](https://nbatools.vercel.app) and its
@@ -10,41 +10,52 @@ Check the [production website](https://nbatools.vercel.app) and its
 version from work under review. [Period and action samples](data.md#records-within-a-game)
 have narrower coverage than game totals.
 
-## Use the website
+## Try Search locally
 
-1. Try “Who averaged the most points in wins with at least five assists in
-   2025–26, minimum 10 such games?” Luka Dončić leads 91 qualifiers at
-   35.37 PPG. His 38 games and 1,344 points stay visible while paging his log.
-2. Select a name to inspect individual games. Look for the score, the player's
-   team that night, the facts behind each filter and any exclusions. Return to
-   the same question, page and scroll position.
-3. Edit the resolved conditions. Raising five to six leaves 59 players. Exactly
+1. Enter “Maxey PPG w/o Embiid in 2025–26” and press Enter. Select **Follow up**
+   and ask “Wins only”. On the reviewed records Maxey scored 479 points in 16
+   wins without Embiid (29.9 PPG) and 671 in 22 wins with him (30.5 PPG).
+   Each row opens its own games. Sort by points, select a game and return to
+   the same place. Use the pencil to change the measure or **Show chart** to
+   inspect trends. **What counted?** explains the sample.
+2. Try “Who averaged the most points in wins with at least five assists in
+   2025–26, minimum 10 such games?” Luka Dončić leads 91 qualifiers with
+   1,344 points in 38 games (35.4 PPG). Open his name and choose **Full view**
+   to inspect his log or compare players. Local filters leave the ranking intact.
+3. Use **Quick edit**. Raising five to six leaves 59 players. Exactly
    five leaves nine. Restore the five-assist floor and rank by assists to see Nikola
-   Jokić lead at 11.43 APG. For shooting percentages, you can combine floors
+   Jokić lead at 11.4 APG. For shooting percentages, you can combine floors
    such as “minimum 6 such games and 17 attempts.” The builder also accepts direct IDs.
-4. Save the question privately on this browser. In Saved Queries, use **Load**
+4. Bookmark the question on this browser. In **Saved**, use **Load**
    to change filters, then search and select **Update saved**. **Edit** opens
    the label, tags and other saved details. Pin favorites, export a backup before
    clearing local data and import validated files to move between browsers.
    A saved English “this season” follows the calendar on rerun.
-5. Copy a link for a reproducible question. It includes resolved dates and IDs.
-   The website checks the data version when reopening the link. Inspect the raw
-   answer or export JSON, text or CSV. Check the scope on the export before
-   treating a page as the entire log.
+5. **Share** offers a generation-checked link for someone with access, image
+   previews and JSON, text or CSV. Check the row count. Full tables include
+   all eligible rows across pages. Choose a range or game log for a subset.
+   Column choices apply to images and the clipboard. Data files retain all
+   fields for those rows. The overflow menu also offers current-page exports.
 
-**Edit search** opens the conditions behind an answer. Switching between
-**Ask a question**, **Game builder** and **Compare & calculate** resumes
-each editor's own draft while the page stays open. Conditions stay with their
-original draft. Editing a result or loading a saved search replaces the draft
-in the corresponding editor. Save a search before reloading or leaving the site.
+**Guided search** can load a draft for review. **Edit as text** turns the
+definition into editable fields in the question bar. A new question starts
+fresh. Use **Follow up** to change the previous one and **Search steps** in
+the overflow menu to revisit a question. Inspecting a calculation step, page
+or game leaves Recent unchanged. Preferences control themes, default card,
+table density, page size and history. Back up saved questions before clearing
+browser storage. A storage warning means changes may last only for this session.
+
+Try “How often did the team with more threes win in 2025–26?” or “LAL BOS DEN
+NYK OKC DET PHI PHX MIL TOR records against each other in 2025–26”. Inspect
+the games behind a record, then use **Quick edit** to change the question.
 
 ## Try stat lines locally
 
 Ask “Which players averaged at least 25 points, 7 rebounds and 7 assists over
 50 or more regular-season games in 2024–25? Include shooting percentages and
-turnovers.” Open a name for the games. Choose **Edit search** to change a
+turnovers.” Open a name for the games. Choose **Quick edit** to change a
 cutoff, add a road-game filter or rank by assists. Starting from scratch,
-choose **Builder → Build a stat line**.
+choose **Guided search → Build a stat line**.
 
 For a separate leaderboard on each team try “Top 3 players per team by
 average points in 2024–25, minimum 20 games per team. Include assists and
@@ -63,9 +74,9 @@ positions are secure even though one percentage can change. The table,
 supporting games and exports distinguish confirmed and provisional results.
 A **Verified** game count can increase as appearances are resolved.
 
-Saved stat lines retain their resolved settings, including seasons. Running
-one again uses the latest available data. Copy a link for a generation-checked
-page or export JSON to preserve the actual answer.
+Structured saves retain their resolved seasons. An English question with
+relative dates resolves them again on rerun. Both use the latest available
+data. Export JSON to preserve the actual answer.
 
 ## Compare and calculate locally
 
@@ -82,7 +93,7 @@ from one step filter two later samples. The date is the first appearance
 for the new team in the selected games. An official transaction date would
 require separate evidence.
 
-Try these questions in English, then **Edit search** to change one rule.
+Try these questions in English, then **Quick edit** to change one rule.
 
 - “Top 5 increases in points per game from regular season to playoffs in
   2023-24 minimum 50 regular season games and 10 playoff games without a
@@ -137,15 +148,16 @@ confirmed even when a value has a range. A partial table keeps the requested
 cutoff. If a corrected credit cannot be assigned to a specific period,
 the table can show a range of attempts and a range of percentages.
 CSV leaves the exact value blank and JSON returns null. Saved searches rerun
-on current data. Links retain the generation and page. JSON, text and CSV
-export the displayed page with the resolved analysis.
+on current data. Links retain the generation and resolved analysis.
+Check the indicated step, sort order and row scope before exporting.
 See [definitions](statistics.md#comparisons-and-time-windows).
 
 ## What counts as a completed answer
 
 - Preserve the subject, opponent, statistic, competition, time, conditions,
   grouping and order. Ask for clarification when different readings matter.
-  Unsupported clauses remain visible. Editing a question invalidates its old answer.
+  Unsupported clauses remain visible. During an update, keep the previous
+  answer distinct from the pending question.
 - Show the source cutoff, units, sample, qualification minimum, ties and
   exclusions. A partial answer can help explore the available evidence.
   Missing games can change the order of a leaderboard.
