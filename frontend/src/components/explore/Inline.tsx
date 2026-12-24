@@ -1,5 +1,5 @@
 import WideTable from "./WideTable";
-import RetryButton from "../RetryButton";
+import LogProgress from "./LogProgress";
 import Icon from "./Icon";
 import Art from "./Art";
 import usePresentation from "../../hooks/usePresentation";
@@ -241,14 +241,8 @@ export default function Inline({
   const [panel, setPanel] = useState(""),
     [text, type] = useState(""),
     [issue, setIssue] = useState("");
-  const {
-    logs,
-    expand,
-    pending,
-    view: setView,
-    stale,
-    cancel,
-  } = useGameLogs(result);
+  const gameSource = useGameLogs(result);
+  const { logs, expand, view: setView } = gameSource;
   function submit(raw: string) {
     const next = follow(q, raw);
     if (next) apply(next);
@@ -527,8 +521,8 @@ export default function Inline({
               }}
               logs={{
                 samples: rows,
-                loaded: logs,
-                load: (item) => expand(item, false, true),
+                source: gameSource,
+                refresh,
               }}
             />
           )}
@@ -651,28 +645,12 @@ export default function Inline({
                                 result={item.result}
                                 hide={() => expand(item, false)}
                               />
-                            ) : stale ? (
-                              <p role="alert">
-                                The data changed.{" "}
-                                <button onClick={refresh}>
-                                  Run on latest data
-                                </button>
-                              </p>
-                            ) : log.error || !pending.includes(label) ? (
-                              <p role="alert">
-                                {log.error || "Game loading was interrupted."}{" "}
-                                <RetryButton
-                                  until={log.retryAt}
-                                  onClick={() => expand(item)}
-                                />
-                              </p>
                             ) : (
-                              <p role="status">
-                                Loading games…{" "}
-                                <button onClick={() => cancel(label)}>
-                                  Stop
-                                </button>
-                              </p>
+                              <LogProgress
+                                source={gameSource}
+                                item={item}
+                                refresh={refresh}
+                              />
                             )}
                           </td>
                         </tr>
@@ -722,8 +700,9 @@ export default function Inline({
           {extra === "Show chart" && (
             <Chart
               rows={rows}
-              logs={logs}
-              load={(item, reveal) => expand(item, reveal, !reveal)}
+              source={gameSource}
+              refresh={refresh}
+              reveal={(item) => expand(item)}
             />
           )}
           {extra === "Follow up" && (

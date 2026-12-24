@@ -1,4 +1,5 @@
-import RetryButton from "../RetryButton";
+import LogProgress from "./LogProgress";
+import type { GameLogs } from "./useGameLogs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SearchResult } from "../../api/study";
 import type { Game, GameResult } from "../../api/search";
@@ -21,15 +22,10 @@ import {
 import { panels, type ImageScope, type Grid } from "./image";
 
 type Source = { data: SearchResult; grid: Grid; label: string };
-type Logs = {
-  logOnly?: boolean;
-  samples: SampleRow[];
-  loaded: Record<
-    string,
-    { games?: Game[]; error?: string; view?: LogView; retryAt?: number }
-  >;
-  load: (item: SampleRow) => void;
-};
+type Logs = { samples: SampleRow[] } & (
+  | { logOnly?: false; source: GameLogs; refresh: () => void }
+  | { logOnly: true; games: Game[]; view: LogView }
+);
 type Props = Source & {
   result: SearchResult;
   english?: string;
@@ -421,9 +417,9 @@ export function ShareGames({
       {...logSource(item, games, view)}
       logs={{
         samples: [item],
-        loaded: { [item.label]: { games, view } },
+        games,
+        view,
         logOnly: true,
-        load: () => {},
       }}
     />
   );
@@ -440,7 +436,9 @@ export default function Share({
   const [index, choose] = useState(logs?.logOnly ? 0 : -1);
   const [filtered, filter] = useState(false);
   const sample = logs?.samples[index],
-    loaded = sample && logs?.loaded[sample.label];
+    loaded = logs?.logOnly
+      ? logs
+      : sample && logs?.source.logs[sample.key ?? sample.label];
   const link = shareUrl(result);
   const chosen =
     sample && loaded?.games
@@ -461,7 +459,7 @@ export default function Share({
               const i = Number(e.target.value);
               choose(i);
               filter(false);
-              if (i >= 0) logs.load(logs.samples[i]);
+              if (i >= 0) logs.source.expand(logs.samples[i], false, true);
             }}
           >
             <option value={-1}>{source.label}</option>
@@ -483,18 +481,12 @@ export default function Share({
           Only {loaded.view.venue} games (local filter)
         </label>
       )}
-      {sample && !loaded?.games ? (
-        loaded?.error ? (
-          <p role="alert">
-            {loaded.error}
-            <RetryButton
-              until={loaded.retryAt}
-              onClick={() => logs?.load(sample)}
-            />
-          </p>
-        ) : (
-          <p role="status">Loading verified games…</p>
-        )
+      {sample && logs && !logs.logOnly && !loaded?.games ? (
+        <LogProgress
+          item={sample}
+          source={logs.source}
+          refresh={logs.refresh}
+        />
       ) : (
         <Selection
           key={String(index) + chosen.label}

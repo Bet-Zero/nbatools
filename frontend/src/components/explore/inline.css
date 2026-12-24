@@ -274,3 +274,8 @@
 @media(prefers-reduced-motion:reduce){
  .explore *,.researchPage *{scroll-behavior:auto;transition:none;animation:none}
 }
+
+.log .logPages{justify-content:space-between}
+.log .logPages button{margin:0}
+.log th:last-child,.log td:last-child{position:relative;padding-right:15px}
+.log td:last-child:after{content:"";position:absolute;top:calc(50% - 3px);right:4px;width:6px;height:6px;border-right:2px solid var(--text-secondary);border-top:2px solid var(--text-secondary);transform:rotate(45deg)}

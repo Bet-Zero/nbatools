@@ -365,6 +365,8 @@ export function Box({
   );
 }
 
+const logPageSize = 50;
+
 export function GameLog({
   games,
   metric,
@@ -383,30 +385,65 @@ export function GameLog({
   const [local, setLocal] = usePresentation(games, "logView", defaultLog);
   const options = view ?? local;
   const { sort, asc, venue } = options;
-  const change = (next: Partial<LogView>) =>
-    (onView ?? setLocal)({ ...options, ...next });
   const [all, expand] = usePresentation(games, "all", false);
+  const [offset, move] = usePresentation(games, "logOffset", 0);
   const [index, setIndex] = useState<number | null>(null);
   const [selected, mark] = usePresentation(games, "selected", "");
+  const root = useRef<HTMLElement>(null);
+  const opened = useRef("");
+  const change = (next: Partial<LogView>) => {
+    move(0);
+    (onView ?? setLocal)({ ...options, ...next });
+  };
   const fields = gameFields(result, metric);
   const list = orderedGames(games, options);
-  const visible = all ? list : list.slice(0, 5);
+  const start = all && offset < list.length ? offset : 0;
+  const visible = list.slice(start, start + (all ? logPageSize : 5));
   function open(i: number) {
     history.pushState({ ...history.state, nbaBox: true }, "");
+    opened.current = list[i].game_id;
     setIndex(i);
     mark(list[i].game_id);
   }
   const close = useCallback(() => setIndex(null), []);
+  useLayoutEffect(() => {
+    if (index !== null || !opened.current) return;
+    const changed = opened.current !== selected;
+    opened.current = "";
+    // A tap can come from anywhere in a row. Arrow navigation inside a box
+    // can also cross a page boundary before the user returns to this log.
+    const button = root.current?.querySelector<HTMLButtonElement>(
+      'tr[aria-selected="true"] button',
+    );
+    button?.focus({ preventScroll: true });
+    if (changed)
+      button?.scrollIntoView?.({ block: "center", inline: "nearest" });
+  }, [index, selected]);
+  const paged = all && list.length > logPageSize;
   return (
-    <section className="log">
+    <section className="log" ref={root}>
       <div className="spread">
         <strong>Game log</strong>
-        <small>
-          {visible.length} of {list.length}{" "}
+        <small aria-live="polite">
+          {paged && start + 1 + "–"}
+          {start + visible.length} of {list.length}{" "}
           {list.length === 1 ? "game" : "games"}
         </small>
         <button onClick={hide}>Hide games</button>
       </div>
+      {paged && (
+        <div className="spread logPages">
+          <button disabled={!start} onClick={() => move(start - logPageSize)}>
+            Previous games
+          </button>
+          <button
+            disabled={start + visible.length >= list.length}
+            onClick={() => move(start + logPageSize)}
+          >
+            Next games
+          </button>
+        </div>
+      )}
       {venue && (
         <p className="note">
           Showing {venue} games only. The original sample is unchanged.
@@ -420,6 +457,7 @@ export function GameLog({
               {["Date", "Opp", "Result", ...fields].map((k) => (
                 <th
                   key={k}
+                  scope="col"
                   className={k === metric ? "featured" : ""}
                   aria-sort={
                     sort === k ? (asc ? "ascending" : "descending") : "none"
@@ -443,14 +481,14 @@ export function GameLog({
                 key={g.game_id}
                 data-game={g.game_id}
                 aria-selected={selected === g.game_id}
-                onClick={() => open(i)}
+                onClick={() => open(start + i)}
               >
                 <td>
                   <button
                     aria-label={"Open game " + g.game_id + " " + g.game_date}
                     onClick={(e) => {
                       e.stopPropagation();
-                      open(i);
+                      open(start + i);
                     }}
                   >
                     {new Date(g.game_date + "T12:00").toLocaleDateString(
@@ -488,7 +526,12 @@ export function GameLog({
           <option value="away">Away</option>
         </select>
         {list.length > 5 && (
-          <button onClick={() => expand(!all)}>
+          <button
+            onClick={() => {
+              move(0);
+              expand(!all);
+            }}
+          >
             {all ? "Show fewer" : "Show all " + list.length + " games"}
           </button>
         )}
@@ -499,6 +542,8 @@ export function GameLog({
           result={result}
           index={index}
           setIndex={(i) => {
+            if (i >= 5) expand(true);
+            move(Math.floor(i / logPageSize) * logPageSize);
             setIndex(i);
             mark(list[i].game_id);
           }}

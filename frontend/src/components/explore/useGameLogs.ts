@@ -8,6 +8,7 @@ type Log = {
   open?: boolean;
   view?: LogView;
   games?: Game[];
+  partial?: Game[];
   error?: string;
   retryAt?: number;
 };
@@ -29,7 +30,7 @@ export default function useGameLogs(result: GameResult) {
     set((old) => ({ ...old, [key]: { ...old[key], ...patch } }));
   }
   function expand(item: SampleRow, open = true, background = false) {
-    const key = item.label;
+    const key = item.key ?? item.label;
     if (!background) update(key, { open });
     if (
       (!open && !background) ||
@@ -47,9 +48,12 @@ export default function useGameLogs(result: GameResult) {
       controller.signal,
       AbortSignal.timeout(30000),
     ]);
-    loadGames(item, signal)
+    loadGames(item, signal, logs[key]?.partial, (partial) => {
+      if (!controller.signal.aborted) update(key, { partial });
+    })
       .then((games) => {
-        if (!controller.signal.aborted) update(key, { games });
+        if (!controller.signal.aborted)
+          update(key, { games, partial: undefined, retryAt: undefined });
       })
       .catch((e) => {
         if (controller.signal.aborted) return;
@@ -57,6 +61,14 @@ export default function useGameLogs(result: GameResult) {
           requests.current.forEach((c) => c.abort());
           requests.current.clear();
           queue([]);
+          set((old) =>
+            Object.fromEntries(
+              Object.entries(old).map(([id, log]) => [
+                id,
+                { ...log, partial: undefined },
+              ]),
+            ),
+          );
           mark(true);
         }
         update(key, {
@@ -89,3 +101,5 @@ export default function useGameLogs(result: GameResult) {
     view: (key: string, view: LogView) => update(key, { view }),
   };
 }
+
+export type GameLogs = ReturnType<typeof useGameLogs>;

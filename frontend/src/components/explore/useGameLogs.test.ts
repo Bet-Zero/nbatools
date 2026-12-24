@@ -86,3 +86,83 @@ it("switches pooled rates and counts without reordering venue or player conditio
     splitGap(-0.1, "fg_pct", [sample, { ...sample, label: "Other" }]),
   ).toBe("10.0 percentage points higher · Other");
 });
+
+it("resumes only at a verified page boundary and never exposes an interrupted log as complete", async () => {
+  const first = {
+    ...page,
+    has_more: true,
+    rows: [{ ...row, value: [{ game_id: "001" }] }],
+  } as unknown as GameResult;
+  const last = {
+    ...page,
+    offset: 1,
+    rows: [{ ...row, value: [{ game_id: "002" }] }],
+  } as unknown as GameResult;
+  next
+    .mockClear()
+    .mockResolvedValueOnce(first)
+    .mockRejectedValueOnce(
+      new ApiRequestError("Take a break", "rate_limited", 429),
+    )
+    .mockResolvedValueOnce(last);
+  const v = renderHook(() => useGameLogs({ ...data }));
+  act(() => v.result.current.expand(sample));
+  await waitFor(() =>
+    expect(v.result.current.logs.Subject.error).toBe("Take a break"),
+  );
+  expect(v.result.current.logs.Subject.games).toBeUndefined();
+  expect(v.result.current.logs.Subject.partial).toHaveLength(1);
+  act(() => v.result.current.expand(sample));
+  await waitFor(() =>
+    expect(v.result.current.logs.Subject.games).toEqual(page.rows[0].value),
+  );
+  expect(v.result.current.logs.Subject.partial).toBeUndefined();
+  expect(
+    next.mock.calls.map(([request]) => "offset" in request && request.offset),
+  ).toEqual([0, 1, 1]);
+});
+
+it("drops a saved prefix on a generation change and disables further drills", async () => {
+  const first = {
+    ...page,
+    has_more: true,
+    rows: [{ ...row, value: [{ game_id: "001" }] }],
+  } as unknown as GameResult;
+  next
+    .mockClear()
+    .mockResolvedValueOnce(first)
+    .mockRejectedValueOnce(
+      new ApiRequestError("Data changed", "generation_changed"),
+    );
+  const v = renderHook(() => useGameLogs({ ...data }));
+  act(() => v.result.current.expand(sample));
+  await waitFor(() => expect(v.result.current.stale).toBe(true));
+  expect(v.result.current.logs.Subject.partial).toBeUndefined();
+  expect(v.result.current.logs.Subject.games).toBeUndefined();
+  act(() => v.result.current.expand(sample));
+  expect(next).toHaveBeenCalledTimes(2);
+});
+
+it("keeps two identically named rows separate even if their labels are updated later", async () => {
+  next
+    .mockClear()
+    .mockResolvedValueOnce(page)
+    .mockResolvedValueOnce({ ...page, drill: 13 });
+  const v = renderHook(() => useGameLogs({ ...data }));
+  act(() => {
+    v.result.current.expand({ ...sample, key: "group 12" });
+    v.result.current.expand({ ...sample, key: "group 13", drill: 13 });
+  });
+  await waitFor(() =>
+    expect(v.result.current.logs["group 13"].games).toHaveLength(2),
+  );
+  act(() =>
+    v.result.current.expand({
+      ...sample,
+      key: "group 12",
+      label: "Subject #2",
+    }),
+  );
+  expect(next).toHaveBeenCalledTimes(2);
+  expect(v.result.current.logs["group 12"].games).toHaveLength(2);
+});

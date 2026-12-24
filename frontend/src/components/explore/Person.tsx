@@ -1,3 +1,4 @@
+import LogProgress from "./LogProgress";
 import WideTable from "./WideTable";
 import RetryButton from "../RetryButton";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -47,6 +48,7 @@ export default function Person({
   source,
 }: Props) {
   const { row, result, label } = item;
+  const logKey = item.key ?? label;
   const q = result.request;
   const [full, expand] = useState(false),
     [view, change] = useState("Overview");
@@ -60,11 +62,7 @@ export default function Person({
   const [hidden, hide] = useState(false);
   const metric = logMetric(result);
   const [threshold, limit] = useState(metric === "pts" ? 20 : 5);
-  const {
-    games,
-    error: issue,
-    view: logView = defaultLog,
-  } = source.logs[label] ?? {};
+  const { games, view: logView = defaultLog } = source.logs[logKey] ?? {};
   const values = games?.map((g) => gameValue(g, metric));
   const available =
     !!values?.length &&
@@ -286,11 +284,12 @@ export default function Person({
             {hidden && <button onClick={() => hide(false)}>Show games</button>}
             <div hidden={hidden}>
               <GameLog
+                key={preview ? "matches" : "original"}
                 games={shown}
                 result={result}
                 metric={metric}
                 view={logView}
-                onView={(v) => source.view(label, v)}
+                onView={(v) => source.view(logKey, v)}
                 hide={() => hide(true)}
               />
             </div>
@@ -336,24 +335,12 @@ export default function Person({
               </article>
             )}
           </>
-        ) : source.stale ? (
-          <p role="alert">
-            The data changed.{" "}
-            <button onClick={() => leave(refresh)}>Run on latest data</button>
-          </p>
-        ) : issue || !source.pending.includes(label) ? (
-          <p role="alert">
-            {issue || "Game loading was interrupted."}{" "}
-            <RetryButton
-              until={source.logs[label]?.retryAt}
-              onClick={() => source.expand(item, false, true)}
-            />
-          </p>
         ) : (
-          <p role="status">
-            Loading games…{" "}
-            <button onClick={() => source.cancel(label)}>Stop</button>
-          </p>
+          <LogProgress
+            item={item}
+            source={source}
+            refresh={() => leave(refresh)}
+          />
         )}
       </div>
     </dialog>

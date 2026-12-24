@@ -1,3 +1,5 @@
+import LogProgress from "./LogProgress";
+import type { GameLogs } from "./useGameLogs";
 import { useState } from "react";
 import type { Game } from "../../api/search";
 import { gameValue, gameLabel, logMetric, type SampleRow } from "./logs";
@@ -6,13 +8,16 @@ import { GameLog } from "./Games";
 
 export default function Chart({
   rows,
-  logs,
-  load,
+  source,
+  refresh,
+  reveal,
 }: {
   rows: SampleRow[];
-  logs: Record<string, { games?: Game[]; error?: string }>;
-  load: (row: SampleRow, reveal: boolean) => void;
+  source: GameLogs;
+  refresh: () => void;
+  reveal: (row: SampleRow) => void;
 }) {
+  const load = (sample: SampleRow) => source.expand(sample, false, true);
   const first = logMetric(rows[0].result);
   const keys = [
     ...new Set([first, "pts", "reb", "ast", ...Object.keys(labels)]),
@@ -23,7 +28,7 @@ export default function Chart({
   const [rolling, roll] = useState(false),
     [points, pick] = useState<Game[]>([]);
   const item = rows[side],
-    log = logs[item.label];
+    log = source.logs[item.key ?? item.label];
   const games = [...(log?.games || [])].sort(
     (a, b) =>
       a.game_date.localeCompare(b.game_date) ||
@@ -61,7 +66,7 @@ export default function Chart({
             onClick={() => {
               set(k);
               pick([]);
-              if (k !== "Compare") load(item, false);
+              if (k !== "Compare") load(item);
             }}
           >
             {k}
@@ -93,7 +98,7 @@ export default function Chart({
         <>
           {delta != null && <p>{splitGap(delta, metric, rows)}</p>}
           {rows.map((x) => (
-            <button key={x.label} onClick={() => load(x, true)}>
+            <button key={x.label} onClick={() => reveal(x)}>
               <div className="spread">
                 {x.label}
                 <small>{x.row.sample.performances} games</small>
@@ -119,7 +124,7 @@ export default function Chart({
                 const n = Number(e.target.value);
                 select(n);
                 pick([]);
-                load(rows[n], false);
+                load(rows[n]);
               }}
             >
               {rows.map((x, i) => (
@@ -129,13 +134,8 @@ export default function Chart({
               ))}
             </select>
           </label>
-          {log?.error ? (
-            <p role="alert">
-              {log.error}
-              <button onClick={() => load(item, false)}>Retry</button>
-            </p>
-          ) : !log?.games ? (
-            "Loading sample…"
+          {!log?.games ? (
+            <LogProgress item={item} source={source} refresh={refresh} />
           ) : (
             <>
               <small>

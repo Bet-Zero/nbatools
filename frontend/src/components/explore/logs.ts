@@ -1,5 +1,6 @@
 import catalog from "../../api/statLines.json";
 import { gameStat } from "../../lib/resultDisplay";
+import { ApiRequestError } from "../../api/requestError";
 import { runSearch } from "../../api/client";
 import type { Game, GameResult, ResultRow } from "../../api/search";
 export type SampleRow = {
@@ -7,12 +8,18 @@ export type SampleRow = {
   result: GameResult;
   drill: number;
   label: string;
+  // A display name may change as another identically named row arrives.
+  key?: string;
 };
 export async function loadGames(
   { row, result, drill }: SampleRow,
   signal: AbortSignal,
+  saved: Game[] = [],
+  onProgress?: (verified: Game[]) => void,
 ) {
-  const games: Game[] = [];
+  // Only expose the final, complete sample to tables, charts and exports.
+  const games = saved.slice();
+  const seen = new Set(games.map((g) => g.game_id));
   const { generation, request } = result;
   for (;;) {
     signal.throwIfAborted();
@@ -33,22 +40,28 @@ export async function loadGames(
       match.sample.performances !== row.sample.performances ||
       JSON.stringify(page.request) !== JSON.stringify(request)
     )
-      throw Error("The selected sample changed. Run the question again.");
+      throw new ApiRequestError(
+        "The selected sample changed. Run the question again.",
+        "generation_changed",
+      );
     const batch = page.rows[0].value;
+    const count = games.length + batch.length;
     if (
-      batch.length + games.length > row.sample.performances ||
-      (!batch.length && page.has_more)
+      count > row.sample.performances ||
+      !batch.length ||
+      page.has_more !== count < row.sample.performances
     )
       throw Error("Incomplete game log.");
     signal.throwIfAborted();
-    games.push(...batch);
+    for (const game of batch) {
+      if (seen.has(game.game_id)) throw Error("Duplicate game in this sample.");
+      seen.add(game.game_id);
+      games.push(game);
+    }
     if (!page.has_more) break;
+    onProgress?.(games.slice());
   }
-  if (
-    games.length !== row.sample.performances ||
-    new Set(games.map((g) => g.game_id)).size !== games.length ||
-    row.game_ids.some((id) => !games.some((g) => g.game_id === id))
-  )
+  if (row.game_ids.some((id) => !seen.has(id)))
     throw Error("The full sample could not be verified.");
   return games;
 }

@@ -126,6 +126,7 @@ export default function Board({
   const pool = data.rows.map((row, drill) => ({
     row,
     drill,
+    key: "group " + drill,
     result: data,
     label:
       name(row) +
@@ -353,8 +354,8 @@ export default function Board({
                   chartable
                     ? {
                         samples: pool,
-                        loaded: gameSource.logs,
-                        load: (item) => gameSource.expand(item, false, true),
+                        source: gameSource,
+                        refresh,
                       }
                     : undefined
                 }
@@ -574,11 +575,10 @@ export default function Board({
           {panel === "chart" && (
             <Chart
               rows={pool}
-              logs={gameSource.logs}
-              load={(item, reveal) =>
-                reveal
-                  ? show(item, document.activeElement as HTMLButtonElement)
-                  : gameSource.expand(item, false, true)
+              source={gameSource}
+              refresh={refresh}
+              reveal={(item) =>
+                show(item, document.activeElement as HTMLButtonElement)
               }
             />
           )}
