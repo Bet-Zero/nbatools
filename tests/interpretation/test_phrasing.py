@@ -203,3 +203,28 @@ def test_occurrences_keep_their_eligible_games():
     with pytest.raises((Clarification, Unsupported)):
         read("How often did Avery have 20+ points or more than 6 assists?")
     assert read("How many times did Avery score 20+?").calculation == "count"
+
+
+def test_competition_comparisons_preserve_independent_minimums_and_named_subjects():
+    direct = read(
+        "Which players averaged more assists in the playoffs than in the regular season in 2024-25, minimum 41 regular season games and 6 playoff games?"
+    )
+    a, b, change = direct.stages
+    assert a.minimums[0].minimum == 41 and b.minimums[0].minimum == 6
+    assert change.compute[0].args == ("post.avg_ast", "regular.avg_ast")
+    assert change.having[0].op == "gt" and change.having[0].value == 0
+    for text in (
+        "Compare Avery PPG in the regular season vs the playoffs in 2023-24",
+        "Avery regular season vs playoff PPG in 2023-24",
+        "What was the change in Avery's PPG from regular season to playoffs in 2023-24?",
+    ):
+        regular, playoffs, delta = read(text).stages
+        assert regular.player_ids == playoffs.player_ids == (10,)
+        assert regular.season == playoffs.season == "2023-24"
+        assert regular.season_type == "Regular Season" and playoffs.season_type == "Playoffs"
+        assert delta.compute[0].args == ("post.avg_pts", "regular.avg_pts") and not delta.having
+    first, second, improvement = read(
+        "Whose FG% went up most in wins versus losses in 2025-26, minimum 10 games each?"
+    ).stages
+    assert first.minimums[0].minimum == second.minimums[0].minimum == 10
+    assert first.steps[0].wl == "L" and second.steps[0].wl == "W" and improvement.rank.top == 1

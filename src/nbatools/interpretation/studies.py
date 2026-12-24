@@ -100,6 +100,43 @@ def _pair(left, right, stat, mode, rank, keep=None):
     ]
 
 
+def _comparison_words(text):
+    """Reorder complete comparison clauses, keeping both samples and their floors intact."""
+    post = r"(?:playoffs?|postseason)"
+    regular = r"(?:the )?regular season"
+    against = r"(?:vs|versus|compared (?:with|to)|and)"
+    text = re.sub(
+        rf"^(?:who|which players?) averaged more ({STATISTIC}) in (?:the )?({post}|{SPLIT}) "
+        rf"than (?:in )?(?:the )?(regular season|{SPLIT})\b",
+        r"gains in \1 from \3 to \2",
+        text,
+    )
+    text = re.sub(
+        rf"^(?:which )?(\d+) players (?:made|had) (?:the )?(?:largest|biggest) "
+        rf"(?:gains|increases) in ({STATISTIC}) in (?:the )?{post} {against} {regular}\b",
+        r"top \1 gains in \2 from regular season to playoffs",
+        text,
+    )
+    text = re.sub(
+        rf"^(?:what (?:was|is) (?:the )?)?change in (.+?) ({STATISTIC}) from ",
+        r"\1 difference in \2 from ",
+        text,
+    )
+    text = re.sub(
+        rf"^(.+?) {regular} {against} (?:the )?{post} ({STATISTIC})\b",
+        r"\1 difference in \2 from regular season to playoffs",
+        text,
+    )
+    text = re.sub(
+        rf"^(.+?) ({STATISTIC}) (?:in )?{regular} {against} (?:the )?{post}\b",
+        r"\1 difference in \2 from regular season to playoffs",
+        text,
+    )
+    if "regular season to playoffs" in text:
+        text = re.sub(r"(\d+\+? regular season) and (?=\d+\+? playoff)", r"\1 games and ", text)
+    return text
+
+
 def _analysis_words(canonical):
     """Parse equivalent subject, ranking and comparison orders before reading the slots."""
     text = re.sub(r"\b(as measured by|measured by|using)\b(?= standard deviation)", "by", canonical)
@@ -180,6 +217,7 @@ def _comparison(text, notes):
     if not words:
         return None
     direction, count, superlative, term, stat, a, b, tail = words.groups()
+    tail = re.sub(r"(?<=games) (?:in )?each(?: (?:sample|split|period))?\b", "", tail)
     mode = (
         "gain"
         if term.startswith(("gain", "increase"))
@@ -203,7 +241,6 @@ def _comparison(text, notes):
         measures.append(keep)
     if _PERIOD.fullmatch(a) and _PERIOD.fullmatch(b):
         first, second = _PERIOD.fullmatch(a).lastgroup, _PERIOD.fullmatch(b).lastgroup
-        tail = re.sub(r"(?<=games) (?:in )?each(?: period)?\b", " ", tail)
         rest, calendar, minimum = _scope(tail, notes)
         if rest not in {"", "in", "during", "for"} or first == second:
             raise Clarification("Choose distinct periods and a games minimum for each sample.")
@@ -612,7 +649,8 @@ def study_line(text, resolver):
         r"\b(?:share|per (?:\d+ )?minutes?|median|consistent|standard deviation|"
         r"percentiles?|league average|personal (?:average|baseline)|season average|"
         r"gains?|increases?|difference|change|ratio|rest advantage|improvements?|went up|"
-        r"improved|rose|"
+        r"improved|rose|regular season.*(?:playoffs?|postseason)|"
+        r"averaged more .+ than|(?:playoffs?|postseason).*regular season|"
         r"triple double|head to "
         r"head|defenses|offenses|stretch|appearances?|running|reach|reaching|team "
         r"games|team (?:first|last)|career games?|calendar days|reached|hit|"
@@ -624,7 +662,7 @@ def study_line(text, resolver):
     from nbatools.interpretation.history import history_line
 
     notes = []
-    canonical = _analysis_words(canonicalize(text))
+    canonical = _analysis_words(_comparison_words(canonicalize(text)))
     try:
         stages = (
             history_line(canonical, notes, resolver)
