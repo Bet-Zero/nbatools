@@ -249,7 +249,7 @@ function matchesPage(result: SearchResult, page: SearchInput) {
     (!settings || isStudy(settings.request)) &&
     result.view===(settings?.view??result.request.stages.at(-1)?.name) &&
     result.offset===(settings?.offset??0) && result.drill===(settings?.drill??null) &&
-    result.page_size===(settings?.page_size??20) && typeof result.cutoff==="string" &&
+    result.page_size===(page.page_size??20) && typeof result.cutoff==="string" &&
     typeof result.has_more==="boolean" && typeof result.complete==="boolean" &&
     Number.isSafeInteger(result.group_count) && Array.isArray(result.notes) && record(result.columns) &&
     Array.isArray(result.stages) && result.stages.length===result.request.stages.length &&
@@ -265,7 +265,7 @@ function matchesPage(result: SearchResult, page: SearchInput) {
     typeof result.cutoff === "string" &&
     result.offset === (settings?.offset ?? 0) &&
     result.drill === (settings?.drill ?? null) &&
-    result.page_size === (settings?.page_size ?? 20) &&
+    result.page_size === (page.page_size ?? 20) &&
     typeof result.has_more === "boolean" &&
     (result.context_only === undefined ||
       typeof result.context_only === "boolean") &&

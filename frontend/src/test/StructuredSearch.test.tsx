@@ -342,6 +342,7 @@ it("ignores late replies after editing and keeps known zero visible", async () =
       Response.json({
         ok: true,
         result: answer({
+            page_size:25,
           rows: [],
           group_count: 0,
           has_more: false,
@@ -362,7 +363,7 @@ it("ignores late replies after editing and keeps known zero visible", async () =
   );
   await user.click(form.getByRole("button", { name: "Search" }));
   expect(await screen.findByText("0 matching performances")).toBeVisible();
-  await act(async () => resolve(Response.json({ ok: true, result: answer() })));
+  await act(async () => resolve(Response.json({ ok: true, result: answer({page_size:25}) })));
   expect(screen.queryByText("6.95 APG")).toBeNull();
   expect(screen.getByText("0 matching performances")).toBeVisible();
 });
@@ -370,15 +371,15 @@ it("ignores late replies after editing and keeps known zero visible", async () =
 it("refuses a changed version on page two and offers a fresh search", async () => {
   const api = vi
     .fn()
-    .mockResolvedValueOnce(Response.json({ ok: true, result: answer() }))
+    .mockResolvedValueOnce(Response.json({ ok: true, result: answer({page_size:25}) }))
     .mockResolvedValueOnce(
       Response.json({
         ok: true,
-        result: answer({ offset: 20, generation: "other" }),
+        result: answer({ page_size:25,offset: 25, generation: "other" }),
       }),
     )
     .mockResolvedValueOnce(
-      Response.json({ ok: true, result: answer({ generation: "other" }) }),
+      Response.json({ ok: true, result: answer({page_size:25, generation: "other" }) }),
     );
   mockApi(api);
   const user = userEvent.setup();
@@ -394,7 +395,7 @@ it("refuses a changed version on page two and offers a fresh search", async () =
     screen.getByRole("button", { name: "Run again with latest data" }),
   );
   expect(await screen.findByText("Data version other")).toBeVisible();
-  expect(api).toHaveBeenLastCalledWith({ request });
+  expect(api).toHaveBeenLastCalledWith({ request,page_size:25 });
 });
 
 it("translates only on natural submit and reuses its resolved request when editing", async () => {
@@ -410,7 +411,7 @@ it("translates only on natural submit and reuses its resolved request when editi
       if (JSON.parse(init.body).identities)
         return Response.json({ ok: true, players: [], teams: [] });
       posts.push([url, JSON.parse(init.body)]);
-      return Response.json({ ok: true, result: answer() });
+      return Response.json({ ok: true, result: answer({page_size:25}) });
     }),
   );
   const user = userEvent.setup();
@@ -420,7 +421,7 @@ it("translates only on natural submit and reuses its resolved request when editi
     question + "{Enter}",
   );
   expect(await screen.findByText("6.95 APG")).toBeVisible();
-  expect(posts).toEqual([["/query", { query: question }]]);
+  expect(posts).toEqual([["/query", { query: question,page_size:25 }]]);
   await user.click(screen.getByRole("button", { name: "Edit search" }));
   expect(screen.queryByText("6.95 APG")).toBeNull();
   expect(screen.getByRole("combobox", { name: "Measure" })).toHaveValue("ast");
@@ -434,7 +435,7 @@ it("translates only on natural submit and reuses its resolved request when editi
   expect(posts[1]).toEqual([
     "/structured-query",
     {
-      generation: "local-one",
+      generation: "local-one", page_size:25,
       request: {
         ...request,
         player_ids: null,
@@ -916,11 +917,12 @@ it("restores keyboard focus and scroll position after opening supporting games",
   mockApi(async (page) => {
     const result =
       page.drill == null
-        ? answer()
+        ? answer({page_size:25})
         : answer({
+            page_size:25,
             drill: page.drill,
             has_more: false,
-            rows: [{ ...answer().rows[1], value: [] }],
+            rows: [{ ...answer({page_size:25}).rows[1], value: [] }],
           });
     return Response.json({ ok: true, result });
   });
@@ -1050,12 +1052,12 @@ it("keeps malformed and mismatched pages out of results and local history", asyn
   const api = vi
     .fn()
     .mockResolvedValueOnce(
-      Response.json({ ok: true, result: { ...answer(), rows: [null] } }),
+      Response.json({ ok: true, result: { ...answer({page_size:25}), rows: [null] } }),
     )
     .mockResolvedValueOnce(
-      Response.json({ ok: true, result: answer({ offset: 20 }) }),
+      Response.json({ ok: true, result: answer({page_size:25,offset: 20 }) }),
     )
-    .mockResolvedValueOnce(Response.json({ ok: true, result: answer() }));
+    .mockResolvedValueOnce(Response.json({ ok: true, result: answer({page_size:25}) }));
   mockApi(api);
   const user = userEvent.setup();
   render(<App />);

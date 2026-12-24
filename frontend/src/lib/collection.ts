@@ -1,6 +1,7 @@
 import { runSearch } from "../api/client";
 import type { SearchResult } from "../api/study";
 import { ApiRequestError } from "../api/requestError";
+import type { SearchInput } from "../api/search";
 import { shownLog } from "./search";
 
 /** Count presentation records. Study evidence can contain multiple actions per final. */
@@ -37,12 +38,13 @@ function mismatch(): never {
 export async function extend(
   data: SearchResult,
   signal: AbortSignal,
+  appendToPage = false,
 ): Promise<SearchResult> {
   if (isComplete(data)) return data;
   const { count, total } = countData(data);
   const log = "view" in data ? null : shownLog(data);
-  const restart = data.offset > 0 || !!log?.preview;
-  const offset = restart ? 0 : count;
+  const restart = (!appendToPage && data.offset > 0) || !!log?.preview;
+  const offset = restart ? 0 : data.offset + count;
   const page = await runSearch(
     {
       request: data.request,
@@ -124,4 +126,28 @@ export async function extend(
     rows: [...data.rows, ...page.rows],
     has_more: page.has_more,
   };
+}
+
+/** A hundred-row UI page is two bounded, ordered requests. It is never
+ * sent to the engine as a limit, even for links, parent steps or drills. */
+export async function displayPage(
+  input: SearchInput,
+  preference: number,
+  signal: AbortSignal,
+) {
+  const size = input.page_size ?? preference;
+  const first = await runSearch(
+    { ...input, page_size: Math.min(size, 50) },
+    signal,
+  );
+  const matrix = !("view" in first) && first.request.matchup?.kind === "matrix";
+  if (
+    !first.has_more ||
+    (size !== 100 && !matrix) ||
+    (!("view" in first) && shownLog(first)?.preview)
+  )
+    return size === 100 ? { ...first, page_size: 100 } : first;
+  signal.throwIfAborted();
+  const combined = await extend(first, signal, true);
+  return { ...combined, page_size: size === 100 ? 100 : combined.page_size };
 }

@@ -376,6 +376,7 @@ def test_operational_endpoints_remain_available(path):
         assert structured["method"] == operations["query"]["method"] == "POST"
         assert set(structured["identities"]) == {"season", "season_type"}
         assert structured["page"]["page_size"]["maximum"] == 50
+        assert operations["query"]["optional"]["page_size"] == structured["page"]["page_size"]
         assert structured["limits"] == dict(
             bytes=8192, depth=12, object_members=192, array_items=128
         )
@@ -1125,3 +1126,32 @@ def test_safe_wording_failure_distinct_from_clarification_and_calculation(monkey
         assert "result" not in issue
     choice = both("/query", {"query": "Best shooter in 2024-25"}, 422)
     assert choice["problem"] == {"kind": "choice"}
+
+
+def test_presentation_size_cannot_bypass_engine_limits(monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    for size in (None, 0, True, -1, 51, 100, "25", 25.5):
+        payload = both("/query", {"query": "Maxey stats", "page_size": size}, 422)
+        assert payload["error"] == "validation_error"
+
+
+@pytest.mark.needs_data
+def test_english_presentation_sizes_preserve_legacy_ordinals_and_ties(monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    question = {
+        "query": "Who averaged the most points in wins with at least five assists "
+        "in 2025-26, minimum ten such games?"
+    }
+    legacy = both("/query", question)["result"]
+    assert legacy["page_size"] == len(legacy["rows"]) == 20
+    for n in (10, 25, 50):
+        result = both("/query", {**question, "page_size": n})["result"]
+        direct = both("/structured-query", {"request": legacy["request"], "page_size": n})["result"]
+        assert result["group_count"] == direct["group_count"] == legacy["group_count"]
+        assert result["page_size"] == len(result["rows"]) == n
+        assert result["rows"] == direct["rows"]
+        assert result["rows"][:20] == legacy["rows"][:n]

@@ -362,7 +362,7 @@ export interface GameResult {
   excluded?: number;
   identities?: Pick<Identities, "players" | "teams">;
 }
-export type SearchInput = SearchPage | { query: string };
+export type SearchInput = SearchPage | { query: string; page_size?:number };
 
 export interface Identity {
   clubs?: string[];

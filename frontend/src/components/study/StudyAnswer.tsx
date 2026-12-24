@@ -535,7 +535,17 @@ export default function StudyAnswer({
                   })
                 }
               >
-                {[...new Set([5, 10, 20, 25, 50, r.page_size])]
+                {[
+                  ...new Set([
+                    5,
+                    10,
+                    20,
+                    25,
+                    50,
+                    ...(compact ? [100] : []),
+                    r.page_size,
+                  ]),
+                ]
                   .sort((a, b) => a - b)
                   .map((n) => (
                     <option key={n}>{n}</option>

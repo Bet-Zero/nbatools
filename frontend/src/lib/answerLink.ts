@@ -395,7 +395,7 @@ export function shareUrl(result: SearchResult): string {
     request,
     generation,
     offset,
-    page_size,
+    page_size:Math.min(page_size,50),
     drill: drill ?? undefined,
     ...("view" in result ? { view: result.view } : {}),
   };

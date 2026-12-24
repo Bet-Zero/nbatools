@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { runSearch } from "../api/client";
+import { displayPage } from "../lib/collection";
 import { ApiRequestError } from "../api/requestError";
 import type { SearchResult } from "../api/study";
 import type { SearchInput } from "../api/search";
@@ -27,11 +27,12 @@ interface Failure {
 
 type Action = "new" | "open" | "page" | "shared" | "edit";
 interface Options {
+  pageSize?: number;
   restore: (input: SearchInput) => void;
   record?: (input: SearchInput, result: SearchResult) => void;
 }
 
-export default function useSearch({ restore, record }: Options) {
+export default function useSearch({ restore, record, pageSize = 25 }: Options) {
   const [view, setView] = useState<Snapshot | null>(null);
   const [steps, setSteps] = useState<{ title: string; go: () => void }[]>([]);
   const [busy, setBusy] = useState(false);
@@ -176,7 +177,7 @@ export default function useSearch({ restore, record }: Options) {
           );
         }
       }
-      const result = await runSearch(page, controller.signal);
+      const result = await displayPage(page, pageSize, controller.signal);
       if (active.current !== controller) return;
       if (controller.signal.aborted)
         throw new DOMException("Timed out", "AbortError");

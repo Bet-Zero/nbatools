@@ -93,6 +93,7 @@ export default function App() {
     retry,
     back,
   } = useSearch({
+    pageSize:settings.prefs.size,
     record: settings.prefs.history?history.addEntry:undefined,
     restore(input) {
       retain(undefined);handoff.current?.abort();setTransfer("");

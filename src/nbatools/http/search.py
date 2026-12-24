@@ -86,18 +86,21 @@ def run_search(endpoint: str, body: dict) -> tuple[int, dict]:
             from nbatools.interpretation import Clarification, Unsupported, interpret
 
             if (
-                set(body) != {"query"}
+                set(body) not in ({"query"}, {"query", "page_size"})
                 or not isinstance(body["query"], str)
                 or not body["query"].strip()
             ):
                 return failure(422, "validation_error", "Supply one question.")
+            size = body.get("page_size", 20)
+            if type(size) is not int or not 1 <= size <= 50:
+                return failure(422, "validation_error", "Choose a page size from 1 to 50.")
             try:
                 request, notes = interpret(body["query"])
             except Clarification as exc:
                 return failure(422, "clarification", str(exc))
             except Unsupported as exc:
                 return failure(422, "unsupported", str(exc), clause=getattr(exc, "clause", None))
-            page = Page(request=request)
+            page = Page(request=request, page_size=size)
         else:
             try:
                 page = Page.model_validate(body if "request" in body else {"request": body})

@@ -51,6 +51,7 @@ def routes_payload() -> dict[str, Any]:
             "query": {
                 "method": "POST",
                 "body": {"query": "One basketball question"},
+                "optional": {"page_size": page["page_size"]},
                 "limits": limits(
                     "/query", (MAX_JSON_DEPTH, MAX_JSON_OBJECT_MEMBERS, MAX_JSON_ARRAY_ELEMENTS)
                 ),

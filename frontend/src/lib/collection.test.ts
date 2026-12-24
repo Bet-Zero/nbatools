@@ -1,5 +1,5 @@
 import { it, expect, vi } from "vitest";
-import { extend, isComplete } from "./collection";
+import { extend, isComplete, displayPage } from "./collection";
 import type { GameResult } from "../api/search";
 import type { StudyResult } from "../api/study";
 import { runSearch } from "../api/client";
@@ -73,4 +73,58 @@ it("uses evidence counts, retaining one history and multiple actions from one ga
     "view" in data && data.support?.records.map((r) => r.action?.action_number),
   ).toEqual([6, 7]);
   expect("view" in data && data.support?.scope).toBe("One possible history");
+});
+
+it("composes the second 100-row display page without restarting the whole selection", async () => {
+  const first = {
+    ...a,
+    offset: 100,
+    page_size: 50,
+    group_count: 212,
+    rows: Array.from({ length: 50 }, (_, i) => ({
+      ...a.rows[0],
+      rank: 101 + i,
+    })),
+  };
+  const end = {
+    ...first,
+    offset: 150,
+    rows: first.rows.map((r) => ({ ...r, rank: r.rank! + 50 })),
+  };
+  next.mockClear();
+  next.mockResolvedValueOnce(first).mockResolvedValueOnce(end);
+  const assembled = await displayPage(
+    {
+      request: first.request,
+      generation: first.generation,
+      offset: 100,
+      page_size: 100,
+    },
+    25,
+    signal,
+  );
+  expect(assembled.page_size).toBe(100);
+  expect(assembled.rows.map((x) => x.rank)).toEqual(
+    Array.from({ length: 100 }, (_, i) => 101 + i),
+  );
+  expect(next.mock.calls.map(([input]) => input)).toEqual(
+    [100, 150].map((offset) =>
+      expect.objectContaining({ generation: "same", offset, page_size: 50 }),
+    ),
+  );
+});
+it("does not combine the second half of a display page from a new generation", async () => {
+  const rows = Array(50).fill(a.rows[0]);
+  next
+    .mockResolvedValueOnce({ ...a, rows, group_count: 91 })
+    .mockResolvedValueOnce({
+      ...b,
+      group_count: 91,
+      offset: 50,
+      rows: rows.slice(0, 41),
+      generation: "changed",
+    });
+  await expect(
+    displayPage({ query: "Leaders" }, 100, signal),
+  ).rejects.toMatchObject({ code: "generation_changed" });
 });
