@@ -254,6 +254,25 @@ def _support(study, name, index, start, stop):
                 extras = {
                     k: _number(r[k]) for k in ("age", "gap", "ordinal", "birth_date") if k in r
                 }
+                # Only a one-game group can attribute its calculated tests
+                # to the individual record. Preserve unknowns as null.
+                if (
+                    "game" in stage.by
+                    and stage.subject in stage.by
+                    and not stage.window
+                    and not stage.subtotals
+                    and not stage.period
+                    and actions is None
+                ):
+                    tests = [f.id for f in stage.compute if f.op == "count_if"]
+                    if tests:
+                        row = render_row(study, table_name, i)
+                        for key in tests:
+                            extras["test_" + key] = (
+                                row["values"][key]
+                                if row["evidence"]["membership_complete"]
+                                else None
+                            )
                 if actions is None:
                     records.append(
                         dict(stage=table_name, game=asdict(game), context=extras, links=refs)

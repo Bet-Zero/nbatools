@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import type { SearchResult, ResolvedRequest } from "../../api/study";
 import type { SearchPage } from "../../api/search";
 import { countData } from "../../lib/collection";
-import { readable } from "../../lib/studies";
+import { readable, studyTitle } from "../../lib/studies";
 import { definitionText } from "../../lib/definitionText";
 import { FullSelection } from "../ResultActions";
 import PageActions from "../PageActions";
@@ -52,6 +52,7 @@ export default function Research({
   const [text, type] = useState(""),
     [problem, fail] = useState("");
   const study = "view" in r;
+  const summary = study && !english ? studyTitle(r.request, r.rows) : wording;
   const show = (k: string) => open(panel === k ? "" : k);
   const close = () => open("");
   const pairEditor = !study && r.request.matchup && (
@@ -93,8 +94,12 @@ export default function Research({
             ) : (
               <Icon name="search" size={18} />
             )}
-            <button className="wording" onClick={() => show("question")}>
-              {wording}
+            <button
+              className="wording"
+              title={summary}
+              onClick={() => show("question")}
+            >
+              {summary}
             </button>
             <button aria-label="Quick edit" onClick={() => show("quick")}>
               <Icon name="edit" />
@@ -119,7 +124,7 @@ export default function Research({
         <div className="explore">
           <article className="answerCard">
             {study ? (
-              <StudyHeadline result={r} wording={wording} />
+              <StudyHeadline result={r} wording={summary} />
             ) : r.matchup && r.drill == null ? (
               <MatchupHeadline result={r} />
             ) : (

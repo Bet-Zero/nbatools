@@ -170,3 +170,36 @@ def test_action_shorthand_distinguishes_passes_from_attempts():
 def test_calculations_reject_unknown_qualifiers_or_missing_units(question):
     with pytest.raises((Clarification, Unsupported)):
         read(question)
+
+
+def test_occurrences_keep_their_eligible_games():
+    for text in (
+        "In 2025-26 how often did Jay Blue score at least 31 points in wins?",
+        "What share of games did Jay Blue score 31+ in wins in 2025-26?",
+        "Jay Blue 31+ point games frequency in wins in 2025-26",
+    ):
+        source, measure = read(text).stages
+        assert source.by == ("player", "game") and source.player_ids == (31,)
+        assert len(source.steps) == 1 and source.steps[0].wl == "W"
+        assert source.compute[0].tests[0].value == 31
+        assert source.compute[0].tests[0].op == "ge"
+        assert measure.compute[0].args == ("matching_games", "eligible_games")
+    both = read("How often did Avery have 20+ points and over 6 assists in 2024-25?")
+    assert not both.stages[0].steps
+    assert [(t.column, t.op) for t in both.stages[0].compute[0].tests] == [
+        ("total_pts", "ge"),
+        ("total_ast", "gt"),
+    ]
+    event = read("How often did Avery score 20+ when he had over 6 assists in 2024-25?")
+    assert event.stages[0].steps[0].stat == "ast"
+    assert event.stages[0].steps[0].strict_min
+    assert event.stages[0].measures == ("total_pts",)
+    home = read("In what fraction of games did the home team win in 2024-25?")
+    assert home.subject == "team" and home.group_by == "all" and home.metric == "win_pct"
+    city = read("How often did the Knicks score above 120 points at home in 2025-26?")
+    assert city.stages[0].by == ("team", "game")
+    assert city.stages[0].steps[0].venue == "home"
+    assert city.stages[0].compute[0].tests[0].op == "gt"
+    with pytest.raises((Clarification, Unsupported)):
+        read("How often did Avery have 20+ points or more than 6 assists?")
+    assert read("How many times did Avery score 20+?").calculation == "count"

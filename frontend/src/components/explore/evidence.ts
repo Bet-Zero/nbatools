@@ -7,7 +7,7 @@ import type {
 } from "../../api/study";
 import catalog from "../../api/statLines.json";
 import { describeRequest, shownLog } from "../../lib/search";
-import { studyTitle } from "../../lib/studies";
+import { readable, studyTitle } from "../../lib/studies";
 import {
   columnLabel,
   name,
@@ -67,6 +67,13 @@ function studyGrid(data: StudyResult): Grid {
         ),
       ),
     );
+    const tests = Array.from(
+      new Set(
+        data.support.records.flatMap((s) =>
+          Object.keys(s.context ?? {}).filter((key) => key.startsWith("test_")),
+        ),
+      ),
+    );
     const action = data.support.records.some((s) => s.action);
     const fields = (s: Support) => {
       const g = s.game,
@@ -88,6 +95,7 @@ function studyGrid(data: StudyResult): Grid {
               a?.passer_name || "—",
             ]
           : []),
+        ...tests.map((k) => String(s.context?.[k] ?? "—")),
         ...extra.map((k) => gameStat(k, g?.stats?.[k], g?.stats)),
         ...ratings.map((k) => String(s.rating?.values[k] ?? "—")),
       ];
@@ -100,6 +108,7 @@ function studyGrid(data: StudyResult): Grid {
         ...(action ? ["Clock", "Action", "Passer"] : []).map((name) => ({
           name,
         })),
+        ...tests.map((k) => ({ name: readable(k.slice(5)) })),
         ...extra.map((name) => ({ name })),
         ...ratings.map((name) => ({ name })),
       ],

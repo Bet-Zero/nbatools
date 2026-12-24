@@ -569,3 +569,47 @@ def test_named_study_benchmarks_preserve_full_league_and_exact_appearance_totals
     assert scale["scaled"] == pytest.approx(
         36 * sum(int(p["ast"]) for p in group) / sum(float(p["minutes"]) for p in group)
     )
+
+
+def test_frequency_zero_and_conditional_denominators_including_misses(boxes):
+    from nbatools.engine.page import Page, answer
+    from nbatools.interpretation import translate
+
+    boxes, winners = boxes
+    all_games = {r["game_id"]: r for r in boxes if int(r["player_id"]) == MAXEY}
+    assists = {g: r for g, r in all_games.items() if int(r["ast"]) >= 5}
+    wins = {g: r for g, r in all_games.items() if winners[g] == r["team_id"]}
+    assert len(all_games) == 70 and len(wins) == 38 and 0 < len(assists) < 70
+    thirty = {g for g, r in all_games.items() if int(r["pts"]) >= 30}
+    assert len(thirty) == 28 and max(int(r["pts"]) for r in all_games.values()) < 60
+    for phrase, eligible, hits in (
+        ("score 60 or more points", all_games, set()),
+        ("score 30+ points", all_games, thirty),
+        ("score 30+ in wins", wins, thirty & wins.keys()),
+        ("have 30+ points and at least 5 assists", all_games, thirty & assists.keys()),
+        ("score 30+ when he had at least 5 assists", assists, thirty & assists.keys()),
+    ):
+        request = translate(f"How often did Maxey {phrase} in 2025-26?")
+        first = answer(Page(request=request))
+        assert first["complete"] and first["group_count"] == 1
+        assert first["rows"][0]["values"] == dict(
+            matching_games=len(hits),
+            eligible_games=len(eligible),
+            hit_rate=len(hits) / len(eligible),
+        )
+        records = []
+        for start in range(0, len(eligible), 25):
+            detail = answer(
+                Page(
+                    request=request,
+                    generation=first["generation"],
+                    drill=0,
+                    offset=start,
+                    page_size=25,
+                )
+            )
+            records.extend(detail["support"]["records"])
+        assert len(records) == len(eligible)
+        assert {s["game"]["game_id"] for s in records} == eligible.keys()
+        assert {s["game"]["game_id"] for s in records if s["context"]["test_matched"]} == hits
+        assert all(s["context"]["test_eligible"] == 1 for s in records)

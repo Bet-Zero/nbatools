@@ -160,18 +160,20 @@ def _translate(query: str, resolver: Resolver):
     text = re.sub(
         r"\b(q[1-4]|[12]h|(?:first|second|third|fourth) quarter) attempts\b", r"\1 total fga", text
     )
+    from nbatools.interpretation.frequency import frequency_question
     from nbatools.interpretation.matchups import matchup_line
-    from nbatools.interpretation.stat_lines import stat_line
-    from nbatools.interpretation.studies import study_line
 
     if paired := matchup_line(text):
         return paired
-    text = re.sub(
-        r"^how often (?:did|does|do) (.+?) win"
-        r"(?= (?:in|with|without|against|on|at|during|when|over)|$)",
-        r"\1 win percentage",
-        text,
-    )
+    if occurrence := frequency_question(text, lambda words: _measurement(words, resolver)):
+        return occurrence
+    return _measurement(text, resolver)
+
+
+def _measurement(text, resolver):
+    from nbatools.interpretation.stat_lines import stat_line
+    from nbatools.interpretation.studies import study_line
+
     text = re.sub(r"\bwin rate\b", "win percentage", text)
     # On-court player possessions cannot be inferred from team pace.
     text = re.sub(r"\bper 36(?!\d| (?:minutes?|mins?|possessions?)\b)", "per 36 minutes", text)

@@ -80,6 +80,13 @@ export default function StudyHeadline({
   const at = r.stages.findIndex((s) => s.name === r.view);
   const stage = r.request.stages[at];
   const rank = stage.rank;
+  const share = stage.compute?.find(
+    (c) =>
+      c.op === "share" &&
+      c.args?.every(
+        (arg) => typeof arg === "string" && r.columns[arg]?.unit === "tests",
+      ),
+  );
   const leaders = r.rows.filter(
     (x) => x.rank === 1 && x.evidence.position_complete !== false,
   );
@@ -136,7 +143,23 @@ export default function StudyHeadline({
                     {columnLabel(r, "games")} · {count}
                   </small>
                 )}
-                {outcomes.length ? (
+                {share &&
+                !outcomes.length &&
+                !e.uncertain_measures.length &&
+                share.args &&
+                share.args.every((key) => row.values[key] != null) &&
+                row.values[share.id] != null ? (
+                  <div className="heroValue">
+                    <strong>{cell(r, row, share.id)}</strong>{" "}
+                    {columnLabel(r, share.id)}
+                    <small>
+                      {cell(r, row, String(share.args[0]))}{" "}
+                      {columnLabel(r, String(share.args[0]))} of{" "}
+                      {cell(r, row, String(share.args[1]))}{" "}
+                      {columnLabel(r, String(share.args[1]))}
+                    </small>
+                  </div>
+                ) : outcomes.length ? (
                   <div className="alternatives">
                     <b>Possible histories</b>
                     {outcomes.map((s, j) => (

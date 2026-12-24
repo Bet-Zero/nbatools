@@ -107,13 +107,20 @@ function fields(
     <dl className={styles.facts}>
       {Object.entries(values).map(([key, v]) => {
         const raw = key.replace(/^sample_/, "");
-        const label = key.startsWith("sample_")
-          ? "Game sample · " + readable(raw)
-          : readable(key);
+        const label = key.startsWith("test_")
+          ? readable(key.slice(5))
+          : key.startsWith("sample_")
+            ? "Game sample · " + readable(raw)
+            : readable(key);
         let value: string | number =
           v == null ? "—" : typeof v === "boolean" ? Number(v) : v;
         if (typeof v === "number") {
-          if (raw === "minutes") value = clock(v * 60);
+          if (
+            (raw === "test_matched" || raw === "test_eligible") &&
+            [0, 1].includes(v)
+          )
+            value = v ? "Yes" : "No";
+          else if (raw === "minutes") value = clock(v * 60);
           else if (raw === "clock_seconds_remaining") value = clock(v);
           else if (
             [

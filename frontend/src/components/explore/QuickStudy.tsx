@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { StudyRequest, Stage } from "../../api/study";
+import type { StudyRequest, Stage, Test } from "../../api/study";
 import { describeStage, shapes, readable, changed } from "../../lib/studies";
 import { budgetError, validRequest } from "../../lib/answerLink";
 
@@ -10,6 +10,29 @@ type Props = {
   edit: () => void;
   cancel: () => void;
 };
+
+function NumericTest({
+  test,
+  replace,
+}: {
+  test: Test;
+  replace: (t: Test) => void;
+}) {
+  if (typeof test.value !== "number") return null;
+  return (
+    <label>
+      {readable(test.column)}{" "}
+      {{ ge: "≥", gt: ">", lt: "<", le: "≤", eq: "=", ne: "≠" }[test.op]}
+      <input
+        type="number"
+        step="any"
+        required
+        value={test.value}
+        onChange={(e) => replace({ ...test, value: Number(e.target.value) })}
+      />
+    </label>
+  );
+}
 
 export default function QuickStudy({
   initial,
@@ -139,30 +162,36 @@ export default function QuickStudy({
             />
           </label>
         ))}
-      {step.having?.map(
-        (h, i) =>
-          typeof h.value === "number" && (
-            <label key={i}>
-              {readable(h.column)}{" "}
-              {{ ge: "≥", gt: ">", lt: "<", le: "≤", eq: "=", ne: "≠" }[h.op]}
-              <input
-                type="number"
-                step="any"
-                required
-                value={h.value}
-                onChange={(e) =>
-                  update({
-                    ...step,
-                    having: changed(step.having!, i, {
-                      ...h,
-                      value: Number(e.target.value),
-                    }),
-                  })
-                }
-              />
-            </label>
+      {step.kind === "games" &&
+        step.compute?.map((formula, i) =>
+          formula.tests?.map(
+            (test, j) =>
+              step.measures.includes(test.column) && (
+                <NumericTest
+                  key={formula.id + "-" + j}
+                  test={test}
+                  replace={(next) =>
+                    update({
+                      ...step,
+                      compute: changed(step.compute!, i, {
+                        ...formula,
+                        tests: changed(formula.tests!, j, next),
+                      }),
+                    })
+                  }
+                />
+              ),
           ),
-      )}
+        )}
+      {step.having?.map((h, i) => (
+        <NumericTest
+          key={i}
+          test={h}
+          replace={(next) =>
+            update({ ...step, having: changed(step.having!, i, next) })
+          }
+        />
+      ))}
       {rank && (
         <>
           <label>

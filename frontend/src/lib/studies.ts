@@ -1,5 +1,11 @@
 import { describeStep } from "./search";
-import type { StudyRequest, Stage, Formula, Test } from "../api/study";
+import type {
+  Identity,
+  StudyRequest,
+  Stage,
+  Formula,
+  Test,
+} from "../api/study";
 import { measures, sourceLabel, scopedMeasures, isAction } from "./records";
 import { comparisons } from "./statLines";
 
@@ -133,7 +139,11 @@ function testLabel(test: Test, labels: Record<string, string> = {}) {
       : test.value,
   ].join(" ");
 }
-export function describeStage(stage: Stage, shape?: Shape) {
+export function describeStage(
+  stage: Stage,
+  shape?: Shape,
+  overview?: Identity[],
+) {
   const labels =
     shape?.labels ?? (stage.kind === "games" ? scopedMeasures(stage) : {});
   const showTest = (test: Test) => testLabel(test, labels);
@@ -152,13 +162,23 @@ export function describeStage(stage: Stage, shape?: Shape) {
         .map((k) => k.replaceAll("_", " "))
         .join(" × "),
     );
-    for (const [text, items] of [
-      ["Players", s.player_ids],
-      ["Teams", s.team_ids],
-      ["Opponents", s.opponent_ids],
-      ["Games", s.game_ids],
-    ] as const)
-      if (items?.length) parts.push(text + " " + items.join(", "));
+    for (const [text, key, items] of [
+      ["Players", "player", s.player_ids],
+      ["Teams", "team", s.team_ids],
+      ["Opponents", "opponent", s.opponent_ids],
+      ["Games", "game", s.game_ids],
+    ] as const) {
+      if (!items?.length) continue;
+      const labels = items.map((id) => {
+        const identity = overview?.find((r) => r.keys[key] === id);
+        return identity?.labels[key] ?? null;
+      });
+      parts.push(
+        labels.every((v) => v != null)
+          ? labels.join(", ")
+          : text + " " + items.join(", "),
+      );
+    }
     if (s.start_date) parts.push("From " + s.start_date);
     if (s.end_date) parts.push("Through " + s.end_date);
     if (s.steps?.length)
@@ -225,9 +245,13 @@ export function describeStage(stage: Stage, shape?: Shape) {
       parts.push("Subtotals across " + s.subtotals.join(", "));
   }
   if ("measures" in stage) {
-    parts.push(
-      stage.measures.map((key) => labels[key] ?? readable(key)).join(", "),
+    const shown = stage.measures.filter(
+      (key) =>
+        !overview ||
+        !stage.compute?.some((f) => f.tests?.some((t) => t.column === key)),
     );
+    if (shown.length)
+      parts.push(shown.map((key) => labels[key] ?? readable(key)).join(", "));
   }
   if (stage.kind === "match")
     parts.push(
@@ -238,14 +262,46 @@ export function describeStage(stage: Stage, shape?: Shape) {
         (stage.on.join(" × ") || "global benchmark"),
     );
   if ("source" in stage) parts.push("From " + stage.source);
-  if (stage.kind === "summary")
+  if (stage.kind === "summary" && overview) {
+    parts.push(
+      stage.metrics
+        .map(
+          (m) =>
+            m.op +
+            " of " +
+            (m.column ? readable(m.column) : "rows") +
+            (m.weight ? " weighted by " + readable(m.weight) : ""),
+        )
+        .join(", "),
+    );
+  } else if (stage.kind === "summary")
     for (const m of stage.metrics)
       parts.push(
         [m.id, "=", m.op, m.column, m.weight && "weighted by " + m.weight]
           .filter(Boolean)
           .join(" "),
       );
-  for (const f of stage.compute ?? [])
+  for (const f of stage.compute ?? []) {
+    if (overview) {
+      if (f.op === "count_if" && f.tests?.length) {
+        parts.push(
+          (f.tests.length > 1 ? "Count met · " : "") +
+            f.tests.map(showTest).join(", "),
+        );
+      } else {
+        const [first, second] = (f.args ?? []).map((k) =>
+          typeof k === "string" ? readable(k) : k,
+        );
+        parts.push(
+          f.op === "share"
+            ? first + " / " + second
+            : f.op === "difference"
+              ? first + " minus " + second
+              : operations[f.op] + " (" + first + ", " + second + ")",
+        );
+      }
+      continue;
+    }
     parts.push(
       f.id +
         " = " +
@@ -254,6 +310,7 @@ export function describeStage(stage: Stage, shape?: Shape) {
         (f.tests?.map(showTest).join(", ") ?? f.args?.join(", ")) +
         ")",
     );
+  }
   parts.push(...(stage.having ?? []).map(showTest));
   if (stage.rank) {
     const r = stage.rank;
@@ -314,10 +371,15 @@ export function sampleScope(stage: Stage, shape?: Shape) {
   if (stage.rank) return describeStage(stage, shape);
   return parts.join(" · ");
 }
-export function studyTitle(q: StudyRequest) {
+export function studyTitle(q: StudyRequest, overview?: Identity[]) {
   const map = shapes(q.stages);
   return q.stages
-    .map((s) => s.name + " · " + describeStage(s, map.get(s.name)))
+    .map(
+      (s) =>
+        (overview ? readable(s.name) : s.name) +
+        " · " +
+        describeStage(s, map.get(s.name), overview),
+    )
     .join(" → ");
 }
 

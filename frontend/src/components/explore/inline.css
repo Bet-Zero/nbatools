@@ -248,3 +248,5 @@
 .splitTable>tbody>tr>td:first-of-type:not(.inset){min-width:28px}
 .wideTable:has(>.columnControls)>.pan>.splitTable>thead>tr>th:nth-child(n+3){padding-inline:9px}
 .log .wideTable:has(>.columnControls) thead th{padding-inline:6px}
+
+.researchPage .askLine .wording{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;padding-block:0;margin-block:6px}
