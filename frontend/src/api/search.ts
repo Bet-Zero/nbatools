@@ -185,10 +185,38 @@ export interface StatLine {
   within: Dimension[];
   top?: number;
 }
-export const battleStats=["fg3m","fgm","fga","fg3a","ftm","fta","reb","oreb","dreb","ast","stl","blk","tov","pf","pts"]
-export type Matchup={kind:"matrix"}|{kind:"frequency";stat:string;margin:number;direction:"more"|"fewer";denominator:"eligible"|"all";lose?:string;band?:string;cuts:number[]}
+export const battleStats = [
+  "fg3m",
+  "fgm",
+  "fga",
+  "fg3a",
+  "ftm",
+  "fta",
+  "reb",
+  "oreb",
+  "dreb",
+  "ast",
+  "stl",
+  "blk",
+  "tov",
+  "pf",
+  "pts",
+];
+export type Matchup =
+  | { kind: "matrix" }
+  | {
+      kind: "frequency";
+      stat: string;
+      margin: number;
+      direction: "more" | "fewer";
+      denominator: "eligible" | "all";
+      lose?: string;
+      also_more?: string;
+      band?: string;
+      cuts: number[];
+    };
 export interface GameRequest {
- matchup?:Matchup;
+  matchup?: Matchup;
   analysis?: StatLine;
   season: string;
   season_type: "Regular Season" | "Playoffs";
@@ -254,8 +282,8 @@ export interface Sample {
   games?: number;
   team_games?: number;
   teams?: number;
-  wins?: number;
-  losses?: number;
+  wins?: number | null;
+  losses?: number | null;
   numerator?: number | null;
   denominator?: number | null;
   totals?: Record<string, number | null>;
@@ -331,8 +359,22 @@ export interface ResultRow {
 }
 
 export interface GameResult {
-  differences?:Record<string,number>;
- matchup?:{eligible:number;finals:number;unresolved:number;ties?:number;successes?:number;excluded?:number;cells?:{team:number;opponent:number;wins:number;losses:number;unknown:number}[]};
+  differences?: Record<string, number>;
+  matchup?: {
+    eligible: number;
+    finals: number;
+    unresolved: number;
+    ties?: number;
+    successes?: number;
+    excluded?: number;
+    cells?: {
+      team: number;
+      opponent: number;
+      wins: number;
+      losses: number;
+      unknown: number;
+    }[];
+  };
   counterpart?: GameResult;
   membership_complete?: boolean;
   rank_complete?: boolean | null;
@@ -362,7 +404,7 @@ export interface GameResult {
   excluded?: number;
   identities?: Pick<Identities, "players" | "teams">;
 }
-export type SearchInput = SearchPage | { query: string; page_size?:number };
+export type SearchInput = SearchPage | { query: string; page_size?: number };
 
 export interface Identity {
   clubs?: string[];
@@ -371,7 +413,7 @@ export interface Identity {
   abbr?: string;
 }
 export interface Identities {
-  clubs?:Record<string,string[]>;
+  clubs?: Record<string, string[]>;
   generation: string;
   players: Identity[];
   teams: Identity[];

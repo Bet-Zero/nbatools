@@ -12,6 +12,8 @@ import QueryBar from "../QueryBar";
 import Icon from "./Icon";
 import StudyHeadline from "./StudyHeadline";
 import QuickStudy from "./QuickStudy";
+import { PairEditor } from "./PairEditor";
+import Matchups, { MatchupHeadline } from "./Matchups";
 import QuickBoard from "./QuickBoard";
 import { follow } from "./split";
 
@@ -52,6 +54,15 @@ export default function Research({
   const study = "view" in r;
   const show = (k: string) => open(panel === k ? "" : k);
   const close = () => open("");
+  const pairEditor = !study && r.request.matchup && (
+    <PairEditor
+      initial={r.request}
+      identities={r.identities}
+      run={apply}
+      busy={false}
+      cancel={close}
+    />
+  );
   const nested =
     r.drill != null || (study && r.request.stages.at(-1)?.name !== r.view);
   const label = study
@@ -91,23 +102,26 @@ export default function Research({
           </div>
         )}
         {panel === "quick" &&
-          (study ? (
-            <QuickStudy
-              initial={r.request}
-              view={r.view}
-              apply={apply}
-              edit={edit}
-              cancel={close}
-            />
-          ) : (
-            <QuickBoard result={r} apply={apply} edit={edit} cancel={close} />
-          ))}
+          (pairEditor ||
+            (study ? (
+              <QuickStudy
+                initial={r.request}
+                view={r.view}
+                apply={apply}
+                edit={edit}
+                cancel={close}
+              />
+            ) : (
+              <QuickBoard result={r} apply={apply} edit={edit} cancel={close} />
+            )))}
       </div>
       <div className="layout">
         <div className="explore">
           <article className="answerCard">
             {study ? (
               <StudyHeadline result={r} wording={wording} />
+            ) : r.matchup && r.drill == null ? (
+              <MatchupHeadline result={r} />
             ) : (
               <GameHeadline result={r} />
             )}
@@ -192,52 +206,80 @@ export default function Research({
           )}
           {study ? (
             <StudyAnswer result={r} onOpen={onOpen} onPage={onPage} compact />
+          ) : r.matchup && r.drill == null ? (
+            <Matchups result={r} />
           ) : (
             <GameAnswer result={r} onOpen={onOpen} onPage={onPage} compact />
           )}
           <div className="explore">
+            {pairEditor && (
+              <button
+                aria-expanded={panel === "counted"}
+                onClick={() => show("counted")}
+              >
+                What counted?
+              </button>
+            )}
             <button
               onClick={() => show("follow")}
               aria-expanded={panel === "follow"}
             >
               <Icon name="follow" size={16} /> Follow up
             </button>
+            {!study && r.matchup && panel === "counted" && (
+              <section className="subpanel">
+                <h3>What counted?</h3>
+                <p>
+                  {r.matchup.finals} finals in scope · {r.matchup.eligible}{" "}
+                  verified games counted · {r.matchup.excluded ?? 0} excluded ·{" "}
+                  {r.matchup.unresolved} unresolved.
+                </p>
+                <p>
+                  Both teams must report the same game with opposite results.
+                  Each meeting counts once.
+                </p>
+                {r.notes.map((n) => (
+                  <p key={n}>{n}</p>
+                ))}
+              </section>
+            )}
             {panel === "follow" &&
-              (study ? (
-                <QuickStudy
-                  initial={r.request}
-                  view={r.view}
-                  apply={apply}
-                  edit={edit}
-                  cancel={close}
-                />
-              ) : (
-                <form
-                  className="subpanel"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const next = follow(r.request, text);
-                    if (next) apply(next);
-                    else
-                      fail(
-                        "Choose an outcome or a measure, or edit all conditions in Guided.",
-                      );
-                  }}
-                >
-                  <label>
-                    Follow up
-                    <input
-                      value={text}
-                      onChange={(e) => type(e.target.value)}
-                    />
-                  </label>
-                  <button>Apply</button>
-                  <button type="button" onClick={edit}>
-                    Guided search
-                  </button>
-                  {problem && <p role="alert">{problem}</p>}
-                </form>
-              ))}
+              (pairEditor ||
+                (study ? (
+                  <QuickStudy
+                    initial={r.request}
+                    view={r.view}
+                    apply={apply}
+                    edit={edit}
+                    cancel={close}
+                  />
+                ) : (
+                  <form
+                    className="subpanel"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const next = follow(r.request, text);
+                      if (next) apply(next);
+                      else
+                        fail(
+                          "Choose an outcome or a measure, or edit all conditions in Guided.",
+                        );
+                    }}
+                  >
+                    <label>
+                      Follow up
+                      <input
+                        value={text}
+                        onChange={(e) => type(e.target.value)}
+                      />
+                    </label>
+                    <button>Apply</button>
+                    <button type="button" onClick={edit}>
+                      Guided search
+                    </button>
+                    {problem && <p role="alert">{problem}</p>}
+                  </form>
+                )))}
           </div>
         </div>
       </div>

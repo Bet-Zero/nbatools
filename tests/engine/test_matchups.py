@@ -67,6 +67,11 @@ def test_fixed_orientation_and_denominators(side):
     assert {g.game_id for g in ask(normal, drill=0).rows[0].value if g.wl == "W"} == set("ABDEGH")
     all_games = ask("In what fraction of all games did the winner make more threes?")
     assert all_games.rows[0].value == 0.6 and all_games.matchup["eligible"] == 10
+    assert all_games.matched.wins is all_games.rows[0].sample.losses is None
+    assert set(
+        ask("How often did teams with more threes and more rebounds win").rows[0].game_ids
+    ) == set("DGH")
+    assert ask("How often did teams win despite losing the 3 point battle").rows[0].value == 2 / 8
     assert ask("How often did teams with at least five more threes win").rows[0].game_ids == tuple(
         "DCBA"
     )
@@ -81,6 +86,12 @@ def test_fixed_orientation_and_denominators(side):
     assert ask(normal).complete and ask(normal).rows[0].value == 0.75
     incomplete = ask(combo)
     assert incomplete.matchup["unresolved"] == 1 and set(incomplete.rows[0].game_ids) == set("AB")
+    # C's winner made fewer threes. Its missing rebound count cannot turn a
+    # definite miss on the first condition into an unresolved all-finals test.
+    all_games = ask(
+        "What fraction of all games did the winner make at least five more threes but lose rebounds"
+    )
+    assert all_games.complete and all_games.rows[0].value == 2 / 10
 
 
 def test_reciprocal_cells_and_absent_team_fact():

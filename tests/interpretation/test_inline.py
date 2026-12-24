@@ -88,3 +88,18 @@ def test_explicit_three_player_list_keeps_measure_order():
     q = ask("Compare Davis, Maxey, and Embiid APG and PPG")
     assert q.player_ids == (3, 1, 2)
     assert q.analysis.measures == ("avg_ast", "avg_pts") and not q.steps
+
+
+def test_paired_direction_means_the_same_side_in_both_conditions():
+    game = interpret("How often did teams win despite losing the turnover battle in 2024-25?")[0]
+    assert (game.matchup.stat, game.matchup.direction) == ("tov", "more")
+    game = interpret("What was the win percentage for teams that were outrebounded in 2025-26?")[0]
+    assert (game.matchup.stat, game.matchup.direction) == ("reb", "fewer")
+    game = interpret(
+        "How often did teams with more made threes and more turnovers win in 2025-26?"
+    )[0]
+    assert (game.matchup.stat, game.matchup.also_more) == ("fg3m", "tov")
+    game = interpret(
+        "How often did teams making 5+ more 3PM but grabbing fewer rebounds win in the 2025 playoffs?"
+    )[0]
+    assert (game.season_type, game.matchup.margin, game.matchup.lose) == ("Playoffs", 5, "reb")

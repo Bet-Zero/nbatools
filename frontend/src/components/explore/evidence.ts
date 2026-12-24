@@ -291,7 +291,7 @@ export function evidence(data: SearchResult) {
     };
   return {
     grid: gameGrid(data),
-    wording: describeRequest(data.request),
+    wording: describeRequest(data.request,data.identities),
     label: shownLog(data)
       ? "Supporting records"
       : data.request.matchup

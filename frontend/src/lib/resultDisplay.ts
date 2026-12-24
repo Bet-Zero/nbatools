@@ -63,6 +63,10 @@ export function gameStat(
 export function valueText(result: GameResult, row: ResultRow) {
   const { calculation, metric } = result.request;
   if (calculation === "games") return amount(row.sample.performances);
+  if (result.request.matchup?.kind === "frequency")
+    return row.sample.average == null
+      ? "Undefined"
+      : percentage("win_pct", row.sample.average);
   if (calculation === "record")
     return amount(row.sample.wins) + "–" + amount(row.sample.losses);
   const value =

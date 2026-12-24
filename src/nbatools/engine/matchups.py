@@ -36,7 +36,7 @@ def orient(paired, definition):
     """Select each game's side once. All secondary tests use that same sign."""
     m = definition
     diffs = {}
-    for k in dict.fromkeys([m.stat, m.lose, m.band]):
+    for k in dict.fromkeys([m.stat, m.lose, m.also_more, m.band]):
         if not k:
             continue
         if k not in paired:
@@ -47,9 +47,13 @@ def orient(paired, definition):
     tied = paired.loc[diff.eq(0), "game_id"].unique()
     unknown = diff.isna()
     eligible = diff.ge(m.margin)
-    if m.lose:
-        unknown |= eligible & diffs[m.lose].isna()
-        eligible &= diffs[m.lose].lt(0)
+    if m.denominator == "all":
+        # The winner is fixed by the final. A secondary credit cannot change
+        # a known miss on the primary condition.
+        eligible &= paired.wl.eq("W")
+    if extra := m.lose or m.also_more:
+        unknown |= eligible & diffs[extra].isna()
+        eligible &= diffs[extra].lt(0) if m.lose else diffs[extra].gt(0)
     if m.band:
         unknown |= eligible & diffs[m.band].isna()
     unresolved = paired.loc[unknown, "game_id"].unique()
@@ -152,6 +156,8 @@ def paired_result(request, season, drill=None, game_slice=None, group_slice=None
         value = wins / count if count else None
         if battle:
             sample_row = replace(sample_row, numerator=wins, denominator=count, average=value)
+            if request.matchup.denominator == "all":
+                sample_row = replace(sample_row, wins=None, losses=None)
         if drill is not None:
             part = group.iloc[game_slice or slice(None)]
             columns = [k for k in part if k.startswith("diff_") or k == "matched_test"]
@@ -185,6 +191,8 @@ def paired_result(request, season, drill=None, game_slice=None, group_slice=None
             denominator=n,
             average=info["successes"] / n if n else None,
         )
+        if request.matchup.denominator == "all":
+            aggregate = replace(aggregate, wins=None, losses=None)
     return PairedResult(
         request,
         season.generation,

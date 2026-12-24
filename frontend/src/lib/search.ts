@@ -9,6 +9,7 @@ import {
   metricLabels,
   type GameRequest,
   type GameResult,
+  type Matchup,
   type Metric,
   type Step,
 } from "../api/search";
@@ -162,6 +163,30 @@ export function shownLog(result: GameResult) {
 }
 
 type Names = GameResult["identities"];
+export function teamName(names: Names, id: number) {
+  return names?.teams.find((t) => t.id === id)?.abbr || String(id);
+}
+export const matchupStat = (key: string) =>
+  key.replace("fg3m", "3PM").replace("fg3a", "3PA").toUpperCase();
+export function matchupSide(m: Extract<Matchup, { kind: "frequency" }>) {
+  const stat = (key: string) =>
+    key === "fg3m"
+      ? "made threes"
+      : key === "reb"
+        ? "rebounds"
+        : matchupStat(key);
+  return (
+    (m.margin > 1 ? "at least " + m.margin + " " : "") +
+    m.direction +
+    " " +
+    stat(m.stat) +
+    (m.lose
+      ? " and fewer " + stat(m.lose)
+      : m.also_more
+        ? " and more " + stat(m.also_more)
+        : "")
+  );
+}
 function namesFor(ids: number[], kind: "players" | "teams", names?: Names) {
   return ids
     .map(
@@ -275,7 +300,9 @@ export function describeScope(request: GameRequest, names?: Names): string {
         ? "All players"
         : "",
     request.team_ids?.length
-      ? namesFor(request.team_ids, "teams", names)
+      ? request.matchup && names
+        ? request.team_ids.map((id) => teamName(names, id)).join(", ")
+        : namesFor(request.team_ids, "teams", names)
       : team && "All teams",
     request.opponent_ids?.length &&
       "vs " + namesFor(request.opponent_ids, "teams", names),
@@ -291,7 +318,24 @@ export function describeScope(request: GameRequest, names?: Names): string {
     request.split_by_player &&
       "With and without " +
         namesFor([request.split_by_player], "players", names),
-    request.matchup?.kind==="matrix"?"Records against one another":request.matchup?.kind==="frequency"?["Win frequency",request.matchup.margin+" "+request.matchup.direction+" "+request.matchup.stat.toUpperCase(),request.matchup.lose&&"fewer "+request.matchup.lose.toUpperCase(),request.matchup.band&&request.matchup.band.toUpperCase()+" difference at "+request.matchup.cuts.join(", "),request.matchup.denominator==="all"?"All finals":"Qualifying finals"].filter(Boolean).join(" · "):null,
+    request.matchup?.kind === "matrix"
+      ? "Records against one another"
+      : request.matchup?.kind === "frequency"
+        ? [
+            (request.matchup.denominator === "all"
+              ? "Share of finals won by the side with "
+              : "Win rate for the side with ") + matchupSide(request.matchup),
+            request.matchup.band &&
+              request.matchup.band.toUpperCase() +
+                " difference at " +
+                request.matchup.cuts.join(", "),
+            request.matchup.denominator === "all"
+              ? "All finals"
+              : "Qualifying finals",
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : null,
     request.analysis && describeLine(request.analysis),
     request.minimum > 1
       ? "Min. " +
@@ -316,7 +360,7 @@ export function describeScope(request: GameRequest, names?: Names): string {
           : request.sequence
             ? " per streak"
             : ""),
-    request.group_by !== (request.subject ?? "player")
+    !request.matchup && request.group_by !== (request.subject ?? "player")
       ? by.length
         ? "By " + by.map((dim) => dimensions[dim].toLowerCase()).join(" and ")
         : "All matches"
@@ -332,12 +376,13 @@ export function describeScope(request: GameRequest, names?: Names): string {
     .join(" · ");
 }
 
-export function describeRequest(request: GameRequest) {
-  if (request.analysis) return "Stat lines · " + describeScope(request);
+export function describeRequest(request: GameRequest, names?: Names) {
+  if (request.matchup) return describeScope(request, names);
+  if (request.analysis) return "Stat lines · " + describeScope(request, names);
   return [
     metricLabel(request.metric, request.period),
     calculationLabel(request.calculation, request.period, request.metric),
-    describeScope(request),
+    describeScope(request, names),
   ].join(" · ");
 }
 

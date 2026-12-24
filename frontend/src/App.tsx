@@ -9,7 +9,7 @@ import { isStudy, type ResolvedRequest } from "./api/study";
 import StudyBuilder from "./components/study/StudyBuilder";
 import StudyAnswer from "./components/study/StudyAnswer";
 import { newStudy } from "./components/study/examples";
-import Matchups,{PairEditor} from "./components/explore/Matchups"
+import {PairEditor} from "./components/explore/PairEditor"
 import Board from "./components/explore/Board"
 import Inline from "./components/explore/Inline";
 import { inline,wordingFor } from "./components/explore/split";
@@ -31,7 +31,7 @@ import useSavedQueries from "./hooks/useSavedQueries";
 import useQueryHistory from "./hooks/useQueryHistory";
 import { questionFor, withScope } from "./storage/question";
 import useSearch from "./hooks/useSearch";
-import { newRequest } from "./lib/search";
+import { describeRequest, newRequest } from "./lib/search";
 import styles from "./App.module.css";
 
 type Editor = "game" | "study";
@@ -193,14 +193,16 @@ export default function App() {
   const compact = current && !("view" in current) && inline(current) ? current : null
   const initialSize=source&&"request" in source?source.page_size:undefined
   const board=current&&!("view" in current)&&!compact&&!current.offset&&current.drill==null&&current.complete&&!current.request.split_by_player&&!current.request.end_season&&current.rows.length&&current.rows.every(row=>row.line)&&current.request.group_by===(current.request.subject??"player")&&!current.request.analysis?.within.length?current:null
-  const research=current&&!compact&&!board&&("view" in current||(!current.matchup&&current.complete!=null))?current:null
-  const question:Question = current && source ? withScope(questionFor(source),current) : {query:draft}
+  const research=current&&!compact&&!board&&("view" in current||current.complete!=null)?current:null
+  const matrix=current&&!("view" in current)&&current.request.matchup?.kind==="matrix"
+  const question:Question = current && source ? withScope(questionFor(matrix&&"query" in source&&/\b(?:19|20)\d\d\b/.test(source.query)?{request:current.request}:source),current) : {query:draft}
+  const wording=source&&"query" in source?source.query:current&&!("view" in current)?describeRequest(current.request,current.identities):question.query
   const moved = reopened?.query===question.query&&reopened.lastScope&&question.lastScope&&reopened.lastScope!==question.lastScope
   const [updating,setUpdating]=useState(false)
   function home(){reopen(null);preserve(undefined);retain(undefined);setTransfer("");handoff.current?.abort();reset();show("");setLoaded(null);setBuilder(false);setDraft("");notify("")}
   const duplicate=!!current&&saved.queries.some(item=>item.query===question.query&&JSON.stringify(question.request)===JSON.stringify(item.request))
   function bookmark(){
-    if(duplicate || saved.add({...question,label:question.query.slice(0,70)})) notify(duplicate?"Already saved":"Bookmarked")
+    if(duplicate || saved.add({...question,label:wording.slice(0,70)})) notify(duplicate?"Already saved":"Bookmarked")
   }
   const allowUpdate =
     loaded &&
@@ -317,13 +319,13 @@ export default function App() {
           <button onClick={()=>{handoff.current?.abort();setTransfer("")}}>Keep my independent draft</button></>}</div>}
           {builder&&!current&&!changing&&<Button size="sm" onClick={()=>setPair(!pair)}>{pair?"Return to builder":"Team matchups"}</Button>}
           <div inert={pendingTransfer||undefined} hidden={pendingTransfer}>
-          {builder&&!current&&pair&&<PairEditor busy={busy} run={runGuided}/>}
+          {builder&&!current&&pair&&<PairEditor onText={useText} busy={busy} run={runGuided}/>}
           {forms.map(({ mode, initial, revision }, index) => (
             <Activity
               key={mode + revision}
               mode={builder && !pair && !current && index === 0 ? "visible" : "hidden"}
             >
-              {!isStudy(initial)&&initial.matchup?<PairEditor initial={initial} busy={busy} run={runGuided}/>:isStudy(initial) ? (
+              {!isStudy(initial)&&initial.matchup?<PairEditor onText={useText} initial={initial} busy={busy} run={runGuided}/>:isStudy(initial) ? (
                 <StudyBuilder
                   initial={initial}
                   busy={busy}
@@ -414,10 +416,10 @@ export default function App() {
         {!current&&!builder&&failure?.problem?.kind==="wording"&&revised(failure.problem.clause)&&<button className="notice" onClick={()=>{const next=revised(failure.problem?.clause)!;loadDraft(next);preserve(draft)}}>Remove “{failure.problem.clause}” and review</button>}
         {current&&failure&&<button className="notice" onClick={cancel}>Return to previous answer</button>}
         {current &&
-          (research?<Research key={key} result={research} wording={question.query} english={source&&"query" in source?source.query:undefined}
+          (research?<Research key={key} result={research} wording={wording} english={source&&"query" in source?source.query:undefined}
             ask={query=>{setBuilder(false);setLoaded(null);setDraft(query);void search({query})}} apply={request=>void search({request,generation:research.generation},"edit")}
             edit={()=>editSearch(research.request)} manage={manage} back={back} steps={steps} bookmarked={duplicate} save={bookmark}
-            onOpen={page=>void search(page,"open")} onPage={page=>void search(page,"page")}/>:board?<Board initialSize={initialSize} manage={manage} key={key} steps={steps} apply={request=>{notify("");void search({request,generation:board.generation},"edit")}} refresh={()=>void search({request:board.request})} result={board} wording={question.query} back={back} edit={()=>editSearch(board.request)} bookmarked={duplicate} save={bookmark} ask={query=>{setDraft(query);setLoaded(null);setBuilder(false);void search({query})}}/>:!("view" in current)&&current.matchup&&current.drill==null?<Matchups key={key} result={current}/>:compact?<Inline manage={manage} wording={source&&"query" in source?source.query:wordingFor(compact)} steps={steps} ask={query=>{setBuilder(false);setLoaded(null);setDraft(query);void search({query})}} key={key} result={compact} edit={()=>editSearch(compact.request)} bookmarked={duplicate} save={bookmark} back={back} apply={request=>{notify("");void search({request,generation:compact.generation},"edit")}}/>:"view" in current ? (
+            onOpen={page=>void search(page,"open")} onPage={page=>void search(page,"page")}/>:board?<Board initialSize={initialSize} manage={manage} key={key} steps={steps} apply={request=>{notify("");void search({request,generation:board.generation},"edit")}} refresh={()=>void search({request:board.request})} result={board} wording={wording} back={back} edit={()=>editSearch(board.request)} bookmarked={duplicate} save={bookmark} ask={query=>{setDraft(query);setLoaded(null);setBuilder(false);void search({query})}}/>:compact?<Inline manage={manage} wording={source&&"query" in source?source.query:wordingFor(compact)} steps={steps} ask={query=>{setBuilder(false);setLoaded(null);setDraft(query);void search({query})}} key={key} result={compact} edit={()=>editSearch(compact.request)} bookmarked={duplicate} save={bookmark} back={back} apply={request=>{notify("");void search({request,generation:compact.generation},"edit")}}/>:"view" in current ? (
             <StudyAnswer
               result={current}
               onBack={back}

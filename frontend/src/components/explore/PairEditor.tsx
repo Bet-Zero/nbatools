@@ -1,0 +1,333 @@
+import { useState } from "react";
+import {
+  battleStats,
+  type GameRequest,
+  type GameResult,
+  type Matchup,
+} from "../../api/search";
+import { newRequest } from "../../lib/search";
+import { useIdentities, identify } from "../builder/inputs";
+import IdentityInput from "../builder/IdentityInput";
+import { teamName, matchupStat as measure } from "../../lib/search";
+const defaults: Matchup = {
+  kind: "frequency",
+  stat: "fg3m",
+  margin: 1,
+  direction: "more",
+  denominator: "eligible",
+  cuts: [],
+};
+type EditorProps = {
+  initial?: GameRequest;
+  identities?: GameResult["identities"];
+  run: (q: GameRequest) => void;
+  onText?: (q: GameRequest) => void;
+  cancel?: () => void;
+  busy: boolean;
+};
+export function PairEditor({
+  initial,
+  identities,
+  run,
+  busy,
+  cancel,
+  onText,
+}: EditorProps) {
+  const [q, change] = useState<GameRequest>(
+    initial ?? {
+      ...newRequest(),
+      subject: "team",
+      group_by: "all",
+      calculation: "record",
+      metric: "win_pct",
+      rank: null,
+      matchup: defaults,
+    },
+  );
+  const [teams, choose] = useState(
+    q.team_ids?.map((id) => teamName(identities, id)).join(", ") ?? "",
+  );
+  const [edges, setEdges] = useState(
+    q.matchup?.kind === "frequency" ? q.matchup.cuts.join(", ") : "",
+  );
+  const { names, retry } = useIdentities(q);
+  const [error, fail] = useState("");
+  const m = q.matchup!;
+  function update(patch: Partial<Extract<Matchup, { kind: "frequency" }>>) {
+    if (m.kind === "frequency") change({ ...q, matchup: { ...m, ...patch } });
+  }
+  const stats = battleStats.map((k) => (
+    <option key={k} value={k}>
+      {measure(k)}
+    </option>
+  ));
+  return (
+    <div className="explore">
+      <form
+        className="subpanel pairEditor"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const send =
+            onText &&
+            (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") ===
+              "text"
+              ? onText
+              : run;
+          if (m.kind === "matrix") {
+            const ids = identify(teams, names?.teams);
+            if (
+              !ids ||
+              ids.includes(0) ||
+              new Set(ids).size !== ids.length ||
+              ids.length < 2 ||
+              ids.length > 16
+            )
+              return fail("Choose 2–16 different teams by name or ID.");
+            send({ ...q, group_by: "team", team_ids: ids });
+          } else {
+            const cuts = m.band
+              ? edges.split(",").map((s) => (s.trim() ? Number(s) : NaN))
+              : [];
+            if (
+              cuts.length > 12 ||
+              cuts.some(
+                (v, i) =>
+                  !Number.isFinite(v) ||
+                  Math.abs(v) > 100000 ||
+                  (i > 0 && v <= cuts[i - 1]),
+              )
+            )
+              return fail(
+                "Use up to 12 increasing numbers separated by commas.",
+              );
+            send({
+              ...q,
+              group_by: "all",
+              team_ids: undefined,
+              matchup: { ...m, cuts },
+            });
+          }
+        }}
+      >
+        <h3>Team matchups</h3>
+        <label>
+          Question
+          <select
+            value={m.kind}
+            onChange={(e) =>
+              change({
+                ...q,
+                matchup:
+                  e.target.value === "matrix" ? { kind: "matrix" } : defaults,
+              })
+            }
+          >
+            <option value="frequency">How often does a side win?</option>
+            <option value="matrix">Records against one another</option>
+          </select>
+        </label>
+        <label>
+          First season
+          <input
+            required
+            pattern="[0-9]{4}-[0-9]{2}"
+            value={q.season}
+            onChange={(e) => change({ ...q, season: e.target.value })}
+          />
+        </label>
+        <label>
+          Last season
+          <input
+            placeholder="Same season"
+            pattern="[0-9]{4}-[0-9]{2}"
+            value={q.end_season ?? ""}
+            onChange={(e) =>
+              change({ ...q, end_season: e.target.value || undefined })
+            }
+          />
+        </label>
+        <label>
+          Competition
+          <select
+            value={q.season_type}
+            onChange={(e) =>
+              change({
+                ...q,
+                season_type: e.target.value as GameRequest["season_type"],
+              })
+            }
+          >
+            <option>Regular Season</option>
+            <option>Playoffs</option>
+          </select>
+        </label>
+        <details open={!!(q.start_date || q.end_date || q.game_ids)}>
+          <summary>Date and game limits</summary>
+          <label>
+            From
+            <input
+              type="date"
+              value={q.start_date || ""}
+              onChange={(e) =>
+                change({ ...q, start_date: e.target.value || undefined })
+              }
+            />
+          </label>
+          <label>
+            Through
+            <input
+              type="date"
+              value={q.end_date || ""}
+              onChange={(e) =>
+                change({ ...q, end_date: e.target.value || undefined })
+              }
+            />
+          </label>
+          {q.game_ids && (
+            <p>
+              Selected game IDs · {q.game_ids.join(", ")}{" "}
+              <button
+                type="button"
+                onClick={() => change({ ...q, game_ids: undefined })}
+              >
+                Remove game limit
+              </button>
+            </p>
+          )}
+        </details>
+        {m.kind === "matrix" ? (
+          <>
+            <IdentityInput
+              label="Teams, separated by commas"
+              text={teams}
+              setText={choose}
+              names={names?.teams}
+            />
+            {names === null && (
+              <p>
+                Names unavailable. Use IDs or{" "}
+                <button type="button" onClick={retry}>
+                  Retry
+                </button>
+              </p>
+            )}
+          </>
+        ) : (
+          <>
+            <label>
+              Measure
+              <select
+                value={m.stat}
+                onChange={(e) => update({ stat: e.target.value })}
+              >
+                {stats}
+              </select>
+            </label>
+            <label>
+              Side
+              <select
+                value={m.direction}
+                onChange={(e) =>
+                  update({ direction: e.target.value as "more" | "fewer" })
+                }
+              >
+                <option>more</option>
+                <option>fewer</option>
+              </select>
+            </label>
+            <label>
+              Minimum difference
+              <input
+                type="number"
+                required
+                min={1}
+                max={1000}
+                value={m.margin}
+                onChange={(e) => update({ margin: Number(e.target.value) })}
+              />
+            </label>
+            <label>
+              Same side also had
+              <select
+                value={
+                  m.lose ? "-" + m.lose : m.also_more ? "+" + m.also_more : ""
+                }
+                onChange={(e) => {
+                  const v = e.target.value;
+                  update({
+                    lose: v.startsWith("-") ? v.slice(1) : undefined,
+                    also_more: v.startsWith("+") ? v.slice(1) : undefined,
+                  });
+                }}
+              >
+                <option value="">No additional condition</option>
+                {["-", "+"].map((sign) => (
+                  <optgroup key={sign} label={sign === "-" ? "Fewer" : "More"}>
+                    {battleStats.map((k) => (
+                      <option key={k} value={sign + k}>
+                        {sign === "-" ? "Fewer" : "More"} {measure(k)}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
+            <label>
+              Denominator
+              <select
+                value={m.denominator}
+                onChange={(e) =>
+                  update({
+                    denominator: e.target.value as "eligible" | "all",
+                    band: undefined,
+                    cuts: [],
+                  })
+                }
+              >
+                <option value="eligible">Qualifying games</option>
+                <option value="all">All finals</option>
+              </select>
+            </label>
+            {m.denominator === "eligible" && (
+              <label>
+                Group by signed margin
+                <select
+                  value={m.band || ""}
+                  onChange={(e) =>
+                    update({ band: e.target.value || undefined })
+                  }
+                >
+                  <option value="">No bands</option>
+                  {stats}
+                </select>
+              </label>
+            )}
+            {m.band && (
+              <label>
+                Lower edges
+                <input
+                  required
+                  placeholder="-5, 0, 1, 5"
+                  value={edges}
+                  onChange={(e) => setEdges(e.target.value)}
+                />
+              </label>
+            )}
+          </>
+        )}
+        {error && <p role="alert">{error}</p>}
+        <button disabled={busy}>Search matchups</button>
+        {onText && (
+          <button disabled={busy} value="text">
+            Edit as text
+          </button>
+        )}
+        {cancel && (
+          <button type="button" onClick={cancel}>
+            Cancel
+          </button>
+        )}
+      </form>
+    </div>
+  );
+}

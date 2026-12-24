@@ -32,10 +32,11 @@ def group_names(text):
 
 def matchup_line(text):
     each = r"(?:each other|1 another)"
-    if not re.search(rf"\b(?:{each}|more|fewer)\b", text):
+    if not re.search(rf"\b(?:{each}|more|fewer|battle|outrebounded|out rebounded)\b", text):
         return None
     if not re.search(
-        r"\b(?:records?|how often|fraction|percentage|share|percent|win rate)\b", text
+        r"\b(?:records?|how often|fraction|percentage|share|percent|win rate|win percentage)\b",
+        text,
     ):
         return None
     notes = []
@@ -52,7 +53,20 @@ def matchup_line(text):
             return PlayerGameRequest(
                 **base, team_ids=group_names(teams[1]), group_by="team", matchup={"kind": "matrix"}
             ), tuple(notes)
-        words = canonicalize(words)
+        words = canonicalize(re.sub(r"\b3 (?:point|pt) battle\b", "threes battle", words))
+        words = re.sub(r"\bwin_pct\b", "win rate", words)
+        words = re.sub(
+            r"\bout ?rebounded(?: by (?:at least )?(\d+))?\b",
+            lambda m: (m[1] or "1") + " fewer reb",
+            words,
+        )
+        words = re.sub(
+            r"\bwin (?:despite|while|when|even after) losing (?:the )?(\w+) battle$",
+            lambda m: ("more " if m[1] in ("tov", "pf") else "fewer ") + m[1] + " win",
+            words,
+        )
+        words = re.sub(r"\b(?:(?:that|who) )?(?:were |are )?(\d+ fewer reb)\b", r"\1", words)
+
         # Parse optional trailing band definition before the primary comparison.
         bands = {}
         band = re.search(
@@ -81,7 +95,21 @@ def matchup_line(text):
             r" (?:the )?(\w+)(?: battle)?$",
             clause,
         )
+        secondary = {}
         if extra:
+            key = (
+                "also_more"
+                if extra[1] in ("tov", "pf") and extra[0].endswith(" battle")
+                else "lose"
+            )
+            secondary[key] = extra[1]
+            clause = clause[: extra.start()]
+        elif extra := re.search(
+            r" (?:but|and|while|despite) (?:also )?(?:making |having |grabbing |with )?"
+            r"(more|fewer) (\w+)$",
+            clause,
+        ):
+            secondary["also_more" if extra[1] == "more" else "lose"] = extra[2]
             clause = clause[: extra.start()]
         primary = re.fullmatch(
             r"(?:(?:made|makes?|had|has|have|attempts?|take|takes"
@@ -100,7 +128,7 @@ def matchup_line(text):
                 stat=primary[3],
                 direction=primary[2],
                 margin=int(primary[1] or 1),
-                lose=extra[1] if extra else None,
+                **secondary,
                 denominator="all" if all_games else "eligible",
                 **bands,
             ),

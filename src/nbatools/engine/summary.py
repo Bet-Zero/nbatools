@@ -71,6 +71,8 @@ LABELS = {
 
 def unit(request: PlayerGameRequest) -> str:
     metric, calc = request.metric, request.calculation
+    if request.matchup and request.matchup.kind == "frequency":
+        return "Win rate" if request.matchup.denominator == "eligible" else "Share of finals"
     if metric in CONTEXT_UNITS and calc not in INDEPENDENT:
         return CONTEXT_UNITS[metric]
     if request.basis == "clutch" and calc in ("games", "count"):

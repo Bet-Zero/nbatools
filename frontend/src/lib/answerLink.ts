@@ -16,7 +16,8 @@ import {
   sampleKeyAllowed,
 } from "./statLines";
 import {
-  battleStats,metricLabels,
+  battleStats,
+  metricLabels,
   contexts,
   periods,
   sources,
@@ -217,7 +218,8 @@ export function validRequest(value: unknown): value is ResolvedRequest {
   if (record(value) && "version" in value) return validStudy(value);
   if (
     !record(value, [
-      "season", "matchup",
+      "season",
+      "matchup",
       "analysis",
       "end_season",
       "season_type",
@@ -245,15 +247,71 @@ export function validRequest(value: unknown): value is ResolvedRequest {
     ])
   )
     return false;
-  if(value.matchup!==undefined){
-   const m=value.matchup
-   if(!record(m)||value.subject!=="team"||value.metric!=="win_pct"||value.calculation!=="record"||value.analysis||value.period||value.sequence||value.split_by_player||value.opponent_ids||value.minimum!==1||value.min_attempts||value.rank||value.limit||!Array.isArray(value.steps)||value.steps.length)return false
-   if(m.kind==="matrix"){
-    if(!record(m,["kind"])||value.group_by!=="team"||!Array.isArray(value.team_ids)||value.team_ids.length<2||value.team_ids.length>16)return false
-   }else if(m.kind!=="frequency"||value.team_ids||value.group_by!=="all"||!record(m,["kind","stat","direction","margin","lose","denominator","band","cuts"])||
-    ![m.stat,...m.lose===undefined?[]:[m.lose],...m.band===undefined?[]:[m.band]].every(k=>typeof k==="string"&&battleStats.includes(k))||
-    !between(m.margin,1,1000)||!(m.direction==="more"||m.direction==="fewer")||!(m.denominator==="eligible"||m.denominator==="all"&&!m.band)||
-    !Array.isArray(m.cuts)||m.cuts.length>12||!!m.cuts.length!==!!m.band||!m.cuts.every((k,i,a)=>Number.isFinite(k)&&Math.abs(k)<=100000&&(!i||k>a[i-1])))return false
+  if (value.matchup !== undefined) {
+    const m = value.matchup;
+    if (
+      !record(m) ||
+      value.subject !== "team" ||
+      value.metric !== "win_pct" ||
+      value.calculation !== "record" ||
+      value.analysis ||
+      value.period ||
+      value.player_ids ||
+      (value.basis && value.basis !== "game") ||
+      value.sequence ||
+      value.split_by_player ||
+      value.opponent_ids ||
+      value.minimum !== 1 ||
+      value.min_attempts ||
+      value.rank ||
+      value.limit ||
+      !Array.isArray(value.steps) ||
+      value.steps.length
+    )
+      return false;
+    if (m.kind === "matrix") {
+      if (
+        !record(m, ["kind"]) ||
+        value.group_by !== "team" ||
+        !Array.isArray(value.team_ids) ||
+        value.team_ids.length < 2 ||
+        value.team_ids.length > 16
+      )
+        return false;
+    } else if (
+      m.kind !== "frequency" ||
+      value.team_ids ||
+      value.group_by !== "all" ||
+      !record(m, [
+        "kind",
+        "stat",
+        "direction",
+        "margin",
+        "lose",
+        "also_more",
+        "denominator",
+        "band",
+        "cuts",
+      ]) ||
+      (m.also_more !== undefined && m.lose !== undefined) ||
+      ![
+        m.stat,
+        ...(m.also_more === undefined ? [] : [m.also_more]),
+        ...(m.lose === undefined ? [] : [m.lose]),
+        ...(m.band === undefined ? [] : [m.band]),
+      ].every((k) => typeof k === "string" && battleStats.includes(k)) ||
+      !between(m.margin, 1, 1000) ||
+      !(m.direction === "more" || m.direction === "fewer") ||
+      !(m.denominator === "eligible" || (m.denominator === "all" && !m.band)) ||
+      !Array.isArray(m.cuts) ||
+      m.cuts.length > 12 ||
+      !!m.cuts.length !== !!m.band ||
+      !m.cuts.every(
+        (k, i, a) =>
+          Number.isFinite(k) && Math.abs(k) <= 100000 && (!i || k > a[i - 1]),
+      )
+    )
+      return false;
   }
   const by = value.group_by;
   const grouped = Array.isArray(by)
@@ -395,7 +453,7 @@ export function shareUrl(result: SearchResult): string {
     request,
     generation,
     offset,
-    page_size:Math.min(page_size,50),
+    page_size: Math.min(page_size, 50),
     drill: drill ?? undefined,
     ...("view" in result ? { view: result.view } : {}),
   };

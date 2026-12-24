@@ -1,0 +1,106 @@
+import { render, screen, fireEvent } from "@testing-library/react";
+import { it, expect, vi } from "vitest";
+import { newRequest, describeRequest } from "../../lib/search";
+import type { GameRequest, GameResult } from "../../api/search";
+import { validRequest } from "../../lib/answerLink";
+import { readDefinition, definitionText } from "../../lib/definitionText";
+import { report } from "../../lib/resultExport";
+import { MatchupHeadline } from "./Matchups";
+import { PairEditor } from "./PairEditor";
+import { evidence } from "./evidence";
+
+vi.mock("../../api/client", () => ({
+  seasonIdentities: () => Promise.resolve({ teams: [], players: [] }),
+}));
+const base: GameRequest = {
+  ...newRequest(),
+  subject: "team",
+  metric: "win_pct",
+  calculation: "record",
+  group_by: "all",
+  rank: null,
+};
+const population = {
+  kind: "frequency" as const,
+  direction: "more" as const,
+  stat: "fg3m",
+  margin: 1,
+  cuts: [],
+  denominator: "all" as const,
+};
+const query = { ...base, matchup: population };
+it("keeps a hit rate, not a winner-first record, in every presentation", () => {
+  const sample = {
+    performances: 10,
+    numerator: 6,
+    denominator: 10,
+    average: 0.6,
+  };
+  const result = {
+    request: query,
+    matched: sample,
+    qualified: sample,
+    generation: "same",
+    cutoff: "2026-01-02",
+    unit: "Share of finals",
+    group_count: 1,
+    offset: 0,
+    notes: [],
+    complete: true,
+    drill: null,
+    matchup: {
+      eligible: 10,
+      successes: 6,
+      ties: 2,
+      finals: 10,
+      excluded: 0,
+      unresolved: 0,
+    },
+    rows: [{ sample, value: 0.6, label: "All finals", game_ids: [] }],
+  } as unknown as GameResult;
+  render(<MatchupHeadline result={result} />);
+  expect(screen.getByText("60.0%")).toBeVisible();
+  expect(screen.getByText(/Ties count as misses/)).toHaveTextContent(
+    "2 tied on 3PM",
+  );
+  expect(evidence(result).grid.rows[0]).toContain("60.00% · 6/10");
+  const csv = report(result, "csv");
+  expect(csv).toContain("60.00%");
+  expect(csv.split("\n")[0]).not.toMatch(/"wins"|"losses"/);
+  expect(report(result, "txt")).toContain("Share of finals");
+});
+it("round trips a signed secondary test and rejects incompatible definitions", () => {
+  const q = { ...query, matchup: { ...population, also_more: "tov" } };
+  expect(readDefinition(definitionText(q))).toEqual(q);
+  expect(describeRequest(q)).toContain("more made threes and more TOV");
+  for (const patch of [
+    { lose: "reb" },
+    { also_more: "unknown" },
+    { band: "fta", cuts: [-1, 0] },
+  ])
+    expect(validRequest({ ...q, matchup: { ...q.matchup, ...patch } })).toBe(
+      false,
+    );
+  expect(validRequest({ ...q, player_ids: [2] })).toBe(false);
+});
+it("edits a fixed group in place and retains the time window", async () => {
+  const q: GameRequest = {
+    ...base,
+    matchup: { kind: "matrix" },
+    group_by: "team",
+    team_ids: [1, 2],
+    start_date: "2025-12-13",
+    season: "2025-26",
+  };
+  const run = vi.fn();
+  render(<PairEditor initial={q} busy={false} run={run} />);
+  const input = screen.getByLabelText("Teams, separated by commas");
+  fireEvent.change(input, { target: { value: "1, 1" } });
+  fireEvent.click(screen.getByText("Search matchups"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("different teams");
+  expect(run).not.toHaveBeenCalled();
+  fireEvent.change(input, { target: { value: "1, 9" } });
+  fireEvent.click(screen.getByText("Search matchups"));
+  expect(run).toHaveBeenCalledWith({ ...q, team_ids: [1, 9] });
+  expect(q.team_ids).toEqual([1, 2]);
+});

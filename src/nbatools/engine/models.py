@@ -270,12 +270,15 @@ class Battle(_Input):
     margin: Positive = Field(default=1, le=1000)
     direction: Literal["more", "fewer"] = "more"
     lose: BattleMetric | None = None
+    also_more: BattleMetric | None = None
     denominator: Literal["eligible", "all"] = "eligible"
     band: BattleMetric | None = None
     cuts: tuple[Bound, ...] = Field(default=(), max_length=12)
 
     @model_validator(mode="after")
     def valid_bands(self) -> Self:
+        if self.lose and self.also_more:
+            raise ValueError("Choose one secondary signed comparison")
         if bool(self.band) != bool(self.cuts) or sorted(set(self.cuts)) != list(self.cuts):
             raise ValueError("Bands need one measure and increasing edges")
         if self.denominator == "all" and self.band:
@@ -481,8 +484,9 @@ class Sample:
     end_date: date | None
     games: int = 0
     team_games: int = 0
-    wins: int = 0
-    losses: int = 0
+    # A fraction of all finals is a hit test on winners, not a W–L record.
+    wins: int | None = 0
+    losses: int | None = 0
     numerator: float | None = None
     denominator: float | None = None
     totals: dict = field(default_factory=dict)
