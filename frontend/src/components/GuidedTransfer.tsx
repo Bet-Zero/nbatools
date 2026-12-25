@@ -3,7 +3,7 @@ import {
   type useGuidedTransfer,
 } from "../hooks/useGuidedTransfer";
 import type { ResolvedRequest } from "../api/study";
-import { definitionText } from "../lib/definitionText";
+import { definitionText, isDefinition } from "../lib/definitionText";
 
 interface Props {
   transfer: ReturnType<typeof useGuidedTransfer>;
@@ -23,8 +23,15 @@ export default function GuidedTransfer({
   const revised =
     state.kind === "blocked" ? withoutClause(draft, state.clause) : undefined;
   return (
-    <section className="handoff" aria-label="Transfer question">
-      <p>Original question · {draft}</p>
+    <section className="handoff transfer" aria-label="Transfer question">
+      {isDefinition(draft) ? (
+        <details>
+          <summary>Original definition</summary>
+          <pre>{draft}</pre>
+        </details>
+      ) : (
+        <p>Original question · {draft}</p>
+      )}
       <button
         type="button"
         disabled={state.kind === "reading"}
@@ -34,14 +41,14 @@ export default function GuidedTransfer({
       </button>{" "}
       <span role="status">
         {state.kind === "independent"
-          ? "Your independent builder draft is open."
+          ? "Your Guided draft is separate."
           : state.kind === "reading"
             ? "Reading question…"
             : state.kind === "blocked"
               ? state.message
-              : "Definition loaded. " +
+              : "Question ready. " +
                 (state.removed ? "Removed “" + state.removed + "”. " : "") +
-                "Your original text is retained."}
+                "Original wording kept."}
       </span>
       {transfer.pending && (
         <>

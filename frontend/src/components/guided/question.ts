@@ -9,7 +9,7 @@ import { metricLabels } from "../../api/search";
 import catalog from "../../api/statLines.json";
 import { newRequest } from "../../lib/search";
 import { keyFor, primary, withMeasures } from "../../lib/statLines";
-import { questionKey } from "../../storage/question";
+import { questionKey } from "../../storage/questionKey";
 import { titleFor } from "../explore/split";
 
 export type Goal = "player" | "team" | "leaders";
@@ -160,7 +160,7 @@ export function countChoices(d: Choices) {
 }
 export function describe(
   d: Choices,
-  names: Identities | null | undefined,
+  names: Pick<Identities, "players" | "teams"> | null | undefined,
   saved: Identity[],
 ) {
   function find(id: number | undefined, team = false) {
@@ -205,7 +205,9 @@ export function describe(
         " ranked by " +
         statPhrase(d) +
         (d.rank === "asc" ? ", lowest first" : "")
-      : (who?.name ?? (team ? "Team" : "Player")) + "’s " + statPhrase(d);
+      : (who?.name ?? (team ? "Team" : "Player")) +
+        (team && who?.name.endsWith("s") ? "’ " : "’s ") +
+        statPhrase(d);
   const sentence =
     [
       primary,
@@ -218,4 +220,22 @@ export function describe(
       .filter(Boolean)
       .join(" ") + (d.minimum > 1 ? " (min. " + d.minimum + " games)" : "");
   return { who, partner, opponent, sentence, teammate };
+}
+
+// Captions are display-only. Keep the full scope if even one identity,
+// constraint or step order isn't covered by the guided sentence.
+export function resolvedCaption(
+  q: GameRequest,
+  names?: Pick<Identities, "players" | "teams">,
+) {
+  const d = restore(q);
+  if (!d) return;
+  const { who, partner, opponent, sentence } = describe(d, names, []);
+  if (
+    (d.selected && !who) ||
+    (d.partner && !partner) ||
+    (d.against && !opponent)
+  )
+    return;
+  return sentence + (d.season_type === "Playoffs" ? " · Playoffs" : "");
 }

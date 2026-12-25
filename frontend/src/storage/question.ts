@@ -3,6 +3,7 @@ import { studyTitle } from "../lib/studies";
 import type { Question } from "../api/savedQueryTypes";
 import type { SearchInput } from "../api/search";
 import { budgetError, record, validRequest } from "../lib/answerLink";
+import { resolvedCaption } from "../components/guided/question";
 import { inline, splitInfo } from "../components/explore/split";
 import { describeRequest } from "../lib/search";
 
@@ -29,10 +30,12 @@ export function withScope(question: Question, result: SearchResult): Question {
       s.season_type,
   );
   const caption =
-    question.request && !("view" in result) && result.identities
+    question.request && !("view" in result)
       ? result.complete && inline(result)
         ? splitInfo(result).title.replace("w/o ", "without ")
-        : describeRequest(result.request, result.identities)
+        : (resolvedCaption(result.request, result.identities) ??
+          (result.identities &&
+            describeRequest(result.request, result.identities)))
       : undefined;
   return {
     ...question,
@@ -75,21 +78,7 @@ export function parseQuestion(value: unknown): Question | null {
   };
 }
 
-/** Object property order (e.g. an older backup) isn't part of a definition.
- * Array order and the distinction between relative and fixed work are. */
-export function questionKey(q: Question) {
-  if (!q.request)
-    return "english " + q.query.trim().replace(/\s+/g, " ").toLowerCase();
-  return JSON.stringify(q.request, (_, value: unknown) =>
-    record(value)
-      ? Object.fromEntries(
-          Object.keys(value)
-            .sort()
-            .map((k) => [k, value[k]]),
-        )
-      : value,
-  );
-}
+export { questionKey } from "./questionKey";
 
 /** Only remove a repeated season when it appears at the very end of the
  * question. Relative dates and conditions stay in the text that is rerun. */

@@ -337,11 +337,8 @@ export default function StudyBuilder({
   return (
     <form aria-label="Analysis builder" className={form.form} onSubmit={run}>
       <div className={styles.header}>
-        <h2>Compare & calculate</h2>
-        <p>
-          Start with a sample. Each step can use the full results above it,
-          including groups on later pages.
-        </p>
+        <h2>Compare &amp; calculate</h2>
+        <p>Each step can use the full results of earlier steps, across all pages.</p>
         <div className={styles.fields}>
           <PickOne
             label="Starting example"
@@ -369,8 +366,8 @@ export default function StudyBuilder({
             open={i === stages.length - 1}
           >
             <summary>
-              <span className={styles.step}>{i + 1}</span> {stage.name} ·{" "}
-              {kinds[stage.kind]}
+              <span className={styles.step}>{i + 1}</span> {kinds[stage.kind]}{" "}
+              <span className={styles.stepName}>{stage.name.replaceAll("_", " ")}</span>
               <small>{describeStage(stage, shape)}</small>
             </summary>
             <div className={styles.stack}>

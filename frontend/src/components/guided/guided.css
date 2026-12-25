@@ -281,20 +281,6 @@
 .guideTop > button {
   gap: 2px;
 }
-.advancedNav {
-  display: flex;
-  gap: 6px 18px;
-  flex-wrap: wrap;
-  align-items: center;
-  --ink: var(--accent);
-  margin: 8px 0 14px;
-}
-.advancedNav button {
-  color: var(--text-secondary);
-}
-.advancedNav button:first-child {
-  color: var(--accent);
-}
 @media (max-width: 360px) {
   .guideTop h2 {
     font-size: 1.3125rem;

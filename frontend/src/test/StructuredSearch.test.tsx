@@ -249,7 +249,7 @@ it("sends exact inclusive bounds and preserves ordered steps through editing", a
     "equal",
   );
   await user.click(screen.getByRole("button", { name: "Move step 3 earlier" }));
-  await user.type(screen.getByLabelText("Player IDs (optional)"), "9, 12");
+  await user.type(screen.getByLabelText("Players (optional)"), "9, 12");
   await user.click(screen.getByRole("button", { name: "Search" }));
   expect(submit).toHaveBeenCalledWith({
     ...request,
@@ -280,7 +280,7 @@ function mockApi(search: (page: SearchPage) => Promise<Response>) {
   );
 }
 
-it("resumes all three unfinished drafts when switching between search modes", async () => {
+it("resumes each unfinished draft when switching between search modes", async () => {
   const api = vi.fn();
   mockApi(api);
   const user = userEvent.setup();
@@ -293,13 +293,16 @@ it("resumes all three unfinished drafts when switching between search modes", as
     screen.getByRole("combobox", { name: "Season" }),
     "2024-25",
   );
-  await user.type(screen.getByLabelText("Player IDs (optional)"), "Luka Don");
+  await user.type(screen.getByLabelText("Players (optional)"), "Luka Don");
   await user.click(screen.getByRole("button", { name: "+ Last games" }));
   fireEvent.change(screen.getByLabelText("Last games per player"), {
     target: { value: "12" },
   });
   const compare = () =>
     user.click(screen.getByRole("button", { name: "Compare & calculate" }));
+  await user.click(screen.getByRole("button", { name: "Team matchups" }));
+  const firstSeason = () => screen.getByRole("combobox", { name: "First season" });
+  await user.selectOptions(firstSeason(), "2021-22");
   await compare();
   const example = () =>
     screen.getByRole("combobox", { name: "Starting example" });
@@ -316,12 +319,14 @@ it("resumes all three unfinished drafts when switching between search modes", as
   expect(screen.getByRole("combobox", { name: "Season" })).toHaveValue(
     "2024-25",
   );
-  expect(screen.getByLabelText("Player IDs (optional)")).toHaveValue(
+  expect(screen.getByLabelText("Players (optional)")).toHaveValue(
     "Luka Don",
   );
   expect(screen.getByLabelText("Last games per player")).toHaveValue(12);
   await compare();
   expect(step()).toHaveValue("my_defenses");
+  await user.click(screen.getByRole("button", { name: "Team matchups" }));
+  expect(firstSeason()).toHaveValue("2021-22");
   await user.click(screen.getByRole("button", { name: "Game builder" }));
   expect(screen.getByLabelText("Last games per player")).toHaveValue(12);
   expect(api).not.toHaveBeenCalled();
@@ -781,7 +786,7 @@ it("retries a failed name lookup without losing the typed name", async () => {
       busy={false}
     />,
   );
-  const field = screen.getByLabelText("Player IDs (optional)");
+  const field = screen.getByLabelText("Players (optional)");
   await user.type(field, "Test Player");
   await user.click(await screen.findByRole("button", { name: "Retry names" }));
   expect(await screen.findByText(/Enter names or IDs/)).toBeVisible();
@@ -1110,11 +1115,11 @@ it("keeps selected players, secondary splits and attempt floors visible across m
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
   change("Subject", "team");
   expect(screen.getByLabelText("Then by")).toHaveValue("venue");
-  expect(screen.getByLabelText("Player IDs (optional)")).toHaveValue("9");
+  expect(screen.getByLabelText("Players (optional)")).toHaveValue("9");
   search();
   expect(submit).not.toHaveBeenCalled();
   expect(screen.getByRole("alert")).toHaveTextContent("Clear the player list");
-  change("Player IDs (optional)", "");
+  change("Players (optional)", "");
   change("Measure", "pts");
   expect(screen.getByLabelText("Minimum attempts")).toHaveValue(20);
   search();

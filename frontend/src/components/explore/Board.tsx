@@ -32,13 +32,12 @@ import { useCollection } from "./collection";
 import QuickBoard from "./QuickBoard";
 import { families } from "./split";
 import Share from "./Share";
-import QueryBar from "../QueryBar";
+import AnswerQuestion from "./AnswerQuestion";
 
 import { requestedColumns, tableColumns, name, signed } from "./boardColumns";
 import { BoardHeadline } from "./BoardHeadline";
 import FormatMenu from "./FormatMenu";
 import Columns from "./Columns";
-import { definitionText } from "../../lib/definitionText";
 
 function operandName(data: GameResult, id: number) {
   const row = data.rows.find(
@@ -105,7 +104,6 @@ export default function Board({
     [asc, direction] = usePresentation(result, "asc", false);
   const [find, filter] = usePresentation(result, "find", ""),
     [panel, open] = useState("");
-  const [draft, write] = useState(english ?? definitionText(result.request));
   const [family, setFamily] = usePresentation(result, "family", "Compact");
   const [card, style] = usePresentation(result, "card", prefs.card);
   function changeTable(next: string) {
@@ -282,33 +280,17 @@ export default function Board({
       : "Comparison";
   return (
     <div className="explore" style={{ "--ink": accent(team) } as CSSProperties}>
-      {panel === "question" ? (
-        <QueryBar
-          value={draft}
-          onChange={write}
-          onSubmit={ask}
-          disabled={false}
-          actionLabel="Search"
-        />
-      ) : (
-        <div className="askLine">
-          {back && (
-            <button aria-label="Previous answer" onClick={back}>
-              <Icon name="back" />
-            </button>
-          )}
-          {!back && <Icon name="search" size={18} />}
-          <button className="wording" onClick={() => toggle("question")}>
-            {wording}
-          </button>
-          <button aria-label="Quick edit" onClick={() => toggle("quick")}>
-            <Icon name="edit" />
-          </button>
-        </div>
-      )}
-      {panel === "question" && (
-        <button onClick={() => toggle("question")}>Cancel</button>
-      )}
+      <AnswerQuestion
+        title={wording}
+        english={english}
+        request={q}
+        editing={panel === "question"}
+        change={() => toggle("question")}
+        quick={() => toggle("quick")}
+        edit={() => edit()}
+        back={back}
+        ask={ask}
+      />
       {panel === "quick" && (
         <QuickBoard
           result={result}

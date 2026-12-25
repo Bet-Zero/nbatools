@@ -317,3 +317,7 @@
 @media (max-height:540px) { .wordmark { margin-bottom:14px; } }
 .controls[data-guided] .actions {display:none}
 .controls[data-guided] :global(.handoff) {max-width:680px;margin:10px auto}
+.controls[data-advanced] {
+  width: min(100%,840px);
+  margin-inline:auto;
+}

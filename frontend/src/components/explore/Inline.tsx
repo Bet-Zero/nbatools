@@ -17,11 +17,10 @@ import type { GameRequest, GameResult } from "../../api/search";
 import { describeScope } from "../../lib/search";
 import Chart from "./Chart";
 import Columns from "./Columns";
-import QueryBar from "../QueryBar";
+import AnswerQuestion from "./AnswerQuestion";
 import Share from "./Share";
 import { GameLog } from "./Games";
 import useGameLogs from "./useGameLogs";
-import { definitionText } from "../../lib/definitionText";
 import { logMetric } from "./logs";
 import { splitColumns } from "./boardColumns";
 import { SplitBasis } from "./SplitMeasures";
@@ -76,9 +75,6 @@ export default function Inline({
   const card = chosen === "Comparison" && rows.length < 2 ? "Classic" : chosen;
   const constraints = splitConstraints(result);
   const structured = q.analysis || constraints;
-  const [draft, write] = useState(
-    english ?? (structured ? definitionText(q) : wording),
-  );
   const [panel, setPanel] = useState("");
   const { requested, columns: cols } = splitColumns(result, family, prefs.mine);
   const gameSource = useGameLogs(
@@ -99,33 +95,17 @@ export default function Inline({
   }
   return (
     <div className="explore" style={{ "--ink": accent(team) } as CSSProperties}>
-      {panel === "question" ? (
-        <div>
-          <QueryBar
-            value={draft}
-            onChange={write}
-            onSubmit={ask}
-            actionLabel="Search"
-            disabled={false}
-          />
-          <button onClick={() => menu("")}>Cancel</button>
-        </div>
-      ) : (
-        <div className="askLine">
-          {back && (
-            <button aria-label="Previous answer" onClick={back}>
-              <Icon name="back" />
-            </button>
-          )}
-          {!back && <Icon name="search" size={18} />}
-          <button className="wording" onClick={() => menu("question")}>
-            {title}
-          </button>
-          <button aria-label="Quick edit" onClick={() => menu("quick")}>
-            <Icon name="edit" />
-          </button>
-        </div>
-      )}
+      <AnswerQuestion
+        title={title}
+        english={english ?? (structured ? undefined : wording)}
+        request={q}
+        editing={panel === "question"}
+        change={() => menu("question")}
+        quick={() => menu("quick")}
+        edit={() => edit()}
+        back={back}
+        ask={ask}
+      />
       {panel === "quick" && (
         <QuickSplit
           result={result}
@@ -133,12 +113,6 @@ export default function Inline({
           edit={edit}
           cancel={() => menu("")}
         />
-      )}
-      {panel === "question" && (
-        <p>
-          {describeScope(q, result.identities)}{" "}
-          <button onClick={() => edit()}>Edit search</button>
-        </p>
       )}
       <div className="layout">
         <article className={"answerCard splitCard " + card} data-team={team}>

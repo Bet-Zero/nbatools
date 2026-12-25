@@ -1,5 +1,12 @@
 import { it, expect } from "vitest";
-import { requestFor, restore, start, describe, type Choices } from "./question";
+import {
+  requestFor,
+  restore,
+  resolvedCaption,
+  start,
+  describe,
+  type Choices,
+} from "./question";
 import { validRequest } from "../../lib/answerLink";
 
 const draft: Choices = {
@@ -90,4 +97,35 @@ it("keeps the full editor for every unsupported or differently ordered condition
   expect(restore({ ...q, player_ids: [5, 9] })).toBeUndefined();
   expect(restore({ ...q, start_date: "2025-10-18" })).toBeUndefined();
   expect(requestFor({ ...draft, partner: 5 })).toBeUndefined();
+});
+
+it("describes a resolved question only with all identities, filters, units and season intact", () => {
+  const names = { players: roster, teams: [{ id: 7, name: "Boston Celtics" }] };
+  const team = requestFor({
+    ...start("team"),
+    season: "2025-26",
+    selected: 7,
+    division: "Atlantic",
+  })!;
+  expect(resolvedCaption(team, names)).toEqual(
+    "Boston Celtics’ record against the Atlantic Division in 2025–26",
+  );
+  expect(resolvedCaption(team)).toBeUndefined();
+  const q = requestFor({
+    ...draft,
+    measures: ["avg_ast", "total_pts", "fg_pct"],
+    season_type: "Playoffs",
+  })!;
+  expect(resolvedCaption(q, names)).toBe(
+    "Avery One’s APG, Total PTS, and FG% in the last 5 wins without Bailey Two in 2025–26 · Playoffs",
+  );
+  expect(
+    resolvedCaption(q, { ...names, players: roster.slice(0, 1) }),
+  ).toBeUndefined();
+  expect(
+    resolvedCaption({ ...q, start_date: "2026-05-01" }, names),
+  ).toBeUndefined();
+  expect(
+    resolvedCaption({ ...q, steps: [...q.steps].reverse() }, names),
+  ).toBeUndefined();
 });

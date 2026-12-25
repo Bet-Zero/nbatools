@@ -1,0 +1,37 @@
+.answerQuestion {
+  max-width: 772px;
+  margin: 0 auto 16px;
+}
+.answerQuestion .questionActions {
+  display: flex;
+  align-items: center;
+  gap: 4px 16px;
+  flex-wrap: wrap;
+  padding: 0 6px;
+}
+.answerQuestion .questionActions button {
+  display: flex;
+  align-items: center;
+  font-size: 0.8125rem;
+  gap: 6px;
+  color: var(--text-secondary);
+}
+.answerQuestion .questionActions button:is(:first-child, :hover) {
+  color: var(--ink);
+}
+.answerQuestion .questionActions button:last-child {
+  margin-left: auto;
+}
+@media (min-width: 860px) {
+  .answerQuestion {
+    margin-top: 22px;
+  }
+}
+@media (max-width: 355px) {
+  .answerQuestion .questionActions {
+    gap: 3px 10px;
+  }
+  .answerQuestion .questionActions button {
+    font-size: 0.76rem;
+  }
+}

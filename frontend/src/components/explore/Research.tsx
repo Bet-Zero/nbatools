@@ -16,12 +16,11 @@ import type { SearchResult, ResolvedRequest } from "../../api/study";
 import type { SearchPage } from "../../api/search";
 import { countData } from "../../lib/collection";
 import { readable, studyTitle } from "../../lib/studies";
-import { definitionText } from "../../lib/definitionText";
 import { FullSelection } from "../ResultActions";
 import PageActions from "../PageActions";
 import GameAnswer, { GameHeadline } from "../results/patterns/GameAnswer";
 import StudyAnswer from "../study/StudyAnswer";
-import QueryBar from "../QueryBar";
+import AnswerQuestion from "./AnswerQuestion";
 import Icon from "./Icon";
 import StudyHeadline from "./StudyHeadline";
 import QuickStudy from "./QuickStudy";
@@ -73,7 +72,6 @@ export default function Research({
   const r = table.current;
   const answer = table.canonical;
   const [panel, open] = useState("");
-  const [draft, write] = useState(english ?? definitionText(r.request));
   const study = "view" in r;
   const empty = !("view" in answer) && noGames(answer);
   const summary = study && !english ? studyTitle(r.request, r.rows) : wording;
@@ -184,38 +182,17 @@ export default function Research({
       data-empty={countData(r).total === 0 || undefined}
     >
       <div className="explore">
-        {panel === "question" ? (
-          <>
-            <QueryBar
-              value={draft}
-              onChange={write}
-              onSubmit={ask}
-              actionLabel="Search"
-              disabled={false}
-            />
-            <button onClick={close}>Cancel</button>
-          </>
-        ) : (
-          <div className="askLine">
-            {back ? (
-              <button aria-label="Previous answer" onClick={back}>
-                <Icon name="back" />
-              </button>
-            ) : (
-              <Icon name="search" size={18} />
-            )}
-            <button
-              className="wording"
-              title={summary}
-              onClick={() => show("question")}
-            >
-              {summary}
-            </button>
-            <button aria-label="Quick edit" onClick={() => show("quick")}>
-              <Icon name="edit" />
-            </button>
-          </div>
-        )}
+        <AnswerQuestion
+          title={summary}
+          english={english}
+          request={r.request}
+          editing={panel === "question"}
+          change={() => show("question")}
+          quick={() => show("quick")}
+          edit={() => edit()}
+          back={back}
+          ask={ask}
+        />
         {panel === "quick" &&
           (pairEditor ||
             (study ? (

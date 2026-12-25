@@ -6,7 +6,7 @@ import {
   type Matchup,
   type WinRank,
 } from "../../api/search";
-import { newRequest } from "../../lib/search";
+import { newRequest, currentSeasonYear, seasonName } from "../../lib/search";
 import { useIdentities, identify } from "../builder/inputs";
 import IdentityInput from "../builder/IdentityInput";
 import { teamName, matchupStat as measure } from "../../lib/search";
@@ -56,7 +56,20 @@ export function PairEditor({
   const [edges, setEdges] = useState(
     q.matchup?.kind === "frequency" ? q.matchup.cuts.join(", ") : "",
   );
-  const { names, retry } = useIdentities(q);
+  const [lookup, requestNames] = useState(false);
+  const { names, retry } = useIdentities(q, lookup || !!(club || teams));
+  const current = currentSeasonYear();
+  const seasons = [
+    ...new Set([
+      ...Array.from({ length: current - 1995 }, (_, i) =>
+        seasonName(current - i),
+      ),
+      q.season,
+      ...(q.end_season ? [q.end_season] : []),
+    ]),
+  ]
+    .sort()
+    .reverse();
   const [error, fail] = useState("");
   const m = q.matchup!;
   function update(patch: Partial<Extract<Matchup, { kind: "frequency" }>>) {
@@ -83,8 +96,19 @@ export function PairEditor({
     <div className="explore">
       <form
         className="subpanel pairEditor"
+        onFocusCapture={(e) => {
+          if (
+            e.target instanceof HTMLInputElement &&
+            e.target.hasAttribute("list")
+          )
+            requestNames(true);
+        }}
         onSubmit={(e) => {
           e.preventDefault();
+          if (q.end_season && q.end_season < q.season)
+            return fail(
+              "The last season must be the same as or later than the first season.",
+            );
           const send =
             onText &&
             (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") ===
@@ -166,29 +190,36 @@ export function PairEditor({
               })
             }
           >
-            <option value="frequency">How often does a side win?</option>
+            <option value="frequency">How often does a team win?</option>
             <option value="matrix">Records against one another</option>
           </select>
         </label>
         <label>
           First season
-          <input
-            required
-            pattern="[0-9]{4}-[0-9]{2}"
+          <select
             value={q.season}
             onChange={(e) => change({ ...q, season: e.target.value })}
-          />
+          >
+            {seasons.map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </select>
         </label>
         <label>
           Last season
-          <input
-            placeholder="Same season"
-            pattern="[0-9]{4}-[0-9]{2}"
+          <select
             value={q.end_season ?? ""}
             onChange={(e) =>
               change({ ...q, end_season: e.target.value || undefined })
             }
-          />
+          >
+            <option value="">Same season</option>
+            {seasons.map((v) => (
+              <option key={v} disabled={v < q.season}>
+                {v}
+              </option>
+            ))}
+          </select>
         </label>
         <label>
           Competition
@@ -503,7 +534,9 @@ export function PairEditor({
           </>
         )}
         {error && <p role="alert">{error}</p>}
-        <button disabled={busy}>Search matchups</button>
+        <button type="submit" className="primaryAction" disabled={busy}>
+          Search matchups
+        </button>
         {onText && (
           <button disabled={busy} value="text">
             Edit as text

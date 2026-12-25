@@ -385,6 +385,7 @@ export default function SearchForm({
   return (
     <form className={styles.form} onSubmit={submit} aria-label="Build a search">
       <div className="guidedPreview">
+        <small>Game builder</small>
         <b>
           {line ? (
             line.measures.map((k) => catalog[k].label).join(" · ")
@@ -414,6 +415,7 @@ export default function SearchForm({
           )}
         </p>
       </div>
+      <h3 className={styles.sectionTitle}>Who and when</h3>
       <div className={styles.grid}>
         <label>
           Source
@@ -531,7 +533,7 @@ export default function SearchForm({
                 ? "Lineup members"
                 : request.court_minutes
                   ? "Two teammates, in order"
-                  : "Player IDs (optional)"
+                  : "Players (optional)"
             }
             placeholder={
               request.court_minutes
@@ -584,9 +586,9 @@ export default function SearchForm({
             </Button>
           </>
         ) : names ? (
-          "Enter names or IDs separated by commas. Suggestions use the selected season."
+          "Enter names or IDs, separated by commas."
         ) : (
-          "Loading names… You can also enter IDs."
+          "Loading names…"
         )}
       </p>
 
@@ -682,6 +684,7 @@ export default function SearchForm({
           onChange={(steps) => patch({ steps })}
         />
       </fieldset>
+      <h3 className={styles.sectionTitle}>Stats and ranking</h3>
       {game && !request.period && !request.sequence && (
         <div className={styles.buttons}>
           <Button
@@ -935,6 +938,7 @@ export default function SearchForm({
       )}
       {!request.sequence && !lineup && (
         <div className={styles.subjects}>
+          <h3 className={styles.sectionTitle}>Split the results</h3>
           {by.map((dim, index) => (
             <label key={index}>
               {index === 0 ? "Group by" : "Then by"}

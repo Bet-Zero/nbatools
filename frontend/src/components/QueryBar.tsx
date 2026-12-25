@@ -172,7 +172,7 @@ const QueryBar = forwardRef<HTMLTextAreaElement, Props>(function QueryBar(
       e.currentTarget.form?.requestSubmit();
       return;
     }
-    if (e.key === "Escape" && value) {
+    if (e.key === "Escape" && show && value) {
       e.preventDefault();
       close();
       return;
@@ -235,7 +235,7 @@ const QueryBar = forwardRef<HTMLTextAreaElement, Props>(function QueryBar(
           }
           onFocus={(e) => {
             move(e.target.selectionStart);
-            open(true);
+            open(suggestOnFocus);
           }}
           onSelect={(e) => move(e.currentTarget.selectionStart)}
           onCompositionStart={() => {

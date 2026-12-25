@@ -1,3 +1,4 @@
+import "./components/guided/advanced.css";
 import { Sheet, Segments } from "./components/explore/Controls";
 import SearchBrand from "./components/SearchBrand";
 import GuidedSearch from "./components/guided/GuidedSearch";
@@ -72,6 +73,13 @@ export default function App() {
     revision: number;
   }>({ revision: 0 });
   const [pair, setPair] = useState(false);
+  const [pairDraft, keepPair] = useState(false);
+  function openPair() {
+    transfer.reset();
+    guide(false);
+    keepPair(true);
+    setPair(true);
+  }
   const [builder, setBuilder] = useState(false);
   const [forms, setForms] = useState<Draft[]>([]);
   const comparing = forms[0]?.mode === "study";
@@ -283,7 +291,8 @@ export default function App() {
     source && "query" in source
       ? source.query
       : current && !("view" in current)
-        ? describeRequest(current.request, current.identities)
+        ? (question.caption ??
+          describeRequest(current.request, current.identities))
         : question.query;
   const moved =
     reopened &&
@@ -450,6 +459,7 @@ export default function App() {
             ref={controls}
             className={styles.controls}
             data-guided={(guided && builder && !current) || undefined}
+            data-advanced={(!guided && builder && !current) || undefined}
           >
             {changing && !guided && (
               <div className="handoff">
@@ -578,35 +588,38 @@ export default function App() {
               !changing &&
               !pendingTransfer && (
                 <nav className="advancedNav" aria-label="Advanced research">
-                  <button
-                    onClick={() => {
-                      transfer.reset();
-                      setPair(false);
-                      guide(true);
-                    }}
-                  >
-                    <Icon name="back" size={15} />
-                    Guided search
-                  </button>
-                  <button onClick={leaveGuided}>Ask a question</button>
-                  <button
-                    onClick={() => {
-                      setLoaded(null);
-                      editSearch(comparing || pair ? "game" : "study");
-                    }}
-                  >
-                    {comparing || pair ? "Game builder" : "Compare & calculate"}
-                  </button>
-                  {!pair && (
+                  <div>
                     <button
+                      type="button"
                       onClick={() => {
                         transfer.reset();
-                        setPair(true);
+                        setPair(false);
+                        guide(true);
                       }}
                     >
-                      Team matchups
+                      <Icon name="back" size={15} /> Guided search
                     </button>
-                  )}
+                    <button type="button" onClick={leaveGuided}>
+                      Ask a question <Icon name="expand" size={14} />
+                    </button>
+                  </div>
+                  <Segments
+                    label="Research mode"
+                    hideLabel
+                    value={pair ? "pair" : comparing ? "study" : "game"}
+                    choices={
+                      [
+                        ["game", "Game builder"],
+                        ["pair", "Team matchups"],
+                        ["study", "Compare & calculate"],
+                      ] as const
+                    }
+                    onPick={(mode) => {
+                      setLoaded(null);
+                      if (mode === "pair") openPair();
+                      else editSearch(mode);
+                    }}
+                  />
                 </nav>
               )}
             <div inert={pendingTransfer || undefined} hidden={pendingTransfer}>
@@ -633,17 +646,19 @@ export default function App() {
                       asText={useText}
                       run={runGuided}
                       advanced={(target) => {
-                        if (target === "pair") {
-                          guide(false);
-                          setPair(true);
-                        } else openForm(target);
+                        if (target === "pair") openPair();
+                        else openForm(target);
                       }}
                     />
                   </Activity>
                 ),
               )}
-              {builder && !current && pair && (
-                <PairEditor onText={useText} busy={busy} run={runGuided} />
+              {pairDraft && (
+                <Activity
+                  mode={builder && !current && pair ? "visible" : "hidden"}
+                >
+                  <PairEditor onText={useText} busy={busy} run={runGuided} />
+                </Activity>
               )}
               {forms.map(({ mode, initial, revision }, index) => (
                 <Activity
