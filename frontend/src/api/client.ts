@@ -28,6 +28,7 @@ import type { Game, SearchInput, GameRequest, Identities } from "./search";
 import { isStudy, type SearchResult } from "./study";
 import { budgetError, record, validRequest } from "../lib/answerLink";
 import { ApiRequestError, retryAfterSeconds } from "./requestError";
+import { clearGameLogs } from "./logCache";
 
 const BASE = "";
 
@@ -143,6 +144,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   }
 
   if (!res.ok) {
+    if (search && res.status === 409) resetEvidence();
     if (isErrorResponse(data)) {
       throw failure(
         data.detail ?? data.error ?? `HTTP ${res.status}`,
@@ -432,15 +434,28 @@ export async function runSearch(
     page.generation &&
     result.generation !== page.generation
   ) {
+    resetEvidence();
     throw new ApiRequestError(
       "The data changed. Run your search again to see the latest version.",
       "generation_changed",
     );
   }
+  signal.throwIfAborted();
+  if (activeGeneration && result.generation !== activeGeneration)
+    resetEvidence();
+  activeGeneration = result.generation;
   return result;
 }
 
 const identities = new Map<string, Promise<Identities>>();
+let activeGeneration: string | undefined;
+
+function resetEvidence() {
+  clearGameLogs();
+  identities.clear();
+  boxes.clear();
+  activeGeneration = undefined;
+}
 
 export function seasonIdentities(
   season: string,
@@ -457,6 +472,18 @@ export function seasonIdentities(
   })
     .then((data) => {
       if (!validNames(data)) throw Error("Missing names");
+      // A dismissed lookup can finish after a newer search cleared its slot.
+      if (identities.get(key) !== load) throw Error("Lookup expired");
+      // Standalone Guided searches may start on a newer roster. Do not
+      // reuse unversioned labels or let a stale in-flight response win.
+      if (!data.generation) identities.delete(key);
+      else {
+        if (activeGeneration && data.generation !== activeGeneration) {
+          resetEvidence();
+          identities.set(key, load);
+        }
+        activeGeneration = data.generation;
+      }
       if (data.clubs)
         data.players = data.players.map((person) => {
           const clubs = data.clubs?.[person.id];
@@ -468,7 +495,7 @@ export function seasonIdentities(
       return data;
     })
     .catch((error) => {
-      identities.delete(key);
+      if (identities.get(key) === load) identities.delete(key);
       throw error;
     });
   if (identities.size >= 8) identities.delete(identities.keys().next().value!);

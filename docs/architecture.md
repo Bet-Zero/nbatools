@@ -96,6 +96,13 @@ Both transports share safe errors, deadlines, input limits and rate controls.
   HTTP 409. A version never selects storage.
   `{"identities":{"season":"2025-26","season_type":"Regular Season"}}`
   returns bounded names and IDs for the form.
+  Autocomplete waits for a pause in the current name. Quick edit uses
+  existing IDs until the name fields open. The browser reuses up to six
+  complete named logs of at most 100 games for five minutes after a drill.
+  A new calculation still runs on the server. Reuse requires matching
+  generation, cutoff, subject, ordered conditions and complete ordered
+  game IDs, plus coverage of the new measures. A generation change clears
+  reusable log, directory and box entries.
 - `{"interpret":"…"}` on the same endpoint resolves wording for review without
   executing a search. `{"box":{…}}` checks the generation, season, season type
   and game ID before returning a paired final box. An optional `nearby` list

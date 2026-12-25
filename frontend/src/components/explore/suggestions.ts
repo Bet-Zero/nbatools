@@ -209,9 +209,8 @@ export function useSuggestions(
   const key = season + competition;
   const [loaded, set] = useState<{ key: string; data: Identities }>();
   const data = key === loaded?.key ? loaded.data : undefined;
-  const need =
-    show &&
-    (!!ambiguity || /[\p{L}\p{M}’'.‐‑-]{2,}$/u.test(text.slice(0, end)));
+  const prefix = text.slice(0, end);
+  const need = show && (!!ambiguity || /[\p{L}\p{M}’'.‐‑-]{2,}$/u.test(prefix));
   const delay = ambiguity ? 0 : 380;
   useEffect(() => {
     if (!need || data) return;
@@ -230,7 +229,8 @@ export function useSuggestions(
       active = false;
       clearTimeout(timer);
     };
-  }, [key, season, competition, need, delay, data]);
+    // Debounce the actual fragment, including continuous typing in a long name.
+  }, [key, season, competition, need, prefix, delay, data]);
   if (!show) return [];
   const choices: Choice[] =
     data && need ? entityChoices(text, end, data, season, ambiguity) : [];

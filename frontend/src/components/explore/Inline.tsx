@@ -72,7 +72,8 @@ function Quick({
     q.split_by_player ? "both" : participant(q)?.state || "with",
   );
   const [error, fail] = useState("");
-  const { names } = useIdentities(q);
+  const [lookup, enableLookup] = useState(false);
+  const { names, retry } = useIdentities(q, lookup, result.generation);
   function confirm() {
     const a = identify(subject, club ? names?.teams : names?.players);
     if (dimension) {
@@ -158,7 +159,11 @@ function Quick({
           </select>
         </label>
       )}
-      <details>
+      <details
+        onToggle={(event) => {
+          if (event.currentTarget.open) enableLookup(true);
+        }}
+      >
         <summary>
           {dimension
             ? club
@@ -168,6 +173,11 @@ function Quick({
               ? "Change team or player"
               : "Change players"}
         </summary>
+        {names === null && (
+          <button type="button" onClick={retry}>
+            Retry name lookup
+          </button>
+        )}
         <IdentityInput
           single
           label={club ? "Team" : "Player"}

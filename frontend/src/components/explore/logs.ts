@@ -2,6 +2,7 @@ import catalog from "../../api/statLines.json";
 import { gameStat } from "../../lib/resultDisplay";
 import { ApiRequestError } from "../../api/requestError";
 import { runSearch } from "../../api/client";
+import { matchingLog, rememberLog } from "../../api/logCache";
 import { gameValue } from "../../lib/gameOrder";
 import type { Game, GameResult, ResultRow } from "../../api/search";
 export type SampleRow = {
@@ -19,6 +20,9 @@ export async function loadGames(
   onProgress?: (verified: Game[]) => void,
 ) {
   // Only expose the final, complete sample to tables, charts and exports.
+  signal.throwIfAborted();
+  const prior = !saved.length && matchingLog(result, row);
+  if (prior) return prior;
   const games = saved.slice();
   const seen = new Set(games.map((g) => g.game_id));
   const { generation, request } = result;
@@ -64,6 +68,7 @@ export async function loadGames(
   }
   if (row.game_ids.some((id) => !seen.has(id)))
     throw Error("The full sample could not be verified.");
+  rememberLog(result, row, games);
   return games;
 }
 export {

@@ -1,9 +1,16 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
 import QueryBar from "../QueryBar";
 import { EXAMPLES } from "./examples";
-import { entityChoices, suggestionScope } from "./suggestions";
+import { entityChoices, suggestionScope, useSuggestions } from "./suggestions";
 
 const data = {
   generation: "A",
@@ -99,6 +106,30 @@ it("never runs a search from focus, filling, IME confirmation or Escape", async 
   fireEvent.click(screen.getByRole("button", { name: "Clear query" }));
   await waitFor(() => expect(input).toHaveFocus());
   expect(input).toHaveValue("");
+});
+
+it("waits for a pause in a name and uses the final season, even when typing takes longer than the delay", async () => {
+  const lookup = vi
+    .spyOn(await import("../../api/client"), "seasonIdentities")
+    .mockResolvedValue(data);
+  vi.useFakeTimers();
+  try {
+    const { result, rerender } = renderHook(
+      (text: string) => useSuggestions(text, text.length, true),
+      { initialProps: "Ja" },
+    );
+    for (const fragment of ["Jam", "Jama", "Jamal", "2025-26 Jam"]) {
+      await act(() => vi.advanceTimersByTimeAsync(190));
+      rerender(fragment);
+    }
+    expect(lookup).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(380));
+    expect(lookup).toHaveBeenCalledExactlyOnceWith("2025-26", "Regular Season");
+    expect(result.current[0].name).toBe("Jamal Lee");
+  } finally {
+    vi.useRealTimers();
+    lookup.mockRestore();
+  }
 });
 
 it("reopens a newly returned clarification even after Escape on the same draft", async () => {
