@@ -383,3 +383,24 @@ def test_ambiguous_name_never_offers_a_truncated_league_list(monkeypatch):
     with pytest.raises(Clarification) as small:
         player_id("green")
     assert all(name in str(small.value) for name in names)
+
+
+@pytest.mark.parametrize(
+    ("phrase", "steps"),
+    [
+        ("at home", [{"venue": "home"}]),
+        ("in losses", [{"wl": "L"}]),
+        ("on the road", [{"venue": "away"}]),
+        ("in the last 10 games", [{"last": 10}]),
+        ("without Nikola Jokic", [{"player_id": 2, "state": "without"}]),
+    ],
+)
+def test_stat_continuations_preserve_scope_and_units(phrase, steps):
+    assert ask(f"Luka Doncic APG in 2025-26 {phrase}") == PlayerGameRequest(
+        season="2025-26",
+        season_type="Regular Season",
+        player_ids=[1],
+        steps=steps,
+        metric="ast",
+        calculation="average",
+    )

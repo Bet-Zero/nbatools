@@ -1,6 +1,7 @@
 import { isDefinition } from "../lib/definitionText";
 import { useSuggestions, type Ambiguity } from "./explore/suggestions";
 import {
+  Fragment,
   useEffect,
   useImperativeHandle,
   useRef,
@@ -9,6 +10,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
+import Art from "./explore/Art";
 import Icon from "./explore/Icon";
 import styles from "./QueryBar.module.css";
 
@@ -25,6 +27,25 @@ interface Props {
   busy?: boolean;
   label?: string;
   actionLabel?: string;
+}
+
+const headings = {
+  Player: "Players",
+  Team: "Teams",
+  Question: "Suggested searches",
+  Recent: "Recent searches",
+};
+
+function Completion({ label, draft }: { label: string; draft: string }) {
+  const prefix = draft.trim();
+  return prefix && label.toLowerCase().startsWith(prefix.toLowerCase()) ? (
+    <>
+      {label.slice(0, prefix.length)}
+      <strong>{label.slice(prefix.length)}</strong>
+    </>
+  ) : (
+    label
+  );
 }
 
 const QueryBar = forwardRef<HTMLTextAreaElement, Props>(function QueryBar(
@@ -267,11 +288,7 @@ const QueryBar = forwardRef<HTMLTextAreaElement, Props>(function QueryBar(
       {!!choices.length && (
         <>
           <div className={styles.listHeader}>
-            {ambiguity
-              ? "Choose a player"
-              : choices[0].kind === "Recent"
-                ? "Recent searches"
-                : "Suggestions"}
+            {ambiguity ? "Choose a player" : headings[choices[0].kind]}
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
@@ -298,50 +315,65 @@ const QueryBar = forwardRef<HTMLTextAreaElement, Props>(function QueryBar(
             aria-label={ambiguity ? "Choose a player" : "Suggestions"}
           >
             {choices.map((c, i) => (
-              <div
-                key={c.label}
-                role="option"
-                aria-selected={active === i}
-                id={"choice-" + i}
-              >
-                <button
-                  type="button"
-                  className={styles.choice}
-                  onClick={() => choose(i)}
+              <Fragment key={c.label}>
+                {i > 0 && !ambiguity && choices[i - 1].kind !== c.kind && (
+                  <div className={styles.group} role="presentation">
+                    {headings[c.kind]}
+                  </div>
+                )}
+                <div
+                  role="option"
+                  aria-selected={active === i}
+                  id={"choice-" + i}
                 >
-                  {c.name ? (
-                    <span className={styles.initials} aria-hidden="true">
-                      {c.name
-                        .split(" ")
-                        .slice(0, 2)
-                        .map((s) => s[0])
-                        .join("")}
-                    </span>
-                  ) : (
-                    <Icon
-                      name={c.kind === "Recent" ? "recent" : "search"}
-                      size={16}
-                    />
-                  )}
-                  <span>
-                    {c.name ?? c.label}
-                    {c.detail && (
-                      <small>
-                        {c.kind} · {c.detail}
-                      </small>
-                    )}
-                  </span>
-                </button>
-                {c.caret == null && (
                   <button
                     type="button"
-                    aria-label={"Fill " + c.text}
-                    onClick={() => choose(i, true)}
+                    className={styles.choice}
+                    onClick={() => choose(i)}
                   >
-                    <Icon name="fill" size={18} />
+                    {c.name ? (
+                      <span className={styles.initials} aria-hidden="true">
+                        <Art
+                          team={c.team}
+                          person={c.person}
+                          kind={c.person ? "thumbnail" : "mark"}
+                          label={
+                            c.person
+                              ? c.name
+                                  .split(" ")
+                                  .slice(0, 2)
+                                  .map((s) => s[0])
+                                  .join("")
+                              : c.team
+                          }
+                        />
+                      </span>
+                    ) : (
+                      <Icon
+                        name={c.kind === "Recent" ? "recent" : "search"}
+                        size={16}
+                      />
+                    )}
+                    <span>
+                      {c.name ?? <Completion label={c.label} draft={value} />}
+                      {c.detail && <small>{c.detail}</small>}
+                    </span>
                   </button>
-                )}
-              </div>
+                  {c.caret != null ? (
+                    <span className={styles.insert} aria-hidden="true">
+                      <Icon name="fill" size={17} />
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label={"Fill " + c.text}
+                      onClick={() => choose(i, true)}
+                    >
+                      <Icon name="fill" size={18} />
+                    </button>
+                  )}
+                </div>
+              </Fragment>
             ))}
           </div>
         </>

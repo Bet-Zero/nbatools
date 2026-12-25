@@ -3,6 +3,7 @@ import { seasonIdentities } from "../../api/client";
 import type { GameRequest, Identities, Identity } from "../../api/search";
 import { currentSeasonYear, seasonName } from "../../lib/search";
 import { normalize } from "../builder/inputs";
+import { continuations } from "./continuations";
 import { EXAMPLES } from "./examples";
 
 export type Choice = {
@@ -11,6 +12,8 @@ export type Choice = {
   caret?: number;
   kind: "Player" | "Team" | "Question" | "Recent";
   detail?: string;
+  person?: number;
+  team?: string;
   name?: string;
 };
 export type Ambiguity = { mention?: string; useId?: boolean };
@@ -65,6 +68,8 @@ function replace(
     .join(" · ");
   return {
     name: item.name,
+    person: item.abbr ? undefined : item.id,
+    team: item.abbr ?? (item.clubs?.length === 1 ? item.clubs[0] : undefined),
     detail,
     label: item.name + " · " + detail,
     text: text.slice(0, start) + insert + text.slice(stop),
@@ -157,12 +162,12 @@ export function entityChoices(
         parts.includes(fragment) ||
         (fragment.length >= 3 && initials === fragment)
       )
-        score = 3;
+        score = abbr === fragment || parts.at(-1) === fragment ? 4 : 3;
       else if (
         abbr.startsWith(fragment) ||
         parts.some((p) => p.startsWith(fragment))
       )
-        score = 1;
+        score = parts.at(-1)?.startsWith(fragment) ? 3.5 : 1;
       else continue;
     }
     const prior = text
@@ -210,7 +215,8 @@ export function useSuggestions(
   const [loaded, set] = useState<{ key: string; data: Identities }>();
   const data = key === loaded?.key ? loaded.data : undefined;
   const prefix = text.slice(0, end);
-  const need = show && (!!ambiguity || /[\p{L}\p{M}’'.‐‑-]{2,}$/u.test(prefix));
+  const need =
+    show && (!!ambiguity || /[\p{L}\p{M}’'.‐‑-]{2,}(?:%|\s+|$)/u.test(prefix));
   const delay = ambiguity ? 0 : 380;
   useEffect(() => {
     if (!need || data) return;
@@ -234,10 +240,17 @@ export function useSuggestions(
   if (!show) return [];
   const choices: Choice[] =
     data && need ? entityChoices(text, end, data, season, ambiguity) : [];
-  if (!ambiguity)
-    for (const question of EXAMPLES.filter((q) =>
-      clean(q).includes(clean(text)),
-    ).slice(0, 3))
-      choices.push({ label: question, text: question, kind: "Question" });
+  if (ambiguity) return choices;
+  const more =
+    data && end === text.length
+      ? continuations(text, data)
+      : [];
+  const examples = more.length
+    ? more
+    : EXAMPLES.filter((q) => clean(q).includes(clean(text))).slice(0, 3);
+  if (more.length && /\s(?:in|at|on|with|without)\s*$/i.test(text))
+    choices.length = 0;
+  for (const question of examples)
+    choices.push({ label: question, text: question, kind: "Question" });
   return choices;
 }

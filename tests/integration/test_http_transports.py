@@ -792,6 +792,10 @@ def test_builder_identity_directory(monkeypatch):
         "/structured-query", {"identities": {"season": "2025-26", "season_type": "Regular Season"}}
     )
     assert len(result["teams"]) == 30 and len(result["players"]) == 582
+    assert "PHI" in result["split_options"]
+    for team, choices in result["split_options"].items():
+        assert 1 <= len(choices) <= 3
+        assert all(team in result["clubs"][str(pid)] for pid in choices)
     assert {"id": 1629029, "name": "Luka Dončić"} in result["players"]
     assert {"id": 1610612747, "name": "Los Angeles Lakers", "abbr": "LAL"} in result["teams"]
 

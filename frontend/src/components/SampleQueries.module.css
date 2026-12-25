@@ -1,10 +1,10 @@
 .sampleQueries {
   min-width: 0;
-  margin: 12px 6px;
+  margin: 0;
 }
 .sampleQueries h2 {
   font-size: 0.875rem;
-  margin: 0 0 8px;
+  margin: 12px auto 0;
   font-weight: 600;
   color: var(--text-secondary);
 }
@@ -33,7 +33,7 @@
   flex-shrink: 0;
   color: var(--text-secondary);
 }
-.sampleQueries button:first-child {
+.sample button:first-child {
   flex: 1;
   text-align: left;
   justify-content: flex-start;
@@ -52,5 +52,46 @@
   .sampleQueries button:hover,
   .sampleQueries button:hover svg {
     color: var(--accent);
+  }
+}
+.shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  justify-content: center;
+}
+.sampleQueries h2 button,
+.shortcuts button:first-child,
+.shortcuts button {
+  flex: none;
+  margin: 0;
+  padding: 3px 11px;
+  font-size: 0.75rem;
+  letter-spacing: -0.02em;
+  color: var(--text-secondary);
+  gap: 6px;
+  justify-content: center;
+}
+.shortcuts button {
+  border: 1px solid var(--border-strong);
+  border-radius: 40px;
+  min-height: 38px;
+  position: relative;
+}
+.shortcuts button::before {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+.shortcuts button:first-child svg {
+  color: var(--accent);
+}
+.sampleQueries h2 button {
+  margin: auto;
+}
+@media (max-width: 350px) {
+  .shortcuts button:first-child,
+  .shortcuts button {
+    padding-inline: 8px;
   }
 }

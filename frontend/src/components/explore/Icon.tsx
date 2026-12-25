@@ -1,4 +1,7 @@
 const paths = {
+  sliders: "M2 6h3m5 0h12M10 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M2 17h12m5 0h3M19 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0",
+  bars: "M5 20v-8m7 8V4m7 16v-5",
+  ball: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M5 5l14 14M5 19 19 5M2 10q8 0 8-8M14 22q0-8 8-8",
   submit: "M4 12h16m-7-7 7 7-7 7",
   fill: "M19 19 5 5m0 12V5h12",
   recent: "M3 10a9 9 0 1 1 2 8m-2-8V4m0 6h6m3-3v5l3 2",
@@ -34,7 +37,7 @@ export default function Icon({
       height={size}
       fill={filled ? "currentColor" : "none"}
       stroke="currentColor"
-      strokeWidth={name === "more" ? 4 : 1.9}
+      strokeWidth={name === "more" ? 3.6 : 1.65}
       strokeLinecap="round"
       strokeLinejoin="round"
     >

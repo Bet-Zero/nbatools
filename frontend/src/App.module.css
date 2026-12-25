@@ -294,3 +294,24 @@
   background:none; border:none; box-shadow:none; font-weight:500;
 }
 .actions[data-home=true] button:hover {color:var(--accent)}
+.wordmark {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:.17em;
+  margin:0 auto 28px;
+  font: 750 clamp(2.35rem, 5.1vw, 3.6rem)/1.2 "DM Sans",var(--font-sans);
+  letter-spacing:-.069em;
+}
+.wordmark span span {color:var(--accent)}
+.wordmark svg {flex-shrink:0}
+.actions[data-home=true] { justify-content:center }
+.actions[data-home=true] .guide {
+  display:inline-flex;
+  gap:7px;
+  align-items:center;
+  cursor:pointer;
+  font:600 .8125rem var(--font-sans);
+  color:var(--accent);
+}
+@media (max-height:540px) { .wordmark { margin-bottom:14px; } }

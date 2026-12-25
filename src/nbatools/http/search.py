@@ -196,10 +196,26 @@ def identities(scope) -> tuple[int, dict]:
     if len(teams) > 40 or len(players) > 1200:
         return failure(422, "missing_evidence", "Too many identities in this competition.")
     clubs = labels.groupby("player_id").team_abbr.unique()
+    # Offer recognizable names for with/without questions from this same
+    # directory read. Favor regulars who also missed games. This orders
+    # suggestions only — it cannot establish overlap with a given player.
+    totals = labels.groupby("team_abbr").game_id.nunique()
+    rotation = labels.groupby(["team_abbr", "player_id"], as_index=False).agg(
+        minutes=("minutes", "sum"), appearances=("game_id", "nunique")
+    )
+    missed = rotation.team_abbr.map(totals) - rotation.appearances
+    rotation["weight"] = rotation.minutes * missed
+    candidates = rotation[rotation.weight > 0].sort_values(
+        ["weight", "player_id"], ascending=[False, True]
+    )
     return 200, {
         "ok": True,
         "generation": part.generation,
         "players": players.to_dict("records"),
         "clubs": {str(pid): sorted(values) for pid, values in clubs.items()},
+        "split_options": {
+            club: group.player_id.head(3).tolist()
+            for club, group in candidates.groupby("team_abbr")
+        },
         "teams": sorted(teams.values(), key=lambda t: t["name"]),
     }

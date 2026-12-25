@@ -1509,3 +1509,6 @@
   font-size: inherit;
   min-width: 34px;
 }
+
+.toplinks { margin-inline-start:auto }
+.brand svg {flex-shrink:0}

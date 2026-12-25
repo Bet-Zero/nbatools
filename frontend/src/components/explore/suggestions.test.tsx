@@ -161,3 +161,52 @@ it("reopens a newly returned clarification even after Escape on the same draft",
     lookup.mockRestore();
   }
 });
+
+it("offers changes to the requested measure using only this competition's directory", async () => {
+  const lookup = vi
+    .spyOn(await import("../../api/client"), "seasonIdentities")
+    .mockResolvedValue({ ...data, split_options: { BOS: [7, 3] } });
+  try {
+    const { result, rerender } = renderHook(
+      (q: string) => useSuggestions(q, q.length, true),
+      { initialProps: "Jamal Lee APG in 2025-26" },
+    );
+    await waitFor(() => expect(result.current.length).toBeGreaterThan(5));
+    const queries = () =>
+      result.current.filter((c) => c.kind === "Question").map((c) => c.text);
+    expect(queries()).toEqual(
+      expect.arrayContaining(
+        [
+          "in wins",
+          "in losses",
+          "in the last 10 games",
+          "at home",
+          "on the road",
+          "without Mark Smith",
+          "with Mark Smith",
+        ].map((t) => "Jamal Lee APG in 2025-26 " + t),
+      ),
+    );
+    rerender("Boston Celtics 3P% in 2025-26 in wins");
+    expect(queries()).toContain(
+      "Boston Celtics 3P% in 2025-26 in wins on the road",
+    );
+    expect(
+      queries().every(
+        (q) => !q.includes("losses") && !q.includes("wins in wins"),
+      ),
+    ).toBe(true);
+    rerender("2025-26 Luis Pena Jr. rebounds per game in l");
+    expect(queries()).toEqual([
+      "2025-26 Luis Pena Jr. rebounds per game in losses",
+    ]);
+    rerender("BOS record in 2025-26");
+    expect(queries()).toContain("BOS record in 2025-26 with Mark Smith");
+    expect(queries().some((q) => q.includes("wins"))).toBe(false);
+    rerender("Lee PPG in 2025-26");
+    expect(queries()).toEqual([]);
+    expect(lookup).toHaveBeenCalledOnce();
+  } finally {
+    lookup.mockRestore();
+  }
+});

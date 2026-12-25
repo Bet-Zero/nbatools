@@ -22,7 +22,7 @@ const average = "(?:averages?|avg|per game|per appearance|per contest)";
 const leading = new RegExp("^(" + total + "|" + average + ")(?: |$)");
 const trailing =
   /(?:\s+(?:in |as |on )?(totals?|per game|per appearance|per contest|average|avg)|\/(g|game))$/;
-function parse(raw: string): Intent | undefined {
+export function parseMeasure(raw: string): Intent | undefined {
   const text = raw
     .replace(/\bthree\b/g, "3")
     .replace(/(\w)[‑–-](?=[a-z])/g, "$1 ")
@@ -51,7 +51,7 @@ function parse(raw: string): Intent | undefined {
 }
 
 export function supported(
-  q: GameRequest,
+  q: Pick<GameRequest, "subject" | "basis" | "court_minutes" | "period">,
   metric: Metric,
   unit: GameRequest["calculation"],
 ) {
@@ -149,11 +149,11 @@ export function measureChanges(
     /^(?:replace|change|switch) (.+) (?:with|to|for) (.+)$/,
   );
   const rank = text.match(/^(?:rank|sort) by (.+)$/);
-  const target = swap && parse(swap[1]);
+  const target = swap && parseMeasure(swap[1]);
   if (swap && !target) return [];
   const value = add?.[1] ?? swap?.[2] ?? rank?.[1] ?? text;
   const parts = value.split(/\s*,\s*(?:and )?|\s+(?:and|&)\s+/);
-  const intents = parts.map(parse).filter((v): v is Intent => !!v);
+  const intents = parts.map(parseMeasure).filter((v): v is Intent => !!v);
   if (intents.length !== parts.length) return;
   const [intent] = intents;
   if (q.matchup) return [];

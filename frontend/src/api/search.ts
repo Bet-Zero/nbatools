@@ -442,6 +442,7 @@ export interface Identity {
   abbr?: string;
 }
 export interface Identities {
+  split_options?: Record<string, number[]>;
   clubs?: Record<string, string[]>;
   generation: string;
   players: Identity[];

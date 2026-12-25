@@ -16,27 +16,51 @@ export default function SampleQueries({
       className={styles.sampleQueries}
       aria-labelledby="example-questions"
     >
-      <h2 id="example-questions">Try a question</h2>
-      {EXAMPLES.slice(0, more ? EXAMPLES.length : 4).map((query) => (
-        <div className={styles.sample} key={query}>
-          <button type="button" onClick={() => onSelect(query)}>
-            <Icon name="search" size={16} />
-            {query}
-          </button>
-          <button
-            type="button"
-            title="Fill to edit"
-            aria-label={"Edit example " + query}
-            onClick={() => onFill(query)}
-          >
-            <Icon name="fill" size={18} />
-          </button>
-        </div>
-      ))}
-      <button type="button" aria-expanded={more} onClick={() => expand(!more)}>
-        {more ? "Fewer examples" : "More examples"}{" "}
-        <Icon name={more ? "up" : "down"} size={16} />
-      </button>
+      <div className={styles.shortcuts}>
+        <button
+          type="button"
+          title={EXAMPLES[0]}
+          onClick={() => onSelect(EXAMPLES[0])}
+        >
+          <Icon name="ball" size={15} />
+          Maxey w/o Embiid
+        </button>
+        <button
+          type="button"
+          title={EXAMPLES[3]}
+          onClick={() => onSelect(EXAMPLES[3])}
+        >
+          <Icon name="bars" size={15} />
+          Scoring leaders
+        </button>
+      </div>
+      <h2 id="example-questions">
+        <button
+          type="button"
+          aria-expanded={more}
+          onClick={() => expand(!more)}
+        >
+          {more ? "Hide sample questions" : "Explore sample questions"}
+          <Icon name={more ? "up" : "down"} size={15} />
+        </button>
+      </h2>
+      {more &&
+        EXAMPLES.map((query) => (
+          <div className={styles.sample} key={query}>
+            <button type="button" onClick={() => onSelect(query)}>
+              <Icon name="search" size={16} />
+              {query}
+            </button>
+            <button
+              type="button"
+              title="Fill to edit"
+              aria-label={"Edit example " + query}
+              onClick={() => onFill(query)}
+            >
+              <Icon name="fill" size={18} />
+            </button>
+          </div>
+        ))}
     </section>
   );
 }

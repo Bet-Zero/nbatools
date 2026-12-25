@@ -1,3 +1,4 @@
+import SearchBrand from "./components/SearchBrand";
 import GuidedTransfer from "./components/GuidedTransfer";
 import { useGuidedTransfer, withoutClause } from "./hooks/useGuidedTransfer";
 import Research from "./components/explore/Research";
@@ -350,24 +351,16 @@ export default function App() {
       return <GameAnswer result={current} onBack={back} {...navigation} />;
     return null;
   }
+  const atSearch = !builder && !current && !changing && !failure && !drawer && !busy && !isDefinition(draft);
+  const landing = atSearch && !draft;
   return (
     <Settings.Provider value={settings}>
       <AppShell
+        landing={landing}
         header={
           <div className={styles.headerContent}>
             <button className="brand" onClick={home}>
-              <svg
-                viewBox="0 0 32 32"
-                width="25"
-                height="25"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <circle cx="13" cy="13" r="10" />
-                <path d="M20 20l10 10M4 8l18 10M8 22l10-18M4 16Q12 15 11 3M15 23Q15 13 23 12" />
-              </svg>{" "}
-              NBA Tools
+              <SearchBrand />
             </button>
             <nav className="toplinks">
               {["Recent", "Saved", "Preferences"].map((k, i) => (
@@ -413,6 +406,9 @@ export default function App() {
                 Restore original question
               </button>
             )}
+            {atSearch && (
+              <h1 className={styles.wordmark}><SearchBrand /></h1>
+            )}
             {!builder && !compact && !board && !research && (
               <QueryBar
                 ambiguity={
@@ -453,27 +449,17 @@ export default function App() {
                   </Button>
                 )}
                 {!current && !builder && (
-                  <Button
+                  <button
+                    className={styles.guide}
                     title="Guided search builder"
-                    size="sm"
                     onClick={() => {
                       setLoaded(null);
                       editSearch();
                     }}
                   >
+                    <Icon name="sliders" size={16} />
                     Guided search
-                  </Button>
-                )}
-                {!current && !builder && (
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      setLoaded(null);
-                      editSearch("study");
-                    }}
-                  >
-                    Compare & calculate
-                  </Button>
+                  </button>
                 )}
                 {builder && !current && !changing && (
                   <Button
