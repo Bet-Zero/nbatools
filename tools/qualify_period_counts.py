@@ -96,6 +96,12 @@ def count_events(raw, whole_raw):
         starts == ends == set(range(1, rows[-1]["period"] + 1)),
         "Count event period coverage incomplete",
     )
+    counts, evidence = literal_credits(rows, teams)
+    return counts, evidence, facts
+
+
+def literal_credits(rows, teams):
+    """Extract paired credits only. Callers must separately prove period coverage."""
     aliases = defaultdict(set)
     identities = set()
     for tid, team in teams.items():
@@ -195,4 +201,4 @@ def count_events(raw, whole_raw):
             require("AST" not in desc or match is not None, "Unparsed assist credit")
         if kind in ("Made Shot", "Missed Shot", "Free Throw", "Heave"):
             last_shot = r
-    return counts, evidence, facts
+    return counts, evidence

@@ -259,7 +259,16 @@ def _reconcile_shooting(player, key, line, corrected, source, changes):
 
 
 def reconcile_boxes(
-    teams, players, prior_team, prior_player, revision, work, report, *, capture=fetch_capture
+    teams,
+    players,
+    prior_team,
+    prior_player,
+    revision,
+    work,
+    report,
+    *,
+    capture=fetch_capture,
+    check_rates=False,
 ):
     # Reject a duplicate player across opposing sides before the pipeline can deduplicate it.
     if players.duplicated(["GAME_ID", "PLAYER_ID"]).any():
@@ -287,7 +296,20 @@ def reconcile_boxes(
             player.at[key, "TOV"] = verified
 
     gaps = box_disagreements(team, player)
-    affected = gaps.index.get_level_values("GAME_ID").unique()
+    rates = {}
+    if check_rates:
+        # A later revision may repair counts before it refreshes displayed percentages.
+        for prefix in ("FG", "FG3", "FT"):
+            hits, shots, rate = (player[prefix + field] for field in ("M", "A", "_PCT"))
+            bad = (
+                rate.isna()
+                | ~rate.between(0, 1)
+                | (shots.eq(0) & rate.ne(0))
+                | (rate * shots - hits).abs().gt(0.0005 * shots + 1e-9)
+            )
+            for gid, tid, pid in player.index[bad]:
+                rates.setdefault((gid, tid), {}).setdefault(pid, set()).add(prefix + "M")
+    affected = sorted(set(gaps.index.get_level_values("GAME_ID")) | {gid for gid, _ in rates})
     if len(affected) > 10:
         raise ValueError(f"Too many mismatched boxes for bounded reconciliation: {list(affected)}")
     for game_id in affected:
@@ -301,14 +323,18 @@ def reconcile_boxes(
             raise ValueError(f"Exact box disagrees on game or side identity: {game_id}")
         for side in sides:
             side_key = (game_id, side["teamId"])
-            if side_key not in gaps.index:
+            if side_key not in gaps.index and side_key not in rates:
                 continue
-            fields = gaps.loc[side_key].dropna().index.get_level_values(0).unique()
+            fields = (
+                gaps.loc[side_key].dropna().index.get_level_values(0).unique()
+                if side_key in gaps.index
+                else ()
+            )
             exact = [row for row in side["players"] if row["statistics"]["minutes"]]
             indexed = {row["personId"]: row["statistics"] for row in exact}
             if len(exact) != len(indexed) or set(indexed) != set(player.loc[side_key].index):
                 raise ValueError(f"Exact box disagrees on player population: {side_key}")
-            corrected = {}
+            corrected = rates.get(side_key, {})
             for field in fields:
                 stat = ADDITIVE[field]
                 total = side["statistics"][stat]
@@ -539,8 +565,20 @@ def prepare_candidate(
     prior_player = read_table(slice_root, "player_game_stats").set_index(
         [field.lower() for field in PLAYER]
     )
+    if renewal is not None:
+        from tools.daily_reconciliation import investigate
+
+        players = investigate(renewal, teams, players, prior, report, checked_at)
     teams, players = reconcile_boxes(
-        teams, players, prior_team, prior_player, revision, work, report, capture=capture
+        teams,
+        players,
+        prior_team,
+        prior_player,
+        revision,
+        work,
+        report,
+        capture=capture,
+        check_rates=renewal is not None,
     )
     proof = observed["sources"]["schedule"]
     schedule_raw, _ = _read_retained_original(cache, revision, proof["blob"], proof["path"])

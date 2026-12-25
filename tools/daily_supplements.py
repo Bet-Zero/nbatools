@@ -175,6 +175,7 @@ class Renewal:
         self.previous_inventory = previous_inventory
         self.files = {}
         self.reused = {}
+        self.recovery = None
         self.size = 0
         self.changed_boxes = set()
 
@@ -301,8 +302,11 @@ class Renewal:
             renew=True,
             previous_service=pd.read_csv(self.parent / roster.SERVICE),
             current_inputs=binding,
+            recovery=self.recovery,
         )
-        counts = turnovers.renew_daily(stage, self.parent, self.read, self.revision, report=report)
+        counts = turnovers.renew_daily(
+            stage, self.parent, self.read, self.revision, report=report, recovery=self.recovery
+        )
         people = roster.renew_daily(
             stage, self.parent, self.read, self.revision, changed_boxes=self.changed_boxes
         )

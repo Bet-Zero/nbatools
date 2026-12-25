@@ -21,6 +21,22 @@ GAME = "0022600144"
 FT = re.compile(r"Free Throw ([123]) of ([123])")
 
 
+def foul_anchor(actions, throw, ordinary_types):
+    """Credit the lineup at the unique triggering foul, even after substitutions."""
+    types = {"Technical"} if throw["subType"] == "Free Throw Technical" else ordinary_types
+    matches = [
+        a
+        for a in actions
+        if a["actionId"] < throw["actionId"]
+        and a["period"] == throw["period"]
+        and a["clock"] == throw["clock"]
+        and a["actionType"] == "Foul"
+        and a["subType"] in types
+    ]
+    require(len(matches) == 1, "Free throw lacks unique same-clock foul credit")
+    return matches[0]
+
+
 def event_basis(raw, whole_raw):
     """Derive the observed Q1/Q2 credit ledger before reading period statistics."""
     whole = json.loads(whole_raw)["boxScoreTraditional"]
@@ -54,16 +70,7 @@ def event_basis(raw, whole_raw):
             technical = r["subType"] == "Free Throw Technical"
             match = FT.fullmatch(r["subType"])
             require(technical or match is not None, "Unsupported free-throw trip")
-            fouls = [
-                a
-                for a in acts
-                if a["actionId"] < aid
-                and a["clock"] == r["clock"]
-                and a["actionType"] == "Foul"
-                and (a["subType"] == "Technical" if technical else a["subType"] == "Shooting")
-            ]
-            require(len(fouls) == 1, "Free throw lacks unique same-clock foul credit")
-            anchor = fouls[0]
+            anchor = foul_anchor(acts, r, {"Shooting"})
             require(
                 anchor["teamId"] == 0
                 if technical

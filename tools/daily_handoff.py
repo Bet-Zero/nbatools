@@ -44,6 +44,7 @@ MEMBER = re.compile(
     r"|receipts/[0-9a-f]{64}\.json"
     r"|backups/[a-z0-9-]+/(backup-receipt\.json|generation\.zip)"
     r"|captures/[0-9a-f]{64}/(core-observation\.json|inventory\.json|box-00226[0-9]{5}\.json"
+    r"|recovery/00226[0-9]{5}/(?:identity|boxscoresummaryv3|playbyplayv3|gamerotation|boxscoreadvancedv3|espn)\.json"
     r"|raw/schedule/2026-27_regular_season\.csv|supplements/[a-z0-9_/-]+\.json)"
     r"|(runs|replays)/" + CLAIM.pattern
 )
@@ -136,6 +137,11 @@ def _members(root, code, pointer, active, authority):
         names = ["inventory.json", "core-observation.json"]
         names.extend(f"box-{game}.json" for game in observed.get("exact_boxes", {}))
         names.extend(f"supplements/{name}" for name in observed.get("supplements", {}))
+        if "recovery" in observed:
+            from tools.recovery_sources import LIMITS
+
+            for game in observed["recovery"]["games"]:
+                names.extend(f"recovery/{game}/{key}.json" for key in LIMITS)
         if "supplements" in observed or "rescheduled_games" in observed:
             names.append(f"raw/schedule/{store.SUFFIX}.csv")
         for name in names:

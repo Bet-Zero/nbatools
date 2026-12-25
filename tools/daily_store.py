@@ -333,7 +333,9 @@ def capture_proof(store, bundle, checked, *, prior=None, replay=False):
     """Reopen the retained originals, including Git blob identity and exact game boxes."""
     cache = SourceCache(store / "cache")
     inventory = read(bundle / "inventory.json")
-    observed, schedule, _, _, _ = _inspect_mirror_core(cache, inventory, checked_at=checked)
+    observed, schedule, _, teams, players = _inspect_mirror_core(
+        cache, inventory, checked_at=checked
+    )
     observation = read(bundle / "core-observation.json")
     if (
         observation["state"] != "core_observed"
@@ -377,6 +379,20 @@ def capture_proof(store, bundle, checked, *, prior=None, replay=False):
             changes["added_game_ids"] = added_finals(before, schedule)
         elif not changes.get("rescheduled_games"):
             raise ValueError("Prior schedule supplied without a verified replacement")
+    if (bundle / "recovery").exists():
+        from tools.daily_reconciliation import Recovery, classify
+
+        def retained(name):
+            expected = changes["supplements"][name]
+            data = (bundle / "supplements" / name).read_bytes()
+            if sha(data) != expected:
+                raise ValueError("Recovery source has changed")
+            return data
+
+        games = classify(teams, players, changes["added_game_ids"], prior, retained)
+        changes["recovery"] = Recovery(
+            teams, players, retained, prior, bundle / "recovery", revision, checked, games
+        ).ledger
     boxes = {}
     for path in bundle.glob("box-*.json"):
         game = path.stem[4:]
@@ -415,6 +431,8 @@ def added_finals(previous_schedule, current_schedule):
 def retain_proof(store, work, observation, checked, *, previous_slice=None, replay=False):
     bundle = work / "captures"
     bundle.mkdir()
+    if (work / "recovery").is_dir():
+        (work / "recovery").rename(bundle / "recovery")
     if (work / "supplements").is_dir():
         (work / "supplements").rename(bundle / "supplements")
     for path in (

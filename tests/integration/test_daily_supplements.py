@@ -155,6 +155,18 @@ def test_daily_current_scope_is_narrow_and_requires_renewed_sources_and_populati
         after[path].sha256 = files[key]
     assert set(daily._renewal(observed, old, new, before, after)) == daily.CURRENT_FILES
     assert all("2026-27" in name for name in daily.CURRENT_FILES)
+    cases = {game: dict(state="recovered", traditional=observed["supplements"][box])}
+    proof = dict(policy=1, revision=observed["source_revision"], games=cases, changes=[])
+    bound = dict(
+        new,
+        recovery=dict(games=cases, digest=daily.sha(json.dumps(proof, sort_keys=True).encode())),
+    )
+    daily._renewal(dict(observed, recovery=proof), old, bound, before, after)
+    for attempt in (observed, dict(observed, recovery=dict(proof, changes=[{}]))):
+        with pytest.raises(ValueError, match="recovery"):
+            daily._renewal(attempt, old, bound, before, after)
+    with pytest.raises(ValueError, match="recovery"):
+        daily._renewal(observed, dict(old, recovery=bound["recovery"]), new, before, after)
     for path in (
         daily.ROSTER_PROOF,
         daily.TURNOVER_PROOF,

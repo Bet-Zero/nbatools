@@ -217,6 +217,8 @@ def source_fingerprint(observed):
     }
     if "rescheduled_games" in observed:
         body["rescheduled_games"] = observed["rescheduled_games"]
+    if "recovery" in observed:
+        body["recovery"] = observed["recovery"]
     if "supplements" in observed:
         for key in ("supplements", "added_game_ids", "capture_mode"):
             body[key] = observed.get(key)
@@ -251,6 +253,30 @@ def _renewal(report, old, new, before, after):
     records = {d["name"]: d["row_count"] for d in new["validation"]["datasets"]}
     prior = {d["name"]: d["row_count"] for d in old["validation"]["datasets"]}
     added = report["added_game_ids"]
+    outstanding = {
+        g
+        for g, case in old.get("recovery", {}).get("games", {}).items()
+        if case["state"] != "confirmed"
+    }
+    if outstanding or "recovery" in report or "recovery" in new:
+        proof = report.get("recovery", {})
+        cases = proof.get("games", {})
+        _require(
+            proof.get("policy") == 1
+            and proof.get("revision") == report["source_revision"]
+            and 0 < len(cases) <= 2
+            and outstanding <= cases.keys() <= outstanding | set(added)
+            and all(
+                case["state"] in {"recovered", "reverified", "confirmed", "superseded"}
+                and inputs.get(f"boxscoretraditionalv3/2027/{game}.json") == case["traditional"]
+                for game, case in cases.items()
+            )
+            and new.get("recovery")
+            == dict(
+                games=cases, digest=sha(json.dumps(proof, sort_keys=True, allow_nan=False).encode())
+            ),
+            "unbound recovery evidence",
+        )
     _require(
         set(records) == set(prior) == DAILY_DATASETS | CONTEXT_TABLES
         and not new.get("withheld_files")

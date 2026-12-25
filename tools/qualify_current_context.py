@@ -80,7 +80,9 @@ def _context_paths(root):
     }
 
 
-def qualify_context(stage, read, *, renew=False, previous_service=None, current_inputs=None):
+def qualify_context(
+    stage, read, *, renew=False, previous_service=None, current_inputs=None, recovery=None
+):
     root = stage / directory(SEASON, KIND)
     receipt = json.loads((root / RECEIPT).read_bytes())
     through = receipt["through"]
@@ -90,7 +92,8 @@ def qualify_context(stage, read, *, renew=False, previous_service=None, current_
     def table(key, name, **scope):
         data = json.loads(read(SOURCES[key]))
         _scoped(data, dict(LeagueID="00", **scope))
-        return _table(data, name)
+        frame = _table(data, name)
+        return recovery.normalized(key, frame) if recovery is not None else frame
 
     logs = table(
         "advanced",
@@ -188,6 +191,8 @@ def qualify_context(stage, read, *, renew=False, previous_service=None, current_
     )
     if current_inputs is not None:
         updated["current_inputs"] = current_inputs
+    if recovery is not None:
+        updated["recovery"] = recovery.binding
     (root / RECEIPT).write_text(json.dumps(updated, sort_keys=True) + "\n")
     eligible = rosters.loc[rosters.player_id.isin(players.player_id)].drop_duplicates("player_id")
     return dict(

@@ -297,7 +297,15 @@ Keep rebounds from the paired final boxes. Beyond the original Chicago check,
 a one-rebound shortfall in the Base turnover feed requires the same missing
 defensive rebound in one player's log, confirmed by that revision's Traditional
 box, the team total and the corrected player sum. Retain the original box and
-bind its digest and both credits to the turnover proof. Other discrepancies stop renewal.
+bind its digest and both credits to the turnover proof.
+
+For contradictory clocks, margins or scoring, [reconciliation](../tools/daily_reconciliation.py)
+can examine up to two games within the same acquisition limits. Match the NBA
+summary, boxes, rotation and play-by-play to a pinned ESPN box and event stream.
+Reproduce both the discrepancy and the correction. Keep original captures in
+the private handoff and bind each field change to the slice and turnover proof.
+Recheck open cases on later revisions. Missing evidence, conflicting revisions
+or a failed cross-check hold the entire update.
 Unchanged inputs produce no publication.
 
 In the daily update report, `renewal.context.unknown_service_years`
