@@ -1,4 +1,5 @@
 const paths = {
+  pin: "M8 3h8M9 3v6l-4 6h14l-4-6V3M12 15v7",
   download: "M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6",
   copy: "M8 8h12v13H8zM4 16V3h12",
   player: "M16.5 7a4.5 4.5 0 1 1-9 0 4.5 4.5 0 1 1 9 0M5 22v-2q0-5 7-5t7 5v2",

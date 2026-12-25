@@ -21,7 +21,7 @@ import {
 } from "../storage/savedQueryStorage";
 
 import SaveQueryDialog from "../components/SaveQueryDialog";
-import dialogStyles from "../components/SaveQueryDialog.module.css";
+
 function makeSavedQuery(overrides: Partial<SavedQuery> = {}): SavedQuery {
   return {
     id: "test-1",
@@ -115,14 +115,15 @@ describe("SavedQueries panel", () => {
     expect(onRun).toHaveBeenCalledWith(expect.objectContaining({ query: "Jokic last 10 games" }));
   });
 
-  it("runs saved query labels from the keyboard", () => {
+  it("runs saved query labels from the keyboard", async () => {
     const onRun = vi.fn();
     renderPanel([makeSavedQuery()], { onRun });
     const label = screen.getByRole("button", {
       name: "Run saved query from label: Test Query",
     });
 
-    fireEvent.keyDown(label, { key: " " });
+    label.focus();
+    await userEvent.keyboard(" ");
 
     expect(onRun).toHaveBeenCalledWith(expect.objectContaining({ query: "Jokic last 10 games" }));
   });
@@ -299,7 +300,7 @@ describe("QueryHistory panel", () => {
     expect(screen.getByText("player_game_summary")).toBeInTheDocument();
   });
 
-  it("names history actions and supports keyboard activation", () => {
+  it("names history actions and supports keyboard activation", async () => {
     const onSelect = vi.fn();
     const onEdit = vi.fn();
     const onSave = vi.fn();
@@ -316,7 +317,8 @@ describe("QueryHistory panel", () => {
     const label = screen.getByRole("button", {
       name: "Run history query from label: Jokic last 10 games",
     });
-    fireEvent.keyDown(label, { key: " " });
+    label.focus();
+    await userEvent.keyboard(" ");
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ query: "Jokic last 10 games" }));
 
     fireEvent.click(
@@ -346,7 +348,7 @@ describe("SaveQueryDialog", () => {
         onCancel={vi.fn()}
       />,
     );
-    expect(screen.getByText("Save Query")).toBeInTheDocument();
+    expect(screen.getByText("Save search")).toBeInTheDocument();
     const queryInput = screen.getByPlaceholderText("Natural language query");
     expect(queryInput).toHaveValue("test query");
   });
@@ -366,7 +368,7 @@ describe("SaveQueryDialog", () => {
         onCancel={vi.fn()}
       />,
     );
-    expect(screen.getByText("Edit Saved Query")).toBeInTheDocument();
+    expect(screen.getByText("Edit saved search")).toBeInTheDocument();
     expect(screen.getByDisplayValue("Edit Me")).toBeInTheDocument();
     expect(screen.getByDisplayValue("existing query")).toBeInTheDocument();
     expect(screen.getByDisplayValue("a, b")).toBeInTheDocument();
@@ -441,9 +443,7 @@ describe("SaveQueryDialog", () => {
     render(
       <SaveQueryDialog defaultQuery="" onSave={vi.fn()} onCancel={onCancel} />,
     );
-    // Click the overlay (outermost div)
-    const overlay = document.getElementsByClassName(dialogStyles.overlay)[0];
-    fireEvent.click(overlay!);
+    fireEvent.click(screen.getByRole("dialog"));
     expect(onCancel).toHaveBeenCalled();
   });
 });

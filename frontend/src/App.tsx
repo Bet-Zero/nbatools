@@ -1,3 +1,4 @@
+import { Sheet, Segments } from "./components/explore/Controls";
 import SearchBrand from "./components/SearchBrand";
 import GuidedSearch from "./components/guided/GuidedSearch";
 import { restore, type Choices } from "./components/guided/question";
@@ -222,8 +223,14 @@ export default function App() {
     notify("");
     if (item.request) {
       setDraft("");
-      editSearch(item.request, true);
-      if (run) void search({ request: item.request });
+      if (!run) return editSearch(item.request, true);
+      // Rerunning a fixed definition doesn't need the editor's name lookup.
+      transfer.reset();
+      retain(undefined);
+      preserve(undefined);
+      reset();
+      setBuilder(false);
+      void search({ request: item.request });
     } else {
       loadDraft(item.query);
       if (run) void search({ query: item.query });
@@ -300,8 +307,18 @@ export default function App() {
   const duplicate =
     !!current && saved.queries.some((item) => questionKey(item) === questionId);
   function bookmark() {
-    if (duplicate || saved.add({ ...question, label: wording.slice(0, 70) }))
-      notify(duplicate ? "Already saved" : "Bookmarked");
+    if (duplicate) {
+      filter("");
+      show("Saved");
+      return;
+    }
+    if (
+      saved.add({
+        ...question,
+        label: (question.caption || wording).slice(0, 70),
+      })
+    )
+      notify("Bookmarked");
   }
   const allowUpdate =
     loaded &&
@@ -393,7 +410,6 @@ export default function App() {
     !current &&
     !changing &&
     !failure &&
-    !drawer &&
     !busy &&
     !isDefinition(draft);
   const landing = atSearch && !draft;
@@ -674,105 +690,163 @@ export default function App() {
               </p>
             )}
             {drawer === "Preferences" && <Preferences />}
-            {["Saved", "Recent"].includes(drawer) && (
-              <div className="explore">
-                <input
-                  aria-label={"Find in " + drawer}
-                  placeholder={"Find in " + drawer}
-                  value={find}
-                  onChange={(e) => filter(e.target.value)}
-                />
-                <button
-                  onClick={() => {
-                    filter("");
-                    show("");
-                  }}
-                >
-                  Close
-                </button>
-              </div>
-            )}
-            {removed && (
-              <button
-                className="notice"
-                onClick={() => {
-                  if (saved.restore(removed)) remember(undefined);
-                }}
-              >
-                Undo removal of {removed.label}
-              </button>
-            )}
-            {saved.blocked && (
+            {!drawer && saved.blocked && (
               <p role="alert">
-                Saved questions could not be stored safely. Changes are
-                session-only. Export a backup before leaving.
+                Saved changes are session-only. Export a backup from Saved
+                before leaving.
               </p>
             )}
-            {saved.error && !saving && <p role="alert">{saved.error}</p>}
-            <div hidden={drawer !== "Saved"}>
-              <SavedQueries
-                queries={saved.queries.filter((q) =>
-                  [q.label, q.query, ...q.tags]
-                    .join(" ")
-                    .toLowerCase()
-                    .includes(find.toLowerCase()),
-                )}
-                onRun={(item) => openQuestion(item, true, item)}
-                onEdit={(item) => openQuestion(item, false, item)}
-                onSave={saved.add}
-                onUpdate={saved.update}
-                onDelete={(id) => {
-                  if (saved.remove(id))
-                    remember(saved.queries.find((q) => q.id === id));
-                }}
-                onPin={saved.pin}
-                total={saved.queries.length}
-                onClearAll={() => {
-                  if (saved.clearAll()) remember(undefined);
-                }}
-                onExport={saved.exportJSON}
-                onImport={saved.importJSON}
-              />
-            </div>
-            {history.storageError && (
+            {!drawer && !saving && saved.error && (
+              <p role="alert">{saved.error}</p>
+            )}
+            {!drawer && history.storageError && (
               <p role="alert">
                 Changes to Recent are session-only. Stored history could not be
                 read or updated safely.
               </p>
             )}
-            <div
-              data-home-recent={
-                !drawer &&
-                !current &&
-                !builder &&
-                settings.prefs.home === "Recent"
-              }
-              hidden={
-                drawer !== "Recent" &&
-                !!(
-                  drawer ||
-                  current ||
-                  builder ||
-                  settings.prefs.home !== "Recent"
-                )
-              }
-            >
-              {!history.history.length && "No recent searches."}
-              <QueryHistory
-                entries={history.history.filter((q) =>
-                  q.query.toLowerCase().includes(find.toLowerCase()),
-                )}
-                onSelect={(item) => openQuestion(item, true)}
-                onEdit={(item) => openQuestion(item, false)}
-                total={history.history.length}
-                onClear={history.clearHistory}
-                onDelete={history.removeEntry}
-                onSave={(item) => {
-                  setLoaded(null);
-                  setSaving(item);
+            {["Saved", "Recent"].includes(drawer) && (
+              <Sheet
+                title="Your searches"
+                className="librarySheet"
+                action="Close"
+                close={() => {
+                  filter("");
+                  show("");
                 }}
-              />
-            </div>
+              >
+                <div className="libraryHead">
+                  <Segments
+                    label="Your searches"
+                    hideLabel
+                    choices={[
+                      ["Saved", "Saved"],
+                      ["Recent", "Recent"],
+                    ]}
+                    value={drawer}
+                    onPick={(k) => {
+                      filter("");
+                      show(k);
+                    }}
+                  />
+                  <label className="libraryFind">
+                    <Icon name="search" size={17} />
+                    <input
+                      type="search"
+                      aria-label={"Find in " + drawer}
+                      value={find}
+                      placeholder="Find a search"
+                      onChange={(e) => filter(e.target.value)}
+                    />
+                  </label>
+                </div>
+                <div className="sheetBody">
+                  {saved.blocked && (
+                    <p role="alert">
+                      Saved questions could not be stored safely. Changes are
+                      session-only. Export a backup before leaving.
+                    </p>
+                  )}
+                  {saved.error && !saving && <p role="alert">{saved.error}</p>}
+                  {drawer === "Recent" && history.storageError && (
+                    <p role="alert">
+                      Changes to Recent are session-only. Stored history could
+                      not be read or updated safely.
+                    </p>
+                  )}
+                  {drawer === "Saved" ? (
+                    <SavedQueries
+                      error={saved.error}
+                      queries={saved.queries.filter((q) =>
+                        [q.label, q.caption, q.query, ...q.tags]
+                          .join(" ")
+                          .toLowerCase()
+                          .includes(find.toLowerCase()),
+                      )}
+                      onRun={(item) => openQuestion(item, true, item)}
+                      onEdit={(item) => openQuestion(item, false, item)}
+                      onSave={saved.add}
+                      onUpdate={saved.update}
+                      onDelete={(id) => {
+                        if (saved.remove(id))
+                          remember(saved.queries.find((q) => q.id === id));
+                      }}
+                      onPin={saved.pin}
+                      total={saved.queries.length}
+                      onClearAll={() => {
+                        if (saved.clearAll()) remember(undefined);
+                      }}
+                      onExport={saved.exportJSON}
+                      onImport={saved.importJSON}
+                    />
+                  ) : (
+                    <QueryHistory
+                      entries={history.history.filter((q) =>
+                        [q.caption, q.query]
+                          .join(" ")
+                          .toLowerCase()
+                          .includes(find.toLowerCase()),
+                      )}
+                      onSelect={(item) => openQuestion(item, true)}
+                      onEdit={(item) => openQuestion(item, false)}
+                      total={history.history.length}
+                      onClear={history.clearHistory}
+                      onDelete={history.removeEntry}
+                      saved={(item) =>
+                        saved.queries.some(
+                          (q) => questionKey(q) === questionKey(item),
+                        )
+                      }
+                      onSave={(item) => {
+                        const prior = saved.queries.find(
+                          (q) => questionKey(q) === questionKey(item),
+                        );
+                        if (prior) {
+                          filter(prior.label);
+                          show("Saved");
+                          return;
+                        }
+                        saved.add({
+                          ...item,
+                          label: (item.caption || item.query).slice(0, 70),
+                        });
+                      }}
+                    />
+                  )}
+                </div>
+                <div className="libraryFoot">
+                  {removed && drawer === "Saved" && (
+                    <button
+                      className="undoRemoved"
+                      onClick={() => {
+                        if (saved.restore(removed)) remember(undefined);
+                      }}
+                    >
+                      Undo removal of {removed.label}
+                    </button>
+                  )}
+                  <small>
+                    In this browser · Opening a search runs it again.
+                  </small>
+                </div>
+              </Sheet>
+            )}
+            {!current &&
+              !builder &&
+              settings.prefs.home === "Recent" &&
+              !failure &&
+              !busy &&
+              !draft && (
+                <div data-home-recent="true">
+                  <QueryHistory
+                    home
+                    entries={history.history}
+                    onSelect={(item) => openQuestion(item, true)}
+                    onEdit={(item) => openQuestion(item, false)}
+                    onClear={history.clearHistory}
+                  />
+                </div>
+              )}
           </>
         }
         dialog={
@@ -781,11 +855,14 @@ export default function App() {
               editing={(updating && allowUpdate) || null}
               defaultQuery={saving.query}
               defaultRequest={saving.request}
+              caption={saving.caption}
               error={saved.error}
               onSave={(value) => {
                 if (
                   saved.add({
                     ...value,
+                    caption:
+                      value.query === saving.query ? saving.caption : undefined,
                     lastScope:
                       value.query === saving.query
                         ? saving.lastScope
@@ -801,6 +878,8 @@ export default function App() {
                 if (
                   saved.update(id, {
                     ...value,
+                    caption:
+                      value.query === saving.query ? saving.caption : undefined,
                     lastScope:
                       value.query === saving.query
                         ? saving.lastScope

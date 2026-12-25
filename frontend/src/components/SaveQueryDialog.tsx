@@ -1,8 +1,8 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import type { ResolvedRequest } from "../api/study";
 import type { SavedQuery, SavedQueryInput } from "../api/savedQueryTypes";
-import { useModalDialog } from "../hooks/useModalDialog";
-import styles from "./SaveQueryDialog.module.css";
+import { Sheet, Toggle } from "./explore/Controls";
+import "./explore/library.css";
 
 interface Props {
   /** If set, we are editing an existing query. */
@@ -11,6 +11,7 @@ interface Props {
   defaultQuery?: string;
   defaultRequest?: ResolvedRequest;
   error?: string;
+  caption?: string;
   /** Pre-filled route for structured saves. */
   defaultRoute?: string | null;
   /** Pre-filled kwargs for structured saves. */
@@ -25,6 +26,7 @@ export default function SaveQueryDialog({
   defaultQuery = "",
   defaultRequest,
   error,
+  caption,
   defaultRoute = null,
   defaultKwargs = null,
   onSave,
@@ -36,10 +38,6 @@ export default function SaveQueryDialog({
   const [query, setQuery] = useState(defaultQuery || editing?.query || "");
   const [tagsStr, setTagsStr] = useState(editing?.tags.join(", ") ?? "");
   const [pinned, setPinned] = useState(editing?.pinned ?? false);
-  const dialogRef = useRef<HTMLFormElement>(null);
-
-  useModalDialog({ open: true, dialogRef, onClose: onCancel });
-
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     const trimmedLabel = label.trim();
@@ -66,91 +64,71 @@ export default function SaveQueryDialog({
   }
 
   return (
-    <div className={styles.overlay} onClick={onCancel}>
-      <form
-        ref={dialogRef}
-        className={styles.dialog}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="save-query-dialog-title"
-        onSubmit={handleSubmit}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h3 id="save-query-dialog-title" className={styles.title}>
-          {editing ? "Edit Saved Query" : "Save Query"}
-        </h3>
-
-        <label className={styles.label} htmlFor="sq-label">
-          Label
-        </label>
-        <input
-          data-dialog-initial-focus="true"
-          id="sq-label"
-          className={styles.input}
-          type="text"
-          value={label}
-          onChange={(e) => setLabel(e.target.value)}
-          placeholder="e.g. Jokic recent stats"
-          autoComplete="off"
-          maxLength={120}
-        />
-
-        <label className={styles.label} htmlFor="sq-query">
-          Query
-        </label>
-        <textarea
-          rows={structured ? 4 : 2}
-          readOnly={Boolean(structured)}
-          id="sq-query"
-          className={styles.input}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Natural language query"
-          autoComplete="off"
-        />
-
-        {structured && (
-          <p className={styles.hint}>
-            Use Load to change filters in the builder. Running a saved query
-            uses the latest data. Export JSON to keep this answer.
-          </p>
-        )}
-        <label className={styles.label} htmlFor="sq-tags">
-          Tags <span className={styles.hint}>(comma-separated, optional)</span>
-        </label>
-        <input
-          id="sq-tags"
-          className={styles.input}
-          type="text"
-          value={tagsStr}
-          onChange={(e) => setTagsStr(e.target.value)}
-          placeholder="e.g. player, season, favorites"
-          autoComplete="off"
-        />
-
-        <label className={styles.checkbox}>
-          <input
-            type="checkbox"
-            checked={pinned}
-            onChange={(e) => setPinned(e.target.checked)}
-          />
-          Pin to top
-        </label>
-
-        {error && <p role="alert">{error}</p>}
-        <div className={styles.actions}>
-          <button type="button" className={styles.cancel} onClick={onCancel}>
-            Cancel
-          </button>
+    <Sheet
+      title={editing ? "Edit saved search" : "Save search"}
+      close={onCancel}
+      className="saveSheet"
+    >
+      <form className="sheetForm" onSubmit={handleSubmit}>
+        <div className="sheetBody sheetFlow">
+          {structured && (
+            <div className="questionPreview">
+              {caption || editing?.caption || query}
+            </div>
+          )}
+          <label>
+            Label
+            <input
+              type="text"
+              autoFocus
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              placeholder="e.g. Jokic recent stats"
+              autoComplete="off"
+              maxLength={Math.max(120, editing?.label.length || 0)}
+            />
+          </label>
+          {!structured && (
+            <label>
+              Question
+              <textarea
+                rows={3}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Natural language query"
+                autoComplete="off"
+              />
+            </label>
+          )}
+          <label>
+            Tags <small>Optional, separated by commas</small>
+            <input
+              type="text"
+              value={tagsStr}
+              onChange={(e) => setTagsStr(e.target.value)}
+              placeholder="e.g. player, season, favorites"
+              autoComplete="off"
+            />
+          </label>
+          <Toggle label="Pin to top" checked={pinned} onChange={setPinned} />
+          {structured && (
+            <small>
+              Use Load to change the filters. Reopening a search uses the latest
+              available data.
+            </small>
+          )}
+          {error && <p role="alert">{error}</p>}
+        </div>
+        <div className="sheetActions">
           <button
             type="submit"
-            className={styles.submit}
+            className="primaryAction"
             disabled={!label.trim() || !query.trim()}
           >
             {editing ? "Update" : "Save"}
           </button>
         </div>
       </form>
-    </div>
+    </Sheet>
   );
 }

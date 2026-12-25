@@ -3,6 +3,7 @@ import { studyTitle } from "../lib/studies";
 import type { Question } from "../api/savedQueryTypes";
 import type { SearchInput } from "../api/search";
 import { budgetError, record, validRequest } from "../lib/answerLink";
+import { inline, splitInfo } from "../components/explore/split";
 import { describeRequest } from "../lib/search";
 
 export function questionFor(input: SearchInput): Question {
@@ -27,8 +28,17 @@ export function withScope(question: Question, result: SearchResult): Question {
       " " +
       s.season_type,
   );
+  const caption =
+    question.request && !("view" in result) && result.identities
+      ? result.complete && inline(result)
+        ? splitInfo(result).title.replace("w/o ", "without ")
+        : describeRequest(result.request, result.identities)
+      : undefined;
   return {
     ...question,
+    ...(caption && caption.length <= 1024 && caption !== question.query
+      ? { caption }
+      : {}),
     lastScope: [...new Set(seasons), "through " + result.cutoff].join(" · "),
   };
 }
@@ -42,7 +52,15 @@ export function parseQuestion(value: unknown): Question | null {
   if (value.request !== undefined) {
     return validRequest(value.request) &&
       !budgetError({ request: value.request })
-      ? { ...questionFor({ request: value.request }), ...previous }
+      ? {
+          ...questionFor({ request: value.request }),
+          ...previous,
+          ...(typeof value.caption === "string" &&
+          value.caption.trim() &&
+          value.caption.length <= 1024
+            ? { caption: value.caption }
+            : {}),
+        }
       : null;
   }
   if (
@@ -71,4 +89,21 @@ export function questionKey(q: Question) {
         )
       : value,
   );
+}
+
+/** Only remove a repeated season when it appears at the very end of the
+ * question. Relative dates and conditions stay in the text that is rerun. */
+export function localTitle(q: Question) {
+  const text = q.caption || q.query;
+  const season = q.lastScope?.match(/^(\d{4})-(\d{2}) /);
+  if (!season) return text;
+  return text.replace(
+    new RegExp("(?: · | in )" + season[1] + "[-–]" + season[2] + "$"),
+    "",
+  );
+}
+export function localScope(q: Question) {
+  return q.lastScope
+    ?.replace(/ · through [0-9-]+$/, "")
+    .replace(/(\d{4})-(\d{2}) /g, "$1–$2 · ");
 }

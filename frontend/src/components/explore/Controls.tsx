@@ -140,3 +140,33 @@ export function SeasonChoice({
     />
   );
 }
+
+export function Toggle({
+  label,
+  help,
+  checked,
+  onChange,
+}: {
+  label: string;
+  help?: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const hint = useId();
+  return (
+    <label className="settingToggle">
+      <span>
+        {label}
+        {help && <small id={hint}>{help}</small>}
+      </span>
+      <input
+        type="checkbox"
+        role="switch"
+        aria-label={label}
+        aria-describedby={help ? hint : undefined}
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+    </label>
+  );
+}

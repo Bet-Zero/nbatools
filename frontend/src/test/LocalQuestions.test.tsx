@@ -121,3 +121,31 @@ it("deduplicates English spacing and definition property order without reorderin
     questionKey({ query: "avery avg PTS" }),
   );
 });
+
+it("retains a readable local caption for an edited question, without changing its definition or key", () => {
+  const request = { ...newRequest(), player_ids: [1630178] };
+  const q = questionFor({ request });
+  const detail = withScope(q, {
+    request,
+    identities: { players: [{ id: 1630178, name: "Tyrese Maxey" }], teams: [] },
+    cutoff: "2026-04-12",
+  } as unknown as GameResult);
+  expect(detail.caption).toContain("Tyrese Maxey");
+  expect(questionKey(detail)).toBe(questionKey(q));
+  const { result } = renderHook(useSavedQueries);
+  act(() => {
+    result.current.add({ ...detail, label: "My guard" });
+  });
+  const id = result.current.queries[0].id;
+  expect(result.current.queries[0].caption).toContain("Tyrese Maxey");
+  act(() => {
+    result.current.update(id, { label: "Renamed" });
+  });
+  expect(result.current.queries[0].caption).toContain("Tyrese Maxey");
+  act(() => {
+    result.current.update(id, {
+      request: { ...request, player_ids: [203954] },
+    });
+  });
+  expect(result.current.queries[0].caption).toBeUndefined();
+});

@@ -5,6 +5,9 @@ export interface Question {
   query: string;
   /** Local comparison only. Never sent to the engine or placed in a link. */
   lastScope?: string;
+  /** Optional local caption with the names seen when this definition ran.
+   * Never used to execute, deduplicate, link or reinterpret the request. */
+  caption?: string;
   /** A resolved request is present only for a structured save. */
   request?: ResolvedRequest;
 }

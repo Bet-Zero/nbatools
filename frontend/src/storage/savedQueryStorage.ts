@@ -114,6 +114,7 @@ export function savedStore(storage: Store = browser) {
       label: input.label,
       query: input.query,
       lastScope: input.lastScope,
+      caption: input.caption,
       request: input.request,
       route: input.route ?? null,
       kwargs: input.kwargs ?? null,
@@ -147,6 +148,11 @@ export function savedStore(storage: Store = browser) {
       ...existing,
       label: updates.label ?? existing.label,
       query: updates.query ?? existing.query,
+      caption:
+        updates.caption ??
+        (questionKey({ ...existing, ...updates }) === questionKey(existing)
+          ? existing.caption
+          : undefined),
       lastScope:
         updates.lastScope ??
         (questionKey({ ...existing, ...updates }) === questionKey(existing)
