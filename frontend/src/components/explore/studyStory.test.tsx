@@ -219,3 +219,21 @@ it("separates the final outcome, earlier quarter margin, metric and minimum", ()
   r.rows[0].tied = 2;
   expect(studyStory(r)).toBeUndefined();
 });
+
+it("tells the selected player's story without counting the drill as the whole field", () => {
+  const r = example(seasons, [{ times: 5 }]);
+  r.drill = 2;
+  r.rows[0].tied = 2;
+  r.support = { count: 77, linked_groups: 5, records: [], links: [] };
+  expect(studyStory(r)).toMatchObject({
+    value: "5",
+    unit: "seasons",
+    sample: "Tied for rank 1",
+    sentence: expect.stringContaining("8.5+ RPG"),
+  });
+  r.rows[0].evidence.position_complete = false;
+  expect(studyStory(r)).toBeUndefined();
+  r.rows[0].evidence.position_complete = true;
+  r.support.scope = "Incomplete supporting history";
+  expect(studyStory(r)).toBeUndefined();
+});

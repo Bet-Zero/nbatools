@@ -163,7 +163,7 @@ export default function SourceRecord({
       {!compact && (
         <div>
           {g.team_abbr} vs {g.opponent_team_abbr} · {g.venue}
-          {!g.stats?.period && " · Final " + g.wl} · #{g.game_id}
+          {!g.stats?.period && " · Final " + g.wl}
         </div>
       )}
       {action ? <EventLine action={action} game={g} /> : <BoxLine game={g} />}
@@ -173,10 +173,11 @@ export default function SourceRecord({
       {!compact && (
         <details>
           <summary>
-            {action ? "Action credits and IDs" : "Box score and IDs"}
+            {action ? "Action credits and IDs" : "More game details"}
           </summary>
           {fields({
             ...g.stats,
+            game_id: g.game_id,
             team_id: g.team_id,
             opponent_id: g.opponent_team_id,
             player_id: g.player_id,

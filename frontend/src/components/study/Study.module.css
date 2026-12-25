@@ -337,3 +337,76 @@
 .compact .scroll tbody tr:has(.link:hover) td {
   background: var(--bg-elevated);
 }
+.compact .scroll table {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.013em;
+}
+.compact .scroll table :is(td, th):not(:first-child) {
+  text-align: center;
+}
+.compact .scroll .feature {
+  min-width: 4.25rem;
+}
+.compact .scroll tbody tr:last-child td.feature {
+  border-radius: 0 0 9px 9px;
+}
+.compact .scroll tbody tr:has(.link:hover) td.feature {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.compact .scroll tbody th small {
+  font-size: 0.75rem;
+  margin-bottom: 3px;
+}
+.compact .scroll tbody th {
+  font-weight: 500;
+}
+.compact .scroll table:has(.rank) th:first-child {
+  min-width: min(55vw, 12rem);
+}
+.compact .scroll thead .sort {
+  min-width: 40px;
+}
+.compact .scroll table:has(th:nth-child(2):last-child) th:nth-child(2) {
+  width: 29%;
+}
+:global([data-density="Roomy"]) .compact .scroll table tbody :is(th, td) {
+  padding-block: 9px;
+}
+
+.compact .records {
+  gap: 0;
+}
+.compact .records article {
+  padding: 14px 2px;
+  border: 0;
+  border-top: 1px solid var(--border-default);
+  border-radius: 0;
+  gap: 5px;
+  background: transparent;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.compact .records article > strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 5px;
+}
+.compact .records article > strong small {
+  text-transform: capitalize;
+}
+.compact .records details summary {
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 0.8125rem;
+}
+.compact .records article .box {
+  border: 0;
+  background: var(--bg-card);
+  border-radius: 14px;
+}
+.compact .records :global(.boxLink) {
+  justify-self: start;
+  padding: 0;
+}

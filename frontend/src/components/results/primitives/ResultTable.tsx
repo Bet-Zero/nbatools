@@ -161,6 +161,7 @@ export default function ResultTable<Row>({
     return (
       <Tag
         key={column.key}
+        data-featured={isHighlighted || undefined}
         scope={isHeader ? "col" : column.rowHeader ? "row" : undefined}
         aria-sort={isHeader ? column.sort : undefined}
         className={joinClassNames(

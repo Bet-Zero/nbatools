@@ -1,4 +1,5 @@
 import type { SearchStep } from "../../hooks/useSearch";
+import { groupName } from "./studyContext";
 import { noGames } from "./noGames";
 import CoverageNote from "./CoverageNote";
 import { gamePrompts } from "./prompts";
@@ -237,7 +238,7 @@ export default function Research({
             ) : answer.matchup && answer.drill == null ? (
               <MatchupHeadline result={answer} />
             ) : empty ? (
-              <section className="emptyReply">
+              <section className="emptyReply" data-card-content>
                 <h4>{empty.scope}</h4>
                 <h2>{empty.title}</h2>
                 <p>{empty.context}</p>
@@ -253,7 +254,20 @@ export default function Research({
                 {study ? (
                   r.stages.map((s, i) => (
                     <div key={s.name}>
-                      {i + 1}. {readable(s.name)} · {s.groups}{" "}
+                      <span>{i + 1}</span>
+                      <b>{readable(s.name)}</b>
+                      <small>
+                        {groupName(s.keys, s.groups)}
+                        {s.complete ? "" : " · Partial"}
+                      </small>
+                      <Icon
+                        name={
+                          s.name === r.view && r.drill == null
+                            ? "tick"
+                            : "forward"
+                        }
+                        size={15}
+                      />{" "}
                       {s.groups === 1 ? "group" : "groups"}
                       {s.complete ? "" : " · Partial"}
                     </div>
@@ -274,7 +288,7 @@ export default function Research({
             )}
             <CoverageNote result={r} />
             <footer>
-              <small>Data through {r.cutoff}</small>
+              <small>Through {r.cutoff}</small>
               <button
                 aria-label="Save query"
                 aria-pressed={bookmarked}
@@ -353,13 +367,15 @@ export default function Research({
           {study && (
             <div className="explore studyHeading">
               <h3>{studyEvidenceTitle(r)}</h3>
+              {table.headerTools}
               {r.stages.length > 1 && (
                 <button
                   type="button"
+                  aria-label="Research steps"
                   aria-expanded={panel === "steps"}
                   onClick={() => show("steps")}
                 >
-                  Research steps{" "}
+                  <span className="stepPrefix">Research </span>steps{" "}
                   <span aria-hidden="true">
                     {panel === "steps" ? "−" : "+"}
                   </span>
@@ -384,7 +400,20 @@ export default function Research({
                       })
                     }
                   >
-                    {i + 1}. {readable(s.name)} · {s.groups}
+                    <span>{i + 1}</span>
+                    <b>{readable(s.name)}</b>
+                    <small>
+                      {groupName(s.keys, s.groups)}
+                      {s.complete ? "" : " · Partial"}
+                    </small>
+                    <Icon
+                      name={
+                        s.name === r.view && r.drill == null
+                          ? "tick"
+                          : "forward"
+                      }
+                      size={15}
+                    />
                   </button>
                 ))}
               </nav>
@@ -423,6 +452,7 @@ export default function Research({
               onPage={table.move}
               tableTools={table.controls}
               highlight={table.highlight}
+              headerTools={table.headerTools}
               sorting={table.sorting}
               tools={tools}
             />

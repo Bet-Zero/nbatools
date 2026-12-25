@@ -177,6 +177,41 @@ function seasons(r: StudyResult, s: SummaryStage): StudyStory | undefined {
   const tests = source.having?.map(threshold);
   const min = minimums(source);
   if (!tests?.length || tests.some((t) => !t) || min == null) return;
+  const conditions =
+    list.format(tests as string[]) +
+    opponent +
+    (min ? " · Minimum " + min + " per season" : "");
+  const heading = floor
+    ? "At least " + plural(Number(floor.value), "season")
+    : "Qualifying seasons";
+  if (r.drill != null && r.support && r.rows.length === 1) {
+    const row = r.rows[0],
+      n = row.values[metric.id],
+      e = row.evidence;
+    if (
+      typeof n !== "number" ||
+      !Number.isSafeInteger(n) ||
+      n < 0 ||
+      e.uncertain_measures.length ||
+      !e.membership_complete ||
+      !e.position_complete ||
+      !e.ties_complete ||
+      r.support.scope
+    )
+      return;
+    return {
+      heading,
+      identity: row,
+      value: amount(n),
+      unit: n === 1 ? "season" : "seasons",
+      sample:
+        row.rank == null
+          ? undefined
+          : ((row.tied ?? 0) > 1 ? "Tied for rank " : "Rank ") + row.rank,
+      sentence: conditions,
+    };
+  }
+  if (r.drill != null || r.support) return;
   const groups = new Map<number, string[]>();
   const all =
     !r.has_more &&
@@ -217,16 +252,11 @@ function seasons(r: StudyResult, s: SummaryStage): StudyStory | undefined {
       ".",
   );
   return {
-    heading: floor
-      ? "At least " + plural(Number(floor.value), "season")
-      : "Qualifying seasons",
+    heading,
     value: amount(r.group_count),
     unit: (r.group_count === 1 ? subject : subject + "s") + " qualified",
     sentence: sentences.join(" "),
-    conditions:
-      list.format(tests as string[]) +
-      opponent +
-      (min ? " · Minimum " + min + " per season" : ""),
+    conditions,
   };
 }
 
@@ -503,8 +533,6 @@ function periodLeader(r: StudyResult, s: GameStage): StudyStory | undefined {
 }
 export function studyStory(r: StudyResult): StudyStory | undefined {
   if (
-    r.drill != null ||
-    r.support ||
     r.possible_entrants?.length ||
     r.withheld?.length ||
     r.request.stages.at(-1)?.name !== r.view
@@ -512,6 +540,7 @@ export function studyStory(r: StudyResult): StudyStory | undefined {
     return;
   const stage = r.request.stages.at(-1)!;
   if (stage.kind === "summary") return seasons(r, stage);
+  if (r.drill != null || r.support) return;
   if (stage.kind === "games")
     return milestone(r, stage) ?? periodLeader(r, stage);
 }

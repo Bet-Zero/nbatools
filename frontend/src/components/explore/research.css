@@ -155,3 +155,192 @@
   background: var(--accent-hover);
   color: var(--text-on-accent);
 }
+
+/* Use the same density and reading order as a player split. */
+.researchCard .emptyReply p {
+  padding: 0;
+}
+.answerCard.researchCard footer {
+  flex-wrap: nowrap;
+}
+.answerCard.researchCard footer small {
+  font-size: 0.705rem;
+}
+.answerCard.researchCard footer button {
+  flex: none;
+}
+.researchCard .story .storySample span {
+  display: block;
+  text-wrap: balance;
+}
+.researchCard .story .storySample span:first-child {
+  color: var(--text-primary);
+  font-weight: 550;
+}
+.researchCard .story .histories small {
+  font-size: 0.74rem;
+}
+.researchCard .researchHero.story:not(:has(.portrait, .uniform))::after {
+  display: block;
+  top: -12%;
+  right: -9%;
+}
+.researchCard .story .histories > div {
+  gap: 1px 8px;
+}
+.researchCard .storyAnswer {
+  text-wrap: pretty;
+}
+.researchCard .storyPeriod {
+  padding-top: 8px;
+}
+.researchPage .layout:not(:has(.groupTools, .matchupGrid)) {
+  width: 100%;
+  max-width: 1020px;
+  margin-inline: auto;
+}
+.researchPage[data-empty] .layout:not(:has(.groupTools, .matchupGrid)) {
+  max-width: 535px;
+}
+.researchPage .layout:has(.studyHeading):not(:has(.groupTools)) {
+  max-width: 940px;
+}
+.researchEvidence .stepList {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin-block: 0 16px;
+}
+.researchEvidence .stepList button {
+  display: grid;
+  grid-template-columns: 22px 1fr auto 18px;
+  gap: 5px;
+  align-items: center;
+  text-align: left;
+  font-size: 0.85rem;
+  background: var(--bg-card);
+  border: 0;
+  padding: 7px 11px;
+}
+.researchEvidence .stepList button b {
+  font-weight: 550;
+  text-transform: capitalize;
+}
+.researchEvidence .stepList button[aria-current="step"] {
+  background: var(--accent-muted);
+}
+.researchEvidence .stepList button span {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+.researchEvidence .stepList button small {
+  text-align: right;
+  max-width: 32vw;
+}
+.researchEvidence .stepList svg {
+  justify-self: end;
+}
+.researchEvidence .studyHeading h3 {
+  font-size: 1.0625rem;
+  letter-spacing: -0.038em;
+}
+.researchEvidence .studyHeading {
+  margin-block: -9px 0;
+}
+.researchEvidence .researchTools {
+  margin-top: -6px;
+}
+.researchEvidence .studyHeading button {
+  white-space: nowrap;
+}
+@media (min-width: 860px) {
+  .researchEvidence .studyHeading h3 {
+    font-size: 1.25rem;
+  }
+}
+.researchEvidence .studyHeading h3,
+.researchEvidence :is(h2):has(+ .researchActions) {
+  margin-right: auto;
+}
+.researchEvidence .studyHeading {
+  column-gap: 16px;
+}
+.researchEvidence button.findGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: 500 0.8rem var(--font-sans);
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  border: none;
+  padding: 0;
+}
+.researchEvidence button.findGroup:is(:hover, [aria-expanded="true"]) {
+  color: var(--accent);
+}
+.researchEvidence .groupTools .leaderFind {
+  margin: 0;
+  max-width: 100%;
+}
+.researchEvidence .groupTools .spread > button {
+  color: var(--accent);
+  font-size: 0.8125rem;
+}
+@media (max-width: 359px) {
+  .researchEvidence .studyHeading {
+    column-gap: 8px;
+  }
+  .researchEvidence .studyHeading h3 {
+    font-size: 0.975rem;
+  }
+  .researchEvidence .studyHeading button {
+    font-size: 0.75rem;
+  }
+}
+
+.researchActions,
+.researchRows {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.researchActions .researchRows {
+  position: relative;
+  padding: 0 11px;
+  gap: 4px;
+  min-height: 36px;
+  background: var(--bg-card);
+  border-radius: 22px;
+  color: var(--text-primary);
+  font-size: 0.78rem;
+}
+.researchRows select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.researchRows:focus-within {
+  outline: 2px solid var(--accent);
+}
+
+.researchEvidence .studyHeading .stepPrefix,
+.researchEvidence button.findGroup span {
+  font: inherit;
+  margin: 0;
+  color: inherit;
+}
+@media (max-width: 399px) {
+  .researchEvidence .studyHeading:has(.findGroup) .stepPrefix {
+    display: none;
+  }
+  .researchEvidence .studyHeading:has(.findGroup) > button {
+    text-transform: capitalize;
+  }
+  .researchEvidence .studyHeading {
+    column-gap: 10px;
+  }
+}

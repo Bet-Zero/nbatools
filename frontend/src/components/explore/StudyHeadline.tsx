@@ -52,7 +52,13 @@ function Story({
             <strong>{value}</strong> {unit}
           </div>
         )}
-        {sample && <small>{sample}</small>}
+        {sample && (
+          <small className="storySample">
+            {sample.split(" · ").map((part, i) => (
+              <span key={i}>{part}</span>
+            ))}
+          </small>
+        )}
       </div>
       <p className="storyAnswer">{story.sentence}</p>
       {story.conditions && <p className="note">{story.conditions}</p>}
@@ -172,6 +178,17 @@ export default function StudyHeadline({
           ? "Ranking"
           : "Game sample"
         : readable(r.view);
+  const nested = r.view !== r.request.stages.at(-1)?.name || r.drill != null;
+  const seasonRank =
+    stage.kind === "ratings" &&
+    rank?.within?.join() === "season" &&
+    !stage.having?.length &&
+    !stage.compute?.length &&
+    rank.top &&
+    !rank.percentile &&
+    (rank.column === "def_rating" || rank.column === "off_rating") &&
+    !r.support &&
+    r.complete;
   const unsafe = !r.complete;
   const label = !r.membership_complete
     ? "Qualifying groups may change"
@@ -359,7 +376,15 @@ export default function StudyHeadline({
           </section>
         )}
       </div>
-      <p>{wording}</p>
+      {seasonRank && rank ? (
+        <p>
+          Each season’s {rank.top} {rank.order === "asc" ? "lowest" : "highest"}{" "}
+          {rank.column === "def_rating" ? "defensive" : "offensive"} ratings
+          qualify, including ties.
+        </p>
+      ) : (
+        !nested && <p>{wording}</p>
+      )}
       {r.support?.scope && <p>{r.support.scope}</p>}
       {!!r.withheld?.length && (
         <p>

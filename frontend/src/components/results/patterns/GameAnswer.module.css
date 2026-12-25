@@ -263,3 +263,91 @@
 .definition p {
   margin-block: 8px;
 }
+
+/* Integrated evidence keeps the existing drill, sorting and sticky names. */
+:global(.researchEvidence) .answer .table [role="region"] {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  scrollbar-gutter: auto;
+}
+:global(.researchEvidence) .answer .table table {
+  background: transparent;
+  letter-spacing: -0.015em;
+  font: 400 0.875rem/1.38 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+:global(.researchEvidence) .answer .table table :is(td, th) {
+  border: none;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  padding: 4px clamp(5px, 1vw, 10px);
+  height: 50px;
+  background: var(--bg-page);
+  font: inherit;
+  vertical-align: middle;
+  text-align: center;
+  text-transform: none;
+  letter-spacing: -0.015em;
+}
+:global(.researchEvidence) .answer .table table .identity {
+  padding-left: 0;
+  text-align: left;
+}
+:global(.researchEvidence) .answer .table table thead th {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+:global(.researchEvidence) .answer .table table [data-featured] {
+  color: var(--accent);
+  background: var(--accent-muted);
+  font-weight: 650;
+}
+:global(.researchEvidence) .answer .table table thead [data-featured] {
+  border-radius: 9px 9px 0 0;
+}
+:global(.researchEvidence)
+  .answer
+  .table
+  table
+  tr:last-child
+  td[data-featured] {
+  border-radius: 0 0 9px 9px;
+}
+:global(.researchEvidence) .answer .player {
+  font-weight: 520;
+  text-decoration: none;
+  min-height: 44px;
+  padding-inline: 0;
+}
+:global(.researchEvidence) .answer .player:is(:hover, :focus-visible) {
+  color: var(--accent);
+  text-decoration: underline;
+}
+:global(.researchEvidence) .answer .head h2 {
+  font:
+    700 1.0625rem "DM Sans",
+    var(--font-sans);
+  letter-spacing: -0.038em;
+}
+:global(.researchEvidence) .answer .definition {
+  display: grid;
+  gap: 8px;
+  padding: 14px 0;
+  line-height: 1.52;
+}
+:global(.researchEvidence) .answer .definition h3 {
+  color: var(--text-primary);
+}
+:global(.researchEvidence) .answer .definition summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+:global(.researchEvidence) .answer .definition p + p {
+  margin-top: 6px;
+}
+@media (min-width: 860px) {
+  :global(.researchEvidence) .answer .head h2 {
+    font-size: 1.25rem;
+  }
+}

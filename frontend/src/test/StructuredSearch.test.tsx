@@ -402,7 +402,10 @@ it("refuses a changed version on page two and offers a fresh search", async () =
   await user.click(
     screen.getByRole("button", { name: "Run again with latest data" }),
   );
-  expect(await screen.findByText("Data version other")).toBeVisible();
+  const source = await screen.findByText("Data version other");
+  expect(source).not.toBeVisible();
+  await user.click(screen.getByText("Calculation details"));
+  expect(source).toBeVisible();
   expect(api).toHaveBeenLastCalledWith({ request,page_size:25 });
 });
 

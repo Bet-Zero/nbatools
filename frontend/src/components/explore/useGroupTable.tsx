@@ -13,6 +13,7 @@ import {
 import { pageSizes } from "../../hooks/preferences";
 import usePresentation from "../../hooks/usePresentation";
 import { normalize } from "../builder/inputs";
+import Icon from "./Icon";
 import RetryButton from "../RetryButton";
 import { useCollection } from "./collection";
 
@@ -35,6 +36,15 @@ export default function useGroupTable(
   const [size, resize] = usePresentation(result, "groupSize", result.page_size);
   const [find, locate] = usePresentation(result, "locate", "");
   const [input, edit] = useState(find);
+  const [showSearch, toggle] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  function closeFind() {
+    edit("");
+    locate("");
+    toggle(false);
+    choose(0);
+    requestAnimationFrame(() => trigger.current?.focus());
+  }
   const tools = useRef<HTMLDivElement>(null);
   const reveal = useRef(false);
   const [occurrence, choose] = usePresentation(result, "matchNumber", 0);
@@ -111,49 +121,98 @@ export default function useGroupTable(
   }
   // A short answer needs no toolbar until someone sorts or searches.
   // Keep the field and the match live when restoring the original order.
-  const showTools =
-    total > 10 ||
-    evidence ||
-    current.has_more ||
-    current.offset ||
-    sort ||
-    pending ||
-    input ||
-    find;
+  const searching = showSearch || !!(sort || input || find);
+  const findButton = enabled &&
+    !sort &&
+    (total > 10 || evidence || current.has_more || !!current.offset) && (
+      <button
+        type="button"
+        ref={trigger}
+        className="findGroup"
+        aria-label="Find in results"
+        aria-expanded={searching}
+        onClick={() => (searching ? closeFind() : toggle(true))}
+        disabled={pending}
+      >
+        <Icon name="search" size={15} /> <span>Find</span>
+      </button>
+    );
+  const showTools = searching || pending || (evidence && !full);
+  const pageSelector = enabled && !study && total > 10 && (
+    <label className="researchRows">
+      {size} rows <Icon name="down" size={13} />
+      <select
+        aria-label="Rows per page"
+        disabled={pending}
+        value={size}
+        onChange={(e) =>
+          move({
+            request: result.request,
+            generation: result.generation,
+            offset: 0,
+            page_size: Number(e.target.value),
+          })
+        }
+      >
+        {[...new Set([size, ...pageSizes])]
+          .sort((a, b) => a - b)
+          .map((n) => (
+            <option value={n} key={n}>
+              {n}
+            </option>
+          ))}
+      </select>
+    </label>
+  );
   const controls = enabled && !!showTools && (
     <div className="explore groupTools" ref={tools}>
       <div className="spread">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const query = normalize(input);
-            reveal.current = !!query;
-            choose(
-              find === query && matches.length
-                ? (occurrence + 1) % matches.length
-                : 0,
-            );
-            locate(query);
-            if (!full && query) more();
-          }}
-        >
-          <input
-            type="search"
-            disabled={pending}
-            aria-label="Find in results"
-            placeholder="Find in results"
-            value={input}
-            onChange={(e) => {
-              edit(e.target.value);
-              if (!e.target.value.trim()) locate("");
+        {searching && (
+          <form
+            className="leaderFind"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const query = normalize(input);
+              reveal.current = !!query;
+              choose(
+                find === query && matches.length
+                  ? (occurrence + 1) % matches.length
+                  : 0,
+              );
+              locate(query);
+              if (!full && query) more();
             }}
-          />
-          <button type="submit" disabled={!input.trim() || pending}>
-            {matches.length > 1 && find === normalize(input)
-              ? "Next match"
-              : "Find"}
-          </button>
-        </form>
+          >
+            <input
+              type="search"
+              autoFocus={showSearch}
+              onKeyDown={(e) => {
+                if (!pending && e.key === "Escape") {
+                  e.preventDefault();
+                  closeFind();
+                }
+              }}
+              disabled={pending}
+              aria-label="Find in results"
+              placeholder="Find in results"
+              value={input}
+              onChange={(e) => {
+                edit(e.target.value);
+                if (!e.target.value.trim()) locate("");
+              }}
+            />
+            <button type="submit" disabled={!input.trim() || pending}>
+              {matches.length > 1 && find === normalize(input)
+                ? "Next match"
+                : "Find"}
+            </button>
+            {!pending && !sort && (
+              <button type="button" onClick={closeFind} aria-label="Close find">
+                <Icon name="clear" size={17} />
+              </button>
+            )}
+          </form>
+        )}
         {evidence && !full && !pending && (
           <button
             type="button"
@@ -164,32 +223,6 @@ export default function useGroupTable(
           >
             Load all {total} records
           </button>
-        )}
-        {!study && (
-          <label>
-            Rows{" "}
-            <select
-              aria-label="Rows per page"
-              disabled={pending}
-              value={size}
-              onChange={(e) =>
-                move({
-                  request: result.request,
-                  generation: result.generation,
-                  offset: 0,
-                  page_size: Number(e.target.value),
-                })
-              }
-            >
-              {[...new Set([size, ...pageSizes])]
-                .sort((a, b) => a - b)
-                .map((n) => (
-                  <option value={n} key={n}>
-                    {n}
-                  </option>
-                ))}
-            </select>
-          </label>
         )}
       </div>
       {pending ? (
@@ -239,6 +272,13 @@ export default function useGroupTable(
     </div>
   );
   return {
+    headerTools:
+      pageSelector || findButton ? (
+        <span className="researchActions">
+          {pageSelector}
+          {findButton}
+        </span>
+      ) : null,
     controls,
     full,
     pending,

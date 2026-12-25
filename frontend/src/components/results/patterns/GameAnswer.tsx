@@ -3,6 +3,7 @@ import { groupIdentity as identity } from "../../../lib/groupDisplay";
 import { sortableColumns, type Sorting } from "./sortableColumns";
 import { countData } from "../../../lib/collection";
 import { cutoffNote, rankAnswer } from "../../explore/rankAnswer";
+import { club } from "../../explore/leader";
 import { HeroArt } from "../../explore/Art";
 import { requestedColumns } from "../../explore/boardColumns";
 import catalog from "../../../api/statLines.json";
@@ -529,6 +530,7 @@ interface Props {
   scrollOwner?: object;
   selection?: GameResult;
   tableTools?: ReactNode;
+  headerTools?: ReactNode;
   highlight?: number;
   sorting?: Sorting;
   tools?: (definition: ReactNode) => ReactNode;
@@ -542,6 +544,7 @@ export default function GameAnswer({
   result,
   scrollOwner,
   tableTools,
+  headerTools,
   selection,
   sorting,
   highlight,
@@ -842,10 +845,7 @@ export default function GameAnswer({
                           ))}
                         </span>
                       )}
-                      <span className={styles.detail}>
-                        Verified box scores · {generation} · Definitions v
-                        {result.definition_version}
-                      </span>
+                      <span className={styles.detail}>Verified box scores</span>
                     </>
                   )}
                   {!request.analysis &&
@@ -965,10 +965,13 @@ export default function GameAnswer({
                             : unit.replaceAll("_", " ")) + " rankings"
                       : group + " results"}
               </h2>
-              <span>
-                {offset + 1}–{offset + count} of{" "}
-                {amount(countData(result).total)}
-              </span>
+              {headerTools}
+              {(!tools || countData(result).total > 1) && (
+                <span>
+                  {offset + 1}–{offset + count} of{" "}
+                  {amount(countData(result).total)}
+                </span>
+              )}
             </div>
             {tableTools}
             {games ? (
@@ -1026,13 +1029,19 @@ export default function GameAnswer({
             </Button>
           </nav>
         )}
-        {(!tools || has_more || offset > 0) && (
-          <p className={styles.hint}>Data version {generation}</p>
+        {!tools && (
+          <details className={styles.definition}>
+            <summary>Calculation details</summary>
+            <p>Data version {generation}</p>
+            {result.definition_version && (
+              <p>Definitions v{result.definition_version}</p>
+            )}
+          </details>
         )}
         {tools ? (
           tools(
             <section className={styles.definition}>
-              {notes}
+              <h3>What counted?</h3>
               <p>{describeScope(request, result.identities)}</p>
               <p>
                 {counts(result, matched)} matched · {counts(result, qualified)}{" "}
@@ -1040,8 +1049,13 @@ export default function GameAnswer({
               </p>
               <p>
                 {rateBasis[metric] && rateBasis[metric] + " · "}Through{" "}
-                {result.cutoff} · {result.generation}
+                {result.cutoff}
               </p>
+              <details>
+                <summary>Calculation details</summary>
+                {notes}
+                <p>Data version {generation}</p>
+              </details>
             </section>,
           )
         ) : (
@@ -1088,7 +1102,19 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
       ? r.rows.filter((x) => x.rank === 1 && (x.tied ?? 0) > 1)
       : [];
   const singleGame = Array.isArray(q.group_by) && q.group_by.includes("game");
-  const scope = describeScope(q, r.identities);
+  const periodTotal = !!period && !!first && r.group_count === 1;
+  const scope = describeScope(
+    q,
+    r.identities,
+    periodTotal &&
+      (q.subject === "team"
+        ? q.team_ids?.length === 1 &&
+          q.team_ids[0] === first.team_id &&
+          !!first.team_name
+        : q.player_ids?.length === 1 &&
+          q.player_ids[0] === first.player_id &&
+          !!first.player_name),
+  );
   const partner =
     q.court_minutes &&
     r.identities?.players.find((p) => p.id === q.player_ids?.[1])?.name;
@@ -1111,8 +1137,9 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
       <div className="hero researchHero">
         {highlighted && (
           <HeroArt
+            name={highlighted.player_name || ""}
             person={highlighted.player_id}
-            team={highlighted.team_abbrs?.join(" · ")}
+            team={club(highlighted)}
           />
         )}
         {partial && (
@@ -1271,7 +1298,16 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
                 n,
               ),
           )
-          .map((n) => <p key={n}>{n}</p>)}
+          .map((n) => (
+            <p className="note" key={n}>
+              {periodTotal &&
+              /period totals differ from later game credits.*affected period is unknown/i.test(
+                n,
+              )
+                ? "The period totals and final box scores disagree. We can’t tell which period changed, so the exact total is uncertain."
+                : n}
+            </p>
+          ))}
       {r.population_note && <p className="note">{r.population_note}</p>}
       {q.analysis && r.rows.some((x) => x.sample.performances < 5) && (
         <p className="note">

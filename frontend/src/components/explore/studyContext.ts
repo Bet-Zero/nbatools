@@ -3,22 +3,24 @@ import { clocks, readable } from "../../lib/studies";
 import { name } from "../../lib/studyDisplay";
 import { seasonSpan } from "../../lib/search";
 
-function groupName(keys: string[], n: number) {
+export function groupName(keys: string[], n: number) {
   const type = keys.join(",");
   const noun =
-    type === "player"
-      ? "player"
-      : type === "team"
-        ? "team"
-        : type === "player,passer"
-          ? "pair"
-          : type === "player,move"
-            ? "team change"
-            : type === "player,window"
-              ? "window"
-              : type === "player,season"
-                ? "player season"
-                : "group";
+    keys.length === 2 && keys.includes("team") && keys.includes("season")
+      ? "team season"
+      : type === "player"
+        ? "player"
+        : type === "team"
+          ? "team"
+          : type === "player,passer"
+            ? "pair"
+            : type === "player,move"
+              ? "team change"
+              : type === "player,window"
+                ? "window"
+                : type === "player,season"
+                  ? "player season"
+                  : "group";
   return n.toLocaleString("en-US") + " " + noun + (n === 1 ? "" : "s");
 }
 

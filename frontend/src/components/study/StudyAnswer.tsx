@@ -49,6 +49,16 @@ function tableHeader(r: StudyResult, k: string, compact: boolean) {
   if (!compact) return { label, unit };
   if (k === "games" && (label === "Games" || label === "Participating games"))
     return { label: "GP" };
+  const abbreviations: Record<string, string> = {
+    "Points per game": "PPG",
+    "Assists per game": "APG",
+    "Rebounds per game": "RPG",
+    "Steals per game": "SPG",
+    "Blocks per game": "BPG",
+    "Minutes per game": "MPG",
+  };
+  if (unit.endsWith("/G") && abbreviations[label])
+    return { label: abbreviations[label] };
   const redundant =
     unit.toLowerCase() === label.toLowerCase() ||
     (unit === "fraction" && label.includes("%")) ||
@@ -159,8 +169,10 @@ function Evidence({
       data-record={position}
     >
       <strong>
-        {record.stage}
-        {g && " · " + g.game_date + " · " + (g.player_name ?? g.team_abbr)}
+        {g
+          ? g.game_date + " · " + (g.player_name ?? g.team_abbr)
+          : readable(record.stage)}
+        {g && <small>{readable(record.stage)}</small>}
       </strong>
       {g && <SourceRecord record={record} game={g} />}
       {g && navigation && stage?.kind === "games" && (
@@ -183,10 +195,12 @@ function Evidence({
       )}
       {record.rating && <Abbreviated row={record.rating} />}
       {record.links?.map((l) => (
-        <div key={l.stage}>
-          <small>Matched through {l.stage}</small>
+        <details key={l.stage}>
+          <summary>
+            {readable(l.stage)} · {name(l.row)}
+          </summary>
           <Abbreviated row={l.row} shape={sources.get(l.stage)} />
-        </div>
+        </details>
       ))}
     </article>
   );
@@ -492,6 +506,7 @@ export default function StudyAnswer({
                             type="button"
                             className={styles.sort}
                             data-column={k}
+                            aria-description={r.columns[k].definition}
                             title={r.columns[k].definition}
                             onClick={() => orderBy(k)}
                             aria-label={"Sort by " + columnLabel(r, k)}
@@ -599,7 +614,12 @@ export default function StudyAnswer({
                           )
                           .map(([k, v]) => (
                             <small key={k}>
-                              {readable(k)} {v}
+                              {k === "boundary_date" &&
+                              current.kind === "games" &&
+                              current.boundary
+                                ? "Cutoff"
+                                : readable(k)}{" "}
+                              {v}
                             </small>
                           ))}
                       </th>
@@ -641,7 +661,7 @@ export default function StudyAnswer({
         )}
         {r.support && (
           <>
-            {r.support.scope && <p>{r.support.scope}</p>}
+            {!compact && r.support.scope && <p>{r.support.scope}</p>}
             {r.support.links.length > 0 && (
               <details className={styles.section}>
                 <summary>
