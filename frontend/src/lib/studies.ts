@@ -1,3 +1,5 @@
+import { studyTeam } from "./studyTeams";
+import { playerCount } from "./playerCount";
 import { describeStep } from "./search";
 import type {
   Identity,
@@ -171,11 +173,16 @@ export function describeStage(
       if (!items?.length) continue;
       const labels = items.map((id) => {
         const identity = overview?.find((r) => r.keys[key] === id);
-        return identity?.labels[key] ?? null;
+        return (
+          identity?.labels[key] ??
+          ((key === "team" || key === "opponent") && typeof id === "number"
+            ? studyTeam(id, s)
+            : null)
+        );
       });
       parts.push(
         labels.every((v) => v != null)
-          ? labels.join(", ")
+          ? (key === "opponent" ? "Against " : "") + labels.join(", ")
           : text + " " + items.join(", "),
       );
     }
@@ -372,6 +379,8 @@ export function sampleScope(stage: Stage, shape?: Shape) {
   return parts.join(" · ");
 }
 export function studyTitle(q: StudyRequest, overview?: Identity[]) {
+  const count = playerCount(q);
+  if (count) return count.title;
   const map = shapes(q.stages);
   return q.stages
     .map(

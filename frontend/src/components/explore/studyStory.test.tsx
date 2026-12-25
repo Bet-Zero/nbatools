@@ -1,3 +1,4 @@
+import { studyTitle } from "../../lib/studies";
 import { render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 import type { Stage, StudyResult } from "../../api/study";
@@ -236,5 +237,80 @@ it("tells the selected player's story without counting the drill as the whole fi
   expect(studyStory(r)).toBeUndefined();
   r.rows[0].evidence.position_complete = true;
   r.support.scope = "Incomplete supporting history";
+  expect(studyStory(r)).toBeUndefined();
+});
+
+function countsByMonth(monthly: boolean) {
+  const stages: Stage[] = [
+    {
+      kind: "games",
+      name: "games",
+      season: "2025-26",
+      season_type: "Regular Season",
+      by: monthly ? ["player", "month"] : ["player"],
+      measures: ["avg_ast"],
+      having: [{ column: "avg_ast", op: "ge", value: 8 }],
+      steps: [{ wl: "W" }],
+      opponent_ids: [1610612738],
+    },
+    {
+      kind: "summary",
+      name: "qualified",
+      source: "games",
+      by: monthly ? ["month"] : [],
+      metrics: [{ id: "total", op: "distinct", column: "player" }],
+    },
+  ];
+  const r = example(
+    stages,
+    monthly ? [{ total: 6 }, { total: 4 }, { total: 6 }] : [{ total: 9 }],
+  );
+  for (const [index, row] of r.rows.entries()) {
+    row.keys = monthly
+      ? { month: ["2026-01", "2025-11", "2025-12"][index] }
+      : {};
+    row.labels = { ...row.keys };
+  }
+  return r;
+}
+
+it("reports the distinct count and tied peak months without summing players or exposing franchise IDs", () => {
+  const r = countsByMonth(false);
+  expect(studyTitle(r.request)).toBe(
+    "Players averaging 8+ assists per game in wins against BOS · 2025-26 regular season",
+  );
+  expect(studyStory(r)).toMatchObject({
+    value: "9",
+    unit: "players",
+    sentence: "9 players averaged 8+ assists per game in wins against BOS.",
+  });
+  const monthly = countsByMonth(true);
+  expect(studyStory(monthly)).toMatchObject({
+    heading: "Most in a month",
+    sample: "December 2025 and January 2026",
+    value: "6",
+    sentence:
+      "6 players averaged 8+ assists per game in wins against BOS in each of those months.",
+  });
+  expect(studyStory({ ...monthly, has_more: true })).toBeUndefined();
+  expect(studyStory({ ...monthly, complete: false })).toBeUndefined();
+  monthly.rows[0].evidence.uncertain_measures.push("total");
+  expect(studyStory(monthly)).toBeUndefined();
+});
+
+it("uses the detailed view for counts with extra restrictions and preserves historical opponent names", () => {
+  const r = countsByMonth(false);
+  const source = r.request.stages[0];
+  if (source.kind !== "games") throw Error("Expected game source");
+  source.season = "2006-07";
+  source.end_season = "2008-09";
+  source.opponent_ids = [1610612760];
+  expect(studyTitle(r.request)).toContain("against SEA/OKC");
+  source.minimums = [{ stat: "games", by: ["player"], minimum: 15 }];
+  expect(studyStory(r)).toBeUndefined();
+  expect(studyTitle(r.request)).toContain("Against SEA/OKC");
+  expect(studyTitle(r.request)).toContain("15");
+  source.minimums = [];
+  source.opponent_ids = [1234];
   expect(studyStory(r)).toBeUndefined();
 });

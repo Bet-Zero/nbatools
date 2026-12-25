@@ -1,3 +1,4 @@
+import { playerCount } from "../../lib/playerCount";
 import { shootingRank } from "../../lib/shooting";
 import type {
   GameStage,
@@ -530,6 +531,68 @@ function periodLeader(r: StudyResult, s: GameStage): StudyStory | undefined {
       .join(" · "),
   };
 }
+function distinctPlayers(r: StudyResult): StudyStory | undefined {
+  const count = playerCount(r.request);
+  if (
+    !count ||
+    !r.complete ||
+    !r.membership_complete ||
+    r.drill != null ||
+    r.support ||
+    r.has_more ||
+    r.offset ||
+    r.group_count !== r.rows.length ||
+    !r.rows.length ||
+    r.notes.some((n) => n !== "Regular season by default.")
+  )
+    return;
+  const totals: { value: number; month: string }[] = [];
+  for (const row of r.rows) {
+    const value = row.values[count.key];
+    if (
+      typeof value !== "number" ||
+      !Number.isSafeInteger(value) ||
+      value < 0 ||
+      !row.evidence.membership_complete ||
+      row.evidence.uncertain_measures.length ||
+      row.missing.length
+    )
+      return;
+    const month = String(row.keys.month ?? "");
+    if (count.monthly && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return;
+    totals.push({ value, month });
+  }
+  if (!count.monthly && totals.length !== 1) return;
+  const best = Math.max(...totals.map((t) => t.value));
+  const months = totals
+    .filter((t) => t.value === best)
+    .map((t) => t.month)
+    .sort();
+  const date = new Intl.DateTimeFormat("en", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  const when = count.monthly
+    ? list.format(months.map((m) => date.format(new Date(m + "-01T00:00:00Z"))))
+    : undefined;
+  return {
+    heading: count.monthly ? "Most in a month" : "Qualifying players",
+    value: amount(best),
+    unit: best === 1 ? "player" : "players",
+    sample: when,
+    sentence:
+      plural(best, "player") +
+      " averaged " +
+      count.threshold +
+      (count.monthly
+        ? months.length > 1
+          ? " in each of those months."
+          : " that month."
+        : "."),
+  };
+}
+
 export function studyStory(r: StudyResult): StudyStory | undefined {
   if (
     r.possible_entrants?.length ||
@@ -538,7 +601,7 @@ export function studyStory(r: StudyResult): StudyStory | undefined {
   )
     return;
   const stage = r.request.stages.at(-1)!;
-  if (stage.kind === "summary") return seasons(r, stage);
+  if (stage.kind === "summary") return distinctPlayers(r) ?? seasons(r, stage);
   if (r.drill != null || r.support) return;
   if (stage.kind === "games")
     return milestone(r, stage) ?? periodLeader(r, stage);
@@ -548,6 +611,11 @@ export function studyEvidenceTitle(r: StudyResult) {
   const stage = r.request.stages.find((s) => s.name === r.view)!;
   const fields = r.stages.find((s) => s.name === r.view)?.keys;
   if (r.support) return "Behind the answer";
+  if (stage.kind === "summary") {
+    const count = playerCount(r.request);
+    if (count)
+      return count.monthly ? "Players by month" : "Players who qualified";
+  }
   if (
     stage.kind === "summary" &&
     stage.metrics.some((m) => m.op === "distinct" && m.column === "season")

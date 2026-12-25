@@ -91,7 +91,11 @@ change it and check the sentence as you go. “Last 5 wins” and “Wins in las
 A new question starts fresh. Use **Follow up** to change the previous one
 and **More options → Search steps** to revisit recent branches of that
 question. With contextual interpretation, try “Against Boston” or “By month”.
-If a change is ambiguous, keep the previous answer and clarify the edit.
+For a question like “How many players averaged 20+ points in 2025-26?”,
+**By month** checks the average within each month. A player can qualify
+more than once. The card names the peak month or tied months when the
+counts are complete. If a change is ambiguous, keep the previous answer
+and clarify the edit.
 Inspecting a calculation step, page or game leaves Recent unchanged.
 **Preferences** controls appearance, default card, table density, page size,
 history and what the home screen shows. Choose **Examples**, **Recent** or
