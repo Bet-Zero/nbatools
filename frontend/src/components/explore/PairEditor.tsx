@@ -18,7 +18,7 @@ const defaults: Matchup = {
   denominator: "eligible",
   cuts: [],
 };
-type EditorProps = {
+export type EditorProps = {
   initial?: GameRequest;
   identities?: GameResult["identities"];
   run: (q: GameRequest) => void;
@@ -170,7 +170,6 @@ export function PairEditor({
               );
             send({
               ...q,
-              group_by: "all",
               team_ids: chosen,
               matchup: { ...m, cuts },
             });
@@ -185,6 +184,7 @@ export function PairEditor({
             onChange={(e) =>
               change({
                 ...q,
+                group_by: e.target.value === "matrix" ? "team" : "all",
                 matchup:
                   e.target.value === "matrix" ? { kind: "matrix" } : defaults,
               })
@@ -488,6 +488,23 @@ export function PairEditor({
                 </label>
               </>
             )}
+            {m.denominator === "eligible" && !m.band && (
+              <label>
+                Show records
+                <select
+                  value={q.group_by}
+                  onChange={(e) =>
+                    change({
+                      ...q,
+                      group_by: e.target.value === "team" ? "team" : "all",
+                    })
+                  }
+                >
+                  <option value="all">Combined</option>
+                  <option value="team">By team</option>
+                </select>
+              </label>
+            )}
             <label>
               Denominator
               <select
@@ -501,12 +518,15 @@ export function PairEditor({
                 }
               >
                 <option value="eligible">Qualifying games</option>
-                <option value="all" disabled={!!club.trim()}>
+                <option
+                  value="all"
+                  disabled={!!club.trim() || q.group_by === "team"}
+                >
                   All finals
                 </option>
               </select>
             </label>
-            {m.denominator === "eligible" && (
+            {m.denominator === "eligible" && q.group_by !== "team" && (
               <label>
                 Group by signed margin
                 <select

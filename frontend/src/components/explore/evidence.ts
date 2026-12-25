@@ -1,3 +1,4 @@
+import { attendanceFor } from "../../lib/missedGames";
 import { studyEvidenceTitle } from "./studyStory";
 import { shootingRank } from "../../lib/shooting";
 import { rowArt } from "./artwork";
@@ -60,6 +61,11 @@ function studyGrid(data: StudyResult): Grid {
   const alternatives = data.rows.some((r) => r.evidence.outcomes?.length);
   const stage = data.request.stages.find((x) => x.name === data.view);
   const ranked = !!stage?.rank;
+  const attendance = attendanceFor(data);
+  const playerRating =
+    stage?.kind === "ratings" &&
+    stage.player_ids &&
+    data.rows.some((r) => typeof r.context.games_played === "number");
   if (data.support) {
     const extra = Array.from(
       new Set(
@@ -125,19 +131,26 @@ function studyGrid(data: StudyResult): Grid {
     columns: [
       ...(ranked ? [{ name: "#", fixed: true }] : []),
       {
-        name:
-          stage?.kind === "games" && stage.by?.join() === "player"
-            ? "Player"
-            : "Group",
+        name: attendance
+          ? "Sample"
+          : playerRating
+            ? "Season · Player"
+            : stage?.kind === "games" && stage.by?.join() === "player"
+              ? "Player"
+              : "Group",
         fixed: true,
       },
+      ...(playerRating ? [{ name: "GP", fixed: true }] : []),
       ...sorted.map((k) => ({
         name:
-          shooting && k === shooting.key
+          attendance || (shooting && k === shooting.key)
             ? studyLabel(data, k)
-            : shooting && k === "games" && data.columns[k].unit === "games"
+            : (shooting || stage?.rank?.focus_id) &&
+                k === "games" &&
+                data.columns[k].unit === "games"
               ? "GP"
-              : shooting && ["first_date", "last_date"].includes(k)
+              : (shooting || stage?.rank?.focus_id) &&
+                  ["first_date", "last_date"].includes(k)
                 ? studyLabel(data, k)
                 : studyLabel(data, k) + " · " + data.columns[k].unit,
         date: data.columns[k].unit === "date",
@@ -148,11 +161,12 @@ function studyGrid(data: StudyResult): Grid {
     ],
     rows: data.rows.map((r) => [
       ...(ranked ? [position(r)] : []),
-      [name(r), ...timing(data, r)].join(" · ") +
+      [attendance ? "Games" : name(r), ...timing(data, r)].join(" · ") +
         membership(r) +
         (alternatives && r.evidence.outcomes?.length
           ? " · Possible histories · " + histories(data, r).join(" OR ")
           : ""),
+      ...(playerRating ? [String(r.context.games_played ?? "—")] : []),
       ...sorted.map((k) => {
         const c = data.columns[k];
         const show = (v: number | string | null) =>
@@ -215,6 +229,33 @@ function gameGrid(data: GameResult): Grid {
             g.stats,
           ),
         ),
+      ]),
+    };
+  }
+  if (
+    data.request.matchup?.kind === "frequency" &&
+    data.request.group_by === "team"
+  ) {
+    return {
+      columns: [
+        { name: "Team", fixed: true },
+        { name: "GP" },
+        { name: "W–L" },
+        { name: "Win %", featured: true },
+      ],
+      art: data.rows.map((row) => ({
+        ...rowArt(row, data.request),
+        team: row.label ?? undefined,
+        column: "Team",
+        kind: "mark",
+      })),
+      rows: data.rows.map((row) => [
+        identity(row),
+        String(row.sample.performances),
+        row.sample.wins == null || row.sample.losses == null
+          ? "—"
+          : row.sample.wins + "–" + row.sample.losses,
+        typeof row.value === "number" ? format(row.value, "fraction", 1) : "—",
       ]),
     };
   }
@@ -323,20 +364,26 @@ function gameGrid(data: GameResult): Grid {
     ]),
   };
 }
-export function evidence(data: SearchResult) {
+export function evidence(data: SearchResult, playerName?: string) {
   if ("view" in data) {
     const shooting = shootingRank(data);
+    const stage = data.request.stages.find((s) => s.name === data.view);
+    const titled =
+      shooting ||
+      attendanceFor(data) ||
+      stage?.rank?.focus_id ||
+      (stage?.kind === "ratings" && stage.player_ids);
     return {
       grid: studyGrid(data),
-      wording: studyTitle(data.request),
+      wording: studyTitle(data.request, data.rows, playerName),
       label:
-        (shooting ? studyEvidenceTitle(data) : data.view) +
+        (titled ? studyEvidenceTitle(data) : data.view) +
         (data.order_by
           ? " · Sorted by " +
             columnLabel(data, data.order_by.replace(/^-/, "")) +
             (data.order_by.startsWith("-") ? " ↓" : " ↑")
           : "") +
-        (data.support ? " · Supporting records" : shooting ? "" : " · Groups") +
+        (data.support ? " · Supporting records" : titled ? "" : " · Groups") +
         (data.support && data.rows[0]?.evidence.outcomes?.length
           ? " · Possible histories · " +
             histories(data, data.rows[0]).join(" OR ")

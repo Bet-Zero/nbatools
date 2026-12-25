@@ -301,8 +301,8 @@ it("resumes each unfinished draft when switching between search modes", async ()
   const compare = () =>
     user.click(screen.getByRole("button", { name: "Compare & calculate" }));
   await user.click(screen.getByRole("button", { name: "Team matchups" }));
-  const firstSeason = () => screen.getByRole("combobox", { name: "First season" });
-  await user.selectOptions(firstSeason(), "2021-22");
+  const firstSeason = () => screen.findByRole("combobox", { name: "First season" });
+  await user.selectOptions(await firstSeason(), "2021-22");
   await compare();
   const example = await screen.findByRole(
     "combobox",
@@ -330,7 +330,7 @@ it("resumes each unfinished draft when switching between search modes", async ()
   await compare();
   expect(screen.getByDisplayValue("my_defenses")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Team matchups" }));
-  expect(firstSeason()).toHaveValue("2021-22");
+  expect(await firstSeason()).toHaveValue("2021-22");
   await user.click(screen.getByRole("button", { name: "Game builder" }));
   expect(screen.getByLabelText("Last games per player")).toHaveValue(12);
   expect(api).not.toHaveBeenCalled();
@@ -1835,7 +1835,10 @@ it("labels a possible tie and never exports a provisional legacy position as def
   expect(text).toContain("verified position 3");
   expect(text).toContain("tie status Uncertain");
   expect(text).not.toContain("rank 3");
-  expect(report(result, "csv")).not.toContain('"rank"');
+  const csv = report(result, "csv");
+  // Preserve the requested direction without a definitive rank column.
+  expect(csv).toContain(JSON.stringify(result.request).replaceAll('"', '""'));
+  expect(csv.split("\r\n", 1)[0]).not.toMatch(/"(rank|tied)"/);
 });
 
 it("scopes a legacy display to confirmed rows and separates the wider qualification note", async () => {

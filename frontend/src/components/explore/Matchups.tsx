@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import type { GameRequest, GameResult, SearchPage } from "../../api/search";
 import Details from "./MatchupGames";
 import { amount, plural } from "../../lib/resultDisplay";
-import { HeroArt } from "./Art";
+import Art, { HeroArt } from "./Art";
 import {
   teamName,
   rankedScope,
@@ -62,7 +62,9 @@ export function MatchupHeadline({ result }: { result: GameResult }) {
                 ? "Share of all games"
                 : club
                   ? club + " win rate"
-                  : "Win rate"}
+                  : q.group_by === "team"
+                    ? "Combined win rate"
+                    : "Win rate"}
             </h2>
             <div className="heroValue">
               {info.eligible ? (
@@ -154,6 +156,7 @@ export default function Matchups({
       m.kind === "matrix"
         ? (q.team_ids ?? info.members?.map((t) => t.id) ?? [])
         : [];
+  const byTeam = m.kind === "frequency" && q.group_by === "team";
   const moving = m.kind === "matrix" && m.ranking?.clock === "entering";
   function page(offset: number) {
     inspect(undefined);
@@ -176,7 +179,7 @@ export default function Matchups({
   return (
     <section className="explore evidence">
       <h3>
-        {m.kind === "matrix"
+        {m.kind === "matrix" || byTeam
           ? "Team records"
           : m.band
             ? measure(m.band) + " margin"
@@ -228,9 +231,12 @@ export default function Matchups({
         <table className="matrix">
           <thead>
             <tr>
-              <th scope="col">{m.kind === "matrix" ? "Team" : "Sample"}</th>
               <th scope="col">
-                {m.kind === "matrix"
+                {m.kind === "matrix" || byTeam ? "Team" : "Sample"}
+              </th>
+              {byTeam && <th scope="col">GP</th>}
+              <th scope="col">
+                {m.kind === "matrix" || byTeam
                   ? "W–L"
                   : m.denominator === "all"
                     ? "Matches / games"
@@ -251,7 +257,7 @@ export default function Matchups({
           <tbody>
             {result.rows.map((r, i) => (
               <tr
-                key={r.label}
+                key={r.team_id ?? r.label}
                 aria-selected={open?.index === i + result.offset}
               >
                 <th scope="row">
@@ -261,9 +267,24 @@ export default function Matchups({
                     }
                     onClick={(e) => show(e.currentTarget, i + result.offset)}
                   >
-                    {r.team_id ? team(r.team_id) : r.label}
+                    {byTeam && r.team_id ? (
+                      <>
+                        <Art
+                          teamId={r.team_id}
+                          team={r.label ?? undefined}
+                          season={artSeason(q)}
+                          compact
+                        />{" "}
+                        {r.label || team(r.team_id)}
+                      </>
+                    ) : r.team_id ? (
+                      team(r.team_id)
+                    ) : (
+                      r.label
+                    )}
                   </button>
                 </th>
+                {byTeam && <td>{r.sample.performances}</td>}
                 <td>
                   {r.team_id
                     ? r.sample.wins + "–" + r.sample.losses

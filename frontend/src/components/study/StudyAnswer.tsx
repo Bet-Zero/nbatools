@@ -1,3 +1,4 @@
+import { attendanceFor } from "../../lib/missedGames";
 import { focusGame } from "../../lib/gameFocus";
 import {
   useLayoutEffect,
@@ -47,6 +48,7 @@ function tableHeader(r: StudyResult, k: string, compact: boolean) {
   const label = columnLabel(r, k);
   const unit = r.columns[k].unit;
   if (!compact) return { label, unit };
+  if (attendanceFor(r)) return { label };
   if (k === "games" && (label === "Games" || label === "Participating games"))
     return { label: "GP" };
   const abbreviations: Record<string, string> = {
@@ -257,6 +259,8 @@ export default function StudyAnswer({
       : note.keys.length === 1
         ? (nouns[note.keys[0]] ?? "group")
         : "group";
+  const attendance = attendanceFor(r);
+  const rowName = (row: StudyRow) => (attendance ? "Games" : name(row));
   const primary = compact ? featured(r)[0] : undefined;
   const preferred = [
     ranking?.column,
@@ -484,7 +488,7 @@ export default function StudyAnswer({
                           ? readable(k).replace(/^./, (c) => c.toUpperCase())
                           : readable(k),
                       )
-                      .join(" · ") || "Group"}
+                      .join(" · ") || (attendance ? "Sample" : "Group")}
                   </th>
                   {columns.map((k) => {
                     const header = tableHeader(r, k, compact);
@@ -571,7 +575,7 @@ export default function StudyAnswer({
                           </div>
                         )}
                         {r.drill != null || row.context.empty ? (
-                          name(row)
+                          rowName(row)
                         ) : (
                           <button
                             type="button"
@@ -580,7 +584,7 @@ export default function StudyAnswer({
                               inspect(row.drill_index ?? r.offset + i)
                             }
                           >
-                            {name(row)}
+                            {rowName(row)}
                           </button>
                         )}
                         {!!row.context.empty && (
@@ -618,7 +622,11 @@ export default function StudyAnswer({
                               current.kind === "games" &&
                               current.boundary
                                 ? "Cutoff"
-                                : readable(k)}{" "}
+                                : k === "games_played"
+                                  ? "GP"
+                                  : k === "as_of_date"
+                                    ? "Through"
+                                    : readable(k)}{" "}
                               {v}
                             </small>
                           ))}

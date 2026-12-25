@@ -457,7 +457,13 @@ it("leads with the answer for complete data and the warning for partial samples"
     const data = report(partial, kind);
     expect(data).toContain("Partial");
     expect(data).toContain("42");
-    expect(data).not.toMatch(/\brank\b|\btied\b/i);
+    // The requested ordering is part of the definition. An unconfirmed
+    // position or tie must still be absent from every exported result.
+    const definition = JSON.stringify(partial.request);
+    const serialized =
+      kind === "csv" ? definition.replaceAll('"', '""') : definition;
+    expect(data).toContain(serialized);
+    expect(data.replaceAll(serialized, "")).not.toMatch(/\brank\b|\btied\b/i);
   }
   expect(JSON.parse(report(partial, "json")).result).toEqual(partial);
 });

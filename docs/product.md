@@ -107,6 +107,27 @@ storage warning means changes may last only for this session.
 Try “How often did the team with more threes win in 2025–26?” or “LAL BOS DEN
 NYK OKC DET PHI PHX MIL TOR records against each other in 2025–26”. Inspect
 the games behind a record, then use **Quick edit** to change the question.
+For “Teams record when they have 10 more rebounds 2025-26”, compare each
+team’s games, record and win percentage with the combined win rate.
+**Show records** switches between the team breakdown and the combined sample.
+
+### Follow a player through a season
+
+- Ask “Jokic net rating 2025-26”. The rating is his team’s point differential
+  per 100 possessions with him on the floor. **Quick edit** can switch to
+  offensive or defensive rating. The season must be complete.
+- Ask “How often does Luka miss games 2025-26”. The denominator includes
+  appearances and verified rostered absences. A season or venue change
+  applies to both counts. A verified zero counts, while unresolved dates
+  can prevent a confirmed rate. **Research steps** opens the two samples.
+- Ask “Where did Luka rank in total assists in 2025-26 min 35 games?”
+  Search ranks all qualifying players before showing his position. Change
+  the minimum to see whether he still qualifies, or try “By venue” to see
+  his position in each comparison.
+
+With an explicit season, **Saved** and **Recent** keep the resolved definitions
+for these examples. **Copy definition** preserves the calculation and filters.
+CSV and text files include the request even when evidence is partial.
 
 ## Try stat lines locally
 

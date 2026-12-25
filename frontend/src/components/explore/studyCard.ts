@@ -1,3 +1,4 @@
+import { attendanceFor } from "../../lib/missedGames";
 import type { StudyResult, StudyRow } from "../../api/study";
 import { name, columnLabel, format } from "../../lib/studyDisplay";
 import { sideLabel } from "./studyContext";
@@ -11,7 +12,9 @@ export function featured(r: StudyResult) {
   const main = formulas.find((m) => m.id === stage.rank?.column) ?? formulas[0];
   const operands =
     main?.args?.filter((x): x is string => typeof x === "string") ?? [];
+  const a = attendanceFor(r);
   const preferred = [
+    ...(a ? [a.rate, a.missed, a.played, a.eligible] : []),
     stage.rank?.column,
     ...(stage.rank?.percentile ? ["percentile"] : []),
     main?.id,
@@ -73,7 +76,7 @@ export function studyLabel(r: StudyResult, key: string) {
   const [prefix, id] = key.split(".");
   const label = columnLabel(r, key);
   const stage = r.request.stages.find((s) => s.name === r.view);
-  if (!id || stage?.kind !== "match") return label;
+  if (!id || stage?.kind !== "match" || attendanceFor(r)) return label;
   const base = r.request.stages.find((s) => s.name === stage.right);
   if (stage.mode !== "benchmark" || base?.kind !== "summary")
     return label.replace(/^[^.·]+ · /, () => sideLabel(r, prefix) + " · ");

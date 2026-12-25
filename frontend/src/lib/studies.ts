@@ -1,8 +1,11 @@
+import { missedGames } from "./missedGames";
 import { studyTeam } from "./studyTeams";
 import { playerCount } from "./playerCount";
 import { describeStep } from "./search";
 import type {
   Identity,
+  SearchResult,
+  StudyResult,
   StudyRequest,
   Stage,
   Formula,
@@ -18,6 +21,22 @@ export const ratings: Record<string, string> = {
   net_rating: "Net rating",
   pace: "Pace",
 };
+export const playerRatings = Object.entries(ratings).filter(
+  ([key]) => key !== "pace",
+);
+export function singleRating(q: StudyRequest) {
+  const [s] = q.stages;
+  if (
+    q.stages.length === 1 &&
+    s.kind === "ratings" &&
+    s.player_ids?.length &&
+    s.measures.length === 1 &&
+    !s.having?.length &&
+    !s.compute?.length &&
+    !s.rank
+  )
+    return s;
+}
 export const operations: Record<Formula["op"], string> = {
   difference: "Difference",
   ratio: "Ratio",
@@ -56,7 +75,7 @@ export const keysFor = (s: Stage, prev: Map<string, Shape>) => {
           : []),
       ];
     case "ratings":
-      return ["season", "team"];
+      return ["season", s.player_ids ? "player" : "team"];
     case "summary":
       return s.by;
     case "match":
@@ -81,6 +100,14 @@ export function shapes(stages: Stage[]) {
           ? [
               "games",
               ...s.measures,
+              ...(s.rank?.column === "age_days" &&
+              s.measures.includes("avg_age") &&
+              keys.includes("player") &&
+              keys.includes("game") &&
+              !s.subtotals?.length &&
+              !s.compute?.some((f) => f.id === "age_days")
+                ? ["age_days"]
+                : []),
               ...(s.measures.includes("avg_gap") ? ["intervals"] : []),
               "first_date",
               "last_date",
@@ -251,11 +278,24 @@ export function describeStage(
     if (s.subtotals?.length)
       parts.push("Subtotals across " + s.subtotals.join(", "));
   }
+  if (stage.kind === "ratings" && stage.player_ids)
+    parts.push(
+      stage.player_ids
+        .map(
+          (id) =>
+            overview?.find((row) => row.keys.player === id)?.labels.player ??
+            "Player " + id,
+        )
+        .join(", "),
+    );
+  if (stage.kind === "summary" && stage.count_empty)
+    parts.push("Count a verified empty sample as zero");
   if ("measures" in stage) {
     const shown = stage.measures.filter(
       (key) =>
-        !overview ||
-        !stage.compute?.some((f) => f.tests?.some((t) => t.column === key)),
+        !(stage.rank?.focus_id && stage.rank.column === key) &&
+        (!overview ||
+          !stage.compute?.some((f) => f.tests?.some((t) => t.column === key))),
     );
     if (shown.length)
       parts.push(shown.map((key) => labels[key] ?? readable(key)).join(", "));
@@ -321,13 +361,27 @@ export function describeStage(
   parts.push(...(stage.having ?? []).map(showTest));
   if (stage.rank) {
     const r = stage.rank;
+    const focusKey =
+      shape?.keys.find((k) => !r.within?.includes(k)) ??
+      (stage.kind === "games" ? (stage.subject ?? "player") : "team");
+    const focus =
+      r.focus_id &&
+      (overview?.find((row) => row.keys[focusKey] === r.focus_id)?.labels[
+        focusKey
+      ] ??
+        ((focusKey === "team" &&
+          "season" in stage &&
+          studyTeam(r.focus_id, stage)) ||
+          focusKey + " " + r.focus_id));
     parts.push(
       [
-        r.top === 1
-          ? "Top rank with ties ·"
-          : r.top
-            ? "Top " + r.top + " ranks with ties ·"
-            : "All ranks ·",
+        focus
+          ? focus + " · Rank among all qualifiers by"
+          : r.top === 1
+            ? "Top rank with ties ·"
+            : r.top
+              ? "Top " + r.top + " ranks with ties ·"
+              : "All ranks ·",
         labels[r.column] ?? readable(r.column),
         r.order === "asc" ? "lowest first" : "highest first",
         r.within?.length ? "within " + r.within.join(" × ") : null,
@@ -378,7 +432,74 @@ export function sampleScope(stage: Stage, shape?: Shape) {
   if (stage.rank) return describeStage(stage, shape);
   return parts.join(" · ");
 }
-export function studyTitle(q: StudyRequest, overview?: Identity[]) {
+export function emptyPlayerRank(r: StudyResult) {
+  const [stage] = r.request.stages;
+  if (
+    !r.rows.length &&
+    r.request.stages.length === 1 &&
+    stage.kind === "games" &&
+    (stage.subject ?? "player") === "player" &&
+    stage.rank?.focus_id
+  )
+    return { source: stage, player: stage.rank.focus_id };
+}
+
+// An edited floor can leave no row to label. Carry only the matching
+// player's name across that edit, never a value, rank or sample.
+export function previousFocus(
+  next: SearchResult,
+  previous: SearchResult,
+  label?: Identity,
+): Identity | undefined {
+  if (
+    !("view" in next && "view" in previous) ||
+    !next.generation ||
+    next.generation !== previous.generation
+  )
+    return;
+  const player = emptyPlayerRank(next)?.player;
+  if (!player) return;
+  const source =
+    previous.rows.find((row) => row.keys.player === player) ?? label;
+  if (
+    source?.keys.player !== player ||
+    typeof source.labels.player !== "string"
+  )
+    return;
+  return { keys: { player }, labels: { player: source.labels.player } };
+}
+
+export function studyIdentities(r: StudyResult, label?: Identity): Identity[] {
+  return label && !r.rows.length ? [label] : r.rows;
+}
+
+export function studyTitle(
+  q: StudyRequest,
+  overview?: Identity[],
+  playerName?: string,
+) {
+  const attendance = missedGames(q);
+  if (
+    attendance &&
+    !attendance.source.start_date &&
+    !attendance.source.end_date &&
+    !attendance.source.team_ids &&
+    !attendance.source.opponent_ids &&
+    !attendance.source.game_ids
+  ) {
+    const { source, player } = attendance;
+    return [
+      "Games missed by " + (playerName ?? "player " + player),
+      [source.season, source.end_season].filter(Boolean).join(" through ") +
+        " " +
+        source.season_type,
+      ...attendance.filters.map((f) => describeStep(f)),
+    ].join(" · ");
+  }
+  // Retain the active sample and ordering without the internal step name.
+  const [first] = q.stages;
+  if (q.stages.length === 1 && (first.rank?.focus_id || singleRating(q)))
+    return describeStage(first, shapes(q.stages).get(first.name), overview);
   const count = playerCount(q);
   if (count) return count.title;
   const map = shapes(q.stages);

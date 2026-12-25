@@ -17,13 +17,15 @@ export function FullSelection({
   english,
   close,
   selfContainedCard,
+  playerName,
 }: Props & {
   close: () => void;
   collection: ReturnType<typeof useCollection>;
   originalPage: SearchResult;
   selfContainedCard?: boolean;
+  playerName?: string;
 }) {
-  const selection = evidence(data);
+  const selection = evidence(data, playerName);
   const share = (
     <Share
       {...selection}

@@ -1,3 +1,4 @@
+import { attendanceFor } from "../../lib/missedGames";
 import { shootingRank } from "../../lib/shooting";
 import { artSeason } from "../../lib/artwork";
 import type { StudyResult, StudyRow } from "../../api/study";
@@ -28,14 +29,22 @@ function warnings(notes: string[]) {
 
 function Story({
   story,
+  playerName,
+  question,
   result: r,
 }: {
   story: StudyStory;
+  playerName?: string;
+  question: string;
   result: StudyResult;
 }) {
   const { identity: row, heading, unit, value, sample, alternatives } = story;
-  const player = row?.keys.player;
-  const team = row?.context.team_abbr;
+  const player = story.player ?? row?.keys.player;
+  const who =
+    story.displayName ??
+    (row ? subjectLabel(row) : story.player ? playerName : undefined);
+  const teamId = row?.keys.team;
+  const team = row?.context.team_abbr ?? row?.labels.team;
   const seasons = new Set(
     r.request.stages.flatMap((stage) =>
       "season" in stage ? [artSeason(stage)] : [],
@@ -44,16 +53,17 @@ function Story({
   return (
     <>
       <div className="hero researchHero story">
-        {row && (
+        {who && (
           <HeroArt
-            name={subjectLabel(row)}
+            name={who}
             season={seasons.size === 1 ? [...seasons][0] : undefined}
             person={typeof player === "number" ? player : null}
+            teamId={typeof teamId === "number" ? teamId : undefined}
             team={typeof team === "string" ? team : undefined}
           />
         )}
         <h4>{heading}</h4>
-        {row && <h2>{subjectLabel(row)}</h2>}
+        {who && <h2>{who}</h2>}
         {alternatives ? (
           <div className="histories">
             <small>Partial coverage · Possible averages</small>
@@ -67,7 +77,7 @@ function Story({
             ))}
           </div>
         ) : (
-          <div className={"heroValue" + (!row ? " count" : "")}>
+          <div className={"heroValue" + (!who ? " count" : "")}>
             <strong>{value}</strong> {unit}
           </div>
         )}
@@ -80,6 +90,7 @@ function Story({
         )}
       </div>
       <p className="storyAnswer">{story.sentence}</p>
+      {story.player && !who && <p className="note">{question}</p>}
       {story.conditions && <p className="note">{story.conditions}</p>}
       {warnings(r.notes).map((n) => (
         <p className="note" key={n}>
@@ -137,14 +148,24 @@ function headlineLabel(r: StudyResult, key: string) {
 export default function StudyHeadline({
   result: r,
   wording,
+  playerName,
   style = "Classic",
 }: {
   result: StudyResult;
   wording: string;
+  playerName?: string;
   style?: string;
 }) {
   const story = studyStory(r);
-  if (story) return <Story story={story} result={r} />;
+  if (story)
+    return (
+      <Story
+        story={story}
+        result={r}
+        playerName={playerName}
+        question={wording}
+      />
+    );
   const at = r.stages.findIndex((s) => s.name === r.view);
   const stage = r.request.stages[at];
   const rank = stage.rank;
@@ -160,6 +181,7 @@ export default function StudyHeadline({
     (x) => x.rank === 1 && x.evidence.position_complete !== false,
   );
   const peers =
+    !rank?.focus_id &&
     rank?.within?.length &&
     r.group_count > 1 &&
     !(stage.kind === "games" && stage.window) &&
@@ -175,7 +197,7 @@ export default function StudyHeadline({
       ? r.rows
       : !rank?.within?.length && rank
         ? leaders.slice(0, 2)
-        : r.group_count <= 3 && !rank
+        : r.group_count <= 3 && (!rank || rank.focus_id)
           ? r.rows
           : [];
   const keys = featured(r).filter(
@@ -183,8 +205,9 @@ export default function StudyHeadline({
   );
   const scale = style === "Comparison" ? studyScale(r) : undefined;
   const timeframe = studyPeriod(r);
-  const step =
-    stage.kind === "match" && stage.mode === "benchmark"
+  const step = rank?.focus_id
+    ? "Ranking"
+    : stage.kind === "match" && stage.mode === "benchmark"
       ? "Benchmark comparison"
       : stage.kind === "games" && ["players", "teams"].includes(r.view)
         ? rank
@@ -211,6 +234,34 @@ export default function StudyHeadline({
         ? "Ranks confirmed · Check marked values"
         : "Membership confirmed · Check marked values";
   const sample = poolLabel(r, stage);
+  const attendance = attendanceFor(r);
+  if (
+    attendance &&
+    r.drill == null &&
+    !r.support &&
+    !r.possible_entrants?.length &&
+    !r.withheld?.length &&
+    (!r.group_count ||
+      (!r.complete &&
+        r.rows[0]?.evidence.uncertain_measures.includes(attendance.rate)))
+  ) {
+    return (
+      <>
+        <div className="hero researchHero">
+          <h4>Games missed{!r.complete && " · Partial coverage"}</h4>
+          {playerName && <h2>{playerName}</h2>}
+          <h2>{r.complete ? "No eligible games" : "No confirmed rate"}</h2>
+        </div>
+        <p>
+          {r.complete
+            ? "No appearances or verified rostered absences matched this sample."
+            : "Some roster dates are unresolved. The number of games missed and the total eligible games may change."}
+        </p>
+        <p className="note">{wording}</p>
+        <p className="note storyPeriod">{timeframe}</p>
+      </>
+    );
+  }
   return (
     <>
       <div className="hero researchHero">
@@ -220,7 +271,13 @@ export default function StudyHeadline({
         {timeframe && <small>{timeframe}</small>}
         {unsafe && <p className="caution">Partial coverage · {label}</p>}
         {!r.group_count ? (
-          <h2>{r.complete ? "No qualifying groups" : "No confirmed groups"}</h2>
+          <h2>
+            {!r.complete
+              ? "No confirmed groups"
+              : rank?.focus_id
+                ? "No qualifying rank for this selection"
+                : "No qualifying groups"}
+          </h2>
         ) : peers.length && rank ? (
           <div className="peerLeaders">
             <h2>{headlineLabel(r, rank.column)} leaders</h2>
@@ -354,10 +411,14 @@ export default function StudyHeadline({
                       " to " + row.values.last_date}
                   </small>
                 )}
-                {row.rank != null && (
+                {(row.rank != null ||
+                  e.rank_range ||
+                  e.position_complete === false) && (
                   <div>
                     {e.position_complete === false
-                      ? "Provisional " + (e.rank_range?.join("–") ?? "")
+                      ? e.rank_range
+                        ? "Provisional rank " + e.rank_range.join("–")
+                        : "Rank unresolved"
                       : "Rank " + row.rank}
                     {e.ties_complete === false
                       ? " · Tie uncertain"

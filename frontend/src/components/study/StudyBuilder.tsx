@@ -2,6 +2,7 @@ import { recordProblem } from "../../lib/records";
 import { useState, type FormEvent, type ReactNode } from "react";
 import type {
   Aggregate,
+  RatingStage,
   MatchStage,
   Stage,
   StudyRequest,
@@ -12,12 +13,15 @@ import {
   describeStage,
   renameStep,
   ratings,
+  playerRatings,
   shapes,
   changed,
   options,
   type Shape,
 } from "../../lib/studies";
-import { Calculations, Identifier, Many, PickOne } from "./Editors";
+import { identify, useIdentities } from "../builder/inputs";
+import IdentityInput from "../builder/IdentityInput";
+import { Calculations, Check, Identifier, Many, PickOne } from "./Editors";
 import { examples, newStudy, sample } from "./examples";
 import GameFields, { Seasons } from "./GameFields";
 import form from "../SearchForm.module.css";
@@ -41,6 +45,65 @@ const aggregates = {
   max: "Maximum",
 };
 
+function RatingFields({
+  stage,
+  change,
+}: {
+  stage: RatingStage;
+  change: (stage: RatingStage) => void;
+}) {
+  const [text, setText] = useState<string>();
+  const players = !!stage.player_ids;
+  const { names } = useIdentities(stage, players);
+  return (
+    <>
+      <Seasons
+        source={stage}
+        change={(patch) => change({ ...stage, ...patch })}
+      />
+      <div className={styles.fields}>
+        <PickOne
+          label="Season ratings for"
+          items={{ team: "Teams", player: "Selected players" }}
+          value={players ? "player" : "team"}
+          change={(scope) => {
+            setText(undefined);
+            change({
+              ...stage,
+              player_ids: scope === "player" ? [] : undefined,
+              measures:
+                scope === "player"
+                  ? stage.measures.filter((m) => m !== "pace")
+                  : stage.measures,
+            });
+          }}
+        />
+        {players && (
+          <IdentityInput
+            label="Players"
+            names={names?.players}
+            text={text ?? stage.player_ids?.join(", ") ?? ""}
+            setText={(value) => {
+              setText(value);
+              change({
+                ...stage,
+                player_ids: identify(value, names?.players) ?? [],
+              });
+            }}
+          />
+        )}
+      </div>
+      <Many
+        label="Season measures"
+        items={players ? Object.fromEntries(playerRatings) : ratings}
+        values={stage.measures}
+        min={1}
+        change={(measures) => change({ ...stage, measures })}
+      />
+    </>
+  );
+}
+
 function StageSource({
   stage,
   shape,
@@ -63,18 +126,7 @@ function StageSource({
       />
     );
   if (stage.kind === "ratings")
-    return (
-      <>
-        <Seasons source={stage} change={(p) => change({ ...stage, ...p })} />
-        <Many
-          label="Season measures"
-          items={ratings}
-          values={stage.measures}
-          min={1}
-          change={(measures) => change({ ...stage, measures })}
-        />
-      </>
-    );
+    return <RatingFields stage={stage} change={change} />;
   if (stage.kind === "match")
     return (
       <>
@@ -133,12 +185,32 @@ function StageSource({
             label="Summarize by"
             values={stage.by}
             items={input?.keys ?? []}
-            change={(by) => change({ ...stage, by })}
+            change={(by) =>
+              change({
+                ...stage,
+                by,
+                count_empty: by.length ? undefined : stage.count_empty,
+              })
+            }
           />
+          {!stage.by.length &&
+            stage.metrics.every(
+              (m) => m.op === "count" || m.op === "distinct",
+            ) && (
+              <Check
+                text="Count a verified empty sample as zero"
+                on={stage.count_empty}
+                change={(count_empty) => change({ ...stage, count_empty })}
+              />
+            )}
           {stage.metrics.map((m, i) => {
             const patch = (p: Partial<Aggregate>) =>
               change({
                 ...stage,
+                count_empty:
+                  p.op && p.op !== "count" && p.op !== "distinct"
+                    ? undefined
+                    : stage.count_empty,
                 metrics: changed(stage.metrics, i, { ...m, ...p }),
               });
             return (
@@ -268,6 +340,14 @@ function problem(stages: Stage[]) {
       (s.kind === "match" && (!seen.has(s.left) || !seen.has(s.right)))
     )
       return "Use earlier stages as sources.";
+    if (
+      s.kind === "ratings" &&
+      s.player_ids &&
+      (!s.player_ids.length || s.player_ids.includes(0))
+    )
+      return "Choose a player for these ratings.";
+    if (s.kind === "ratings" && !s.measures.length)
+      return "Choose a season rating.";
     if (s.kind === "games") {
       if (
         [s.player_ids, s.team_ids, s.opponent_ids, s.shots?.assisted_by].some(

@@ -1,5 +1,5 @@
-import { isStudy, type SearchResult } from "../api/study";
-import { studyTitle } from "../lib/studies";
+import { isStudy, type Identity, type SearchResult } from "../api/study";
+import { studyIdentities, studyTitle } from "../lib/studies";
 import type { Question } from "../api/savedQueryTypes";
 import type { SearchInput } from "../api/search";
 import { budgetError, record, validRequest } from "../lib/answerLink";
@@ -17,7 +17,11 @@ export function questionFor(input: SearchInput): Question {
   };
 }
 
-export function withScope(question: Question, result: SearchResult): Question {
+export function withScope(
+  question: Question,
+  result: SearchResult,
+  focusIdentity?: Identity,
+): Question {
   const q = result.request;
   const sources = isStudy(q)
     ? q.stages.filter((s) => s.kind === "games" || s.kind === "ratings")
@@ -29,17 +33,44 @@ export function withScope(question: Question, result: SearchResult): Question {
       " " +
       s.season_type,
   );
-  const caption =
-    question.request && !("view" in result)
-      ? result.complete && inline(result)
-        ? splitInfo(result).title.replace("w/o ", "without ")
-        : (resolvedCaption(result.request, result.identities) ??
-          (result.identities &&
-            describeRequest(result.request, result.identities)))
-      : undefined;
+  // Text with moving dates must be interpreted again. An explicit season
+  // can retain the exact ranking, sample and grouping returned by Search.
+  const keepPlan = isStudy(q)
+    ? q.stages.some(
+        (s) =>
+          s.rank?.focus_id ||
+          (s.kind === "ratings" && s.player_ids) ||
+          (s.kind === "summary" && s.count_empty),
+      )
+    : q.matchup?.kind === "frequency" && q.group_by === "team";
+  const fixed =
+    !question.request &&
+    keepPlan &&
+    sources.every(
+      (s) =>
+        question.query.replaceAll("–", "-").includes(s.season) &&
+        (!s.end_season ||
+          question.query.replaceAll("–", "-").includes(s.end_season)),
+    ) &&
+    !/\b(today|yesterday|now|this|current|last|previous|recent|latest|so far|to date)\b/i.test(
+      question.query,
+    );
+  const caption = fixed
+    ? question.query
+    : question.request && "view" in result
+      ? studyTitle(result.request, studyIdentities(result, focusIdentity))
+      : question.request && !("view" in result)
+        ? result.complete && inline(result)
+          ? splitInfo(result).title.replace("w/o ", "without ")
+          : (resolvedCaption(result.request, result.identities) ??
+            (result.identities &&
+              describeRequest(result.request, result.identities)))
+        : undefined;
   return {
-    ...question,
-    ...(caption && caption.length <= 1024 && caption !== question.query
+    ...(fixed ? questionFor({ request: q }) : question),
+    ...(caption &&
+    caption.length <= 1024 &&
+    (fixed || caption !== question.query)
       ? { caption }
       : {}),
     lastScope: [...new Set(seasons), "through " + result.cutoff].join(" · "),

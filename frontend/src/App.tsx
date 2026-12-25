@@ -8,13 +8,17 @@ import { useGuidedTransfer, withoutClause } from "./hooks/useGuidedTransfer";
 import Research from "./components/explore/Research";
 import Icon from "./components/explore/Icon";
 import { definitionText, isDefinition } from "./lib/definitionText";
-import { Activity, lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Activity, Suspense, useEffect, useRef, useState } from "react";
 import { fetchHealth } from "./api/client";
 import type { Question, SavedQuery } from "./api/savedQueryTypes";
 import { isStudy, type ResolvedRequest, type SearchResult } from "./api/study";
 import type { SearchInput, SearchPage } from "./api/search";
 import { newStudy } from "./components/study/examples";
-import { PairEditor } from "./components/explore/PairEditor";
+import {
+  PairEditor,
+  SearchForm,
+  StudyBuilder,
+} from "./components/DeferredEditors";
 import Board from "./components/explore/Board";
 import Inline from "./components/explore/Inline";
 import { inline, wordingFor } from "./components/explore/split";
@@ -40,25 +44,6 @@ import { questionFor, questionKey, withScope } from "./storage/question";
 import useSearch, { FollowUpAction } from "./hooks/useSearch";
 import { describeRequest, newRequest } from "./lib/search";
 import styles from "./App.module.css";
-
-function editorUnavailable() {
-  return {
-    default: () => (
-      <p role="alert">
-        This editor couldn’t load. You can still use Guided search or type a
-        question. Reload the page to try the editor again.
-      </p>
-    ),
-  };
-}
-
-// Neither editor is needed to ask a question or view its answer.
-const SearchForm = lazy(() =>
-  import("./components/SearchForm").catch(editorUnavailable),
-);
-const StudyBuilder = lazy(() =>
-  import("./components/study/StudyBuilder").catch(editorUnavailable),
-);
 
 type Editor = "game" | "study";
 type Draft = { mode: Editor; revision: number; initial: ResolvedRequest };
@@ -106,6 +91,7 @@ export default function App() {
   const {
     key,
     current: answer,
+    focusIdentity,
     source,
     cancel,
     steps,
@@ -304,6 +290,7 @@ export default function App() {
               : source,
           ),
           current,
+          focusIdentity,
         )
       : { query: draft };
   const wording =
@@ -425,6 +412,7 @@ export default function App() {
           key={key}
           {...shared}
           result={research}
+          focusIdentity={focusIdentity}
           presentation={source ?? research}
           wording={wording}
           {...navigation}

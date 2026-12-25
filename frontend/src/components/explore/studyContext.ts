@@ -24,6 +24,27 @@ export function groupName(keys: string[], n: number) {
   return n.toLocaleString("en-US") + " " + noun + (n === 1 ? "" : "s");
 }
 
+// A post-rank selection is one displayed row, not a field of one.
+// Inputs count peers only if no further filtering or partition intervenes.
+export function focusPool(r: StudyResult, stage: Stage) {
+  const meta = r.stages.find((s) => s.name === stage.name);
+  if (
+    !stage.rank?.focus_id ||
+    stage.rank.within?.length ||
+    stage.having?.length ||
+    !r.rank_complete ||
+    !r.membership_complete ||
+    !meta ||
+    meta.keys.length !== 1 ||
+    meta.excluded.calculated_filters ||
+    meta.excluded.undefined_rank ||
+    !Number.isSafeInteger(meta.inputs) ||
+    meta.inputs < r.group_count
+  )
+    return;
+  return groupName(meta.keys, meta.inputs);
+}
+
 /** Use the pool that actually entered the rank. Earlier filters and a
  * cutoff tie have different effects on the number of rows displayed. */
 export function poolLabel(r: StudyResult, stage: Stage) {
@@ -33,6 +54,14 @@ export function poolLabel(r: StudyResult, stage: Stage) {
       (r.support.count === 1 ? " supporting record" : " supporting records")
     );
   const meta = r.stages.find((s) => s.name === stage.name);
+  if (stage.rank?.focus_id) {
+    const pool = focusPool(r, stage);
+    return pool
+      ? pool + " ranked"
+      : stage.rank.within?.length
+        ? "By " + stage.rank.within.map(readable).join(" and ")
+        : "All qualifying peers";
+  }
   const after = r.group_count;
   const keys = meta?.keys ?? [];
   if (

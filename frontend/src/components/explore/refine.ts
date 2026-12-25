@@ -5,7 +5,14 @@ import type {
   Stage,
   GameStage,
 } from "../../api/study";
-import { readable, changed, shapes } from "../../lib/studies";
+import { missedGames, updateAttendance } from "../../lib/missedGames";
+import {
+  readable,
+  changed,
+  shapes,
+  singleRating,
+  playerRatings,
+} from "../../lib/studies";
 import { seasonName } from "../../lib/search";
 import { followFilter } from "./split";
 import { measureChanges } from "./measureChanges";
@@ -127,7 +134,14 @@ function paired(q: GameRequest, text: string): GameRequest | undefined {
       };
     return;
   }
+  if (m.denominator === "eligible" && !m.band) {
+    if (/^(?:split |group )?by team$/.test(text))
+      return { ...q, group_by: "team" };
+    if (/^(?:combined|pool(?:ed)?|combine teams)$/.test(text))
+      return { ...q, group_by: "all" };
+  }
   if (
+    q.group_by !== "team" &&
     /^(all (games|finals)|(includ(e|ing)|with) ties)$/.test(text) &&
     !q.team_ids &&
     !m.band
@@ -346,7 +360,7 @@ function stageChanges(
   const limit = text.match(
     /^(top|bottom) (\d+)(?: (defenses|teams|players))?$/,
   );
-  if (limit && rank) {
+  if (limit && rank && !rank.focus_id) {
     const [, direction, n, what] = limit;
     const defense = rank.column === "def_rating";
     if (what === "defenses" && !defense) return [];
@@ -369,6 +383,33 @@ export function studyChanges(
 ): Change<StudyRequest>[] {
   const text = words(raw);
   const explicit = text.match(/^(?:step|stage) (\d+)\s*[,:]?\s+(.+)$/);
+  if (!explicit) {
+    const rating = singleRating(q);
+    const stat = playerRatings.find(
+      ([key, label]) =>
+        text === label.toLowerCase() ||
+        text === key.replace("_", " ") ||
+        text === key.replace("_rating", "rtg") ||
+        (key === "def_rating" && text === "drtg") ||
+        (key === "off_rating" && text === "ortg"),
+    );
+    if (rating && stat)
+      return [
+        {
+          title: stat[1],
+          request: { ...q, stages: [{ ...rating, measures: [stat[0]] }] },
+        },
+      ];
+    const attendance = missedGames(q);
+    if (attendance) {
+      // The same filter must change both counts or the rate loses its meaning.
+      const change = (s: GameStage) =>
+        schedule(s, text) ?? resultChanges(s, text)[0]?.request;
+      return change(attendance.source)
+        ? [{ title: text, request: updateAttendance(q, (s) => change(s)!) }]
+        : [];
+    }
+  }
   const dimensions = shapes(q.stages);
   return q.stages.flatMap((stage, i) => {
     if (explicit && Number(explicit[1]) !== i + 1) return [];

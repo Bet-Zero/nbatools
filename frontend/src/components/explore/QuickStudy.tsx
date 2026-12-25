@@ -1,12 +1,27 @@
 import { useState } from "react";
-import type { StudyRequest, Stage, Test } from "../../api/study";
-import { describeStage, shapes, readable, changed } from "../../lib/studies";
+import { missedGames, updateAttendance } from "../../lib/missedGames";
+import type {
+  Identity,
+  Source,
+  StudyRequest,
+  Stage,
+  Test,
+} from "../../api/study";
+import {
+  describeStage,
+  shapes,
+  readable,
+  changed,
+  singleRating,
+  playerRatings,
+} from "../../lib/studies";
 import QuickForm from "./QuickForm";
 import { SeasonChoice, Segments } from "./Controls";
 import { competitions } from "./choices";
 
 type Props = {
   initial: StudyRequest;
+  overview?: Identity[];
   view: string;
   apply: (q: StudyRequest) => void;
   edit: (draft: StudyRequest) => void;
@@ -38,6 +53,7 @@ function NumericTest({
 
 export default function QuickStudy({
   initial,
+  overview,
   view,
   apply,
   edit,
@@ -49,36 +65,78 @@ export default function QuickStudy({
   );
   const step = stages[at];
   const rank = step.rank;
+  const draft = { ...initial, stages };
+  const attendance = missedGames(draft);
+  const rating = singleRating(draft);
+  if (attendance && view === stages.at(-1)?.name) {
+    const { source } = attendance;
+    const choose = (patch: Partial<Source>) =>
+      set(updateAttendance(draft, (s) => ({ ...s, ...patch })).stages);
+    return (
+      <QuickForm cancel={cancel} request={draft} apply={apply} edit={edit}>
+        <div className="questionPreview">
+          <b>Games missed</b>Changes apply to both missed and played games.
+        </div>
+        <SeasonChoice
+          initial={source.season}
+          value={source.season}
+          label={source.end_season ? "First season" : "Season"}
+          onPick={(season) => choose({ season })}
+        />
+        {source.end_season && (
+          <SeasonChoice
+            initial={source.end_season}
+            value={source.end_season}
+            label="Last season"
+            onPick={(end_season) => choose({ end_season })}
+          />
+        )}
+        <Segments
+          label="Competition"
+          choices={competitions}
+          value={source.season_type}
+          onPick={(season_type) => choose({ season_type })}
+        />
+      </QuickForm>
+    );
+  }
   function update(next: Stage) {
     set(changed(stages, at, next));
   }
   return (
-    <QuickForm
-      cancel={cancel}
-      request={{ ...initial, stages }}
-      apply={apply}
-      edit={edit}
-    >
+    <QuickForm cancel={cancel} request={draft} apply={apply} edit={edit}>
       <div className="questionPreview" aria-live="polite">
-        <b>
-          Step {at + 1} of {stages.length}
-        </b>
-        {describeStage(step, shapes(stages).get(step.name))}
+        {stages.length > 1 && (
+          <b>
+            Step {at + 1} of {stages.length}
+          </b>
+        )}
+        {describeStage(step, shapes(stages).get(step.name), overview)}
       </div>
-      <label>
-        Step
-        <select
-          aria-label="Step"
-          value={at}
-          onChange={(e) => select(Number(e.target.value))}
-        >
-          {stages.map((s, i) => (
-            <option key={s.name} value={i}>
-              {i + 1} · {readable(s.name)}
-            </option>
-          ))}
-        </select>
-      </label>
+      {stages.length > 1 && (
+        <label>
+          Step
+          <select
+            aria-label="Step"
+            value={at}
+            onChange={(e) => select(Number(e.target.value))}
+          >
+            {stages.map((s, i) => (
+              <option key={s.name} value={i}>
+                {i + 1} · {readable(s.name)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {rating && (
+        <Segments
+          label="Season rating"
+          choices={playerRatings}
+          value={rating.measures[0]}
+          onPick={(measure) => update({ ...rating, measures: [measure] })}
+        />
+      )}
       {"season" in step && (
         <>
           <SeasonChoice
@@ -173,24 +231,26 @@ export default function QuickStudy({
       ))}
       {rank && (
         <>
-          <label>
-            Rank cutoff including ties
-            <input
-              type="number"
-              min={1}
-              placeholder="All"
-              value={rank.top ?? ""}
-              onChange={(e) =>
-                update({
-                  ...step,
-                  rank: {
-                    ...rank,
-                    top: e.target.value ? Number(e.target.value) : undefined,
-                  },
-                })
-              }
-            />
-          </label>
+          {!rank.focus_id && (
+            <label>
+              Rank cutoff including ties
+              <input
+                type="number"
+                min={1}
+                placeholder="All"
+                value={rank.top ?? ""}
+                onChange={(e) =>
+                  update({
+                    ...step,
+                    rank: {
+                      ...rank,
+                      top: e.target.value ? Number(e.target.value) : undefined,
+                    },
+                  })
+                }
+              />
+            </label>
+          )}
           <label>
             Rank order
             <select

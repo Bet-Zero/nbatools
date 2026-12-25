@@ -41,6 +41,8 @@ const fields: Record<string, string> = {
   limit: "Limit",
   include_ties: "Include cutoff ties",
   top: "Top ranks",
+  focus_id: "Show after ranking",
+  count_empty: "Count empty samples",
   within: "Within",
   op: "Operation",
   on: "Match on",

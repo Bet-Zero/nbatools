@@ -64,10 +64,15 @@ export default function Details({
   }, [offset, game]);
   const heading = useRef<HTMLHeadingElement>(null);
   const row = result.rows[drill - result.offset];
-  const label = row.team_id
-    ? teamName(result.identities, row.team_id) +
-      (opponent ? " vs " + teamName(result.identities, opponent) : " vs group")
-    : row.label;
+  const label =
+    result.request.matchup?.kind === "frequency"
+      ? row.label
+      : row.team_id
+        ? teamName(result.identities, row.team_id) +
+          (opponent
+            ? " vs " + teamName(result.identities, opponent)
+            : " vs group")
+        : row.label;
   useEffect(() => {
     heading.current?.focus();
   }, []);

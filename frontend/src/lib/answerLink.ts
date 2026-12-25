@@ -306,7 +306,12 @@ export function validRequest(value: unknown): value is ResolvedRequest {
         (!Array.isArray(value.team_ids) ||
           value.team_ids.length !== 1 ||
           m.denominator !== "eligible")) ||
-      value.group_by !== "all" ||
+      (value.group_by !== "all" &&
+        !(
+          value.group_by === "team" &&
+          m.denominator === "eligible" &&
+          !m.band
+        )) ||
       !record(m, [
         "kind",
         "stat",
@@ -678,9 +683,14 @@ function validStudy(value: unknown): value is StudyRequest {
   const number = (v: unknown) =>
     typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= 100000;
   const operand = (v: unknown) => ref(v) || number(v);
-  const list = (v: unknown, item: (a: unknown) => boolean, n = 16, min = 0) =>
+  const list = (
+    v: unknown,
+    item: (a: unknown) => boolean,
+    n = 16,
+    min = 0,
+  ): v is unknown[] =>
     Array.isArray(v) && between(v.length, min, n) && v.every(item);
-  const keys = (v: unknown) => list(v, name, 6);
+  const keys = (v: unknown): v is string[] => list(v, name, 6);
   const positive = (v: unknown) => v === undefined || between(v, 1, 100000);
   const bool = (v: unknown) => v === undefined || typeof v === "boolean";
   const test = (v: unknown) =>
@@ -761,12 +771,15 @@ function validStudy(value: unknown): value is StudyRequest {
         "percentile",
         "weight",
         "within",
+        "focus_id",
         "top",
       ]) ||
         !ref(r.column) ||
         !bool(r.percentile) ||
         (r.order !== "asc" && r.order !== "desc") ||
         !positive(r.top) ||
+        (r.focus_id !== undefined &&
+          (!between(r.focus_id, 1, 2147483647) || r.top !== undefined)) ||
         (r.within !== undefined && !keys(r.within)) ||
         (r.weight !== undefined && !ref(r.weight)))
     )
@@ -784,14 +797,17 @@ function validStudy(value: unknown): value is StudyRequest {
         return record(s, [...base, "source"]) && prior(s.source);
       case "summary":
         return (
-          record(s, [...base, "source", "by", "metrics"]) &&
+          record(s, [...base, "source", "by", "metrics", "count_empty"]) &&
+          bool(s.count_empty) &&
           prior(s.source) &&
           keys(s.by) &&
+          (!s.count_empty || !s.by.length) &&
           list(
             s.metrics,
             (m) =>
               record(m, ["id", "op", "column", "weight"]) &&
               name(m.id) &&
+              (!s.count_empty || m.op === "count" || m.op === "distinct") &&
               typeof m.op === "string" &&
               [
                 "count",
@@ -804,7 +820,7 @@ function validStudy(value: unknown): value is StudyRequest {
                 "max",
               ].includes(m.op) &&
               (m.op === "count" ? m.column === undefined : ref(m.column)) &&
-              (m.weight === undefined || ref(m.weight)),
+              (m.weight === undefined || (m.op === "mean" && ref(m.weight))),
             12,
             1,
           )
@@ -817,14 +833,22 @@ function validStudy(value: unknown): value is StudyRequest {
     }
     if (
       !validSeason(s.season) ||
-      (s.end_season != null && !validSeason(s.end_season)) ||
+      (s.end_season != null &&
+        (!validSeason(s.end_season) || s.end_season < s.season)) ||
       !(s.season_type === "Regular Season" || s.season_type === "Playoffs")
     )
       return false;
     if (s.kind === "ratings")
       return (
-        record(s, src) &&
-        list(s.measures, (k) => choice(k, ratingMeasures), 4, 1)
+        record(s, [...src, "player_ids"]) &&
+        (s.player_ids === undefined || validIds(s.player_ids)) &&
+        list(
+          s.measures,
+          (k) => choice(k, ratingMeasures) && !(s.player_ids && k === "pace"),
+          4,
+          1,
+        ) &&
+        new Set(s.measures).size === s.measures.length
       );
     return (
       record(s, [
@@ -897,7 +921,8 @@ function validStudy(value: unknown): value is StudyRequest {
       )
     );
   }
-  for (const stage of value.stages) {
+  const stages = value.stages;
+  for (const stage of stages) {
     if (
       !record(stage) ||
       !name(stage.name) ||
@@ -905,6 +930,61 @@ function validStudy(value: unknown): value is StudyRequest {
       !validStage(stage)
     )
       return false;
+    if (stage.kind === "summary" && stage.count_empty) {
+      const summary = stage as Extract<
+        StudyRequest["stages"][number],
+        { kind: "summary" }
+      >;
+      const source = shapes(stages.slice(0, seen.size)).get(summary.source);
+      const columns = summary.metrics.map((m) => m.id);
+      if (
+        !source ||
+        new Set(columns).size !== columns.length ||
+        columns.some((c) =>
+          ["rank", "ties", "percentile", "equal"].includes(c),
+        ) ||
+        summary.metrics.some(
+          (m) => m.op === "distinct" && !source.keys.includes(m.column!),
+        )
+      )
+        return false;
+    }
+    if (record(stage.rank) && stage.rank.focus_id !== undefined) {
+      // Focus narrows the final display only. Filtering before ranking would
+      // give a selected player a misleading rank of one.
+      if (stage !== stages.at(-1)) return false;
+      const last = stage as StudyRequest["stages"][number];
+      if (
+        (last.kind !== "games" && last.kind !== "ratings") ||
+        last.player_ids ||
+        (last.kind === "games" &&
+          (last.team_ids || last.subtotals?.length || last.grid))
+      )
+        return false;
+      const rank = last.rank!;
+      const within = rank.within ?? [];
+      const shape = shapes([last]).get(last.name)!;
+      const remaining = shape.keys.filter((k) => !within.includes(k));
+      if (
+        new Set(shape.keys).size !== shape.keys.length ||
+        new Set(within).size !== within.length ||
+        !within.every((k) => shape.keys.includes(k)) ||
+        (last.kind === "games" &&
+          remaining[0] !== (last.subject ?? "player")) ||
+        remaining.length !== 1 ||
+        !["player", "team"].includes(remaining[0]) ||
+        !shape.columns.includes(rank.column) ||
+        rank.column === "percentile" ||
+        (rank.weight !== undefined &&
+          (!rank.percentile ||
+            (rank.weight !== "equal" &&
+              (!shape.columns.includes(rank.weight) ||
+                ["percentile", "first_date", "last_date"].includes(
+                  rank.weight,
+                )))))
+      )
+        return false;
+    }
     seen.add(stage.name);
   }
   return true;

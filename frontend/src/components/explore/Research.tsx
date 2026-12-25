@@ -13,10 +13,17 @@ import { studyEvidenceTitle, studyStory } from "./studyStory";
 import { rankAnswer } from "./rankAnswer";
 import FormatMenu from "./FormatMenu";
 import { useContext, useState, type ReactNode } from "react";
-import type { SearchResult, ResolvedRequest } from "../../api/study";
+import type { Identity, SearchResult, ResolvedRequest } from "../../api/study";
 import type { SearchPage } from "../../api/search";
 import { countData } from "../../lib/collection";
-import { readable, studyTitle } from "../../lib/studies";
+import {
+  readable,
+  emptyPlayerRank,
+  studyIdentities,
+  studyTitle,
+  singleRating,
+  playerRatings,
+} from "../../lib/studies";
 import { FullSelection } from "../ResultActions";
 import PageActions from "../PageActions";
 import GameAnswer, { GameHeadline } from "../results/patterns/GameAnswer";
@@ -24,8 +31,10 @@ import StudyAnswer from "../study/StudyAnswer";
 import AnswerQuestion from "./AnswerQuestion";
 import Icon from "./Icon";
 import StudyHeadline from "./StudyHeadline";
+import { useIdentities } from "../builder/inputs";
+import { missedGames } from "../../lib/missedGames";
 import QuickStudy from "./QuickStudy";
-import { PairEditor } from "./PairEditor";
+import { PairEditor } from "../DeferredEditors";
 import Matchups, { MatchupHeadline } from "./Matchups";
 import QuickBoard from "./QuickBoard";
 import FollowUp from "./FollowUp";
@@ -34,6 +43,7 @@ import { gameChanges, studyChanges } from "./refine";
 type Props = {
   presentation?: object;
   result: SearchResult;
+  focusIdentity?: Identity;
   wording: string;
   english?: string;
   onOpen: (page: SearchPage) => void;
@@ -51,6 +61,7 @@ type Props = {
 export default function Research({
   result,
   presentation = result,
+  focusIdentity,
   wording,
   english,
   onOpen,
@@ -76,7 +87,20 @@ export default function Research({
   const [panel, open] = useState("");
   const study = "view" in r;
   const empty = !("view" in answer) && noGames(answer);
-  const summary = study && !english ? studyTitle(r.request, r.rows) : wording;
+  // Ungrouped counts and empty focused rankings have no row label.
+  // Prefer the name from the preceding edit over a new directory read.
+  const emptyRank =
+    study && !english && !focusIdentity ? emptyPlayerRank(r) : undefined;
+  const lookup = study ? (emptyRank ?? missedGames(r.request)) : undefined;
+  const { names } = useIdentities(lookup?.source, !!lookup, r.generation);
+  const playerName = names?.players.find((p) => p.id === lookup?.player)?.name;
+  const label =
+    emptyRank && playerName
+      ? { keys: { player: emptyRank.player }, labels: { player: playerName } }
+      : focusIdentity;
+  const overview = study ? studyIdentities(r, label) : undefined;
+  const summary =
+    study && !english ? studyTitle(r.request, overview, playerName) : wording;
   const show = (k: string) => open(panel === k ? "" : k);
   const close = () => open("");
   const pairEditor = !study && r.request.matchup && (
@@ -146,12 +170,22 @@ export default function Research({
                 changes={(text) => studyChanges(r.request, text)}
                 apply={apply}
                 edit={() => show("quick")}
-                examples={[
-                  "Wins only",
-                  "Road games",
-                  "Remove the minimum",
-                  "Top 5",
-                ]}
+                examples={
+                  singleRating(r.request)
+                    ? [
+                        ...playerRatings.map(([, label]) => label),
+                        "Last season",
+                        "Playoffs",
+                      ]
+                    : missedGames(r.request)
+                      ? ["Wins only", "Road games", "Last season", "Playoffs"]
+                      : [
+                          "Wins only",
+                          "Road games",
+                          "Remove the minimum",
+                          "Top 5",
+                        ]
+                }
               />
             ) : (
               <FollowUp
@@ -164,7 +198,12 @@ export default function Research({
                   r.request.matchup?.kind === "frequency"
                     ? [
                         "At least 5 more",
-                        "All games",
+                        r.request.group_by === "team"
+                          ? "Combined"
+                          : "All games",
+                        r.request.group_by === "team"
+                          ? "Last season"
+                          : "By team",
                         "Exclude ties",
                         "Playoffs",
                       ]
@@ -200,6 +239,7 @@ export default function Research({
             (study ? (
               <QuickStudy
                 initial={r.request}
+                overview={overview}
                 view={r.view}
                 apply={apply}
                 edit={edit}
@@ -213,7 +253,12 @@ export default function Research({
         <div className="explore">
           <article className={"answerCard researchCard " + shown}>
             {"view" in answer ? (
-              <StudyHeadline result={answer} wording={summary} style={shown} />
+              <StudyHeadline
+                result={answer}
+                wording={summary}
+                playerName={playerName}
+                style={shown}
+              />
             ) : answer.matchup && answer.drill == null ? (
               <MatchupHeadline result={answer} />
             ) : empty ? (
@@ -298,6 +343,7 @@ export default function Research({
                   collection={table.collection}
                   result={table.selection}
                   originalPage={r}
+                  playerName={playerName}
                   selfContainedCard={
                     "view" in answer
                       ? !!studyStory(answer)

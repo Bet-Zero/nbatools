@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { SearchResult } from "../api/study";
+import type { Identity, SearchResult } from "../api/study";
 import type { SearchInput } from "../api/search";
 import type { QueryHistoryEntry } from "../api/types";
 import { record } from "../lib/answerLink";
@@ -64,12 +64,17 @@ export default function useQueryHistory() {
       setStorageError(true);
     }
   }
-  function addEntry(input: SearchInput, result: SearchResult) {
+  function addEntry(
+    input: SearchInput,
+    result: SearchResult,
+    focusIdentity?: Identity,
+  ) {
     // Keep moving English dates moving, even for multi-stat and staged searches.
-    // Only a submitted definition is canonicalized and pinned to its scope.
+    // Saves and history share the same rule for a fixed definition.
     const question = withScope(
       questionFor("query" in input ? input : { request: result.request }),
       result,
+      focusIdentity,
     );
     const now = Date.now();
     const entry: QueryHistoryEntry = {

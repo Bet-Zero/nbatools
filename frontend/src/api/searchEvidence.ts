@@ -2,6 +2,7 @@
 import type { GameResult, ResultRow } from "./search";
 import type { StudyResult, StudyRow } from "./study";
 import { record } from "../lib/answerLink";
+import { keysFor } from "../lib/studies";
 
 const count = (n: unknown) =>
   typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
@@ -66,6 +67,25 @@ export function validDisplayOrder(result: StudyResult, expected?: string) {
     )
   )
     return false;
+  const stage = result.request.stages.find((s) => s.name === result.view);
+  if (
+    stage?.rank?.focus_id ||
+    (stage?.kind === "ratings" && stage.player_ids)
+  ) {
+    const { rank } = stage;
+    const [subject] = keysFor(stage, new Map()).filter(
+      (key) => !rank?.within?.includes(key),
+    );
+    const ids = stage.kind === "ratings" ? stage.player_ids : undefined;
+    if (
+      [...result.rows, ...(result.leaders ?? [])].some(
+        (row) =>
+          (rank?.focus_id && row.keys[subject] !== rank.focus_id) ||
+          (ids && !ids.some((id) => row.keys.player === id)),
+      )
+    )
+      return false;
+  }
   if (!expected) return result.rows.every((x) => x.drill_index === undefined);
   if (
     result.drill != null ||
@@ -159,6 +179,9 @@ export function validGameEvidence(result: GameResult) {
       (r) =>
         !!r &&
         fields(r) &&
+        (result.request.matchup?.kind !== "frequency" ||
+          result.request.group_by !== "team" ||
+          (count(r.team_id) && r.team_id && r.group?.team === r.team_id)) &&
         (!r.line || numbers(r.line)) &&
         (!r.values || numbers(r.values)) &&
         (!r.team_abbrs || texts(r.team_abbrs)) &&

@@ -10,11 +10,11 @@ import { cachedAnswer } from "../api/answerCache";
 import type { FreshnessResponse } from "../api/types";
 import { fetchFreshness, interpretFollowUp } from "../api/client";
 import { ApiRequestError } from "../api/requestError";
-import type { SearchResult } from "../api/study";
+import type { Identity, SearchResult } from "../api/study";
 import type { SearchInput } from "../api/search";
 import { questionKey } from "../storage/question";
 import { describeRequest } from "../lib/search";
-import { studyTitle } from "../lib/studies";
+import { previousFocus, studyIdentities, studyTitle } from "../lib/studies";
 import { isDefinition, readDefinition } from "../lib/definitionText";
 import { inline, splitInfo } from "../components/explore/split";
 import { splitColumns } from "../components/explore/boardColumns";
@@ -33,6 +33,7 @@ interface Snapshot {
   index: number;
   key: string;
   result: SearchResult;
+  focusIdentity?: Identity;
   source: SearchInput;
   scroll?: number;
   focusIndex?: number;
@@ -64,7 +65,11 @@ interface Options {
   pageSize?: number;
   report?: (info: FreshnessResponse) => void;
   restore: (input: SearchInput) => void;
-  record?: (input: SearchInput, result: SearchResult) => void;
+  record?: (
+    input: SearchInput,
+    result: SearchResult,
+    focusIdentity?: Identity,
+  ) => void;
 }
 
 export default function useSearch({
@@ -175,7 +180,10 @@ export default function useSearch({
               ("query" in item.source
                 ? item.source.query
                 : "view" in r
-                  ? studyTitle(r.request, r.rows)
+                  ? studyTitle(
+                      r.request,
+                      studyIdentities(r, item.focusIdentity),
+                    )
                   : describeRequest(r.request, r.identities));
             const current = item.index === entry.index;
             return {
@@ -243,6 +251,11 @@ export default function useSearch({
         ? { sortedBy: result.order_by?.replace(/^-/, "") }
         : {}),
       result,
+      focusIdentity:
+        cached?.focusIdentity ??
+        ((opening || action === "page") && from
+          ? previousFocus(result, from.result, from.focusIdentity)
+          : undefined),
       source:
         action === "edit" || action === "new" || action === "shared" || !from
           ? page
@@ -288,7 +301,7 @@ export default function useSearch({
       !cached &&
       (action === "edit" || action === "new" || action === "shared")
     )
-      record?.(page, result);
+      record?.(page, result, entry.focusIdentity);
   }
 
   async function search(
@@ -509,6 +522,7 @@ export default function useSearch({
     key: view?.key,
     steps,
     current: view?.result,
+    focusIdentity: view?.focusIdentity,
     source: view?.source,
     busy,
     pending,

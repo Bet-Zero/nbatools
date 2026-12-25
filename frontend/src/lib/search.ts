@@ -413,7 +413,9 @@ export function describeScope(
         ? [
             (request.matchup.denominator === "all"
               ? "Share of finals won by the side with "
-              : "Win rate for the side with ") + matchupSide(request.matchup),
+              : request.group_by === "team"
+                ? "Team records with "
+                : "Win rate for the side with ") + matchupSide(request.matchup),
             request.matchup.band &&
               request.matchup.band.toUpperCase() +
                 " difference at " +

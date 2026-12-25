@@ -11,10 +11,11 @@ import type {
 } from "../../api/search";
 
 export function useIdentities(
-  { season, season_type }: Pick<GameRequest, "season" | "season_type">,
+  scope: Pick<GameRequest, "season" | "season_type"> | undefined,
   enabled = true,
   generation?: string,
 ) {
+  const { season, season_type } = scope ?? {};
   const [loaded, setLoaded] = useState<{
     key: string;
     data: Identities | null;
@@ -29,7 +30,7 @@ export function useIdentities(
     revision,
   ]);
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !season || !season_type) return;
     let active = true;
     seasonIdentities(season, season_type).then(
       (data) => {

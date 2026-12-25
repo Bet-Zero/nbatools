@@ -1,6 +1,7 @@
 import { fileRow, primaryMeasure, type FileRow } from "./exportEvidence";
 import { sourceLabel } from "./records";
 import type { SearchResult, StudyResult, Support } from "../api/study";
+import { attendanceFor, looseRateBound } from "./missedGames";
 import { studyTitle } from "./studies";
 import type { GameResult, Participant, ResultRow } from "../api/search";
 import { displayUnit, placement, valueText } from "./resultDisplay";
@@ -126,7 +127,11 @@ function fields(row: FileRow, result: GameResult): ReportRow {
     group: row.label ?? null,
     ...row.group,
     team_id: row.team_id ?? null,
-    team: row.team_name ?? null,
+    team:
+      row.team_name ??
+      (result.request.matchup?.kind === "frequency" && row.team_id
+        ? (row.label ?? null)
+        : null),
     team_abbrs: row.team_abbrs?.join(" · ") ?? null,
     player_id: row.player_id,
     player: row.player_name,
@@ -139,7 +144,8 @@ function fields(row: FileRow, result: GameResult): ReportRow {
     numerator: row.sample.numerator ?? null,
     denominator: row.sample.denominator ?? null,
     ...(!lineup &&
-      result.request.matchup?.kind !== "frequency" && {
+      (result.request.matchup?.kind !== "frequency" ||
+        result.request.group_by === "team") && {
         wins: row.sample.wins ?? null,
         losses: row.sample.losses ?? null,
         games: row.sample.games ?? null,
@@ -268,9 +274,7 @@ export function report(
       definition_version: result.definition_version,
       qualified_groups: result.qualified_group_count ?? result.group_count,
     }),
-    ...((result.definition_version || result.complete !== false) && {
-      resolved_request: JSON.stringify(result.request),
-    }),
+    resolved_request: JSON.stringify(result.request),
     ...(result.comparison && {
       difference_first_id: result.comparison.first,
       difference_second_id: result.comparison.second,
@@ -333,9 +337,9 @@ export function report(
               (context.qualified_groups === 1
                 ? " qualifying group"
                 : " qualifying groups"),
-            "Resolved request " + context.resolved_request,
           ]
         : []),
+      "Resolved request " + context.resolved_request,
       export_scope,
       "Source through " + result.cutoff + " · " + result.generation,
       (result.display_complete && !result.complete
@@ -430,15 +434,26 @@ function studyReport(
   format: "csv" | "json" | "txt",
   export_scope: string,
 ) {
+  const attendance = attendanceFor(result);
+  const coverage_note =
+    attendance &&
+    result.rows.some((row) =>
+      looseRateBound(row.evidence.value_ranges[attendance.rate]),
+    )
+      ? "Roster dates remain unresolved. The raw bounds for " +
+        attendance.rate +
+        " use independent game counts and may exceed 100%. No missed-game rate is confirmed."
+      : undefined;
   if (format === "json")
-    return JSON.stringify({ export_scope, result }, null, 2);
+    return JSON.stringify({ export_scope, coverage_note, result }, null, 2);
   const context = {
     export_scope,
+    ...(coverage_note && { coverage_note }),
     resolved_request: JSON.stringify(result.request),
     generation: result.generation,
     through: result.cutoff,
     definition_version: result.definition_version,
-    scope: studyTitle(result.request),
+    scope: studyTitle(result.request, result.rows),
     ...(result.order_by
       ? {
           display_order:

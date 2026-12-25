@@ -27,6 +27,8 @@ export type Ranking = {
   column: string;
   order: "asc" | "desc";
   within?: string[];
+  /** Display one participant after ranking the entire qualifying field. */
+  focus_id?: number;
   top?: number;
   percentile?: boolean;
   weight?: string;
@@ -106,11 +108,12 @@ export type GameStage = Common &
     minimums?: StudyFloor[];
   };
 export type RatingStage = Common &
-  Source & { kind: "ratings"; measures: string[] };
+  Source & { kind: "ratings"; player_ids?: number[]; measures: string[] };
 export type SummaryStage = Common & {
   kind: "summary";
   source: string;
   by: string[];
+  count_empty?: boolean;
   metrics: Aggregate[];
 };
 export type MatchStage = Common & {

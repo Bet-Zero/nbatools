@@ -1,4 +1,5 @@
 import type { Identity, StudyResult, StudyRow } from "../api/study";
+import { attendanceFor, looseRateBound } from "./missedGames";
 import { readable } from "./studies";
 export function name(row: Identity) {
   return (
@@ -14,6 +15,13 @@ export function name(row: Identity) {
   );
 }
 export function columnLabel(result: StudyResult, key: string) {
+  const a = attendanceFor(result);
+  if (a) {
+    if (key === a.missed) return "Missed";
+    if (key === a.played) return "Played";
+    if (key === a.rate) return "Missed %";
+    if (key === a.eligible) return "Eligible";
+  }
   const names = key.split(".");
   const id = names.pop()!;
   const label = result.columns[key].label;
@@ -68,6 +76,18 @@ export function possibilities(r: StudyResult, row: StudyRow, key: string) {
     }
   }
   const interval = row.evidence.value_ranges[key];
+  const a = attendanceFor(r);
+  if (a && key === a.rate && looseRateBound(interval))
+    return "Unresolved roster dates";
+  if (a && interval && !row.missing.includes(key)) {
+    const [lo, hi] = interval;
+    if (
+      (key === a.eligible || key === a.missed || key === a.played) &&
+      typeof lo === "number" &&
+      lo !== hi
+    )
+      return "At least " + format(lo, unit, precision);
+  }
   if (interval)
     return (
       (row.missing.includes(key) ? "Within " : "Possible ") +

@@ -1,3 +1,5 @@
+import { individualStory } from "./individualStory";
+import { missedGames } from "../../lib/missedGames";
 import { playerCount } from "../../lib/playerCount";
 import { shootingRank } from "../../lib/shooting";
 import type {
@@ -17,6 +19,8 @@ import { studyLabel } from "./studyCard";
 export type StudyStory = {
   heading: string;
   identity?: StudyRow;
+  displayName?: string;
+  player?: number;
   value?: string;
   unit: string;
   sample?: string;
@@ -603,6 +607,8 @@ export function studyStory(r: StudyResult): StudyStory | undefined {
   const stage = r.request.stages.at(-1)!;
   if (stage.kind === "summary") return distinctPlayers(r) ?? seasons(r, stage);
   if (r.drill != null || r.support) return;
+  const individual = individualStory(r);
+  if (individual) return individual;
   if (stage.kind === "games")
     return milestone(r, stage) ?? periodLeader(r, stage);
 }
@@ -611,6 +617,11 @@ export function studyEvidenceTitle(r: StudyResult) {
   const stage = r.request.stages.find((s) => s.name === r.view)!;
   const fields = r.stages.find((s) => s.name === r.view)?.keys;
   if (r.support) return "Behind the answer";
+  if (stage.rank?.focus_id) return "Rank and qualifying numbers";
+  if (stage.kind === "ratings" && stage.player_ids?.length)
+    return "Player ratings";
+  if (stage.kind === "match" && missedGames(r.request))
+    return "Games missed and played";
   if (stage.kind === "summary") {
     const count = playerCount(r.request);
     if (count)
