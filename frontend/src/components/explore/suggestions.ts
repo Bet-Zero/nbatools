@@ -206,6 +206,19 @@ export function entityChoices(
     .map((o) => o.choice);
 }
 
+// A directory costs the same request as an answer. Don't load one while
+// typing a season range or for a completed matchup ending in a date. No
+// name at that caret can be inserted, and continuations only extend simple
+// subjects. Moving back into either name must still allow editing.
+function needsDirectory(prefix: string, atEnd: boolean) {
+  if (!/[\p{L}\p{M}’'.‐‑-]{2,}(?:%|\s+|$)/u.test(prefix)) return false;
+  if (!atEnd) return /[\p{L}\p{M}0-9’'.‐‑-]{2,}$/u.test(prefix);
+  if (/\b(?:19|20)(?:\d?|\d\d[-–—/]\d?)$/.test(prefix)) return false;
+  return !/\b(?:with|without|w\/o|against|vs|versus)\b.+\b(?:19|20)\d{2}(?:[-–—/]\d{2,4})?\s*$/i.test(
+    prefix,
+  );
+}
+
 export function useSuggestions(
   text: string,
   end: number,
@@ -218,7 +231,7 @@ export function useSuggestions(
   const data = key === loaded?.key ? loaded.data : undefined;
   const prefix = text.slice(0, end);
   const need =
-    show && (!!ambiguity || /[\p{L}\p{M}’'.‐‑-]{2,}(?:%|\s+|$)/u.test(prefix));
+    show && (!!ambiguity || needsDirectory(prefix, end === text.length));
   const delay = ambiguity ? 0 : 380;
   useEffect(() => {
     if (!need || data) return;
@@ -243,10 +256,7 @@ export function useSuggestions(
   const choices: Choice[] =
     data && need ? entityChoices(text, end, data, season, ambiguity) : [];
   if (ambiguity) return choices;
-  const more =
-    data && end === text.length
-      ? continuations(text, data)
-      : [];
+  const more = data && end === text.length ? continuations(text, data) : [];
   const examples = more.length
     ? more
     : EXAMPLES.filter((q) => clean(q).includes(clean(text))).slice(0, 3);

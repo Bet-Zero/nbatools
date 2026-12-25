@@ -239,3 +239,48 @@ it("waits for an edit or click before looking up names in a restored draft", asy
     lookup.mockRestore();
   }
 });
+
+it("skips useless roster loads at the end of dated matchups but still completes a name at its caret", async () => {
+  const lookup = vi
+    .spyOn(await import("../../api/client"), "seasonIdentities")
+    .mockResolvedValue(data);
+  vi.useFakeTimers();
+  try {
+    const question = "Mark Smith PPG w/o Jama in 2025–26";
+    const { result, rerender } = renderHook(
+      ({ text, end = text.length }: { text: string; end?: number }) =>
+        useSuggestions(text, end, true),
+      {
+        initialProps: { text: "Smith PPG in 2025–2" } as {
+          text: string;
+          end?: number;
+        },
+      },
+    );
+    for (const text of [
+      question,
+      "Celtics vs Bulls in 2024-25",
+      "APG without Mark Smith 2025",
+      "Smith PPG in 202",
+    ]) {
+      await act(() => vi.advanceTimersByTimeAsync(500));
+      rerender({ text });
+    }
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(lookup).not.toHaveBeenCalled();
+    rerender({ text: question, end: question.indexOf(" in 2025") });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(lookup).toHaveBeenCalledExactlyOnceWith("2025-26", "Regular Season");
+    expect(result.current[0].text).toBe(
+      "Mark Smith PPG w/o Jamal Lee in 2025–26",
+    );
+    rerender({ text: "Mark Smith PPG in 2025-26" });
+    expect(result.current.map((option) => option.text)).toContain(
+      "Mark Smith PPG in 2025-26 in wins",
+    );
+    expect(lookup).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+    lookup.mockRestore();
+  }
+});
