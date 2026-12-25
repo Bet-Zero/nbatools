@@ -63,7 +63,25 @@ def transition(restored_data):
             files[name] = evidence.sha((restored_data / path).read_bytes())
         assert files.keys() == evidence.CURRENT_INPUTS
         after["current_inputs"] = dict(revision="b" * 40, files=files)
-        observed = dict(supplements=files, added_game_ids=[], capture_mode="live")
+        observed = dict(supplements=dict(files), added_game_ids=[], capture_mode="live")
+        if "recovery" in after:
+            # Open cases must be proved afresh in a successor, even on a quiet day.
+            binding = after.pop("recovery")
+            cases = {g: r for g, r in binding["games"].items() if r["state"] != "confirmed"}
+            if cases:
+                proof = json.loads((restored_data / evidence.TURNOVER_PROOF).read_bytes())[
+                    "recovery"
+                ]
+                assert evidence.sha(json.dumps(proof, sort_keys=True).encode()) == binding["digest"]
+                for game, record in cases.items():
+                    record["state"] = "reverified"
+                    path = f"boxscoretraditionalv3/2027/{game}.json"
+                    observed["supplements"][path] = record["traditional"]
+                proof.update(games=cases, revision=after["current_inputs"]["revision"])
+                observed["recovery"] = proof
+                after["recovery"] = dict(
+                    games=cases, digest=evidence.sha(json.dumps(proof, sort_keys=True).encode())
+                )
     revised = json.dumps(after, sort_keys=True)
     inputs = {
         row["path"]: row["file_sha256"]
