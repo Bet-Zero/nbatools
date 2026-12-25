@@ -58,8 +58,15 @@ export function useCollection<T extends SearchResult>(
       controller.abort();
     };
   }, [data, target, attempt, set]);
+  function pause() {
+    active.current?.abort();
+    want(0);
+    working(false);
+  }
   return {
     data,
+    pause,
+    collectingAll: target === Infinity && !error && !isComplete(data),
     requested: target > 0 && !error,
     busy,
     error,
@@ -72,9 +79,7 @@ export function useCollection<T extends SearchResult>(
       again((v) => v + 1);
     },
     cancel() {
-      active.current?.abort();
-      want(0);
-      working(false);
+      pause();
       fail("Collection stopped. No partial file was saved.");
     },
   };

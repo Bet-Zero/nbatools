@@ -1,8 +1,7 @@
-import RetryButton from "./RetryButton";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { SearchResult } from "../api/study";
-import { ApiRequestError } from "../api/requestError";
-import { countData, extend, isComplete } from "../lib/collection";
+import { countData, isComplete } from "../lib/collection";
+import { useCollection } from "./explore/collection";
 import { Button } from "../design-system";
 import Share from "./explore/Share";
 import { evidence } from "./explore/evidence";
@@ -11,7 +10,8 @@ import PageActions from "./PageActions";
 type Props = { result: SearchResult; graphic?: ReactNode; english?: string };
 
 export function FullSelection({
-  result,
+  result: data,
+  collection,
   originalPage,
   graphic,
   english,
@@ -19,87 +19,18 @@ export function FullSelection({
   selfContainedCard,
 }: Props & {
   close: () => void;
-  originalPage?: SearchResult;
+  collection: ReturnType<typeof useCollection>;
+  originalPage: SearchResult;
   selfContainedCard?: boolean;
 }) {
-  const [data, set] = useState(result);
-  const [error, fail] = useState("");
-  const [attempt, again] = useState(0);
-  const active = useRef<AbortController | null>(null);
-  const [retryAt, delay] = useState<number>();
-  const [invalid, invalidate] = useState(false);
-  useEffect(() => {
-    if (error || isComplete(data)) return;
-    const controller = new AbortController();
-    active.current = controller;
-    const timer = setTimeout(() => {
-      extend(
-        data,
-        AbortSignal.any([controller.signal, AbortSignal.timeout(23000)]),
-      )
-        .then((page) => {
-          if (controller.signal.aborted) return;
-          set(page);
-        })
-        .catch((e) => {
-          if (controller.signal.aborted) return;
-          delay(e instanceof ApiRequestError ? e.retryAt : undefined);
-          invalidate(
-            e instanceof ApiRequestError && e.code === "generation_changed",
-          );
-          fail(
-            e instanceof ApiRequestError
-              ? e.message
-              : "Could not finish the selection. Check your connection and try again.",
-          );
-        });
-    }, 60);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [data, error, attempt]);
-  const { count, total } = countData(data);
-  if (!isComplete(data))
-    return (
-      <section>
-        {error ? (
-          <p role="alert">
-            {error}{" "}
-            {!invalid && (
-              <RetryButton
-                until={retryAt}
-                label="Resume"
-                onClick={() => {
-                  fail("");
-                  again((a) => a + 1);
-                }}
-              />
-            )}
-          </p>
-        ) : (
-          <p role="status">
-            Collecting {data.offset ? 0 : count} of {total} records…
-            <Button
-              onClick={() => {
-                active.current?.abort();
-                fail("Stopped. No partial file was created.");
-              }}
-            >
-              Cancel
-            </Button>
-          </p>
-        )}
-        <Button onClick={close}>Return to answer</Button>
-      </section>
-    );
   const selection = evidence(data);
   const share = (
     <Share
       {...selection}
       selfContainedCard={selfContainedCard}
       english={english}
-      result={originalPage ?? result}
+      collection={isComplete(data) ? undefined : collection}
+      result={originalPage}
       data={data}
       close={close}
     />
@@ -122,6 +53,23 @@ export function FullSelection({
   );
 }
 
+function PageSelection({
+  result,
+  ...props
+}: Props & {
+  originalPage: SearchResult;
+  close: () => void;
+}) {
+  const collection = useCollection(result, 0);
+  return (
+    <FullSelection
+      {...props}
+      collection={collection}
+      result={collection.data}
+    />
+  );
+}
+
 export default function ResultActions({
   result,
   graphic,
@@ -140,7 +88,7 @@ export default function ResultActions({
         </Button>
       )}
       {opened === result ? (
-        <FullSelection
+        <PageSelection
           result={collected ?? result}
           originalPage={result}
           graphic={graphic}

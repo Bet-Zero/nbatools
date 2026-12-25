@@ -13,7 +13,9 @@ import type { Game, GameResult } from "../../api/search";
 import { definitionText } from "../../lib/definitionText";
 import { shareUrl } from "../../lib/answerLink";
 import { download, report, tabular } from "../../lib/resultExport";
-import { exportSelection } from "../../lib/collection";
+import { countData, exportSelection } from "../../lib/collection";
+import type { useCollection } from "./collection";
+import RetryButton from "../RetryButton";
 import CopyButton from "../CopyButton";
 import PageActions from "../PageActions";
 import {
@@ -39,7 +41,9 @@ type Logs = { samples: SampleRow[] } & (
   | { logOnly?: false; source: GameLogs; refresh: () => void }
   | { logOnly: true; games: Game[]; view: LogView; columns?: string[] }
 );
+type Collection = ReturnType<typeof useCollection>;
 type Props = Source & {
+  collection?: Collection;
   result: SearchResult;
   english?: string;
   wording: string;
@@ -272,6 +276,33 @@ function Preview({
   );
 }
 
+function TableProgress({
+  collection,
+  back,
+}: {
+  collection: Collection;
+  back: () => void;
+}) {
+  const { data, error, retryAt, changed, more } = collection;
+  const { count, total } = countData(data);
+  return (
+    <div
+      className="preparingImage collectionStatus"
+      role={error ? "alert" : "status"}
+    >
+      <span>
+        {error || `Gathering rows · ${data.offset ? 0 : count} of ${total}`}
+      </span>
+      {error && !changed && (
+        <RetryButton until={retryAt} label="Resume" onClick={() => more()} />
+      )}
+      <button type="button" onClick={back}>
+        {error ? "Back to card" : "Cancel"}
+      </button>
+    </div>
+  );
+}
+
 function Selection({
   data,
   grid,
@@ -279,12 +310,14 @@ function Selection({
   wording,
   selfContainedCard,
   include,
+  collection,
   links,
   files,
   scope,
   choose,
 }: {
   wording: string;
+  collection?: Collection;
   include: React.ReactNode;
   links: React.ReactNode;
   files: React.ReactNode;
@@ -294,7 +327,8 @@ function Selection({
   const n = grid.rows.length;
 
   const [start, first] = useState(1),
-    [end, last] = useState(n);
+    [selectedEnd, last] = useState<number>();
+  const end = selectedEnd ?? n;
   const [hidden, hide] = useState<number[]>([]);
   const columns = grid.columns.filter((_, i) => !hidden.includes(i));
   const rows = grid.rows
@@ -414,7 +448,9 @@ function Selection({
         onPick={choose}
       />
       {include}
-      {valid ? (
+      {collection && scope !== "Card" ? (
+        <TableProgress collection={collection} back={() => choose("Card")} />
+      ) : valid ? (
         <>
           {(subset || hidden.length > 0) && (
             <small className="shareScope">
@@ -456,102 +492,114 @@ function Selection({
       <details className="exportDetails">
         <summary>More export options</summary>
         <div className="fileOptions">
-          <strong>{description}</strong>
-          <details className="rangeOptions">
-            <summary>Choose rows and columns</summary>
-            <div className="spread">
-              <label>
-                From
-                <input
-                  type="number"
-                  min="1"
-                  max={n}
-                  value={start || ""}
-                  onChange={(e) => first(Number(e.target.value))}
-                />
-              </label>
-              <label>
-                To
-                <input
-                  type="number"
-                  min={start}
-                  max={n}
-                  value={end || ""}
-                  onChange={(e) => last(Number(e.target.value))}
-                />
-              </label>
-            </div>
-            <small>Image and clipboard columns</small>
-            <div className="checks">
-              {grid.columns.map(
-                (c, i) =>
-                  !c.fixed && (
-                    <label key={i}>
-                      <input
-                        type="checkbox"
-                        checked={!hidden.includes(i)}
-                        onChange={() =>
-                          hide(
-                            hidden.includes(i)
-                              ? hidden.filter((x) => x !== i)
-                              : [...hidden, i],
-                          )
-                        }
-                      />
-                      {c.name}
-                    </label>
-                  ),
-              )}
-            </div>
-            <button
-              onClick={() => {
-                first(1);
-                last(n);
-                hide([]);
-              }}
-            >
-              Reset selection
-            </button>
-          </details>
-          {valid && (
+          {collection ? (
+            scope === "Card" && (
+              <button type="button" onClick={() => choose("Table")}>
+                Load all {countData(collection.data).total} rows for CSV, JSON
+                and text
+              </button>
+            )
+          ) : (
             <>
-              <small>
-                Data files keep all fields for the chosen rows and the original
-                sample statistics. The card always shows the full answer.
-              </small>
-              <div className="dataTypes">
-                {(Object.keys(formats) as (keyof typeof formats)[]).map(
-                  (ext) => (
-                    <button
-                      key={ext}
-                      aria-label={
-                        ext === "csv" && scope !== "Card"
-                          ? "Download CSV"
-                          : "Save " + ext.toUpperCase()
+              <strong>{description}</strong>
+              <details className="rangeOptions">
+                <summary>Choose rows and columns</summary>
+                <div className="spread">
+                  <label>
+                    From
+                    <input
+                      type="number"
+                      min="1"
+                      max={n}
+                      value={start || ""}
+                      onChange={(e) => first(Number(e.target.value))}
+                    />
+                  </label>
+                  <label>
+                    To
+                    <input
+                      type="number"
+                      min={start}
+                      max={n}
+                      value={end || ""}
+                      onChange={(e) => last(Number(e.target.value))}
+                    />
+                  </label>
+                </div>
+                <small>Image and clipboard columns</small>
+                <div className="checks">
+                  {grid.columns.map(
+                    (c, i) =>
+                      !c.fixed && (
+                        <label key={i}>
+                          <input
+                            type="checkbox"
+                            checked={!hidden.includes(i)}
+                            onChange={() =>
+                              hide(
+                                hidden.includes(i)
+                                  ? hidden.filter((x) => x !== i)
+                                  : [...hidden, i],
+                              )
+                            }
+                          />
+                          {c.name}
+                        </label>
+                      ),
+                  )}
+                </div>
+                <button
+                  onClick={() => {
+                    first(1);
+                    last(n);
+                    hide([]);
+                  }}
+                >
+                  Reset selection
+                </button>
+              </details>
+              {valid && (
+                <>
+                  <small>
+                    Data files keep all fields for the chosen rows and the
+                    original sample statistics. The card always shows the full
+                    answer.
+                  </small>
+                  <div className="dataTypes">
+                    {(Object.keys(formats) as (keyof typeof formats)[]).map(
+                      (ext) => (
+                        <button
+                          key={ext}
+                          aria-label={
+                            ext === "csv" && scope !== "Card"
+                              ? "Download CSV"
+                              : "Save " + ext.toUpperCase()
+                          }
+                          type="button"
+                          onClick={() => save(ext)}
+                        >
+                          {ext === "txt" ? "Text" : ext.toUpperCase()}
+                        </button>
+                      ),
+                    )}
+                  </div>
+                  <div className="dataCopies">
+                    <CopyButton
+                      label="Copy table"
+                      text={() =>
+                        tabular(
+                          columns.map((c) => c.name),
+                          rows,
+                        )
                       }
-                      type="button"
-                      onClick={() => save(ext)}
-                    >
-                      {ext === "txt" ? "Text" : ext.toUpperCase()}
-                    </button>
-                  ),
-                )}
-              </div>
-              <div className="dataCopies">
-                <CopyButton
-                  label="Copy table"
-                  text={() =>
-                    tabular(
-                      columns.map((c) => c.name),
-                      rows,
-                    )
-                  }
-                />
-                <CopyButton
-                  label="Copy text"
-                  text={() => report(selected, "txt", description)}
-                />
-              </div>
+                    />
+                    <CopyButton
+                      label="Copy text"
+                      text={() => report(selected, "txt", description)}
+                    />
+                  </div>
+                </>
+              )}
             </>
           )}
           {files}
@@ -599,6 +647,7 @@ export default function Share({
   wording,
   logs,
   close,
+  collection,
   ...source
 }: Props) {
   const [index, choose] = useState(logs?.logOnly ? 0 : -1);
@@ -618,7 +667,22 @@ export default function Share({
           logs?.logOnly ? logs.columns : logs?.source.columns,
         )
       : source;
-  const [scope, setScope] = useState<ImageScope>("Both");
+  // A card needs only the current answer. Start paging when the user
+  // explicitly requests the underlying table or a full data file.
+  const [scope, setScope] = useState<ImageScope>(collection ? "Card" : "Both");
+  const startedHere = useRef(false);
+  function pause() {
+    if (collection && startedHere.current) collection.pause();
+    startedHere.current = false;
+  }
+  function pick(next: ImageScope) {
+    if (next === "Card") pause();
+    else if (collection && scope === "Card" && !collection.collectingAll) {
+      startedHere.current = true;
+      collection.more();
+    }
+    setScope(next);
+  }
   const include = (
     <>
       {logs && !logs.logOnly && (
@@ -697,7 +761,10 @@ export default function Share({
   return (
     <Sheet
       title="Share answer"
-      close={close}
+      close={() => {
+        pause();
+        close();
+      }}
       action="Close"
       className="shareSheet"
     >
@@ -720,7 +787,8 @@ export default function Share({
             links={links}
             files={files}
             scope={scope}
-            choose={setScope}
+            collection={collection}
+            choose={pick}
           />
         )}
       </div>

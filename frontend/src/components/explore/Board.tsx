@@ -90,10 +90,8 @@ export default function Board({
       initialSize ?? prefs.size,
     ),
     [start, page] = usePresentation(result, "page", 0);
-  const { data, busy, error, changed, more, cancel, retryAt } = useCollection(
-    result,
-    size,
-  );
+  const collection = useCollection(result, size);
+  const { data, busy, error, changed, more, cancel, retryAt } = collection;
   const resume = changed ? (
     <button onClick={refresh}>Run on latest data</button>
   ) : (
@@ -320,13 +318,7 @@ export default function Board({
             >
               <Icon name="bookmark" filled={bookmarked} />
             </button>
-            <button
-              aria-label="Share"
-              onClick={() => {
-                toggle("share");
-                if (data.has_more) more();
-              }}
-            >
+            <button aria-label="Share" onClick={() => toggle("share")}>
               <Icon name="share" />
             </button>
             <button aria-label="More options" onClick={() => toggle("more")}>
@@ -361,83 +353,71 @@ export default function Board({
               table={{ family, select: changeTable, mine: () => open("mine") }}
             />
           )}
-          {panel === "share" &&
-            (data.has_more ? (
-              <p role="status" className="collectionStatus">
-                {error ||
-                  "Gathering all " +
-                    total +
-                    " results · " +
-                    data.rows.length +
-                    " ready "}
-                {busy ? <button onClick={cancel}>Cancel</button> : resume}
-              </p>
-            ) : (
-              <Share
-                selfContainedCard
-                key={sort + asc}
-                result={result}
-                logs={
-                  chartable
-                    ? {
-                        samples: pool,
-                        source: gameSource,
-                        refresh,
-                      }
-                    : undefined
-                }
-                wording={wording}
-                english={english}
-                label={
-                  heading +
-                  (sort
-                    ? " · Sorted by " +
-                      (column?.title || sort) +
-                      (asc ? " ascending" : " descending")
-                    : "")
-                }
-                close={() => toggle("share")}
-                data={{ ...data, rows: sorted.map((x) => x.row) }}
-                grid={{
-                  art: sorted.map(({ row: r }) => ({
-                    ...rowArt(r, q),
-                    column: q.subject === "team" ? "Team" : "Player",
-                    kind:
-                      prefs.art === "Headshots" && r.player_id
-                        ? "thumbnail"
-                        : "mark",
+          {panel === "share" && (
+            <Share
+              collection={data.has_more ? collection : undefined}
+              selfContainedCard
+              key={sort + asc}
+              result={result}
+              logs={
+                chartable
+                  ? {
+                      samples: pool,
+                      source: gameSource,
+                      refresh,
+                    }
+                  : undefined
+              }
+              wording={wording}
+              english={english}
+              label={
+                heading +
+                (sort
+                  ? " · Sorted by " +
+                    (column?.title || sort) +
+                    (asc ? " ascending" : " descending")
+                  : "")
+              }
+              close={() => toggle("share")}
+              data={{ ...data, rows: sorted.map((x) => x.row) }}
+              grid={{
+                art: sorted.map(({ row: r }) => ({
+                  ...rowArt(r, q),
+                  column: q.subject === "team" ? "Team" : "Player",
+                  kind:
+                    prefs.art === "Headshots" && r.player_id
+                      ? "thumbnail"
+                      : "mark",
+                })),
+                columns: [
+                  ...(ranked ? [{ name: "#", fixed: true }] : []),
+                  {
+                    name: q.subject === "team" ? "Team" : "Player",
+                    fixed: true,
+                  },
+                  ...(separateGP ? [{ name: "GP", fixed: true }] : []),
+                  ...cols.map((c, i) => ({
+                    name: c.title,
+                    metric: c.metric,
+                    featured: !i,
+                    rankBy: !!ranked && !i,
                   })),
-                  columns: [
-                    ...(ranked ? [{ name: "#", fixed: true }] : []),
-                    {
-                      name: q.subject === "team" ? "Team" : "Player",
-                      fixed: true,
-                    },
-                    ...(separateGP ? [{ name: "GP", fixed: true }] : []),
-                    ...cols.map((c, i) => ({
-                      name: c.title,
-                      metric: c.metric,
-                      featured: !i,
-                      rankBy: !!ranked && !i,
-                    })),
-                  ],
-                  rows: sorted.map(({ row: r }) => [
-                    ...(ranked
-                      ? [String(r.rank) + ((r.tied ?? 0) > 1 ? "=" : "")]
-                      : []),
-                    name(r),
-                    ...(separateGP ? [String(r.sample.performances)] : []),
-                    ...cols.map(
-                      (c, i) =>
-                        c.show(r) +
-                        (!i && shooting
-                          ? "\n" + shooting.inputs(r).volume
-                          : ""),
-                    ),
-                  ]),
-                }}
-              />
-            ))}
+                ],
+                rows: sorted.map(({ row: r }) => [
+                  ...(ranked
+                    ? [String(r.rank) + ((r.tied ?? 0) > 1 ? "=" : "")]
+                    : []),
+                  name(r),
+                  ...(separateGP ? [String(r.sample.performances)] : []),
+                  ...cols.map(
+                    (c, i) =>
+                      c.show(r) +
+                      (!i && shooting ? "\n" + shooting.inputs(r).volume : ""),
+                  ),
+                ]),
+              }}
+            />
+          )}
         </article>
         <section className="evidence">
           <div className="spread">

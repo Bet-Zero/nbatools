@@ -73,7 +73,9 @@ Escape to dismiss suggestions. You can always type the entire question.
    the label, tags and other saved details. Pin favorites, export a backup before
    clearing local data and import validated files to move between browsers.
    A saved English “this season” follows the calendar on rerun.
-5. In **Share**, select **Card**, **Table** or **Both**. Tap the preview
+5. In **Share**, select **Card**, **Table** or **Both**. When more rows
+   are available, Share opens on **Card**. Choose **Table** or **Both** to
+   load the remaining rows. Tap the preview
    to inspect the image. **More export options** includes a link for someone
    with access to the same data version, files in JSON, text or CSV, and row
    and column choices. Check the row count. Full tables include

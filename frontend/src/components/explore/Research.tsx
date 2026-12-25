@@ -295,6 +295,7 @@ export default function Research({
             {panel === "share" &&
               (countData(r).total > 0 ? (
                 <FullSelection
+                  collection={table.collection}
                   result={table.selection}
                   originalPage={r}
                   selfContainedCard={

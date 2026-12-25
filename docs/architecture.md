@@ -146,7 +146,10 @@ Both transports share safe errors, deadlines, input limits and rate controls.
 - `POST /query` takes `{"query":"…"}`. Both modes share the generation,
   Detroit request day, execution, deadline and response. Both accept an optional
   `page_size` of 1–50 (default 20). The browser requests 25 by default and
-  combines two bounded responses for a 100-row page. Full exports collect
+  combines two bounded responses for a 100-row page. Sharing a card needs
+  no extra rows. When a table spans multiple pages, Table, Both and full
+  data exports reuse the table's checked rows. Returning to Card pauses
+  any collection started by Share and keeps its progress. Full exports collect
   pages serially, checking generation, cutoff, definition, scope and offsets.
   Ambiguity or an unsupported question
   returns `clarification` or `unsupported`. Invalid inputs and missing sources
