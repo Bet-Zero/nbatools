@@ -99,7 +99,7 @@ def dated_games(text):
     return "list games " + clause, True
 
 
-def winner_question(text: str) -> str:
+def winner_question(text: str, notes: list[str]) -> str:
     """The series winner won its clincher. A numbered game has a different winner test."""
     if re.search(r"\b(?:mvp|most valuable player)\b", text):
         raise Unsupported("The game records do not establish award winners.")
@@ -123,12 +123,19 @@ def winner_question(text: str) -> str:
     result = "wins" if won else "losses"
     if body in {"today", "yesterday"} or re.search(r"\bgame [1-7]\b", body):
         return f"teams {result} count {body}"
+    body = re.sub(
+        rf"^({season} )?(east|west)(?:ern)?(?: conference)?(?=$| (?:in )?{season}$)",
+        r"\1\2ern conference finals",
+        body,
+    )
     if winner := re.fullmatch(
         rf"({season} )?(?:nba )?(?:(eastern |western )?(conference )?finals|"
         rf"playoffs|championship|title)( (?:in )?{season})?",
         body,
     ):
         year, region, conference, tail = winner.groups()
+        if region:
+            notes.append(f"Using the {region.title()}Conference Finals series result.")
         clincher = "clincher" if won else "opponent clincher"
         return (
             f"{region or ''}teams {year or ''}{conference or ''}finals "
@@ -318,7 +325,11 @@ def extract_basis(text: str, game_ids: list[str]):
         "game",
     )
     if basis in {"clutch", "on_off"} and not game_ids:
-        raise Unsupported("Include explicit game IDs to check event or rotation coverage.")
+        source = "clutch events" if basis == "clutch" else "on/off rotations"
+        raise Unsupported(
+            f"Season-wide {source} are unavailable. Only individual games can be checked "
+            "for verified coverage using explicit game IDs."
+        )
     if basis == "lineup" and game_ids:
         raise Unsupported("Lineup data covers season units without individual game IDs.")
     text = _BASIS.sub(lambda m: "clutch_events" if "event" in m[0] else " ", text)

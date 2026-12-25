@@ -220,7 +220,7 @@ def _aggregate_words(text):
     """Preserve the difference between a full sample and a threshold per appearance."""
     text = re.sub(r"\b(players|teams) (?:that|who) (?=averag)", r"\1 ", text)
     text = re.sub(
-        rf"\b({NUMBER}) ({STAT}) or (more|fewer)\b(?! than)",
+        rf"\b({NUMBER}) ({STAT}(?: per game)?) or (more|fewer)\b(?! than)",
         lambda m: ("at least" if m[3] == "more" else "at most") + f" {m[1]} {m[2]}",
         text,
     )
@@ -237,7 +237,7 @@ def _aggregate_words(text):
         r"\b(?:game|when|where|streak|per)\b", text
     ):
         text = re.sub(
-            rf"{head} (?:had|recorded|scored(?= (?:(?:{COMPARISON}) )?\d+\+? pts\b)) "
+            rf"{head} (?:had|recorded|with|scored(?= (?:(?:{COMPARISON}) )?\d+\+? pts\b)) "
             rf"(?=(?:(?:{COMPARISON}) )?\d{{4,}}\+? {STAT}\b)",
             r"\1 total ",
             text,
@@ -248,6 +248,58 @@ def _aggregate_words(text):
         text,
     )
     return text
+
+
+def _milestones(text):
+    """Qualify season lines before counting subjects, independent of game thresholds."""
+    if triple := re.fullmatch(
+        rf"((?:how many |which )?players(?: who)?|who) ({_AVERAGE}) "
+        r"(\d{1,2})[ /-](\d{1,2})[ /-](\d{1,2})(?= |$)(.*)",
+        text,
+    ):
+        subject, mode, pts, reb, ast, tail = triple.groups()
+        return (
+            f"{subject} {mode} at least {pts} pts {reb} reb {ast} ast{tail}",
+            ("The three minimum averages are points, rebounds and assists, in that order.",),
+        )
+    if re.match(rf"^(?:players(?: who)?|who) (?:{_AVERAGE}) \d+ (?:and )?\d{{1,2}}(?= |$)", text):
+        raise Clarification("After points, do you mean rebounds or assists per game?")
+    if match := re.fullmatch(
+        rf"((?:how many |which )?(?:players|teams)(?: who| that)?|who) ({_AVERAGE}) "
+        rf"(\d{{1,3}}(?:\.\d+)?) ({STAT})(\b.*)",
+        text,
+    ):
+        head, mode, number, stat, tail = match.groups()
+        if METRICS[stat] in {"pts", "reb", "ast", "stl", "blk", "fg3m", "minutes"} and not re.match(
+            r" (?:or|per game or)\b", tail
+        ):
+            return (
+                f"{head} {mode} at least {number} {stat}{tail}",
+                ("Using the stated average as a minimum. Say exactly for an exact match.",),
+            )
+    if match := re.match(
+        rf"^((?:how many |which )?(?:players|teams)|who) (?:who |that )?"
+        rf"((?:{COMPARISON}) )?({NUMBER})(\+)? (fg3_pct|fg_pct|ft_pct)\b(.*)$",
+        text,
+    ):
+        head, bound, value, plus, rate, tail = match.groups()
+        if re.search(r"\b(?:in a game|games (?:with|where)|when|times|streak)\b", tail):
+            return text, ()
+        if not (value.endswith("%") or value.startswith(("0.", "."))):
+            raise Clarification("Give a shooting percentage for the selected sample.")
+        if bound and plus:
+            raise Clarification("Use one comparison for the shooting rate.")
+        tail = re.sub(
+            r"\b(?:(?:on|with) )?(?:(?:at least|min(?:imum)?(?: of)?) (\d+)|(\d+)\+) "
+            r"(attempts|fga|fg3a|fta)\b(?! (?:per|a) game)",
+            lambda m: f"min {m[1] or m[2]} {ATTEMPTS[rate] if m[3] == 'attempts' else m[3]}",
+            tail,
+        )
+        notes = ["Shooting percentages use total makes divided by total attempts."]
+        if not bound and not plus:
+            notes.append("Using the percentage as a minimum. Say exactly for an exact match.")
+        return f"{head} average {bound or 'at least '}{value} {rate}{tail}", tuple(notes)
+    return text, ()
 
 
 def stat_line(text):
@@ -265,6 +317,7 @@ def stat_line(text):
     if not population and not re.match(r"^(?:top|bottom) \d+ ", text):
         return None
     text = line_words(text)
+    text, defaults = _milestones(text)
     text = _aggregate_words(text)
     text = re.sub(r"^((?:top|bottom) \d+ (?:players |teams )?)in ", r"\1", text)
     if qualified := _qualified_board(text):
@@ -273,10 +326,11 @@ def stat_line(text):
         if re.match(r"^how many (?:players|teams) ", text):
             request, notes = _read_line(text.removeprefix("how many "))
             try:
-                return count_stat_lines(request), notes
+                return count_stat_lines(request), (*notes, *defaults)
             except ValidationError as exc:
                 raise Unsupported("This stat line cannot be used to qualify a count.") from exc
-        return _read_line(text)
+        request, notes = _read_line(text)
+        return request, (*notes, *defaults)
     # An explicit aggregate leaderboard uses analytical ranks
     # including ties. Leave other single-stat syntax (identities, periods,
     # windows, game thresholds) to its original interpreter.

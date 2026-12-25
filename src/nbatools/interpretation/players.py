@@ -49,7 +49,9 @@ from nbatools.interpretation.measures import (
 )
 from nbatools.interpretation.plans import (
     first_games,
+    league_position,
     opponent_production,
+    ranked_boxes,
     role_condition,
     role_production,
     verify_meaning,
@@ -176,6 +178,17 @@ def interpret(
 def _translate(text: str, resolver: Resolver):
     text = re.sub(r"\b(best|worst) (3 point|3pt) shooting team\b", r"\1 \2 shooting teams", text)
     text = re.sub(
+        r"\b(best|worst|(?:top|bottom) \d+) (?:team )?offen[cs]es? (?:by|in) "
+        r"(ppg|points per game|offensive rating|ortg)\b",
+        r"\1 teams \2",
+        text,
+    )
+    for side, measures in (
+        ("offen[cs]e", "ppg|points per game|offensive rating|ortg"),
+        ("defen[cs]e", "points allowed|opponent ppg|defensive rating|drtg"),
+    ):
+        text = re.sub(rf"\b{side} rank(?:ing)? (?:by|in) ({measures})\b", r"rank in \1", text)
+    text = re.sub(
         r"\b(best|worst|(?:top|bottom) \d+) (?:defen[cs]es?|defensive teams?) "
         r"(?:(?:by|in) )?(points allowed|opponent ppg|defensive rating|drtg)\b",
         r"\1 \2",
@@ -186,8 +199,41 @@ def _translate(text: str, resolver: Resolver):
         text,
     ) and not re.search(r"\b(?:points allowed|opponent ppg|defensive ratings?|drtg)\b", text):
         raise Clarification("Rank defenses by points allowed per game or defensive rating?")
-    if re.match(r"^(?:when|(?:on )?(?:what|which) dates?) (?:will|do|does) ", text):
+    if re.search(
+        r"\b(?:next|upcoming|future) (?:\d+ )?(?:games?|matchups?|opponents?)\b", text
+    ) or re.match(r"^(?:when|(?:on )?(?:what|which) dates?) (?:will|do|does) ", text):
         raise Unsupported("Search can list completed games. Upcoming schedules are unavailable.")
+    if re.search(r"\b(?:best|worst) (?:team )?offen[cs]e\b|\boffen[cs]e rank(?:ing)?\b", text):
+        raise Clarification(
+            "Rank offenses by points per game or offensive rating per 100 possessions?"
+        )
+    if re.search(r"\bhome court advantage\b", text):
+        raise Clarification("Do you mean home win percentage or average scoring margin at home?")
+    text = re.sub(
+        r"\b(best|worst) scoring month by (ppg|points per game|total points)\b",
+        r"\1 \2 month",
+        text,
+    )
+    text = re.sub(
+        r"^(?:which|what) month did (.+?) (average|score|record|have) (?:the )?(most|fewest) "
+        r"(points|assists|rebounds|steals|blocks|threes)\b",
+        lambda m: (
+            f"{m[1]} {m[3]} "
+            + ("average" if m[2] == "average" else "total")
+            + f" {m[4]} in a month"
+        ),
+        text,
+    )
+    if re.search(r"\bbiggest comeback\b", text):
+        raise Unsupported("Ranking comebacks needs complete in-game score histories.")
+    if re.search(r"\b(?:in|at) (?:the )?.+ (?:arena|garden|coliseum|stadium)\b", text):
+        raise Unsupported("Venue records identify home and away teams, not the arena.")
+    if re.search(r"\ball star break\b", text):
+        raise Unsupported(
+            "Verified All-Star break dates are unavailable. Use before or after a calendar date."
+        )
+    if re.search(r"\b(?:salary|salaries|coach(?:es)?|all star selections?)\b", text):
+        raise Unsupported("Game records do not establish salaries, coaches or award selections.")
     if re.match(r"^(?:what|how) about\b", text):
         raise Clarification("Which previous question should this change apply to?")
     if re.search(r"\b(?:best|worst) shooter\b", text):
@@ -267,17 +313,32 @@ def _measurement(text, resolver):
     from nbatools.interpretation.stat_lines import named_columns, stat_line
     from nbatools.interpretation.studies import study_line
 
+    slots = _Slots()
+    biography = re.fullmatch(r"who (?:is|was) (.+)", text)
+    if biography and resolver(biography[1]):
+        raise Clarification("Do you want this player's teams, career statistics or game log?")
     text, record_games = _record_words(text)
-    text = winner_question(text)
+    text = winner_question(text, slots.notes)
     if re.fullmatch(
         r"(?:what (?:is|was) (?:the )?)?(?:score|scores|scored)(?: yesterday| today)?", text
     ):
         raise Clarification("Which team or game should the score be for?")
     if re.search(r"\b(?:highest|lowest) scoring game (?:in|during) a (?:win|loss)\b", text):
         raise Clarification("Do you want a player's or a team's single-game points?")
-    text = re.sub(r"\b(highest|lowest) scoring game by\b", r"\1 points in a game by", text)
+    # A scorer owns a performance. A game without a named scorer has
+    # two scores and must be ranked once, even when both sides match.
     text = re.sub(
-        r"^((?:what (?:is|was) (?:the )?)?)(highest|lowest) scoring game\b",
+        r"\b(highest|lowest) scoring (?:nba )?(player|team) game\b",
+        r"\1 points in a game by a \2",
+        text,
+    )
+    text = re.sub(
+        r"\b(highest|lowest) scoring (?:nba )?game (?:by|for)\b",
+        r"\1 points in a game by",
+        text,
+    )
+    text = re.sub(
+        r"^((?:what (?:is|was) (?:the )?)?)(highest|lowest) scoring (?:nba )?game\b",
         r"\1\2 combined points in a game",
         text,
     )
@@ -288,16 +349,76 @@ def _measurement(text, resolver):
     )
     text = re.sub(
         r"\b(?:what|which) (?:nba )?game (?:had|has|featured) (?:the )?"
-        r"(most|fewest|highest|lowest) combined (?:points|score)\b",
+        r"(most|fewest|highest|lowest) (?:combined )?(?:points|score)\b"
+        r"(?! (?:by|for) )",
         r"\1 combined points in a game",
         text,
     )
     explicit_extreme = re.search(r"\b(?:career|season) (?:high|low)s?\b", text)
     if explicit_extreme and re.search(r"\b(?:ppg|apg|rpg|per game|averag\w*)\b", text):
         raise Clarification("Choose a single-game high or low, or a season average.")
+    text = re.sub(
+        r"^(points|pts|rebounds|assists|threes|blocks|steals) per game (?:scored |made )?"
+        r"(against|vs|versus) (.+?)(?= (?:in |during )?(?:19|20)\d\d\b|$)",
+        lambda m: (
+            f"{m[1]} {m[2]} {m[3]} per game"
+            if resolve_team(m[3].removeprefix("the ")).is_confident
+            else m[0]
+        ),
+        text,
+    )
+    if m := re.fullmatch(
+        r"(?:average )?(points|pts|rebounds|assists|threes|blocks|steals) "
+        r"(?:scored |made )?(?:against|vs|versus) (?:the )?(.+?) per game\b(.*)",
+        text,
+    ):
+        if resolve_team(m[2]).is_confident:
+            text = f"{m[2]} {m[1]} allowed per game{m[3]}"
+            slots.notes.append("Measuring opposing team production per game.")
     text = re.sub(r"\bwin rate\b", "win percentage", text)
+    league_record = re.match(
+        r"^(?:(?:the )?(?:home|road|away) team (?:record|win percentage)|"
+        r"(?:record|win percentage) (?:of|for) (?:the )?(?:(?:home|road|away) )?teams)\b",
+        text,
+    ) and not re.search(r"\b(?:each|by team|rank|leaders?|best|worst)\b", text)
+    outcome_games = re.search(r"\b(?:wins|losses|victories|defeats|beat|defeated|lost to)\b", text)
+    league_leader = re.search(
+        r"\b(?:leads?|led|leading) (?:(?:the )?(?:nba|league|playoffs|postseason) )?in "
+        r"(?:scoring|points|assists|rebounds|steals|blocks)\b|"
+        r"^(?:(?:who (?:is|was) )?(?:the )?)?(?:(?:nba|league|playoff|postseason) )?"
+        r"(?:scoring|assist|rebound|steal|block) leaders?\b",
+        text,
+    )
+    combine_players = re.search(
+        rf"^(?:total )?{_METRIC} (?:by|from|for) .+ and .+ combined\b|"
+        rf"\btotal {_METRIC} (?:by|from|for) .+ and .+ together\b",
+        canonicalize(text),
+    )
+    team_quantity = re.match(
+        r"^(?:what (?:were|are) (?:the )?)?(?:points|pts|rebounds|assists|steals|blocks|"
+        r"turnovers|threes) (?:scored )?for\b",
+        text,
+    )
+    actor_unspecified = re.match(
+        r"^(?:(?:what (?:was|is)|show) )?(?:the )?(?:most|fewest|highest|lowest) "
+        r"(?:(?:total|average) )?(?:points|pts|rebounds|assists|threes|steals|blocks) "
+        r"(?:scored |made )?(?:on|against|vs|versus)\b",
+        text,
+    )
     # On-court player possessions cannot be inferred from team pace.
-    text = re.sub(r"\bper 36(?!\d| (?:minutes?|mins?|possessions?)\b)", "per 36 minutes", text)
+    text = re.sub(
+        r"\bper (36|48)(?=$| (?:leaders?|in|with|at least|min(?:imum)?|(?:19|20)\d\d|"
+        r"this|last|playoffs?|at|on|home|away|road|wins|losses|against|vs|versus|stats?)\b)",
+        r"per \1 minutes",
+        text,
+    )
+    if re.search(r"\bper (?:36|48) minutes?\b", text) and not re.search(
+        rf"\b{_METRIC} per ", canonicalize(text)
+    ):
+        from nbatools.interpretation.samples import minutes_line
+
+        return minutes_line(text, resolver)
+    text = re.sub(r"\b(per (?:\d+ )?minutes?) leaders?\b", r"\1", text)
     if re.search(r"\bper 100 (?:possessions?|poss)\b", text):
         if re.search(r"\b(?:player|players)\b", text):
             raise Unsupported(
@@ -365,6 +486,17 @@ def _measurement(text, resolver):
         text,
     ) or (re.search(r"\b(?:leaders?|leaderboard)\b", text) and not re.search(r"\bteams?\b", text))
     text, allowed = allowed_measure(canonicalize(text))
+    # A named player's singular game, high or low can predate the active
+    # season. Explicit season, date, competition and game filters still win.
+    personal_game = re.search(
+        rf"\b(?:his (?:first|last) game|game [1-7]s|(?:highest|lowest|most|fewest) {_METRIC} "
+        rf"(?:in a )?game|(?:high|low) in {_METRIC}|{_METRIC} (?:high|low)|"
+        rf"\d+ {_METRIC} game)\b",
+        text,
+    )
+    career_total = re.search(rf"\b(?:career {_METRIC}|{_METRIC} career)\b", text) and not re.search(
+        r"\b(?:per game|averag\w*|high|low|most|fewest|first|last)\b", text
+    )
     text = achievement_words(text)
     text = re.sub(
         r"\b(in|during) (?:a single|1(?: single)?) (win|loss|victory|defeat)\b",
@@ -384,13 +516,13 @@ def _measurement(text, resolver):
         lambda m: f"players with {m[3]} minimum {m[1] or m[2]} games",
         text,
     )
-    slots = _Slots()
     individual = re.search(
         r"\b(?:who|which player|leaders?|players|rank(?:ed)?|top|bottom)\b", text
     )
     collective_role = re.search(
         rf"\b(?:bench|starters?|reserves?) (?:total |average )?{_METRIC}\b", text
     )
+    rookie_year = "rookie season" in text
     text, context = extract_context(text, slots.notes)
     if context.calculation:
         slots.modes.append(context.calculation)
@@ -402,6 +534,7 @@ def _measurement(text, resolver):
     text, minimum = extract_game_floor(text)
     text, attempts, attempt_basis = extract_attempt_floor(text)
     dated_window = dates_requested and re.search(r"\b(?:first|last|most recent) game\b", text)
+    calendar_input = text
     text, calendar = extract_calendar(
         text,
         slots.notes,
@@ -447,7 +580,9 @@ def _measurement(text, resolver):
     text, window = extract_window(text, slots.notes)
     if (sequence and not rolling) or re.search(r"\b(?:when|where|with|record)\b", text):
         text = re.sub(r"(?<!\d )(?<!\+ )(double_double|triple_double)\b", r"1+ \1", text)
-    remaining, conditions = extract_conditions(" ".join(text.split()), period=context.period)
+    remaining, conditions = extract_conditions(
+        " ".join(text.split()), period=context.period, notes=slots.notes
+    )
     markers = iter(range(len(conditions)))
     remaining = re.sub("!", lambda m: f"!{next(markers)}", remaining)
     text, scope = subjects(
@@ -464,6 +599,40 @@ def _measurement(text, resolver):
         or allowed is not None
         or bool((RATINGS | {"opp_pts", "combined_pts"}).intersection(remaining.split())),
     )
+    player_matchup = (
+        len(conditions) == 1
+        and conditions[0].get("side") == "opponent"
+        and "player_id" in conditions[0]
+        and conditions[0]["state"] == "with"
+        and re.search(r"\b(?:vs|against|versus)\b", remaining)
+        and not scope.teams
+        and not scope.opponents
+    )
+    if (
+        len(scope.players) == 1
+        and (personal_game or rookie_year or player_matchup)
+        and not explicit_extreme
+    ):
+        # Re-scope only a named personal result with no time selection. The
+        # league's "most in a game" and active-season questions keep their scope.
+        history_notes = []
+        _, history = extract_calendar(calendar_input, history_notes, game_ids, historical=True)
+        if calendar != history:
+            slots.notes[:] = [n for n in slots.notes if not n.startswith("Default season:")]
+            if rookie_year:
+                from nbatools.data.participation.membership import first_listed_season
+
+                first = first_listed_season(scope.players[0]) if resolver is player_id else None
+                if not first:
+                    raise Clarification("Which season should be checked for rookie status?")
+                calendar["season"] = first
+                slots.notes.append(f"Checking rookie status in the first listed season, {first}.")
+            else:
+                calendar = history
+                slots.notes.extend(n for n in history_notes if n not in slots.notes)
+    if league_record and scope.team and not scope.teams:
+        scope.overall = True
+        slots.notes.append("Pooled across qualifying team games.")
     text = re.sub(r"\( *\)", " ", text)
     text = context.bind(text, conditions)
     if window:
@@ -522,6 +691,17 @@ def _measurement(text, resolver):
     text = re.sub(r"\bper game\b", "average", text)
     quantity = bool(re.search(rf"\bhow many (?:total )?{_METRIC}\b", text))
     text = re.sub(r"\bhow many\b", " " if quantity else "count", text)
+    if scope.players and (
+        scope.split_by_player or re.match(r"^compare\b", text) and len(scope.players) > 1
+    ):
+        if (
+            not steps
+            and not view.dimensions
+            and not re.search(
+                rf"\b(?:{_METRIC}|record|stats|statistics|games?|count|rank|total|average)\b", text
+            )
+        ):
+            text += " stats"
     if re.search(r"\b(?:stats|statistics)\b", text):
         if not scope.players and not scope.teams:
             raise Clarification("Whose statistics would you like?")
@@ -541,6 +721,43 @@ def _measurement(text, resolver):
                 )
     _consume(text.split(), slots)
     named = bool(scope.teams if scope.team or team_population else scope.players)
+    if (
+        actor_unspecified
+        and scope.opponents
+        and not (named or scope.team or individual or view.dimensions)
+    ):
+        if not (game_extreme or slots.modes):
+            raise Clarification(
+                "Against that opponent, do you mean an individual player or a team? "
+                "Compare single games or totals across all meetings?"
+            )
+        raise Clarification("Do you want individual players or teams against that opponent?")
+    if (
+        career_total
+        and scope.players
+        and len(slots.metrics) == 1
+        and slots.metrics[0] not in RATES
+        and not slots.modes
+    ):
+        slots.modes.append("total")
+        slots.notes.append("Career totals across the covered seasons.")
+    if league_leader and not (
+        slots.modes
+        or scope.team
+        or view.dimensions
+        or conditions
+        or view.historical
+        or not slots.metrics
+        or slots.metrics[0] in RATES
+    ):
+        slots.modes.append("average")
+        slots.notes.append(
+            "Ranking per game. Ask for totals to rank cumulative production. "
+            "No official leaderboard eligibility rule is applied."
+        )
+    if team_quantity and scope.team and not (slots.modes or slots.rank or slots.directions):
+        slots.modes.append("total")
+        slots.notes.append("Team totals across the selected games. Ask for per game for averages.")
     if explicit_extreme and not (named or individual) and len(slots.directions) > 1:
         raise Clarification("Rank all players’ highs or lows, or give one player’s full name?")
     if slots.metrics in (["double_double"], ["triple_double"]) and not scope.players:
@@ -563,12 +780,35 @@ def _measurement(text, resolver):
     primary = "team" if team_population else scope.subject
     if basis == "lineup":
         primary = "lineup"
+    if combine_players and len(scope.players) > 1:
+        if (
+            scope.team
+            or len(slots.metrics) != 1
+            or slots.metrics[0] in RATES
+            or steps
+            or limits
+            or slots.rank
+            or slots.directions
+            or slots.comparison
+            or view.dimensions
+            or set(slots.modes) - {"total"}
+        ):
+            raise Clarification("Sum each player's total or use only games they played together?")
+        slots.modes.append("total")
+        scope.overall = True
+        slots.notes.append(
+            "Summing each player's total over all appearances, including games played separately."
+        )
     group = view.grouping(primary, scope.overall)
     if len(scope.teams) > 1 and {"combined", "combined_pts"}.intersection(text.split()):
         raise Clarification(
             "Combine both scores in head-to-head games or sum separate team totals?"
         )
-    if len(scope.players) > 1 and {"combined", "combined_pts"}.intersection(text.split()):
+    if (
+        not combine_players
+        and len(scope.players) > 1
+        and {"combined", "combined_pts"}.intersection(text.split())
+    ):
         raise Unsupported("A combined total across different players is unavailable.")
 
     if allowed and (not scope.team or slots.metrics != [allowed] or role_team):
@@ -710,6 +950,8 @@ def _measurement(text, resolver):
         raise Clarification("Compare on/off plus-minus or minutes?")
     if (quantity or (basis != "game" and metric)) and not mode:
         mode = "total"
+    if view.rank_period == "month" and not (metric or conditions or mode == "record"):
+        raise Clarification("Which statistic should rank the months?")
     if not metric and not steps and not named and not mode:
         raise Clarification("Which statistic should the answer measure?")
     if mode is None:
@@ -730,9 +972,18 @@ def _measurement(text, resolver):
                 if (rank and (not named or rolling) or metric in {"triple_double", "double_double"})
                 else "average"
             )
-        elif window and window.first and not rank:
+        elif window and (window.first or named) and not rank:
             mode = "games"
-        elif scope.team and "games" in text.split() and conditions and not rank:
+        elif (
+            outcome_games
+            and scope.team
+            and named
+            and not (rank or sequence or view.dimensions or scope.split_by_player)
+            and any("wl" in step for step in steps)
+        ):
+            mode = "games"
+            slots.notes.append("Listing the matching games and their final scores.")
+        elif scope.team and "games" in text.split() and (conditions or named) and not rank:
             mode = "games"
         elif scope.team and not scope.overall and not slots.list_games and not rank:
             mode = "record"
@@ -753,6 +1004,8 @@ def _measurement(text, resolver):
     ):
         mode = "average"
         slots.notes.append("Allowed per team game. Ask for a total to sum games.")
+    if rank and metric in {"fg_pct", "ft_pct", "fg3_pct", "ts_pct", "efg_pct"} and not attempts:
+        slots.notes.append("No attempt minimum was requested. Small samples can lead the ranking.")
     if mode == "average" and not metric and len(scope.players) == 1 and not rank:
         metric = "pts"
         slots.notes.append("Average interpreted as points per game.")
@@ -763,22 +1016,80 @@ def _measurement(text, resolver):
     if metric in PLAYER_RATES and scope.team:
         raise Clarification("Give a player or player population for this rate.")
     if metric in RATINGS and not scope.team:
-        raise Unsupported("Ratings and pace use team results.")
+        if not scope.players or metric == "pace":
+            raise Unsupported(
+                "Ratings and pace use team results. For a player rating, name the player."
+            )
+        if (
+            group != "player"
+            or basis != "game"
+            or context.period
+            or sequence
+            or rank
+            or limits
+            or scope.teams
+            or scope.opponents
+            or scope.split_by_player
+            or steps
+            or minimum != 1
+            or calendar["end_season"]
+            or calendar["start_date"]
+            or calendar["end_date"]
+            or game_ids
+            or game_extreme
+            or slots.modes
+            or mode != "average"
+            or dates_requested
+        ):
+            raise Unsupported("Player ratings require one full season without game filters.")
+        try:
+            request = StudyRequest(
+                version="2",
+                stages=[
+                    dict(
+                        name="player_ratings",
+                        kind="ratings",
+                        player_ids=scope.players,
+                        season=calendar["season"],
+                        season_type=calendar["season_type"],
+                        measures=[metric],
+                    )
+                ],
+            )
+        except ValidationError as exc:
+            raise Clarification("Check the player names and season for these ratings.") from exc
+        return request, tuple(slots.notes)
     if metric in RATES:
         if "total" in slots.modes:
             raise Clarification("Rates cannot be added. Which measurement should be totalled?")
         mode = "rate"
-    if view.season_ranking:
+    if period := view.rank_period:
         if not rank or not (metric or conditions or mode == "record"):
-            raise Clarification("Choose a measure and sort direction for the seasons.")
+            raise Clarification(f"Choose a measure and sort direction for the {period}s.")
         if metric and metric not in RATES and not slots.modes:
             if not {"most", "fewest"}.intersection(text.split()):
-                raise Clarification("Rank seasons by total or per-game average?")
+                raise Clarification(f"Rank {period}s by total or per-game average?")
             mode = "total"
         if named and not limits:
             limits.append(1)
+    elif (
+        "month" in view.dimensions
+        and {"most", "fewest"}.intersection(slots.directions)
+        and metric
+        and metric not in RATES
+        and not slots.modes
+    ):
+        mode = "total"
     if role_team and metric in PLAYER_RATES:
         raise Unsupported("Player rates require individual players. Choose a group shooting rate.")
+    if (
+        game_extreme
+        and not metric
+        and conditions
+        and not (ranked_games or explicit_extreme or slots.directions or slots.rank)
+    ):
+        # "Players with X and Y in a game" binds both tests to one appearance.
+        game_extreme = False
     if game_extreme and "average" in slots.modes:
         raise Clarification("Rank single games or compare per-game averages?")
     if game_extreme and (metric or rank):
@@ -809,6 +1120,17 @@ def _measurement(text, resolver):
             and not (ranked_games and ranked_games[0].endswith("games"))
         ):
             limits.append(1)
+    if (
+        rank
+        and group == "player"
+        and mode in {"total", "average"}
+        and any(step.get("field") == "role" for step in steps)
+    ):
+        slots.notes.append(
+            "Ranking individual players by totals in the selected role."
+            if mode == "total"
+            else "Ranking individual players per appearance in the selected role."
+        )
     if dates_requested and mode != "games":
         raise Clarification("Which individual games and dates should I list?")
     if mode == "count" and not sequence and not metric:
@@ -856,6 +1178,19 @@ def _measurement(text, resolver):
             )
         ):
             request = role_production(request, slots.notes)
+        if (
+            named
+            and rank
+            and group == primary
+            and len(scope.teams if scope.team else scope.players) == 1
+            and re.search(r"\brank(?:ing|ed)?\b", measured_words)
+            and not (game_extreme or sequence or limits or slots.comparison)
+        ):
+            request = league_position(request)
+            slots.notes.append("Ranking against all qualifying peers before showing the subject.")
+        elif view.rank_period == "month" and (minimum > 1 or attempts):
+            request = ranked_boxes(request)
+            slots.notes.append("Minimums apply separately to each ranked month.")
     except ValidationError as exc:
         raise Clarification("Check the game thresholds, limits and player names.") from exc
     return request, tuple(slots.notes)

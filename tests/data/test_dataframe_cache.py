@@ -352,3 +352,13 @@ def test_waiter_re_elects_after_the_leaders_request_budget_expires():
         loaded = waiter.result(timeout=2)
     assert loaded["value"].tolist() == [0, 1, 2]
     assert cache.get_or_load("shared", lambda: pytest.fail("waiter did not cache")) is loaded
+
+
+def test_streaming_a_history_reuses_but_does_not_displace_cached_seasons():
+    cache = BoundedDataFrameCache(max_entries=1, max_bytes=100_000)
+    warm = cache.get_or_load("recent", lambda: _frame(3))
+    assert cache.get_or_load("recent", lambda: _frame(5), retain=False) is warm
+    for size in (6, 7):
+        assert len(cache.get_or_load("prior", lambda: _frame(size), retain=False)) == size
+    assert cache.get_or_load("recent", lambda: _frame(9)) is warm
+    assert cache.info().evictions == 0

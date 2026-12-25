@@ -78,9 +78,10 @@ _SIDE = r"(?:(?:the|a) )?(?:teams?|side)"
 _SHARE = r"(?:in )?what (?:fraction|percentage|share|percent) of (?:all )?games"
 
 
-def _difference(words: str) -> tuple[str, bool, int, bool] | None:
+def _difference(words: str, notes: list[str]) -> tuple[str, bool, int, bool] | None:
     """One signed box difference, relative to the same team throughout."""
     words = re.sub(r"^(?:that|who|with|when|they) ", "", words)
+    words = re.sub(r"\bout ?rebound(s|ed|ing)? opponents?\b", r"outrebound\1 their opponent", words)
     battle = re.fullmatch(r"(lost|loses?|losing|won|wins?|winning) (?:the )?(\w+)( battle)?", words)
     if battle:
         lost = battle[1].startswith("lo")
@@ -116,6 +117,8 @@ def _difference(words: str) -> tuple[str, bool, int, bool] | None:
             raise Clarification("Should the comparison use makes or attempts?")
     if mode == "exactly" and plus:
         raise Clarification("Should the difference be exact or a minimum?")
+    if number and not (mode or plus):
+        notes.append(f"Using a difference of at least {number}. Say exactly for an exact margin.")
     return stat, more, int(number or 1), mode == "exactly"
 
 
@@ -133,6 +136,12 @@ def _population(words: str) -> tuple[str, str | None, bool, bool] | None:
     )
     if passive:
         return "were " + passive[2], None, True, passive[1].startswith("loser")
+    if record := re.fullmatch(
+        r"(?:(?:what (?:is|was) )?(?:the )?)(.+?) (?:record|win rate) (?:when|if|while) (.+)",
+        words,
+    ):
+        subject = None if re.fullmatch(_SIDE, record[1]) else record[1]
+        return record[2], subject, False, False
     rate = re.fullmatch(
         rf"(?:what (?:is|was) )?(?:the )?(?:win rate|records?) (?:of|for) {_SIDE} (.+)", words
     )
@@ -229,11 +238,96 @@ def _scores(text):
         raise Clarification("Check the teams, competition and dates for these scores.") from exc
 
 
+def _shooting_comparison(words, calendar, notes):
+    """Compare the winner and loser of each final by actual shooting percentages."""
+    match = re.fullmatch(
+        rf"how often (?:does|do|did) {_SIDE} (?:that |which )?"
+        r"(?:shoots?|shot) (better|worse) (?:from|at) "
+        r"(the field|the floor|3|3pt|deep|the line) (?:win|won)",
+        words,
+    )
+    if not match:
+        return None
+    rate = {"the field": "fg_pct", "the floor": "fg_pct", "the line": "ft_pct"}.get(
+        match[2], "fg3_pct"
+    )
+    attempts = {"fg_pct": "fga", "fg3_pct": "fg3a", "ft_pct": "fta"}[rate]
+    stages = []
+    for label, outcome in (("winner", "W"), ("loser", "L")):
+        # Only one team per final can have this result. Keep game as
+        # the shared key and require a defined rate on both sides.
+        stages.extend(
+            [
+                dict(
+                    kind="games",
+                    name=label + "_boxes",
+                    **calendar,
+                    subject="team",
+                    by=["team", "game"],
+                    measures=[rate],
+                    steps=[dict(wl=outcome), dict(stat=attempts, min_value=1)],
+                ),
+                dict(
+                    kind="summary",
+                    name=label,
+                    source=label + "_boxes",
+                    by=["game"],
+                    metrics=[dict(id=rate, op="max", column=rate)],
+                ),
+            ]
+        )
+    test = dict(column=f"winner.{rate}", value=f"loser.{rate}")
+    stages.extend(
+        [
+            dict(
+                kind="match",
+                name="finals",
+                left="winner",
+                right="loser",
+                on=["game"],
+                compute=[
+                    dict(
+                        id="success",
+                        op="count_if",
+                        tests=[dict(**test, op="gt" if match[1] == "better" else "lt")],
+                    )
+                ],
+                having=[dict(**test, op="ne")],
+            ),
+            dict(
+                kind="summary",
+                name="record",
+                source="finals",
+                by=[],
+                metrics=[
+                    dict(id="wins", op="sum", column="success"),
+                    dict(id="games", op="count"),
+                    dict(id="win_rate", op="mean", column="success"),
+                ],
+            ),
+        ]
+    )
+    notes.append(
+        "Comparing percentages. Excluding ties and games where either side had no attempts."
+    )
+    return StudyRequest(version="2", stages=stages), tuple(notes)
+
+
 def matchup_line(text):
     if scores := _scores(text):
         return scores
+    text = re.sub(
+        r"\brecords? between (?=(?:the )?(?:top|bottom) \d+ teams)", "records among ", text
+    )
+    if re.search(r"^records among (?:the )?(?:top|bottom) \d+ teams", text):
+        text += " against each other"
+    text = re.sub(
+        r"\brecords? against each other final\b", "at season end records against each other", text
+    )
     each = r"(?:each other|1 another)"
-    if not re.search(rf"\b(?:{each}|more|fewer|battle|out ?rebound(?:s|ed|ing)?)\b", text):
+    if not re.search(
+        rf"\b(?:{each}|more|fewer|battle|better|worse|out ?rebound(?:s|ed|ing)?)\b", text
+    ):
         return None
     if not re.search(
         r"\b(?:records?|how often|fraction|percentage|share|percent|win rate|win%|win pct)(?= |$)",
@@ -255,13 +349,21 @@ def matchup_line(text):
     )
     base = dict(**calendar, subject="team", metric="win_pct", calculation="record")
     try:
+        if shooting := _shooting_comparison(words, calendar, notes):
+            return shooting
         if re.search(rf"\b(?:against|vs|versus) {each}\b", words) and (
             ranked := _ranked_matrix(words, text, calendar)
         ):
             return PlayerGameRequest(**base, group_by="team", matchup=ranked), tuple(notes)
         if teams:
+            ids = group_names(re.sub(r"\b(?:vs|versus)\b", "and", teams[1]))
+            if len(set(ids)) < 2:
+                raise Clarification("Which other team or teams should be included in the meetings?")
             return PlayerGameRequest(
-                **base, team_ids=group_names(teams[1]), group_by="team", matchup={"kind": "matrix"}
+                **base,
+                team_ids=ids,
+                group_by="team",
+                matchup={"kind": "matrix"},
             ), tuple(notes)
         words = canonicalize(re.sub(r"\b3 (?:point|pt) battle\b", "threes battle", words))
         words = re.sub(r"\bwin_pct\b", "win rate", words)
@@ -270,6 +372,13 @@ def matchup_line(text):
             r"what was the win rate for teams that \1",
             words,
         )
+        by_team = re.fullmatch(
+            r"(?:(?:the )?teams records?|(?:each team|team) records?|records? by team) "
+            r"(when|if|while) (.+)",
+            words,
+        )
+        if by_team:
+            words = "teams record " + by_team[1] + " " + by_team[2]
         # Parse optional trailing band definition before the primary comparison.
         bands = {}
         band = re.search(
@@ -297,12 +406,12 @@ def matchup_line(text):
                 raise Clarification("Including ties needs all games without a team or band.")
             all_games = include
         conditions = re.split(r" (?:but|and|while|despite) (?:also )?", clause, maxsplit=1)
-        if not (primary := _difference(conditions[0])):
+        if not (primary := _difference(conditions[0], notes)):
             return None
         stat, more, margin, exact = primary
         secondary = {}
         if len(conditions) > 1:
-            if not (extra := _difference(conditions[1])):
+            if not (extra := _difference(conditions[1], notes)):
                 raise Clarification("Give the second difference for the same team.")
             key = "also_more" if extra[1] != reverse else "lose"
             secondary = {key: extra[0], "secondary_margin": extra[2], "exact_secondary": extra[3]}
@@ -315,7 +424,7 @@ def matchup_line(text):
             notes.append("The losing side's differences are reversed for the winning side.")
         return PlayerGameRequest(
             **base,
-            group_by="all",
+            group_by="team" if by_team else "all",
             matchup=dict(
                 kind="frequency",
                 stat=stat,

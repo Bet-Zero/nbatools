@@ -40,6 +40,12 @@ def _known_seasons(player_id: int) -> set[str]:
     return set(index.loc[index.player_id.eq(player_id), "season"])
 
 
+def first_listed_season(player_id: int) -> str | None:
+    """A candidate only. The roster must still establish rookie status."""
+    with data_generation_context():
+        return min(_known_seasons(player_id), default=None)
+
+
 def known_player(player_id: int) -> bool:
     """An ID with boxes elsewhere can be absent for an entire competition."""
     with data_generation_context():

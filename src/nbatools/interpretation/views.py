@@ -12,10 +12,10 @@ _DIMENSION = (
     r"round|series|conference|division|role|position)"
 )
 _SPLIT = re.compile(rf"\b(?:(?:splits?|grouped) )?by ({_DIMENSION}(?: and {_DIMENSION})*)\b")
-_SEASON_RANK = re.compile(
-    r"\b(?:in|for) (?:a|1) (?:single )?season\b|"
+_PERIOD_RANK = re.compile(
+    r"\b(?:in|for) (?:a|1) (?:single )?(season|month)\b|"
     r"\b((?:(?:top|bottom)(?: \d+)?|highest|lowest|best|worst|most|fewest)"
-    rf"(?: (?:(?:total|average) )?{STAT}(?: per game)?)?) seasons?\b"
+    rf"(?: (?:(?:total|average) )?{STAT}(?: per game)?)?) (season|month)s?\b"
 )
 _UNITS = {
     "players": "distinct_players",
@@ -28,7 +28,7 @@ _UNITS = {
 @dataclass
 class View:
     dimensions: list[str]
-    season_ranking: bool
+    rank_period: str | None
     count: str | None = None
 
     @property
@@ -87,9 +87,11 @@ def count_games(text, unit, scope, conditions, *, player_population: bool):
 
 
 def extract_view(text: str):
-    seasonal = bool(_SEASON_RANK.search(text))
-    view = View(["season"] if seasonal else [], seasonal)
-    text = _SEASON_RANK.sub(lambda m: m[1] or " ", text)
+    periods = {m[1] or m[3] for m in _PERIOD_RANK.finditer(text)}
+    if len(periods) > 1:
+        raise Clarification("Rank individual months or whole seasons?")
+    view = View(list(periods), next(iter(periods), None))
+    text = _PERIOD_RANK.sub(lambda m: m[2] or " ", text)
     text = re.sub(
         r"\b(?:home (?:and |vs |versus |/ )?(?:away|road)|(?:away|road) (?:and|vs|versus|/) home)"
         r"(?: splits?)?\b",

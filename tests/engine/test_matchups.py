@@ -388,3 +388,22 @@ def test_oriented_margin_and_secondary_filters_by_raw_game(restored_data, scope,
         for row, games in zip(result.rows, expected, strict=True):
             assert set(row.game_ids) == set(games)
             assert row.value == (sum(games.values()) / len(games) if games else None)
+
+
+def test_differentials_partition_eligible_sides_before_paging():
+    data = season(
+        [
+            ("A", 1, 2, 0, 9, 0, 1),
+            ("B", 1, 2, 0, 8, 0, -1),
+            ("C", 1, 2, 0, -12, 0, 1),
+            ("D", 1, 2, 0, -7, 0, -1),
+        ]
+    )
+    request = translate("Teams record when they have 8 more rebounds in 2025-26")
+    pooled = translate("How often do teams win when they have 8 more rebounds in 2025-26")
+    result = paired_result(request, data)
+    assert [(r.team_id, r.value) for r in result.rows] == [(1, 0.5), (2, 0)]
+    assert result.matched.average == paired_result(pooled, data).rows[0].value == 1 / 3
+    paged = paired_result(request, data, group_slice=slice(1, 2))
+    assert paged.matched == result.matched and paged.rows == result.rows[1:]
+    assert paired_result(request, data, drill=1).rows[0].value[0].game_id == "C"

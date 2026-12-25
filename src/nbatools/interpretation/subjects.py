@@ -12,7 +12,7 @@ from nbatools.data.identity.entity_resolution import (
     resolve_team,
 )
 from nbatools.data.identity.franchise import franchise_team_id
-from nbatools.data.identity.teammates import player_team_sides, resolve_teammate
+from nbatools.data.identity.teammates import participant_sides, player_team_sides, resolve_teammate
 from nbatools.interpretation.language import GAME_DATES, Clarification, Resolver, player_id
 from nbatools.interpretation.logic import bind_owners, player_predicate
 from nbatools.interpretation.measures import ALIASES, METRICS, STAT
@@ -33,6 +33,7 @@ _NAMES = {
     "charlotte bobcats": "bobcats",
     **{code.lower(): code for code in _HISTORICAL},
 }
+_ON_BOX = rf"(?:{STAT}|stats|have|had|has)(?: per game)?"
 _CLUB_LINKS = {"", "the", "and", "or", "and the", "or the", "&", "/"}
 _TEAM = re.compile(
     r"(?<!\w)(?P<vs>(?:against|vs|versus|facing) (?:the )?)?(?P<name>"
@@ -228,7 +229,7 @@ def _clubs(text: str, scope: Subjects, season: str, notes: list[str], end_season
     target = None
     ordered = "@recent" in text
     comparison = bool(re.search(r"\b(?:compare|comparison)\b", text))
-    meetings = bool(re.search(r"\b(?:meetings?|games) between\b|\bplay(?:ed)? each other\b", text))
+    meetings = bool(re.search(r"\b(?:meetings?|games?) between\b|\bplay(?:ed)? each other\b", text))
     pieces = []
     venue_opponent = None
     mentions = list(_club_mentions(text))
@@ -257,7 +258,7 @@ def _clubs(text: str, scope: Subjects, season: str, notes: list[str], end_season
         # franchise are visible. "On" alone may instead denote membership.
         action_link = re.search(
             r"(?<!\S)(?:play(?:s|ed|ing)?|fac(?:e|es|ed|ing)|met|meet|"
-            r"(?:score|scored|pts|ppg|have|had|has|!\d+) on|wins? over|"
+            rf"(?:score|scored|(?P<box>{_ON_BOX})|!\d+) on|wins? over|"
             r"(?:loss(?:es)?|lose|lost|opp_pts) to|beat|defeated) (?:the )?$",
             before,
         )
@@ -269,11 +270,7 @@ def _clubs(text: str, scope: Subjects, season: str, notes: list[str], end_season
             and not mentions[1]["vs"]
             and re.match(r" (?:what|how many|show|did|the)\b", text[match.end() :])
         )
-        if (
-            action_link
-            and not scope.teams
-            and action_link[0].startswith(("pts on ", "ppg on ", "have on ", "had on ", "has on "))
-        ):
+        if action_link and not scope.teams and action_link["box"]:
             # Membership in "most points on the Knicks" differs from the
             # opposing side of "scored on the Knicks".
             if re.search(r"\b(?:who|players?)\b.*\b(?:score|scored)\b", before):
@@ -281,7 +278,7 @@ def _clubs(text: str, scope: Subjects, season: str, notes: list[str], end_season
             if not re.search(r"\b(?:which|what) teams?\b", before):
                 # Delay "points on a team" until the scorer's identity is
                 # known. A roster leaderboard has no single named scorer.
-                before = before[: action_link.start()] + action_link[0].split()[0] + " @scoring "
+                before = before[: action_link.start()] + action_link["box"] + " @scoring "
                 action_link = None
         if action_link and not match["vs"]:
             if comparison:
@@ -309,10 +306,12 @@ def _clubs(text: str, scope: Subjects, season: str, notes: list[str], end_season
             )
         ):
             if not scope.teams and location[1] == "in" and not (scope.opponents or opening_venue):
-                raise Clarification("Do you mean games for this team or road games against it?")
+                before = before[: location.start()] + " @city "
+                location = None
             venue_opponent = abbr
             target = scope.opponents
-            before = before[: location.start()] + " away "
+            if location:
+                before = before[: location.start()] + " away "
         elif meetings and linked and target is scope.teams:
             target = scope.opponents
             before = " "
@@ -352,7 +351,14 @@ def _clubs(text: str, scope: Subjects, season: str, notes: list[str], end_season
     if meetings:
         if len(scope.teams) != 1 or len(scope.opponents) != 1:
             raise Clarification("Which two teams met?")
-        pieces = [re.sub(r"\b(?:meetings?|games) between\b", "games", piece) for piece in pieces]
+        pieces = [
+            re.sub(
+                r"\b(meetings?|games?) between\b",
+                lambda m: "game" if m[1] == "game" else "games",
+                piece,
+            )
+            for piece in pieces
+        ]
         pieces = [re.sub(r"\bplay(?:ed)? each other\b", "", piece) for piece in pieces]
     if (
         len(scope.teams) > 1
@@ -483,15 +489,25 @@ def subjects(
         and re.search(r"\b(?:list games|how many games)\b", text)
     ):
         text = re.sub(r"@0 (?:play|meet|face) @1\b", "@0 against @1", text)
+    if "@city" in text:
+        sides = (
+            player_team_sides(names[0][0], scope.opponents[0], season, competition)
+            if season and len(names) == 1 and len(scope.opponents) == 1 and resolver is player_id
+            else set()
+        )
+        if sides != {"opponent"}:
+            raise Clarification("Do you mean games for this team or road games against it?")
+        text = text.replace("@city", "away")
+        notes.append("Using road games against the named team.")
     if "@scoring" in text:
         marker = ""
         if names and re.search(
-            r"@\d+ .*?\b(?:pts|ppg|have|had|has) @scoring|"
+            rf"@\d+ .*?\b{_ON_BOX} @scoring|"
             r"@scoring (?:by |did |does |has )?@\d+\b",
             text,
         ):
             if len(names) != 1 or len(scope.teams) != 1 or end_season:
-                raise Clarification("Do you mean scoring for this team or against it?")
+                raise Clarification("Do you mean games for this team or against it?")
             club = scope.teams[0]
             sides = (
                 player_team_sides(names[0][0], club, season, competition)
@@ -501,15 +517,15 @@ def subjects(
             if len(sides) > 1:
                 raise Clarification("This player played for and against that team. Which side?")
             if not sides and resolver is player_id:
-                raise Clarification("Do you mean scoring for this team or against it?")
+                raise Clarification("Do you mean games for this team or against it?")
             if "team" not in sides:
                 if scope.opponents:
                     raise Clarification("Which team should be the opponent?")
                 scope.opponents.append(scope.teams.pop())
                 marker = "@opponents" if "@recent" in text else ""
-                notes.append("Scoring against the named team.")
+                notes.append("Against the named team.")
             else:
-                notes.append("Scoring as a member of the named team.")
+                notes.append("As a member of the named team.")
         text = " ".join(text.replace("@scoring", marker).split())
     if len(names) == 1 and scope.teams:
         text = re.sub(
@@ -629,6 +645,20 @@ def subjects(
         text = text.replace("head to head", " ") + f" in !{len(conditions)}"
         conditions.append(predicate)
 
+    def possible_sides(pid):
+        if not season or resolver is not player_id:
+            return set()
+        if len(scope.players) > 1 or len(scope.teams) > 1 or not (scope.players or scope.teams):
+            return set()
+        return participant_sides(
+            pid,
+            season,
+            competition,
+            player=scope.players[0] if scope.players else None,
+            team=scope.teams[0] if scope.teams else None,
+            opponents=scope.opponents,
+        )
+
     def participant(m):
         connector, role, both, prefix, group, each, action, predicate, post, as_role = m.groups()
         if prefix or predicate:
@@ -707,20 +737,53 @@ def subjects(
         if predicate and len(references) > 1 and not (both or each):
             raise Clarification("Should each player meet that threshold?")
         markers = []
+        default_state = state
         for pid, phrase in references:
+            state = default_state
             side = "team"
             if role in {"opponent", "opposing"} or connector in {"against", "vs", "versus"}:
                 side = "opponent"
-            elif not role and scope.opponents:
-                if resolver is not player_id:
-                    raise Clarification("Specify teammate or opponent.")
-                if phrase.startswith("@p"):
-                    phrase = canonical_player_names_by_id().get(str(pid), phrase)
-                fragment = phrase.split()[-1]
-                sides = _same_side(fragment, scope, season, competition).get(pid, set())
-                if len(sides) != 1:
-                    raise Clarification("Should the player be a teammate or opponent?")
-                side = next(iter(sides))
+            elif not role and (scope.opponents or state != "with" or predicate or action):
+                sides = possible_sides(pid)
+                if not sides and scope.opponents and resolver is player_id:
+                    if phrase.startswith("@p"):
+                        phrase = canonical_player_names_by_id().get(str(pid), phrase)
+                    sides = _same_side(phrase.split()[-1], scope, season, competition).get(
+                        pid, set()
+                    )
+                if (
+                    len(sides) > 1
+                    or not sides
+                    and (
+                        scope.opponents
+                        or (
+                            resolver is player_id
+                            and scope.players
+                            and (
+                                missed
+                                or action
+                                in {
+                                    "not playing",
+                                    "did not play",
+                                    "dnp",
+                                }
+                            )
+                        )
+                    )
+                ):
+                    raise Clarification("Should the player be a teammate or an opponent?")
+                if sides == {"opponent"}:
+                    if connector == "without" and not scope.opponents:
+                        raise Clarification(
+                            "Do you mean a teammate's absence or games against the other "
+                            "player's team when he was out?"
+                        )
+                    side = "opponent"
+                    if state != "with":
+                        state = "missed"
+                        notes.append("Using verified absences on the opposing roster.")
+                    else:
+                        notes.append("Using the named player as an opponent in the same game.")
             step = {"player_id": pid, "side": side, "state": state}
             if reported_rest:
                 step["reason"] = "reported_rest"
@@ -739,6 +802,11 @@ def subjects(
         ids = [franchise_team_id(name) for name in scope.opponents]
         conditions.append({"side": "opponent", "ids": ids})
         scope.opponents.clear()
+    if scope.split_by_player and "opponent" in possible_sides(scope.split_by_player):
+        raise Clarification(
+            "Do you want a teammate split or appearances against the other player's team "
+            "when he played versus when he was out?"
+        )
     if scope.split_by_player in scope.players:
         raise Clarification("Whose results should be compared with and without that player?")
     return " ".join(text.split()), scope

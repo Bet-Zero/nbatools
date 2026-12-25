@@ -87,11 +87,14 @@ def _identity(words, resolver):
 def _pair(left, right, stat, mode, rank, keep=None):
     a, b = left["name"], right["name"]
     having = []
-    if mode == "gain":
-        having.append(dict(column="gain", op="gt", value=0))
+    if mode in {"gain", "drop"}:
+        having.append(dict(column=mode, op="gt", value=0))
     if keep:
         having.append(dict(column=f"{b}.{keep}", op="ge", value=f"{a}.{keep}"))
     op = {"relative": "change", "ratio": "ratio"}.get(mode, "difference")
+    args = [f"{b}.{stat}", f"{a}.{stat}"]
+    if mode == "drop":
+        args.reverse()
     return [
         left,
         right,
@@ -101,7 +104,7 @@ def _pair(left, right, stat, mode, rank, keep=None):
             left=a,
             right=b,
             on=left["by"],
-            compute=[dict(id=mode, op=op, args=[f"{b}.{stat}", f"{a}.{stat}"])],
+            compute=[dict(id=mode, op=op, args=args)],
             having=having,
             rank=rank,
         ),
@@ -111,7 +114,8 @@ def _pair(left, right, stat, mode, rank, keep=None):
 def _comparison(text, notes):
     words = re.fullmatch(
         RANK + rf"(?:who had the )?(biggest |largest |highest )?"
-        rf"(gains?|increases?|difference|percent(?:age)? change|ratio) in ({STATISTIC}) "
+        r"(gains?|increases?|drops?|declines?|decreases?|difference|"
+        rf"percent(?:age)? change|ratio) in ({STATISTIC}) "
         rf"from (?:the )?(regular season|playoffs?|postseason|{SPLIT}|{SEASON}|{PERIOD_WORDS}) "
         rf"to (?:the )?(playoffs?|postseason|regular season|{SPLIT}|{SEASON}|{PERIOD_WORDS})(.*)",
         text,
@@ -123,6 +127,8 @@ def _comparison(text, notes):
     mode = (
         "gain"
         if term.startswith(("gain", "increase"))
+        else "drop"
+        if term.startswith(("drop", "decline", "decrease"))
         else "relative"
         if term.startswith("percent")
         else term
@@ -132,6 +138,19 @@ def _comparison(text, notes):
     rank = _rank(direction, count or ("1" if superlative else None), mode)
     col = _metric(stat)
     measures = [col]
+    attempts = None
+    if volume := re.fullmatch(
+        r" (?:with |on )?(?:at least|min(?:imum)?(?: of)?) (\d+) (attempts|fg3a|fga|fta)"
+        r"(?: (?:in |per )?each(?: season)?)?",
+        tail,
+    ):
+        from nbatools.engine.summary import ATTEMPTS
+
+        if col not in ATTEMPTS or volume[2] not in {"attempts", ATTEMPTS[col]}:
+            raise Clarification("Give the matching attempt minimum for this shooting percentage.")
+        attempts = dict(stat=ATTEMPTS[col], minimum=int(volume[1]))
+        tail = ""
+        notes.append("The attempt minimum applies separately in both samples.")
     keep = None
     if m := re.search(
         r"\b(?:without a drop in|while maintaining|maintaining|with no drop in) "
@@ -200,6 +219,9 @@ def _comparison(text, notes):
             right = _sample("after", calendar, measures, minimum, steps=_filter(b))
         else:
             raise Unsupported("Specify a competition pair, two seasons or two game conditions.")
+    if attempts:
+        for sample in (left, right):
+            sample["minimums"].append(dict(**attempts, by=sample["by"]))
     return _pair(left, right, col, mode, rank, keep)
 
 
@@ -321,6 +343,13 @@ def _metrics(words, calendar, minimum):
             raise Clarification("Give a single ranking direction for the calculation.")
         direction = order
         body = lead[2]
+    body = re.sub(
+        rf"^({STAT} per (?:\d+ )?minutes?) (?:in )?(?:leaders? )?"
+        r"(?=(?:min|minimum|with|at least) )",
+        r"\1 ",
+        body,
+    )
+    body = re.sub(rf"^({STAT} per (?:\d+ )?minutes?) leaders?$", r"\1", body)
     me = "players"
     steps = []
     if split := re.search(rf" (?:in )?({SPLIT})$", body):
@@ -530,6 +559,61 @@ def _metrics(words, calendar, minimum):
     return None
 
 
+def _rating_group(grouping, direction, count, calendar):
+    rating = "def_rating" if grouping == "defenses" else "off_rating"
+    lower = (grouping == "defenses") == (direction == "top")
+    return dict(
+        name=grouping,
+        kind="ratings",
+        measures=[rating],
+        **calendar,
+        rank=dict(
+            column=rating, order="asc" if lower else "desc", top=int(count), within=["season"]
+        ),
+    )
+
+
+def _rated_opponents(text, notes, resolver):
+    match = re.fullmatch(
+        r"(?:(?:show |rank )?(.+?) )?(?:against|vs|versus) (?:the )?"
+        r"(top|bottom) (\d+) (defenses|offenses)\b(.*)",
+        text,
+    )
+    if not match:
+        return None
+    subject, direction, count, grouping, tail = match.groups()
+    if not subject or re.search(r"\b(?:who|players|averaged|averaging)\b", subject):
+        return None
+    leaders = re.search(r"\bleaders?\b", subject + tail)
+    tail = re.sub(r"\bleaders?\b", "", tail)
+    subject = re.sub(r"\bleaders?\b", "", subject).strip()
+    name, stat = subject, None
+    if m := re.fullmatch(rf"(?:(.+?) )?({STATISTIC}|stats)", subject):
+        name, stat = m.groups()
+    if leaders and name or not name and not stat:
+        raise Clarification("Which players and statistic should be ranked?")
+    rest, calendar, minimum = _scope(tail, notes)
+    if rest or calendar.pop("start_date") or calendar.pop("end_date"):
+        raise Unsupported("Use complete seasons for final opponent ratings.")
+    peers = _rating_group(grouping, direction, count, calendar)
+    columns = (
+        [_metric(stat)] if stat and stat != "stats" else ["avg_pts", "avg_reb", "avg_ast", "fg_pct"]
+    )
+    by = ["player", "season"] if calendar.get("end_season") else ["player"]
+    sample = _sample(
+        "against",
+        calendar,
+        columns,
+        minimum,
+        by=by,
+        player_ids=[_identity(name, resolver)] if name else None,
+        member=dict(stage=grouping, on=dict(season="season", opponent="team")),
+        rank=None if name else dict(column=columns[0], order="desc"),
+    )
+    notes.append("Using final team ratings per 100 possessions in each season, including ties.")
+    return [peers, sample]
+
+
 def _opponent_set(text, notes):
     """Break up season-count, rating and game thresholds before parsing calendar words."""
     condition = rf"(?:(?:at least )?\d+(?:\.\d+)?\+? {STATISTIC})"
@@ -566,17 +650,7 @@ def _opponent_set(text, notes):
     words, calendar, minimum = _scope(tail.removesuffix(" per season"), notes)
     if words or calendar.pop("start_date") or calendar.pop("end_date"):
         raise Unsupported("Use complete seasons for final opponent rankings.")
-    rating = "def_rating" if grouping == "defenses" else "off_rating"
-    lower = (grouping == "defenses") == (direction == "top")
-    peers = dict(
-        name=grouping,
-        kind="ratings",
-        measures=[rating],
-        **calendar,
-        rank=dict(
-            column=rating, order="asc" if lower else "desc", top=int(count), within=["season"]
-        ),
-    )
+    peers = _rating_group(grouping, direction, count, calendar)
     by = ["player", "season"]
     seasons = _sample(
         "qualifiers",
@@ -643,9 +717,15 @@ def _season_pair(text, notes, resolver):
         r"(?: (?:in )?(?:the )?(regular season|playoffs?|postseason))?",
         words,
     )
-    if not m:
-        return None
-    name, stat, competition = m.groups()
+    if m:
+        name, stat, competition = m.groups()
+    else:
+        name = re.sub(r" (?:in )?(?:the )?(regular season|playoffs?|postseason)$", "", words)
+        if not name or not resolver(name):
+            return None
+        competition = words[len(name) :].strip()
+        stat = "stats"
+        notes.append("Comparing season averages and pooled shooting percentages.")
     if stat in {"stats", "statistics"}:
         columns = named_columns(
             "", ["pts", "reb", "ast", "stl", "blk", "tov", "fg_pct", "fg3_pct", "ft_pct"]
@@ -693,6 +773,12 @@ def _named_measure(words, calendar, minimum, resolver):
     words = re.sub(r"^(?:what (?:are|is|was|were)|what's|show(?: me)?|compare) ", "", words)
     words = re.sub(r" (?:did|does) (.+?) (?:average|have|record)$", r" for \1", words)
     words = re.sub(
+        rf"\b({STATISTIC}) (?:in )?({SPLIT}) (vs|versus) (?:his |their )?"
+        r"(personal (?:average|baseline)|league average)$",
+        r"\1 \3 \4 in \2",
+        words,
+    )
+    words = re.sub(
         r"\b(?:his|their) (?:personal|season) (average|baseline)\b", r"personal \1", words
     )
     words = re.sub(r"\b(?:pts|scoring) share of team (?:pts|scoring)\b", "pts share", words)
@@ -710,6 +796,10 @@ def _named_measure(words, calendar, minimum, resolver):
         words,
     ):
         name, body = m[1], "players averaged a " + m[2] + m[3]
+    elif m := re.fullmatch(
+        rf"(median {STATISTIC}|standard deviation of {STATISTIC}) (.+?)({outcome})", words
+    ):
+        name, body = m[2].removeprefix("for "), m[1] + m[3]
     elif m := re.fullmatch(rf"({expr}) for (.+?)({outcome})", words):
         name, body = m[2], m[1] + m[3]
     elif m := re.fullmatch(rf"(.+?) ({expr}{outcome})", words):
@@ -734,36 +824,97 @@ def _named_measure(words, calendar, minimum, resolver):
 
 
 def _opponent_absence(words, calendar, minimum, resolver, notes):
-    """Compare two verified opposing samples, never the complement of an appearance."""
-    match = re.fullmatch(
-        rf"(?:compare )?(.+?) ({STATISTIC}) (?:in games )?(?:against|facing) (.+?) "
-        r"(?:vs|versus|compared (?:to|with)) (?:games )?(?:when|where) (.+?) "
-        r"(?:was|is) out(?: (?:in )?(wins|losses))?",
+    """Keep the club and the participant's side on both comparison samples."""
+    from nbatools.data.identity.entity_resolution import resolve_team
+    from nbatools.data.identity.teammates import participant_sides
+    from nbatools.interpretation.language import player_id
+    from nbatools.interpretation.subjects import club_id
+
+    prefix = rf"(?:compare )?(.+?) ({STATISTIC}) (?:in games )?(?:against|facing|vs) (.+?) "
+    tail = r"(?: (?:in )?(wins|losses))?"
+    baseline = "played"
+    against_team = re.fullmatch(prefix + r"with (?:and|vs|versus) without (.+?)" + tail, words)
+    if against_team:
+        subject, stat, club, other, outcome = against_team.groups()
+        if resolve_team(subject.removeprefix("the ")).is_confident:
+            return None
+        repeated = None
+    elif match := re.fullmatch(
+        prefix + r"(?:vs|versus|compared (?:to|with)) (?:games )?(?:when|where) (.+?) "
+        r"(?:was|is) out" + tail,
         words,
-    )
-    if not match:
-        return None
-    subject, stat, first, repeated, outcome = match.groups()
-    player, opponent = _identity(subject, resolver), _identity(first, resolver)
-    if player == opponent or (
-        repeated not in {"that opponent", "the opponent"}
-        and opponent != _identity(repeated, resolver)
     ):
-        raise Clarification("Name one scorer and the same opponent for both samples.")
+        subject, stat, first, repeated, outcome = match.groups()
+        if test := re.fullmatch(r"(.+?) when (.+?) (?:played|plays)", first):
+            club, other = test.groups()
+        elif test := re.fullmatch(r"(.+?) (?:in )?all (?:games|meetings)", first):
+            club, other, repeated = test[1], repeated, None
+            baseline = "all_meetings"
+        elif resolve_team(first.removeprefix("the ")).is_confident:
+            raise Clarification(
+                "Compare verified absences with all meetings or only games the opponent played?"
+            )
+        else:
+            club, other = None, first
+    else:
+        return None
+    side = "opponent"
+    role = re.match(r"^(opponent|teammate) ", other)
+    if role:
+        side = "team" if role[1] == "teammate" else "opponent"
+        other = other[role.end() :]
+    player, participant = _identity(subject, resolver), _identity(other, resolver)
+    if player == participant or (
+        repeated
+        and repeated not in {"that opponent", "the opponent", "he"}
+        and participant != _identity(repeated, resolver)
+    ):
+        raise Clarification("Name one scorer and the same participant for both samples.")
+    if club:
+        team = resolve_team(club.removeprefix("the "))
+        if not team.is_confident:
+            if against_team:
+                return None
+            raise Clarification("Which opposing team should both samples use?")
+        if not role:
+            sides = set()
+            if resolver is player_id and not calendar.get("end_season"):
+                sides = participant_sides(
+                    participant,
+                    calendar["season"],
+                    calendar["season_type"],
+                    player=player,
+                    team=None,
+                    opponents=[team.resolved],
+                )
+            if against_team and sides != {"opponent"}:
+                # Preserve the ordinary teammate split and its non-appearance definition.
+                return None
+            if len(sides) != 1:
+                raise Clarification("Is the other player a teammate or an opponent?")
+            side = sides.pop()
+        team_id = club_id(club, calendar["season"], calendar.get("end_season"), notes)
+        calendar = calendar | dict(opponent_ids=[team_id])
+    elif side == "team":
+        raise Clarification("Is the named player a teammate or an opponent?")
     column = _metric(stat)
 
     def sample(name, state):
+        steps = [dict(player_id=participant, side=side, state=state)] if state else []
         return _sample(
             name,
             calendar,
             [column],
             minimum,
             player_ids=[player],
-            steps=[dict(player_id=opponent, side="opponent", state=state), *_filter(outcome)],
+            steps=steps + _filter(outcome),
         )
 
-    notes.append("Played minus out. Out requires a verified absence on the opposing roster.")
-    return _pair(sample("out", "missed"), sample("played", "with"), column, "difference", None)
+    scope = "opposing" if side == "opponent" else "same team’s"
+    label = "All meetings" if baseline == "all_meetings" else "Played"
+    notes.append(f"{label} minus out. Out requires a verified absence on the {scope} roster.")
+    reference = sample(baseline, "with" if baseline == "played" else None)
+    return _pair(sample("out", "missed"), reference, column, "difference", None)
 
 
 def _league(words, calendar, minimum, notes):
@@ -777,6 +928,21 @@ def _league(words, calendar, minimum, notes):
         return None
     if minimum != 1:
         raise Clarification("Apply the minimum to individual players or the entire league?")
+    if m[2] in {"pace", "off_rating", "def_rating", "net_rating"}:
+        if m[1] == "player" or m[3] or calendar.get("start_date") or calendar.get("end_date"):
+            raise Unsupported("Use whole team seasons for league rating averages.")
+        column = m[2]
+        scope = {k: v for k, v in calendar.items() if k not in ("start_date", "end_date")}
+        ratings = dict(name="clubs", kind="ratings", measures=[column], **scope)
+        league = dict(
+            name="league",
+            kind="summary",
+            source="clubs",
+            by=["season"],
+            metrics=[dict(id=column, op="mean", column=column, weight="equal")],
+        )
+        notes.append("Each team has equal weight, using its reported full-season value.")
+        return StudyRequest(version="2", stages=[ratings, league]), tuple(notes)
     column = GAME_MEASURES[_metric(m[2])]
     if column.calculation not in {"average", "rate"}:
         raise Clarification("Choose an average or rate for the league sample.")
@@ -803,7 +969,7 @@ def team_history(text, resolver):
     """Group actual appearances by franchise, keeping separate stints together."""
     header = re.match(
         r"^(how many|which|what|list|show)(?: the)? (?:different |distinct |unique )?"
-        r"(teams?|clubs?|franchises?) ",
+        r"(teams?|clubs?|franchises?|seasons?) ",
         text,
     )
     if not header:
@@ -813,6 +979,8 @@ def team_history(text, resolver):
         r"face[ds]?|beat|defeat(?:ed)?|lose to|lost to)"
     )
     clause = text[header.end() :]
+    if header[2].startswith("season") and header[1] != "how many":
+        return None
     if not re.search(rf"\b{relation}\b", clause):
         return None
     notes = []
@@ -833,8 +1001,13 @@ def team_history(text, resolver):
     from nbatools.interpretation.subjects import club_id
 
     name, action = match[1].removeprefix("the "), match[2]
-    side = "team" if action.endswith((" for", " with", " on")) else "opponent"
-    if side == "opponent" and resolve_team(name).is_confident:
+    if header[2].startswith("season"):
+        if action not in {"play", "played"}:
+            raise Clarification("Whose seasons with an appearance should be counted?")
+        side = "season"
+    else:
+        side = "team" if action.endswith((" for", " with", " on")) else "opponent"
+    if side != "team" and resolve_team(name).is_confident:
         subject = "team"
         team = club_id(name, calendar["season"], calendar["end_season"], notes)
         ids = {"team_ids": [team]}
@@ -847,10 +1020,18 @@ def team_history(text, resolver):
     clubs = _sample(
         "clubs", calendar, ["games"], subject=subject, by=[subject, side], steps=steps, **ids
     )
+    if header[2] in {"team", "franchise", "club"} and clause.startswith("does ") and side == "team":
+        clubs["rank"] = dict(column="last_date", order="desc", top=1)
+        notes.append("Showing the latest verified appearance, which may predate a roster change.")
     stages = [clubs]
-    notes.append("Each franchise counts once, using appearances in the covered seasons.")
+    if side == "season":
+        clubs["name"] = "appearances"
+        notes.append("Each covered season with a verified appearance counts once.")
+    else:
+        notes.append("Each franchise counts once, using appearances in the covered seasons.")
     if header[1] == "how many":
-        stages.append(distinct_count("clubs", side, by=[subject], label="teams"))
+        label = "seasons" if side == "season" else "teams"
+        stages.append(distinct_count(clubs["name"], side, by=[subject], label=label))
     try:
         return StudyRequest(version="2", stages=stages), tuple(notes)
     except ValidationError as exc:
@@ -860,6 +1041,10 @@ def team_history(text, resolver):
 def study_line(text, resolver):
     """Only claim a whole analysis. Specialized existing syntax stays on its prior path."""
     from nbatools.interpretation.records import record_line
+    from nbatools.interpretation.samples import sample_question
+
+    if result := sample_question(text, resolver):
+        return result
 
     if result := record_line(text, resolver):
         return result
@@ -867,9 +1052,11 @@ def study_line(text, resolver):
         r"\b(?:share|per (?:\d+ )?minutes?|median|consistent|standard deviation|"
         r"percentiles?|league average|personal (?:average|baseline)|season average|"
         rf"(?:compare .+ |{SEASON} .*?)(?:vs|versus|and|compared|to) (?:in )?{SEASON}|"
-        r"gains?|increases?|difference|change|ratio|rest advantage|improvements?|went up|"
+        r"gains?|increases?|drops?|declines?|decreases?|difference|change|ratio|"
+        r"rest advantage|improvements?|went up|"
         r"improved|increased|raised|rose|regular season.*(?:playoffs?|postseason)|"
         r"averaged more .+ than|(?:playoffs?|postseason).*regular season|"
+        r"(?:against|facing|vs) .+ with (?:and|vs|versus) without|"
         r"(?:double|triple) double[s]?|(?:was|is) out|averag(?:e|ed|ing) .+ or|head to "
         r"head|defenses|offenses|stretch|appearances?|running|reach|reaching|team "
         r"games|team (?:first|last)|career games?|calendar days|reached|hit|crossing|crossed|"
@@ -886,6 +1073,7 @@ def study_line(text, resolver):
         stages = (
             history_line(canonical, notes, resolver)
             or _opponent_set(canonical, notes)
+            or _rated_opponents(canonical, notes, resolver)
             or _comparison(canonical, notes)
             or _season_pair(canonical, notes, resolver)
             or _named_comparison(canonical, notes, resolver)
@@ -894,6 +1082,12 @@ def study_line(text, resolver):
             words, calendar, minimum = _scope(canonical, notes)
             if re.search(r"\baverag(?:e|ed|es|ing) (?:a )?(?:double|triple)_double\b", words):
                 words, calendar = _milestone_scope(words, calendar, notes)
+                number = "two" if "double_double" in words else "three"
+                notes.append(
+                    f"At least 10 per game in {number} of points, rebounds, assists, steals "
+                    f"and blocks, across at least {minimum} qualifying "
+                    + ("appearance." if minimum == 1 else "appearances.")
+                )
             if league := _league(words, calendar, minimum, notes):
                 return league
             if m := re.fullmatch(

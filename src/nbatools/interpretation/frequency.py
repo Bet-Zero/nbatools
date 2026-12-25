@@ -26,16 +26,22 @@ def frequency_question(text, parse):
     else:
         return None
     body = re.sub(r"\bat home\b", "home", body)
+    if re.fullmatch(r".+? (?:miss(?:ed|es)?|sit out) games?\b.*", body):
+        return _missed(body, parse)
     victory = re.fullmatch(
         r"(.+?) (?:win|won|winners|victorious)"
-        r"((?: (?:in|with|without|against|on|at|during|when|over|this|last|home)\b.*)?)",
+        r"((?: (?:in|with|without|against|on|at|during|when|over|this|last|home|"
+        r"(?:19|20)\d\d)\b.*)?)",
         body,
     )
     if victory:
         venue = re.fullmatch(r"(?:the )?(home|away|road) teams?", victory[1])
         subject = "team " + venue[1] if venue else victory[1]
         q, notes = parse(subject + " win percentage" + victory[2])
-        if venue:
+        # A frequency has one denominator across qualifying team sides.
+        # "By team" and "each team" retain separate denominators.
+        collective = re.fullmatch(r"(?:the )?(?:nba )?teams", victory[1])
+        if (venue or collective) and not re.search(r"\bby team\b", body):
             if (
                 type(q) is not PlayerGameRequest
                 or q.subject != "team"
@@ -46,6 +52,7 @@ def frequency_question(text, parse):
             ):
                 raise Clarification("Choose a specific venue and the scope of the team record.")
             q = PlayerGameRequest.model_validate(q.model_dump() | dict(group_by="all", rank=None))
+            notes = (*notes, "One win rate across all qualifying team games.")
         return q, notes
     body = re.sub(
         r"\b(?:put up|register|record|notch|reach|post)\b(?= (?:at |over |\d))", "have", body
@@ -70,6 +77,83 @@ def frequency_question(text, parse):
             raise Clarification("State the event first and the qualifying games after it.")
     q, notes = parse("how many times did " + body)
     return _frequency_study(q, count), notes
+
+
+def _missed(body, parse):
+    """Count only games with evidence of a rostered absence or an appearance."""
+    from nbatools.engine.models import Presence
+
+    body = re.sub(r"\b(?:miss(?:ed|es)?|sit out) games?\b", "miss", body)
+    request, notes = parse("how many games did " + body)
+    if (
+        type(request) is not PlayerGameRequest
+        or request.calculation != "count"
+        or request.subject != "team"
+        or request.groups != ()
+        or len(request.steps) != 1
+        or not isinstance(request.steps[0], Presence)
+        or request.steps[0].state != "missed"
+        or request.steps[0].side != "team"
+        or request.steps[0].reason is not None
+        or request.split_by_player
+        or request.rank
+        or request.limit
+        or request.period
+        or request.sequence
+        or request.minimum != 1
+        or request.game_ids
+    ):
+        raise Clarification("Name one player and a season for the share of games missed.")
+    stages = []
+    for name, state in (("missed", "missed"), ("played", "with")):
+        stages.extend(
+            [
+                dict(
+                    name=name + "_games",
+                    kind="games",
+                    season=request.season,
+                    end_season=request.end_season,
+                    season_type=request.season_type,
+                    subject="team",
+                    start_date=request.start_date,
+                    end_date=request.end_date,
+                    team_ids=request.team_ids,
+                    opponent_ids=request.opponent_ids,
+                    steps=[dict(player_id=request.steps[0].player_id, state=state)],
+                    by=["team", "game"],
+                    measures=["games"],
+                ),
+                dict(
+                    name=name,
+                    kind="summary",
+                    source=name + "_games",
+                    by=[],
+                    count_empty=True,
+                    metrics=[dict(id="games", op="count")],
+                ),
+            ]
+        )
+    stages.append(
+        dict(
+            name="frequency",
+            kind="match",
+            left="played",
+            right="missed",
+            on=[],
+            having=[dict(column="eligible", op="gt", value=0)],
+            compute=[
+                dict(id="eligible", op="sum", args=["missed.games", "played.games"]),
+                dict(id="miss_rate", op="share", args=["missed.games", "eligible"]),
+            ],
+        )
+    )
+    try:
+        return StudyRequest(version="2", stages=stages), (
+            *notes,
+            "The denominator includes played games and verified rostered absences.",
+        )
+    except ValidationError as exc:
+        raise Unsupported("A missed-game rate needs a verified roster sample.") from exc
 
 
 def _checks(condition):
@@ -148,7 +232,22 @@ def _frequency_study(q: PlayerGameRequest | StudyRequest, count: int | None):
             and s.stat == "pts"
         )
     ][:count]
-    if not events or any(isinstance(s, Logic) for s in q.steps):
+    logic = [s for s in q.steps if isinstance(s, Logic)]
+    any_event = False
+    selected = events
+    if logic:
+        if (
+            len(logic) != 1
+            or logic[0].op != "or"
+            or count is not None
+            or events
+            or not all(isinstance(c, Threshold) for c in logic[0].conditions)
+        ):
+            raise Clarification("Separate the qualifying sample from the alternative events.")
+        selected = logic
+        events = logic[0].conditions
+        any_event = True
+    if not events:
         raise Clarification("Specify a single threshold or a set of required per-game thresholds.")
     # Achievement flags are already 0/1 per appearance. Their mean is
     # the fraction of games, not the category-averages milestone.
@@ -170,6 +269,8 @@ def _frequency_study(q: PlayerGameRequest | StudyRequest, count: int | None):
     measures, tests = [], []
     for event in events:
         key, checks = _checks(event)
+        if any_event and len(checks) != 1:
+            raise Clarification("Use one cutoff per alternative in this frequency.")
         if key not in measures:
             measures.append(key)
         tests.extend(checks)
@@ -191,20 +292,31 @@ def _frequency_study(q: PlayerGameRequest | StudyRequest, count: int | None):
         kind="games",
         name="appearances" if q.subject == "player" else "team_games",
         by=[*q.groups, "game"],
-        steps=[s for s in q.steps if all(s is not e for e in events)],
+        steps=[s for s in q.steps if all(s is not e for e in selected)],
         measures=measures,
         **selection,
     )
     return _rate(
-        source, tests, q.groups, minimum=q.minimum, eligible=dict(column="games", op="eq", value=1)
+        source,
+        tests,
+        q.groups,
+        minimum=q.minimum,
+        eligible=dict(column="games", op="eq", value=1),
+        any_event=any_event,
     )
 
 
-def _rate(source, tests, groups, *, eligible, minimum=1, stages=()):
+def _rate(source, tests, groups, *, eligible, minimum=1, stages=(), any_event=False):
     calculations = []
     if len(tests) > 1:
         calculations.append(dict(id="criteria_met", op="count_if", tests=tests))
-        tests = [dict(column="criteria_met", op="eq", value=len(tests))]
+        tests = [
+            dict(
+                column="criteria_met",
+                op="ge" if any_event else "eq",
+                value=1 if any_event else len(tests),
+            )
+        ]
     calculations.extend(
         [
             dict(id="matched", op="count_if", tests=tests),

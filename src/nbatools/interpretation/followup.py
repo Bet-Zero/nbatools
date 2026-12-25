@@ -6,7 +6,7 @@ from pydantic import ValidationError
 
 from nbatools.data.identity.entity_resolution import player_identity_context
 from nbatools.engine.models import Last, Presence, Teams, Threshold, walk_conditions
-from nbatools.engine.study.models import Games, StudyRequest, Summary
+from nbatools.engine.study.models import Games, Ratings, StudyRequest, Summary
 from nbatools.interpretation.language import (
     Clarification,
     Unsupported,
@@ -18,9 +18,69 @@ from nbatools.interpretation.measures import canonicalize, extract_conditions
 from nbatools.interpretation.subjects import _RESERVED, opponent_id
 
 
+def _change(query):
+    text = question_words(normalize(query))
+    if not text or len(text.split()) > 128 or "@" in text:
+        raise Clarification("Give one change to the previous question.")
+    words = re.sub(r"^(?:what about|how about|switch to|change to) ", "", text)
+    words = words.removesuffix(" instead")
+    return words, words != text
+
+
+def _replacement(words, previous, resolver):
+    if words in _RESERVED:
+        raise Clarification("Give the full name of the replacement player.")
+    with player_identity_context():
+        if resolver is player_id and not previous.end_season:
+            pid = player_id(words, season=previous.season)
+        else:
+            pid = resolver(words)
+    if not pid:
+        raise Clarification("Give the full name of the replacement player.")
+    return pid
+
+
+_COMPETITION = re.compile(r"(?:in )?(?:the )?(?:playoffs?|postseason|regular season)")
+
+
+def _refine_rating(previous, source, query, resolver):
+    words, replace = _change(query)
+    data = previous.model_dump()
+    stage = data["stages"][0]
+    if _COMPETITION.fullmatch(words):
+        stage["season_type"] = "Regular Season" if words.endswith("regular season") else "Playoffs"
+    elif replace and source.rank and source.rank.focus_id:
+        from nbatools.interpretation.subjects import club_id
+
+        stage["rank"]["focus_id"] = club_id(words, source.season, source.end_season, [])
+    elif replace and len(source.player_ids or ()) == 1:
+        stage["player_ids"] = [_replacement(words, source, resolver)]
+    else:
+        raise Unsupported(
+            "Published ratings cover a full season. Change the subject or competition."
+        )
+    return StudyRequest.model_validate(data), ()
+
+
+def _game_frequency(source, summary):
+    """A rate of per-game events keeps each test on its original game."""
+    events = {item.id for item in source.compute if item.op == "count_if"}
+    return (
+        source.groups == (*summary.by, "game")
+        and not source.rank
+        and all(metric.op == "sum" and metric.column in events for metric in summary.metrics)
+    )
+
+
 def _refine_study(previous, query, resolver):
     """Apply an edit to one unambiguous source, preserving the qualifying calculation."""
     source, *tail = previous.stages
+    if (
+        isinstance(source, Ratings)
+        and not tail
+        and (source.player_ids or source.rank and source.rank.focus_id)
+    ):
+        return _refine_rating(previous, source, query, resolver)
     if (
         not isinstance(source, Games)
         or source.window
@@ -33,19 +93,38 @@ def _refine_study(previous, query, resolver):
         and (
             not isinstance(tail[0], Summary)
             or tail[0].source != source.name
-            or any(m.op != "distinct" for m in tail[0].metrics)
+            or (
+                any(m.op != "distinct" for m in tail[0].metrics)
+                and not _game_frequency(source, tail[0])
+            )
         )
     ):
         raise Clarification("Which sample or comparison step should change?")
     selection = source.selection()
+    focus = source.rank and source.rank.focus_id
+    if focus:
+        # Expose the named subject to the usual replacement and conflict
+        # checks, then keep the other peers in the source for ranking.
+        target = source.subject + "_ids"
+        selection = selection.model_copy(update={target: (focus,)})
+    frequency = tail and _game_frequency(source, tail[0])
+    if frequency:
+        # Refine the denominator grouping. The event is still evaluated
+        # once per game before counts are rolled up to that grouping.
+        selection = selection.model_copy(update={"group_by": tail[0].by})
     changed, notes = refine(selection, query, resolver=resolver)
     data = previous.model_dump()
     stage = data["stages"][0]
     stage.update(changed.model_dump(include={"player_ids", "season_type", "opponent_ids", "steps"}))
+    if focus:
+        stage[target] = None
+        stage["rank"]["focus_id"] = getattr(changed, target)[0]
     if changed.groups != selection.groups:
-        if any(s.rank and (s.rank.top or s.rank.within) for s in previous.stages):
+        if focus:
+            stage["rank"]["within"] = [key for key in changed.groups if key != source.subject]
+        elif any(s.rank and (s.rank.top or s.rank.within) for s in previous.stages):
             raise Clarification("Group qualifying games or split the existing ranks?")
-        stage["by"] = changed.groups
+        stage["by"] = (*changed.groups, "game") if frequency else changed.groups
         if tail:
             # A count by month needs the month in both the qualifying
             # population and the final count, without changing its unit.
@@ -64,16 +143,12 @@ def refine(previous, query, *, resolver=player_id):
         return _refine_study(previous, query, resolver)
     if previous.matchup or previous.basis != "game":
         raise Unsupported("Edit the paired or event sample directly to keep its evidence scope.")
-    text = question_words(normalize(query))
-    if not text or len(text.split()) > 128 or "@" in text:
-        raise Clarification("Give one change to the previous question.")
+    words, replace = _change(query)
     notes = []
-    words = re.sub(r"^(?:what about|how about|switch to|change to) ", "", text)
-    words = words.removesuffix(" instead")
     data = previous.model_dump()
     conditions = list(walk_conditions(previous.steps))
     window = any(isinstance(s, Last) for s in conditions)
-    if re.fullmatch(r"(?:in )?(?:the )?(?:playoffs?|postseason|regular season)", words):
+    if _COMPETITION.fullmatch(words):
         if previous.game_ids or previous.start_date or previous.end_date:
             raise Clarification("Which dates or games should apply in the new competition?")
         if words.endswith("regular season") and (
@@ -108,7 +183,7 @@ def refine(previous, query, *, resolver=player_id):
             previous.subject != "player" or len(previous.player_ids or ()) != 1
         ):
             raise Clarification("Which player should meet the condition?")
-        rest, predicates = extract_conditions(canonicalize(match[2]))
+        rest, predicates = extract_conditions(canonicalize(match[2]), notes=notes)
         if rest != "!" or len(predicates) != 1 or "stat" not in predicates[0]:
             raise Unsupported("Give one game statistic and threshold for this follow-up.")
         predicate = predicates[0]
@@ -132,20 +207,12 @@ def refine(previous, query, *, resolver=player_id):
             raise Clarification("Apply this condition before or after selecting recent games?")
         else:
             data["steps"] = [*data["steps"], predicate]
-    elif text != words:
+    elif replace:
         if previous.subject != "player" or len(previous.player_ids or ()) != 1:
             raise Clarification("Which player should be replaced?")
-        if words in _RESERVED:
-            raise Clarification("Give the full name of the replacement player.")
-        with player_identity_context():
-            if resolver is player_id and not previous.end_season:
-                pid = player_id(words, season=previous.season)
-            else:
-                pid = resolver(words)
-        if (
-            not pid
-            or pid == previous.split_by_player
-            or any(isinstance(s, Presence) and s.player_id == pid for s in conditions)
+        pid = _replacement(words, previous, resolver)
+        if pid == previous.split_by_player or any(
+            isinstance(s, Presence) and s.player_id == pid for s in conditions
         ):
             raise Clarification("Name a player distinct from the participation conditions.")
         data["player_ids"] = [pid]

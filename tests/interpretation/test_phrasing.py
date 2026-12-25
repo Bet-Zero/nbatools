@@ -286,8 +286,13 @@ def test_occurrences_keep_their_eligible_games():
     assert city.stages[0].by == ("team", "game")
     assert city.stages[0].steps[0].venue == "home"
     assert city.stages[0].compute[0].tests[0].op == "gt"
+    either = read("How often did Avery have 20+ points or more than 6 assists?")
+    checks, indicator, eligible = either.stages[0].compute
+    assert checks.tests == both.stages[0].compute[0].tests
+    assert (indicator.tests[0].op, indicator.tests[0].value) == ("ge", 1)
+    assert eligible.tests[0].column == "games"
     with pytest.raises((Clarification, Unsupported)):
-        read("How often did Avery have 20+ points or more than 6 assists?")
+        read("How often did Avery have 20+ points or more than 6 assists and 4 steals?")
     assert read("How many times did Avery score 20+?").calculation == "count"
 
 

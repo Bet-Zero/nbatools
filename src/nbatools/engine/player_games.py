@@ -9,7 +9,8 @@ import pandas as pd
 
 from nbatools.data.basketball import POPULATION, SERIES, attach, franchise_population
 from nbatools.data.box_index import prefetch_seasons
-from nbatools.data.data_source import data_generation_context
+from nbatools.data.data_source import data_generation_context, data_source_cache_key
+from nbatools.data.dataframe_cache import FRAME_CACHE
 from nbatools.data.participation.membership import MembershipEvidence
 from nbatools.data.period_samples import PeriodCache, PeriodLimit, period_rows
 from nbatools.data.player_games import (
@@ -155,6 +156,42 @@ def read_games(
     request: AnalysisRequest, fields: set[str], *, period_cache=None, action_detail=False
 ) -> GameSource:
     """Read the same verified game evidence for a named sample."""
+    if (
+        request.subject == "player"
+        and request.player_ids
+        and request.end_season
+        and int(request.end_season[:4]) - int(request.season[:4]) >= 8
+        and request.basis == "game"
+        and not (request.period or request.steps or request.split_by_player or action_detail)
+    ):
+        # A long scan evicts earlier seasons from the bounded frame cache
+        # before a drill or second page can reuse them. Keep only the named
+        # rows from the same verified read, never a result or a rank. Presence
+        # tests need separate full-season membership evidence and stay outside.
+        def history():
+            source = _execute(request, source_fields=fields, retain_seasons=False)
+            part = source.season
+            rows = part.rows
+            rows.attrs["history"] = (
+                part.generation,
+                part.cutoff,
+                part.ongoing,
+                part.clock_note,
+                source.notes,
+            )
+            return rows
+
+        with data_generation_context():
+            key = (
+                "player-history",
+                data_source_cache_key(),
+                request.model_dump_json(),
+                tuple(sorted(fields)),
+            )
+            rows = FRAME_CACHE.get_or_load(key, history).copy()
+            generation, cutoff, ongoing, note, notes = rows.attrs.pop("history")
+            part = PlayerSeason(generation, cutoff, rows, ongoing, note)
+            return GameSource(part, rows, MembershipEvidence(set()), notes)
     return _execute(
         request, source_fields=fields, period_cache=period_cache, action_detail=action_detail
     )
@@ -179,6 +216,7 @@ def _execute(
     source_fields=None,
     period_cache=None,
     action_detail=False,
+    retain_seasons=True,
 ):
     """Read only the pinned generation across the entire calculation."""
     with data_generation_context():
@@ -331,9 +369,10 @@ def _execute(
 
         missing_games = set(request.game_ids or ())
         prefetch_seasons(start, end, request.season_type)
+        scan = {} if retain_seasons else {"retain": False}
         for year in range(start, end + 1):
             remaining_query_work()
-            part = load_player_season(int_to_season(year), request.season_type)
+            part = load_player_season(int_to_season(year), request.season_type, **scan)
             history.add(part)
             if part.clock_note and (
                 team_clock

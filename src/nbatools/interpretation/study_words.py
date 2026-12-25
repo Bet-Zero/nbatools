@@ -87,6 +87,7 @@ def _comparison_words(text):
     post = r"(?:playoffs?|postseason)"
     regular = r"(?:the )?regular season"
     against = r"(?:vs|versus|compared (?:with|to)|and)"
+    text = re.sub(r"\b(improvement|improvements) in\b", r"increase in", text)
     text = _improvement(text)
     # Retain a shared quarter or half unit on the second ordinal.
     text = re.sub(

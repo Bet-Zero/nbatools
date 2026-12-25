@@ -122,6 +122,13 @@ def allowed_measure(text: str):
         r"\1 allowed",
         text,
     )
+    # In "opponents' FG% vs A", A is the defense whose games we need.
+    text = re.sub(
+        rf"^(?:the )?opponents? ({stat}) (?:against|vs|versus|facing)\b",
+        r"\1 allowed for",
+        text,
+    )
+    text = re.sub(rf"\bopponents? ({stat})\b", r"\1 allowed", text)
     hit = re.search(rf"\b({stat}) (?:allowed|conceded|given up)\b", text)
     if not hit:
         return text, None
@@ -222,9 +229,10 @@ def canonicalize(text: str) -> str:
         text,
     )
 
+    text = re.sub(r"\b(\d+(?:\.\d+)?%\+?) shooting games\b", r"games shooting \1", text)
     text = re.sub(
-        rf"\b(?:shoots?|shot|shooting) ((?:(?:{COMPARISON}) )?{NUMBER}%\+?)"
-        r"(?=$| (?:and|or|in|at home|against)\b)",
+        rf"\b(?:shoots?|shot|shooting) ((?:(?:{COMPARISON}) )?\d+(?:\.\d+)?%\+?)"
+        r"(?=$| (?:and|or|in|at home|against|(?:19|20)\d\d|this|last|home|away)\b)",
         r"shoot \1 from the field",
         text,
     )
@@ -376,7 +384,7 @@ def extract_attempt_floor(text: str):
     return (text, *floors[0]) if floors else (text, None, None)
 
 
-def extract_conditions(text: str, *, period: str | None = None):
+def extract_conditions(text: str, *, period: str | None = None, notes: list[str] | None = None):
     """Replace each threshold with an ordered marker, preserving its owner and connectives."""
 
     def margin(m):
@@ -398,7 +406,7 @@ def extract_conditions(text: str, *, period: str | None = None):
     text = re.sub(
         rf"\b(?:score|scored|scoring) (?:(?:{COMPARISON}) )?{NUMBER}(?:\+| or more| or fewer)?"
         r"(?=$| (?:each|and|or(?! more| fewer)|in|on|with|without|against|vs|"
-        r"when|where|per|while|@end|@[ac]\d+)\b)",
+        r"when|where|per|while|home|away|road|@recent|@end|@[ac]\d+)\b)",
         lambda m: m[0] + " pts",
         text,
     )
@@ -418,12 +426,21 @@ def extract_conditions(text: str, *, period: str | None = None):
         text,
     )
     conditions = []
+    implicit_minimum = False
     for m in _CONDITION.finditer(text):
         if re.search(r"\b(?:averaging|averages?|averaged|total) $", text[: m.start()]) or text[
             m.end() :
         ].startswith(" per game"):
             raise Clarification("Do you mean a game threshold or a group average?")
-        conditions.append(_condition(m))
+        condition = _condition(m)
+        if not (m[2] or m[4] or m[6]) and condition.get("min_value", 0) > 0:
+            implicit_minimum = True
+        conditions.append(condition)
+    if notes is not None and implicit_minimum:
+        notes.append(
+            "A game threshold without a comparison means at least that much. "
+            "Say exactly to require equality."
+        )
     remaining = _CONDITION.sub("!", text)
     remaining = re.sub(
         r"(?<=!) (and|or) (?:had|recorded|with|has|have|in) (?=!)",

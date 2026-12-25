@@ -3,10 +3,35 @@
 import re
 
 from nbatools.data.player_games import BOX
-from nbatools.engine.models import PlayerGameRequest, walk_conditions
-from nbatools.engine.study.models import Games, StudyRequest
+from nbatools.data.ratings import RATINGS
+from nbatools.engine.models import PlayerGameRequest, Presence, walk_conditions
+from nbatools.engine.study.models import Games, Match, StudyRequest
 from nbatools.interpretation.language import Clarification, Unsupported
 from nbatools.statistics.studies import GAME_MEASURES
+
+
+def _has_presence_split(request):
+    if isinstance(request, PlayerGameRequest):
+        return request.split_by_player is not None
+    if len(request.stages) != 3:
+        return False
+    a, b, comparison = request.stages
+    if not (
+        isinstance(a, Games)
+        and isinstance(b, Games)
+        and isinstance(comparison, Match)
+        and {comparison.left, comparison.right} == {a.name, b.name}
+        and a.steps
+        and b.steps
+        and isinstance(a.steps[0], Presence)
+        and isinstance(b.steps[0], Presence)
+    ):
+        return False
+    # Require identical samples except for the named participant's state.
+    x, y = a.steps[0], b.steps[0]
+    return {x.state, y.state} == {"with", "missed"} and a.model_copy(
+        update={"name": b.name, "steps": (x.model_copy(update={"state": y.state}), *a.steps[1:])}
+    ) == b
 
 
 def verify_meaning(text: str, request: PlayerGameRequest | StudyRequest) -> None:
@@ -40,9 +65,7 @@ def verify_meaning(text: str, request: PlayerGameRequest | StudyRequest) -> None
         s.start_date or s.end_date for s in sources
     ):
         raise Clarification("Which game date should apply to this sample?")
-    if re.search(r"\bwith (?:and|vs|versus) without\b", text) and not (
-        isinstance(request, PlayerGameRequest) and request.split_by_player
-    ):
+    if re.search(r"\bwith (?:and|vs|versus) without\b", text) and not _has_presence_split(request):
         raise Clarification("Which player should define the with and without groups?")
     if (
         re.search(r"\b(?:career|season) (?:high|low)s?\b", text)
@@ -125,6 +148,85 @@ def count_stat_lines(request):
     return StudyRequest(version="2", stages=[sample, distinct_count("qualifying", request.subject)])
 
 
+def _minimums(request, by, initial=()):
+    minimums = list(initial)
+    if request.minimum > 1:
+        minimums.append(dict(stat="games", minimum=request.minimum, by=by))
+    if request.min_attempts:
+        from nbatools.engine.summary import ATTEMPTS
+
+        minimums.append(dict(stat=ATTEMPTS[request.metric], minimum=request.min_attempts, by=by))
+    return minimums
+
+
+def league_position(request):
+    """A named rank needs all peers through qualification and ranking."""
+    if not isinstance(request, PlayerGameRequest):
+        raise Unsupported("League positions require a single game sample or season rating.")
+    subject = request.subject
+    ids = request.team_ids if subject == "team" else request.player_ids
+    if (
+        not ids
+        or len(ids) != 1
+        or request.groups != (subject,)
+        or subject == "player"
+        and request.team_ids
+        or request.limit
+    ):
+        raise Clarification("Which player or team should be ranked against the league?")
+    if request.metric in RATINGS:
+        source = _source(request)
+        source.pop(subject + "_ids")
+        rank = dict(order=request.rank, focus_id=ids[0])
+        if (
+            subject != "team"
+            or request.steps
+            or request.minimum > 1
+            or any(v for k, v in source.items() if k not in {"season", "season_type", "subject"})
+        ):
+            raise Unsupported("League rating positions require one complete team season.")
+        stage = dict(
+            name="standings",
+            kind="ratings",
+            season=request.season,
+            season_type=request.season_type,
+            measures=[request.metric],
+            rank=dict(**rank, column=request.metric, within=["season"]),
+        )
+        return StudyRequest(version="2", stages=[stage])
+    return ranked_boxes(request, focus=ids[0])
+
+
+def ranked_boxes(request, *, focus=None):
+    """Apply each floor to the grouping being ranked before any display restriction."""
+    if not isinstance(request, PlayerGameRequest):
+        raise Unsupported("Use a single box measure for these ranked groups.")
+    measure = next(
+        (
+            key
+            for key, field in GAME_MEASURES.items()
+            if (field.metric, field.calculation) == (request.metric, request.calculation)
+        ),
+        None,
+    )
+    if not measure:
+        raise Unsupported("Choose a box average, total or rate to rank these groups.")
+    source = _source(request)
+    if focus:
+        source.pop(request.subject + "_ids")
+    stage = dict(
+        **source,
+        name="standings",
+        kind="games",
+        by=request.groups,
+        steps=request.steps,
+        minimums=_minimums(request, request.groups),
+        measures=[measure],
+        rank=dict(**_rank(request, measure), focus_id=focus),
+    )
+    return StudyRequest(version="2", stages=[stage])
+
+
 def first_games(request, steps, cut, *, career=False, measures=None):
     """Keep the qualifying games on one side of the cut and later tests on the other."""
     metric = request.metric
@@ -145,14 +247,8 @@ def first_games(request, steps, cut, *, career=False, measures=None):
     by = list(request.groups)
     if request.calculation == "games" and "game" not in by:
         by.append("game")
-    minimums = list(request.analysis.minimums) if measures else []
     floor_by = [request.subject] + (["season"] if "season" in by else [])
-    if request.minimum > 1:
-        minimums.append(dict(stat="games", minimum=request.minimum, by=floor_by))
-    if request.min_attempts:
-        from nbatools.engine.summary import ATTEMPTS
-
-        minimums.append(dict(stat=ATTEMPTS[metric], minimum=request.min_attempts, by=floor_by))
+    minimums = _minimums(request, floor_by, request.analysis.minimums if measures else ())
     reset = "career" if career else "season" if "season" in by else "sample"
     stage = dict(
         **_source(request),

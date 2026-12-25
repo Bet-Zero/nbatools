@@ -31,6 +31,9 @@ def extract_sequence(text: str, notes: list[str]):
         text = re.sub(r"\bcoldest\b", "lowest", text)
         return text, dict(sequence="rolling", width=width, overlap=overlap), None
     text = re.sub(r"\b(?:most|longest) (?:straight|consecutive)\b", "longest streak of", text)
+    text, consecutive = re.subn(
+        r"\b(?:consecutive|straight) ((?:double|triple)_double)\b", r"streaks of \1", text
+    )
     if not re.search(rf"\b{_RUN}\b", text):
         return text, {}, None
     text, implicit = re.subn(
@@ -65,6 +68,9 @@ def extract_sequence(text: str, notes: list[str]):
         return " "
 
     text = _LENGTH.sub(length, text)
+    if consecutive and not lengths:
+        lengths.append(2)
+        notes.append("Consecutive achievements require at least two appearances in a row.")
     if lengths:
         notes.append("Count each maximal run at least this long once.")
     return text, dict(sequence=sequence), unique(lengths, "Choose one minimum streak length.")
