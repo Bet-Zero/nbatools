@@ -73,8 +73,9 @@ it("keeps recent English completions local and suppresses them when history is o
   expect(input).toHaveValue(words);
   await user.click(screen.getByRole("button", { name: "Clear query" }));
   await user.click(screen.getByRole("button", { name: "Preferences" }));
+  await user.click(screen.getByRole("button",{name:"Search",pressed:false}));
   await user.click(screen.getByLabelText("Keep recent searches"));
-  await user.click(screen.getByRole("button", { name: "Preferences" }));
+  await user.click(screen.getByRole("button", { name: "Done" }));
   await user.click(input);
   expect(
     screen.getAllByRole("option").every((o) => !o.textContent?.includes(words)),

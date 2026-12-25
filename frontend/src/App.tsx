@@ -57,6 +57,7 @@ export default function App() {
   const [editing, retain] = useState<string>();
   const [original, preserve] = useState<string>();
   const [drawer, show] = useState("");
+  const [statusTarget, setStatusTarget] = useState<HTMLDivElement | null>(null);
   const [notice, notify] = useState("");
   const [online, setOnline] = useState<boolean | null>(null);
   const [draft, setDraft] = useState(
@@ -439,8 +440,8 @@ export default function App() {
         }
         status={
           online && (
-            <div hidden={drawer !== "Preferences"}>
-              <FreshnessStatus report={report} />
+            <div hidden>
+              <FreshnessStatus report={report} target={statusTarget} />
             </div>
           )
         }
@@ -689,7 +690,23 @@ export default function App() {
                 Preferences are available for this session only.
               </p>
             )}
-            {drawer === "Preferences" && <Preferences />}
+            {drawer === "Preferences" && (
+              <Preferences
+                close={() => show("")}
+                recent={
+                  history.history[0]?.caption || history.history[0]?.query
+                }
+                preview={
+                  current &&
+                  !("view" in current) &&
+                  current.complete &&
+                  current.drill == null
+                    ? current
+                    : undefined
+                }
+                status={online ? setStatusTarget : undefined}
+              />
+            )}
             {!drawer && saved.blocked && (
               <p role="alert">
                 Saved changes are session-only. Export a backup from Saved

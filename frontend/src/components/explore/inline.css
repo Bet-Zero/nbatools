@@ -526,20 +526,6 @@
 :root[data-density="Roomy"] .explore tbody :is(td, th) {
   height: 64px;
 }
-.preferences {
-  max-width: 580px;
-  margin: 0 auto 16px;
-}
-.preferences h3 {
-  border-bottom: 1px solid var(--line);
-  padding-bottom: 6px;
-}
-.preferences input[type="checkbox"] {
-  width: 20px;
-  height: 20px;
-  accent-color: var(--accent);
-}
-
 /* Ranked rows */
 .board tbody th,
 .board thead th:nth-child(2) {

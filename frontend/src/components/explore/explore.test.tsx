@@ -22,26 +22,47 @@ it("persists theme-specific colors and resets preferences independently of saved
   function Form() {
     return (
       <Settings.Provider value={usePreferences()}>
-        <Preferences />
+        <Preferences close={() => {}} />
       </Settings.Provider>
     );
   }
   const ui = render(<Form />);
-  fireEvent.click(screen.getByLabelText("Team colors on Black"));
-  fireEvent.change(screen.getByLabelText("Theme"), {
-    target: { value: "Light" },
-  });
-  expect(screen.getByLabelText("Team colors on Light")).toBeChecked();
+  const pick = (name: string) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+  const tone = () => screen.getByRole("switch", { name: "Use team colors" });
+  fireEvent.click(tone());
+  pick("Light");
+  expect(tone()).toBeChecked();
+  pick("Results");
+  pick("50");
+  pick("Roomy");
+  pick("Search");
+  pick("Nothing");
   ui.unmount();
   render(<Form />);
-  expect(screen.getByLabelText("Theme")).toHaveValue("Light");
-  fireEvent.change(screen.getByLabelText("Theme"), {
-    target: { value: "Black" },
-  });
-  expect(screen.getByLabelText("Team colors on Black")).not.toBeChecked();
-  fireEvent.click(screen.getByText("Reset preferences"));
-  fireEvent.click(screen.getByText("Confirm reset preferences only"));
-  expect(screen.getByLabelText("Team colors on Black")).toBeChecked();
+  expect(
+    screen.getByRole("button", { name: "Light", pressed: true }),
+  ).toBeVisible();
+  pick("Black");
+  expect(tone()).not.toBeChecked();
+  pick("Results");
+  expect(
+    screen.getByRole("button", { name: "50", pressed: true }),
+  ).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Roomy", pressed: true }),
+  ).toBeVisible();
+  pick("Search");
+  expect(
+    screen.getByRole("button", { name: "Nothing", pressed: true }),
+  ).toBeVisible();
+  pick("Restore defaults");
+  pick("Confirm reset preferences only");
+  expect(
+    screen.getByRole("button", { name: "Examples", pressed: true }),
+  ).toBeVisible();
+  pick("Appearance");
+  expect(tone()).toBeChecked();
   expect(localStorage.getItem("nbatools_saved_queries_v1")).toBe("saved");
   localStorage.clear();
 });

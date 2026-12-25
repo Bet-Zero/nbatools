@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useId, useState } from "react";
 import { fetchFreshness } from "../api/client";
 import type { FreshnessResponse, FreshnessStatusValue } from "../api/types";
@@ -70,6 +71,8 @@ function normalizeFreshness(data: FreshnessResponse): FreshnessResponse {
 }
 
 interface Props {
+  /** Keep the single poller mounted when preferences close or switch tabs. */
+  target?: HTMLElement | null;
   report?: (data: FreshnessResponse | null) => void;
   /** Poll interval in ms — 0 to disable polling. */
   pollInterval?: number;
@@ -80,6 +83,7 @@ export default function FreshnessStatus({
   pollInterval = 120_000,
   variant = "panel",
   report,
+  target,
 }: Props) {
   const [info, setInfo] = useState<FreshnessResponse | null>(null);
   const [verification, setVerification] =
@@ -242,7 +246,7 @@ export default function FreshnessStatus({
     </>
   );
 
-  return (
+  const panel = (
     <Card
       className={[
         styles.panel,
@@ -350,4 +354,5 @@ export default function FreshnessStatus({
       )}
     </Card>
   );
+  return target ? createPortal(panel, target) : panel;
 }
