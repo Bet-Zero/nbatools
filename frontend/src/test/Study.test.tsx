@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { seasonIdentities } from "../api/client";
 import type { StudyResult, StudyRequest } from "../api/study";
@@ -133,7 +133,7 @@ it("rejects invalid saved stages and references before executing a request", () 
   expect(shareUrl({ ...response(), view: "no_such_stage" })).toBe("");
   expect(shareUrl({ ...response(), generation: "path/through" })).toBe("");
 });
-it("loads a closed sample’s names only on first use, retaining edits across toggles", async () => {
+it("loads names on opening a sample’s filters and retains edits across step toggles", async () => {
   vi.mocked(seasonIdentities).mockClear();
   render(<StudyBuilder initial={newStudy(repeat)} busy={false} onSearch={vi.fn()} onEdit={vi.fn()} />);
   expect(seasonIdentities).not.toHaveBeenCalled();
@@ -142,7 +142,11 @@ it("loads a closed sample’s names only on first use, retaining edits across to
   const step = within(toggle.closest("details")!);
   const field = await step.findByLabelText("Step name");
   expect(field).toHaveValue("qualifiers");
-  expect(seasonIdentities).toHaveBeenCalledExactlyOnceWith("2018-19", "Regular Season");
+  expect(seasonIdentities).not.toHaveBeenCalled();
+  fireEvent.click(step.getByText("Players, teams and game filters"));
+  await waitFor(() =>
+    expect(seasonIdentities).toHaveBeenCalledExactlyOnceWith("2018-19", "Regular Season"),
+  );
   fireEvent.change(field, { target: { value: "qualified_years" } });
   fireEvent.click(toggle);
   fireEvent.click(toggle);
