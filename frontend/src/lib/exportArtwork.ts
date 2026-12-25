@@ -1,4 +1,5 @@
 import {
+  artMatch,
   exportArt,
   rejectArt,
   readyArt,
@@ -31,7 +32,12 @@ export async function prepareArtwork(
     const visible = [
       ...document.querySelectorAll<HTMLImageElement>("img[data-local-art]"),
     ];
-    for (const img of visible) pending.set(img.src, img);
+    for (const img of visible)
+      if (
+        img.dataset.artMatch === "exact" ||
+        img.dataset.artMatch === "timeless"
+      )
+        pending.set(img.src, img);
     const pictures = async () => {
       if (!card) return;
       const tried = new Set<string>();
@@ -54,12 +60,14 @@ export async function prepareArtwork(
       ...rows.map(async (row) => {
         for (const path of resolveArt(index, row.kind, row)) {
           const image = index!.get(path)!;
-          if (stopped || !image.share) return;
+          const match = artMatch(image, row.season);
+          if (stopped || !image.share || match === "representative") return;
           let img = pending.get(image.url);
           if (!img) {
             img = new Image();
             img.crossOrigin = "anonymous";
             img.dataset.localArt = path;
+            img.dataset.artMatch = match;
             img.src = image.url;
             pending.set(image.url, img);
           }
