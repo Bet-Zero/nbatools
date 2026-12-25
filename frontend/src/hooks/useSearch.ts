@@ -6,7 +6,9 @@ import {
   useState,
 } from "react";
 import { displayPage, localStudyPage } from "../lib/collection";
-import { interpretFollowUp } from "../api/client";
+import { cachedAnswer } from "../api/answerCache";
+import type { FreshnessResponse } from "../api/types";
+import { fetchFreshness, interpretFollowUp } from "../api/client";
 import { ApiRequestError } from "../api/requestError";
 import type { SearchResult } from "../api/study";
 import type { SearchInput } from "../api/search";
@@ -57,14 +59,20 @@ interface Failure {
   action: Action;
 }
 
-type Action = "new" | "open" | "page" | "shared" | "edit";
+type Action = "new" | "saved" | "open" | "page" | "shared" | "edit";
 interface Options {
   pageSize?: number;
+  report?: (info: FreshnessResponse) => void;
   restore: (input: SearchInput) => void;
   record?: (input: SearchInput, result: SearchResult) => void;
 }
 
-export default function useSearch({ restore, record, pageSize = 25 }: Options) {
+export default function useSearch({
+  restore,
+  record,
+  report,
+  pageSize = 25,
+}: Options) {
   const [view, setView] = useState<Snapshot | null>(null);
   const [steps, setSteps] = useState<SearchStep[]>([]);
   const [pending, setPending] = useState<SearchInput>();
@@ -334,8 +342,44 @@ export default function useSearch({ restore, record, pageSize = 25 }: Options) {
         context = { notes: resolved.notes };
         setPending(page);
       }
-      const local =
+      const size = page.page_size ?? pageSize;
+      let local: SearchResult | undefined =
         action === "page" ? localStudyPage(view?.result, page) : undefined;
+      if (
+        action === "edit" &&
+        !context &&
+        "generation" in page &&
+        page.generation
+      )
+        local = cachedAnswer(page, size, view?.result);
+      if (action === "saved") {
+        // A fixed saved definition can have a cached answer. Verify the
+        // live generation independently. Never replay relative English.
+        action = "new";
+        const hit = cachedAnswer(page, size);
+        if (hit) {
+          try {
+            const info = await fetchFreshness({
+              signal: controller.signal,
+              verify: true,
+            });
+            controller.signal.throwIfAborted();
+            if (
+              Array.isArray(info.seasons) &&
+              (info.status === "fresh" || info.status === "stale")
+            ) {
+              report?.(info);
+              if (info.active_generation === hit.generation)
+                local = cachedAnswer(page, size);
+            }
+          } catch (error) {
+            controller.signal.throwIfAborted();
+            if (error instanceof ApiRequestError && error.status === 429)
+              throw error;
+            // An unavailable generation check cannot authorize replay.
+          }
+        }
+      }
       const result =
         local ?? (await displayPage(page, pageSize, controller.signal));
       if (active.current !== controller) return;

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { directoryRevision, onDirectoryReset } from "../../api/dataRevision";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { seasonIdentities } from "../../api/client";
 import type { GameRequest, Identities, Identity } from "../../api/search";
 import { currentSeasonYear, seasonName } from "../../lib/search";
@@ -214,13 +215,45 @@ export function entityChoices(
 // typing a season range or for a completed matchup ending in a date. No
 // name at that caret can be inserted, and continuations only extend simple
 // subjects. Moving back into either name must still allow editing.
+// A ranking or statistical phrase with no name to complete should not
+// spend a roster lookup. An unknown token may still be a real name.
+const vocabulary = new Set(
+  (
+    "who which what how many did does had has have was were are is the most fewest highest lowest " +
+    "top bottom all show me list rank ranked by leaders leader players player teams team league nba " +
+    "with without in at on for per of and or over under more than least minimum min " +
+    "points assists rebounds blocks steals turnovers field goal goals percentage shooting total totals " +
+    "average averaged averages ppg apg rpg bpg spg pts ast reb ts fg fg3 ft efg record " +
+    "win wins losses home away road against vs games game last this previous current regular season playoffs"
+  ).split(" "),
+);
 function needsDirectory(prefix: string, atEnd: boolean) {
   if (!/[\p{L}\p{M}’'.‐‑-]{2,}(?:%|\s+|$)/u.test(prefix)) return false;
+  if (
+    atEnd &&
+    (prefix.toLowerCase().match(/[\p{L}\p{M}]+/gu) ?? []).every((word) =>
+      vocabulary.has(word),
+    )
+  )
+    return false;
   if (!atEnd) return /[\p{L}\p{M}0-9’'.‐‑-]{2,}$/u.test(prefix);
   if (/\b(?:19|20)(?:\d?|\d\d[-–—/]\d?)$/.test(prefix)) return false;
-  return !/\b(?:with|without|w\/o|against|vs|versus)\b.+\b(?:19|20)\d{2}(?:[-–—/]\d{2,4})?\s*$/i.test(
-    prefix,
+  const multiple =
+    /\b(?:with|without|w\/o|against|vs|versus|compare|comparison)\b/i.test(
+      prefix,
+    );
+  const sentence = /^(?:who|which|what|how|when|top|bottom|rank|show)\b/i.test(
+    prefix.trimStart(),
   );
+  if (!sentence && /\b(?:with|without|w\/o)\s*$/i.test(prefix)) return true;
+  if (multiple || sentence) {
+    // A complete comparison at the end of a pasted question cannot be
+    // continued as a single subject. A name at the caret is still useful.
+    const last = prefix.trimEnd().match(/[\p{L}\p{M}]+[?%.!]*$/u)?.[0];
+    if (!last || vocabulary.has(last.toLowerCase().replace(/[?%.!]/g, "")))
+      return false;
+  }
+  return true;
 }
 
 export function useSuggestions(
@@ -230,7 +263,8 @@ export function useSuggestions(
   ambiguity?: Ambiguity,
 ) {
   const { season, competition } = suggestionScope(text);
-  const key = season + competition;
+  const revision = useSyncExternalStore(onDirectoryReset, directoryRevision);
+  const key = season + competition + revision;
   const [loaded, set] = useState<{ key: string; data: Identities }>();
   const data = key === loaded?.key ? loaded.data : undefined;
   const prefix = text.slice(0, end);

@@ -34,6 +34,9 @@ import type {
 import { isStudy, type ResolvedRequest, type SearchResult } from "./study";
 import { budgetError, record, validRequest } from "../lib/answerLink";
 import { ApiRequestError, retryAfterSeconds } from "./requestError";
+import { directoryRevision, resetDirectory } from "./dataRevision";
+import { forgetPending, shareRead } from "./inFlight";
+import { clearAnswers, rememberAnswer } from "./answerCache";
 import { clearGameLogs } from "./logCache";
 
 const BASE = "";
@@ -233,11 +236,34 @@ export async function postQueryFeedback(
 
 export async function fetchFreshness(options?: {
   signal?: AbortSignal;
+  verify?: boolean;
 }): Promise<FreshnessResponse> {
-  return request<FreshnessResponse>(
-    "/freshness",
-    options?.signal ? { signal: options.signal } : undefined,
-  );
+  const revision = directoryRevision();
+  const info =
+    options?.verify && options.signal
+      ? await shareRead("freshness", options.signal, (signal) =>
+          request<FreshnessResponse>("/freshness", {
+            signal,
+            cache: "no-store",
+          }),
+        )
+      : await request<FreshnessResponse>(
+          "/freshness",
+          options?.signal ? { signal: options.signal } : undefined,
+        );
+  options?.signal?.throwIfAborted();
+  const active = info.active_generation;
+  if (
+    revision === directoryRevision() &&
+    typeof active === "string" &&
+    active &&
+    activeGeneration &&
+    activeGeneration !== active
+  ) {
+    resetEvidence();
+    activeGeneration = active;
+  }
+  return info;
 }
 
 export async function fetchAdminFeedbackGroups(
@@ -443,21 +469,33 @@ function matchesPage(result: SearchResult, page: SearchInput): boolean {
   );
 }
 
+function readSearch<T>(
+  url: "/query" | "/structured-query",
+  value: object,
+  signal: AbortSignal,
+) {
+  const body = JSON.stringify(value);
+  return shareRead(url + " " + body, signal, (shared) =>
+    request<T>(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+      signal: shared,
+    }),
+  );
+}
+
 export async function runSearch(
   page: SearchInput,
   signal: AbortSignal,
 ): Promise<SearchResult> {
   const issue = budgetError(page);
   if (issue) throw new ApiRequestError(issue, "validation_error");
-  const { ok, result } = await request<{ ok: boolean; result: SearchResult }>(
-    "query" in page ? "/query" : "/structured-query",
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(page),
-      signal,
-    },
-  );
+  const revision = directoryRevision();
+  const { ok, result } = await readSearch<{
+    ok: boolean;
+    result: SearchResult;
+  }>("query" in page ? "/query" : "/structured-query", page, signal);
   if (
     !ok ||
     typeof result?.generation !== "string" ||
@@ -481,20 +519,35 @@ export async function runSearch(
     );
   }
   signal.throwIfAborted();
-  if (activeGeneration && result.generation !== activeGeneration)
-    resetEvidence();
-  activeGeneration = result.generation;
+  observeGeneration(result.generation, revision);
+  rememberAnswer(page, result);
   return result;
 }
 
-const identities = new Map<string, Promise<Identities>>();
+const identities = new Map<
+  string,
+  { load: Promise<Identities>; expires: number }
+>();
+function observeGeneration(generation: string, revision: number) {
+  if (revision !== directoryRevision() && generation !== activeGeneration) {
+    throw new ApiRequestError(
+      "The data changed. Run the question again.",
+      "generation_changed",
+    );
+  }
+  if (activeGeneration && activeGeneration !== generation) resetEvidence();
+  activeGeneration = generation;
+}
 let activeGeneration: string | undefined;
 
 function resetEvidence() {
+  clearAnswers();
+  forgetPending();
   clearGameLogs();
   identities.clear();
   boxes.clear();
   activeGeneration = undefined;
+  resetDirectory();
 }
 
 export function seasonIdentities(
@@ -503,7 +556,7 @@ export function seasonIdentities(
 ) {
   const key = season + season_type;
   const cached = identities.get(key);
-  if (cached) return cached;
+  if (cached && cached.expires > Date.now()) return cached.load;
   const load = request<Identities>("/structured-query", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -513,14 +566,14 @@ export function seasonIdentities(
     .then((data) => {
       if (!validNames(data)) throw Error("Missing names");
       // A dismissed lookup can finish after a newer search cleared its slot.
-      if (identities.get(key) !== load) throw Error("Lookup expired");
+      if (identities.get(key)?.load !== load) throw Error("Lookup expired");
       // Standalone Guided searches may start on a newer roster. Do not
       // reuse unversioned labels or let a stale in-flight response win.
       if (!data.generation) identities.delete(key);
       else {
         if (activeGeneration && data.generation !== activeGeneration) {
           resetEvidence();
-          identities.set(key, load);
+          identities.set(key, { load, expires: Date.now() + 120_000 });
         }
         activeGeneration = data.generation;
       }
@@ -535,11 +588,11 @@ export function seasonIdentities(
       return data;
     })
     .catch((error) => {
-      if (identities.get(key) === load) identities.delete(key);
+      if (identities.get(key)?.load === load) identities.delete(key);
       throw error;
     });
   if (identities.size >= 8) identities.delete(identities.keys().next().value!);
-  identities.set(key, load);
+  identities.set(key, { load, expires: Date.now() + 120_000 });
   return load;
 }
 
@@ -720,24 +773,29 @@ export async function fetchBox(
       if (adjacent.size === 3) break;
     }
   }
-  const { box, nearby } = await request<{ box: GameBox; nearby?: GameBox[] }>(
+  const revision = directoryRevision();
+  const { box, nearby } = await readSearch<{
+    box: GameBox;
+    nearby?: GameBox[];
+  }>(
     "/structured-query",
     {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal,
-      body: JSON.stringify({
-        box: {
-          generation,
-          game_id,
-          season,
-          season_type: scope.season_type,
-          ...(includeInactive ? { include_inactive: true } : {}),
-          ...(adjacent.size ? { nearby: [...adjacent.keys()] } : {}),
-        },
-      }),
+      box: {
+        generation,
+        game_id,
+        season,
+        season_type: scope.season_type,
+        ...(includeInactive ? { include_inactive: true } : {}),
+        ...(adjacent.size ? { nearby: [...adjacent.keys()] } : {}),
+      },
     },
+    signal,
   );
+  if (revision !== directoryRevision() && activeGeneration !== generation)
+    throw new ApiRequestError(
+      "The data changed. Reopen this game on the latest data.",
+      "generation_changed",
+    );
   checkBox(game, box, generation, includeInactive);
   signal.throwIfAborted();
   // An extra box is optional. Validate it against its own game, including
@@ -771,12 +829,8 @@ async function interpret(
     budgetError({ query }) ||
     (previous && budgetError({ interpret: query, previous }));
   if (problem) throw new ApiRequestError(problem, "validation_error");
-  const response = await request<unknown>("/structured-query", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    signal,
-    body: JSON.stringify(body),
-  });
+  const revision = directoryRevision();
+  const response = await readSearch<unknown>("/structured-query", body, signal);
   signal.throwIfAborted();
   if (
     !record(response) ||
@@ -799,9 +853,7 @@ async function interpret(
       "generation_changed",
     );
   }
-  if (activeGeneration && response.generation !== activeGeneration)
-    resetEvidence();
-  activeGeneration = response.generation;
+  observeGeneration(response.generation, revision);
   return {
     request: response.request,
     notes: response.notes as string[],

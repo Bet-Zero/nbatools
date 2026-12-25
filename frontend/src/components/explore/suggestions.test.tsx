@@ -260,6 +260,9 @@ it("skips useless roster loads at the end of dated matchups but still completes 
     for (const text of [
       question,
       "Celtics vs Bulls in 2024-25",
+      "Compare Mark Smith and Jamal Lee PPG in 2025-26",
+      "Compare Mark Smith and Jamal Lee APG",
+      "Who averaged 20+ points against Chicago in 2025-26?",
       "APG without Mark Smith 2025",
       "Smith PPG in 202",
     ]) {
@@ -278,6 +281,35 @@ it("skips useless roster loads at the end of dated matchups but still completes 
     expect(result.current.map((option) => option.text)).toContain(
       "Mark Smith PPG in 2025-26 in wins",
     );
+    expect(lookup).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+    lookup.mockRestore();
+  }
+});
+
+it("spends no roster request on a question with only ranking and stat words", async () => {
+  const lookup = vi
+    .spyOn(await import("../../api/client"), "seasonIdentities")
+    .mockResolvedValue(data);
+  vi.useFakeTimers();
+  try {
+    const { rerender } = renderHook(
+      (text: string) => useSuggestions(text, text.length, true),
+      { initialProps: "Who averaged" },
+    );
+    for (const words of [
+      "How many players",
+      "Top 10 FG% in 2025-26",
+      "Who averaged the most points in wins this season",
+      "PPG",
+      "Who scored the most points against Bos",
+    ]) {
+      await act(() => vi.advanceTimersByTimeAsync(800));
+      expect(lookup).not.toHaveBeenCalled();
+      rerender(words);
+    }
+    await act(() => vi.advanceTimersByTimeAsync(800));
     expect(lookup).toHaveBeenCalledTimes(1);
   } finally {
     vi.useRealTimers();

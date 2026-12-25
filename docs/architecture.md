@@ -102,12 +102,25 @@ Both transports share safe errors, deadlines, input limits and rate controls.
   does not fetch names. Quick edit uses existing IDs until the name fields
   open. Closed research steps wait for the first expansion to load editors.
   Revisiting a Search step uses its session snapshot. Running a Saved or
-  Recent question checks the latest data again. The browser reuses up to six
+  Recent question checks the latest data again. A fixed definition can
+  reuse its complete first page only after a fresh `GET /freshness` confirms
+  the generation. Relative English and explicit refreshes run again.
+- Identical in-flight reads share a transport until the last reader cancels.
+  The tab keeps up to eight complete structured first pages for 90 seconds
+  (64,000 serialized characters each) and eight season directories for two
+  minutes. A pinned edit can select an existing engine column for one
+  player or team if the original sample, totals, opposite split and signed
+  difference all support that exact column. It never calculates averages
+  from rounded labels or raw logs. New definitions, qualifications, missing
+  columns and uncertain cases still go to the server.
+- Game logs open from one page in newest-first order. An additional page
+  is requested when moving past the loaded games. Sorting, filtering and
+  full-sample exports require every page. The browser reuses up to six
   complete named logs of at most 100 games for five minutes after a drill.
-  A new calculation still runs on the server. Reuse requires matching
+  Reuse requires matching
   generation, cutoff, subject, ordered conditions and complete ordered
   game IDs, plus coverage of the new measures. A generation change clears
-  reusable log, directory and box entries.
+  reusable answer, log, directory and box entries.
   For a simple with/without question, a first drill (`drill: 0`, no offset)
   can opt in with `pair_logs: true`. The server derives the opposite
   condition and returns its own `counterpart` drill only if both complete

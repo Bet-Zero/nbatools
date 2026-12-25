@@ -121,6 +121,7 @@ export default function App() {
     back,
   } = useSearch({
     pageSize: settings.prefs.size,
+    report,
     record: settings.prefs.history ? history.addEntry : undefined,
     restore(input) {
       retain(undefined);
@@ -257,7 +258,7 @@ export default function App() {
       preserve(undefined);
       reset();
       setBuilder(false);
-      void search({ request: item.request });
+      void search({ request: item.request }, "saved");
     } else {
       loadDraft(item.query);
       if (run) void search({ query: item.query });

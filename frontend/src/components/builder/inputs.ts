@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { directoryRevision, onDirectoryReset } from "../../api/dataRevision";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { seasonIdentities } from "../../api/client";
 import type {
   GameRequest,
@@ -19,7 +20,14 @@ export function useIdentities(
     data: Identities | null;
   }>();
   const [attempt, setAttempt] = useState(0);
-  const key = JSON.stringify([season, season_type, generation, attempt]);
+  const revision = useSyncExternalStore(onDirectoryReset, directoryRevision);
+  const key = JSON.stringify([
+    season,
+    season_type,
+    generation,
+    attempt,
+    revision,
+  ]);
   useEffect(() => {
     if (!enabled) return;
     let active = true;
