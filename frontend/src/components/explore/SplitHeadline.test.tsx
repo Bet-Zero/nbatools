@@ -22,7 +22,12 @@ function show(
 ) {
   const rows = values.map((value, i) => ({
     value,
-    values: { avg_pts: value, total_ast: i ? 25 : 4 },
+    values: {
+      avg_pts: value,
+      avg_ast: i ? 5 : 4,
+      avg_reb: i ? 3.4 : 6,
+      total_ast: i ? 25 : 4,
+    },
     player_id: 1,
     player_name: "Lee Chase",
     sample: { performances: i ? 5 : 1 },
@@ -137,4 +142,41 @@ it("scales each requested measure independently and preserves its direction", ()
   ]);
   expect(card).toHaveTextContent("+9.0 PPG without Blue");
   expect(card).toHaveTextContent("+21 Total AST with Blue");
+});
+
+it("keeps a three-stat per-game line together in the card and its copy", () => {
+  const card = show(
+    "Classic",
+    [18, 9],
+    withMeasures(q, ["avg_pts", "avg_reb", "avg_ast"]),
+  );
+  for (const view of [card, copyCard(card)]) {
+    expect(
+      view.querySelectorAll(".measureList[data-compact] strong"),
+    ).toHaveLength(3);
+    expect(view).toHaveTextContent(
+      "Lee Chase averaged 18.0 points, 6.00 rebounds, and 4.00 assists in 1 win without Jay Blue during the 2025–26 regular season.",
+    );
+  }
+});
+it("does not describe a mixed or missing measure as a per-game average", () => {
+  for (const key of ["total_ast", "avg_stl"] as const) {
+    const card = show("Classic", [18, 9], withMeasures(q, ["avg_pts", key]));
+    expect(card).not.toHaveTextContent("averaged");
+    expect(card).toHaveTextContent(
+      key === "total_ast" ? "4 Total AST" : "Undefined",
+    );
+    if (key === "total_ast") {
+      expect(card).toHaveTextContent(
+        "Lee Chase recorded 18.0 points per game and 4 total assists in 1 win",
+      );
+      expect(card.querySelector(".measureList")).toHaveAttribute(
+        "data-compact",
+      );
+    } else {
+      expect(card.querySelector(".measureList")).not.toHaveAttribute(
+        "data-compact",
+      );
+    }
+  }
 });

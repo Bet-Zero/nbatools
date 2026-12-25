@@ -41,6 +41,14 @@ function where(label: string) {
 function Values({ row, columns }: { row: ResultRow; columns: Column[] }) {
   const [c] = columns;
   const value = c.show(row);
+  const pair = columns.length === 2;
+  const compact =
+    (pair || columns.length === 3) &&
+    columns.every(
+      (col) =>
+        col.show(row).length <= (pair ? 5 : 4) &&
+        col.title.length <= (pair ? 10 : 5),
+    );
   return (
     <div className={"heroValue" + (value.length > 5 ? " wideValue" : "")}>
       {columns.length === 1 ? (
@@ -48,7 +56,11 @@ function Values({ row, columns }: { row: ResultRow; columns: Column[] }) {
           <strong>{value}</strong> {c.title}
         </>
       ) : (
-        <div className="measureList" data-count={columns.length}>
+        <div
+          className="measureList"
+          data-count={columns.length}
+          data-compact={compact || undefined}
+        >
           {columns.map((col) => (
             <span key={col.key} title={col.description}>
               <strong data-wide={col.show(row).length > 6 || undefined}>
@@ -252,6 +264,33 @@ function Sentence({ info, columns }: Pick<Props, "info" | "columns">) {
         during the {competition(q)}.
       </p>
     );
+  // Use a single verb only when every requested measure has that meaning.
+  // For mixed lines, state each basis explicitly.
+  if (
+    columns.length > 1 &&
+    columns.length <= 3 &&
+    columns.every(
+      (col) =>
+        /^(avg|total)_/.test(col.key) &&
+        metricLabel(col.metric as Metric) &&
+        Number.isFinite(col.get(row)),
+    )
+  ) {
+    const averages = columns.every((col) => col.key.startsWith("avg_"));
+    const stats = columns.map((col) => {
+      const label = averages
+        ? metricLabel(col.metric as Metric)
+        : metricName(col);
+      return col.show(row) + " " + label.toLowerCase();
+    });
+    return (
+      <p>
+        {player} {averages ? "averaged" : "recorded"}{" "}
+        <b>{new Intl.ListFormat("en").format(stats)}</b> in {count(rows[0])}{" "}
+        {info.selected} {name} during the {competition(q)}.
+      </p>
+    );
+  }
   const record = q.calculation === "record",
     total = q.calculation === "total";
   return (
