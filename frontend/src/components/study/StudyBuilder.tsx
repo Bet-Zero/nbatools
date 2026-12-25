@@ -1,5 +1,5 @@
 import { recordProblem } from "../../lib/records";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import type {
   Aggregate,
   MatchStage,
@@ -292,6 +292,32 @@ function problem(stages: Stage[]) {
   return "";
 }
 
+// Closed samples can reference many different seasons. Wait until the
+// step is visited to mount its editor, then retain incomplete text on close.
+function StepPanel({
+  open,
+  heading,
+  children,
+}: {
+  open: boolean;
+  heading: ReactNode;
+  children: ReactNode;
+}) {
+  const [visited, visit] = useState(open);
+  return (
+    <details
+      className={styles.stage}
+      open={open}
+      onToggle={(event) => {
+        if (event.currentTarget.open) visit(true);
+      }}
+    >
+      <summary>{heading}</summary>
+      {(visited || open) && children}
+    </details>
+  );
+}
+
 interface Props {
   initial: StudyRequest;
   busy: boolean;
@@ -360,16 +386,19 @@ export default function StudyBuilder({
         const earlier = shapes(stages.slice(0, i));
         const shape = map.get(stage.name)!;
         return (
-          <details
+          <StepPanel
             key={generation + "-" + i}
-            className={styles.stage}
             open={i === stages.length - 1}
+            heading={
+              <>
+                <span className={styles.step}>{i + 1}</span> {kinds[stage.kind]}{" "}
+                <span className={styles.stepName}>
+                  {stage.name.replaceAll("_", " ")}
+                </span>
+                <small>{describeStage(stage, shape)}</small>
+              </>
+            }
           >
-            <summary>
-              <span className={styles.step}>{i + 1}</span> {kinds[stage.kind]}{" "}
-              <span className={styles.stepName}>{stage.name.replaceAll("_", " ")}</span>
-              <small>{describeStage(stage, shape)}</small>
-            </summary>
             <div className={styles.stack}>
               <div className={styles.fields}>
                 <Identifier
@@ -413,7 +442,7 @@ export default function StudyBuilder({
                 change={(p) => change({ ...stage, ...p })}
               />
             </div>
-          </details>
+          </StepPanel>
         );
       })}
       <div className={styles.fields}>

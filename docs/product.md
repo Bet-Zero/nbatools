@@ -12,12 +12,20 @@ have narrower coverage than game totals.
 
 ## Try Search locally
 
+Type a name and a stat such as “Maxey PPG”. Picking a player or team inserts
+the name. Pick a suggested question to run it, or use its arrow to fill in the
+text for editing. Use the up and down arrows to select, Enter to run and
+Escape to dismiss suggestions. You can always type the entire question.
+
 1. Enter “Maxey PPG w/o Embiid in 2025–26” and press Enter. Select **Follow up**
    and ask “Wins only”. On the reviewed records Maxey scored 479 points in 16
    wins without Embiid (29.9 PPG) and 671 in 22 wins with him (30.5 PPG).
-   Each row opens its own games. Sort by points, select a game and return to
-   the same place. Use the pencil to change the measure or **Show chart** to
-   inspect trends. **What counted?** explains the sample.
+   Open either row for its five most recent games. Sort by points, choose
+   **Show all**, open a box score and return to the selected game.
+   Use the pencil to switch to APG or change the conditions. **Show chart**
+   opens comparisons, trends and distributions. **What counted?** explains
+   the sample. When a current season has overdue games, the note covers the
+   league. It does not establish which players missed games.
    From “Maxey total points without Embiid in wins in 2025–26”, **APG** or
    **assists per game** changes the answer to 101 assists in 16 games (6.31
    APG). **Add APG** keeps the 479 total points alongside that average.
@@ -36,10 +44,12 @@ have narrower coverage than game totals.
 2. Try “Who averaged the most points in wins with at least five assists in
    2025–26, minimum 10 such games?” Luka Dončić leads 91 qualifiers with
    1,344 points in 38 games (35.4 PPG). Open his name and choose **Full view**
-   to inspect his log or compare players. Local filters leave the ranking intact.
+   to inspect his log or compare players. **Find** narrows the table while
+   preserving the ranks. Return to results to resume browsing.
    **Preferences** lets you switch between team marks and small headshots.
    Photos and marks use [approved local files](../frontend/src/assets/README.md)
-   when provided. Without them you see team abbreviations or initials.
+   when provided. Until then player cards show a jersey with initials.
+   A neutral jersey avoids assigning a team when the sample spans clubs.
    Try “Maxey vs Tatum PPG in 2025–26” for separate appearances or specify
    “head to head” for opposing appearances. Each side has its own sample.
    **What counted?** shows the totals behind the averages. Sorting the table
@@ -52,24 +62,32 @@ have narrower coverage than game totals.
    five leaves nine. Restore the five-assist floor and rank by assists to see Nikola
    Jokić lead at 11.4 APG. For shooting percentages, you can combine floors
    such as “minimum 6 such games and 17 attempts.” The builder also accepts direct IDs.
-4. Bookmark the question on this browser. In **Saved**, use **Load**
-   to change filters, then search and select **Update saved**. **Edit** opens
+4. Bookmark the question on this browser. In **Saved**, tap a question to
+   run it again. Use the row menu and **Load** to change filters, then search
+   and select **Update saved**. **Edit** opens
    the label, tags and other saved details. Pin favorites, export a backup before
    clearing local data and import validated files to move between browsers.
    A saved English “this season” follows the calendar on rerun.
-5. **Share** offers a generation-checked link for someone with access, image
-   previews and JSON, text or CSV. Check the row count. Full tables include
+5. In **Share**, select **Card**, **Table** or **Both**. Tap the preview
+   to inspect the image. **More export options** includes a link for someone
+   with access to the same data version, files in JSON, text or CSV, and row
+   and column choices. Check the row count. Full tables include
    all eligible rows across pages. Choose a range or game log for a subset.
    Column choices apply to images and the clipboard. Data files retain all
    fields for those rows. The overflow menu also offers current-page exports.
 
-**Guided search** can load a draft for review. **Edit as text** turns the
-definition into editable fields in the question bar. A new question starts
-fresh. Use **Follow up** to change the previous one and **Search steps** in
-the overflow menu to revisit a question. Inspecting a calculation step, page
-or game leaves Recent unchanged. Preferences control themes, default card,
-table density, page size and history. Back up saved questions before clearing
-browser storage. A storage warning means changes may last only for this session.
+**Guided search** starts with a player, team or ranking. Open a line to
+change it and check the sentence as you go. “Last 5 wins” and “Wins in last
+5 games” select different samples. **Edit all fields** opens the full editor.
+**Edit as text** preserves the exact definition, including condition order.
+
+A new question starts fresh. Use **Follow up** to change the previous one
+and **More options → Search steps** to revisit recent branches of that
+question. Inspecting a calculation step, page or game leaves Recent unchanged.
+**Preferences** controls appearance, default card, table density, page size,
+history and what the home screen shows. Choose **Examples**, **Recent** or
+**Nothing**. Back up saved questions before clearing browser storage. A
+storage warning means changes may last only for this session.
 
 Try “How often did the team with more threes win in 2025–26?” or “LAL BOS DEN
 NYK OKC DET PHI PHX MIL TOR records against each other in 2025–26”. Inspect
@@ -81,7 +99,8 @@ Ask “Which players averaged at least 25 points, 7 rebounds and 7 assists over
 50 or more regular-season games in 2024–25? Include shooting percentages and
 turnovers.” Open a name for the games. Choose **Quick edit** to change a
 cutoff, add a road-game filter or rank by assists. Starting from scratch,
-choose **Guided search → Build a stat line**.
+choose **Guided search → Advanced research → Game builder** and then
+**Build a stat line**.
 
 For a separate leaderboard on each team try “Top 3 players per team by
 average points in 2024–25, minimum 20 games per team. Include assists and
@@ -106,7 +125,8 @@ data. Export JSON to preserve the actual answer.
 
 ## Compare and calculate locally
 
-Choose **Compare & calculate** and load a starting example. Each step is
+In **Guided search → Advanced research**, choose **Compare & calculate**
+and load a starting example. Each step is
 editable. Open a sample to set its own competition, dates, game conditions,
 measures and minimums. Use **Add step** to calculate on the result, compare
 samples, summarize groups or use an earlier set or date to select games.

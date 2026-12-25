@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { seasonIdentities } from "../api/client";
 import type { StudyResult, StudyRequest } from "../api/study";
 import { examples, newStudy } from "../components/study/examples";
 import StudyBuilder from "../components/study/StudyBuilder";
@@ -16,7 +17,7 @@ import { parseQuestion } from "../storage/question";
 import { report } from "../lib/resultExport";
 
 vi.mock("../api/client", () => ({
-  seasonIdentities: () => new Promise(() => {}),
+  seasonIdentities: vi.fn(() => new Promise(() => {})),
 }));
 afterEach(() => localStorage.clear());
 
@@ -132,7 +133,25 @@ it("rejects invalid saved stages and references before executing a request", () 
   expect(shareUrl({ ...response(), view: "no_such_stage" })).toBe("");
   expect(shareUrl({ ...response(), generation: "path/through" })).toBe("");
 });
-it("keeps earlier rank, sample, threshold and changed step names editable", () => {
+it("loads a closed sample’s names only on first use, retaining edits across toggles", async () => {
+  vi.mocked(seasonIdentities).mockClear();
+  render(<StudyBuilder initial={newStudy(repeat)} busy={false} onSearch={vi.fn()} onEdit={vi.fn()} />);
+  expect(seasonIdentities).not.toHaveBeenCalled();
+  const toggle = screen.getByText("qualifiers", { selector: "summary span" });
+  fireEvent.click(toggle);
+  const step = within(toggle.closest("details")!);
+  const field = await step.findByLabelText("Step name");
+  expect(field).toHaveValue("qualifiers");
+  expect(seasonIdentities).toHaveBeenCalledExactlyOnceWith("2018-19", "Regular Season");
+  fireEvent.change(field, { target: { value: "qualified_years" } });
+  fireEvent.click(toggle);
+  fireEvent.click(toggle);
+  expect(step.getByLabelText("Step name")).toHaveValue("qualified_years");
+  expect(step.getByLabelText("Step name")).toBeVisible();
+  expect(seasonIdentities).toHaveBeenCalledTimes(1);
+});
+
+it("keeps earlier rank, sample, threshold and changed step names editable", async () => {
   const onSearch = vi.fn(),
     onEdit = vi.fn();
   render(
@@ -143,7 +162,8 @@ it("keeps earlier rank, sample, threshold and changed step names editable", () =
       onSearch={onSearch}
     />,
   );
-  fireEvent.change(screen.getAllByLabelText("Step name")[0], {
+  fireEvent.click(screen.getByText("defenses", { selector: "summary span" }));
+  fireEvent.change(await screen.findByDisplayValue("defenses"), {
     target: { value: "opponents" },
   });
   fireEvent.change(screen.getAllByLabelText("Top ranks, including ties")[0], {

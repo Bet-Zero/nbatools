@@ -8,11 +8,10 @@ import { useGuidedTransfer, withoutClause } from "./hooks/useGuidedTransfer";
 import Research from "./components/explore/Research";
 import Icon from "./components/explore/Icon";
 import { definitionText, isDefinition } from "./lib/definitionText";
-import { Activity, useEffect, useRef, useState } from "react";
+import { Activity, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { fetchHealth } from "./api/client";
 import type { Question, SavedQuery } from "./api/savedQueryTypes";
 import { isStudy, type ResolvedRequest, type SearchResult } from "./api/study";
-import StudyBuilder from "./components/study/StudyBuilder";
 import type { SearchInput, SearchPage } from "./api/search";
 import { newStudy } from "./components/study/examples";
 import { PairEditor } from "./components/explore/PairEditor";
@@ -34,7 +33,6 @@ import SavedQueries from "./components/SavedQueries";
 import SaveQueryDialog from "./components/SaveQueryDialog";
 import SearchFailure from "./components/SearchFailure";
 import { changedStat, statLabel } from "./components/searchProgress";
-import SearchForm from "./components/SearchForm";
 import { Badge, Button } from "./design-system";
 import useSavedQueries from "./hooks/useSavedQueries";
 import useQueryHistory from "./hooks/useQueryHistory";
@@ -42,6 +40,25 @@ import { questionFor, questionKey, withScope } from "./storage/question";
 import useSearch from "./hooks/useSearch";
 import { describeRequest, newRequest } from "./lib/search";
 import styles from "./App.module.css";
+
+function editorUnavailable() {
+  return {
+    default: () => (
+      <p role="alert">
+        This editor couldn’t load. You can still use Guided search or type a
+        question. Reload the page to try the editor again.
+      </p>
+    ),
+  };
+}
+
+// Neither editor is needed to ask a question or view its answer.
+const SearchForm = lazy(() =>
+  import("./components/SearchForm").catch(editorUnavailable),
+);
+const StudyBuilder = lazy(() =>
+  import("./components/study/StudyBuilder").catch(editorUnavailable),
+);
 
 type Editor = "game" | "study";
 type Draft = { mode: Editor; revision: number; initial: ResolvedRequest };
@@ -108,11 +125,9 @@ export default function App() {
       retain(undefined);
       transfer.reset();
       setLoaded(null);
-      if ("request" in input) openForm(input.request);
-      else {
-        setBuilder(false);
-        setDraft(input.query);
-      }
+      // Revisiting an answer is not an edit. Leave unfinished forms intact.
+      setBuilder(false);
+      setDraft("query" in input ? input.query : "");
     },
   });
 
@@ -671,30 +686,32 @@ export default function App() {
                       : "hidden"
                   }
                 >
-                  {!isStudy(initial) && initial.matchup ? (
-                    <PairEditor
-                      onText={useText}
-                      initial={initial}
-                      busy={busy}
-                      run={runGuided}
-                    />
-                  ) : isStudy(initial) ? (
-                    <StudyBuilder
-                      initial={initial}
-                      busy={busy}
-                      onEdit={changing ? cancel : reset}
-                      onText={useText}
-                      onSearch={runGuided}
-                    />
-                  ) : (
-                    <SearchForm
-                      busy={busy}
-                      initial={initial}
-                      onEdit={changing ? cancel : reset}
-                      onText={useText}
-                      onSearch={runGuided}
-                    />
-                  )}
+                  <Suspense fallback={<p role="status">Opening editor…</p>}>
+                    {!isStudy(initial) && initial.matchup ? (
+                      <PairEditor
+                        onText={useText}
+                        initial={initial}
+                        busy={busy}
+                        run={runGuided}
+                      />
+                    ) : isStudy(initial) ? (
+                      <StudyBuilder
+                        initial={initial}
+                        busy={busy}
+                        onEdit={changing ? cancel : reset}
+                        onText={useText}
+                        onSearch={runGuided}
+                      />
+                    ) : (
+                      <SearchForm
+                        busy={busy}
+                        initial={initial}
+                        onEdit={changing ? cancel : reset}
+                        onText={useText}
+                        onSearch={runGuided}
+                      />
+                    )}
+                  </Suspense>
                 </Activity>
               ))}
             </div>

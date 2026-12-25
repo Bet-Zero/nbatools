@@ -95,9 +95,14 @@ Both transports share safe errors, deadlines, input limits and rate controls.
   five games per log and 100 IDs per numeric row. A changed generation gives
   HTTP 409. A version never selects storage.
   `{"identities":{"season":"2025-26","season_type":"Regular Season"}}`
-  returns bounded names and IDs for the form.
-  Autocomplete waits for a pause in the current name. Quick edit uses
-  existing IDs until the name fields open. The browser reuses up to six
+  returns bounded names and IDs, including optional per-team suggestions
+  for participation splits. Those suggestions are prompts only. The engine
+  resolves the search and checks participation against the selected sample.
+  Autocomplete waits for a pause in typing. Restoring focus to a draft
+  does not fetch names. Quick edit uses existing IDs until the name fields
+  open. Closed research steps wait for the first expansion to load editors.
+  Revisiting a Search step uses its session snapshot. Running a Saved or
+  Recent question checks the latest data again. The browser reuses up to six
   complete named logs of at most 100 games for five minutes after a drill.
   A new calculation still runs on the server. Reuse requires matching
   generation, cutoff, subject, ordered conditions and complete ordered

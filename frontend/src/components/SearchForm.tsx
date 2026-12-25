@@ -93,7 +93,15 @@ export default function SearchForm({
     initial.split_by_player ? String(initial.split_by_player) : "",
   );
   const [error, setError] = useState("");
-  const { names, retry } = useIdentities(request);
+  const [lookingUp, setLookup] = useState("");
+  const directory = request.season + request.season_type;
+  const showNames =
+    lookingUp === directory ||
+    !!(players || teams || opponents || compare) ||
+    request.steps.some(
+      (step) => "ids" in step || "player_id" in step || "op" in step,
+    );
+  const { names, retry } = useIdentities(request, showNames);
   const season = currentSeasonYear();
   const seasons = Array.from({ length: season - 1995 }, (_, index) =>
     seasonName(season - index),
@@ -383,7 +391,15 @@ export default function SearchForm({
   }
 
   return (
-    <form className={styles.form} onSubmit={submit} aria-label="Build a search">
+    <form
+      className={styles.form}
+      onSubmit={submit}
+      aria-label="Build a search"
+      onFocusCapture={(event) => {
+        if (event.target instanceof HTMLInputElement && event.target.list)
+          setLookup(directory);
+      }}
+    >
       <div className="guidedPreview">
         <small>Game builder</small>
         <b>
@@ -585,7 +601,7 @@ export default function SearchForm({
               Retry names
             </Button>
           </>
-        ) : names ? (
+        ) : names || !showNames ? (
           "Enter names or IDs, separated by commas."
         ) : (
           "Loading names…"

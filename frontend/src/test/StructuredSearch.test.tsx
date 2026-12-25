@@ -290,7 +290,7 @@ it("resumes each unfinished draft when switching between search modes", async ()
   await user.click(screen.getByText("Advanced research"));
   await user.click(screen.getByRole("button", { name: "Game builder" }));
   await user.selectOptions(
-    screen.getByRole("combobox", { name: "Season" }),
+    await screen.findByRole("combobox", { name: "Season" }),
     "2024-25",
   );
   await user.type(screen.getByLabelText("Players (optional)"), "Luka Don");
@@ -304,12 +304,16 @@ it("resumes each unfinished draft when switching between search modes", async ()
   const firstSeason = () => screen.getByRole("combobox", { name: "First season" });
   await user.selectOptions(firstSeason(), "2021-22");
   await compare();
-  const example = () =>
-    screen.getByRole("combobox", { name: "Starting example" });
-  await user.selectOptions(example(), "Repeat seasons against top defenses");
+  const example = await screen.findByRole(
+    "combobox",
+    { name: "Starting example" },
+    { timeout: 4000 },
+  );
+  await user.selectOptions(example, "Repeat seasons against top defenses");
   await user.click(screen.getByRole("button", { name: "Load example" }));
-  const step = () => screen.getAllByRole("textbox", { name: "Step name" })[0];
-  fireEvent.change(step(), { target: { value: "my_defenses" } });
+  await user.click(screen.getByText("defenses", { selector: "summary span" }));
+  const step = await screen.findByDisplayValue("defenses");
+  fireEvent.change(step, { target: { value: "my_defenses" } });
   await user.click(screen.getByRole("button", { name: "Ask a question" }));
   expect(screen.getByLabelText("Ask an NBA question")).toHaveValue("Luka in");
   expect(screen.queryByRole("form", { name: "Build a search" })).toBeNull();
@@ -324,7 +328,7 @@ it("resumes each unfinished draft when switching between search modes", async ()
   );
   expect(screen.getByLabelText("Last games per player")).toHaveValue(12);
   await compare();
-  expect(step()).toHaveValue("my_defenses");
+  expect(screen.getByDisplayValue("my_defenses")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Team matchups" }));
   expect(firstSeason()).toHaveValue("2021-22");
   await user.click(screen.getByRole("button", { name: "Game builder" }));
@@ -366,7 +370,7 @@ it("ignores late replies after editing and keeps known zero visible", async () =
   await user.click(screen.getByRole("button", { name: "Guided search" }));
   await user.click(screen.getByText("Advanced research"));
   await user.click(screen.getByRole("button", { name: "Game builder" }));
-  const form = within(screen.getByRole("form", { name: "Build a search" }));
+  const form = within(await screen.findByRole("form", { name: "Build a search" }));
   await user.click(form.getByRole("button", { name: "Search" }));
   await user.selectOptions(
     form.getByRole("combobox", { name: "Calculation" }),
@@ -398,7 +402,7 @@ it("refuses a changed version on page two and offers a fresh search", async () =
   await user.click(screen.getByRole("button", { name: "Guided search" }));
   await user.click(screen.getByText("Advanced research"));
   await user.click(screen.getByRole("button", { name: "Game builder" }));
-  await user.click(screen.getByRole("button", { name: "Search" }));
+  await user.click(await screen.findByRole("button", { name: "Search" }));
   await user.click(await screen.findByRole("button", { name: "Next" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "The data changed",
@@ -947,7 +951,7 @@ it("restores keyboard focus and scroll position after opening supporting games",
   await user.click(screen.getByRole("button", { name: "Guided search" }));
   await user.click(screen.getByText("Advanced research"));
   await user.click(screen.getByRole("button", { name: "Game builder" }));
-  await user.click(screen.getByRole("button", { name: "Search" }));
+  await user.click(await screen.findByRole("button", { name: "Search" }));
   const choice = { name: "View games for First Player" };
   const first = await screen.findByRole("button", choice);
   first.focus();
@@ -1082,7 +1086,7 @@ it("keeps malformed and mismatched pages out of results and local history", asyn
   await user.click(screen.getByRole("button", { name: "Guided search" }));
   await user.click(screen.getByText("Advanced research"));
   await user.click(screen.getByRole("button", { name: "Game builder" }));
-  await user.click(screen.getByRole("button", { name: "Search" }));
+  await user.click(await screen.findByRole("button", { name: "Search" }));
   for (let i = 0; i < 2; i++) {
     expect(await screen.findByRole("alert")).toHaveTextContent("valid answer");
     expect(screen.queryByLabelText("Query result")).toBeNull();
