@@ -1,3 +1,4 @@
+import CoverageNote from "./CoverageNote";
 import { gamePrompts } from "./prompts";
 import QuickSplit from "./QuickSplit";
 import FollowUp from "./FollowUp";
@@ -86,6 +87,10 @@ export default function Inline({
   const sample = rows.reduce((n, item) => n + item.row.sample.performances, 0);
   const team = sampleTeam(rows);
   const dimension = splitDimension(q);
+  const teamName = result.identities?.teams.find(
+    (t) => team && t.abbr === team,
+  )?.name;
+  const subject = info.player || "the selected player";
   const count = (n: number) => sampleCount(n, outcome);
   function menu(value: string) {
     setPanel(panel === value ? "" : value);
@@ -164,6 +169,7 @@ export default function Inline({
               {result.excluded} excluded or unresolved. Verified games shown.
             </p>
           ) : null}
+          <CoverageNote result={result} />
           <footer>
             <small>
               {card !== "Classic" && (
@@ -264,7 +270,7 @@ export default function Inline({
             <small>{count(sample)}</small>
           </div>
           <WideTable owner={result} label="splits">
-            <table className="splitTable">
+            <table className="splitTable" data-compact={cols.length === 3}>
               <thead>
                 <tr>
                   <th>Split</th>
@@ -378,27 +384,43 @@ export default function Inline({
             ))}
           </nav>
           {extra === "What counted?" && (
-            <div className="subpanel">
-              <p>{describeScope(q, result.identities)}</p>
-              {!dimension && (
+            <section className="sampleNotes">
+              <p>
+                {title.replace("w/o ", "without ")} · {q.season_type}.
+              </p>
+              {q.subject !== "team" && (
                 <p>
-                  With means an appearance for the same team. Without includes
-                  games outside roster overlap. Neither proves injury or shared
-                  minutes.
+                  Only {subject}’s appearances
+                  {teamName ? " for the " + teamName : ""} count.
                 </p>
               )}
-              {rows.map(({ label, row }) => (
-                <p key={label}>
-                  <b>
-                    {label} · {count(row.sample.performances)}
-                  </b>
-                  <SplitBasis q={q} row={row} columns={requested} />
+              {!dimension && (
+                <p>
+                  “With” means {name} played for the same team in that game,
+                  even if they played different minutes. “Without” includes
+                  games outside their time as teammates and doesn’t imply an
+                  injury.
                 </p>
-              ))}
-              <small>
-                Through {result.cutoff} · {result.generation}
-              </small>
-            </div>
+              )}
+              <details>
+                <summary>Calculation details</summary>
+                <p>{describeScope(q, result.identities)}</p>
+                {rows.map(({ label, row }) => (
+                  <p key={label}>
+                    <b>
+                      {label} · {count(row.sample.performances)}
+                    </b>
+                    <SplitBasis q={q} row={row} columns={requested} />
+                  </p>
+                ))}
+                <small>
+                  Through {result.cutoff} · Data version {result.generation}
+                </small>
+              </details>
+              <button type="button" onClick={() => menu("quick")}>
+                Quick edit
+              </button>
+            </section>
           )}
           {extra === "Show chart" && (
             <Chart

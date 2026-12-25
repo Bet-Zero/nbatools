@@ -138,11 +138,18 @@
 }
 /* A quiet arc of the court behind the identity, never a letter watermark. */
 .hero::after {
- content:"";
- position:absolute;right:1%;top:10%;width:38%;aspect-ratio:1;
- border-radius:50%;border:1px solid var(--ink);
- outline:1px solid var(--ink);outline-offset:10px;
- opacity:.12;z-index:-2;
+  content: "";
+  position: absolute;
+  right: 1%;
+  top: 10%;
+  width: 38%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid var(--ink);
+  outline: 1px solid var(--ink);
+  outline-offset: 10px;
+  opacity: 0.12;
+  z-index: -2;
 }
 .hero h2 {
   font-size: 1.3125rem;
@@ -533,80 +540,7 @@
   accent-color: var(--accent);
 }
 
-/* Chart and ranked rows */
-.chart > small {
-  display: block;
-  margin-block: 4px;
-}
-.chart .pointPicker {
-  flex-wrap: wrap;
-}
-.pointPicker select {
-  min-height: 44px;
-}
-.chart meter::-webkit-meter-bar {
-  background: var(--line);
-  border: none;
-}
-.chart meter::-webkit-meter-optimum-value {
-  background: var(--ink);
-}
-.chart meter::-moz-meter-bar {
-  background: var(--ink);
-}
-.chart > button {
-  width: 100%;
-  text-align: left;
-  margin: 7px 0;
-}
-.chart > .spread:first-child {
-  background: var(--bg-page);
-  border-radius: 13px;
-  margin-bottom: 15px;
-  padding: 4px;
-  gap: 0;
-}
-.chart > .spread:first-child button {
-  font-size: 0.75rem;
-  flex: 1;
-  padding: 0;
-}
-.chart > .spread:first-child button[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--bg-page);
-  border-radius: 10px;
-}
-.bars {
-  height: 155px;
-  display: flex;
-  overflow: auto;
-  border-bottom: 1px solid var(--line);
-  margin: 10px 0;
-  gap: 2px;
-}
-.bars button {
-  position: relative;
-  min-width: 10px;
-  flex: 1;
-  padding: 0;
-}
-.bars span {
-  position: absolute;
-  left: 0;
-  right: 0;
-  border-radius: 4px 4px 0 0;
-  background: var(--ink);
-}
-.bars button:hover span {
-  filter: brightness(0.75);
-}
-.bars button[aria-pressed="true"] {
-  outline: 2px solid var(--ink);
-  outline-offset: -2px;
-}
-.bars button[aria-pressed="true"] span {
-  background: var(--text-primary);
-}
+/* Ranked rows */
 .board tbody th,
 .board thead th:nth-child(2) {
   text-align: left;
@@ -1485,5 +1419,22 @@
   min-width: 34px;
 }
 
-.toplinks { margin-inline-start:auto }
-.brand svg {flex-shrink:0}
+.toplinks {
+  margin-inline-start: auto;
+}
+.brand svg {
+  flex-shrink: 0;
+}
+.answerCard p.coverageNote {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-secondary);
+  font-size: 0.763rem;
+  letter-spacing: -0.015em;
+  padding: 9px 15px 2px;
+}
+.coverageNote svg {
+  flex: none;
+  color: var(--ink);
+}

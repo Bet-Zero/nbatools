@@ -387,3 +387,80 @@ dialog.gameBox.finalBox[open] {
     }
   }
 }
+.finalBox .boxHeader button {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+}
+.finalBox .boxHeader > div {
+  font-size: 0.75rem;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+}
+.finalBox .scoreLine strong {
+  font-family: "DM Sans", var(--font-sans);
+  font-weight: 750;
+  letter-spacing: -0.065em;
+}
+.finalBox .scoreClub small {
+  font-size: 0.75rem;
+  margin-top: 2px;
+}
+.finalBox .periodScores table {
+  font-size: 0.78125rem;
+}
+.finalBox .teamOrder button small {
+  color: var(--text-secondary);
+}
+.finalBox .roster .columnControls small {
+  display: none;
+}
+.finalBox .roster .columnControls {
+  margin-block: -30px -5px;
+  gap: 0;
+}
+.finalBox .roster .columnControls button {
+  min-height: 38px;
+}
+.finalBox .roster .pan table :is(th, td):not(:first-child) {
+  min-width: 44px;
+  padding-inline: 4px;
+}
+.finalBox .roster .pan tr.featured th:first-child {
+  border-radius: 10px 0 0 10px;
+}
+.finalBox .roster .pan tr.featured td:last-child {
+  border-radius: 0 10px 10px 0;
+}
+.finalBox .roster .pan :is(tbody, thead) th:first-child {
+  min-width: 105px;
+}
+.finalBox .roster .pan .roleHeading :is(td, th) {
+  font-weight: 600;
+}
+@container (max-width:395px) {
+  .finalBox .roster .pan table :is(th, td):not(:first-child) {
+    min-width: max(14.7cqi, 44px);
+  }
+  .finalBox .roster .pan :is(tbody, thead) th:first-child {
+    width: 37cqi;
+    min-width: max(97px, 37cqi);
+    line-height: 1.28;
+    white-space: normal;
+  }
+}
+@media (min-width: 860px) {
+  .finalBox .boxList .boxChoices button {
+    padding: 11px 9px;
+    min-height: 48px;
+    gap: 11px;
+  }
+  .finalBox .boxList .boxChoices button:not([aria-current="true"]):hover {
+    background: var(--bg-card);
+  }
+  .finalBox .scoreHeader h2 {
+    margin: 10px auto 16px;
+    max-width: 540px;
+  }
+}

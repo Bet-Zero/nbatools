@@ -19,6 +19,17 @@ import type { SampleRow } from "./logs";
 export { withMeasures } from "../../lib/statLines";
 export const families: Record<string, string[]> = {
   Compact: ["pts", "reb", "ast"],
+  Extended: [
+    "pts",
+    "reb",
+    "ast",
+    "tov",
+    "stl",
+    "blk",
+    "fg_pct",
+    "fg3_pct",
+    "ts_pct",
+  ],
   Traditional: ["pts", "reb", "ast", "minutes", "tov", "stl", "blk"],
   Shooting: [
     "fgm",

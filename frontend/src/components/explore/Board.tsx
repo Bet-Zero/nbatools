@@ -1,3 +1,4 @@
+import CoverageNote from "./CoverageNote";
 import { gamePrompts } from "./prompts";
 import FollowUp from "./FollowUp";
 import { gameChanges } from "./refine";
@@ -277,6 +278,7 @@ export default function Board({
             heading={heading}
             total={total}
           />
+          <CoverageNote result={data} />
           <footer>
             <small>Through {data.cutoff}</small>
             <button
@@ -457,7 +459,11 @@ export default function Board({
             </p>
           )}
           <WideTable owner={result} label="results">
-            <table className="board">
+            <table
+              className="board"
+              data-ranked={ranked}
+              data-compact={family === "Compact" && cols.length <= 3}
+            >
               <thead>
                 <tr>
                   {ranked && <th>#</th>}
@@ -595,58 +601,63 @@ export default function Board({
             />
           )}
           {panel === "What counted?" && (
-            <section className="subpanel">
-              <h4>Qualifying sample</h4>
+            <section className="sampleNotes">
               <p>{describeScope(q, data.identities)}</p>
-              {canCompare && !q.analysis && q.calculation === "average" && (
-                <ul>
-                  {pool.map(
-                    ({ row, label }) =>
-                      row.sample.total != null && (
-                        <li key={label}>
-                          {label} · {row.sample.total} {matchupStat(q.metric)}{" "}
-                          in {plural(row.sample.performances, "game")}
-                        </li>
-                      ),
-                  )}
-                </ul>
-              )}
-              <p>
-                {data.matched.performances} matched ·{" "}
-                {data.qualified.performances} qualifying ·{" "}
-                {data.qualified_group_count ?? data.group_count} groups
-              </p>
-              {q.analysis?.top && (
+              <p>Choose a row to see the games behind it.</p>
+              <details>
+                <summary>Calculation details</summary>
+                {canCompare && !q.analysis && q.calculation === "average" && (
+                  <ul>
+                    {pool.map(
+                      ({ row, label }) =>
+                        row.sample.total != null && (
+                          <li key={label}>
+                            {label} · {row.sample.total} {matchupStat(q.metric)}{" "}
+                            in {plural(row.sample.performances, "game")}
+                          </li>
+                        ),
+                    )}
+                  </ul>
+                )}
                 <p>
-                  Top {q.analysis.top} ranks including cutoff ties ·{" "}
-                  {data.extra_ties ?? 0} extra rows
+                  {data.matched.performances} matched ·{" "}
+                  {data.qualified.performances} qualifying ·{" "}
+                  {data.qualified_group_count ?? data.group_count} groups
                 </p>
-              )}
-              {data.comparison && (
-                <>
-                  <h4>Relative change</h4>
+                {q.analysis?.top && (
                   <p>
-                    {operandName(data, data.comparison.first)} relative to{" "}
-                    {operandName(data, data.comparison.second)}. A zero baseline
-                    has no defined percent change.
+                    Top {q.analysis.top} ranks including cutoff ties ·{" "}
+                    {data.extra_ties ?? 0} extra rows
                   </p>
-                  {requested.map((col) => {
-                    const delta = data.comparison?.relative[col.key];
-                    return (
-                      <p key={col.key}>
-                        {col.title === "W–L" ? "Win %" : col.title} ·{" "}
-                        {delta == null
-                          ? "Undefined"
-                          : signed(100 * delta) + "%"}
-                      </p>
-                    );
-                  })}
-                </>
-              )}
-              <p>
-                Through {data.cutoff} · {data.generation}
-              </p>
-              <p>Choose a row to inspect the games behind it.</p>
+                )}
+                {data.comparison && (
+                  <>
+                    <h4>Relative change</h4>
+                    <p>
+                      {operandName(data, data.comparison.first)} relative to{" "}
+                      {operandName(data, data.comparison.second)}. A zero
+                      baseline has no defined percent change.
+                    </p>
+                    {requested.map((col) => {
+                      const delta = data.comparison?.relative[col.key];
+                      return (
+                        <p key={col.key}>
+                          {col.title === "W–L" ? "Win %" : col.title} ·{" "}
+                          {delta == null
+                            ? "Undefined"
+                            : signed(100 * delta) + "%"}
+                        </p>
+                      );
+                    })}
+                  </>
+                )}
+                <p>
+                  Through {data.cutoff} · {data.generation}
+                </p>
+              </details>
+              <button type="button" onClick={() => open("quick")}>
+                Quick edit
+              </button>
             </section>
           )}
           {panel === "Follow up" && (

@@ -1,3 +1,4 @@
+import Icon from "./Icon";
 import WideTable from "./WideTable";
 import BoxParticipation from "./BoxParticipation";
 import { definition } from "./boardColumns";
@@ -191,16 +192,18 @@ export function Box({
       }}
     >
       <div className="spread boxHeader">
-        <button onClick={() => history.back()}>‹ Back to games</button>
+        <button onClick={() => history.back()}>
+          <Icon name="back" size={16} /> Back to games
+        </button>
         <div>
           <button
             aria-label="Previous game"
             disabled={!index || continuation?.loading}
             onClick={() => change(index - 1)}
           >
-            ←
+            <Icon name="back" size={16} />
           </button>
-          {index + 1} / {continuation?.total ?? games.length}
+          {index + 1} of {continuation?.total ?? games.length}
           {pageOnly && " on page"}
           <button
             aria-label="Next game"
@@ -210,7 +213,7 @@ export function Box({
             }
             onClick={advance}
           >
-            →
+            <Icon name="forward" size={16} />
           </button>
         </div>
       </div>
@@ -432,16 +435,20 @@ export function GameLog({
             </tbody>
           </table>
         </WideTable>
-        <div className="spread">
-          <select
-            aria-label="Filter log by venue"
-            value={venue}
-            onChange={(e) => change({ venue: e.target.value })}
-          >
-            <option value="">All venues</option>
-            <option value="home">Home</option>
-            <option value="away">Away</option>
-          </select>
+        <div className="spread logFoot">
+          <label className="venueChoice">
+            {venue ? (venue === "home" ? "Home" : "Away") : "Venue"}{" "}
+            <Icon name="down" size={13} />
+            <select
+              aria-label="Filter log by venue"
+              value={venue}
+              onChange={(e) => change({ venue: e.target.value })}
+            >
+              <option value="">All venues</option>
+              <option value="home">Home</option>
+              <option value="away">Away</option>
+            </select>
+          </label>
           {list.length > 5 && (
             <button
               onClick={() => {

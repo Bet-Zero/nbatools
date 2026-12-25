@@ -1,3 +1,4 @@
+import CoverageNote from "./CoverageNote";
 import { gamePrompts } from "./prompts";
 import { Sheet } from "./Controls";
 import usePresentation from "../../hooks/usePresentation";
@@ -256,6 +257,7 @@ export default function Research({
                 )}
               </div>
             )}
+            <CoverageNote result={r} />
             <footer>
               <small>Data through {r.cutoff}</small>
               <button

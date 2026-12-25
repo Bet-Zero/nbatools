@@ -70,6 +70,7 @@ function normalizeFreshness(data: FreshnessResponse): FreshnessResponse {
 }
 
 interface Props {
+  report?: (data: FreshnessResponse | null) => void;
   /** Poll interval in ms — 0 to disable polling. */
   pollInterval?: number;
   variant?: "panel" | "banner";
@@ -78,6 +79,7 @@ interface Props {
 export default function FreshnessStatus({
   pollInterval = 120_000,
   variant = "panel",
+  report,
 }: Props) {
   const [info, setInfo] = useState<FreshnessResponse | null>(null);
   const [verification, setVerification] =
@@ -131,6 +133,7 @@ export default function FreshnessStatus({
           await fetchFreshness({ signal: controller.signal }),
         );
         if (!disposed && requestGeneration === generation) {
+          report?.(data);
           setInfo(data);
           setVerification("verified");
         }
@@ -140,6 +143,7 @@ export default function FreshnessStatus({
           requestGeneration === generation &&
           !(error instanceof DOMException && error.name === "AbortError")
         ) {
+          report?.(null);
           setVerification("unverified");
         }
       } finally {
@@ -176,7 +180,7 @@ export default function FreshnessStatus({
       document.removeEventListener("visibilitychange", onVisibilityChange);
       cancelActiveRequest();
     };
-  }, [pollInterval]);
+  }, [pollInterval, report]);
 
   if (verification === "loading") return null;
 
@@ -323,7 +327,9 @@ export default function FreshnessStatus({
                 title={s.validation_errors.join("; ") || undefined}
               >
                 validation {s.validation_state}
-                {!info.active_generation && s.generation_id ? ` · ${s.generation_id.slice(0, 8)}` : ""}
+                {!info.active_generation && s.generation_id
+                  ? ` · ${s.generation_id.slice(0, 8)}`
+                  : ""}
               </span>
             </div>
           ))}
@@ -334,8 +340,7 @@ export default function FreshnessStatus({
           {!info.active_generation && info.last_refresh_at && (
             <div className={styles.refreshRow}>
               {isUnverified ? "Last-known refresh" : "Last refresh"}:{" "}
-              {info.last_refresh_ok ? "✅" : "❌"} {" "}
-              {info.last_refresh_at}
+              {info.last_refresh_ok ? "✅" : "❌"} {info.last_refresh_at}
               {info.last_refresh_error && (
                 <span className={styles.error}> — details withheld</span>
               )}

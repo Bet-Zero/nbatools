@@ -1,11 +1,14 @@
 import LogProgress from "./LogProgress";
 import type { GameLogs } from "./useGameLogs";
 import { useState } from "react";
-import type { Game } from "../../api/search";
+import type { Game, Metric } from "../../api/search";
 import { plural } from "../../lib/resultDisplay";
-import { seasonSpan } from "../../lib/search";
+import { seasonSpan, metricLabel } from "../../lib/search";
 import { gameValue, gameLabel, logMetric, type SampleRow } from "./logs";
-import { display, isFraction, labels, splitGap } from "./split";
+import { display, isFraction, labels } from "./split";
+import { Histogram, TrendLine } from "./ChartViews";
+import Icon from "./Icon";
+import "./chart.css";
 import { splitColumns, gap } from "./boardColumns";
 import { GameLog } from "./Games";
 
@@ -69,34 +72,25 @@ export default function Chart({
     games.some((g) => g.stats && Object.hasOwn(g.stats, rollingKey));
   const rolling = wantRolling && view === "Trend" && canRoll;
   const key = rolling ? rollingKey : metric;
-  const series = games.map((g) => gameValue(g, key));
+  const series = games.map((g) => {
+    const v = gameValue(g, key);
+    return typeof v === "number" && Number.isFinite(v) ? v : null;
+  });
   const values = series.filter((v): v is number => typeof v === "number");
-  const max = Math.max(1, ...values),
-    min = Math.min(0, ...values);
-  const counts = new Map<number, Game[]>();
   const rate = isFraction(metric);
-  const width = rate ? 10 : metric === "pts" ? 5 : 2;
-  const tick = (n: number) => (rate ? n + "%" : n);
-  const band = (edge: number) => tick(edge) + " to under " + tick(edge + width);
-  if (view === "Distribution")
-    games.forEach((g, i) => {
-      const v = series[i];
-      if (typeof v !== "number") return;
-      const edge = Math.floor((rate ? 100 * v : v) / width) * width;
-      counts.set(edge, [...(counts.get(edge) || []), g]);
-    });
   const summary = (x: SampleRow) =>
     column ? column.get(x.row) : x.row.line?.[metric];
   const readings = rows
     .map(summary)
     .filter((v): v is number => typeof v === "number");
-  const upper = Math.max(1, ...readings),
-    lower = Math.min(0, ...readings);
-  const total = choice.startsWith("total_");
-  const scale = (n: number) =>
-    total
-      ? String(n)
-      : display(n, column?.title === "W–L" ? "win_pct" : metric);
+  const peak = Math.max(0, ...readings);
+  const fraction = column?.fraction ?? rate;
+  const step = peak > 1 ? 10 ** Math.floor(Math.log10(peak)) : 1;
+  const upper = Math.ceil(peak / step) * step;
+  const lower = Math.min(0, ...readings);
+  const span = upper - lower || 1;
+  const scale = (v: number) =>
+    Number((fraction ? v * 100 : v).toFixed(2)) + (fraction ? "%" : "");
   const title =
     column?.title === "W–L" ? "Win %" : (column?.title ?? labels[metric]);
   // The response may include a companion sample outside this view.
@@ -104,6 +98,36 @@ export default function Chart({
     rows.length === 2
       ? rows[0].result.differences?.[column?.key ?? metric]
       : undefined;
+  function switchView(next: string) {
+    set(next);
+    pick(undefined);
+    if (next !== "Compare") load(item);
+  }
+  const direction = delta == null ? undefined : rows[delta < 0 ? 1 : 0]?.label;
+  const difference =
+    delta != null
+      ? gap(column ?? { title, fraction }, Math.abs(delta))
+          .replace(/^\+/, "")
+          .replace(/^</, "less than ")
+          .replace(/ pp$/, " percentage points")
+      : "";
+  const stat = metricLabel(metric as Metric) || gameLabel(metric);
+  const label =
+    view === "Compare"
+      ? rows.length === 1
+        ? rows[0].label
+        : "Split comparison"
+      : stat + (view === "Trend" ? " by game" : " distribution");
+  const count = rows.reduce((n, x) => n + x.row.sample.performances, 0);
+  const context = [
+    item.row.player_name || item.row.team_name,
+    seasonSpan(item.result.request).replace("-", "–") +
+      " " +
+      item.result.request.season_type.toLowerCase(),
+    view === "Compare" && plural(count, "game"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   function inspect(index: number) {
     const value = series[index];
     if (typeof value !== "number") return pick(undefined);
@@ -128,21 +152,14 @@ export default function Chart({
             key={k}
             disabled={k !== "Compare" && !keys.length}
             aria-pressed={k === view}
-            onClick={() => {
-              set(k);
-              pick(undefined);
-              if (k !== "Compare") load(item);
-            }}
+            onClick={() => switchView(k)}
           >
             {k === "Compare" && rows.length === 1 ? "Summary" : k}
           </button>
         ))}
       </div>
       <div className="spread">
-        <h3>
-          {item.row.player_name || item.row.team_name} ·{" "}
-          {seasonSpan(item.result.request)}
-        </h3>
+        <h3>{label}</h3>
         <select
           aria-label="Chart measure"
           value={view === "Compare" ? choice : metric}
@@ -161,83 +178,129 @@ export default function Chart({
           ))}
         </select>
       </div>
+      <small>{context}</small>
       {view === "Compare" ? (
         <>
           {delta != null && (
-            <p>
-              {column
-                ? rows[0].label +
-                  " minus " +
-                  rows[1].label +
-                  " · " +
-                  title +
-                  " " +
-                  gap(column, delta)
-                : splitGap(delta, metric, rows)}
-            </p>
+            <div className="chartDelta">
+              <strong>
+                {!delta ? "Tie" : difference + (fraction ? "" : " " + title)}
+              </strong>
+              <span>
+                {!delta
+                  ? "Equal " + title
+                  : direction?.startsWith("With")
+                    ? "Higher " + direction.replace(/^W/, "w")
+                    : direction + " higher"}
+              </span>
+            </div>
           )}
-          {rows.map((x) => (
-            <button key={x.label} onClick={() => reveal(x)}>
-              <div className="spread">
-                {x.label}
-                <small>{plural(x.row.sample.performances, "game")}</small>
-                <b>
-                  {column ? column.show(x.row) : display(summary(x), metric)}
-                </b>
-              </div>
-              {summary(x) != null && (
-                <meter min={lower} max={upper} value={summary(x)!} />
-              )}
-            </button>
-          ))}
-          <small>
-            Scale {scale(lower)} to {scale(upper)} {title} · Choose a bar for
-            games
-          </small>
+          <div className="compareBars">
+            {rows.map((x) => {
+              const value = summary(x);
+              return (
+                <button type="button" key={x.label} onClick={() => reveal(x)}>
+                  <div className="spread">
+                    {x.label}
+                    <small>{plural(x.row.sample.performances, "game")}</small>
+                    <b>
+                      {column ? column.show(x.row) : display(value, metric)}
+                    </b>
+                  </div>
+                  {value != null && (
+                    <div className="barTrack">
+                      <span
+                        style={{
+                          marginLeft:
+                            (100 * (Math.min(value, 0) - lower)) / span + "%",
+                          width: (100 * Math.abs(value)) / span + "%",
+                        }}
+                      />
+                      {lower < 0 && upper > 0 && (
+                        <i style={{ left: (100 * -lower) / span + "%" }} />
+                      )}
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+            <div className="spread chartTicks">
+              <small>{scale(lower)}</small>
+              <small>{scale((upper + lower) / 2)}</small>
+              <small>
+                {scale(upper)} {title}
+              </small>
+            </div>
+          </div>
+          <div className="spread chartFoot">
+            <small>Choose a bar to see games.</small>
+            {keys.length > 0 && (
+              <button type="button" onClick={() => switchView("Trend")}>
+                See trend <Icon name="submit" size={15} />
+              </button>
+            )}
+          </div>
         </>
       ) : (
         <>
-          <label>
-            Sample
-            <select
-              value={side}
-              onChange={(e) => {
-                const n = Number(e.target.value);
-                select(n);
-                pick(undefined);
-                load(rows[n]);
-              }}
-            >
-              {rows.map((x, i) => (
-                <option key={x.label} value={i}>
-                  {x.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          {rows.length > 1 && (
+            <label className="chartSample">
+              Sample
+              <select
+                value={side}
+                onChange={(e) => {
+                  const n = Number(e.target.value);
+                  select(n);
+                  pick(undefined);
+                  load(rows[n]);
+                }}
+              >
+                {rows.map((x, i) => (
+                  <option key={x.label} value={i}>
+                    {x.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {!log?.games ? (
             <LogProgress item={item} source={source} refresh={refresh} />
           ) : (
             <>
               <small>
-                {plural(games.length, "game")} ·{" "}
-                {plural(values.length, "measurement")}
+                {plural(games.length, "game")}
+                {rolling
+                  ? " · " + plural(values.length, "complete window")
+                  : games.length !== values.length
+                    ? " · " +
+                      plural(games.length - values.length, "game") +
+                      " without a recorded value"
+                    : ""}
               </small>
               {view === "Trend" ? (
                 <>
-                  {canRoll && (
-                    <label>
-                      Rolling five qualifying games
-                      <input
-                        type="checkbox"
-                        checked={rolling}
-                        onChange={(e) => {
-                          roll(e.target.checked);
-                          pick(undefined);
-                        }}
-                      />
-                    </label>
-                  )}
+                  <div className="spread lineLegend">
+                    {item.row.line?.[metric] != null && (
+                      <small>
+                        — {display(item.row.line[metric], metric)}{" "}
+                        {labels[metric]} overall
+                      </small>
+                    )}
+                    {canRoll && (
+                      <label>
+                        <input
+                          type="checkbox"
+                          aria-label="Rolling five qualifying games"
+                          checked={rolling}
+                          onChange={(e) => {
+                            roll(e.target.checked);
+                            pick(undefined);
+                          }}
+                        />
+                        5-game average
+                      </label>
+                    )}
+                  </div>
                   {games.length < 5 && wantRolling && (
                     <small>
                       Showing individual games. Rolling five needs five
@@ -249,55 +312,14 @@ export default function Chart({
                       Rate from combined totals over each five-game window.
                     </small>
                   )}
-                  <small>
-                    Oldest to newest · {display(min, metric)} to{" "}
-                    {display(max, metric)} {gameLabel(metric)}
-                  </small>
-                  <div className="spread">
-                    <small>{games[0]?.game_date}</small>
-                    <small>{games.at(-1)?.game_date}</small>
-                  </div>
-                  <div className="bars">
-                    {games.map((g, i) => {
-                      const v = series[i];
-                      return (
-                        <button
-                          key={g.game_id}
-                          aria-pressed={
-                            selection?.games.at(-1)?.game_id === g.game_id
-                          }
-                          disabled={typeof v !== "number"}
-                          aria-label={
-                            g.game_date +
-                            " " +
-                            metric +
-                            " " +
-                            (v == null
-                              ? "unavailable"
-                              : rate
-                                ? display(v, metric)
-                                : v)
-                          }
-                          onClick={() => inspect(i)}
-                        >
-                          {typeof v === "number" && (
-                            <span
-                              style={{
-                                bottom:
-                                  (100 * (Math.min(v, 0) - min)) / (max - min) +
-                                  "%",
-                                height:
-                                  Math.max(
-                                    1,
-                                    (100 * Math.abs(v)) / (max - min),
-                                  ) + "%",
-                              }}
-                            />
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <TrendLine
+                    series={series}
+                    games={games}
+                    metric={metric}
+                    selected={selection?.games.at(-1)}
+                    inspect={inspect}
+                    mean={item.row.line?.[metric]}
+                  />
                   <label className="pointPicker">
                     {rolling ? "Window ending" : "Inspect game"}
                     <select
@@ -323,27 +345,13 @@ export default function Chart({
                   </label>
                 </>
               ) : (
-                Array.from(counts)
-                  .sort(([a], [b]) => a - b)
-                  .map(([edge, group]) => (
-                    <button
-                      key={edge}
-                      onClick={() =>
-                        pick({
-                          games: group,
-                          label:
-                            band(edge) +
-                            " " +
-                            gameLabel(metric) +
-                            " · " +
-                            plural(group.length, "game"),
-                        })
-                      }
-                    >
-                      {band(edge)} · {plural(group.length, "game")}
-                      <meter min={0} max={games.length} value={group.length} />
-                    </button>
-                  ))
+                <Histogram
+                  games={games}
+                  series={series}
+                  metric={metric}
+                  pick={pick}
+                  selection={selection?.games}
+                />
               )}
               {selection && (
                 <>

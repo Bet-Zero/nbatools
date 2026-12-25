@@ -1,3 +1,4 @@
+import { useCoverage } from "../../hooks/coverage";
 import LogProgress from "./LogProgress";
 import type { GameLogs } from "./useGameLogs";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -238,7 +239,12 @@ function Selection({
       ? "All " + n + (n === 1 ? " row" : " rows")
       : "Selected rows " + start + "–" + end + " of " + n;
   const description = label + " · " + range;
-  const selected = exportSelection(data, start - 1, end);
+  const warning = useCoverage(data);
+  const selected = exportSelection(
+    warning ? { ...data, notes: [...data.notes, warning] } : data,
+    start - 1,
+    end,
+  );
   const splitCard =
     scope !== "Table" &&
     !("view" in data) &&
@@ -251,6 +257,7 @@ function Selection({
         ? ""
         : description,
       "Through " + data.cutoff,
+      warning,
       ...(hasScope
         ? []
         : data.notes.filter((n) => n !== "Regular season by default.")),

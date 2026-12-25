@@ -126,30 +126,34 @@ export function requestedColumns(result: GameResult): Column[] {
   ];
 }
 
-const wide = [
-  "pts",
-  "reb",
-  "ast",
-  "tov",
-  "stl",
-  "blk",
-  "fg_pct",
-  "fg3_pct",
-  "ts_pct",
-];
 export function tableColumns(
   result: GameResult,
   selected: Column[],
   family: string,
   mine: string[],
 ) {
+  if (family === "Compact" && result.request.calculation === "record") {
+    return [
+      ...selected,
+      {
+        key: "record_pct",
+        metric: "win_pct",
+        title: "Win %",
+        description: "Wins divided by games played",
+        fraction: true,
+        get: (row: ResultRow) =>
+          typeof row.value === "number" ? row.value : null,
+        show: (row: ResultRow) => display(row.value, "win_pct"),
+      },
+    ];
+  }
   const preset =
     family === "Mine"
       ? mine
       : family === "Compact"
         ? result.request.analysis
           ? []
-          : wide
+          : families.Compact
         : families[family];
   const used = new Set(
     result.request.calculation === "record"
@@ -204,7 +208,10 @@ export function signed(n: number, precision = 2) {
     (value < small ? "<" + small : value.toFixed(precision))
   );
 }
-export function gap(col: Column, delta: number | null | undefined) {
+export function gap(
+  col: Pick<Column, "fraction" | "percent" | "title">,
+  delta: number | null | undefined,
+) {
   if (delta == null) return "Unavailable";
   if (!delta) return "Tie";
   return col.fraction || col.percent

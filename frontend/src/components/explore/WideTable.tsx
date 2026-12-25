@@ -1,3 +1,4 @@
+import "./evidence.css";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import usePresentation from "../../hooks/usePresentation";
 import Icon from "./Icon";

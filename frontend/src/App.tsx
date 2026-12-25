@@ -20,6 +20,8 @@ import { inline, wordingFor } from "./components/explore/split";
 import Preferences from "./components/explore/Preferences";
 import { Settings, usePreferences } from "./hooks/preferences";
 import AppShell from "./components/AppShell";
+import { Coverage } from "./hooks/coverage";
+import type { FreshnessResponse } from "./api/types";
 import FreshnessStatus from "./components/FreshnessStatus";
 import Loading from "./components/Loading";
 import QueryHistory from "./components/QueryHistory";
@@ -43,6 +45,7 @@ type Draft = { mode: Editor; revision: number; initial: ResolvedRequest };
 
 export default function App() {
   const settings = usePreferences();
+  const [coverage, report] = useState<FreshnessResponse | null>();
   const [find, filter] = useState("");
   const [reopened, reopen] = useState<Question | null>(null);
   const [removed, remember] = useState<SavedQuery>();
@@ -421,7 +424,7 @@ export default function App() {
         status={
           online && (
             <div hidden={drawer !== "Preferences"}>
-              <FreshnessStatus />
+              <FreshnessStatus report={report} />
             </div>
           )
         }
@@ -870,7 +873,7 @@ export default function App() {
               Return to previous answer
             </button>
           )}
-          {answerView()}
+          <Coverage.Provider value={coverage}>{answerView()}</Coverage.Provider>
         </div>
       </AppShell>
     </Settings.Provider>

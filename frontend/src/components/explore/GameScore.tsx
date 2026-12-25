@@ -86,7 +86,7 @@ export function GameList({
         <b>Supporting games</b>
         <small>
           {games.length > 50 ? first + 1 + "–" + last + " of " : ""}
-          {games.length} loaded
+          {games.length} {games.length === 1 ? "game" : "games"}
         </small>
       </div>
       <div
@@ -230,7 +230,17 @@ export default function GameScore({
     <>
       <div className="scoreHeader">
         <small>
-          {g.game_date} · {result.request.season_type}
+          <time dateTime={g.game_date}>
+            {new Date(g.game_date + "T12:00").toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+              year: "numeric",
+            })}
+          </time>{" "}
+          ·{" "}
+          {result.request.season_type === "Regular Season"
+            ? "Regular season"
+            : result.request.season_type}
         </small>
         <h2 aria-live="polite">
           <Club abbr={g.team_abbr} venue={g.venue} />

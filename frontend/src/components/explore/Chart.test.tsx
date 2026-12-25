@@ -61,7 +61,7 @@ it("defaults to the requested total and distinguishes it from scoring per game",
   expect(field).toHaveDisplayValue("Total PTS");
   expect(screen.getByText("51")).toBeVisible();
   expect(screen.getByText("19")).toBeVisible();
-  expect(screen.getByText(/Total PTS \+32.00/)).toBeVisible();
+  expect(screen.getByText("32.00 Total PTS")).toBeVisible();
   fireEvent.change(field, { target: { value: "pts" } });
   expect(field).toHaveDisplayValue("PPG");
   expect(screen.getByText("10.2")).toBeVisible();
@@ -73,7 +73,7 @@ it("does not describe a comparison when only one sample is in view", () => {
   expect(screen.getByText("Summary")).toBeVisible();
   expect(screen.queryByText(/higher/)).toBeNull();
   fireEvent.click(screen.getByText("Trend"));
-  expect(screen.getByText("5 games · 5 measurements")).toBeVisible();
+  expect(screen.getByText("5 games")).toBeVisible();
   const picker = screen.getByLabelText("Inspect game");
   fireEvent.change(picker, { target: { value: "0" } });
   expect(
@@ -96,20 +96,22 @@ it("keeps individual observations visible for a short sample and restores eligib
   const sample = screen.getByLabelText("Sample");
   fireEvent.change(sample, { target: { value: "1" } });
   expect(screen.queryByRole("table")).toBeNull();
-  expect(screen.getByText("3 games · 3 measurements")).toBeVisible();
+  expect(screen.getByText("3 games")).toBeVisible();
   expect(
     screen.getByRole("button", { name: "2025-11-01 pts 0" }),
   ).toBeEnabled();
   expect(screen.getByText(/Showing individual games/)).toBeVisible();
   fireEvent.change(sample, { target: { value: "0" } });
   expect(screen.getByLabelText("Rolling five qualifying games")).toBeChecked();
-  expect(screen.getByText("5 games · 1 measurement")).toBeVisible();
+  expect(screen.getByText("5 games · 1 complete window")).toBeVisible();
 });
 
 it("labels a selected distribution bin with its full range and contributing records", () => {
   chart();
   fireEvent.click(screen.getByText("Distribution"));
-  fireEvent.click(screen.getByText("10 to under 15 · 2 games"));
+  fireEvent.click(
+    screen.getByRole("button", { name: "10 to under 15 · 2 games" }),
+  );
   expect(screen.getByText("10 to under 15 PTS · 2 games")).toBeVisible();
   expect(
     Array.from(
@@ -117,5 +119,7 @@ it("labels a selected distribution bin with its full range and contributing reco
       (row) => row.getAttribute("data-game"),
     ),
   ).toEqual(["4", "2"]);
-  expect(screen.getByText("15 to under 20 · 1 game")).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "15 to under 20 · 1 game" }),
+  ).toBeVisible();
 });
