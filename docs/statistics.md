@@ -198,6 +198,45 @@ corresponding following positions. A requested top or bottom rank includes
 cutoff ties. Older game definitions with a plain limit retain their display
 cap. A page size never changes the population.
 
+“Lakers record in Denver” selects Lakers road games against Denver. “Last
+night” uses yesterday’s Detroit calendar date. A career or season high needs
+a statistic and ranks single games including ties. A combined score counts
+both teams’ points once per game. Points allowed and a named team's bench or
+starter production default to per-game averages. Ask for a total to sum the
+games. For role production, sum qualifying appearances within each team game
+before averaging. A team’s first or last games use the team schedule even when
+the participating players change.
+
+“When did the Bulls play the Knicks?” uses the meeting log. “Most points in a loss”
+ranks individual games, including ties. “Most points in losses” adds the
+points across losses. Bench scoring leaders are players unless the question
+asks for teams. Lower defensive ratings rank better. “Highest” still means
+the largest numerical rating.
+
+Averaging a double-double requires at least 10 per game in two of points,
+rebounds, assists, steals and blocks over the selected sample. A triple-double
+requires three. Counting achievements counts each qualifying player appearance.
+Asking how many players averaged a statistic tests each player's average before
+counting distinct players. Career team counts use distinct franchise IDs from
+covered appearances, including repeat stints once.
+
+League scoring and assist leaders use per-game averages unless totals are
+requested. No official award eligibility minimum is assumed. For a named
+league rank, qualify and rank every peer before showing the requested row
+(`rank.focus_id` on a final study source). A ranked month with a minimum
+must meet it in that month. PRA adds points, rebounds and assists on one
+basis, either per appearance, as totals or in one game.
+
+A season shooting cutoff tests pooled makes divided by pooled attempts. A game cutoff
+tests each box. Bare positive box thresholds and paired box differences
+are minimums. Use “exactly” for equality and “over” for a strict threshold.
+“How often do teams win” pools qualifying team games. “Records by team”
+keeps one denominator per team. A missed-game rate uses appearances plus
+verified rostered absences on the specified side. A verified empty count
+can contribute zero (`count_empty` on a scalar count summary). Missing
+evidence still carries uncertainty. A comparison with an absent opponent
+needs a baseline of all meetings or games that opponent played.
+
 ## Paired finals and groups
 
 Match reciprocal team records by game ID. Count each final once. In “how
@@ -444,15 +483,20 @@ on selected game dates. Overlapping windows can share appearances.
 A best stretch includes all tied endpoints.
 
 Require verified regular-season career starts to count from debut. Age uses
-completed years from consistent roster birth dates on each game date. Missing
-dates cannot establish an age test. A change of team links adjacent observed
-spells by the first game on the new side. A return produces its own change.
+completed years on each game date for age groups and elapsed days for
+oldest or youngest single-game rankings. A single season without a roster
+can use birth dates from the preceding roster. Missing or conflicting dates
+cannot establish an age test. Unverified candidates can leave a rank open.
+A change of team links adjacent observed spells by the first game on the
+new side. A return produces its own change.
 Compare available appearances on each side, including short windows with
 their observed sizes. This measures a change in performance and cannot
 identify a trade or its cause.
 
 **Earlier results.** Season ratings use the NBA's reported precision at the
-last final, reconciled to complete team game records. A current abbreviation
+last final, reconciled to complete team game records. A named player’s season
+rating uses the published on-court rate only when the final date, competition
+and appearance count agree with the verified full season. A current abbreviation
 in a snapshot must resolve to the same franchise ID as the season's games.
 Use the historical game labels for that period. Defensive rating is
 points allowed per 100 possessions, lowest first. In 2021–22 Cleveland and

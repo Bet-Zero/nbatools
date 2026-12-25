@@ -165,6 +165,11 @@ def paired_result(request, season, drill=None, game_slice=None, group_slice=None
         paired = paired[paired.team_id.isin(ids)]
     paired = paired.sort_values(["game_date", "game_id"], ascending=False)
     groups, selected, info = orient(paired, request.matchup) if battle else matrix(paired, bad, ids)
+    by_team = battle and request.group_by == "team"
+    if by_team:
+        # Qualify reciprocal sides once, then partition the eligible sides.
+        # The overall sample still reports the pooled denominator.
+        groups = [(str(team), group) for team, group in selected.groupby("team_id", observed=True)]
     info.update(membership)
     info["unresolved"] += bad.game_id.nunique()
     info["finals"] = rows.game_id.nunique()
@@ -205,9 +210,9 @@ def paired_result(request, season, drill=None, game_slice=None, group_slice=None
                 sample_row,
                 tuple(group.game_id),
                 value,
-                label=label,
-                team_id=None if battle else int(label),
-                group={"band": label} if battle else {"team": int(label)},
+                label=group.team_abbr.iloc[0] if by_team else label,
+                team_id=None if battle and not by_team else int(label),
+                group={"band": label} if battle and not by_team else {"team": int(label)},
             )
         )
     aggregate = sample(selected, "win_pct")

@@ -163,6 +163,21 @@ def point_difference(formula, columns):
     return columns[source].unit in {"fraction", "relative change"}
 
 
+def _box_sum(a, b):
+    """A combined box count has its own unit. Keep per-game and total bases separate."""
+    parts = []
+    per_game = a.unit.endswith("/G")
+    for col in (a, b):
+        if col.unit != col.dimension or col.unit.endswith("/G") != per_game:
+            return None
+        parts.extend(col.unit.removesuffix("/G").strip("()").split("+"))
+    order = ("PTS", "REB", "AST", "STL", "BLK")
+    if len(set(parts)) != len(parts) or not set(parts) <= set(order):
+        return None
+    terms = "+".join(k for k in order if k in parts)
+    return f"({terms})/G" if per_game else terms
+
+
 def formula_column(formula, columns):
     """Check dimensions at the exact grain where a formula executes."""
     if formula.op == "count_if":
@@ -178,6 +193,8 @@ def formula_column(formula, columns):
         raise ValueError("Use dates as boundaries or order them by time")
     like = a.dimension == b.dimension
     desc = f"{op} ({formula.args[0]}, {formula.args[1]})"
+    if op == "sum" and not like and (unit := _box_sum(a, b)):
+        return Column(formula.id, unit, unit, 2, desc, a.denominator)
     if op in {"sum", "difference", "share", "change"} and not like:
         raise ValueError("Use like units in a difference, change, sum or share")
     if point_difference(formula, columns):

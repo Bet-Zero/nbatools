@@ -247,6 +247,12 @@ def _games(stage, previous):
         if spec.basis == "period" and not stage.period:
             raise ValueError("Select a period to use this measure")
         columns[name] = game_column(spec, stage.period, stage.basis)
+    if stage.rank_age_days:
+        # The completed-year value is still useful for display. Resolve
+        # ties within a year only where the birth date and game are unique.
+        columns["age_days"] = Column(
+            "Age on game date", "days", "age_days", 0, "Days since the verified date of birth"
+        )
     if "avg_gap" in columns:
         columns["intervals"] = Column("Games with a predecessor", "intervals", "intervals", 0)
     for date in sorted(DATES):
@@ -300,23 +306,27 @@ def _shape(stage, previous):
         return _games(stage, previous)
     if isinstance(stage, Ratings):
         _unique(stage.measures)
+        subject = "player" if stage.player_ids is not None else "team"
+        if subject == "player" and "pace" in stage.measures:
+            raise ValueError("Pace requires team ratings")
         PlayerGameRequest(
             season=stage.season,
             season_type=stage.season_type,
             end_season=stage.end_season,
-            subject="team",
+            player_ids=stage.player_ids,
+            subject=subject,
             metric="pts",
             calculation="count",
         )
         return Shape(
-            ("season", "team"),
+            ("season", subject),
             {
                 k: Column(
                     k.replace("_", " ").title(),
                     "possessions/48" if k == "pace" else "PTS/100",
                     k,
                     1,
-                    "NBA full-season team rating at source precision",
+                    f"NBA full-season {subject} rating at source precision",
                 )
                 for k in stage.measures
             },
@@ -347,6 +357,10 @@ def _shape(stage, previous):
     if isinstance(stage, Summary):
         _unique(stage.by)
         _unique([m.id for m in stage.metrics])
+        if stage.count_empty and (
+            stage.by or any(m.op not in {"count", "distinct"} for m in stage.metrics)
+        ):
+            raise ValueError("Counting an empty set requires an ungrouped count or distinct count")
         if any(m.id in {"rank", "ties", "percentile", "equal"} for m in stage.metrics):
             raise ValueError("Give summary columns distinct names")
         if not set(stage.by) <= set(source.keys):
@@ -380,6 +394,17 @@ def compile_stages(request):
                 _unique(r.within)
                 if r.column not in shape.columns or not set(r.within) < set(shape.keys):
                     raise ValueError("Rank a measured column within fewer than all grouping keys")
+                if r.focus_id is not None:
+                    if (
+                        stage is not request.stages[-1]
+                        or not isinstance(stage, (Games, Ratings))
+                        or r.top
+                        or stage.player_ids
+                        or isinstance(stage, Games)
+                        and (stage.team_ids or stage.subtotals or stage.subject in r.within)
+                        or set(shape.keys) - set(r.within) not in ({"player"}, {"team"})
+                    ):
+                        raise ValueError("Focus one player or team after ranking the full field")
                 if r.weight:
                     if not r.percentile:
                         raise ValueError("Weights apply only to percentiles")

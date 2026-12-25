@@ -214,8 +214,11 @@ def _joint_history(source, children, options, budget):
 def aggregate(stage, shape, source):
     ids = np.flatnonzero((source.possible | source.visible) & source.detail)
     names = list(stage.by)
+    # For a scalar count, an observed empty set is evidence of zero.
+    # This never invents a group key or fills an unknown measurement.
+    count_empty = stage.count_empty
     if not names:
-        groups = [ids] if len(ids) else []
+        groups = [ids] if len(ids) or count_empty else []
         keys = pd.DataFrame(index=range(len(groups)))
     elif len(ids):
         selected = source.keys.iloc[ids]
@@ -251,12 +254,14 @@ def aggregate(stage, shape, source):
     def append(i, rows, open_case=False):
         for m in stage.metrics:
             value, unknown = (np.nan, True) if open_case else _measure(m, source, rows)
+            if count_empty and not len(rows) and not unknown:
+                value = 0
             values[m.id].append(value)
             missing[m.id].append(unknown)
         indexes.append(i)
         counts.append(len(rows))
-        possible.append(open_case or bool(len(rows)))
-        assured.append(bool(len(rows)))
+        possible.append(open_case or count_empty or bool(len(rows)))
+        assured.append(count_empty or bool(len(rows)))
 
     for i, children in enumerate(groups):
         if i % 128 == 0:
@@ -298,8 +303,10 @@ def aggregate(stage, shape, source):
             if compact is not None and len(indexes) + len(compact) <= 200_000:
                 # Repeated benchmark matches must not multiply a scalar's
                 # hundreds of alternatives by a league's worth of groups.
+                if count_empty:
+                    compact = [(nrow, v if nrow else 0) for nrow, v in compact]
                 if len(compact) > 32:
-                    finite = [v for nrow, v in compact if nrow and isfinite(v)]
+                    finite = [v for nrow, v in compact if (nrow or count_empty) and isfinite(v)]
                     compact = list(
                         {(int(nrow > 0), np.nan) for nrow, v in compact if not isfinite(v)}
                     )
@@ -309,8 +316,8 @@ def aggregate(stage, shape, source):
                 for amount, value in compact:
                     indexes.append(i)
                     counts.append(amount)
-                    possible.append(amount > 0)
-                    assured.append(amount > 0)
+                    possible.append(count_empty or amount > 0)
+                    assured.append(count_empty or amount > 0)
                     values[metric.id].append(value)
                     missing[metric.id].append(False)
                 continue

@@ -87,6 +87,7 @@ def _comparison_words(text):
     post = r"(?:playoffs?|postseason)"
     regular = r"(?:the )?regular season"
     against = r"(?:vs|versus|compared (?:with|to)|and)"
+    text = re.sub(r"\b(improvement|improvements) in\b", r"increase in", text)
     text = _improvement(text)
     # Retain a shared quarter or half unit on the second ordinal.
     text = re.sub(
@@ -128,6 +129,12 @@ def _comparison_words(text):
         r"\1 difference in \2 from regular season to playoffs",
         text,
     )
+    text = re.sub(
+        rf"^(.+?) ({STATISTIC}) (?:in )?(?:the )?{post} "
+        rf"(?:vs|versus|compared (?:with|to)) {regular}\b",
+        r"\1 difference in \2 from playoffs to regular season",
+        text,
+    )
     if "regular season to playoffs" in text:
         text = re.sub(r"(\d+\+? regular season) and (?=\d+\+? playoff)", r"\1 games and ", text)
     return text
@@ -163,8 +170,8 @@ def analysis_words(canonical):
     )
     text = re.sub(r"\b(and|or) result\b", r"\1 outcome", text)
     text = re.sub(
-        r"\b(?:put up|had|posted) (?:a )?triple_double averages?\b",
-        "averaged a triple_double",
+        r"\b(?:put up|had|posted) (?:a )?(double_double|triple_double) averages?\b",
+        r"averaged a \1",
         text,
     )
     text = re.sub(

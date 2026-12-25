@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 
 from nbatools.data.period_samples import credit_limits
+from nbatools.data.player_games import CoverageGap
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.groups import Batch
 from nbatools.engine.player_games import LABEL_FIELDS, _dimensions, start_selection
@@ -29,7 +30,7 @@ def source_fields(stage):
             fields.add("team_clock")
         if stage.window.min_age or stage.window.max_age:
             fields.add("age")
-        if stage.window.reset == "career":
+        if stage.window.reset == "career" and not stage.career_floor:
             fields.add("rookie")
     return fields
 
@@ -299,6 +300,9 @@ def summarize_games(stage, shape, request, selection, matched, inspect, cases=No
             optional[col] = optional[col].mask(optional.side_disputed.eq(True))
     items = _distributions([s for s in specs if s.calculation in DISTRIBUTIONS], rows, batch)
     days = rows.game_date.to_numpy(dtype="datetime64[D]").astype(int)
+    if stage.rank_age_days:
+        age_days = (rows.game_date - rows.birth_date).dt.days.to_numpy(dtype=float, na_value=np.nan)
+        items["age_days"] = batch.reduce(age_days, np.minimum)
     items["first_date"] = batch.reduce(days, np.minimum)
     items["last_date"] = batch.reduce(days, np.maximum)
     if spans is not None:
@@ -397,6 +401,18 @@ def game_table(stage, shape, source, previous, inspect, *, linked=False):
         from nbatools.engine.study.history import attach_ages
 
         matched = attach_ages(stage, matched, select)
+        needs_age = any(test.column == "avg_age" for test in stage.having) or (
+            stage.rank and (stage.rank.column == "avg_age" or stage.rank_age_days)
+        )
+        if needs_age and not matched.empty and matched.age.isna().all():
+            raise CoverageGap("No verified birth dates for age on the selected game dates.")
+        if needs_age and "player" in stage.groups and any(b.stat == "age" for b in stage.bands):
+            # A birthday can split a player's appearances across age groups.
+            # An unsplit unknown-age average cannot bound the true ordering.
+            for frame in (matched, select.unresolved):
+                if frame is not None:
+                    unknown = frame[frame.age.isna()]
+                    select.omitted.update(zip(unknown.player_id, unknown.player_name, strict=True))
     if stage.window:
         from nbatools.engine.study.spans import supported, windows
 

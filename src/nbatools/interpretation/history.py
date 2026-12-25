@@ -290,6 +290,10 @@ def history_line(text, notes, resolver):
         )
         by = ["player", "team"] if clock == "team" else ["player"]
         if career and not tail:
+            if mode == "first" and not age:
+                # The ordinary first-games plan uses the full covered career
+                # and checks debut evidence before numbering appearances.
+                return None
             raise Clarification("Include the seasons covering the player's debut.")
         col = _metric(stat)
         metrics = (

@@ -62,7 +62,8 @@ def routes_payload() -> dict[str, Any]:
                 "page": page,
                 "pagination": "Send the result generation with offsets and zero-based drills. "
                 "In a drill, offset counts games. A changed generation returns HTTP 409.",
-                "interpret": "Resolve one question without calculating statistics.",
+                "interpret": "Resolve one question without calculating statistics. "
+                "Optionally include previous with a resolved request for one contextual edit.",
                 "box": BoxRequest.model_json_schema(),
                 "identities": {k: schema["properties"][k] for k in ("season", "season_type")},
                 "limits": limits("/structured-query", STRUCTURED_JSON_LIMITS),

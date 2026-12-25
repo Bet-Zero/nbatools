@@ -129,14 +129,15 @@ Both transports share safe errors, deadlines, input limits and rate controls.
   logs fit in the requested game page. The second page size is the first
   page's unused capacity. No extra games are sent on the initial search.
 - `{"interpret":"…"}` on the same endpoint resolves wording for review without
-  executing a search. When the contextual interpreter is available, an
-  unresolved follow-up sends only `{"interpret":"…","previous":{…}}` using
-  the last resolved request. The browser checks the returned definition
-  and generation, then runs it as a normal structured search. Local edits
-  such as a change of stat need no interpretation request. A clarification,
-  rejected edit or data change preserves the previous answer and history.
-  This frontend does not require the contextual backend for ordinary Search.
-  `{"box":{…}}` checks the generation, season, season type
+  executing a search. An unresolved follow-up sends
+  `{"interpret":"…","previous":{…}}` with the last resolved request.
+  “Against Boston” replaces a single opponent and “by month” can add a
+  grouping. The browser checks the returned definition and generation before
+  running it as a structured search. Local edits such as a change of stat
+  need no interpretation request. Ambiguous windows and multi-step edits
+  can require clarification. A clarification, rejected edit or data change
+  preserves the previous answer and history. The server keeps no conversation state.
+- `{"box":{…}}` checks the generation, season, season type
   and game ID before returning a paired final box. An optional `nearby` list
   batches up to three adjacent game IDs in the same scope. A separate
   single-game call with `include_inactive` checks additional participation

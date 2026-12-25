@@ -430,7 +430,13 @@ class PlayerGameRequest(_Input):
                 or hasattr(self, "analysis")
                 or self.metric != "win_pct"
                 or self.calculation != "record"
-                or self.group_by != ("team" if matrix else "all")
+                or not (
+                    self.group_by == ("team" if matrix else "all")
+                    or not matrix
+                    and self.group_by == "team"
+                    and self.matchup.denominator == "eligible"
+                    and not self.matchup.band
+                )
                 or (
                     (
                         self.team_ids is not None
