@@ -1,4 +1,5 @@
 import type { SearchStep } from "../../hooks/useSearch";
+import { noGames } from "./noGames";
 import CoverageNote from "./CoverageNote";
 import { gamePrompts } from "./prompts";
 import { Sheet } from "./Controls";
@@ -73,6 +74,7 @@ export default function Research({
   const [panel, open] = useState("");
   const [draft, write] = useState(english ?? definitionText(r.request));
   const study = "view" in r;
+  const empty = !("view" in answer) && noGames(answer);
   const summary = study && !english ? studyTitle(r.request, r.rows) : wording;
   const show = (k: string) => open(panel === k ? "" : k);
   const close = () => open("");
@@ -105,7 +107,7 @@ export default function Research({
             aria-expanded={panel === "counted"}
             onClick={() => show("counted")}
           >
-            What counted?
+            <Icon name="info" size={15} /> What counted?
           </button>
           <button
             data-follow
@@ -176,7 +178,10 @@ export default function Research({
     );
   }
   return (
-    <div className="researchPage">
+    <div
+      className="researchPage"
+      data-empty={countData(r).total === 0 || undefined}
+    >
       <div className="explore">
         {panel === "question" ? (
           <>
@@ -231,6 +236,15 @@ export default function Research({
               <StudyHeadline result={answer} wording={summary} style={shown} />
             ) : answer.matchup && answer.drill == null ? (
               <MatchupHeadline result={answer} />
+            ) : empty ? (
+              <section className="emptyReply">
+                <h4>{empty.scope}</h4>
+                <h2>{empty.title}</h2>
+                <p>{empty.context}</p>
+                <button type="button" onClick={() => apply(empty.next)}>
+                  {empty.action}
+                </button>
+              </section>
             ) : (
               <GameHeadline result={answer} />
             )}

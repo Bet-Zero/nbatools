@@ -948,22 +948,25 @@ export default function App() {
           )}
           {busy && <Pending prior={!!current} cancel={cancel} />}
           {current && (busy || failure) && <strong>Previous answer</strong>}
-          {failure && <SearchFailure issue={failure} onRetry={retry} />}
-          {!current &&
-            !builder &&
-            failure?.problem?.kind === "wording" &&
-            revised(failure.problem.clause) && (
-              <button
-                className="notice"
-                onClick={() => {
-                  const next = revised(failure.problem?.clause)!;
-                  loadDraft(next);
-                  preserve(draft);
-                }}
-              >
-                Remove “{failure.problem.clause}” and review
-              </button>
-            )}
+          {failure && (
+            <SearchFailure issue={failure} onRetry={retry}>
+              {!current &&
+                !builder &&
+                failure?.problem?.kind === "wording" &&
+                revised(failure.problem.clause) && (
+                  <button
+                    className="notice"
+                    onClick={() => {
+                      const next = revised(failure.problem?.clause)!;
+                      loadDraft(next);
+                      preserve(draft);
+                    }}
+                  >
+                    Remove “{failure.problem.clause}” and review
+                  </button>
+                )}
+            </SearchFailure>
+          )}
           {current && failure && (
             <button className="notice" onClick={cancel}>
               Return to previous answer

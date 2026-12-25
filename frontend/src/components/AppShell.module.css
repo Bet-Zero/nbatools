@@ -103,3 +103,9 @@
   border: 0;
   min-height: 57px;
 }
+
+/* The picker itself explains ambiguous names. Keep the service's
+   explanation available if it's dismissed or the directory can't load. */
+.primary:has([data-clarification]) [data-resolution] {
+  display: none;
+}

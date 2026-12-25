@@ -95,3 +95,63 @@
 .researchPage .layout:has(.studyHeading):not(:has(.groupTools, .stepList)) {
   max-width: 990px;
 }
+
+.researchPage[data-empty] .layout {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  max-width: 535px;
+  margin-inline: auto;
+}
+.researchCard .emptyReply {
+  padding: 20px 18px 4px;
+}
+.researchCard .emptyReply h4 {
+  color: var(--ink);
+  text-transform: uppercase;
+  font-size: 0.71rem;
+  letter-spacing: 0.075em;
+}
+.researchCard .emptyReply h2 {
+  font-size: clamp(1.35rem, 6.2cqi, 1.625rem);
+  margin-top: 10px;
+  letter-spacing: -0.045em;
+  line-height: 1.18;
+}
+.researchCard .emptyReply p {
+  font-size: 0.96rem;
+  margin: 9px 0 20px;
+  color: var(--text-secondary);
+  line-height: 1.48;
+}
+.researchCard .emptyReply button {
+  min-height: 44px;
+  width: 100%;
+  font-weight: 640;
+  font-size: 0.875rem;
+  background: var(--accent);
+  color: var(--text-on-accent);
+  border-radius: 35px;
+  padding: 8px 16px;
+}
+.researchTools > .explore:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 22px;
+}
+.researchTools > .explore:first-child > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  min-height: 44px;
+  font-size: 0.8125rem;
+}
+.researchTools
+  > .explore:first-child
+  > button:is(:hover, [aria-expanded="true"]) {
+  color: var(--accent);
+}
+.researchCard .emptyReply button:hover {
+  background: var(--accent-hover);
+  color: var(--text-on-accent);
+}
