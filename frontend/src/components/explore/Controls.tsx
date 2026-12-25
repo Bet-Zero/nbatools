@@ -1,0 +1,151 @@
+import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { currentSeasonYear, seasonName } from "../../lib/search";
+import "./controls.css";
+
+export function Sheet({
+  title,
+  close,
+  action = "Cancel",
+  children,
+  className = "",
+}: {
+  title: string;
+  close: () => void;
+  action?: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  const id = useId();
+  const panel = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const dialog = panel.current!;
+    const before = document.activeElement;
+    if (dialog.showModal) dialog.showModal();
+    else dialog.open = true;
+    return () => {
+      dialog.close?.();
+      if (before instanceof HTMLElement && before.isConnected)
+        before.focus({ preventScroll: true });
+    };
+  }, []);
+  return (
+    <dialog
+      ref={panel}
+      aria-labelledby={id}
+      className={"searchSheet " + className}
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
+      onClick={(event) => {
+        if (event.target === panel.current) close();
+      }}
+    >
+      <div className="sheetLayout">
+        <div className="sheetHeading">
+          <h2 id={id}>{title}</h2>
+          <button type="button" onClick={close}>
+            {action}
+          </button>
+        </div>
+        {children}
+      </div>
+    </dialog>
+  );
+}
+
+export function Segments<T extends string>({
+  label,
+  choices,
+  value,
+  onPick,
+  hint,
+  hideLabel,
+  disabled = false,
+}: {
+  label: string;
+  choices: readonly (readonly [T, string])[];
+  value?: string;
+  onPick: (next: T) => void;
+  hint?: ReactNode;
+  hideLabel?: boolean;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="choiceField">
+      {(!hideLabel || hint) && (
+        <div className="choiceLabel">
+          {!hideLabel && label}
+          {hint}
+        </div>
+      )}
+      <div className="segments" role="group" aria-label={label}>
+        {choices.map(([id, name]) => (
+          <button
+            key={id}
+            type="button"
+            disabled={disabled}
+            aria-pressed={value === id}
+            onClick={() => onPick(id)}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function SeasonChoice({
+  value,
+  initial,
+  onPick,
+  label = "Season",
+}: {
+  value: string;
+  initial: string;
+  onPick: (value: string) => void;
+  label?: string;
+}) {
+  const latest = currentSeasonYear();
+  const start = Number(initial.slice(0, 4));
+  const options = Array.from({ length: latest - 1995 }, (_, i) =>
+    seasonName(latest - i),
+  );
+  const pair = [seasonName(start > 1996 ? start - 1 : start + 1), initial];
+  if (!pair.includes(value)) pair[0] = value;
+  return (
+    <Segments
+      label={label}
+      value={value}
+      choices={pair.sort().map((s) => [s, s.replace("-", "–")])}
+      onPick={onPick}
+      hint={
+        <label className="moreSeasons">
+          All seasons
+          <select
+            aria-label={label}
+            value={value}
+            onChange={(e) => onPick(e.target.value)}
+          >
+            {[...new Set([...options, ...pair])].map((s) => (
+              <option value={s} key={s}>
+                {s.replace("-", "–")}
+              </option>
+            ))}
+          </select>
+        </label>
+      }
+    />
+  );
+}
+
+export const competitions = [
+  ["Regular Season", "Regular season"],
+  ["Playoffs", "Playoffs"],
+] as const;
+export const outcomes = [
+  ["", "All games"],
+  ["W", "Wins"],
+  ["L", "Losses"],
+] as const;

@@ -7,6 +7,7 @@ import { gameChanges, studyChanges } from "./refine";
 import type { StudyRequest } from "../../api/study";
 import type { GameRequest } from "../../api/search";
 import FollowUp from "./FollowUp";
+import { gamePrompts, suggestionsFor } from "./prompts";
 
 it("varies only the upstream defense cutoff or the per-season game minimum, never both", () => {
   const q: StudyRequest = {
@@ -63,6 +64,8 @@ it("asks which of two floors to remove, then preserves the other stage and the c
   const apply = vi.fn();
   render(
     <FollowUp
+      current={q}
+      close={() => {}}
       examples={["Wins only"]}
       changes={(t) => studyChanges(q, t)}
       edit={() => {}}
@@ -72,7 +75,7 @@ it("asks which of two floors to remove, then preserves the other stage and the c
   fireEvent.change(screen.getByLabelText("Follow up"), {
     target: { value: "Remove the minimum" },
   });
-  fireEvent.click(screen.getByText("Apply"));
+  fireEvent.click(screen.getByRole("button", { name: "Apply" }));
   expect(apply).not.toHaveBeenCalled();
   expect(screen.getByText("Which part should change?")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: /Step 2/ }));
@@ -173,4 +176,34 @@ it("distinguishes ordered game edits and rejects a mismatched ranking population
     limit: 5,
     include_ties: true,
   });
+});
+
+it("only offers executable changes, including after wins, repeated prompts or a qualifying filter", () => {
+  const q: GameRequest = {
+    ...newRequest(),
+    season: "2025-26",
+    subject: "player",
+    rank: null,
+    player_ids: [11],
+    steps: [{ wl: "W" }],
+  };
+  const choices = suggestionsFor(
+    q,
+    [
+      "In wins",
+      "Unknown condition",
+      "In losses",
+      "In losses",
+      ...gamePrompts(q),
+    ],
+    (t) => gameChanges(q, t),
+  );
+  expect(choices).toEqual(["In losses", "All games", "Compare last season"]);
+  expect(
+    suggestionsFor(
+      { ...q, rank: "desc" },
+      gamePrompts({ ...q, rank: "desc" }),
+      (t) => gameChanges({ ...q, rank: "desc" }, t),
+    ),
+  ).not.toContain("In wins");
 });

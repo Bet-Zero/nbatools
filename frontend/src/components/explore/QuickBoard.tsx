@@ -11,14 +11,16 @@ import catalog from "../../api/statLines.json";
 import { describeScope, metricLabel } from "../../lib/search";
 import { validSeason } from "../../lib/answerLink";
 import { isFraction, labels, resultFilter, withOutcome } from "./split";
-import { keyFor } from "../../lib/statLines";
+import { keyFor, floorLabels } from "../../lib/statLines";
 import { canUseLine } from "./measureChanges";
-import { MeasurePicker } from "./SplitMeasures";
+import QuickForm from "./QuickForm";
+import { Segments, SeasonChoice, competitions, outcomes } from "./Controls";
+import { QuickMeasures } from "./SplitMeasures";
 type Props = {
   result: GameResult;
   apply: (q: GameRequest) => void;
   cancel: () => void;
-  edit: () => void;
+  edit: (draft: GameRequest) => void;
 };
 
 export default function QuickBoard({ result, apply, cancel, edit }: Props) {
@@ -47,61 +49,46 @@ export default function QuickBoard({ result, apply, cancel, edit }: Props) {
     q.steps.every((s) => !("op" in s)) &&
     q.steps.filter((s) => "wl" in s).length <= 1;
   return (
-    <form
-      className="subpanel quickBoard"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!seasonError) apply(q);
-      }}
+    <QuickForm
+      cancel={cancel}
+      request={q}
+      apply={apply}
+      edit={edit}
+      error={seasonError}
     >
-      <h3>Quick edit</h3>
-      <p>{describeScope(q, result.identities)}</p>
-      <label>
-        {range ? "First season" : "Season"}
-        <input
-          required
-          pattern="[0-9]{4}-[0-9]{2}"
-          value={q.season}
-          onChange={(e) => set({ season: e.target.value })}
-        />
-      </label>
-      {range && (
-        <label>
-          Last season
-          <input
-            required
-            pattern="[0-9]{4}-[0-9]{2}"
-            value={q.end_season ?? ""}
-            onChange={(e) => set({ end_season: e.target.value })}
-          />
-        </label>
-      )}
-      {seasonError && <p role="alert">{seasonError}</p>}
-      <label>
-        Competition
-        <select
-          value={q.season_type}
-          onChange={(e) =>
-            set({ season_type: e.target.value as GameRequest["season_type"] })
-          }
-        >
-          <option>Regular Season</option>
-          <option>Playoffs</option>
-        </select>
-      </label>
+      <div className="questionPreview" aria-live="polite">
+        <b>Your question</b>
+        {describeScope(q, result.identities)}
+      </div>
+      {picker && <QuickMeasures q={q} change={write} />}
       {simple && (
-        <label>
-          Outcome
-          <select
-            value={resultFilter(q) ?? ""}
-            onChange={(e) => write(withOutcome(q, e.target.value))}
-          >
-            <option value="">All games</option>
-            <option value="W">Wins</option>
-            <option value="L">Losses</option>
-          </select>
-        </label>
+        <Segments
+          label="Game result"
+          value={resultFilter(q) ?? ""}
+          choices={outcomes}
+          onPick={(v) => write(withOutcome(q, v))}
+        />
       )}
+      <SeasonChoice
+        initial={result.request.season}
+        label={range ? "First season" : "Season"}
+        value={q.season}
+        onPick={(season) => set({ season })}
+      />
+      {range && (
+        <SeasonChoice
+          initial={result.request.end_season!}
+          label="Last season"
+          value={q.end_season!}
+          onPick={(end_season) => set({ end_season })}
+        />
+      )}
+      <Segments
+        label="Competition"
+        value={q.season_type}
+        choices={competitions}
+        onPick={(season_type) => set({ season_type })}
+      />
       {q.steps.map((s, i) => {
         if ("last" in s)
           return (
@@ -175,7 +162,6 @@ export default function QuickBoard({ result, apply, cancel, edit }: Props) {
           </div>
         );
       })}
-      {picker && <MeasurePicker q={q} change={write} />}
       {plan ? (
         <>
           {(plan.minimums.length > 0 || plan.having.length > 0) && (
@@ -183,7 +169,7 @@ export default function QuickBoard({ result, apply, cancel, edit }: Props) {
           )}
           {plan.minimums.map((f, i) => (
             <label key={i}>
-              Minimum {f.stat} per {f.by.join(" and ")}
+              Minimum {floorLabels[f.stat]} per {f.by.join(" and ")}
               <input
                 type="number"
                 min={1}
@@ -321,28 +307,18 @@ export default function QuickBoard({ result, apply, cancel, edit }: Props) {
         </label>
       )}
       {q.rank && (
-        <label>
-          Order
-          <select
-            value={q.rank}
-            onChange={(e) =>
-              set({ rank: e.target.value as GameRequest["rank"] })
-            }
-          >
-            <option value="desc">Highest first</option>
-            <option value="asc">Lowest first</option>
-          </select>
-        </label>
+        <Segments
+          label="Order"
+          choices={
+            [
+              ["desc", "Highest first"],
+              ["asc", "Lowest first"],
+            ] as const
+          }
+          value={q.rank}
+          onPick={(rank) => set({ rank })}
+        />
       )}
-      <button type="submit" disabled={!!seasonError}>
-        Update answer
-      </button>
-      <button type="button" onClick={edit}>
-        All fields in Guided
-      </button>
-      <button type="button" onClick={cancel}>
-        Cancel
-      </button>
-    </form>
+    </QuickForm>
   );
 }

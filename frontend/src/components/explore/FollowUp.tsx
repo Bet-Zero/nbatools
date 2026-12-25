@@ -3,19 +3,24 @@ import type { ResolvedRequest } from "../../api/study";
 import { Settings } from "../../hooks/preferences";
 import { budgetError, validRequest } from "../../lib/answerLink";
 import type { Change } from "./refine";
+import { suggestionsFor } from "./prompts";
+import Icon from "./Icon";
+import "./follow.css";
 
 export default function FollowUp<Q extends ResolvedRequest>({
+  current,
   changes,
   apply,
   examples,
-  placeholder,
   edit,
+  close,
 }: {
+  current: Q;
   changes: (words: string) => Change<Q>[];
   apply: (request: Q) => void;
   examples: string[];
-  placeholder?: string;
   edit: () => void;
+  close: () => void;
 }) {
   const { prefs } = useContext(Settings);
   const [text, type] = useState("");
@@ -35,13 +40,14 @@ export default function FollowUp<Q extends ResolvedRequest>({
     apply(q);
   }
   function submit(words: string) {
+    if (!words.trim()) return;
     const options = changes(words);
     type(words);
     choose([]);
     fail("");
     if (!options.length)
       return fail(
-        "I couldn’t match that change to this answer. Name the measure, filter or step, or use Quick edit.",
+        "I couldn’t match that change. Try a stat, a filter or a season.",
       );
     if (options.length === 1) run(options[0].request);
     else choose(options);
@@ -49,19 +55,33 @@ export default function FollowUp<Q extends ResolvedRequest>({
   return (
     <form
       ref={form}
-      className="subpanel followUp"
+      className="followUp"
       onSubmit={(e) => {
         e.preventDefault();
         submit(text);
       }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+          e.preventDefault();
+          const trigger = (
+            form.current?.closest(".researchTools") ??
+            form.current?.closest(".explore")
+          )?.querySelector<HTMLButtonElement>("button[data-follow]");
+          close();
+          trigger?.focus({ preventScroll: true });
+        }
+      }}
     >
-      <label>
-        Follow up
+      <div className="replyField">
+        <Icon name="follow" size={19} />
         <input
+          aria-label="Follow up"
           autoFocus
+          enterKeyHint="send"
+          autoComplete="off"
           value={text}
           maxLength={300}
-          placeholder={placeholder ?? examples[0]}
+          placeholder="Ask a follow-up…"
           onKeyDown={(e) => {
             if (e.key === "Enter" && e.nativeEvent.isComposing)
               e.preventDefault();
@@ -72,30 +92,40 @@ export default function FollowUp<Q extends ResolvedRequest>({
             fail("");
           }}
         />
-      </label>
-      <button type="submit">Apply</button>
+        <button type="submit" aria-label="Apply" disabled={!text.trim()}>
+          <Icon name="submit" />
+        </button>
+      </div>
       {choices.length ? (
-        <div role="group" aria-label="Choose one change">
+        <>
           <p role="status">Which part should change?</p>
-          {choices.map(({ title, request }, i) => (
-            <button key={i} type="button" onClick={() => run(request)}>
-              {title}
-            </button>
-          ))}
-        </div>
+          <div
+            role="group"
+            className="suggestedEdits"
+            aria-label="Choose one change"
+          >
+            {choices.map(({ title, request }, i) => (
+              <button key={i} type="button" onClick={() => run(request)}>
+                {title}
+              </button>
+            ))}
+          </div>
+        </>
       ) : (
         prefs.follow &&
-        examples
-          .filter((x) => changes(x).some((c) => validRequest(c.request)))
-          .map((v) => (
-            <button type="button" key={v} onClick={() => submit(v)}>
-              {v}
-            </button>
-          ))
+        !text && (
+          <div className="suggestedEdits">
+            {suggestionsFor(current, examples, changes).map((v) => (
+              <button type="button" key={v} onClick={() => submit(v)}>
+                {v}
+              </button>
+            ))}
+          </div>
+        )
       )}
       {error && <p role="alert">{error}</p>}
       {(error || choices.length > 0) && (
-        <button type="button" onClick={edit}>
+        <button type="button" className="remedy" onClick={edit}>
           Edit conditions
         </button>
       )}

@@ -1,3 +1,5 @@
+import { gamePrompts } from "./prompts";
+import QuickSplit from "./QuickSplit";
 import FollowUp from "./FollowUp";
 import { sampleTeam } from "./artwork";
 import { gameChanges } from "./refine";
@@ -12,8 +14,6 @@ import type { GameRequest, GameResult } from "../../api/search";
 import { describeScope } from "../../lib/search";
 import Chart from "./Chart";
 import Columns from "./Columns";
-import { useIdentities, identify } from "../builder/inputs";
-import IdentityInput from "../builder/IdentityInput";
 import QueryBar from "../QueryBar";
 import Share from "./Share";
 import { GameLog } from "./Games";
@@ -21,20 +21,16 @@ import useGameLogs from "./useGameLogs";
 import { definitionText } from "../../lib/definitionText";
 import { logMetric } from "./logs";
 import { splitColumns } from "./boardColumns";
-import { MeasurePicker, SplitBasis } from "./SplitMeasures";
+import { SplitBasis } from "./SplitMeasures";
 import FormatMenu from "./FormatMenu";
 import {
   families,
-  participant,
-  venueFilter,
   splitConstraints,
   splitDimension,
   competition,
   sampleCount,
   splitInfo,
   splitExport,
-  withOutcome,
-  resultFilter,
 } from "./split";
 import "./inline.css";
 
@@ -49,249 +45,10 @@ type Props = {
   result: GameResult;
   apply: (request: GameRequest) => void;
   save: () => void;
-  edit: () => void;
+  edit: (draft?: GameRequest) => void;
   back?: () => void;
 };
 
-function Quick({
-  result,
-  apply,
-  edit,
-  cancel,
-}: Pick<Props, "result" | "apply" | "edit"> & { cancel: () => void }) {
-  const [q, change] = useState(result.request);
-  const club = q.subject === "team";
-  const dimension = splitDimension(q);
-  const [subject, setSubject] = useState(
-    String(club ? q.team_ids![0] : q.player_ids![0]),
-  );
-  const [partner, setPartner] = useState(
-    String(q.split_by_player || participant(q)?.player_id),
-  );
-  const [state, setState] = useState(
-    q.split_by_player ? "both" : participant(q)?.state || "with",
-  );
-  const [error, fail] = useState("");
-  const [lookup, enableLookup] = useState(false);
-  const { names, retry } = useIdentities(q, lookup, result.generation);
-  function confirm() {
-    const a = identify(subject, club ? names?.teams : names?.players);
-    if (dimension) {
-      if (a?.length !== 1 || !a[0])
-        return fail("Choose one subject by full name or ID.");
-      apply({ ...q, ...(club ? { team_ids: a } : { player_ids: a }) });
-      return;
-    }
-    const b = identify(partner, names?.players);
-    if (
-      a?.length !== 1 ||
-      b?.length !== 1 ||
-      !a[0] ||
-      !b[0] ||
-      (!club && a[0] === b[0])
-    )
-      return fail(
-        club
-          ? "Choose a team and player by full name or ID."
-          : "Choose two distinct players by full name or ID.",
-      );
-    const previous = participant(q);
-    const presence = {
-      ...previous,
-      player_id: b[0],
-      state: state as "with" | "without",
-    };
-    const steps =
-      state === "both"
-        ? q.steps.filter((s) => s !== previous)
-        : previous
-          ? q.steps.map((s) => (s === previous ? presence : s))
-          : [...q.steps, presence];
-    apply({
-      ...q,
-      ...(club ? { team_ids: a } : { player_ids: a }),
-      split_by_player: state === "both" ? b[0] : null,
-      steps,
-    });
-  }
-  return (
-    <form
-      className="subpanel"
-      onSubmit={(e) => {
-        e.preventDefault();
-        confirm();
-      }}
-    >
-      <h3>Quick edit</h3>
-      <p>{describeScope(q, result.identities)}</p>
-      <MeasurePicker q={q} change={change} />
-      {dimension ? (
-        <label>
-          Split by
-          <select
-            value={dimension}
-            onChange={(e) =>
-              change({
-                ...q,
-                group_by: [
-                  club ? "team" : "player",
-                  e.target.value as "venue" | "outcome" | "role",
-                ],
-              })
-            }
-          >
-            <option value="venue">Venue</option>
-            <option value="outcome">Outcome</option>
-            {!club && <option value="role">Role</option>}
-          </select>
-        </label>
-      ) : (
-        <label>
-          Participation
-          <select
-            aria-label="Participation"
-            value={state}
-            onChange={(e) => setState(e.target.value)}
-          >
-            <option value="with">With</option>
-            <option value="without">Without</option>
-            <option value="both">With and without</option>
-          </select>
-        </label>
-      )}
-      <details
-        onToggle={(event) => {
-          if (event.currentTarget.open) enableLookup(true);
-        }}
-      >
-        <summary>
-          {dimension
-            ? club
-              ? "Change team"
-              : "Change player"
-            : club
-              ? "Change team or player"
-              : "Change players"}
-        </summary>
-        {names === null && (
-          <button type="button" onClick={retry}>
-            Retry name lookup
-          </button>
-        )}
-        <IdentityInput
-          single
-          label={club ? "Team" : "Player"}
-          text={subject}
-          setText={setSubject}
-          names={club ? names?.teams : names?.players}
-        />
-        {!dimension && (
-          <IdentityInput
-            single
-            label="Other player"
-            text={partner}
-            setText={setPartner}
-            names={names?.players}
-          />
-        )}
-      </details>
-      {error && <p role="alert">{error}</p>}
-      <label>
-        Outcome
-        <select
-          aria-label="Outcome"
-          value={resultFilter(q) ?? ""}
-          onChange={(e) => change(withOutcome(q, e.target.value))}
-        >
-          <option value="">All games</option>
-          <option value="W">Wins</option>
-          <option value="L">Losses</option>
-        </select>
-      </label>
-      <label>
-        Venue
-        <select
-          value={venueFilter(q) ?? ""}
-          onChange={(e) => {
-            const venue = e.target.value as "home" | "away" | "neutral";
-            const without = q.steps.filter((s) => !("venue" in s));
-            change({
-              ...q,
-              steps: !venue
-                ? without
-                : venueFilter(q)
-                  ? q.steps.map((s) => ("venue" in s ? { venue } : s))
-                  : [...q.steps, { venue }],
-            });
-          }}
-        >
-          <option value="">All venues</option>
-          <option value="home">Home</option>
-          <option value="away">Away</option>
-          <option value="neutral">Neutral</option>
-        </select>
-      </label>
-      <label>
-        Season
-        <input
-          required
-          pattern="[0-9]{4}-[0-9]{2}"
-          value={q.season}
-          onChange={(e) => change({ ...q, season: e.target.value })}
-        />
-      </label>
-      {(result.request.start_date || result.request.end_date) && (
-        <>
-          <label>
-            From date
-            <input
-              type="date"
-              value={q.start_date ?? ""}
-              max={q.end_date ?? undefined}
-              onChange={(e) =>
-                change({ ...q, start_date: e.target.value || null })
-              }
-            />
-          </label>
-          <label>
-            Through date
-            <input
-              type="date"
-              value={q.end_date ?? ""}
-              min={q.start_date ?? undefined}
-              onChange={(e) =>
-                change({ ...q, end_date: e.target.value || null })
-              }
-            />
-          </label>
-        </>
-      )}
-      <label>
-        Competition
-        <select
-          aria-label="Competition"
-          value={q.season_type}
-          onChange={(e) =>
-            change({
-              ...q,
-              season_type: e.target.value as GameRequest["season_type"],
-            })
-          }
-        >
-          <option>Regular Season</option>
-          <option>Playoffs</option>
-        </select>
-      </label>
-      <button type="submit">Update answer</button>
-      <button type="button" onClick={edit}>
-        Edit question in Guided
-      </button>
-      <button type="button" onClick={cancel}>
-        Cancel
-      </button>
-    </form>
-  );
-}
 export default function Inline({
   refresh,
   manage,
@@ -363,7 +120,7 @@ export default function Inline({
         </div>
       )}
       {panel === "quick" && (
-        <Quick
+        <QuickSplit
           result={result}
           apply={apply}
           edit={edit}
@@ -373,7 +130,7 @@ export default function Inline({
       {panel === "question" && (
         <p>
           {describeScope(q, result.identities)}{" "}
-          <button onClick={edit}>Edit search</button>
+          <button onClick={() => edit()}>Edit search</button>
         </p>
       )}
       <div className="layout">
@@ -470,7 +227,7 @@ export default function Inline({
                 mine={() => menu("mine")}
                 canCompare={rows.length >= 2}
               />
-              <button onClick={edit}>Guided search</button>
+              <button onClick={() => edit()}>Guided search</button>
               {manage}
               {steps.length > 0 && (
                 <>
@@ -608,6 +365,7 @@ export default function Inline({
             {["Show chart", "What counted?", "Follow up"].map((v, i) => (
               <button
                 key={v}
+                data-follow={v === "Follow up" || undefined}
                 aria-expanded={extra === v}
                 onClick={() => toggle(extra === v ? "" : v)}
               >
@@ -652,14 +410,10 @@ export default function Inline({
           )}
           {extra === "Follow up" && (
             <FollowUp
+              current={q}
               changes={(text) => gameChanges(q, text)}
-              placeholder="Wins only"
-              examples={[
-                "In wins",
-                "In losses",
-                "Assists instead",
-                ...(q.start_date || q.end_date ? [] : ["Compare last year"]),
-              ]}
+              examples={gamePrompts(q)}
+              close={() => toggle("")}
               apply={apply}
               edit={() => menu("quick")}
             />

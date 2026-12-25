@@ -1,13 +1,14 @@
 import { useState } from "react";
 import type { StudyRequest, Stage, Test } from "../../api/study";
 import { describeStage, shapes, readable, changed } from "../../lib/studies";
-import { budgetError, validRequest } from "../../lib/answerLink";
+import QuickForm from "./QuickForm";
+import { SeasonChoice, Segments, competitions } from "./Controls";
 
 type Props = {
   initial: StudyRequest;
   view: string;
   apply: (q: StudyRequest) => void;
-  edit: () => void;
+  edit: (draft: StudyRequest) => void;
   cancel: () => void;
 };
 
@@ -45,29 +46,24 @@ export default function QuickStudy({
   const [at, select] = useState(
     initial.stages.findIndex((s) => s.name === view),
   );
-  const [error, fail] = useState("");
   const step = stages[at];
   const rank = step.rank;
   function update(next: Stage) {
     set(changed(stages, at, next));
-    fail("");
   }
   return (
-    <form
-      className="subpanel quickBoard"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const next = { ...initial, stages };
-        if (!validRequest(next))
-          return fail(
-            "Check all dates, values and dependent steps. Open Guided to edit the full study.",
-          );
-        const error = budgetError({ request: next });
-        if (error) return fail(error);
-        apply(next);
-      }}
+    <QuickForm
+      cancel={cancel}
+      request={{ ...initial, stages }}
+      apply={apply}
+      edit={edit}
     >
-      <h3>Quick edit</h3>
+      <div className="questionPreview" aria-live="polite">
+        <b>
+          Step {at + 1} of {stages.length}
+        </b>
+        {describeStage(step, shapes(stages).get(step.name))}
+      </div>
       <label>
         Step
         <select
@@ -82,46 +78,28 @@ export default function QuickStudy({
           ))}
         </select>
       </label>
-      <p>{describeStage(step, shapes(stages).get(step.name))}</p>
       {"season" in step && (
         <>
-          <label>
-            First season
-            <input
-              required
-              pattern="[0-9]{4}-[0-9]{2}"
-              value={step.season}
-              onChange={(e) => update({ ...step, season: e.target.value })}
-            />
-          </label>
+          <SeasonChoice
+            initial={step.season}
+            label={step.end_season ? "First season" : "Season"}
+            value={step.season}
+            onPick={(season) => update({ ...step, season })}
+          />
           {step.end_season && (
-            <label>
-              Last season
-              <input
-                required
-                pattern="[0-9]{4}-[0-9]{2}"
-                value={step.end_season}
-                onChange={(e) =>
-                  update({ ...step, end_season: e.target.value })
-                }
-              />
-            </label>
+            <SeasonChoice
+              initial={step.end_season}
+              label="Last season"
+              value={step.end_season}
+              onPick={(end_season) => update({ ...step, end_season })}
+            />
           )}
-          <label>
-            Competition
-            <select
-              value={step.season_type}
-              onChange={(e) =>
-                update({
-                  ...step,
-                  season_type: e.target.value as typeof step.season_type,
-                })
-              }
-            >
-              <option>Regular Season</option>
-              <option>Playoffs</option>
-            </select>
-          </label>
+          <Segments
+            label="Competition"
+            choices={competitions}
+            value={step.season_type}
+            onPick={(season_type) => update({ ...step, season_type })}
+          />
         </>
       )}
       {step.kind === "games" && step.window?.size != null && (
@@ -229,14 +207,6 @@ export default function QuickStudy({
           </label>
         </>
       )}
-      {error && <p role="alert">{error}</p>}
-      <button type="submit">Update answer</button>
-      <button type="button" onClick={edit}>
-        All fields in Guided
-      </button>
-      <button type="button" onClick={cancel}>
-        Cancel
-      </button>
-    </form>
+    </QuickForm>
   );
 }

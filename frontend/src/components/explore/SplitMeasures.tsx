@@ -1,10 +1,77 @@
+import { useState } from "react";
+import { Segments } from "./Controls";
 import type { ColumnId, GameRequest, ResultRow } from "../../api/search";
 import catalog from "../../api/statLines.json";
 import type { Column } from "./boardColumns";
 import { display, splitKeys, titleFor, withMeasures } from "./split";
-import { primary } from "../../lib/statLines";
+import { primary, keyFor } from "../../lib/statLines";
 import { canUseLine, singleMeasure, supported } from "./measureChanges";
 import { gameLabel } from "./logs";
+
+// Prefix shortcuts target one column only. All other measures, including
+// a separate ranking column or a qualifying floor, stay in the draft.
+export function QuickMeasures({
+  q,
+  change,
+}: {
+  q: GameRequest;
+  change: (next: GameRequest) => void;
+}) {
+  const [all, show] = useState(false);
+  const keys = q.analysis?.measures ?? [];
+  const current = keys[0] ?? keyFor(q.metric, q.calculation);
+  const common: ColumnId[] = ["avg_pts", "avg_reb", "avg_ast"];
+  const pinned =
+    current && q.analysis?.having.some((h) => h.column === current);
+  const alternatives = common.filter((key) => {
+    const item = primary(key);
+    return (
+      !keys.slice(1).includes(key) &&
+      supported(q, item.metric, item.calculation) &&
+      (q.analysis || singleMeasure(q, item))
+    );
+  });
+  const menu =
+    current && !alternatives.includes(current)
+      ? [current, ...alternatives]
+      : alternatives;
+  return (
+    <div>
+      {pinned || !current ? (
+        <div className="choiceLabel">
+          {pinned ? "Required by a filter" : "Statistic"}
+          <button type="button" aria-expanded={all} onClick={() => show(!all)}>
+            {all ? "Done" : "More stats"}
+          </button>
+        </div>
+      ) : (
+        <Segments
+          label={keys.length > 1 ? "First statistic" : "Statistic"}
+          choices={menu.map((k) => [k, titleFor(k)])}
+          hint={
+            <button
+              type="button"
+              aria-expanded={all}
+              onClick={() => show(!all)}
+            >
+              {all ? "Done" : "More stats"}
+            </button>
+          }
+          value={current}
+          onPick={(key) => {
+            const next = q.analysis
+              ? withMeasures(q, [key, ...keys.slice(1)])
+              : singleMeasure(q, primary(key));
+            if (next) change(next);
+          }}
+        />
+      )}
+      <div hidden={!all && !!current} className="moreControls">
+        <MeasurePicker q={q} change={change} />
+      </div>
+    </div>
+  );
+}
 
 export function MeasurePicker({
   q,

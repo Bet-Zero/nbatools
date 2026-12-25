@@ -1,11 +1,12 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { it, expect } from "vitest";
+import { it, expect, vi } from "vitest";
 import type { GameResult, GameRequest } from "../../api/search";
 import { newRequest } from "../../lib/search";
 import { shareUrl, sharedPage, validRequest } from "../../lib/answerLink";
 import { splitColumns } from "./boardColumns";
 import { MeasurePicker, SplitBasis } from "./SplitMeasures";
 import QuickBoard from "./QuickBoard";
+import QuickSplit from "./QuickSplit";
 import { definitionText, readDefinition } from "../../lib/definitionText";
 import { report } from "../../lib/resultExport";
 import {
@@ -264,7 +265,9 @@ it("carries the original attempt floor into Quick edit when selecting APG", () =
   const select = screen.getByLabelText("Measure");
   expect(select.querySelector('option[value="fg_pct"]')).toBeDisabled();
   fireEvent.change(select, { target: { value: "ast" } });
-  expect(screen.getByLabelText("Minimum fg3a per player")).toHaveValue(50);
+  expect(
+    screen.getByLabelText("Minimum three-point attempts per player"),
+  ).toHaveValue(50);
   fireEvent.click(screen.getByRole("button", { name: "Update answer" }));
   expect(q).toEqual(follow(shooting, "APG"));
   expect(q.analysis?.measures).toEqual(["avg_ast"]);
@@ -399,4 +402,40 @@ it("carries shooting columns to the games and keeps the calculation basis explic
     "fta_rate",
     "fg3m",
   ]);
+});
+
+it("edits a total into APG and changes the game result and teammate condition without submitting intermediate choices", () => {
+  const apply = vi.fn(),
+    cancel = vi.fn();
+  const q: GameRequest = {
+    ...request,
+    calculation: "total",
+    steps: [{ wl: "W" }, { venue: "away" }],
+  };
+  render(
+    <QuickSplit
+      result={{ ...result, request: q }}
+      apply={apply}
+      edit={vi.fn()}
+      cancel={cancel}
+    />,
+  );
+  const pick = (name: string) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+  pick("APG");
+  pick("Losses");
+  pick("With");
+  pick("2024–25");
+  expect(apply).not.toHaveBeenCalled();
+  pick("Update answer");
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(apply.mock.calls[0][0]).toMatchObject({
+    metric: "ast",
+    calculation: "average",
+    season: "2024-25",
+    player_ids: [3],
+    steps: [{ wl: "L" }, { venue: "away" }, { player_id: 11, state: "with" }],
+    split_by_player: null,
+  });
+  expect(q.steps).toEqual([{ wl: "W" }, { venue: "away" }]);
 });

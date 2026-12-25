@@ -1,0 +1,386 @@
+/* The same controls are used in Search sheets and the guided question. */
+html:has(.searchSheet[open]) {
+  overflow: hidden;
+}
+dialog.searchSheet {
+  --ink: var(--accent);
+  --edge: color-mix(in srgb, currentColor 14%, transparent);
+  --gap: clamp(16px, 5vw, 22px);
+  --sent: color-mix(in srgb, var(--ink) 14%, var(--bg-page));
+  background: var(--bg-page);
+  color: var(--text-primary);
+  font: 400 0.875rem/1.45 var(--font-sans);
+  letter-spacing: -0.015em;
+  border: 1px solid var(--edge);
+  width: min(100%, 448px);
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  position: fixed;
+  inset: 0;
+  padding: 0;
+  text-align: left;
+  overflow: hidden;
+  border-radius: 23px;
+  box-shadow: 0 16px 70px #0005;
+  overflow-wrap: anywhere;
+}
+.searchSheet::backdrop {
+  background: rgb(0 0 0 / 48%);
+}
+.sheetLayout {
+  display: flex;
+  flex-direction: column;
+  max-height: min(92dvh, 910px);
+}
+.sheetLayout,
+.sheetLayout * {
+  min-width: 0;
+}
+.sheetHeading {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px var(--gap);
+}
+.searchSheet .sheetHeading h2 {
+  margin: 0;
+  font:
+    700 1.375rem/1.15 "DM Sans",
+    var(--font-sans);
+  letter-spacing: -0.05em;
+}
+.searchSheet button,
+.choiceField button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+  gap: 6px;
+  background: none;
+  padding: 0;
+  border: 0;
+  font: 500 0.8125rem/1.3 var(--font-sans);
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.searchSheet .sheetHeading button,
+.choiceLabel button,
+.searchSheet .textAction {
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.searchSheet .sheetHeading button {
+  min-width: 44px;
+}
+.sheetForm {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.sheetBody {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 0 var(--gap) 12px;
+  scroll-padding-block: 10px;
+}
+.sheetFlow {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.sheetActions {
+  padding: 10px var(--gap) max(15px, env(safe-area-inset-bottom));
+  flex: none;
+  border-top: 1px solid var(--edge);
+}
+.searchSheet .primaryAction,
+.explore .primaryAction,
+.guided .primaryAction {
+  font-size: 0.9375rem;
+  font-weight: 650;
+  min-height: 47px;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 8px 14px;
+  border-radius: 32px;
+  border: none;
+  background: var(--ink, var(--accent));
+  color: var(--bg-page);
+  transition: filter 0.12s;
+}
+.searchSheet .primaryAction:hover,
+.explore .primaryAction:hover {
+  filter: brightness(1.09);
+}
+.searchSheet button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.questionPreview {
+  background: var(--sent, var(--accent-muted));
+  border-radius: 14px;
+  padding: 12px 14px;
+  font-size: 0.90625rem;
+  font-weight: 500;
+  letter-spacing: -0.017em;
+  line-height: 1.45;
+}
+.questionPreview b {
+  display: block;
+  font-size: 0.6875rem;
+  color: var(--ink, var(--accent));
+  text-transform: uppercase;
+  letter-spacing: 0.075em;
+  margin-bottom: 4px;
+}
+.choiceLabel,
+.sheetFlow label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.choiceLabel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-height: 21px;
+  margin-bottom: 6px;
+}
+.choiceLabel .moreSeasons,
+.choiceLabel button {
+  color: var(--ink, var(--accent));
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  font-size: 0.75rem;
+  font-weight: 500;
+  min-height: 32px;
+  margin-block: -6px;
+  gap: 4px;
+}
+.moreSeasons::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.moreSeasons select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  font-size: 1rem;
+}
+.moreSeasons:focus-within {
+  outline: 2px solid var(--accent);
+}
+.segments {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  padding: 3px;
+  border-radius: 13px;
+  background: var(--bg-card);
+  border: 1px solid var(--edge, var(--border-default));
+  gap: 3px;
+}
+/* Dialog controls keep their own foreground when the answer has a team ink. */
+.searchSheet .segments button,
+.guided .segments button {
+  flex: 1 1 0;
+  min-width: max-content;
+  min-height: 37px;
+  font: 550 0.8125rem/1.28 var(--font-sans);
+  padding: 5px 7px;
+  color: var(--text-secondary);
+}
+:is(.searchSheet, .guided) .segments button:is(:hover, :focus-visible) {
+  color: var(--text-primary);
+  background: var(--accent-muted);
+}
+:is(.searchSheet, .guided) .segments button[aria-pressed="true"] {
+  background: var(--text-primary);
+  color: var(--bg-page);
+  font-weight: 650;
+  box-shadow: 0 1px 6px #0001;
+}
+.sheetFlow summary,
+.guided summary {
+  cursor: pointer;
+  min-height: 44px;
+  align-content: center;
+  color: var(--ink, var(--accent));
+  font-size: 0.8125rem;
+  font-weight: 550;
+}
+.sheetFlow .moreControls {
+  display: grid;
+  gap: 13px;
+  background: var(--bg-card);
+  padding: 14px;
+  border-radius: 14px;
+}
+.sheetFlow label:not(.moreSeasons) {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sheetFlow :is(input:not([type="checkbox"]), select):not(.moreSeasons select) {
+  width: 100%;
+  max-width: none;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  border-radius: 11px;
+  border: 1px solid var(--edge);
+  padding: 7px 10px;
+  line-height: 1.3;
+  font-size: 1rem;
+  color: var(--text-primary);
+  min-height: 42px;
+}
+.sheetFlow .spread label {
+  flex: 1;
+}
+.sheetFlow :is(input, select) option {
+  background: var(--bg-card);
+  color: var(--text-primary);
+}
+.searchSheet [role="alert"] {
+  font-size: 0.8125rem;
+  color: var(--danger);
+  margin: 4px 0;
+}
+@media (max-width: 630px) {
+  dialog.searchSheet {
+    width: 100%;
+    margin: auto auto 0;
+    border-radius: 23px 23px 0 0;
+    border-bottom: 0;
+  }
+  .sheetLayout {
+    max-height: min(94dvh, calc(100dvh - env(safe-area-inset-top) - 10px));
+  }
+}
+.personOptions {
+  margin-block: 6px;
+  max-height: min(40dvh, 280px);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.personOptions button {
+  display: flex;
+  gap: 10px;
+  padding: 7px 4px;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+  border-bottom: 1px solid var(--edge, var(--border-default));
+}
+.personOptions strong {
+  flex: 1;
+  font-weight: 550;
+}
+.personOptions img,
+.personOptions .crest {
+  width: 27px;
+  height: 27px;
+  object-fit: contain;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 0.625rem;
+  background: var(--accent-muted);
+  color: var(--ink, var(--accent));
+}
+.quickEdit .sheetBody .textAction {
+  align-self: flex-start;
+}
+.quickEdit .sheetBody > * {
+  flex-shrink: 0;
+}
+.sheetFlow [hidden] {
+  display: none;
+}
+.sheetFlow .segments + .moreControls {
+  margin-top: 8px;
+}
+.quickEdit .choiceLabel button,
+.quickEdit .choiceLabel .moreSeasons {
+  color: var(--ink);
+  font-size: 0.75rem;
+  min-height: 36px;
+  margin-block: -9px;
+}
+.quickEdit .choiceLabel {
+  min-height: 18px;
+  margin-bottom: 5px;
+}
+.quickEdit .sheetHeading {
+  padding-block: 6px;
+}
+.quickEdit .sheetBody {
+  padding-bottom: 2px;
+  gap: 12px;
+}
+.quickEdit .sheetBody .textAction {
+  margin-top: -10px;
+}
+.quickEdit .sheetActions {
+  border-top: 0;
+  padding-top: 6px;
+}
+.quickEdit .sheetBody .moreControls {
+  background: var(--bg-card);
+  margin-bottom: 12px;
+}
+.quickEdit .sheetBody .moreControls .segments {
+  background: var(--bg-page);
+}
+.quickEdit .moreEdits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: 4px;
+}
+.quickEdit .moreEdits:has(details[open]) {
+  display: block;
+}
+.quickEdit .moreEdits summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.quickEdit .moreEdits summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.4px 1.4px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.quickEdit .moreEdits details[open] summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+@media (max-height: 690px) {
+  .quickEdit .sheetBody {
+    gap: 10px;
+  }
+  .quickEdit .questionPreview {
+    font-size: 0.84375rem;
+    padding: 9px 11px;
+  }
+}

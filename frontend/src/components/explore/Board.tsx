@@ -1,3 +1,4 @@
+import { gamePrompts } from "./prompts";
 import FollowUp from "./FollowUp";
 import { gameChanges } from "./refine";
 import WideTable from "./WideTable";
@@ -61,7 +62,7 @@ export default function Board({
   bookmarked: boolean;
   manage?: React.ReactNode;
   initialSize?: number;
-  edit: () => void;
+  edit: (draft?: GameRequest) => void;
   ask: (text: string) => void;
   refresh: () => void;
   apply: (q: GameRequest) => void;
@@ -323,7 +324,7 @@ export default function Board({
                 canCompare={canCompare}
               />
               <h3>Question</h3>
-              <button onClick={edit}>Edit conditions in Guided</button>
+              <button onClick={() => edit()}>Edit conditions in Guided</button>
               {manage}
               {steps.length > 0 && (
                 <>
@@ -575,6 +576,7 @@ export default function Board({
             {["What counted?", "Follow up"].map((v) => (
               <button
                 key={v}
+                data-follow={v === "Follow up" || undefined}
                 aria-expanded={panel === v}
                 onClick={() => toggle(v)}
               >
@@ -649,13 +651,10 @@ export default function Board({
           )}
           {panel === "Follow up" && (
             <FollowUp
+              current={q}
               changes={(text) => gameChanges(q, text)}
-              examples={[
-                "Wins only",
-                "Road games",
-                "Rank by assists",
-                "Remove the minimum",
-              ]}
+              examples={gamePrompts(q)}
+              close={() => open("")}
               apply={apply}
               edit={() => open("quick")}
             />

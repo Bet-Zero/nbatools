@@ -1,3 +1,5 @@
+import { gamePrompts } from "./prompts";
+import { Sheet } from "./Controls";
 import usePresentation from "../../hooks/usePresentation";
 import useGroupTable from "./useGroupTable";
 import { Settings } from "../../hooks/preferences";
@@ -36,7 +38,7 @@ type Props = {
   ask: (query: string) => void;
   apply: (q: ResolvedRequest) => void;
   back?: () => void;
-  edit: () => void;
+  edit: (draft?: ResolvedRequest) => void;
   bookmarked: boolean;
   save: () => void;
   manage: ReactNode;
@@ -73,13 +75,19 @@ export default function Research({
   const show = (k: string) => open(panel === k ? "" : k);
   const close = () => open("");
   const pairEditor = !study && r.request.matchup && (
-    <PairEditor
-      initial={r.request}
-      identities={r.identities}
-      run={apply}
-      busy={false}
-      cancel={close}
-    />
+    <Sheet title="Quick edit" close={close}>
+      <div className="sheetBody">
+        <PairEditor
+          initial={r.request}
+          identities={r.identities}
+          run={(next) => {
+            close();
+            apply(next);
+          }}
+          busy={false}
+        />
+      </div>
+    </Sheet>
   );
   const nested =
     r.drill != null || (study && r.request.stages.at(-1)?.name !== r.view);
@@ -98,6 +106,7 @@ export default function Research({
             What counted?
           </button>
           <button
+            data-follow
             onClick={() => show("follow")}
             aria-expanded={panel === "follow"}
           >
@@ -127,6 +136,8 @@ export default function Research({
           {panel === "follow" &&
             (study ? (
               <FollowUp
+                current={r.request}
+                close={close}
                 changes={(text) => studyChanges(r.request, text)}
                 apply={apply}
                 edit={() => show("quick")}
@@ -139,6 +150,8 @@ export default function Research({
               />
             ) : (
               <FollowUp
+                current={r.request}
+                close={close}
                 changes={(text) => gameChanges(r.request, text)}
                 apply={apply}
                 edit={() => show("quick")}
@@ -152,7 +165,7 @@ export default function Research({
                       ]
                     : r.request.matchup
                       ? ["Last season", "Playoffs", "Top 10 teams"]
-                      : ["Wins only", "Road games", "Remove the minimum"]
+                      : gamePrompts(r.request)
                 }
               />
             ))}
@@ -297,7 +310,7 @@ export default function Research({
               ))}
             {panel === "more" && (
               <section className="subpanel">
-                <button onClick={edit}>Edit search</button>
+                <button onClick={() => edit()}>Edit search</button>
                 <button onClick={() => show("question")}>Edit question</button>
                 <StyleChoices
                   card={card}

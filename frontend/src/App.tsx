@@ -301,7 +301,7 @@ export default function App() {
       bookmarked: duplicate,
       save: bookmark,
       english,
-      edit: () => editSearch(current.request),
+      edit: (draft: ResolvedRequest = current.request) => editSearch(draft),
       ask: (query: string) => {
         transfer.reset();
         setBuilder(false);
@@ -351,7 +351,14 @@ export default function App() {
       return <GameAnswer result={current} onBack={back} {...navigation} />;
     return null;
   }
-  const atSearch = !builder && !current && !changing && !failure && !drawer && !busy && !isDefinition(draft);
+  const atSearch =
+    !builder &&
+    !current &&
+    !changing &&
+    !failure &&
+    !drawer &&
+    !busy &&
+    !isDefinition(draft);
   const landing = atSearch && !draft;
   return (
     <Settings.Provider value={settings}>
@@ -407,7 +414,9 @@ export default function App() {
               </button>
             )}
             {atSearch && (
-              <h1 className={styles.wordmark}><SearchBrand /></h1>
+              <h1 className={styles.wordmark}>
+                <SearchBrand />
+              </h1>
             )}
             {!builder && !compact && !board && !research && (
               <QueryBar
@@ -419,9 +428,13 @@ export default function App() {
                       }
                     : undefined
                 }
-                recent={settings.prefs.history && settings.prefs.home !== "Recent"
-                  ? history.history.filter((q) => !q.request).map((q) => q.query)
-                  : []}
+                recent={
+                  settings.prefs.history && settings.prefs.home !== "Recent"
+                    ? history.history
+                        .filter((q) => !q.request)
+                        .map((q) => q.query)
+                    : []
+                }
                 suggestOnFocus={settings.prefs.home !== "Nothing"}
                 value={draft}
                 onChange={(value) => {
@@ -668,7 +681,12 @@ export default function App() {
               </p>
             )}
             <div
-              data-home-recent={!drawer && !current && !builder && settings.prefs.home === "Recent"}
+              data-home-recent={
+                !drawer &&
+                !current &&
+                !builder &&
+                settings.prefs.home === "Recent"
+              }
               hidden={
                 drawer !== "Recent" &&
                 !!(
