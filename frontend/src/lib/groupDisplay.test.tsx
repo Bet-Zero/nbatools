@@ -184,6 +184,7 @@ it("retains the headline and original drill after changing order and locating a 
   click("Context");
   expect(screen.getByText(/23 qualifying of 25 matched/)).toBeVisible();
   click("More options");
+  expect(screen.queryByLabelText("Find in results")).toBeNull();
   click("GP");
   expect(screen.getByText(/Sorted by GP/)).toBeVisible();
   fireEvent.change(screen.getByLabelText("Find in results"), {
@@ -197,5 +198,10 @@ it("retains the headline and original drill after changing order and locating a 
   );
   click("Restore order");
   expect(screen.getByText("Match 1 of 1 · Row 2 of 4")).toBeVisible();
+  fireEvent.change(screen.getByLabelText("Find in results"), {
+    target: { value: "" },
+  });
+  expect(screen.queryByText(/Match 1 of 1/)).toBeNull();
+  expect(screen.queryByLabelText("Find in results")).toBeNull();
   expect(page).not.toHaveBeenCalled();
 });

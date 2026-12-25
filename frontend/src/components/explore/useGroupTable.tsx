@@ -109,7 +109,18 @@ export default function useGroupTable(
     locate("");
     go(result.offset);
   }
-  const controls = enabled && (
+  // A short answer needs no toolbar until someone sorts or searches.
+  // Keep the field and the match live when restoring the original order.
+  const showTools =
+    total > 10 ||
+    evidence ||
+    current.has_more ||
+    current.offset ||
+    sort ||
+    pending ||
+    input ||
+    find;
+  const controls = enabled && !!showTools && (
     <div className="explore groupTools" ref={tools}>
       <div className="spread">
         <form

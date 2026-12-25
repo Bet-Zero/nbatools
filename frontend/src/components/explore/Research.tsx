@@ -373,11 +373,7 @@ export default function Research({
               }
               onOpen={onOpen}
               onPage={table.move}
-              tableTools={
-                r.group_count > 10 || r.support || r.has_more || r.offset
-                  ? table.controls
-                  : undefined
-              }
+              tableTools={table.controls}
               highlight={table.highlight}
               tools={tools}
             />
@@ -397,15 +393,7 @@ export default function Research({
               result={r}
               onOpen={onOpen}
               onPage={table.move}
-              tableTools={
-                countData(r).total > 10 ||
-                r.has_more ||
-                r.offset ||
-                table.sorting?.sort ||
-                table.pending
-                  ? table.controls
-                  : undefined
-              }
+              tableTools={table.controls}
               highlight={table.highlight}
               sorting={table.sorting}
               tools={tools}
