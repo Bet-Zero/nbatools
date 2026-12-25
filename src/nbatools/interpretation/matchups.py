@@ -205,10 +205,22 @@ def matchup_line(text):
         if band:
             words = words[: band.start()]
             bands = dict(band=band[1], cuts=list(map(int, band[2].split())))
+        # The same denominator choice is available on the answer. Extract
+        # it only for a frequency question, never for a ranked matrix.
+        ties = re.search(r" (includ(?:e|ing)|exclud(?:e|ing)|with|without) ties$", words)
+        if ties:
+            words = re.sub(r"(?: (?:during|in|for|the))+$", "", words[: ties.start()])
         population = _population(words)
         if not population:
             return None
         clause, club, all_games, reverse = population
+        if ties:
+            include = ties[1] in {"include", "including", "with"}
+            if all_games and not include:
+                raise Clarification("Count all games, or only those that meet the comparison?")
+            if include and (club or bands):
+                raise Clarification("Including ties needs all games without a team or band.")
+            all_games = include
         conditions = re.split(r" (?:but|and|while|despite) (?:also )?", clause, maxsplit=1)
         if not (primary := _difference(conditions[0])):
             return None

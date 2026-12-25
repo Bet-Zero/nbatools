@@ -215,6 +215,14 @@ export default function Details({
         </h3>
         <button onClick={closeDetails}>Close</button>
       </div>
+      {result.request.matchup?.kind === "frequency" && (
+        <p className="note">
+          {result.request.matchup.denominator === "all"
+            ? "Winner shown first. A hit means the winner met the condition."
+            : "The team that met the condition is shown first."}{" "}
+          Differences are for the first team minus its opponent.
+        </p>
+      )}
       {issue && !batch ? (
         <p role="alert">
           {issue}{" "}

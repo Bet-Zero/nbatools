@@ -68,6 +68,15 @@ def test_fixed_orientation_and_denominators(side):
     all_games = ask("In what fraction of all games did the winner make more threes?")
     assert all_games.rows[0].value == 0.6 and all_games.matchup["eligible"] == 10
     assert all_games.matched.wins is all_games.rows[0].sample.losses is None
+    for tail in ("including ties", "with ties"):
+        included = ask(normal + " " + tail)
+        assert included.rows[0].value == 6 / 10
+        assert included.matchup["eligible"] == 10
+    for tail in ("excluding ties", "without ties"):
+        excluded = ask(normal + " " + tail)
+        assert excluded.rows[0].value == 6 / 8
+        assert excluded.matchup["eligible"] == 8
+    assert translate(normal + " in 2025-26, including ties").matchup.denominator == "all"
     reverse = ask("How often did the losing team make more threes", drill=0)
     assert reverse.matchup["successes"] == 2 and reverse.matchup["eligible"] == 10
     assert {r.game_id for r in reverse.rows[0].value if r.stats["matched_test"]} == set("CF")

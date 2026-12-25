@@ -58,8 +58,11 @@ it("keeps a hit rate, not a winner-first record, in every presentation", () => {
     },
     rows: [{ sample, value: 0.6, label: "All finals", game_ids: [] }],
   } as unknown as GameResult;
-  render(<MatchupHeadline result={result} />);
+  const { container, rerender } = render(<MatchupHeadline result={result} />);
   expect(screen.getByText("60.0%")).toBeVisible();
+  expect(container).toHaveTextContent(
+    "The winner made more threes in 6 of 10 games.",
+  );
   expect(screen.getByText(/Ties count as misses/)).toHaveTextContent(
     "2 tied on 3PM",
   );
@@ -68,6 +71,24 @@ it("keeps a hit rate, not a winner-first record, in every presentation", () => {
   expect(csv).toContain("60.00%");
   expect(csv.split("\n")[0]).not.toMatch(/"wins"|"losses"/);
   expect(report(result, "txt")).toContain("Share of finals");
+  rerender(
+    <MatchupHeadline
+      result={{
+        ...result,
+        request: {
+          ...query,
+          matchup: { ...population, denominator: "eligible" },
+        },
+        matched: { ...result.matched, average: 0.75 },
+        matchup: { ...result.matchup!, eligible: 8, excluded: 2 },
+      }}
+    />,
+  );
+  expect(container).toHaveTextContent(
+    "The team that made more threes won 6 of 8 games.",
+  );
+  expect(container).toHaveTextContent("75.0%");
+  expect(container).toHaveTextContent("Ties are excluded.");
 });
 it("round trips a signed secondary test and rejects incompatible definitions", () => {
   const q = { ...query, matchup: { ...population, also_more: "tov" } };

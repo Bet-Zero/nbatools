@@ -128,12 +128,12 @@ function paired(q: GameRequest, text: string): GameRequest | undefined {
     return;
   }
   if (
-    /^(all (games|finals)|include ties)$/.test(text) &&
+    /^(all (games|finals)|(includ(e|ing)|with) ties)$/.test(text) &&
     !q.team_ids &&
     !m.band
   )
     return { ...q, matchup: { ...m, denominator: "all" } };
-  if (/^(eligible (games|finals)|exclude ties)$/.test(text))
+  if (/^(eligible (games|finals)|(exclud(e|ing)|without) ties)$/.test(text))
     return { ...q, matchup: { ...m, denominator: "eligible" } };
   const battle = text
     .replace(/los(?:e|es|ing) (?:the )?rebounding battle$/, "fewer rebounds")

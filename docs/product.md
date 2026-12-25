@@ -42,6 +42,9 @@ have narrower coverage than game totals.
    **What counted?** shows the totals behind the averages. Sorting the table
    keeps the original comparison and its direction. Three or more names use
    compact rows in the requested order.
+   For “How often does the team that makes more threes win?”, the win rate
+   excludes games tied on made threes. Add **including ties** to use all
+   games instead. Ties then count as misses for the winner's test.
 3. Use **Quick edit**. Raising five to six leaves 59 players. Exactly
    five leaves nine. Restore the five-assist floor and rank by assists to see Nikola
    Jokić lead at 11.4 APG. For shooting percentages, you can combine floors

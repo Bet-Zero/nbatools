@@ -122,6 +122,11 @@ it("keeps the first side and its signed margin for secondary conditions", () => 
   expect(
     gameChanges(a.request, "include ties")[0].request.matchup,
   ).toMatchObject({ margin: 5, denominator: "all" });
+  const all = gameChanges(q, "including ties")[0].request;
+  expect(all.matchup).toEqual({ ...q.matchup, denominator: "all" });
+  expect(gameChanges(all, "without ties")[0].request.matchup).toEqual(
+    q.matchup,
+  );
   expect(gameChanges(q, "more turnovers")[0].request.matchup).toMatchObject({
     stat: "tov",
   });

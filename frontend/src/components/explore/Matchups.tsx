@@ -1,6 +1,8 @@
 import { useRef, useState } from "react";
 import type { GameRequest, GameResult, SearchPage } from "../../api/search";
 import Details from "./MatchupGames";
+import { amount, plural } from "../../lib/resultDisplay";
+import { HeroArt } from "./Art";
 import {
   teamName,
   rankedScope,
@@ -25,9 +27,19 @@ export function MatchupHeadline({ result }: { result: GameResult }) {
       ? teamName(result.identities, q.team_ids[0])
       : null;
   const side = m.kind === "frequency" ? matchupSide(m) : "";
+  const clause =
+    m.kind === "frequency" && m.stat === "fg3m" && !m.lose && !m.also_more
+      ? "made " + side.replace("made threes", "threes")
+      : "had " + side;
+  const sample =
+    amount(info.successes) + " of " + plural(info.eligible, "game");
+  const team = club
+    ? result.identities?.teams.find((t) => t.id === q.team_ids?.[0])
+    : undefined;
   return (
     <>
       <div className="hero">
+        {team && <HeroArt team={team.abbr} />}
         <h4>{context}</h4>
         {m.kind === "matrix" ? (
           <>
@@ -44,7 +56,7 @@ export function MatchupHeadline({ result }: { result: GameResult }) {
           <>
             <h2>
               {all
-                ? "Share of all finals"
+                ? "Share of all games"
                 : club
                   ? club + " win rate"
                   : "Win rate"}
@@ -56,35 +68,40 @@ export function MatchupHeadline({ result }: { result: GameResult }) {
                 "No qualifying games"
               )}
             </div>
-            <b>
-              {info.successes} of {info.eligible} games
-            </b>
           </>
         )}
       </div>
       {m.kind === "frequency" ? (
         <>
           <p>
-            {all
-              ? "The winner had "
-              : club
-                ? club + " with "
-                : "The side with "}
-            {side}
-            {all
-              ? " in " + info.successes + " games."
-              : " won " +
-                info.successes +
-                (info.successes === 1 ? " game." : " games.")}
+            {!info.eligible ? (
+              <>
+                No verified games where {club || "one team"} {clause}.
+              </>
+            ) : club ? (
+              <>
+                {club} won <b>{sample}</b> in which it {clause}.
+              </>
+            ) : (
+              <>
+                {all ? "The winner " : "The team that "}
+                {clause}
+                {all ? " in " : " won "}
+                <b>{sample}</b>.
+              </>
+            )}
           </p>
           <p className="note">
-            {info.ties} tied on {measure(m.stat)} · {info.excluded} excluded ·{" "}
-            {info.finals} finals.{" "}
-            {all
-              ? "Winner shown first. Ties count as misses."
-              : "Selected side shown first. Ties are excluded."}{" "}
+            {amount(info.ties)} tied on {measure(m.stat)}.{" "}
+            {all ? "Ties count as misses." : "Ties are excluded."}{" "}
+            {!all &&
+              info.excluded !== info.ties &&
+              amount(info.excluded) + " excluded in all. "}
+            {!all && plural(info.finals, "completed game") + " in scope. "}
             {m.band &&
-              "Δ" + measure(m.band) + " uses that side minus its opponent."}
+              "Δ" +
+                measure(m.band) +
+                " uses the selected team minus its opponent."}
           </p>
         </>
       ) : (
