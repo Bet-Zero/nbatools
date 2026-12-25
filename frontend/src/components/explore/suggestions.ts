@@ -12,10 +12,9 @@ export type Choice = {
   caret?: number;
   kind: "Player" | "Team" | "Question" | "Recent";
   detail?: string;
-  person?: number;
-  team?: string;
   name?: string;
   replaced?: string;
+  art?: import("../../lib/artwork").Subject;
 };
 export type Ambiguity = { mention?: string; useId?: boolean };
 const clean = (s: string) => normalize(s).replace(/[.\u2019'‐‑-]/g, "");
@@ -70,8 +69,13 @@ function replace(
   return {
     name: item.name,
     replaced: text.slice(start, stop),
-    person: item.abbr ? undefined : item.id,
-    team: item.abbr ?? (item.clubs?.length === 1 ? item.clubs[0] : undefined),
+    art: item.abbr
+      ? { teamId: item.id, team: item.abbr, season }
+      : {
+          person: item.id,
+          team: item.clubs?.length === 1 ? item.clubs[0] : undefined,
+          season,
+        },
     detail,
     label: item.name + " · " + detail,
     text: text.slice(0, start) + insert + text.slice(stop),

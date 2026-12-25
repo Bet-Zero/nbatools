@@ -293,6 +293,7 @@ export default function GuidedSearch({
             kind,
             who?.name ?? "Choose " + kind.toLowerCase(),
             <EntityPicker
+              season={d.season}
               key={d.subject}
               compact
               label={kind}
@@ -387,6 +388,7 @@ export default function GuidedSearch({
                   )}
                 </div>
                 <EntityPicker
+                  season={d.season}
                   label="Choose teammate"
                   selected={partner}
                   options={names && mates}
@@ -449,6 +451,7 @@ export default function GuidedSearch({
               </div>
             </details>
             <EntityPicker
+              season={d.season}
               team
               label="Choose opponent"
               selected={opponent}

@@ -11,6 +11,7 @@ export default function EntityPicker({
   onPick,
   retry,
   omit,
+  season,
   team = false,
   compact = false,
 }: {
@@ -20,6 +21,7 @@ export default function EntityPicker({
   onPick: (item: Identity) => void;
   retry: () => void;
   omit?: number;
+  season?: string;
   team?: boolean;
   compact?: boolean;
 }) {
@@ -91,6 +93,8 @@ export default function EntityPicker({
                 }}
               >
                 <Art
+                  season={season}
+                  teamId={p.abbr ? p.id : undefined}
                   person={p.abbr ? undefined : p.id}
                   kind={p.abbr ? "mark" : "thumbnail"}
                   team={

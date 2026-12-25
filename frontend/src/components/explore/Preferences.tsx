@@ -12,6 +12,7 @@ import Icon from "./Icon";
 import Art from "./Art";
 import { name, requestedColumns } from "./boardColumns";
 import { club } from "./leader";
+import { rowArt } from "./artwork";
 import { initials } from "./uniform";
 import "./preferences.css";
 
@@ -29,11 +30,10 @@ function TableSample({ result }: { result?: GameResult }) {
       aria-label="Row preview"
     >
       {row?.rank && <small>{row.rank}</small>}
-      {row ? (
+      {row && result ? (
         <span style={{ color: accent(team) }}>
           <Art
-            team={team}
-            person={row.player_id}
+            {...rowArt(row, result.request)}
             kind={p.art === "Headshots" ? "thumbnail" : "mark"}
             label={p.art === "Headshots" ? initials(name(row)) : team}
           />

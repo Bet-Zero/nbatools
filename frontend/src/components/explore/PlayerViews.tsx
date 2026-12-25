@@ -6,6 +6,7 @@ import { Settings } from "../../hooks/preferences";
 import { gameValue, gameLabel, type SampleRow } from "./logs";
 import { display, labels, resultFilter } from "./split";
 import Art from "./Art";
+import { rowArt } from "./artwork";
 import { name, tableColumns, type Column } from "./boardColumns";
 import "./player.css";
 
@@ -36,13 +37,12 @@ function Identity({
         {row.player_id ? (
           <Art
             kind="portrait"
-            team={team}
-            person={row.player_id}
+            {...rowArt(row, result.request)}
             label={name(row)}
             alternate={alternate}
           />
         ) : (
-          <Art kind="mark" team={team} label={team} />
+          <Art kind="mark" {...rowArt(row, result.request)} label={team} />
         )}
       </span>
       <div>

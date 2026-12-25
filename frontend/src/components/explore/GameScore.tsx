@@ -7,6 +7,7 @@ import { describeScope, seasonSpan } from "../../lib/search";
 import GameDetails from "../results/patterns/GameDetails";
 import SourceRecord from "../study/SourceRecord";
 import Art from "./Art";
+import { artSeason } from "../../lib/artwork";
 import { gameCell, gameLabel, gameValue, logMetric } from "./logs";
 
 export type GameOrigin =
@@ -72,7 +73,11 @@ export function GameList({
     <aside className="boxList" aria-label="Supporting games in current order">
       {selectedGame.player_name && (
         <div className="boxSubject">
-          <Art team={selectedGame.team_abbr} />
+          <Art
+            team={selectedGame.team_abbr}
+            teamId={selectedGame.team_id}
+            season={artSeason(result.request, selectedGame.stats?.season)}
+          />
           <b>{selectedGame.player_name}</b>
           <small>
             {"caption" in result
@@ -142,14 +147,24 @@ export function GameList({
   );
 }
 
-function Club({ abbr, venue }: { abbr: string; venue: string }) {
+function Club({
+  abbr,
+  venue,
+  season,
+  id,
+}: {
+  abbr: string;
+  venue: string;
+  season?: string;
+  id?: number;
+}) {
   const { accent } = useContext(Settings);
   return (
     <span
       className="scoreClub"
       style={{ "--club": accent(abbr) } as CSSProperties}
     >
-      <Art team={abbr} />
+      <Art team={abbr} season={season} teamId={id} />
       <small>{venue}</small>
     </span>
   );
@@ -226,6 +241,7 @@ export default function GameScore({
     (fullGame ? g.stats?.opp_pts : null) ??
     "…";
   const value = featured(g, gameMeasure(result));
+  const season = artSeason(result.request, g.stats?.season);
   return (
     <>
       <div className="scoreHeader">
@@ -243,14 +259,24 @@ export default function GameScore({
             : result.request.season_type}
         </small>
         <h2 aria-live="polite">
-          <Club abbr={g.team_abbr} venue={g.venue} />
+          <Club
+            abbr={g.team_abbr}
+            id={g.team_id}
+            season={season}
+            venue={g.venue}
+          />
           <span className="scoreLine">
             <small>Final</small>
             <strong>
               {ownPts} <span>–</span> {otherPts}
             </strong>
           </span>
-          <Club abbr={g.opponent_team_abbr} venue={other?.venue ?? ""} />
+          <Club
+            abbr={g.opponent_team_abbr}
+            id={g.opponent_team_id}
+            season={season}
+            venue={other?.venue ?? ""}
+          />
         </h2>
       </div>
       {!!teams.length && <Periods teams={teams} />}

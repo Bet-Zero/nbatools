@@ -1,3 +1,4 @@
+import { rowArt } from "./artwork";
 import { useContext, type CSSProperties } from "react";
 import type { GameResult, ResultRow } from "../../api/search";
 import {
@@ -136,15 +137,11 @@ export function BoardHeadline({
           q.subject === "team" &&
           lead.team_abbrs?.length === 1 && (
             <div className="matchArt singleClub" aria-hidden="true">
-              <Art team={lead.team_abbrs[0]} />
+              <Art {...rowArt(lead, q)} />
             </div>
           )}
         {shown.length === 1 && (
-          <HeroArt
-            person={lead.player_id}
-            name={name(lead)}
-            team={lead.team_abbrs?.join(" · ")}
-          />
+          <HeroArt {...rowArt(lead, q)} name={name(lead)} />
         )}
         {(!multiple || ranked || !!missing?.length) && !solo && (
           <h4>{title}</h4>
@@ -173,11 +170,10 @@ export function BoardHeadline({
               {multiple && (
                 <div className="matchArt" aria-hidden="true">
                   {q.subject === "team" ? (
-                    <Art team={club} />
+                    <Art {...rowArt(r, q)} />
                   ) : (
                     <HeroArt
-                      team={club}
-                      person={r.player_id}
+                      {...rowArt(r, q)}
                       name={name(r)}
                       alternate={teammate && i === 1}
                     />
@@ -187,7 +183,7 @@ export function BoardHeadline({
               <div className="matchIdentity">
                 <h2>
                   {!multiple && q.subject !== "team" && (
-                    <Art team={club} label={codes} />
+                    <Art {...rowArt(r, q)} label={codes} />
                   )}
                   {name(r)}
                 </h2>

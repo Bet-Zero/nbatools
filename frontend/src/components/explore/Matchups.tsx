@@ -1,3 +1,4 @@
+import { artSeason } from "../../lib/artwork";
 import { useRef, useState } from "react";
 import type { GameRequest, GameResult, SearchPage } from "../../api/search";
 import Details from "./MatchupGames";
@@ -39,7 +40,9 @@ export function MatchupHeadline({ result }: { result: GameResult }) {
   return (
     <>
       <div className="hero">
-        {team && <HeroArt team={team.abbr} />}
+        {team && (
+          <HeroArt season={artSeason(q)} teamId={team.id} team={team.abbr} />
+        )}
         <h4>{context}</h4>
         {m.kind === "matrix" ? (
           <>

@@ -71,10 +71,12 @@ export function TeamOrder({
   teams,
   first,
   choose,
+  season,
 }: {
   teams: Team[];
   first: number;
   choose: (id: number) => void;
+  season?: string;
 }) {
   return (
     <nav className="teamOrder" aria-label="Show team first">
@@ -87,7 +89,7 @@ export function TeamOrder({
           onClick={() => choose(t.id)}
         >
           <span aria-hidden="true">
-            <Art team={t.abbr} />
+            <Art team={t.abbr} season={season} teamId={t.id} />
           </span>
           {t.abbr} <small>{t.venue}</small>
         </button>
@@ -100,7 +102,9 @@ export function BoxRoster({
   g,
   t,
   tab,
+  season,
 }: {
+  season?: string;
   g: Game;
   t: Team;
   tab: keyof typeof categories;
@@ -161,7 +165,19 @@ export function BoxRoster({
                         : ""
                   }
                 >
-                  <th scope="row">{p.name}</th>
+                  <th scope="row">
+                    {p.participation === "played" && (
+                      <Art
+                        compact
+                        kind="thumbnail"
+                        person={p.id}
+                        team={t.abbr}
+                        teamId={t.id}
+                        season={season}
+                      />
+                    )}{" "}
+                    {p.name}
+                  </th>
                   {p.participation === "played" ? (
                     fields.map((k) => <td key={k}>{boxCell(k, p.stats[k])}</td>)
                   ) : (

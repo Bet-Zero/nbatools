@@ -1,3 +1,4 @@
+import { artSeason } from "../../lib/artwork";
 import type { Metric, ResultRow } from "../../api/search";
 import { metricLabel } from "../../lib/search";
 import type { Column } from "./boardColumns";
@@ -334,11 +335,21 @@ export default function SplitHeadline({ info, columns, card }: Props) {
     count(s) +
     (record ? " · " + display(s.row.value, "win_pct") + " wins" : "");
   const team = sampleTeam(rows);
+  const season = rows.every((r) => artSeason(r.result.request) === artSeason(q))
+    ? artSeason(q)
+    : undefined;
   const heading = (
     <>
-      <HeroArt name={player} person={first.row.player_id} team={team} />
+      <HeroArt
+        name={player}
+        person={first.row.player_id}
+        team={team}
+        season={season}
+      />
       <h2>
-        {(card === "Classic" || card === "Context") && <Art team={team} />}
+        {(card === "Classic" || card === "Context") && (
+          <Art team={team} season={season} />
+        )}
         {player}
       </h2>
     </>

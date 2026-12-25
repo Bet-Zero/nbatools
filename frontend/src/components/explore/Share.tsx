@@ -3,6 +3,7 @@ import { Sheet, Segments } from "./Controls";
 import Icon from "./Icon";
 import "./share.css";
 import { useCoverage } from "../../hooks/coverage";
+import { artSeason, useArtwork } from "../../lib/artwork";
 import LogProgress from "./LogProgress";
 import type { GameLogs } from "./useGameLogs";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -94,6 +95,13 @@ function logSource(
         featured: k === metric,
       })),
     ],
+    art: games.map((g) => ({
+      column: "Opponent",
+      kind: "mark",
+      team: g.opponent_team_abbr,
+      teamId: g.opponent_team_id,
+      season: artSeason(item.result.request, g.stats?.season),
+    })),
     rows: games.map((g) => [
       g.game_date,
       (g.venue === "away" ? "@ " : "vs ") + g.opponent_team_abbr,
@@ -120,7 +128,14 @@ function Preview({
   const groups = useMemo(() => panels(input.grid, scope), [input, scope]);
   const [zoom, enlarge] = useState(false);
   const [at, select] = useState(0);
-  const [file, set] = useState<{ url: string; data: File }>();
+  const artwork = useArtwork();
+  const [rendered, set] = useState<{
+    url: string;
+    data: File;
+    artwork: typeof artwork;
+  }>();
+  // A refreshed grant invalidates the previous downloadable file immediately.
+  const file = rendered?.artwork === artwork ? rendered : undefined;
   const [error, fail] = useState("");
   const [attempt, retry] = useState(0);
   const page = groups[at];
@@ -138,7 +153,7 @@ function Preview({
         .then((data) => {
           if (!active) return;
           url = URL.createObjectURL(data);
-          set({ data, url });
+          set({ data, url, artwork });
         })
         .catch(() => {
           if (active)
@@ -152,7 +167,7 @@ function Preview({
       clearTimeout(timer);
       if (url) URL.revokeObjectURL(url);
     };
-  }, [at, page, groups.length, scope, input, attempt]);
+  }, [at, page, groups.length, scope, input, attempt, artwork]);
   function move(i: number) {
     set(undefined);
     fail("");
@@ -342,7 +357,13 @@ function Selection({
       !("view" in data) ? data.population_note : "",
     ]),
   ).filter((line): line is string => Boolean(line));
-  const key = JSON.stringify([scope, context, columns, rows]);
+  const key = JSON.stringify([
+    scope,
+    context,
+    columns,
+    rows,
+    grid.art?.slice(start - 1, end),
+  ]);
   const answer = useRef<HTMLDivElement>(null);
   function copyAnswer() {
     const card = answer.current?.closest(".answerCard");
@@ -398,7 +419,7 @@ function Selection({
           )}
           <Preview
             key={key}
-            grid={{ columns, rows }}
+            grid={{ columns, rows, art: grid.art?.slice(start - 1, end) }}
             context={context}
             scope={scope}
           />

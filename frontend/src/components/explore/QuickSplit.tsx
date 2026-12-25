@@ -220,6 +220,7 @@ export default function QuickSplit({
           </summary>
           <div className="moreControls">
             <EntityPicker
+              season={q.season}
               label={club ? "Team" : "Player"}
               team={club}
               selected={a}
@@ -230,6 +231,7 @@ export default function QuickSplit({
             />
             {!dimension && (
               <EntityPicker
+                season={q.season}
                 label="Other player"
                 selected={b}
                 onPick={setPartner}

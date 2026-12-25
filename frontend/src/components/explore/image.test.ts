@@ -131,3 +131,26 @@ it("starts a new panel for a shooting family that would otherwise be split", () 
     ["fg3m", "fg3a", "fg3_pct"],
   ]);
 });
+
+it("keeps thumbnail identity with its row across horizontal and vertical panels", () => {
+  const art = Array.from({ length: 17 }, (_, i) => ({
+    kind: "thumbnail" as const,
+    column: "Player",
+    person: i + 1,
+  }));
+  const grid = {
+    columns: [
+      { name: "Player", fixed: true },
+      ...["a", "b", "c", "d", "e"].map((name) => ({ name })),
+    ],
+    rows: art.map((x) => [String(x.person), "1", "2", "3", "4", "5"]),
+    art,
+  };
+  const pages = panels(grid, "Both");
+  expect(pages).toHaveLength(4);
+  for (const page of pages) {
+    expect(
+      ("art" in page ? page.art : [])?.map((x) => String(x.person)),
+    ).toEqual(page.rows.map((row) => row[0]));
+  }
+});

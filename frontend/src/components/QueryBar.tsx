@@ -352,17 +352,16 @@ const QueryBar = forwardRef<HTMLTextAreaElement, Props>(function QueryBar(
                       {c.name ? (
                         <span className={styles.initials} aria-hidden="true">
                           <Art
-                            team={c.team}
-                            person={c.person}
-                            kind={c.person ? "thumbnail" : "mark"}
+                            {...c.art}
+                            kind={c.art?.person ? "thumbnail" : "mark"}
                             label={
-                              c.person
+                              c.art?.person
                                 ? c.name
                                     .split(" ")
                                     .slice(0, 2)
                                     .map((s) => s[0])
                                     .join("")
-                                : c.team
+                                : c.art?.team
                             }
                           />
                         </span>
