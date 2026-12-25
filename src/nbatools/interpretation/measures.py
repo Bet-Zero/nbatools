@@ -200,7 +200,13 @@ def canonicalize(text: str) -> str:
         lambda m: "over " if m[1] == "better" else "under ",
         text,
     )
-    text = re.sub(r"(?<!\S)(\d{1,3}\+?) min\b(?! (?:of )?\d+\b(?!-))", r"\1 minutes", text)
+    # The number in "top N MIN" is a rank cutoff followed by a club,
+    # unlike a player's "N min" box condition.
+    text = re.sub(
+        r"(?<!top )(?<!bottom )(?<!\S)(\d{1,3}\+?) min\b(?! (?:of )?\d+\b(?!-))",
+        r"\1 minutes",
+        text,
+    )
     text = re.sub(
         rf"(?<!\S)(?!\d{{4}}\b)((?:score |scored )?(?:(?:{COMPARISON}) )?{NUMBER}"
         r"(?:\+| or more| or fewer)?) "

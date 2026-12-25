@@ -318,6 +318,22 @@ def _milestone_scope(words, calendar, notes):
     }
 
 
+def ratio_stage(components, calendar, minimum, rank, **scope):
+    """Divide the two totals over the same qualifying player appearances."""
+    totals = ["total_" + stat for stat in components]
+    if len(set(totals)) != 2 or any(k not in GAME_MEASURES for k in totals):
+        raise Clarification("Choose two different box totals for the ratio.")
+    return _sample(
+        "players",
+        calendar,
+        totals,
+        minimum,
+        compute=[dict(id="ratio", op="ratio", args=totals)],
+        rank=rank,
+        **scope,
+    )
+
+
 def _metrics(words, calendar, minimum):
     words = re.sub(r"\b(?:in|during)\s+by standard deviation\b", "by standard deviation", words)
     words = re.sub(r"\b(?:in|during) with percentiles?\b", "with percentiles", words)
@@ -370,15 +386,8 @@ def _metrics(words, calendar, minimum):
         ]
 
     if match := re.fullmatch(TOTAL_RATIO, body):
-        numerator, denominator = match.groups()
-        totals = ["total_" + stat for stat in (numerator, denominator)]
-        if numerator == denominator or any(k not in GAME_MEASURES for k in totals):
-            raise Clarification("Choose two different box totals for the ratio.")
-        return build(
-            totals,
-            "ratio",
-            compute=[dict(id="ratio", op="ratio", args=totals)],
-        )
+        rank = _rank(direction, count, "ratio")
+        return [ratio_stage(match.groups(), calendar, minimum, rank, steps=steps)]
 
     if milestone := re.fullmatch(
         r"(who|which players?|players|how many players) (?:who |that )?"
@@ -807,6 +816,11 @@ def _named_measure(words, calendar, minimum, resolver):
     else:
         return None
     if name in ("players", "all players", "who", "rank", "the"):
+        return None
+    if "ratio" in body and re.search(
+        r"\b(?:who|which|players?|leaders?|leaderboard|top|bottom|led|leads)\b", name
+    ):
+        # A roster or ranking clause belongs to the general subject parser.
         return None
     stages = _metrics(body, calendar, minimum)
     if not stages:

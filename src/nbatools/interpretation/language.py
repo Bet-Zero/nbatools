@@ -168,11 +168,15 @@ def question_words(text: str) -> str:
     text = re.sub(r"\bor less\b", "or fewer", text)
     text = re.sub(r"\blose by\b", "losses by", text)
     text = re.sub(r"^least\b", "fewest", text)
+    text = re.sub(r"\blead (?=scorer|rebounder|shot blocker)", "leading ", text)
+    text = re.sub(r"\branks (?=among|in |by )", "rank ", text)
     text = re.sub(
-        r"\b(3 point|3pt|free throw|field goal) shooters?\b",
-        lambda m: {"free throw": "ft%", "field goal": "fg%"}.get(m[1], "3p%"),
+        r"\b(3 point|3pt|3p|free throw|field goal) shooters?\b",
+        lambda m: "player " + {"free throw": "ft%", "field goal": "fg%"}.get(m[1], "3p%"),
         text,
     )
+    if re.search(r"\b(?:3 point|3pt|3p) (?:leaders?|leaderboard)\b", text):
+        raise Clarification("Rank by three-pointers made or three-point percentage?")
     text = re.sub(r"\b(best|worst) shooting game\b", r"\1 fg% game", text)
     text = re.sub(r"^how (?:does|did) (.+?) play (with|without|against) ", r"\1 stats \2 ", text)
     text = re.sub(
