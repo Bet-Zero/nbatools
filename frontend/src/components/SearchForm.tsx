@@ -1,6 +1,6 @@
 import catalog from "../api/statLines.json";
-import type { ColumnId, StatLine } from "../api/search";
-import { primary } from "../lib/statLines";
+import type { ColumnId } from "../api/search";
+import { withMeasures } from "../lib/statLines";
 import StatLineEditor from "./builder/StatLineEditor";
 import { useRef, useState, type FormEvent } from "react";
 import {
@@ -190,34 +190,9 @@ export default function SearchForm({
     const measures: ColumnId[] = [
       ...new Set<ColumnId>([first, "avg_reb", "avg_ast"]),
     ];
-    const keys: Dimension[] = [
-      subject,
-      ...(lineGroups.includes("season") ? ["season" as const] : []),
-    ];
-    const analysis: StatLine = {
-      version: "1",
-      measures,
-      minimums: [{ stat: "games", minimum: request.minimum, by: keys }],
-      within: [],
-      having: [],
-      rank_by: request.rank ? first : undefined,
-    };
-    if (request.min_attempts)
-      analysis.minimums.push({
-        stat:
-          request.metric === "fg3_pct"
-            ? "fg3a"
-            : request.metric === "ft_pct"
-              ? "fta"
-              : "fga",
-        minimum: request.min_attempts,
-        by: keys,
-      });
+    const next = withMeasures(request, measures, true);
     patch({
-      analysis,
-      ...primary(first),
-      minimum: 1,
-      min_attempts: null,
+      ...next,
       group_by: lineGroups.includes(subject)
         ? request.group_by
         : [subject, ...lineGroups],
@@ -411,12 +386,18 @@ export default function SearchForm({
     <form className={styles.form} onSubmit={submit} aria-label="Build a search">
       <div className="guidedPreview">
         <b>
-          {calculationLabel(
-            request.calculation,
-            request.period,
-            request.metric,
-          )}{" "}
-          · {metricLabel(request.metric, request.period)}
+          {line ? (
+            line.measures.map((k) => catalog[k].label).join(" · ")
+          ) : (
+            <>
+              {calculationLabel(
+                request.calculation,
+                request.period,
+                request.metric,
+              )}{" "}
+              · {metricLabel(request.metric, request.period)}
+            </>
+          )}
         </b>
         <p>
           {describeScope(
@@ -429,6 +410,7 @@ export default function SearchForm({
               game_ids: games ? games.split(",") : null,
             },
             names ?? undefined,
+            !!line,
           )}
         </p>
       </div>

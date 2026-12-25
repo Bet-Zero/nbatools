@@ -61,6 +61,11 @@ PER_GAME = {
     "bpg": "blk",
     "spg": "stl",
     "mpg": "minutes",
+    "tpg": "tov",
+    "topg": "tov",
+    "orpg": "oreb",
+    "drpg": "dreb",
+    "fpg": "pf",
 }
 RATES = GAME_RATES | RATINGS
 ALIASES = {term: metric for metric, terms in TERMS.items() for term in terms.split("|")}
@@ -105,7 +110,11 @@ _ATTEMPT_FLOOR = re.compile(
 def canonicalize(text: str) -> str:
     # Descriptive verbs remain attached to the following condition.
     text = re.sub(r"\bscoring (?=(?:(?:" + COMPARISON + r") )?" + NUMBER + r")", "scored ", text)
-    return _ALIASES.sub(lambda m: ALIASES[m[0]], text)
+    text = re.sub(r"\bfta\s*/\s*fga\b", "fta/fga", text)
+    text = _ALIASES.sub(lambda m: ALIASES[m[0]], text)
+    # Expand slash units only on a recognized field. In particular FTA/FGA
+    # and assist-to-turnover ratios must stay intact.
+    return re.sub(rf"\b({STAT})\s*(?:/\s*(?:g|game)| per appearance)\b", r"\1 per game", text)
 
 
 def _value(number: str, stat: str):

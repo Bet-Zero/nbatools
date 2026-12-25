@@ -5,6 +5,9 @@
  */
 import { isStudy, type ResolvedRequest } from "../api/study";
 import { budgetError, validRequest } from "./answerLink";
+import { primary } from "./statLines";
+import catalog from "../api/statLines.json";
+import type { ColumnId } from "../api/search";
 const fields: Record<string, string> = {
   season: "Season",
   end_season: "Through season",
@@ -84,7 +87,14 @@ function clauses(item: object, bindings = false) {
     );
 }
 export function definitionText(q: ResolvedRequest) {
-  if (!isStudy(q)) return [openGame, ...clauses(q)].join("\n");
+  if (!isStudy(q)) {
+    // For a stat line the engine summary mirrors the first column. Expose a
+    // single editable source for that unit, just as in Guided search.
+    const fields = q.analysis
+      ? { ...q, metric: undefined, calculation: undefined }
+      : q;
+    return [openGame, ...clauses(fields)].join("\n");
+  }
   return [
     openStudy,
     ...q.stages.flatMap(({ kind, name, ...rest }) => [
@@ -179,8 +189,22 @@ export function readDefinition(text: string): ResolvedRequest {
     .map((s) => s.trim())
     .filter(Boolean);
   let request: unknown;
-  if (heading === openGame) request = parseClauses(lines);
-  else if (heading === openStudy) {
+  if (heading === openGame) {
+    const game = parseClauses(lines);
+    const plan = game.analysis;
+    if (
+      !("metric" in game || "calculation" in game) &&
+      plan &&
+      typeof plan === "object" &&
+      "measures" in plan &&
+      Array.isArray(plan.measures) &&
+      typeof plan.measures[0] === "string" &&
+      Object.hasOwn(catalog, plan.measures[0])
+    ) {
+      Object.assign(game, primary(plan.measures[0] as ColumnId));
+    }
+    request = game;
+  } else if (heading === openStudy) {
     const stages: { kind: string; name: string; fields: string[] }[] = [];
     for (const line of lines) {
       const m = line.match(

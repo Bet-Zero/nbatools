@@ -11,6 +11,9 @@ import catalog from "../../api/statLines.json";
 import { describeScope, metricLabel } from "../../lib/search";
 import { validSeason } from "../../lib/answerLink";
 import { isFraction, labels, resultFilter, withOutcome } from "./split";
+import { keyFor } from "../../lib/statLines";
+import { canUseLine } from "./measureChanges";
+import { MeasurePicker } from "./SplitMeasures";
 type Props = {
   result: GameResult;
   apply: (q: GameRequest) => void;
@@ -21,6 +24,9 @@ type Props = {
 export default function QuickBoard({ result, apply, cancel, edit }: Props) {
   const [q, write] = useState(result.request);
   const plan = q.analysis;
+  const picker =
+    canUseLine(q) &&
+    (!!plan || q.calculation === "record" || !!keyFor(q.metric, q.calculation));
   const range = !!result.request.end_season;
   const seasonError =
     !validSeason(q.season) || (range && !validSeason(q.end_season))
@@ -169,9 +175,12 @@ export default function QuickBoard({ result, apply, cancel, edit }: Props) {
           </div>
         );
       })}
+      {picker && <MeasurePicker q={q} change={write} />}
       {plan ? (
         <>
-          <h4>Qualifying sample</h4>
+          {(plan.minimums.length > 0 || plan.having.length > 0) && (
+            <h4>Qualifying sample</h4>
+          )}
           {plan.minimums.map((f, i) => (
             <label key={i}>
               Minimum {f.stat} per {f.by.join(" and ")}
@@ -242,26 +251,27 @@ export default function QuickBoard({ result, apply, cancel, edit }: Props) {
         </>
       ) : (
         <>
-          {(q.calculation === "average" || q.calculation === "total") && (
-            <label>
-              Measure
-              <select
-                value={q.metric}
-                onChange={(e) => set({ metric: e.target.value as Metric })}
-              >
-                {[
-                  ...new Set([
-                    q.metric,
-                    ...Object.keys(labels).filter((k) => !isFraction(k)),
-                  ]),
-                ].map((k) => (
-                  <option value={k} key={k}>
-                    {metricLabel(k as Metric)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
+          {!picker &&
+            (q.calculation === "average" || q.calculation === "total") && (
+              <label>
+                Measure
+                <select
+                  value={q.metric}
+                  onChange={(e) => set({ metric: e.target.value as Metric })}
+                >
+                  {[
+                    ...new Set([
+                      q.metric,
+                      ...Object.keys(labels).filter((k) => !isFraction(k)),
+                    ]),
+                  ].map((k) => (
+                    <option value={k} key={k}>
+                      {metricLabel(k as Metric)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           <label>
             Minimum qualifying games
             <input

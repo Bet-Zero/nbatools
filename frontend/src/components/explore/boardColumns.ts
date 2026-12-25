@@ -182,14 +182,6 @@ export function splitColumns(
     (c): Column => ({
       ...c,
       title: q.analysis ? titleFor(c.key as ColumnId) : splitTitle(q),
-      show:
-        c.key === "avg_pts"
-          ? (r) => (c.get(r) == null ? c.show(r) : display(c.get(r), "pts"))
-          : q.analysis ||
-              q.calculation === "record" ||
-              q.calculation === "total"
-            ? c.show
-            : (r) => display(c.get(r), c.metric),
     }),
   );
   return {

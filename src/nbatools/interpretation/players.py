@@ -189,7 +189,7 @@ def _record_words(text):
 
 
 def _measurement(text, resolver):
-    from nbatools.interpretation.stat_lines import stat_line
+    from nbatools.interpretation.stat_lines import named_columns, stat_line
     from nbatools.interpretation.studies import study_line
 
     text, record_games = _record_words(text)
@@ -332,6 +332,7 @@ def _measurement(text, resolver):
     if team_population and re.search(r"\bhow many games\b", text):
         slots.modes.append("distinct_games")
         text = re.sub(r"\bhow many games\b", " ", text)
+    measured_words = text
     text = re.sub(r"\bper game\b", "average", text)
     quantity = bool(re.search(rf"\bhow many (?:total )?{_METRIC}\b", text))
     text = re.sub(r"\bhow many\b", " " if quantity else "count", text)
@@ -382,9 +383,8 @@ def _measurement(text, resolver):
         raise Clarification("Which players should be compared?")
     # A list of measures for named subjects has one common population.
     # Never choose a ranking column or infer thresholds from such a list.
-    metrics = list(dict.fromkeys(slots.metrics))
     if (
-        len(metrics) > 1
+        len(slots.metrics) > 1
         and named
         and not rank
         and not (sequence or limits or attempts or count_unit or game_extreme)
@@ -403,17 +403,11 @@ def _measurement(text, resolver):
                 }
             )
         )
-        and not quantity
-        and not slots.list_games
+        and (not quantity or re.search(r"\bhow many total\b", measured_words))
+        and not (slots.list_games and {"games", "log", "logs"}.intersection(text.split()))
         and set(slots.modes) <= {"average", "total"}
     ):
-        from nbatools.statistics.stat_lines import MEASURES
-
-        mode = unique(slots.modes, "Give one unit for the counting statistics.")
-        prefix = "total_" if mode == "total" else "avg_"
-        keys = [k if k in RATES else prefix + k for k in metrics]
-        if any(k not in MEASURES for k in keys) or (mode == "total" and set(metrics) & RATES):
-            raise Clarification("Choose supported stat line measures and units.")
+        keys = named_columns(measured_words, slots.metrics)
         floors = [dict(stat="games", minimum=minimum, by=[scope.subject])] if minimum > 1 else []
         try:
             return AnalysisRequest.model_validate(

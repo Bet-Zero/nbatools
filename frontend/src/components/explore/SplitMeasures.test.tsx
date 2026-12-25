@@ -5,11 +5,15 @@ import { newRequest } from "../../lib/search";
 import { shareUrl, sharedPage, validRequest } from "../../lib/answerLink";
 import { splitColumns } from "./boardColumns";
 import { MeasurePicker, SplitBasis } from "./SplitMeasures";
+import QuickBoard from "./QuickBoard";
+import { definitionText, readDefinition } from "../../lib/definitionText";
+import { report } from "../../lib/resultExport";
 import {
   follow,
   withMeasures,
   inline,
   splitInfo,
+  splitExport,
   splitConstraints,
   wordingFor,
 } from "./split";
@@ -38,6 +42,7 @@ const result = {
   rows: ["with", "without"].map((presence) => ({
     player_name: "Test Player",
     player_id: 3,
+    game_ids: ["1", "2", "3", "4"],
     group: { presence },
     line: { pts: 24.75, reb: 5, ast: 6, fg_pct: 0 },
     value: 24.75,
@@ -190,6 +195,139 @@ it("preserves totals and distinguishes a team record from points", () => {
   ).toBe("4–0");
   expect(follow(record, "add points")).toBeNull();
   expect(inline({ ...result, complete: false })).toBe(false);
+});
+
+it("reports both qualifying samples when the second row has its own request", () => {
+  const first = {
+    ...result,
+    unit: "PPG",
+    request: {
+      ...stats,
+      split_by_player: null,
+      steps: [...stats.steps, { player_id: 11, state: "with" as const }],
+    },
+    definition_version: "1",
+    qualified_group_count: 1,
+    group_count: 1,
+    notes: [],
+    rows: [result.rows[0]],
+    matched: result.rows[0].sample,
+    qualified: result.rows[0].sample,
+  };
+  const second = {
+    ...first,
+    request: {
+      ...stats,
+      split_by_player: null,
+      steps: [...stats.steps, { player_id: 11, state: "without" as const }],
+    },
+    rows: [
+      {
+        ...result.rows[1],
+        game_ids: Array.from({ length: 9 }, (_, i) => String(i + 5)),
+        sample: { ...result.rows[1].sample, performances: 9 },
+      },
+    ],
+  };
+  const joined = { ...first, counterpart: second };
+  const file = splitExport(joined, splitInfo(joined).rows);
+  expect(file.qualified_group_count).toBe(2);
+  expect(file.rows).toHaveLength(2);
+  expect(file.rows[1].sample_definition).toEqual(second.request);
+  expect(report(file, "txt")).toContain("2 qualifying groups");
+  const [header, a, b] = report(file, "csv").split("\r\n");
+  const fields = header.split(",").map((k) => k.replaceAll('"', ""));
+  for (const key of ["matched_performances", "qualified_performances"]) {
+    const index = fields.indexOf(key) - fields.length;
+    expect([a, b].map((r) => r.split(",").at(index))).toEqual(["4", "9"]);
+  }
+});
+
+it("keeps the explicit column units in Quick edit, resolved wording, definitions and share links", () => {
+  const total = { ...request, calculation: "total" as const };
+  let q: GameRequest = total;
+  render(
+    <QuickBoard
+      result={{ ...result, request: total }}
+      apply={(next) => (q = next)}
+      edit={() => {}}
+      cancel={() => {}}
+    />,
+  );
+  expect(screen.getByLabelText("Measure")).toHaveValue("total_pts");
+  fireEvent.change(screen.getByLabelText("Add a measure"), {
+    target: { value: "avg_ast" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Update answer" }));
+  expect(q).toEqual(follow(total, "Add APG"));
+  const text = definitionText(q);
+  expect(text).toContain("Calculate = (total_pts, avg_ast)");
+  expect(readDefinition(text)).toEqual(q);
+  expect(readDefinition(text.replace("total_pts", "avg_pts"))).toEqual(
+    withMeasures(total, ["avg_pts", "avg_ast"]),
+  );
+  expect(() =>
+    readDefinition(text + "\nMetric = ast\nCalculation = total"),
+  ).toThrow();
+  const mixed = { ...result, request: q };
+  expect(wordingFor(mixed)).toContain(
+    "total points and assists per game with and without Player Two Jr. in wins",
+  );
+  expect(sharedPage(new URL(shareUrl(mixed)).hash)?.request).toEqual(q);
+  fireEvent.change(screen.getByLabelText("Measure 1"), {
+    target: { value: "fta_rate" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Update answer" }));
+  expect(q).toMatchObject({
+    metric: "fta_rate",
+    calculation: "rate",
+    analysis: { measures: ["fta_rate", "avg_ast"] },
+  });
+});
+
+it("renders the same per-game result for an individual question and an edited column", () => {
+  const start: GameRequest = { ...request, calculation: "total" };
+  for (const phrase of ["APG", "Assists per game", "Replace points with APG"]) {
+    const q = follow(start, phrase)!;
+    const row = {
+      ...result.rows[0],
+      value: 101 / 16,
+      values: { avg_ast: 101 / 16 },
+    };
+    const { requested } = splitColumns(
+      { ...result, request: q, rows: [row] },
+      "Compact",
+      [],
+    );
+    expect(requested[0].show(row)).toBe("6.31");
+    expect(requested[0].title).toBe("APG");
+  }
+});
+
+it("uses the ordered column key even when a total and an average share the box field", () => {
+  const q = withMeasures(request, [
+    "total_pts",
+    "avg_pts",
+    "avg_ast",
+    "fg_pct",
+  ]);
+  const row = {
+    ...result.rows[0],
+    value: 99,
+    values: { total_pts: 99, avg_pts: 99 / 4, avg_ast: 24 / 4, fg_pct: 0 },
+  };
+  const data = { ...result, request: q, rows: [row] };
+  const { requested } = splitColumns(data, "Compact", []);
+  expect(requested.map((c) => [c.title, c.get(row)])).toEqual([
+    ["Total PTS", 99],
+    ["PPG", 24.75],
+    ["APG", 6],
+    ["FG%", 0],
+  ]);
+  expect(gameFields(data)).toEqual(["pts", "ast", "fg_pct"]);
+  render(<SplitBasis q={q} row={row} columns={requested} />);
+  expect(screen.getByText("Total PTS · 99")).toBeVisible();
+  expect(screen.getByText("24 AST ÷ 4 appearances = 6.00 APG")).toBeVisible();
 });
 
 it("carries shooting columns to the games and keeps the calculation basis explicit", () => {

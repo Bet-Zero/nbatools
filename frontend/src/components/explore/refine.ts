@@ -7,7 +7,9 @@ import type {
 } from "../../api/study";
 import { readable, changed, shapes } from "../../lib/studies";
 import { seasonName } from "../../lib/search";
-import { follow } from "./split";
+import { followFilter } from "./split";
+import { measureChanges } from "./measureChanges";
+import { attemptField } from "../../lib/statLines";
 
 export type Change<Q> = { title: string; request: Q };
 
@@ -210,14 +212,7 @@ export function gameChanges(
         title: q.minimum + " games",
         request: { ...q, minimum: edit.value ?? 1 },
       });
-    const attempts = (
-      {
-        fg_pct: "fga",
-        fg3_pct: "fg3a",
-        ft_pct: "fta",
-        efg_pct: "fga",
-      } as Record<string, string>
-    )[q.metric];
+    const attempts = attemptField(q.metric);
     if (
       (!edit.stat || edit.stat === attempts) &&
       !edit.season &&
@@ -249,7 +244,9 @@ export function gameChanges(
         },
       ];
   }
-  const next = follow(q, raw);
+  const measures = measureChanges(q, raw);
+  if (measures) return measures;
+  const next = followFilter(q, raw);
   // With an existing last-N operation a new filter could change either the
   // definition of the window or only the records evaluated within it.
   if (next && next.steps.length === q.steps.length + 1 && windows.length) {

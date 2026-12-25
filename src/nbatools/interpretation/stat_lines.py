@@ -55,6 +55,32 @@ def _column(metric, mode):
     return key
 
 
+def named_columns(text: str, metrics: list[str]) -> list[str]:
+    """Bind each unit before deduplicating a named player's or team's measures."""
+    # A trailing unit belongs to the field immediately before it. A leading
+    # unit also supplies the default for following unqualified counting fields.
+    text = re.sub(rf"\b({STAT}) per game\b", r"average \1", text)
+    mode = pending = None
+    keys = []
+    for word in text.split():
+        if word in {"total", "totals", "sum", "combined"} or re.fullmatch(_AVERAGE, word):
+            unit = "average" if re.fullmatch(_AVERAGE, word) else "total"
+            if pending and pending != unit:
+                raise Clarification("Choose a total or a per-game average for each measure.")
+            mode = pending = unit
+        elif word in METRICS:
+            if pending == "total" and (word in PER_GAME or word in MEASURES):
+                raise Clarification("A total cannot also be a per-game value or a rate.")
+            if word in PER_GAME:
+                mode = "average"
+            keys.append(_column(word, mode))
+            pending = None
+    if keys and pending:
+        raise Clarification("Which statistic should use that calculation?")
+    # A general request for 'stats' supplies a default list without tokens.
+    return list(dict.fromkeys(keys)) if keys else [_column(k, mode) for k in metrics]
+
+
 def aggregate_cutoff(match, mode, inherited=None):
     """Use the same columns, units and bounds in flat and grouped conditions."""
     prefix, n, suffix, metric = match.groups()
@@ -382,6 +408,10 @@ def _read_line(text, *, game_ids=None, attributes=None, game_filters=None, quali
             rank_by = stat
         else:
             matches = [k for k in measures if k != "games" and MEASURES[k].metric == METRICS[stat]]
+            if stat in PER_GAME:
+                if calc.startswith("total"):
+                    raise Clarification("Rank by the total or the per-game value?")
+                calc = "average"
             if len(matches) > 1 and not calc:
                 raise Clarification("Rank by the total or the per-game value?")
             rank_by = (

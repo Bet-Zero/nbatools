@@ -31,6 +31,7 @@ import {
   splitConstraints,
   splitDimension,
   splitInfo,
+  splitExport,
   withOutcome,
   resultFilter,
 } from "./split";
@@ -568,18 +569,7 @@ export default function Inline({
               english={english ?? (structured ? undefined : wording)}
               label="Split summary"
               close={() => menu("share")}
-              data={{
-                ...result,
-                counterpart: undefined,
-                rows: rows.map(({ row, label, result: r }) => ({
-                  ...row,
-                  label,
-                  sample_definition: r.request,
-                  group: { ...row.group, split: label },
-                })),
-                group_count: rows.length,
-                notes: [...new Set(rows.flatMap((x) => x.result.notes))],
-              }}
+              data={splitExport(result, rows)}
               grid={{
                 columns: [
                   { name: "Split", fixed: true },

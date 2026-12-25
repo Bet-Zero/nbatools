@@ -2,7 +2,8 @@ import type { ColumnId, GameRequest, ResultRow } from "../../api/search";
 import catalog from "../../api/statLines.json";
 import type { Column } from "./boardColumns";
 import { display, splitKeys, titleFor, withMeasures } from "./split";
-import { primary } from "../../lib/statLines";
+import { attemptField, primary } from "../../lib/statLines";
+import { canUseLine, supported } from "./measureChanges";
 import { gameLabel } from "./logs";
 
 export function MeasurePicker({
@@ -14,7 +15,7 @@ export function MeasurePicker({
 }) {
   const options = splitKeys.filter(
     (k) =>
-      !(q.subject === "team" && catalog[k].metric === "plus_minus") &&
+      supported(q, primary(k).metric, primary(k).calculation) &&
       (k !== "win_pct" ||
         q.subject === "team" ||
         q.analysis?.measures.includes(k) ||
@@ -28,6 +29,8 @@ export function MeasurePicker({
         catalog[k].calculation === q.calculation,
     );
   const remaining = options.filter((k) => !keys.includes(k));
+  const pinned = (key: ColumnId) =>
+    q.analysis?.having.some((h) => h.column === key);
   const option = (k: ColumnId) => (
     <option value={k} key={k}>
       {catalog[k].label}
@@ -44,6 +47,7 @@ export function MeasurePicker({
               <select
                 aria-label={"Measure " + (i + 1)}
                 value={key}
+                disabled={pinned(key)}
                 onChange={(e) =>
                   change(
                     withMeasures(
@@ -55,12 +59,10 @@ export function MeasurePicker({
                   )
                 }
               >
-                {options
-                  .filter((k) => k === key || !keys.includes(k))
-                  .map(option)}
+                {[key, ...remaining].map(option)}
               </select>
             </label>
-            {keys.length > 1 && (
+            {keys.length > 1 && !pinned(key) && q.analysis?.rank_by !== key && (
               <button
                 type="button"
                 aria-label={"Remove " + titleFor(key)}
@@ -99,11 +101,17 @@ export function MeasurePicker({
               change({ ...q, ...primary(selected) });
             }}
           >
-            {q.subject === "team" && (
-              <option value="record">Record (W–L)</option>
-            )}
+            {q.subject === "team" &&
+              !q.min_attempts &&
+              (q.basis ?? "game") === "game" && (
+                <option value="record">Record (W–L)</option>
+              )}
             {options.map((k) => (
               <option
+                disabled={
+                  !!q.min_attempts &&
+                  attemptField(q.metric) !== attemptField(catalog[k].metric)
+                }
                 value={
                   catalog[k].calculation === "total" ? k : catalog[k].metric
                 }
@@ -115,22 +123,27 @@ export function MeasurePicker({
           </select>
         </label>
       )}
-      {keys.length > 0 && keys.length < 20 && remaining.length > 0 && (
-        <label>
-          Add a measure
-          <select
-            aria-label="Add a measure"
-            value=""
-            onChange={(e) => {
-              if (e.target.value)
-                change(withMeasures(q, [...keys, e.target.value as ColumnId]));
-            }}
-          >
-            <option value="">Choose a measure…</option>
-            {remaining.map(option)}
-          </select>
-        </label>
-      )}
+      {keys.length > 0 &&
+        keys.length < 20 &&
+        remaining.length > 0 &&
+        canUseLine(q) && (
+          <label>
+            Add a measure
+            <select
+              aria-label="Add a measure"
+              value=""
+              onChange={(e) => {
+                if (e.target.value)
+                  change(
+                    withMeasures(q, [...keys, e.target.value as ColumnId]),
+                  );
+              }}
+            >
+              <option value="">Choose a measure…</option>
+              {remaining.map(option)}
+            </select>
+          </label>
+        )}
     </>
   );
 }

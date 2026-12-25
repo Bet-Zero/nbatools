@@ -330,7 +330,9 @@ export function report(
               context.definition_version +
               " · " +
               context.qualified_groups +
-              " qualifying groups",
+              (context.qualified_groups === 1
+                ? " qualifying group"
+                : " qualifying groups"),
             "Resolved request " + context.resolved_request,
           ]
         : []),
@@ -363,7 +365,19 @@ export function report(
       .filter(Boolean)
       .join("\n");
   const records: ReportRow[] = rows.length
-    ? rows.map((row) => ({ ...row, ...context }))
+    ? rows.map((row, i) => {
+        const sample = file.rows[i];
+        // A companion row comes from a different request on the same
+        // generation. Inline answers have no post-selection floors.
+        return {
+          ...row,
+          ...context,
+          ...(sample?.sample_definition && {
+            matched_performances: sample.sample.performances,
+            qualified_performances: sample.sample.performances,
+          }),
+        };
+      })
     : [context];
   const keys = [...new Set(records.flatMap((row) => Object.keys(row)))];
   return [keys, ...records.map((row) => keys.map((key) => row[key]))]

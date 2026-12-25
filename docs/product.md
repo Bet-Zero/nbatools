@@ -18,6 +18,13 @@ have narrower coverage than game totals.
    Each row opens its own games. Sort by points, select a game and return to
    the same place. Use the pencil to change the measure or **Show chart** to
    inspect trends. **What counted?** explains the sample.
+   From “Maxey total points without Embiid in wins in 2025–26”, **APG** or
+   **assists per game** changes the answer to 101 assists in 16 games (6.31
+   APG). **Add APG** keeps the 479 total points alongside that average.
+   **Add assists** instead inherits the total. Use **Replace points with APG**
+   to change one column, or **per game** to change just the calculation.
+   Explicit units apply to their own columns, including when the same stat
+   appears as both a total and an average.
 2. Try “Who averaged the most points in wins with at least five assists in
    2025–26, minimum 10 such games?” Luka Dončić leads 91 qualifiers with
    1,344 points in 38 games (35.4 PPG). Open his name and choose **Full view**

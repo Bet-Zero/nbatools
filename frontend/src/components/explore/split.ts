@@ -1,5 +1,6 @@
 import catalog from "../../api/statLines.json";
-import { primary } from "../../lib/statLines";
+import { measureKeys } from "../../lib/statLines";
+import { measureChanges } from "./measureChanges";
 import {
   describeRequest,
   describeStep,
@@ -12,10 +13,10 @@ import type {
   ColumnId,
   GameRequest,
   GameResult,
-  Metric,
   Presence,
 } from "../../api/search";
 import type { SampleRow } from "./logs";
+export { withMeasures } from "../../lib/statLines";
 export const families: Record<string, string[]> = {
   Compact: ["pts", "reb", "ast"],
   Traditional: ["pts", "reb", "ast", "minutes", "tov", "stl", "blk"],
@@ -35,6 +36,9 @@ export const families: Record<string, string[]> = {
 export const labels: Record<string, string> = {
   pts: "PPG",
   reb: "RPG",
+  oreb: "OREB/G",
+  dreb: "DREB/G",
+  pf: "PF/G",
   ast: "APG",
   stl: "SPG",
   blk: "BPG",
@@ -73,30 +77,7 @@ export function venueFilter(q: GameRequest) {
 export function resultFilter(q: GameRequest) {
   return q.steps.find((s) => "wl" in s)?.wl;
 }
-export const splitKeys = (Object.keys(catalog) as ColumnId[]).filter((k) => {
-  const c = catalog[k];
-  return (
-    (labels[c.metric] || c.metric === "win_pct") &&
-    ["average", "total", "rate"].includes(c.calculation)
-  );
-});
-export function withMeasures(
-  q: GameRequest,
-  measures: ColumnId[],
-): GameRequest {
-  return {
-    ...q,
-    ...primary(measures[0]),
-    analysis: {
-      version: "1",
-      within: [],
-      minimums: [],
-      having: [],
-      ...q.analysis,
-      measures,
-    },
-  };
-}
+export const splitKeys = measureKeys;
 export function titleFor(k: ColumnId) {
   const spec = catalog[k];
   return k === "win_pct"
@@ -299,6 +280,23 @@ export function inline(r: GameResult) {
     (!r.counterpart || r.counterpart.generation === r.generation)
   );
 }
+/** A one-sided question also displays the complementary sample. Keep each
+ * source definition with its values, without cloning the nested result. */
+export function splitExport(result: GameResult, rows: SampleRow[]): GameResult {
+  return {
+    ...result,
+    counterpart: undefined,
+    rows: rows.map(({ row, label, result: source }) => ({
+      ...row,
+      label,
+      sample_definition: source.request,
+      group: { ...row.group, split: label },
+    })),
+    group_count: rows.length,
+    ...(result.definition_version && { qualified_group_count: rows.length }),
+    notes: [...new Set(rows.flatMap((x) => x.result.notes))],
+  };
+}
 export function withOutcome(q: GameRequest, wl: string): GameRequest {
   if (wl !== "W" && wl !== "L")
     return { ...q, steps: q.steps.filter((s) => !("wl" in s)) };
@@ -311,6 +309,9 @@ const counting: Record<string, string> = {
   points: "pts",
   assists: "ast",
   rebounds: "reb",
+  "offensive rebounds": "oreb",
+  "defensive rebounds": "dreb",
+  "personal fouls": "pf",
   blocks: "blk",
   steals: "stl",
   minutes: "minutes",
@@ -327,22 +328,24 @@ export function wordingFor(r: GameResult) {
   if (splitConstraints(r)) return describeRequest(r.request, r.identities);
   const { player, name, selected, outcome } = splitInfo(r);
   const q = r.request;
+  const unit = (stat: string, calculation: string) => {
+    if (calculation === "rate")
+      return stat === "win_pct"
+        ? "win percentage"
+        : stat === "fta_rate"
+          ? "free throw attempt rate"
+          : labels[stat];
+    const field =
+      Object.keys(counting).find((k) => counting[k] === stat) ?? "plus minus";
+    return calculation === "total" ? "total " + field : field + " per game";
+  };
   const metric = q.analysis
-    ? q.analysis.measures.map((k) => catalog[k].label).join(" and ")
+    ? q.analysis.measures
+        .map((k) => unit(catalog[k].metric, catalog[k].calculation))
+        .join(" and ")
     : q.calculation === "record"
       ? "record"
-      : q.metric === "win_pct"
-        ? "win percentage"
-        : q.calculation === "total"
-          ? "total " +
-            (Object.keys(counting).find((k) => counting[k] === q.metric) ||
-              "plus minus")
-          : q.calculation === "rate"
-            ? q.metric === "fta_rate"
-              ? "free throw attempt rate"
-              : labels[q.metric]
-            : (Object.keys(counting).find((k) => counting[k] === q.metric) ||
-                "plus minus") + " per game";
+      : unit(q.metric, q.calculation);
   return (
     player +
     " " +
@@ -359,19 +362,17 @@ export function wordingFor(r: GameResult) {
   );
 }
 export function follow(q: GameRequest, raw: string): GameRequest | null {
-  const ranking = /^rank by /i.test(raw.trim());
+  const edits = measureChanges(q, raw);
+  if (edits) return edits.length === 1 ? edits[0].request : null;
+  return followFilter(q, raw);
+}
+export function followFilter(q: GameRequest, raw: string): GameRequest | null {
   const text = raw
     .toLowerCase()
     .trim()
     .replace(/[?.!]$/, "")
-    .replace(/^(what about |how about |only |in |rank by )/, "")
+    .replace(/^(what about |how about |only |in )/, "")
     .replace(/ (instead|only)$/, "");
-  const named = (word: string) =>
-    Object.keys(labels).find(
-      (k) => labels[k].toLowerCase() === word || k === word,
-    ) || (Object.hasOwn(counting, word) ? counting[word] : undefined);
-  const key = named(text);
-  if (ranking && !key) return null;
   if (
     /^(wins|losses|all games)$/.test(text) &&
     !q.steps.some((s) => "op" in s) &&
@@ -393,87 +394,6 @@ export function follow(q: GameRequest, raw: string): GameRequest | null {
       steps: venueFilter(q)
         ? q.steps.map((s) => ("venue" in s ? { venue } : s))
         : [...q.steps, { venue }],
-    };
-  }
-  const add = text.match(/^(?:also(?: show)?|add|include) (.+)$/);
-  const swap = text.match(/^(?:replace|change) (.+) (?:with|to) (.+)$/);
-  if (
-    (add || swap) &&
-    !q.rank &&
-    !q.sequence &&
-    !q.period &&
-    !q.min_attempts &&
-    !q.matchup &&
-    (q.basis ?? "game") === "game" &&
-    !q.analysis?.having.length &&
-    ["average", "rate", "total"].includes(q.calculation)
-  ) {
-    const target = named((add?.[1] ?? swap?.[2])!);
-    const current =
-      q.analysis?.measures ??
-      splitKeys.filter(
-        (k) =>
-          catalog[k].calculation === q.calculation &&
-          catalog[k].metric === q.metric,
-      );
-    if (!target || !current.length) return null;
-    const from = swap ? named(swap[1]) : null;
-    const existing = current.filter((k) => catalog[k].metric === from);
-    if (swap && existing.length !== 1) return null;
-    const calc = swap ? catalog[existing[0]].calculation : q.calculation;
-    const next = splitKeys.find(
-      (k) =>
-        catalog[k].metric === target &&
-        catalog[k].calculation ===
-          (isFraction(target)
-            ? "rate"
-            : calc === "total"
-              ? "total"
-              : "average"),
-    );
-    if (!next || current.includes(next) || (add && current.length >= 20))
-      return null;
-    return withMeasures(
-      q,
-      add
-        ? [...current, next]
-        : current.map((k) => (k === existing[0] ? next : k)),
-    );
-  }
-  if (key && q.analysis) {
-    if (!q.rank && !ranking) {
-      if (q.analysis.measures.length !== 1 || q.analysis.having.length)
-        return null;
-      return follow(q, "replace " + q.metric + " with " + key);
-    }
-    const matches = q.analysis.measures.filter(
-      (k) => k === "avg_" + key || k === "total_" + key || k === key,
-    );
-    if (matches.length === 1)
-      return {
-        ...q,
-        rank: q.rank ?? "desc",
-        analysis: { ...q.analysis, rank_by: matches[0] },
-      };
-    return null;
-  }
-  if (
-    key &&
-    (q.calculation === "average" ||
-      q.calculation === "total" ||
-      q.calculation === "rate") &&
-    !q.min_attempts
-  ) {
-    if (isFraction(key) && q.calculation === "total") return null;
-    if (ranking && !q.rank) return null;
-    return {
-      ...q,
-      metric: key as Metric,
-      calculation: isFraction(key)
-        ? "rate"
-        : q.calculation === "rate"
-          ? "average"
-          : q.calculation,
     };
   }
   const p = participant(q);
