@@ -285,6 +285,7 @@ export function GameLog({
   metric,
   result,
   hide,
+  overview,
   view,
   onView,
 }: {
@@ -293,6 +294,7 @@ export function GameLog({
   columns?: string[];
   result: GameResult;
   hide: () => void;
+  overview?: () => void;
   view?: LogView;
   onView?: (v: LogView) => void;
 }) {
@@ -311,8 +313,11 @@ export function GameLog({
   };
   const fields = gameFields(result, metric, columns, sort);
   const list = orderedGames(games, options);
-  const start = all && offset < list.length ? offset : 0;
-  const visible = list.slice(start, start + (all ? logPageSize : 5));
+  const start = all && !overview && offset < list.length ? offset : 0;
+  const visible = list.slice(
+    start,
+    start + (overview ? 3 : all ? logPageSize : 5),
+  );
   function open(i: number) {
     history.pushState({ ...history.state, nbaBox: true }, "");
     opened.current = list[i].game_id;
@@ -331,19 +336,31 @@ export function GameLog({
     );
     focusGame(button, changed);
   }, [index, selected]);
-  const paged = all && list.length > logPageSize;
+  const paged = !overview && all && list.length > logPageSize;
   return (
     <>
-      <section className="log" ref={root}>
-        <div className="spread">
-          <strong>Game log</strong>
-          <small aria-live="polite">
-            {paged && start + 1 + "–"}
-            {start + visible.length} of {list.length}{" "}
-            {list.length === 1 ? "game" : "games"}
-          </small>
-          <button onClick={hide}>Hide games</button>
-        </div>
+      <section className={overview ? "log previewLog" : "log"} ref={root}>
+        {overview ? (
+          <div className="spread">
+            <strong>
+              {sort === "Date" && !asc ? "Latest games" : "Game preview"}
+            </strong>
+            <button onClick={overview}>
+              All {list.length} {list.length === 1 ? "game" : "games"}{" "}
+              <Icon name="forward" size={13} />
+            </button>
+          </div>
+        ) : (
+          <div className="spread">
+            <strong>Game log</strong>
+            <small aria-live="polite">
+              {paged && start + 1 + "–"}
+              {start + visible.length} of {list.length}{" "}
+              {list.length === 1 ? "game" : "games"}
+            </small>
+            <button onClick={hide}>Hide games</button>
+          </div>
+        )}
         {paged && (
           <div className="spread logPages">
             <button disabled={!start} onClick={() => move(start - logPageSize)}>
@@ -367,7 +384,12 @@ export function GameLog({
           <table>
             <thead>
               <tr>
-                {["Date", "Opp", "Result", ...fields].map((k) => (
+                {[
+                  "Date",
+                  "Opp",
+                  ...(overview && sort !== "Result" ? [] : ["Result"]),
+                  ...fields,
+                ].map((k) => (
                   <th
                     key={k}
                     scope="col"
@@ -421,10 +443,12 @@ export function GameLog({
                     {g.venue === "away" ? "@" : g.venue === "home" ? "vs" : "·"}{" "}
                     {g.opponent_team_abbr}
                   </td>
-                  <td>
-                    <b data-result={g.wl}>{g.wl}</b> {g.stats?.team_pts ?? "—"}–
-                    {g.stats?.opp_pts ?? "—"}
-                  </td>
+                  {(!overview || sort === "Result") && (
+                    <td>
+                      <b data-result={g.wl}>{g.wl}</b>{" "}
+                      {g.stats?.team_pts ?? "—"}–{g.stats?.opp_pts ?? "—"}
+                    </td>
+                  )}
                   {fields.map((k) => (
                     <td key={k} className={k === metric ? "featured" : ""}>
                       {gameCell(g, k)}
@@ -435,31 +459,33 @@ export function GameLog({
             </tbody>
           </table>
         </WideTable>
-        <div className="spread logFoot">
-          <label className="venueChoice">
-            {venue ? (venue === "home" ? "Home" : "Away") : "Venue"}{" "}
-            <Icon name="down" size={13} />
-            <select
-              aria-label="Filter log by venue"
-              value={venue}
-              onChange={(e) => change({ venue: e.target.value })}
-            >
-              <option value="">All venues</option>
-              <option value="home">Home</option>
-              <option value="away">Away</option>
-            </select>
-          </label>
-          {list.length > 5 && (
-            <button
-              onClick={() => {
-                move(0);
-                expand(!all);
-              }}
-            >
-              {all ? "Show fewer" : "Show all " + list.length + " games"}
-            </button>
-          )}
-        </div>
+        {!overview && (
+          <div className="spread logFoot">
+            <label className="venueChoice">
+              {venue ? (venue === "home" ? "Home" : "Away") : "Venue"}{" "}
+              <Icon name="down" size={13} />
+              <select
+                aria-label="Filter log by venue"
+                value={venue}
+                onChange={(e) => change({ venue: e.target.value })}
+              >
+                <option value="">All venues</option>
+                <option value="home">Home</option>
+                <option value="away">Away</option>
+              </select>
+            </label>
+            {list.length > 5 && (
+              <button
+                onClick={() => {
+                  move(0);
+                  expand(!all);
+                }}
+              >
+                {all ? "Show fewer" : "Show all " + list.length + " games"}
+              </button>
+            )}
+          </div>
+        )}
       </section>
       {index != null && (
         <Box
@@ -467,6 +493,7 @@ export function GameLog({
           result={result}
           index={index}
           setIndex={(i) => {
+            if (i >= 3 && overview) overview();
             if (i >= 5) expand(true);
             move(Math.floor(i / logPageSize) * logPageSize);
             setIndex(i);

@@ -15,13 +15,15 @@ import {
   useContext,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
 } from "react";
 import type { GameResult, ResultRow, GameRequest } from "../../api/search";
 import { plural } from "../../lib/resultDisplay";
 import { describeScope, matchupStat } from "../../lib/search";
-import { Settings, pageSizes } from "../../hooks/preferences";
-import { normalize } from "../builder/inputs";
+import { Settings } from "../../hooks/preferences";
+import BoardTools from "./BoardTools";
+import { findRow } from "./leader";
 import type { SampleRow } from "./logs";
 import Person from "./Person";
 import Chart from "./Chart";
@@ -44,6 +46,13 @@ function operandName(data: GameResult, id: number) {
   );
   return row ? name(row) : "#" + id;
 }
+
+const desktop = window.matchMedia?.("(min-width:1200px)");
+function watchDesktop(update: () => void) {
+  desktop?.addEventListener?.("change", update);
+  return () => desktop?.removeEventListener?.("change", update);
+}
+const isDesktop = () => !!desktop?.matches;
 
 export default function Board({
   result,
@@ -116,7 +125,23 @@ export default function Board({
     if (!selected) trigger.current?.focus({ preventScroll: true });
   }, [selected]);
   const requested = requestedColumns(data);
-  const cols = tableColumns(data, requested, family, prefs.mine);
+  const wide = useSyncExternalStore(watchDesktop, isDesktop);
+  const expanded =
+    family === "Compact" &&
+    q.rank &&
+    !q.analysis &&
+    q.calculation !== "record" &&
+    (wide ||
+      (sort.startsWith("line_") && !families.Compact.includes(sort.slice(5))));
+  const cols = expanded
+    ? tableColumns(data, requested, "Mine", [
+        ...families.Compact,
+        "minutes",
+        "fg_pct",
+        "fg3_pct",
+        "ts_pct",
+      ])
+    : tableColumns(data, requested, family, prefs.mine);
   const gameSource = useGameLogs(
     result,
     family === "Compact" ? undefined : cols.map((c) => c.metric),
@@ -171,13 +196,18 @@ export default function Board({
   function sortBy(key: string) {
     if (changed) return;
     order(key);
-    direction(key === sort ? !asc : key === "Name");
+    direction(
+      !sort && key === primary.key && q.rank
+        ? q.rank === "desc"
+        : key === sort
+          ? !asc
+          : key === "Name",
+    );
     page(0);
     if (data.has_more) more();
   }
-  const index = find.trim()
-    ? sorted.findIndex((x) => normalize(x.label).includes(normalize(find)))
-    : -1;
+  const index = findRow(sorted, find);
+  const board = useRef<HTMLTableElement>(null);
   const offset = index >= 0 ? Math.floor(index / size) * size : start;
   const visible = sorted.slice(offset, offset + size);
   const header = (key: string, title: string, description?: string) => (
@@ -194,16 +224,30 @@ export default function Board({
               : ""
       }
       aria-sort={
-        sort === key && !data.has_more
-          ? asc
-            ? "ascending"
-            : "descending"
-          : "none"
+        !sort && key === primary.key && q.rank
+          ? q.rank === "desc"
+            ? "descending"
+            : "ascending"
+          : sort === key && !data.has_more
+            ? asc
+              ? "ascending"
+              : "descending"
+            : "none"
       }
     >
       <button aria-description={description} onClick={() => sortBy(key)}>
         {title}
-        {sort === key && !data.has_more ? (asc ? " ↑" : " ↓") : ""}
+        {!sort && key === primary.key && q.rank ? (
+          <span aria-hidden="true">{q.rank === "desc" ? " ↓" : " ↑"}</span>
+        ) : sort === key && !data.has_more ? (
+          asc ? (
+            " ↑"
+          ) : (
+            " ↓"
+          )
+        ) : (
+          ""
+        )}
       </button>
     </th>
   );
@@ -229,7 +273,9 @@ export default function Board({
   const heading = ranked
     ? q.rank === "asc"
       ? "Lowest " + primary.title
-      : primary.title + " leaders"
+      : primary.title === "PPG"
+        ? "Scoring leaders"
+        : primary.title + " leaders"
     : total === 1 &&
         (q.subject === "team" ? q.team_ids : q.player_ids)?.length !== 2
       ? "Stat line"
@@ -401,41 +447,50 @@ export default function Board({
         <section className="evidence">
           <div className="spread">
             <h3>{heading}</h3>
-            <small>
-              {plural(total, q.subject === "team" ? "team" : "player")}
-            </small>
+            {total > 10 ? (
+              <button
+                type="button"
+                className="boardDepth"
+                aria-pressed={family !== "Compact"}
+                onClick={() =>
+                  changeTable(family === "Compact" ? "Extended" : "Compact")
+                }
+              >
+                {family === "Compact" ? "More stats" : "Compact"}{" "}
+                <Icon name="forward" size={13} />
+              </button>
+            ) : (
+              <small>
+                {plural(total, q.subject === "team" ? "team" : "player")}
+              </small>
+            )}
           </div>
           {total > 10 && (
-            <div className="spread">
-              <input
-                type="search"
-                aria-label="Find within results"
-                placeholder="Find within results"
-                value={find}
-                onChange={(e) => {
-                  filter(e.target.value);
-                  if (e.target.value && data.has_more) more();
-                }}
-              />
-              <select
-                aria-label="Rows per page"
-                value={size}
-                onChange={(e) => {
-                  const n = Number(e.target.value);
-                  resize(n);
-                  page(0);
-                  more(n);
-                }}
-              >
-                {[...new Set([...pageSizes, size])]
-                  .sort((a, b) => a - b)
-                  .map((n) => (
-                    <option key={n} value={n}>
-                      {n} rows
-                    </option>
-                  ))}
-              </select>
-            </div>
+            <BoardTools
+              count={total}
+              noun={q.subject === "team" ? "team" : "player"}
+              size={size}
+              resize={(n) => {
+                resize(n);
+                page(0);
+                more(n);
+              }}
+              index={index}
+              needMore={!!data.has_more && !error && !busy}
+              more={() => more()}
+              find={find}
+              filter={filter}
+              focusMatch={() => {
+                const target = board.current?.querySelector<HTMLButtonElement>(
+                  'tr[aria-selected="true"] th button',
+                );
+                target?.focus();
+                target?.scrollIntoView?.({
+                  block: "center",
+                  inline: "nearest",
+                });
+              }}
+            />
           )}
           {find && index < 0 && !data.has_more && (
             <p>No match in this result</p>
@@ -454,6 +509,7 @@ export default function Board({
           )}
           <WideTable owner={result} label="results">
             <table
+              ref={board}
               className="board"
               data-ranked={ranked}
               data-compact={family === "Compact" && cols.length <= 3}
@@ -481,12 +537,18 @@ export default function Board({
                     <tr key={item.drill} aria-selected={offset + i === index}>
                       {ranked && (
                         <td>
+                          {(r.tied ?? 0) > 1 ? "T" : ""}
                           {r.rank}
-                          {(r.tied ?? 0) > 1 ? "=" : ""}
                         </td>
                       )}
                       <th>
-                        <button onClick={(e) => show(item, e.currentTarget)}>
+                        <button
+                          aria-label={[name(r), r.team_abbrs?.join(" / ")]
+                            .filter(Boolean)
+                            .join(" · ")}
+                          title={name(r)}
+                          onClick={(e) => show(item, e.currentTarget)}
+                        >
                           {badge && (
                             <span
                               style={
@@ -515,7 +577,16 @@ export default function Board({
                               />
                             </span>
                           )}{" "}
-                          {name(r)}
+                          {ranked && r.player_name ? (
+                            <>
+                              <span className="rowFull">{name(r)}</span>
+                              <span className="rowShort">
+                                {name(r).replace(/^(\S)\S*\s+/u, "$1. ")}
+                              </span>
+                            </>
+                          ) : (
+                            name(r)
+                          )}
                         </button>
                       </th>
                       {separateGP && <td>{r.sample.performances}</td>}
@@ -670,6 +741,7 @@ export default function Board({
               cols={cols}
               close={close}
               peers={sorted}
+              total={total}
               source={gameSource}
               wording={wording}
               busy={busy}

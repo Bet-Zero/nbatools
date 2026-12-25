@@ -1,0 +1,116 @@
+.leaderTools,
+.explore .leaderTools button,
+.explore .boardDepth,
+.leaderTools label,
+.leaderFind {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.explore .boardDepth,
+.leaderTools label {
+  position: relative;
+  border-radius: 24px;
+  border: 1px solid var(--line);
+  padding: 0 11px;
+  min-height: 34px;
+  font-size: 0.75rem;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.leaderTools {
+  margin: 5px 0 4px;
+  gap: 12px;
+}
+.leaderTools label {
+  background: var(--bg-card);
+}
+.leaderTools label:focus-within {
+  outline: 2px solid var(--ink);
+}
+.leaderTools select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.explore .leaderTools button {
+  margin-left: auto;
+  font-size: 0.8125rem;
+  padding: 0 2px 0 8px;
+}
+.leaderTools small {
+  font-size: 0.75rem;
+}
+.leaderFind {
+  margin: 0 0 8px;
+}
+.explore .leaderFind input[type="search"] {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  border-radius: 12px;
+  font-size: 1rem;
+  padding: 0 12px;
+  background: var(--bg-card);
+}
+.explore .leaderFind button {
+  font-size: 0.8125rem;
+  color: var(--ink);
+  font-weight: 600;
+  padding: 0 4px;
+  min-width: 38px;
+}
+.rowShort {
+  display: none;
+}
+.explore .wideTable .board tr[aria-selected="true"] :is(th, td) {
+  background: color-mix(in srgb, var(--ink) 12%, var(--bg-page));
+}
+.explore .wideTable .board tr[aria-selected="true"] .featured {
+  background: color-mix(in srgb, var(--ink) 23%, var(--bg-page));
+}
+.explore .wideTable .board thead th button {
+  white-space: nowrap;
+}
+.explore .wideTable .board tbody th button > span:first-child {
+  flex-shrink: 0;
+}
+.explore .board .crest {
+  max-width: 42px;
+  overflow-wrap: break-word;
+}
+@container (max-width:500px) {
+  .board .rowFull {
+    display: none;
+  }
+  .board .rowShort {
+    display: inline;
+  }
+  .explore
+    .wideTable
+    .board[data-ranked="true"][data-compact="true"]
+    tbody
+    th
+    button {
+    max-width: 38cqi;
+    width: 38cqi;
+    min-width: 0;
+  }
+  .board .rowShort {
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+}
+@media (hover: hover) {
+  .explore :is(.leaderTools button, .boardDepth):hover {
+    color: var(--ink);
+  }
+}
+.explore .wideTable .board button :is(.rowShort, .rowFull) {
+  color: inherit;
+}

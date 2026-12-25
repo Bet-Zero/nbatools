@@ -1,7 +1,24 @@
+import { club } from "./leader";
 import LogProgress from "./LogProgress";
-import WideTable from "./WideTable";
+import {
+  PlayerRecap,
+  PlayerHeading,
+  PlayerBars,
+  PlayerStats,
+  PlayerComparison,
+} from "./PlayerViews";
+import { Settings } from "../../hooks/preferences";
+import Icon from "./Icon";
+import CoverageNote from "./CoverageNote";
 import RetryButton from "../RetryButton";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useContext,
+  type CSSProperties,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { GameRequest, Metric } from "../../api/search";
 import { describeScope, seasonSpan } from "../../lib/search";
 import { plural } from "../../lib/resultDisplay";
@@ -21,6 +38,7 @@ type Props = {
   item: SampleRow;
   cols: Column[];
   peers: SampleRow[];
+  total: number;
   close: () => void;
   more: () => void;
   busy: boolean;
@@ -36,6 +54,7 @@ export default function Person({
   item,
   cols,
   peers,
+  total,
   close,
   more,
   busy,
@@ -61,11 +80,25 @@ export default function Person({
   const [sharing, share] = useState(false);
   const [hidden, hide] = useState(false);
   const metric = logMetric(result);
-  const [threshold, limit] = useState(metric === "pts" ? 20 : 5);
+  const { accent } = useContext(Settings);
+  const stride =
+    metric === "pts" || metric === "minutes"
+      ? 5
+      : metric === "ast" || metric === "reb"
+        ? 2
+        : 1;
+  const typical = row.line?.[metric];
+  const [threshold, limit] = useState(
+    typical == null
+      ? stride * 3
+      : Math.max(3, Math.round(typical / stride)) * stride,
+  );
+  const [custom, setCustom] = useState(false);
   const { games, view: logView = defaultLog } = source.logs[logKey] ?? {};
   const values = games?.map((g) => gameValue(g, metric));
   const available =
     !!values?.length &&
+    games?.length === row.sample.performances &&
     values.every((v) => typeof v === "number") &&
     ["pts", "ast", "reb", "fg3m", "stl", "blk", "tov", "minutes"].includes(
       metric,
@@ -127,9 +160,15 @@ export default function Person({
     leave(() => openSearch(request));
   }
   const context = view === "Overview" || view === "Game log";
+  function tab(k: string) {
+    change(k);
+    hide(false);
+    share(false);
+  }
   return (
     <dialog
       className={"gameBox person" + (full ? " full" : "")}
+      style={{ "--ink": accent(club(row)) } as CSSProperties}
       ref={modal}
       aria-label={name(row)}
       onCancel={(e) => {
@@ -137,85 +176,141 @@ export default function Person({
         history.back();
       }}
     >
-      <div className="spread">
-        <button onClick={() => history.back()}>
-          ‹ {full ? "Back to panel" : "Back to results"}
+      <div className="profileNav">
+        <button onClick={() => (full ? leave(() => {}) : history.back())}>
+          <Icon name="back" size={16} /> Back to results
         </button>
-        {!full && (
+        {full ? (
+          <button onClick={() => history.back()}>Back to panel</button>
+        ) : (
           <button
             onClick={() => {
               history.pushState({ ...history.state, full: true }, "");
               expand(true);
               hide(false);
+              modal.current?.scrollTo?.(0, 0);
             }}
           >
-            Full view ↗
+            {" "}
+            <Icon name="expand" size={16} /> Full view
           </button>
         )}
       </div>
-      <small>{wording}</small>
-      <h2>{name(row)}</h2>
-      <p>
-        {row.rank &&
-          "#" + row.rank + ((row.tied ?? 0) > 1 ? " (tie)" : "") + " · "}
-        {plural(row.sample.performances, "game")} · {cols[0].show(row)}{" "}
-        {cols[0].title}
-      </p>
-      {full && (
-        <nav aria-label="Research view">
-          {["Overview", "Game log", "Stats", "Compare"].map((k) => (
-            <button
-              aria-pressed={view === k}
-              key={k}
-              onClick={() => {
-                change(k);
-                hide(false);
-                if (k === "Compare" && incomplete && !busy && !error) more();
-              }}
-            >
-              {k}
-            </button>
-          ))}
-        </nav>
-      )}
-      {(!full || context) && available && (
-        <div className="threshold">
-          <label>
-            <input
-              aria-label="Threshold"
-              type="number"
-              min={0}
-              max={10000}
-              step="any"
-              value={threshold}
-              onChange={(e) => limit(Math.max(0, Number(e.target.value)))}
-            />
-            + {gameLabel(metric)} · {matches!.length} of {values!.length} games
-          </label>
-          <button
-            aria-pressed={preview}
-            onClick={() => {
-              filter(!preview);
-              hide(false);
-            }}
-          >
-            {preview ? "Show original sample" : "Show matching games"}
-          </button>
+      <div className="profileBody">
+        <div className="profileSummary">
+          <PlayerHeading item={item} cols={cols} total={total} />
+          <CoverageNote result={result} />
+          {full && available && games && (
+            <PlayerRecap item={item} games={games} metric={metric} />
+          )}
         </div>
-      )}
-      {full && (view === "Stats" || view === "Compare") && (
-        <>
+        <div className="profileDetail">
+          <nav aria-label="Research view">
+            {["Overview", "Game log", "Stats", "Compare"].map((k) => (
+              <button aria-pressed={view === k} key={k} onClick={() => tab(k)}>
+                {k}
+              </button>
+            ))}
+          </nav>
+          {context && available && (
+            <div className="profileFilter">
+              {view === "Overview" && (
+                <PlayerBars
+                  games={games!}
+                  metric={metric}
+                  threshold={threshold}
+                  limit={limit}
+                  full={full}
+                  edit={() => setCustom(!custom)}
+                  count={matches!.length}
+                  result={result}
+                />
+              )}
+              {(full || custom || preview || view === "Game log") && (
+                <div className="threshold">
+                  <button
+                    type="button"
+                    className="thresholdEdit"
+                    aria-expanded={custom}
+                    onClick={() => setCustom(!custom)}
+                  >
+                    {threshold}+ {gameLabel(metric)}{" "}
+                    <Icon name="edit" size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="passOnly"
+                    aria-pressed={preview}
+                    onClick={() => {
+                      filter(!preview);
+                      hide(false);
+                      share(false);
+                    }}
+                  >
+                    {preview ? "Show original sample" : "Show matching games"}
+                    {view === "Game log" ? " · " + matches!.length : ""}
+                  </button>
+                </div>
+              )}
+              {custom && (
+                <form
+                  className="customThreshold"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    setCustom(false);
+                  }}
+                >
+                  <label>
+                    At least{" "}
+                    <input
+                      autoFocus
+                      aria-label="Threshold"
+                      type="number"
+                      required
+                      min={0}
+                      max={10000}
+                      step="any"
+                      value={threshold}
+                      onChange={(e) =>
+                        limit(
+                          Math.min(10000, Math.max(0, Number(e.target.value))),
+                        )
+                      }
+                    />{" "}
+                    {gameLabel(metric)}
+                  </label>
+                  <button type="submit">Done</button>
+                </form>
+              )}
+            </div>
+          )}
+          {view === "Stats" && (
+            <PlayerStats
+              item={item}
+              cols={cols}
+              games={games}
+              metric={metric}
+            />
+          )}
           {view === "Compare" && (
-            <>
+            <section className="comparePeople">
               {incomplete && (
                 <p role="status">
-                  {error || "Loading comparison choices…"}{" "}
-                  {error && (
-                    <RetryButton
-                      until={retryAt}
-                      label="Resume"
-                      onClick={more}
-                    />
+                  {error ? (
+                    <>
+                      {error}{" "}
+                      <RetryButton
+                        until={retryAt}
+                        label="Resume"
+                        onClick={more}
+                      />
+                    </>
+                  ) : busy ? (
+                    "Loading comparison choices…"
+                  ) : (
+                    <button type="button" className="morePeers" onClick={more}>
+                      Include all {total} {row.player_id ? "players" : "teams"}
+                    </button>
                   )}
                 </p>
               )}
@@ -240,111 +335,92 @@ export default function Person({
                   <p>No other qualifying subject in this result.</p>
                 )
               )}
-            </>
+              {other && (
+                <PlayerComparison item={item} cols={cols} other={other} />
+              )}
+            </section>
           )}
-          <WideTable owner={row} label="statistics">
-            <table>
-              <thead>
-                <tr>
-                  <th>Measure</th>
-                  <th>{name(row)}</th>
-                  {view === "Compare" && other && <th>{name(other)}</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {!cols.some((c) => c.title === "GP") && (
-                  <tr>
-                    <th>GP</th>
-                    <td>{row.sample.performances}</td>
-                    {view === "Compare" && other && (
-                      <td>{other.sample.performances}</td>
-                    )}
-                  </tr>
-                )}
-                {cols.map((k) => (
-                  <tr key={k.key}>
-                    <th>{k.title}</th>
-                    <td>{k.show(row)}</td>
-                    {view === "Compare" && other && <td>{k.show(other)}</td>}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </WideTable>
-        </>
-      )}
-      <div hidden={full && !context}>
-        {preview && (
-          <p>
-            Showing games with at least {threshold} {gameLabel(metric)}. The
-            original sample is unchanged.
-          </p>
-        )}
-        {shown ? (
-          <>
-            {hidden && <button onClick={() => hide(false)}>Show games</button>}
-            <div hidden={hidden}>
-              <GameLog
-                columns={source.columns}
-                key={preview ? "matches" : "original"}
-                games={shown}
-                result={result}
-                metric={metric}
-                view={logView}
-                onView={(v) => source.view(logKey, v)}
-                hide={() => hide(true)}
-              />
-            </div>
-            {full && (
-              <div className="promote">
-                <button onClick={promote}>
-                  Search this {row.player_id ? "player" : "team"}
-                  {preview || logView.venue ? " with local filters" : ""}
-                </button>
-                {!preview && (
-                  <button onClick={() => share(true)}>Share game log</button>
-                )}
-                <small>
-                  Starting a search reapplies the original qualifications to
-                  this subject. Your board stays available with Back.
-                </small>
-              </div>
+          <div hidden={!context}>
+            {preview && (
+              <p>
+                Showing games with at least {threshold} {gameLabel(metric)}. The
+                original sample is unchanged.
+              </p>
             )}
-            {full && sharing && games && !preview && (
-              <article className="answerCard research">
-                <div className="hero">
-                  <h4>
-                    Game log · {seasonSpan(q)} {q.season_type}
-                  </h4>
-                  <h2>{name(row)}</h2>
-                  <p>
-                    {row.rank ? "#" + row.rank + " · " : ""}
-                    {cols[0].show(row)} {cols[0].title} ·{" "}
-                    {plural(games.length, "game")}
-                  </p>
-                  <small>
-                    {describeScope(q, result.identities)} · Through{" "}
-                    {result.cutoff}
-                  </small>
+            {shown ? (
+              <>
+                {hidden && (
+                  <button onClick={() => hide(false)}>Show games</button>
+                )}
+                <div hidden={hidden}>
+                  <GameLog
+                    columns={source.columns}
+                    key={preview ? "matches" : "original"}
+                    games={shown}
+                    result={result}
+                    overview={
+                      view === "Overview" ? () => tab("Game log") : undefined
+                    }
+                    metric={metric}
+                    view={logView}
+                    onView={(v) => source.view(logKey, v)}
+                    hide={() => hide(true)}
+                  />
                 </div>
-                <ShareGames
-                  columns={source.columns}
-                  item={item}
-                  games={games}
-                  view={logView}
-                  wording={wording}
-                  close={() => share(false)}
-                />
-              </article>
+                {full && (
+                  <div className="promote">
+                    <button onClick={promote}>
+                      Search this {row.player_id ? "player" : "team"}
+                      {preview || logView.venue ? " with local filters" : ""}
+                    </button>
+                    {!preview && (
+                      <button onClick={() => share(true)}>
+                        Share game log
+                      </button>
+                    )}
+                    <small>
+                      The same qualifying rules apply. Back returns to these
+                      results.
+                    </small>
+                  </div>
+                )}
+                {full && sharing && games && !preview && (
+                  <article className="answerCard research">
+                    <div className="hero">
+                      <h4>
+                        Game log · {seasonSpan(q)} {q.season_type}
+                      </h4>
+                      <h2>{name(row)}</h2>
+                      <p>
+                        {row.rank ? "#" + row.rank + " · " : ""}
+                        {cols[0].show(row)} {cols[0].title} ·{" "}
+                        {plural(games.length, "game")}
+                      </p>
+                      <small>
+                        {describeScope(q, result.identities)} · Through{" "}
+                        {result.cutoff}
+                      </small>
+                    </div>
+                    <ShareGames
+                      columns={source.columns}
+                      item={item}
+                      games={games}
+                      view={logView}
+                      wording={wording}
+                      close={() => share(false)}
+                    />
+                  </article>
+                )}
+              </>
+            ) : (
+              <LogProgress
+                item={item}
+                source={source}
+                refresh={() => leave(refresh)}
+              />
             )}
-          </>
-        ) : (
-          <LogProgress
-            item={item}
-            source={source}
-            refresh={() => leave(refresh)}
-          />
-        )}
+          </div>
+        </div>
       </div>
     </dialog>
   );
