@@ -24,7 +24,13 @@ import {
   sameSplit,
   validDisplayOrder,
 } from "./searchEvidence";
-import type { Game, SearchInput, GameRequest, Identities } from "./search";
+import type {
+  Game,
+  GameResult,
+  SearchInput,
+  GameRequest,
+  Identities,
+} from "./search";
 import { isStudy, type SearchResult } from "./study";
 import { budgetError, record, validRequest } from "../lib/answerLink";
 import { ApiRequestError, retryAfterSeconds } from "./requestError";
@@ -327,6 +333,43 @@ function validGame(game: Game) {
   );
 }
 
+function matchesCompanion(result: GameResult, page: SearchInput) {
+  const other = result.counterpart;
+  if (!other) return true;
+  if (other.counterpart) return false;
+  if (result.drill == null)
+    return matchesPage(other, page) && sameSplit(result, other);
+  if (
+    !("request" in page) ||
+    !page.pair_logs ||
+    result.drill !== 0 ||
+    result.offset
+  )
+    return false;
+  const games = result.rows[0]?.value;
+  if (!Array.isArray(games)) return false;
+  const room = result.page_size - games.length;
+  return (
+    room > 0 &&
+    matchesPage(other, { ...page, pair_logs: false, page_size: room }) &&
+    sameSplit(result, other, room) &&
+    [result, other].every((log) => {
+      const row = log.rows[0];
+      return (
+        log.complete &&
+        !log.has_more &&
+        log.rows.length === 1 &&
+        Array.isArray(row.value) &&
+        row.value.length > 0 &&
+        row.value.length <= log.page_size &&
+        row.value.length === row.sample.performances &&
+        row.game_ids.length === row.value.length &&
+        row.value.every((g, i) => g.game_id === row.game_ids[i])
+      );
+    })
+  );
+}
+
 function matchesPage(result: SearchResult, page: SearchInput): boolean {
   const settings = "query" in page ? null : page;
   if ("view" in result)
@@ -387,10 +430,7 @@ function matchesPage(result: SearchResult, page: SearchInput): boolean {
     Array.isArray(result.rows) &&
     result.rows.length <= result.page_size &&
     validGameEvidence(result) &&
-    (!result.counterpart ||
-      (!result.counterpart.counterpart &&
-        matchesPage(result.counterpart, page) &&
-        sameSplit(result, result.counterpart))) &&
+    matchesCompanion(result, page) &&
     result.rows.every(
       (row) =>
         Number.isSafeInteger(row?.sample?.performances) &&

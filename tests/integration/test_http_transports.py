@@ -376,6 +376,7 @@ def test_operational_endpoints_remain_available(path):
         assert structured["method"] == operations["query"]["method"] == "POST"
         assert set(structured["identities"]) == {"season", "season_type"}
         assert structured["page"]["page_size"]["maximum"] == 50
+        assert structured["page"]["pair_logs"]["default"] is False
         assert operations["query"]["optional"]["page_size"] == structured["page"]["page_size"]
         assert structured["limits"] == dict(
             bytes=8192, depth=12, object_members=192, array_items=128
@@ -547,6 +548,59 @@ def test_box_scope_and_batch_limits_across_transports(restored_data, monkeypatch
     ):
         assert both(path, {"box": scope | changes}, 422)["error"] == "validation_error"
     assert both(path, {"box": scope | {"generation": "old"}}, 409)["error"] == "generation_changed"
+
+
+@pytest.mark.needs_data
+def test_paired_drill_is_one_bounded_page_across_adapters(restored_data, monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    path = "/structured-query"
+    query = "Maxey PPG w/o Embiid in wins in 2025-26"
+    summary = both("/query", {"query": query})["result"]
+    sides = [summary, summary["counterpart"]]
+    base = dict(generation=restored_data.name, drill=0, page_size=38, pair_logs=True)
+    for first, other in [sides, sides[::-1]]:
+        page = base | dict(request=first["request"])
+        pair = both(path, page)["result"]
+        assert pair["counterpart"]["page_size"] == 38 - len(pair["rows"][0]["value"])
+        assert "counterpart" not in pair["counterpart"]
+        for log, expected in [(pair, first), (pair["counterpart"], other)]:
+            assert log["generation"] == restored_data.name
+            assert log["cutoff"] == summary["cutoff"]
+            assert log["request"] == expected["request"] and not log["has_more"]
+            games = log["rows"][0]["value"]
+            assert [g["game_id"] for g in games] == expected["rows"][0]["game_ids"]
+            # Independent sums from the season's player and team CSVs.
+            assert (len(games), sum(g["pts"] for g in games), sum(g["ast"] for g in games)) == (
+                (16, 479, 101) if expected is summary else (22, 671, 161)
+            )
+        assert "counterpart" not in both(path, page | dict(page_size=37))["result"]
+    assert "counterpart" not in both(path, page | dict(pair_logs=False))["result"]
+    assert both(path, page | dict(generation="old"), 409)["error"] == "generation_changed"
+
+
+def test_paired_log_validation():
+    request = dict(
+        season="2025-26",
+        season_type="Regular Season",
+        player_ids=[3],
+        metric="pts",
+        calculation="average",
+        steps=[dict(player_id=12, state="without")],
+    )
+    page = dict(generation="pinned", drill=0, request=request, pair_logs=True)
+    for change in (
+        dict(offset=1),
+        dict(drill=1),
+        dict(drill=None),
+        dict(generation=None),
+        dict(pair_logs="yes"),
+        dict(pair_logs=1),
+        dict(request=request | dict(steps=[])),
+        dict(request=request | dict(player_ids=[3, 4])),
+    ):
+        assert both("/structured-query", page | change, 422)["error"] == "validation_error"
 
 
 def test_search_budgets_and_strict_ids():

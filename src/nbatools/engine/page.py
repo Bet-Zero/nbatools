@@ -15,7 +15,7 @@ from nbatools.engine.exploration import (
     measured,
     related_line,
 )
-from nbatools.engine.models import PlayerGameRequest
+from nbatools.engine.models import MissingGroup, PlayerGameRequest
 from nbatools.engine.player_games import execute
 from nbatools.engine.study.models import Name, StudyRequest
 from nbatools.engine.summary import unit
@@ -40,9 +40,21 @@ class Page(BaseModel):
     offset: int = Field(default=0, strict=True, ge=0, le=1_000_000)
     page_size: int = Field(default=20, strict=True, ge=1, le=50)
     drill: int | None = Field(default=None, strict=True, ge=0, le=1_000_000)
+    pair_logs: bool = Field(
+        default=False,
+        strict=True,
+        description="Include the opposite participation log if both fit in one game page.",
+    )
 
     @model_validator(mode="after")
     def require_version(self) -> Self:
+        if self.pair_logs and (
+            self.drill != 0
+            or self.offset
+            or isinstance(self.request, StudyRequest)
+            or counterpart(self.request) is None
+        ):
+            raise ValueError("Pair only the first drill of a simple with/without question")
         if self.view is not None and (
             not isinstance(self.request, StudyRequest)
             or self.view not in {s.name for s in self.request.stages}
@@ -123,6 +135,25 @@ def answer(page: Page, *, include_related=True) -> dict:
         content.pop("qualified_group_count", None)
     if page.request.include_ties:
         content["extra_ties"] = max(0, result.group_count - page.request.limit)
+    if page.pair_logs and not more and content["complete"]:
+        # Share the original game budget. Do not send a partial second log or
+        # let the caller specify another query, generation or game list.
+        remaining = page.page_size - len(rows[0].game_ids)
+        if remaining and (other := counterpart(page.request)):
+            try:
+                related = answer(
+                    Page(request=other, generation=active, page_size=remaining, drill=0),
+                    include_related=False,
+                )
+            except MissingGroup:
+                pass  # A valid one-sided result can have no opposite sample.
+            else:
+                if (
+                    not related["has_more"]
+                    and related["complete"]
+                    and related["cutoff"] == content["cutoff"]
+                ):
+                    content["counterpart"] = related
     if page.drill is None and not page.request.period and page.request.basis == "game":
         # Only compare exhaustive partitions of one subject. Never treat
         # page neighbours or the first two leaderboard rows as a split.

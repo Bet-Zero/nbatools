@@ -103,6 +103,11 @@ Both transports share safe errors, deadlines, input limits and rate controls.
   generation, cutoff, subject, ordered conditions and complete ordered
   game IDs, plus coverage of the new measures. A generation change clears
   reusable log, directory and box entries.
+  For a simple with/without question, a first drill (`drill: 0`, no offset)
+  can opt in with `pair_logs: true`. The server derives the opposite
+  condition and returns its own `counterpart` drill only if both complete
+  logs fit in the requested game page. The second page size is the first
+  page's unused capacity. No extra games are sent on the initial search.
 - `{"interpret":"…"}` on the same endpoint resolves wording for review without
   executing a search. `{"box":{…}}` checks the generation, season, season type
   and game ID before returning a paired final box. An optional `nearby` list

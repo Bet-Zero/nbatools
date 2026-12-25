@@ -5,6 +5,7 @@ import catalog from "./statLines.json";
 // evidence and rolling windows. Only those records can survive a measure edit.
 // The new summary, eligibility and differences always come from the engine.
 const recent = new Map<string, { at: number; games: Game[] }>();
+const lineMetrics = new Set(Object.values(catalog).map((spec) => spec.metric));
 export const clearGameLogs = () => recent.clear();
 
 function scope(result: GameResult, row: ResultRow) {
@@ -46,6 +47,10 @@ function scope(result: GameResult, row: ResultRow) {
     row.game_ids.length !== row.sample.performances
   )
     return;
+  const metrics = analysis
+    ? analysis.measures.map((k) => catalog[k].metric)
+    : [metric];
+  if (metrics.some((k) => !lineMetrics.has(k))) return;
   // Keep all predicates, in order. Matching IDs alone are insufficient
   // because the same game can explain two different participation rules.
   const key = JSON.stringify([
@@ -53,12 +58,11 @@ function scope(result: GameResult, row: ResultRow) {
     cutoff,
     q,
     id,
+    // Explicit playing time can use a more precise clock on open seasons.
+    metrics.includes("minutes"),
     row.group,
     row.game_ids,
   ]);
-  const metrics = analysis
-    ? analysis.measures.map((k) => catalog[k].metric)
-    : [metric];
   return { key, metrics, team, id };
 }
 
@@ -78,6 +82,25 @@ function compatible(
         g.stats?.season === result.request.season &&
         metrics.every((k) => k === "win_pct" || Object.hasOwn(g.stats!, k)),
     )
+  );
+}
+
+export function canPairLogs(first: GameResult, other: GameResult) {
+  if (
+    first.rows.length !== 1 ||
+    other.rows.length !== 1 ||
+    first.generation !== other.generation ||
+    first.cutoff !== other.cutoff
+  )
+    return false;
+  const a = first.rows[0],
+    b = other.rows[0];
+  const count = a.game_ids.length + b.game_ids.length;
+  return (
+    count <= 50 &&
+    new Set([...a.game_ids, ...b.game_ids]).size === count &&
+    !!scope(first, a) &&
+    !!scope(other, b)
   );
 }
 

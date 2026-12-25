@@ -2,7 +2,8 @@ import catalog from "../../api/statLines.json";
 import { gameStat } from "../../lib/resultDisplay";
 import { ApiRequestError } from "../../api/requestError";
 import { runSearch } from "../../api/client";
-import { matchingLog, rememberLog } from "../../api/logCache";
+import { canPairLogs, matchingLog, rememberLog } from "../../api/logCache";
+import { budgetError } from "../../lib/answerLink";
 import { gameValue } from "../../lib/gameOrder";
 import type { Game, GameResult, ResultRow } from "../../api/search";
 export type SampleRow = {
@@ -13,11 +14,73 @@ export type SampleRow = {
   // A display name may change as another identically named row arrives.
   key?: string;
 };
+/** Two taps while the first with/without request is pending share its work.
+ * A failed first request never silently retries the other side. */
+export function logReader(parent: GameResult) {
+  type Pair = {
+    first: GameResult;
+    controller: AbortController;
+    work: Promise<Game[]>;
+    readers: Set<AbortSignal>;
+  };
+  let pending: Pair | undefined;
+  return async (
+    item: SampleRow,
+    signal: AbortSignal,
+    saved?: Game[],
+    progress?: (batch: Game[]) => void,
+  ) => {
+    const peer =
+      item.result === parent
+        ? parent.counterpart
+        : item.result === parent.counterpart
+          ? parent
+          : undefined;
+    if (
+      !peer ||
+      item.drill !== 0 ||
+      saved?.length ||
+      !canPairLogs(item.result, peer)
+    )
+      return loadGames(item, signal, saved, progress);
+    signal.throwIfAborted();
+    if (!pending) {
+      const related = matchingLog(peer, peer.rows[0]) ? undefined : peer;
+      const controller = new AbortController();
+      pending = {
+        first: item.result,
+        controller,
+        readers: new Set(),
+        work: loadGames(item, controller.signal, saved, progress, related),
+      };
+    }
+    const pair = pending;
+    pair.readers.add(signal);
+    function release() {
+      pair.readers.delete(signal);
+      if (!pair.readers.size && pending === pair) {
+        pending = undefined;
+        pair.controller.abort();
+      }
+    }
+    signal.addEventListener("abort", release, { once: true });
+    try {
+      const first = await pair.work;
+      signal.throwIfAborted();
+      return pair.first === item.result ? first : loadGames(item, signal);
+    } finally {
+      signal.removeEventListener("abort", release);
+      release();
+    }
+  };
+}
+
 export async function loadGames(
   { row, result, drill }: SampleRow,
   signal: AbortSignal,
   saved: Game[] = [],
   onProgress?: (verified: Game[]) => void,
+  peer?: GameResult,
 ) {
   // Only expose the final, complete sample to tables, charts and exports.
   signal.throwIfAborted();
@@ -28,8 +91,16 @@ export async function loadGames(
   const { generation, request } = result;
   for (;;) {
     signal.throwIfAborted();
+    const input = {
+      request,
+      generation,
+      drill,
+      offset: games.length,
+      page_size: 50,
+    };
+    const both = { ...input, pair_logs: true };
     const page = await runSearch(
-      { request, generation, drill, offset: games.length, page_size: 50 },
+      peer && !games.length && !budgetError(both) ? both : input,
       signal,
     );
     if ("view" in page || !Array.isArray(page.rows[0]?.value))
@@ -62,6 +133,33 @@ export async function loadGames(
       if (seen.has(game.game_id)) throw Error("Duplicate game in this sample.");
       seen.add(game.game_id);
       games.push(game);
+    }
+    if (peer && page.counterpart) {
+      const expected = peer.rows[0],
+        other = page.counterpart,
+        partner = other.rows[0];
+      if (
+        page.has_more ||
+        other.has_more ||
+        other.generation !== peer.generation ||
+        other.cutoff !== peer.cutoff ||
+        other.drill !== 0 ||
+        other.offset !== 0 ||
+        JSON.stringify(other.request) !== JSON.stringify(peer.request) ||
+        partner.player_id !== expected.player_id ||
+        partner.team_id !== expected.team_id ||
+        !Array.isArray(partner.value) ||
+        partner.value.length !== expected.sample.performances ||
+        partner.value.some(
+          (game, i) => game.game_id !== expected.game_ids[i],
+        ) ||
+        games.some((game, i) => game.game_id !== row.game_ids[i])
+      )
+        throw new ApiRequestError(
+          "The paired samples changed. Run the question again.",
+          "generation_changed",
+        );
+      rememberLog(peer, expected, partner.value);
     }
     if (!page.has_more) break;
     onProgress?.(games.slice());

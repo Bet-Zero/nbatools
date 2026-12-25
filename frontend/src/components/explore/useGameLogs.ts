@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Game, GameResult } from "../../api/search";
 import { ApiRequestError } from "../../api/requestError";
 import usePresentation from "../../hooks/usePresentation";
-import { loadGames, type SampleRow, type LogView } from "./logs";
+import { logReader, type SampleRow, type LogView } from "./logs";
 
 type Log = {
   open?: boolean;
@@ -15,6 +15,7 @@ type Log = {
 /** One verified copy per row and answer. A table, chart, panel and export
  * can read it independently without issuing another drill. */
 export default function useGameLogs(result: GameResult, columns?: string[]) {
+  const read = useMemo(() => logReader(result), [result]);
   const [logs, set] = usePresentation<Record<string, Log>>(result, "logs", {});
   const [pending, queue] = useState<string[]>([]);
   const requests = useRef(new Map<string, AbortController>());
@@ -48,7 +49,7 @@ export default function useGameLogs(result: GameResult, columns?: string[]) {
       controller.signal,
       AbortSignal.timeout(30000),
     ]);
-    loadGames(item, signal, logs[key]?.partial, (partial) => {
+    read(item, signal, logs[key]?.partial, (partial) => {
       if (!controller.signal.aborted) update(key, { partial });
     })
       .then((games) => {

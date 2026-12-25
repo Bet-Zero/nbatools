@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { Game, GameRequest, GameResult, ResultRow } from "./search";
 import { clearGameLogs, matchingLog, rememberLog } from "./logCache";
 import { runSearch, seasonIdentities } from "./client";
-import { loadGames } from "../components/explore/logs";
+import { loadGames, logReader } from "../components/explore/logs";
 
 const request: GameRequest = {
   subject: "player",
@@ -74,6 +74,132 @@ const edit = (change: Partial<GameRequest>) => ({
   ...result,
   request: { ...request, ...change },
 });
+
+const otherGames = games.map((g, i) => ({
+  ...g,
+  game_id: i ? "0022500020" : "0022500031",
+}));
+const otherRow = { ...row, game_ids: otherGames.map((g) => g.game_id) };
+const companion = {
+  ...edit({ steps: [{ player_id: 12 }, { wl: "W" }] }),
+  rows: [otherRow],
+};
+const parent = { ...result, counterpart: companion };
+const first = { result: parent, row, label: "Without", drill: 0 };
+const second = { result: companion, row: otherRow, label: "With", drill: 0 };
+const paired = {
+  ...result,
+  page_size: 50,
+  drill: 0,
+  rows: [{ ...row, value: games }],
+  counterpart: {
+    ...companion,
+    page_size: 48,
+    drill: 0,
+    rows: [{ ...otherRow, value: otherGames }],
+  },
+};
+
+it("shares a single bounded page for rapid taps and checks the reversed order", async () => {
+  const api = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ ok: true, result: paired }));
+  vi.stubGlobal("fetch", api);
+  const read = logReader(parent);
+  const signal = new AbortController().signal;
+  const records = await Promise.all([
+    read(first, signal),
+    read(second, signal),
+  ]);
+  expect(records).toEqual([games, otherGames]);
+  expect(JSON.parse(api.mock.calls[0][1].body)).toEqual({
+    request,
+    drill: 0,
+    offset: 0,
+    generation: "current",
+    page_size: 50,
+    pair_logs: true,
+  });
+  expect(api).toHaveBeenCalledOnce();
+  clearGameLogs();
+  api.mockResolvedValueOnce(
+    Response.json({
+      ok: true,
+      result: {
+        ...paired.counterpart,
+        page_size: 50,
+        counterpart: { ...paired, page_size: 48, counterpart: undefined },
+      },
+    }),
+  );
+  expect(await read(second, signal)).toEqual(otherGames);
+  expect(await read(first, signal)).toEqual(games);
+  expect(api).toHaveBeenCalledTimes(2);
+});
+
+it("cancels only the dismissed reader and aborts the fetch when all readers leave", async () => {
+  for (const cancelBoth of [false, true]) {
+    clearGameLogs();
+    const api = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ ok: true, result: paired }));
+    vi.stubGlobal("fetch", api);
+    const read = logReader(parent);
+    const a = new AbortController(),
+      b = new AbortController();
+    const firstLog = read(first, a.signal);
+    const secondLog = read(second, b.signal);
+    const shared = api.mock.calls[0][1].signal;
+    a.abort();
+    expect(shared.aborted).toBe(false);
+    if (cancelBoth) b.abort();
+    expect(shared.aborted).toBe(cancelBoth);
+    const [x, y] = await Promise.allSettled([firstLog, secondLog]);
+    expect(x.status).toBe("rejected");
+    if (cancelBoth) {
+      expect(y.status).toBe("rejected");
+      expect(matchingLog(companion, otherRow)).toBeUndefined();
+    } else expect(y).toEqual({ status: "fulfilled", value: otherGames });
+    expect(api).toHaveBeenCalledOnce();
+  }
+});
+
+it("never pairs a withdrawn, shifted, incomplete or unrelated second sample", async () => {
+  for (const change of [
+    { generation: "different" },
+    { cutoff: "2026-01-03" },
+    { page_size: 49 },
+    { has_more: true },
+    { request },
+    { complete: false },
+    { drill: 1 },
+    { offset: 1 },
+    { rows: [{ ...row, value: games }] },
+    { rows: [{ ...otherRow, value: otherGames.slice(1) }] },
+    { rows: [{ ...otherRow, value: otherGames.slice().reverse() }] },
+  ]) {
+    const api = vi.fn().mockResolvedValueOnce(
+      Response.json({
+        ok: true,
+        result: {
+          ...paired,
+          counterpart: { ...paired.counterpart, ...change },
+        },
+      }),
+    );
+    vi.stubGlobal("fetch", api);
+    const read = logReader(parent);
+    const signal = new AbortController().signal;
+    const outcomes = await Promise.allSettled([
+      read(first, signal),
+      read(second, signal),
+    ]);
+    expect(outcomes.map((x) => x.status)).toEqual(["rejected", "rejected"]);
+    expect(api).toHaveBeenCalledOnce();
+    expect(matchingLog(result, row)).toBeUndefined();
+    expect(matchingLog(companion, otherRow)).toBeUndefined();
+  }
+});
 afterEach(() => {
   clearGameLogs();
   vi.useRealTimers();
@@ -126,6 +252,8 @@ it("never carries over a changed scope, participant, ordering, qualification or 
     edit({ steps: [{ player_id: 22, state: "without" }, { wl: "W" }] }),
     edit({ season_type: "Playoffs" }),
     edit({ min_attempts: 1 }),
+    edit({ metric: "minutes" }),
+    edit({ metric: "usg_pct", calculation: "rate" }),
     edit({ period: "Q1" }),
     edit({ rank: "desc" }),
   ])

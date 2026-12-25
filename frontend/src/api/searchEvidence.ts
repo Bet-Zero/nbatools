@@ -171,14 +171,18 @@ export function validGameEvidence(result: GameResult) {
     )
   );
 }
-export function sameSplit(result: GameResult, other: GameResult) {
+export function sameSplit(
+  result: GameResult,
+  other: GameResult,
+  size = result.page_size,
+) {
   if (
     other.counterpart ||
     other.generation !== result.generation ||
     other.cutoff !== result.cutoff ||
     other.offset ||
-    other.drill != null ||
-    other.page_size !== result.page_size
+    other.drill !== result.drill ||
+    other.page_size !== size
   )
     return false;
   const { steps, ...subject } = result.request;

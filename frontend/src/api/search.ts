@@ -274,6 +274,7 @@ export interface GameRequest {
 }
 
 export interface SearchPage {
+  pair_logs?: boolean;
   order_by?: string;
   request: import("./study").ResolvedRequest;
   view?: string;
