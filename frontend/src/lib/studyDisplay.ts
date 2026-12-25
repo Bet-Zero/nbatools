@@ -1,4 +1,4 @@
-import type { Identity, StudyResult } from "../api/study";
+import type { Identity, StudyResult, StudyRow } from "../api/study";
 import { readable } from "./studies";
 export function name(row: Identity) {
   return (
@@ -51,10 +51,31 @@ export function bounds(
   return values.join("–");
 }
 
-export function histories(
-  r: StudyResult,
-  row: import("../api/study").StudyRow,
-) {
+/** Only engine-enumerated histories distinguish discrete alternatives
+ * from a bound. Keep their original order for the associated dates. */
+export function possibilities(r: StudyResult, row: StudyRow, key: string) {
+  const { unit, precision } = r.columns[key];
+  const outcomes = row.evidence.outcomes;
+  if (outcomes?.length && outcomes.every((o) => o[key] != null)) {
+    const options = [...new Set(outcomes.map((o) => o[key]))];
+    if (options.length > 1) {
+      const values = options.map((v) => format(v, unit, precision));
+      if (new Set(values).size === values.length)
+        return (
+          "Possible " +
+          new Intl.ListFormat("en", { type: "disjunction" }).format(values)
+        );
+    }
+  }
+  const interval = row.evidence.value_ranges[key];
+  if (interval)
+    return (
+      (row.missing.includes(key) ? "Within " : "Possible ") +
+      bounds(interval, unit, precision)
+    );
+}
+
+export function histories(r: StudyResult, row: StudyRow) {
   return (row.evidence.outcomes ?? []).map((outcome) =>
     Object.entries(outcome)
       .map(([k, v]) => {

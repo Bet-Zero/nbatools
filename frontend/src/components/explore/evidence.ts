@@ -17,6 +17,7 @@ import {
   format,
   histories,
   bounds,
+  possibilities,
 } from "../../lib/studyDisplay";
 import {
   displayUnit,
@@ -138,16 +139,13 @@ function studyGrid(data: StudyResult): Grid {
         const c = data.columns[k];
         const show = (v: number | string | null) =>
           format(v, c.unit, c.precision);
-        const range = r.evidence.value_ranges[k];
         const basis = r.rate_inputs[k]
           ?.map(
             (v, i) => r.evidence.rate_ranges?.[k]?.[i]?.join("–") ?? v ?? "?",
           )
           .join("/");
         const label = r.evidence.uncertain_measures.includes(k)
-          ? range
-            ? "Possible " + bounds(range, c.unit, c.precision)
-            : "No exact value"
+          ? (possibilities(data, r, k) ?? "No exact value")
           : r.missing.includes(k)
             ? "Missing"
             : r.values[k] == null

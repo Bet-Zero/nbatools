@@ -119,7 +119,9 @@ seasons that met both thresholds. **Research steps** opens the team ratings
 and qualifying player seasons. **What counted?** shows the definitions,
 exclusions and data version. Open a name to inspect the records behind it.
 An uncertain milestone can have different last games and averages. Read
-each date with its corresponding average.
+each date with its corresponding average. When the records establish a
+short list of alternatives, the table lists them with “or”. A range alone
+does not establish which combinations of dates and values are possible.
 
 Use **Record type** to select a game, a period, shots or clutch actions.
 For all quarters or both halves, group and qualify separately by period.
@@ -180,7 +182,9 @@ Choose a step above the result to see its full table. Select a row to see
 the records and links to earlier groups. The sample details explain exclusions,
 unmatched groups, units and minimums. A position or a list of names can be
 confirmed even when a value has a range. A partial table keeps the requested
-cutoff. If a corrected credit cannot be assigned to a specific period,
+cutoff. When only one displayed player could fall outside it, a complete
+board can show that player's possible ranks and any potential entrants.
+If a corrected credit cannot be assigned to a specific period,
 the table can show a range of attempts and a range of percentages.
 CSV leaves the exact value blank and JSON returns null. Saved searches rerun
 on current data. Links retain the generation and resolved analysis.

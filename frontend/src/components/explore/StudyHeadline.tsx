@@ -3,7 +3,7 @@ import {
   name,
   columnLabel,
   format,
-  bounds,
+  possibilities,
   histories,
 } from "../../lib/studyDisplay";
 import { featured, studyScale, studyPeriod, studyLabel } from "./studyCard";
@@ -75,11 +75,8 @@ function Story({
 function cell(r: StudyResult, row: StudyRow, k: string) {
   const c = r.columns[k],
     e = row.evidence;
-  const range = e.value_ranges[k];
   if (e.uncertain_measures.includes(k))
-    return range
-      ? "Possible " + bounds(range, c.unit, c.precision)
-      : "No exact value";
+    return possibilities(r, row, k) ?? "No exact value";
   if (row.missing.includes(k)) return "Missing";
   if (row.values[k] == null) return row.context.empty ? "—" : "Undefined";
   const value = row.values[k];

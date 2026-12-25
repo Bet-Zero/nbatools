@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { groupIdentity as identity } from "../../../lib/groupDisplay";
 import { sortableColumns, type Sorting } from "./sortableColumns";
 import { countData } from "../../../lib/collection";
-import { rankAnswer } from "../../explore/rankAnswer";
+import { cutoffNote, rankAnswer } from "../../explore/rankAnswer";
 import { HeroArt } from "../../explore/Art";
 import { requestedColumns } from "../../explore/boardColumns";
 import catalog from "../../../api/statLines.json";
@@ -1067,6 +1067,7 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
   const q = r.request,
     first = r.rows[0];
   const partial = (r.display_complete ?? r.complete) === false;
+  const cutoff = partial && cutoffNote(r);
   const peers = q.analysis?.within ?? [];
   const within = peers.length && r.drill == null && !!q.rank;
   const peerMetric = q.analysis?.rank_by;
@@ -1246,21 +1247,29 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
       ) : (
         <p>{scope}</p>
       )}
+      {cutoff && <p>{cutoff}</p>}
+      {r.possible_entrants?.length ? (
+        <p className={cutoff ? "note" : undefined}>
+          Possible additions include{" "}
+          {new Intl.ListFormat("en").format(r.possible_entrants)}.
+        </p>
+      ) : null}
       {!!r.excluded && (
         <p className="note">
-          {plural(r.excluded, "row")} excluded.
+          {r.notes.find((n) =>
+            n.startsWith("Excluded " + r.excluded + " row"),
+          ) ?? plural(r.excluded, "row") + " excluded."}
           {r.display_complete && " Displayed results confirmed."}
         </p>
       )}
-      {r.possible_entrants?.length ? (
-        <p>Possible additions include {r.possible_entrants.join(", ")}.</p>
-      ) : null}
       {partial &&
         r.notes
-          .filter((n) =>
-            /membership is secure|affected period|contradic|not covered/i.test(
-              n,
-            ),
+          .filter(
+            (n) =>
+              !(cutoff && /membership is secure/i.test(n)) &&
+              /membership is secure|affected period|contradic|not covered/i.test(
+                n,
+              ),
           )
           .map((n) => <p key={n}>{n}</p>)}
       {r.population_note && <p className="note">{r.population_note}</p>}

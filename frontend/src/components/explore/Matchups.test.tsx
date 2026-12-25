@@ -5,7 +5,7 @@ import type { GameRequest, GameResult } from "../../api/search";
 import { validRequest } from "../../lib/answerLink";
 import { readDefinition, definitionText } from "../../lib/definitionText";
 import { report } from "../../lib/resultExport";
-import { MatchupHeadline } from "./Matchups";
+import Matchups, { MatchupHeadline } from "./Matchups";
 import { PairEditor } from "./PairEditor";
 import { evidence } from "./evidence";
 
@@ -89,6 +89,32 @@ it("keeps a hit rate, not a winner-first record, in every presentation", () => {
   );
   expect(container).toHaveTextContent("75.0%");
   expect(container).toHaveTextContent("Ties are excluded.");
+});
+it("keeps a single team frequency free of unrelated matrix columns", () => {
+  const result = {
+    request: {
+      ...base,
+      team_ids: [1],
+      matchup: { ...population, denominator: "eligible" },
+    },
+    matchup: { eligible: 13, successes: 9, finals: 20, ties: 2, excluded: 7 },
+    rows: [
+      {
+        sample: { numerator: 9, denominator: 13 },
+        label: "Qualifying games",
+        value: 9 / 13,
+      },
+    ],
+    offset: 0,
+    page_size: 25,
+    group_count: 1,
+  } as unknown as GameResult;
+  render(<Matchups result={result} />);
+  expect(screen.getAllByRole("columnheader").map((c) => c.textContent)).toEqual(
+    ["Sample", "Wins / games", "Win %"],
+  );
+  expect(screen.getByRole("table")).toHaveTextContent("9 / 13");
+  expect(screen.getByRole("table")).not.toHaveTextContent("Unknown");
 });
 it("round trips a signed secondary test and rejects incompatible definitions", () => {
   const q = { ...query, matchup: { ...population, also_more: "tov" } };

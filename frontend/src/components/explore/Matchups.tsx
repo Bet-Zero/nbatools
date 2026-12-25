@@ -147,7 +147,10 @@ export default function Matchups({
   const q = result.request,
     m = q.matchup!,
     info = result.matchup!,
-    ids = q.team_ids ?? info.members?.map((t) => t.id) ?? [];
+    ids =
+      m.kind === "matrix"
+        ? (q.team_ids ?? info.members?.map((t) => t.id) ?? [])
+        : [];
   const moving = m.kind === "matrix" && m.ranking?.clock === "entering";
   function page(offset: number) {
     inspect(undefined);
@@ -208,12 +211,12 @@ export default function Matchups({
           )}
         </details>
       )}
-      <small>
-        Choose a row or record to see its games.
-        {m.kind === "matrix"
-          ? " A dash marks the same team. Unknown means evidence is incomplete."
-          : ""}
-      </small>
+      {m.kind === "matrix" && (
+        <small>
+          Choose a team or record to see its games. A dash marks the same team.
+          Unknown means evidence is incomplete.
+        </small>
+      )}
       <div
         className="pan matchupGrid"
         tabIndex={0}
@@ -223,8 +226,18 @@ export default function Matchups({
           <thead>
             <tr>
               <th scope="col">{m.kind === "matrix" ? "Team" : "Sample"}</th>
-              <th scope="col">{m.kind === "matrix" ? "W–L" : "Hits"}</th>
-              <th scope="col">Rate</th>
+              <th scope="col">
+                {m.kind === "matrix"
+                  ? "W–L"
+                  : m.denominator === "all"
+                    ? "Matches / games"
+                    : "Wins / games"}
+              </th>
+              <th scope="col">
+                {m.kind === "frequency" && m.denominator === "all"
+                  ? "Share"
+                  : "Win %"}
+              </th>
               {ids.map((id) => (
                 <th key={id} scope="col">
                   {team(id)}
@@ -251,7 +264,9 @@ export default function Matchups({
                 <td>
                   {r.team_id
                     ? r.sample.wins + "–" + r.sample.losses
-                    : r.sample.numerator + " / " + r.sample.denominator}
+                    : amount(r.sample.numerator) +
+                      " / " +
+                      amount(r.sample.denominator)}
                 </td>
                 <td className="featured">{pct(r.value as number | null)}</td>
                 {ids.map((id) => {

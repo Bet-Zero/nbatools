@@ -12,7 +12,13 @@ import { featured, studyColumns } from "../explore/studyCard";
 import { BoxLink } from "../explore/Games";
 import SourceRecord from "./SourceRecord";
 import type { SearchPage } from "../../api/search";
-import { name, columnLabel, format, bounds } from "../../lib/studyDisplay";
+import {
+  name,
+  columnLabel,
+  format,
+  bounds,
+  possibilities,
+} from "../../lib/studyDisplay";
 import type { StudyResult, StudyRow, Support } from "../../api/study";
 import { Button } from "../../design-system";
 import {
@@ -61,7 +67,6 @@ function Value({ r, k, row }: { r: StudyResult; k: string; row: StudyRow }) {
   const inputs = row.rate_inputs[k];
   const ranges = row.evidence.rate_ranges?.[k];
   const parts = inputs?.map((value, i) => ranges?.[i]?.join("–") ?? value);
-  const interval = row.evidence.value_ranges[k];
   const missing = row.missing.includes(k);
   return (
     <>
@@ -79,10 +84,7 @@ function Value({ r, k, row }: { r: StudyResult; k: string; row: StudyRow }) {
       )}
       {unsure && (
         <small className={styles.warn}>
-          {interval
-            ? (missing ? "Within " : "Possible ") +
-              bounds(interval, c.unit, c.precision)
-            : "May change"}
+          {possibilities(r, row, k) ?? "May change"}
         </small>
       )}
     </>

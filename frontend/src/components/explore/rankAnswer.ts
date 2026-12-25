@@ -5,6 +5,63 @@ import { floorLabels } from "../../lib/statLines";
 import { amount } from "../../lib/resultDisplay";
 import { surname } from "./split";
 
+/** Say who can cross a cutoff only when we have the whole displayed field.
+ * Rank ranges do not establish that a specific entrant displaces a specific player. */
+export function cutoffNote(result: GameResult) {
+  const q = result.request,
+    top = q.analysis?.top;
+  if (
+    !top ||
+    !q.rank ||
+    q.analysis?.within.length ||
+    result.membership_complete !== false ||
+    result.drill != null ||
+    result.has_more ||
+    result.offset ||
+    result.rows.length !== result.group_count ||
+    q.group_by !== (q.subject ?? "player")
+  )
+    return;
+  const uncertain = result.rows.filter(
+    (row) => row.evidence?.membership_complete !== true,
+  );
+  if (uncertain.length !== 1) return;
+  const row = uncertain[0],
+    range = row.evidence?.rank_range;
+  const subject = q.subject === "team" ? row.team_name : row.player_name;
+  if (!subject || !range || range[0] > top || range[1] <= top) return;
+  const safe = result.group_count - 1;
+  const noun = q.subject === "team" ? "team" : "player";
+  const ordinal = new Intl.PluralRules("en", { type: "ordinal" });
+  const label = (n: number) => {
+    const category = ordinal.select(n);
+    return (
+      n +
+      (category === "one"
+        ? "st"
+        : category === "two"
+          ? "nd"
+          : category === "few"
+            ? "rd"
+            : "th")
+    );
+  };
+  const ranks =
+    label(range[0]) +
+    (range[1] === range[0] + 1 ? " or " : " to ") +
+    label(range[1]);
+  const others = safe === 1 ? noun + " is" : safe + " " + noun + "s are";
+  return (
+    subject +
+    " could finish " +
+    ranks +
+    "." +
+    (safe
+      ? " The other " + others + " guaranteed a spot in the top " + top + "."
+      : "")
+  );
+}
+
 /** Only shorten an ordinary league ranking when every filter can be
  * expressed here. Other scopes keep the full structured description. */
 export function rankAnswer(result: GameResult, unit: string) {

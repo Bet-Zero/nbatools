@@ -527,6 +527,7 @@ it("shows the valid combinations on a single result before opening its records",
   data.rows[0].values.seasons = null;
   data.rows[0].evidence.outcomes = [{ seasons: 2 }, { seasons: 3 }];
   render(<StudyAnswer result={data} onOpen={vi.fn()} onPage={vi.fn()} />);
+  expect(screen.getByRole("table")).toHaveTextContent("Possible 2 or 3");
   fireEvent.click(screen.getByText("Possible combinations"));
   expect(screen.getByText("Seasons 2")).toBeVisible();
   expect(screen.getByText("Seasons 3")).toBeVisible();
