@@ -2,8 +2,8 @@ import type { ColumnId, GameRequest, ResultRow } from "../../api/search";
 import catalog from "../../api/statLines.json";
 import type { Column } from "./boardColumns";
 import { display, splitKeys, titleFor, withMeasures } from "./split";
-import { attemptField, primary } from "../../lib/statLines";
-import { canUseLine, supported } from "./measureChanges";
+import { primary } from "../../lib/statLines";
+import { canUseLine, singleMeasure, supported } from "./measureChanges";
 import { gameLabel } from "./logs";
 
 export function MeasurePicker({
@@ -98,7 +98,8 @@ export function MeasurePicker({
                     catalog[k].calculation !== "total" &&
                     catalog[k].metric === key,
                 ) ?? (key as ColumnId);
-              change({ ...q, ...primary(selected) });
+              const next = singleMeasure(q, primary(selected));
+              if (next) change(next);
             }}
           >
             {q.subject === "team" &&
@@ -108,10 +109,7 @@ export function MeasurePicker({
               )}
             {options.map((k) => (
               <option
-                disabled={
-                  !!q.min_attempts &&
-                  attemptField(q.metric) !== attemptField(catalog[k].metric)
-                }
+                disabled={!!q.min_attempts && !singleMeasure(q, primary(k))}
                 value={
                   catalog[k].calculation === "total" ? k : catalog[k].metric
                 }

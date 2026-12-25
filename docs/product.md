@@ -24,7 +24,10 @@ have narrower coverage than game totals.
    **Add assists** instead inherits the total. Use **Replace points with APG**
    to change one column, or **per game** to change just the calculation.
    Explicit units apply to their own columns, including when the same stat
-   appears as both a total and an average.
+   appears as both a total and an average. For example, “three-point field
+   goal percentage” uses 49 makes on 137 attempts in those 16 wins.
+   Changing a 3P% leaderboard with a 50-attempt minimum to APG keeps the
+   50 three-point attempts as a separate qualification.
    Open **More options** to try a card style. Classic answers the question
    in a sentence. Context pairs each value with its sample and names the
    side with the higher value. Comparison puts both bars on the same scale

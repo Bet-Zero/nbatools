@@ -30,6 +30,9 @@ it("qualifies before venue splits and keeps the original attempt denominator", (
   ]);
   expect(mixed.analysis?.measures).toEqual(["fg3_pct", "avg_ast"]);
   expect(mixed.group_by).toBe("player_venue");
+  const apg = edit(shooting, "APG");
+  expect(apg.analysis?.measures).toEqual(["avg_ast"]);
+  expect(apg.analysis?.minimums).toEqual(mixed.analysis?.minimums);
   expect(gameChanges(shooting, "FG%")).toEqual([]);
   expect(edit(shooting, "Replace 3P% with FG%").analysis?.minimums).toEqual(
     mixed.analysis?.minimums,
@@ -52,6 +55,8 @@ it.each([
   ["assists per game", "ast", "average"],
   ["How about AST/G?", "ast", "average"],
   ["average assists", "ast", "average"],
+  ["assists on average", "ast", "average"],
+  ["give me assists per contest", "ast", "average"],
   ["per game", "pts", "average"],
   ["make that per-game", "pts", "average"],
   ["points per appearance", "pts", "average"],
@@ -62,11 +67,42 @@ it.each([
   ["effective field goal percentage", "efg_pct", "rate"],
   ["free throw rate", "fta_rate", "rate"],
   ["3PT%", "fg3_pct", "rate"],
+  ["average FG%", "fg_pct", "rate"],
+  ["three-point field goal percentage", "fg3_pct", "rate"],
+  ["3pt FG%", "fg3_pct", "rate"],
+  ["three-point field goals made per game", "fg3m", "average"],
+  ["total three-point field goal attempts", "fg3a", "total"],
+  ["game score per game", "game_score", "average"],
   ["AST%", "ast_pct", "rate"],
 ])("resolves %s after total points", (words, metric, calculation) => {
   const next = edit(total, words);
   expect(next).toEqual({ ...total, metric, calculation });
   expect(follow(total, words)).toEqual(next);
+});
+
+it("can request a measured value over a record or a game count without guessing an additional column", () => {
+  const record: GameRequest = {
+    ...total,
+    subject: "team",
+    team_ids: [6],
+    player_ids: null,
+    group_by: "team",
+    calculation: "record",
+  };
+  expect(edit(record, "APG")).toEqual({
+    ...record,
+    metric: "ast",
+    calculation: "average",
+  });
+  expect(edit(record, "win percentage")).toEqual({
+    ...record,
+    metric: "win_pct",
+    calculation: "rate",
+  });
+  const count = { ...total, calculation: "count" as const };
+  expect(edit(count, "total assists")).toEqual({ ...total, metric: "ast" });
+  expect(gameChanges(count, "Add APG")).toEqual([]);
+  expect(gameChanges(record, "total")).toEqual([]);
 });
 
 it("distinguishes adding, replacing and changing the unit of one field", () => {

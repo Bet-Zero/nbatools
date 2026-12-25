@@ -243,6 +243,37 @@ it("reports both qualifying samples when the second row has its own request", ()
   }
 });
 
+it("carries the original attempt floor into Quick edit when selecting APG", () => {
+  const shooting: GameRequest = {
+    ...request,
+    split_by_player: null,
+    metric: "fg3_pct",
+    calculation: "rate",
+    minimum: 7,
+    min_attempts: 50,
+  };
+  let q = shooting;
+  render(
+    <QuickBoard
+      result={{ ...result, request: shooting }}
+      apply={(next) => (q = next)}
+      edit={() => {}}
+      cancel={() => {}}
+    />,
+  );
+  const select = screen.getByLabelText("Measure");
+  expect(select.querySelector('option[value="fg_pct"]')).toBeDisabled();
+  fireEvent.change(select, { target: { value: "ast" } });
+  expect(screen.getByLabelText("Minimum fg3a per player")).toHaveValue(50);
+  fireEvent.click(screen.getByRole("button", { name: "Update answer" }));
+  expect(q).toEqual(follow(shooting, "APG"));
+  expect(q.analysis?.measures).toEqual(["avg_ast"]);
+  expect(q.analysis?.minimums).toEqual([
+    { stat: "games", minimum: 7, by: ["player"] },
+    { stat: "fg3a", minimum: 50, by: ["player"] },
+  ]);
+});
+
 it("keeps the explicit column units in Quick edit, resolved wording, definitions and share links", () => {
   const total = { ...request, calculation: "total" as const };
   let q: GameRequest = total;

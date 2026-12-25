@@ -18,14 +18,15 @@ for (const [key, names] of Object.entries(words.terms)) {
 }
 const perGame = new Map(Object.entries(words.perGame));
 const total = "(?:totals?|sum)(?: of)?";
-const average = "(?:averages?|avg|per game|per appearance)";
+const average = "(?:averages?|avg|per game|per appearance|per contest)";
 const leading = new RegExp("^(" + total + "|" + average + ")(?: |$)");
 const trailing =
-  /(?:\s+(?:in |as )?(totals?|per game|per appearance|average|avg)|\/(g|game))$/;
+  /(?:\s+(?:in |as |on )?(totals?|per game|per appearance|per contest|average|avg)|\/(g|game))$/;
 function parse(raw: string): Intent | undefined {
   const text = raw
     .replace(/\bthree\b/g, "3")
     .replace(/(\w)[‑–-](?=[a-z])/g, "$1 ")
+    .replace(/\b3 ?pt (?=field goals?\b|fg%|shooting\b)/g, "3 point ")
     .replace(/\s*\/\s*/g, "/")
     .replace(/\s+%$/, "%");
   const prefix = text.match(leading);
@@ -39,7 +40,12 @@ function parse(raw: string): Intent | undefined {
   if (prefix) units.add(/^(?:total|sum)/.test(prefix[1]) ? "total" : "average");
   if (suffix) units.add(suffix[1]?.startsWith("total") ? "total" : "average");
   if (short) units.add("average");
-  if (metric && (rates.has(metric) || ratings.has(metric))) units.add("rate");
+  // Shooting percentages use pooled attempts, including a question phrased
+  // as "average FG%". A total and a rate on the same field still conflict.
+  if (metric && (rates.has(metric) || ratings.has(metric))) {
+    if (units.has("total")) return;
+    return { metric, unit: "rate" };
+  }
   if (units.size > 1 || (!metric && !units.size)) return;
   return { metric, unit: [...units][0] };
 }
@@ -54,10 +60,8 @@ export function supported(
   return (
     !(team && playerOnly.has(metric)) &&
     (!q.court_minutes || metric === "minutes") &&
-    (!!keyFor(metric, unit) ||
-      rates.has(metric) ||
-      ratings.has(metric) ||
-      metric === q.metric) &&
+    ((metric !== "final_margin" && metric !== "final_abs_margin") ||
+      !!q.period) &&
     measureAllowed(basis, metric) &&
     calculationAllowed(unit, metric, team, basis)
   );
@@ -84,6 +88,24 @@ function resolve(q: GameRequest, intent: Intent, prior?: ColumnId) {
   )
     return;
   return { metric, calculation };
+}
+
+export function singleMeasure(
+  q: GameRequest,
+  next: Pick<GameRequest, "metric" | "calculation">,
+) {
+  if (!q.min_attempts || attemptField(next.metric) === attemptField(q.metric))
+    return { ...q, ...next };
+  // A change to APG can keep a three-point attempts floor. A switch to
+  // another shot type instead needs an explicit choice of denominator.
+  const key = keyFor(next.metric, next.calculation);
+  if (
+    key &&
+    canUseLine(q) &&
+    attemptField(q.metric) &&
+    !attemptField(next.metric)
+  )
+    return withMeasures(q, [key]);
 }
 
 function matches(keys: ColumnId[], target: Intent) {
@@ -118,7 +140,7 @@ export function measureChanges(
     .replace(/[?.!]$/, "")
     .replace(/\s+/g, " ")
     .replace(
-      /^(?:please )?(?:what about |how about |switch to |change to |make (?:that|it) |show (?:me )?|only )?/,
+      /^(?:please )?(?:what about |how about |switch to |change to |make (?:that|it) |(?:show|give|tell) (?:me )?|only )?/,
       "",
     )
     .replace(/ (?:instead|only)$/, "");
@@ -134,23 +156,33 @@ export function measureChanges(
   const intents = parts.map(parse).filter((v): v is Intent => !!v);
   if (intents.length !== parts.length) return;
   const [intent] = intents;
-  if (
-    q.matchup ||
-    (!q.analysis && !["average", "total", "rate"].includes(q.calculation))
-  )
-    return [];
+  if (q.matchup) return [];
+  if (!q.analysis && !["average", "total", "rate"].includes(q.calculation)) {
+    // A record or game count does not imply a default measurement to keep,
+    // add or replace. An explicit single measure can still use this sample.
+    if (
+      !["record", "count", "games", "high", "low", "wins", "losses"].includes(
+        q.calculation,
+      ) ||
+      !intent.metric ||
+      !intent.unit ||
+      q.sequence ||
+      (q.limit && q.calculation === "games") ||
+      intents.length !== 1 ||
+      swap ||
+      add ||
+      rank
+    )
+      return [];
+  }
   if ((add || rank || intents.length > 1) && intents.some((i) => !i.metric))
     return [];
   if (rank && (intents.length > 1 || (!q.rank && !q.analysis))) return [];
 
   if (!q.analysis && !add && !swap && intents.length === 1) {
     const next = resolve(q, intent);
-    if (
-      !next ||
-      (q.min_attempts && attemptField(next.metric) !== attemptField(q.metric))
-    )
-      return [];
-    return [{ title: text, request: { ...q, ...next } }];
+    const request = next && singleMeasure(q, next);
+    return request ? [{ title: text, request }] : [];
   }
   if (!canUseLine(q)) return [];
   const primary = keyFor(q.metric, q.calculation);

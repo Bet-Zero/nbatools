@@ -23,14 +23,18 @@ TERMS = {
     "plus_minus": "plus minus|plus/minus|+/-|±",
     "fgm": "field goals made|made field goals|field goals|field goal",
     "fga": "field goal attempts|field goals attempted|shots attempted",
-    "fg3m": "3pm|3ptm|threes made|made threes|3 pointers made|3 pointers|threes",
-    "fg3a": "3pa|3pta|3 point attempts|3 pointers attempted|threes attempted",
+    "fg3m": "3pm|3ptm|threes made|made threes|3 pointers made|3 pointers|threes"
+    "|3 point field goals made|made 3 point field goals|3 point field goals|3 point field goal",
+    "fg3a": "3pa|3pta|3 point attempts|3 pointers attempted|threes attempted"
+    "|3 point field goal attempts|3 point field goals attempted|3 point shots attempted",
     "ftm": "free throws made|made free throws|free throws|free throw",
     "fta": "free throw attempts|free throws attempted",
     "fta_rate": "free throw attempt rate|free throw rate|fta rate|fta per fga|fta/fga|ftr",
-    "fg_pct": "field goal percentage|field goal %|field goal%|fg%|fg percentage",
-    "fg3_pct": "3 point shooting|3pt shooting|3p%|3pt%|3 point percentage|3 point %|3 point%",
-    "ft_pct": "ft%|free throw percentage|free throw %|free throw%",
+    "fg_pct": "field goal percentage|field goal %|field goal%|fg%|fg percentage|fg pct",
+    "fg3_pct": "3 point shooting|3pt shooting|3p%|3pt%|fg3%|3 point percentage|3 point %|3 point%"
+    "|3 point field goal percentage|3 point field goal %|3 point field goal%|3 point fg%"
+    "|3 point shooting percentage|3p percentage|3pt percentage|3p pct|3pt pct",
+    "ft_pct": "ft%|free throw percentage|free throw %|free throw%|ft percentage|ft pct",
     "efg_pct": "effective field goal percentage|effective fg%|efg%|efg",
     "ts_pct": "true shooting percentage|true shooting %|true shooting%|true shooting|ts%",
     "usg_pct": "usage percentage|usage rate|usg%|usage%|usage",
@@ -111,10 +115,19 @@ def canonicalize(text: str) -> str:
     # Descriptive verbs remain attached to the following condition.
     text = re.sub(r"\bscoring (?=(?:(?:" + COMPARISON + r") )?" + NUMBER + r")", "scored ", text)
     text = re.sub(r"\bfta\s*/\s*fga\b", "fta/fga", text)
+    # Fold the shot type before matching shorter phrases like 'field goal'.
+    text = re.sub(r"\b3 ?pt (?=field goals?\b|fg%|shooting\b)", "3 point ", text)
     text = _ALIASES.sub(lambda m: ALIASES[m[0]], text)
+    text = re.sub(
+        rf"\b({STAT}) (?:in )?totals?(?= (?:and|without|with|in|on|for|during|against)\b|$)",
+        r"total \1",
+        text,
+    )
     # Expand slash units only on a recognized field. In particular FTA/FGA
     # and assist-to-turnover ratios must stay intact.
-    return re.sub(rf"\b({STAT})\s*(?:/\s*(?:g|game)| per appearance)\b", r"\1 per game", text)
+    return re.sub(
+        rf"\b({STAT})\s*(?:/\s*(?:g|game)| per (?:appearance|contest))\b", r"\1 per game", text
+    )
 
 
 def _value(number: str, stat: str):

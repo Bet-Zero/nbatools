@@ -86,3 +86,48 @@ def test_a_complete_sentence_and_spaced_ratio_preserve_each_unit():
         "avg_fg3m",
         "fta_rate",
     )
+
+
+@pytest.mark.parametrize(
+    "words", ["three-point field goal percentage", "3pt FG%", "3 point shooting percentage"]
+)
+def test_shot_type_is_not_a_points_threshold(words):
+    for prefix in ["Lee", "Compare Lee and Blue", "Rank players by"]:
+        q = read(f"{prefix} {words}")
+        assert (q.metric, q.calculation, q.steps) == ("fg3_pct", "rate", ())
+    filtered = read(f"Lee {words} in games with at least 12 points")
+    (floor,) = filtered.steps
+    assert (floor.stat, floor.min_value) == ("pts", 12)
+    q = read(
+        f"Lee total three-point field goals made, three-point field goal attempts per game and {words}"
+    )
+    assert q.analysis.measures == ("total_fg3m", "avg_fg3a", "fg3_pct")
+    assert not q.steps
+
+
+@pytest.mark.parametrize(
+    "phrase, keys",
+    [
+        ("total points, APG and rebounds", ("total_pts", "avg_ast", "avg_reb")),
+        ("points in total and assists per contest", ("total_pts", "avg_ast")),
+        ("FG% and total assists", ("fg_pct", "total_ast")),
+        ("3PM/G and 3P%", ("avg_fg3m", "fg3_pct")),
+        ("FG% and FTA/FGA", ("fg_pct", "fta_rate")),
+        ("points, rebounds and assists per game", ("avg_pts", "avg_reb", "avg_ast")),
+    ],
+)
+def test_players_comparisons_and_rankings_agree_on_mixed_measures(phrase, keys):
+    for prefix in ["Rank players by", "Lee", "Compare Lee and Blue", "Celtics"]:
+        q = read(f"{prefix} {phrase}")
+        assert q.analysis.measures == keys and not q.steps
+        if prefix.startswith("Rank"):
+            assert q.analysis.rank_by == keys[0]
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    ["total APG and PPG", "total points and total FG%", "total points and APG. Rank by total APG"],
+)
+def test_a_contradictory_unit_on_a_board_is_not_ignored(phrase):
+    with pytest.raises((Clarification, Unsupported)):
+        read("Rank players by " + phrase)

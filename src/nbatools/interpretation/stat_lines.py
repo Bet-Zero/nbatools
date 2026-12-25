@@ -55,6 +55,13 @@ def _column(metric, mode):
     return key
 
 
+def _check_unit(metric, explicit):
+    # In "total points and APG" the total is inherited, hence overridden.
+    # In "total APG" both units are explicit on the same measure.
+    if explicit == "total" and (metric in PER_GAME or metric in MEASURES):
+        raise Clarification("A total cannot also be a per-game value or a rate.")
+
+
 def named_columns(text: str, metrics: list[str]) -> list[str]:
     """Bind each unit before deduplicating a named player's or team's measures."""
     # A trailing unit belongs to the field immediately before it. A leading
@@ -69,8 +76,7 @@ def named_columns(text: str, metrics: list[str]) -> list[str]:
                 raise Clarification("Choose a total or a per-game average for each measure.")
             mode = pending = unit
         elif word in METRICS:
-            if pending == "total" and (word in PER_GAME or word in MEASURES):
-                raise Clarification("A total cannot also be a per-game value or a rate.")
+            _check_unit(word, pending)
             if word in PER_GAME:
                 mode = "average"
             keys.append(_column(word, mode))
@@ -118,6 +124,19 @@ def line_words(text):
 def stat_line_cue(text):
     # A scope or a list after an explicit aggregate is distinct from a row
     # condition introduced by 'with', 'when', or a named player's performance.
+    if re.match(
+        rf"^(?:(?:rank|list|show) )?(?:players|teams) by {STAT}"
+        rf"(?: (?:and )?{STAT})+ per game\b",
+        text,
+    ):
+        return True
+    if match := re.match(
+        rf"^(?:(?:rank|list|show) )?(?:players|teams) by ({STAT})( per game)? "
+        rf"(?:and )?(?:(?:{_MODE}) )?{STAT}\b",
+        text,
+    ):
+        if match[2] or match[1] in PER_GAME or match[1] in MEASURES:
+            return True
     return re.search(
         r"\b(?:stat lines?|include|including|win_pct and|and win_pct|"
         rf"(?:per|within each|for each|on each) (?:{_DIMENSION})|"
@@ -365,7 +384,7 @@ def _read_line(text, *, game_ids=None, attributes=None, game_filters=None, quali
     text = re.sub(
         rf"\b({STAT}) (?:of )?({COMPARISON}) ({NUMBER})(?![\w.%])(?! {STAT}\b)", r"\2 \3 \1", text
     )
-    mode, inherited = None, None
+    mode, inherited, pending = None, None, None
 
     def add(key):
         if key not in measures:
@@ -375,7 +394,11 @@ def _read_line(text, *, game_ids=None, attributes=None, game_filters=None, quali
     rest = " ".join(text.split())
     while rest:
         if match := AGGREGATE_TEST.match(rest):
+            _check_unit(match[4], pending)
             test, inherited = aggregate_cutoff(match, mode, inherited)
+            pending = None
+            if match[4] in PER_GAME:
+                mode = "average"
             add(test["column"])
             having.append(test)
             rest = rest[match.end() :].strip()
@@ -390,10 +413,17 @@ def _read_line(text, *, game_ids=None, attributes=None, game_filters=None, quali
                 rest = " ".join(tail)
             inherited = None
         elif re.fullmatch(_MODE, word):
-            mode = "total" if word.startswith("total") else "average"
+            unit = "total" if word.startswith("total") else "average"
+            if pending and pending != unit:
+                raise Clarification("Choose a total or a per-game average for each measure.")
+            mode = pending = unit
             inherited = None
         elif word in METRICS:
+            _check_unit(word, pending)
+            if word in PER_GAME:
+                mode = "average"
             add(_column(word, mode))
+            pending = None
             inherited = None
         elif word in ("include", "including"):
             mode = "average"
@@ -404,13 +434,13 @@ def _read_line(text, *, game_ids=None, attributes=None, game_filters=None, quali
         raise Clarification("Which statistics should be calculated?")
     if ranks:
         calc, stat = ranks[0]
+        if stat in METRICS and calc.startswith("total"):
+            _check_unit(stat, "total")
         if stat in ("games", "wins", "losses", "win_pct"):
             rank_by = stat
         else:
             matches = [k for k in measures if k != "games" and MEASURES[k].metric == METRICS[stat]]
             if stat in PER_GAME:
-                if calc.startswith("total"):
-                    raise Clarification("Rank by the total or the per-game value?")
                 calc = "average"
             if len(matches) > 1 and not calc:
                 raise Clarification("Rank by the total or the per-game value?")
