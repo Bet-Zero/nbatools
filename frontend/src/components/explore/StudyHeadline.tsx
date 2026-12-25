@@ -9,6 +9,68 @@ import {
 import { featured, studyScale, studyPeriod, studyLabel } from "./studyCard";
 import { poolLabel, sideLabel, subjectLabel, timing } from "./studyContext";
 import { readable } from "../../lib/studies";
+import { studyStory, type StudyStory } from "./studyStory";
+import { HeroArt } from "./Art";
+import "./research.css";
+
+function Story({
+  story,
+  result: r,
+}: {
+  story: StudyStory;
+  result: StudyResult;
+}) {
+  const { identity: row, heading, unit, value, sample, alternatives } = story;
+  const player = row?.keys.player;
+  const team = row?.context.team_abbr;
+  return (
+    <>
+      <div className="hero researchHero story">
+        {row && (
+          <HeroArt
+            person={typeof player === "number" ? player : null}
+            team={typeof team === "string" ? team : undefined}
+          />
+        )}
+        <h4>{heading}</h4>
+        {row && <h2>{subjectLabel(row)}</h2>}
+        {alternatives ? (
+          <div className="histories">
+            <small>Partial coverage · Possible averages</small>
+            {alternatives.map(({ value, end }, i) => (
+              <div key={i}>
+                <b>
+                  {value} {unit}
+                </b>
+                <small>Through {end}</small>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className={"heroValue" + (!row ? " count" : "")}>
+            <strong>{value}</strong> {unit}
+          </div>
+        )}
+        {sample && <small>{sample}</small>}
+      </div>
+      <p className="storyAnswer">{story.sentence}</p>
+      {story.conditions && <p className="note">{story.conditions}</p>}
+      {!r.complete &&
+        r.notes
+          .filter((n) =>
+            /unresolved appearances|only one possible|remaining coverage|unavailable/i.test(
+              n,
+            ),
+          )
+          .map((n) => (
+            <p key={n} className="note">
+              {n}
+            </p>
+          ))}
+      <p className="note storyPeriod">{studyPeriod(r)}</p>
+    </>
+  );
+}
 
 function cell(r: StudyResult, row: StudyRow, k: string) {
   const c = r.columns[k],
@@ -65,6 +127,8 @@ export default function StudyHeadline({
   wording: string;
   style?: string;
 }) {
+  const story = studyStory(r);
+  if (story) return <Story story={story} result={r} />;
   const at = r.stages.findIndex((s) => s.name === r.view);
   const stage = r.request.stages[at];
   const rank = stage.rank;

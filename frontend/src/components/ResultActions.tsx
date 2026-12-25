@@ -16,7 +16,12 @@ export function FullSelection({
   graphic,
   english,
   close,
-}: Props & { close: () => void; originalPage?: SearchResult }) {
+  selfContainedCard,
+}: Props & {
+  close: () => void;
+  originalPage?: SearchResult;
+  selfContainedCard?: boolean;
+}) {
   const [data, set] = useState(result);
   const [error, fail] = useState("");
   const [attempt, again] = useState(0);
@@ -92,6 +97,7 @@ export function FullSelection({
   const share = (
     <Share
       {...selection}
+      selfContainedCard={selfContainedCard}
       english={english}
       result={originalPage ?? result}
       data={data}

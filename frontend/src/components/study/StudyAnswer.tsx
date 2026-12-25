@@ -37,6 +37,23 @@ type Props = {
   onPage: (page: SearchPage) => void;
   onBack?(): void;
 };
+function tableHeader(r: StudyResult, k: string, compact: boolean) {
+  const label = columnLabel(r, k);
+  const unit = r.columns[k].unit;
+  if (!compact) return { label, unit };
+  if (k === "games" && (label === "Games" || label === "Participating games"))
+    return { label: "GP" };
+  const redundant =
+    unit.toLowerCase() === label.toLowerCase() ||
+    (unit === "fraction" && label.includes("%")) ||
+    (unit.endsWith("/G") && label.endsWith("per game")) ||
+    (unit === "date" && label.toLowerCase().includes("date"));
+  return {
+    label: label.replace(/^./, (c) => c.toUpperCase()),
+    unit: redundant ? undefined : unit,
+  };
+}
+
 function Value({ r, k, row }: { r: StudyResult; k: string; row: StudyRow }) {
   const c = r.columns[k];
   const display = (v: string | number | null) => format(v, c.unit, c.precision);
@@ -401,7 +418,10 @@ export default function StudyAnswer({
   );
   return (
     <ResultShell>
-      <section aria-label="Analysis result" className={styles.answer}>
+      <section
+        aria-label="Analysis result"
+        className={styles.answer + (compact ? " " + styles.compact : "")}
+      >
         {onBack && (
           <div>
             <Button size="sm" onClick={onBack}>
@@ -436,49 +456,63 @@ export default function StudyAnswer({
               <thead>
                 <tr>
                   <th scope="col">
-                    {ranking ? "Rank · " : ""}
-                    {note.keys.map(readable).join(" · ") || "Group"}
-                  </th>
-                  {columns.map((k) => (
-                    <th
-                      scope="col"
-                      key={k}
-                      aria-sort={
-                        sortable
-                          ? k === sortKey
-                            ? direction
-                            : "none"
-                          : undefined
-                      }
-                      className={k === primary ? styles.feature : undefined}
-                    >
-                      {sortable ? (
-                        <button
-                          type="button"
-                          className={styles.sort}
-                          data-column={k}
-                          title={r.columns[k].definition}
-                          onClick={() => orderBy(k)}
-                          aria-label={"Sort by " + columnLabel(r, k)}
-                        >
-                          {columnLabel(r, k)}{" "}
-                          <span aria-hidden>
-                            {k === sortKey
-                              ? direction === "ascending"
-                                ? "↑"
-                                : "↓"
-                              : "↕"}
-                          </span>
-                          <small>{r.columns[k].unit}</small>
-                        </button>
+                    {ranking &&
+                      (compact ? (
+                        <span className={styles.rank}>Rank</span>
                       ) : (
-                        <>
-                          {columnLabel(r, k)}
-                          <small>{r.columns[k].unit}</small>
-                        </>
-                      )}
-                    </th>
-                  ))}
+                        "Rank · "
+                      ))}
+                    {note.keys
+                      .map((k) =>
+                        compact
+                          ? readable(k).replace(/^./, (c) => c.toUpperCase())
+                          : readable(k),
+                      )
+                      .join(" · ") || "Group"}
+                  </th>
+                  {columns.map((k) => {
+                    const header = tableHeader(r, k, compact);
+                    return (
+                      <th
+                        scope="col"
+                        key={k}
+                        aria-sort={
+                          sortable
+                            ? k === sortKey
+                              ? direction
+                              : "none"
+                            : undefined
+                        }
+                        className={k === primary ? styles.feature : undefined}
+                      >
+                        {sortable ? (
+                          <button
+                            type="button"
+                            className={styles.sort}
+                            data-column={k}
+                            title={r.columns[k].definition}
+                            onClick={() => orderBy(k)}
+                            aria-label={"Sort by " + columnLabel(r, k)}
+                          >
+                            {header.label}{" "}
+                            <span aria-hidden>
+                              {k === sortKey
+                                ? direction === "ascending"
+                                  ? "↑"
+                                  : "↓"
+                                : "↕"}
+                            </span>
+                            {header.unit && <small>{header.unit}</small>}
+                          </button>
+                        ) : (
+                          <>
+                            {header.label}
+                            {header.unit && <small>{header.unit}</small>}
+                          </>
+                        )}
+                      </th>
+                    );
+                  })}
                 </tr>
               </thead>
               <tbody>
@@ -493,7 +527,14 @@ export default function StudyAnswer({
                     >
                       <th scope="row">
                         {(e.verified_rank != null || e.rank_range) && (
-                          <div>
+                          <div
+                            data-tied={(row.tied ?? 0) > 1 || undefined}
+                            className={
+                              e.position_complete && e.ties_complete
+                                ? styles.rank
+                                : undefined
+                            }
+                          >
                             {e.verified_rank}
                             {!e.position_complete && (
                               <small className={styles.warn}>
@@ -642,7 +683,7 @@ export default function StudyAnswer({
             </div>
           </>
         )}
-        {!!total && (
+        {!!total && (!compact || total > 5 || r.has_more || r.offset > 0) && (
           <nav aria-label="Analysis pages" className={styles.row}>
             <Button
               size="sm"

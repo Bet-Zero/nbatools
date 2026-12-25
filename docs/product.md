@@ -109,6 +109,15 @@ measures and minimums. Use **Add step** to calculate on the result, compare
 samples, summarize groups or use an earlier set or date to select games.
 Changing the page size leaves every step's input intact.
 
+For a linked result, try “Who averaged at least 25 PPG and 7 APG against
+top-five defenses in at least three seasons from 2018–19 through 2023–24,
+minimum ten games per season?” The answer groups players by the number of
+seasons that met both thresholds. **Research steps** opens the team ratings
+and qualifying player seasons. **What counted?** shows the definitions,
+exclusions and data version. Open a name to inspect the records behind it.
+An uncertain milestone can have different last games and averages. Read
+each date with its corresponding average.
+
 Use **Record type** to select a game, a period, shots or clutch actions.
 For all quarters or both halves, group and qualify separately by period.
 Load **Q3 starts before and after the first team change** to see a date

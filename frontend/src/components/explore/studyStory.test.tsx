@@ -1,0 +1,221 @@
+import { render, screen } from "@testing-library/react";
+import { expect, it } from "vitest";
+import type { Stage, StudyResult } from "../../api/study";
+import StudyHeadline from "./StudyHeadline";
+import { studyStory } from "./studyStory";
+
+const season = {
+  season: "2019-20",
+  end_season: "2023-24",
+  season_type: "Regular Season" as const,
+};
+const seasons: Stage[] = [
+  {
+    kind: "ratings",
+    name: "opposition",
+    ...season,
+    measures: ["def_rating"],
+    rank: { column: "def_rating", order: "asc", within: ["season"], top: 7 },
+  },
+  {
+    kind: "games",
+    ...season,
+    name: "successes",
+    member: { stage: "opposition", on: { opponent: "team", season: "season" } },
+    by: ["player", "season"],
+    measures: ["avg_reb", "avg_pts"],
+    having: [
+      { column: "avg_reb", op: "ge", value: 8.5 },
+      { column: "avg_pts", op: "ge", value: 16 },
+    ],
+    minimums: [{ stat: "games", minimum: 11, by: ["player", "season"] }],
+  },
+  {
+    kind: "summary",
+    name: "names",
+    source: "successes",
+    by: ["player"],
+    metrics: [{ id: "times", op: "distinct", column: "season" }],
+    rank: { column: "times", order: "desc" },
+    having: [{ column: "times", op: "ge", value: 2 }],
+  },
+];
+
+function example(stages: Stage[], values: Record<string, number | null>[]) {
+  return {
+    request: { version: "2", stages: structuredClone(stages) },
+    view: stages.at(-1)?.name,
+    complete: true,
+    membership_complete: true,
+    rank_complete: true,
+    stages: stages.map(({ name, kind }) => ({
+      name,
+      kind,
+      keys: ["player"],
+      excluded: {},
+    })),
+    columns: {
+      times: { label: "Times", unit: "seasons", precision: 0 },
+      avg_ast: { label: "Assists per game", unit: "AST/G", precision: 2 },
+    },
+    group_count: values.length,
+    offset: 0,
+    has_more: false,
+    notes: [],
+    rows: values.map((value, i) => ({
+      keys: { player: i + 1 },
+      labels: { player: ["Rae Hill", "Lee Green", "Jules King"][i] },
+      values: value,
+      rank: 1,
+      tied: 1,
+      context: {},
+      rate_inputs: {},
+      missing: [],
+      evidence: {
+        uncertain_measures: [],
+        value_ranges: {},
+        membership_complete: true,
+        position_complete: true,
+        ties_complete: true,
+      },
+    })),
+  } as unknown as StudyResult;
+}
+it("groups every linked qualifier by its own count using stage references and the actual thresholds", () => {
+  const r = example(seasons, [{ times: 3 }, { times: 3 }, { times: 2 }]);
+  const { container } = render(
+    <StudyHeadline result={r} wording="This is the question." />,
+  );
+  expect(container).toHaveTextContent("3 players qualified");
+  expect(container).toHaveTextContent(
+    "Rae Hill and Lee Green each met the mark in 3 seasons. Jules King did it in 2.",
+  );
+  expect(container).toHaveTextContent(
+    "8.5+ RPG and 16+ PPG against each season’s top 7 defenses (including ties) · Minimum 11 games per season",
+  );
+  expect(container).toHaveTextContent("At least 2 seasons");
+  expect(screen.queryByText("This is the question.")).toBeNull();
+  expect(studyStory(example(seasons, [{ times: 4 }]))?.unit).toBe(
+    "player qualified",
+  );
+});
+it("does not claim completeness from a page or truncate a tie or an unrelated filter", () => {
+  const r = example(seasons, [{ times: 5 }, { times: 3 }]);
+  expect(studyStory({ ...r, complete: false })).toBeUndefined();
+  expect(
+    studyStory({ ...r, has_more: true, group_count: 8, offset: 6 }),
+  ).toBeUndefined();
+  r.rows[0].tied = 3;
+  expect(studyStory({ ...r, has_more: true, group_count: 8 })).toBeUndefined();
+  const games = r.request.stages[1];
+  if (games.kind === "games") games.steps = [{ venue: "away" }];
+  expect(studyStory(r)).toBeUndefined();
+});
+
+const crossing: Stage[] = [
+  {
+    name: "rolling",
+    kind: "games",
+    ...season,
+    by: ["player"],
+    measures: ["total_reb"],
+    window: { mode: "running" },
+    having: [{ column: "total_reb", op: "ge", value: 250 }],
+    rank: { column: "last_date", order: "asc", top: 1, within: ["player"] },
+  },
+  {
+    name: "first",
+    kind: "summary",
+    by: ["player"],
+    source: "rolling",
+    metrics: [{ id: "start", op: "min", column: "last_date" }],
+  },
+  {
+    name: "sample",
+    kind: "games",
+    ...season,
+    by: ["player"],
+    measures: ["avg_ast"],
+    boundary: {
+      stage: "first",
+      on: { player: "player" },
+      column: "start",
+      op: "lt",
+    },
+  },
+];
+it("keeps the date and value linked for every alternative, without inventing an exact mean", () => {
+  const r = example(crossing, [{ avg_ast: null, games: 7 }]);
+  r.complete = false;
+  const e = r.rows[0].evidence;
+  e.outcomes = [
+    { last_date: "2022-01-02", avg_ast: 12 / 7 },
+    { last_date: "2022-01-06", avg_ast: 15 / 7 },
+  ];
+  e.uncertain_measures = ["avg_ast", "last_date"];
+  const out = studyStory(r);
+  expect(out).toMatchObject({
+    heading: "Before reaching 250 rebounds",
+    alternatives: [
+      { end: "2022-01-02", value: "1.71" },
+      { end: "2022-01-06", value: "2.14" },
+    ],
+  });
+  expect(out?.value).toBeUndefined();
+  expect(studyStory({ ...r, membership_complete: false })).toBeUndefined();
+});
+it("distinguishes the crossing game from the next game", () => {
+  const r = example(crossing, [{ games: 20, avg_ast: 90 / 20 }]);
+  const last = r.request.stages[2];
+  r.rows[0].context.boundary_date = "2020-11-09";
+  expect(studyStory(r)?.sentence).toContain(
+    "2020-11-09. That game is excluded.",
+  );
+  if (last.kind === "games" && last.boundary) last.boundary.op = "ge";
+  expect(studyStory(r)?.sentence).toContain(
+    "2020-11-09. That game is included.",
+  );
+  expect(studyStory(r)?.value).toBe("4.5");
+});
+it("separates the final outcome, earlier quarter margin, metric and minimum", () => {
+  const stages: Stage[] = [
+    {
+      name: "baseline",
+      ...season,
+      kind: "games",
+      subject: "team",
+      period: "Q1",
+      measures: ["avg_margin"],
+      by: ["team", "game"],
+      steps: [{ stat: "margin", max_value: 0, strict_max: true }],
+    },
+    {
+      name: "final",
+      ...season,
+      kind: "games",
+      period: "Q2",
+      by: ["player"],
+      measures: ["fg_pct"],
+      member: { stage: "baseline", on: { team: "team", game: "game" } },
+      steps: [{ wl: "L" }],
+      minimums: [{ stat: "fga", minimum: 12, by: ["player"] }],
+      rank: { order: "desc", column: "fg_pct" },
+    },
+  ];
+  const r = example(stages, [{ fg_pct: 7 / 12, games: 4 }]);
+  r.columns.fg_pct = {
+    ...r.columns.times,
+    label: "FG%",
+    unit: "fraction",
+    precision: 2,
+  };
+  r.rows[0].rate_inputs.fg_pct = [7, 12];
+  expect(studyStory(r)).toMatchObject({
+    value: "58.33%",
+    unit: "FG%",
+    sentence: "Rae Hill had the highest Q2 FG% in losses after losing Q1.",
+    conditions: "Minimum 12 field goal attempts in Q2",
+  });
+  r.rows[0].tied = 2;
+  expect(studyStory(r)).toBeUndefined();
+});

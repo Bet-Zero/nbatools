@@ -10,6 +10,7 @@ import { amount, plural } from "../../lib/resultDisplay";
 import { Settings } from "../../hooks/preferences";
 import { name, cardValue, type Column } from "./boardColumns";
 import { BoardDifference } from "./BoardDifference";
+import { rankAnswer } from "./rankAnswer";
 import Art, { HeroArt } from "./Art";
 import "./boardHeadline.css";
 
@@ -64,6 +65,7 @@ export function BoardHeadline({
   const shown = rows.length ? rows : [lead];
   const duel = pair && shown.length === 2;
   const multiple = shown.length > 1;
+  const ranking = ranked && !multiple && rankAnswer(data, primary.title);
   const sampleNote =
     "Separate player appearances. Add head to head for opposing games.";
   const separate =
@@ -201,7 +203,7 @@ export function BoardHeadline({
                         !q.analysis &&
                         r.sample.total != null
                       ? (multiple ? "" : " · ") +
-                        Number(r.sample.total.toFixed(2)) +
+                        amount(Number(r.sample.total.toFixed(2))) +
                         " " +
                         matchupStat(q.metric) +
                         " total"
@@ -270,8 +272,13 @@ export function BoardHeadline({
         (pairRows?.length === 2 || (stacked && shown.length === total)) && (
           <BoardDifference result={data} rows={shown} columns={columns} />
         )}
-      <p className={multiple || style === "Minimal" ? "note matchScope" : ""}>
-        {support}
+      {ranking && <p className="matchSummary">{ranking.summary}</p>}
+      <p
+        className={
+          ranking || multiple || style === "Minimal" ? "note matchScope" : ""
+        }
+      >
+        {ranking ? ranking.scope : support}
         {separate && " · Separate appearances"}
       </p>
       {q.analysis && shown.some((r) => r.sample.performances < 5) && (
@@ -284,7 +291,7 @@ export function BoardHeadline({
           .
         </p>
       )}
-      {q.analysis?.top != null && (
+      {q.analysis?.top != null && (!ranking || !!data.extra_ties) && (
         <p className="note">
           Top {q.analysis.top} ranks including ties
           {data.extra_ties ? " · " + plural(data.extra_ties, "extra row") : ""}

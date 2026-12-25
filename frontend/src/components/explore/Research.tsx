@@ -2,6 +2,8 @@ import usePresentation from "../../hooks/usePresentation";
 import useGroupTable from "./useGroupTable";
 import { Settings } from "../../hooks/preferences";
 import { studyScale } from "./studyCard";
+import { studyEvidenceTitle, studyStory } from "./studyStory";
+import { rankAnswer } from "./rankAnswer";
 import { StyleChoices } from "./FormatMenu";
 import { useContext, useState, type ReactNode } from "react";
 import type { SearchResult, ResolvedRequest } from "../../api/study";
@@ -158,11 +160,6 @@ export default function Research({
       </div>
     );
   }
-  const label = study
-    ? nested
-      ? "Viewing " + readable(r.view)
-      : "Analysis"
-    : "Search";
   return (
     <div className="researchPage">
       <div className="explore">
@@ -276,6 +273,19 @@ export default function Research({
                 <FullSelection
                   result={table.selection}
                   originalPage={r}
+                  selfContainedCard={
+                    "view" in answer
+                      ? !!studyStory(answer)
+                      : answer.drill == null &&
+                        (!!answer.matchup ||
+                          !!rankAnswer(answer, answer.unit) ||
+                          (!!answer.request.period &&
+                            answer.request.calculation === "total" &&
+                            answer.group_count === 1 &&
+                            !!answer.rows[0]?.evidence?.value_ranges[
+                              answer.period_measure ?? ""
+                            ]))
+                  }
                   english={nested ? undefined : english}
                   close={close}
                 />
@@ -312,9 +322,25 @@ export default function Research({
           </article>
         </div>
         <div className="researchEvidence">
-          {study && r.stages.length > 1 && (
+          {study && (
+            <div className="explore studyHeading">
+              <h3>{studyEvidenceTitle(r)}</h3>
+              {r.stages.length > 1 && (
+                <button
+                  type="button"
+                  aria-expanded={panel === "steps"}
+                  onClick={() => show("steps")}
+                >
+                  Research steps{" "}
+                  <span aria-hidden="true">
+                    {panel === "steps" ? "−" : "+"}
+                  </span>
+                </button>
+              )}
+            </div>
+          )}
+          {study && panel === "steps" && (
             <div className="explore">
-              <h3>{label}</h3>
               <nav className="stepList" aria-label="Inspect analysis steps">
                 {r.stages.map((s, i) => (
                   <button
@@ -347,7 +373,11 @@ export default function Research({
               }
               onOpen={onOpen}
               onPage={table.move}
-              tableTools={table.controls}
+              tableTools={
+                r.group_count > 10 || r.support || r.has_more || r.offset
+                  ? table.controls
+                  : undefined
+              }
               highlight={table.highlight}
               tools={tools}
             />
@@ -367,7 +397,15 @@ export default function Research({
               result={r}
               onOpen={onOpen}
               onPage={table.move}
-              tableTools={table.controls}
+              tableTools={
+                countData(r).total > 10 ||
+                r.has_more ||
+                r.offset ||
+                table.sorting?.sort ||
+                table.pending
+                  ? table.controls
+                  : undefined
+              }
               highlight={table.highlight}
               sorting={table.sorting}
               tools={tools}

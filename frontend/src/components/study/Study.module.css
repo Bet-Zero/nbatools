@@ -248,7 +248,7 @@
   }
 }
 
-.scroll :is(th,td).feature {
+.scroll :is(th, td).feature {
   background: var(--accent-muted);
   color: var(--accent);
   font-weight: var(--weight-semibold);
@@ -271,4 +271,69 @@
 
 .sort span {
   color: var(--accent);
+}
+
+/* Inline Search has its own header and context. Keep the evidence compact
+   while maintaining the full target size for sorting and opening a row. */
+.compact {
+  gap: 10px;
+}
+.compact .scroll {
+  border: none;
+  border-radius: 0;
+}
+.compact .scroll :is(th, td) {
+  line-height: 1.35;
+  padding: 3px 9px;
+  font-size: 0.875rem;
+}
+.compact .scroll thead th {
+  font-weight: 500;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  text-transform: none;
+  background: var(--bg-page);
+  vertical-align: middle;
+  min-width: 3rem;
+}
+.compact .scroll th:first-child {
+  padding-left: 0;
+  min-width: 8rem;
+  max-width: min(12rem, 45vw);
+  white-space: normal;
+  background: var(--bg-page);
+  border-right: none;
+}
+.compact .scroll .feature {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  border-inline: none;
+}
+.compact .scroll thead .feature {
+  border-radius: 9px 9px 0 0;
+}
+.compact .scroll .link {
+  color: var(--text-primary);
+  font-weight: 500;
+  text-decoration: none;
+  min-height: 44px;
+  padding-block: 4px;
+}
+.compact .scroll .link:is(:hover, :focus-visible) {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.compact .rank {
+  display: inline-block;
+  min-width: 1.875rem;
+  margin-right: 0.4rem;
+  color: var(--text-secondary);
+  font-weight: 400;
+  font-size: 0.75rem;
+}
+.compact .scroll table:has(.rank[data-tied]) .rank {
+  min-width: 3.6rem;
+}
+.compact .scroll tbody tr:has(.link:hover) td {
+  background: var(--bg-elevated);
 }

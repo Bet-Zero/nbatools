@@ -2,6 +2,9 @@ import type { ReactNode } from "react";
 import { groupIdentity as identity } from "../../../lib/groupDisplay";
 import { sortableColumns, type Sorting } from "./sortableColumns";
 import { countData } from "../../../lib/collection";
+import { rankAnswer } from "../../explore/rankAnswer";
+import { HeroArt } from "../../explore/Art";
+import { requestedColumns } from "../../explore/boardColumns";
 import catalog from "../../../api/statLines.json";
 import type { ColumnId } from "../../../api/search";
 import {
@@ -951,7 +954,9 @@ export default function GameAnswer({
                     ? "Supporting periods"
                     : "Supporting games"
                   : request.analysis
-                    ? "Stat lines"
+                    ? tools && ranked && request.analysis.rank_by
+                      ? catalog[request.analysis.rank_by].label + " rankings"
+                      : "Stat lines"
                     : ranked
                       ? (calculation === "drought"
                           ? calculationLabels.drought
@@ -978,15 +983,17 @@ export default function GameAnswer({
               />
             ) : (
               <>
-                {!lineup && rows.some((row) => row.sample.performances > 0) && (
-                  <p className={styles.hint}>
-                    Select an underlined name to inspect supporting{" "}
-                    {request.period && request.period !== "OT"
-                      ? "periods"
-                      : "games"}
-                    .
-                  </p>
-                )}
+                {!tools &&
+                  !lineup &&
+                  rows.some((row) => row.sample.performances > 0) && (
+                    <p className={styles.hint}>
+                      Select an underlined name to inspect supporting{" "}
+                      {request.period && request.period !== "OT"
+                        ? "periods"
+                        : "games"}
+                      .
+                    </p>
+                  )}
                 <ResultTable
                   scrollOwner={scrollOwner}
                   highlightRow={highlight}
@@ -1019,7 +1026,9 @@ export default function GameAnswer({
             </Button>
           </nav>
         )}
-        <p className={styles.hint}>Data version {generation}</p>
+        {(!tools || has_more || offset > 0) && (
+          <p className={styles.hint}>Data version {generation}</p>
+        )}
         {tools ? (
           tools(
             <section className={styles.definition}>
@@ -1086,10 +1095,33 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
     first && q.analysis && (r.drill != null || r.group_count === 1)
       ? first
       : lead;
+  const highlighted =
+    single || (period && r.group_count === 1 ? first : undefined);
+  const primary =
+    lead && q.analysis?.measures.length === 1 && requestedColumns(r)[0];
+  const ranking =
+    primary &&
+    lead &&
+    primary.get(lead) != null &&
+    rankAnswer(r, primary.title);
+  const basis = primary && lead && lead.rate_inputs?.[primary.key as ColumnId];
   return (
     <>
       <div className="hero researchHero">
-        {partial && <h4>Partial coverage · {coverageText(r)}</h4>}
+        {highlighted && (
+          <HeroArt
+            person={highlighted.player_id}
+            team={highlighted.team_abbrs?.join(" · ")}
+          />
+        )}
+        {partial && (
+          <h4>
+            Partial coverage ·{" "}
+            {period && r.membership_complete
+              ? "Total uncertain"
+              : coverageText(r)}
+          </h4>
+        )}
         {q.court_minutes &&
         first &&
         (r.group_count === 1 || r.drill != null) ? (
@@ -1160,6 +1192,17 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
               <small>See the table for remaining ties.</small>
             )}
           </>
+        ) : ranking && primary && lead ? (
+          <>
+            <h2>{identity(lead)}</h2>
+            <div className="heroValue">
+              <strong>{primary.show(lead)}</strong> {primary.title}
+            </div>
+            <small>
+              {plural(lead.sample.performances, "game")}
+              {basis && " · " + basis.map(amount).join("/")} · Rank 1
+            </small>
+          </>
         ) : single && q.analysis ? (
           <>
             <h2>{identity(single)}</h2>
@@ -1182,7 +1225,7 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
           </>
         ) : period && first && r.group_count === 1 ? (
           <>
-            <h2>{identity(first)}</h2>
+            <h2>{first.player_name || first.team_name || identity(first)}</h2>
             <div className="heroValue">
               <strong>{period.map(amount).join("–")}</strong> {displayUnit(r)}
             </div>
@@ -1195,7 +1238,14 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
           <div className="researchValue">{title(r, true)}</div>
         )}
       </div>
-      <p>{scope}</p>
+      {ranking ? (
+        <>
+          <p>{ranking.summary}</p>
+          <p className="note">{ranking.scope}</p>
+        </>
+      ) : (
+        <p>{scope}</p>
+      )}
       {!!r.excluded && (
         <p className="note">
           {plural(r.excluded, "row")} excluded.
