@@ -72,7 +72,7 @@ def extract_sequence(text: str, notes: list[str]):
 
 _RECENT = re.compile(
     r"\b(?:(?P<within>in|over|during|of|from|within|among) (?:(?:his|their|the) )?)?"
-    r"(?:last|most recent|past) (?:(?P<count>\d+) )?"
+    r"(?P<order>first|last|most recent|past) (?:(?P<count>\d+) )?"
     r"(?:(?P<qualifier>such|qualifying|matching|original) )?"
     r"(?:(?P<venue>home|road|away|neutral) )?"
     rf"(?:(?P<event>(?:(?:{COMPARISON}) )?{NUMBER}\+? {STAT}|triple_double|double_double) )?"
@@ -93,6 +93,7 @@ class Window:
     count: int
     population: list[dict]
     original: bool
+    first: bool
 
     def compile(self, text: str, predicates: list[dict]):
         """Bind the two scopes only after all names and game conditions resolve."""
@@ -102,17 +103,17 @@ class Window:
             raise Clarification("Separate the recent games from the conditions to check.")
         outer_words, outer = compile_conditions(before + " " + after, predicates)
         inner_words, inner = compile_conditions(modifier, predicates)
-        last = {"last": self.count}
+        cut = {"first" if self.first else "last": self.count}
         if self.original:
-            steps = [*self.population, *inner, last, *outer]
+            steps = [*self.population, *inner, cut, *outer]
         else:
-            steps = [*self.population, *outer, *inner, last]
+            steps = [*self.population, *outer, *inner, cut]
         return [*outer_words, *inner_words], [*outer, *inner], steps
 
 
 def extract_window(text: str, notes: list[str]):
     # A trailing number after "in his last" denotes games, not calendar days.
-    text = re.sub(r"\b((?:last|past) \d+)(?=$| in\b)", r"\1 games", text.strip())
+    text = re.sub(r"\b((?:first|last|past) \d+)(?=$| in\b)", r"\1 games", text.strip())
     matches = list(_RECENT.finditer(text))
     if not matches:
         return text, None
@@ -145,4 +146,4 @@ def extract_window(text: str, notes: list[str]):
     # Preserve attachment through identity resolution. User-supplied @ tokens
     # are rejected before any internal markers are created.
     text = f"{before} @recent {tail[:split]} @end {tail[split:]}"
-    return text, Window(int(m["count"] or 1), steps, original)
+    return text, Window(int(m["count"] or 1), steps, original, m["order"] == "first")

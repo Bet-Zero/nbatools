@@ -5,7 +5,7 @@ import re
 from pydantic import ValidationError
 
 from nbatools.engine.models import Logic, PlayerGameRequest, Threshold
-from nbatools.engine.study.models import StudyRequest
+from nbatools.engine.study.models import Games, StudyRequest, Summary
 from nbatools.interpretation.language import Clarification, Unsupported
 from nbatools.interpretation.measures import canonicalize, extract_conditions
 from nbatools.statistics.studies import GAME_MEASURES
@@ -68,7 +68,9 @@ def frequency_question(text, parse):
 
 def _checks(condition):
     stat = condition.stat
-    if condition.owner != "subject":
+    if condition.owner == "opponent" and stat == "pts":
+        stat = "opp_pts"
+    elif condition.owner != "subject":
         raise Clarification("Give the subject's game threshold, then its opponent filters.")
     measure = next((k for k in (f"total_{stat}", stat, f"avg_{stat}") if k in GAME_MEASURES), None)
     if not measure:
@@ -84,8 +86,35 @@ def _checks(condition):
     return measure, tests
 
 
-def _frequency_study(q: PlayerGameRequest, count: int | None):
+def _frequency_study(q: PlayerGameRequest | StudyRequest, count: int | None):
     """One verified subject/game per test. Don't filter the event out of the denominator."""
+    if isinstance(q, StudyRequest):
+        # A team role threshold is applied to the per-game sum. Convert that
+        # exact test to an indicator before it can discard nonmatching games.
+        if count is None and len(q.stages) == 3:
+            players, games, results = q.stages
+            if (
+                isinstance(games, Summary)
+                and games.by == ("team", "game")
+                and games.having
+                and not (games.rank or games.compute)
+                and isinstance(results, Games)
+                and results.member
+                and results.member.stage == games.name
+                and results.measures == ("games",)
+                and results.groups == ("team",)
+                and not (results.steps or results.rank or results.minimums or results.window)
+            ):
+                source = games.model_dump(exclude={"having"})
+                source["metrics"] = [*games.metrics, dict(id="appearances", op="count")]
+                return _rate(
+                    source,
+                    games.having,
+                    results.groups,
+                    stages=[players],
+                    eligible=dict(column="appearances", op="ge", value=1),
+                )
+        raise Unsupported("Frequency needs a per-game condition with a known eligible sample.")
     if (
         type(q) is not PlayerGameRequest
         or q.calculation != "count"
@@ -102,8 +131,17 @@ def _frequency_study(q: PlayerGameRequest, count: int | None):
         or not (q.player_ids if q.subject == "player" else q.team_ids)
     ):
         raise Clarification("Name a player or team and give the per-game condition to count.")
-    events = [s for s in q.steps if isinstance(s, Threshold) and s.owner == "subject"]
-    events = events[:count]
+    events = [
+        s
+        for s in q.steps
+        if isinstance(s, Threshold)
+        and (
+            s.owner == "subject"
+            or q.subject == "team"
+            and s.owner == "opponent"
+            and s.stat == "pts"
+        )
+    ][:count]
     if not events or any(isinstance(s, Logic) for s in q.steps):
         raise Clarification("Specify a single threshold or a set of required per-game thresholds.")
     measures, tests = [], []
@@ -112,16 +150,6 @@ def _frequency_study(q: PlayerGameRequest, count: int | None):
         if key not in measures:
             measures.append(key)
         tests.extend(checks)
-    calculations = []
-    if len(tests) > 1:
-        calculations.append(dict(id="criteria_met", op="count_if", tests=tests))
-        tests = [dict(column="criteria_met", op="eq", value=len(tests))]
-    calculations.extend(
-        [
-            dict(id="matched", op="count_if", tests=tests),
-            dict(id="eligible", op="count_if", tests=[dict(column="games", op="eq", value=1)]),
-        ]
-    )
     selection = q.model_dump(
         include={
             "season",
@@ -142,22 +170,38 @@ def _frequency_study(q: PlayerGameRequest, count: int | None):
         by=[*q.groups, "game"],
         steps=[s for s in q.steps if all(s is not e for e in events)],
         measures=measures,
-        compute=calculations,
         **selection,
     )
+    return _rate(
+        source, tests, q.groups, minimum=q.minimum, eligible=dict(column="games", op="eq", value=1)
+    )
+
+
+def _rate(source, tests, groups, *, eligible, minimum=1, stages=()):
+    calculations = []
+    if len(tests) > 1:
+        calculations.append(dict(id="criteria_met", op="count_if", tests=tests))
+        tests = [dict(column="criteria_met", op="eq", value=len(tests))]
+    calculations.extend(
+        [
+            dict(id="matched", op="count_if", tests=tests),
+            dict(id="eligible", op="count_if", tests=[eligible]),
+        ]
+    )
+    source["compute"] = calculations
     rate = dict(
         name="frequency",
         kind="summary",
         source=source["name"],
-        by=q.groups,
+        by=groups,
         metrics=[
             dict(id="matching_games", op="sum", column="matched"),
             dict(id="eligible_games", op="sum", column="eligible"),
         ],
         compute=[dict(id="hit_rate", op="share", args=["matching_games", "eligible_games"])],
-        having=[dict(column="eligible_games", op="ge", value=q.minimum)] if q.minimum > 1 else [],
+        having=[dict(column="eligible_games", op="ge", value=minimum)] if minimum > 1 else [],
     )
     try:
-        return StudyRequest(version="2", stages=[source, rate])
+        return StudyRequest(version="2", stages=[*stages, source, rate])
     except ValidationError as exc:
         raise Unsupported("Check the frequency thresholds and the eligible games.") from exc

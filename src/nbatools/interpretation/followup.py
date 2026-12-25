@@ -1,0 +1,116 @@
+"""Apply one contextual edit to a validated request. No server-side conversation state."""
+
+import re
+
+from pydantic import ValidationError
+
+from nbatools.data.identity.entity_resolution import player_identity_context
+from nbatools.engine.models import Last, Presence, Teams, Threshold, walk_conditions
+from nbatools.engine.study.models import StudyRequest
+from nbatools.interpretation.language import (
+    Clarification,
+    Unsupported,
+    normalize,
+    player_id,
+    question_words,
+)
+from nbatools.interpretation.measures import canonicalize, extract_conditions
+from nbatools.interpretation.subjects import _RESERVED, opponent_id
+
+
+def refine(previous, query, *, resolver=player_id):
+    if isinstance(previous, StudyRequest):
+        raise Clarification("Which sample or comparison step should change?")
+    if previous.matchup or previous.basis != "game":
+        raise Unsupported("Edit the paired or event sample directly to keep its evidence scope.")
+    text = question_words(normalize(query))
+    if not text or len(text.split()) > 128 or "@" in text:
+        raise Clarification("Give one change to the previous question.")
+    notes = []
+    words = re.sub(r"^(?:what about|how about|switch to|change to) ", "", text)
+    words = words.removesuffix(" instead")
+    data = previous.model_dump()
+    conditions = list(walk_conditions(previous.steps))
+    window = any(isinstance(s, Last) for s in conditions)
+    if re.fullmatch(r"(?:in )?(?:the )?(?:playoffs?|postseason|regular season)", words):
+        if previous.game_ids or previous.start_date or previous.end_date:
+            raise Clarification("Which dates or games should apply in the new competition?")
+        if words.endswith("regular season") and (
+            {"round", "series"}.intersection(previous.groups)
+            or any(
+                getattr(s, "field", None) in {"round", "situation"}
+                or getattr(s, "stat", None) == "series_game"
+                for s in conditions
+            )
+            or previous.calculation
+            in {"series_wins", "series_losses", "series_count", "titles", "appearances", "drought"}
+        ):
+            raise Clarification("Which playoff restrictions should be removed?")
+        data["season_type"] = "Regular Season" if words.endswith("regular season") else "Playoffs"
+    elif match := re.fullmatch(r"(?:against|vs|versus) (?:the )?(.+)", words):
+        opponent = opponent_id(match[1], previous, notes)
+        if not opponent or opponent in (previous.team_ids or ()):
+            raise Clarification("Name a different NBA team as the opponent.")
+        if any(isinstance(s, Teams) and s.side == "opponent" for s in conditions) or (
+            window and not previous.opponent_ids
+        ):
+            raise Clarification("Select games against this opponent before or after the window?")
+        if len(previous.opponent_ids or ()) > 1:
+            raise Clarification("Which opponent should be replaced?")
+        data["opponent_ids"] = [opponent]
+    elif match := re.fullmatch(r"(?:split )?by (month|season|venue|opponent|outcome)", words):
+        if previous.sequence or "game" in previous.groups:
+            raise Clarification("Group whole games or the existing ranked results?")
+        data["group_by"] = tuple(dict.fromkeys((*previous.groups, match[1])))
+    elif match := re.fullmatch(r"when (he|they) (.+)", words):
+        if match[1] == "he" and (
+            previous.subject != "player" or len(previous.player_ids or ()) != 1
+        ):
+            raise Clarification("Which player should meet the condition?")
+        rest, predicates = extract_conditions(canonicalize(match[2]))
+        if rest != "!" or len(predicates) != 1 or "stat" not in predicates[0]:
+            raise Unsupported("Give one game statistic and threshold for this follow-up.")
+        predicate = predicates[0]
+        existing = [
+            s
+            for s in conditions
+            if isinstance(s, Threshold) and s.stat == predicate["stat"] and s.owner == "subject"
+        ]
+        if existing:
+            if (
+                len(existing) != 1
+                or existing[0] not in previous.steps
+                or (existing[0].min_value is None) != ("min_value" not in predicate)
+                or (existing[0].max_value is None) != ("max_value" not in predicate)
+            ):
+                raise Clarification("Which existing threshold should change?")
+            steps = list(data["steps"])
+            steps[previous.steps.index(existing[0])] = predicate
+            data["steps"] = steps
+        elif window:
+            raise Clarification("Apply this condition before or after selecting recent games?")
+        else:
+            data["steps"] = [*data["steps"], predicate]
+    elif text != words:
+        if previous.subject != "player" or len(previous.player_ids or ()) != 1:
+            raise Clarification("Which player should be replaced?")
+        if words in _RESERVED:
+            raise Clarification("Give the full name of the replacement player.")
+        with player_identity_context():
+            if resolver is player_id and not previous.end_season:
+                pid = player_id(words, season=previous.season)
+            else:
+                pid = resolver(words)
+        if (
+            not pid
+            or pid == previous.split_by_player
+            or any(isinstance(s, Presence) and s.player_id == pid for s in conditions)
+        ):
+            raise Clarification("Name a player distinct from the participation conditions.")
+        data["player_ids"] = [pid]
+    else:
+        raise Unsupported("Specify the player, opponent, competition, game condition or grouping.")
+    try:
+        return type(previous).model_validate(data), tuple(notes)
+    except ValidationError as exc:
+        raise Clarification("That change conflicts with the existing sample or grouping.") from exc

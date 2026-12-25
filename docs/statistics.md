@@ -198,6 +198,15 @@ corresponding following positions. A requested top or bottom rank includes
 cutoff ties. Older game definitions with a plain limit retain their display
 cap. A page size never changes the population.
 
+“Lakers record in Denver” selects Lakers road games against Denver. “Last
+night” uses yesterday’s Detroit calendar date. A career or season high needs
+a statistic and ranks single games including ties. A combined score counts
+both teams’ points once per game. Points allowed and a named team's bench or
+starter production default to per-game averages. Ask for a total to sum the
+games. For role production, sum qualifying appearances within each team game
+before averaging. A team’s first or last games use the team schedule even when
+the participating players change.
+
 ## Paired finals and groups
 
 Match reciprocal team records by game ID. Count each final once. In “how

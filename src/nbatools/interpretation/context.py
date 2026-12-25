@@ -70,6 +70,46 @@ _SITUATION = re.compile(
 )
 
 
+def winner_question(text: str) -> str:
+    """The series winner won its clincher. A numbered game has a different winner test."""
+    if re.search(r"\b(?:mvp|most valuable player)\b", text):
+        raise Unsupported("The game records do not establish award winners.")
+    season = r"(?:(?:19|20)\d\d(?:-\d\d)?|(?:this|last|previous) season)"
+    text = re.sub(
+        rf"^(?:who (?:were|are) (?:the )?)?({season} )?(?:nba )?"
+        rf"(?:champions?|champs|finals winners?)( (?:in )?{season})?$",
+        r"who won \1finals\2",
+        text,
+    )
+    if re.fullmatch(r"who (?:won|lost)(?: the game)?", text):
+        raise Clarification("Which game, date or series do you mean?")
+    text = re.sub(
+        r"^(?:who|which teams?|what teams?) (?:beat|defeated) ", "teams wins against ", text
+    )
+    question = re.match(r"^(?:who|which teams?|what teams?) (won|lost) (?:the )?", text)
+    if not question:
+        return text
+    body = text[question.end() :]
+    won = question[1] == "won"
+    result = "wins" if won else "losses"
+    if body in {"today", "yesterday"} or re.search(r"\bgame [1-7]\b", body):
+        return f"teams {result} count {body}"
+    if winner := re.fullmatch(
+        rf"({season} )?(?:nba )?(?:(eastern |western )?(conference )?finals|"
+        rf"playoffs|championship|title)( (?:in )?{season})?",
+        body,
+    ):
+        year, region, conference, tail = winner.groups()
+        clincher = "clincher" if won else "opponent clincher"
+        return (
+            f"{region or ''}teams {year or ''}{conference or ''}finals "
+            f"{clincher} {result} count{tail or ''}"
+        )
+    if re.search(r"\bfinals\b", text) and not re.search(r"\bgames?\b", text):
+        raise Clarification("Which Finals series or game do you want the winner of?")
+    return text
+
+
 def _postseason(text: str, context: Context):
     def measure(match):
         if context.calculation:
@@ -196,6 +236,12 @@ _PERIOD = re.compile(r"\b(?:" + "|".join(f"(?P<{k}>{v})" for k, v in _PERIODS.it
 def _period(text: str, context: Context):
     if re.search(r"\bhalf of (?:the )?(?:season|year|(?:19|20)\d\d)\b", text):
         raise Unsupported("Give a date range to select part of a season.")
+
+    text = re.sub(
+        r"\b(?:without (?:any )?|no )(?:overtime|ot)\b",
+        lambda _: context.mark(stat="overtimes", min_value=0, max_value=0),
+        text,
+    )
 
     # Overtime games use complete boxes, while scoring in OT uses a period box.
     def extra(match):

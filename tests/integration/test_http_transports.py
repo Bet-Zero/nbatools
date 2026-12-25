@@ -1303,3 +1303,29 @@ def test_choose_between_same_named_players_in_english(monkeypatch):
         assert row["sample"]["average"] == row["sample"]["total"] / row["sample"]["games"]
         games.append(set(row["game_ids"]))
     assert all(games) and games[0] != games[1]
+
+
+def test_contextual_preview_uses_validated_previous_request_on_both_transports(monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    path = "/structured-query"
+    original = both(path, {"interpret": "Player ID 2544 APG in home wins 2025-26"})["request"]
+    preview = both(path, {"interpret": "Against the Celtics", "previous": original})
+    assert preview["request"] == original | {"opponent_ids": [1610612738]}
+    assert "result" not in preview
+    changed = both(path, {"interpret": "When he scored 30+", "previous": preview["request"]})
+    assert changed["request"]["steps"] == [*original["steps"], {"stat": "pts", "min_value": 30}]
+    assert changed["request"]["opponent_ids"] == [1610612738]
+    assert (
+        both(path, {"interpret": "By month", "previous": {"query": "invalid"}}, 422)["error"]
+        == "validation_error"
+    )
+    unknown = both(path, {"interpret": "When he was 100% healthy", "previous": original}, 422)
+    assert unknown["error"] == "unsupported" and unknown["problem"]["kind"] == "operation"
+    ambiguous = both(
+        path,
+        {"interpret": "Against the Lakers", "previous": original | {"team_ids": [1610612747]}},
+        422,
+    )
+    assert ambiguous["error"] == "clarification" and ambiguous["problem"]["kind"] == "choice"

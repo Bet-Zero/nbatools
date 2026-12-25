@@ -258,6 +258,12 @@ def sample(rows: pd.DataFrame, metric: str) -> Sample:
         for field in side_measures.intersection(totals):
             totals[field] = number(sides[field].sum(min_count=len(sides)))
     divisor = len(sides) if metric in side_measures else n
+    if metric == "combined_pts" and n and sides.game_id.duplicated().any():
+        # Both perspectives contain the entire score. Keep both for
+        # inspection, but count the combined value once per NBA game.
+        games = sides.drop_duplicates("game_id")
+        divisor = len(games)
+        totals[metric] = number(games[metric].sum(min_count=divisor))
     total, average, numerator, denominator = measurement(
         metric, totals, divisor, wins, losses, partial="period" in rows
     )

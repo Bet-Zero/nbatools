@@ -111,13 +111,137 @@ _ATTEMPT_FLOOR = re.compile(
 )
 
 
+def allowed_measure(text: str):
+    """Separate the defensive side from the box credit it concedes."""
+    # Points allowed has a native paired measure. For other credits the
+    # statistical plan must sample the opposite box of the same game.
+    stat = r"(?:ast|reb|oreb|dreb|stl|blk|fg3m|fgm|ftm|fg3a|fga|fta|fg_pct|fg3_pct|ft_pct)"
+    text = re.sub(
+        rf"\b(?:allow(?:ed|s|ing)?|gave up|give up|conceded) (?:the )?"
+        rf"((?:most|fewest|highest|lowest) (?:total )?{stat})\b",
+        r"\1 allowed",
+        text,
+    )
+    hit = re.search(rf"\b({stat}) (?:allowed|conceded|given up)\b", text)
+    if not hit:
+        return text, None
+    return text[: hit.start()] + hit[1] + text[hit.end() :], hit[1]
+
+
 def canonicalize(text: str) -> str:
+    # Scoreboards consume the noun ("last night's scores") first.
+    text = re.sub(r"\bscores\b(?! (?:of|by)\b)", "scored", text)
+    text = re.sub(
+        r"\b(?:points|pts) (in (?:a |1 )?(?:single )?game )combined\b",
+        r"combined points \1",
+        text,
+    )
+    text = re.sub(
+        r"\b(?:points|pts) combined\b",
+        "combined points",
+        text,
+    )
+    text = re.sub(
+        r"\b(?:ppg allowed|opponent ppg|opp ppg|points per game allowed)\b",
+        "points allowed per game",
+        text,
+    )
+    text = re.sub(r"(\d) percent\b", r"\1%", text)
+    text = re.sub(
+        r"\b(better|worse) than (?=\d+(?:\.\d+)?%)",
+        lambda m: "over " if m[1] == "better" else "under ",
+        text,
+    )
+    text = re.sub(r"(?<!\S)(\d{1,3}\+?) min\b(?! (?:of )?\d+\b(?!-))", r"\1 minutes", text)
+    text = re.sub(
+        rf"(?<!\S)(?!\d{{4}}\b)((?:score |scored )?(?:(?:{COMPARISON}) )?{NUMBER}"
+        r"(?:\+| or more| or fewer)?) "
+        r"(bench|starter|reserve) (points|pts|assists|ast|rebounds|reb)\b",
+        r"\2 \1 \3",
+        text,
+    )
+    # Keep the shooter next to the predicate for subject/owner binding.
+    text = re.sub(
+        r"\b(\d+(?:\.\d+)?%) or (better|higher|worse|lower)\b",
+        lambda m: ("at least " if m[2] in {"better", "higher"} else "at most ") + m[1],
+        text,
+    )
+    text = re.sub(
+        r"\bhow many (total )?(?:points|pts)( per game)? (did|do|does) (.+?) "
+        r"(?:allow|concede|give up)\b( to)?",
+        lambda m: (
+            f"how many {m[1] or ''}points allowed{m[2] or ''} {m[3]} {m[4]}"
+            + (" against" if m[5] else "")
+        ),
+        text,
+    )
+    text = re.sub(
+        r"\b(?:points|pts) (?:scored )?(in (?:a |1 )?(?:single )?game )?by (?:both|2) teams\b",
+        r"combined points \1",
+        text,
+    )
+
+    text = re.sub(
+        rf"\b(?:shoots?|shot|shooting) ((?:(?:{COMPARISON}) )?{NUMBER}%\+?)"
+        r"(?=$| (?:and|or|in|at home|against)\b)",
+        r"shoot \1 from the field",
+        text,
+    )
+
+    def shooting(m):
+        bound, value, plus, zone = m.groups()
+        if not value.endswith("%") and not re.fullmatch(r"0?\.\d+", value):
+            raise Clarification("Is that a shooting percentage, makes or attempts?")
+        metric = {"the field": "fg_pct", "the line": "ft_pct", "the floor": "fg_pct"}.get(
+            zone, "fg3_pct"
+        )
+        return f"{bound or ''}{value}{plus or ''} {metric}"
+
+    text = re.sub(
+        rf"(?:\b(?:shoots?|shot|shooting) |(?<=and )|(?<=or ))((?:{COMPARISON}) )?({NUMBER})(\+)? "
+        r"(?:from|at|on) (the field|the floor|the line|3|3pt|deep|downtown|beyond the arc)\b",
+        shooting,
+        text,
+    )
+    text = re.sub(
+        r"\b(?:allow(?:ed|ing|s)?|conceded|gave up|give up|giving up) "
+        r"(?:the )?(fewest|most) (?:points|pts)\b",
+        r"\1 points allowed",
+        text,
+    )
+    text = re.sub(
+        r"\b(?:points conceded|pts allowed|opp pts|allowed points|points given up|"
+        r"opponent scoring(?= average))\b",
+        "points allowed",
+        text,
+    )
+    text = re.sub(
+        r"\b(?:(?:gives?|gave|giving) up|allow(?:s|ed|ing)?|concede[ds]?) "
+        rf"(?=(?:(?:{COMPARISON}) )?{NUMBER})",
+        "allowed ",
+        text,
+    )
+    text = re.sub(
+        rf"\ballowed ((?:(?:{COMPARISON}) )?{NUMBER}\+?)"
+        r"(?=$| (?:and|or|in|against|vs|when|at|on)\b)",
+        r"allowed \1 pts",
+        text,
+    )
     # Descriptive verbs remain attached to the following condition.
-    text = re.sub(r"\bscoring (?=(?:(?:" + COMPARISON + r") )?" + NUMBER + r")", "scored ", text)
+    text = re.sub(
+        r"\bscoring (?!(?:19|20)\d\d\b)(?=(?:(?:" + COMPARISON + r") )?" + NUMBER + r")",
+        "scored ",
+        text,
+    )
     text = re.sub(r"\bfta\s*/\s*fga\b", "fta/fga", text)
     # Fold the shot type before matching shorter phrases like 'field goal'.
     text = re.sub(r"\b3 ?pt (?=field goals?\b|fg%|shooting\b)", "3 point ", text)
     text = _ALIASES.sub(lambda m: ALIASES[m[0]], text)
+    text = re.sub(
+        r"\b(?:shoots?|shot) (?:the )?(?=(?:best|worst|highest|lowest) (?:fg|fg3|ft|efg|ts)_pct\b)",
+        "had ",
+        text,
+    )
     text = re.sub(
         rf"\b({STAT}) (?:in )?totals?(?= (?:and|without|with|in|on|for|during|against)\b|$)",
         r"total \1",
@@ -232,7 +356,8 @@ def extract_conditions(text: str, *, period: str | None = None):
     # Scoring verbs carry the points unit even when the noun is omitted.
     text = re.sub(
         rf"\b(?:score|scored|scoring) (?:(?:{COMPARISON}) )?{NUMBER}(?:\+| or more| or fewer)?"
-        rf"(?=$| (?:each|and|or(?! more| fewer)|in|with|against|vs|when|where|per|while|@a\d+)\b)",
+        r"(?=$| (?:each|and|or(?! more| fewer)|in|on|with|without|against|vs|"
+        r"when|where|per|while|@[ac]\d+)\b)",
         lambda m: m[0] + " pts",
         text,
     )

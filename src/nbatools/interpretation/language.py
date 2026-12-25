@@ -137,7 +137,8 @@ def question_words(text: str) -> str:
     text = re.sub(r"^what the (?=(?:nba )?league average\b)", "what is the ", text)
     text = re.sub(r"\bgame by game (?:stats|statistics|numbers|results)\b", "game log", text)
     text = re.sub(
-        r"\b(?:ast|assists?)\s*/\s*(?:to|tov|turnovers?)\b(?: ratio)?",
+        r"\b(?:ast|assists?)(?:\s*/\s*(?:to|tov|turnovers?)\b(?: ratio)?|"
+        r" (?:to )?(?:to|tov|turnovers?) ratio\b)",
         "assists to turnovers ratio",
         text,
     )
@@ -173,4 +174,81 @@ def question_words(text: str) -> str:
     )
     text = re.sub(r"\bwhen they (?:faced|played) (?:each other|1 another)\b", "head to head", text)
     text = re.sub(r"\b(this|last|previous) year\b", r"\1 season", text)
+    text = re.sub(r"\b((?:19|20)\d\d-\d\d) season\b(?! (?:high|low)s?\b)", r"\1", text)
+    text = re.sub(
+        r"\b(?:scores|scored|score) (?:the )?(most|fewest) on\b",
+        r"scored the \1 points against",
+        text,
+    )
+    text = re.sub(
+        r"\b(?:scores|scored|score) (the )?(most|fewest)(?= (?:on|against|in|per|vs|last)\b|$)",
+        r"scored \1\2 points",
+        text,
+    )
+    text = re.sub(
+        r"^(?:how many|how much|what) (did|does|do|has|have) (.+?) (score|scored)\b(?! \d)",
+        r"how many points \1 \2 \3",
+        text,
+    )
+    text = re.sub(
+        r"\b(?:who|which team) (?:has |have )?(won|lost|wins|loses) the (most|fewest) games\b",
+        lambda m: f"teams {'wins' if m[1] in {'wins', 'won'} else 'losses'} {m[2]} games",
+        text,
+    )
+    text = re.sub(r"\bas (?:the )?(home|road|away) team\b", r"\1", text)
+    text = re.sub(
+        r"\b(?:held|holds?|holding) (?:their |the )?opponents? to "
+        r"(?=under |below |less than |fewer than |at most )",
+        "allowed ",
+        text,
+    )
+    text = re.sub(
+        r"\b(when|while|record) (?:they )?(?:allow(?:ed|s|ing)?|gave up|gives? up|giving up) ",
+        lambda m: ("record " if m[1] == "record" else "") + "when opponents scored ",
+        text,
+    )
+    text = re.sub(r"\bdoes not play\b", "did not play", text)
+    text = re.sub(r"\bwith & without\b", "with and without", text)
+    text = re.sub(r"\b(highest|lowest) scoring bench\b", r"\1 team bench points", text)
+    text = re.sub(r"\b(?:while )?playing for\b", "for", text)
+    text = re.sub(r"\bplaying (with|without)\b", r"\1", text)
+    text = re.sub(r"\blast night\b", "yesterday", text)
+    text = re.sub(
+        r"\b(?:(?:in|throughout) (?:the )?(?:nba|league) history|ever)\b", "all time", text
+    )
+    text = re.sub(
+        r"\b(?:make|makes|made|making) (?=(?:at least |over |under )?\d+\+? "
+        r"(?:threes|3 pointers|3pm|field goals|free throws)\b)",
+        "",
+        text,
+    )
+    text = re.sub(
+        r"\b(?:score|scored|scores|scoring) (?:in )?double (?:figures|digits)\b",
+        "scored 10+ points",
+        text,
+    )
+    text = re.sub(r"\bcareer averages\b", "career stats", text)
+    text = re.sub(r"\b(?:worst|biggest|largest) loss\b", "lowest margin in a game in losses", text)
+    text = re.sub(r"\b(?:biggest|largest) win\b", "highest margin in a game in wins", text)
+    text = re.sub(
+        r"\b(highest|lowest) score\b(?! (?:gap|in the league))", r"\1 points in a game", text
+    )
+    text = re.sub(
+        r"\b(?:scored|scores|score) (\d+\+?) (?:points )?the most\b",
+        r"had the most games with \1 points",
+        text,
+    )
+    text = re.sub(
+        r"\b(this|last|previous) (postseason|playoffs)\b(?! teams?\b)", r"\1 season playoffs", text
+    )
+    text = re.sub(
+        r"\b(?:h2h|play(?:ed)? against each other|fac(?:e|ed) each other)\b", "head to head", text
+    )
+    text = re.sub(
+        r"\bwhen (.+?) (?:plays|played) (?:vs|versus|compared to) when he (?:sits|sat)\b",
+        r"with and without \1",
+        text,
+    )
+    text = re.sub(r"\b(?:on the road|away from home)\b", "away", text)
+    text = re.sub(r"\bat home\b", "home", text)
     return text

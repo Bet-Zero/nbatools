@@ -109,7 +109,12 @@ Both transports share safe errors, deadlines, input limits and rate controls.
   logs fit in the requested game page. The second page size is the first
   page's unused capacity. No extra games are sent on the initial search.
 - `{"interpret":"…"}` on the same endpoint resolves wording for review without
-  executing a search. `{"box":{…}}` checks the generation, season, season type
+  executing a search. For one follow-up, add `previous` with the prior resolved
+  game request or stat line. For example, “against Boston” replaces a single
+  opponent and “by month” adds a grouping. Submit the returned `request` as
+  usual. Keep the original until the change succeeds. Ambiguous windows and
+  multi-step edits require clarification. The server keeps no conversation state.
+- `{"box":{…}}` checks the generation, season, season type
   and game ID before returning a paired final box. An optional `nearby` list
   batches up to three adjacent game IDs in the same scope. A separate
   single-game call with `include_inactive` checks additional participation

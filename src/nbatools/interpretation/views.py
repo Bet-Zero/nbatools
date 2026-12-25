@@ -90,7 +90,12 @@ def extract_view(text: str):
     seasonal = bool(_SEASON_RANK.search(text))
     view = View(["season"] if seasonal else [], seasonal)
     text = _SEASON_RANK.sub(lambda m: m[1] or " ", text)
-    text = re.sub(r"\bhome (?:and |vs |versus |/ )?(?:away|road)(?: splits?)?\b", "by venue", text)
+    text = re.sub(
+        r"\b(?:home (?:and |vs |versus |/ )?(?:away|road)|(?:away|road) (?:and|vs|versus|/) home)"
+        r"(?: splits?)?\b",
+        "by venue",
+        text,
+    )
     text = re.sub(r"\b(?:wins (?:vs|versus)|in wins and) losses(?: splits?)?\b", "by outcome", text)
 
     def by(match):

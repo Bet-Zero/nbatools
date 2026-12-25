@@ -7,9 +7,11 @@ from pydantic import ValidationError
 from nbatools.data.identity.entity_resolution import resolve_team
 from nbatools.data.identity.franchise import franchise_team_id
 from nbatools.engine.models import PlayerGameRequest
+from nbatools.engine.study.models import StudyRequest
 from nbatools.interpretation.calendar import extract_calendar
 from nbatools.interpretation.language import Clarification
 from nbatools.interpretation.measures import canonicalize
+from nbatools.interpretation.subjects import Subjects, _clubs
 
 
 def group_names(text):
@@ -156,7 +158,80 @@ def _population(words: str) -> tuple[str, str | None, bool, bool] | None:
     return None
 
 
+def _scores(text):
+    """A scoreboard has one row per final, with both teams and both scores."""
+    outcome = re.match(r"^(?:who|which teams?|what teams?) (won|lost) (?:the )?", text)
+    if outcome:
+        text = text[outcome.end() :]
+        # Series, numbered games and win-count leaderboards have their own grammar.
+        if text in {"yesterday", "today"} or re.search(
+            r"\b(?:finals|championship|title|games|game \d+|most|fewest|series)\b", text
+        ):
+            return None
+        text = re.sub(r"^game between (?:the )?", "games between ", text)
+    elif not re.search(r"\b(?:scoreboard|scores?)\b", text) or re.search(
+        r"\b(?:how|who|when|game|combined|highest|lowest|points|pts|gap|average|per)\b", text
+    ):
+        return None
+    notes = []
+    words, calendar = extract_calendar(re.sub(r"\bfrom (?=yesterday|today)", "", text), notes, [])
+    scope = Subjects(team=True)
+    words = _clubs(words, scope, calendar["season"], notes, calendar["end_season"])
+    if outcome:
+        if words not in {"", "game", "games", "in", "game in", "games in"}:
+            return None
+        if words == "game" and not scope.teams:
+            raise Clarification("Which team's game did you mean?")
+        if not calendar["start_date"] and not (scope.teams and scope.opponents):
+            if scope.teams and "game" in words:
+                raise Clarification("Which game do you mean? Give the date or the opponent.")
+            return None
+    else:
+        noun = re.fullmatch(
+            r"(?:(?:what (?:was|were|is|are) |show (?:me )?|list |what ))?(?:the )?"
+            r"(?:nba )?(?:final )?(scores?|scoreboard)(?: (?:for|of|in|the))*",
+            words,
+        )
+        if not noun:
+            return None
+        if not scope.teams and (
+            scope.opponents or noun[1] == "score" or not calendar["start_date"]
+        ):
+            raise Clarification("Which team or date should the scores be for?")
+    if len(scope.teams) > 1:
+        raise Clarification("Separate team scores or only games against one another?")
+    ids = scope.fields()
+    games = dict(kind="games", subject="team", **calendar)
+    selection = dict(team_ids=ids["team_ids"], opponent_ids=ids["opponent_ids"])
+    steps = []
+    if outcome and scope.teams:
+        # Each named team must be in the game, but either one can have
+        # won. Filtering the first club by W would hide every loss.
+        steps = [
+            dict(op="or", conditions=[dict(side=side, ids=clubs) for side in ("team", "opponent")])
+            for clubs in selection.values()
+            if clubs
+        ]
+        selection = {}
+    if outcome or not scope.teams:
+        steps.append(dict(wl="L" if outcome and outcome[1] == "lost" else "W"))
+    stage = dict(
+        **games,
+        **selection,
+        name="scores",
+        steps=steps,
+        by=["game", "team", "opponent"],
+        measures=["total_pts", "total_opp_pts"],
+    )
+    try:
+        return StudyRequest(version="2", stages=[stage]), tuple(notes)
+    except ValidationError as exc:
+        raise Clarification("Check the teams, competition and dates for these scores.") from exc
+
+
 def matchup_line(text):
+    if scores := _scores(text):
+        return scores
     each = r"(?:each other|1 another)"
     if not re.search(rf"\b(?:{each}|more|fewer|battle|out ?rebound(?:s|ed|ing)?)\b", text):
         return None

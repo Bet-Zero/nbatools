@@ -75,6 +75,8 @@ def _scope(text, notes):
 
 
 def _identity(words, resolver):
+    if words in {"best", "worst", "highest", "lowest", "most", "fewest", "top", "bottom"}:
+        raise Clarification("Give a ranking measure or the player’s full name.")
     pid = resolver(words)
     if type(pid) is not int:
         raise Clarification("Please give a full player name or choose the player in the builder.")
@@ -109,8 +111,8 @@ def _comparison(text, notes):
     words = re.fullmatch(
         RANK + rf"(?:who had the )?(biggest |largest |highest )?"
         rf"(gains?|increases?|difference|percent(?:age)? change|ratio) in ({STATISTIC}) "
-        rf"from (?:the )?(regular season|{SPLIT}|{SEASON}|{PERIOD_WORDS}) to (?:the )?"
-        rf"(playoffs?|postseason|{SPLIT}|{SEASON}|{PERIOD_WORDS})(.*)",
+        rf"from (?:the )?(regular season|playoffs?|postseason|{SPLIT}|{SEASON}|{PERIOD_WORDS}) "
+        rf"to (?:the )?(playoffs?|postseason|regular season|{SPLIT}|{SEASON}|{PERIOD_WORDS})(.*)",
         text,
     )
     if not words:
@@ -146,7 +148,7 @@ def _comparison(text, notes):
         left = _sample("before", calendar, measures, minimum, period=first)
         right = _sample("after", calendar, measures, minimum, period=second)
         notes.append("Each period has its own qualifying appearances and minimum.")
-    elif a == "regular season" and b in ("playoffs", "playoff", "postseason"):
+    elif "regular season" in (a, b) and {a, b} & {"playoffs", "playoff", "postseason"}:
         floors = {}
 
         def floor(m):
@@ -173,6 +175,8 @@ def _comparison(text, notes):
             floors.get("regular", minimum),
         )
         right = _sample("post", calendar, measures, floors.get("post", minimum))
+        if b == "regular season":
+            left, right = right, left
     else:
         rest, calendar, minimum = _scope(tail, notes)
         if rest or a == b:
@@ -282,6 +286,20 @@ def _metrics(words, calendar, minimum):
     words = re.sub(r"\b(?:their|the) share of team\b", "share of team", words)
     m = re.fullmatch(RANK + r"(.+)", words)
     direction, count, body = m.groups()
+    # Rank words scope a complete calculation before a name can claim
+    # them. A full name such as "Travis Best" stays intact.
+    if lead := re.fullmatch(
+        r"(?:(?:who|which players?) (?:had|has|have) |with )?(?:the )?"
+        r"(best|worst|highest|lowest|most|fewest) "
+        rf"((?:{TOTAL_RATIO}|{STAT} per (?:\d+ )?minutes?|"
+        rf"(?:median|standard deviation of) {STATISTIC})(?: .+)?)",
+        body,
+    ):
+        order = "bottom" if lead[1] in {"worst", "lowest", "fewest"} else "top"
+        if direction and direction != order:
+            raise Clarification("Give a single ranking direction for the calculation.")
+        direction = order
+        body = lead[2]
     me = "players"
     steps = []
     if split := re.search(rf" (?:in )?({SPLIT})$", body):
@@ -301,21 +319,14 @@ def _metrics(words, calendar, minimum):
             )
         ]
 
-    if match := re.fullmatch(
-        r"(?:(?:who|which players?) (?:had|has|have) (?:the )?(best|highest|lowest) )?"
-        + TOTAL_RATIO,
-        body,
-    ):
-        order, numerator, denominator = match.groups()
-        if direction and order:
-            raise Clarification("Give a single ranking direction for the ratio.")
+    if match := re.fullmatch(TOTAL_RATIO, body):
+        numerator, denominator = match.groups()
         totals = ["total_" + stat for stat in (numerator, denominator)]
         if numerator == denominator or any(k not in GAME_MEASURES for k in totals):
             raise Clarification("Choose two different box totals for the ratio.")
         return build(
             totals,
             "ratio",
-            "asc" if order == "lowest" else "desc",
             compute=[dict(id="ratio", op="ratio", args=totals)],
         )
 
@@ -577,6 +588,50 @@ def _named(stages):
     return stages
 
 
+def _season_pair(text, notes, resolver):
+    """Two explicit endpoints are independent samples, never an intervening range."""
+    from nbatools.interpretation.stat_lines import named_columns
+
+    seasons = re.findall(rf"\b{SEASON}\b", text)
+    if len(seasons) != 2:
+        return None
+    link = r"vs|versus|compared (?:with|to)"
+    if text.startswith("compare "):
+        link += "|and|to"
+    # Only remove a connector that introduces the second season.
+    match = re.search(rf"\b(?:{link}) (?:in )?{seasons[1]}\b", text)
+    if not match or match.start() < text.find(seasons[0]):
+        return None
+    if seasons[0] == seasons[1]:
+        raise Clarification("Choose two different seasons.")
+    words = text[: match.start()] + " " + text[match.end() :]
+    words = re.sub(rf"\b(?:(?:in|from|between) )?{seasons[0]}\b", " ", words)
+    words, minimum = extract_game_floor(words)
+    words = " ".join(words.removeprefix("compare ").split())
+    m = re.fullmatch(
+        rf"(.+?) ((?:(?:total|average) )?{STATISTIC}|stats|statistics)"
+        r"(?: (?:in )?(?:the )?(regular season|playoffs?|postseason))?",
+        words,
+    )
+    if not m:
+        return None
+    name, stat, competition = m.groups()
+    if stat in {"stats", "statistics"}:
+        columns = named_columns(
+            "", ["pts", "reb", "ast", "stl", "blk", "tov", "fg_pct", "fg3_pct", "ft_pct"]
+        )
+    else:
+        columns = named_columns(stat, [])
+    player = _identity(name, resolver)
+    samples = []
+    for label, season in zip(("before", "after"), seasons):
+        _, calendar = extract_calendar(
+            season + " " + (competition or ""), notes if not samples else [], []
+        )
+        samples.append(_sample(label, calendar, columns, minimum, player_ids=[player]))
+    return _pair(*samples, columns[0], "difference", None)
+
+
 def _named_comparison(text, notes, resolver):
     """Keep the identity on both sides and the baseline in the second operand."""
     text = re.sub(r"^(?:what (?:was|is)|show(?: me)?|compare) ", "", text)
@@ -717,6 +772,7 @@ def study_line(text, resolver):
     if not re.search(
         r"\b(?:share|per (?:\d+ )?minutes?|median|consistent|standard deviation|"
         r"percentiles?|league average|personal (?:average|baseline)|season average|"
+        rf"(?:compare .+ |{SEASON} .*?)(?:vs|versus|and|compared|to) (?:in )?{SEASON}|"
         r"gains?|increases?|difference|change|ratio|rest advantage|improvements?|went up|"
         r"improved|increased|raised|rose|regular season.*(?:playoffs?|postseason)|"
         r"averaged more .+ than|(?:playoffs?|postseason).*regular season|"
@@ -737,6 +793,7 @@ def study_line(text, resolver):
             history_line(canonical, notes, resolver)
             or _opponent_set(canonical, notes)
             or _comparison(canonical, notes)
+            or _season_pair(canonical, notes, resolver)
             or _named_comparison(canonical, notes, resolver)
         )
         if stages is None:
@@ -747,6 +804,8 @@ def study_line(text, resolver):
                 r"(?:compare )?(.+?) (?:and|vs|versus) (.+?)(?: stats| statistics)? head to head",
                 words,
             ):
+                if re.search(r"\bhow many (?:games|times)\b", words):
+                    return None
                 players = [_identity(name, resolver) for name in m.groups()]
                 stages = [
                     _sample(

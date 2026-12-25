@@ -128,6 +128,12 @@ def _comparison_words(text):
         r"\1 difference in \2 from regular season to playoffs",
         text,
     )
+    text = re.sub(
+        rf"^(.+?) ({STATISTIC}) (?:in )?(?:the )?{post} "
+        rf"(?:vs|versus|compared (?:with|to)) {regular}\b",
+        r"\1 difference in \2 from playoffs to regular season",
+        text,
+    )
     if "regular season to playoffs" in text:
         text = re.sub(r"(\d+\+? regular season) and (?=\d+\+? playoff)", r"\1 games and ", text)
     return text

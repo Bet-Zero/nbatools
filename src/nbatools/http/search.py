@@ -83,6 +83,15 @@ def run_search(endpoint: str, body: dict) -> tuple[int, dict]:
                     422, "missing_evidence", "No verified box for this game and competition."
                 )
         notes = ()
+        previous = None
+        if endpoint == "/structured-query" and set(body) == {"interpret", "previous"}:
+            from nbatools.interpretation.followup import refine
+
+            try:
+                previous = Page(request=body["previous"]).request
+            except ValidationError:
+                return failure(422, "validation_error", "Supply the previous resolved request.")
+            body = {"interpret": body["interpret"]}
         preview = endpoint == "/structured-query" and set(body) == {"interpret"}
         if preview:
             body = {"query": body["interpret"]}
@@ -101,7 +110,10 @@ def run_search(endpoint: str, body: dict) -> tuple[int, dict]:
             if type(size) is not int or not 1 <= size <= 50:
                 return failure(422, "validation_error", "Choose a page size from 1 to 50.")
             try:
-                request, notes = interpret(body["query"])
+                if previous is None:
+                    request, notes = interpret(body["query"])
+                else:
+                    request, notes = refine(previous, body["query"])
             except Clarification as exc:
                 return failure(
                     422,

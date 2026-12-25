@@ -165,7 +165,17 @@ class Batch:
 def can_batch(request, rows):
     """Permit additive, numeric and rate measures over unique subject games."""
     return (
-        request.subject in request.groups
+        (
+            request.subject in request.groups
+            # Repeating the same score on both sides cannot change an
+            # extreme. Rank game IDs before materializing the visible page.
+            or (
+                request.subject == "team"
+                and request.groups == ("game",)
+                and request.metric == "combined_pts"
+                and request.calculation in {"high", "low"}
+            )
+        )
         and request.basis == "game"
         and (
             request.metric not in RATINGS
