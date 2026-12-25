@@ -71,6 +71,36 @@ def coverage(paths, assets):
     return dict(sorted(required.items()))
 
 
+def inspect_store(store, paths=(), days=30, now=None):
+    """Read only. No provider calls, writes, downloads of image bodies or deletions."""
+    raw, _ = store.read()
+    assets = decode(raw)["assets"] if raw else {}
+    objects = store.inventory()
+    protected = {MANIFEST}
+    status = {}
+    cutoff = (now or datetime.now(UTC)) - timedelta(days=days)
+    for key, row in assets.items():
+        protected.update(image_key(v) for v in row["files"].values())
+        if "previous" in row:
+            protected.update(image_key(v) for v in row["previous"]["files"].values())
+        if any(objects.get(image_key(v)) != row["bytes"][k] for k, v in row["files"].items()):
+            status[key] = "broken"
+        elif datetime.fromisoformat(row["checked"]) <= cutoff:
+            status[key] = "stale"
+        else:
+            status[key] = "present"
+    usable = {k: v for k, v in assets.items() if status[k] != "broken" and v["display"]}
+    unreferenced = sorted(k for k in objects if k.startswith("v1/images/") and k not in protected)
+    return dict(
+        results=status,
+        coverage=coverage(paths, usable),
+        objects=len(objects),
+        bytes=sum(objects.values()),
+        unreferenced=unreferenced,
+        unreferenced_bytes=sum(objects[k] for k in unreferenced),
+    )
+
+
 def sync(
     store,
     entries,
@@ -108,10 +138,10 @@ def sync(
                 continue
             if not row.export:
                 old["export"] = False
-            if row.approved == old["sha256"]:
-                old.update(export=row.export, rights=row.rights)
         if (players or teams) and row.player not in players and row.team not in teams:
             continue
+        if old and row.approved == old["sha256"]:
+            old.update(export=row.export, rights=row.rights)
         if not row.acquire or not row.display:
             report[key] = "permission-required"
             continue
@@ -125,16 +155,18 @@ def sync(
         ):
             report[key] = "present"
             continue
-        work.append((row, old.get("etag") if healthy and unchanged else None))
+        work.append((row, old if healthy and unchanged else None))
 
     def prepare(task):
-        row, tag = task
+        row, existing = task
         try:
-            data, tag = acquire(row, folder, tag)
+            data, tag = acquire(row, folder, existing.get("etag") if existing else None)
             if data is None:
                 return "unchanged", None, None
-            image = validate(data, row.player)
             sha = digest(data)
+            if existing and sha == existing["sha256"] and tag == existing.get("etag"):
+                return "unchanged", None, None
+            image = validate(data, row.player)
             if sha != row.approved:
                 return "review:" + sha, None, None
             files = optimize(image, row.player)
@@ -153,6 +185,7 @@ def sync(
             return "failed:" + str(exc), None, None
 
     pending = {}
+    added_bytes = 0
     subjects = {}
     for item in assets.values():
         subjects[item["files"]["master"]] = (item["player"], item["team"])
@@ -188,18 +221,18 @@ def sync(
                 path = image_key(info["files"][size])
                 if path in inventory and inventory[path] != len(data):
                     raise ValueError("Unexpected object size, quarantine before publishing")
-                if path not in inventory:
+                if path not in inventory and path not in pending:
+                    added_bytes += len(data)
+                    if added_bytes > 128_000_000:
+                        raise ValueError("Batch exceeds 128 MB. Select fewer entries")
                     pending[path] = data
             assets[key] = info
     payload = json.dumps(state, sort_keys=True, separators=(",", ":")).encode()
     decode(payload)
-    size = (
-        sum(inventory.values())
-        - inventory.get(MANIFEST, 0)
-        + len(payload)
-        + sum(map(len, pending.values()))
-    )
-    count = len(set(inventory) | set(pending) | {MANIFEST})
+    size = sum(inventory.values()) - inventory.get(MANIFEST, 0) + len(payload) + added_bytes
+    if not assets and not raw:
+        size -= len(payload)
+    count = len(set(inventory) | set(pending) | ({MANIFEST} if raw or assets else set()))
     if size > MAX_BYTES or count > MAX_OBJECTS:
         raise ValueError("Artwork budget exceeded, review retained versions")
     changed = bool(assets or raw) and payload != raw

@@ -176,3 +176,84 @@ def test_r2_offline_protocol_and_caps(monkeypatch, tmp_path):
     with pytest.raises(ValueError, match="budget"):
         sync(store, [row], tmp_path, apply=True)
     assert objects == before
+
+
+def test_inventory_reports_stale_broken_and_unreferenced_without_mutation(tmp_path):
+    from tools.artwork.sync import inspect_store
+
+    local = Local(tmp_path / "bucket")
+    rows = [entry(tmp_path), entry(tmp_path, mark=True)]
+    now = datetime.now(UTC)
+    sync(local, rows, tmp_path, apply=True, now=now)
+    before = local.read()
+    item = artwork.decode(before[0])["assets"][rows[0].key]
+    (local.root / artwork.image_key(item["files"]["thumb"])).unlink()
+    extra = artwork.image_key("0" * 64)
+    local.write(extra, b"retained")
+    info = inspect_store(local, now=now + timedelta(days=31))
+    assert info["results"] == {rows[0].key: "broken", rows[1].key: "stale"}
+    assert info["unreferenced"] == [extra] and info["unreferenced_bytes"] == 8
+    assert local.read() == before
+    repair = sync(local, rows, tmp_path, missing=True, apply=True, now=now + timedelta(days=31))
+    # One thumbnail plus the manifest's refreshed check time.
+    assert repair["writes"] == 2
+    assert (local.root / artwork.image_key(item["files"]["thumb"])).is_file()
+    assert inspect_store(local)["results"][rows[0].key] == "present"
+
+
+def test_delivery_signs_only_dedicated_image_gets(monkeypatch):
+    from urllib.parse import parse_qs, urlsplit
+
+    monkeypatch.setenv("ARTWORK_ACCOUNT_ID", "a" * 32)
+    monkeypatch.setenv("ARTWORK_READ_ACCESS_KEY_ID", "example")
+    monkeypatch.setenv("ARTWORK_READ_SECRET_ACCESS_KEY", "example-secret")
+    monkeypatch.delenv("ARTWORK_WRITE_ACCESS_KEY_ID", raising=False)
+    with pytest.raises(KeyError):
+        artwork.client(writer=True)
+    key = artwork.image_key("f" * 64)
+    url = artwork.client().generate_presigned_url(
+        "get_object", Params={"Bucket": artwork.BUCKET, "Key": key}, ExpiresIn=3600
+    )
+    parsed = urlsplit(url)
+    assert parsed.hostname == "a" * 32 + ".r2.cloudflarestorage.com"
+    assert parsed.path == "/nbatools-artwork/" + key
+    assert parse_qs(parsed.query)["X-Amz-Expires"] == ["3600"]
+    assert "example-secret" not in url
+    with pytest.raises(ValueError):
+        artwork.image_key("../../nbatools-data")
+
+
+def test_interrupted_batch_keeps_previous_manifest(tmp_path, monkeypatch):
+    store = Local(tmp_path / "bucket")
+    sync(store, [entry(tmp_path)], tmp_path, apply=True)
+    before = store.read()
+    write = store.write
+
+    def fail(key, data, *args):
+        if key == artwork.MANIFEST:
+            raise OSError("simulated transport interruption")
+        write(key, data, *args)
+
+    monkeypatch.setattr(store, "write", fail)
+    second = entry(tmp_path, 1)
+    with pytest.raises(OSError):
+        sync(store, [second], tmp_path, apply=True)
+    assert store.read() == before
+    monkeypatch.setattr(store, "write", write)
+    assert sync(store, [second], tmp_path, apply=True)["writes"] == 1
+
+
+def test_denied_source_is_not_requested_and_revocation_is_immediate(tmp_path, monkeypatch):
+    store = Local(tmp_path / "bucket")
+    row = entry(tmp_path)
+    sync(store, [row], tmp_path, apply=True)
+    row.acquire = False
+    row.export = False
+    monkeypatch.setattr(
+        "tools.artwork.sync.acquire", lambda *args: pytest.fail("unauthorized request")
+    )
+    sync(store, [row], tmp_path, apply=True, days=0)
+    assert not artwork.decode(store.read()[0])["assets"][row.key]["export"]
+    row.display = False
+    sync(store, [row], tmp_path, apply=True, players=[4])
+    assert not artwork.decode(store.read()[0])["assets"]

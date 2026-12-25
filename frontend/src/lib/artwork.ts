@@ -162,6 +162,17 @@ function subscribe(update: () => void) {
     if (!listeners.size) clearTimeout(refresh);
   };
 }
+// One negative cache per manifest, shared by cards, rows and exports. A new
+// manifest (including a renewed signature) makes failed objects eligible again.
+export function rejectArt(url: string) {
+  if (!index) return;
+  const next = new Map(index);
+  for (const [key, picture] of next) if (picture.url === url) next.delete(key);
+  if (next.size === index.size) return;
+  index = next;
+  for (const listener of listeners) listener();
+}
+
 const current = () => index;
 export function useArtwork() {
   return useSyncExternalStore(subscribe, current);

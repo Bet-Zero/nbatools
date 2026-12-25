@@ -1,4 +1,10 @@
-import { exportArt, readyArt, resolveArt, type Subject } from "./artwork";
+import {
+  exportArt,
+  rejectArt,
+  readyArt,
+  resolveArt,
+  type Subject,
+} from "./artwork";
 
 export type CellArt = Subject & { kind: "thumbnail" | "mark"; column: string };
 
@@ -59,6 +65,7 @@ export async function prepareArtwork(
           }
           await decode(img);
           if (stopped) return;
+          if (img.complete && !img.naturalWidth) rejectArt(image.url);
           if (img.complete && img.naturalWidth) {
             const data = exportArt(img);
             if (data) cells.set(row, data);
@@ -72,8 +79,11 @@ export async function prepareArtwork(
   try {
     await Promise.race([
       prepare(),
-      new Promise((resolve) => {
-        timer = window.setTimeout(resolve, 2800);
+      new Promise((_, reject) => {
+        timer = window.setTimeout(
+          () => reject(Error("Artwork is still loading.")),
+          3500,
+        );
       }),
     ]);
   } finally {

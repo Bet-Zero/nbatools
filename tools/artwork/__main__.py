@@ -5,18 +5,22 @@ import json
 from pathlib import Path
 
 from tools.artwork.storage import R2, Local
-from tools.artwork.sync import Entry, sync
+from tools.artwork.sync import Entry, inspect_store, sync
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "catalog", type=Path, help="Private JSON array. Sources relative to this file."
+        "catalog", nargs="?", type=Path, help="Private JSON array. Sources relative to this file."
     )
     storage = parser.add_mutually_exclusive_group()
     storage.add_argument("--local", type=Path, default=Path(".artwork/store"))
     storage.add_argument("--r2", action="store_true", help="Dedicated nbatools-artwork only")
-    parser.add_argument("--apply", action="store_true", help="Write changes (default dry run)")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--inventory", action="store_true", help="Check stored assets without fetching sources"
+    )
+    mode.add_argument("--apply", action="store_true", help="Write changes (default dry run)")
     parser.add_argument("--missing", action="store_true")
     parser.add_argument("--player", action="append", type=int, default=[])
     parser.add_argument("--team", action="append", type=int, default=[])
@@ -27,8 +31,13 @@ def main():
         "--days", type=int, default=30, help="Stale after N days, zero forces recheck"
     )
     args = parser.parse_args()
-    entries = [Entry.model_validate(x) for x in json.loads(args.catalog.read_text())]
     store = R2(apply=args.apply) if args.r2 else Local(args.local)
+    if args.inventory:
+        print(json.dumps(inspect_store(store, args.games, args.days), indent=2))
+        return 0
+    if not args.catalog:
+        parser.error("Supply a catalogue for synchronization")
+    entries = [Entry.model_validate(x) for x in json.loads(args.catalog.read_text())]
     out = sync(
         store,
         entries,

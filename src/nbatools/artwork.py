@@ -65,9 +65,16 @@ def decode(raw):
     manifest = json.loads(raw)
     if manifest["version"] != 1 or len(manifest["assets"]) > 3000:
         raise ValueError("Unsupported artwork manifest")
+    aliases = {}
+    versions = set()
     for key, row in manifest["assets"].items():
         if identity(row) != key:
             raise ValueError("Artwork identity mismatch")
+        club = (row["club"], row["season"])
+        version = (row["player"], row["team"], row["season"])
+        if aliases.setdefault(club, row["team"]) != row["team"] or version in versions:
+            raise ValueError("Ambiguous artwork identity")
+        versions.add(version)
         for size in SIZES:
             image_key(row["files"][size])
     return manifest
