@@ -130,6 +130,9 @@ def unique(options, message: str, default=None):
     return next(iter(values), default)
 
 
+GAME_DATES = re.compile(r"^(?:when|(?:on )?(?:what|which) (?:dates?|days?)) (?:did|have|has) ")
+
+
 def question_words(text: str) -> str:
     """Normalize the wording of complete clauses, leaving their order and limits intact."""
     text = re.sub(r"^(?:please |(?:can|could|would) you (?:please )?)", "", text)
@@ -149,6 +152,12 @@ def question_words(text: str) -> str:
         r"^(?:in|during|for) (?:the )?((?:19|20)\d\d-\d\d(?: (?:regular season|playoffs))?) "
         r"((?:what|who|which|how|when|show|compare|rank|top|bottom)\b.+)$",
         r"\2 in \1",
+        text,
+    )
+    text = re.sub(r"^when was (?:the )?(first|last|most recent) time ", r"when did \1 game ", text)
+    text = re.sub(
+        r"^(when did .+?) (play|meet|face) (.+?) (first|last)(?=$| (?:in )?(?:19|20)\d\d\b)",
+        r"\1 \4 \2 \3",
         text,
     )
     text = re.sub(r"\b(?:didn't|didnt) play\b", "did not play", text)
@@ -210,6 +219,17 @@ def question_words(text: str) -> str:
     text = re.sub(r"\bdoes not play\b", "did not play", text)
     text = re.sub(r"\bwith & without\b", "with and without", text)
     text = re.sub(r"\b(highest|lowest) scoring bench\b", r"\1 team bench points", text)
+    text = re.sub(r"\b(?:which|what) bench\b", "which team bench", text)
+    text = re.sub(r"\bbench units?\b", "team bench", text)
+    text = re.sub(r"\bin a losing (?:effort|game)\b", "in a loss", text)
+    text = re.sub(r"\bin a winning (?:effort|game)\b", "in a win", text)
+    text = re.sub(r"\bin any (?:single )?game\b", "in a game", text)
+    text = re.sub(
+        r"^how many (\d+)\+? (point|assist|rebound) performances (?:were there|did players have)\b",
+        r"how many performances \1+ \2s",
+        text,
+    )
+    text = re.sub(r"\b(top|bottom) (\d+) scoring performances\b", r"\1 \2 scoring games", text)
     text = re.sub(r"\b(?:while )?playing for\b", "for", text)
     text = re.sub(r"\bplaying (with|without)\b", r"\1", text)
     text = re.sub(r"\blast night\b", "yesterday", text)

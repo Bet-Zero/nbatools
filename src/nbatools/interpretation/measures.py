@@ -128,9 +128,50 @@ def allowed_measure(text: str):
     return text[: hit.start()] + hit[1] + text[hit.end() :], hit[1]
 
 
+def achievement_words(text: str) -> str:
+    """Keep the credited event distinct from the players or games containing one."""
+    if not {"double_double", "triple_double"}.intersection(text.split()):
+        return text
+    event = r"(?:double_double|triple_double)"
+    text = re.sub(
+        rf"\b(how many (?:total )?{event}) "
+        r"(?:were there|were (?:recorded|posted)|"
+        r"did (?:players|the league|the nba) (?:record|have))\b",
+        r"\1",
+        text,
+    )
+    text = re.sub(
+        rf"\bhow many games (?:had|featured|saw) (?:a )?({event})\b",
+        r"how many nba games 1+ \1",
+        text,
+    )
+    text = re.sub(rf"\bleague ?wide ({event})\b", r"league total \1", text)
+    if text.startswith("list games "):
+        text = re.sub(
+            r"\b(?:get|record|have|post) (?:his |their |the )?(first|last) "
+            rf"({event})\b",
+            r"\1 game 1+ \2",
+            text,
+        )
+    if re.search(r"\b(?:how many (?:players|(?:nba )?games|times)|list games)\b", text):
+        text = re.sub(
+            r"\b(?:have|had|has|record(?:ed)?|get|got|post(?:ed)?|made|notched) "
+            rf"(?:a )?({event})\b",
+            r"1+ \1",
+            text,
+        )
+    # Category means belong to a study. If a requested split was not
+    # recognized there, the flag's mean would give a different answer.
+    if re.search(rf"\baverag(?:e|ed|ing|es) (?:a )?{event}\b", text):
+        raise Unsupported("The requested split of category averages is unavailable.")
+    return text
+
+
 def canonicalize(text: str) -> str:
     # Scoreboards consume the noun ("last night's scores") first.
     text = re.sub(r"\bscores\b(?! (?:of|by)\b)", "scored", text)
+    text = re.sub(r"\bdefensive ratings\b", "defensive rating", text)
+    text = re.sub(r"(?<!at )\bleast (?=(?:points|pts)\b)", "fewest ", text)
     text = re.sub(
         r"\b(?:points|pts) (in (?:a |1 )?(?:single )?game )combined\b",
         r"combined points \1",
@@ -205,8 +246,8 @@ def canonicalize(text: str) -> str:
     )
     text = re.sub(
         r"\b(?:allow(?:ed|ing|s)?|conceded|gave up|give up|giving up) "
-        r"(?:the )?(fewest|most) (?:points|pts)\b",
-        r"\1 points allowed",
+        r"(?:the )?(fewest|most) (total )?(?:points|pts)\b",
+        r"\1 \2points allowed",
         text,
     )
     text = re.sub(
@@ -357,7 +398,7 @@ def extract_conditions(text: str, *, period: str | None = None):
     text = re.sub(
         rf"\b(?:score|scored|scoring) (?:(?:{COMPARISON}) )?{NUMBER}(?:\+| or more| or fewer)?"
         r"(?=$| (?:each|and|or(?! more| fewer)|in|on|with|without|against|vs|"
-        r"when|where|per|while|@[ac]\d+)\b)",
+        r"when|where|per|while|@end|@[ac]\d+)\b)",
         lambda m: m[0] + " pts",
         text,
     )

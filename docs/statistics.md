@@ -207,6 +207,19 @@ games. For role production, sum qualifying appearances within each team game
 before averaging. A team’s first or last games use the team schedule even when
 the participating players change.
 
+“When did the Bulls play the Knicks?” uses the meeting log. “Most points in a loss”
+ranks individual games, including ties. “Most points in losses” adds the
+points across losses. Bench scoring leaders are players unless the question
+asks for teams. Lower defensive ratings rank better. “Highest” still means
+the largest numerical rating.
+
+Averaging a double-double requires at least 10 per game in two of points,
+rebounds, assists, steals and blocks over the selected sample. A triple-double
+requires three. Counting achievements counts each qualifying player appearance.
+Asking how many players averaged a statistic tests each player's average before
+counting distinct players. Career team counts use distinct franchise IDs from
+covered appearances, including repeat stints once.
+
 ## Paired finals and groups
 
 Match reciprocal team records by game ID. Count each final once. In “how

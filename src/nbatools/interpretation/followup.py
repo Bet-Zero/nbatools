@@ -6,7 +6,7 @@ from pydantic import ValidationError
 
 from nbatools.data.identity.entity_resolution import player_identity_context
 from nbatools.engine.models import Last, Presence, Teams, Threshold, walk_conditions
-from nbatools.engine.study.models import StudyRequest
+from nbatools.engine.study.models import Games, StudyRequest, Summary
 from nbatools.interpretation.language import (
     Clarification,
     Unsupported,
@@ -18,9 +18,50 @@ from nbatools.interpretation.measures import canonicalize, extract_conditions
 from nbatools.interpretation.subjects import _RESERVED, opponent_id
 
 
+def _refine_study(previous, query, resolver):
+    """Apply an edit to one unambiguous source, preserving the qualifying calculation."""
+    source, *tail = previous.stages
+    if (
+        not isinstance(source, Games)
+        or source.window
+        or source.opposed
+        or source.grid
+        or source.bands
+        or source.subtotals
+        or len(tail) > 1
+        or tail
+        and (
+            not isinstance(tail[0], Summary)
+            or tail[0].source != source.name
+            or any(m.op != "distinct" for m in tail[0].metrics)
+        )
+    ):
+        raise Clarification("Which sample or comparison step should change?")
+    selection = source.selection()
+    changed, notes = refine(selection, query, resolver=resolver)
+    data = previous.model_dump()
+    stage = data["stages"][0]
+    stage.update(changed.model_dump(include={"player_ids", "season_type", "opponent_ids", "steps"}))
+    if changed.groups != selection.groups:
+        if any(s.rank and (s.rank.top or s.rank.within) for s in previous.stages):
+            raise Clarification("Group qualifying games or split the existing ranks?")
+        stage["by"] = changed.groups
+        if tail:
+            # A count by month needs the month in both the qualifying
+            # population and the final count, without changing its unit.
+            added = tuple(key for key in changed.groups if key not in selection.groups)
+            data["stages"][1]["by"] = tail[0].by + added
+    elif tail and re.search(r"\bby (\w+)$", normalize(query)):
+        raise Clarification("List the groups separately or count distinct groups?")
+    try:
+        return StudyRequest.model_validate(data), notes
+    except ValidationError as exc:
+        raise Clarification("That change conflicts with the qualifying sample.") from exc
+
+
 def refine(previous, query, *, resolver=player_id):
     if isinstance(previous, StudyRequest):
-        raise Clarification("Which sample or comparison step should change?")
+        return _refine_study(previous, query, resolver)
     if previous.matchup or previous.basis != "game":
         raise Unsupported("Edit the paired or event sample directly to keep its evidence scope.")
     text = question_words(normalize(query))

@@ -51,6 +51,12 @@ def frequency_question(text, parse):
         r"\b(?:put up|register|record|notch|reach|post)\b(?= (?:at |over |\d))", "have", body
     )
     body = re.sub(r"\babove (?=\d)", "over ", body)
+    body = re.sub(
+        r"\b(?:register|record|post|get|have|notch|finish with) "
+        r"(?:a )?((?:triple|double) doubles?)\b",
+        r"have 1+ \1",
+        body,
+    )
     # "30 points and 5 assists" tests both facts in each game. In "30
     # points when he had 5 assists" the latter defines the eligible games.
     event, *qualifiers = re.split(
@@ -144,6 +150,23 @@ def _frequency_study(q: PlayerGameRequest | StudyRequest, count: int | None):
     ][:count]
     if not events or any(isinstance(s, Logic) for s in q.steps):
         raise Clarification("Specify a single threshold or a set of required per-game thresholds.")
+    # Achievement flags are already 0/1 per appearance. Their mean is
+    # the fraction of games, not the category-averages milestone.
+    if (
+        len(events) == 1
+        and events[0].stat in {"double_double", "triple_double"}
+        and events[0].min_value == 1
+        and not events[0].strict_min
+        and events[0].max_value is None
+    ):
+        return PlayerGameRequest.model_validate(
+            q.model_dump()
+            | dict(
+                steps=[s for s in q.steps if s is not events[0]],
+                metric=events[0].stat,
+                calculation="average",
+            )
+        )
     measures, tests = [], []
     for event in events:
         key, checks = _checks(event)

@@ -12,10 +12,10 @@ from nbatools.data.identity.entity_resolution import (
     resolve_team,
 )
 from nbatools.data.identity.franchise import franchise_team_id
-from nbatools.data.identity.teammates import resolve_teammate
-from nbatools.interpretation.language import Clarification, Resolver, player_id
+from nbatools.data.identity.teammates import player_team_sides, resolve_teammate
+from nbatools.interpretation.language import GAME_DATES, Clarification, Resolver, player_id
 from nbatools.interpretation.logic import bind_owners, player_predicate
-from nbatools.interpretation.measures import ALIASES, METRICS
+from nbatools.interpretation.measures import ALIASES, METRICS, STAT
 
 _HISTORICAL = {
     "SEA": ("OKC", 1996, 2007),
@@ -180,6 +180,12 @@ def team_meetings(text: str) -> str:
         return text
     clubs = list(_club_mentions(text))
     if not clubs:
+        if GAME_DATES.match(text):
+            return re.sub(
+                r"\b(and|vs|versus) (.+?) (?:play(?:ed)? each other|head to head)\b",
+                r"against \2",
+                text,
+            )
         return re.sub(r"\bplay(?:ed)? each other\b", "head to head", text)
     if len(clubs) != 2:
         return text
@@ -188,6 +194,17 @@ def team_meetings(text: str) -> str:
     tail = text[right.end() :]
     if link in {"and", "and the", "&"} and re.match(r" each play(?:ed)?\b", tail):
         return text[: right.end()] + tail.removeprefix(" each")
+    if GAME_DATES.match(text) and link in {"and", "and the", "&"}:
+        event = re.match(
+            r" (?:(first|last|most recently) )?(?:play(?:ed)?|meet|met)\b"
+            r"(?: each other)?(?! separately)",
+            tail,
+        )
+        if event:
+            # Put the date selector before the opponent just as in
+            # "when did A last play B", preserving the remaining filters.
+            order = event[1] + " " if event[1] else ""
+            return text[: left.end()] + " " + order + "play " + right["name"] + tail[event.end() :]
     paired = "head to head" in text
     counted = re.search(r"\bhow many (?:times|games|meetings)\b", text) and (
         re.match(r" (?:play(?:ed)?|meet|met)\b(?! (?:each other|separately))", tail)
@@ -240,8 +257,8 @@ def _clubs(text: str, scope: Subjects, season: str, notes: list[str], end_season
         # franchise are visible. "On" alone may instead denote membership.
         action_link = re.search(
             r"(?<!\S)(?:play(?:s|ed|ing)?|fac(?:e|es|ed|ing)|met|meet|"
-            r"(?:score|scored|pts|ppg|!\d+) on|wins? over|"
-            r"(?:loss(?:es)?|lost|opp_pts) to|beat|defeated) (?:the )?$",
+            r"(?:score|scored|pts|ppg|have|had|has|!\d+) on|wins? over|"
+            r"(?:loss(?:es)?|lose|lost|opp_pts) to|beat|defeated) (?:the )?$",
             before,
         )
         location = re.search(r"\b(at|in) (?:the )?$", before)
@@ -252,12 +269,19 @@ def _clubs(text: str, scope: Subjects, season: str, notes: list[str], end_season
             and not mentions[1]["vs"]
             and re.match(r" (?:what|how many|show|did|the)\b", text[match.end() :])
         )
-        if action_link and not scope.teams and action_link[0].startswith(("pts on ", "ppg on ")):
+        if (
+            action_link
+            and not scope.teams
+            and action_link[0].startswith(("pts on ", "ppg on ", "have on ", "had on ", "has on "))
+        ):
             # Membership in "most points on the Knicks" differs from the
             # opposing side of "scored on the Knicks".
             if re.search(r"\b(?:who|players?)\b.*\b(?:score|scored)\b", before):
                 raise Clarification("Do you mean players scoring for this team or against it?")
             if not re.search(r"\b(?:which|what) teams?\b", before):
+                # Delay "points on a team" until the scorer's identity is
+                # known. A roster leaderboard has no single named scorer.
+                before = before[: action_link.start()] + action_link[0].split()[0] + " @scoring "
                 action_link = None
         if action_link and not match["vs"]:
             if comparison:
@@ -267,6 +291,8 @@ def _clubs(text: str, scope: Subjects, season: str, notes: list[str], end_season
             before = before[: action_link.start()]
             if link in {"beat", "defeated"}:
                 before += "wins "
+            elif link == "lose":
+                before += "losses "
             elif re.search(r" (?:on|over|to) ", action_link[0]):
                 before += link + " "
         elif (
@@ -343,10 +369,15 @@ def _clubs(text: str, scope: Subjects, season: str, notes: list[str], end_season
 
 def opponent_id(name, request, notes):
     """Use the same season-sensitive franchise rules for a contextual edit."""
+    return club_id(name, request.season, request.end_season, notes)
+
+
+def club_id(name, season, end_season, notes):
+    """Resolve exactly one franchise, rejecting unconsumed modifiers."""
     scope = Subjects()
-    remaining = _clubs("against " + name, scope, request.season, notes, request.end_season)
+    remaining = _clubs("against " + name, scope, season, notes, end_season)
     if remaining or scope.teams or len(scope.opponents) != 1:
-        raise Clarification("Name a single NBA opponent.")
+        raise Clarification("Name a single NBA team.")
     return franchise_team_id(scope.opponents[0])
 
 
@@ -446,6 +477,40 @@ def subjects(
     if end_season:
         season = None
     text, names = _mentions(text, resolver, scope, season, competition)
+    if (
+        len(names) == 2
+        and not scope.teams
+        and re.search(r"\b(?:list games|how many games)\b", text)
+    ):
+        text = re.sub(r"@0 (?:play|meet|face) @1\b", "@0 against @1", text)
+    if "@scoring" in text:
+        marker = ""
+        if names and re.search(
+            r"@\d+ .*?\b(?:pts|ppg|have|had|has) @scoring|"
+            r"@scoring (?:by |did |does |has )?@\d+\b",
+            text,
+        ):
+            if len(names) != 1 or len(scope.teams) != 1 or end_season:
+                raise Clarification("Do you mean scoring for this team or against it?")
+            club = scope.teams[0]
+            sides = (
+                player_team_sides(names[0][0], club, season, competition)
+                if resolver is player_id
+                else set()
+            )
+            if len(sides) > 1:
+                raise Clarification("This player played for and against that team. Which side?")
+            if not sides and resolver is player_id:
+                raise Clarification("Do you mean scoring for this team or against it?")
+            if "team" not in sides:
+                if scope.opponents:
+                    raise Clarification("Which team should be the opponent?")
+                scope.opponents.append(scope.teams.pop())
+                marker = "@opponents" if "@recent" in text else ""
+                notes.append("Scoring against the named team.")
+            else:
+                notes.append("Scoring as a member of the named team.")
+        text = " ".join(text.replace("@scoring", marker).split())
     if len(names) == 1 and scope.teams:
         text = re.sub(
             r"\bwith @0 (?:compared (?:to|with)|vs|versus|and) without (?:him|them)\b",
@@ -480,9 +545,15 @@ def subjects(
     if (
         not lineup
         and not scope.teams
-        and len(names) == 2
+        and len(names) >= 2
         and "head to head" not in text
-        and (pair := re.match(r"^(?:compare )?@0 (?:vs|versus) @1(?= )", text))
+        and (
+            pair := re.match(
+                rf"^(?:compare )?((?:(?:(?:average|total) )?{STAT}(?: for)? )?)"
+                r"(@0(?: (?:vs|versus) @\d+)+)(?= |$)",
+                text,
+            )
+        )
         and (
             pair[0].startswith("compare ")
             or not text[pair.end() :].startswith((" playing", " as ", " played"))
@@ -490,10 +561,14 @@ def subjects(
     ):
         # A leading pair followed by measures asks for separate samples.
         # "A PPG vs B" and "A against B" still require B as an opponent.
-        if names[0][0] == names[1][0]:
-            raise Clarification("Choose two different players.")
-        text = "compare @0 and @1" + text[pair.end() :]
+        mentions = re.findall(r"@\d+", pair[0])
+        if len({names[int(m[1:])][0] for m in mentions}) != len(mentions):
+            raise Clarification("Choose different players for the comparison.")
+        text = "compare " + " and ".join(mentions) + " " + pair[1] + text[pair.end() :]
+        text = " ".join(text.split())
         notes.append("Separate player appearances. Add head to head for opposing games.")
+    elif len(re.findall(r"\b(?:vs|versus) @\d+", text)) > 1:
+        raise Clarification("Compare each player's stats or require specific opposing players?")
     if lineup:
         scope.team = True
         scope.players = [pid for pid, _ in names]

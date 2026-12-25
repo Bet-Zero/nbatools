@@ -10,6 +10,7 @@ from nbatools.interpretation.calendar import extract_calendar
 from nbatools.interpretation.context import _PERIOD
 from nbatools.interpretation.language import Clarification, Unsupported
 from nbatools.interpretation.measures import METRICS, STAT, canonicalize, extract_game_floor
+from nbatools.interpretation.plans import distinct_count
 from nbatools.interpretation.study_words import (
     PERIOD_WORDS,
     SPLIT,
@@ -275,6 +276,26 @@ def _grouped_cutoffs(words, calendar, minimum):
     ]
 
 
+def _milestone_scope(words, calendar, notes):
+    """Keep the qualifying sample for an average across box categories."""
+    from nbatools.interpretation.subjects import club_id
+
+    words = re.sub(r"\b(home|road|away) games\b", r"\1", words)
+    relation = re.search(
+        rf"\b(?:double|triple)_double(?: (?:in )?(?:{SPLIT}))?"
+        rf" (?P<link>against|vs|versus|for|on) (?:the )?(?P<club>.+?)"
+        rf"(?P<split> (?:in )?(?:{SPLIT}))?$",
+        words,
+    )
+    if not relation:
+        return words, calendar
+    team = club_id(relation["club"], calendar["season"], calendar["end_season"], notes)
+    side = "team_ids" if relation["link"] in {"for", "on"} else "opponent_ids"
+    return words[: relation.start("link")].strip() + (relation["split"] or ""), calendar | {
+        side: [team]
+    }
+
+
 def _metrics(words, calendar, minimum):
     words = re.sub(r"\b(?:in|during)\s+by standard deviation\b", "by standard deviation", words)
     words = re.sub(r"\b(?:in|during) with percentiles?\b", "with percentiles", words)
@@ -330,17 +351,26 @@ def _metrics(words, calendar, minimum):
             compute=[dict(id="ratio", op="ratio", args=totals)],
         )
 
-    if re.fullmatch(
-        r"(?:who|which players|players) (?:averaged|averaging|average) a triple_double", body
+    if milestone := re.fullmatch(
+        r"(who|which players?|players|how many players) (?:who |that )?"
+        r"(?:(?:has|have|is|are|were|was) )?(?:averages?|averaged|averaging) (?:a )?"
+        r"(double_double|triple_double)",
+        body,
     ):
+        # An average milestone tests the full sample's category means.
+        # Averaging the per-appearance flag would measure its frequency.
+        required = 2 if milestone[2] == "double_double" else 3
         stats = ["avg_" + k for k in ("pts", "reb", "ast", "stl", "blk")]
         tests = [dict(column=k, op="ge", value=10) for k in stats]
-        return build(
+        qualifying = build(
             stats,
             "categories",
             compute=[dict(id="categories", op="count_if", tests=tests)],
-            having=[dict(column="categories", op="ge", value=3)],
+            having=[dict(column="categories", op="ge", value=required)],
         )
+        if milestone[1] == "how many players":
+            qualifying.append(distinct_count(me, "player"))
+        return qualifying
     with_rate = body.endswith(" and pts per minutes")
     if with_rate:
         body = body.removesuffix(" and pts per minutes")
@@ -674,7 +704,13 @@ def _named_measure(words, calendar, minimum, resolver):
         r"(?:the )?(?:league average|personal (?:average|baseline)))"
     )
     outcome = rf"(?: (?:in )?(?:{SPLIT}))?"
-    if m := re.fullmatch(rf"({expr}) for (.+?)({outcome})", words):
+    if m := re.fullmatch(
+        rf"(?:did |does )?(.+?) (?:averages?|averaged|averaging) (?:a )?"
+        rf"(double_double|triple_double)({outcome})",
+        words,
+    ):
+        name, body = m[1], "players averaged a " + m[2] + m[3]
+    elif m := re.fullmatch(rf"({expr}) for (.+?)({outcome})", words):
         name, body = m[2], m[1] + m[3]
     elif m := re.fullmatch(rf"(.+?) ({expr}{outcome})", words):
         name, body = m[1], m[2]
@@ -763,6 +799,64 @@ def _league(words, calendar, minimum, notes):
     ), tuple(notes)
 
 
+def team_history(text, resolver):
+    """Group actual appearances by franchise, keeping separate stints together."""
+    header = re.match(
+        r"^(how many|which|what|list|show)(?: the)? (?:different |distinct |unique )?"
+        r"(teams?|clubs?|franchises?) ",
+        text,
+    )
+    if not header:
+        return None
+    relation = (
+        r"(?:play(?:ed)?(?: (?:for|with|on|against))?|appear(?:ed)? (?:for|with|on)|"
+        r"face[ds]?|beat|defeat(?:ed)?|lose to|lost to)"
+    )
+    clause = text[header.end() :]
+    if not re.search(rf"\b{relation}\b", clause):
+        return None
+    notes = []
+    historical = header[2].endswith("s") and not clause.startswith("does ")
+    words, calendar = extract_calendar(clause, notes, [], historical=historical)
+    match = re.fullmatch(
+        rf"(?:has |have |did |does )?(.+?) ({relation})"
+        r"(?: (?:during|in|over|across)(?: his| their| the)?)?",
+        words,
+    )
+    if not match:
+        # Leave ordinary team comparisons with an explicit opposing team
+        # to the main grammar. Don't turn a count of clubs into appearances.
+        if header[1] == "how many" and re.search(r"\bplay(?:ed)? (?:for|against|on)\b", words):
+            raise Clarification("Which franchises and seasons should be counted?")
+        return None
+    from nbatools.data.identity.entity_resolution import resolve_team
+    from nbatools.interpretation.subjects import club_id
+
+    name, action = match[1].removeprefix("the "), match[2]
+    side = "team" if action.endswith((" for", " with", " on")) else "opponent"
+    if side == "opponent" and resolve_team(name).is_confident:
+        subject = "team"
+        team = club_id(name, calendar["season"], calendar["end_season"], notes)
+        ids = {"team_ids": [team]}
+    else:
+        subject = "player"
+        ids = {"player_ids": [_identity(name, resolver)]}
+    steps = []
+    if action in {"beat", "defeat", "defeated", "lost to", "lose to"}:
+        steps = [dict(wl="L" if action.endswith(" to") else "W")]
+    clubs = _sample(
+        "clubs", calendar, ["games"], subject=subject, by=[subject, side], steps=steps, **ids
+    )
+    stages = [clubs]
+    notes.append("Each franchise counts once, using appearances in the covered seasons.")
+    if header[1] == "how many":
+        stages.append(distinct_count("clubs", side, by=[subject], label="teams"))
+    try:
+        return StudyRequest(version="2", stages=stages), tuple(notes)
+    except ValidationError as exc:
+        raise Clarification("Which player's teams and seasons should be counted?") from exc
+
+
 def study_line(text, resolver):
     """Only claim a whole analysis. Specialized existing syntax stays on its prior path."""
     from nbatools.interpretation.records import record_line
@@ -776,7 +870,7 @@ def study_line(text, resolver):
         r"gains?|increases?|difference|change|ratio|rest advantage|improvements?|went up|"
         r"improved|increased|raised|rose|regular season.*(?:playoffs?|postseason)|"
         r"averaged more .+ than|(?:playoffs?|postseason).*regular season|"
-        r"triple double|(?:was|is) out|averag(?:e|ed|ing) .+ or|head to "
+        r"(?:double|triple) double[s]?|(?:was|is) out|averag(?:e|ed|ing) .+ or|head to "
         r"head|defenses|offenses|stretch|appearances?|running|reach|reaching|team "
         r"games|team (?:first|last)|career games?|calendar days|reached|hit|crossing|crossed|"
         r"(?:before|through|after|from) "
@@ -798,6 +892,8 @@ def study_line(text, resolver):
         )
         if stages is None:
             words, calendar, minimum = _scope(canonical, notes)
+            if re.search(r"\baverag(?:e|ed|es|ing) (?:a )?(?:double|triple)_double\b", words):
+                words, calendar = _milestone_scope(words, calendar, notes)
             if league := _league(words, calendar, minimum, notes):
                 return league
             if m := re.fullmatch(
@@ -806,6 +902,8 @@ def study_line(text, resolver):
             ):
                 if re.search(r"\bhow many (?:games|times)\b", words):
                     return None
+                if any(re.search(r"\b(?:and|vs|versus|against)\b", name) for name in m.groups()):
+                    raise Clarification("Which two players should be compared head to head?")
                 players = [_identity(name, resolver) for name in m.groups()]
                 stages = [
                     _sample(

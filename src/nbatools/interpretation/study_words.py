@@ -169,8 +169,8 @@ def analysis_words(canonical):
     )
     text = re.sub(r"\b(and|or) result\b", r"\1 outcome", text)
     text = re.sub(
-        r"\b(?:put up|had|posted) (?:a )?triple_double averages?\b",
-        "averaged a triple_double",
+        r"\b(?:put up|had|posted) (?:a )?(double_double|triple_double) averages?\b",
+        r"averaged a \1",
         text,
     )
     text = re.sub(

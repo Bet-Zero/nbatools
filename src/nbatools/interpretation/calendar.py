@@ -206,7 +206,7 @@ def extract_calendar(text: str, notes: list[str], game_ids: list[str], *, histor
             raise Clarification("Check the season or game IDs.")
         span = span or (min(years), max(years))
     if not span and historical:
-        notes.append(f"Season comparisons use available history from {EARLIEST_SEASON}.")
+        notes.append(f"Using available history from {EARLIEST_SEASON}.")
         span = int(EARLIEST_SEASON[:4]), latest
     if not span:
         notes.append(f"Default season: {int_to_season(latest)}.")

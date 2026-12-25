@@ -121,6 +121,24 @@ def shares_side(
         return False
 
 
+def player_team_sides(player_id: int, team: str, season: str, competition: str) -> set[str]:
+    """Evidence for either reading of an ambiguous club, independent of box values."""
+    from nbatools.data.game_logs import load_player_games_for_seasons
+
+    try:
+        games = load_player_games_for_seasons([season], competition)
+    except (ValueError, FileNotFoundError):
+        return set()
+    if games.empty or "player_id" not in games:
+        return set()
+    rows = games.loc[games.player_id.astype(str).eq(str(player_id))]
+    return {
+        side
+        for side, prefix in (("team", ""), ("opponent", "opponent_"))
+        if team_value_mask(rows, team, prefix=prefix).any()
+    }
+
+
 def _same_side_rows(team, player, season, start_season, end_season, season_type):
     """Rows of the team's players, or of the player's teammates, in the seasons."""
     from nbatools.data.game_logs import load_player_games_for_seasons

@@ -3,7 +3,7 @@
 import re
 from dataclasses import dataclass, field
 
-from nbatools.interpretation.language import Clarification, Unsupported, unique
+from nbatools.interpretation.language import GAME_DATES, Clarification, Unsupported, unique
 from nbatools.interpretation.measures import STAT
 from nbatools.interpretation.situations import extract_situations
 
@@ -70,11 +70,40 @@ _SITUATION = re.compile(
 )
 
 
+_SEASON = r"(?:(?:19|20)\d\d(?:-\d\d)?|(?:this|last|previous) season)"
+
+
+def dated_games(text):
+    """A leading date question requests games. In 'record when' it introduces a predicate."""
+    prefix = GAME_DATES.match(text)
+    if not prefix:
+        return text, False
+    clause = text[prefix.end() :]
+    # A series was won on its clincher. Winning *in* the Finals can mean
+    # any game of that round, so require the series as the direct object.
+    if series := re.fullmatch(
+        rf"(.+?) (win|lose|won|lost) (?:the )?({_SEASON} )?(?:nba )?"
+        rf"(conference finals|finals|title|championship)((?: in)? {_SEASON})?",
+        clause,
+    ):
+        result = "clincher wins" if series[2] in {"win", "won"} else "opponent clincher losses"
+        stage = "conference finals" if series[4] == "conference finals" else "finals"
+        clause = f"{series[1]} {result} {series[3] or ''}{stage}{series[5] or ''}"
+    if event := re.search(
+        r"\b(first|last|most recently) (play|meet|face|beat|lose to|score|record|get|have)\b",
+        clause,
+    ):
+        order = "first" if event[1] == "first" else "last"
+        # Select the first or last match after applying opponent and event filters.
+        clause = f"{order} game " + clause[: event.start()] + clause[event.start(2) :]
+    return "list games " + clause, True
+
+
 def winner_question(text: str) -> str:
     """The series winner won its clincher. A numbered game has a different winner test."""
     if re.search(r"\b(?:mvp|most valuable player)\b", text):
         raise Unsupported("The game records do not establish award winners.")
-    season = r"(?:(?:19|20)\d\d(?:-\d\d)?|(?:this|last|previous) season)"
+    season = _SEASON
     text = re.sub(
         rf"^(?:who (?:were|are) (?:the )?)?({season} )?(?:nba )?"
         rf"(?:champions?|champs|finals winners?)( (?:in )?{season})?$",

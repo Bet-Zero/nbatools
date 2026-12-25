@@ -54,7 +54,9 @@ def verify_meaning(text: str, request: PlayerGameRequest | StudyRequest) -> None
         w.mode == "first" for w in windows
     ):
         raise Clarification("Which games should be selected first?")
-    for dimension in re.findall(r"\bby (month|venue|opponent|role|season|round)\b", text):
+    for dimension in re.findall(
+        r"\bby (month|venue|opponent(?! (?:ppg|points|scoring)\b)|role|season|round)\b", text
+    ):
         if dimension not in groups:
             raise Clarification(f"Which sample should be grouped by {dimension}?")
     if re.search(r"\b(?:bench|starters?|reserves?)\b", text) and "role" not in groups:
@@ -92,6 +94,35 @@ def _rank(request, column):
         return dict(column=column, order=request.rank, top=request.limit)
     if request.limit:
         raise Clarification("Choose a ranking direction for the result limit.")
+
+
+def distinct_count(source, column, *, by=(), label=None):
+    """Count entities only after the source has qualified the right groups."""
+    return dict(
+        name="counts",
+        kind="summary",
+        source=source,
+        by=by,
+        metrics=[dict(id=label or column + "s", op="distinct", column=column)],
+    )
+
+
+def count_stat_lines(request):
+    """Test the existing stat line on each player or team before counting."""
+    line = request.analysis
+    if request.groups != (request.subject,) or line.within or line.top:
+        raise Clarification("Count qualifying subjects across the sample or within each group?")
+    if not line.having:
+        raise Clarification("Which average or total must the players or teams reach?")
+    sample = dict(
+        **_source(request),
+        name="qualifying",
+        kind="games",
+        by=request.groups,
+        steps=request.steps,
+        **line.model_dump(include={"measures", "minimums", "having"}),
+    )
+    return StudyRequest(version="2", stages=[sample, distinct_count("qualifying", request.subject)])
 
 
 def first_games(request, steps, cut, *, career=False, measures=None):

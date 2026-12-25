@@ -20,6 +20,7 @@ from nbatools.interpretation.measures import (
     canonicalize,
     extract_conditions,
 )
+from nbatools.interpretation.plans import count_stat_lines
 from nbatools.interpretation.sequences import extract_window
 from nbatools.statistics.stat_lines import MEASURES
 
@@ -140,7 +141,7 @@ def stat_line_cue(text):
     return re.search(
         r"\b(?:stat lines?|include|including|win_pct and|and win_pct|"
         rf"(?:per|within each|for each|on each) (?:{_DIMENSION})|"
-        rf"(?:{_AVERAGE}) (?:({COMPARISON}) )?{NUMBER}\+? {STAT}|"
+        rf"(?:{_MODE}) (?:({COMPARISON}) )?{NUMBER}\+? {STAT}|"
         rf"(?:{_MODE}) {STAT} (?:and )?(?:(?:{_MODE}) )?{STAT})\b",
         text,
     )
@@ -215,6 +216,40 @@ def _qualified_board(text):
     return None
 
 
+def _aggregate_words(text):
+    """Preserve the difference between a full sample and a threshold per appearance."""
+    text = re.sub(r"\b(players|teams) (?:that|who) (?=averag)", r"\1 ", text)
+    text = re.sub(
+        rf"\b({NUMBER}) ({STAT}) or (more|fewer)\b(?! than)",
+        lambda m: ("at least" if m[3] == "more" else "at most") + f" {m[1]} {m[2]}",
+        text,
+    )
+    text = re.sub(
+        rf"^(how many (?:players|teams)) (?:had|scored) "
+        rf"(?=(?:(?:{COMPARISON}) )?{NUMBER}\+? (?:pts per game|ppg)\b)",
+        r"\1 averaged ",
+        text,
+    )
+    # A season-sized credit count can resemble a calendar year. Infer a
+    # total only with a clear sample, never for an explicit game condition.
+    head = r"^(who|(?:(?:which|how many) )?(?:players|teams))"
+    if re.search(r"\b(?:\d{4}-\d{2}|career|this season|last season)\b", text) and not re.search(
+        r"\b(?:game|when|where|streak|per)\b", text
+    ):
+        text = re.sub(
+            rf"{head} (?:had|recorded|scored(?= (?:(?:{COMPARISON}) )?\d+\+? pts\b)) "
+            rf"(?=(?:(?:{COMPARISON}) )?\d{{4,}}\+? {STAT}\b)",
+            r"\1 total ",
+            text,
+        )
+    text = re.sub(
+        rf"{head} (?:had |recorded )?((?:(?:{COMPARISON}) )?{NUMBER}\+?) total ({STAT})\b",
+        r"\1 total \2 \3",
+        text,
+    )
+    return text
+
+
 def stat_line(text):
     """Return None unless a stat-line cue warrants taking ownership of the question."""
     if re.search(r"\b(?:for|of) (?:each|every) (?:player|team)\b", text):
@@ -230,10 +265,17 @@ def stat_line(text):
     if not population and not re.match(r"^(?:top|bottom) \d+ ", text):
         return None
     text = line_words(text)
+    text = _aggregate_words(text)
     text = re.sub(r"^((?:top|bottom) \d+ (?:players |teams )?)in ", r"\1", text)
     if qualified := _qualified_board(text):
         return _read_line(qualified, qualified=True)
     if population and stat_line_cue(text):
+        if re.match(r"^how many (?:players|teams) ", text):
+            request, notes = _read_line(text.removeprefix("how many "))
+            try:
+                return count_stat_lines(request), notes
+            except ValidationError as exc:
+                raise Unsupported("This stat line cannot be used to qualify a count.") from exc
         return _read_line(text)
     # An explicit aggregate leaderboard uses analytical ranks
     # including ties. Leave other single-stat syntax (identities, periods,
@@ -256,7 +298,22 @@ def stat_line(text):
 
 def _read_line(text, *, game_ids=None, attributes=None, game_filters=None, qualified=False):
     notes = []
+    # Keep bounded credit amounts separate from year tokens, just as
+    # other grammars extract game minimums before the calendar.
+    amounts = []
+
+    def hold(match):
+        if re.fullmatch(r"(?:19|20)\d\d", match[2]):
+            if not match[1] and not match[3]:
+                raise Clarification("Should that total be reached exactly or used as a minimum?")
+            amounts.append(match[0])
+            return f"@amount{len(amounts) - 1}"
+        return match[0]
+
+    if "total" in text.split():
+        text = AGGREGATE_TEST.sub(hold, text)
     text, calendar = extract_calendar(text, notes, game_ids or [])
+    text = re.sub(r"@amount(\d+)", lambda m: amounts[int(m[1])], text)
     text = re.sub(r"\b(?:at home|on the road)\b", lambda m: m[0].split()[-1], text)
     conditions = []
     if attributes:
