@@ -60,7 +60,7 @@ function subjectOf(text: string, data: Identities) {
   return best;
 }
 
-function teammates(data: Identities, who: Identity) {
+export function teammates(data: Identities, who: Identity) {
   const club = who.abbr ?? (who.clubs?.length === 1 ? who.clubs[0] : undefined);
   if (!club) return [];
   const options = data.split_options?.[club];

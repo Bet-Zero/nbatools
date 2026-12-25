@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { GameRequest, GameResult, Identity } from "../../api/search";
 import { useIdentities } from "../builder/inputs";
-import { competitions, outcomes, SeasonChoice, Segments } from "./Controls";
+import { Segments, SeasonChoice } from "./Controls";
+import { competitions, outcomes } from "./choices";
 import EntityPicker from "./EntityPicker";
 import QuickForm from "./QuickForm";
 import { QuickMeasures } from "./SplitMeasures";

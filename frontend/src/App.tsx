@@ -1,4 +1,6 @@
 import SearchBrand from "./components/SearchBrand";
+import GuidedSearch from "./components/guided/GuidedSearch";
+import { restore, type Choices } from "./components/guided/question";
 import GuidedTransfer from "./components/GuidedTransfer";
 import { useGuidedTransfer, withoutClause } from "./hooks/useGuidedTransfer";
 import Research from "./components/explore/Research";
@@ -59,6 +61,11 @@ export default function App() {
   const [saving, setSaving] = useState<Question | null>(null);
   const [loaded, setLoaded] = useState<SavedQuery | null>(null);
   const history = useQueryHistory();
+  const [guided, guide] = useState(false);
+  const [compactForm, setCompactForm] = useState<{
+    initial?: Choices;
+    revision: number;
+  }>({ revision: 0 });
   const [pair, setPair] = useState(false);
   const [builder, setBuilder] = useState(false);
   const [forms, setForms] = useState<Draft[]>([]);
@@ -131,7 +138,30 @@ export default function App() {
     requestAnimationFrame(() => input.current?.focus());
   }
 
+  function openGuided(request?: ResolvedRequest) {
+    const initial = request && !isStudy(request) ? restore(request) : undefined;
+    if (request && !initial) return openForm(request);
+    if (initial)
+      setCompactForm((prev) => ({ initial, revision: prev.revision + 1 }));
+    else if (compactForm.initial)
+      setCompactForm((prev) => ({ revision: prev.revision + 1 }));
+    setPair(false);
+    setBuilder(true);
+    guide(true);
+  }
+  function leaveGuided() {
+    if (changing) {
+      transfer.reset();
+      retain(undefined);
+      cancel();
+      setBuilder(!!source && "request" in source);
+    } else {
+      setLoaded(null);
+      loadDraft(draft);
+    }
+  }
   function openForm(target: Editor | ResolvedRequest) {
+    guide(false);
     const mode =
       typeof target === "string" ? target : isStudy(target) ? "study" : "game";
     // Keep the visible form first for keyboard focus. Only an explicit request
@@ -156,7 +186,7 @@ export default function App() {
   }
 
   function editSearch(
-    target: Editor | ResolvedRequest = "game",
+    target: Editor | ResolvedRequest | "guided" = "guided",
     independent = false,
   ) {
     transfer.reset();
@@ -167,9 +197,13 @@ export default function App() {
       reset();
       retain(undefined);
     }
-    openForm(target);
+    if (target === "guided") openGuided();
+    else if (typeof target === "string") openForm(target);
+    else openGuided(target);
     requestAnimationFrame(() => {
-      controls.current?.querySelector("select")?.focus({ preventScroll: true });
+      controls.current
+        ?.querySelector<HTMLElement>(".guideTop h2, select")
+        ?.focus({ preventScroll: true });
       controls.current?.scrollIntoView?.({ block: "start" });
     });
   }
@@ -392,8 +426,12 @@ export default function App() {
           )
         }
         query={
-          <div ref={controls} className={styles.controls}>
-            {changing && (
+          <div
+            ref={controls}
+            className={styles.controls}
+            data-guided={(guided && builder && !current) || undefined}
+          >
+            {changing && !guided && (
               <div className="handoff">
                 <b>Editing a copy</b>{" "}
                 <button
@@ -450,17 +488,6 @@ export default function App() {
             )}
             {!compact && !board && !research && (
               <div className={styles.actions} data-home={!current && !builder}>
-                {builder && !changing && (
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      setLoaded(null);
-                      loadDraft(draft);
-                    }}
-                  >
-                    Ask a question
-                  </Button>
-                )}
                 {!current && !builder && (
                   <button
                     className={styles.guide}
@@ -473,17 +500,6 @@ export default function App() {
                     <Icon name="sliders" size={16} />
                     Guided search
                   </button>
-                )}
-                {builder && !current && !changing && (
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      setLoaded(null);
-                      editSearch(comparing ? "game" : "study");
-                    }}
-                  >
-                    {comparing ? "Game builder" : "Compare & calculate"}
-                  </Button>
                 )}
                 {current && (
                   <Button size="sm" onClick={() => editSearch(current.request)}>
@@ -516,55 +532,96 @@ export default function App() {
                 )}
               </div>
             )}
-            {builder &&
-              !current &&
-              !comparing &&
-              !pair &&
-              !changing &&
-              !pendingTransfer && (
-                <div className="explore starters">
-                  {["Player", "Team", "Leaders"].map((name, i) => (
-                    <button
-                      key={name}
-                      onClick={() => {
-                        const subject = i === 1 ? "team" : "player";
-                        transfer.reset();
-                        openForm({
-                          ...newRequest(),
-                          subject,
-                          group_by: subject,
-                          rank: i === 2 ? "desc" : null,
-                        });
-                      }}
-                    >
-                      {name}
-                    </button>
-                  ))}
-                </div>
-              )}
+            {guided && builder && !current && (
+              <div className="guideTop guideWrap">
+                <h2 tabIndex={-1}>Guided search</h2>
+                <button type="button" onClick={leaveGuided}>
+                  {changing ? "Back to answer" : "Back to typing"}
+                  <Icon name="expand" size={14} />
+                </button>
+              </div>
+            )}
             {builder && !current && !changing && draft.trim() && (
               <GuidedTransfer
                 transfer={transfer}
                 draft={draft}
-                open={openForm}
+                open={openGuided}
                 revise={(text) => {
                   loadDraft(text);
                   if (text !== draft) preserve(draft);
                 }}
               />
             )}
-            {builder && !current && !changing && !pendingTransfer && (
-              <Button
-                size="sm"
-                onClick={() => {
-                  transfer.reset();
-                  setPair(!pair);
-                }}
-              >
-                {pair ? "Return to builder" : "Team matchups"}
-              </Button>
-            )}
+            {builder &&
+              !guided &&
+              !current &&
+              !changing &&
+              !pendingTransfer && (
+                <nav className="advancedNav" aria-label="Advanced research">
+                  <button
+                    onClick={() => {
+                      transfer.reset();
+                      setPair(false);
+                      guide(true);
+                    }}
+                  >
+                    <Icon name="back" size={15} />
+                    Guided search
+                  </button>
+                  <button onClick={leaveGuided}>Ask a question</button>
+                  <button
+                    onClick={() => {
+                      setLoaded(null);
+                      editSearch(comparing || pair ? "game" : "study");
+                    }}
+                  >
+                    {comparing || pair ? "Game builder" : "Compare & calculate"}
+                  </button>
+                  {!pair && (
+                    <button
+                      onClick={() => {
+                        transfer.reset();
+                        setPair(true);
+                      }}
+                    >
+                      Team matchups
+                    </button>
+                  )}
+                </nav>
+              )}
             <div inert={pendingTransfer || undefined} hidden={pendingTransfer}>
+              {[undefined, compactForm.initial].map((initial, index) =>
+                index === 1 && !initial ? null : (
+                  <Activity
+                    key={index}
+                    mode={
+                      builder &&
+                      guided &&
+                      !current &&
+                      !!initial === !!compactForm.initial
+                        ? "visible"
+                        : "hidden"
+                    }
+                  >
+                    <GuidedSearch
+                      key={initial ? compactForm.revision : 0}
+                      initial={initial}
+                      onEdit={changing ? cancel : reset}
+                      editing={changing}
+                      busy={busy}
+                      cancel={leaveGuided}
+                      asText={useText}
+                      run={runGuided}
+                      advanced={(target) => {
+                        if (target === "pair") {
+                          guide(false);
+                          setPair(true);
+                        } else openForm(target);
+                      }}
+                    />
+                  </Activity>
+                ),
+              )}
               {builder && !current && pair && (
                 <PairEditor onText={useText} busy={busy} run={runGuided} />
               )}
@@ -572,7 +629,7 @@ export default function App() {
                 <Activity
                   key={mode + revision}
                   mode={
-                    builder && !pair && !current && index === 0
+                    builder && !guided && !pair && !current && index === 0
                       ? "visible"
                       : "hidden"
                   }

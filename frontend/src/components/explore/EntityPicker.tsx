@@ -12,6 +12,7 @@ export default function EntityPicker({
   retry,
   omit,
   team = false,
+  compact = false,
 }: {
   label: string;
   selected?: Identity;
@@ -20,6 +21,7 @@ export default function EntityPicker({
   retry: () => void;
   omit?: number;
   team?: boolean;
+  compact?: boolean;
 }) {
   const [text, type] = useState("");
   const query = normalize(text).replace(/[.’']/g, "");
@@ -34,8 +36,9 @@ export default function EntityPicker({
   return (
     <div className="entityPicker">
       <label>
-        {label}
+        {!compact && label}
         <input
+          aria-label={label}
           type="search"
           ref={(el) =>
             el?.setCustomValidity(
@@ -72,7 +75,7 @@ export default function EntityPicker({
       ) : !matches.length ? (
         <small role="status">No matches for this season.</small>
       ) : (
-        (!selected || text) && (
+        ((!selected && !compact) || text) && (
           <div
             className="personOptions"
             role="group"

@@ -2,7 +2,8 @@ import { useState } from "react";
 import type { StudyRequest, Stage, Test } from "../../api/study";
 import { describeStage, shapes, readable, changed } from "../../lib/studies";
 import QuickForm from "./QuickForm";
-import { SeasonChoice, Segments, competitions } from "./Controls";
+import { SeasonChoice, Segments } from "./Controls";
+import { competitions } from "./choices";
 
 type Props = {
   initial: StudyRequest;

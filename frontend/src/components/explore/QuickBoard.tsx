@@ -14,7 +14,8 @@ import { isFraction, labels, resultFilter, withOutcome } from "./split";
 import { keyFor, floorLabels } from "../../lib/statLines";
 import { canUseLine } from "./measureChanges";
 import QuickForm from "./QuickForm";
-import { Segments, SeasonChoice, competitions, outcomes } from "./Controls";
+import { Segments, SeasonChoice } from "./Controls";
+import { competitions, outcomes } from "./choices";
 import { QuickMeasures } from "./SplitMeasures";
 type Props = {
   result: GameResult;
