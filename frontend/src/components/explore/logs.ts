@@ -6,6 +6,7 @@ import { canPairLogs, matchingLog, rememberLog } from "../../api/logCache";
 import { budgetError } from "../../lib/answerLink";
 import { gameValue } from "../../lib/gameOrder";
 import type { Game, GameResult, ResultRow } from "../../api/search";
+export const logPageSize = 50;
 export type SampleRow = {
   row: ResultRow;
   result: GameResult;
@@ -29,6 +30,7 @@ export function logReader(parent: GameResult) {
     signal: AbortSignal,
     saved?: Game[],
     progress?: (batch: Game[]) => void,
+    pause?: (count: number) => boolean,
   ) => {
     const peer =
       item.result === parent
@@ -42,7 +44,7 @@ export function logReader(parent: GameResult) {
       saved?.length ||
       !canPairLogs(item.result, peer)
     )
-      return loadGames(item, signal, saved, progress);
+      return loadGames(item, signal, saved, progress, undefined, pause);
     signal.throwIfAborted();
     if (!pending) {
       const related = matchingLog(peer, peer.rows[0]) ? undefined : peer;
@@ -81,8 +83,10 @@ export async function loadGames(
   saved: Game[] = [],
   onProgress?: (verified: Game[]) => void,
   peer?: GameResult,
+  pause?: (count: number) => boolean,
 ) {
-  // Only expose the final, complete sample to tables, charts and exports.
+  // A verified prefix may be shown in chronological order. Only a complete
+  // sample can enter the reusable log cache, charts, filters or exports.
   signal.throwIfAborted();
   const prior = !saved.length && matchingLog(result, row);
   if (prior) return prior;
@@ -96,7 +100,7 @@ export async function loadGames(
       generation,
       drill,
       offset: games.length,
-      page_size: 50,
+      page_size: logPageSize,
     };
     const both = { ...input, pair_logs: true };
     const page = await runSearch(
@@ -125,12 +129,19 @@ export async function loadGames(
     if (
       count > row.sample.performances ||
       !batch.length ||
+      batch.length > logPageSize ||
       page.has_more !== count < row.sample.performances
     )
       throw Error("Incomplete game log.");
     signal.throwIfAborted();
     for (const game of batch) {
       if (seen.has(game.game_id)) throw Error("Duplicate game in this sample.");
+      const expected = row.game_ids[games.length];
+      if (expected !== undefined && game.game_id !== expected)
+        throw new ApiRequestError(
+          "The selected games changed. Run the question again.",
+          "generation_changed",
+        );
       seen.add(game.game_id);
       games.push(game);
     }
@@ -162,6 +173,7 @@ export async function loadGames(
       rememberLog(peer, expected, partner.value);
     }
     if (!page.has_more) break;
+    if (pause?.(count)) return games;
     onProgress?.(games.slice());
   }
   if (row.game_ids.some((id) => !seen.has(id)))

@@ -305,23 +305,28 @@ export default function Inline({
                       {log && (
                         <tr hidden={!log.open}>
                           <td colSpan={cols.length + 2} className="inset">
-                            {log.games ? (
+                            {(log.games || log.partial) && (
                               <GameLog
                                 columns={gameSource.columns}
                                 view={log.view}
                                 onView={(view) => setView(label, view)}
-                                games={log.games}
+                                games={log.games ?? log.partial!}
+                                continuation={gameSource.continuation(item)}
                                 metric={logMetric(item.result)}
                                 result={item.result}
                                 hide={() => expand(item, false)}
                               />
-                            ) : (
-                              <LogProgress
-                                source={gameSource}
-                                item={item}
-                                refresh={refresh}
-                              />
                             )}
+                            {!log.games &&
+                              (!log.partial ||
+                                log.error ||
+                                gameSource.pending.includes(label)) && (
+                                <LogProgress
+                                  source={gameSource}
+                                  item={item}
+                                  refresh={refresh}
+                                />
+                              )}
                           </td>
                         </tr>
                       )}

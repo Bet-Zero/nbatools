@@ -166,3 +166,89 @@ it("keeps two identically named rows separate even if their labels are updated l
   expect(next).toHaveBeenCalledTimes(2);
   expect(v.result.current.logs["group 12"].games).toHaveLength(2);
 });
+
+function historyOf(count: number) {
+  const ids = Array.from({ length: count }, (_, i) =>
+    String(i + 1).padStart(3, "0"),
+  );
+  const total = {
+    ...row,
+    game_ids: ids.slice(0, 100),
+    sample: { performances: count },
+  };
+  const item = { ...sample, row: total as typeof sample.row };
+  function batch(offset: number) {
+    const game_ids = ids.slice(offset, offset + 50);
+    return {
+      ...page,
+      offset,
+      has_more: offset + 50 < count,
+      rows: [
+        { ...total, game_ids, value: game_ids.map((game_id) => ({ game_id })) },
+      ],
+    } as unknown as GameResult;
+  }
+  return { item, batch };
+}
+
+it("exposes only one page of a long log until the reader requests older games or a complete export", async () => {
+  const { item, batch } = historyOf(192);
+  next.mockClear();
+  for (const offset of [0, 50, 100, 150])
+    next.mockResolvedValueOnce(batch(offset));
+  const owner = { ...data };
+  const { result } = renderHook(() => useGameLogs(owner));
+  act(() => result.current.expand(item));
+  await waitFor(() =>
+    expect(result.current.logs.Subject.partial).toHaveLength(50),
+  );
+  expect(result.current.logs.Subject.games).toBeUndefined();
+  expect(result.current.pending).toEqual([]);
+  act(() => result.current.expand(item, false));
+  act(() => result.current.expand(item));
+  expect(next).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    expect(await result.current.continuation(item)?.load()).toBe(true);
+  });
+  expect(result.current.logs.Subject.partial).toHaveLength(100);
+  expect(result.current.logs.Subject.games).toBeUndefined();
+  expect(next).toHaveBeenCalledTimes(2);
+  act(() => result.current.expand(item, false, true));
+  await waitFor(() =>
+    expect(result.current.logs.Subject.games).toHaveLength(192),
+  );
+  expect(result.current.continuation(item)).toBeUndefined();
+  expect(next.mock.calls.map(([p]) => "offset" in p && p.offset)).toEqual([
+    0, 50, 100, 150,
+  ]);
+});
+it("upgrades an in-flight preview without restarting the same drill", async () => {
+  const { item, batch } = historyOf(70);
+  next
+    .mockClear()
+    .mockResolvedValueOnce(batch(0))
+    .mockResolvedValueOnce(batch(50));
+  const { result } = renderHook(() => useGameLogs({ ...data }));
+  act(() => {
+    result.current.preview(item);
+    result.current.expand(item, false, true);
+  });
+  await waitFor(() =>
+    expect(result.current.logs.Subject.games).toHaveLength(70),
+  );
+  expect(next.mock.calls.map(([p]) => "offset" in p && p.offset)).toEqual([
+    0, 50,
+  ]);
+});
+it("does not expose even a preview when it disagrees with the original game IDs", async () => {
+  const { item, batch } = historyOf(70);
+  const first = batch(0);
+  (first.rows[0].value as { game_id: string }[])[15].game_id = "unrelated";
+  next.mockClear().mockResolvedValueOnce(first);
+  const { result } = renderHook(() => useGameLogs({ ...data }));
+  act(() => result.current.expand(item));
+  await waitFor(() => expect(result.current.stale).toBe(true));
+  expect(result.current.logs.Subject.partial).toBeUndefined();
+  expect(result.current.logs.Subject.games).toBeUndefined();
+  expect(next).toHaveBeenCalledTimes(1);
+});

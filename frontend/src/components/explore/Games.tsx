@@ -19,9 +19,11 @@ import type { Game, GameResult } from "../../api/search";
 import GameScore, { GameList, type GameOrigin } from "./GameScore";
 import { Categories, type Category, BoxRoster, TeamOrder } from "./BoxRoster";
 import "./game.css";
+import type { Continuation } from "./useGameLogs";
 import { focusGame } from "../../lib/gameFocus";
 
 import {
+  logPageSize,
   gameLabel,
   gameFields,
   gameCell,
@@ -98,14 +100,7 @@ export function Box({
   result: GameOrigin;
   close: () => void;
   pageOnly?: boolean;
-  continuation?: {
-    total: number;
-    load: () => Promise<boolean>;
-    loading: boolean;
-    error?: string;
-    retryAt?: number;
-    changed?: boolean;
-  };
+  continuation?: Continuation;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [tab, select] = useState<Category>("Traditional");
@@ -180,7 +175,8 @@ export function Box({
   }
   const boundary = index + 1 === games.length && continuation;
   async function advance() {
-    if (!boundary || (await boundary.load())) change(index + 1);
+    if (boundary && !(await boundary.load())) return;
+    if (ref.current?.open) change(index + 1);
   }
   return (
     <dialog
@@ -290,8 +286,6 @@ export function Box({
   );
 }
 
-const logPageSize = 50;
-
 export function GameLog({
   columns,
   games,
@@ -299,6 +293,7 @@ export function GameLog({
   result,
   hide,
   overview,
+  continuation,
   view,
   onView,
 }: {
@@ -308,6 +303,7 @@ export function GameLog({
   result: GameResult;
   hide: () => void;
   overview?: () => void;
+  continuation?: Continuation;
   view?: LogView;
   onView?: (v: LogView) => void;
 }) {
@@ -320,12 +316,17 @@ export function GameLog({
   const [selected, mark] = usePresentation(games, "selected", "");
   const root = useRef<HTMLElement>(null);
   const opened = useRef("");
-  const change = (next: Partial<LogView>) => {
+  const viewed = useRef("");
+  const change = async (next: Partial<LogView>) => {
+    // Sorting a prefix could make an older performance look like a leader.
+    // Apply the requested ordering only after every game is verified.
+    if (continuation && !(await continuation.load(true))) return;
     move(0);
     (onView ?? setLocal)({ ...options, ...next });
   };
   const fields = gameFields(result, metric, columns, sort);
   const list = orderedGames(games, options);
+  const total = continuation?.total ?? list.length;
   const start = all && !overview && offset < list.length ? offset : 0;
   const visible = list.slice(
     start,
@@ -337,9 +338,18 @@ export function GameLog({
     setIndex(i);
     mark(list[i].game_id);
   }
-  const close = useCallback(() => setIndex(null), []);
+  const close = useCallback(() => {
+    mark(viewed.current);
+    setIndex(null);
+  }, [mark]);
   useLayoutEffect(() => {
-    if (index !== null || !opened.current) return;
+    // At a page boundary the original click handler closes over the old
+    // list. Remember the game actually rendered after the page arrives.
+    if (index !== null) {
+      viewed.current = list[index].game_id;
+      return;
+    }
+    if (!opened.current) return;
     const changed = opened.current !== selected;
     opened.current = "";
     // A tap can come from anywhere in a row. Arrow navigation inside a box
@@ -348,8 +358,13 @@ export function GameLog({
       'tr[aria-selected="true"] button',
     );
     focusGame(button, changed);
-  }, [index, selected]);
-  const paged = !overview && all && list.length > logPageSize;
+  }, [index, selected, list]);
+  const paged = !overview && all && total > logPageSize;
+  async function advance() {
+    const next = start + logPageSize;
+    if (next < list.length || (continuation && (await continuation.load())))
+      move(next);
+  }
   return (
     <>
       <section className={overview ? "log previewLog" : "log"} ref={root}>
@@ -359,7 +374,7 @@ export function GameLog({
               {sort === "Date" && !asc ? "Latest games" : "Game preview"}
             </strong>
             <button onClick={overview}>
-              All {list.length} {list.length === 1 ? "game" : "games"}{" "}
+              All {total} {total === 1 ? "game" : "games"}{" "}
               <Icon name="forward" size={13} />
             </button>
           </div>
@@ -368,8 +383,8 @@ export function GameLog({
             <strong>Game log</strong>
             <small aria-live="polite">
               {paged && start + 1 + "–"}
-              {start + visible.length} of {list.length}{" "}
-              {list.length === 1 ? "game" : "games"}
+              {start + visible.length} of {total}{" "}
+              {total === 1 ? "game" : "games"}
             </small>
             <button onClick={hide}>Hide games</button>
           </div>
@@ -380,8 +395,12 @@ export function GameLog({
               Previous games
             </button>
             <button
-              disabled={start + visible.length >= list.length}
-              onClick={() => move(start + logPageSize)}
+              disabled={
+                start + visible.length >= total ||
+                continuation?.loading ||
+                !!continuation?.error
+              }
+              onClick={advance}
             >
               Next games
             </button>
@@ -412,6 +431,7 @@ export function GameLog({
                     }
                   >
                     <button
+                      disabled={continuation?.loading}
                       aria-description={
                         k === "Result"
                           ? "Result · Sort by the signed score margin"
@@ -486,6 +506,7 @@ export function GameLog({
               <select
                 aria-label="Filter log by venue"
                 value={venue}
+                disabled={continuation?.loading}
                 onChange={(e) => change({ venue: e.target.value })}
               >
                 <option value="">All venues</option>
@@ -493,14 +514,14 @@ export function GameLog({
                 <option value="away">Away</option>
               </select>
             </label>
-            {list.length > 5 && (
+            {total > 5 && (
               <button
                 onClick={() => {
                   move(0);
                   expand(!all);
                 }}
               >
-                {all ? "Show fewer" : "Show all " + list.length + " games"}
+                {all ? "Show fewer" : "Show all " + total + " games"}
               </button>
             )}
           </div>
@@ -508,6 +529,7 @@ export function GameLog({
       </section>
       {index != null && (
         <Box
+          continuation={continuation}
           games={list}
           result={result}
           index={index}
@@ -516,7 +538,6 @@ export function GameLog({
             if (i >= 5) expand(true);
             move(Math.floor(i / logPageSize) * logPageSize);
             setIndex(i);
-            mark(list[i].game_id);
           }}
           close={close}
         />

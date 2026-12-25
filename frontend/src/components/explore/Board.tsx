@@ -165,7 +165,7 @@ export default function Board({
     if (button) trigger.current = button;
     history.pushState({ ...history.state, nbaPerson: true }, "");
     inspect(item);
-    gameSource.expand(item, false, true);
+    gameSource.preview(item);
   }
   const total =
     q.limit && !q.include_ties

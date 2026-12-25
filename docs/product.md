@@ -22,6 +22,9 @@ Escape to dismiss suggestions. You can always type the entire question.
    wins without Embiid (29.9 PPG) and 671 in 22 wins with him (30.5 PPG).
    Open either row for its five most recent games. Sort by points, choose
    **Show all**, open a box score and return to the selected game.
+   Long logs open with the latest games. **Next games** retrieves older
+   pages as needed. Sorting, filtering, charting a trend or exporting the
+   whole log waits for the full sample, reusing pages already loaded.
    Use the pencil to switch to APG or change the conditions. **Show chart**
    opens comparisons, trends and distributions. **What counted?** explains
    the sample. When a current season has overdue games, the note covers the

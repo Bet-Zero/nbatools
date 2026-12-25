@@ -94,7 +94,12 @@ export default function Person({
       : Math.max(3, Math.round(typical / stride)) * stride,
   );
   const [custom, setCustom] = useState(false);
-  const { games, view: logView = defaultLog } = source.logs[logKey] ?? {};
+  const {
+    games,
+    partial,
+    error: logError,
+    view: logView = defaultLog,
+  } = source.logs[logKey] ?? {};
   const values = games?.map((g) => gameValue(g, metric));
   const available =
     !!values?.length &&
@@ -111,7 +116,9 @@ export default function Person({
       }),
     [games, metric, threshold],
   );
-  const shown = preview ? matches : games;
+  const shown = preview ? matches : (games ?? partial);
+  const loading = source.pending.includes(logKey);
+  const collect = () => source.expand(item, false, true);
   useLayoutEffect(() => {
     const el = modal.current!;
     el.showModal();
@@ -347,7 +354,7 @@ export default function Person({
                 original sample is unchanged.
               </p>
             )}
-            {shown ? (
+            {shown && (
               <>
                 {hidden && (
                   <button onClick={() => hide(false)}>Show games</button>
@@ -357,6 +364,7 @@ export default function Person({
                     columns={source.columns}
                     key={preview ? "matches" : "original"}
                     games={shown}
+                    continuation={source.continuation(item)}
                     result={result}
                     overview={
                       view === "Overview" ? () => tab("Game log") : undefined
@@ -367,6 +375,11 @@ export default function Person({
                     hide={() => hide(true)}
                   />
                 </div>
+                {partial && !loading && !logError && (
+                  <button type="button" onClick={collect}>
+                    Analyze all {row.sample.performances} games
+                  </button>
+                )}
                 {full && (
                   <div className="promote">
                     <button onClick={promote}>
@@ -374,7 +387,12 @@ export default function Person({
                       {preview || logView.venue ? " with local filters" : ""}
                     </button>
                     {!preview && (
-                      <button onClick={() => share(true)}>
+                      <button
+                        onClick={() => {
+                          if (!games) collect();
+                          share(true);
+                        }}
+                      >
                         Share game log
                       </button>
                     )}
@@ -412,7 +430,8 @@ export default function Person({
                   </article>
                 )}
               </>
-            ) : (
+            )}
+            {!games && (!partial || logError || loading) && (
               <LogProgress
                 item={item}
                 source={source}

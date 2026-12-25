@@ -41,3 +41,49 @@ it("orders the full sample before paging and returns to its first page when the 
   click("Show fewer");
   expect(opened()).toHaveLength(5);
 });
+
+it("keeps an available prefix readable without presenting it as the sorted sample", async () => {
+  const games = Array.from({ length: 50 }, (_, i) => ({
+    game_id: String(i),
+    game_date: "2025-12-01",
+    pts: i,
+    venue: "home",
+    wl: "W",
+    team_abbr: "PHI",
+    opponent_team_abbr: "TOR",
+  })) as unknown as Game[];
+  const result = { request: newRequest() } as GameResult;
+  const requests: boolean[] = [];
+  const rendered = render(
+    <GameLog
+      result={result}
+      games={games}
+      metric="pts"
+      hide={() => {}}
+      continuation={{
+        loading: false,
+        total: 176,
+        load: async (complete = false) => {
+          requests.push(complete);
+          return false;
+        },
+      }}
+    />,
+  );
+  expect(screen.getByText("5 of 176 games")).toBeVisible();
+  fireEvent.click(screen.getByText("Show all 176 games"));
+  expect(requests).toHaveLength(0);
+  expect(screen.getByText("1–50 of 176 games")).toBeVisible();
+  fireEvent.click(screen.getByText("Next games"));
+  expect(requests).toEqual([false]);
+  fireEvent.click(screen.getByText("PTS"));
+  fireEvent.change(screen.getByLabelText("Filter log by venue"), {
+    target: { value: "home" },
+  });
+  expect(requests).toEqual([false, true, true]);
+  expect(rendered.container.querySelector("th.featured")).toHaveAttribute(
+    "aria-sort",
+    "none",
+  );
+  expect(screen.getByText("1–50 of 176 games")).toBeVisible();
+});
