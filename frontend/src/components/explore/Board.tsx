@@ -497,8 +497,10 @@ export default function Board({
                                     ? r.team_abbrs[0]
                                     : undefined
                                 }
-                                thumbnail={
+                                kind={
                                   prefs.art === "Headshots" && !!r.player_id
+                                    ? "thumbnail"
+                                    : "mark"
                                 }
                                 label={badge}
                               />

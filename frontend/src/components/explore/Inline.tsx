@@ -1,4 +1,5 @@
 import FollowUp from "./FollowUp";
+import { sampleTeam } from "./artwork";
 import { gameChanges } from "./refine";
 import WideTable from "./WideTable";
 import LogProgress from "./LogProgress";
@@ -316,7 +317,7 @@ export default function Inline({
   );
   const { logs, expand, view: setView } = gameSource;
   const sample = rows.reduce((n, item) => n + item.row.sample.performances, 0);
-  const team = rows[0].row.team_abbrs?.join(" · ");
+  const team = sampleTeam(rows);
   const dimension = splitDimension(q);
   const count = (n: number) => sampleCount(n, outcome);
   function menu(value: string) {

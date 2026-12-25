@@ -1,7 +1,8 @@
 import type { Metric, ResultRow } from "../../api/search";
 import { metricLabel } from "../../lib/search";
 import type { Column } from "./boardColumns";
-import Art from "./Art";
+import Art, { HeroArt } from "./Art";
+import { sampleTeam } from "./artwork";
 import {
   sampleCount,
   competition,
@@ -293,10 +294,10 @@ export default function SplitHeadline({ info, columns, card }: Props) {
   const summary = (s: SampleRow) =>
     count(s) +
     (record ? " · " + display(s.row.value, "win_pct") + " wins" : "");
-  const team = first.row.team_abbrs?.join(" · ");
+  const team = sampleTeam(rows);
   const heading = (
     <>
-      <Art portrait person={first.row.player_id} />
+      <HeroArt person={first.row.player_id} team={team} />
       <h2>
         {(card === "Classic" || card === "Context") && <Art team={team} />}
         {player}

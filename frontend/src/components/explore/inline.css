@@ -818,7 +818,7 @@
   max-height: 96%;
   z-index: -1;
 }
-.hero:has(.portrait) {
+.hero:has(> .portrait) {
   padding-right: 39%;
 }
 .clubMark {

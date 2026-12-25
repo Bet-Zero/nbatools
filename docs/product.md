@@ -34,6 +34,9 @@ have narrower coverage than game totals.
    2025–26, minimum 10 such games?” Luka Dončić leads 91 qualifiers with
    1,344 points in 38 games (35.4 PPG). Open his name and choose **Full view**
    to inspect his log or compare players. Local filters leave the ranking intact.
+   **Preferences** lets you switch between team marks and small headshots.
+   Photos and marks use [approved local files](../frontend/src/assets/README.md)
+   when provided. Without them you see team abbreviations or initials.
 3. Use **Quick edit**. Raising five to six leaves 59 players. Exactly
    five leaves nine. Restore the five-assist floor and rank by assists to see Nikola
    Jokić lead at 11.4 APG. For shooting percentages, you can combine floors

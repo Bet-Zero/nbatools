@@ -4,7 +4,7 @@ import { canSetAttempts, describeScope, matchupStat } from "../../lib/search";
 import { amount, plural } from "../../lib/resultDisplay";
 import { Settings } from "../../hooks/preferences";
 import { name, gap, cardValue, type Column } from "./boardColumns";
-import Art from "./Art";
+import Art, { HeroArt } from "./Art";
 
 export function BoardHeadline({
   result: data,
@@ -110,7 +110,12 @@ export function BoardHeadline({
           (stacked || (ranked && shown.length > 1) ? " stacked" : "")
         }
       >
-        {total === 1 && <Art person={lead.player_id} portrait />}
+        {shown.length === 1 && (
+          <HeroArt
+            person={lead.player_id}
+            team={lead.team_abbrs?.join(" · ")}
+          />
+        )}
         <h4>{title}</h4>
         {shown.map((r, i) => {
           const club = r.team_abbrs?.length === 1 ? r.team_abbrs[0] : undefined;

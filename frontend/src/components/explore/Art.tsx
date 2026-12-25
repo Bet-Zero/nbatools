@@ -1,38 +1,67 @@
 import { useState } from "react";
+import { assetKeys, candidates, useArtwork, type ArtKind } from "./artwork";
+import { normalizeTeamAbbreviation } from "../../lib/identity";
+import "./art.css";
 
-// Only approved, bundled raster assets. Missing or undecodable art has a
-// stable text fallback. Never request an external image from a search.
-const files = import.meta.glob<string>(
-  "../../assets/{players,teams}/*.{webp,png}",
-  { eager: true, query: "?inline", import: "default" },
-);
+const classes = {
+  portrait: "portrait",
+  thumbnail: "clubMark faceThumb",
+  mark: "clubMark",
+  watermark: "teamWatermark",
+};
 export default function Art({
   team,
   person,
-  portrait = false,
-  thumbnail = false,
+  kind = "mark",
   label = "",
 }: {
   team?: string;
   person?: number | null;
-  portrait?: boolean;
-  thumbnail?: boolean;
+  kind?: ArtKind;
   label?: string;
 }) {
-  const id = portrait || thumbnail ? "players/" + person : "teams/" + team;
-  const prefix = "../../assets/" + id;
-  const src = files[prefix + ".webp"] || files[prefix + ".png"];
-  const [failed, disable] = useState("");
-  if (src && failed !== src)
+  const files = useArtwork();
+  const [failed, disable] = useState<string[]>([]);
+  const code = normalizeTeamAbbreviation(team);
+  const path = candidates(files, assetKeys(kind, team, person)).find(
+    (path) => !failed.includes(path),
+  );
+  if (files && path)
     return (
       <img
-        className={portrait ? "portrait" : "clubMark"}
-        alt={portrait ? "" : label || team}
-        src={src}
-        onError={() => disable(src)}
+        className={classes[kind]}
+        alt={
+          kind === "portrait" || kind === "watermark" ? "" : label || team || ""
+        }
+        src={files[path]}
+        data-local-art={path}
+        loading={kind === "thumbnail" || kind === "mark" ? "lazy" : "eager"}
+        decoding="async"
+        onError={() => disable((errors) => [...errors, path])}
       />
     );
-  return portrait ? null : team || label ? (
+  if (kind === "watermark")
+    return code ? (
+      <span className="teamLetters" aria-hidden="true">
+        {code}
+      </span>
+    ) : null;
+  return kind === "portrait" ? null : team || label ? (
     <span className="crest">{label || team}</span>
   ) : null;
+}
+
+export function HeroArt({
+  team,
+  person,
+}: {
+  team?: string;
+  person?: number | null;
+}) {
+  return (
+    <>
+      <Art team={team} kind="watermark" />
+      {person && <Art person={person} team={team} kind="portrait" />}
+    </>
+  );
 }

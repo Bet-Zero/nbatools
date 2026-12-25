@@ -1,0 +1,65 @@
+.hero:has(.teamWatermark, .teamLetters, .portrait)::after {
+  display: none;
+}
+.teamWatermark,
+.teamLetters {
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+  top: 3%;
+  right: 1%;
+  width: 44%;
+  height: 94%;
+  object-fit: contain;
+  z-index: -2;
+  opacity: 0.28;
+}
+.teamLetters {
+  right: 0;
+  width: 36%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink);
+  font:
+    900 clamp(2.25rem, 15cqi, 4.5rem)/1 "DM Sans",
+    sans-serif;
+  letter-spacing: -0.075em;
+  opacity: 0.13;
+}
+.hero .portrait {
+  right: -3%;
+  max-width: 40%;
+  max-height: 96%;
+  object-position: center bottom;
+}
+.splitCard.Comparison .portrait {
+  right: 0;
+  max-width: 36%;
+}
+.splitCard.Minimal .portrait {
+  right: 0;
+  max-width: 36%;
+}
+.explore .faceThumb {
+  object-fit: cover;
+  object-position: center top;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 15%, var(--bg-card));
+}
+.explore img.clubMark {
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+.explore .hero h2 .clubMark {
+  width: 22px;
+  height: 22px;
+}
+.board img.clubMark {
+  width: 19px;
+  height: 19px;
+}
+.board img.faceThumb {
+  width: 24px;
+  height: 24px;
+}

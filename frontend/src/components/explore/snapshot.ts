@@ -1,5 +1,6 @@
 import { panelSize, type Grid, type ImageScope } from "./image";
 import { snapshotFonts } from "./snapshotFonts";
+import { exportArt } from "./artwork";
 function node<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   text?: string,
@@ -61,7 +62,7 @@ function paint(root: HTMLElement) {
       "max-width",
       "vertical-align",
     ];
-    if (el.matches("img, .barTrack i"))
+    if (el.matches("img, .barTrack i, .teamLetters"))
       rules.push(
         "top",
         "right",
@@ -103,7 +104,8 @@ function paint(root: HTMLElement) {
           const value = style.getPropertyValue(key);
           if (!value.includes("url(")) decoration.style.setProperty(key, value);
         }
-        el.append(decoration);
+        if (pseudo === "::before") el.prepend(decoration);
+        else el.append(decoration);
       }
     }
     const values = rules.map((k) => [k, css.getPropertyValue(k)]);
@@ -114,13 +116,25 @@ function paint(root: HTMLElement) {
 // Export just the rendered answer. UI controls and saved work stay local.
 export function copyCard(card: HTMLElement) {
   const copy = card.cloneNode(false) as HTMLElement;
-  for (const child of [...card.children])
+  for (const child of [...card.children]) {
     if (
       child.matches(
         ".hero,p,footer,.compareRows,.differences,[data-card-content]",
       )
-    )
-      copy.append(child.cloneNode(true));
+    ) {
+      const clone = child.cloneNode(true) as HTMLElement;
+      const sources = child.querySelectorAll("img");
+      clone.querySelectorAll("img").forEach((img, i) => {
+        const data = exportArt(sources[i]);
+        if (!data) return img.remove();
+        img.removeAttribute("data-local-art");
+        img.removeAttribute("loading");
+        img.removeAttribute("srcset");
+        img.src = data;
+      });
+      copy.append(clone);
+    }
+  }
   copy
     .querySelectorAll(
       "button,form,input,img:not([src^='data:image/']),a,dialog,details,svg,textarea,select",
@@ -138,6 +152,21 @@ export async function snapshot(
   total: number,
 ) {
   await document.fonts?.ready;
+  if (scope !== "Table") {
+    const pictures = [
+      ...card.querySelectorAll<HTMLImageElement>(".hero img[data-local-art]"),
+    ];
+    if (pictures.length) {
+      let timer: number | undefined;
+      await Promise.race([
+        Promise.allSettled(pictures.map((pic) => pic.decode())),
+        new Promise((resolve) => {
+          timer = window.setTimeout(resolve, 1800);
+        }),
+      ]);
+      clearTimeout(timer);
+    }
+  }
   const wrapper = node("div");
   wrapper.style.cssText =
     "position:fixed;left:-12000px;top:0;pointer-events:none;";
@@ -218,6 +247,11 @@ export async function snapshot(
   }
   document.body.append(wrapper);
   try {
+    // The copies are data URLs. Let the browser resolve their intrinsic
+    // dimensions before freezing the layout into the downloadable image.
+    await Promise.allSettled(
+      [...root.querySelectorAll("img")].map((img) => img.decode()),
+    );
     paint(root);
     const width = root.offsetWidth,
       height = root.offsetHeight;
