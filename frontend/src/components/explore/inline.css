@@ -229,7 +229,7 @@
 }
 .Minimal .heroValue strong,
 .Comparison .heroValue strong,
-.Context .heroValue:not(:first-of-type) strong {
+.Context:not(.splitCard) .heroValue:not(:first-of-type) strong {
   font-size: 2.1875rem;
   letter-spacing: -1px;
 }

@@ -6,6 +6,7 @@ import { plural } from "../../lib/resultDisplay";
 import { seasonSpan } from "../../lib/search";
 import { gameValue, gameLabel, logMetric, type SampleRow } from "./logs";
 import { display, isFraction, labels, splitGap } from "./split";
+import { splitColumns, gap } from "./boardColumns";
 import { GameLog } from "./Games";
 
 export default function Chart({
@@ -21,15 +22,40 @@ export default function Chart({
 }) {
   const load = (sample: SampleRow) => source.expand(sample, false, true);
   const first = logMetric(rows[0].result);
+  // A total and a per-game value can refer to the very same box field.
+  // Compare the requested columns. Trends still use individual games.
+  const requested = splitColumns(
+    rows[0].result,
+    "Compact",
+    [],
+  ).requested.filter((c) => rows.some((s) => c.get(s.row) != null));
+  const keyOf = (c: (typeof requested)[number]) =>
+    c.title.startsWith("Total ") ? "total_" + c.metric : c.metric;
   const keys = [
-    ...new Set([first, "pts", "reb", "ast", ...Object.keys(labels)]),
+    ...new Set([
+      first,
+      ...requested.map((c) => c.metric),
+      "pts",
+      "reb",
+      "ast",
+      ...Object.keys(labels),
+    ]),
   ].filter((k) => labels[k] && rows.some((x) => x.row.line?.[k] != null));
+  const options = [...new Set([...requested.map(keyOf), ...keys])];
   const [view, set] = useState("Compare"),
     [side, select] = useState(0),
-    [metric, measure] = useState<string>(keys[0] ?? first);
+    [choice, measure] = useState(options[0] ?? first);
   const [wantRolling, roll] = useState(false),
     [selection, pick] = useState<{ games: Game[]; label: string }>();
-  if (!keys.length) return <p>No verified chart measures for this sample.</p>;
+  if (!options.length)
+    return <p>No verified chart measures for this sample.</p>;
+  const column = requested.find((c) => keyOf(c) === choice);
+  const metric =
+    view === "Compare"
+      ? (column?.metric ?? choice)
+      : (keys.find((key) => key === (column?.metric ?? choice)) ??
+        keys[0] ??
+        first);
   const item = rows[side],
     log = source.logs[item.key ?? item.label];
   const games = [...(log?.games || [])].sort(
@@ -59,14 +85,25 @@ export default function Chart({
       const edge = Math.floor((rate ? 100 * v : v) / width) * width;
       counts.set(edge, [...(counts.get(edge) || []), g]);
     });
-  const averages = rows
-    .map((x) => x.row.line?.[metric])
+  const summary = (x: SampleRow) =>
+    column ? column.get(x.row) : x.row.line?.[metric];
+  const readings = rows
+    .map(summary)
     .filter((v): v is number => typeof v === "number");
-  const upper = Math.max(1, ...averages),
-    lower = Math.min(0, ...averages);
+  const upper = Math.max(1, ...readings),
+    lower = Math.min(0, ...readings);
+  const total = choice.startsWith("total_");
+  const scale = (n: number) =>
+    total
+      ? String(n)
+      : display(n, column?.title === "W–L" ? "win_pct" : metric);
+  const title =
+    column?.title === "W–L" ? "Win %" : (column?.title ?? labels[metric]);
   // The response may include a companion sample outside this view.
   const delta =
-    rows.length === 2 ? rows[0].result.differences?.[metric] : undefined;
+    rows.length === 2
+      ? rows[0].result.differences?.[column?.key ?? metric]
+      : undefined;
   function inspect(index: number) {
     const value = series[index];
     if (typeof value !== "number") return pick(undefined);
@@ -89,6 +126,7 @@ export default function Chart({
         {["Compare", "Trend", "Distribution"].map((k) => (
           <button
             key={k}
+            disabled={k !== "Compare" && !keys.length}
             aria-pressed={k === view}
             onClick={() => {
               set(k);
@@ -107,38 +145,54 @@ export default function Chart({
         </h3>
         <select
           aria-label="Chart measure"
-          value={metric}
+          value={view === "Compare" ? choice : metric}
           onChange={(e) => {
             measure(e.target.value);
             pick(undefined);
             roll(false);
           }}
         >
-          {keys.map((k) => (
+          {(view === "Compare" ? options : keys).map((k) => (
             <option key={k} value={k}>
-              {view === "Compare" ? labels[k] : gameLabel(k)}
+              {view === "Compare"
+                ? (requested.find((c) => keyOf(c) === k)?.title ?? labels[k])
+                : gameLabel(k)}
             </option>
           ))}
         </select>
       </div>
       {view === "Compare" ? (
         <>
-          {delta != null && <p>{splitGap(delta, metric, rows)}</p>}
+          {delta != null && (
+            <p>
+              {column
+                ? rows[0].label +
+                  " minus " +
+                  rows[1].label +
+                  " · " +
+                  title +
+                  " " +
+                  gap(column, delta)
+                : splitGap(delta, metric, rows)}
+            </p>
+          )}
           {rows.map((x) => (
             <button key={x.label} onClick={() => reveal(x)}>
               <div className="spread">
                 {x.label}
                 <small>{plural(x.row.sample.performances, "game")}</small>
-                <b>{display(x.row.line?.[metric], metric)}</b>
+                <b>
+                  {column ? column.show(x.row) : display(summary(x), metric)}
+                </b>
               </div>
-              {x.row.line?.[metric] != null && (
-                <meter min={lower} max={upper} value={x.row.line[metric]} />
+              {summary(x) != null && (
+                <meter min={lower} max={upper} value={summary(x)!} />
               )}
             </button>
           ))}
           <small>
-            Scale {display(lower, metric)} to {display(upper, metric)}{" "}
-            {labels[metric]} · Choose a bar for games
+            Scale {scale(lower)} to {scale(upper)} {title} · Choose a bar for
+            games
           </small>
         </>
       ) : (

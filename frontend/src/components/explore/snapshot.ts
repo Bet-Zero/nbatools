@@ -52,6 +52,7 @@ function paint(root: HTMLElement) {
       "gap",
       "flex-wrap",
       "align-items",
+      "align-self",
       "justify-content",
       "border-spacing",
       "border-collapse",
@@ -60,7 +61,7 @@ function paint(root: HTMLElement) {
       "max-width",
       "vertical-align",
     ];
-    if (el.matches("img"))
+    if (el.matches("img, .barTrack i"))
       rules.push(
         "top",
         "right",
@@ -69,6 +70,7 @@ function paint(root: HTMLElement) {
         "width",
         "height",
         "max-height",
+        "opacity",
         "z-index",
       );
     if (el.matches("table,.exportRoot")) rules.push("width");
@@ -113,7 +115,11 @@ function paint(root: HTMLElement) {
 export function copyCard(card: HTMLElement) {
   const copy = card.cloneNode(false) as HTMLElement;
   for (const child of [...card.children])
-    if (child.matches(".hero,p,footer,.compareRows,.differences"))
+    if (
+      child.matches(
+        ".hero,p,footer,.compareRows,.differences,[data-card-content]",
+      )
+    )
       copy.append(child.cloneNode(true));
   copy
     .querySelectorAll(
@@ -145,12 +151,23 @@ export async function snapshot(
     getComputedStyle(card).getPropertyValue("--ink"),
   );
   wrapper.append(root);
-  const brand = node("div", undefined, "spread");
-  brand.append(node("b", "NBA Tools"), node("small", number + " / " + total));
-  root.append(brand);
-  if (scope !== "Table") {
-    root.append(copyCard(card));
+  const copy = scope !== "Table" ? copyCard(card) : null;
+  const footer = copy?.querySelector("footer");
+  const mark = node("b", "NBA Tools");
+  if (copy && footer && total === 1) {
+    copy.style.marginTop = "0";
+    footer.style.minHeight = "44px";
+    footer.style.paddingRight = "16px";
+    mark.style.fontSize = "13px";
+    mark.style.marginLeft = "auto";
+    footer.append(mark);
+  } else {
+    const brand = node("div", undefined, "spread");
+    brand.append(mark);
+    if (total > 1) brand.append(node("small", number + " / " + total));
+    root.append(brand);
   }
+  if (copy) root.append(copy);
   // Every table panel must stand alone. When a card is present, its visible
   // scope, cutoff and caveats need to appear only once in the image.
   const content = root.textContent?.toLowerCase() || "";
@@ -167,6 +184,7 @@ export async function snapshot(
   if (info.textContent) root.append(info);
   if (scope !== "Card") {
     const table = node("table");
+    if (copy && !info.textContent) table.style.marginTop = "16px";
     table.style.tableLayout = "fixed";
     const header = table.createTHead().insertRow();
     grid.columns.forEach((c, i) => {

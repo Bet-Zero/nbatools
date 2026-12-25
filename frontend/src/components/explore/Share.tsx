@@ -232,10 +232,16 @@ function Selection({
       : "Selected rows " + start + "–" + end + " of " + n;
   const description = label + " · " + range;
   const selected = exportSelection(data, start - 1, end);
+  const splitCard =
+    scope !== "Table" &&
+    !("view" in data) &&
+    data.rows.some((row) => row.sample_definition);
   const context = Array.from(
     new Set([
-      wording,
-      scope === "Card" ? "" : description,
+      splitCard ? "" : wording,
+      scope === "Card" || (splitCard && start === 1 && end === n)
+        ? ""
+        : description,
       "Through " + data.cutoff,
       ...data.notes.filter((n) => n !== "Regular season by default."),
       data.complete === false ? "Partial coverage" : "",

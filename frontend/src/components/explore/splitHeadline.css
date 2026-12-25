@@ -1,0 +1,248 @@
+/* One shared card and footer, with the content ordered for each question. */
+.splitCard {
+  --inset: 16px;
+  --display: "DM Sans", var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
+}
+.splitCard > .hero {
+  overflow: hidden;
+}
+.splitCard .cardScope {
+  display: block;
+}
+.splitCard footer small {
+  line-height: 1.4;
+  font-size: 0.6875rem;
+  flex: 1 1 8rem;
+}
+.splitCard:not(.Classic) footer {
+  padding-block: 3px;
+}
+.splitCard .hero h2 {
+  line-height: 1.25;
+  font-weight: 700;
+}
+.splitCard .hero > h4 {
+  font-size: 0.65625rem;
+  margin-block: 9px 4px;
+}
+.splitCard .heroValue strong {
+  line-height: 1.07;
+}
+.splitCard .heroValue > strong {
+  margin-right: 2px;
+}
+.splitCard .hero > div > small {
+  display: block;
+  font-size: 0.8125rem;
+  margin: 3px 0;
+}
+.splitCard .contextCondition,
+.splitCard .contextCount,
+.contextOther small,
+.compareMetricName {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.splitCard.Context .hero {
+  padding-block: 15px 13px;
+}
+.splitCard .contextCondition {
+  font-size: 0.84375rem;
+  font-weight: 600;
+  margin: 10px 0 3px;
+}
+.splitCard.Context .hero .heroValue > strong {
+  font-size: min(3.025rem, 26cqi);
+  letter-spacing: -0.065em;
+}
+.splitCard .contextCount,
+.contextOther small {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  margin-top: 3px;
+}
+.contextOther,
+.differenceBand,
+.comparisonSample > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  letter-spacing: -0.025em;
+  font-weight: 600;
+}
+.splitCard .contextOther,
+.splitCard .differenceBand {
+  padding: 11px var(--inset);
+  border-bottom: 1px solid var(--line);
+  font-size: 0.875rem;
+}
+.splitCard .contextOther .heroValue {
+  font-size: 0.75rem;
+  color: var(--text-primary);
+  margin-left: auto;
+  text-align: right;
+}
+.splitCard .contextOther .heroValue strong {
+  font-size: 1.4375rem;
+  letter-spacing: -0.045em;
+  margin-right: 2px;
+}
+.splitCard .contextOther:has(.measureList) {
+  align-items: flex-start;
+}
+.contextOther .measureList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  justify-content: flex-end;
+}
+.splitCard .contextOther .measureList strong {
+  font-size: 1.0625rem;
+}
+.splitCard .differenceBand {
+  background: color-mix(in srgb, var(--ink) 7%, var(--bg-card));
+  font-size: 0.75rem;
+}
+.differenceBand div {
+  margin-left: auto;
+  text-align: right;
+}
+.differenceBand b,
+.splitCard .compareExplanation b {
+  font: 700 0.875rem/1.4 var(--display);
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+.differenceBand b {
+  display: block;
+}
+.splitCard.Comparison .hero {
+  min-height: 89px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
+}
+.splitCard.Comparison .hero h2 {
+  font-size: 1.25rem;
+}
+.compareMetricName {
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.comparisonBars {
+  padding: 13px var(--inset) 0;
+}
+.comparisonMetric:not(:first-child) {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.comparisonMetric h3 {
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+}
+.comparisonMetric small {
+  color: var(--text-secondary);
+  font-weight: 400;
+  font-size: 0.75rem;
+}
+.comparisonSample + .comparisonSample {
+  margin-top: 12px;
+}
+.comparisonSample > div {
+  align-items: baseline;
+  font-size: 0.84375rem;
+  margin-bottom: 6px;
+}
+.comparisonSample b {
+  font: 700 1.4375rem/1.15 var(--display);
+  letter-spacing: -0.045em;
+  margin-left: auto;
+}
+.comparisonSample:first-of-type b {
+  color: var(--ink);
+}
+.comparisonSample .barTrack {
+  position: relative;
+  height: 8px;
+}
+.comparisonSample:not(:first-of-type) .barTrack span {
+  background: var(--text-secondary);
+}
+.comparisonSample .barTrack i {
+  position: absolute;
+  width: 1px;
+  height: 14px;
+  top: -3px;
+  background: var(--text-primary);
+}
+.splitCard .compareExplanation {
+  font-size: 0.84375rem;
+  padding: 13px var(--inset) 11px;
+  border-bottom: 1px solid var(--line);
+}
+.comparisonBars + .differenceBand {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.splitCard.Minimal .hero {
+  padding: 12px 14px;
+}
+.splitCard.Minimal .hero h2 {
+  font-size: 1.0625rem;
+  letter-spacing: -0.035em;
+}
+.splitCard .minimalSample {
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.minimalSample + .minimalSample {
+  margin-top: 7px;
+}
+.splitCard.Minimal .heroValue {
+  font-size: 0.875rem;
+  margin: 2px 0 3px;
+}
+.splitCard.Minimal .heroValue > strong {
+  font-size: min(2.375rem, 21cqi);
+  letter-spacing: -0.06em;
+}
+.splitCard.Minimal .hero .measureList {
+  margin-block: 4px;
+}
+.splitCard.Minimal .hero .measureList strong {
+  font-size: 1.375rem;
+}
+.splitCard .hero:has(.portrait) {
+  padding-right: 37%;
+}
+@container (min-width: 390px) {
+  .splitCard
+    > :is(
+      .hero,
+      .contextOther,
+      .comparisonBars,
+      .compareExplanation,
+      .differenceBand
+    ) {
+    --inset: 20px;
+  }
+  .splitCard .hero h2 {
+    font-size: 1.4375rem;
+  }
+  .splitCard footer small {
+    font-size: 0.75rem;
+  }
+  .splitCard .compareExplanation {
+    font-size: 0.9375rem;
+  }
+}

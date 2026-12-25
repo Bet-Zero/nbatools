@@ -25,6 +25,11 @@ have narrower coverage than game totals.
    to change one column, or **per game** to change just the calculation.
    Explicit units apply to their own columns, including when the same stat
    appears as both a total and an average.
+   Open **More options** to try a card style. Classic answers the question
+   in a sentence. Context pairs each value with its sample and names the
+   side with the higher value. Comparison puts both bars on the same scale
+   for each measure. Minimal keeps the result, sample and dates together.
+   The style carries over to **Share**. Changing it leaves open logs intact.
 2. Try “Who averaged the most points in wins with at least five assists in
    2025–26, minimum 10 such games?” Luka Dončić leads 91 qualifiers with
    1,344 points in 38 games (35.4 PPG). Open his name and choose **Full view**

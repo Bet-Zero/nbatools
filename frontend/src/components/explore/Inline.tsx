@@ -3,7 +3,7 @@ import { gameChanges } from "./refine";
 import WideTable from "./WideTable";
 import LogProgress from "./LogProgress";
 import Icon from "./Icon";
-import Art from "./Art";
+import SplitHeadline from "./SplitHeadline";
 import usePresentation from "../../hooks/usePresentation";
 import { Settings } from "../../hooks/preferences";
 import { Fragment, useContext, type CSSProperties, useState } from "react";
@@ -19,17 +19,17 @@ import { GameLog } from "./Games";
 import useGameLogs from "./useGameLogs";
 import { definitionText } from "../../lib/definitionText";
 import { logMetric } from "./logs";
-import { gap, splitColumns } from "./boardColumns";
+import { splitColumns } from "./boardColumns";
 import { MeasurePicker, SplitBasis } from "./SplitMeasures";
 import FormatMenu from "./FormatMenu";
 import {
   families,
   participant,
-  splitGap,
   venueFilter,
-  display,
   splitConstraints,
   splitDimension,
+  competition,
+  sampleCount,
   splitInfo,
   splitExport,
   withOutcome,
@@ -297,9 +297,8 @@ export default function Inline({
 }: Props) {
   const { prefs, update, accent } = useContext(Settings);
   const q = result.request,
-    { metric } = q;
-  const { rows, title, name, last, player, selected, outcome } =
-    splitInfo(result);
+    info = splitInfo(result);
+  const { rows, title, last, outcome, name } = info;
   const [extra, toggle] = usePresentation(result, "extra", ""),
     [family, setFamily] = usePresentation(result, "family", "Compact"),
     [chosen, style] = usePresentation(result, "card", prefs.card);
@@ -316,33 +315,10 @@ export default function Inline({
     family === "Compact" ? undefined : cols.map((c) => c.metric),
   );
   const { logs, expand, view: setView } = gameSource;
-  const multi = requested.length > 1;
-  const primary = requested[0];
   const sample = rows.reduce((n, item) => n + item.row.sample.performances, 0);
-  const hero = rows[0].row,
-    unit = primary.title;
-  const team = hero.team_abbrs?.join(" · ");
-  const record = q.calculation === "record";
-  const axis = record ? "win_pct" : metric;
-  const total = q.calculation === "total";
-  const formatScale = (n: number) => (total ? String(n) : display(n, axis));
-  const scope = q.season.replace("-", "–") + " " + q.season_type.toLowerCase();
-  const delta = result.differences?.[primary.key];
+  const team = rows[0].row.team_abbrs?.join(" · ");
   const dimension = splitDimension(q);
-  const dual =
-    !!dimension ||
-    !!q.split_by_player ||
-    card === "Comparison" ||
-    card === "Context";
-  const values = rows.map((x) => Number(x.row.value));
-  const min = Math.min(0, ...values),
-    max = Math.max(1, ...values);
-  const count = (n: number) =>
-    n +
-    " " +
-    (n === 1
-      ? outcome.replace(/losses$/, "loss").replace(/(win|game)s$/, "$1")
-      : outcome);
+  const count = (n: number) => sampleCount(n, outcome);
   function menu(value: string) {
     setPanel(panel === value ? "" : value);
   }
@@ -390,87 +366,8 @@ export default function Inline({
         </p>
       )}
       <div className="layout">
-        <article className={"answerCard " + card} data-team={team}>
-          <div className="hero">
-            <Art portrait person={hero.player_id} />
-            <h2>
-              <Art team={team} />
-              {player}
-            </h2>
-            <h4>
-              {selected} {name}
-              {outcome !== "games" ? " · " + outcome : ""}
-            </h4>
-            {rows.slice(0, dual ? rows.length : 1).map(({ row, label }) => (
-              <div
-                key={label}
-                className={
-                  "heroValue" +
-                  (primary.show(row).length > 5 ? " wideValue" : "")
-                }
-              >
-                {multi ? (
-                  <div className="measureList" data-count={requested.length}>
-                    {requested.map((c) => (
-                      <span key={c.key} title={c.description}>
-                        <strong
-                          data-wide={c.show(row).length > 6 ? true : undefined}
-                        >
-                          {c.show(row)}
-                        </strong>{" "}
-                        {c.title}
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <>
-                    <strong>{primary.show(row)}</strong> {unit}{" "}
-                  </>
-                )}
-                {dual && (
-                  <small>
-                    {label} · {count(row.sample.performances)}
-                    {record && " · " + display(row.value, "win_pct") + " wins"}
-                  </small>
-                )}
-                {card === "Comparison" && (
-                  <span className="barTrack">
-                    <span
-                      style={{
-                        marginLeft:
-                          (100 * (Math.min(0, Number(row.value)) - min)) /
-                            (max - min) +
-                          "%",
-                        width:
-                          (100 * Math.abs(Number(row.value))) / (max - min) +
-                          "%",
-                      }}
-                    />
-                  </span>
-                )}
-              </div>
-            ))}
-          </div>
-          {card === "Comparison" && (
-            <p className="note">
-              Common scale {formatScale(min)} to {formatScale(max)}{" "}
-              {record ? "Win %" : unit}
-            </p>
-          )}
-          {dual &&
-            rows.length === 2 &&
-            (multi || total ? (
-              <p>
-                {rows[0].label} minus {rows[1].label} ·{" "}
-                {requested
-                  .map(
-                    (c) => c.title + " " + gap(c, result.differences?.[c.key]),
-                  )
-                  .join(" · ")}
-              </p>
-            ) : (
-              delta != null && <p>{splitGap(delta, axis, rows)}</p>
-            ))}
+        <article className={"answerCard splitCard " + card} data-team={team}>
+          <SplitHeadline info={info} columns={requested} card={card} />
           {!dimension && rows.length === 1 && (
             <p className="note">
               No qualifying{" "}
@@ -478,50 +375,6 @@ export default function Inline({
                 ? "games without"
                 : "games with"}{" "}
               {name}.
-            </p>
-          )}
-          {dimension ? (
-            <p>
-              {player} · {count(sample)} by {dimension} during the {scope}.
-            </p>
-          ) : q.split_by_player && rows.length === 2 ? (
-            <p>
-              {player} · {count(rows[0].row.sample.performances)}{" "}
-              {rows[0].label.toLowerCase().split(" ")[0]} {name} and{" "}
-              {count(rows[1].row.sample.performances)}{" "}
-              {rows[1].label.toLowerCase().split(" ")[0]} him during the {scope}
-              .
-            </p>
-          ) : (
-            <p>
-              {multi ? (
-                player + " ·"
-              ) : (
-                <>
-                  {player}{" "}
-                  {record
-                    ? "went"
-                    : total
-                      ? "totaled"
-                      : q.calculation === "rate"
-                        ? "posted"
-                        : "averaged"}{" "}
-                  <b>
-                    {primary.show(hero)}{" "}
-                    {record
-                      ? "(" + display(hero.value, "win_pct") + ")"
-                      : total
-                        ? unit.replace(/^Total /, "")
-                        : unit}
-                  </b>{" "}
-                  in
-                </>
-              )}{" "}
-              {count(hero.sample.performances)}{" "}
-              {q.split_by_player
-                ? rows[0].label.toLowerCase().split(" ")[0]
-                : selected}{" "}
-              {name} during the {scope}.
             </p>
           )}
           {constraints && <p className="note">{constraints}</p>}
@@ -545,6 +398,9 @@ export default function Inline({
           ) : null}
           <footer>
             <small>
+              {card !== "Classic" && (
+                <span className="cardScope">{competition(q)}</span>
+              )}
               {q.start_date || q.end_date ? "Data through" : "Through"}{" "}
               {result.cutoff}
             </small>

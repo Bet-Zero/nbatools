@@ -5,7 +5,7 @@ import { newRequest } from "../../lib/search";
 import type { GameLogs } from "./useGameLogs";
 import Chart from "./Chart";
 
-function chart(oneSide = false) {
+function chart(oneSide = false, total = false) {
   const games = [0, 7, 12, 19, 13].map(
     (pts, index): Game => ({
       game_id: String(index),
@@ -29,10 +29,15 @@ function chart(oneSide = false) {
   const source = { logs, expand: vi.fn() } as unknown as GameLogs;
   const rows = Object.entries(logs).map(([label, log], drill) => {
     const result = {
-      request: { ...newRequest(), metric: "pts" },
-      differences: { pts: -2 },
+      request: {
+        ...newRequest(),
+        metric: "pts",
+        calculation: total ? "total" : "average",
+      },
+      differences: { pts: -2, primary: 32 },
       rows: [
         {
+          value: total ? (drill ? 19 : 51) : undefined,
           line: { pts: drill ? 19 / 3 : 10.2 },
           sample: { performances: log.games.length },
         },
@@ -49,6 +54,19 @@ function chart(oneSide = false) {
     />,
   );
 }
+
+it("defaults to the requested total and distinguishes it from scoring per game", () => {
+  chart(false, true);
+  const field = screen.getByLabelText("Chart measure");
+  expect(field).toHaveDisplayValue("Total PTS");
+  expect(screen.getByText("51")).toBeVisible();
+  expect(screen.getByText("19")).toBeVisible();
+  expect(screen.getByText(/Total PTS \+32.00/)).toBeVisible();
+  fireEvent.change(field, { target: { value: "pts" } });
+  expect(field).toHaveDisplayValue("PPG");
+  expect(screen.getByText("10.2")).toBeVisible();
+  expect(screen.getByText("6.3")).toBeVisible();
+});
 
 it("does not describe a comparison when only one sample is in view", () => {
   chart(true);

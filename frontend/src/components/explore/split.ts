@@ -93,7 +93,21 @@ export function splitTitle(q: GameRequest) {
   if (q.metric === "win_pct") return "Win %";
   return labels[q.metric];
 }
-function surname(name?: string) {
+export function sampleCount(n: number, outcome: string) {
+  return (
+    n +
+    " " +
+    (n === 1
+      ? outcome.replace(/losses$/, "loss").replace(/(win|game)s$/, "$1")
+      : outcome)
+  );
+}
+
+export function competition(q: GameRequest) {
+  return q.season.replace("-", "–") + " " + q.season_type.toLowerCase();
+}
+
+export function surname(name?: string) {
   return name
     ?.replace(/ (?:Jr\.?|Sr\.?|II|III|IV|V)$/i, "")
     .split(" ")
