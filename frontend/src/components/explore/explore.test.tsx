@@ -77,10 +77,33 @@ it("keeps the column draft local until apply", () => {
       cancel={() => {}}
     />,
   );
-  fireEvent.click(screen.getByLabelText("Move reb up"));
+  fireEvent.click(screen.getByText("Reorder"));
+  fireEvent.click(screen.getByLabelText("Move RPG up"));
+  fireEvent.click(screen.getByText("Pick stats"));
   expect(initial).toEqual(["pts", "reb"]);
   expect(applied).toEqual([]);
   fireEvent.click(screen.getByLabelText("APG"));
-  fireEvent.click(screen.getByText("Apply columns"));
+  fireEvent.click(screen.getByLabelText("Apply columns"));
   expect(applied).toEqual(["reb", "pts", "ast"]);
+});
+
+it("numbers only the extras and keeps the pinned stat's saved place on other tables", () => {
+  let applied: string[] = [];
+  render(
+    <Columns
+      initial={["reb", "pts", "ast"]}
+      featured={[{ metric: "pts", title: "PPG" }]}
+      apply={(x) => (applied = x)}
+      cancel={() => {}}
+    />,
+  );
+  expect(screen.queryByRole("button", { name: "PPG" })).toBeNull();
+  const option = (key: string) => screen.getByRole("button", { name: key });
+  expect(option("APG")).toHaveTextContent("APG2");
+  fireEvent.click(option("RPG"));
+  fireEvent.click(option("TS%"));
+  expect(option("APG")).toHaveTextContent("APG1");
+  expect(option("TS%")).toHaveTextContent("TS%2");
+  fireEvent.click(option("Apply columns"));
+  expect(applied).toEqual(["pts", "ast", "ts_pct"]);
 });

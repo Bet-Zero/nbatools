@@ -91,6 +91,26 @@ export function BoardDifference({
           {first} and {second} tied in <b>{label}</b>.
         </p>
       );
+    if (q.subject === "team" && !q.analysis && q.calculation === "record") {
+      const [a, b] = rows.map(({ sample }) => sample);
+      if (
+        a.performances === b.performances &&
+        a.wins != null &&
+        b.wins != null &&
+        Math.sign(a.wins - b.wins) === Math.sign(delta)
+      ) {
+        const margin = Math.abs(a.wins - b.wins);
+        return (
+          <p className="matchSummary">
+            {first} won{" "}
+            <b>
+              {margin} more {margin === 1 ? "game" : "games"}
+            </b>{" "}
+            than {second}.
+          </p>
+        );
+      }
+    }
     const magnitude = gap(col, Math.abs(delta))
       .replace(/^\+/, "")
       .replace(/^</, "less than ")

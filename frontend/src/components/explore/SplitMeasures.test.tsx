@@ -422,7 +422,10 @@ it("edits a total into APG and changes the game result and teammate condition wi
   );
   const pick = (name: string) =>
     fireEvent.click(screen.getByRole("button", { name }));
+  const update = screen.getByRole("button", { name: "Update answer" });
+  expect(update).toBeDisabled();
   pick("APG");
+  expect(update).toBeEnabled();
   pick("Losses");
   pick("With");
   pick("2024–25");

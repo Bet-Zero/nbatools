@@ -1,5 +1,4 @@
 import type { SearchStep } from "../../hooks/useSearch";
-import { Sheet } from "./Controls";
 import CoverageNote from "./CoverageNote";
 import { gamePrompts } from "./prompts";
 import FollowUp from "./FollowUp";
@@ -332,20 +331,17 @@ export default function Board({
             </button>
           </footer>
           {panel === "mine" && (
-            <Sheet title="My columns" close={() => open("more")} action="Back">
-              <div className="sheetBody">
-                <Columns
-                  initial={prefs.mine}
-                  options={[...new Set(Object.values(families).flat())]}
-                  apply={(mine) => {
-                    update({ mine });
-                    changeTable("Mine");
-                    open("");
-                  }}
-                  cancel={() => open("more")}
-                />
-              </div>
-            </Sheet>
+            <Columns
+              initial={prefs.mine}
+              featured={requested}
+              record={q.calculation === "record"}
+              apply={(mine) => {
+                update({ mine });
+                changeTable("Mine");
+                open("");
+              }}
+              cancel={() => open("more")}
+            />
           )}
           {panel === "more" && (
             <FormatMenu

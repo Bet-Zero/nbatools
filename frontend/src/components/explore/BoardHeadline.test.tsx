@@ -257,3 +257,42 @@ it("shows the complete single-line Classic answer, including the sample and seas
     "Allen Iverson averaged 31.1 PPG in 71 games during the 2000–01 regular season.",
   );
 });
+
+it("compares team records in games only when the sample sizes match", () => {
+  function teams(games: number, wins: number) {
+    const data = scoring([53 / 82, wins / games], 53 / 82 - wins / games);
+    data.request = {
+      ...data.request,
+      player_ids: null,
+      subject: "team",
+      group_by: "team",
+      team_ids: [1, 2],
+      calculation: "record",
+    };
+    data.rows = data.rows.map((row, i) => ({
+      ...row,
+      player_id: null,
+      player_name: null,
+      team_id: i + 1,
+      team_name: i ? "Boston Celtics" : "Los Angeles Lakers",
+      sample: {
+        ...row.sample,
+        performances: i ? games : 82,
+        wins: i ? wins : 53,
+        losses: i ? games - wins : 29,
+      },
+    }));
+    return data;
+  }
+  const same = headline(teams(82, 56));
+  expect(same.container).toHaveTextContent(
+    "The Boston Celtics won 3 more games than the Los Angeles Lakers.",
+  );
+  same.unmount();
+  // A smaller number of wins can still mean the higher percentage.
+  const shorter = headline(teams(40, 29));
+  expect(shorter.container).toHaveTextContent(
+    "The Boston Celtics led the Los Angeles Lakers in win percentage by 7.87 percentage points.",
+  );
+  expect(shorter.container).not.toHaveTextContent("more games");
+});

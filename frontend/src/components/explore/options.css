@@ -141,45 +141,103 @@
     color: var(--ink);
   }
 }
-.columnPicker > small {
-  display: block;
-  margin: 4px 0 12px;
-  color: var(--text-secondary);
+.searchSheet.columnPicker {
+  --gap: clamp(14px, 4.7vw, 21px);
 }
-.columnOption {
+.columnPicker::backdrop {
+  backdrop-filter: blur(4px);
+}
+.columnPicker .sheetHeading {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  border-bottom: 1px solid var(--edge);
+  margin: 0 var(--gap);
+  padding-inline: 0;
+}
+.columnPicker .sheetHeading h2 {
+  font-size: 1.05rem;
+  letter-spacing: -0.025em;
+}
+.columnPicker .sheetHeading button:first-of-type {
+  order: -1;
+  justify-self: start;
+  color: var(--text-primary);
+}
+.columnPicker .sheetHeading button:last-child {
+  justify-self: end;
+}
+.columnPicker .sheetBody {
+  padding-bottom: 5px;
+}
+.columnPicker .sheetBody p {
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  margin: 12px 0 0;
+}
+.columnPicker .sheetBody h3 {
+  font-size: 0.9375rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  margin: 16px 0 7px;
+}
+.statButtons {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.searchSheet .statButtons button {
+  border-radius: 11px;
+  border: 1px solid var(--edge);
+  padding: 0 clamp(6px, 2.3vw, 11px);
+  gap: 3px;
+  background: var(--bg-card);
+  font: 550 0.8125rem/1.25 var(--font-sans);
+  justify-content: space-between;
+}
+.searchSheet .statButtons button[aria-pressed="true"] {
+  background: var(--sent);
+  color: var(--ink);
+  border-color: var(--ink);
+}
+.searchSheet .statButtons button span {
+  color: inherit;
+  font-size: 0.75rem;
+}
+.columnOrder {
+  margin: 10px 0 0;
+  padding: 0;
+}
+.columnOrder li {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 45px;
+  gap: 7px;
   border-top: 1px solid var(--edge);
 }
-.columnOption label {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  min-height: 44px;
-  flex: 1;
-  cursor: pointer;
-}
-.columnOption[data-picked] label {
+.columnOrder li > span {
   color: var(--ink);
-  font-weight: 600;
+  font-size: 0.8rem;
+  width: 2ch;
 }
-.searchSheet .columnOption button {
+.columnOrder li strong {
+  flex: 1;
+}
+.columnOrder button {
   width: 44px;
-  font-size: 1.125rem;
-}
-.columnOption > div {
-  display: flex;
 }
 .columnActions {
-  position: sticky;
-  bottom: -12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  padding: 12px 0 max(5px, env(safe-area-inset-bottom));
-  background: var(--bg-page);
-  border-top: 1px solid var(--edge);
+  gap: 8px;
+  padding: 6px var(--gap) max(10px, env(safe-area-inset-bottom));
+}
+.columnActions button:first-child {
+  color: var(--ink);
+}
+@media (max-width: 345px) {
+  .searchSheet .statButtons button {
+    font-size: 0.75rem;
+    padding-inline: 6px;
+  }
 }

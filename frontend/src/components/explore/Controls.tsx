@@ -6,12 +6,14 @@ export function Sheet({
   title,
   close,
   action = "Cancel",
+  confirm,
   children,
   className = "",
 }: {
   title: string;
   close: () => void;
   action?: string;
+  confirm?: ReactNode;
   children: ReactNode;
   className?: string;
 }) {
@@ -48,6 +50,7 @@ export function Sheet({
           <button type="button" onClick={close}>
             {action}
           </button>
+          {confirm}
         </div>
         {children}
       </div>

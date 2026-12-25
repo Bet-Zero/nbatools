@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { ResolvedRequest } from "../../api/study";
 import { validRequest, budgetError } from "../../lib/answerLink";
+import { questionKey } from "../../storage/questionKey";
 import { Sheet } from "./Controls";
 import Icon from "./Icon";
 
@@ -20,6 +21,9 @@ export default function QuickForm<Q extends ResolvedRequest>({
   error?: string;
 }) {
   const [message, setMessage] = useState("");
+  const key = questionKey({ query: "", request });
+  const [opened] = useState(key);
+  const changed = opened !== key;
   function send(run: (request: Q) => void) {
     const issue =
       error ||
@@ -36,7 +40,7 @@ export default function QuickForm<Q extends ResolvedRequest>({
         className="sheetForm"
         onSubmit={(e) => {
           e.preventDefault();
-          send(apply);
+          if (changed) send(apply);
         }}
         onChange={() => setMessage("")}
         onClickCapture={() => setMessage("")}
@@ -56,7 +60,11 @@ export default function QuickForm<Q extends ResolvedRequest>({
         </div>
         <div className="sheetActions">
           {(error || message) && <p role="alert">{error || message}</p>}
-          <button type="submit" className="primaryAction" disabled={!!error}>
+          <button
+            type="submit"
+            className="primaryAction"
+            disabled={!changed || !!error}
+          >
             Update answer
           </button>
         </div>
