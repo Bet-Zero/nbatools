@@ -29,6 +29,7 @@ from nbatools.statistics.aggregate_metrics import METRIC_DESCRIPTORS, shooting_b
 from nbatools.statistics.box_scores import double_digit_event, game_score
 from nbatools.statistics.player_advanced_metrics import ADVANCED_INPUTS, advanced_rates
 from nbatools.statistics.shooting import safe_divide
+from nbatools.statistics.studies import SCORE_STATES
 
 OWNER_PREFIX = {"team": "team_", "opponent": "opp_", "subject": ""}
 
@@ -96,6 +97,8 @@ def measure(rows: pd.DataFrame, stat: str, prefix: str = "") -> pd.Series:
             own, other, scored, allowed = other, own, allowed, scored
         return possession_rate(stat, own, other, scored, allowed, elapsed)[0]
     if prefix == "team_" and stat in (
+        *SCORE_STATES,
+        "previous_margin",
         "rest",
         "rest_advantage",
         "overtimes",
@@ -145,8 +148,8 @@ def threshold(rows: pd.DataFrame, step: Threshold, *, negate=False) -> pd.Series
         values = safe_divide(made, attempts)
     else:
         values = measure(rows, step.stat, prefix)
-        if step.stat == "pregame_pct":
-            # The first game of the competition has zero earlier games.
+        if step.stat in {"pregame_pct", "previous_margin"}:
+            # No prior result exists for a season opener, even under negation.
             no_attempts = values.isna()
         if step.stat in ADVANCED_INPUTS:
             # A defined set of inputs with a nonpositive denominator is outside
@@ -312,6 +315,8 @@ class Selection:
             if col not in rows:
                 raise UnsupportedOperation("Context is unavailable for this subject.")
             values = rows[col].astype("string")
+            if step.field == "cup_stage" and step.value == "cup":
+                return values.ne("non_cup")
             if step.field == "position":
                 return values.str.contains(step.value, regex=False)
             return values.eq("yes" if step.field == "situation" else step.value)
@@ -501,6 +506,10 @@ class Selection:
         if self.missing_reports.intersection(uncertain.index):
             raise CoverageGap("Missing reported absence reasons for some eligible games.")
         if len(uncertain):
+            if "arena" in uncertain and uncertain.arena.isna().any():
+                if not mask.any():
+                    raise CoverageGap("Missing arena evidence could change this empty sample.")
+                self.note("Some eligible games lack verified physical locations.")
             count = len(uncertain) - len(displaced.intersection(uncertain.index))
             if count and request.named_sample:
                 self.excluded += count

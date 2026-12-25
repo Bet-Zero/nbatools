@@ -8,7 +8,10 @@ from typing import Annotated, ClassVar, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from nbatools.data.arenas import BUILDINGS
+from nbatools.data.research import CALENDAR_DAYS, CUP_STAGES, DAYS, GAME_CONTEXT, MONTHS
 from nbatools.data.seasons import int_to_season
+from nbatools.statistics.studies import SCORE_STATES
 
 BoxMetric = Literal[
     "pts",
@@ -49,9 +52,21 @@ Metric = (
         "rest",
         "rest_advantage",
         "overtimes",
+        "max_deficit",
+        "max_lead",
+        "q1_margin",
+        "halftime_margin",
+        "q3_margin",
+        "q1_deficit",
+        "q1_lead",
+        "halftime_deficit",
+        "halftime_lead",
+        "q3_deficit",
+        "q3_lead",
         "experience_years",
         "standing_pct",
         "pregame_pct",
+        "previous_margin",
         "conference_rank",
         "division_rank",
         "series_game",
@@ -74,6 +89,15 @@ Group = Literal[
     "venue",
     "outcome",
     "month",
+    "weekday",
+    "calendar_day",
+    "calendar_month",
+    "day_type",
+    "cup_stage",
+    "previous_result",
+    "previous_venue",
+    "arena",
+    "all_star",
     "season",
     "decade",
     "game",
@@ -131,6 +155,10 @@ class Threshold(_Input):
             raise ValueError("Minimum exceeds maximum")
         if self.stat not in (
             "margin",
+            "previous_margin",
+            "q1_margin",
+            "halftime_margin",
+            "q3_margin",
             "final_margin",
             "plus_minus",
             "game_score",
@@ -155,6 +183,15 @@ class Context(_Input):
         "division",
         "playoff_team",
         "national_tv",
+        "previous_result",
+        "previous_venue",
+        "weekday",
+        "calendar_month",
+        "calendar_day",
+        "day_type",
+        "cup_stage",
+        "arena",
+        "all_star",
         "round",
         "situation",
     ]
@@ -168,6 +205,15 @@ class Context(_Input):
             "position": {"G", "F", "C"},
             "rookie": {"yes", "no"},
             "national_tv": {"yes", "no"},
+            "previous_result": {"W", "L", "opener"},
+            "previous_venue": {"home", "away", "neutral", "opener"},
+            "weekday": DAYS,
+            "calendar_month": MONTHS,
+            "calendar_day": CALENDAR_DAYS.values(),
+            "day_type": {"weekday", "weekend"},
+            "cup_stage": {*CUP_STAGES, "cup"},
+            "arena": BUILDINGS,
+            "all_star": {"before", "after"},
             "playoff_team": {"yes", "no"},
             "conference": {"East", "West"},
             "division": {
@@ -182,6 +228,8 @@ class Context(_Input):
             "round": {"First Round", "Second Round", "Conference Finals", "Finals"},
             "situation": {"elimination", "closeout", "deciding", "comeback", "clincher"},
         }
+        if self.field in GAME_CONTEXT and self.side != "team":
+            raise ValueError("Game context applies to both sides")
         if self.value not in choices[self.field]:
             raise ValueError("Invalid context value")
         if self.field in ("role", "position", "rookie") and self.side != "team":
@@ -206,7 +254,11 @@ class Presence(_Input):
             if isinstance(condition, Context):
                 if condition.field not in {"role", "position", "rookie"}:
                     raise ValueError("Use game and team context outside player conditions")
-            elif condition.owner != "subject":
+            elif (
+                condition.owner != "subject"
+                or condition.stat in SCORE_STATES
+                or condition.stat == "previous_margin"
+            ):
                 raise ValueError("A named player's conditions describe that player")
         return self
 
@@ -308,6 +360,7 @@ class PlayerGameRequest(_Input):
     season: Season
     season_type: Literal["Regular Season", "Playoffs"]
     end_season: Season | None = None
+    score_coverage: Literal["verified_seasons"] | None = None
     start_date: date | None = None
     end_date: date | None = None
     subject: Literal["player", "team"] = "player"
@@ -373,6 +426,25 @@ class PlayerGameRequest(_Input):
 
     @model_validator(mode="after")
     def check_scope(self) -> Self:
+        if self.score_coverage and (
+            not self.end_season
+            or self.game_ids
+            or self.period
+            or self.matchup
+            or self.basis != "game"
+            or self.sequence
+            or self.start_date
+            or self.end_date
+            or hasattr(self, "analysis")
+            or self.subject != "team"
+            or self.calculation
+            not in {"average", "high", "low", "count", "record", "wins", "losses", "distinct_games"}
+            or not (
+                self.metric in SCORE_STATES
+                or any(isinstance(c, Threshold) and c.stat in SCORE_STATES for c in self.steps)
+            )
+        ):
+            raise ValueError("Verified seasons require a team score-state query over whole seasons")
         if self.court_minutes and (
             self.basis != "on_off"
             or self.subject != "player"

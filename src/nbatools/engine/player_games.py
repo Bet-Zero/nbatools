@@ -26,6 +26,7 @@ from nbatools.data.ratings import (
     precise_player_clocks,
     ratings,
 )
+from nbatools.data.research import CANCELLED_BREAKS, score_cutoff, uncovered
 from nbatools.data.seasons import int_to_season
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.analysis import AnalysisRequest
@@ -33,6 +34,7 @@ from nbatools.engine.court import court_rows, lineup_rows, validate_basis
 from nbatools.engine.groups import Batch, can_batch
 from nbatools.engine.models import (
     Context,
+    Location,
     MissingGroup,
     PlayerGameRequest,
     PlayerGameResult,
@@ -285,6 +287,13 @@ def _execute(
             )
         )
         notes = []
+        if any(isinstance(s, Location) and s.venue == "neutral" for s in conditions):
+            if start < 2024:
+                raise CoverageGap(
+                    "Neutral-site designations are not complete before 2024–25. "
+                    "Select a physical arena or the 2020 bubble for earlier games."
+                )
+            notes.append("Counting only games explicitly designated neutral in the game records.")
         if "usg_pct" in fields:
             notes.append(
                 "Estimated usage uses player and team FGA + 0.44 × FTA + TOV and minutes played."
@@ -368,11 +377,58 @@ def _execute(
             notes.append("Playoff history includes active franchises that missed the postseason.")
 
         missing_games = set(request.game_ids or ())
-        prefetch_seasons(start, end, request.season_type)
+        skipped = []
+        if request.score_coverage:
+            seasons = [int_to_season(y) for y in range(start, end + 1)]
+            skipped = uncovered(seasons, request.season_type, fields)
+            if skipped == seasons:
+                raise CoverageGap("No complete score-state evidence in this season range.")
+            if skipped:
+                notes.append(
+                    "Partial history. Only competitions with matched score-state evidence "
+                    "are included. Missing seasons: " + ", ".join(skipped) + "."
+                )
+        omitted = set(skipped)
+        if (
+            end > start
+            and request.season_type == "Regular Season"
+            and not request.game_ids
+            and (
+                "all_star" in request.groups
+                or any(isinstance(s, Context) and s.field == "all_star" for s in request.steps)
+            )
+        ):
+            # A cancelled break has no side to select. Other missing boundaries
+            # remain errors, including a request for just the cancelled season.
+            for season in CANCELLED_BREAKS:
+                if start <= int(season[:4]) <= end:
+                    omitted.add(season)
+                    notes.append(
+                        f"{season} had no All-Star break and contributes no games to the split."
+                    )
+        if omitted:
+            prefetch_seasons(start, end, request.season_type, skip=omitted)
+        else:
+            prefetch_seasons(start, end, request.season_type)
         scan = {} if retain_seasons else {"retain": False}
         for year in range(start, end + 1):
             remaining_query_work()
-            part = load_player_season(int_to_season(year), request.season_type, **scan)
+            if int_to_season(year) in omitted:
+                continue
+            current = load_player_season(int_to_season(year), request.season_type, **scan)
+            if request.score_coverage:
+                season = int_to_season(year)
+                cutoff = score_cutoff(season, request.season_type)
+                if cutoff and current.rows.game_date.max().date() > cutoff:
+                    # Never combine part of an advancing competition with full
+                    # seasons, even for a verified-only historical ranking.
+                    skipped.append(season)
+                    notes.append(
+                        f"Partial history. {season} omitted because score-state coverage "
+                        f"ends on {cutoff}, before the latest final."
+                    )
+                    continue
+            part = current
             history.add(part)
             if part.clock_note and (
                 team_clock
@@ -504,6 +560,8 @@ def _execute(
                 parts.append(
                     _compact(projection) if request.period or end - start >= 2 else projection
                 )
+        if request.score_coverage and not parts:
+            raise CoverageGap("No complete score-state evidence in this season range.")
         if (request.period or request.basis != "game") and set(request.player_ids or ()) - set(
             player_labels
         ):
@@ -578,6 +636,7 @@ def _execute(
         return replace(
             result,
             notes=tuple(dict.fromkeys([*notes, *result.notes])),
+            complete=result.complete and not skipped,
             identities=identities,
         )
 
@@ -604,6 +663,11 @@ def _dimensions(request, rows, unresolved=None):
     for frame in (rows, unresolved):
         if frame is None:
             continue
+        if "arena" in needed and "arena" in frame and frame.arena.isna().any():
+            raise CoverageGap(
+                "Some eligible games lack verified physical locations. "
+                "Choose a narrower date range for the arena breakdown."
+            )
         if "month" in needed:
             frame["month"] = frame.game_date.dt.strftime("%Y-%m")
         if "decade" in needed:
@@ -685,6 +749,8 @@ def _measurable(request, rows, selection):
     metric = request.metric
     if metric in WIN_CONTEXT and request.calculation == "average":
         selection.note("Each matching team game contributes one win percentage to the mean.")
+    if metric == "previous_margin":
+        return rows.loc[rows.previous_margin.notna()]
     if metric in CLOCK_RATES | {"minutes", "overtimes"}:
         missing = rows.overtimes.isna() if metric == "overtimes" else missing_clock(rows)
         reason = "without verified playing time or game duration."

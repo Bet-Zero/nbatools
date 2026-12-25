@@ -7,7 +7,7 @@ from nbatools.data.ratings import RATINGS
 from nbatools.engine.models import PlayerGameRequest, Presence, walk_conditions
 from nbatools.engine.study.models import Games, Match, StudyRequest
 from nbatools.interpretation.language import Clarification, Unsupported
-from nbatools.statistics.studies import GAME_MEASURES
+from nbatools.statistics.studies import GAME_MEASURES, SCORE_STATES
 
 
 def _has_presence_split(request):
@@ -130,10 +130,14 @@ def distinct_count(source, column, *, by=(), label=None):
     )
 
 
-def count_stat_lines(request):
+def count_stat_lines(request, *, combine_seasons=False):
     """Test the existing stat line on each player or team before counting."""
     line = request.analysis
-    if request.groups != (request.subject,) or line.within or line.top:
+    if (
+        request.groups not in {(request.subject,), (request.subject, "season")}
+        or line.within
+        or line.top
+    ):
         raise Clarification("Count qualifying subjects across the sample or within each group?")
     if not line.having:
         raise Clarification("Which average or total must the players or teams reach?")
@@ -145,7 +149,10 @@ def count_stat_lines(request):
         steps=request.steps,
         **line.model_dump(include={"measures", "minimums", "having"}),
     )
-    return StudyRequest(version="2", stages=[sample, distinct_count("qualifying", request.subject)])
+    by = () if combine_seasons else request.groups[1:]
+    return StudyRequest(
+        version="2", stages=[sample, distinct_count("qualifying", request.subject, by=by)]
+    )
 
 
 def _minimums(request, by, initial=()):
@@ -197,7 +204,7 @@ def league_position(request):
     return ranked_boxes(request, focus=ids[0])
 
 
-def ranked_boxes(request, *, focus=None):
+def ranked_boxes(request, *, focus=None, within=None):
     """Apply each floor to the grouping being ranked before any display restriction."""
     if not isinstance(request, PlayerGameRequest):
         raise Unsupported("Use a single box measure for these ranked groups.")
@@ -209,11 +216,29 @@ def ranked_boxes(request, *, focus=None):
         ),
         None,
     )
-    if not measure:
+    if within is not None:
+        measure = {"record": "win_pct", "wins": "wins", "losses": "losses", "count": "games"}.get(
+            request.calculation, measure
+        )
+    if (
+        within
+        and request.metric in SCORE_STATES
+        and "game" in request.groups
+        and request.calculation in ("high", "low")
+        and request.rank
+    ):
+        measure = request.metric
+        columns = ["total_team_pts", "total_opp_pts"]
+    elif measure:
+        columns = ["wins", "losses", measure] if request.calculation == "record" else [measure]
+    else:
         raise Unsupported("Choose a box average, total or rate to rank these groups.")
     source = _source(request)
     if focus:
         source.pop(request.subject + "_ids")
+    rank = _rank(request, measure)
+    if rank:
+        rank.update(focus_id=focus, within=within or ())
     stage = dict(
         **source,
         name="standings",
@@ -221,8 +246,8 @@ def ranked_boxes(request, *, focus=None):
         by=request.groups,
         steps=request.steps,
         minimums=_minimums(request, request.groups),
-        measures=[measure],
-        rank=dict(**_rank(request, measure), focus_id=focus),
+        measures=columns,
+        rank=rank,
     )
     return StudyRequest(version="2", stages=[stage])
 

@@ -9,7 +9,8 @@ from nbatools.interpretation.measures import STAT
 
 _DIMENSION = (
     r"(?:venue|location|player|team|opponent|outcome|month|season|decade|game|"
-    r"round|series|conference|division|role|position)"
+    r"round|series|conference|division|role|position|arena|day_of_week|day_type|calendar_month|calendar_day|"
+    r"cup_stage|all_star|previous_result|previous_venue)"
 )
 _SPLIT = re.compile(rf"\b(?:(?:splits?|grouped) )?by ({_DIMENSION}(?: and {_DIMENSION})*)\b")
 _PERIOD_RANK = re.compile(
@@ -101,7 +102,9 @@ def extract_view(text: str):
     text = re.sub(r"\b(?:wins (?:vs|versus)|in wins and) losses(?: splits?)?\b", "by outcome", text)
 
     def by(match):
-        view.dimensions.extend(match[1].replace("location", "venue").split(" and "))
+        view.dimensions.extend(
+            match[1].replace("location", "venue").replace("day_of_week", "weekday").split(" and ")
+        )
         return " "
 
     text = _SPLIT.sub(by, text)

@@ -101,7 +101,7 @@ def _entry(files, suffix):
     return path, proof["rows"]
 
 
-def prefetch_seasons(start: int, end: int, kind: str) -> None:
+def prefetch_seasons(start: int, end: int, kind: str, *, skip=()) -> None:
     """Overlap only authenticated index reads for the requested competition."""
     if start >= end:
         return
@@ -111,6 +111,8 @@ def prefetch_seasons(start: int, end: int, kind: str) -> None:
     suffix = normalize_season_type(kind)
     paths = []
     for year in range(start, end + 1):
+        if int_to_season(year) in skip:
+            continue
         try:
             entry = _entry(files, f"{int_to_season(year)}_{suffix}")
         except TimeoutError:

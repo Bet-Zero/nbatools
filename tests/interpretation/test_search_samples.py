@@ -83,12 +83,13 @@ def test_season_rates_have_pooled_attempts_not_game_thresholds():
 
 def test_record_checkpoints_use_cumulative_score_then_final_outcome():
     down = ask("Bulls record when behind entering the fourth quarter 2023-24")
-    a, b, margin, record = down.stages
-    assert a.period == "H1" and b.period == "Q3"
-    assert margin.compute[0].op == "sum" and margin.having[0].op == "lt"
-    assert record.member.on == {"game": "game", "team": "team"}
+    assert down.calculation == "record" and down.team_ids == (CHI,) and down.period is None
+    assert [(s.stat, s.min_value) for s in down.steps] == [("q3_deficit", 1)]
     tied = ask("Bulls record when tied at halftime 2023-24")
-    assert tied.stages[0].having[0].op == "eq" and len(tied.stages) == 2
+    assert [(s.stat, s.max_value) for s in tied.steps] == [
+        ("halftime_lead", 0),
+        ("halftime_deficit", 0),
+    ]
     high = ask("Fewest assists by a team in a quarter 2023-24").stages[0]
     assert high.by == ("team", "game", "period") and high.rank.order == "asc"
 
@@ -173,10 +174,10 @@ def test_clarify_before_guessing(text):
 @pytest.mark.parametrize(
     "text",
     [
-        "Miami record since the All Star break 2010-11",
+        "Miami record when trailing with 3 minutes left 2010-11",
         "Lee points at Boston Garden 2003-04",
         "Bulls next game",
-        "Miami biggest comeback",
+        "Miami biggest comeback during the fourth quarter",
         "Harper salary",
     ],
 )

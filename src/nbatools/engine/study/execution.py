@@ -4,8 +4,10 @@ from collections import Counter
 from dataclasses import dataclass
 
 from nbatools.data.period_samples import PeriodCache, PeriodLimit
+from nbatools.data.research import GAME_CONTEXT
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine import player_games
+from nbatools.engine.models import Context
 from nbatools.engine.selection import UnsupportedOperation
 from nbatools.engine.study.games import game_table, source_fields
 from nbatools.engine.study.match import compare, derive
@@ -21,6 +23,18 @@ class Study:
     cutoffs: dict
 
 
+def _read_key(request):
+    # A physical site or calendar value only selects rows in game_table.
+    # Complementary samples (e.g. pre/post break) share a single verified
+    # read. Retain the fields, order, scope and every other predicate.
+    values = {
+        i: {"value"}
+        for i, s in enumerate(request.steps)
+        if isinstance(s, Context) and s.field in GAME_CONTEXT
+    }
+    return request.model_dump_json(exclude={"steps": values} if values else None)
+
+
 def evaluate(request: StudyRequest, *, inspect=False) -> Study:
     shapes = compile_stages(request)
     tables = {}
@@ -29,7 +43,7 @@ def evaluate(request: StudyRequest, *, inspect=False) -> Study:
     fields = {}
     for stage in request.stages:
         if isinstance(stage, Games):
-            key = stage.read_request().model_dump_json()
+            key = _read_key(stage.read_request())
             reads[key] += 1
             fields.setdefault(key, set()).update(source_fields(stage))
     # A comparison can pair a boundary-limited sample with a plain
@@ -48,7 +62,7 @@ def evaluate(request: StudyRequest, *, inspect=False) -> Study:
         shape = shapes[stage.name]
         if isinstance(stage, Games):
             req = stage.read_request()
-            key = req.model_dump_json()
+            key = _read_key(req)
             if key not in cache:
                 extras = {"period_cache": periods} if req.period else {}
                 if req.basis in {"clutch", "shots"} and inspect:

@@ -5,12 +5,15 @@ from calendar import month_abbr, month_name, monthrange
 from datetime import date, timedelta
 
 from nbatools.data.seasons import EARLIEST_SEASON, int_to_season, season_for_date, today
-from nbatools.interpretation.language import Clarification, unique
+from nbatools.interpretation.language import Clarification, _matching_step, unique
 from nbatools.interpretation.measures import STAT
 
 _DAY = timedelta(days=1)
 _YEAR = r"(?:19|20)\d\d"
 _SEASON = rf"(?:(?:this|current|last|previous) season|{_YEAR}(?:-(?:\d{{2}}|\d{{4}}))?)"
+_SPAN = re.compile(
+    rf"\b(?:{_SEASON}|career|all time|(?:last|past|most recent) \d+ seasons?|\d{{10}})\b"
+)
 _COMPETITION = re.compile(r"\b(?:regular season|postseason|playoffs?)\b")
 _MONTHS = {"sept": 9}
 for names in (month_abbr, month_name):
@@ -25,6 +28,56 @@ _DATES = re.compile(
     r"\b(?:(since|through|thru|until|before|after|from|between|as of|on) )?"
     r"(day@\d+)(?: (through|to|thru|until|and|-) (day@\d+))?\b"
 )
+
+
+_HISTORY = re.compile(
+    rf"\b(?:career|all time|nba history|since {_SEASON}|{_SEASON} (?:through|to|thru) {_SEASON}"
+    r"|(?:last|past|most recent) \d+ seasons?|by (?:season|decade)|"
+    r"(?:in|for) (?:a|1) (?:single )?season)\b"
+)
+_RECURRING = re.compile(
+    rf"\b(?:(?:in|on|during) ({_MONTH})"
+    rf"(?: (\d{{1,2}})(?:st|nd|rd|th)?\b(?!\+| {STAT}\b))?"
+    r"|on christmas(?: day)?|christmas day)"
+    rf"\b(?! (?:of )?(?:{_YEAR}|\d{{1,2}}(?:st|nd|rd|th)?\b))"
+)
+
+
+def repeating_calendar(text, steps, *, history=False):
+    """Keep recurring dates over a history distinct from continuous ranges."""
+    text = re.sub(r"\bby calendar (month|day)\b", r"by calendar_\1", text)
+    if not history and not _HISTORY.search(text):
+        return text
+    from nbatools.engine.models import Context
+
+    # An attributive month is also recurring ("December record since 2010").
+    text = re.sub(
+        rf"(?<!in )(?<!on )(?<!during )(?<!since )(?<!before )(?<!after )"
+        rf"\b({_MONTH}) (?=records?\b|ppg\b|averages?\b|stats\b)",
+        r"in \1 ",
+        text,
+    )
+
+    def calendar(m):
+        if re.search(
+            r"\b(?:since|until|after|before|through|between|from|to) $", text[: m.start()]
+        ):
+            return m[0]
+        _matching_step(text, *m.span())
+        if re.match(r" (?:through|thru|to|and|until)\b", text[m.end() :]):
+            raise Clarification("Choose one recurring month or date, or give a dated range.")
+        month = _MONTHS[m[1]] if m[1] else 12
+        if m[1] and not m[2]:
+            steps.append(Context(field="calendar_month", value=month_name[month]))
+        else:
+            try:
+                day = date(2000, month, int(m[2] or 25))
+            except ValueError as exc:
+                raise Clarification("Check the recurring month and day.") from exc
+            steps.append(Context(field="calendar_day", value=day.strftime("%m-%d")))
+        return " "
+
+    return _RECURRING.sub(calendar, text)
 
 
 def _year(token: str, current: int, *, since=False) -> int:

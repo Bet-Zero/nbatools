@@ -18,7 +18,6 @@ from nbatools.interpretation.subjects import club_id
 from nbatools.statistics.studies import GAME_MEASURES
 
 _BOX_LINE = ["avg_pts", "avg_reb", "avg_ast", "fg_pct"]
-_TEAM_GAME = dict(team="team", game="game")
 
 
 def _calendar(tail, notes):
@@ -169,85 +168,6 @@ def _period_pair(text, notes, resolver):
             ],
         )
     ]
-
-
-def _game_state(text, notes):
-    m = re.fullmatch(
-        r"(?:the )?(.+?) record (?:when|while|after) (?:they (?:were )?)?"
-        r"(leading|trailing|tied|ahead|behind) (?:at|after|through|entering|going into) (?:the )?"
-        r"(halftime|half time|half|first half|(?:1|first|1st|2|second|2nd|"
-        r"3|third|3rd|4|fourth|4th) quarters?|q[1-4])\b(.*)",
-        text,
-    )
-    if not m:
-        return None
-    name, state, point, tail = m.groups()
-    calendar = _calendar(tail, notes)
-    club = club_id(name, calendar["season"], calendar["end_season"], notes)
-    quarter = (
-        2
-        if "half" in point
-        else next(
-            i
-            for i, term in enumerate(("first", "second", "third", "fourth"), 1)
-            if point.startswith(term) or str(i) in point
-        )
-    )
-    if re.search(r"\b(?:entering|going into)\b", text):
-        if "half" in point:
-            raise Clarification("Choose the score at halftime or entering a particular quarter.")
-        quarter -= 1
-    if quarter not in {1, 2, 3}:
-        raise Clarification("Choose a score checkpoint after one, two or three quarters.")
-    op = (
-        "gt" if state in {"leading", "ahead"} else "lt" if state in {"trailing", "behind"} else "eq"
-    )
-
-    def part(period):
-        return _sample(
-            "period_" + period.lower(),
-            calendar,
-            ["total_margin"],
-            subject="team",
-            team_ids=[club],
-            by=["team", "game"],
-            period=period,
-        )
-
-    stages = [part("Q1" if quarter == 1 else "H1")]
-    if quarter == 3:
-        stages += [
-            part("Q3"),
-            dict(
-                kind="match",
-                name="score",
-                left="period_h1",
-                right="period_q3",
-                on=["team", "game"],
-                compute=[
-                    dict(
-                        id="lead",
-                        op="sum",
-                        args=["period_h1.total_margin", "period_q3.total_margin"],
-                    )
-                ],
-            ),
-        ]
-    score = stages[-1]
-    score["having"] = [dict(column="lead" if quarter == 3 else "total_margin", op=op, value=0)]
-    notes.append("The score at the checkpoint selects games. The record uses final outcomes.")
-    stages.append(
-        _sample(
-            "record",
-            calendar,
-            ["wins", "losses", "win_pct"],
-            subject="team",
-            team_ids=[club],
-            by=["team"],
-            member=dict(stage=score["name"], on=_TEAM_GAME),
-        )
-    )
-    return stages
 
 
 def _history(tail, notes):
@@ -554,7 +474,6 @@ def sample_question(text, resolver):
         _wins(words, notes)
         or _period_high(words, notes)
         or _period_pair(words, notes, resolver)
-        or _game_state(words, notes)
         or _debut(words, notes)
         or _ages(words, notes, resolver)
         or _competitions(words, notes, resolver)

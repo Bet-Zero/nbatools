@@ -17,7 +17,7 @@ from nbatools.engine.models import (
     Season,
     _Input,
 )
-from nbatools.statistics.studies import GAME_MEASURES
+from nbatools.statistics.studies import GAME_MEASURES, SCORE_STATES
 
 
 def _name(value):
@@ -216,6 +216,16 @@ class Games(Source):
             ),
             default=None,
         )
+
+    @property
+    def score_fields(self):
+        # Tests and ranks refer to an actual lead or deficit in one game.
+        # Preserve user-defined formulas with the same name.
+        defined = {formula.id for formula in self.compute}
+        tested = {test.column for formula in self.compute for test in formula.tests}
+        if self.rank:
+            tested.add(self.rank.column)
+        return tuple(sorted((tested - defined) & SCORE_STATES.keys()))
 
     @property
     def rank_age_days(self):

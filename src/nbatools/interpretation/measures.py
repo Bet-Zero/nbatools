@@ -221,8 +221,8 @@ def canonicalize(text: str) -> str:
         text,
     )
     text = re.sub(
-        r"\bhow many (total )?(?:points|pts)( per game)? (did|do|does) (.+?) "
-        r"(?:allow|concede|give up)\b( to)?",
+        r"\bhow many (total )?(?:points|pts)( per game)? (did|do|does|have|has|had) (.+?) "
+        r"(?:allow(?:ed)?|concede[d]?|give[n]? up)\b( to)?",
         lambda m: (
             f"how many {m[1] or ''}points allowed{m[2] or ''} {m[3]} {m[4]}"
             + (" against" if m[5] else "")

@@ -4,14 +4,17 @@ from nbatools.data.identity.alignment import historical_alignment
 from nbatools.data.optional import national_tv
 from nbatools.data.participation.rosters import attach_population, require_role_evidence
 from nbatools.data.player_games import CoverageGap, EvidenceUnavailable, team_rows
+from nbatools.data.research import GAME_CONTEXT, attach_research
 from nbatools.data.schemas import normalize_season_type
 from nbatools.data.verified import read_csv
 from nbatools.statistics.postseason import postseason_context
+from nbatools.statistics.studies import SCORE_STATES
 
 SERIES = {"series_wins", "series_losses", "series_count", "titles"}
 PLAYOFF = {"round", "series", "series_game", "situation", *SERIES}
 QUALITY = {"standing_pct", "conference_rank", "division_rank"}
-CALENDAR = {"rest", "rest_advantage", "overtimes", "pregame_pct"}
+PREVIOUS = {"previous_margin", "previous_result", "previous_venue"}
+CALENDAR = {"rest", "rest_advantage", "overtimes", "pregame_pct", *PREVIOUS}
 POPULATION = {"position", "rookie", "experience_years"}
 KEY = ["game_id", "team_id"]
 
@@ -44,7 +47,7 @@ def _roles(rows, season, kind):
     return rows.merge(roles[[*keys, "role"]], on=keys, how="left", validate="one_to_one")
 
 
-def _calendar(teams):
+def _calendar(teams, *, previous=False):
     earlier = teams.sort_values(["game_date", "game_id"])
     grouped = earlier.groupby("team_id")
     earlier["rest"] = grouped.game_date.diff().dt.days - 1
@@ -55,7 +58,15 @@ def _calendar(teams):
     )
     duration = earlier.groupby("game_id").minutes.transform("mean")
     earlier["overtimes"] = ((duration - 240) / 25).round().clip(lower=0)
-    return earlier[[*KEY, "rest", "pregame_pct", "overtimes"]]
+    columns = [*KEY, "rest", "pregame_pct", "overtimes"]
+    if previous:
+        if earlier.duplicated(["team_id", "game_date"]).any():
+            raise CoverageGap("Cannot establish the order of two team games on the same date.")
+        earlier["previous_result"] = grouped.wl.shift().astype("string").fillna("opener")
+        earlier["previous_venue"] = grouped.venue.shift().astype("string").fillna("opener")
+        earlier["previous_margin"] = grouped.team_pts.shift() - grouped.opp_pts.shift()
+        columns.extend(sorted(PREVIOUS))
+    return earlier[columns]
 
 
 def _paired(rows, context):
@@ -75,6 +86,8 @@ def attach(rows, season, kind, fields, *, through=None):
     if not fields & (
         PLAYOFF
         | CALENDAR
+        | GAME_CONTEXT
+        | SCORE_STATES.keys()
         | POPULATION
         | QUALITY
         | {"role", "conference", "division", "playoff_team", "national_tv"}
@@ -82,6 +95,9 @@ def attach(rows, season, kind, fields, *, through=None):
         return rows, notes
     source = "basketball"
     try:
+        if fields & (GAME_CONTEXT | SCORE_STATES.keys()):
+            source = "schedule or score-state"
+            attach_research(rows, season, kind, fields, notes, through=through)
         if "role" in fields:
             source = "starting lineup"
             rows = _roles(rows, season, kind)
@@ -120,7 +136,15 @@ def attach(rows, season, kind, fields, *, through=None):
             notes.append(f"Regular-season standings as of {stamp}.")
         if fields & CALENDAR:
             source = "schedule"
-            rows = _paired(rows, _calendar(team_rows(rows)))
+            previous = bool(fields & PREVIOUS)
+            teams = team_rows(rows)
+            if previous:
+                teams = teams.loc[~teams.game_id.str.startswith("005")]
+                notes.append(
+                    "Previous result uses the team's immediately preceding game in this season "
+                    "and competition, before other filters, regardless of player participation."
+                )
+            rows = _paired(rows, _calendar(teams, previous=previous))
             rows["rest_advantage"] = rows.rest - rows.opp_rest
             rows["opp_rest_advantage"] = -rows.rest_advantage
             notes.append("Pregame context uses earlier games in this competition only.")

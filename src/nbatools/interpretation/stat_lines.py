@@ -226,16 +226,16 @@ def _aggregate_words(text):
     )
     text = re.sub(
         rf"^(how many (?:players|teams)) (?:had|scored) "
-        rf"(?=(?:(?:{COMPARISON}) )?{NUMBER}\+? (?:pts per game|ppg)\b)",
+        rf"(?=(?:(?:{COMPARISON}) )?{NUMBER}\+? (?:{STAT} per game|ppg|apg|rpg)\b)",
         r"\1 averaged ",
         text,
     )
     # A season-sized credit count can resemble a calendar year. Infer a
     # total only with a clear sample, never for an explicit game condition.
     head = r"^(who|(?:(?:which|how many) )?(?:players|teams))"
-    if re.search(r"\b(?:\d{4}-\d{2}|career|this season|last season)\b", text) and not re.search(
-        r"\b(?:game|when|where|streak|per)\b", text
-    ):
+    if re.search(
+        r"\b(?:\d{4}-\d{2}|career|this season|last season|by season)\b", text
+    ) and not re.search(r"\b(?:game|when|where|streak|per)\b", text):
         text = re.sub(
             rf"{head} (?:had|recorded|with|scored(?= (?:(?:{COMPARISON}) )?\d+\+? pts\b)) "
             rf"(?=(?:(?:{COMPARISON}) )?\d{{4,}}\+? {STAT}\b)",
@@ -302,6 +302,61 @@ def _milestones(text):
     return text, ()
 
 
+def _average_population(text):
+    """Resolve a player's club and opponent only in a qualified aggregate question."""
+    from nbatools.interpretation.subjects import _club_mentions
+
+    text = re.sub(r"^what (players|teams)\b", r"which \1", text)
+    text = re.sub(r"\b(pts|ast|reb|stl|blk) a game\b", r"\1 per game", text)
+    text = re.sub(
+        r"\b(?:were |are |was |is )?(?:scoring|scored|score|had|put up) "
+        rf"(?=(?:(?:{COMPARISON}) )?{NUMBER}\+? (?:pts per game|ppg)\b)",
+        "averaged ",
+        text,
+    )
+    if not re.search(rf"\b(?:{_AVERAGE}) (?:(?:{COMPARISON}) )?{NUMBER}", text):
+        return text, {}
+    clubs = {}
+    for m in reversed(list(_club_mentions(text))):
+        head, tail = text[: m.start()].rstrip(), text[m.end() :].lstrip()
+        if m["vs"]:
+            field = "opponent_ids"
+        elif re.search(r"\b(?:for|on|from)(?: the)?$", head) and re.search(
+            r"\b(?:players|who)\b", head
+        ):
+            field = "team_ids"
+            head = re.sub(r"\b(?:for|on|from)(?: the)?$", "", head)
+        elif head in ("", "the", "which", "how many", "which of the") and (
+            tail.startswith("players ")
+            or head in ("which", "how many")
+            and re.match(rf"(?:{_AVERAGE}) ", tail)
+        ):
+            field = "team_ids"
+            head = head.removesuffix("the").removesuffix("of ").strip()
+            if not tail.startswith("players "):
+                tail = "players " + tail
+        else:
+            continue
+        if field in clubs:
+            raise Clarification("Choose a single team and opponent for this stat line.")
+        clubs[field] = m["name"]
+        text = " ".join((head + " " + tail).split())
+    return text, clubs
+
+
+def _season_line(text):
+    """Qualify a season as a whole, without converting ordinary game thresholds."""
+    if not re.search(
+        rf"\b(?:{_MODE}) (?:(?:{COMPARISON}) )?{NUMBER}\+? {STAT}\b|"
+        rf"\b\d{{4,}}\+? {STAT}\b",
+        text,
+    ) or re.search(r"\b(?:when|where|in a game|streak)\b", text):
+        return text, False
+    text = re.sub(r"\b(?:(?:in|for) )?each (?:year|season)\b", "by season", text)
+    text, single = re.subn(r"\bin (?:a|1) (?:single )?season\b", "by season", text)
+    return text, bool(single)
+
+
 def stat_line(text):
     """Return None unless a stat-line cue warrants taking ownership of the question."""
     if re.search(r"\b(?:for|of) (?:each|every) (?:player|team)\b", text):
@@ -314,22 +369,33 @@ def stat_line(text):
         ):
             return _read_line(f"{match[2]}s by {match[1]}{match[3]}")
     population = re.search(r"\b(?:players|teams|who|stat lines?)\b", text)
-    if not population and not re.match(r"^(?:top|bottom) \d+ ", text):
+    roster = re.match(r"^(?:which|what|how many) [\w ]+ averag", text)
+    if not population and not roster and not re.match(r"^(?:top|bottom) \d+ ", text):
         return None
-    text = line_words(text)
+    text, clubs = _average_population(line_words(text))
+    if clubs:
+        population = re.search(r"\b(?:players|teams|who)\b", text)
     text, defaults = _milestones(text)
+    text, single_season = _season_line(text)
     text = _aggregate_words(text)
     text = re.sub(r"^((?:top|bottom) \d+ (?:players |teams )?)in ", r"\1", text)
     if qualified := _qualified_board(text):
-        return _read_line(qualified, qualified=True)
+        return _read_line(qualified, qualified=True, clubs=clubs)
     if population and stat_line_cue(text):
         if re.match(r"^how many (?:players|teams) ", text):
-            request, notes = _read_line(text.removeprefix("how many "))
+            request, notes = _read_line(text.removeprefix("how many "), clubs=clubs)
             try:
-                return count_stat_lines(request), (*notes, *defaults)
+                if "season" in request.groups:
+                    notes = (
+                        *notes,
+                        "Counting each qualifying subject once across seasons."
+                        if single_season
+                        else "Counting qualifiers separately in each season.",
+                    )
+                return count_stat_lines(request, combine_seasons=single_season), (*notes, *defaults)
             except ValidationError as exc:
                 raise Unsupported("This stat line cannot be used to qualify a count.") from exc
-        request, notes = _read_line(text)
+        request, notes = _read_line(text, clubs=clubs)
         return request, (*notes, *defaults)
     # An explicit aggregate leaderboard uses analytical ranks
     # including ties. Leave other single-stat syntax (identities, periods,
@@ -342,7 +408,7 @@ def stat_line(text):
         or (board[1] in METRICS and text[board.end() :].startswith(" per game"))
     ):
         try:
-            request, notes = _read_line(text)
+            request, notes = _read_line(text, clubs=clubs)
             if request.analysis.top:
                 return request, notes
         except (Clarification, Unsupported):
@@ -350,7 +416,9 @@ def stat_line(text):
     return None
 
 
-def _read_line(text, *, game_ids=None, attributes=None, game_filters=None, qualified=False):
+def _read_line(
+    text, *, game_ids=None, attributes=None, game_filters=None, qualified=False, clubs=None
+):
     notes = []
     # Keep bounded credit amounts separate from year tokens, just as
     # other grammars extract game minimums before the calendar.
@@ -366,7 +434,12 @@ def _read_line(text, *, game_ids=None, attributes=None, game_filters=None, quali
 
     if "total" in text.split():
         text = AGGREGATE_TEST.sub(hold, text)
-    text, calendar = extract_calendar(text, notes, game_ids or [])
+    text, calendar = extract_calendar(text, notes, game_ids or [], historical="by season" in text)
+    if clubs:
+        from nbatools.interpretation.subjects import club_id
+
+        for field, name in clubs.items():
+            calendar[field] = [club_id(name, calendar["season"], calendar.get("end_season"), notes)]
     text = re.sub(r"@amount(\d+)", lambda m: amounts[int(m[1])], text)
     text = re.sub(r"\b(?:at home|on the road)\b", lambda m: m[0].split()[-1], text)
     conditions = []
@@ -375,6 +448,8 @@ def _read_line(text, *, game_ids=None, attributes=None, game_filters=None, quali
     if "@" in text or not attributes and "!" in text:
         raise Unsupported("Use the builder for identity filters.")
     subject = "team" if re.search(r"\bteams\b", text) else "player"
+    if subject == "team" and "team_ids" in calendar:
+        raise Clarification("Select a team's players or qualify teams across the league?")
     if subject == "team" and re.search(r"\bplayers\b", text):
         raise Clarification("Should a row represent a player or a team?")
     groups = [subject]
@@ -591,6 +666,8 @@ def _read_line(text, *, game_ids=None, attributes=None, game_filters=None, quali
     for floor in minimums:
         if len(floor["by"]) == 1:
             floor["by"] += [k for k in ("season", "team") if k in within and k != subject]
+            if "season" in groups and having and "season" not in floor["by"]:
+                floor["by"].append("season")
     try:
         request = AnalysisRequest(
             **calendar,

@@ -116,8 +116,11 @@ def test_unspecified_year_uses_the_competition_scope_without_losing_repeated_mon
     assert q.start_date == date(2020, 1, 1) and q.end_season == "2025-26" and q.end_date is None
     q = parse("since January")
     assert q.start_date == date(2026, 1, 1) and q.end_season == "2026-27"
+    q = parse("in May in the last 2 seasons")
+    assert (q.season, q.end_season) == ("2025-26", "2026-27")
+    assert q.steps[0].field == "calendar_month" and q.steps[0].value == "May"
     with pytest.raises(Clarification):
-        parse("in May in the last 2 seasons")
+        parse("in May through June in the last 2 seasons")
 
 
 def test_single_season_records_rank_the_subject_season():

@@ -182,6 +182,62 @@ and any rate that needs them are unavailable for the current slice.
   Season lineup comparisons use actual five-player units, unit minutes and
   published rates. A unit's game log cannot be derived from its season totals.
 
+### Calendar, building and score filters
+
+See the [game reference](data.md#search-game-reference) for the exact seasons
+and source checks. These fields use the existing game conditions and grouping
+keys in both request versions.
+
+- `all_star` selects `before` or `after` in the regular season. An undated
+  break uses the latest completed event. “Since the break” starts on the first
+  resumed game date and can cross seasons. A season restriction keeps just
+  its post-break games. In a career comparison, omit the cancelled break
+  and disclose the last completed season. Compare the same subjects on
+  both sides, applying minimums on each side. A cutoff on both sides
+  matches qualifiers by subject and season. Separate leaderboards rank
+  each split independently. Scoring changes use PPG.
+  Shooting percentages pool attempts and changes use percentage points.
+- `arena` selects the physical building under its [canonical name](../src/nbatools/data/arenas.py).
+  Aliases include former names of the same building. Without a date, a named
+  arena uses available history. `venue` still means home, away or neutral.
+  A visiting player needs an away designation. A team or city alone does
+  not identify a building. Named international sites and the three 2020
+  bubble courts use sets of buildings. Designated neutral locations are
+  available from 2024–25. Earlier schedules can designate a nominal home
+  team at a neutral site. Missing sites can make results provisional.
+- `weekday` uses the full day name on the official game date. `day_type`
+  selects `weekday` or `weekend` (Saturday and Sunday). Recurring dates
+  use `calendar_day` (MM-DD) and `calendar_month` (full month name).
+  They pool the requested day or month across years. `cup_stage` accepts
+  `group`, `quarterfinal`, `semifinal`, `cup` for all three, or `non_cup`.
+- `previous_result` (W, L), `previous_venue` and signed `previous_margin`
+  use the immediately preceding team game in that season and competition,
+  including games the player missed. Calculate them for either side before
+  filtering. Openers have the label `opener` and no previous margin.
+- Use `max_lead` or `max_deficit` for either team's game high including
+  overtime. Use `q1_lead`, `halftime_lead`, `q3_lead` or the matching
+  `_deficit` fields at quarter ends. Opposite margins are zero. A tie has
+  two zeros. For “down 10” use at least ten during the game and exactly
+  ten at a stated checkpoint. “10+” always includes larger margins.
+  Signed `q1_margin`, `halftime_margin` and `q3_margin` include deficits
+  as negative values and support averages, totals and extremes.
+  A comeback requires a final win and a blown lead requires a loss.
+  In a streak, each game must meet both score and outcome conditions.
+  A winning record in qualifying games uses just those games. A filter
+  on opponents with winning records uses their regular-season standings.
+  Player results use the team score in games the player appeared in.
+  They cannot establish who was on court. A study can use a score field
+  in a `count_if` test or as the `rank.column` when grouped by subject
+  and game with one source row per group. Test each side separately
+  before counting distinct games. A share of games featuring a comeback
+  uses all eligible games and either team's result. A win rate after
+  trailing uses only the team games that reached the requested deficit.
+- Missing competitions stop a score query. Only an explicit
+  `score_coverage: "verified_seasons"` multi-season team request may
+  omit unavailable competitions. Show the omitted seasons and
+  `complete: false` with the result. Neither summary highs nor quarter
+  margins establish the order of two leads or a score at a specific clock.
+
 ## Search defaults
 
 English uses one America/Detroit request date. Without a season, use the
@@ -199,6 +255,12 @@ to each window. Ranks use full precision, share a tie position and skip the
 corresponding following positions. A requested top or bottom rank includes
 cutoff ties. Older game definitions with a plain limit retain their display
 cap. A page size never changes the population.
+
+For a leaderboard at each building or on each side of a break, qualify and
+rank within each split. “Each season” produces independent annual rankings.
+“In a single season” compares qualifying seasons together. A count of
+distinct players across seasons includes each player once, even if they
+reach a milestone in several seasons.
 
 “Lakers record in Denver” selects Lakers road games against Denver. “Last
 night” uses yesterday’s Detroit calendar date. A career or season high needs

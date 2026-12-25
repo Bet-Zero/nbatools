@@ -21,6 +21,7 @@ from nbatools.statistics.player_advanced_metrics import (
     advanced_rates,
 )
 from nbatools.statistics.playoffs import appearance_runs
+from nbatools.statistics.studies import SCORE_STATES
 
 SHOTS = set(get_args(Shooting))
 ADVANCED = set(get_args(Advanced))
@@ -28,6 +29,8 @@ RATES = SHOTS | ADVANCED | {"win_pct"}
 WIN_CONTEXT = {"standing_pct": "Standings win %", "pregame_pct": "Pregame win %"}
 CONTEXT_UNITS = {
     **WIN_CONTEXT,
+    **SCORE_STATES,
+    "previous_margin": "Previous team scoring margin",
     "rest": "Days of rest",
     "rest_advantage": "Rest advantage (days)",
     "experience_years": "Years of service",
@@ -113,6 +116,15 @@ def unit(request: PlayerGameRequest) -> str:
 
 def prepare(request: PlayerGameRequest, rows: pd.DataFrame):
     stat, calc = request.metric, request.calculation
+    if (stat in SCORE_STATES or stat == "previous_margin") and calc not in INDEPENDENT:
+        signed_total = stat in SCORE_STATES and stat.endswith("_margin") and calc == "total"
+        if (not signed_total and calc not in ("average", "high", "low")) or (
+            request.subject == "player" and "player" not in request.groups
+        ):
+            raise UnsupportedOperation(
+                "Use an average, high or low by team or participating player. "
+                "Only signed checkpoint margins can be summed."
+            )
     if request.min_attempts and stat not in ATTEMPTS:
         raise UnsupportedOperation("Select a shooting rate with an attempt basis.")
     if stat in WIN_CONTEXT and calc in ("total", "rate"):
@@ -253,6 +265,8 @@ def sample(rows: pd.DataFrame, metric: str) -> Sample:
         "rest",
         "rest_advantage",
         "overtimes",
+        *SCORE_STATES,
+        "previous_margin",
     }
     if len(sides) != n:
         for field in side_measures.intersection(totals):
@@ -361,6 +375,17 @@ def games(group: pd.DataFrame) -> tuple[Game, ...]:
             "rest",
             "rest_advantage",
             "overtimes",
+            "arena",
+            "weekday",
+            "calendar_day",
+            "calendar_month",
+            "previous_result",
+            "previous_venue",
+            "previous_margin",
+            "day_type",
+            "cup_stage",
+            "all_star",
+            *SCORE_STATES,
             "role",
             "series_game",
             "round",

@@ -83,12 +83,67 @@ establish playing time, possession length or time spent within five points.
 
 The 402 substitution actions need an ordered join to verified five-player
 intervals, including ties on the clock and checks against scores and minutes.
+For season coverage, partition full ordered actions and rotation evidence by
+game and bind the partitions to the generation's coverage manifest. The
+[action reader](../src/nbatools/data/optional.py) checks a 100,000-action
+budget on the entire competition file before selecting games. Use indexed
+partitions for drills and verified game-level credits for season studies.
 The separate historical rotation witnesses address participation only.
 Whole-game team possession counts support the [covered ratings](statistics.md#capabilities-and-data-coverage).
 There is no verified event-level possession boundary, second-chance attribution,
 shot-lineup join, defender assignment or tracking feed. Each needs independent
 qualification. For example, multiple offensive rebounds on a trip and a
 substitution before the basket require explicit possession and lineup rules.
+
+### Search game reference
+
+Search ships a [small derived index](../src/nbatools/data/game_reference.json)
+with the application. It reads no external service. A SHA-256 check binds each
+encoded column to the sorted NBA IDs, official dates, both team IDs and final
+scores in one competition, or one day of an ongoing season. A different final
+invalidates the match. The published boxes remain authoritative.
+
+| Evidence | Qualified coverage |
+| --- | --- |
+| All-Star break | 29 completed events from 1996–97 through 2025–26. Require a final main game or championship and the actual regular-season dates on either side. No event in 1998–99. The 2021 event was March 7. No inferred future boundary. |
+| Physical building | 37,936 of 37,986 historical finals in 74 buildings. Fifty unresolved sites include Oakland's renovation season. Use the verified NBA schedule in the active slice for 2026–27. |
+| Maximum lead of each side | Both competitions from 2002–03 through 2025–26. Earlier reported highs contradict quarter-end or final scores. |
+| Cumulative margins after Q1, Q2 and Q3 | Playoffs from 1996–97 through 2025–26. Regular seasons for the same range except 1996–97 and 1998–99, which contain conflicting finals. These margins cannot qualify individual period boxes. |
+| Active score states | Both measures through the 437 finals of December 22, 2026. Earlier snapshots use whole matching dates. Later games require new verified evidence. |
+| NBA Cup | Four editions starting in 2023–24. Match both sources on 60 group games, four quarterfinals and two semifinals per edition. Exclude the standalone final and play-ins. |
+
+For a local rebuild use the December 22 generation and the following
+[sportsdataverse](https://github.com/sportsdataverse) captures, adapted under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The index normalizes
+names and sides, reconciles conflicting reports and retains only derived
+dates, site IDs, score margins and Cup stages.
+
+- [NBA Stats archive](https://github.com/sportsdataverse/hoopR-nba-stats-raw/tree/2e44b7c039f104bc6b41a1de494411e83a03714e),
+  © 2026 hoopR.nba.stats.raw authors. Use `nba_stats/json/scheduleleaguev2/Y.json`
+  and `nba_stats/json/ENDPOINT/Y/GAME_ID.json`. Include `boxscoresummaryv2`
+  for every regular-season and playoff final in the index's `summary_seasons`
+  plus the separate `supplements` inventory. In total, 23,355 summaries and
+  383 targeted scoring histories fill gaps and resolve disputed values.
+  Reconcile ordered scoring credits to each period and final, or to every
+  running score if there is no line score. Replacing an impossible reported
+  high also requires matching every player's made free throws, twos and threes.
+- [ESPN archive](https://github.com/sportsdataverse/hoopR-nba-data/tree/720282b44ea94704be836cceda4826dd858276a3),
+  © 2026 hoopR.nba authors. Use `nba/schedules/parquet/nba_schedule_Y.parquet`
+  and `nba/team_box/parquet/team_box_Y.parquet`. Match games independently
+  by date and both team/score pairs.
+- [ESPN game reports](https://github.com/sportsdataverse/hoopR-nba-raw/tree/ec7c5826cadb81b0201a8c716cd9e8705a166d63),
+  © 2026 hoopR.nba.raw authors. Use `nba/json/raw/EVENT.json` for dates
+  listed in `REPORTS`, with the local prefix `espnraw`. The [March 13, 2009
+  game report](https://www.espn.com/nba/recap/_/gameId/290313020) identifies
+  Philadelphia's farewell game at the Spectrum. Match both teams and scores
+  before correcting the scheduled building.
+
+Use ending years 1997–2027. Keep the captures in a separate flat directory,
+prefixing each supplemental filename with its endpoint. With DuckDB 1.4.4
+available for local Parquet reads, run
+`python -m tools.compile_game_reference CAPTURES NEW_OUTPUT`. The compiler
+checks the input manifest digest before creating the file. Compare it with
+the packaged index. No acquisition, scheduled update or publication is involved.
 
 ## Storage and source evidence
 

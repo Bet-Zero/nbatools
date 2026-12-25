@@ -3,6 +3,7 @@
 import numpy as np
 import pandas as pd
 
+from nbatools.data.player_games import CoverageGap
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.models import Presence
 from nbatools.engine.qualification import GROUP_FIELDS
@@ -161,6 +162,8 @@ def bind_games(stage, matched, selection, previous):
                 "Final ratings cannot establish an earlier ranking. Choose a completed period."
             )
         fields = {GROUP_FIELDS.get(k, k): v for k, v in binding.on.items()}
+        if "arena" in fields and rows.arena.isna().any():
+            raise CoverageGap("Arena membership requires verified locations for eligible games.")
         if "month" in fields:
             rows["month"] = rows.game_date.dt.strftime("%Y-%m")
         if "decade" in fields:

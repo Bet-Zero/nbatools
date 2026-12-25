@@ -156,13 +156,15 @@ def _missed(body, parse):
         raise Unsupported("A missed-game rate needs a verified roster sample.") from exc
 
 
-def _checks(condition):
+def _checks(condition, *, game_field=None):
     stat = condition.stat
     if condition.owner == "opponent" and stat == "pts":
         stat = "opp_pts"
     elif condition.owner != "subject":
         raise Clarification("Give the subject's game threshold, then its opponent filters.")
-    measure = next((k for k in (f"total_{stat}", stat, f"avg_{stat}") if k in GAME_MEASURES), None)
+    measure = game_field or next(
+        (k for k in (f"total_{stat}", stat, f"avg_{stat}") if k in GAME_MEASURES), None
+    )
     if not measure:
         raise Unsupported("That event needs a verified single-game box statistic.")
     low, high = condition.min_value, condition.max_value
@@ -306,7 +308,18 @@ def _frequency_study(q: PlayerGameRequest | StudyRequest, count: int | None):
     )
 
 
-def _rate(source, tests, groups, *, eligible, minimum=1, stages=(), any_event=False):
+def _rate(
+    source,
+    tests,
+    groups,
+    *,
+    eligible,
+    minimum=1,
+    stages=(),
+    any_event=False,
+    distinct_games=False,
+    rank=None,
+):
     calculations = []
     if len(tests) > 1:
         calculations.append(dict(id="criteria_met", op="count_if", tests=tests))
@@ -327,6 +340,7 @@ def _rate(source, tests, groups, *, eligible, minimum=1, stages=(), any_event=Fa
     rate = dict(
         name="frequency",
         kind="summary",
+        rank=rank,
         source=source["name"],
         by=groups,
         metrics=[
@@ -336,6 +350,18 @@ def _rate(source, tests, groups, *, eligible, minimum=1, stages=(), any_event=Fa
         compute=[dict(id="hit_rate", op="share", args=["matching_games", "eligible_games"])],
         having=[dict(column="eligible_games", op="ge", value=minimum)] if minimum > 1 else [],
     )
+    if distinct_games:
+        # Evaluate the whole conjunction on one side before pooling. Two
+        # teams reaching the same margin in a game still count as one game.
+        stages = [*stages, source]
+        source = dict(
+            name="finals",
+            kind="summary",
+            source=source["name"],
+            by=[*groups, "game"],
+            metrics=[dict(id=k, op="max", column=k) for k in ("matched", "eligible")],
+        )
+        rate["source"] = source["name"]
     try:
         return StudyRequest(version="2", stages=[*stages, source, rate])
     except ValidationError as exc:

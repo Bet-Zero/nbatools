@@ -7,6 +7,7 @@ import pandas as pd
 
 from nbatools.data.period_samples import credit_limits
 from nbatools.data.player_games import CoverageGap
+from nbatools.data.research import GAME_CONTEXT
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.groups import Batch
 from nbatools.engine.player_games import LABEL_FIELDS, _dimensions, start_selection
@@ -23,8 +24,14 @@ from nbatools.statistics.studies import DISTRIBUTIONS, GAME_MEASURES
 
 def source_fields(stage):
     fields = {k for col in stage.measures for k in GAME_MEASURES[col].inputs}
+    fields.update(stage.score_fields)
     fields.update(b.stat for b in stage.bands)
     fields.update(m.stat for m in stage.minimums)
+    for binding in (stage.member, stage.boundary):
+        if binding:
+            fields.update(
+                binding.on.keys() & (GAME_CONTEXT | {"previous_result", "previous_venue"})
+            )
     if stage.window:
         if stage.window.clock == "team":
             fields.add("team_clock")
@@ -300,6 +307,10 @@ def summarize_games(stage, shape, request, selection, matched, inspect, cases=No
             optional[col] = optional[col].mask(optional.side_disputed.eq(True))
     items = _distributions([s for s in specs if s.calculation in DISTRIBUTIONS], rows, batch)
     days = rows.game_date.to_numpy(dtype="datetime64[D]").astype(int)
+    for key in stage.score_fields:
+        if not np.all(batch.lengths == 1):
+            raise CoverageGap("Score-state tests need one verified row per subject and game.")
+        items[key] = rows[key].to_numpy(dtype=float, na_value=np.nan)[batch.index]
     if stage.rank_age_days:
         age_days = (rows.game_date - rows.birth_date).dt.days.to_numpy(dtype=float, na_value=np.nan)
         items["age_days"] = batch.reduce(age_days, np.minimum)

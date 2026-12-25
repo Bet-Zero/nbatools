@@ -171,7 +171,15 @@ def interpret(
     """Translate the complete question and report applied defaults without querying statistics."""
     with player_identity_context():
         text = question_words(normalize(query))
-        request, notes = _translate(text, resolver)
+        from nbatools.interpretation.game_states import game_state
+        from nbatools.interpretation.research import research_question, split_result
+
+        if not text or len(text.split()) > 128:
+            raise Clarification("Ask a single basketball question.")
+        request, notes = research_question(
+            text, lambda words: game_state(words, lambda base: _translate(base, resolver))
+        )
+        request, notes = split_result(request, notes, question=normalize(query))
         verify_meaning(text, request)
         return request, notes
 
@@ -225,14 +233,6 @@ def _translate(text: str, resolver: Resolver):
         ),
         text,
     )
-    if re.search(r"\bbiggest comeback\b", text):
-        raise Unsupported("Ranking comebacks needs complete in-game score histories.")
-    if re.search(r"\b(?:in|at) (?:the )?.+ (?:arena|garden|coliseum|stadium)\b", text):
-        raise Unsupported("Venue records identify home and away teams, not the arena.")
-    if re.search(r"\ball star break\b", text):
-        raise Unsupported(
-            "Verified All-Star break dates are unavailable. Use before or after a calendar date."
-        )
     if re.search(r"\b(?:salary|salaries|coach(?:es)?|all star selections?)\b", text):
         raise Unsupported("Game records do not establish salaries, coaches or award selections.")
     if re.match(r"^(?:what|how) about\b", text):
@@ -256,11 +256,6 @@ def _translate(text: str, resolver: Resolver):
         raise Unsupported("Use names and write against to identify an opponent.")
     if rotations := rotation_question(text, resolver):
         return rotations
-    if re.search(
-        r"\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekday|weekend)s?\b",
-        text,
-    ):
-        raise Unsupported("Filtering by day of the week is unavailable. Use specific dates.")
     if re.search(r"\b(?:injured|injury|healthy|inactive)\b", text):
         raise Unsupported("Appearance records cannot establish an injury or health status.")
     if re.search(r"\b(?:on|off) (?:the )?(?:court|floor)\b", text) and not re.search(
@@ -276,12 +271,15 @@ def _translate(text: str, resolver: Resolver):
     )
     from nbatools.interpretation.frequency import frequency_question
     from nbatools.interpretation.matchups import matchup_line
+    from nbatools.interpretation.situations import outcome_margin
 
     text = team_meetings(text)
     if paired := matchup_line(text):
         return paired
     if occurrence := frequency_question(text, lambda words: _measurement(words, resolver)):
         return occurrence
+    if margin := outcome_margin(text, lambda words: _measurement(words, resolver)):
+        return margin
     return _measurement(text, resolver)
 
 
@@ -422,7 +420,12 @@ def _measurement(text, resolver):
     )
     # On-court player possessions cannot be inferred from team pace.
     text = re.sub(
-        r"\bper (36|48)(?=$| (?:leaders?|in|with|at least|min(?:imum)?|(?:19|20)\d\d|"
+        r"^(how many .+?) ((?:did|does|do) .+? average) (per (?:36|48)(?: minutes?)?)\b",
+        r"\1 \3 \2",
+        text,
+    )
+    text = re.sub(
+        r"\bper (36|48)(?=$| (?:did|does|do|leaders?|in|with|at least|min(?:imum)?|(?:19|20)\d\d|"
         r"this|last|playoffs?|at|on|home|away|road|wins|losses|against|vs|versus|stats?)\b)",
         r"per \1 minutes",
         text,
@@ -582,7 +585,9 @@ def _measurement(text, resolver):
 
     text = re.sub(r"\b(top|bottom) (\d+)\b", limit, text)
     one_outcome = re.search(
-        r"\b(?:in|during) (?:a|1) (?:single )?(?:win|loss|victory|defeat)\b", text
+        r"\b(?:in|during) (?:(?:a|1) )?(?:single )?(?:win|loss|victory|defeat)\b"
+        r"(?! (?:pct|percentage|rate))",
+        text,
     ) and re.search(r"\b(?:highest|lowest|most|fewest|best|worst|top|bottom)\b", text)
     # A direction alone must not be turned into a ranking by appearances.
     unqualified_extreme = re.search(r"\b(?:high|low)s?\b|\b(?:best|worst) game\b", text)
@@ -1162,9 +1167,15 @@ def _measurement(text, resolver):
     if game_extreme and "average" in slots.modes:
         raise Clarification("Rank single games or compare per-game averages?")
     if game_extreme and (metric or rank):
-        if not metric or not rank or group != primary:
+        annual = group == (primary, "season") and not view.rank_period
+        if not metric or not rank or (group != primary and not annual):
             raise Clarification("Which statistic and direction for the game ranking?")
-        if role_team:
+        if annual and (role_team or metric == "combined_pts"):
+            raise Clarification("Rank individual games or compare season aggregates?")
+        if annual:
+            group = (primary, "season", "game")
+            mode = "rate" if metric in RATES else "total"
+        elif role_team:
             group = ("team", "game")
             mode = "rate" if metric in RATES else "total"
         elif metric == "combined_pts" and scope.team:

@@ -19,6 +19,7 @@ from nbatools.engine.study.models import Derive, Games, Match, Ratings, Source, 
 from nbatools.statistics.studies import (
     DATES,
     GAME_MEASURES,
+    SCORE_STATES,
     Column,
     check_test,
     formula_column,
@@ -54,6 +55,15 @@ GAME_KEYS = {
     "venue",
     "outcome",
     "month",
+    "arena",
+    "weekday",
+    "calendar_day",
+    "calendar_month",
+    "day_type",
+    "cup_stage",
+    "previous_result",
+    "previous_venue",
+    "all_star",
     "decade",
 }
 SIDES = {"team", "opponent"}
@@ -247,6 +257,19 @@ def _games(stage, previous):
         if spec.basis == "period" and not stage.period:
             raise ValueError("Select a period to use this measure")
         columns[name] = game_column(spec, stage.period, stage.basis)
+    if stage.score_fields:
+        if (
+            not {stage.subject, "game"} <= set(stage.groups)
+            or stage.period
+            or stage.basis != "game"
+            or stage.opposed
+            or stage.window
+            or stage.subtotals
+            or stage.grid
+        ):
+            raise ValueError("Test a score condition separately on each subject and game")
+        for key in stage.score_fields:
+            columns[key] = Column(SCORE_STATES[key], "PTS", "PTS", 0, "Team margin in this game")
     if stage.rank_age_days:
         # The completed-year value is still useful for display. Resolve
         # ties within a year only where the birth date and game are unique.

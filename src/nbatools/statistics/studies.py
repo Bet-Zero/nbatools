@@ -7,6 +7,16 @@ from nbatools.statistics.stat_lines import MEASURES, Measure
 STUDY_VERSION = "2.1"
 DISTRIBUTIONS = {"median", "sd", "interval_mean"}
 DATES = {"first_date", "last_date"}
+CHECKPOINTS = {"q1": "After Q1", "halftime": "At halftime", "q3": "After Q3"}
+SCORE_STATES = {
+    "max_lead": "Largest in-game lead",
+    "max_deficit": "Largest in-game deficit",
+    **{
+        f"{point}_{side}": f"{label} · {side}"
+        for point, label in CHECKPOINTS.items()
+        for side in ("lead", "deficit", "margin")
+    },
+}
 
 
 def game_measures():

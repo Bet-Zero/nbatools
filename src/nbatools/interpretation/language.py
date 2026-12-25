@@ -237,7 +237,13 @@ def question_words(text: str) -> str:
         lambda m: f"teams {'wins' if m[1] in {'wins', 'won'} else 'losses'} {m[2]} games",
         text,
     )
-    text = re.sub(r"\bas (?:the )?(home|road|away) team\b", r"\1", text)
+    # A designation can also carry the only indication of a team metric.
+    # Preserve the noun until the subject has been selected.
+    text = re.sub(
+        r"\bas (?:the |an? )?(home|road|away|visiting) team\b",
+        lambda m: ("away" if m[1] == "visiting" else m[1]) + " team",
+        text,
+    )
     text = re.sub(
         r"\b(?:held|holds?|holding) (?:their |the )?opponents? (?:to )?"
         r"(?=under |below |less than |fewer than |at most )",
@@ -311,6 +317,7 @@ def question_words(text: str) -> str:
         r"\1+ points \2+ rebounds \3+ assists ",
         text,
     )
+    text = re.sub(r"\b(without|did not) ever (?=lead|trail|falling behind)", r"\1 ", text)
     text = re.sub(
         r"\b(?:(?:in|throughout) (?:the )?(?:nba|league) history|ever)\b", "all time", text
     )
@@ -350,3 +357,17 @@ def question_words(text: str) -> str:
     text = re.sub(r"\b(?:on the road|away from home)\b", "away", text)
     text = re.sub(r"\bat home\b", "home", text)
     return text
+
+
+def _clean(text):
+    return " ".join(text.split())
+
+
+def _matching_step(text, start, end):
+    """Extract conjunctive scope only. Disjunction and negation need their own grouping."""
+    if re.search(r"\b(?:except|excluding|outside) *$", text[:start]):
+        raise Unsupported("A negative game filter needs an explicit exclusion in the request.")
+    if re.search(r"(?:\b(?:not|or|neither|nor|without)|\() *$", text[:start]) or re.match(
+        r" *(?:or\b|\))", text[end:]
+    ):
+        raise Clarification("Which game filters should be combined or excluded?")
