@@ -41,10 +41,7 @@ def test_partial_slate_and_lost_game_hold_until_complete():
     assert check_slate(recovered, recovered, observed, day_off) == pending.game_date.item()
 
 
-@pytest.mark.parametrize(
-    "damage", ["duplicate", "missing_side", "new_revision", "extra_person", None]
-)
-def test_box_score_failures_and_confirmed_correction(tmp_path, damage):
+def protected_boxes():
     stats = dict.fromkeys(ADDITIVE, 0)
     team, player, prior_team, prior_player = [], [], [], []
     for (game, team_id, person), (archive, confirmed) in CONFIRMED_TURNOVERS.items():
@@ -59,6 +56,14 @@ def test_box_score_failures_and_confirmed_correction(tmp_path, damage):
     prior_player = pd.DataFrame(prior_player).set_index(PLAYER).rename(columns=str.lower)
     prior_team["minutes"] = prior_team["min"]
     prior_player["minutes"] = prior_player["min"]
+    return team, player, prior_team, prior_player
+
+
+@pytest.mark.parametrize(
+    "damage", ["duplicate", "missing_side", "new_revision", "extra_person", None]
+)
+def test_box_score_failures_and_confirmed_correction(tmp_path, damage):
+    team, player, prior_team, prior_player = protected_boxes()
     report = {}
     if damage == "duplicate":
         player = pd.concat([player, player.iloc[:1]], ignore_index=True)
@@ -319,3 +324,82 @@ def test_new_box_minutes_and_offsetting_counts(damage):
     else:
         with pytest.raises(ValueError, match="minutes|rebound"):
             validate_reconciled_lines(team, player, team.iloc[:0])
+
+
+def test_matching_short_clocks_identify_only_the_incomplete_game():
+    from tools.daily_data_trial import validate_reconciled_lines
+
+    sides = [
+        dict(dict.fromkeys(ADDITIVE, 0), GAME_ID=game, TEAM_ID=team, MIN=240)
+        for game in ("0022600431", "0022600432")
+        for team in (1, 2)
+    ]
+    # The same missing 16 seconds of elapsed time on both sides still fails.
+    lines = [
+        dict(
+            side,
+            PLAYER_ID=10 * side["TEAM_ID"] + n,
+            MIN=48 if side["GAME_ID"] == "0022600431" else 48 - 16 / 60,
+        )
+        for side in sides
+        for n in range(5)
+    ]
+    team = pd.DataFrame(sides).set_index(SIDE)
+    player = pd.DataFrame(lines).set_index(PLAYER)
+    with pytest.raises(ValueError, match="minutes.*0022600432") as caught:
+        validate_reconciled_lines(team, player, team.iloc[:0])
+    assert "0022600431" not in str(caught.value)
+    player.loc["0022600432", "MIN"] = 48
+    validate_reconciled_lines(team, player, team.iloc[:0])
+
+
+@pytest.mark.parametrize("percentage", [0.615, 0.5, None, True])
+def test_reconciled_shooting_needs_matching_exact_percentage(tmp_path, percentage):
+    import json
+
+    team, player, prior_team, prior_player = protected_boxes()
+    game = "0022600432"
+    sides = [dict(dict.fromkeys(ADDITIVE, 0), GAME_ID=game, TEAM_ID=k, MIN=240) for k in (1, 2)]
+    lines = [
+        dict(side, PLAYER_ID=side["TEAM_ID"] * 10 + n, MIN=48) for side in sides for n in range(5)
+    ]
+    sides[0].update(PTS=19, FGM=8, FGA=13, FG3M=1, FG3A=4, FTM=2, FTA=2)
+    lines[0].update(PTS=10, FGM=5, FGA=10, FG3A=3, FG_PCT=0.5, FG3_PCT=0.0, FT_PCT=None)
+
+    def capture(path, destination, revision, **options):
+        stats = [{name: 0 for name in ADDITIVE.values()} for _ in range(5)]
+        stats[0].update({name: sides[0][key] for key, name in ADDITIVE.items()})
+        stats[0].update(
+            fieldGoalsPercentage=percentage, threePointersPercentage=0.25, freeThrowsPercentage=1.0
+        )
+        players = [
+            dict(personId=10 + n, statistics=dict(row, minutes="48:00"))
+            for n, row in enumerate(stats)
+        ]
+        home = dict(teamId=1, statistics=stats[0], players=players)
+        box = dict(gameId=game, homeTeam=home, awayTeam=dict(teamId=2))
+        destination.write_text(json.dumps(dict(boxScoreTraditional=box)))
+        return dict(sha256="b" * 64)
+
+    report = {}
+    args = (
+        pd.concat([team, pd.DataFrame(sides)]),
+        pd.concat([player, pd.DataFrame(lines)]),
+        prior_team,
+        prior_player,
+        "a" * 40,
+        tmp_path,
+        report,
+    )
+    if percentage != 0.615:
+        with pytest.raises(ValueError, match="FG_PCT"):
+            reconcile_boxes(*args, capture=capture)
+        return
+    _, result = reconcile_boxes(*args, capture=capture)
+    fields = ["FG_PCT", "FG3_PCT", "FT_PCT"]
+    assert result.loc[result.PLAYER_ID.eq(10), fields].values.tolist() == [[0.615, 0.25, 1.0]]
+    changes = {r["field"]: r for r in report["source_reconciliations"] if r.get("source")}
+    assert changes.keys() >= set(fields)
+    assert changes["FG_PCT"]["archive"] == 0.5
+    assert changes["FT_PCT"]["archive"] is None
+    json.dumps(report, allow_nan=False)

@@ -188,6 +188,12 @@ def box_disagreements(team, player):
     return team[list(ADDITIVE)].compare(sums.reindex(team.index), result_names=("team", "players"))
 
 
+class GameMinutesMismatch(ValueError):
+    def __init__(self, game_id):
+        self.game_id = game_id
+        super().__init__(f"New game minutes disagree with regulation or overtime: {game_id}")
+
+
 def validate_reconciled_lines(team, player, prior_team):
     # Recheck exact-box substitutions too. Sums alone miss two offsetting bad lines.
     for frame in (team, player):
@@ -215,15 +221,41 @@ def validate_reconciled_lines(team, player, prior_team):
     totals = lines.groupby(level=SIDE).sum().reindex(new.index)
     overtime = ((totals - 240) / 25).round()
     expected = 240 + 25 * overtime
+    inconsistent = ~totals.sub(expected).abs().le(1e-7)
+    if inconsistent.any():
+        raise GameMinutesMismatch(totals[inconsistent].index.get_level_values("GAME_ID")[0])
     if (
-        not totals.sub(expected).abs().le(1e-7).all()
-        or not overtime.ge(0).all()
+        not overtime.ge(0).all()
         or not overtime.groupby(level=0).nunique().eq(1).all()
         or not new.groupby(level=0).size().eq(2).all()
         or not new.MIN.sub(expected).abs().le(3).all()
         or not lines.groupby(level=SIDE).max().reindex(new.index).le(expected / 5 + 1e-7).all()
     ):
         raise ValueError("New game minutes disagree across players, sides or overtime")
+
+
+def _reconcile_shooting(player, key, line, corrected, source, changes):
+    """Keep each revised shooting line and its displayed rate on the same evidence."""
+    for prefix, stat in (("FG", "fieldGoals"), ("FG3", "threePointers"), ("FT", "freeThrows")):
+        made, attempted, field = prefix + "M", prefix + "A", prefix + "_PCT"
+        if made not in corrected and attempted not in corrected:
+            continue
+        hits, shots = player.at[key, made], player.at[key, attempted]
+        rate = line.get(stat + "Percentage")
+        if (
+            hits != line.get(stat + "Made")
+            or shots != line.get(stat + "Attempted")
+            or type(rate) not in (int, float)
+            or not 0 <= rate <= 1
+            or (shots == 0 and rate != 0)
+            or abs(rate * shots - hits) > 0.0005 * shots + 1e-9
+        ):
+            raise ValueError(f"Exact box does not reconcile {field}: {key}")
+        old = player.at[key, field]
+        if pd.isna(old) or old != rate:
+            archived = None if pd.isna(old) else float(old)
+            changes.append(dict(key=key, field=field, archive=archived, kept=rate, source=source))
+            player.at[key, field] = rate
 
 
 def reconcile_boxes(
@@ -276,6 +308,7 @@ def reconcile_boxes(
             indexed = {row["personId"]: row["statistics"] for row in exact}
             if len(exact) != len(indexed) or set(indexed) != set(player.loc[side_key].index):
                 raise ValueError(f"Exact box disagrees on player population: {side_key}")
+            corrected = {}
             for field in fields:
                 stat = ADDITIVE[field]
                 total = side["statistics"][stat]
@@ -301,6 +334,11 @@ def reconcile_boxes(
                             }
                         )
                         player.at[key, field] = new
+                        corrected.setdefault(person, set()).add(field)
+            for person, revised in corrected.items():
+                _reconcile_shooting(
+                    player, (*side_key, person), indexed[person], revised, source, changes
+                )
     if not box_disagreements(team, player).empty:
         raise ValueError("Player counts do not sum to the team box")
 

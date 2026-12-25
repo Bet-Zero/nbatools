@@ -20,7 +20,7 @@ from nbatools.pipeline.generation_refresh import plan_retention
 from tools import daily_store as store
 from tools import daily_update as update
 from tools import worker_recovery
-from tools.daily_data_trial import EASTERN
+from tools.daily_data_trial import EASTERN, GameMinutesMismatch
 from tools.readiness_refresh import _write
 
 LIMIT_HOURS = 24
@@ -280,6 +280,8 @@ def _run(root, task, *, at, replay, exact, advance, monitor, claims, scheduled):
         return deferred
     except Exception as error:
         result = dict(state="failed", error=f"{type(error).__name__}: {error}"[:500])
+        if isinstance(error, GameMinutesMismatch):
+            result["minutes_game_id"] = str(error.game_id)
     elapsed = round(monotonic() - started, 3)
     if task == "restore" and elapsed > RECOVERY_HOURS * 3600:
         result.update(state="failed", error="Eight-hour recovery target missed")

@@ -1,6 +1,7 @@
 """Entrypoint for the reviewed workflow. Only genuine scheduled updates get both writers."""
 
 import os
+import re
 import shutil
 import sys
 from contextlib import closing
@@ -177,6 +178,15 @@ def report(mode, outcome, *, warning=False):
                 outcome.get("failure_stage", mode),
                 "The update could not finish safely. Check the backup, live release and access.",
             )
+        # Only a public game identifier may cross the private claim boundary.
+        game = outcome.get("result", {}).get("minutes_game_id")
+        if (
+            mode == "update"
+            and outcome.get("failure_stage") == "acquisition"
+            and isinstance(game, str)
+            and re.fullmatch("00226[0-9]{5}", game)
+        ):
+            message += f" Player minutes in game {game} do not add up to a valid game length."
         if failed:
             message += " Checks will continue. Ask the maintainer to investigate this run."
         try:
