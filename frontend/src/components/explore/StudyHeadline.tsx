@@ -28,6 +28,7 @@ function Story({
       <div className="hero researchHero story">
         {row && (
           <HeroArt
+            name={subjectLabel(row)}
             person={typeof player === "number" ? player : null}
             team={typeof team === "string" ? team : undefined}
           />

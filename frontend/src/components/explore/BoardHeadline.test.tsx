@@ -54,9 +54,8 @@ it("labels direction and units, preserves the requested order, and distinguishes
       style="Classic"
     />,
   );
-  expect(screen.getByText("Near minus West")).toBeVisible();
-  expect(screen.getByText("−10.00 pp")).toBeVisible();
-  expect(screen.getByText("+<0.01")).toBeVisible();
+  expect(screen.getByText("West by 10.00 percentage points")).toBeVisible();
+  expect(screen.getByText("Near by less than 0.01")).toBeVisible();
   expect(screen.getAllByText("Tie")).toHaveLength(1);
   expect(gap(cols[0], 4.02)).toBe("+4.0");
   expect(gap(cols[0], -0.003)).toBe("−<0.1");
@@ -109,7 +108,7 @@ it("labels only reciprocal opposing appearances as meetings, keeping samples in 
       style="Classic"
     />,
   );
-  expect(screen.getByText("Near minus West")).toBeVisible();
+  expect(screen.getByText("West by 10.00 percentage points")).toBeVisible();
   expect(screen.getByText(/Both appeared/)).toHaveTextContent(
     "2020-21 through 2023-24",
   );
@@ -247,5 +246,14 @@ it("uses percentage points and reports a true tie without declaring a winner", (
   pair.unmount();
   expect(headline(scoring([23, 23], 0)).container).toHaveTextContent(
     "Maxey and Tatum tied in PPG.",
+  );
+});
+
+it("shows the complete single-line Classic answer, including the sample and season", () => {
+  const result = scoring([2207 / 71], undefined, ["Allen Iverson"]);
+  result.request.season = "2000-01";
+  result.rows[0].sample.performances = 71;
+  expect(headline(result).container).toHaveTextContent(
+    "Allen Iverson averaged 31.1 PPG in 71 games during the 2000–01 regular season.",
   );
 });

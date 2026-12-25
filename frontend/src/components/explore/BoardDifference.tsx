@@ -133,21 +133,31 @@ export function BoardDifference({
     return <p className="matchSummary">{description}</p>;
   }
   return (
-    <div className="differences">
-      <small>
-        {name(rows[0])} minus {name(rows[1])}
-      </small>
-      <div className="multi">
-        {columns.map((c) => (
-          <span key={c.key}>
-            {c.title === "W–L" ? "Win %" : c.title}{" "}
-            <b>{gap(c, comparison.differences[c.key])}</b>
-          </span>
-        ))}
-      </div>
-      {columns.some((c) => c.percent || c.fraction) && (
-        <small>pp = percentage points</small>
-      )}
+    <div className="differences byStat">
+      {columns.map((c) => {
+        const delta = comparison.differences[c.key];
+        const unit = c.title === "W–L" ? "Win %" : c.title;
+        const leader = delta != null ? names[delta < 0 ? 1 : 0] : null;
+        const amount =
+          delta != null
+            ? gap(c, Math.abs(delta))
+                .replace(/^\+/, "")
+                .replace(/^</, "less than ")
+                .replace(/ pp$/, " percentage points")
+            : "";
+        return (
+          <div key={c.key}>
+            <span>{unit}</span>
+            <b>
+              {delta == null
+                ? "Unavailable"
+                : !delta
+                  ? "Tie"
+                  : leader + " by " + amount}
+            </b>
+          </div>
+        );
+      })}
     </div>
   );
 }

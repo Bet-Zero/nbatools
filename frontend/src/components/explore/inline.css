@@ -136,38 +136,13 @@
   opacity: 0.2;
   mask-image: linear-gradient(to left, black, transparent 65%);
 }
-.hero:after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  right: -15px;
-  top: 26%;
-  width: 114px;
-  aspect-ratio: 1;
-  border: 5px double var(--ink);
-  border-radius: 50%;
-  opacity: 0.25;
-  background:
-    linear-gradient(
-      90deg,
-      transparent 48%,
-      var(--ink) 49% 51%,
-      transparent 52%
-    ),
-    linear-gradient(transparent 48%, var(--ink) 49% 51%, transparent 52%),
-    radial-gradient(
-      ellipse at -36% 50%,
-      transparent 42%,
-      var(--ink) 43% 44%,
-      transparent 45%
-    ),
-    radial-gradient(
-      ellipse at 136% 50%,
-      transparent 42%,
-      var(--ink) 43% 44%,
-      transparent 45%
-    );
-  transform: rotate(-25deg);
+/* A quiet arc of the court behind the identity, never a letter watermark. */
+.hero::after {
+ content:"";
+ position:absolute;right:1%;top:10%;width:38%;aspect-ratio:1;
+ border-radius:50%;border:1px solid var(--ink);
+ outline:1px solid var(--ink);outline-offset:10px;
+ opacity:.12;z-index:-2;
 }
 .hero h2 {
   font-size: 1.3125rem;

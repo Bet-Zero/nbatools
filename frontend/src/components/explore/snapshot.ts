@@ -47,6 +47,7 @@ function paint(root: HTMLElement) {
       "padding",
       "margin",
       "border",
+      "box-shadow",
       "border-top",
       "border-bottom",
       "border-left",
@@ -64,7 +65,7 @@ function paint(root: HTMLElement) {
       "max-width",
       "vertical-align",
     ];
-    if (el.matches("img, .barTrack i, .teamLetters, .versus, .matchArt"))
+    if (el.matches("img, .barTrack i, .crest, .versus, .matchArt"))
       rules.push(
         "top",
         "right",
@@ -98,6 +99,9 @@ function paint(root: HTMLElement) {
           "background-position",
           "border",
           "border-radius",
+          "outline",
+          "outline-offset",
+          "box-shadow",
           "opacity",
           "mask-image",
           "transform",

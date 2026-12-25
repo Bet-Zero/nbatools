@@ -297,7 +297,7 @@ export default function SplitHeadline({ info, columns, card }: Props) {
   const team = sampleTeam(rows);
   const heading = (
     <>
-      <HeroArt person={first.row.player_id} team={team} />
+      <HeroArt name={player} person={first.row.player_id} team={team} />
       <h2>
         {(card === "Classic" || card === "Context") && <Art team={team} />}
         {player}

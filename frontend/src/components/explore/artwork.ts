@@ -1,3 +1,4 @@
+import { uniform } from "./uniform";
 import { useSyncExternalStore } from "react";
 import {
   normalizeIdentityId,
@@ -74,6 +75,19 @@ export function candidates(files: Index | undefined, keys: string[]) {
 /** Draw only a loaded local file from the build index, without another GET
  * or copying an arbitrary image URL into a downloadable SVG. */
 export function exportArt(original: HTMLImageElement) {
+  // The only inline picture allowed is a byte-for-byte match for our
+  // locally generated fallback. Regenerate it from the bounded inputs.
+  if (original.dataset.initials) {
+    const safe = uniform(
+      original.dataset.team,
+      original.dataset.initials,
+      original.dataset.alternate === "true",
+    );
+    return original.getAttribute("src") === safe &&
+      (!original.currentSrc || original.currentSrc === safe)
+      ? safe
+      : undefined;
+  }
   const path = original.dataset.localArt;
   if (
     !path ||

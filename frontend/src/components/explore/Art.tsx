@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { assetKeys, candidates, useArtwork, type ArtKind } from "./artwork";
 import { normalizeTeamAbbreviation } from "../../lib/identity";
+import { initials, uniform } from "./uniform";
 import "./art.css";
 
 const classes = {
@@ -14,11 +15,13 @@ export default function Art({
   person,
   kind = "mark",
   label = "",
+  alternate = false,
 }: {
   team?: string;
   person?: number | null;
   kind?: ArtKind;
   label?: string;
+  alternate?: boolean;
 }) {
   const files = useArtwork();
   const [failed, disable] = useState<string[]>([]);
@@ -40,28 +43,46 @@ export default function Art({
         onError={() => disable((errors) => [...errors, path])}
       />
     );
-  if (kind === "watermark")
-    return code ? (
-      <span className="teamLetters" aria-hidden="true">
-        {code}
-      </span>
+  if (kind === "watermark") return null;
+  if (kind === "portrait") {
+    const letters = initials(label);
+    return letters ? (
+      <img
+        alt=""
+        className="uniform"
+        data-initials={letters}
+        data-team={code ?? undefined}
+        data-alternate={alternate || undefined}
+        src={uniform(code ?? undefined, letters, alternate)}
+      />
     ) : null;
-  return kind === "portrait" ? null : team || label ? (
-    <span className="crest">{label || team}</span>
-  ) : null;
+  }
+  return team || label ? <span className="crest">{label || team}</span> : null;
 }
 
 export function HeroArt({
   team,
   person,
+  name = "",
+  alternate = false,
 }: {
   team?: string;
   person?: number | null;
+  name?: string;
+  alternate?: boolean;
 }) {
   return (
     <>
       <Art team={team} kind="watermark" />
-      {person && <Art person={person} team={team} kind="portrait" />}
+      {person && (
+        <Art
+          team={team}
+          person={person}
+          label={name}
+          kind="portrait"
+          alternate={alternate}
+        />
+      )}
     </>
   );
 }

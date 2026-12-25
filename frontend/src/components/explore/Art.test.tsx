@@ -44,7 +44,7 @@ it("loads only indexed files, with separate crest and portrait failure paths", a
   expect(mark()).toBeInTheDocument();
   fireEvent.error(mark()!);
   expect(mark()).toBeNull();
-  expect(screen.getByText("BOS")).toBeInTheDocument();
+  expect(screen.queryByText("BOS")).not.toBeInTheDocument();
 });
 
 it("uses small lazy photos in rows and will not export substituted images", async () => {
@@ -66,4 +66,16 @@ it("uses small lazy photos in rows and will not export substituted images", asyn
     value: "https://example.invalid/other.png",
   });
   expect(exportArt(img)).toBeUndefined();
+});
+
+it("creates a bounded neutral uniform for a multi-team player, never a giant code, arbitrary graphic or jersey number", () => {
+  const { container } = render(
+    <HeroArt person={55} name="Jay Test Jr." team="MIN / NYK" />,
+  );
+  const kit = container.querySelector<HTMLImageElement>("img.uniform")!;
+  expect(kit.dataset.initials).toBe("JT");
+  expect(kit.dataset.team).toBeUndefined();
+  expect(exportArt(kit)).toBe(kit.src);
+  kit.src = "data:image/svg+xml," + encodeURIComponent("<svg/>");
+  expect(exportArt(kit)).toBeUndefined();
 });

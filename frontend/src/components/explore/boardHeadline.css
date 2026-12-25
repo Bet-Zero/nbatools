@@ -72,7 +72,7 @@
   isolation: isolate;
   overflow: hidden;
 }
-.matchArt :is(.teamWatermark, .teamLetters) {
+.matchArt .teamWatermark {
   top: -10%;
   left: 0;
   width: 100%;
@@ -92,7 +92,7 @@
   margin: 4% 5% 0;
   object-fit: contain;
 }
-.boardHero:not(:has(img)) .matchArt,
+.boardHero:not(:has(img, .matchArt .crest)) .matchArt,
 .boardHero .cardSubject .sampleBasis:empty {
   display: none;
 }
@@ -136,7 +136,7 @@
   font-size: 0.625rem;
   font-weight: 700;
 }
-.paired:has(img) .versus {
+.paired:has(img, .matchArt .crest) .versus {
   top: 66px;
 }
 .paired .matchIdentity {
@@ -188,7 +188,7 @@
 .stacked .cardSubject + .cardSubject {
   border-top: 1px solid var(--line);
 }
-.boardHero.stacked:has(img) .cardSubject {
+.boardHero.stacked:has(img, .matchArt .crest) .cardSubject {
   grid-template-columns: auto minmax(0, 1fr) minmax(0, max-content);
   padding-block: 9px;
 }
@@ -197,9 +197,6 @@
   width: 54px;
   border-radius: 50%;
   background: color-mix(in srgb, var(--person) 17%, transparent);
-}
-.stacked .matchArt .teamLetters {
-  font-size: 1.1rem;
 }
 .boardHero.stacked .matchIdentity small {
   margin: 3px 0 0;
@@ -247,5 +244,68 @@
   }
   .boardHero.paired .heroValue strong {
     font-size: min(1.8125rem, 23cqi);
+  }
+}
+.boardHero:not(.stacked, .paired) .singleStats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 13px;
+  margin: 10px 0 3px;
+  color: var(--ink);
+}
+.boardHero:not(.stacked, .paired) .singleStats b {
+  display: flex;
+  flex-direction: column;
+  font: 600 0.6875rem/1.4 var(--font-sans);
+}
+.boardHero:not(.stacked, .paired) .singleStats b span {
+  font:
+    700 clamp(1.12rem, 6.5cqi, 1.75rem)/1.2 "DM Sans",
+    var(--font-sans);
+  letter-spacing: -0.05em;
+}
+.boardHero:not(.stacked, .paired)
+  .matchIdentity:has(+ .heroValue, + .singleStats) {
+  margin-bottom: 9px;
+}
+.boardHero:not(.stacked, .paired):has(> .uniform) h2 {
+  gap: 7px;
+  letter-spacing: -0.045em;
+}
+.boardHero.paired .heroValue {
+  font-size: 0.75rem;
+}
+.boardHero.paired .heroValue strong {
+  font-size: min(2.25rem, 25cqi);
+}
+.boardHero.paired .matchArt {
+  height: 101px;
+  padding-top: 8px;
+}
+.paired .matchArt .uniform {
+  height: 94%;
+}
+.differences.byStat {
+  display: grid;
+  gap: 5px;
+  font-size: 0.8125rem;
+}
+.differences.byStat > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.differences.byStat b {
+  text-align: right;
+}
+@container (max-width:315px) {
+  .boardHero.paired .heroValue strong {
+    font-size: min(1.85rem, 23cqi);
+  }
+  .boardHero:not(.stacked, .paired):has(> .uniform) h2 {
+    font-size: 1.125rem;
+  }
+  .boardHero:not(.stacked, .paired) .singleStats {
+    gap: 7px;
   }
 }

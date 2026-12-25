@@ -246,3 +246,70 @@
     font-size: 0.9375rem;
   }
 }
+.splitCard.Classic .hero {
+  min-height: 148px;
+  padding-block: 17px 16px;
+}
+.splitCard .hero h2 {
+  letter-spacing: -0.045em;
+  gap: 8px;
+}
+.splitCard .hero h4 {
+  letter-spacing: 0.075em;
+}
+.splitCard .heroValue > strong {
+  letter-spacing: -0.066em;
+}
+.splitCard.Classic p:not(.note) {
+  letter-spacing: -0.016em;
+  font-size: 0.89rem;
+  padding-block: 12px 1px;
+}
+.splitCard:not(.Classic) > .hero::before {
+  opacity: 0.08;
+}
+.splitCard .hero {
+  background: linear-gradient(
+    108deg,
+    transparent 33%,
+    color-mix(in srgb, var(--ink) 24%, transparent)
+  );
+}
+.splitCard.Minimal .hero {
+  min-height: 103px;
+}
+@container (max-width:318px) {
+  .splitCard.Classic .hero {
+    padding: 14px 12px;
+    min-height: 133px;
+  }
+  .splitCard.Classic .hero:has(> .uniform) {
+    padding-right: 35%;
+  }
+  .splitCard .hero h2 {
+    font-size: 1.125rem;
+  }
+  .splitCard .hero > h4 {
+    font-size: 0.625rem;
+  }
+  .splitCard.Classic .heroValue > strong {
+    font-size: min(3rem, 27cqi);
+  }
+  .splitCard.Minimal .hero h2 {
+    font-size: 1rem;
+  }
+}
+@container (min-width:390px) {
+  .splitCard.Classic p:not(.note) {
+    font-size: 0.9375rem;
+  }
+  .splitCard.Classic .heroValue > strong {
+    font-size: min(3.875rem, 28cqi);
+  }
+  .splitCard.Classic .hero {
+    padding: 18px 20px;
+  }
+  .splitCard.Classic .hero:has(> .portrait, > .uniform) {
+    padding-right: 38%;
+  }
+}
