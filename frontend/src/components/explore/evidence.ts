@@ -1,3 +1,4 @@
+import { studyEvidenceTitle } from "./studyStory";
 import { shootingRank } from "../../lib/shooting";
 import { rowArt } from "./artwork";
 import { featured, studyColumns, studyLabel } from "./studyCard";
@@ -123,7 +124,13 @@ function studyGrid(data: StudyResult): Grid {
   return {
     columns: [
       ...(ranked ? [{ name: "#", fixed: true }] : []),
-      { name: "Group", fixed: true },
+      {
+        name:
+          stage?.kind === "games" && stage.by?.join() === "player"
+            ? "Player"
+            : "Group",
+        fixed: true,
+      },
       ...sorted.map((k) => ({
         name:
           shooting && k === shooting.key
@@ -133,6 +140,7 @@ function studyGrid(data: StudyResult): Grid {
               : shooting && ["first_date", "last_date"].includes(k)
                 ? studyLabel(data, k)
                 : studyLabel(data, k) + " · " + data.columns[k].unit,
+        date: data.columns[k].unit === "date",
         featured: k === primary,
         fixed: k === "games",
         rankBy: stage?.rank?.column === k,
@@ -316,23 +324,25 @@ function gameGrid(data: GameResult): Grid {
   };
 }
 export function evidence(data: SearchResult) {
-  if ("view" in data)
+  if ("view" in data) {
+    const shooting = shootingRank(data);
     return {
       grid: studyGrid(data),
       wording: studyTitle(data.request),
       label:
-        data.view +
+        (shooting ? studyEvidenceTitle(data) : data.view) +
         (data.order_by
           ? " · Sorted by " +
             columnLabel(data, data.order_by.replace(/^-/, "")) +
             (data.order_by.startsWith("-") ? " ↓" : " ↑")
           : "") +
-        (data.support ? " · Supporting records" : " · Groups") +
+        (data.support ? " · Supporting records" : shooting ? "" : " · Groups") +
         (data.support && data.rows[0]?.evidence.outcomes?.length
           ? " · Possible histories · " +
             histories(data, data.rows[0]).join(" OR ")
           : ""),
     };
+  }
   return {
     grid: gameGrid(data),
     wording: describeRequest(data.request, data.identities),

@@ -199,6 +199,10 @@ separately. Compare “Top 3 teams per quarter by average points in 2024-25”
 with “Top 5 increases in points per game from the first quarter to the fourth
 quarter in the 2025-26 playoffs minimum 10 games each.”
 
+A later correction to the final box score can leave the affected period
+unknown. When the source flags this, the answer card and shared image
+keep the warning even if the ranking is settled.
+
 For an uncertain period credit, try “Houston second quarter field goal
 attempts in 2025-26.” The 82 periods are confirmed. The total is bounded at
 1,837–1,838 and the average at 22.40–22.41. Open the game log to inspect the

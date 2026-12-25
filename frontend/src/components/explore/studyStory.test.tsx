@@ -1,3 +1,4 @@
+import { copyCard } from "./snapshot";
 import { studyTitle } from "../../lib/studies";
 import { render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
@@ -218,6 +219,20 @@ it("separates the final outcome, earlier quarter margin, metric and minimum", ()
     sentence: "Rae Hill had the highest Q2 FG% in losses after losing Q1.",
     conditions: "Minimum 12 field goal attempts in Q2",
   });
+  const warning =
+    "Some 2019-20 Regular Season player period totals differ from later game credits for FGA. The affected period is unknown.";
+  r.notes = ["Regular season by default.", warning];
+  const { container } = render(
+    <article>
+      <StudyHeadline result={r} wording="Q2 leaders" />
+    </article>,
+  );
+  const card = container.querySelector("article")!;
+  for (const view of [card, copyCard(card)]) {
+    expect(view).toHaveTextContent(warning);
+    expect(view).not.toHaveTextContent("Regular season by default.");
+    expect(view).toHaveTextContent("7 of 12 attempts");
+  }
   r.rows[0].tied = 2;
   expect(studyStory(r)).toBeUndefined();
 });

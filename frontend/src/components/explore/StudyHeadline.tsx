@@ -15,6 +15,17 @@ import { studyStory, type StudyStory } from "./studyStory";
 import { HeroArt } from "./Art";
 import "./research.css";
 
+// Coverage can be complete for the ranking while a later box revision
+// remains unattributable to any particular quarter. Keep that distinction
+// on the visible card, including the DOM captured for sharing.
+function warnings(notes: string[]) {
+  return notes.filter((note) =>
+    /affected period is unknown|unresolved appearances|unavailable|alternative histor|remaining coverage|partial sample|only one possible/i.test(
+      note,
+    ),
+  );
+}
+
 function Story({
   story,
   result: r,
@@ -70,18 +81,11 @@ function Story({
       </div>
       <p className="storyAnswer">{story.sentence}</p>
       {story.conditions && <p className="note">{story.conditions}</p>}
-      {!r.complete &&
-        r.notes
-          .filter((n) =>
-            /unresolved appearances|only one possible|remaining coverage|unavailable/i.test(
-              n,
-            ),
-          )
-          .map((n) => (
-            <p key={n} className="note">
-              {n}
-            </p>
-          ))}
+      {warnings(r.notes).map((n) => (
+        <p className="note" key={n}>
+          {n}
+        </p>
+      ))}
       <p className="note storyPeriod">{studyPeriod(r)}</p>
     </>
   );
@@ -409,17 +413,11 @@ export default function StudyHeadline({
           Possible additions include {r.possible_entrants.map(name).join(", ")}.
         </p>
       )}
-      {r.notes
-        .filter((n) =>
-          /unresolved appearances|unavailable|alternative histor|remaining coverage|partial sample|only one possible/i.test(
-            n,
-          ),
-        )
-        .map((n) => (
-          <p className="note" key={n}>
-            {n}
-          </p>
-        ))}
+      {warnings(r.notes).map((n) => (
+        <p className="note" key={n}>
+          {n}
+        </p>
+      ))}
     </>
   );
 }

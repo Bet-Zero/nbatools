@@ -1295,14 +1295,14 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
           {r.display_complete && " Displayed results confirmed."}
         </p>
       )}
-      {partial &&
+      {!r.context_only &&
         r.notes
           .filter(
             (n) =>
-              !(cutoff && /membership is secure/i.test(n)) &&
-              /membership is secure|affected period|contradic|not covered/i.test(
-                n,
-              ),
+              /affected period/i.test(n) ||
+              (partial &&
+                !(cutoff && /membership is secure/i.test(n)) &&
+                /membership is secure|contradic|not covered/i.test(n)),
           )
           .map((n) => (
             <p className="note" key={n}>

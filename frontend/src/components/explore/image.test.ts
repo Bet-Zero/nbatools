@@ -109,6 +109,19 @@ it("reserves room for full game dates even on the last partial panel", () => {
     expect(panelSize(page).cells[0]).toBeGreaterThanOrEqual(110);
 });
 
+it("keeps supporting dates and shot volume readable on a shared period leaderboard", () => {
+  const layout = panelSize({
+    columns: [
+      { name: "GP", fixed: true },
+      { name: "eFG%", rankBy: true },
+      { name: "Last Date", date: true },
+    ],
+    rows: [["9", "74.42%\n32 weighted makes · 43 FGA", "2025-11-04"]],
+  });
+  expect(layout.cells[1]).toBeGreaterThanOrEqual(110);
+  expect(layout.cells[2]).toBeGreaterThanOrEqual(110);
+});
+
 it("starts a new panel for a shooting family that would otherwise be split", () => {
   const metrics = [
     "pts",
