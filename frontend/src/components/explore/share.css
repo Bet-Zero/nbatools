@@ -66,6 +66,17 @@ dialog.searchSheet.largeProof {
   border-radius: 14px;
   color: var(--text-secondary);
 }
+.shareSheet .collectionStatus {
+  padding: 12px;
+  font-size: 0.875rem;
+  text-align: center;
+  text-wrap: balance;
+}
+.shareSheet .collectionStatus button:disabled {
+  color: var(--text-secondary);
+  opacity: 1;
+  text-decoration: none;
+}
 .shareSheet .panelPosition {
   display: flex;
   align-items: center;

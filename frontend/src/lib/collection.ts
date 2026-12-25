@@ -1,3 +1,4 @@
+import { collectionPageSize } from "../api/collectionBudget";
 import { runSearch } from "../api/client";
 import type { SearchResult } from "../api/study";
 import { ApiRequestError } from "../api/requestError";
@@ -52,7 +53,7 @@ export async function extend(
       request: data.request,
       generation: data.generation,
       offset,
-      page_size: 50,
+      page_size: collectionPageSize,
       ...("view" in data ? { view: data.view, order_by: data.order_by } : {}),
       drill: data.drill ?? (log?.preview ? 0 : undefined),
     },
@@ -162,7 +163,7 @@ export async function displayPage(
 ) {
   const size = input.page_size ?? preference;
   const first = await runSearch(
-    { ...input, page_size: Math.min(size, 50) },
+    { ...input, page_size: Math.min(size, collectionPageSize) },
     signal,
   );
   if (

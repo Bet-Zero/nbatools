@@ -77,7 +77,7 @@ export default function useGameLogs(result: GameResult, columns?: string[]) {
       (partial) => {
         if (!controller.signal.aborted) update(key, { partial });
       },
-      (count) => count >= (requests.current.get(key)?.target ?? target),
+      () => requests.current.get(key)?.target ?? target,
     )
       .then((games) => {
         if (controller.signal.aborted) return false;

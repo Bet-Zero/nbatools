@@ -52,8 +52,9 @@ Escape to dismiss suggestions. You can always type the entire question.
    to inspect his log or compare players. **Find** narrows the table while
    preserving the ranks. Return to results to resume browsing.
    **Preferences** lets you switch between team marks and small headshots.
-   Photos and marks use [approved local files](../frontend/src/assets/README.md)
-   when provided. Until then player cards show a jersey with initials.
+   Photos and marks come from the [approved collection](../frontend/src/assets/README.md)
+   when enabled. An image approved only for display stays out of exported
+   graphics. When a portrait is unavailable, the card shows a jersey with initials.
    A neutral jersey avoids assigning a team when the sample spans clubs.
    Try “Maxey vs Tatum PPG in 2025–26” for separate appearances or specify
    “head to head” for opposing appearances. Each side has its own sample.
@@ -75,11 +76,12 @@ Escape to dismiss suggestions. You can always type the entire question.
    A saved English “this season” follows the calendar on rerun.
 5. In **Share**, select **Card**, **Table** or **Both**. When more rows
    are available, Share opens on **Card**. Choose **Table** or **Both** to
-   load the remaining rows. Tap the preview
-   to inspect the image. **More export options** includes a link for someone
-   with access to the same data version, files in JSON, text or CSV, and row
-   and column choices. Check the row count. Full tables include
-   all eligible rows across pages. Choose a range or game log for a subset.
+   load the remaining rows. For a large export, wait for **Resume** if
+   Search pauses at the request limit. It keeps the rows already checked.
+   Tap the preview to inspect the image. **More export options** includes a
+   link for someone with access to the same data version, files in JSON,
+   text or CSV, and row and column choices. Check the row count. Full tables
+   include all eligible rows across pages. Choose a range or game log for a subset.
    Column choices apply to images and the clipboard. Data files retain all
    fields for those rows. The overflow menu also offers current-page exports.
 

@@ -166,7 +166,12 @@ requests. Maximum JSON depth, total object members and total array items are
 ordered steps at 32, predicate nodes at 48, predicate depth at four and
 each ID selection at 64. Validate enough room for the resolved drill request.
 There are three concurrent slots and a process-local ten-per-minute client
-limit. A timeout keeps its slot until work exits. When an admitted R2
+limit. Bulk table and log continuations consult the last ten query response
+times in this tab. When the window is full, Resume waits for space for the
+remaining pages, up to one window. The browser keeps verified rows and
+does not replay requests automatically. Other tabs can still use slots.
+The server's admission checks and retry delays remain authoritative.
+A timeout keeps its slot until work exits. When an admitted R2
 connection or read times out, both search paths return HTTP 504 so callers
 can retry. A slow read cannot establish missing basketball evidence.
 

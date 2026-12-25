@@ -36,6 +36,7 @@ import { budgetError, record, validRequest } from "../lib/answerLink";
 import { ApiRequestError, retryAfterSeconds } from "./requestError";
 import { directoryRevision, resetDirectory } from "./dataRevision";
 import { forgetPending, shareRead } from "./inFlight";
+import { recordQueryResponse } from "./collectionBudget";
 import { clearAnswers, rememberAnswer } from "./answerCache";
 import { clearGameLogs } from "./logCache";
 
@@ -89,6 +90,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     undefined;
   const retryAfter = retryAfterSeconds(res.headers?.get("Retry-After"));
   const search = url === "/query" || url === "/structured-query";
+  if (search && res.status !== 429) recordQueryResponse();
   const failure = (
     message: string,
     code: string,

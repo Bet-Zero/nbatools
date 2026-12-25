@@ -288,9 +288,10 @@ function TableProgress({
   return (
     <div
       className="preparingImage collectionStatus"
-      role={error ? "alert" : "status"}
+      role={error && !retryAt ? "alert" : "status"}
     >
       <span>
+        {error && !changed && `${data.offset ? 0 : count} of ${total} rows · `}
         {error || `Gathering rows · ${data.offset ? 0 : count} of ${total}`}
       </span>
       {error && !changed && (

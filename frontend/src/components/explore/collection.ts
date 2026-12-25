@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { countData, extend, isComplete } from "../../lib/collection";
 import type { SearchResult } from "../../api/study";
 import { ApiRequestError } from "../../api/requestError";
+import { checkContinuation } from "../../api/collectionBudget";
 
 /** Grow a contiguous prefix. Ordinals always refer to the unsorted server view. */
 export function useCollection<T extends SearchResult>(
@@ -29,6 +30,10 @@ export function useCollection<T extends SearchResult>(
     const timer = setTimeout(async () => {
       working(true);
       try {
+        if (target === Infinity) {
+          const { count, total } = countData(data);
+          checkContinuation(data.offset ? total : total - count);
+        }
         const next = await extend(
           data,
           AbortSignal.any([controller.signal, AbortSignal.timeout(21000)]),

@@ -7,6 +7,8 @@ import {
 } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { runSearch } from "../../api/client";
+import * as budget from "../../api/collectionBudget";
+import { ApiRequestError } from "../../api/requestError";
 import type { GameResult } from "../../api/search";
 import { newRequest } from "../../lib/search";
 import Share from "./Share";
@@ -148,4 +150,53 @@ it("stops a table read on Card, retains the last verified page and never downloa
   expect(screen.queryByLabelText("Save CSV")).toBeNull();
   expect(screen.queryByLabelText("Save JSON")).toBeNull();
   expect(screen.queryByText("Resume")).toBeNull();
+});
+
+it("pauses before the next bulk read, then resumes once at the first missing row on demand", async () => {
+  vi.useFakeTimers();
+  const gate = vi
+    .spyOn(budget, "checkContinuation")
+    .mockImplementationOnce(() => {})
+    .mockImplementationOnce(() => {
+      throw new ApiRequestError(
+        "Paused for the search limit.",
+        "rate_limited",
+        undefined,
+        undefined,
+        3,
+      );
+    });
+  try {
+    run
+      .mockReset()
+      .mockResolvedValueOnce(page(1))
+      .mockResolvedValueOnce(page(2, false));
+    render(<Sharing result={page()} />);
+    press("Table");
+    const tick = (ms: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+    await tick(50);
+    await tick(50);
+    expect(
+      screen.getByText("2 of 3 rows · Paused for the search limit."),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Resume in 3s" })).toBeDisabled();
+    expect(screen.queryByLabelText("Save JSON")).toBeNull();
+    expect(screen.queryByLabelText("Save CSV")).toBeNull();
+    await tick(4100);
+    expect(run).toHaveBeenCalledOnce();
+    press("Resume");
+    await tick(50);
+    await tick(150);
+    expect(screen.getByAltText("Table preview 1")).toBeVisible();
+    expect(
+      run.mock.calls.map(([input]) => "offset" in input && input.offset),
+    ).toEqual([1, 2]);
+    expect(screen.getByText("Ranking · All 3 rows")).toBeInTheDocument();
+  } finally {
+    gate.mockRestore();
+    vi.useRealTimers();
+  }
 });

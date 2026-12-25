@@ -2,11 +2,15 @@ import catalog from "../../api/statLines.json";
 import { gameStat } from "../../lib/resultDisplay";
 import { ApiRequestError } from "../../api/requestError";
 import { runSearch } from "../../api/client";
+import {
+  checkContinuation,
+  collectionPageSize,
+} from "../../api/collectionBudget";
 import { canPairLogs, matchingLog, rememberLog } from "../../api/logCache";
 import { budgetError } from "../../lib/answerLink";
 import { gameValue } from "../../lib/gameOrder";
 import type { Game, GameResult, ResultRow } from "../../api/search";
-export const logPageSize = 50;
+export const logPageSize = collectionPageSize;
 export type SampleRow = {
   row: ResultRow;
   result: GameResult;
@@ -30,7 +34,7 @@ export function logReader(parent: GameResult) {
     signal: AbortSignal,
     saved?: Game[],
     progress?: (batch: Game[]) => void,
-    pause?: (count: number) => boolean,
+    target?: () => number,
   ) => {
     const peer =
       item.result === parent
@@ -44,7 +48,7 @@ export function logReader(parent: GameResult) {
       saved?.length ||
       !canPairLogs(item.result, peer)
     )
-      return loadGames(item, signal, saved, progress, undefined, pause);
+      return loadGames(item, signal, saved, progress, undefined, target);
     signal.throwIfAborted();
     if (!pending) {
       const related = matchingLog(peer, peer.rows[0]) ? undefined : peer;
@@ -83,7 +87,7 @@ export async function loadGames(
   saved: Game[] = [],
   onProgress?: (verified: Game[]) => void,
   peer?: GameResult,
-  pause?: (count: number) => boolean,
+  target?: () => number,
 ) {
   // A verified prefix may be shown in chronological order. Only a complete
   // sample can enter the reusable log cache, charts, filters or exports.
@@ -95,6 +99,11 @@ export async function loadGames(
   const { generation, request } = result;
   for (;;) {
     signal.throwIfAborted();
+    if (games.length)
+      checkContinuation(
+        Math.min(target?.() ?? Infinity, row.sample.performances) -
+          games.length,
+      );
     const input = {
       request,
       generation,
@@ -173,7 +182,7 @@ export async function loadGames(
       rememberLog(peer, expected, partner.value);
     }
     if (!page.has_more) break;
-    if (pause?.(count)) return games;
+    if (count >= (target?.() ?? Infinity)) return games;
     onProgress?.(games.slice());
   }
   if (row.game_ids.some((id) => !seen.has(id)))
