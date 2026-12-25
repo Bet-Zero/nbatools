@@ -84,6 +84,29 @@ it("attaches each Context count to the corresponding condition and gives the lea
   expect(exported).not.toHaveTextContent("private");
 });
 
+it("keeps the winning condition in the directional summary and its graphic", () => {
+  const values = [479 / 16, 671 / 22];
+  const card = show("Comparison", values);
+  for (const view of [card, copyCard(card)]) {
+    expect(view.querySelector(".compareExplanation")).toHaveTextContent(
+      "In wins, Chase averaged 0.6 more PPG with Jay Blue than without him.",
+    );
+  }
+  const away: GameRequest = {
+    ...q,
+    steps: [q.steps[0], { wl: "L" }, { venue: "away" }],
+  };
+  expect(copyCard(show("Context", values, away))).toHaveTextContent(
+    "Difference in away losses",
+  );
+  expect(show("Comparison", [0.5, 0.5], away)).toHaveTextContent(
+    "In away losses, Chase had the same",
+  );
+  expect(
+    show("Comparison", values, { ...q, steps: [q.steps[0]] }),
+  ).not.toHaveTextContent("In games,");
+});
+
 it("exports real labeled common-scale bars with opposite signs placed around the same zero", () => {
   const card = copyCard(
     show("Comparison", [-3, 9], { ...q, metric: "plus_minus" }),

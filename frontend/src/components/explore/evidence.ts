@@ -1,3 +1,5 @@
+import { shootingRank } from "../../lib/shooting";
+import { rowArt } from "./artwork";
 import { featured, studyColumns, studyLabel } from "./studyCard";
 import { timing } from "./studyContext";
 import type { GameResult, ResultRow, Game } from "../../api/search";
@@ -52,6 +54,7 @@ const identity = (r: ResultRow) =>
 
 function studyGrid(data: StudyResult): Grid {
   const sorted = studyColumns(data);
+  const shooting = shootingRank(data);
   const primary = featured(data)[0];
   const alternatives = data.rows.some((r) => r.evidence.outcomes?.length);
   const stage = data.request.stages.find((x) => x.name === data.view);
@@ -122,7 +125,14 @@ function studyGrid(data: StudyResult): Grid {
       ...(ranked ? [{ name: "#", fixed: true }] : []),
       { name: "Group", fixed: true },
       ...sorted.map((k) => ({
-        name: studyLabel(data, k) + " · " + data.columns[k].unit,
+        name:
+          shooting && k === shooting.key
+            ? studyLabel(data, k)
+            : shooting && k === "games" && data.columns[k].unit === "games"
+              ? "GP"
+              : shooting && ["first_date", "last_date"].includes(k)
+                ? studyLabel(data, k)
+                : studyLabel(data, k) + " · " + data.columns[k].unit,
         featured: k === primary,
         fixed: k === "games",
         rankBy: stage?.rank?.column === k,
@@ -151,6 +161,8 @@ function studyGrid(data: StudyResult): Grid {
             : r.values[k] == null
               ? "Undefined"
               : show(r.values[k]);
+        if (shooting && k === shooting.key)
+          return label + "\n" + shooting.inputs(r).basis;
         return label + (basis ? " · " + basis : "");
       }),
     ]),
@@ -158,6 +170,7 @@ function studyGrid(data: StudyResult): Grid {
 }
 function gameGrid(data: GameResult): Grid {
   const log = shownLog(data);
+  const shooting = shootingRank(data);
   if (log) {
     const fields = Array.from(
       new Set([
@@ -211,6 +224,11 @@ function gameGrid(data: GameResult): Grid {
       ? "Lineups"
       : "Sample";
   return {
+    art: data.rows.map((r) => ({
+      ...rowArt(r, q),
+      column: "Group",
+      kind: "mark",
+    })),
     columns: [
       ...(q.rank ? [{ name: "#", fixed: true }] : []),
       { name: "Group", fixed: true },
@@ -252,6 +270,8 @@ function gameGrid(data: GameResult): Grid {
                   r.evidence?.rate_ranges?.[k]?.[i]?.join("–") ?? n ?? "?",
               )
               .join("/");
+            if (shooting && k === shooting.key)
+              return value + "\n" + shooting.inputs(r).basis;
             return value + (basis ? " · " + basis : "");
           })
         : [
@@ -271,12 +291,14 @@ function gameGrid(data: GameResult): Grid {
                   )
                   .join(" · ") || "No exact value"
               : valueText(data, r) +
-                (r.sample.denominator != null
-                  ? " · " +
-                    (r.sample.numerator ?? "?") +
-                    "/" +
-                    r.sample.denominator
-                  : ""),
+                (shooting
+                  ? "\n" + shooting.inputs(r).basis
+                  : r.sample.denominator != null
+                    ? " · " +
+                      (r.sample.numerator ?? "?") +
+                      "/" +
+                      r.sample.denominator
+                    : ""),
           ]),
       ...ids.map((id) => {
         const c = data.matchup?.cells?.find(

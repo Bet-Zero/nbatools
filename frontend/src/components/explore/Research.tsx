@@ -1,3 +1,4 @@
+import { shootingRank } from "../../lib/shooting";
 import type { SearchStep } from "../../hooks/useSearch";
 import { groupName } from "./studyContext";
 import { noGames } from "./noGames";
@@ -71,6 +72,7 @@ export default function Research({
   );
   const r = table.current;
   const answer = table.canonical;
+  const shooting = shootingRank(answer);
   const [panel, open] = useState("");
   const study = "view" in r;
   const empty = !("view" in answer) && noGames(answer);
@@ -263,6 +265,7 @@ export default function Research({
                 )}
               </div>
             )}
+            {shooting?.absence && <p className="note">{shooting.absence}</p>}
             <CoverageNote result={r} />
             <footer>
               <small>Through {r.cutoff}</small>

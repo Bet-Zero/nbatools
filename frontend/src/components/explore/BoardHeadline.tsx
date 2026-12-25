@@ -1,3 +1,4 @@
+import { shootingRank } from "../../lib/shooting";
 import { rowArt } from "./artwork";
 import { useContext, type CSSProperties } from "react";
 import type { GameResult, ResultRow } from "../../api/search";
@@ -32,6 +33,7 @@ export function BoardHeadline({
   const { accent } = useContext(Settings);
   const q = data.request;
   const ranked = !!q.rank;
+  const shooting = shootingRank(data);
   const lead = data.rows[0];
   const primary = columns[0];
   const teammate =
@@ -103,10 +105,15 @@ export function BoardHeadline({
       ? "Partial comparison"
       : heading;
   function bases(r: ResultRow) {
+    if (shooting && !q.analysis) return shooting.inputs(r).basis;
     const formatBasis = (num?: number | null, den?: number | null) =>
       amount(num) + "/" + amount(den);
     const basis = q.analysis
       ? columns.flatMap((c) => {
+          if (shooting && shooting.key === c.key) {
+            const label = columns.length === 1 ? "" : c.title + " ";
+            return [label + shooting.inputs(r).basis];
+          }
           const parts = r.rate_inputs?.[c.key as keyof typeof r.rate_inputs];
           return parts ? [c.title + " " + formatBasis(...parts)] : [];
         })
@@ -304,6 +311,7 @@ export function BoardHeadline({
           }
         >
           {ranking ? ranking.scope : support}
+          {shooting?.absence && " · " + shooting.absence}
           {separate && " · Separate appearances"}
         </p>
       )}

@@ -1,3 +1,4 @@
+import { shootingRank } from "../../lib/shooting";
 import type { SearchStep } from "../../hooks/useSearch";
 import CoverageNote from "./CoverageNote";
 import { gamePrompts } from "./prompts";
@@ -253,6 +254,7 @@ export default function Board({
     open(panel === k ? "" : k);
   }
   const ranked = !!q.rank;
+  const shooting = shootingRank(data);
   const team =
     !ranked && total === 1 && leader.team_abbrs?.length === 1
       ? leader.team_abbrs[0]
@@ -425,7 +427,13 @@ export default function Board({
                       : []),
                     name(r),
                     ...(separateGP ? [String(r.sample.performances)] : []),
-                    ...cols.map((c) => c.show(r)),
+                    ...cols.map(
+                      (c, i) =>
+                        c.show(r) +
+                        (!i && shooting
+                          ? "\n" + shooting.inputs(r).volume
+                          : ""),
+                    ),
                   ]),
                 }}
               />
@@ -584,6 +592,11 @@ export default function Board({
                           }
                         >
                           {k.show(r)}
+                          {!j && shooting && (
+                            <small className="shotVolume">
+                              {shooting.inputs(r).volume}
+                            </small>
+                          )}
                         </td>
                       ))}
                     </tr>

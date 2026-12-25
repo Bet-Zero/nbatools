@@ -1,3 +1,4 @@
+import { shootingRank } from "../../lib/shooting";
 import type {
   GameStage,
   Stage,
@@ -481,7 +482,9 @@ function periodLeader(r: StudyResult, s: GameStage): StudyStory | undefined {
   const unit = studyLabel(r, key);
   const scope = final ? (final.wl === "W" ? "wins" : "losses") : "games";
   const inputs = row.rate_inputs[key];
-  const line = inputs?.every((x) => x != null) ? inputs.join(" / ") : null;
+  const line =
+    shootingRank(r)?.inputs(row).basis ??
+    (inputs?.every((x) => x != null) ? inputs.join(" / ") : null);
   const relation =
     /^Q[1-4]$/.test(s.period) &&
     /^Q[1-4]$/.test(before.period) &&
@@ -501,11 +504,7 @@ function periodLeader(r: StudyResult, s: GameStage): StudyStory | undefined {
       plural(group, "player"),
     value: format(v, col.unit, col.precision),
     unit,
-    sample:
-      plural(games, "game") +
-      (line
-        ? " · " + line + (key === "efg_pct" ? " weighted makes / FGA" : "")
-        : ""),
+    sample: plural(games, "game") + (line ? " · " + line : ""),
     sentence:
       name(row) +
       " had the " +

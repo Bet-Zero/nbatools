@@ -120,6 +120,10 @@ in 2024–25 road games, minimum 20 games. Include wins and losses.”
 
 Try “Top 5 by true shooting in 2023–24, minimum 500 FGA” or “Top 10 FG%
 in 2002–03, minimum 20 games.” These requests include ties at the cutoff.
+A minimum number of games does not require a minimum number of shots.
+Shooting leaders and their shared graphics show attempts and flag rankings
+with no attempt minimum. True shooting separates FGA and FTA when available.
+Its weighted denominator is not a count of attempts.
 In 2002–03 the first nine places are secure. Tenth shows the position on
 verified games and a possible range. Change the season to 2008–09. All ten
 positions are secure even though one percentage can change. The table,

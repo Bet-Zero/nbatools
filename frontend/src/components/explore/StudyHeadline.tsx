@@ -1,3 +1,4 @@
+import { shootingRank } from "../../lib/shooting";
 import { artSeason } from "../../lib/artwork";
 import type { StudyResult, StudyRow } from "../../api/study";
 import {
@@ -143,6 +144,7 @@ export default function StudyHeadline({
   const at = r.stages.findIndex((s) => s.name === r.view);
   const stage = r.request.stages[at];
   const rank = stage.rank;
+  const shooting = shootingRank(r);
   const share = stage.compute?.find(
     (c) =>
       c.op === "share" &&
@@ -311,21 +313,25 @@ export default function StudyHeadline({
                         <div key={k}>
                           <small>{headlineLabel(r, k)}</small>{" "}
                           <b>{cell(r, row, k)}</b>
-                          {row.rate_inputs[k] && (
-                            <small>
-                              {" "}
-                              ·{" "}
-                              {row.rate_inputs[k]
-                                .map(
-                                  (v, i) =>
-                                    row.evidence.rate_ranges?.[k]?.[i]?.join(
-                                      "–",
-                                    ) ??
-                                    v ??
-                                    "?",
-                                )
-                                .join(" / ")}
-                            </small>
+                          {shooting && k === shooting.key ? (
+                            <small> · {shooting.inputs(row).basis}</small>
+                          ) : (
+                            row.rate_inputs[k] && (
+                              <small>
+                                {" "}
+                                ·{" "}
+                                {row.rate_inputs[k]
+                                  .map(
+                                    (v, i) =>
+                                      row.evidence.rate_ranges?.[k]?.[i]?.join(
+                                        "–",
+                                      ) ??
+                                      v ??
+                                      "?",
+                                  )
+                                  .join(" / ")}
+                              </small>
+                            )
                           )}
                         </div>
                       ))}

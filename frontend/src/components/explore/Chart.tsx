@@ -5,7 +5,13 @@ import type { Game, Metric } from "../../api/search";
 import { plural } from "../../lib/resultDisplay";
 import { seasonSpan, metricLabel } from "../../lib/search";
 import { gameValue, gameLabel, logMetric, type SampleRow } from "./logs";
-import { display, isFraction, labels } from "./split";
+import {
+  display,
+  isFraction,
+  labels,
+  sampleCount,
+  splitOutcome,
+} from "./split";
 import { Histogram, TrendLine } from "./ChartViews";
 import Icon from "./Icon";
 import "./chart.css";
@@ -119,12 +125,15 @@ export default function Chart({
         : "Split comparison"
       : stat + (view === "Trend" ? " by game" : " distribution");
   const count = rows.reduce((n, x) => n + x.row.sample.performances, 0);
+  const outcome = splitOutcome(item.result.request);
   const context = [
     item.row.player_name || item.row.team_name,
     seasonSpan(item.result.request).replace("-", "–") +
       " " +
       item.result.request.season_type.toLowerCase(),
-    view === "Compare" && plural(count, "game"),
+    view === "Compare"
+      ? sampleCount(count, outcome)
+      : outcome !== "games" && outcome,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -202,7 +211,9 @@ export default function Chart({
                 <button type="button" key={x.label} onClick={() => reveal(x)}>
                   <div className="spread">
                     {x.label}
-                    <small>{plural(x.row.sample.performances, "game")}</small>
+                    <small>
+                      {sampleCount(x.row.sample.performances, outcome)}
+                    </small>
                     <b>
                       {column ? column.show(x.row) : display(value, metric)}
                     </b>
@@ -268,7 +279,7 @@ export default function Chart({
           ) : (
             <>
               <small>
-                {plural(games.length, "game")}
+                {sampleCount(games.length, outcome)}
                 {rolling
                   ? " · " + plural(values.length, "complete window")
                   : games.length !== values.length

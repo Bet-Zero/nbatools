@@ -104,6 +104,14 @@ export function splitTitle(q: GameRequest) {
   if (q.metric === "win_pct") return "Win %";
   return labels[q.metric];
 }
+export function splitOutcome(q: GameRequest) {
+  const wl = resultFilter(q),
+    venue = venueFilter(q);
+  return (
+    (venue ? venue + " " : "") +
+    (wl === "W" ? "wins" : wl === "L" ? "losses" : "games")
+  );
+}
 export function sampleCount(n: number, outcome: string) {
   return (
     n +
@@ -170,11 +178,7 @@ export function splitInfo(result: GameResult) {
     "Player #" + id;
   const last = surname(name);
   const selected = q.split_by_player ? "with and without" : p?.state || "with";
-  const wl = resultFilter(q),
-    venue = venueFilter(q);
-  const outcome =
-    (venue ? venue + " " : "") +
-    (wl === "W" ? "wins" : wl === "L" ? "losses" : "games");
+  const outcome = splitOutcome(q);
   const player =
     q.subject === "team"
       ? result.rows[0]?.team_name ||
@@ -194,7 +198,7 @@ export function splitInfo(result: GameResult) {
       splitTitle(q) +
       " by " +
       by +
-      (wl || venue ? " in " + outcome : "") +
+      (outcome === "games" ? "" : " in " + outcome) +
       " · " +
       when;
     const rows = result.rows.map((row, drill) => ({
@@ -225,7 +229,7 @@ export function splitInfo(result: GameResult) {
         : "with & without") +
     " " +
     last +
-    (wl || venue ? " in " + outcome : "") +
+    (outcome === "games" ? "" : " in " + outcome) +
     " · " +
     when;
   const rows: SampleRow[] = [];

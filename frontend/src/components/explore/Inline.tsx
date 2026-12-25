@@ -117,11 +117,8 @@ export default function Inline({
           <SplitHeadline info={info} columns={requested} card={card} />
           {!dimension && rows.length === 1 && (
             <p className="note">
-              No qualifying{" "}
-              {rows[0].label.startsWith("With ")
-                ? "games without"
-                : "games with"}{" "}
-              {name}.
+              No qualifying {outcome}{" "}
+              {rows[0].label.startsWith("With ") ? "without" : "with"} {name}.
             </p>
           )}
           {constraints && <p className="note">{constraints}</p>}

@@ -3,7 +3,8 @@ import { groupIdentity as identity } from "../../../lib/groupDisplay";
 import { sortableColumns, type Sorting } from "./sortableColumns";
 import { countData } from "../../../lib/collection";
 import { cutoffNote, rankAnswer } from "../../explore/rankAnswer";
-import { club } from "../../explore/leader";
+import { rowArt } from "../../explore/artwork";
+import { shootingRank } from "../../../lib/shooting";
 import { HeroArt } from "../../explore/Art";
 import { requestedColumns } from "../../explore/boardColumns";
 import catalog from "../../../api/statLines.json";
@@ -1131,15 +1132,19 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
     lead &&
     primary.get(lead) != null &&
     rankAnswer(r, primary.title);
-  const basis = primary && lead && lead.rate_inputs?.[primary.key as ColumnId];
+  const shooting = shootingRank(r);
+  const basis =
+    primary &&
+    lead &&
+    (shooting?.inputs(lead).basis ??
+      lead.rate_inputs?.[primary.key as ColumnId]?.map(amount).join("/"));
   return (
     <>
       <div className="hero researchHero">
         {highlighted && (
           <HeroArt
             name={highlighted.player_name || ""}
-            person={highlighted.player_id}
-            team={club(highlighted)}
+            {...rowArt(highlighted, q)}
           />
         )}
         {partial && (
@@ -1228,7 +1233,7 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
             </div>
             <small>
               {plural(lead.sample.performances, "game")}
-              {basis && " · " + basis.map(amount).join("/")} · Rank 1
+              {basis && " · " + basis} · Rank 1
             </small>
           </>
         ) : single && q.analysis ? (
@@ -1245,6 +1250,7 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
               {single.evidence?.sample_complete === false &&
                 "Verified sample · "}
               {plural(single.sample.performances, "game")}
+              {shooting && " · " + shooting.inputs(single).basis}
               {lead && " · Rank 1"}
               {single.tied && single.tied > 1
                 ? " · " + single.tied + " tied"

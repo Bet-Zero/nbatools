@@ -1,3 +1,4 @@
+import { copyCard } from "./snapshot";
 import { render, screen } from "@testing-library/react";
 import { it, expect } from "vitest";
 import { newRequest, describeScope } from "../../lib/search";
@@ -295,4 +296,52 @@ it("compares team records in games only when the sample sizes match", () => {
     "The Boston Celtics led the Los Angeles Lakers in win percentage by 7.87 percentage points.",
   );
   expect(shorter.container).not.toHaveTextContent("more games");
+});
+
+it("keeps shot volume and the absence of a shot minimum on every exported card, including ties", () => {
+  const ranked: GameResult = {
+    ...data,
+    request: {
+      ...newRequest(),
+      rank: "desc",
+      metric: "fg3_pct",
+      minimum: 10,
+      calculation: "rate",
+    },
+    unit: "3P%",
+    comparison: undefined,
+    rows: data.rows.map((r, i) => ({
+      ...r,
+      rank: 1,
+      tied: 2,
+      value: 1,
+      sample: {
+        ...r.sample,
+        performances: 20 + i,
+        numerator: i ? 1 : 3,
+        denominator: i ? 1 : 3,
+      },
+    })),
+  };
+  for (const style of ["Classic", "Minimal", "Comparison", "Context"]) {
+    const { container, unmount } = render(
+      <article>
+        <BoardHeadline
+          result={ranked}
+          columns={requestedColumns(ranked)}
+          heading="3P% leaders"
+          total={2}
+          style={style}
+        />
+      </article>,
+    );
+    const card = container.querySelector("article")!;
+    for (const view of [card, copyCard(card)]) {
+      expect(view).toHaveTextContent("3 of 3 attempts");
+      expect(view).toHaveTextContent("1 of 1 attempt");
+      expect(view).toHaveTextContent("No minimum attempts for 3P%");
+      expect(view).toHaveTextContent("10 games per player");
+    }
+    unmount();
+  }
 });

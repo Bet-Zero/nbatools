@@ -131,7 +131,7 @@ function Difference({ info, columns }: { info: Info; columns: Column[] }) {
   });
   return gaps.some(Boolean) ? (
     <div className="differenceBand" data-card-content="">
-      <span>Difference</span>
+      <span>Difference{info.outcome !== "games" && " in " + info.outcome}</span>
       <div>{gaps}</div>
     </div>
   ) : null;
@@ -143,9 +143,11 @@ function Explanation({ info, column: c }: { info: Info; column: Column }) {
   const team = info.rows[0].result.request.subject === "team";
   const who = team ? info.player : surname(info.player);
   const metric = metricName(c).toLowerCase();
+  const scope = info.outcome === "games" ? "" : `In ${info.outcome}, `;
   if (!d.delta)
     return (
       <p className="compareExplanation">
+        {scope}
         {who} had <b>the same {metric}</b> in both samples.
       </p>
     );
@@ -158,15 +160,20 @@ function Explanation({ info, column: c }: { info: Info; column: Column }) {
     : where(d.other);
   return (
     <p className="compareExplanation">
+      {scope}
       {c.fraction ? (
         <>
-          {metricName(c)} was <b>{fixed} percentage points higher</b> {ahead}
+          {scope ? metric : metricName(c)} was{" "}
+          <b>{fixed} percentage points higher</b> {ahead}
         </>
       ) : (
         <>
           {who} {metric.startsWith("total ") ? "recorded" : "averaged"}{" "}
           <b>
-            {fixed} more {metric.replace(/^total /, "")}
+            {fixed} more{" "}
+            {c.title === "PPG" && !d.small
+              ? c.title
+              : metric.replace(/^total /, "")}
           </b>{" "}
           {ahead}
         </>

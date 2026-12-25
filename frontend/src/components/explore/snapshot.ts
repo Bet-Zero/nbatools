@@ -238,6 +238,14 @@ export async function snapshot(
           value,
           grid.columns[i]?.featured ? "featured" : "",
         );
+        if (grid.columns[i]?.rankBy && value.includes("\n")) {
+          const [reading, ...detail] = value.split("\n");
+          cell.textContent = reading;
+          const context = node("small", detail.join(" "));
+          context.style.cssText =
+            "display:block;font-weight:500;font-size:11px";
+          cell.append(context);
+        }
         if (art && grid.columns[i]?.name === art.column) {
           const data = pictures.get(art);
           if (data) {

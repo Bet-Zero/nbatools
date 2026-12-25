@@ -1,3 +1,4 @@
+import { shootingRank } from "../../lib/shooting";
 import { competition, splitInfo, splitConstraints, splitTitle } from "./split";
 import { Sheet, Segments } from "./Controls";
 import Icon from "./Icon";
@@ -334,9 +335,16 @@ function Selection({
           .join(" · ")
       : wording;
   const hasScope = scope !== "Table" && selfContainedCard;
+  const shooting = scope === "Table" && shootingRank(data);
+  const qualification = shooting && (shooting.absence || shooting.minimum);
+  const normalized = (s: string) =>
+    s.replace(/\bmin(?:imum)?\.?\s/gi, "min ").toLowerCase();
   const context = Array.from(
     new Set([
       splitCard || hasScope ? "" : tableTitle,
+      qualification &&
+        !normalized(tableTitle).includes(normalized(qualification)) &&
+        qualification,
       scope === "Card" || (splitCard && start === 1 && end === n)
         ? ""
         : description,
