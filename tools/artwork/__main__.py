@@ -14,7 +14,7 @@ def main():
         "catalog", nargs="?", type=Path, help="Private JSON array. Sources relative to this file."
     )
     storage = parser.add_mutually_exclusive_group()
-    storage.add_argument("--local", type=Path, default=Path(".artwork/store"))
+    storage.add_argument("--local", type=Path, default=Path("../.artwork/nbatools"))
     storage.add_argument("--r2", action="store_true", help="Dedicated nbatools-artwork only")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(

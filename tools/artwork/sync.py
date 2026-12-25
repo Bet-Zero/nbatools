@@ -191,6 +191,11 @@ def sync(
         subjects[item["files"]["master"]] = (item["player"], item["team"])
     # Oldest first prevents a recent success from starving unseen candidates.
     work.sort(key=lambda task: assets.get(task[0].key, {}).get("checked", ""))
+    # Rotate a backlog across daily runs. Unapproved and repeatedly broken
+    # candidates cannot monopolize the first batch indefinitely.
+    if len(work) > limit and not players and not teams:
+        offset = (now.date().toordinal() * limit) % len(work)
+        work = work[offset:] + work[:offset]
     for row, _ in work[limit:]:
         report[row.key] = "deferred"
     with ThreadPoolExecutor(max_workers=workers) as pool:

@@ -89,7 +89,11 @@ def test_selected_updates_and_stint_gaps(tmp_path):
         "new-player",
         "missing-season",
     }
-    assert sync(local, rows, tmp_path, limit=1)["results"][rows[2].key] == "deferred"
+    now = datetime.now(UTC)
+    first = sync(local, rows, tmp_path, limit=1, now=now)["results"]
+    second = sync(local, rows, tmp_path, limit=1, now=now + timedelta(days=1))["results"]
+    assert list(first.values()).count("deferred") == 1
+    assert {first[rows[2].key], second[rows[2].key]} == {"ready", "deferred"}
     with pytest.raises(ValueError, match="Duplicate"):
         sync(local, [rows[0]] * 2, tmp_path)
     with pytest.raises(ValueError, match="bounds"):
@@ -257,3 +261,31 @@ def test_denied_source_is_not_requested_and_revocation_is_immediate(tmp_path, mo
     row.display = False
     sync(store, [row], tmp_path, apply=True, players=[4])
     assert not artwork.decode(store.read()[0])["assets"]
+
+
+def test_manifest_endpoint_never_uses_query_inputs_or_echoes_failure(monkeypatch):
+    from api import artwork as route
+
+    def request():
+        handler = object.__new__(route.handler)
+        handler.path = "/api/artwork?url=https://untrusted.invalid/"
+        handler.wfile = BytesIO()
+        headers = {}
+        handler.send_response = lambda status: headers.update(status=status)
+        handler.send_header = headers.__setitem__
+        handler.end_headers = lambda: None
+        handler.do_GET()
+        return headers, handler.wfile.getvalue()
+
+    monkeypatch.setattr(route, "delivery", lambda: b'{"version":1,"assets":[]}')
+    headers, body = request()
+    assert headers["status"] == 200 and headers["Cache-Control"] == "private, max-age=240"
+    assert json.loads(body) == {"version": 1, "assets": []}
+
+    def offline():
+        raise OSError("sensitive SDK failure")
+
+    monkeypatch.setattr(route, "delivery", offline)
+    headers, body = request()
+    assert headers["status"] == 503 and headers["Cache-Control"] == "no-store"
+    assert body == b""

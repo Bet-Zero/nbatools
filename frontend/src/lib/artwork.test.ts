@@ -43,6 +43,7 @@ it("cannot reuse a current uniform for a different or ambiguous sample", () => {
     { team: "BOS", season },
     { team: "BOS", season: "2019-20" },
     { team: "BOS / NYK", season: "2026-27" },
+    { team: "SEA", teamId: 2, season: "2026-27" },
   ]) {
     expect(resolveArt(index, "portrait", { person: 1, ...s })).toEqual([
       "1//*/card",

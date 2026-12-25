@@ -8,7 +8,7 @@ export type Subject = {
   person?: number | null;
   season?: string;
 };
-export type Picture = { url: string; share: boolean };
+export type Picture = { url: string; share: boolean; club: string };
 export type Index = Map<string, Picture>;
 type Sample = { season: string; end_season?: string | null };
 
@@ -79,7 +79,7 @@ export function parseIndex(data: unknown, devOrigin = ""): Index {
       ] as const) {
         const key = [player, code, season, size].join("/");
         if (index.has(key)) throw Error("Ambiguous artwork");
-        index.set(key, { url: url as string, share });
+        index.set(key, { url: url as string, share, club });
       }
     }
   }
@@ -108,10 +108,16 @@ export function resolveArt(
   }
   if (team && kind !== "portrait")
     add("0", team, kind === "watermark" ? "card" : "thumb");
-  return keys.filter((k) => index.has(k));
+  // A franchise ID can span more than one city. If both were supplied,
+  // the code from the actual sample must agree with the manifest.
+  const code = normalizeTeamAbbreviation(subject.team);
+  return keys.filter((k) => {
+    const file = index.get(k);
+    return file && (!file.club || !subject.team || code === file.club);
+  });
 }
 
-let index: Index | undefined;
+let index: Index | undefined = hosted ? undefined : new Map();
 let loading: Promise<void> | undefined;
 let refresh: number | undefined;
 const listeners = new Set<() => void>();
@@ -129,9 +135,10 @@ async function fetchIndex() {
 }
 
 let expires = 0;
+let retryMinutes = 1;
 function schedule() {
   clearTimeout(refresh);
-  if (hosted && listeners.size && !loading)
+  if (hosted && listeners.size && !loading && !document.hidden)
     refresh = window.setTimeout(load, Math.max(0, expires - Date.now()));
 }
 function load() {
@@ -139,12 +146,14 @@ function load() {
   loading = fetchIndex()
     .then((result) => {
       index = result;
+      retryMinutes = 1;
       expires = Date.now() + 15 * 60000;
     })
     .catch(() => {
       // Do not keep revoked permissions after a failed refresh.
       index = new Map();
-      expires = Date.now() + 60000;
+      expires = Date.now() + retryMinutes * 60000;
+      retryMinutes = Math.min(15, retryMinutes * 2);
     })
     .finally(() => {
       loading = undefined;
@@ -154,12 +163,17 @@ function load() {
   return loading;
 }
 function subscribe(update: () => void) {
+  if (hosted && !listeners.size)
+    document.addEventListener("visibilitychange", schedule);
   listeners.add(update);
   if (!index || (hosted && Date.now() >= expires)) void load();
   else schedule();
   return () => {
     listeners.delete(update);
-    if (!listeners.size) clearTimeout(refresh);
+    if (!listeners.size) {
+      clearTimeout(refresh);
+      document.removeEventListener("visibilitychange", schedule);
+    }
   };
 }
 // One negative cache per manifest, shared by cards, rows and exports. A new

@@ -65,7 +65,7 @@ def server(folder, origin, port=0):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--local", type=Path, default=Path(".artwork/store"))
+    parser.add_argument("--local", type=Path, default=Path("../.artwork/nbatools"))
     parser.add_argument("--origin", default="http://localhost:5173")
     args = parser.parse_args()
     with server(args.local, args.origin, 5190) as s:
