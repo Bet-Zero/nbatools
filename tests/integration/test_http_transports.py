@@ -580,7 +580,10 @@ def test_paired_drill_is_one_bounded_page_across_adapters(restored_data, monkeyp
     assert both(path, page | dict(generation="old"), 409)["error"] == "generation_changed"
 
 
-def test_paired_log_validation():
+def test_paired_log_validation(monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
     request = dict(
         season="2025-26",
         season_type="Regular Season",
