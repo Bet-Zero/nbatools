@@ -1,5 +1,11 @@
-import { useState } from "react";
-import { assetKeys, candidates, useArtwork, type ArtKind } from "./artwork";
+import { type ReactNode } from "react";
+import {
+  resolveArt,
+  rejectArt,
+  useArtwork,
+  type ArtKind,
+  type Subject,
+} from "../../lib/artwork";
 import { normalizeTeamAbbreviation } from "../../lib/identity";
 import "./art.css";
 
@@ -10,36 +16,53 @@ const classes = {
   watermark: "teamWatermark",
 };
 export default function Art({
-  team,
-  person,
   kind = "mark",
   label = "",
-}: {
-  team?: string;
-  person?: number | null;
+  fallback,
+  compact,
+  ...subject
+}: Subject & {
   kind?: ArtKind;
   label?: string;
+  fallback?: ReactNode;
+  compact?: boolean;
 }) {
-  const files = useArtwork();
-  const [failed, disable] = useState<string[]>([]);
-  const code = normalizeTeamAbbreviation(team);
-  const path = candidates(files, assetKeys(kind, team, person)).find(
-    (path) => !failed.includes(path),
-  );
-  if (files && path)
+  const index = useArtwork();
+  const path = resolveArt(index, kind, subject)[0];
+  const image = path && index?.get(path);
+  const { team } = subject;
+  if (image)
     return (
       <img
+        key={image.url}
         className={classes[kind]}
         alt={
-          kind === "portrait" || kind === "watermark" ? "" : label || team || ""
+          compact || kind === "portrait" || kind === "watermark"
+            ? ""
+            : label || team || ""
         }
-        src={files[path]}
+        style={
+          compact
+            ? {
+                width: 20,
+                height: 20,
+                verticalAlign: "middle",
+                objectFit: kind === "thumbnail" ? "cover" : "contain",
+              }
+            : undefined
+        }
+        crossOrigin="anonymous"
+        referrerPolicy="no-referrer"
+        src={image.url}
         data-local-art={path}
         loading={kind === "thumbnail" || kind === "mark" ? "lazy" : "eager"}
         decoding="async"
-        onError={() => disable((errors) => [...errors, path])}
+        onError={() => rejectArt(image.url)}
       />
     );
+  if (fallback !== undefined) return fallback;
+  if (compact) return null;
+  const code = normalizeTeamAbbreviation(team);
   if (kind === "watermark")
     return code ? (
       <span className="teamLetters" aria-hidden="true">
@@ -51,17 +74,11 @@ export default function Art({
   ) : null;
 }
 
-export function HeroArt({
-  team,
-  person,
-}: {
-  team?: string;
-  person?: number | null;
-}) {
+export function HeroArt(subject: Subject) {
   return (
     <>
-      <Art team={team} kind="watermark" />
-      {person && <Art person={person} team={team} kind="portrait" />}
+      <Art {...subject} kind="watermark" />
+      {subject.person && <Art {...subject} kind="portrait" />}
     </>
   );
 }

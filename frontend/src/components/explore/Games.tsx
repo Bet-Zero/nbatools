@@ -1,3 +1,5 @@
+import { artSeason } from "../../lib/artwork";
+import Art from "./Art";
 import WideTable from "./WideTable";
 import BoxParticipation from "./BoxParticipation";
 import { definition } from "./boardColumns";
@@ -251,10 +253,21 @@ export function Box({
           <p role="status">Loading game…</p>
         ) : (
           <>
-            <TeamOrder teams={teams} first={order[0].id} choose={chooseTeam} />
+            <TeamOrder
+              season={artSeason(result.request)}
+              teams={teams}
+              first={order[0].id}
+              choose={chooseTeam}
+            />
             <Categories tab={tab} select={select} />
             {order.map((t) => (
-              <BoxRoster key={t.id} g={g} t={t} tab={tab} />
+              <BoxRoster
+                season={artSeason(result.request)}
+                key={t.id}
+                g={g}
+                t={t}
+                tab={tab}
+              />
             ))}
             <BoxParticipation
               key={g.game_id}
@@ -416,6 +429,12 @@ export function GameLog({
                   </td>
                   <td>
                     {g.venue === "away" ? "@" : g.venue === "home" ? "vs" : "·"}{" "}
+                    <Art
+                      compact
+                      team={g.opponent_team_abbr}
+                      teamId={g.opponent_team_id}
+                      season={artSeason(result.request)}
+                    />{" "}
                     {g.opponent_team_abbr}
                   </td>
                   <td>

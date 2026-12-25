@@ -1,6 +1,7 @@
 import { panelSize, type Grid, type ImageScope } from "./image";
 import { snapshotFonts } from "./snapshotFonts";
-import { exportArt } from "./artwork";
+import { exportArt } from "../../lib/artwork";
+import { prepareArtwork } from "../../lib/exportArtwork";
 function node<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   text?: string,
@@ -131,6 +132,7 @@ export function copyCard(card: HTMLElement) {
         if (!data) return img.remove();
         img.removeAttribute("data-local-art");
         img.removeAttribute("loading");
+        img.removeAttribute("crossorigin");
         img.removeAttribute("srcset");
         img.src = data;
       });
@@ -154,21 +156,10 @@ export async function snapshot(
   total: number,
 ) {
   await document.fonts?.ready;
-  if (scope !== "Table") {
-    const pictures = [
-      ...card.querySelectorAll<HTMLImageElement>(".hero img[data-local-art]"),
-    ];
-    if (pictures.length) {
-      let timer: number | undefined;
-      await Promise.race([
-        Promise.allSettled(pictures.map((pic) => pic.decode())),
-        new Promise((resolve) => {
-          timer = window.setTimeout(resolve, 1800);
-        }),
-      ]);
-      clearTimeout(timer);
-    }
-  }
+  const pictures = await prepareArtwork(
+    scope === "Table" ? null : card,
+    scope === "Card" ? [] : grid.art,
+  );
   const wrapper = node("div");
   wrapper.style.cssText =
     "position:fixed;left:-12000px;top:0;pointer-events:none;";
@@ -224,13 +215,27 @@ export async function snapshot(
       header.append(cell);
     });
     const body = table.createTBody();
-    for (const row of grid.rows) {
+    for (const [position, row] of grid.rows.entries()) {
       const line = body.insertRow();
-      row.forEach((value, i) =>
-        line.append(
-          node("td", value, grid.columns[i]?.featured ? "featured" : ""),
-        ),
-      );
+      const art = grid.art?.[position];
+      row.forEach((value, i) => {
+        const cell = node(
+          "td",
+          value,
+          grid.columns[i]?.featured ? "featured" : "",
+        );
+        if (art && grid.columns[i]?.name === art.column) {
+          const data = pictures.get(art);
+          if (data) {
+            const img = node("img");
+            img.src = data;
+            img.style.cssText =
+              "width:20px;height:20px;object-fit:contain;margin-right:4px;vertical-align:middle";
+            cell.prepend(img);
+          }
+        }
+        line.append(cell);
+      });
     }
     for (const cell of table.querySelectorAll<HTMLElement>("td,th")) {
       if (

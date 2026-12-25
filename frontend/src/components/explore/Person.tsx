@@ -1,3 +1,5 @@
+import Art from "./Art";
+import { rowArt } from "./artwork";
 import LogProgress from "./LogProgress";
 import WideTable from "./WideTable";
 import RetryButton from "../RetryButton";
@@ -154,7 +156,14 @@ export default function Person({
         )}
       </div>
       <small>{wording}</small>
-      <h2>{name(row)}</h2>
+      <h2>
+        <Art
+          {...rowArt(row, q)}
+          compact
+          kind={row.player_id ? "thumbnail" : "mark"}
+        />{" "}
+        {name(row)}
+      </h2>
       <p>
         {row.rank &&
           "#" + row.rank + ((row.tied ?? 0) > 1 ? " (tie)" : "") + " · "}
@@ -316,7 +325,14 @@ export default function Person({
                   <h4>
                     Game log · {seasonSpan(q)} {q.season_type}
                   </h4>
-                  <h2>{name(row)}</h2>
+                  <h2>
+                    <Art
+                      {...rowArt(row, q)}
+                      compact
+                      kind={row.player_id ? "thumbnail" : "mark"}
+                    />{" "}
+                    {name(row)}
+                  </h2>
                   <p>
                     {row.rank ? "#" + row.rank + " · " : ""}
                     {cols[0].show(row)} {cols[0].title} ·{" "}

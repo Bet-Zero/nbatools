@@ -1,3 +1,4 @@
+import { rowArt } from "./artwork";
 import { useContext, type CSSProperties } from "react";
 import type { GameResult, ResultRow } from "../../api/search";
 import {
@@ -129,12 +130,7 @@ export function BoardHeadline({
           (stacked || (ranked && shown.length > 1) ? " stacked" : "")
         }
       >
-        {shown.length === 1 && (
-          <HeroArt
-            person={lead.player_id}
-            team={lead.team_abbrs?.join(" · ")}
-          />
-        )}
+        {shown.length === 1 && <HeroArt {...rowArt(lead, q)} />}
         {(!multiple || ranked || !!missing?.length) && <h4>{title}</h4>}
         {duel && (
           <span className="versus" aria-hidden="true">
@@ -160,15 +156,15 @@ export function BoardHeadline({
               {multiple && (
                 <div className="matchArt" aria-hidden="true">
                   {q.subject === "team" ? (
-                    <Art team={club} />
+                    <Art {...rowArt(r, q)} />
                   ) : (
-                    <HeroArt team={club} person={r.player_id} />
+                    <HeroArt {...rowArt(r, q)} />
                   )}
                 </div>
               )}
               <div className="matchIdentity">
                 <h2>
-                  {!multiple && <Art team={club} label={codes} />}
+                  {!multiple && <Art {...rowArt(r, q)} label={codes} />}
                   {name(r)}
                 </h2>
                 {multiple && (

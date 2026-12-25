@@ -1,3 +1,4 @@
+import Art from "./explore/Art";
 import { isDefinition } from "../lib/definitionText";
 import { useSuggestions, type Ambiguity } from "./explore/suggestions";
 import {
@@ -311,11 +312,16 @@ const QueryBar = forwardRef<HTMLTextAreaElement, Props>(function QueryBar(
                 >
                   {c.name ? (
                     <span className={styles.initials} aria-hidden="true">
-                      {c.name
-                        .split(" ")
-                        .slice(0, 2)
-                        .map((s) => s[0])
-                        .join("")}
+                      <Art
+                        compact
+                        {...c.art}
+                        kind={c.kind === "Player" ? "thumbnail" : "mark"}
+                        fallback={c.name
+                          .split(" ")
+                          .slice(0, 2)
+                          .map((s) => s[0])
+                          .join("")}
+                      />
                     </span>
                   ) : (
                     <Icon

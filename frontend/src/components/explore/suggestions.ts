@@ -12,6 +12,7 @@ export type Choice = {
   kind: "Player" | "Team" | "Question" | "Recent";
   detail?: string;
   name?: string;
+  art?: import("../../lib/artwork").Subject;
 };
 export type Ambiguity = { mention?: string; useId?: boolean };
 const clean = (s: string) => normalize(s).replace(/[.\u2019'‐‑-]/g, "");
@@ -65,6 +66,13 @@ function replace(
     .join(" · ");
   return {
     name: item.name,
+    art: item.abbr
+      ? { teamId: item.id, team: item.abbr, season }
+      : {
+          person: item.id,
+          team: item.clubs?.length === 1 ? item.clubs[0] : undefined,
+          season,
+        },
     detail,
     label: item.name + " · " + detail,
     text: text.slice(0, start) + insert + text.slice(stop),

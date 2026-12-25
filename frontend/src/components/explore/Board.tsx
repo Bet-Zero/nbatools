@@ -1,3 +1,4 @@
+import { rowArt } from "./artwork";
 import FollowUp from "./FollowUp";
 import { gameChanges } from "./refine";
 import WideTable from "./WideTable";
@@ -375,6 +376,14 @@ export default function Board({
                 close={() => toggle("share")}
                 data={{ ...data, rows: sorted.map((x) => x.row) }}
                 grid={{
+                  art: sorted.map(({ row: r }) => ({
+                    ...rowArt(r, q),
+                    column: q.subject === "team" ? "Team" : "Player",
+                    kind:
+                      prefs.art === "Headshots" && r.player_id
+                        ? "thumbnail"
+                        : "mark",
+                  })),
                   columns: [
                     ...(ranked ? [{ name: "#", fixed: true }] : []),
                     {
@@ -499,12 +508,7 @@ export default function Board({
                               }
                             >
                               <Art
-                                person={r.player_id}
-                                team={
-                                  r.team_abbrs?.length === 1
-                                    ? r.team_abbrs[0]
-                                    : undefined
-                                }
+                                {...rowArt(r, q)}
                                 kind={
                                   prefs.art === "Headshots" && !!r.player_id
                                     ? "thumbnail"

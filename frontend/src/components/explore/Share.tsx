@@ -1,3 +1,4 @@
+import { artSeason } from "../../lib/artwork";
 import LogProgress from "./LogProgress";
 import type { GameLogs } from "./useGameLogs";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -89,6 +90,13 @@ function logSource(
         featured: k === metric,
       })),
     ],
+    art: games.map((g) => ({
+      column: "Opponent",
+      kind: "mark",
+      team: g.opponent_team_abbr,
+      teamId: g.opponent_team_id,
+      season: artSeason(item.result.request),
+    })),
     rows: games.map((g) => [
       g.game_date,
       (g.venue === "away" ? "@ " : "vs ") + g.opponent_team_abbr,
@@ -337,7 +345,7 @@ function Selection({
           <strong>{description}</strong>
           <Preview
             key={key}
-            grid={{ columns, rows }}
+            grid={{ columns, rows, art: grid.art?.slice(start - 1, end) }}
             context={context}
             scope={scope}
           />

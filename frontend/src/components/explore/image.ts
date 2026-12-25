@@ -1,3 +1,4 @@
+import type { CellArt } from "../../lib/exportArtwork";
 /** A standalone panel keeps the identity, sample and ranking basis in view. */
 export type ImageColumn = {
   name: string;
@@ -6,7 +7,11 @@ export type ImageColumn = {
   rankBy?: boolean;
   metric?: string;
 };
-export type Grid = { columns: ImageColumn[]; rows: string[][] };
+export type Grid = {
+  columns: ImageColumn[];
+  art?: CellArt[];
+  rows: string[][];
+};
 export type ImageScope = "Card" | "Table" | "Both";
 
 function chunk<T>(list: T[], size: number) {
@@ -43,11 +48,17 @@ export function panels(grid: Grid, scope: ImageScope) {
     grid.columns.filter((c) => !fixed.includes(c)),
     fixed.some((c) => c.rankBy && !c.fixed) ? 3 : 4,
   );
-  return chunk(grid.rows, 16).flatMap((rows) =>
+  return chunk(grid.rows, 16).flatMap((rows, page) =>
     groups.map((group) => {
       const columns = [...fixed, ...group];
       const positions = columns.map((c) => grid.columns.indexOf(c));
-      return { columns, rows: rows.map((row) => positions.map((i) => row[i])) };
+      return {
+        columns,
+        ...(grid.art && {
+          art: grid.art.slice(page * 16, page * 16 + rows.length),
+        }),
+        rows: rows.map((row) => positions.map((i) => row[i])),
+      };
     }),
   );
 }

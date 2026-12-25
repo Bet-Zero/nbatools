@@ -1,3 +1,4 @@
+import { artSeason } from "../../lib/artwork";
 import type { StudyResult, StudyRow } from "../../api/study";
 import {
   name,
@@ -23,11 +24,17 @@ function Story({
   const { identity: row, heading, unit, value, sample, alternatives } = story;
   const player = row?.keys.player;
   const team = row?.context.team_abbr;
+  const seasons = new Set(
+    r.request.stages.flatMap((stage) =>
+      "season" in stage ? [artSeason(stage)] : [],
+    ),
+  );
   return (
     <>
       <div className="hero researchHero story">
         {row && (
           <HeroArt
+            season={seasons.size === 1 ? [...seasons][0] : undefined}
             person={typeof player === "number" ? player : null}
             team={typeof team === "string" ? team : undefined}
           />
