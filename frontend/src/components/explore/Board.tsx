@@ -15,7 +15,7 @@ import {
 } from "react";
 import type { GameResult, ResultRow, GameRequest } from "../../api/search";
 import { plural } from "../../lib/resultDisplay";
-import { describeScope } from "../../lib/search";
+import { describeScope, matchupStat } from "../../lib/search";
 import { Settings, pageSizes } from "../../hooks/preferences";
 import { normalize } from "../builder/inputs";
 import type { SampleRow } from "./logs";
@@ -33,6 +33,13 @@ import { BoardHeadline } from "./BoardHeadline";
 import FormatMenu from "./FormatMenu";
 import Columns from "./Columns";
 import { definitionText } from "../../lib/definitionText";
+
+function operandName(data: GameResult, id: number) {
+  const row = data.rows.find(
+    (r) => (data.request.subject === "team" ? r.team_id : r.player_id) === id,
+  );
+  return row ? name(row) : "#" + id;
+}
 
 export default function Board({
   result,
@@ -343,6 +350,7 @@ export default function Board({
               </p>
             ) : (
               <Share
+                selfContainedCard
                 key={sort + asc}
                 result={result}
                 logs={
@@ -588,6 +596,19 @@ export default function Board({
             <section className="subpanel">
               <h4>Qualifying sample</h4>
               <p>{describeScope(q, data.identities)}</p>
+              {canCompare && !q.analysis && q.calculation === "average" && (
+                <ul>
+                  {pool.map(
+                    ({ row, label }) =>
+                      row.sample.total != null && (
+                        <li key={label}>
+                          {label} · {row.sample.total} {matchupStat(q.metric)}{" "}
+                          in {plural(row.sample.performances, "game")}
+                        </li>
+                      ),
+                  )}
+                </ul>
+              )}
               <p>
                 {data.matched.performances} matched ·{" "}
                 {data.qualified.performances} qualifying ·{" "}
@@ -603,8 +624,9 @@ export default function Board({
                 <>
                   <h4>Relative change</h4>
                   <p>
-                    {name(data.rows[0])} relative to {name(data.rows[1])}. A
-                    zero baseline has no defined percent change.
+                    {operandName(data, data.comparison.first)} relative to{" "}
+                    {operandName(data, data.comparison.second)}. A zero baseline
+                    has no defined percent change.
                   </p>
                   {requested.map((col) => {
                     const delta = data.comparison?.relative[col.key];

@@ -37,6 +37,11 @@ have narrower coverage than game totals.
    **Preferences** lets you switch between team marks and small headshots.
    Photos and marks use [approved local files](../frontend/src/assets/README.md)
    when provided. Without them you see team abbreviations or initials.
+   Try “Maxey vs Tatum PPG in 2025–26” for separate appearances or specify
+   “head to head” for opposing appearances. Each side has its own sample.
+   **What counted?** shows the totals behind the averages. Sorting the table
+   keeps the original comparison and its direction. Three or more names use
+   compact rows in the requested order.
 3. Use **Quick edit**. Raising five to six leaves 59 players. Exactly
    five leaves nine. Restore the five-assist floor and rank by assists to see Nikola
    Jokić lead at 11.4 APG. For shooting percentages, you can combine floors

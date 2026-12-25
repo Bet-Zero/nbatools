@@ -163,3 +163,89 @@ it("keeps a measured zero, no attempts, and missing evidence distinct", () => {
     }),
   ).toBe("Missing");
 });
+
+function scoring(
+  points: number[],
+  delta?: number,
+  names = ["Tyrese Maxey", "Jayson Tatum", "Luka Dončić"],
+): GameResult {
+  const rows = points.map((value, i) => ({
+    player_id: i + 1,
+    player_name: names[i],
+    value,
+    sample: { performances: [70, 16, 64][i] },
+  }));
+  return {
+    request: {
+      ...newRequest(),
+      rank: null,
+      player_ids: rows.map((r) => r.player_id),
+      metric: "pts",
+      calculation: "average",
+    },
+    group_count: rows.length,
+    rows,
+    notes: [],
+    comparison:
+      delta == null
+        ? undefined
+        : { first: 1, second: 2, differences: { primary: delta } },
+  } as unknown as GameResult;
+}
+function headline(result: GameResult) {
+  return render(
+    <BoardHeadline
+      result={result}
+      columns={requestedColumns(result)}
+      heading="Comparison"
+      total={result.group_count}
+      style="Classic"
+    />,
+  );
+}
+
+it("explains a difference from the signed unrounded answer even when table order changes", () => {
+  const result = scoring([1980 / 70, 348 / 16], 1980 / 70 - 348 / 16);
+  result.rows.reverse();
+  const { container } = headline(result);
+  expect(
+    [...container.querySelectorAll("h2")].map((h) => h.textContent),
+  ).toEqual(["Tyrese Maxey", "Jayson Tatum"]);
+  expect(container).toHaveTextContent("70 GP");
+  expect(container).toHaveTextContent("16 GP");
+  expect(container).toHaveTextContent(
+    "Maxey averaged 6.5 more points per game than Tatum.",
+  );
+  expect(container).toHaveTextContent("Separate appearances");
+});
+it("does not turn rounding into a tie or collapse identical surnames", () => {
+  const { container } = headline(
+    scoring([12.301, 12.304], -0.003, ["Jalen Williams", "Jaylin Williams"]),
+  );
+  expect(container).toHaveTextContent(
+    "Jaylin Williams averaged less than 0.1 more points per game than Jalen Williams.",
+  );
+});
+it("keeps a three-player list in order and identifies joint leaders dynamically", () => {
+  const { container } = headline(scoring([24, 25.25, 25.25]));
+  expect(
+    [...container.querySelectorAll("h2")].map((h) => h.textContent),
+  ).toEqual(["Tyrese Maxey", "Jayson Tatum", "Luka Dončić"]);
+  expect(container).toHaveTextContent(
+    "Tatum and Dončić tied for the lead in this group with 25.3 PPG.",
+  );
+});
+it("uses percentage points and reports a true tie without declaring a winner", () => {
+  const result = scoring([0.495, 0.5], -0.005);
+  result.request.metric = "fg_pct";
+  result.request.calculation = "rate";
+  result.unit = "FG%";
+  const pair = headline(result);
+  expect(pair.container).toHaveTextContent(
+    "Tatum led Maxey in FG% by 0.50 percentage points.",
+  );
+  pair.unmount();
+  expect(headline(scoring([23, 23], 0)).container).toHaveTextContent(
+    "Maxey and Tatum tied in PPG.",
+  );
+});

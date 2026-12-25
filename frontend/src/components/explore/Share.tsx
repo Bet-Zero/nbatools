@@ -21,7 +21,13 @@ import {
 } from "./logs";
 import { panels, type ImageScope, type Grid } from "./image";
 
-type Source = { data: SearchResult; grid: Grid; label: string };
+type Source = {
+  data: SearchResult;
+  grid: Grid;
+  label: string;
+  /** Card already has the scope and notes. Tables and logs stand alone. */
+  selfContainedCard?: boolean;
+};
 type Logs = { samples: SampleRow[] } & (
   | { logOnly?: false; source: GameLogs; refresh: () => void }
   | { logOnly: true; games: Game[]; view: LogView; columns?: string[] }
@@ -210,6 +216,7 @@ function Selection({
   grid,
   label,
   wording,
+  selfContainedCard,
 }: { wording: string } & Source) {
   const n = grid.rows.length;
   const [scope, choose] = useState<ImageScope>("Both");
@@ -236,14 +243,17 @@ function Selection({
     scope !== "Table" &&
     !("view" in data) &&
     data.rows.some((row) => row.sample_definition);
+  const hasScope = scope !== "Table" && selfContainedCard;
   const context = Array.from(
     new Set([
-      splitCard ? "" : wording,
+      splitCard || hasScope ? "" : wording,
       scope === "Card" || (splitCard && start === 1 && end === n)
         ? ""
         : description,
       "Through " + data.cutoff,
-      ...data.notes.filter((n) => n !== "Regular season by default."),
+      ...(hasScope
+        ? []
+        : data.notes.filter((n) => n !== "Regular season by default.")),
       data.complete === false ? "Partial coverage" : "",
       "view" in data
         ? data.support?.scope

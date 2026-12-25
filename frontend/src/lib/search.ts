@@ -323,7 +323,7 @@ export function seasonSpan({
 
 /** The opponent OR is a reciprocal appearance check only for exactly
  * these two players. A performance condition or roster state changes it. */
-function opposingPair(request: GameRequest, step: Step) {
+export function opposingPair(request: GameRequest, step: Step) {
   const ids = request.player_ids;
   return (
     (request.subject ?? "player") === "player" &&

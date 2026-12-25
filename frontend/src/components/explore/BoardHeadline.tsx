@@ -1,10 +1,17 @@
 import { useContext, type CSSProperties } from "react";
 import type { GameResult, ResultRow } from "../../api/search";
-import { canSetAttempts, describeScope, matchupStat } from "../../lib/search";
+import {
+  canSetAttempts,
+  describeScope,
+  matchupStat,
+  opposingPair,
+} from "../../lib/search";
 import { amount, plural } from "../../lib/resultDisplay";
 import { Settings } from "../../hooks/preferences";
-import { name, gap, cardValue, type Column } from "./boardColumns";
+import { name, cardValue, type Column } from "./boardColumns";
+import { BoardDifference } from "./BoardDifference";
 import Art, { HeroArt } from "./Art";
+import "./boardHeadline.css";
 
 export function BoardHeadline({
   result: data,
@@ -55,6 +62,16 @@ export function BoardHeadline({
     ranked ? data.rows.filter((r) => r.rank === 1) : (pairRows ?? data.rows)
   ).slice(0, stacked ? 6 : 5);
   const shown = rows.length ? rows : [lead];
+  const duel = pair && shown.length === 2;
+  const multiple = shown.length > 1;
+  const sampleNote =
+    "Separate player appearances. Add head to head for opposing games.";
+  const separate =
+    data.notes.includes(sampleNote) ||
+    (multiple &&
+      !ranked &&
+      q.subject !== "team" &&
+      !q.steps.some((s) => opposingPair(q, s)));
   const support = describeScope(
     q,
     data.identities,
@@ -106,7 +123,7 @@ export function BoardHeadline({
       <div
         className={
           "hero boardHero" +
-          (pair ? " paired" : "") +
+          (duel ? " paired" : "") +
           (stacked || (ranked && shown.length > 1) ? " stacked" : "")
         }
       >
@@ -116,11 +133,18 @@ export function BoardHeadline({
             team={lead.team_abbrs?.join(" · ")}
           />
         )}
-        <h4>{title}</h4>
+        {(!multiple || ranked || !!missing?.length) && <h4>{title}</h4>}
+        {duel && (
+          <span className="versus" aria-hidden="true">
+            VS
+          </span>
+        )}
         {shown.map((r, i) => {
           const club = r.team_abbrs?.length === 1 ? r.team_abbrs[0] : undefined;
           const v = primary.get(r);
           const basis = bases(r);
+          const showMeasure = !q.analysis || ranked || columns.length === 1;
+          const codes = r.team_abbrs?.join("/");
           return (
             <div
               className="cardSubject"
@@ -131,11 +155,32 @@ export function BoardHeadline({
                 } as CSSProperties
               }
             >
-              <h2>
-                {!ranked && <Art team={club} label={r.team_abbrs?.join("/")} />}
-                {name(r)}
-              </h2>
-              {(!q.analysis || ranked || columns.length === 1) && (
+              {multiple && (
+                <div className="matchArt" aria-hidden="true">
+                  {q.subject === "team" ? (
+                    <Art team={club} />
+                  ) : (
+                    <HeroArt team={club} person={r.player_id} />
+                  )}
+                </div>
+              )}
+              <div className="matchIdentity">
+                <h2>
+                  {!multiple && <Art team={club} label={codes} />}
+                  {name(r)}
+                </h2>
+                {multiple && (
+                  <small>
+                    {codes && codes + " · "}
+                    <span>
+                      {q.analysis
+                        ? plural(r.sample.performances, "game")
+                        : amount(r.sample.performances) + " GP"}
+                    </span>
+                  </small>
+                )}
+              </div>
+              {showMeasure && (
                 <div className="heroValue">
                   <strong className={v == null ? "wordValue" : undefined}>
                     {cardValue(r, primary)}
@@ -143,20 +188,26 @@ export function BoardHeadline({
                   {primary.title}
                 </div>
               )}
-              <small>
-                {plural(r.sample.performances, "game")}
-                {q.calculation === "record" && typeof r.value === "number"
-                  ? " · " + (100 * r.value).toFixed(1) + "% wins"
-                  : q.calculation === "average" &&
-                      !q.analysis &&
-                      r.sample.total != null
-                    ? " · " +
-                      Number(r.sample.total.toFixed(2)) +
-                      " " +
-                      matchupStat(q.metric) +
-                      " total"
-                    : ""}
-              </small>
+              {(!multiple ||
+                q.calculation === "record" ||
+                style === "Context") && (
+                <small className="sampleBasis">
+                  {!multiple && plural(r.sample.performances, "game")}
+                  {q.calculation === "record" && typeof r.value === "number"
+                    ? (multiple ? "" : " · ") +
+                      (100 * r.value).toFixed(1) +
+                      "% wins"
+                    : q.calculation === "average" &&
+                        !q.analysis &&
+                        r.sample.total != null
+                      ? (multiple ? "" : " · ") +
+                        Number(r.sample.total.toFixed(2)) +
+                        " " +
+                        matchupStat(q.metric) +
+                        " total"
+                      : ""}
+                </small>
+              )}
               {q.analysis && columns.length > 1 && (
                 <div className="multi">
                   {columns.slice(ranked ? 1 : 0).map((c) => (
@@ -175,6 +226,9 @@ export function BoardHeadline({
                       width: (100 * Math.abs(v)) / (high - low) + "%",
                     }}
                   />
+                  {low < 0 && high > 0 && (
+                    <i style={{ left: (-100 * low) / (high - low) + "%" }} />
+                  )}
                 </span>
               )}
               {basis && <small>{basis}</small>}
@@ -212,25 +266,14 @@ export function BoardHeadline({
           {pair || total === 1 ? "No difference calculated." : ""}
         </p>
       ) : null}
-      {pairRows?.length === 2 && data.comparison && (
-        <div className="differences">
-          <small>
-            {name(shown[0])} minus {name(shown[1])}
-          </small>
-          <div className="multi">
-            {columns.map((c) => (
-              <span key={c.key}>
-                {c.title === "W–L" ? "Win %" : c.title}{" "}
-                <b>{gap(c, data.comparison!.differences[c.key])}</b>
-              </span>
-            ))}
-          </div>
-          {columns.some((c) => c.percent || c.fraction) && (
-            <small>pp = percentage points</small>
-          )}
-        </div>
-      )}
-      <p className={style === "Minimal" ? "note" : ""}>{support}</p>
+      {!missing?.length &&
+        (pairRows?.length === 2 || (stacked && shown.length === total)) && (
+          <BoardDifference result={data} rows={shown} columns={columns} />
+        )}
+      <p className={multiple || style === "Minimal" ? "note matchScope" : ""}>
+        {support}
+        {separate && " · Separate appearances"}
+      </p>
       {q.analysis && shown.some((r) => r.sample.performances < 5) && (
         <p className="note">
           Small sample · Fewer than five games for{" "}
@@ -251,6 +294,7 @@ export function BoardHeadline({
         .filter(
           (n) =>
             n !== "Regular season by default." &&
+            n !== sampleNote &&
             (!n.startsWith("Team minutes use") ||
               columns.some((c) => c.metric === "minutes")),
         )

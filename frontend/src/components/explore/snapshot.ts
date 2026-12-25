@@ -49,6 +49,8 @@ function paint(root: HTMLElement) {
       "border",
       "border-top",
       "border-bottom",
+      "border-left",
+      "border-right",
       "border-radius",
       "gap",
       "flex-wrap",
@@ -62,7 +64,7 @@ function paint(root: HTMLElement) {
       "max-width",
       "vertical-align",
     ];
-    if (el.matches("img, .barTrack i, .teamLetters"))
+    if (el.matches("img, .barTrack i, .teamLetters, .versus, .matchArt"))
       rules.push(
         "top",
         "right",
