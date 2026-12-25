@@ -1,5 +1,6 @@
 import { useContext, useLayoutEffect, useRef, useState } from "react";
 import type { ResolvedRequest } from "../../api/study";
+import { FollowUpAction } from "../../hooks/useSearch";
 import { Settings } from "../../hooks/preferences";
 import { budgetError, validRequest } from "../../lib/answerLink";
 import type { Change } from "./refine";
@@ -22,6 +23,7 @@ export default function FollowUp<Q extends ResolvedRequest>({
   edit: () => void;
   close: () => void;
 }) {
+  const contextual = useContext(FollowUpAction);
   const { prefs } = useContext(Settings);
   const [text, type] = useState("");
   const [choices, choose] = useState<Change<Q>[]>([]);
@@ -40,11 +42,12 @@ export default function FollowUp<Q extends ResolvedRequest>({
     apply(q);
   }
   function submit(words: string) {
-    if (!words.trim()) return;
+    if (!words.trim() || contextual?.busy) return;
     const options = changes(words);
     type(words);
     choose([]);
     fail("");
+    if (!options.length && contextual) return contextual.submit(words);
     if (!options.length)
       return fail(
         "I couldn’t match that change. Try a stat, a filter or a season.",
@@ -67,6 +70,7 @@ export default function FollowUp<Q extends ResolvedRequest>({
             form.current?.closest(".researchTools") ??
             form.current?.closest(".explore")
           )?.querySelector<HTMLButtonElement>("button[data-follow]");
+          if (contextual?.busy) contextual.cancel();
           close();
           trigger?.focus({ preventScroll: true });
         }
@@ -87,12 +91,17 @@ export default function FollowUp<Q extends ResolvedRequest>({
               e.preventDefault();
           }}
           onChange={(e) => {
+            if (contextual?.busy) contextual.cancel();
             type(e.target.value);
             choose([]);
             fail("");
           }}
         />
-        <button type="submit" aria-label="Apply" disabled={!text.trim()}>
+        <button
+          type="submit"
+          aria-label="Apply"
+          disabled={!text.trim() || contextual?.busy}
+        >
           <Icon name="submit" />
         </button>
       </div>

@@ -37,7 +37,7 @@ import { Badge, Button } from "./design-system";
 import useSavedQueries from "./hooks/useSavedQueries";
 import useQueryHistory from "./hooks/useQueryHistory";
 import { questionFor, questionKey, withScope } from "./storage/question";
-import useSearch from "./hooks/useSearch";
+import useSearch, { FollowUpAction } from "./hooks/useSearch";
 import { describeRequest, newRequest } from "./lib/search";
 import styles from "./App.module.css";
 
@@ -114,6 +114,7 @@ export default function App() {
     failure,
     region,
     controls,
+    followUp,
     search,
     reset,
     retry,
@@ -1010,7 +1011,11 @@ export default function App() {
             </SearchFailure>
           )}
           {current && failure && <Previous result={current} />}
-          <Coverage.Provider value={coverage}>{answerView()}</Coverage.Provider>
+          <Coverage.Provider value={coverage}>
+            <FollowUpAction.Provider value={{ submit: followUp, busy, cancel }}>
+              {answerView()}
+            </FollowUpAction.Provider>
+          </Coverage.Provider>
         </div>
       </AppShell>
     </Settings.Provider>

@@ -85,7 +85,9 @@ change it and check the sentence as you go. “Last 5 wins” and “Wins in las
 
 A new question starts fresh. Use **Follow up** to change the previous one
 and **More options → Search steps** to revisit recent branches of that
-question. Inspecting a calculation step, page or game leaves Recent unchanged.
+question. With contextual interpretation, try “Against Boston” or “By month”.
+If a change is ambiguous, keep the previous answer and clarify the edit.
+Inspecting a calculation step, page or game leaves Recent unchanged.
 **Preferences** controls appearance, default card, table density, page size,
 history and what the home screen shows. Choose **Examples**, **Recent** or
 **Nothing**. Back up saved questions before clearing browser storage. A

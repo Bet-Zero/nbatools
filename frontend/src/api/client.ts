@@ -31,7 +31,7 @@ import type {
   GameRequest,
   Identities,
 } from "./search";
-import { isStudy, type SearchResult } from "./study";
+import { isStudy, type ResolvedRequest, type SearchResult } from "./study";
 import { budgetError, record, validRequest } from "../lib/answerLink";
 import { ApiRequestError, retryAfterSeconds } from "./requestError";
 import { clearGameLogs } from "./logCache";
@@ -758,21 +758,66 @@ export async function fetchBox(
   return box;
 }
 
-export async function interpretQuestion(query: string, signal: AbortSignal) {
-  const problem = budgetError({ query });
-  if (problem) throw Error(problem);
-  const response = await request<{
-    request: import("./study").ResolvedRequest;
-    notes: string[];
-  }>("/structured-query", {
+// Interpretation is a preview. Only the subsequent generation-pinned
+// calculation can replace the answer or enter history.
+async function interpret(
+  query: string,
+  signal: AbortSignal,
+  previous?: ResolvedRequest,
+  generation?: string,
+) {
+  const body = { interpret: query, previous };
+  const problem =
+    budgetError({ query }) ||
+    (previous && budgetError({ interpret: query, previous }));
+  if (problem) throw new ApiRequestError(problem, "validation_error");
+  const response = await request<unknown>("/structured-query", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     signal,
-    body: JSON.stringify({ interpret: query }),
+    body: JSON.stringify(body),
   });
-  if (!validRequest(response.request))
-    throw Error(
+  signal.throwIfAborted();
+  if (
+    !record(response) ||
+    response.ok !== true ||
+    !validRequest(response.request) ||
+    (previous && isStudy(response.request) !== isStudy(previous)) ||
+    !Array.isArray(response.notes) ||
+    !response.notes.every((n) => typeof n === "string") ||
+    typeof response.generation !== "string" ||
+    !response.generation.trim()
+  )
+    throw new ApiRequestError(
       "Could not transfer this definition. Your original text is unchanged.",
+      "invalid_response",
     );
-  return response.request;
+  if (generation && response.generation !== generation) {
+    resetEvidence();
+    throw new ApiRequestError(
+      "The data changed before this edit. Run again to apply it to the latest games.",
+      "generation_changed",
+    );
+  }
+  if (activeGeneration && response.generation !== activeGeneration)
+    resetEvidence();
+  activeGeneration = response.generation;
+  return {
+    request: response.request,
+    notes: response.notes as string[],
+    generation: response.generation,
+  };
+}
+
+export async function interpretQuestion(query: string, signal: AbortSignal) {
+  return (await interpret(query, signal)).request;
+}
+
+export function interpretFollowUp(
+  words: string,
+  previous: ResolvedRequest,
+  generation: string | undefined,
+  signal: AbortSignal,
+) {
+  return interpret(words, signal, previous, generation);
 }

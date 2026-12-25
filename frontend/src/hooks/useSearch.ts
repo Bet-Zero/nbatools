@@ -1,5 +1,12 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  createContext,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { displayPage, localStudyPage } from "../lib/collection";
+import { interpretFollowUp } from "../api/client";
 import { ApiRequestError } from "../api/requestError";
 import type { SearchResult } from "../api/study";
 import type { SearchInput } from "../api/search";
@@ -32,7 +39,16 @@ interface Snapshot {
   ancestors?: string[];
 }
 
+export const FollowUpAction = createContext<{
+  submit: (words: string) => void;
+  busy: boolean;
+  cancel: () => void;
+} | null>(null);
+
+type ContextEdit = { words: string } | { notes: string[] };
+
 interface Failure {
+  context?: ContextEdit;
   problem?: ApiRequestError["problem"];
   retryAt?: number;
   message: string;
@@ -267,7 +283,11 @@ export default function useSearch({ restore, record, pageSize = 25 }: Options) {
       record?.(page, result);
   }
 
-  async function search(page: SearchInput, action: Action = "new") {
+  async function search(
+    page: SearchInput,
+    action: Action = "new",
+    context?: ContextEdit,
+  ) {
     // Some legacy controls (e.g. "Split by venue") open a changed
     // statistical definition. Treat these as edits, unlike a drill.
     if (
@@ -299,6 +319,21 @@ export default function useSearch({ restore, record, pageSize = 25 }: Options) {
           );
         }
       }
+      // Keep both requests in the same cancelable transaction. Once the
+      // edit resolves, retries need only repeat the calculation.
+      if (context && "words" in context && "request" in page) {
+        const resolved = await interpretFollowUp(
+          context.words,
+          page.request,
+          page.generation,
+          controller.signal,
+        );
+        if (active.current !== controller) return;
+        controller.signal.throwIfAborted();
+        page = { request: resolved.request, generation: resolved.generation };
+        context = { notes: resolved.notes };
+        setPending(page);
+      }
       const local =
         action === "page" ? localStudyPage(view?.result, page) : undefined;
       const result =
@@ -315,7 +350,26 @@ export default function useSearch({ restore, record, pageSize = 25 }: Options) {
           "Data changed. Run your edited search on the new version to continue.",
           "generation_changed",
         );
-      show(result, page, action, scroll, focusIndex);
+      if (context && "notes" in context && "request" in page) {
+        if (
+          questionKey({ query: "", request: page.request }) !==
+          questionKey({ query: "", request: result.request })
+        )
+          throw new ApiRequestError(
+            "The returned definition did not match the edit.",
+            "invalid_response",
+          );
+        show(
+          {
+            ...result,
+            notes: [...new Set([...context.notes, ...result.notes])],
+          },
+          page,
+          action,
+          scroll,
+          focusIndex,
+        );
+      } else show(result, page, action, scroll, focusIndex);
     } catch (error) {
       if (active.current !== controller) return;
       const problem =
@@ -331,6 +385,7 @@ export default function useSearch({ restore, record, pageSize = 25 }: Options) {
                 "invalid_response",
               );
       setFailure({
+        context,
         message: problem.message,
         problem: problem.problem,
         retryAt: problem.retryAt,
@@ -393,13 +448,20 @@ export default function useSearch({ restore, record, pageSize = 25 }: Options) {
   function retry() {
     if (!failure) return;
     if (failure.code === "generation_changed" && "request" in failure.page) {
-      void search({ request: failure.page.request });
+      void search({ request: failure.page.request }, "new", failure.context);
     } else {
-      void search(failure.page, failure.action);
+      void search(failure.page, failure.action, failure.context);
     }
   }
 
+  function followUp(words: string) {
+    if (!view || active.current || !words.trim()) return;
+    const { request, generation } = view.result;
+    return search({ request, generation }, "edit", { words: words.trim() });
+  }
+
   return {
+    followUp,
     key: view?.key,
     steps,
     current: view?.result,

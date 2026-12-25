@@ -467,7 +467,9 @@ export function validRequest(value: unknown): value is ResolvedRequest {
 
 // Match the public adapters' aggregate limits on the entire JSON envelope.
 // Omitted object fields (undefined) don't count toward the wire budget.
-export function budgetError(input: SearchInput): string | null {
+export function budgetError(
+  input: SearchInput | { interpret: string; previous: ResolvedRequest },
+): string | null {
   const english = "query" in input;
   const bytes = new TextEncoder().encode(JSON.stringify(input)).length;
   if (bytes > (english ? 4096 : 8192)) {
