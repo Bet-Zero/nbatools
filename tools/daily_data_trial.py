@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
@@ -186,6 +187,30 @@ def box_disagreements(team, player):
     if not team.index.sort_values().equals(sums.index.sort_values()):
         raise ValueError("Player/team sides differ")
     return team[list(ADDITIVE)].compare(sums.reindex(team.index), result_names=("team", "players"))
+
+
+class GameRecoveryError(ValueError):
+    REASONS = {
+        "source": "Required game evidence is missing or could not be verified.",
+        "clock": "The substitution or game clock evidence is inconsistent.",
+        "counts": "Scoring credits or player counts disagree.",
+        "advanced": "Possession or pace evidence is inconsistent.",
+        "revision": "A source revision conflicts with the retained correction.",
+        "aggregate": "Changes do not explain the season totals.",
+        "budget": "The investigation budget was exhausted. Check the next scheduled retry.",
+    }
+
+    def __init__(self, game_id, reason):
+        games = (game_id,) if isinstance(game_id, str) else tuple(game_id)
+        if (
+            not games
+            or any(not re.fullmatch(r"00226[0-9]{5}", g) for g in games)
+            or reason not in self.REASONS
+        ):
+            raise ValueError("Invalid recovery diagnostic")
+        self.games = tuple(sorted(set(games)))
+        self.game_id, self.reason = self.games[0], reason
+        super().__init__(f"Game {', '.join(self.games)}. {self.REASONS[reason]}")
 
 
 class GameMinutesMismatch(ValueError):

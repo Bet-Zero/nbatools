@@ -119,6 +119,22 @@ def test_source_only_updates_are_visible_and_unchanged_inputs_are_a_noop(tmp_pat
     with pytest.raises(ValueError, match="unchanged immutable revision"):
         renewal("fake", "a").required(prior, core_changed=True)
     assert not renewal("same").required(prior, core_changed=False)
+    game = "0022600999"
+    box = f"boxscoretraditionalv3/2027/{game}.json"
+    (exact / box.replace("/", "-")).write_bytes(b"{}")
+    case = dict(traditional=daily.sha(b"{}"), inputs="c" * 64, solution="d" * 64)
+    earlier = dict(prior, recovery=dict(games={game: case}))
+    for label, changes in [
+        ("quiet", {}),
+        ("revised", dict(investigated=True)),
+        ("partial", dict(inputs="f" * 64)),
+    ]:
+        stage = renewal(label)
+        stage.read(box)
+        step = dict(case, investigated=False)
+        step.update(changes)
+        stage.recovery = SimpleNamespace(binding=dict(games={game: step}))
+        assert stage.required(earlier, core_changed=False) is bool(changes)
     (exact / "commonteamroster-2027-1610612737.json").write_bytes(b'{"resultSets":[]}')
     assert renewal("transfer").required(prior, core_changed=False)
     with pytest.raises(ValueError, match="Unexpected"):

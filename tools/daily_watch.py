@@ -46,6 +46,8 @@ def inspect(reader, work):
 
 def _expected(reader, work, head, index, binding):
     """Bind the live tests to the archive verified before the previous switch."""
+    from tools.daily_migration import receipt_code
+
     if "transaction" in head:
         raise ValueError("Unresolved publication")
     archive = head["worker_sha256"]
@@ -70,9 +72,9 @@ def _expected(reader, work, head, index, binding):
         authority = load_daily_authority(path, head["authority_sha256"])
         receipt = json.loads(reader.fetch(files[folder + "/publication/receipt.json"]))
         verify_daily_receipt(receipt, authority, rehearsal=False)
-        if authority.code_sha != binding.revision:
-            raise ValueError("Unexpected publication code")
         expected = store.publication_pointer(receipt)
+        if authority.code_sha != receipt_code(binding.revision, expected["receipt_sha256"]):
+            raise ValueError("Unexpected publication code")
         answers = authority.answers_sha256
     if head["hosted"] != (folder != "initial") or {key: head[key] for key in expected} != expected:
         raise ValueError("Protected worker differs from the finalized release")

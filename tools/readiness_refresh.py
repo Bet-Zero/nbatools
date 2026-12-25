@@ -1043,8 +1043,19 @@ def _metadata_auth(request):
     return request
 
 
+def _directory(endpoint):
+    if endpoint not in (*CURRENT_FILES, *PERIOD_EVIDENCE_ENDPOINTS, "boxscoreadvancedv3"):
+        raise ValueError("Unapproved daily mirror directory")
+    suffix = "" if endpoint in {"scheduleleaguev2", "playerindex"} else "/" + MIRROR_SEASON
+    return f"nba_stats/json/{endpoint}{suffix}"
+
+
 def _mirror_metadata(resource, *, daily=None):
-    if not re.fullmatch(r"commits\?per_page=1|git/(?:commits|trees)/[0-9a-f]{40}", resource):
+    direct = re.fullmatch(r"git/trees/[0-9a-f]{40}:nba_stats/json/([a-z0-9]+)(?:/2027)?", resource)
+    if direct:
+        if resource.split(":")[1] != _directory(direct[1]):
+            raise ValueError("Unexpected mirror metadata directory")
+    elif not re.fullmatch(r"commits\?per_page=1|git/(?:commits|trees)/[0-9a-f]{40}", resource):
         raise ValueError("Unexpected mirror metadata resource")
     if daily:
         daily.reserve(1, MAX_METADATA_BYTES)
@@ -1076,8 +1087,59 @@ def _mirror_metadata(resource, *, daily=None):
     return json.loads(body)
 
 
+def _immediate_retry(exc):
+    """Defer throttling and server-directed backoff to the next scheduled slot."""
+    if isinstance(exc, requests.HTTPError):
+        response = exc.response
+        if getattr(response, "status_code", None) == 429 or "Retry-After" in getattr(
+            response, "headers", {}
+        ):
+            return False
+    return _interrupted(exc)
+
+
+def retry_daily(fetch, daily):
+    """One retry of a transient read. Each attempt reserves its own full allowance."""
+    try:
+        return fetch()
+    except Exception as exc:
+        if not daily or not _immediate_retry(exc):
+            raise
+        daily.check_time(1)
+        time.sleep(0.5)
+        return fetch()
+
+
 def _metadata(resource, daily):
-    return _mirror_metadata(resource, daily=daily) if daily else _mirror_metadata(resource)
+    if not daily:
+        return _mirror_metadata(resource)
+    return retry_daily(lambda: _mirror_metadata(resource, daily=daily), daily)
+
+
+def daily_directory(revision, endpoint, daily):
+    """Read one non-recursive tree at the immutable commit:path and verify its object ID."""
+    if not re.fullmatch("[0-9a-f]{40}", revision):
+        raise ValueError("Invalid directory revision")
+    tree = _metadata(f"git/trees/{revision}:{_directory(endpoint)}", daily)
+    records, body = {}, bytearray()
+    for row in tree["tree"]:
+        name = row["path"]
+        if (
+            name in records
+            or not name
+            or "/" in name
+            or "\0" in name
+            or not re.fullmatch("[0-9a-f]{40}", row["sha"])
+            or (row["mode"], row["type"]) not in {("100644", "blob"), ("040000", "tree")}
+        ):
+            raise ValueError("Invalid or duplicate Git directory member")
+        records[name] = row
+        body.extend((row["mode"].lstrip("0") + " " + name + "\0").encode())
+        body.extend(bytes.fromhex(row["sha"]))
+    digest = hashlib.sha1(f"tree {len(body)}\0".encode() + body).hexdigest()
+    if tree["truncated"] is not False or tree["sha"] != digest:
+        raise ValueError("Mirror directory is incomplete or differs from its Git identity")
+    return records
 
 
 def _mirror_tree(sha, *, daily=None):
@@ -1134,8 +1196,10 @@ def discover_mirror(
             raise ValueError("Mirror source directory is not a Git tree")
         return _mirror_tree(row["sha"], daily=daily)
 
-    root = _mirror_tree(metadata["tree"]["sha"], daily=daily)
-    source = subtree(subtree(root, "nba_stats"), "json")
+    direct = current and daily is not None
+    if not direct:
+        root = _mirror_tree(metadata["tree"]["sha"], daily=daily)
+        source = subtree(subtree(root, "nba_stats"), "json")
     entries = {}
     endpoints = list(MIRROR_CORE_FILES)
     if current:
@@ -1147,11 +1211,15 @@ def discover_mirror(
         elif include_summaries:
             endpoints.append("boxscoresummaryv3")
     for endpoint in endpoints:
-        tree = subtree(source, endpoint)
-        path = f"nba_stats/json/{endpoint}"
-        if endpoint not in {"scheduleleaguev2", "playerindex"}:
-            tree = subtree(tree, MIRROR_SEASON)
-            path += f"/{MIRROR_SEASON}"
+        if direct:
+            tree = daily_directory(commit["sha"], endpoint, daily)
+            path = _directory(endpoint)
+        else:
+            tree = subtree(source, endpoint)
+            path = f"nba_stats/json/{endpoint}"
+            if endpoint not in {"scheduleleaguev2", "playerindex"}:
+                tree = subtree(tree, MIRROR_SEASON)
+                path += f"/{MIRROR_SEASON}"
         if current and CURRENT_FILES[endpoint]:
             tree = {name: tree[name] for name in CURRENT_FILES[endpoint]}
         elif endpoint in MIRROR_FILES:
@@ -1209,14 +1277,17 @@ def traditional_blobs(revision, *, daily=None):
     """Read just the prior Traditional tree on initial handoff. Never fetch old game bodies."""
     if not re.fullmatch("[0-9a-f]{40}", revision):
         raise ValueError("Missing prior Traditional source revision")
-    commit = _metadata(f"git/commits/{revision}", daily)
-    if commit["sha"] != revision:
-        raise ValueError("Prior Traditional commit differs")
-    tree = _mirror_tree(commit["tree"]["sha"], daily=daily)
-    for part in ("nba_stats", "json", "boxscoretraditionalv3", MIRROR_SEASON):
-        if tree[part]["type"] != "tree":
-            raise ValueError("Invalid prior Traditional tree")
-        tree = _mirror_tree(tree[part]["sha"], daily=daily)
+    if daily:
+        tree = daily_directory(revision, "boxscoretraditionalv3", daily)
+    else:
+        commit = _metadata(f"git/commits/{revision}", daily)
+        if commit["sha"] != revision:
+            raise ValueError("Prior Traditional commit differs")
+        tree = _mirror_tree(commit["tree"]["sha"], daily=daily)
+        for part in ("nba_stats", "json", "boxscoretraditionalv3", MIRROR_SEASON):
+            if tree[part]["type"] != "tree":
+                raise ValueError("Invalid prior Traditional tree")
+            tree = _mirror_tree(tree[part]["sha"], daily=daily)
     return {
         name[:-5]: row["sha"]
         for name, row in tree.items()
@@ -1393,13 +1464,7 @@ def stage_mirror(
         destination = cache.root / (name + ".original")
         try:
             if requests_needed == 1:
-                source = fetch_capture(
-                    job["path"],
-                    destination,
-                    job["revision"],
-                    direct_200=True,
-                    max_body_bytes=job["bytes"],
-                )
+                source = _daily_body(job, destination, cache, attempt)
                 captures = [destination]
             else:
                 captures, source = _fetch_mirror_ranges(job, destination, daily=cache.daily)
@@ -1431,6 +1496,33 @@ def stage_mirror(
         "completed": completed,
         "production_writes": 0,
     }
+
+
+def _daily_body(job, destination, cache, attempt):
+    def fetch():
+        return fetch_capture(
+            job["path"],
+            destination,
+            job["revision"],
+            direct_200=True,
+            max_body_bytes=job["bytes"],
+        )
+
+    try:
+        return fetch()
+    except Exception as exc:
+        # Never overwrite a partial body or retry a failed integrity check.
+        if not cache.daily or destination.exists() or not _immediate_retry(exc):
+            raise
+        try:
+            cache.daily.reserve(1, job["bytes"])
+        except (ValueError, TimeoutError):
+            raise exc from None
+        attempt["retry_after"] = type(exc).__name__
+        cache.save()
+        time.sleep(0.5)
+        cache.daily.check_time(1)
+        return fetch()
 
 
 def _fetch_mirror_ranges(job, destination, *, daily=None):

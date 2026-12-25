@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 BASE_URL = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/"
-ESPN_ABBRS = {"GS": "GSW", "NY": "NYK", "SA": "SAS", "NO": "NOP", "WSH": "WAS"}
+ESPN_ABBRS = {"GS": "GSW", "NY": "NYK", "SA": "SAS", "NO": "NOP", "WSH": "WAS", "UTAH": "UTA"}
 
 
 def _get_json(endpoint: str) -> dict:

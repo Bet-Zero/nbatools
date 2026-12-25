@@ -299,13 +299,24 @@ defensive rebound in one player's log, confirmed by that revision's Traditional
 box, the team total and the corrected player sum. Retain the original box and
 bind its digest and both credits to the turnover proof.
 
-For contradictory clocks, margins or scoring, [reconciliation](../tools/daily_reconciliation.py)
-can examine up to two games within the same acquisition limits. Match the NBA
-summary, boxes, rotation and play-by-play to a pinned ESPN box and event stream.
-Reproduce both the discrepancy and the correction. Keep original captures in
-the private handoff and bind each field change to the slice and turnover proof.
-Recheck open cases on later revisions. Missing evidence, conflicting revisions
-or a failed cross-check hold the entire update.
+Use paired final scores for margins. [Reconciliation](../tools/daily_reconciliation.py)
+can investigate two new or revised games per acquisition. Counts require exact
+scorer, box and period credits. Check affected lineups against rotation stints.
+An incomplete clock needs a unique solution tied to recorded stoppages. NBA
+and ESPN plays can share identifiers. Never count them as independent votes.
+Check possession changes from events before correcting pace. Missing or
+contradictory evidence holds the entire update.
+
+Check retained originals against pinned directory entries. Reuse intact
+proofs outside the new-case limit and revalidate season dependencies.
+Record settled, reopened, confirmed or superseded cases in the slice.
+Full corrections remain in the turnover proof. API consumers should disclose
+the game, state, affected fields and inferred clock basis from
+`recovery.games[game_id].provenance`. Keep provider captures private.
+An [offline code migration](../tools/daily_migration.py) requires separate
+approval of both commits, the predecessor inventory and the resulting lineage.
+Keep the original checkout, vault and rollback generation. A new checkout
+cannot adopt history from its own checkpoint alone.
 Unchanged inputs produce no publication.
 
 In the daily update report, `renewal.context.unknown_service_years`
@@ -315,12 +326,13 @@ The [coverage check](../tests/engine/test_basketball_context.py) compares
 the final answers against the service table.
 
 In project Actions, the daily updater uses the job's
-read-only token for the public archive's GitHub commit and tree metadata.
+read-only token for pinned GitHub metadata and recovery contents requests.
 This avoids the shared anonymous quota. Raw files and local runs still use
 public reads. A denied request stops the run without switching credentials.
 
 Per acquisition, allow at most 64 requests, 32 MB and 600 seconds including
-metadata and ranged reads. The next slot can reuse verified work after a
+metadata and ranged reads. A transient read may retry once within those caps.
+Defer rate limits to the next slot. The next slot can reuse verified work after a
 transient failure. Preserve integrity failures for investigation. If games are
 overdue or required sources disagree, keep the last verified generation.
 A reschedule needs the same unplayed game, teams, venue, previous schedule and

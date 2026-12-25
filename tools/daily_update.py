@@ -128,10 +128,16 @@ def _advance(store, code, work, old, replay, exact):
         from tools.daily_supplements import Renewal
 
         previous_inventory = None
-        if replay is not None and parent.name.startswith("daily-current-"):
+        previous_folder = None
+        if (
+            parent.name.startswith("daily-current-")
+            and old["receipt_sha256"] not in local.QUALIFIED
+        ):
             previous = local.read(store / "receipts" / f"{old['receipt_sha256']}.json")
             identity = source_fingerprint(previous["observation"])
-            previous_inventory = local.read(store / "captures" / identity / "inventory.json")
+            previous_folder = store / "captures" / identity / "recovery"
+            if replay is not None:
+                previous_inventory = local.read(store / "captures" / identity / "inventory.json")
         renewal = Renewal(
             parent,
             work,
@@ -140,6 +146,7 @@ def _advance(store, code, work, old, replay, exact):
             replay=replay is not None,
             exact=exact,
             previous_inventory=previous_inventory,
+            previous_folder=previous_folder,
         )
         if daily:
             capture = renewal.capture_exact

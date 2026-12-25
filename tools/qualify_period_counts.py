@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import json
 import re
-from collections import Counter, defaultdict
+from collections import Counter
 
 from tools.period_event_evidence import (
     _alias,
     event_clock,
     period_facts,
+    player_aliases,
     require,
     same_clock_score_evidence,
 )
@@ -100,18 +101,10 @@ def count_events(raw, whole_raw):
     return counts, evidence, facts
 
 
-def literal_credits(rows, teams):
+def literal_credits(rows, teams, *, exact_suffix=False):
     """Extract paired credits only. Callers must separately prove period coverage."""
-    aliases = defaultdict(set)
-    identities = set()
-    for tid, team in teams.items():
-        for p in team["players"]:
-            pid = p["personId"]
-            identities.add((tid, pid))
-            for family in (p["familyName"], re.sub(r"\s+Jr\.?$", "", p["familyName"])):
-                aliases[tid, _alias(family)].add(pid)
-                for n in range(1, len(p["firstName"]) + 1):
-                    aliases[tid, _alias(p["firstName"][:n] + " " + family)].add(pid)
+    aliases = {tid: player_aliases(team, exact_suffix=exact_suffix) for tid, team in teams.items()}
+    identities = {(tid, p["personId"]) for tid, team in teams.items() for p in team["players"]}
     counts, evidence = Counter(), []
     last_shot = None
     for index, r in enumerate(rows):
@@ -183,7 +176,7 @@ def literal_credits(rows, teams):
         if kind == "Made Shot":
             match = re.search(r"\(([^()]+) \d+ AST\)", desc)
             if match:
-                choices = aliases[tid, _alias(match[1])]
+                choices = aliases[tid][_alias(match[1])]
                 require(len(choices) == 1, "Assist name lacks unique literal identity")
                 actor = next(iter(choices))
                 counts[q, tid, actor, "ast"] += 1

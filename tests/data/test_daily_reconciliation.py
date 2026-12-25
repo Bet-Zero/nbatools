@@ -64,7 +64,7 @@ def specimen(folder, *, gap=True, points=2):
             periods=[dict(period=q, score=final if q == 2 else 0) for q in range(1, 5)],
         )
         detail[k] = dict(
-            teamId=tid, statistics=dict(possessions=96, offensiveRating=round(100 * final / 96, 1))
+            teamId=tid, statistics=dict(possessions=4, offensiveRating=round(100 * final / 4, 1))
         )
         box[k] = dict(
             teamId=tid,
@@ -79,15 +79,19 @@ def specimen(folder, *, gap=True, points=2):
                 GAME_DATE=DAY,
                 TEAM_ABBREVIATION=team["abbreviation"],
                 MATCHUP="DEN vs. BOS" if home else "BOS @ DEN",
+                WL="W" if home else "L",
                 MIN=240,
                 PLUS_MINUS=margin,
             )
         )
         length = 48 - 16 / 60 if gap else 48.0
         base.append(dict(zero if gap or not home else basket, **key, MIN=length))
-        pace = round(96 * 48 / length, 2)
-        advanced.append(dict(key, MIN=48, POSS=96, PACE=pace))
-        season.append(dict(TEAM_ID=tid, POSS=96, PACE=pace))
+        # A team shot-clock turnover in each scoreless quarter starts
+        # the other side's final possession. Team-only turnovers are inclusive.
+        base[-1]["TOV"] = 3 if home else 0
+        pace = round(4 * 48 / length, 2)
+        advanced.append(dict(key, MIN=48, POSS=4, PACE=pace))
+        season.append(dict(TEAM_ID=tid, POSS=4, PACE=pace))
         group = dict(keys=ESPN_FIELDS, athletes=[])
         espn["boxscore"]["players"].append(dict(team=team, statistics=[group]))
         stints = []
@@ -196,6 +200,12 @@ def specimen(folder, *, gap=True, points=2):
             action(q, 22, "Made Shot", "PT11M44S", points)
         if q == 3:
             event(q, 31, "Substitution", "12:00", [11, 16], points)
+        if q != 2:
+            event(q, 10 * q + 5, "Shot Clock Turnover", "11:36", score=points if q > 2 else 0)
+            action(
+                q, 10 * q + 5, "Turnover", "PT11M36S", points if q > 2 else 0, "Shot Clock Turnover"
+            )
+            rows[-1]["personId"] = 1
         event(q, 10 * q + 9, "End Period", "0:00", score=points if q >= 2 else 0)
         action(q, 10 * q + 9, "period", "PT00M00S", points if q >= 2 else 0, "end")
     event(4, 50, "End Game", "0:00", score=points)
@@ -228,6 +238,7 @@ def specimen(folder, *, gap=True, points=2):
                     ]
                 )
             ).encode()
+        run.inputs = inputs
         return recovery.Recovery(
             pd.DataFrame(teams),
             pd.DataFrame(players),
@@ -239,6 +250,8 @@ def specimen(folder, *, gap=True, points=2):
             [GAME],
         )
 
+    run.season = season
+    run.box = box
     return run, docs, players, bio, advanced, base, teams
 
 
@@ -258,14 +271,19 @@ def test_full_game_and_subsequent_revisions(tmp_path):
         "base",
     }
     assert result.normalized("base", pd.DataFrame(base)).PTS.sum() == 2 and base[0]["PTS"] == 0
-    assert result.normalized("advanced", pd.DataFrame(advanced)).PACE.tolist() == [96, 96]
+    assert result.normalized("advanced", pd.DataFrame(advanced)).PACE.tolist() == [4, 4]
+    assert result.binding["games"][GAME]["provenance"]["season_adjustments"] == [
+        "bio.PTS",
+        "season.PACE",
+    ]
     prior = {"recovery": result.binding}
-    assert run(prior).binding["games"][GAME]["state"] == "reverified"
+    assert run(prior).binding["games"][GAME]["state"] == "settled"
     # Counts may be fixed while rates, clocks and season totals still lag.
     players[5].update(PTS=2, FGM=1, FGA=1)
     assert run(prior).players.FG_PCT.sum() == 1
     for points, state in [(2, "confirmed"), (3, "superseded")]:
-        clean = specimen(tmp_path / state, gap=False, points=points)[0]
+        clean, docs, *_ = specimen(tmp_path / state, gap=False, points=points)
+        _official(docs)
         result = clean(prior)
         assert result.ledger["changes"] == [] and result.binding["games"][GAME]["state"] == state
     with pytest.raises(ValueError, match="Conflicting official"):
@@ -298,11 +316,11 @@ def test_conflicting_or_dependent_evidence_cannot_pass(tmp_path, failure):
     if failure == "revision":
         docs["identity"]["espn_revision"] = REV
     if failure == "actor":
-        espn["plays"][2]["participants"][0]["athlete"]["id"] = "12"
+        espn["plays"][3]["participants"][0]["athlete"]["id"] = "12"
     if failure == "clock":
-        espn["plays"][2]["clock"]["displayValue"] = "11:43"
+        espn["plays"][3]["clock"]["displayValue"] = "11:43"
     if failure == "sub":
-        espn["plays"].pop(1)
+        espn["plays"].pop(2)
     if failure == "period":
         docs["boxscoresummaryv3"]["boxScoreSummary"]["period"] = 5
     if failure == "roster":
@@ -330,13 +348,13 @@ def test_ordinary_path_no_investigation_and_bounded_escalation(tmp_path):
     assert recovery.classify(t, p, [], {}) == []
     p.loc[0, "MIN"] -= 1
     assert recovery.classify(t, p, [GAME], {}) == [GAME]
+    ids = [GAME, "0022600988", "0022600989"]
+    ts = pd.concat([t.assign(GAME_ID=g) for g in ids])
+    ps = pd.concat([p.assign(GAME_ID=g) for g in ids])
     with pytest.raises(ValueError, match="budget"):
-        recovery.classify(
-            t,
-            p,
-            [GAME],
-            dict(recovery=dict(games={k: dict(state="recovered") for k in ["1", "2"]})),
-        )
+        recovery.classify(ts, ps, ids, {})
+    prior = dict(recovery=dict(games={g: dict(state="settled") for g in ids[1:]}))
+    assert recovery.classify(ts, ps, [GAME], prior) == ids
     daily = DailyTransport()
     daily.requests = 64
     with pytest.raises(ValueError, match="budget"):
@@ -360,3 +378,330 @@ def test_locator_rejects_ambiguous_or_incomplete_records():
     for buf in [fields + row[:-1], fields + row * 2, fields + row.replace(b"true", b"false")]:
         with pytest.raises(ValueError):
             locate(buf, DAY, box)
+
+
+@pytest.mark.parametrize(
+    "game,scores,reported",
+    [
+        ("0022600118", (123, 112), (11, -10.8)),
+        ("0022600206", (118, 102), (16, -17.6)),
+        ("0022600231", (108, 116), (-15, 15)),
+    ],
+)
+def test_first_observation_uses_paired_scores(game, scores, reported):
+    teams, players = [], []
+    for tid, score in enumerate(scores):
+        margin = score - scores[1 - tid]
+        key = dict(GAME_ID=game, TEAM_ID=tid + 1)
+        teams.append(dict(key, PTS=score, PLUS_MINUS=reported[tid], WL="W" if margin > 0 else "L"))
+        players.append(dict(key, PTS=score, PLUS_MINUS=5 * margin, MIN=240))
+    t, p = pd.DataFrame(teams), pd.DataFrame(players)
+    assert recovery.classify(t, p, [game], {}) == []
+    assert tuple(t.PLUS_MINUS) == reported
+    p.loc[0, "PLUS_MINUS"] += 1
+    assert recovery.classify(t, p, [game], {}) == [game]
+    with pytest.raises(ValueError, match="wl mismatch"):
+        recovery.classify(t.assign(WL="W"), p, [game], {})
+
+
+def test_substitution_moved_sixteen_seconds_within_rounded_minute(tmp_path):
+    run, docs, *_ = specimen(tmp_path / "moved")
+    # Both players' alternate minutes still round the same way and the
+    # substitution precedes the basket. There is no stoppage at that time.
+    docs["espn"]["plays"][2]["clock"]["displayValue"] = "11:44"
+    with pytest.raises(ValueError, match="stopped-clock"):
+        run()
+
+
+def test_two_consistently_changed_denominators_cannot_justify_pace(tmp_path):
+    run, docs, _, _, advanced, base, _ = specimen(tmp_path / "denominators")
+    for k, team, season, recorded, pts in zip(
+        SIDES, advanced, run.season, base, (2, 0), strict=True
+    ):
+        team.update(POSS=5, PACE=round(5 * 48 / recorded["MIN"], 2))
+        season.update(POSS=5, PACE=team["PACE"])
+        detail = docs["boxscoreadvancedv3"]["boxScoreAdvanced"][k]["statistics"]
+        detail.update(possessions=5, offensiveRating=20 * pts)
+    with pytest.raises(ValueError, match="possession"):
+        run()
+
+
+def _official(docs):
+    docs.pop("espn")
+    docs["identity"] = dict(revision=REV, kind="official")
+
+
+def test_official_confirmation_and_supersession_do_not_need_secondary_provider(tmp_path):
+    run, *_ = specimen(tmp_path / "before")
+    prior = dict(recovery=run().binding)
+    for points, state in [(2, "confirmed"), (3, "superseded")]:
+        revised, docs, players, *_ = specimen(tmp_path / state, gap=False, points=points)
+        _official(docs)
+        receipt = revised(prior)
+        assert receipt.binding["games"][GAME]["state"] == state
+        assert receipt.ledger["changes"] == []
+        # A prior official confirmation stays under surveillance.
+        players[5].update(PTS=0, FGM=0, FGA=0)
+        with pytest.raises(ValueError, match="Conflicting official|Unexplained players"):
+            revised(dict(recovery=receipt.binding))
+
+
+def test_rotation_can_catch_up_before_the_same_stale_traditional_box(tmp_path):
+    from nbatools.operations.daily_evidence import _case
+
+    before, *_ = specimen(tmp_path / "gap")
+    revised, docs, players, *_ = specimen(tmp_path / "fixed", gap=False)
+    _official(docs)
+    for fixture in (before, revised):
+        lines = fixture.box["homeTeam"]["players"]
+        lines[0]["statistics"]["plusMinusPoints"] = 2
+        lines[5]["statistics"]["plusMinusPoints"] = 0
+    first = before()
+    prior = dict(recovery=first.binding)
+    repaired = revised(prior)
+    case = repaired.binding["games"][GAME]
+    _case(case, first.binding["games"][GAME])
+    assert not repaired.ledger["changes"]
+    assert case["state"] == "reopened" and case["provenance"]["traditional_clock_pending"]
+    assert revised(dict(recovery=repaired.binding)).binding["games"][GAME]["state"] == "settled"
+    assert case["provenance"]["exact_official_clock"]
+    # Neither unrelated new damage nor a changed contradictory box can
+    # borrow the original permission.
+    players[1]["PLUS_MINUS"] = 1
+    with pytest.raises(ValueError, match="Unexplained players"):
+        revised(prior)
+    players[1]["PLUS_MINUS"] = 2
+    lines[5]["statistics"]["plusMinusPoints"] = 1
+    with pytest.raises(ValueError, match="Traditional margin"):
+        revised(prior)
+    lines[0]["statistics"]["plusMinusPoints"] = 0
+    lines[5]["statistics"]["plusMinusPoints"] = 2
+    assert revised(dict(recovery=repaired.binding)).binding["games"][GAME]["state"] == "confirmed"
+
+
+def test_count_lag_and_partially_repaired_rates_use_smallest_proof(tmp_path):
+    run, docs, players, bio, _, base, teams = specimen(tmp_path / "counts", gap=False)
+    docs.pop("espn")
+    docs.pop("gamerotation")
+    docs.pop("boxscoreadvancedv3")
+    docs["identity"] = dict(revision=REV, kind="counts")
+    players[5].update(PTS=0, FGM=0, FGA=0, FG_PCT=0.0)
+    base[0].update(PTS=0, FGM=0, FGA=0, FG_PCT=0.0)
+    bio[5]["PTS"] = 0
+    receipt = run()
+    assert receipt.players.PTS.sum() == 2
+    assert receipt.normalized("bio", pd.DataFrame(bio)).PTS.sum() == 2
+    assert receipt.normalized("base", pd.DataFrame(base)).FG_PCT.sum() == 1
+    assert set(receipt.binding["games"][GAME]["sources"]) == {
+        "identity",
+        "boxscoresummaryv3",
+        "playbyplayv3",
+    }
+    players[5].update(PTS=2, FGM=1, FGA=1)
+    prior = dict(recovery=receipt.binding)
+    revised = run(prior)
+    assert revised.players.FG_PCT.sum() == 1
+    assert revised.binding["games"][GAME]["state"] == "reopened"
+    assert recovery.classify(pd.DataFrame(teams), pd.DataFrame(players), [], prior) == [GAME]
+    plays = docs["playbyplayv3"]["game"]["actions"]
+    next(a for a in plays if a["actionType"] == "Made Shot")["personId"] = 15
+    with pytest.raises(ValueError, match="Player count"):
+        run(prior)
+
+
+def _slate(folder, samples, *, prior=None, fixed=()):
+    """Overlapping players, teams and season products on consecutive dates."""
+    raw = {}
+    folder.mkdir()
+    ts, ps, bases, logs = [], [], [], []
+    for n, (run, docs, players, bio, advanced, base, teams) in enumerate(samples):
+        gid = str(int(GAME) + n).zfill(10)
+        date = f"2027-02-{9 + n:02d}"
+
+        def game(value, gid=gid, date=date, index=n):
+            return json.loads(
+                json.dumps(value)
+                .replace(GAME, gid)
+                .replace(DAY, date)
+                .replace(DAY.replace("-", ""), date.replace("-", ""))
+                .replace(EVENT, str(int(EVENT) + index))
+            )
+
+        data = game(docs)
+        if n in fixed:
+            _official(data)
+        (folder / gid).mkdir()
+        for name, doc in data.items():
+            (folder / gid / (name + ".json")).write_text(json.dumps(doc))
+        raw[f"boxscoretraditionalv3/2027/{gid}.json"] = json.dumps(
+            dict(boxScoreTraditional=game(run.box))
+        ).encode()
+        ts.extend(game(teams))
+        ps.extend(game(players))
+        bases.extend(game(base))
+        logs.extend(game(advanced))
+    players = pd.DataFrame(ps)
+    base = pd.DataFrame(bases)
+    advanced = pd.DataFrame(logs)
+    season = advanced.groupby("TEAM_ID", as_index=False).POSS.sum()
+    season["PACE"] = (season.POSS * 48 / base.groupby("TEAM_ID").MIN.sum().to_numpy()).round(2)
+    bio = players.groupby("PLAYER_ID", as_index=False)[["PTS", "AST", "REB"]].sum()
+    for name, table in dict(bio=bio, season=season, base=base, advanced=advanced).items():
+        raw[recovery.INPUTS[name]] = json.dumps(
+            dict(resultSets=[dict(headers=list(table), rowSet=table.values.tolist())])
+        ).encode()
+    return recovery.Recovery(
+        pd.DataFrame(ts),
+        players,
+        raw.__getitem__,
+        dict(recovery=prior.binding) if prior else {},
+        folder,
+        REV,
+        STAMP,
+        sorted(players.GAME_ID.unique()),
+    )
+
+
+def test_consecutive_slates_retain_proofs_and_track_official_repairs(tmp_path):
+    samples = [specimen(tmp_path / str(i)) for i in range(4)]
+    first = _slate(tmp_path / "first", samples[:2])
+    second = _slate(tmp_path / "second", samples, prior=first)
+    assert [v["state"] for v in second.binding["games"].values()] == [
+        "settled",
+        "settled",
+        "recovered",
+        "recovered",
+    ]
+    assert sum(v["investigated"] for v in second.binding["games"].values()) == 2
+    samples[0] = specimen(tmp_path / "same", gap=False)
+    samples[1] = specimen(tmp_path / "new", gap=False, points=3)
+    third = _slate(tmp_path / "third", samples, prior=second, fixed=(0, 1))
+    assert [v["state"] for v in third.binding["games"].values()] == [
+        "confirmed",
+        "superseded",
+        "settled",
+        "settled",
+    ]
+    assert third.players.PTS.sum() == 9
+    assert third.tables["bio"].PTS.sum() == 9
+    assert list(third.tables["season"].PACE) == [4, 4]
+    assert all(
+        v["provenance"]["independent_event_feeds"] is False for v in third.binding["games"].values()
+    )
+    fourth = _slate(tmp_path / "fourth", samples, prior=third, fixed=(0, 1))
+    assert not any(v["investigated"] for v in fourth.binding["games"].values())
+    samples[1][2][5]["FG3_PCT"] = 0
+    with pytest.raises(ValueError, match="Conflicting official"):
+        _slate(tmp_path / "conflict", samples, prior=fourth, fixed=(0, 1))
+
+
+def test_reuse_pinned_proofs_without_secondary_network_and_reject_tampering(tmp_path, monkeypatch):
+    sources = recovery.sources
+    sample = specimen(tmp_path / "sample")
+    old = _slate(tmp_path / "original", [sample, sample])
+    looked_up = []
+
+    def directory(revision, name, daily):
+        looked_up.append(name)
+        result = {}
+        for game in old.binding["games"]:
+            buf = (tmp_path / "original" / game / (name + ".json")).read_bytes()
+            result[game + ".json"] = dict(type="blob", size=len(buf), sha=sources.git_blob(buf))
+        return result
+
+    def no_network(*args, **kwargs):
+        pytest.fail("Unchanged evidence must not be fetched")
+
+    monkeypatch.setattr(sources, "daily_directory", directory)
+    monkeypatch.setattr(sources, "_get", no_network)
+    retained = tmp_path / "original"
+    revision = "6" * 40
+    stage = sources.Acquisition(revision, DailyTransport(), retained)
+    for game, proof in old.binding["games"].items():
+        target = tmp_path / "next" / game
+        stage.acquire(target, game, DAY, sample[0].box, proof, "clock")
+        _, hashes = sources.load(target, revision, STAMP)
+        assert all(v == proof["sources"][k] for k, v in hashes.items() if k != "identity")
+    assert set(looked_up) == set(sources.NBA) and len(looked_up) == 4
+    assert not stage.investigations
+    (retained / GAME / "espn.json").write_text("{}")
+    with pytest.raises(ValueError, match="hash differs"):
+        stage.acquire(
+            tmp_path / "changed", GAME, DAY, sample[0].box, old.binding["games"][GAME], "clock"
+        )
+
+
+def test_committed_proof_states_are_rederived_and_cannot_claim_independent_feeds(tmp_path):
+    from copy import deepcopy
+
+    from nbatools.operations.daily_evidence import _recovery
+
+    sample = specimen(tmp_path / "evidence")
+    first = _slate(tmp_path / "one", [sample])
+    second = _slate(tmp_path / "two", [sample], prior=first)
+    inputs = {
+        f"boxscoretraditionalv3/2027/{GAME}.json": second.binding["games"][GAME]["traditional"]
+    }
+
+    def verify(proof):
+        old = {"recovery": first.binding}
+        report = dict(recovery=proof, player_rows=len(second.players), source_revision=REV)
+        new = dict(recovery=dict(digest=recovery.fingerprint(proof), games=proof["games"]))
+        _recovery(report, old, new, inputs, [])
+
+    verify(second.ledger)
+    for tamper in ("independence", "capture", "solution", "state", "clock", "budget", "downgrade"):
+        proof = deepcopy(second.ledger)
+        case = proof["games"][GAME]
+        if tamper == "independence":
+            case["provenance"]["independent_event_feeds"] = True
+        elif tamper == "clock":
+            case["provenance"]["substitutions"] = []
+        elif tamper == "capture":
+            case["sources"].pop("playbyplayv3")
+        elif tamper == "solution":
+            case["solution"] = "1" * 64
+        elif tamper == "state":
+            case["state"] = "confirmed"
+        elif tamper == "budget":
+            case["investigated"] = True
+        else:
+            proof["policy"] = 1
+        with pytest.raises(ValueError):
+            verify(proof)
+
+
+@pytest.mark.parametrize("damage", ["minute", "margin", "both"])
+def test_official_stints_repair_only_affected_fields_without_possession_or_alternate(
+    tmp_path, damage
+):
+    from nbatools.operations.daily_evidence import _case
+
+    run, docs, players, _, _, _, _ = specimen(tmp_path / "lineup", gap=False)
+    _official(docs)
+    docs.pop("boxscoreadvancedv3")
+    docs["identity"]["kind"] = "lineup"
+    expected = pd.DataFrame(players)
+    if damage in {"minute", "both"}:
+        players[0]["MIN"] -= 16 / 60
+    if damage in {"margin", "both"}:
+        players[2]["PLUS_MINUS"] -= 3
+    result = run()
+    _case(result.binding["games"][GAME], None)
+    pd.testing.assert_frame_equal(
+        result.players.sort_values("PLAYER_ID").reset_index(drop=True),
+        expected.sort_values("PLAYER_ID").reset_index(drop=True),
+        check_dtype=False,
+        check_like=True,
+    )
+    assert len(result.ledger["changes"]) == (2 if damage == "both" else 1)
+    assert result.binding["games"][GAME]["provenance"]["possession_basis"] == "unchanged"
+
+
+def test_no_replay_downgrade_from_advanced_to_count_only_evidence(tmp_path):
+    run, docs, *_ = specimen(tmp_path / "full")
+    for name in ("espn", "gamerotation", "boxscoreadvancedv3"):
+        docs.pop(name)
+    docs["identity"] = dict(revision=REV, kind="counts")
+    with pytest.raises(ValueError, match="Insufficient evidence"):
+        run()

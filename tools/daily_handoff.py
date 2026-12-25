@@ -138,10 +138,8 @@ def _members(root, code, pointer, active, authority):
         names.extend(f"box-{game}.json" for game in observed.get("exact_boxes", {}))
         names.extend(f"supplements/{name}" for name in observed.get("supplements", {}))
         if "recovery" in observed:
-            from tools.recovery_sources import LIMITS
-
-            for game in observed["recovery"]["games"]:
-                names.extend(f"recovery/{game}/{key}.json" for key in LIMITS)
+            for game, proof in observed["recovery"]["games"].items():
+                names.extend(f"recovery/{game}/{key}.json" for key in proof["sources"])
         if "supplements" in observed or "rescheduled_games" in observed:
             names.append(f"raw/schedule/{store.SUFFIX}.csv")
         for name in names:
@@ -221,9 +219,19 @@ def checkpoint(root: Path, destination: Path):
 
 def resume(archive: Path, expected_sha256: str, destination: Path):
     """Restore a new worker without the original checkout path, data tree or credentials."""
+    return _restore(archive, expected_sha256, destination)
+
+
+def _restore(archive, expected_sha256, destination, *, predecessor=None):
+    """Only the offline, pinned migration may read a predecessor checkout."""
     _separate(destination, archive)
     started = monotonic()
     code = store.code_revision()
+    source_code = code
+    if predecessor is not None:
+        from tools.daily_migration import authorized_predecessor
+
+        source_code = authorized_predecessor(code, predecessor)
     if (
         not SHA.fullmatch(expected_sha256)
         or archive.stat().st_size > MAX_PACKAGE
@@ -233,7 +241,7 @@ def resume(archive: Path, expected_sha256: str, destination: Path):
     with zipfile.ZipFile(archive) as source:
         _check_zip(source)
         worker = json.loads(source.read("worker.json"))
-        if worker.get("schema_version") != 1 or worker.get("code") != code:
+        if worker.get("schema_version") != 1 or worker.get("code") != source_code:
             raise ValueError("Use the exact committed worker that wrote this checkpoint")
         pointer = worker["pointer"]
         destination.mkdir(mode=0o700)
@@ -247,7 +255,7 @@ def resume(archive: Path, expected_sha256: str, destination: Path):
     if store.digest(archive) != expected_sha256:
         raise ValueError("Private handoff changed during restore")
     head, receipt, authority = store.verified_state(
-        destination, code, pointer=pointer, verify_tree=False
+        destination, source_code, pointer=pointer, verify_tree=False
     )
     if worker["authority"] != (asdict(authority) if authority else None):
         raise ValueError("Independent daily authority changed on recovery")

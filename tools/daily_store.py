@@ -522,11 +522,14 @@ def verified_active(store, code, *, pointer=None, verify_tree=True):
 
 def verified_state(store, code, *, pointer=None, verify_tree=True):
     """Verify the complete receipt chain to the reviewed seed and re-open active evidence."""
+    from tools.daily_migration import receipt_code, require_boundary
+
     if pointer is None:
         pointer = read(store / POINTER)
     if "pending_rollback" in pointer:
         raise ValueError("Interrupted switch. Verify the prior version with recover-pending.")
     current = pointer
+    checkout = code
     active_receipt = active_authority = None
     require_hosted = False
     seen = set()
@@ -539,6 +542,9 @@ def verified_state(store, code, *, pointer=None, verify_tree=True):
         if not SHA.fullmatch(key) or key in seen:
             raise ValueError("Invalid or cyclic receipt chain")
         seen.add(key)
+        # Cross the reviewed boundary once, working backwards. A receipt's
+        # self-declared workflow SHA never selects the verifier.
+        code = receipt_code(code, key)
         receipt = read(store / "receipts" / f"{key}.json")
         if encode(publication_pointer(receipt)) != encode(current):
             raise ValueError("Pointer differs from its receipt")
@@ -595,6 +601,7 @@ def verified_state(store, code, *, pointer=None, verify_tree=True):
         if current is pointer:
             active_receipt, active_authority = receipt, authority
         current = previous
+    require_boundary(checkout, seen, current["receipt_sha256"])
     if encode(current) != encode(
         previous_pointer(store, {"base_receipt_sha256": current["receipt_sha256"]})
     ):

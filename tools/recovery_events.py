@@ -8,10 +8,21 @@ from nbatools.pipeline.player_game_availability_espn import _abbr, _name, verifi
 from nbatools.pipeline.player_game_availability_report import _rotation_side
 from nbatools.pipeline.structured_participation import _table
 from tools.daily_data_trial import ADDITIVE
-from tools.period_event_evidence import _alias, event_clock, require
+from tools.period_event_evidence import _alias, event_clock, player_aliases, require
 from tools.qualify_period_counts import literal_credits
-from tools.qualify_technical_ft import foul_anchor
 from tools.readiness_refresh import period_count
+from tools.recovery_box import SIDES, official
+from tools.recovery_box import seconds as box_seconds
+from tools.recovery_rules import (
+    ADMIN,
+    PERSONAL,
+    TECHNICAL,
+    TURNOVERS,
+    foul_matches,
+    free_throw,
+    stopped_clock,
+    verify_trips,
+)
 
 ESPN_FIELDS = (
     "minutes points fieldGoalsMade-fieldGoalsAttempted "
@@ -19,7 +30,6 @@ ESPN_FIELDS = (
     "rebounds assists turnovers steals blocks offensiveRebounds defensiveRebounds fouls plusMinus"
 ).split()
 COLUMNS = "MIN PTS FGM FGA FG3M FG3A FTM FTA REB AST TOV STL BLK OREB DREB PF PLUS_MINUS".split()
-SIDES = ("homeTeam", "awayTeam")
 
 
 def competition(box):
@@ -42,6 +52,13 @@ def _participants(box, espn, day):
             if player["statistics"]["minutes"]:
                 name = _name(player["firstName"] + " " + player["familyName"]).replace(" ", "")
                 names[box[k]["teamTricode"], name].append(player["personId"])
+                # A reversed name must also be attested by the same NBA record.
+                if player.get("nameI") == player["familyName"][:1] + ". " + player["firstName"]:
+                    reversed_name = _name(player["familyName"] + " " + player["firstName"]).replace(
+                        " ", ""
+                    )
+                    if reversed_name != name:
+                        names[box[k]["teamTricode"], reversed_name].append(player["personId"])
                 pid = player["personId"]
                 require(pid not in players, "Duplicate Traditional player")
                 players[pid] = player
@@ -111,6 +128,7 @@ def _timeline(espn, ids, sides, active, periods, home, away, alternate):
     at, ticks, starts, subs, by_number = {}, Counter(), {}, Counter(), {}
     last = ended = 0
     score = Counter()
+    snapshots = []
     for a in espn["plays"]:
         number = int(a["sequenceNumber"])
         q = a["period"]["number"]
@@ -136,7 +154,10 @@ def _timeline(espn, ids, sides, active, periods, home, away, alternate):
         for pid in active:
             ticks[q, pid] += now - last
         last = now
-        actors = [ids[x["athlete"]["id"]] for x in a.get("participants", [])]
+        actors = [ids.get(x["athlete"]["id"]) for x in a.get("participants", [])]
+        # Unlisted coaches and bench personnel may be assessed technicals.
+        # These still need an exact NBA foul match, but are never a player credit.
+        require(None not in actors or kind in {"Technical Foul", "Ejection"}, "Unknown event actor")
         at[number] = active.copy()
         by_number[number] = (q, now, actors, a)
         if kind == "Substitution":
@@ -150,7 +171,7 @@ def _timeline(espn, ids, sides, active, periods, home, away, alternate):
             active.remove(leaving)
             active.add(entering)
             subs[q] += 1
-        else:
+        elif kind not in {*TECHNICAL.values(), "Ejection", "Offensive Foul Turnover"}:
             require(set(actors) <= active, "Event credits an absent player")
         if kind == "End Period":
             require(now == _end(q), "Early terminal event")
@@ -158,12 +179,65 @@ def _timeline(espn, ids, sides, active, periods, home, away, alternate):
         if a["scoringPlay"]:
             require(actors and a["scoreValue"] in (1, 2, 3), "Invalid scoring actor")
             score[sides[actors[0]]] += a["scoreValue"]
-        require(
-            (a["homeScore"], a["awayScore"]) == (score[home], score[away]),
-            "Unexplained alternate score",
-        )
+        if (a["homeScore"], a["awayScore"]) != (score[home], score[away]):
+            # The display score can lag a replay ruling. Record the conflict. Only
+            # a complete primary timeline and matching period boundaries may
+            # supersede these snapshots; never use one to fill a missing play.
+            require(kind not in ("End Period", "End Game"), "Alternate period total differs")
+            snapshots.append(number)
     require(ended == periods and kind == "End Game", "Incomplete final timeline")
-    return at, ticks, starts, subs, by_number
+    return at, ticks, starts, subs, by_number, snapshots
+
+
+def _clock_anchors(rows, events, gap):
+    """Substitutions in a missing stretch must follow a literal stopped clock.
+
+    Sequence numbers can be shared upstream. The evidence here is the rule
+    permitting entry at a stoppage, not two votes for an ESPN timestamp.
+    """
+    if not gap:
+        return []
+    stops = {
+        r["actionNumber"]: _tick(gap, event_clock(r["clock"]))
+        for r in rows
+        if r["period"] == gap and stopped_clock(rows, r)
+    }
+    anchors = []
+    dead_rebounds = set()
+    for a, b in zip(rows, rows[1:]):
+        if (
+            a["period"] == b["period"] == gap
+            and a["clock"] == b["clock"]
+            and a["actionType"] == "Free Throw"
+            and a["description"].startswith("MISS ")
+            and b["actionType"] == "Rebound"
+            and b["teamId"] == 0
+            and b["personId"] == a["teamId"]
+        ):
+            _, n, total = free_throw(rows, a)
+            if n < total:
+                dead_rebounds.add(b["actionNumber"])
+    anchor, stopped = None, _end(gap - 1)
+    for number, (q, tick, players, event) in events.items():
+        if q != gap:
+            continue
+        if event["type"]["text"] == "Substitution":
+            require(tick == stopped, "Substitution lacks preceding stopped-clock evidence")
+            anchors.append(
+                dict(
+                    event=number,
+                    tick=tick,
+                    incoming=players[0],
+                    outgoing=players[1],
+                    after=anchor if anchor is not None else "period_start",
+                )
+            )
+        elif number in stops:
+            anchor, stopped = number, stops[number]
+        elif number not in dead_rebounds or tick != stopped:
+            stopped = None
+    require(anchors, "Missing substitution evidence")
+    return anchors
 
 
 def _rotation(game, rotation, periods, gap, sides, ticks, opening, players):
@@ -178,12 +252,10 @@ def _rotation(game, rotation, periods, gap, sides, ticks, opening, players):
             # Some clocks round the seconds component up to :60. Compare total
             # seconds with the rotation before accepting that representation.
             clock = players[i]["statistics"]["minutes"]
-            require(re.fullmatch(r"[0-9]{1,2}:(?:[0-5][0-9]|60)", clock), "Invalid box clock")
-            m, s = map(int, clock.split(":"))
+            actual = box_seconds(clock)
             require(
-                abs(seconds.get(i, 0) - 60 * m - s) <= 0.500001
-                or abs(sum(ticks[q, i] for q in range(1, periods + 1)) / 10 - 60 * m - s)
-                <= 0.500001,
+                abs(seconds.get(i, 0) - actual) <= 0.500001
+                or abs(sum(ticks[q, i] for q in range(1, periods + 1)) / 10 - actual) <= 0.500001,
                 "Unexplained Traditional clock",
             )
         for q in range(1, periods + 1):
@@ -242,7 +314,8 @@ def _periods(rows, periods, subs):
 
 def _cross_check(rows, teams, players, sides, alternate, at, by_number, gap):
     """Match statistical events by event number, actor, team, period and time."""
-    counts, credits = literal_credits(rows, teams)
+    counts, credits = literal_credits(rows, teams, exact_suffix=True)
+    aliases = {tid: player_aliases(team, exact_suffix=True) for tid, team in teams.items()}
     extra = {}
     rebounds = {}
     for event in credits:
@@ -268,7 +341,21 @@ def _cross_check(rows, teams, players, sides, alternate, at, by_number, gap):
         )
         if kind == "":
             require(n in extra and extra[n] == pid, "Unknown secondary credit")
-        if kind in {"", "period", "Jump Ball", "Timeout", "Instant Replay", "Violation"}:
+        if kind in ADMIN:
+            if n in by_number:
+                period, tick, _, event = by_number[n]
+                require(
+                    period == q
+                    and _tick(q, event_clock(r["clock"])) == tick
+                    and not event["scoringPlay"]
+                    and not event["scoreValue"]
+                    and event["type"]["text"] in ADMIN[kind]
+                    and n not in matched,
+                    "Different administrative event",
+                )
+                matched.add(n)
+            continue
+        if kind in {"", "period"}:
             if kind == "period" and r["subType"] == "end":
                 require(
                     [score[team] for team in teams] == [int(r["scoreHome"]), int(r["scoreAway"])],
@@ -289,21 +376,56 @@ def _cross_check(rows, teams, players, sides, alternate, at, by_number, gap):
             )
             continue
         owner = tid or pid
-        require(alternate[e["team"]["id"]] == owner, "Event team differs")
+        alternate_team = alternate.get(e.get("team", {}).get("id"))
+        subtype = r["subType"]
+        coach = kind == "Foul" and subtype == "Technical" and not tid and pid not in teams
+        if coach:
+            require(
+                actors == [None]
+                and pid > 0
+                and any(
+                    _alias(name) and _alias(name) in _alias(e["text"])
+                    for name in (r["playerName"], r["description"].split(" Foul:")[0])
+                ),
+                "Unverified bench technical",
+            )
+        else:
+            require(alternate_team == owner, "Event team differs")
         if kind == "Substitution":
             require(
                 label == "Substitution"
                 and actors[1] == pid
                 and sides[pid] == tid
-                and _alias(r["description"].split(" FOR ")[0].removeprefix("SUB: "))
-                == _alias(players[actors[0]]["familyName"]),
+                and r["description"].startswith("SUB: ")
+                and " FOR " in r["description"]
+                and aliases[tid][_alias(r["description"].split(" FOR ")[0].removeprefix("SUB: "))]
+                == {actors[0]},
                 "Substitution pair differs",
             )
             continue
-        require(
-            actors == ([pid] if tid else []) + ([extra[n]] if n in extra else []),
-            "Different event actors",
-        )
+        expected = ([pid] if tid else []) + ([extra[n]] if n in extra else [])
+        if (
+            kind == "Foul"
+            and subtype
+            in {"Double Technical", "Double Personal", "Flagrant Type 1", "Flagrant Type 2"}
+            and len(actors) == 2
+        ):
+            require(actors[1] in sides and sides[actors[1]] != tid, "Opposing foul actor differs")
+            if subtype == "Double Personal":
+                second = actors[1]
+                names = re.findall(
+                    r"(?:Double Personal - |, )([^()]*) \(\d+ PF\)", r["description"]
+                )
+                require(
+                    len(names) == 2
+                    and aliases[tid][_alias(names[0])] == {pid}
+                    and aliases[sides[second]][_alias(names[1])] == {second}
+                    and second in at[n],
+                    "Ambiguous double personal foul",
+                )
+                counts[q, sides[second], second, "pf"] += 1
+            expected.append(actors[1])
+        require(coach or actors == expected, "Different event actors")
         pts = 0
         anchor = n
         if kind == "Rebound":
@@ -313,15 +435,44 @@ def _cross_check(rows, teams, players, sides, alternate, at, by_number, gap):
                 "Different rebound event",
             )
         elif kind == "Turnover":
-            require("Turnover" in label, "Different turnover event")
+            require(
+                TURNOVERS.get(subtype) == " ".join(label.split()),
+                "Different turnover event",
+            )
+            if label == "Offensive Foul Turnover":
+                # The alternate feed sometimes posts the turnover after
+                # substitutions. The foul pins the credited player and lineup.
+                causes = [
+                    a
+                    for a in rows
+                    if a["period"] == q
+                    and a["clock"] == r["clock"]
+                    and a["actionType"] == "Foul"
+                    and a["personId"] == pid
+                    and a["subType"]
+                    in {
+                        "Offensive",
+                        "Offensive Charge",
+                        "Loose Ball",
+                        "Flagrant Type 1",
+                        "Flagrant Type 2",
+                        "Personal",
+                    }
+                    and a["teamId"] == tid
+                ]
+                require(
+                    len(causes) == 1 and pid in at[causes[0]["actionNumber"]],
+                    "Unverified offensive foul turnover",
+                )
             if not tid:
                 team_only[owner] += 1
         elif kind == "Foul":
             require(
-                "Foul" in label and (r["subType"] == "Technical") == ("Technical" in label),
+                foul_matches(subtype, label),
                 "Different foul event",
             )
-            if r["subType"] != "Technical":
+            if subtype in PERSONAL:
+                require(pid in at[n] and sides[pid] == tid, "Personal foul actor absent")
                 counts[q, tid, pid, "pf"] += 1
         elif kind in ("Made Shot", "Missed Shot"):
             require(
@@ -334,27 +485,19 @@ def _cross_check(rows, teams, players, sides, alternate, at, by_number, gap):
                 "Free throw basis differs",
             )
             pts = int(not r["description"].startswith("MISS "))
-            technical = r["subType"] == "Free Throw Technical"
-            flagrant = "Flagrant" in r["subType"]
-            foul = foul_anchor(
-                rows,
-                r,
-                {"Flagrant Type 1"}
-                if flagrant
-                else {"Personal", "Personal Take", "Shooting", "Loose Ball"},
-            )
+            foul, attempt, total = free_throw(rows, r)
             anchor = foul["actionNumber"]
+            trigger = by_number[anchor][3]
+            expected_label = subtype.replace("Free Throw ", "Free Throw - ")
             require(
-                foul["teamId"] in teams
-                and foul["teamId"] != tid
-                and pid in at[anchor]
-                and by_number[anchor][3]["wallclock"] <= e["wallclock"],
+                (foul["teamId"] or alternate[trigger["team"]["id"]]) in teams
+                and alternate[trigger["team"]["id"]] != tid
+                and (pid in at[anchor] or foul["subType"] in TECHNICAL)
+                and label == expected_label
+                and trigger["wallclock"] <= e["wallclock"],
                 "Foul credit differs",
             )
-            match = re.fullmatch(r"Free Throw (?:Flagrant )?([123]) of ([123])", r["subType"])
-            require(technical or match, "Unsupported free throw")
-            attempt, total = (1, 1) if technical else map(int, match.groups())
-            trip[anchor].append((pid, attempt, total))
+            trip[anchor].append((r, attempt, total))
         else:
             raise ValueError("Unsupported event type in reconciliation")
         require(e["scoreValue"] == pts and e["scoringPlay"] is bool(pts), "Different scoring event")
@@ -366,11 +509,7 @@ def _cross_check(rows, teams, players, sides, alternate, at, by_number, gap):
             )
             for i in at[anchor]:
                 margins[q, i] += pts if sides[i] == tid else -pts
-    for attempts in trip.values():
-        shooter, _, size = attempts[0]
-        require(
-            attempts == [(shooter, j, size) for j in range(1, size + 1)], "Broken free throw trip"
-        )
+    verify_trips(rows, trip)
     for n, (q, tick, _, a) in by_number.items():
         if n in matched:
             continue
@@ -378,15 +517,7 @@ def _cross_check(rows, teams, players, sides, alternate, at, by_number, gap):
         require(
             not a["scoringPlay"]
             and (
-                label
-                in {
-                    "End Period",
-                    "End Game",
-                    "Jumpball",
-                    "Full Timeout",
-                    "Delay of Game",
-                    "Ref-Initiated Review (Overturned)",
-                }
+                label in {"End Period", "End Game"}
                 or (label == "Substitution" and (q == gap or tick == _end(q - 1)))
             ),
             "Unpaired alternate event",
@@ -394,8 +525,11 @@ def _cross_check(rows, teams, players, sides, alternate, at, by_number, gap):
     return counts, margins, team_only
 
 
-def reconstruct(game, day, box, evidence, *, previous=None):
+def reconstruct(game, day, box, evidence, *, previous=None, traditional_sha256=None):
     """Certify true and stale vectors separately. Never repair a malformed source in place."""
+    if "espn" not in evidence:
+        retained = previous if previous and previous["traditional"] == traditional_sha256 else None
+        return official(game, day, box, evidence, retained=retained)
     doc = evidence["boxscoresummaryv3"]
     periods = period_count(doc, game)
     summary = doc["boxScoreSummary"]
@@ -412,12 +546,14 @@ def reconstruct(game, day, box, evidence, *, previous=None):
         "Wrong game or venue",
     )
     players, ids, sides, active, lines, alternate = _participants(box, espn, day)
-    at, ticks, starts, subs, events = _timeline(
+    at, ticks, starts, subs, events, snapshots = _timeline(
         espn, ids, sides, active, periods, home, away, alternate
     )
     rows = pbp["actions"]
     require(0 < len(rows) <= 2200, "Invalid NBA play population")
     gap, lost = _periods(rows, periods, subs)
+    anchors = _clock_anchors(rows, events, gap)
+    require(not (gap and snapshots), "Unexplained alternate score in incomplete game")
     roster = {tid: {i for i in players if sides[i] == tid} for tid in teams}
     opening = {}
     for n, (q, tick, _, _) in events.items():
@@ -461,7 +597,10 @@ def reconstruct(game, day, box, evidence, *, previous=None):
             current["PLUS_MINUS"] = sum(margins[q, i] for q in periods_range)
             current["MIN"] = sum(ticks[q, i] for q in periods_range) / 600
             require(
-                abs(current["MIN"] - lines[i]["MIN"]) < 0.5
+                (
+                    abs(current["MIN"] - lines[i]["MIN"]) < 0.5
+                    or (not gap and abs(current["MIN"] - lines[i]["MIN"]) == 0.5)
+                )
                 and current["PLUS_MINUS"] == lines[i]["PLUS_MINUS"],
                 "Alternate minutes or margin differ",
             )
@@ -485,6 +624,8 @@ def reconstruct(game, day, box, evidence, *, previous=None):
                 "Traditional team total differs",
             )
     return dict(
+        anchors=anchors,
+        snapshots=snapshots,
         lines=true,
         stale=stale,
         roster=roster,

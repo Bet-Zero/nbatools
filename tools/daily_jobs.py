@@ -20,7 +20,7 @@ from nbatools.pipeline.generation_refresh import plan_retention
 from tools import daily_store as store
 from tools import daily_update as update
 from tools import worker_recovery
-from tools.daily_data_trial import EASTERN, GameMinutesMismatch
+from tools.daily_data_trial import EASTERN, GameMinutesMismatch, GameRecoveryError
 from tools.readiness_refresh import _write
 
 LIMIT_HOURS = 24
@@ -84,11 +84,15 @@ def _deferred(base):
 def _claim(path, base, due):
     if not path.exists():
         return None
-    saved = store.read(path)
+    from tools.daily_migration import claim_code
+
+    raw = path.read_bytes()
+    saved = json.loads(raw)
     checked = datetime.fromisoformat(saved["checked_at"])
     task = base["task"]
     stamp, first = slot(task, checked)
     expected = dict(base, checked_at=checked.isoformat(), slot=due.isoformat())
+    expected["code"] = claim_code(base["code"], path.name, raw)
     if base["target"] == "r2":
         if saved["state"] == "verified":
             writes = saved["result"]["switch"]["production_writes"]
@@ -279,9 +283,16 @@ def _run(root, task, *, at, replay, exact, advance, monitor, claims, scheduled):
         _write(path, deferred)
         return deferred
     except Exception as error:
-        result = dict(state="failed", error=f"{type(error).__name__}: {error}"[:500])
+        # Provider errors can contain headers, request URLs or response bodies.
+        result = dict(state="failed", error=type(error).__name__)
         if isinstance(error, GameMinutesMismatch):
             result["minutes_game_id"] = str(error.game_id)
+        if isinstance(error, GameRecoveryError):
+            result.update(
+                recovery_game_id=error.game_id,
+                recovery_games=list(error.games),
+                recovery_reason=error.reason,
+            )
     elapsed = round(monotonic() - started, 3)
     if task == "restore" and elapsed > RECOVERY_HOURS * 3600:
         result.update(state="failed", error="Eight-hour recovery target missed")

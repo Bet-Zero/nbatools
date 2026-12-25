@@ -163,7 +163,18 @@ def reuse_qualified_inputs(parent, inputs, cache):
 class Renewal:
     """Only the private stage can change. Every capture has the same core revision."""
 
-    def __init__(self, parent, work, inventory, cache, *, replay, exact, previous_inventory=None):
+    def __init__(
+        self,
+        parent,
+        work,
+        inventory,
+        cache,
+        *,
+        replay,
+        exact,
+        previous_inventory=None,
+        previous_folder=None,
+    ):
         self.parent = parent
         self.folder = work / "supplements"
         self.inventory = inventory
@@ -173,6 +184,7 @@ class Renewal:
         self.exact = exact
         self.index = _index(inventory)
         self.previous_inventory = previous_inventory
+        self.previous_folder = previous_folder
         self.files = {}
         self.reused = {}
         self.recovery = None
@@ -255,8 +267,19 @@ class Renewal:
                 },
             }
         same = original["revision"] == self.revision
-        if same and core_changed:
-            raise ValueError("Changed core under an unchanged immutable revision")
+        # A reviewed input can change without changing a single normalized
+        # statistic (e.g. an official repair). Conversely, merely reopening
+        # a retained Traditional box is not a new statistical observation.
+        previous = prior.get("recovery", {}).get("games", {})
+        recovery_changed = self.recovery is not None and any(
+            case["investigated"]
+            or any(
+                case[key] != previous[gid].get(key) for key in ("inputs", "traditional", "solution")
+            )
+            for gid, case in self.recovery.binding["games"].items()
+        )
+        if same and (core_changed or recovery_changed):
+            raise ValueError("Changed core or evidence under an unchanged immutable revision")
         before = None
         if (
             self.replay
@@ -287,10 +310,10 @@ class Renewal:
         self.reused = _cached_boxes(self.index, self.cache, prior, self.replay)
         for name in sorted(CURRENT_INPUTS):
             self.read(name)
-        changed = self.files != original["files"]
+        changed = any(self.files[name] != original["files"][name] for name in CURRENT_INPUTS)
         for game in sorted(self.changed_boxes):
             self.read(f"boxscoretraditionalv3/2027/{game}.json")
-        return core_changed or bool(self.changed_boxes) or changed
+        return core_changed or bool(self.changed_boxes) or changed or recovery_changed
 
     def apply(self, stage, report):
         binding = dict(

@@ -21,17 +21,22 @@ GAME = "0022600144"
 FT = re.compile(r"Free Throw ([123]) of ([123])")
 
 
-def foul_anchor(actions, throw, ordinary_types):
+def foul_anchor(
+    actions, throw, ordinary_types, *, technical_types=None, after_action=0, opposing=False
+):
     """Credit the lineup at the unique triggering foul, even after substitutions."""
-    types = {"Technical"} if throw["subType"] == "Free Throw Technical" else ordinary_types
+    types = ordinary_types
+    if throw["subType"] == "Free Throw Technical":
+        types = technical_types or {"Technical"}
     matches = [
         a
         for a in actions
-        if a["actionId"] < throw["actionId"]
+        if after_action < a["actionId"] < throw["actionId"]
         and a["period"] == throw["period"]
         and a["clock"] == throw["clock"]
         and a["actionType"] == "Foul"
         and a["subType"] in types
+        and (not opposing or a["teamId"] != throw["teamId"])
     ]
     require(len(matches) == 1, "Free throw lacks unique same-clock foul credit")
     return matches[0]

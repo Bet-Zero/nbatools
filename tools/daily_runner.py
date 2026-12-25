@@ -187,6 +187,27 @@ def report(mode, outcome, *, warning=False):
             and re.fullmatch("00226[0-9]{5}", game)
         ):
             message += f" Player minutes in game {game} do not add up to a valid game length."
+        recovery = outcome.get("result", {})
+        game, reason = recovery.get("recovery_game_id"), recovery.get("recovery_reason")
+        if (
+            mode == "update"
+            and outcome.get("failure_stage") == "acquisition"
+            and isinstance(game, str)
+            and re.fullmatch("00226[0-9]{5}", game)
+            and isinstance(reason, str)
+            and reason in jobs.GameRecoveryError.REASONS
+        ):
+            games = recovery.get("recovery_games", [game])
+            if (
+                isinstance(games, list)
+                and 1 < len(games) <= 64
+                and game == games[0]
+                and all(isinstance(g, str) and re.fullmatch("00226[0-9]{5}", g) for g in games)
+            ):
+                message += f" Games in scope {', '.join(games)}."
+            else:
+                message += f" Game {game}."
+            message += " " + jobs.GameRecoveryError.REASONS[reason]
         if failed:
             message += " Checks will continue. Ask the maintainer to investigate this run."
         try:

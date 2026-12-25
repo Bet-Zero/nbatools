@@ -65,18 +65,31 @@ def transition(restored_data):
         after["current_inputs"] = dict(revision="b" * 40, files=files)
         observed = dict(supplements=dict(files), added_game_ids=[], capture_mode="live")
         if "recovery" in after:
-            # Open cases must be proved afresh in a successor, even on a quiet day.
+            # Reopen the bound proof, including closed cases under the new policy.
             binding = after.pop("recovery")
-            cases = {g: r for g, r in binding["games"].items() if r["state"] != "confirmed"}
+            proof = json.loads((restored_data / evidence.TURNOVER_PROOF).read_bytes())["recovery"]
+            assert evidence.sha(json.dumps(proof, sort_keys=True).encode()) == binding["digest"]
+            retained = proof["policy"] == 2
+            cases = {
+                g: r for g, r in binding["games"].items() if retained or r["state"] != "confirmed"
+            }
             if cases:
-                proof = json.loads((restored_data / evidence.TURNOVER_PROOF).read_bytes())[
-                    "recovery"
-                ]
-                assert evidence.sha(json.dumps(proof, sort_keys=True).encode()) == binding["digest"]
                 for game, record in cases.items():
-                    record["state"] = "reverified"
+                    if retained:
+                        record["investigated"] = False
+                        record["state"] = (
+                            "confirmed"
+                            if record["state"] in {"confirmed", "superseded"}
+                            else "settled"
+                        )
+                    else:
+                        record["state"] = "reverified"
                     path = f"boxscoretraditionalv3/2027/{game}.json"
                     observed["supplements"][path] = record["traditional"]
+                if retained and (
+                    splits := sum(c["field"] == "split_credit" for c in proof["changes"])
+                ):
+                    observed["raw_player_rows"] = records["player_game_stats"]["row_count"] + splits
                 proof.update(games=cases, revision=after["current_inputs"]["revision"])
                 observed["recovery"] = proof
                 after["recovery"] = dict(
