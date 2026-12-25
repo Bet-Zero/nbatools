@@ -1,3 +1,5 @@
+import type { SearchStep } from "../../hooks/useSearch";
+import { Sheet } from "./Controls";
 import CoverageNote from "./CoverageNote";
 import { gamePrompts } from "./prompts";
 import QuickSplit from "./QuickSplit";
@@ -42,7 +44,7 @@ type Props = {
   english?: string;
   bookmarked: boolean;
   ask: (query: string) => void;
-  steps: { title: string; go: () => void }[];
+  steps: SearchStep[];
   result: GameResult;
   apply: (request: GameRequest) => void;
   save: () => void;
@@ -224,42 +226,35 @@ export default function Inline({
             />
           )}
           {panel === "more" && (
-            <section className="subpanel">
-              <FormatMenu
-                card={chosen}
-                style={style}
-                family={family}
-                select={setFamily}
-                mine={() => menu("mine")}
-                canCompare={rows.length >= 2}
-              />
-              <button onClick={() => edit()}>Guided search</button>
-              {manage}
-              {steps.length > 0 && (
-                <>
-                  <h3>Search steps</h3>
-                  {steps.map((step, i) => (
-                    <button key={i} onClick={step.go}>
-                      {step.title}
-                    </button>
-                  ))}
-                </>
-              )}
-            </section>
+            <FormatMenu
+              steps={steps}
+              close={() => menu("")}
+              quick={() => menu("quick")}
+              back={back}
+              edit={() => edit()}
+              manage={manage}
+              style={style}
+              summary={title}
+              card={chosen}
+              canCompare={rows.length >= 2}
+              table={{ family, select: setFamily, mine: () => menu("mine") }}
+            />
           )}
           {panel === "mine" && (
-            <section className="subpanel">
-              <Columns
-                initial={prefs.mine}
-                options={[...new Set(Object.values(families).flat())]}
-                apply={(mine) => {
-                  update({ mine });
-                  setFamily("Mine");
-                  menu("");
-                }}
-                cancel={() => menu("more")}
-              />
-            </section>
+            <Sheet title="My columns" close={() => menu("more")} action="Back">
+              <div className="sheetBody">
+                <Columns
+                  initial={prefs.mine}
+                  options={[...new Set(Object.values(families).flat())]}
+                  apply={(mine) => {
+                    update({ mine });
+                    setFamily("Mine");
+                    menu("");
+                  }}
+                  cancel={() => menu("more")}
+                />
+              </div>
+            </Sheet>
           )}
         </article>
         <div className="evidence">

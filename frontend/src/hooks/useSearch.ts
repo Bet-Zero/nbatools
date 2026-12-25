@@ -7,9 +7,21 @@ import { questionKey } from "../storage/question";
 import { describeRequest } from "../lib/search";
 import { studyTitle } from "../lib/studies";
 import { isDefinition, readDefinition } from "../lib/definitionText";
+import { inline, splitInfo } from "../components/explore/split";
+import { splitColumns } from "../components/explore/boardColumns";
 import { sharedPage } from "../lib/answerLink";
 
+export type SearchStep = {
+  title: string;
+  value?: string;
+  current?: boolean;
+  previous?: boolean;
+  go: () => void;
+};
+
 interface Snapshot {
+  series: string;
+  index: number;
   key: string;
   result: SearchResult;
   source: SearchInput;
@@ -38,12 +50,13 @@ interface Options {
 
 export default function useSearch({ restore, record, pageSize = 25 }: Options) {
   const [view, setView] = useState<Snapshot | null>(null);
-  const [steps, setSteps] = useState<{ title: string; go: () => void }[]>([]);
+  const [steps, setSteps] = useState<SearchStep[]>([]);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const active = useRef<AbortController | null>(null);
   const region = useRef<HTMLDivElement>(null);
   const controls = useRef<HTMLDivElement>(null);
+  const sequence = useRef(0);
   const trail = useRef(new Map<string, Snapshot>());
 
   function stop() {
@@ -108,23 +121,71 @@ export default function useSearch({ restore, record, pageSize = 25 }: Options) {
 
   function displaySnapshot(entry: Snapshot) {
     const path = entry.ancestors ?? [];
-    // Detail views share the original source. Keep browser distances intact
-    // but list a question only once, at the point it was first answered.
-    const seen = new Set([entry.source]);
+    // Each edit is a step. Opening the evidence and paging share that step.
+    // Include other branches still in the bounded cache. The browser's
+    // forward stack alone cannot do this after an edit to an earlier answer.
+    const byIndex = new Map<number, Snapshot>();
+    for (const item of trail.current.values()) {
+      if (item.series === entry.series && !byIndex.has(item.index)) {
+        byIndex.set(item.index, item);
+      }
+    }
+    const series = [...byIndex.values()].sort((a, b) => a.index - b.index);
     setSteps(
-      path.flatMap((id, i) => {
-        const earlier = trail.current.get(id);
-        if (!earlier || seen.has(earlier.source)) return [];
-        seen.add(earlier.source);
-        const r = earlier.result;
-        const title =
-          "query" in earlier.source
-            ? earlier.source.query
-            : "view" in r
-              ? studyTitle(r.request, r.rows)
-              : describeRequest(r.request, r.identities);
-        return [{ title, go: () => window.history.go(i - path.length) }];
-      }),
+      series.length < 2
+        ? []
+        : series.map((item) => {
+            const r = item.result;
+            const split =
+              !("view" in r) && r.complete && inline(r)
+                ? splitInfo(r)
+                : undefined;
+            const col =
+              !("view" in r) && split
+                ? splitColumns(r, "Compact", []).requested[0]
+                : undefined;
+            const row = split?.rows[0]?.row;
+            const title =
+              split?.title ??
+              ("query" in item.source
+                ? item.source.query
+                : "view" in r
+                  ? studyTitle(r.request, r.rows)
+                  : describeRequest(r.request, r.identities));
+            const current = item.index === entry.index;
+            return {
+              title,
+              current,
+              previous:
+                entry.parent !== undefined &&
+                trail.current.get(entry.parent)?.index === item.index,
+              value:
+                col && row && col.get(row) != null
+                  ? col.show(row) + " " + col.title
+                  : undefined,
+              go() {
+                if (current) return;
+                const position = path.lastIndexOf(item.key);
+                if (position !== -1) {
+                  window.history.go(position - path.length);
+                  return;
+                }
+                stop();
+                restore(item.source);
+                // A sibling can be missing from browser history. Reopen the
+                // original snapshot without a request, re-save or new step.
+                show(
+                  item.result,
+                  item.source,
+                  "edit",
+                  window.scrollY,
+                  -1,
+                  item,
+                  entry,
+                );
+              },
+            };
+          }),
     );
     setView(entry);
   }
@@ -135,38 +196,47 @@ export default function useSearch({ restore, record, pageSize = 25 }: Options) {
     action: Action,
     scroll: number,
     focusIndex: number,
+    cached?: Snapshot,
+    from = view,
   ) {
-    const opening = (action === "open" || action === "edit") && view !== null;
+    const opening = (action === "open" || action === "edit") && from !== null;
     const key = crypto.randomUUID();
     const entry: Snapshot = {
       key,
+      series: (opening || action === "page") && from ? from.series : key,
+      index:
+        cached?.index ??
+        ((action === "open" || action === "page") && from
+          ? from.index
+          : ++sequence.current),
+      scroll: cached?.scroll,
       ...(action === "page" &&
-      view &&
-      "view" in view.result &&
+      from &&
+      "view" in from.result &&
       "view" in result &&
-      result.order_by !== view.result.order_by
+      result.order_by !== from.result.order_by
         ? { sortedBy: result.order_by?.replace(/^-/, "") }
         : {}),
       result,
       source:
-        action === "edit" || action === "new" || action === "shared" || !view
+        action === "edit" || action === "new" || action === "shared" || !from
           ? page
-          : view.source,
+          : from.source,
       ancestors: opening
-        ? [...(view.ancestors ?? []), window.history.state?.nbaView].slice(-29)
+        ? [...(from.ancestors ?? []), window.history.state?.nbaView].slice(-29)
         : action === "page"
-          ? view?.ancestors
+          ? from?.ancestors
           : [],
       parent: opening
         ? window.history.state?.nbaView
         : action === "page"
-          ? view?.parent
+          ? from?.parent
           : undefined,
     };
     // Browser history holds only an opaque key. Drafts and data stay in memory.
     if (opening && entry.parent) {
       trail.current.set(entry.parent, {
-        ...view,
+        ...from,
         scroll,
         focusIndex,
         sortedBy: undefined,
@@ -175,7 +245,7 @@ export default function useSearch({ restore, record, pageSize = 25 }: Options) {
     } else {
       // A replacement page no longer exists in browser history. Paging
       // through a large study must not evict its actual ancestors.
-      if (action === "page" && view) trail.current.delete(view.key);
+      if (action === "page" && from) trail.current.delete(from.key);
       window.history.replaceState(
         { nbaView: key },
         "",
@@ -189,7 +259,10 @@ export default function useSearch({ restore, record, pageSize = 25 }: Options) {
       if (!oldest.done) trail.current.delete(oldest.value);
     }
     displaySnapshot(entry);
-    if (action === "edit" || action === "new" || action === "shared")
+    if (
+      !cached &&
+      (action === "edit" || action === "new" || action === "shared")
+    )
       record?.(page, result);
   }
 

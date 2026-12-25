@@ -18,13 +18,16 @@ export default function Columns({
     select(next);
   }
   return (
-    <div>
-      <h4>Choose and order columns</h4>
+    <div className="columnPicker">
       <small>The featured measure always comes first.</small>
       {[...cols, ...options.filter((k) => !cols.includes(k))].map((k) => {
         const i = cols.indexOf(k);
         return (
-          <div key={k} className="spread">
+          <div
+            data-picked={i >= 0 || undefined}
+            key={k}
+            className="columnOption"
+          >
             <label>
               <input
                 type="checkbox"
@@ -56,11 +59,15 @@ export default function Columns({
           </div>
         );
       })}
-      <button onClick={() => apply(cols)}>Apply columns</button>
-      <button onClick={() => select(["pts", "reb", "ast"])}>
-        Reset columns
-      </button>
-      <button onClick={cancel}>Cancel</button>
+      <div className="columnActions">
+        <button className="primaryAction" onClick={() => apply(cols)}>
+          Apply columns
+        </button>
+        <button onClick={() => select(["pts", "reb", "ast"])}>
+          Reset columns
+        </button>
+        <button onClick={cancel}>Cancel</button>
+      </div>
     </div>
   );
 }

@@ -1,0 +1,185 @@
+.searchSheet.answerOptions .sheetBody {
+  padding-bottom: max(env(safe-area-inset-bottom), 18px);
+}
+.searchSheet.answerOptions :is(h3, h4) {
+  font-size: 0.8125rem;
+  font-weight: 550;
+  color: var(--text-secondary);
+  margin: 16px 0 10px;
+  letter-spacing: -0.01em;
+}
+.answerOptions .sheetBody > small,
+.answerOptions .choiceFoot small {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+.optionRows {
+  margin-top: 10px;
+}
+.answerOptions .optionRows button,
+.answerOptions .optionDetails summary,
+.answerOptions .answerSteps button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 46px;
+  padding: 7px 0;
+  cursor: pointer;
+  text-align: left;
+  font-weight: 550;
+  font-size: 0.9375rem;
+  border-radius: 0;
+  border-block-start: 1px solid var(--edge);
+}
+.optionRows button span,
+.optionDetails summary span {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+}
+.answerOptions .optionDetails summary::-webkit-details-marker {
+  display: none;
+}
+.optionDetails summary span::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+  transform: rotate(45deg);
+  margin: 0 3px 3px 8px;
+}
+.optionDetails[open] summary span::after {
+  transform: rotate(225deg);
+  margin-top: 6px;
+}
+.optionDetails + .optionRows {
+  margin: 0;
+}
+.optionDetails[open] + .optionRows {
+  margin-top: 12px;
+}
+.optionGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.searchSheet .optionGrid button {
+  border: 1px solid var(--edge);
+  background: var(--bg-card);
+  border-radius: 11px;
+  padding: 7px;
+  font-size: 0.875rem;
+  min-height: 45px;
+}
+.searchSheet .optionGrid button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--sent);
+  border-color: var(--ink);
+  font-weight: 600;
+}
+.choiceFoot {
+  min-height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.manageOptions {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  align-items: center;
+  border-top: 1px solid var(--edge);
+}
+.answerOptions .manageOptions h3 {
+  margin: 0 auto 0 0;
+}
+.answerOptions .manageOptions button {
+  color: var(--ink);
+}
+.answerSteps {
+  list-style: none;
+  margin: 13px 0;
+  padding: 0;
+}
+.searchSheet .answerSteps button {
+  padding: 15px 0;
+  font-size: 0.875rem;
+  font-weight: 450;
+  line-height: 1.45;
+}
+.answerSteps button :nth-child(2) {
+  flex: 1;
+}
+.answerSteps button small {
+  display: block;
+  color: var(--ink);
+}
+.answerSteps button b {
+  font-size: 0.75rem;
+  text-align: right;
+  max-width: 28%;
+}
+.searchSheet .answerSteps button[aria-current] {
+  opacity: 1;
+  color: var(--ink);
+}
+.answerSteps button > span:first-child {
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+@media (hover: hover) {
+  .answerOptions button:hover:not(:disabled),
+  .answerOptions summary:hover {
+    color: var(--ink);
+  }
+}
+.columnPicker > small {
+  display: block;
+  margin: 4px 0 12px;
+  color: var(--text-secondary);
+}
+.columnOption {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 45px;
+  border-top: 1px solid var(--edge);
+}
+.columnOption label {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 44px;
+  flex: 1;
+  cursor: pointer;
+}
+.columnOption[data-picked] label {
+  color: var(--ink);
+  font-weight: 600;
+}
+.searchSheet .columnOption button {
+  width: 44px;
+  font-size: 1.125rem;
+}
+.columnOption > div {
+  display: flex;
+}
+.columnActions {
+  position: sticky;
+  bottom: -12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 12px 0 max(5px, env(safe-area-inset-bottom));
+  background: var(--bg-page);
+  border-top: 1px solid var(--edge);
+}

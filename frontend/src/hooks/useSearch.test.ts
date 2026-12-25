@@ -41,8 +41,71 @@ it("keeps the question path independent of page replacements and drills", async 
   expect(record).toHaveBeenCalledTimes(2);
   expect(hook.result.current.source).toBe(second);
   const { steps } = hook.result.current;
-  expect(steps.map((step) => step.title)).toEqual(["Players by points"]);
+  expect(steps).toHaveLength(2);
+  expect(steps[0]).toMatchObject({
+    title: "Players by points",
+    current: false,
+  });
+  expect(steps[1].current).toBe(true);
   steps[0].go();
   expect(go).toHaveBeenCalledWith(-3);
+  hook.unmount();
+});
+
+it("can revisit either branch from memory and starts a separate trail for a fresh question", async () => {
+  const restore = vi.fn(),
+    record = vi.fn();
+  const hook = renderHook(() => useSearch({ record, restore }));
+  const run = vi.mocked(runSearch);
+  run.mockClear();
+  const initial = newRequest();
+  const submit = async (
+    metric: "pts" | "reb" | "ast",
+    action: "new" | "edit",
+  ) => {
+    const request = { ...initial, metric };
+    run.mockResolvedValueOnce({
+      request,
+      rows: [],
+      generation: "v1",
+    } as unknown as GameResult);
+    await act(() =>
+      hook.result.current.search({ request, generation: "v1" }, action),
+    );
+    return history.state;
+  };
+  const first = await submit("pts", "new");
+  await submit("reb", "edit");
+  act(() => {
+    history.replaceState(first, "", "/");
+    window.dispatchEvent(new PopStateEvent("popstate", { state: first }));
+  });
+  expect(hook.result.current.steps[0].current).toBe(true);
+  await submit("ast", "edit");
+  expect(hook.result.current.steps.map((s) => [s.current, s.previous])).toEqual(
+    [
+      [false, true],
+      [false, false],
+      [true, false],
+    ],
+  );
+  act(() => hook.result.current.steps[1].go());
+  expect(hook.result.current.current?.request).toMatchObject({ metric: "reb" });
+  expect(hook.result.current.steps.map((s) => [s.current, s.previous])).toEqual(
+    [
+      [false, false],
+      [true, false],
+      [false, true],
+    ],
+  );
+  expect(run).toHaveBeenCalledTimes(3);
+  expect(record).toHaveBeenCalledTimes(3);
+  expect(restore).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      request: expect.objectContaining({ metric: "reb" }),
+    }),
+  );
+  await submit("pts", "new");
+  expect(hook.result.current.steps).toHaveLength(0);
   hook.unmount();
 });

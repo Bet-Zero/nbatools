@@ -149,7 +149,7 @@ export function Histogram({
       1,
       Math.ceil(
         (scaled(Math.max(...values)) - scaled(Math.min(...values))) /
-          (width * 10),
+          (width * 6),
       ),
     );
   const counts = new Map<number, Game[]>();

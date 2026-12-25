@@ -1,3 +1,4 @@
+import type { SearchStep } from "../../hooks/useSearch";
 import CoverageNote from "./CoverageNote";
 import { gamePrompts } from "./prompts";
 import { Sheet } from "./Controls";
@@ -7,7 +8,7 @@ import { Settings } from "../../hooks/preferences";
 import { studyScale } from "./studyCard";
 import { studyEvidenceTitle, studyStory } from "./studyStory";
 import { rankAnswer } from "./rankAnswer";
-import { StyleChoices } from "./FormatMenu";
+import FormatMenu from "./FormatMenu";
 import { useContext, useState, type ReactNode } from "react";
 import type { SearchResult, ResolvedRequest } from "../../api/study";
 import type { SearchPage } from "../../api/search";
@@ -43,7 +44,7 @@ type Props = {
   bookmarked: boolean;
   save: () => void;
   manage: ReactNode;
-  steps: { title: string; go: () => void }[];
+  steps: SearchStep[];
 };
 export default function Research({
   result,
@@ -311,28 +312,26 @@ export default function Research({
                 </div>
               ))}
             {panel === "more" && (
-              <section className="subpanel">
-                <button onClick={() => edit()}>Edit search</button>
-                <button onClick={() => show("question")}>Edit question</button>
-                <StyleChoices
-                  card={card}
-                  style={choose}
-                  canCompare={canCompare}
-                />
-                {manage}
-                {steps.length > 0 && (
-                  <>
-                    <h3>Search steps</h3>
-                    {steps.map((s, i) => (
-                      <button key={i} onClick={s.go}>
-                        {s.title}
-                      </button>
-                    ))}
-                  </>
-                )}
+              <FormatMenu
+                summary={summary}
+                steps={steps}
+                close={close}
+                quick={() => show("quick")}
+                back={back}
+                edit={() => edit()}
+                manage={manage}
+                card={card}
+                style={choose}
+                canCompare={canCompare}
+              >
+                <div className="optionRows">
+                  <button type="button" onClick={() => show("question")}>
+                    Edit question <Icon name="edit" size={15} />
+                  </button>
+                </div>
                 <h3>Current page</h3>
                 <PageActions result={r} />
-              </section>
+              </FormatMenu>
             )}
           </article>
         </div>

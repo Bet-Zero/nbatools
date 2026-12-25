@@ -1,3 +1,5 @@
+import type { SearchStep } from "../../hooks/useSearch";
+import { Sheet } from "./Controls";
 import CoverageNote from "./CoverageNote";
 import { gamePrompts } from "./prompts";
 import FollowUp from "./FollowUp";
@@ -67,7 +69,7 @@ export default function Board({
   ask: (text: string) => void;
   refresh: () => void;
   apply: (q: GameRequest) => void;
-  steps: { title: string; go: () => void }[];
+  steps: SearchStep[];
   wording: string;
   english?: string;
   back?: () => void;
@@ -302,43 +304,35 @@ export default function Board({
             </button>
           </footer>
           {panel === "mine" && (
-            <section className="subpanel">
-              <Columns
-                initial={prefs.mine}
-                options={[...new Set(Object.values(families).flat())]}
-                apply={(mine) => {
-                  update({ mine });
-                  changeTable("Mine");
-                  open("");
-                }}
-                cancel={() => open("more")}
-              />
-            </section>
+            <Sheet title="My columns" close={() => open("more")} action="Back">
+              <div className="sheetBody">
+                <Columns
+                  initial={prefs.mine}
+                  options={[...new Set(Object.values(families).flat())]}
+                  apply={(mine) => {
+                    update({ mine });
+                    changeTable("Mine");
+                    open("");
+                  }}
+                  cancel={() => open("more")}
+                />
+              </div>
+            </Sheet>
           )}
           {panel === "more" && (
-            <section className="subpanel">
-              <FormatMenu
-                card={card}
-                style={style}
-                family={family}
-                select={changeTable}
-                mine={() => open("mine")}
-                canCompare={canCompare}
-              />
-              <h3>Question</h3>
-              <button onClick={() => edit()}>Edit conditions in Guided</button>
-              {manage}
-              {steps.length > 0 && (
-                <>
-                  <h3>Search steps</h3>
-                  {steps.map((step, i) => (
-                    <button key={i} onClick={step.go}>
-                      {step.title}
-                    </button>
-                  ))}
-                </>
-              )}
-            </section>
+            <FormatMenu
+              steps={steps}
+              close={() => open("")}
+              quick={() => open("quick")}
+              back={back}
+              edit={() => edit()}
+              manage={manage}
+              style={style}
+              summary={wording}
+              card={card}
+              canCompare={canCompare}
+              table={{ family, select: changeTable, mine: () => open("mine") }}
+            />
           )}
           {panel === "share" &&
             (data.has_more ? (
