@@ -314,3 +314,46 @@ it("deduplicates season directories, expires them, and clears answers and roster
   await directory();
   expect(fetch).toHaveBeenCalledTimes(5);
 });
+
+it("reselects verified columns after English without replaying English or extending the original lifetime", () => {
+  vi.useFakeTimers();
+  const original = pair();
+  original.notes = ["Regular season by default."];
+  const english = { query: "This season in wins" };
+  rememberAnswer(english, original);
+  expect(cachedAnswer(english, 25)).toBeUndefined();
+  expect(cachedAnswer(page, 25)).toBeUndefined();
+  vi.advanceTimersByTime(60000);
+  const selected = cachedAnswer(assists, 25, original)!;
+  expect(selected.notes).toEqual([]);
+  expect(original.notes).toEqual(["Regular season by default."]);
+  expect(selected.rows[0].value).toBe(20 / 3);
+  const points = cachedAnswer(page, 25, selected)!;
+  expect(points.rows[0].value).toBe(24);
+  expect(points.differences?.primary).toBe(-4);
+  expect(
+    cachedAnswer(
+      { ...assists, request: { ...assists.request, steps: [] } },
+      25,
+      points,
+    ),
+  ).toBeUndefined();
+  vi.advanceTimersByTime(30000);
+  expect(cachedAnswer(assists, 25, points)).toBeUndefined();
+});
+
+it("never projects through another interpretation note or a cleared answer", () => {
+  const source = pair();
+  source.notes = [
+    "Regular season by default.",
+    "Only the verified games are shown.",
+  ];
+  rememberAnswer({ query: "points" }, source);
+  expect(cachedAnswer(assists, 25, source)).toBeUndefined();
+  source.notes = [];
+  rememberAnswer({ query: "points" }, source);
+  const projected = cachedAnswer(assists, 25, source)!;
+  expect(projected).toBeDefined();
+  clearAnswers();
+  expect(cachedAnswer(page, 25, projected)).toBeUndefined();
+});

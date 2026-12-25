@@ -106,9 +106,11 @@ Both transports share safe errors, deadlines, input limits and rate controls.
   reuse its complete first page only after a fresh `GET /freshness` confirms
   the generation. Relative English and explicit refreshes run again.
 - Identical in-flight reads share a transport until the last reader cancels.
-  The tab keeps up to eight complete structured first pages for 90 seconds
+  The tab keeps up to eight complete first pages for 90 seconds
   (64,000 serialized characters each) and eight season directories for two
-  minutes. A pinned edit can select an existing engine column for one
+  minutes. A resolved English stat line is used only for edits to that answer.
+  Switching columns does not reset the 90 seconds. A new English search
+  always goes to interpretation. A pinned edit can select an engine column for one
   player or team if the original sample, totals, opposite split and signed
   difference all support that exact column. It never calculates averages
   from rounded labels or raw logs. New definitions, qualifications, missing

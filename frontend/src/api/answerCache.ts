@@ -10,6 +10,9 @@ import type { SearchResult } from "./study";
 // Only reuse the original, complete, first page of a fixed definition.
 // Cache entries are private to this tab, never saved in browser storage.
 const recent = new Map<string, { at: number; result: GameResult }>();
+// A column switch does not restart the server response's lifetime or
+// allocate another cache entry. Weak keys never keep history views alive.
+const origins = new WeakMap<GameResult, string>();
 const maxAge = 90_000;
 const key = (request: GameRequest, size: number) =>
   size + ":" + questionKey({ query: "", request });
@@ -27,15 +30,28 @@ function initial(page: SearchPage) {
 }
 export function rememberAnswer(page: SearchInput, result: SearchResult) {
   if (
-    "query" in page ||
-    !initial(page) ||
+    (!("query" in page) && !initial(page)) ||
     "view" in result ||
     !verified(result) ||
     (result.counterpart && !verified(result.counterpart)) ||
     JSON.stringify(result).length > 64000
   )
     return;
-  const id = key(result.request, result.page_size);
+  // English must always be interpreted on a new search. Its already
+  // resolved stat line can still support a pinned edit of this answer.
+  const english = "query" in page;
+  if (
+    english &&
+    (result.request.calculation !== "average" ||
+      result.request.rank ||
+      result.request.analysis ||
+      result.rows.length !== 1 ||
+      !Object.hasOwn(perGame, result.request.metric) ||
+      hasQualifications(result))
+  )
+    return;
+  const id = (english ? "line:" : "") + key(result.request, result.page_size);
+  origins.set(result, id);
   recent.delete(id);
   recent.set(id, { at: Date.now(), result: structuredClone(result) });
   if (recent.size > 8) recent.delete(recent.keys().next().value!);
@@ -43,6 +59,7 @@ export function rememberAnswer(page: SearchInput, result: SearchResult) {
 function verified(r: GameResult) {
   return (
     r.complete === true &&
+    Array.isArray(r.notes) &&
     !!r.generation &&
     !!r.cutoff &&
     !r.context_only &&
@@ -68,6 +85,16 @@ const perGame = {
 };
 type PerGame = keyof typeof perGame;
 
+function hasQualifications(r: GameResult) {
+  // A structured edit already states its competition. The preview's
+  // default notice is the only language-specific note safe to omit.
+  return r.notes.some(
+    (n) =>
+      n !== "Regular season by default." ||
+      r.request.season_type !== "Regular Season",
+  );
+}
+
 // Pick a different column of an engine-supplied stat line. Never derive
 // statistics from displayed numbers or reconstruct a missing sample.
 function column(r: GameResult, metric: PerGame): GameResult | undefined {
@@ -92,8 +119,9 @@ function column(r: GameResult, metric: PerGame): GameResult | undefined {
     q.matchup ||
     (q.basis && q.basis !== "game") ||
     r.comparison ||
-    r.notes.length ||
+    hasQualifications(r) ||
     r.rows.length !== 1 ||
+    row.sample_definition ||
     row.values ||
     row.evidence ||
     row.rate_inputs ||
@@ -137,6 +165,7 @@ function column(r: GameResult, metric: PerGame): GameResult | undefined {
     ...r,
     request: { ...q, metric },
     unit: perGame[metric],
+    notes: [],
     matched: { ...r.matched, average, total },
     qualified: { ...r.qualified, average, total },
     rows: [
@@ -176,8 +205,8 @@ export function cachedAnswer(
   if (
     !from ||
     "view" in from ||
-    from.notes?.length ||
     !verified(from) ||
+    hasQualifications(from) ||
     !page.generation ||
     page.generation !== from.generation ||
     from.page_size !== size ||
@@ -185,7 +214,8 @@ export function cachedAnswer(
     !Object.hasOwn(perGame, request.metric)
   )
     return;
-  const prior = recent.get(key(from.request, size));
+  const source = origins.get(from) ?? key(from.request, size);
+  const prior = recent.get(source);
   if (
     !prior ||
     !fresh(prior) ||
@@ -201,5 +231,9 @@ export function cachedAnswer(
     delete proposed.split_by_player;
   if (key(proposed, size) !== key(from.request, size)) return;
   const selected = column(prior.result, request.metric as PerGame);
-  if (selected) return structuredClone(selected);
+  if (selected) {
+    const copy = structuredClone(selected);
+    origins.set(copy, source);
+    return copy;
+  }
 }
