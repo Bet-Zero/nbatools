@@ -35,6 +35,7 @@ export function Sheet({
       className={"searchSheet " + className}
       onCancel={(event) => {
         event.preventDefault();
+        event.stopPropagation();
         close();
       }}
       onClick={(event) => {

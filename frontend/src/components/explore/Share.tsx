@@ -1,3 +1,7 @@
+import { competition, splitInfo, splitConstraints, splitTitle } from "./split";
+import { Sheet, Segments } from "./Controls";
+import Icon from "./Icon";
+import "./share.css";
 import { useCoverage } from "../../hooks/coverage";
 import LogProgress from "./LogProgress";
 import type { GameLogs } from "./useGameLogs";
@@ -110,7 +114,11 @@ function Preview({
   context: string[];
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const groups = useMemo(() => panels(grid, scope), [grid, scope]);
+  // Selection keys this component on all image inputs. Keep one stable
+  // specification when an unrelated parent rerenders during capture.
+  const [input] = useState(() => ({ grid, context }));
+  const groups = useMemo(() => panels(input.grid, scope), [input, scope]);
+  const [zoom, enlarge] = useState(false);
   const [at, select] = useState(0);
   const [file, set] = useState<{ url: string; data: File }>();
   const [error, fail] = useState("");
@@ -125,7 +133,7 @@ function Preview({
     const timer = window.setTimeout(() => {
       import("./snapshot")
         .then(({ snapshot }) =>
-          snapshot(card, page, scope, context, at + 1, groups.length),
+          snapshot(card, page, scope, input.context, at + 1, groups.length),
         )
         .then((data) => {
           if (!active) return;
@@ -144,7 +152,7 @@ function Preview({
       clearTimeout(timer);
       if (url) URL.revokeObjectURL(url);
     };
-  }, [at, page, groups.length, scope, context, attempt]);
+  }, [at, page, groups.length, scope, input, attempt]);
   function move(i: number) {
     set(undefined);
     fail("");
@@ -160,48 +168,84 @@ function Preview({
   }
   return (
     <div ref={ref} className="preview">
-      <div className="spread">
-        <button
-          aria-label="Previous panel"
-          disabled={!at}
-          onClick={() => move(at - 1)}
-        >
-          ‹
-        </button>
-        <small>
-          Panel {at + 1} of {groups.length}
-        </small>
-        <button
-          aria-label="Next panel"
-          disabled={at + 1 >= groups.length}
-          onClick={() => move(at + 1)}
-        >
-          ›
-        </button>
-      </div>
+      {groups.length > 1 && (
+        <div className="panelPosition">
+          <button
+            type="button"
+            aria-label="Previous panel"
+            disabled={!at}
+            onClick={() => move(at - 1)}
+          >
+            <Icon name="back" />
+          </button>
+          <small aria-live="polite">
+            Image {at + 1} of {groups.length}
+          </small>
+          <button
+            type="button"
+            aria-label="Next panel"
+            disabled={at + 1 >= groups.length}
+            onClick={() => move(at + 1)}
+          >
+            <Icon name="forward" />
+          </button>
+        </div>
+      )}
       {file ? (
         <>
-          <img alt={scope + " preview " + (at + 1)} src={file.url} />
-          <a href={file.url} download={file.data.name}>
-            Save image {at + 1}
-          </a>
-          {native && (
-            <button
-              onClick={async () => {
-                try {
-                  await navigator.share(payload);
-                } catch (e) {
-                  if (!(e instanceof DOMException && e.name === "AbortError"))
-                    fail("Share unavailable. Save the image instead.");
-                }
-              }}
+          <button
+            type="button"
+            className="imageProof"
+            aria-label="Enlarge preview"
+            onClick={() => enlarge(true)}
+          >
+            <img alt={scope + " preview " + (at + 1)} src={file.url} />
+          </button>
+          {zoom && (
+            <Sheet
+              title="Image preview"
+              action="Close"
+              close={() => enlarge(false)}
+              className="largeProof"
             >
-              Share image
-            </button>
+              <div className="sheetBody">
+                <img alt={scope + " enlarged " + (at + 1)} src={file.url} />
+              </div>
+            </Sheet>
           )}
+          <div className="imagePrimary">
+            <a
+              className="primaryAction"
+              href={file.url}
+              download={file.data.name}
+            >
+              <Icon name="download" size={18} /> Save image
+              {groups.length > 1 ? " " + (at + 1) : ""}
+            </a>
+            {native && (
+              <button
+                className="shareNative"
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.share(payload);
+                  } catch (e) {
+                    if (!(e instanceof DOMException && e.name === "AbortError"))
+                      fail(
+                        "Sharing is unavailable. You can still save the image.",
+                      );
+                  }
+                }}
+              >
+                <Icon name="share" size={18} /> Share image
+              </button>
+            )}
+          </div>
         </>
       ) : !error ? (
-        <p role="status">Preparing preview…</p>
+        <p role="status" className="preparingImage">
+          Preparing preview…
+        </p>
       ) : null}
       {error && (
         <div role="alert">
@@ -218,9 +262,21 @@ function Selection({
   label,
   wording,
   selfContainedCard,
-}: { wording: string } & Source) {
+  include,
+  links,
+  files,
+  scope,
+  choose,
+}: {
+  wording: string;
+  include: React.ReactNode;
+  links: React.ReactNode;
+  files: React.ReactNode;
+  scope: ImageScope;
+  choose: (s: ImageScope) => void;
+} & Source) {
   const n = grid.rows.length;
-  const [scope, choose] = useState<ImageScope>("Both");
+
   const [start, first] = useState(1),
     [end, last] = useState(n);
   const [hidden, hide] = useState<number[]>([]);
@@ -245,14 +301,27 @@ function Selection({
     start - 1,
     end,
   );
-  const splitCard =
-    scope !== "Table" &&
-    !("view" in data) &&
-    data.rows.some((row) => row.sample_definition);
+  const split =
+    !("view" in data) && data.rows.some((row) => row.sample_definition)
+      ? splitInfo(data)
+      : undefined;
+  const splitCard = split && scope !== "Table";
+  const tableTitle =
+    split && !("view" in data)
+      ? [
+          split.player,
+          splitTitle(data.request),
+          competition(data.request),
+          split.outcome !== "games" && split.outcome,
+          splitConstraints(data),
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : wording;
   const hasScope = scope !== "Table" && selfContainedCard;
   const context = Array.from(
     new Set([
-      splitCard || hasScope ? "" : wording,
+      splitCard || hasScope ? "" : tableTitle,
       scope === "Card" || (splitCard && start === 1 && end === n)
         ? ""
         : description,
@@ -274,124 +343,192 @@ function Selection({
     ]),
   ).filter((line): line is string => Boolean(line));
   const key = JSON.stringify([scope, context, columns, rows]);
+  const answer = useRef<HTMLDivElement>(null);
+  function copyAnswer() {
+    const card = answer.current?.closest(".answerCard");
+    const text = Array.from(card?.children ?? [])
+      .filter(
+        (node) =>
+          node instanceof HTMLElement &&
+          node.matches(
+            ".hero, p, .compareRows, .differences, [data-card-content]",
+          ),
+      )
+      .map((node) =>
+        (node as HTMLElement).innerText.replace(/\s+/g, " ").trim(),
+      );
+    return [
+      ...new Set([...text, ...context.filter((line) => !text.includes(line))]),
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
+  function save(ext: keyof typeof formats) {
+    download(
+      report(selected, ext, description),
+      "NBA-Tools-" + data.cutoff + "-" + rows.length + "-rows." + ext,
+      formats[ext],
+    );
+  }
+  const subset = start !== 1 || end !== n;
   return (
-    <>
-      <div className="spread">
-        {(["Card", "Table", "Both"] as const).map((s) => (
-          <button key={s} aria-pressed={scope === s} onClick={() => choose(s)}>
-            {s}
-          </button>
-        ))}
-      </div>
-      <details>
-        <summary>Choose rows and columns</summary>
-        <div className="spread">
-          <label>
-            From
-            <input
-              type="number"
-              min="1"
-              max={n}
-              value={start || ""}
-              onChange={(e) => first(Number(e.target.value))}
-            />
-          </label>
-          <label>
-            To
-            <input
-              type="number"
-              min={start}
-              max={n}
-              value={end || ""}
-              onChange={(e) => last(Number(e.target.value))}
-            />
-          </label>
-        </div>
-        <small>Image and clipboard columns</small>
-        <div className="checks">
-          {grid.columns.map(
-            (c, i) =>
-              !c.fixed && (
-                <label key={i}>
-                  <input
-                    type="checkbox"
-                    checked={!hidden.includes(i)}
-                    onChange={() =>
-                      hide(
-                        hidden.includes(i)
-                          ? hidden.filter((x) => x !== i)
-                          : [...hidden, i],
-                      )
-                    }
-                  />
-                  {c.name}
-                </label>
-              ),
-          )}
-        </div>
-        <button
-          onClick={() => {
-            first(1);
-            last(n);
-            hide([]);
-          }}
-        >
-          Reset selection
-        </button>
-      </details>
+    <div ref={answer}>
+      <Segments
+        label="Image contents"
+        hideLabel
+        choices={[
+          ["Card", "Card"],
+          ["Table", "Table"],
+          ["Both", "Both"],
+        ]}
+        value={scope}
+        onPick={choose}
+      />
+      {include}
       {valid ? (
         <>
-          <strong>{description}</strong>
+          {(subset || hidden.length > 0) && (
+            <small className="shareScope">
+              {range}
+              {hidden.length > 0
+                ? " · " + hidden.length + " hidden in the image"
+                : ""}
+              . The card keeps the full answer.
+            </small>
+          )}
           <Preview
             key={key}
             grid={{ columns, rows }}
             context={context}
             scope={scope}
           />
-          <small>
-            Data files retain every field and full-sample statistics for the
-            chosen rows. The card keeps the original answer.
-          </small>
-          <div className="spread">
-            {(Object.keys(formats) as (keyof typeof formats)[]).map((ext) => (
+          <div className="quickCopies">
+            <CopyButton
+              icon={<Icon name="copy" size={16} />}
+              label="Copy answer"
+              text={copyAnswer}
+            />
+            {scope !== "Card" && (
               <button
-                key={ext}
-                aria-label={"Save " + ext.toUpperCase()}
-                onClick={() =>
-                  download(
-                    report(selected, ext, description),
-                    "NBA-Tools-" +
-                      data.cutoff +
-                      "-" +
-                      rows.length +
-                      "-rows." +
-                      ext,
-                    formats[ext],
-                  )
-                }
+                type="button"
+                aria-label="Save CSV"
+                onClick={() => save("csv")}
               >
-                {ext === "txt" ? "Text" : ext.toUpperCase()}
+                <Icon name="download" size={16} />
+                {subset ? "Selected CSV" : "Full CSV"}
               </button>
-            ))}
+            )}
           </div>
-          <CopyButton
-            label="Copy table"
-            text={() =>
-              tabular(
-                columns.map((c) => c.name),
-                rows,
-              )
-            }
-          />
-          <CopyButton
-            label="Copy text"
-            text={() => report(selected, "txt", description)}
-          />
         </>
       ) : (
         <p role="alert">Choose a range within 1–{n}.</p>
       )}
-    </>
+      <div className="searchCopy">{links}</div>
+      <details className="exportDetails">
+        <summary>More export options</summary>
+        <div className="fileOptions">
+          <strong>{description}</strong>
+          <details className="rangeOptions">
+            <summary>Choose rows and columns</summary>
+            <div className="spread">
+              <label>
+                From
+                <input
+                  type="number"
+                  min="1"
+                  max={n}
+                  value={start || ""}
+                  onChange={(e) => first(Number(e.target.value))}
+                />
+              </label>
+              <label>
+                To
+                <input
+                  type="number"
+                  min={start}
+                  max={n}
+                  value={end || ""}
+                  onChange={(e) => last(Number(e.target.value))}
+                />
+              </label>
+            </div>
+            <small>Image and clipboard columns</small>
+            <div className="checks">
+              {grid.columns.map(
+                (c, i) =>
+                  !c.fixed && (
+                    <label key={i}>
+                      <input
+                        type="checkbox"
+                        checked={!hidden.includes(i)}
+                        onChange={() =>
+                          hide(
+                            hidden.includes(i)
+                              ? hidden.filter((x) => x !== i)
+                              : [...hidden, i],
+                          )
+                        }
+                      />
+                      {c.name}
+                    </label>
+                  ),
+              )}
+            </div>
+            <button
+              onClick={() => {
+                first(1);
+                last(n);
+                hide([]);
+              }}
+            >
+              Reset selection
+            </button>
+          </details>
+          {valid && (
+            <>
+              <small>
+                Data files keep all fields for the chosen rows and the original
+                sample statistics. The card always shows the full answer.
+              </small>
+              <div className="dataTypes">
+                {(Object.keys(formats) as (keyof typeof formats)[]).map(
+                  (ext) => (
+                    <button
+                      key={ext}
+                      aria-label={
+                        ext === "csv" && scope !== "Card"
+                          ? "Download CSV"
+                          : "Save " + ext.toUpperCase()
+                      }
+                      type="button"
+                      onClick={() => save(ext)}
+                    >
+                      {ext === "txt" ? "Text" : ext.toUpperCase()}
+                    </button>
+                  ),
+                )}
+              </div>
+              <div className="dataCopies">
+                <CopyButton
+                  label="Copy table"
+                  text={() =>
+                    tabular(
+                      columns.map((c) => c.name),
+                      rows,
+                    )
+                  }
+                />
+                <CopyButton
+                  label="Copy text"
+                  text={() => report(selected, "txt", description)}
+                />
+              </div>
+            </>
+          )}
+          {files}
+        </div>
+      </details>
+    </div>
   );
 }
 
@@ -452,14 +589,11 @@ export default function Share({
           logs?.logOnly ? logs.columns : logs?.source.columns,
         )
       : source;
-  return (
-    <section className="share subpanel" aria-label="Share answer">
-      <div className="spread">
-        <h3>Share answer</h3>
-        <button onClick={close}>Close</button>
-      </div>
+  const [scope, setScope] = useState<ImageScope>("Both");
+  const include = (
+    <>
       {logs && !logs.logOnly && (
-        <label>
+        <label className="includeScope">
           Include
           <select
             value={index}
@@ -470,7 +604,11 @@ export default function Share({
               if (i >= 0) logs.source.expand(logs.samples[i], false, true);
             }}
           >
-            <option value={-1}>{source.label}</option>
+            <option value={-1}>
+              {source.label === "Split summary" && logs.samples.length === 2
+                ? "Both splits"
+                : source.label}
+            </option>
             {logs.samples.map((x, i) => (
               <option key={i} value={i}>
                 {x.label} · Game log
@@ -480,7 +618,7 @@ export default function Share({
         </label>
       )}
       {loaded?.view?.venue && (
-        <label>
+        <label className="limitScope">
           <input
             type="checkbox"
             checked={filtered}
@@ -489,25 +627,24 @@ export default function Share({
           Only {loaded.view.venue} games (local filter)
         </label>
       )}
-      {sample && logs && !logs.logOnly && !loaded?.games ? (
-        <LogProgress
-          item={sample}
-          source={logs.source}
-          refresh={logs.refresh}
-        />
-      ) : (
-        <Selection
-          key={String(index) + chosen.label}
-          {...chosen}
-          wording={wording}
-        />
-      )}
-      <hr />
-      {english ? (
-        <CopyButton label="Copy search" text={english} />
-      ) : (
-        <CopyButton label="Copy summary" text={wording} />
-      )}
+    </>
+  );
+  const links = (
+    <>
+      <CopyButton
+        icon={<Icon name="copy" size={16} />}
+        label="Copy search"
+        text={english || definitionText(result.request)}
+      />
+      <small>
+        Paste in NBA Tools to run the search again. Save the image to keep this
+        result.
+      </small>
+    </>
+  );
+  const files = (
+    <>
+      {!english && <CopyButton label="Copy summary" text={wording} />}
       <CopyButton
         label="Copy definition"
         text={definitionText(result.request)}
@@ -526,6 +663,38 @@ export default function Share({
         <summary>Original page</summary>
         <PageActions result={result} />
       </details>
-    </section>
+    </>
+  );
+  return (
+    <Sheet
+      title="Share answer"
+      close={close}
+      action="Close"
+      className="shareSheet"
+    >
+      <div className="sheetBody">
+        {sample && logs && !logs.logOnly && !loaded?.games ? (
+          <>
+            {include}
+            <LogProgress
+              item={sample}
+              source={logs.source}
+              refresh={logs.refresh}
+            />
+          </>
+        ) : (
+          <Selection
+            key={String(index) + chosen.label}
+            {...chosen}
+            wording={wording}
+            include={include}
+            links={links}
+            files={files}
+            scope={scope}
+            choose={setScope}
+          />
+        )}
+      </div>
+    </Sheet>
   );
 }

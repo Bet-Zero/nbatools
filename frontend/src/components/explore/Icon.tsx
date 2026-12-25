@@ -1,4 +1,6 @@
 const paths = {
+  download: "M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6",
+  copy: "M8 8h12v13H8zM4 16V3h12",
   player: "M16.5 7a4.5 4.5 0 1 1-9 0 4.5 4.5 0 1 1 9 0M5 22v-2q0-5 7-5t7 5v2",
   team: "M12 2 3 5v6q0 6 9 11 9-5 9-11V5Z",
   leaders: "M2 21h20M4 21V9h5v12M9 9V4h6v17m0-9h5v9",

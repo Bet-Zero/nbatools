@@ -1,9 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "../design-system";
 import styles from "./CopyButton.module.css";
 
 interface Props {
   text: string | (() => string);
+  icon?: ReactNode;
   label?: string;
   className?: string;
   variant?: "default" | "share";
@@ -14,6 +21,7 @@ type CopyStatus = "idle" | "copied" | "failed";
 export default function CopyButton({
   text,
   label = "Copy",
+  icon,
   className = "",
   variant = "default",
 }: Props) {
@@ -43,7 +51,10 @@ export default function CopyButton({
     textarea.style.position = "fixed";
     textarea.style.opacity = "0";
     textarea.setAttribute("readonly", "");
-    document.body.appendChild(textarea);
+    // Content outside a native modal is inert, including a temporary
+    // clipboard control. Preserve keyboard focus when using the fallback.
+    const before = document.activeElement;
+    (before?.closest("dialog[open]") ?? document.body).appendChild(textarea);
     textarea.select();
 
     try {
@@ -51,7 +62,8 @@ export default function CopyButton({
     } catch {
       return false;
     } finally {
-      document.body.removeChild(textarea);
+      textarea.remove();
+      if (before instanceof HTMLElement) before.focus({ preventScroll: true });
     }
   }, []);
 
@@ -96,6 +108,7 @@ export default function CopyButton({
         size="sm"
         variant="secondary"
       >
+        {!copied && !failed && icon}
         {buttonLabel}
       </Button>
       <span className={styles.feedback} role="status">

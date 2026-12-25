@@ -598,56 +598,6 @@
   }
 }
 
-/* Share preview and export surface */
-.share.subpanel {
-  border: 0;
-  border-top: 1px solid var(--line);
-  border-radius: 0;
-  margin: 0;
-}
-.share small,
-.share strong {
-  display: block;
-  margin: 8px 0;
-}
-.share input[type="number"] {
-  width: 66px;
-}
-.share :is(button, summary, a) {
-  cursor: pointer;
-  color: var(--ink);
-  padding: 7px;
-}
-.share .checks {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.share .checks label {
-  margin: 0;
-}
-.share hr {
-  border: 0;
-  border-top: 1px solid var(--line);
-  margin: 6px 0;
-}
-.preview {
-  margin: 10px 0;
-  padding: 6px;
-  border-radius: 14px;
-  background: var(--bg-page);
-}
-.preview img {
-  width: 100%;
-  display: block;
-}
-.preview a {
-  display: inline-block;
-  min-height: 44px;
-}
-.preview button {
-  font-size: 1.125rem;
-}
 .exportRoot {
   color: var(--text-primary);
 }
