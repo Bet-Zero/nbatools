@@ -187,6 +187,67 @@ def test_shared_sample_across_views(boxes):
         assert row.value == row.sample.average
 
 
+def test_explicit_measures_from_english_and_replayed_edits_use_the_same_winning_games(boxes):
+    """Determine each denominator directly from player credits and the winning team."""
+    from nbatools.http.search import run_search
+
+    players, winners = boxes
+    appearances = {
+        (p["game_id"], p["team_id"])
+        for p in players
+        if int(p["player_id"]) == 203954 and float(p["minutes"]) > 0
+    }
+    wins = [
+        p
+        for p in players
+        if int(p["player_id"]) == MAXEY
+        and float(p["minutes"]) > 0
+        and winners[p["game_id"]] == p["team_id"]
+    ]
+    suffix = " without Embiid in wins in 2025-26"
+    status, start = run_search("/query", {"query": "Maxey total points" + suffix})
+    assert status == 200
+    base = start["result"]
+    assert base["request"]["calculation"] == "total"
+    for words, keys in [
+        ("assists per game", ["avg_ast"]),
+        ("total points and APG", ["total_pts", "avg_ast"]),
+        ("total points, PPG, 3P%, FTA/FGA", ["total_pts", "avg_pts", "fg3_pct", "fta_rate"]),
+    ]:
+        status, direct = run_search("/query", {"query": "Maxey " + words + suffix})
+        assert status == 200
+        changed = dict(base["request"], metric="ast", calculation="average")
+        if len(keys) > 1:
+            changed = dict(base["request"], analysis=dict(version="1", measures=keys))
+        status, replay = run_search(
+            "/structured-query", dict(request=changed, generation=base["generation"])
+        )
+        assert status == 200
+        assert replay["result"]["request"] == direct["result"]["request"]
+        for present in (False, True):
+            selected = [p for p in wins if ((p["game_id"], p["team_id"]) in appearances) == present]
+            totals = {
+                k: sum(int(p[k]) for p in selected)
+                for k in ("pts", "ast", "fg3m", "fg3a", "fta", "fga")
+            }
+            n = len(selected)
+            expected = dict(
+                total_pts=totals["pts"],
+                avg_ast=totals["ast"] / n,
+                avg_pts=totals["pts"] / n,
+                fg3_pct=totals["fg3m"] / totals["fg3a"],
+                fta_rate=totals["fta"] / totals["fga"],
+            )
+            for result in [direct["result"], replay["result"]]:
+                side = result["counterpart"] if present else result
+                (row,) = side["rows"]
+                assert row["sample"]["performances"] == n
+                assert set(row["game_ids"]) == {p["game_id"] for p in selected}
+                assert row["value"] == expected[keys[0]]
+                if len(keys) > 1:
+                    assert row["values"] == {k: expected[k] for k in keys}
+
+
 def test_windows_against_retained_extract():
     fixture = Path(__file__).parents[1] / "fixtures/verified/jokic_2023-24.csv"
     games = list(read(fixture))
