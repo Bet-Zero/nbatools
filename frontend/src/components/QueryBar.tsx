@@ -235,7 +235,11 @@ const QueryBar = forwardRef<HTMLTextAreaElement, Props>(function QueryBar(
           }
           onFocus={(e) => {
             move(e.target.selectionStart);
-            open(suggestOnFocus);
+            // Restoring focus after Saved or a dialog must not look up names.
+            open(suggestOnFocus && !value.trim());
+          }}
+          onClick={() => {
+            if (value.trim() && !busy && !composing.current) open(true);
           }}
           onSelect={(e) => move(e.currentTarget.selectionStart)}
           onCompositionStart={() => {

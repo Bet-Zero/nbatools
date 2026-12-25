@@ -51,7 +51,7 @@ describe("Local drafts", () => {
   it("allows local drafts without an API connection", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Offline")));
     render(<App />);
-    expect(await screen.findByText("API offline")).toBeVisible();
+    expect(await screen.findByText("Search offline")).toBeVisible();
     expect(screen.getByLabelText("Ask an NBA question")).toBeEnabled();
   });
 });

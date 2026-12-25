@@ -51,7 +51,8 @@ interface Options {
 export default function useSearch({ restore, record, pageSize = 25 }: Options) {
   const [view, setView] = useState<Snapshot | null>(null);
   const [steps, setSteps] = useState<SearchStep[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<SearchInput>();
+  const busy = !!pending;
   const [failure, setFailure] = useState<Failure | null>(null);
   const active = useRef<AbortController | null>(null);
   const region = useRef<HTMLDivElement>(null);
@@ -62,7 +63,7 @@ export default function useSearch({ restore, record, pageSize = 25 }: Options) {
   function stop() {
     active.current?.abort();
     active.current = null;
-    setBusy(false);
+    setPending(undefined);
     setFailure(null);
   }
 
@@ -283,7 +284,7 @@ export default function useSearch({ restore, record, pageSize = 25 }: Options) {
     ).findIndex((button) => button === document.activeElement);
     stop();
     if (action === "shared") setView(null);
-    setBusy(true);
+    setPending(page);
     const controller = new AbortController();
     active.current = controller;
     const timer = window.setTimeout(() => controller.abort(), 22_000);
@@ -341,7 +342,7 @@ export default function useSearch({ restore, record, pageSize = 25 }: Options) {
       window.clearTimeout(timer);
       if (active.current === controller) {
         active.current = null;
-        setBusy(false);
+        setPending(undefined);
       }
     }
   }
@@ -404,6 +405,7 @@ export default function useSearch({ restore, record, pageSize = 25 }: Options) {
     current: view?.result,
     source: view?.source,
     busy,
+    pending,
     failure,
     region,
     controls,

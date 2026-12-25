@@ -321,3 +321,16 @@
   width: min(100%,840px);
   margin-inline:auto;
 }
+
+.previous {
+  width: min(100%, 772px);
+  display:flex;
+  justify-content:space-between;
+  align-items:baseline;
+  gap:10px;
+  margin: 0 auto;
+  color: var(--text-secondary);
+  font-size: .8125rem;
+}
+
+.previous strong { color: var(--text-primary); text-align:right; overflow-wrap:anywhere; }

@@ -19,9 +19,17 @@ interface Props {
   };
   onRetry: () => void;
   children?: ReactNode;
+  onReturn?: () => void;
+  attemptedStat?: string;
 }
 
-export default function SearchFailure({ issue, onRetry, children }: Props) {
+export default function SearchFailure({
+  issue,
+  onRetry,
+  onReturn,
+  attemptedStat,
+  children,
+}: Props) {
   if (
     !Object.hasOwn(titles, issue.code) ||
     issue.code === "generation_changed"
@@ -30,22 +38,29 @@ export default function SearchFailure({ issue, onRetry, children }: Props) {
       <ErrorBox
         message={issue.message}
         title={
-          issue.code === "network_error"
-            ? "Connection interrupted"
-            : issue.code === "rate_limited"
-              ? "Request limit reached"
-              : issue.code === "execution_timeout"
-                ? "Search timed out"
-                : issue.code === "generation_changed"
-                  ? "The data has been updated"
-                  : undefined
+          attemptedStat &&
+          (issue.code === "network_error" || issue.code === "execution_timeout")
+            ? "Couldn’t load " + attemptedStat
+            : issue.code === "network_error"
+              ? "Connection interrupted"
+              : issue.code === "rate_limited"
+                ? "Request limit reached"
+                : issue.code === "execution_timeout"
+                  ? "Search timed out"
+                  : issue.code === "generation_changed"
+                    ? "The data has been updated"
+                    : undefined
         }
         retryAt={issue.retryAt}
         onRetry={onRetry}
+        onReturn={onReturn}
         retryLabel={
           issue.code === "generation_changed"
             ? "Run again with latest data"
-            : "Retry"
+            : issue.code === "network_error" ||
+                issue.code === "execution_timeout"
+              ? "Try again"
+              : "Retry"
         }
       />
     );
@@ -70,6 +85,11 @@ export default function SearchFailure({ issue, onRetry, children }: Props) {
       </h2>
       <p>{issue.message}</p>
       {children}
+      {onReturn && (
+        <button className="notice" onClick={onReturn}>
+          Return to previous answer
+        </button>
+      )}
     </section>
   );
 }

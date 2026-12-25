@@ -11,9 +11,9 @@ import { definitionText, isDefinition } from "./lib/definitionText";
 import { Activity, useEffect, useRef, useState } from "react";
 import { fetchHealth } from "./api/client";
 import type { Question, SavedQuery } from "./api/savedQueryTypes";
-import { isStudy, type ResolvedRequest } from "./api/study";
+import { isStudy, type ResolvedRequest, type SearchResult } from "./api/study";
 import StudyBuilder from "./components/study/StudyBuilder";
-import type { SearchPage } from "./api/search";
+import type { SearchInput, SearchPage } from "./api/search";
 import { newStudy } from "./components/study/examples";
 import { PairEditor } from "./components/explore/PairEditor";
 import Board from "./components/explore/Board";
@@ -33,6 +33,7 @@ import SampleQueries from "./components/SampleQueries";
 import SavedQueries from "./components/SavedQueries";
 import SaveQueryDialog from "./components/SaveQueryDialog";
 import SearchFailure from "./components/SearchFailure";
+import { changedStat, statLabel } from "./components/searchProgress";
 import SearchForm from "./components/SearchForm";
 import { Badge, Button } from "./design-system";
 import useSavedQueries from "./hooks/useSavedQueries";
@@ -92,6 +93,7 @@ export default function App() {
     cancel,
     steps,
     busy,
+    pending,
     failure,
     region,
     controls,
@@ -444,7 +446,7 @@ export default function App() {
                 </button>
               ))}
             </nav>
-            {online === false && <Badge variant="danger">API offline</Badge>}
+            {online === false && <Badge variant="danger">Search offline</Badge>}
           </div>
         }
         status={
@@ -516,7 +518,7 @@ export default function App() {
                 actionLabel="Search"
               />
             )}
-            {!compact && !board && !research && (
+            {!busy && !compact && !board && !research && (
               <div className={styles.actions} data-home={!current && !builder}>
                 {!current && !builder && (
                   <button
@@ -961,10 +963,18 @@ export default function App() {
               ×
             </button>
           )}
-          {busy && <Pending prior={!!current} cancel={cancel} />}
-          {current && (busy || failure) && <strong>Previous answer</strong>}
+          {pending && (
+            <Pending prior={current} page={pending} cancel={cancel} />
+          )}
           {failure && (
-            <SearchFailure issue={failure} onRetry={retry}>
+            <SearchFailure
+              issue={failure}
+              attemptedStat={
+                current ? changedStat(failure.page, current.request) : undefined
+              }
+              onRetry={retry}
+              onReturn={current ? cancel : undefined}
+            >
               {!current &&
                 !builder &&
                 failure?.problem?.kind === "wording" &&
@@ -982,11 +992,7 @@ export default function App() {
                 )}
             </SearchFailure>
           )}
-          {current && failure && (
-            <button className="notice" onClick={cancel}>
-              Return to previous answer
-            </button>
-          )}
+          {current && failure && <Previous result={current} />}
           <Coverage.Provider value={coverage}>{answerView()}</Coverage.Provider>
         </div>
       </AppShell>
@@ -994,16 +1000,33 @@ export default function App() {
   );
 }
 
-function Pending({ prior, cancel }: { prior: boolean; cancel: () => void }) {
+function Pending({
+  prior,
+  page,
+  cancel,
+}: {
+  prior?: SearchResult | null;
+  page: SearchInput;
+  cancel: () => void;
+}) {
   const [show, reveal] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => reveal(true), 220);
     return () => clearTimeout(timer);
   }, []);
   return show ? (
-    <div className="pending">
-      {prior ? <span role="status">Updating answer…</span> : <Loading />}
-      <Button onClick={cancel}>Cancel</Button>
-    </div>
+    <>
+      <Loading prior={prior} page={page} cancel={cancel} />
+      {prior && <Previous result={prior} />}
+    </>
   ) : null;
+}
+
+function Previous({ result }: { result: SearchResult }) {
+  return (
+    <p className={styles.previous}>
+      <span>Previous answer</span>
+      <strong>{statLabel(result.request)}</strong>
+    </p>
+  );
 }

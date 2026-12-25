@@ -210,3 +210,32 @@ it("offers changes to the requested measure using only this competition's direct
     lookup.mockRestore();
   }
 });
+
+it("waits for an edit or click before looking up names in a restored draft", async () => {
+  const lookup = vi
+    .spyOn(await import("../../api/client"), "seasonIdentities")
+    .mockResolvedValue(data);
+  vi.useFakeTimers();
+  try {
+    render(
+      <QueryBar
+        value="Jamal Lee in 2025–26"
+        onChange={vi.fn()}
+        onSubmit={vi.fn()}
+        disabled={false}
+      />,
+    );
+    const input = screen.getByRole<HTMLTextAreaElement>("combobox");
+    input.setSelectionRange(input.value.length, input.value.length);
+    fireEvent.focus(input);
+    fireEvent.select(input);
+    await act(() => vi.advanceTimersByTimeAsync(800));
+    expect(lookup).not.toHaveBeenCalled();
+    fireEvent.click(input);
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    expect(lookup).toHaveBeenCalledExactlyOnceWith("2025-26", "Regular Season");
+  } finally {
+    vi.useRealTimers();
+    lookup.mockRestore();
+  }
+});

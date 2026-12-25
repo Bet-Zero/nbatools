@@ -866,14 +866,6 @@
 .stepList button:disabled {
   cursor: default;
 }
-.pending {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.875rem;
-}
-
 .stepList button[aria-current="step"]:disabled {
   opacity: 1;
   color: var(--ink);
