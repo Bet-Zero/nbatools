@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
@@ -29,16 +29,24 @@ describe("Local drafts", () => {
     expect(screen.getByRole("button", { name: "Guided search" })).toBeVisible();
     const draft = screen.getByLabelText("Ask an NBA question");
     expect(draft).toHaveValue("LeBron");
-    await user.clear(draft);
-    await user.type(draft, "Celtics record in 2024–25");
+    // Save the pasted draft before pausing for an intentional name lookup.
+    // The time to traverse the test DOM mustn't count as a pause in typing.
+    const save = screen.getByRole("button", { name: "Save query" });
+    fireEvent.change(draft, { target: { value: "Celtics record in 2024–25" } });
+    fireEvent.keyDown(draft, { key: "Escape" });
     expect(draft).toHaveValue("Celtics record in 2024–25");
-    await user.click(screen.getByRole("button", { name: "Save query" }));
+    await user.click(save);
     await user.type(screen.getByLabelText("Label"), "My Celtics question");
     await user.click(screen.getByRole("button", { name: "Save" }));
-    await user.clear(draft);
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await user.click(screen.getByRole("button", { name: "Clear query" }));
+    expect(draft).toHaveValue("");
+    await user.click(screen.getByRole("button", { name: "Saved" }));
+    await user.click(screen.getByLabelText("Manage My Celtics question"));
     await user.click(
       screen.getByRole("button", { name: /Load saved query into query bar/ }),
     );
+    await waitFor(() => expect(draft).toHaveFocus());
     expect(draft).toHaveValue("Celtics record in 2024–25");
     await waitFor(() =>
       expect(requests.mock.calls.map(([url]) => url)).toEqual([
