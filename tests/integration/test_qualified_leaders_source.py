@@ -1,5 +1,6 @@
 """Rebuild qualification populations and ranks from independent game records."""
 
+import json
 from collections import Counter
 from datetime import date
 from fractions import Fraction
@@ -40,7 +41,6 @@ def boxes(restored_data):
     raw = restored_data / "raw"
     player = pd.read_csv(raw / "player_game_stats" / REGULAR)
     played, unresolved = appearances(restored_data, "2025-26", player)
-    assert unresolved
     # Use scorer clocks only where compatible with the minute shown in the box.
     reports = pd.read_csv(raw / "player_game_availability" / REGULAR)
     official = reports[reports.source.str.startswith("nba_official_finalbox:")]
@@ -201,7 +201,12 @@ def test_games_keep_repeats_and_ties_across_pages(boxes):
     }
     board = search("Highest scoring games in 2025-26", 10)
     assert board["has_more"] and board["group_count"] == len(boxes)
-    assert board["excluded"] and not board["complete"]
+    # Later snapshots can confirm a short appearance through independent
+    # substitution evidence. Compare coverage to the source ledger either way.
+    unresolved = sum(boxes.attrs["optional"].values())
+    assert board["excluded"] == unresolved
+    assert board["complete"] == (unresolved == 0)
+    assert len(board.get("possible_entrants", [])) == unresolved
     limited = search("Top 10 scoring games in 2025-26", 4)
     rows = list(pages(limited))
     assert limited["complete"] and len(rows) == len(expected)
@@ -217,20 +222,35 @@ def test_leaderboard_changes_sample_only(restored_data, boxes):
     raw = restored_data / "raw"
     losses = boxes[~boxes.won]
     roster = pd.read_csv(raw / "rosters/2025-26.csv")
-    rookies = boxes[boxes.player_id.isin(roster[roster.experience_years.eq(0)].player_id)]
+    first_year = set(roster[roster.experience_years.eq(0)].player_id)
+    # Newer generations include NBA first-season evidence for players omitted
+    # from the team rosters. Only count them if they actually appeared.
+    if (restored_data / "metadata/roster-sources/historical-v1.json").is_file():
+        directory = json.loads((raw / "player_directory/playerindex-2027.json").read_bytes())
+        people = directory["resultSets"][0]
+        players = pd.DataFrame(people["rowSet"], columns=people["headers"])
+        newcomers = players[
+            players.FROM_YEAR.eq("2025") & ~players.PERSON_ID.isin(roster.player_id)
+        ]
+        first_year.update(newcomers.PERSON_ID)
+    rookies = boxes[boxes.player_id.isin(first_year)]
     roles = pd.read_csv(raw / "player_game_starter_roles" / REGULAR)
-    starts = roles[roles.role_source_trusted.eq(1) & roles.starter_flag.eq(1)]
+    trusted = roles[roles.role_source_trusted.eq(1)]
+    starts = trusted[trusted.starter_flag.eq(1)]
+    bench = trusted[trusted.starter_flag.eq(0)]
     for words, sample in (
         ("Scoring leaders", boxes),
         ("Scoring leaders in losses", losses),
         ("Rookie scoring leaders", rookies),
         ("Scoring leaders among starters", boxes.merge(starts[KEY], on=KEY, validate="1:1")),
+        ("Bench scoring leaders", boxes.merge(bench[KEY], on=KEY, validate="1:1")),
     ):
         means = sample.groupby("player_id").pts.mean()
         result = search(words + " 2025-26")
         assert result["unit"] == "PPG" and result["group_count"] == len(means)
         for row in result["rows"]:
             assert row["value"] == means[row["player_id"]]
+            assert row["sample"]["performances"] == sample.player_id.eq(row["player_id"]).sum()
             assert row["rank"] == 1 + (means > row["value"]).sum()
     totals = losses.groupby("player_id").pts.sum()
     first = search("Most points in losses 2025-26")["rows"][0]
