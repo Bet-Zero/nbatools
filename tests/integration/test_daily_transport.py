@@ -47,6 +47,40 @@ def fetch(path, destination, revision, **options):
     return {"bytes": len(BODY), "sha256": sha(BODY)}
 
 
+def test_private_checkpoint_compacts_every_tree_pin_without_losing_provenance(tmp_path):
+    from tools.daily_handoff import _cache_files
+
+    cache = SourceCache(tmp_path / "cache")
+    path, blob = SOURCE + BOX, git_blob(BODY)
+    for i in range(5):
+        cache.import_mirror(
+            BODY,
+            path=path,
+            blob=blob,
+            revision=str(i) * 40,
+            provenance=dict(basis="github_git_tree", **entry(BOX))
+            if i != 2
+            else dict(basis="github_git_tree", **entry(BOX), additional="preserve"),
+        )
+    original = json.loads(cache.path.read_bytes())
+    packed = dict(_cache_files(tmp_path, None))["cache/ledger.json"]
+    key = path + ":" + blob
+    encoded = json.loads(packed)
+    current = encoded["mirror"][key]
+    pins = current["tree_revisions"]
+    assert pins == [str(i) * 40 for i in (1, 3, 4)]
+    assert set(current["revision_provenance"]) == {"2" * 40}
+    assert len(packed) < len(cache.path.read_bytes())
+    cache.path.write_bytes(packed)
+    assert SourceCache(cache.root).data == original
+    assert dict(_cache_files(tmp_path, None))["cache/ledger.json"] == packed
+    for invalid in ([], None, ["bad"], ["0" * 40], ["2" * 40], pins * 2):
+        current["tree_revisions"] = invalid
+        cache.path.write_text(json.dumps(encoded))
+        with pytest.raises(ValueError):
+            SourceCache(cache.root)
+
+
 @pytest.mark.parametrize("failure", [requests.ReadTimeout(), TimeoutError(), KeyboardInterrupt()])
 def test_interrupted_daily_read_requires_new_run_and_retains_failed_attempt(
     tmp_path, monkeypatch, failure
@@ -79,7 +113,10 @@ def test_interrupted_daily_read_requires_new_run_and_retains_failed_attempt(
     assert stage_mirror(reloaded, plan)["completed"] == 0
 
 
-@pytest.mark.parametrize("failure", ["corrupt", "tls", "denied", "legacy", "outage", "lost"])
+@pytest.mark.parametrize(
+    "failure",
+    ["corrupt", "tls", "denied", "absent", "redirect", "unauthorized", "legacy", "outage", "lost"],
+)
 def test_only_interrupted_daily_transport_is_resumable(tmp_path, monkeypatch, failure):
     daily = DailyTransport()
     cache = SourceCache(tmp_path, daily=None if failure == "legacy" else daily)
@@ -92,7 +129,14 @@ def test_only_interrupted_daily_transport_is_resumable(tmp_path, monkeypatch, fa
         if failure == "tls":
             raise requests.exceptions.SSLError()
         response = requests.Response()
-        response.status_code = 403 if failure == "denied" else 503
+        response.status_code = {
+            "denied": 403,
+            "absent": 404,
+            "redirect": 302,
+            "unauthorized": 401,
+        }.get(failure, 503)
+        if failure == "redirect":
+            raise requests.HTTPError(response=response)
         response.raise_for_status()
 
     monkeypatch.setattr(transport, "fetch_capture", failed)
@@ -105,7 +149,7 @@ def test_only_interrupted_daily_transport_is_resumable(tmp_path, monkeypatch, fa
         cache.save()
     retry = SourceCache(tmp_path, daily=DailyTransport())
     monkeypatch.setattr(transport, "fetch_capture", fetch)
-    if failure in {"outage", "lost"}:
+    if failure in {"outage", "lost", "denied", "absent", "tls"}:
         assert stage_mirror(retry, plan)["completed"] == 1
     else:
         with pytest.raises(ValueError, match="diagnosis"):
@@ -147,6 +191,25 @@ def test_daily_budget_includes_metadata_core_and_shared_exact_box(tmp_path, monk
     assert daily.requests == 3 and daily.bytes == 4 + 2 * len(BODY)
 
 
+@pytest.mark.parametrize(
+    "error_type, hint, reason",
+    [
+        ("ReadTimeout", "connection", "transport"),
+        ("ValueError", "byte budget", "budget"),
+        ("ValueError", "schedule", "schedule"),
+        ("ValueError", "unrecognized", "source"),
+    ],
+)
+def test_failed_core_observation_never_relays_provider_text(
+    tmp_path, monkeypatch, error_type, hint, reason
+):
+    failed = dict(state="failed", error_type=error_type, error=hint + " Private provider text")
+    monkeypatch.setattr(daily_update, "acquire_mirror_core", lambda *a, **kw: failed)
+    with pytest.raises(daily_update.DailyEvidenceError) as caught:
+        daily_update._inputs(tmp_path, tmp_path, None, None, daily=DailyTransport())
+    assert caught.value.reason == reason and "Private" not in str(caught.value)
+
+
 def test_next_revision_can_advance_while_old_timeout_remains_auditable(tmp_path, monkeypatch):
     store = tmp_path / "isolated"
     old = {"generation_id": "seed", "published_at": "2026-12-12T09:00:00+00:00"}
@@ -180,17 +243,23 @@ def test_next_revision_can_advance_while_old_timeout_remains_auditable(tmp_path,
             games_due=dict(checked_at="2026-12-12T10:00:00+00:00"),
         )
 
+    completed = []
+
     def prepare(work, stage, previous, checked, cache, inventory, report, *, capture, renewal):
         assert not renewal.replay
         capture(SOURCE + BOX, work / "exact", REVISION, direct_200=True, max_body_bytes=100_000)
         assert renewal.read(BOX) == BODY and cache.daily.requests == 4
         assert cache.data["attempts"].items() >= earlier.data["attempts"].items()
-        raise ValueError("Stop after transport")
+        completed.append(True)
+        report["added_game_ids"] = ["0022600001"]
+        raise ValueError("Stop after transport. Private provider text")
 
     monkeypatch.setattr(daily_update, "acquire_mirror_core", acquire)
     monkeypatch.setattr(daily_update, "prepare_candidate", prepare)
-    with pytest.raises(ValueError, match="Stop after transport"):
+    with pytest.raises(daily_update.GameRecoveryError, match="0022600001") as caught:
         daily_update._advance(store, "c" * 40, tmp_path / "work", old, None, None)
+    assert completed == [True]
+    assert caught.value.reason == "qualification" and "Private" not in str(caught.value)
 
 
 @pytest.mark.parametrize("limit", ["requests", "bytes", "seconds"])
@@ -293,3 +362,74 @@ def test_box_only_replay_checks_prior_inventory_and_requires_changed_original(
     current["entries"]["boxscoretraditionalv3"].clear()
     with pytest.raises(ValueError, match="disappeared"):
         check("disappeared")
+
+
+@pytest.mark.parametrize("kind", ["SSLError", "HTTPError"])
+def test_predecessor_daily_failed_get_must_fetch_and_validate_again(tmp_path, monkeypatch, kind):
+    cache = SourceCache(tmp_path, daily=DailyTransport())
+    plan = mirror_delta(cache, inventory(BOX), ["0022600001"])
+    job = plan["jobs"][0]
+    key = job["path"] + ":" + job["blob"]
+    previous = dict(
+        job,
+        state="failed",
+        daily_run=cache.daily.run_id,
+        error_type=kind,
+        started_at="2026-12-23T00:00:00+00:00",
+    )
+    cache.data["attempts"][key] = previous
+    cache.save()
+    with pytest.raises(ValueError, match="diagnosis"):
+        cache.require_transport_unblocked()
+    fresh = SourceCache(tmp_path, daily=DailyTransport())
+    monkeypatch.setattr(transport, "fetch_capture", fetch)
+    assert stage_mirror(fresh, plan)["completed"] == 1
+    assert fresh.daily.requests == 1 and fresh.daily.bytes == len(BODY)
+    assert fresh.data["daily_interruptions"] == [previous]
+    assert fresh.read(fresh.data["mirror"][key]) == BODY
+
+
+@pytest.mark.parametrize("status,reason", [(403, "denied"), (404, "source"), ("tls", "tls")])
+def test_core_owner_reason_omits_private_provider_error(tmp_path, monkeypatch, status, reason):
+    def down(*args, **kwargs):
+        if status == "tls":
+            raise requests.exceptions.SSLError("PRIVATE")
+        response = requests.Response()
+        response.status_code = status
+        raise requests.HTTPError("PRIVATE", response=response)
+
+    monkeypatch.setattr(cloud_refresh, "discover_mirror", down)
+    with pytest.raises(daily_update.DailyEvidenceError) as err:
+        daily_update._inputs(tmp_path, tmp_path, None, None, daily=DailyTransport())
+    assert err.value.reason == reason
+    assert "PRIVATE" not in (tmp_path / "observation/core-observation.json").read_text()
+
+
+def test_denial_then_changed_bytes_keep_integrity_hold(tmp_path, monkeypatch):
+    calls = []
+
+    def read(path, destination, revision, **opts):
+        calls.append((path, revision))
+        if len(calls) <= 3:
+            response = requests.Response()
+            response.status_code = 403
+            raise requests.HTTPError(response=response)
+        destination.write_bytes(b"[]")
+        return {}
+
+    monkeypatch.setattr(transport, "fetch_capture", read)
+    for slot in range(3):
+        cache = SourceCache(tmp_path, daily=DailyTransport())
+        plan = mirror_delta(cache, inventory(BOX), ["0022600001"])
+        with pytest.raises(requests.HTTPError):
+            stage_mirror(cache, plan)
+        with pytest.raises(ValueError, match="diagnosis"):
+            stage_mirror(cache, plan)
+        assert not cache.data["mirror"] and cache.daily.requests == 1 and len(calls) == slot + 1
+    with pytest.raises(ValueError, match="identity"):
+        stage_mirror(SourceCache(tmp_path, daily=DailyTransport()), plan)
+    later = SourceCache(tmp_path, daily=DailyTransport())
+    with pytest.raises(ValueError, match="diagnosis"):
+        stage_mirror(later, plan)
+    assert later.daily.requests == 0 and not later.data["mirror"]
+    assert calls == [(SOURCE + BOX, REVISION)] * 4

@@ -114,6 +114,20 @@ def test_current_rookies_and_traded_players_require_actual_evidence():
     for history in ({11, 12, 13}, {12}):
         with pytest.raises(ValueError, match="Rookie"):
             season_roster(roster, directory, players, history, 2026)
+    equivalent = roster.iloc[[1]].assign(experience_years=["0"])
+    moved = equivalent.assign(team_id=7, team_abbr="X")
+    multi = pd.concat([roster, equivalent, moved])
+    traded = season_roster(multi, directory, players, {12, 13}, 2026)
+    assert len(traded) == 4
+    assert set(traded.loc[traded.player_id.eq(11), "team_id"]) == {7, 9}
+    with pytest.raises(ValueError):
+        season_roster(
+            pd.concat([roster, moved.assign(experience_years=1)]),
+            directory,
+            players,
+            {12, 13},
+            2026,
+        )
 
 
 def test_departed_rookie_requires_verified_exp_from_the_same_season():

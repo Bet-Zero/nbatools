@@ -333,7 +333,9 @@ def capture_proof(store, bundle, checked, *, prior=None, replay=False):
     """Reopen the retained originals, including Git blob identity and exact game boxes."""
     cache = SourceCache(store / "cache")
     inventory = read(bundle / "inventory.json")
-    observed, schedule, _, _, _ = _inspect_mirror_core(cache, inventory, checked_at=checked)
+    observed, schedule, _, teams, players = _inspect_mirror_core(
+        cache, inventory, checked_at=checked
+    )
     observation = read(bundle / "core-observation.json")
     if (
         observation["state"] != "core_observed"
@@ -348,13 +350,19 @@ def capture_proof(store, bundle, checked, *, prior=None, replay=False):
     revision = inventory["revision"]
     changes = {}
     if (bundle / "supplements").is_dir():
-        from tools.daily_supplements import retained_inputs
+        from tools.daily_supplements import _index, missing_boxes, retained_inputs
 
         if prior is None:
             raise ValueError("Missing predecessor for the current-season source comparison")
         changes["capture_mode"] = capture_mode(inventory, replay)
+        audit = bundle / "player-check.json"
         changes["supplements"] = retained_inputs(
-            bundle / "supplements", inventory, replay=replay, cache=cache, prior=prior
+            bundle / "supplements",
+            inventory,
+            replay=replay,
+            cache=cache,
+            prior=prior,
+            carried=read(audit).get("carried") if audit.is_file() else None,
         )
     prior_schedule = bundle / f"raw/schedule/{SUFFIX}.csv"
     if prior is not None or prior_schedule.exists():
@@ -377,6 +385,64 @@ def capture_proof(store, bundle, checked, *, prior=None, replay=False):
             changes["added_game_ids"] = added_finals(before, schedule)
         elif not changes.get("rescheduled_games"):
             raise ValueError("Prior schedule supplied without a verified replacement")
+    if (bundle / "service-history.json").exists():
+        from tools.daily_service import verify
+
+        changes["historical_rosters"] = read(bundle / "service-history.json")
+        verify(cache, changes["historical_rosters"], checked)
+    verification = bundle / "player-check.json"
+    if (bundle / "recovery").exists() or verification.exists():
+        from tools.daily_reconciliation import Recovery, classify, plan
+
+        def retained(name):
+            expected = changes["supplements"][name]
+            data = (bundle / "supplements" / name).read_bytes()
+            if sha(data) != expected:
+                raise ValueError("Recovery source has changed")
+            return data
+
+        review = None
+        if verification.exists():
+            name = f"raw/player_game_stats/{SUFFIX}.csv"
+            (row,) = [d for d in prior["validation"]["datasets"] if d["path"] == name]
+            if digest(bundle / name) != row["file_sha256"]:
+                raise ValueError("Changed earlier player evidence")
+            original = read_table(bundle, "player_game_stats").set_index(
+                ["game_id", "team_id", "player_id"]
+            )
+            expected = read(verification)
+            games, review = plan(
+                teams,
+                players,
+                prior,
+                retained,
+                changes["added_game_ids"],
+                prior_player=original,
+                schedule=schedule,
+                changed=expected["checked"],
+            )
+            review.carried = expected.get("carried", {})
+            review.historical_boxes = {
+                name.split("/")[-1][:-5]: rev
+                for name, (rev, _) in missing_boxes(_index(inventory), prior).items()
+            }
+            if review.record() != expected:
+                raise ValueError("Changed player verification")
+            changes["player_check"] = expected
+        else:
+            games = classify(teams, players, changes["added_game_ids"], prior, retained)
+        if games or (bundle / "recovery").exists():
+            changes["recovery"] = Recovery(
+                teams,
+                players,
+                retained,
+                prior,
+                bundle / "recovery",
+                revision,
+                checked,
+                games,
+                review=review,
+            ).ledger
     boxes = {}
     for path in bundle.glob("box-*.json"):
         game = path.stem[4:]
@@ -415,12 +481,15 @@ def added_finals(previous_schedule, current_schedule):
 def retain_proof(store, work, observation, checked, *, previous_slice=None, replay=False):
     bundle = work / "captures"
     bundle.mkdir()
+    if (work / "recovery").is_dir():
+        (work / "recovery").rename(bundle / "recovery")
     if (work / "supplements").is_dir():
         (work / "supplements").rename(bundle / "supplements")
     for path in (
         observation / "inventory.json",
         observation / "core-observation.json",
         *work.glob("box-*.json"),
+        *work.glob("service-history.json"),
     ):
         shutil.copyfile(path, bundle / path.name)
     prior = None
@@ -429,6 +498,11 @@ def retain_proof(store, work, observation, checked, *, previous_slice=None, repl
         name = f"raw/schedule/{SUFFIX}.csv"
         (bundle / name).parent.mkdir(parents=True)
         shutil.copyfile(previous_slice / name, bundle / name)
+        if (work / "player-check.json").exists():
+            shutil.copyfile(work / "player-check.json", bundle / "player-check.json")
+            name = f"raw/player_game_stats/{SUFFIX}.csv"
+            (bundle / name).parent.mkdir()
+            shutil.copyfile(previous_slice / name, bundle / name)
     proof = capture_proof(store, bundle, checked, prior=prior, replay=replay)
     dest = store / "captures" / proof
     dest.parent.mkdir(exist_ok=True)
@@ -502,13 +576,16 @@ def verified_active(store, code, *, pointer=None, verify_tree=True):
     return verified_state(store, code, pointer=pointer, verify_tree=verify_tree)[0]
 
 
-def verified_state(store, code, *, pointer=None, verify_tree=True):
+def verified_state(store, code, *, pointer=None, verify_tree=True, repair=None):
     """Verify the complete receipt chain to the reviewed seed and re-open active evidence."""
+    from tools.daily_migration import receipt_code, require_boundary
+
     if pointer is None:
         pointer = read(store / POINTER)
     if "pending_rollback" in pointer:
         raise ValueError("Interrupted switch. Verify the prior version with recover-pending.")
     current = pointer
+    checkout = code
     active_receipt = active_authority = None
     require_hosted = False
     seen = set()
@@ -521,6 +598,9 @@ def verified_state(store, code, *, pointer=None, verify_tree=True):
         if not SHA.fullmatch(key) or key in seen:
             raise ValueError("Invalid or cyclic receipt chain")
         seen.add(key)
+        # Cross the reviewed boundary once, working backwards. A receipt's
+        # self-declared workflow SHA never selects the verifier.
+        code = receipt_code(code, key)
         receipt = read(store / "receipts" / f"{key}.json")
         if encode(publication_pointer(receipt)) != encode(current):
             raise ValueError("Pointer differs from its receipt")
@@ -542,6 +622,10 @@ def verified_state(store, code, *, pointer=None, verify_tree=True):
         if current is pointer:
             # Recheck full external bodies for the active generation only. Older
             # links are pinned by their successor and their retained receipts.
+            if repair is not None and "recovery" in receipt["observation"]:
+                from tools.recovery_sources import restore_missing
+
+                restore_missing(store / "captures" / captured, receipt["observation"], repair)
             prior = (
                 json.loads(receipt["base_slice"])
                 if {"supplements", "rescheduled_games"} & receipt["observation"].keys()
@@ -577,6 +661,7 @@ def verified_state(store, code, *, pointer=None, verify_tree=True):
         if current is pointer:
             active_receipt, active_authority = receipt, authority
         current = previous
+    require_boundary(checkout, seen, current["receipt_sha256"])
     if encode(current) != encode(
         previous_pointer(store, {"base_receipt_sha256": current["receipt_sha256"]})
     ):

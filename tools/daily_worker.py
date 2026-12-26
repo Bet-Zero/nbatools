@@ -93,8 +93,10 @@ def _record(root, vault, directory, saved, *, authority=None, hosted=False):
 
 
 def _commit(vault, before, head):
-    if before is not None and "initialized_at" in before:
-        head["initialized_at"] = before["initialized_at"]
+    if before is not None:
+        for key in ("initialized_at", "lineage_sha256"):
+            if key in before:
+                head[key] = before[key]
     store._write_local_pointer_atomic(
         vault / HEAD,
         store.encode(head),
@@ -172,6 +174,9 @@ def _attach(root, final, authority):
 
 
 def _load(root, vault, head, *, scheduled):
+    from tools.daily_migration import check_vault
+
+    check_vault(vault, head)
     if (
         head["code_sha"] != store.code_revision()
         or not re.fullmatch("initial|[a-f0-9]{32}", head["directory"])
@@ -361,7 +366,10 @@ def run(root, vault, task, *, at=None, replay=None, exact=None, scheduled=None):
             raise ValueError("Scheduled updates cannot consume replay parameters")
         scheduled.authorize(store.code_revision(), task)
     with _local_pointer_lock(vault / "job"):
+        from tools.daily_migration import check_vault
+
         head = store.read(vault / HEAD)
+        check_vault(vault, head)  # Before any interrupted remote transaction is examined.
         if "transaction" in head and task != "update":
             raise ValueError("An interrupted switch requires the protected update worker")
         head = _reconcile(root, vault, head, scheduled)

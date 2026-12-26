@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import json
 import re
-from collections import Counter, defaultdict
+from collections import Counter
 
 from tools.period_event_evidence import (
     _alias,
     event_clock,
     period_facts,
+    player_aliases,
     require,
     same_clock_score_evidence,
 )
@@ -96,16 +97,14 @@ def count_events(raw, whole_raw):
         starts == ends == set(range(1, rows[-1]["period"] + 1)),
         "Count event period coverage incomplete",
     )
-    aliases = defaultdict(set)
-    identities = set()
-    for tid, team in teams.items():
-        for p in team["players"]:
-            pid = p["personId"]
-            identities.add((tid, pid))
-            for family in (p["familyName"], re.sub(r"\s+Jr\.?$", "", p["familyName"])):
-                aliases[tid, _alias(family)].add(pid)
-                for n in range(1, len(p["firstName"]) + 1):
-                    aliases[tid, _alias(p["firstName"][:n] + " " + family)].add(pid)
+    counts, evidence = literal_credits(rows, teams)
+    return counts, evidence, facts
+
+
+def literal_credits(rows, teams, *, exact_suffix=False, heave_blocks=None):
+    """Extract paired credits only. Callers must separately prove period coverage."""
+    aliases = {tid: player_aliases(team, exact_suffix=exact_suffix) for tid, team in teams.items()}
+    identities = {(tid, p["personId"]) for tid, team in teams.items() for p in team["players"]}
     counts, evidence = Counter(), []
     last_shot = None
     for index, r in enumerate(rows):
@@ -144,6 +143,16 @@ def count_events(raw, whole_raw):
             require(last_shot["teamId"] in teams, "Missed shot lacks paired team")
             updates = {"oreb" if last_shot["teamId"] == tid else "dreb": 1, "reb": 1}
             link = last_shot["actionId"]
+        elif kind == "" and heave_blocks and r["actionId"] in heave_blocks:
+            # Some team attempts carry an explicit named block, without IDs.
+            # Only the daily verifier supplies a paired, on-court credit.
+            credit = heave_blocks[r["actionId"]]
+            tid, pid, link = credit["team_id"], credit["player_id"], credit["paired_action"]
+            require(
+                credit["ordinal"] == 1 + sum(counts[p, tid, pid, "blk"] for p in range(1, q + 1)),
+                "Block ordinal differs",
+            )
+            updates = {"blk": 1}
         elif kind == "" and (" STEAL " in desc or " BLOCK " in desc):
             column, paired = ("stl", "Turnover") if " STEAL " in desc else ("blk", "Missed Shot")
             matches = [
@@ -177,7 +186,7 @@ def count_events(raw, whole_raw):
         if kind == "Made Shot":
             match = re.search(r"\(([^()]+) \d+ AST\)", desc)
             if match:
-                choices = aliases[tid, _alias(match[1])]
+                choices = aliases[tid][_alias(match[1])]
                 require(len(choices) == 1, "Assist name lacks unique literal identity")
                 actor = next(iter(choices))
                 counts[q, tid, actor, "ast"] += 1
@@ -195,4 +204,4 @@ def count_events(raw, whole_raw):
             require("AST" not in desc or match is not None, "Unparsed assist credit")
         if kind in ("Made Shot", "Missed Shot", "Free Throw", "Heave"):
             last_shot = r
-    return counts, evidence, facts
+    return counts, evidence
