@@ -76,8 +76,14 @@ export function studyMeasures(r: StudyResult) {
     ...formulas.map((m) => m.id),
   ];
   const paired = main && ["difference", "change", "share"].includes(main.op);
-  const preferred =
-    paired && operands.length === 2
+  const preferred = attendance
+    ? [
+        attendance.rate,
+        attendance.missed,
+        attendance.played,
+        attendance.eligible,
+      ]
+    : paired && operands.length === 2
       ? [main.id, ...operands, ...outputs]
       : outputs;
   const ordered = [
