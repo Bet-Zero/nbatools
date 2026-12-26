@@ -301,7 +301,10 @@ it("resumes each unfinished draft when switching between search modes", async ()
   const compare = () =>
     user.click(screen.getByRole("button", { name: "Compare & calculate" }));
   await user.click(screen.getByRole("button", { name: "Team matchups" }));
-  const firstSeason = () => screen.findByRole("combobox", { name: "First season" });
+  // Matchups and Compare are both loaded on first use. Wait for the
+  // actual labelled control in each editor before changing its draft.
+  const firstSeason = () =>
+    screen.findByRole("combobox", { name: "First season" }, { timeout: 4000 });
   await user.selectOptions(await firstSeason(), "2021-22");
   await compare();
   const example = await screen.findByRole(
@@ -318,8 +321,9 @@ it("resumes each unfinished draft when switching between search modes", async ()
   expect(screen.getByLabelText("Ask an NBA question")).toHaveValue("Luka in");
   expect(screen.queryByRole("form", { name: "Build a search" })).toBeNull();
   await user.click(screen.getByRole("button", { name: "Guided search" }));
-  await user.click(screen.getByText("Advanced research"));
-  await user.click(screen.getByRole("button", { name: "Game builder" }));
+  const advanced = screen.getByText("Advanced research").closest("details")!;
+  expect(advanced).toHaveAttribute("open");
+  await user.click(within(advanced).getByRole("button", { name: "Game builder" }));
   expect(screen.getByRole("combobox", { name: "Season" })).toHaveValue(
     "2024-25",
   );
