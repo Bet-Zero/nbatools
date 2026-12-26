@@ -204,6 +204,9 @@ class DailyEvidenceError(ValueError):
         "service": "Official roster or player service evidence is missing or inconsistent.",
         "schedule": "Official schedule, final status or source time is incomplete.",
         "source": "Required game evidence is missing or could not be verified.",
+        "tls": "Archive TLS verification failed. Check the secure connection if this persists.",
+        "denied": "Archive access was denied. Check provider access if this persists.",
+        "integrity": "Archive verification is blocked. Inspect the pinned source and cache.",
         "transport": "Archive access was interrupted. Retry with the retained verified downloads.",
         "schema": "The archived response format or source identity needs verification.",
         "qualification": "The rebuilt datasets or their retained proofs failed verification.",
@@ -238,12 +241,22 @@ def diagnostic(exc, fallback):
     if isinstance(exc, DailyEvidenceError):
         return exc.reason
     if isinstance(exc, (requests.RequestException, TimeoutError)):
-        if getattr(getattr(exc, "response", None), "status_code", None) == 404:
+        if isinstance(exc, requests.exceptions.SSLError):
+            return "tls"
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        if status in (401, 403):
+            return "denied"
+        if status == 404:
             return "source"
         return "transport"
     # Never emit provider text, even when a local validator included it.
     message = str(exc).lower()
     for code, words in {
+        "integrity": (
+            "requires explicit cloud diagnosis",
+            "pinned current-season archive identity differs",
+            "differs from pinned inventory size",
+        ),
         "budget": ("budget", "limit"),
         "schedule": ("schedule", "predates", "source capture clocks"),
         "service": ("roster", "service year", "rookie"),

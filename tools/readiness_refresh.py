@@ -345,6 +345,25 @@ def _interrupted(exc):
     )
 
 
+def _later_daily_read(attempt):
+    """Only an interrupted pinned GET can be retried in a different daily run."""
+    if attempt["state"] == "started":
+        return True
+    if attempt["state"] != "failed" or attempt.get("validation_failed"):
+        return False
+    if attempt.get("interrupted") is True:
+        return True
+    # Old daily checkpoints recorded only the exception class. In fetch_capture
+    # HTTPError and SSLError occur before any body is admitted. Never reuse
+    # that response. A new direct, authenticated-as-before GET must pass every
+    # check. New checkpoints distinguish denials from protocol errors.
+    kind = attempt.get("error_type")
+    return kind == "SSLError" or (
+        kind == "HTTPError"
+        and ("http_status" not in attempt or attempt["http_status"] in (403, 404))
+    )
+
+
 class SourceCache:
     """One writer; immutable bodies with atomic ledger updates and hash reentry."""
 
@@ -447,11 +466,12 @@ class SourceCache:
             and isinstance(run, str)
             and re.fullmatch("[0-9a-f]{32}", run)
             and run != self.daily.run_id
+            and PATH.fullmatch(attempt.get("path", ""))
+            and re.fullmatch("[0-9a-f]{40}", attempt.get("blob", ""))
+            and re.fullmatch("[0-9a-f]{40}", attempt.get("revision", ""))
+            and _valid_mirror_size(attempt["path"], attempt.get("bytes"))
             and key == attempt["path"] + ":" + attempt["blob"]
-            and (
-                attempt["state"] == "started"
-                or (attempt["state"] == "failed" and attempt.get("interrupted") is True)
-            )
+            and _later_daily_read(attempt)
         )
 
     def unresolved_transport_blocks(self):
@@ -1521,8 +1541,13 @@ def stage_mirror(
             attempt["state"] = "completed"
             completed += 1
         except BaseException as exc:
-            if cache.daily and attempt["state"] == "started" and _interrupted(exc):
-                attempt["interrupted"] = True
+            if cache.daily:
+                if isinstance(exc, requests.HTTPError):
+                    attempt["http_status"] = getattr(exc.response, "status_code", None)
+                if attempt["state"] == "started" and _interrupted(exc):
+                    attempt["interrupted"] = True
+                if attempt["state"] == "validating":
+                    attempt["validation_failed"] = True
             attempt.update(state="failed", error_type=type(exc).__name__)
             cache.save()
             raise

@@ -82,6 +82,12 @@ def _inputs(store, work, replay, exact, *, current=False, daily):
             )
 
     if record.get("state") != "core_observed":
+        if record.get("error_type") == "SSLError":
+            raise DailyEvidenceError("tls")
+        if record.get("http_status") in (401, 403):
+            raise DailyEvidenceError("denied")
+        if record.get("http_status") == 404:
+            raise DailyEvidenceError("source")
         transport_errors = {
             "RequestException",
             "HTTPError",

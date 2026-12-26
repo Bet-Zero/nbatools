@@ -333,6 +333,7 @@ For each release preserve the earlier lineage, original checkout, vault and
 rollback generation. A migrated worker requires a separately reviewed scheduler
 pinning both `REVIEWED_CODE` and `APPROVED_LINEAGE_SHA256`. Verify that the
 private copy of `lineage.json` matches this independent approval before use.
+Follow [the installation procedure](#install-a-reviewed-worker-migration).
 Unchanged inputs produce no publication.
 
 In the daily update report, `renewal.context.unknown_service_years`
@@ -345,6 +346,10 @@ In project Actions, the daily updater uses the job's
 read-only token for pinned GitHub metadata and recovery contents requests.
 This avoids the shared anonymous quota. Raw files and local runs still use
 public reads. A denied request stops the run without switching credentials.
+A pinned daily archive read that fails with HTTP 403, HTTP 404 or a TLS
+error waits for a later scheduled slot. Each attempt still requires a secure
+connection, a direct response and the pinned size and Git blob. Repeated
+failures need provider or access diagnosis. Keep the ledger and TLS checks intact.
 
 Per acquisition, allow at most 64 requests, 32 MB and 600 seconds including
 metadata and ranged reads. A transient read may retry once within those caps.
@@ -515,6 +520,15 @@ a run. Disable daily maintenance in Actions if a release is unsafe. A stopped
 GitHub scheduler cannot report its own outage. Check provider notices about
 inactive public repositories and confirm real delivery after re-enabling.
 
+**Persistent statistical contradiction.** Keep the last verified generation
+and disclose the cutoff and outstanding games. Trace affected IDs and fields
+in the private receipt to pinned observations, scorer evidence and season
+totals. Correlated official products can share a wrong observation. Preserve
+each revision and correction. If the next complete capture still conflicts,
+escalate with sanitized IDs and reasons. Seek authoritative evidence or a
+separately reviewed general fix. Requalify the entire slate. Never edit
+claims, invent credits or force publication.
+
 **Recovery.** The private `worker/current.json` points to a checksum-bound
 index. Keep the complete predecessor chain, including receipt and journal
 objects. Each update restores to a fresh directory. The worker saves slot
@@ -554,3 +568,44 @@ bill. Recheck other projects and [R2 pricing](https://developers.cloudflare.com/
 before changes. Use standard public Ubuntu runners and no persistent
 Actions artifacts. Seven normal probes every two hours mean 84 website
 requests per day, plus actual switches, monthly checks and bounded retries.
+
+### Install a reviewed worker migration
+
+Only during a separately authorized activation window, pause daily maintenance
+and competing publication, monitoring and recovery jobs. Drain queued and
+running jobs. Record the installed scheduler, application, verified pointer,
+rollback generation and worker checkout. Resolve pending transactions first.
+
+On a protected host use the clean reviewed successor commit containing the
+exact predecessor scheduler. Set `DATA_SOURCE=local` and choose an absolute
+new private directory outside Git as `$work`. Use the approved account and
+usage reader. Check free capacity. Supply only the indicated private bucket
+role per process. Keep both vaults, approvals and output private.
+
+1. With the BACKUP reader run
+   `python -m tools.daily_install prepare "$work"`. This captures a fresh
+   checkpoint and prepares a separate copy locally. Compare `source`,
+   `output` and `review.json` with the installed registration and served
+   generation. Independently review both commits, account binding, index,
+   ETag, inventories, receipts, claims, retry archive and lineage. Obtain
+   the approved review SHA-256 independently as `$approval`.
+2. With BACKUP run
+   `python -m tools.daily_install check "$work" --approval "$approval"`.
+   Require `ready`. With the RECOVERY writer run
+   `python -m tools.daily_install install "$work" --approval "$approval"`.
+   It verifies immutable parts, switches only against the reviewed ETag
+   and restores from storage. Repeat the reader check and require `installed`.
+3. While paused, deploy the matching reviewed application and register
+   `review.json` fields `current` and `lineage` as `REVIEWED_CODE` and
+   `APPROVED_LINEAGE_SHA256`. Preserve the initial activation fields.
+   Verify the exact rendered workflow, live code, generation, manifest,
+   answers and rollback readiness. Resume only after these agree. Confirm
+   the next normal update and monitor against fresh inputs.
+4. On failure keep maintenance paused. After a lost response check first.
+   Retry the identical approved operation only against its unchanged source.
+   For an authorized reversal before any later activity, use RECOVERY with
+   `python -m tools.daily_install rollback "$work" --approval "$approval"`.
+   Require `rolled back` from the reader check. Restore the prior application
+   and scheduler together and verify again. Rollback links a new index to
+   the installed one. A changed head or claim requires fresh review.
+   Never force a replacement or rerun initialization.

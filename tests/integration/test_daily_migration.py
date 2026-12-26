@@ -1,15 +1,20 @@
 """The old checkpoint, immutable receipts and slot claims cannot authorize new code."""
 
+import json
 import zipfile
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime
+from io import BytesIO
 
 import pytest
 
+from nbatools.operations.recovery_drill import _InMemoryR2Client
 from tools import daily_handoff as handoff
+from tools import daily_install as install
 from tools import daily_jobs as jobs
 from tools import daily_migration as migration
 from tools import daily_store as store
+from tools import worker_recovery as recovery
 
 OLD, NEW = "a" * 40, "b" * 40
 BOUNDARY = "c" * 64
@@ -38,7 +43,10 @@ def vault(tmp_path, monkeypatch):
             )
             out.writestr("qualification.json", b"{}")
             out.writestr("backups/test/backup-receipt.json", b"{}")
-            out.writestr("backups/test/generation.zip", b"archive")
+            backup = BytesIO()
+            with zipfile.ZipFile(backup, "w") as database:
+                database.writestr("raw/history.csv", b"kept")
+            out.writestr("backups/test/generation.zip", backup.getvalue())
             if progress:
                 out.writestr("runs/update-20261224T1417.json", b'{"state":"failed"}')
         return store.digest(path)
@@ -355,3 +363,299 @@ def test_only_contiguous_noncyclic_releases_are_admissible(monkeypatch):
     ):
         with pytest.raises(ValueError), migration.registered(forged, forged.digest):
             pytest.fail()
+
+
+class PrivateStorage(_InMemoryR2Client):
+    def __init__(self):
+        super().__init__()
+        self.writes = []
+        self.before = None
+        self.after = None
+
+    def get_object(self, *, Bucket, Key):
+        assert Bucket == recovery.BUCKET
+        return dict(self.head_object(Bucket=Bucket, Key=Key), Body=BytesIO(self.objects[Key]))
+
+    def put_object(self, **args):
+        assert args["Bucket"] == recovery.BUCKET
+        key = args["Key"]
+        if key == recovery.HEAD:
+            assert args.get("IfMatch") and args["IfMatch"] != "*" and "IfNoneMatch" not in args
+        else:
+            assert args["IfNoneMatch"] == "*" and "IfMatch" not in args
+        if self.before:
+            self.before(key)
+        response = super().put_object(**args)
+        self.writes.append(key)
+        if self.after:
+            self.after(key)
+        return response
+
+
+@dataclass(frozen=True)
+class Registration:
+    pointer: dict
+    revision: str = OLD
+    lineage_sha256: str | None = None
+
+
+ACCOUNT = "1" * 32
+
+
+@pytest.fixture
+def reviewed(vault, tmp_path):
+    storage = PrivateStorage()
+    private = recovery.Recovery(storage, lambda size: 0 < size < 100_000)
+    index = install._index(vault, None, preserve=private.preserve)
+    storage.objects[recovery.HEAD] = store.encode(dict(index=index))
+    head = store.read(vault / "verified.json")
+    binding = Registration(
+        {k: head[k] for k in ("generation_id", "receipt_sha256", "manifest_sha256", "published_at")}
+    )
+    work = tmp_path / "review"
+    storage.writes.clear()
+    approval = install.prepare(recovery.Recovery(storage), work, binding, ACCOUNT)
+    assert not storage.writes
+    return private, work, binding, ACCOUNT, approval
+
+
+def test_install_check_repeat_and_rollback_keep_immutable_history(reviewed, tmp_path):
+    private, work, binding, account, digest = reviewed
+    storage = private.client
+    plan = store.read(work / "review.json")
+    assert install.apply(*reviewed) == "ready" and not storage.writes
+    assert install.apply(*reviewed, action="install") == "installed"
+    assert install._head(private)[0] == plan["successor"]
+    assert install.apply(recovery.Recovery(storage), work, binding, account, digest) == "installed"
+    assert install.apply(*reviewed, action="install") == "installed"
+    assert storage.writes.count(recovery.HEAD) == 1
+    assert install.apply(*reviewed, action="rollback") == "rolled back"
+    assert install.apply(*reviewed, action="rollback") == "rolled back"
+    assert install.apply(*reviewed) == "rolled back"
+    assert storage.writes.count(recovery.HEAD) == 2
+    current = install._head(private)[0]
+    assert json.loads(private.fetch(current))["previous"] == plan["successor"]
+    assert json.loads(private.fetch(plan["successor"]))["previous"] == plan["previous"]
+    private.restore(current, tmp_path / "restored")
+    assert pin(tmp_path / "restored") == pin(work / "source")
+    with pytest.raises(ValueError, match="Stale"):
+        install.apply(*reviewed, action="install")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "approval",
+        "plan",
+        "source",
+        "output",
+        "registration",
+        "code",
+        "account",
+        "lineage",
+        "etag",
+        "claim",
+    ],
+)
+def test_refuse_unreviewed_install(reviewed, monkeypatch, change, tmp_path):
+    private, work, binding, account, approval = reviewed
+    if change == "approval":
+        approval = "0" * 64
+    if change == "plan":
+        (work / "review.json").write_bytes(b"{}")
+    if change == "source":
+        (work / "source/initial/worker.zip").write_bytes(b"bad")
+    if change == "output":
+        (work / "output/initial/worker.zip").write_bytes(b"bad")
+    if change == "registration":
+        binding = replace(binding, revision="d" * 40)
+    if change == "code":
+        monkeypatch.setattr(store, "code_revision", lambda: "e" * 40)
+    if change == "account":
+        account = "2" * 32
+    if change == "lineage":
+        binding = replace(binding, lineage_sha256="1" * 64)
+    if change == "etag":
+        read = private._read
+
+        def wildcard(key, limit):
+            raw, tag = read(key, limit)
+            return raw, "*" if key == recovery.HEAD else tag
+
+        monkeypatch.setattr(private, "_read", wildcard)
+    if change == "claim":
+        other = tmp_path / "other"
+        with private.session(other):
+            store._write_once(other / "runs/monitor-20261226T1447.json", b"newer")
+    before = dict(private.client.objects)
+    with pytest.raises(ValueError):
+        install.apply(private, work, binding, account, approval, action="install")
+    assert private.client.objects == before
+
+
+@pytest.mark.parametrize("writer", ["monitor", "update"])
+@pytest.mark.parametrize("action", ["install", "rollback"])
+def test_racing_slot_wins_exact_conditional_write(reviewed, tmp_path, writer, action):
+    private = reviewed[0]
+    if action == "rollback":
+        install.apply(*reviewed, action="install")
+    later = tmp_path / "later"
+
+    def race(key):
+        if key != recovery.HEAD:
+            return
+        private.client.before = None
+        with private.session(later):
+            store._write_once(later / f"runs/{writer}-20261226T1417.json", b"newer")
+            if writer == "update":
+                head = store.read(later / "verified.json")
+                (later / "verified.json").write_bytes(
+                    store.encode(dict(head, initialized_at="later"))
+                )
+
+    private.client.before = race
+    with pytest.raises(Exception, match="PreconditionFailed"):
+        install.apply(*reviewed, action=action)
+    live = tmp_path / "live"
+    private.restore(install._head(private)[0], live)
+    assert pin(live) == pin(later)
+    with pytest.raises(ValueError, match="Stale"):
+        install.apply(*reviewed, action=action)
+
+
+@pytest.mark.parametrize("point", ["parts", "before", "lost", "verification"])
+def test_safe_restart_without_duplicate_writes(reviewed, point, monkeypatch):
+    private, work, *_ = reviewed
+    storage = private.client
+    original = install._head(private)
+
+    def stop(key):
+        if (key == recovery.HEAD) == (point != "parts"):
+            raise InterruptedError()
+
+    if point == "verification":
+        read = private.restore
+
+        def damaged(index, vault, **options):
+            result = read(index, vault, **options)
+            if vault.name == "readback":
+                (vault / "verified.json").write_bytes(b"{}")
+            return result
+
+        monkeypatch.setattr(private, "restore", damaged)
+    elif point == "before":
+        storage.before = stop
+    else:
+        storage.after = stop
+    with pytest.raises((InterruptedError, ValueError, KeyError)):
+        install.apply(*reviewed, action="install")
+    assert (install._head(private) == original) == (point in {"parts", "before"})
+    storage.before = storage.after = None
+    fresh = recovery.Recovery(storage, lambda _: True)
+    assert install.apply(fresh, *reviewed[1:], action="install") == "installed"
+    assert len(set(storage.writes)) == len(storage.writes)
+    assert storage.writes.count(recovery.HEAD) == 1
+
+
+def test_installed_lineage_accepted_by_next_release(reviewed, tmp_path, monkeypatch):
+    private, work, binding, account, _ = reviewed
+    install.apply(*reviewed, action="install")
+    plan = store.read(work / "review.json")
+    third = "f" * 40
+    monkeypatch.setattr(store, "code_revision", lambda: third)
+    updated = replace(binding, revision=NEW, lineage_sha256=plan["lineage"])
+    newer = tmp_path / "second"
+    digest = install.prepare(private, newer, updated, account)
+    install.apply(private, newer, updated, account, digest, action="install")
+    second = store.read(newer / "review.json")
+    assert second["previous"] == plan["successor"]
+    from types import SimpleNamespace
+
+    with migration.approved(
+        SimpleNamespace(revision=third, lineage_sha256=second["lineage"]), private
+    ):
+        assert migration.receipt_code(third, BOUNDARY) == OLD
+        migration.require_boundary(third, set(), BOUNDARY)
+        with pytest.raises(ValueError, match="predecessor"):
+            migration.require_boundary(third, set(), "1" * 64)
+
+
+def test_protected_commands_use_only_expected_role(reviewed, monkeypatch, tmp_path, capsys):
+    import sys
+    from types import SimpleNamespace
+
+    private, _, binding, account, _ = reviewed
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setenv("R2_ACCOUNT_ID", account)
+    for role in ("STAGE", "RECOVERY", "DAILY", "BACKUP"):
+        for field in ("ACCESS_KEY_ID", "SECRET_ACCESS_KEY"):
+            monkeypatch.delenv(f"{role}_{field}", raising=False)
+    monkeypatch.setattr(install, "_registration", lambda: binding)
+    usage = SimpleNamespace(check=lambda: True)
+    monkeypatch.setattr(install.storage, "account_usage", lambda: usage)
+    roles = []
+
+    def connect(role, actual, *, read_only):
+        assert actual is usage
+        roles.append((role, read_only))
+        return private.client
+
+    monkeypatch.setattr(private.client, "close", lambda: None, raising=False)
+    monkeypatch.setattr(install.storage, "connect", connect)
+    work = tmp_path / "operator"
+
+    def run(action, *args):
+        monkeypatch.setattr(sys, "argv", ["daily_install", action, str(work), *args])
+        install.main()
+        return capsys.readouterr().out.strip()
+
+    review = run("prepare")
+    digest = store.digest(work / "review.json")
+    assert review.endswith(digest)
+    assert run("check", "--approval", digest) == "ready"
+    assert not private.client.writes
+    assert run("install", "--approval", digest) == "installed"
+    assert run("check", "--approval", digest) == "installed"
+    assert run("rollback", "--approval", digest) == "rolled back"
+    with pytest.raises(SystemExit):
+        run("install")
+    monkeypatch.setenv("DAILY_ACCESS_KEY_ID", "other")
+    with pytest.raises(SystemExit):
+        run("install", "--approval", digest)
+    assert roles == [
+        ("BACKUP", True),
+        ("BACKUP", True),
+        ("RECOVERY", False),
+        ("BACKUP", True),
+        ("RECOVERY", False),
+    ]
+
+
+@pytest.mark.parametrize("lineage", [None, "3" * 64])
+def test_install_registration_requires_exact_committed_scheduler(monkeypatch, lineage):
+    binding = install.schedule_release.Binding(
+        OLD,
+        "123",
+        "e" * 64,
+        "daily-current-" + "d" * 24,
+        "f" * 64,
+        "2026-12-23T14:17:00+00:00",
+        lineage,
+    )
+    raw = binding.render().encode()
+    monkeypatch.setattr(store, "QUALIFIED", {})
+    monkeypatch.setattr(store, "code_revision", lambda: NEW)
+
+    def read(args, **kw):
+        assert args == ["git", "show", f"HEAD:{install.worker.WORKFLOW_PATH}"]
+        return raw
+
+    def check(args, **kw):
+        assert args == ["git", "merge-base", "--is-ancestor", OLD, "HEAD"] and kw["check"]
+
+    monkeypatch.setattr(install.subprocess, "check_output", read)
+    monkeypatch.setattr(install.subprocess, "run", check)
+    assert install._registration() == binding
+    raw += b"\n"
+    with pytest.raises(ValueError, match="registration"):
+        install._registration()
