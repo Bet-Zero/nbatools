@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 import pytest
 
 from tools import daily_worker as worker
+from tools.daily_handoff import checkpoint as save_checkpoint
 
 store = worker.store
 CODE = "e" * 40
@@ -370,3 +371,113 @@ def test_cold_worker_retention_reopens_hash_bound_predecessor_manifests(job, mon
     (root / "receipts" / f"{key}.json").write_bytes(store.encode(record))
     with pytest.raises(ValueError, match="original manifest"):
         worker.jobs.retention(root)
+
+
+@pytest.mark.parametrize("fault", [403, 404, "tls", 503, "corrupt"])
+def test_scheduled_retry_reopens_real_checkpoint_and_preserves_alerts(job, monkeypatch, fault):
+    """Exercise cold slot claims, private ZIP handoff and validation before publication."""
+    import io
+
+    import requests
+
+    from tools import readiness_refresh as transport
+
+    root, vault, seed = job
+    for path in (
+        "qualification.json",
+        "backups/seed/backup-receipt.json",
+        "backups/seed/generation.zip",
+    ):
+        store._write_once(root / path, b"{}")
+    monkeypatch.setattr(store, "check_tree", lambda *a: None)
+    monkeypatch.setattr(worker.handoff, "checkpoint", save_checkpoint)
+    monkeypatch.setattr(worker.handoff, "restore_backup", lambda *a: {"files": 990})
+    monkeypatch.setattr(
+        worker.handoff,
+        "local_probe",
+        lambda *a, **k: dict(ready=True, monitor=True, missing_due_games=[]),
+    )
+    monkeypatch.setattr(worker.publication, "SCHEDULED_BUCKET", "isolated")
+    monkeypatch.setattr(worker, "_publish", lambda *a: pytest.fail("unqualified publication"))
+    calls = []
+    failures = [fault, fault]
+    paths = list(sorted(transport.MIRROR_CORE_PATHS))[:2]
+
+    def send(adapter, request, **kwargs):
+        assert kwargs["verify"] and "Authorization" not in request.headers
+        path = next(p for p in paths if request.url.endswith("/" + CODE + "/" + p))
+        calls.append(path)
+        status = failures.pop(0) if path == paths[1] and failures else 200
+        if status == "tls":
+            raise requests.exceptions.SSLError("PRIVATE")
+        response = requests.Response()
+        response.status_code = 200 if status == "corrupt" else status
+        response.raw = io.BytesIO(b"[]" if status == "corrupt" else b"{}")
+        return response
+
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", send)
+    monkeypatch.setattr(transport.time, "sleep", lambda _: None)
+    inventory = dict(
+        revision=CODE,
+        entries=dict(items=[dict(path=p, size=2, sha=transport.git_blob(b"{}")) for p in paths]),
+    )
+
+    def advance(folder, **kwargs):
+        budget = transport.DailyTransport()
+        cache = transport.SourceCache(folder / "cache", daily=budget)
+        plan = transport.mirror_delta(cache, inventory, [], core_only=True)
+        transport.stage_mirror(cache, plan)
+        assert all(cache.read(row) == b"{}" for row in cache.data["mirror"].values())
+        assert len(cache.data["mirror"]) == 2
+        raise worker.update.DailyEvidenceError("qualification")
+
+    monkeypatch.setattr(worker.update, "advance", advance)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls.current
+
+    monkeypatch.setattr(worker.jobs, "datetime", Clock)
+
+    def attempt(day, hour):
+        Clock.current = datetime(2026, 12, day, hour, 17, tzinfo=UTC)
+        event = dict(
+            repository=worker.REPOSITORY,
+            ref="refs/heads/main",
+            sha=CODE,
+            workflow_ref=f"{worker.REPOSITORY}/{worker.WORKFLOW_PATH}@refs/heads/main",
+            run_attempt="1",
+            event_name="schedule",
+            run_id=f"{day}{hour}",
+            schedule="17 9 * * *" if hour == 14 else "17 13 * * *",
+        )
+        scheduled = worker.Scheduled(object(), "isolated", event, lambda: True)
+        folder = root if (day, hour) == (12, 14) else root.parent / f"slot{day}{hour}"
+        result = worker.run(folder, vault, "update", scheduled=scheduled)
+        assert result["state"] == "failed" and result["failure_stage"] == "acquisition"
+        assert "PRIVATE" not in str(result)
+        assert store.read(folder / store.POINTER) == seed
+        assert store.read(vault / worker.HEAD)["generation_id"] == "seed"
+        return result
+
+    assert not attempt(12, 14)["notification_required"]
+    assert len(calls) == (3 if fault == 503 else 2)
+    retry = attempt(12, 18)
+    assert retry["notification_required"]
+    assert (
+        retry["result"]["evidence_reason"]
+        == {
+            403: "denied",
+            404: "source",
+            "tls": "tls",
+            "corrupt": "integrity",
+            503: "qualification",
+        }[fault]
+    )
+    third = attempt(13, 14)
+    if fault == "corrupt":
+        assert calls == paths and third["result"]["evidence_reason"] != "qualification"
+    else:
+        assert third["result"]["evidence_reason"] == "qualification"
+        assert calls == paths + [paths[1], paths[1]]

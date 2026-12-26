@@ -20,6 +20,7 @@ from io import BytesIO
 from pathlib import Path
 
 import pandas as pd
+import requests
 
 from nbatools.data.generation_manifest import MANIFEST_PATH, plan_object_reuse
 from nbatools.operations.readiness import MAX_ACTIVE_LAG_HOURS
@@ -270,7 +271,11 @@ def acquire_mirror_core(
         result.update(inspection)
     except Exception as error:
         result["error_type"] = type(error).__name__
-        result["error"] = str(error)
+        if daily and isinstance(error, requests.RequestException):
+            result["http_status"] = getattr(error.response, "status_code", None)
+            result["error"] = "Daily archive read failed"
+        else:
+            result["error"] = str(error)
     finally:
         _write(work / "core-observation.json", result)
     return result

@@ -37,7 +37,13 @@ from nbatools.pipeline.local_snapshot import check_tree, digest
 from tools import daily_store as local
 from tools.cloud_backup import restore_backup
 from tools.cloud_refresh import acquire_mirror_core
-from tools.daily_data_trial import prepare_candidate
+from tools.daily_data_trial import (
+    DailyEvidenceError,
+    GameMinutesMismatch,
+    GameRecoveryError,
+    diagnostic,
+    prepare_candidate,
+)
 from tools.daily_probe import answer_hashes, local_probe, reference_samples
 from tools.readiness_refresh import DailyTransport, SourceCache
 
@@ -76,9 +82,28 @@ def _inputs(store, work, replay, exact, *, current=False, daily):
             )
 
     if record.get("state") != "core_observed":
-        raise ValueError(
-            f"Incomplete archive observation: {record.get('error', record.get('state'))}"
+        if record.get("error_type") == "SSLError":
+            raise DailyEvidenceError("tls")
+        if record.get("http_status") in (401, 403):
+            raise DailyEvidenceError("denied")
+        if record.get("http_status") == 404:
+            raise DailyEvidenceError("source")
+        transport_errors = {
+            "RequestException",
+            "HTTPError",
+            "ConnectionError",
+            "ChunkedEncodingError",
+            "TimeoutError",
+            "Timeout",
+            "ReadTimeout",
+            "ConnectTimeout",
+        }
+        reason = (
+            "transport"
+            if record.get("error_type") in transport_errors
+            else diagnostic(ValueError(record.get("error", "")), "source")
         )
+        raise DailyEvidenceError(reason)
     inventory = observation / "inventory.json"
     checked = datetime.fromisoformat(record["games_due"]["checked_at"])
     if (
@@ -109,10 +134,11 @@ def _probe_required(probe):
         )
 
 
-def _advance(store, code, work, old, replay, exact):
+def _advance(store, code, work, old, replay, exact, *, daily=None):
     parent = store / local.TREES / old["generation_id"]
     current = (parent / ROSTER_PROOF).is_file()
-    daily = DailyTransport() if replay is None else None
+    if daily is None and replay is None:
+        daily = DailyTransport()
     observation, checked, inventory, capture = _inputs(
         store, work, replay, exact, current=current, daily=daily
     )
@@ -128,9 +154,14 @@ def _advance(store, code, work, old, replay, exact):
         from tools.daily_supplements import Renewal
 
         previous_inventory = None
-        if replay is not None and parent.name.startswith("daily-current-"):
+        previous_folder = None
+        if (
+            parent.name.startswith("daily-current-")
+            and old["receipt_sha256"] not in local.QUALIFIED
+        ):
             previous = local.read(store / "receipts" / f"{old['receipt_sha256']}.json")
             identity = source_fingerprint(previous["observation"])
+            previous_folder = store / "captures" / identity / "recovery"
             previous_inventory = local.read(store / "captures" / identity / "inventory.json")
         renewal = Renewal(
             parent,
@@ -140,13 +171,37 @@ def _advance(store, code, work, old, replay, exact):
             replay=replay is not None,
             exact=exact,
             previous_inventory=previous_inventory,
+            previous_folder=previous_folder,
         )
         if daily:
             capture = renewal.capture_exact
     with redirect_stdout(sys.stderr):
-        prepare_candidate(
-            work, stage, old, checked, cache, inventory, report, capture=capture, renewal=renewal
-        )
+        try:
+            prepare_candidate(
+                work,
+                stage,
+                old,
+                checked,
+                cache,
+                inventory,
+                report,
+                capture=capture,
+                renewal=renewal,
+            )
+        except (DailyEvidenceError, GameMinutesMismatch):
+            raise
+        except Exception as exc:
+            if replay is not None:
+                raise
+            code_name = diagnostic(exc, "qualification")
+            scope = set(report.get("added_game_ids", ()))
+            scope.update(report.get("player_check", {}).get("prior_changes", ()))
+            scope.update(report.get("exact_boxes", ()))
+            if renewal:
+                scope.update(renewal.changed_boxes)
+            if scope:
+                raise GameRecoveryError(scope, code_name) from None
+            raise DailyEvidenceError(code_name) from None
     summary = dict(
         target="isolated",
         production_writes=0,
@@ -267,9 +322,10 @@ def _advance(store, code, work, old, replay, exact):
 def advance(store, *, replay=None, exact=None):
     """Validate only from the current proved parent. Unchanged inputs create no publication."""
     with local.exclusive(store) as code:
-        old = local.verified_active(store, code)
+        daily = DailyTransport() if replay is None else None
+        old = local.verified_state(store, code, repair=daily)[0]
         with tempfile.TemporaryDirectory(dir=store) as directory:
-            return _advance(store, code, Path(directory), old, replay, exact)
+            return _advance(store, code, Path(directory), old, replay, exact, daily=daily)
 
 
 def monitor(store, *, checked=None):

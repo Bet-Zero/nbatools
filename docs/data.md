@@ -287,9 +287,11 @@ Reuse the 37 verified supplemental inputs from the rebuild by content hash.
 Read Traditional boxes for new games, corrections and revised starter evidence.
 The first live advance from the pinned 355-game slice may reuse up to 59
 additional cached boxes from the December 19 archive. Check their contents
-against both revisions at acquisition and restore. A changed box counts against
-the normal 64-box limit. The network, byte and time ceilings are unchanged.
-No replay or subsequent daily update receives that allowance.
+against both revisions at acquisition and restore. No replay or subsequent daily
+update receives that initial allowance. A delayed live update can carry completed
+downloads across private retries. Recheck each prior run, path, size and blob
+against the current directory before using it. Changed bodies consume the
+normal allowance. Never publish a partial slate.
 A roster or role change can matter on a day with no new finals. Validate
 identities, paired scores, five starters per side, rookie eligibility,
 possessions, rankings and turnover credits against the same game population.
@@ -297,7 +299,41 @@ Keep rebounds from the paired final boxes. Beyond the original Chicago check,
 a one-rebound shortfall in the Base turnover feed requires the same missing
 defensive rebound in one player's log, confirmed by that revision's Traditional
 box, the team total and the corrected player sum. Retain the original box and
-bind its digest and both credits to the turnover proof. Other discrepancies stop renewal.
+bind its digest and both credits to the turnover proof.
+
+Use paired final scores for margins. [Reconciliation](../tools/daily_reconciliation.py)
+checks individual credits, minutes and margins against Traditional boxes even
+when team totals balance. For later revisions, require a unique change across
+both team products or a verified player season residual. Ambiguous offsets need
+game-level evidence. Rounded clocks cannot settle a disputed substitution.
+At neutral sites use the verified schedule and box designation for identity
+only. Neither club gets physical home credit. For departed players, recheck
+same-season roster originals and search pinned history on a bounded cursor.
+
+Investigate at most two new or materially revised games per attempt. Carry
+verified progress in the private retry. Counts require exact
+scorer, box and period credits. Check affected lineups against rotation stints.
+An incomplete clock needs a unique solution tied to recorded stoppages. NBA
+and ESPN plays can share identifiers. Never count them as independent votes.
+Check possession changes from events before correcting pace. Missing or
+contradictory evidence holds the entire update.
+
+Check retained originals against pinned directory entries. Reuse intact
+proofs outside the new-case limit and revalidate season dependencies. A missing
+member can be restored only at its pinned revision and digest. Changed bytes
+fail verification. Keep earlier evidence and record an explicit supersession
+when a later official correction qualifies.
+Record settled, reopened, confirmed or superseded cases in the slice.
+Full corrections remain in the turnover proof. API consumers should disclose
+the game, state, affected fields and inferred clock basis from
+`recovery.games[game_id].provenance`. Keep provider captures private.
+An [offline code migration](../tools/daily_migration.py) requires separate
+approval of both commits, the predecessor inventory and the resulting lineage.
+For each release preserve the earlier lineage, original checkout, vault and
+rollback generation. A migrated worker requires a separately reviewed scheduler
+pinning both `REVIEWED_CODE` and `APPROVED_LINEAGE_SHA256`. Verify that the
+private copy of `lineage.json` matches this independent approval before use.
+Follow [the installation procedure](#install-a-reviewed-worker-migration).
 Unchanged inputs produce no publication.
 
 In the daily update report, `renewal.context.unknown_service_years`
@@ -307,12 +343,17 @@ The [coverage check](../tests/engine/test_basketball_context.py) compares
 the final answers against the service table.
 
 In project Actions, the daily updater uses the job's
-read-only token for the public archive's GitHub commit and tree metadata.
+read-only token for pinned GitHub metadata and recovery contents requests.
 This avoids the shared anonymous quota. Raw files and local runs still use
 public reads. A denied request stops the run without switching credentials.
+A pinned daily archive read that fails with HTTP 403, HTTP 404 or a TLS
+error waits for a later scheduled slot. Each attempt still requires a secure
+connection, a direct response and the pinned size and Git blob. Repeated
+failures need provider or access diagnosis. Keep the ledger and TLS checks intact.
 
 Per acquisition, allow at most 64 requests, 32 MB and 600 seconds including
-metadata and ranged reads. The next slot can reuse verified work after a
+metadata and ranged reads. A transient read may retry once within those caps.
+Defer rate limits to the next slot. The next slot can reuse verified work after a
 transient failure. Preserve integrity failures for investigation. If games are
 overdue or required sources disagree, keep the last verified generation.
 A reschedule needs the same unplayed game, teams, venue, previous schedule and
@@ -479,6 +520,15 @@ a run. Disable daily maintenance in Actions if a release is unsafe. A stopped
 GitHub scheduler cannot report its own outage. Check provider notices about
 inactive public repositories and confirm real delivery after re-enabling.
 
+**Persistent statistical contradiction.** Keep the last verified generation
+and disclose the cutoff and outstanding games. Trace affected IDs and fields
+in the private receipt to pinned observations, scorer evidence and season
+totals. Correlated official products can share a wrong observation. Preserve
+each revision and correction. If the next complete capture still conflicts,
+escalate with sanitized IDs and reasons. Seek authoritative evidence or a
+separately reviewed general fix. Requalify the entire slate. Never edit
+claims, invent credits or force publication.
+
 **Recovery.** The private `worker/current.json` points to a checksum-bound
 index. Keep the complete predecessor chain, including receipt and journal
 objects. Each update restores to a fresh directory. The worker saves slot
@@ -518,3 +568,44 @@ bill. Recheck other projects and [R2 pricing](https://developers.cloudflare.com/
 before changes. Use standard public Ubuntu runners and no persistent
 Actions artifacts. Seven normal probes every two hours mean 84 website
 requests per day, plus actual switches, monthly checks and bounded retries.
+
+### Install a reviewed worker migration
+
+Only during a separately authorized activation window, pause daily maintenance
+and competing publication, monitoring and recovery jobs. Drain queued and
+running jobs. Record the installed scheduler, application, verified pointer,
+rollback generation and worker checkout. Resolve pending transactions first.
+
+On a protected host use the clean reviewed successor commit containing the
+exact predecessor scheduler. Set `DATA_SOURCE=local` and choose an absolute
+new private directory outside Git as `$work`. Use the approved account and
+usage reader. Check free capacity. Supply only the indicated private bucket
+role per process. Keep both vaults, approvals and output private.
+
+1. With the BACKUP reader run
+   `python -m tools.daily_install prepare "$work"`. This captures a fresh
+   checkpoint and prepares a separate copy locally. Compare `source`,
+   `output` and `review.json` with the installed registration and served
+   generation. Independently review both commits, account binding, index,
+   ETag, inventories, receipts, claims, retry archive and lineage. Obtain
+   the approved review SHA-256 independently as `$approval`.
+2. With BACKUP run
+   `python -m tools.daily_install check "$work" --approval "$approval"`.
+   Require `ready`. With the RECOVERY writer run
+   `python -m tools.daily_install install "$work" --approval "$approval"`.
+   It verifies immutable parts, switches only against the reviewed ETag
+   and restores from storage. Repeat the reader check and require `installed`.
+3. While paused, deploy the matching reviewed application and register
+   `review.json` fields `current` and `lineage` as `REVIEWED_CODE` and
+   `APPROVED_LINEAGE_SHA256`. Preserve the initial activation fields.
+   Verify the exact rendered workflow, live code, generation, manifest,
+   answers and rollback readiness. Resume only after these agree. Confirm
+   the next normal update and monitor against fresh inputs.
+4. On failure keep maintenance paused. After a lost response check first.
+   Retry the identical approved operation only against its unchanged source.
+   For an authorized reversal before any later activity, use RECOVERY with
+   `python -m tools.daily_install rollback "$work" --approval "$approval"`.
+   Require `rolled back` from the reader check. Restore the prior application
+   and scheduler together and verify again. Rollback links a new index to
+   the installed one. A changed head or claim requires fresh review.
+   Never force a replacement or rerun initialization.

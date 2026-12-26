@@ -22,6 +22,7 @@ from time import monotonic
 
 from nbatools.operations.daily_evidence import (
     CURRENT_INPUTS,
+    PLAYER_EVIDENCE,
     SHA,
     SOURCES,
     TRADITIONAL,
@@ -31,7 +32,7 @@ from tools import daily_store as store
 from tools.cloud_backup import MAX_ARCHIVE, restore_backup
 from tools.daily_probe import local_probe
 from tools.daily_update import _probe_required
-from tools.readiness_refresh import SourceCache
+from tools.readiness_refresh import SourceCache, compact_mirror_record
 
 # Includes ONE verified generation, the current source proofs, and the receipt
 # chain. Old checkpoints remain independently recoverable in protected storage.
@@ -44,7 +45,8 @@ MEMBER = re.compile(
     r"|receipts/[0-9a-f]{64}\.json"
     r"|backups/[a-z0-9-]+/(backup-receipt\.json|generation\.zip)"
     r"|captures/[0-9a-f]{64}/(core-observation\.json|inventory\.json|box-00226[0-9]{5}\.json"
-    r"|raw/schedule/2026-27_regular_season\.csv|supplements/[a-z0-9_/-]+\.json)"
+    r"|recovery/00226[0-9]{5}/(?:identity|boxscoresummaryv3|playbyplayv3|gamerotation|boxscoreadvancedv3|espn)\.json"
+    r"|player-check\.json|service-history\.json|raw/(?:schedule|player_game_stats)/2026-27_regular_season\.csv|supplements/[a-z0-9_/-]+\.json)"
     r"|(runs|replays)/" + CLAIM.pattern
 )
 
@@ -54,7 +56,7 @@ def _check_member(name):
         raise ValueError("Unexpected private handoff member")
     if "/supplements/" in name:
         source = name.split("/supplements/")[1]
-        if source not in CURRENT_INPUTS and not TRADITIONAL.fullmatch(source):
+        if source not in CURRENT_INPUTS | PLAYER_EVIDENCE and not TRADITIONAL.fullmatch(source):
             raise ValueError("Unexpected supplemental input in private handoff")
 
 
@@ -69,6 +71,9 @@ def _cache_files(root, active):
     if any(data.get(key) for key in ("direct", "direct_attempts", "imports", "runs")):
         raise ValueError("Use a dedicated daily mirror cache")
     revision = active["observation"]["source_revision"] if active else None
+    from tools.daily_service import history_keys
+
+    historical = history_keys(data)
     attempts = data["attempts"]
     selected = {}
     for key, record in data["mirror"].items():
@@ -76,7 +81,7 @@ def _cache_files(root, active):
         name = path.removeprefix("nba_stats/json/")
         if (
             path not in SOURCES.values()
-            and name not in CURRENT_INPUTS
+            and name not in CURRENT_INPUTS | PLAYER_EVIDENCE
             and not TRADITIONAL.fullmatch(name)
         ):
             raise ValueError("Unexpected source in daily cache")
@@ -84,6 +89,7 @@ def _cache_files(root, active):
         attempt = attempts.get(key)
         if (
             revision
+            and key not in historical
             and revision != record["revision"]
             and revision not in record.get("revision_provenance", {})
             and attempt
@@ -92,12 +98,20 @@ def _cache_files(root, active):
             < datetime.fromisoformat(active["checked_at"])
         ):
             continue
-        selected[key] = record
+        selected[key] = compact_mirror_record(record)
     attempts = {k: v for k, v in attempts.items() if k in selected or k not in data["mirror"]}
-    yield "cache/ledger.json", store.encode(dict(data, mirror=selected, attempts=attempts))
     bodies = {
         part["sha256"] for record in selected.values() for part in record.get("parts", [record])
     }
+    from tools.recovery_sources import progress_objects
+
+    cases = active["observation"].get("recovery", {}).get("games", {}) if active else {}
+    bodies.update(progress_objects(cache, cases))
+    if "investigations" in data:
+        data["investigations"] = {
+            gid: parts for gid, parts in data["investigations"].items() if parts
+        }
+    yield "cache/ledger.json", store.encode(dict(data, mirror=selected, attempts=attempts))
     for body in sorted(bodies):
         yield f"cache/objects/{body}", cache.objects / body
 
@@ -136,6 +150,13 @@ def _members(root, code, pointer, active, authority):
         names = ["inventory.json", "core-observation.json"]
         names.extend(f"box-{game}.json" for game in observed.get("exact_boxes", {}))
         names.extend(f"supplements/{name}" for name in observed.get("supplements", {}))
+        if "recovery" in observed:
+            for game, proof in observed["recovery"]["games"].items():
+                names.extend(f"recovery/{game}/{key}.json" for key in proof["sources"])
+        if "historical_rosters" in observed:
+            names.append("service-history.json")
+        if "player_check" in observed:
+            names.extend(["player-check.json", f"raw/player_game_stats/{store.SUFFIX}.csv"])
         if "supplements" in observed or "rescheduled_games" in observed:
             names.append(f"raw/schedule/{store.SUFFIX}.csv")
         for name in names:
@@ -215,9 +236,19 @@ def checkpoint(root: Path, destination: Path):
 
 def resume(archive: Path, expected_sha256: str, destination: Path):
     """Restore a new worker without the original checkout path, data tree or credentials."""
+    return _restore(archive, expected_sha256, destination)
+
+
+def _restore(archive, expected_sha256, destination, *, predecessor=None):
+    """Only the offline, pinned migration may read a predecessor checkout."""
     _separate(destination, archive)
     started = monotonic()
     code = store.code_revision()
+    source_code = code
+    if predecessor is not None:
+        from tools.daily_migration import authorized_predecessor
+
+        source_code = authorized_predecessor(code, predecessor)
     if (
         not SHA.fullmatch(expected_sha256)
         or archive.stat().st_size > MAX_PACKAGE
@@ -227,7 +258,7 @@ def resume(archive: Path, expected_sha256: str, destination: Path):
     with zipfile.ZipFile(archive) as source:
         _check_zip(source)
         worker = json.loads(source.read("worker.json"))
-        if worker.get("schema_version") != 1 or worker.get("code") != code:
+        if worker.get("schema_version") != 1 or worker.get("code") != source_code:
             raise ValueError("Use the exact committed worker that wrote this checkpoint")
         pointer = worker["pointer"]
         destination.mkdir(mode=0o700)
@@ -241,7 +272,7 @@ def resume(archive: Path, expected_sha256: str, destination: Path):
     if store.digest(archive) != expected_sha256:
         raise ValueError("Private handoff changed during restore")
     head, receipt, authority = store.verified_state(
-        destination, code, pointer=pointer, verify_tree=False
+        destination, source_code, pointer=pointer, verify_tree=False
     )
     if worker["authority"] != (asdict(authority) if authority else None):
         raise ValueError("Independent daily authority changed on recovery")

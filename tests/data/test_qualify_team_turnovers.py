@@ -136,6 +136,43 @@ def original(raw, name):
     return rows
 
 
+def replay_tables(raw, metadata, receipt):
+    """Independently reproduce the verified cross-check view. Never edit TOV or POSS."""
+    if "recovery" not in receipt and "recovery" not in metadata:
+        return raw
+    ledger = metadata["recovery"]
+    bound = receipt["recovery"]
+    assert (
+        hashlib.sha256(json.dumps(ledger, sort_keys=True, allow_nan=False).encode()).hexdigest()
+        == bound["digest"]
+    )
+    assert (
+        ledger["games"] == bound["games"]
+        and ledger["revision"] == receipt["current_inputs"]["revision"]
+    )
+    result = deepcopy(raw)
+    for change in ledger["changes"]:
+        name, key, field = change["source"], change["key"], change["field"]
+        if name in {"bio", "players"}:
+            continue
+        assert name in {"base", "advanced", "season"}
+        assert (
+            field
+            in "MIN PTS FGM FGA FG3M FG3A FTM FTA OREB DREB REB AST STL BLK PF FG_PCT FG3_PCT FT_PCT".split()
+            if name == "base"
+            else field == "PACE"
+        )
+        keys = ["TEAM_ID"] if name == "season" else ["GAME_ID", "TEAM_ID"]
+        if name != "season":
+            assert key[0] in bound["games"]
+        table = result[name]["resultSets"][0]
+        headers = table["headers"]
+        (row,) = [r for r in table["rowSet"] if [r[headers.index(c)] for c in keys] == key]
+        assert row[headers.index(field)] == change["observed"]
+        row[headers.index(field)] = change["corrected"]
+    return result
+
+
 @pytest.mark.needs_data
 def test_full_counts_never_replace_the_credited_finder_or_corrected_players(restored_data):
     proof = restored_data / PROOF
@@ -234,7 +271,7 @@ def test_full_counts_never_replace_the_credited_finder_or_corrected_players(rest
         return pd.read_csv(data(name), dtype={"game_id": str})
 
     args = [
-        raw,
+        replay_tables(raw, metadata, json.loads(receipt.read_bytes())),
         frame("team_game_stats"),
         frame("player_game_stats"),
         frame("team_game_advanced"),
@@ -302,6 +339,8 @@ def test_daily_turnovers_use_fresh_ratios_and_keep_player_credits(restored_data,
         name = next(key for key, (path, _) in CAPTURES.items() if path == remote)
         return json.dumps(raw[name], separators=(",", ":")).encode()
 
+    # Simulate the later official feed catching up before changing team-only credit.
+    raw = replay_tables(raw, old, receipt)
     base, game, summary = (raw[name]["resultSets"][0] for name in ("base", "advanced", "season"))
     headers = base["headers"]
     # This simulated revision has no new Traditional captures. Require a stop

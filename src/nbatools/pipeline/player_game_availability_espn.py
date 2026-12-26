@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 BASE_URL = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/"
-ESPN_ABBRS = {"GS": "GSW", "NY": "NYK", "SA": "SAS", "NO": "NOP", "WSH": "WAS"}
+ESPN_ABBRS = {"GS": "GSW", "NY": "NYK", "SA": "SAS", "NO": "NOP", "WSH": "WAS", "UTAH": "UTA"}
 
 
 def _get_json(endpoint: str) -> dict:
@@ -110,6 +110,35 @@ def _nba_teams(root: Path, season: str, safe: str, game_id: int) -> dict[str, tu
     return output
 
 
+def verified_competition(event: dict, game_date, teams, home_team_id) -> bool:
+    """Bind a completed source event to NBA date, sides and final scores."""
+    try:
+        competitions = event["competitions"]
+        if len(competitions) != 1:
+            return False
+        competition = competitions[0]
+        stamp = datetime.fromisoformat(competition["date"].replace("Z", "+00:00"))
+        if stamp.tzinfo is None:
+            return False
+        if stamp.astimezone(ZoneInfo("America/New_York")).date().isoformat() != game_date:
+            return False
+        if competition["status"]["type"]["completed"] is not True:
+            return False
+        competitors = competition["competitors"]
+        if len(competitors) != 2:
+            return False
+        expected = {
+            team: ("home" if ident == home_team_id else "away", score)
+            for team, (ident, score) in teams.items()
+        }
+        actual = {
+            _abbr(c["team"]["abbreviation"]): (c["homeAway"], int(c["score"])) for c in competitors
+        }
+        return actual == expected
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return False
+
+
 def espn_boxscore_as_v3(
     *,
     game_id: int,
@@ -127,44 +156,20 @@ def espn_boxscore_as_v3(
         raise ValueError("NBA game catalog conflicts with team-game source")
     matched = []
 
-    def verified_competition(event: dict) -> bool:
-        """Bind a completed source event to NBA date, sides and final scores."""
-        try:
-            competitions = event["competitions"]
-            if len(competitions) != 1:
-                return False
-            competition = competitions[0]
-            stamp = datetime.fromisoformat(competition["date"].replace("Z", "+00:00"))
-            if stamp.tzinfo is None:
-                return False
-            if stamp.astimezone(ZoneInfo("America/New_York")).date().isoformat() != game_date:
-                return False
-            if competition["status"]["type"]["completed"] is not True:
-                return False
-            competitors = competition["competitors"]
-            if len(competitors) != 2:
-                return False
-            expected = {
-                team: ("home" if ident == home_team_id else "away", score)
-                for team, (ident, score) in teams.items()
-            }
-            actual = {
-                _abbr(c["team"]["abbreviation"]): (c["homeAway"], int(c["score"]))
-                for c in competitors
-            }
-            return actual == expected
-        except (KeyError, TypeError, ValueError, AttributeError):
-            return False
-
     for event in _scoreboard(game_date).get("events", []):
-        if verified_competition(event) and str(event.get("id", "")).isdigit():
+        if (
+            verified_competition(event, game_date, teams, home_team_id)
+            and str(event.get("id", "")).isdigit()
+        ):
             matched.append(str(event["id"]))
     if len(matched) != 1:
         raise ValueError(f"No unique score/team/date match for NBA game {game_id}")
     event_id = matched[0]
     summary = _get_json(f"summary?event={event_id}")
     header = summary.get("header") or {}
-    if str(header.get("id")) != event_id or not verified_competition(header):
+    if str(header.get("id")) != event_id or not verified_competition(
+        header, game_date, teams, home_team_id
+    ):
         raise ValueError("ESPN summary identity/date/status differs from verified NBA game")
     raw_teams = (summary.get("boxscore") or {}).get("players") or []
     if len(raw_teams) != 2:
