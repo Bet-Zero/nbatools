@@ -85,6 +85,68 @@ def _personal_counts(rows, teams, counts):
             counts[q, other, second, "pf"] += 1
 
 
+def _heave_blocks(box, rows, periods):
+    """Resolve only a literal, uniquely named block on an opposing team attempt."""
+    sides = {"h": box["homeTeam"], "v": box["awayTeam"]}
+    blocks = {}
+    for index, r in enumerate(rows):
+        if r["actionType"] or " BLOCK " not in r["description"] or r["teamId"] or r["personId"]:
+            continue
+        require(0 < index < len(rows) - 1, "Unpaired team block")
+        shot, rebound = rows[index - 1], rows[index + 1]
+        name = re.fullmatch(r"(.+) BLOCK \(([1-9][0-9]*) BLK\)", r["description"])
+        offense = sides.get(shot["location"])
+        defense = sides.get(r["location"])
+        require(
+            name
+            and offense
+            and defense
+            and offense is not defense
+            and shot["actionType"] == "Heave"
+            and shot["subType"] == "Team Field Goal Attempt"
+            and shot["teamId"] == shot["personId"] == shot["shotValue"] == shot["isFieldGoal"] == 0
+            and shot["description"] == offense["teamName"].upper() + " Heave"
+            and shot["actionNumber"] == r["actionNumber"]
+            and shot["clock"] == r["clock"] == rebound["clock"]
+            and 0 <= event_clock(r["clock"]) <= 3
+            and shot["period"] == r["period"] == rebound["period"]
+            and r["period"] in (1, 2, 3)
+            and rebound["actionType"] == "Rebound"
+            and not rebound["teamId"]
+            and rebound["personId"] == offense["teamId"]
+            and rebound["location"] == shot["location"],
+            "Unverified team heave and block",
+        )
+        actors = player_aliases(defense, exact_suffix=True)[_alias(name[1])]
+        require(len(actors) == 1, "Ambiguous team heave block")
+        (pid,) = actors
+        blocks[r["actionId"]] = dict(
+            action_id=r["actionId"],
+            paired_action=shot["actionId"],
+            period=r["period"],
+            team_id=defense["teamId"],
+            player_id=pid,
+            ordinal=int(name[2]),
+        )
+    if blocks:
+        trace = []
+        replay_lineups(
+            box,
+            rows,
+            periods,
+            only_periods={c["period"] for c in blocks.values()},
+            trace=trace,
+            exact_suffix=True,
+        )
+        active = {a["action_id"]: a["lineups"] for a in trace}
+        for block in blocks.values():
+            require(
+                block["player_id"] in active[block["action_id"]][block["team_id"]],
+                "Block actor absent from lineup",
+            )
+    return blocks
+
+
 def scorer_counts(gid, day, box, evidence):
     """Prove official counts using event credits, final box and all period scores."""
     summary_doc = evidence["boxscoresummaryv3"]
@@ -108,7 +170,8 @@ def scorer_counts(gid, day, box, evidence):
     require(0 < len(rows) <= 2200, "Invalid NBA play population")
     report = _periods(evidence["playbyplayv3"], gid, final)
     require(report["period_count"] == periods, "Period counts disagree")
-    counts, credits = literal_credits(rows, teams, exact_suffix=True)
+    heave_blocks = _heave_blocks(box, rows, report["periods"])
+    counts, credits = literal_credits(rows, teams, exact_suffix=True, heave_blocks=heave_blocks)
     _personal_counts(rows, teams, counts)
     rebounds = [r["paired_action"] for r in credits if "reb" in r["counts"]]
     require(len(rebounds) == len(set(rebounds)), "Miss credited twice")
@@ -155,6 +218,7 @@ def scorer_counts(gid, day, box, evidence):
         periods=report["periods"],
         minutes=48 + (periods - 4) * 5,
         credits=credits,
+        heave_blocks=list(heave_blocks.values()),
         counts=counts,
         gap=None,
         model_period=None,
@@ -359,6 +423,12 @@ def official(game, day, box, evidence, *, retained=None, retained_rotation=None)
         intervals[tid] = [
             (r.PERSON_ID, r.start, r.end) for r in stints.itertuples() if r.end > r.start
         ]
+        if "PT_DIFF" in stints:
+            facts.setdefault("stints", {})[tid] = [
+                (r.PERSON_ID, int(r.start), int(r.end), r.PT_DIFF)
+                for r in stints.itertuples()
+                if r.end > r.start
+            ]
         for q in facts["periods"]:
             start = ends.get(q - 1, 0)
             openings[q, tid] = {i for i, a, b in intervals[tid] if a <= start < b}

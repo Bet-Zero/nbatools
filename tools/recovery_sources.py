@@ -15,6 +15,8 @@ from nbatools.operations.daily_evidence import (
     RECOVERY_COUNTS,
     RECOVERY_INPUTS,
     RECOVERY_NBA,
+    SHA,
+    attempt_proof,
     sha,
 )
 from nbatools.pipeline.player_game_availability_espn import _abbr
@@ -166,11 +168,13 @@ def alternate_receipt(commit, event, raw):
 
 def _validate_alternate(identity, raw):
     receipt = identity["espn_source"]
-    (competition,) = json.loads(raw)["header"]["competitions"]
+    header = json.loads(raw)["header"]
+    (competition,) = header["competitions"]
     committed = datetime.fromisoformat(identity["committed"])
     require(
         GIT.fullmatch(receipt["tree"])
         and GIT.fullmatch(identity["espn_revision"])
+        and header["id"] == identity["event"]
         and re.fullmatch("[0-9]{8,12}", identity["event"])
         and committed.utcoffset() is not None
         and datetime.fromisoformat(competition["date"]) <= committed
@@ -224,6 +228,10 @@ def progress_objects(cache, active):
                 continue
             require(git_blob(raw) == item["blob"], "Pending object differs")
             if source == "espn":
+                require(
+                    item["revision"] == item["alternate"]["espn_revision"],
+                    "Alternate revision changed",
+                )
                 _validate_alternate(item["alternate"], raw)
             yield item["sha256"]
 
@@ -259,6 +267,7 @@ class Acquisition:
         item = dict(self.cache._body(raw), revision=self.revision, blob=git_blob(raw), run=run)
         if alternate:
             item["alternate"] = alternate
+            item["revision"] = alternate["espn_revision"]
         pending = self.cache.data.setdefault("investigations", {})
         require(game in pending or len(pending) < 64, "Private investigation retention limit")
         pending[game] = self.pending
@@ -284,6 +293,33 @@ class Acquisition:
             return None
         require(git_blob(raw) == item["blob"], "Pending content changed")
         return raw
+
+    def retain_verified(self, cases):
+        """Keep a proof after reconstruction, even if a later slate gate holds."""
+        if self.cache is None:
+            return
+        pending = self.cache.data.get("investigations", {})
+        for gid, case in cases.items():
+            if case["state"] != "recovered":
+                continue
+            for source, item in pending.get(gid, {}).items():
+                if source == "espn" and item["sha256"] == case["sources"].get(source):
+                    item.pop("disputed", None)
+                if (
+                    source in NBA
+                    and item["sha256"] == case["sources"].get(source)
+                    and item["run"] == case["investigation_runs"].get(source)
+                ):
+                    item["verified"] = attempt_proof(gid, case, source, item["revision"])
+        self.cache.save()
+
+    def dispute_alternate(self, game):
+        """Revisit an unaccepted secondary observation when its provider changes."""
+        if self.cache is not None:
+            item = self.cache.data.get("investigations", {}).get(game, {}).get("espn")
+            if item:
+                item["disputed"] = True
+                self.cache.save()
 
     def _directory(self, endpoint):
         if endpoint not in self.directories:
@@ -319,6 +355,21 @@ class Acquisition:
                 return retained
             if len(retained) == expected["size"] and git_blob(retained) == expected["sha"]:
                 return retained
+        if partial and expected is None and not previous:
+            # A game can already have passed event and aggregate checks when
+            # another part of the slate holds. A partial download alone has
+            # no standing. Recompute the entire proof again before use.
+            item = self.pending[endpoint]
+            require(
+                SHA.fullmatch(item.get("verified", ""))
+                and item["revision"] != self.revision
+                and item["run"] != self.daily.run_id,
+                "Missing verified earlier investigation",
+            )
+            self.prior_proofs[endpoint] = item["verified"]
+            self.originals[endpoint] = item["revision"]
+            self.runs[endpoint] = item["run"]
+            return partial
         if partial and expected:
             if len(partial) == expected["size"] and git_blob(partial) == expected["sha"]:
                 self.runs[endpoint] = self.pending[endpoint]["run"]
@@ -386,23 +437,28 @@ class Acquisition:
             return raw, {
                 k: stamp[k] for k in ("event", "espn_revision", "committed", "espn_source")
             }
-        raw = self._pending("espn")
-        if raw is not None:
-            stamp = self.pending["espn"]["alternate"]
-            _validate_alternate(stamp, raw)
-            self.runs["espn"] = self.pending["espn"]["run"]
-            return raw, stamp
-        self._charge(game)
-        if self.index is None:
-            self.index = _get(
-                "https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-data/"
-                "main/nba/schedules/nba_games_in_data_repo.csv",
-                524288,
-                self.daily,
-                locator=True,
-            )
-        event = locate(self.index, day, box)
-        require(re.fullmatch("[0-9]{8,12}", event), "Invalid alternate event")
+        prior_raw = self._pending("espn")
+        if prior_raw is not None:
+            item = self.pending["espn"]
+            prior_stamp = item["alternate"]
+            _validate_alternate(prior_stamp, prior_raw)
+            require(item["revision"] == prior_stamp["espn_revision"], "Alternate revision changed")
+            self.runs["espn"] = item["run"]
+            if not item.get("disputed"):
+                return prior_raw, prior_stamp
+            event = prior_stamp["event"]
+        else:
+            self._charge(game)
+            if self.index is None:
+                self.index = _get(
+                    "https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-data/"
+                    "main/nba/schedules/nba_games_in_data_repo.csv",
+                    524288,
+                    self.daily,
+                    locator=True,
+                )
+            event = locate(self.index, day, box)
+            require(re.fullmatch("[0-9]{8,12}", event), "Invalid alternate event")
         if self.commit is None:
             (self.commit,) = _get(
                 f"https://api.github.com/repos/{ESPN}/commits?per_page=1",
@@ -411,19 +467,26 @@ class Acquisition:
                 metadata=True,
             )
         ref = self.commit["sha"]
+        if prior_raw is not None and ref == prior_stamp["espn_revision"]:
+            return prior_raw, prior_stamp
         raw = _blob(ESPN, ref, f"nba/json/raw/{event}.json", LIMITS["espn"], self.daily)
+        if prior_raw is not None:
+            if prior_raw == raw:
+                return prior_raw, prior_stamp
+            self._charge(game)
         stamp = dict(
             event=event,
             espn_revision=ref,
             committed=self.commit["commit"]["committer"]["date"],
             espn_source=alternate_receipt(self.commit, event, raw),
         )
+        _validate_alternate(stamp, raw)
         self._remember(game, "espn", raw, alternate=stamp)
         return raw, stamp
 
     def acquire(self, folder, game, day, box, previous, kind):
         require(GAME.fullmatch(game) and kind in EVIDENCE, "Invalid recovery selection")
-        self.runs, self.originals, self.pending = {}, {}, {}
+        self.runs, self.originals, self.pending, self.prior_proofs = {}, {}, {}, {}
         if self.cache is not None:
             self.pending = self.cache.data.get("investigations", {}).get(game, {})
         data = {name: self._official(name, game, previous) for name in COUNTS}
@@ -454,6 +517,8 @@ class Acquisition:
         identity["runs"] = self.runs
         if self.originals:
             identity["original_revisions"] = self.originals
+        if self.prior_proofs:
+            identity["attempt_proofs"] = self.prior_proofs
         data["identity"] = json.dumps(identity, sort_keys=True).encode()
         folder.mkdir(parents=True)
         for name, raw in data.items():
@@ -528,6 +593,8 @@ def restore_missing(bundle, report, daily):
                     )
                     if "original_revisions" in case:
                         stamp["original_revisions"] = case["original_revisions"]
+                    if "attempt_proofs" in case:
+                        stamp["attempt_proofs"] = case["attempt_proofs"]
                     if case.get("espn_source"):
                         stamp.update(
                             event=case["event"],
@@ -594,6 +661,7 @@ def load(folder, revision, checked):
     for name, names, pattern in (
         ("runs", EVIDENCE[kind], re.compile("[0-9a-f]{32}")),
         ("original_revisions", NBA, GIT),
+        ("attempt_proofs", NBA, SHA),
     ):
         if name in stamp:
             fields.add(name)

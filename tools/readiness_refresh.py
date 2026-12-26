@@ -144,6 +144,28 @@ def _merge_direct_failures(target, incoming):
             current["resolution"] = record["resolution"]
 
 
+def _tree_binding(record):
+    return dict(
+        basis="github_git_tree", path=record["path"], sha=record["blob"], size=record["bytes"]
+    )
+
+
+def compact_mirror_record(record):
+    """Losslessly factor repeated tree metadata out of a private checkpoint.
+
+    Each daily directory rebinds every previously seen game. Repeating the
+    identical path, size and blob for each day can exceed the ZIP member limit.
+    Preserve every commit and all other kinds of acquisition evidence verbatim.
+    """
+    revisions = record.get("revision_provenance", {})
+    same = _tree_binding(record)
+    trees = sorted(rev for rev, item in revisions.items() if item == same)
+    if not trees:
+        return record
+    other = {rev: item for rev, item in revisions.items() if item != same}
+    return dict(record, revision_provenance=other, tree_revisions=trees)
+
+
 def _retain_mirror_revision(target, record):
     """Keep one original body and the first proof for each imported revision."""
     key = record["path"] + ":" + record["blob"]
@@ -375,6 +397,19 @@ class SourceCache:
         self.data["direct_attempts"] = normalized_attempts
         for key, record in self.data["mirror"].items():
             revisions = record.get("revision_provenance", {})
+            if "tree_revisions" in record:
+                trees = record.pop("tree_revisions")
+                if (
+                    not isinstance(trees, list)
+                    or not trees
+                    or not all(isinstance(rev, str) for rev in trees)
+                    or trees != sorted(set(trees))
+                    or not isinstance(revisions, dict)
+                    or not revisions.keys().isdisjoint(trees)
+                ):
+                    raise ValueError("Invalid retained tree revisions")
+                record["revision_provenance"] = revisions
+                revisions.update({rev: _tree_binding(record) for rev in trees})
             if (
                 key != record["path"] + ":" + record["blob"]
                 or git_blob(self.read(record)) != record["blob"]
@@ -1094,12 +1129,11 @@ def _mirror_metadata(resource, *, daily=None):
 
 
 def _immediate_retry(exc):
-    """Defer throttling and server-directed backoff to the next scheduled slot."""
+    """Honor throttling and backoff. A literal zero requests no extra delay."""
     if isinstance(exc, requests.HTTPError):
         response = exc.response
-        if getattr(response, "status_code", None) == 429 or "Retry-After" in getattr(
-            response, "headers", {}
-        ):
+        delay = getattr(response, "headers", {}).get("Retry-After")
+        if getattr(response, "status_code", None) == 429 or delay not in (None, "0"):
             return False
     return _interrupted(exc)
 

@@ -279,13 +279,18 @@ def review_lines(
                     # the more precise clock in a previously published row.
                     clock = col == "MIN" and prior_player is not None and gid not in added
                     changed_clock = clock and abs(value - prior_player.at[k[:3], "minutes"]) > 1e-7
-                    if value == box or (
-                        not changed_clock and col == "MIN" and abs(value - box) <= 0.500001 / 60
+                    if not changed_clock and (
+                        value == box or col == "MIN" and abs(value - box) <= 0.500001 / 60
                     ):
                         continue
                     if col == "TOV" and (gid, tid, pid) in trial.CONFIRMED_TURNOVERS:
                         continue  # separately authenticated scorer books
-                    if gid in previous and not count_only and col in {"MIN", "PLUS_MINUS"}:
+                    if (
+                        gid in previous
+                        and not count_only
+                        and col in {"MIN", "PLUS_MINUS"}
+                        and not earlier["provenance"].get("stint_evidence")
+                    ):
                         continue  # kept under clock and substitution review
                     if col == "MIN":
                         paired = totals.at[tid, col]
@@ -372,7 +377,7 @@ def review_lines(
         if multiple or (key in balanced and abs(gap) <= 1e-7):
             # Offsetting changes across games can cancel exactly in a season sum.
             # Require the separately scoped game product to agree on every credit.
-            if multiple and (col == "MIN" or abs(gap) > 1e-7):
+            if multiple and abs(gap) > 1e-7:
                 raise trial.GameRecoveryError(disputed[pid, col], "totals")
             if alternate is None:
                 try:
@@ -385,7 +390,9 @@ def review_lines(
             if not pd.notna(other) or other != int(other):
                 raise trial.GameRecoveryError(gid, "totals")
             entry["game_log"] = other
-            if abs(other - entry["log"]) > (0.500001 if col == "MIN" else 0):
+            if (multiple and col == "MIN") or abs(other - entry["log"]) > (
+                0.500001 if col == "MIN" else 0
+            ):
                 # LeagueGameLog has rounded minutes and may itself be stale.
                 # It can challenge an exposure, never supply exact ticks. Only
                 # a complete, unique event replay may settle a clock conflict.

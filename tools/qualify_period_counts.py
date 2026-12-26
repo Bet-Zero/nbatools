@@ -101,7 +101,7 @@ def count_events(raw, whole_raw):
     return counts, evidence, facts
 
 
-def literal_credits(rows, teams, *, exact_suffix=False):
+def literal_credits(rows, teams, *, exact_suffix=False, heave_blocks=None):
     """Extract paired credits only. Callers must separately prove period coverage."""
     aliases = {tid: player_aliases(team, exact_suffix=exact_suffix) for tid, team in teams.items()}
     identities = {(tid, p["personId"]) for tid, team in teams.items() for p in team["players"]}
@@ -143,6 +143,16 @@ def literal_credits(rows, teams, *, exact_suffix=False):
             require(last_shot["teamId"] in teams, "Missed shot lacks paired team")
             updates = {"oreb" if last_shot["teamId"] == tid else "dreb": 1, "reb": 1}
             link = last_shot["actionId"]
+        elif kind == "" and heave_blocks and r["actionId"] in heave_blocks:
+            # Some team attempts carry an explicit named block, without IDs.
+            # Only the daily verifier supplies a paired, on-court credit.
+            credit = heave_blocks[r["actionId"]]
+            tid, pid, link = credit["team_id"], credit["player_id"], credit["paired_action"]
+            require(
+                credit["ordinal"] == 1 + sum(counts[p, tid, pid, "blk"] for p in range(1, q + 1)),
+                "Block ordinal differs",
+            )
+            updates = {"blk": 1}
         elif kind == "" and (" STEAL " in desc or " BLOCK " in desc):
             column, paired = ("stl", "Turnover") if " STEAL " in desc else ("blk", "Missed Shot")
             matches = [

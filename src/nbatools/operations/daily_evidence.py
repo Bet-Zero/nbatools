@@ -370,7 +370,11 @@ def _case(case, before):
             and case["event_solution"] == before.get("event_solution", before["solution"])
             and denominators == before["possessions"]
             and all(
-                r["log"] != r["box"]
+                (
+                    r["log"] != r["box"]
+                    or r["key"][-1] == "MIN"
+                    and r["log"] != r.get("original", r["log"])
+                )
                 and r["basis"]
                 in {"player_season_totals", "player_game_and_season_totals", "paired_team_logs"}
                 for r in revised
@@ -418,9 +422,28 @@ def _case(case, before):
     )
 
 
-def validate_investigations(cases, previous, revision, prior_revision):
+def attempt_proof(gid, case, source, revision):
+    """Bind a private, completed investigation to one exact set of observations."""
+    payload = dict(
+        game=gid,
+        source=source,
+        revision=revision,
+        inputs=case["inputs"],
+        kind=case["kind"],
+        solution=case["solution"],
+        possessions=case["possessions"],
+        traditional=case["traditional"],
+        alternate=case.get("espn_source"),
+        runs=case["investigation_runs"],
+        sources={name: value for name, value in case["sources"].items() if name != "identity"},
+    )
+    return sha(json.dumps(payload, sort_keys=True, allow_nan=False).encode())
+
+
+def validate_investigations(cases, previous, revision, prior_revision, *, runs=None):
     """Re-derive the per-attempt bound from pinned original acquisition identities."""
-    runs = {}
+    if runs is None:
+        runs = {}
     for gid, case in cases.items():
         before = previous.get(gid, {})
         sources = case["sources"]
@@ -436,7 +459,23 @@ def validate_investigations(cases, previous, revision, prior_revision):
                 re.fullmatch("[a-f0-9]{32}", run) and len(runs[run]) <= MAX_INVESTIGATIONS,
                 "recovery investigation budget",
             )
-        for name, pin in case.get("original_revisions", {}).items():
+        interim = case.get("attempt_proofs", {})
+        originals = case.get("original_revisions", {})
+        _require(
+            interim.keys() <= originals.keys() and (not interim or not before),
+            "unbound earlier investigation",
+        )
+        for name, pin in originals.items():
+            if name in interim:
+                _require(
+                    name in RECOVERY_NBA
+                    and name in attempts
+                    and GIT.fullmatch(pin)
+                    and pin != revision
+                    and interim[name] == attempt_proof(gid, case, name, pin),
+                    "changed earlier investigation",
+                )
+                continue
             _require(
                 name in RECOVERY_NBA
                 and name in sources
@@ -503,6 +542,26 @@ def _recovery(report, old, new, inputs, added):
             )
         for gid, case in cases.items():
             _case(case, previous.get(gid))
+            for stint in case["provenance"].get("stint_evidence", []):
+                players = {stint["player_id"], stint["overcredited"]}
+                keys = {
+                    (gid, stint["team_id"], pid, field)
+                    for pid in players
+                    for field in (("MIN", "PLUS_MINUS") if stint["plus_minus"] else ("MIN",))
+                }
+                _require(
+                    case["kind"] in {"official", "lineup"}
+                    and len(players) == 2
+                    and 0 <= stint["start_tick"] < stint["end_tick"] <= 58_800
+                    and keys <= {tuple(d["key"]) for d in report["player_check"]["disputes"]}
+                    and keys
+                    <= {
+                        (*c["key"], c["field"])
+                        for c in proof["changes"]
+                        if c["source"] == "players"
+                    },
+                    "unbound transferred stint",
+                )
             for dispute in case["provenance"].get("reverified_fields", []):
                 _require(
                     dispute["key"][0] == gid and dispute in report["player_check"]["disputes"],

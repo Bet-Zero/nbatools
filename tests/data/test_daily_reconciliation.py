@@ -451,6 +451,57 @@ def _official(docs):
     docs["identity"] = dict(revision=REV, kind="official")
 
 
+def test_anonymous_team_block_requires_a_unique_on_court_credit_and_paired_attempt(tmp_path):
+    run, docs, *_ = specimen(tmp_path / "team", gap=False)
+    home, away = (run.box[side] for side in SIDES)
+    home["teamName"], away["teamName"] = "Nuggets", "Celtics"
+    home["statistics"]["blocks"] = home["players"][0]["statistics"]["blocks"] = 1
+    rows = docs["playbyplayv3"]["game"]["actions"]
+    shot = dict(
+        rows[2],
+        actionNumber=16,
+        actionType="Heave",
+        subType="Team Field Goal Attempt",
+        shotValue=0,
+        isFieldGoal=0,
+        location="v",
+        description="CELTICS Heave",
+    )
+    block = dict(
+        shot, actionType="", subType="", location="h", description="Player11 BLOCK (1 BLK)"
+    )
+    rebound = dict(
+        shot, actionNumber=17, actionType="Rebound", personId=2, description="Celtics Rebound"
+    )
+    rows[2:2] = [shot, block, rebound]
+    for i, row in enumerate(rows, 1):
+        row["actionId"] = i
+
+    def counts():
+        return recovery.scorer_counts(GAME, DAY, run.box, docs)
+
+    before = json.dumps(rows)
+    facts = counts()
+    assert facts["heave_blocks"] == [
+        dict(action_id=4, paired_action=3, period=1, team_id=1, player_id=11, ordinal=1)
+    ]
+    assert facts["lines"][11]["BLK"] == 1 and json.dumps(rows) == before
+    for item, key, wrong in [
+        (shot, "location", "h"),
+        (shot, "clock", "PT00M01S"),
+        (shot, "actionNumber", 15),
+        (block, "description", "Player11 BLOCK (2 BLK)"),
+        (rebound, "personId", 1),
+        (block, "description", "Player16 BLOCK (1 BLK)"),
+        (home["players"][1], "familyName", "Player11"),
+    ]:
+        original = item[key]
+        item[key] = wrong
+        with pytest.raises(ValueError, match="(?i)block|heave"):
+            counts()
+        item[key] = original
+
+
 def test_official_confirmation_and_supersession_do_not_need_secondary_provider(tmp_path):
     run, *_ = specimen(tmp_path / "before")
     prior = dict(recovery=run().binding)
@@ -719,6 +770,50 @@ def test_official_stints_repair_only_affected_fields_without_possession_or_alter
     assert result.binding["games"][GAME]["provenance"]["possession_basis"] == "unchanged"
 
 
+def test_excess_playing_time_needs_the_exact_stint_both_margins_and_season(tmp_path):
+    from tools.daily_lines import Review
+
+    run, docs, players, *_ = specimen(tmp_path / "balanced", gap=False)
+    _official(docs)
+    docs.pop("boxscoreadvancedv3")
+    docs["identity"]["kind"] = "lineup"
+    rotation = docs["gamerotation"]["resultSets"][0]
+    rotation["headers"].append("PT_DIFF")
+    for row in rotation["rowSet"]:
+        row.append(0 if row[2] == 11 else 2)
+    review = Review()
+    for who, sign in [(1, 1), (5, -1)]:
+        row = players[who]
+        pid = row["PLAYER_ID"]
+        for field, n in [("MIN", 12), ("PLUS_MINUS", 2)]:
+            target = row[field]
+            review.totals[pid, field] = target
+            row[field] += sign * n
+            review.disputed[GAME, 1, pid, field] = dict(
+                box=target, log=row[field], season=target, basis="player_season_totals"
+            )
+    with pytest.raises(ValueError, match="Unsupported minute revision"):
+        run()
+    result = run(review=review)
+    assert result.players.set_index("PLAYER_ID").loc[[12, 16], "MIN"].tolist() == [48, 12]
+    assert result.binding["games"][GAME]["provenance"]["stint_evidence"] == [
+        dict(
+            team_id=1, player_id=16, overcredited=12, start_tick=7200, end_tick=14400, plus_minus=2
+        )
+    ]
+    assert (
+        run(dict(recovery=result.binding), review=review).binding["games"][GAME]["state"]
+        == "settled"
+    )
+    rotation["rowSet"][-1][-1] = 1
+    with pytest.raises(ValueError, match="unique rotation stint"):
+        run(review=review)
+    rotation["rowSet"][-1][-1] = 2
+    review.totals[16, "MIN"] += 1
+    with pytest.raises(recovery.GameRecoveryError, match=GAME):
+        run(review=review)
+
+
 def test_no_replay_downgrade_from_advanced_to_count_only_evidence(tmp_path):
     run, docs, *_ = specimen(tmp_path / "full")
     for name in ("espn", "gamerotation", "boxscoreadvancedv3"):
@@ -918,6 +1013,126 @@ def test_ephemeral_outage_does_not_charge_two_finished_investigations(tmp_path, 
     cases[ids[-1]]["investigation_runs"] = cases[ids[0]]["investigation_runs"]
     with pytest.raises(ValueError, match="budget"):
         validate_investigations(cases, {}, revision, None)
+
+
+def test_unaccepted_alternate_can_be_revised_without_restarting_verified_reads(
+    tmp_path, monkeypatch
+):
+    from tools.readiness_refresh import SourceCache
+
+    sample = specimen(tmp_path / "game")
+    sources = recovery.sources
+    documents = sample[1]
+    commit = dict(
+        sha="a" * 40, commit=dict(tree=dict(sha="d" * 40), committer=dict(date=STAMP.isoformat()))
+    )
+    calls = []
+
+    def get(url, limit, daily, **kwargs):
+        calls.append("locator" if kwargs.get("locator") else "revision")
+        return b"index" if kwargs.get("locator") else [commit]
+
+    def fetch(repo, ref, path, limit, daily):
+        label = "espn" if repo == sources.ESPN else path.split("/")[-3]
+        calls.append(label)
+        return json.dumps(documents[label]).encode()
+
+    def directory(revision, name, daily):
+        raw = json.dumps(documents[name]).encode()
+        return {GAME + ".json": dict(type="blob", size=len(raw), sha=sources.git_blob(raw))}
+
+    monkeypatch.setattr(sources, "locate", lambda *a: EVENT)
+    monkeypatch.setattr(sources, "_get", get)
+    monkeypatch.setattr(sources, "_blob", fetch)
+    monkeypatch.setattr(sources, "daily_directory", directory)
+
+    def slot(label):
+        cache = SourceCache(tmp_path / "cache", daily=DailyTransport())
+        stage = sources.Acquisition(REV, cache.daily, cache=cache)
+        folder = tmp_path / label / GAME
+        stage.acquire(folder, GAME, DAY, sample[0].box, None, "clock")
+        return stage, sources.load(folder, REV, STAMP)[0]["identity"]
+
+    old, original = slot("first")
+    calls.clear()
+    assert slot("interrupted")[1] == original and not calls
+    old.dispute_alternate(GAME)
+    assert slot("still_missing")[1] == original and calls == ["revision"]
+    commit["sha"] = "b" * 40
+    assert slot("unchanged")[1] == original
+    documents["espn"]["corrected"] = True
+    commit["sha"] = "c" * 40
+    new, revised = slot("revised")
+    assert calls == ["revision", "revision", "espn", "revision", "espn"]
+    assert new.investigations == {GAME} and revised["espn_source"]["revision"] == "c" * 40
+    assert revised["runs"]["espn"] != original["runs"]["espn"]
+    assert all(revised["runs"][name] == original["runs"][name] for name in sources.NBA)
+    damaged = new.cache.data["investigations"][GAME]["espn"]
+    damaged["revision"] = "d" * 40
+    new.cache.save()
+    with pytest.raises(ValueError, match="Alternate revision changed"):
+        slot("wrong_pin")
+
+
+def test_missing_source_after_a_private_recovery_needs_the_same_complete_proof(
+    tmp_path, monkeypatch
+):
+    from nbatools.operations.daily_evidence import validate_investigations
+    from tools.readiness_refresh import SourceCache
+
+    sample = specimen(tmp_path / "fixture", gap=False)
+    run, players, _ = _counts(sample)
+    run()
+    sources = recovery.sources
+    raw = {name: json.dumps(sample[1][name]).encode() for name in sources.COUNTS}
+    later = "a" * 40
+
+    def fetch(repo, rev, path, limit, daily):
+        assert rev == REV
+        return raw[path.split("/")[-3]]
+
+    monkeypatch.setattr(sources, "_blob", fetch)
+    monkeypatch.setattr(sources, "daily_directory", lambda *a: {})
+
+    def slot(revision, folder, *, diagnostics=False):
+        cache = SourceCache(tmp_path / "cache", daily=DailyTransport())
+        stage = sources.Acquisition(revision, cache.daily, cache=cache)
+        stage.acquire(tmp_path / folder / GAME, GAME, DAY, run.box, None, "counts")
+        result = recovery.Recovery(
+            pd.DataFrame(sample[-1]),
+            pd.DataFrame(players),
+            run.inputs.__getitem__,
+            {},
+            tmp_path / folder,
+            revision,
+            STAMP,
+            [GAME],
+            diagnostics=diagnostics,
+        )
+        return stage, result.binding["games"]
+
+    stage, first = slot(REV, "morning")
+    with pytest.raises(ValueError, match="Missing verified earlier investigation"):
+        slot(later, "incomplete")
+    stage.retain_verified(first)
+    retry, cases = slot(later, "retry")
+    assert not retry.investigations
+    case = cases[GAME]
+    assert case["original_revisions"] == dict.fromkeys(sources.COUNTS, REV)
+    assert case["solution"] == first[GAME]["solution"]
+    for field in ("traditional", "solution", "inputs"):
+        altered = dict(case, **{field: "b" * 64})
+        with pytest.raises(ValueError, match="earlier investigation"):
+            validate_investigations({GAME: altered}, {}, later, None)
+    with pytest.raises(ValueError, match="original revision"):
+        validate_investigations({GAME: dict(case, attempt_proofs={})}, {}, later, None)
+    # A changed input on the next attempt fails even with the same player lines.
+    players[0]["MIN"] -= 0.1 / 60
+    players[5]["MIN"] += 0.1 / 60
+    with pytest.raises(ValueError, match="earlier investigation"):
+        slot(later, "changed")
+    with pytest.raises(recovery.GameRecoveryError, match=GAME + "[.] A source revision"):
+        slot(later, "identified", diagnostics=True)
 
 
 def test_retained_evidence_absent_versus_changed(tmp_path, monkeypatch):

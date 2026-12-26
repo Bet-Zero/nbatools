@@ -47,6 +47,40 @@ def fetch(path, destination, revision, **options):
     return {"bytes": len(BODY), "sha256": sha(BODY)}
 
 
+def test_private_checkpoint_compacts_every_tree_pin_without_losing_provenance(tmp_path):
+    from tools.daily_handoff import _cache_files
+
+    cache = SourceCache(tmp_path / "cache")
+    path, blob = SOURCE + BOX, git_blob(BODY)
+    for i in range(5):
+        cache.import_mirror(
+            BODY,
+            path=path,
+            blob=blob,
+            revision=str(i) * 40,
+            provenance=dict(basis="github_git_tree", **entry(BOX))
+            if i != 2
+            else dict(basis="github_git_tree", **entry(BOX), additional="preserve"),
+        )
+    original = json.loads(cache.path.read_bytes())
+    packed = dict(_cache_files(tmp_path, None))["cache/ledger.json"]
+    key = path + ":" + blob
+    encoded = json.loads(packed)
+    current = encoded["mirror"][key]
+    pins = current["tree_revisions"]
+    assert pins == [str(i) * 40 for i in (1, 3, 4)]
+    assert set(current["revision_provenance"]) == {"2" * 40}
+    assert len(packed) < len(cache.path.read_bytes())
+    cache.path.write_bytes(packed)
+    assert SourceCache(cache.root).data == original
+    assert dict(_cache_files(tmp_path, None))["cache/ledger.json"] == packed
+    for invalid in ([], None, ["bad"], ["0" * 40], ["2" * 40], pins * 2):
+        current["tree_revisions"] = invalid
+        cache.path.write_text(json.dumps(encoded))
+        with pytest.raises(ValueError):
+            SourceCache(cache.root)
+
+
 @pytest.mark.parametrize("failure", [requests.ReadTimeout(), TimeoutError(), KeyboardInterrupt()])
 def test_interrupted_daily_read_requires_new_run_and_retains_failed_attempt(
     tmp_path, monkeypatch, failure

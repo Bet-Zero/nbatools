@@ -32,7 +32,7 @@ from tools import daily_store as store
 from tools.cloud_backup import MAX_ARCHIVE, restore_backup
 from tools.daily_probe import local_probe
 from tools.daily_update import _probe_required
-from tools.readiness_refresh import SourceCache
+from tools.readiness_refresh import SourceCache, compact_mirror_record
 
 # Includes ONE verified generation, the current source proofs, and the receipt
 # chain. Old checkpoints remain independently recoverable in protected storage.
@@ -98,7 +98,7 @@ def _cache_files(root, active):
             < datetime.fromisoformat(active["checked_at"])
         ):
             continue
-        selected[key] = record
+        selected[key] = compact_mirror_record(record)
     attempts = {k: v for k, v in attempts.items() if k in selected or k not in data["mirror"]}
     bodies = {
         part["sha256"] for record in selected.values() for part in record.get("parts", [record])

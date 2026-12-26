@@ -304,6 +304,55 @@ def _count_lines(gid, pf, box, evidence, facts, day, previous, changes, review):
     return split
 
 
+def _excess_minutes(gid, pf, facts, tid, recipient, disputed):
+    """An impossible log exposure requires an exact paired stint, never clipping."""
+    require(
+        not facts.get("rotation_pending") and not facts.get("traditional_pending"),
+        "Unverified rotation or box",
+    )
+    diff = {}
+    for pid in facts["roster"][tid]:
+        for col in ("MIN", "PLUS_MINUS"):
+            key = gid, tid, pid, col
+            delta = pf.at[key[:3], col] - facts["lines"][pid][col]
+            if abs(delta) > 1e-7:
+                # The caller also checks each repaired value against the box and
+                # against the complete player season, after all games are solved.
+                require(
+                    key in disputed and disputed[key]["log"] == pf.at[key[:3], col],
+                    "Unsupported minute revision",
+                )
+                diff[pid, col] = delta
+    others = {i for i, col in diff if i != recipient}
+    require(len(others) == 1, "Unpaired excess minutes")
+    (player,) = others
+    minutes = diff[recipient, "MIN"]
+    margin = diff.get((recipient, "PLUS_MINUS"), 0)
+    require(
+        minutes > 0
+        and abs(diff.get((player, "MIN"), 0) + minutes) <= 1e-7
+        and diff.get((player, "PLUS_MINUS"), 0) == -margin,
+        "Unbalanced stint credits",
+    )
+    matched = [
+        (start, end)
+        for i, start, end, pm in facts.get("stints", {}).get(tid, ())
+        if i == player and abs((end - start) / 600 - minutes) <= 1e-7 and pm == margin
+    ]
+    require(len(matched) == 1, "Excess minutes lack a unique rotation stint")
+    ((start, end),) = matched
+    facts.setdefault("stint_evidence", []).append(
+        dict(
+            team_id=tid,
+            player_id=player,
+            overcredited=recipient,
+            start_tick=start,
+            end_tick=end,
+            plus_minus=int(margin),
+        )
+    )
+
+
 def _baseline(gid, pf, facts, kind, previous, disputed):
     """Explain only credited fields. No vote is taken among copies of NBA tables."""
     if "stale" in facts and kind not in {"official", "lineup"}:
@@ -322,7 +371,12 @@ def _baseline(gid, pf, facts, kind, previous, disputed):
                         "Unsupported count revision",
                     )
                 elif col == "MIN":
-                    require(0 <= raw <= facts["minutes"], "Unsupported minute revision")
+                    require(
+                        0 <= value <= facts["minutes"] and 0 <= raw, "Unsupported minute revision"
+                    )
+                    if raw > facts["minutes"]:
+                        require(kind in {"lineup", "official"}, "Unsupported minute revision")
+                        _excess_minutes(gid, pf, facts, t, i, disputed)
                 old[i][col] = raw
     same = previous and previous["solution"] == fingerprint(facts["lines"])
     if kind in {"lineup", "official"} and not same:
@@ -485,7 +539,6 @@ def _game(gid, tf, pf, base, advanced, read, evidence, previous, hashes, changes
         "Game or player scope differs",
     )
     _verify_secondary_changes(gid, facts, hashes, pf, previous)
-    revisions = _supersede(gid, facts, previous, review)
     if kind == "event_lineup":
         require(
             all(
@@ -497,6 +550,7 @@ def _game(gid, tf, pf, base, advanced, read, evidence, previous, hashes, changes
             ),
             "Conflicting player clocks or margins after event replay",
         )
+    revisions = _supersede(gid, facts, previous, review)
     _baseline(gid, pf, facts, kind, previous, review.disputed if review else {})
     lines, old = facts["lines"], facts["stale"]
     proof = fingerprint(lines)
@@ -755,6 +809,10 @@ def _game(gid, tf, pf, base, advanced, read, evidence, previous, hashes, changes
         )
     if rounded:
         record["provenance"]["rounded_player_seconds"] = sorted(rounded)
+    if facts.get("heave_blocks"):
+        record["provenance"]["team_heave_blocks"] = facts["heave_blocks"]
+    if facts.get("stint_evidence"):
+        record["provenance"]["stint_evidence"] = facts["stint_evidence"]
     if facts.get("revised_credits"):
         record["alternate_solution"] = facts["alternate_solution"]
         record["provenance"]["revised_event_credits"] = facts["revised_credits"]
@@ -767,6 +825,8 @@ def _game(gid, tf, pf, base, advanced, read, evidence, previous, hashes, changes
         record["espn_source"] = stamp["espn_source"]
     if "original_revisions" in stamp:
         record["original_revisions"] = stamp["original_revisions"]
+    if "attempt_proofs" in stamp:
+        record["attempt_proofs"] = stamp["attempt_proofs"]
     if review and gid in review.historical_boxes:
         record["traditional_revision"] = review.historical_boxes[gid]
     if "runs" in stamp:
@@ -915,12 +975,24 @@ class Recovery:
             results.append(facts)
         fresh = [gid for gid in cases if cases[gid]["investigated"]]
         durable = all("investigation_runs" in case for case in cases.values())
-        if durable:
+        if any("investigation_runs" in case for case in cases.values()):
             from nbatools.operations.daily_evidence import validate_investigations
 
-            validate_investigations(
-                cases, previous, revision, prior.get("current_inputs", {}).get("revision")
-            )
+            runs = {}
+            for gid, case in cases.items():
+                try:
+                    require("investigation_runs" in case, "Incomplete investigation revision")
+                    validate_investigations(
+                        {gid: case},
+                        previous,
+                        revision,
+                        prior.get("current_inputs", {}).get("revision"),
+                        runs=runs,
+                    )
+                except Exception as exc:
+                    if not diagnostics:
+                        raise
+                    raise GameRecoveryError(gid, diagnostic(exc, "revision")) from None
         elif len(fresh) > sources.MAX_CASES:
             raise GameRecoveryError(fresh, "budget")
         try:
@@ -1071,19 +1143,28 @@ def investigate(
                 acquisition.acquire(folder / gid, gid, day, box, previous, kind)
         except Exception as exc:
             raise GameRecoveryError(gid, diagnostic(exc, "source")) from None
-    recovery = Recovery(
-        teams,
-        players,
-        renewal.read,
-        prior,
-        folder,
-        renewal.revision,
-        checked,
-        games,
-        diagnostics=True,
-        review=review,
-    )
+    try:
+        recovery = Recovery(
+            teams,
+            players,
+            renewal.read,
+            prior,
+            folder,
+            renewal.revision,
+            checked,
+            games,
+            diagnostics=True,
+            review=review,
+        )
+    except GameRecoveryError as exc:
+        if not renewal.replay and exc.reason not in {"budget", "aggregate", "transport"}:
+            for game in exc.games:
+                if game not in prior.get("recovery", {}).get("games", {}):
+                    acquisition.dispute_alternate(game)
+        raise
     report["recovery"] = recovery.ledger
+    if not renewal.replay:
+        acquisition.retain_verified(recovery.binding["games"])
     if len(recovery.players) != len(players):
         report.update(raw_player_rows=len(players), player_rows=len(recovery.players))
     renewal.recovery = recovery

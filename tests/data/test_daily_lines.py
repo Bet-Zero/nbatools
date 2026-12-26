@@ -236,6 +236,42 @@ def test_same_player_offsets_across_games_require_game_specific_evidence():
         check()
 
 
+def test_equal_and_opposite_minutes_in_different_games_need_exact_lineups():
+    teams, players, files, _ = slate()
+    second = "0022600982"
+    files[BOX.replace(GAME, second)] = files[BOX].replace(GAME.encode(), second.encode())
+    logs = pd.concat([players, players.assign(GAME_ID=second)], ignore_index=True)
+    games = pd.concat([teams, teams.assign(GAME_ID=second)], ignore_index=True)
+    files[TURNOVER_SOURCES["base"]] = table(games, "TeamGameLogs")
+    files[PLAYER_TOTALS] = totals(logs)
+    files[PLAYER_GAMES] = game_logs(logs)
+    for i, delta in [(0, 0.25), (1, -0.25)]:
+        logs.at[i, "MIN"] += delta
+        logs.at[i + len(players), "MIN"] -= delta
+    cases = set()
+    result = review_lines(games, logs, [GAME, second], {}, files.__getitem__, cases)
+    assert cases == result.event_lineups == {GAME, second}
+    assert {row["basis"] for row in result.revisions.values()} == {"event_lineup_and_season_totals"}
+    logs.at[0, "MIN"] += 0.25
+    logs.at[1, "MIN"] -= 0.25
+    with pytest.raises(trial.GameRecoveryError, match=GAME):
+        review_lines(games, logs, [GAME, second], {}, files.__getitem__, set())
+
+
+def test_return_to_rounded_box_must_not_erase_published_fractional_seconds():
+    teams, logs, files, _ = slate()
+    prior = logs.rename(columns=str.lower).rename(columns={"min": "minutes"})
+    prior.loc[0, "minutes"] += 0.4 / 60
+    prior.loc[1, "minutes"] -= 0.4 / 60
+    prior = prior.set_index(["game_id", "team_id", "player_id"])
+    del files[PLAYER_TOTALS]
+    with pytest.raises(trial.GameRecoveryError, match=GAME):
+        review_lines(teams, logs, [], {}, files.__getitem__, set(), prior_player=prior)
+    files[PLAYER_TOTALS] = totals(logs)
+    result = review_lines(teams, logs, [], {}, files.__getitem__, set(), prior_player=prior)
+    assert len(result.revisions) == 2
+
+
 def test_designated_neutral_teams_require_exact_schedule_box_and_opponents():
     teams, players, files, schedule = slate(neutral=True)
     teams.loc[0, "MATCHUP"] = "TOR @ MIL"

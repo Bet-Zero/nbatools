@@ -52,11 +52,14 @@ def envelope(raw, **overrides):
     return json.dumps(dict(data, **overrides)).encode()
 
 
-def test_contents_use_existing_read_only_job_auth_and_charge_every_attempt(transport, monkeypatch):
+@pytest.mark.parametrize("headers", [{}, {"Retry-After": "0"}])
+def test_contents_use_existing_read_only_job_auth_and_charge_every_attempt(
+    transport, monkeypatch, headers
+):
     seen, responses, budget = transport
     raw = b'{"gameId":"0022600001"}'
     body = envelope(raw)
-    responses.extend([(503, b"private", {}), (200, body, {})])
+    responses.extend([(503, b"private", headers), (200, body, {})])
     assert sources._blob(sources.MIRROR, REV, PATH, 200, budget) == raw
     assert seen == [(URL, "Bearer mock-job-only")] * 2
     assert budget.requests == 2 and budget.bytes == 8192 + 300 + len(body)
@@ -79,6 +82,8 @@ def test_contents_use_existing_read_only_job_auth_and_charge_every_attempt(trans
         (302, {"Location": "https://example.com/"}),
         (403, {}),
         (429, {}),
+        (429, {"Retry-After": "0"}),
+        (503, {"Retry-After": "invalid"}),
         (503, {"Retry-After": "120"}),
         (200, {"Content-Encoding": "gzip"}),
     ],
