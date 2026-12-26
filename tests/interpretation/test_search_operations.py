@@ -242,9 +242,13 @@ def test_defense_needs_a_measure_and_an_appropriate_actor():
 
 
 def test_bench_individual_and_collective():
-    for question in ("Bench scoring leaders", "Who scored the most points off the bench"):
+    for question, mode in (
+        ("Bench scoring leaders", "average"),
+        ("Bench leaders in total points", "total"),
+        ("Who scored the most points off the bench", "total"),
+    ):
         q = ask(question + " 2025-26")
-        assert q.groups == ("player",) and q.metric == "pts" and q.calculation == "total"
+        assert q.groups == ("player",) and q.metric == "pts" and q.calculation == mode
         assert q.steps[0].value == "bench"
     q = ask("Lakers bench scoring leaders 2025-26")
     assert q.groups == ("player",) and q.team_ids == (LAL,) and q.rank == "desc"

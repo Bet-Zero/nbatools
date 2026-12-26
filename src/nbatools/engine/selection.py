@@ -53,6 +53,25 @@ def missing_clock(rows):
     return missing
 
 
+def qualification_clocks(rows):
+    """Keep missing playing time missing, but retain its bounds for eligibility.
+
+    A positive witness can prove an appearance with a reported zero and
+    no scorer clock. Use the same conservative resolution as a box test.
+    A verified zero-tick appearance has no uncertainty.
+    """
+    if rows is None:
+        return None
+    missing = missing_clock(rows)
+    if "minutes_resolution" not in rows:
+        return rows.assign(minutes=rows.minutes.mask(missing))
+    low, high = credit_limits("minutes")
+    return rows.assign(
+        minutes=rows.minutes.mask(missing),
+        **{low: rows.minutes, high: rows.minutes + rows.minutes_resolution.where(missing, 0)},
+    )
+
+
 class UnsupportedOperation(ValueError):
     """A valid operation on an incompatible grain or measure."""
 

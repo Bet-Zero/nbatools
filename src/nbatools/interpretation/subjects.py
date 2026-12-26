@@ -493,7 +493,8 @@ def _mentions(text: str, resolve: Resolver, scope: Subjects, season: str, compet
 # Test this after resolving names. "Top [club] games by rebounds" ranks
 # games. "Top [club] by rebounds in road games" ranks the club's players.
 RANKED_GAMES = re.compile(
-    rf"\b(?:top|bottom|best|worst) (?:(?:[!@]\w+|home|away|road|neutral) )*(?:{STAT} )?games?\b"
+    rf"\b(?:top|bottom|best|worst) (?:(?:[!@]\w+|home|away|road|neutral) )*(?:{STAT} )?games?\b|"
+    rf"\b(?:highest|lowest) {STAT} games\b"
 )
 
 

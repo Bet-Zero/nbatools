@@ -5,13 +5,14 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 
+from nbatools.data.period_samples import credit_limits
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.analysis import AnalysisRequest, StatLine
 from nbatools.engine.groups import Batch
 from nbatools.engine.models import MissingGroup, PlayerGameResult, PlayerRow
 from nbatools.engine.qualification import eligible_rows
 from nbatools.engine.ranking import RankBounds, possible_ranks, rank_scope, verified_order
-from nbatools.engine.selection import UnsupportedOperation
+from nbatools.engine.selection import UnsupportedOperation, qualification_clocks
 from nbatools.engine.summary import RATES, drill_games, measurement, number, sample
 from nbatools.engine.support import explain
 from nbatools.engine.uncertainty import possible_samples
@@ -164,6 +165,18 @@ def calculate(samples, columns):
     return values, missing
 
 
+def compare_limits(sign, lo, top, other, high):
+    """Return true for the whole interval, or mark possible changes inside it."""
+    if sign in ("eq", "ne"):
+        overlap = (top >= other) & (lo <= high)
+        equal = (top == lo) & (high == other) & (top == high)
+        return (equal if sign == "eq" else ~overlap), overlap & ~equal
+    op = COMPARE[sign]
+    a = op(lo, high)
+    b = op(top, other)
+    return a & b, a ^ b
+
+
 def filter_groups(plan, values, missing, samples):
     # Even an unbounded addition cannot remove existing games.
     games = samples.games
@@ -173,6 +186,20 @@ def filter_groups(plan, values, missing, samples):
     must[unknown] = games[samples.group[unknown]] > 0
     for test in plan.having:
         value = values[test.column]
+        limits = credit_limits("minutes")
+        if test.column in ("total_minutes", "avg_minutes") and limits[0] in samples.totals:
+            index = 0 if test.column == "total_minutes" else 1
+            low, high = (
+                measurement(
+                    "minutes", {"minutes": samples.totals[key]}, games.clip(min=1), None, None
+                )[index]
+                for key in limits
+            )
+            passed, variable = compare_limits(test.op, low, high, test.value, test.value)
+            unknown = np.isnan(low) | np.isnan(high)
+            must &= passed & ~unknown
+            may &= passed | variable | unknown
+            continue
         # Undefined is outside both comparisons. Unknown may pass unless
         # another test eliminates this same resolution of the sample.
         passed = ~np.isnan(value) & COMPARE[test.op](value, test.value)
@@ -445,6 +472,11 @@ def summarize(request, plan, season, selection, matched, dims, *, drill, group_s
         len(matched),
         not selection.uncertain and selection.unresolved is None,
     )
+    if request.subject == "player" and any(
+        t.column in ("total_minutes", "avg_minutes") for t in plan.having
+    ):
+        matched = qualification_clocks(matched)
+        selection.unresolved = qualification_clocks(selection.unresolved)
     rows = eligible_rows(request, matched, selection)
     remaining_query_work()
     if len(rows) > 1_000_000:
@@ -460,6 +492,7 @@ def summarize(request, plan, season, selection, matched, dims, *, drill, group_s
         raise UnsupportedOperation("Choose fewer seasons or grouping keys (100,000 groups).")
     keys = rows[fields].iloc[batch.index[batch.starts]].reset_index(drop=True)
     inputs = {k for spec in columns for k in spec.inputs}
+    inputs.update(k for k in credit_limits("minutes") if k in rows)
     totals = totals_for(batch, rows, sorted(inputs - {"wl"}))
     if "wl" in inputs:
         totals["wl"] = batch.outcomes(rows)[0]

@@ -5,7 +5,7 @@ import re
 from pydantic import ValidationError
 
 from nbatools.data.identity.entity_resolution import player_identity_context
-from nbatools.engine.models import Last, Presence, Teams, Threshold, walk_conditions
+from nbatools.engine.models import Last, Outcome, Presence, Teams, Threshold, walk_conditions
 from nbatools.engine.study.models import Games, Ratings, StudyRequest, Summary
 from nbatools.interpretation.language import (
     Clarification,
@@ -179,6 +179,21 @@ def refine(previous, query, *, resolver=player_id):
         if previous.sequence or "game" in previous.groups:
             raise Clarification("Group whole games or the existing ranked results?")
         data["group_by"] = tuple(dict.fromkeys((*previous.groups, match[1])))
+    elif (previous.split_by_player or previous.rank and previous.groups == ("player",)) and (
+        outcome := re.fullmatch(r"(?:in )?(?:only )?(wins|losses|w|l)(?: only)?", words)
+    ):
+        existing = [s for s in conditions if isinstance(s, Outcome)]
+        steps = list(data["steps"])
+        change = {"wl": outcome[1][0].upper()}
+        if existing:
+            if len(existing) != 1 or existing[0] not in previous.steps:
+                raise Clarification("Which win or loss condition should change?")
+            steps[previous.steps.index(existing[0])] = change
+        elif window:
+            raise Clarification("Apply the outcome before or after selecting recent games?")
+        else:
+            steps.append(change)
+        data["steps"] = steps
     elif match := re.fullmatch(r"when (he|they) (.+)", words):
         if match[1] == "he" and (
             previous.subject != "player" or len(previous.player_ids or ()) != 1

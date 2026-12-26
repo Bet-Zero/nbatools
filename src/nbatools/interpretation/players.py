@@ -49,14 +49,17 @@ from nbatools.interpretation.measures import (
     STAT as _METRIC,
 )
 from nbatools.interpretation.plans import (
+    count_matching_teams,
     first_games,
     league_position,
     opponent_production,
+    qualify_boxes,
     ranked_boxes,
     role_condition,
     role_production,
     verify_meaning,
 )
+from nbatools.interpretation.qualification import sample_requirements
 from nbatools.interpretation.rotations import rotation_question
 from nbatools.interpretation.sequences import extract_sequence, extract_window
 from nbatools.interpretation.splits import split_words
@@ -331,7 +334,69 @@ def _record_words(text):
     return " ".join(text.split()), bool(records)
 
 
+def _performance_words(text):
+    """Rank games with repeats, or reduce to one extreme per requested subject."""
+    text = re.sub(
+        rf"\b(?:each|every) (player|team) (highest|lowest) ({_METRIC}) game\b",
+        r"\1 \2 \3 in a game",
+        text,
+    )
+    text = re.sub(
+        rf"\b(highest|lowest|most|fewest) ({_METRIC}) (?:in (?:a )?)?games? "
+        r"(?:by|for) (?:each |every )?(player|team)\b",
+        r"\3 \1 \2 in a game",
+        text,
+    )
+    text = re.sub(
+        r"\b(players|teams) (?:ranked )?(?:by|with|had|have) (?:the |their )?"
+        rf"(highest|lowest) ({_METRIC}) games\b",
+        r"\1 \2 \3 in a game",
+        text,
+    )
+    text = re.sub(
+        rf"\b(highest|lowest|top \d+|bottom \d+) (?:individual |single game )?({_METRIC}) "
+        r"(?:(player|team) )?(?:games|performances)\b",
+        lambda m: f"{m[3] or ''} {m[1]} {m[2]} games".strip(),
+        text,
+    )
+    text = re.sub(rf"\b(highest|lowest) (team|player) ({_METRIC}) games\b", r"\2 \1 \3 games", text)
+    if re.search(r"\b(?:most|fewest|how many) games with (?:the )?(?:most|fewest)\b", text):
+        raise Clarification("Rank the games or count how often a subject led a game?")
+    return re.sub(
+        rf"\bgames with (?:the )?(most|fewest) ({_METRIC})\b(?! per game)",
+        lambda m: ("highest" if m[1] == "most" else "lowest") + f" {m[2]} games",
+        text,
+    )
+
+
 def _measurement(text, resolver):
+    selection, tests, count = sample_requirements(text)
+    request, notes = _measure(selection, resolver)
+    try:
+        if not tests:
+            if (
+                isinstance(request, PlayerGameRequest)
+                and request.subject == "team"
+                and request.calculation == "count"
+                and re.match(r"^how many teams\b", text)
+            ):
+                return count_matching_teams(request), notes
+            return request, notes
+        request = qualify_boxes(request, tests, count)
+    except ValidationError as exc:
+        raise Clarification("Check the measures and minimums for the selected sample.") from exc
+    note = "Testing totals over the selected games before ranking or counting."
+    if any(test["column"].startswith("avg_") for test in tests):
+        note = "Testing per-game averages and any totals over the selected games."
+    if count:
+        label = request.stages[0].subject
+        note += f" Counting each qualifying {label} once."
+    if any(test["op"] == "ge" for test in tests):
+        note += " A positive threshold without a comparison means at least that amount."
+    return request, (*notes, note)
+
+
+def _measure(text, resolver):
     from nbatools.interpretation.stat_lines import named_columns, stat_line
     from nbatools.interpretation.studies import TOTAL_RATIO, ratio_stage, study_line
 
@@ -361,6 +426,11 @@ def _measurement(text, resolver):
         raise Clarification("Which team or game should the score be for?")
     if re.search(r"\b(?:highest|lowest) scoring game (?:in|during) a (?:win|loss)\b", text):
         raise Clarification("Do you want a player's or a team's single-game points?")
+    text = re.sub(
+        r"\b(highest|lowest|top \d+|bottom \d+) (?:combined scoring|scoring nba) games\b",
+        r"\1 combined points games",
+        text,
+    )
     # A scorer owns a performance. A game without a named scorer has
     # two scores and must be ranked once, even when both sides match.
     text = re.sub(
@@ -418,13 +488,6 @@ def _measurement(text, resolver):
         text,
     ) and not re.search(r"\b(?:each|by team|rank|leaders?|best|worst)\b", text)
     outcome_games = re.search(r"\b(?:wins|losses|victories|defeats|beat|defeated|lost to)\b", text)
-    league_leader = re.search(
-        r"\b(?:leads?|led|leading) (?:(?:the )?(?:nba|league|playoffs|postseason) )?in "
-        r"(?:scoring|points|assists|rebounds|steals|blocks)\b|"
-        r"^(?:(?:who (?:is|was) )?(?:the )?)?(?:(?:nba|league|playoff|postseason) )?"
-        r"(?:scoring|assist|rebound|steal|block) leaders?\b",
-        text,
-    )
     combine_players = re.search(
         rf"^(?:total )?{_METRIC} (?:by|from|for) .+ and .+ combined\b|"
         rf"\btotal {_METRIC} (?:by|from|for) .+ and .+ together\b",
@@ -529,6 +592,7 @@ def _measurement(text, resolver):
     text = re.sub(r"\b((?:(?:offensive|defensive) )?)rebounders?\b", r"player \1rebounds", text)
     text = re.sub(r"\bshot blockers?\b", "player blocks", text)
     text, allowed = allowed_measure(canonicalize(text))
+    text = _performance_words(text)
     # A named player's singular game, high or low can predate the active
     # season. Explicit season, date, competition and game filters still win.
     personal_game = re.search(
@@ -826,15 +890,20 @@ def _measurement(text, resolver):
     ):
         slots.modes.append("total")
         slots.notes.append("Career totals across the covered seasons.")
-    club_leader = (
-        scope.roster_rank
-        and not (game_extreme or sequence or quantity or role_team or context.players)
-        and not {"most", "fewest"}.intersection(slots.directions)
-        and not {"double_double", "triple_double"}.intersection(slots.metrics)
+    # Bind the unit to the leaderboard, independently of the selected
+    # appearances (wins, role, experience, opponent, etc.).
+    leader = (
+        bool({"leaders", "leader", "leaderboard", "led", "leads", "leading"} & set(text.split()))
+        and len(slots.metrics) == 1
+        and slots.metrics[0] in {"pts", "reb", "oreb", "dreb", "ast", "stl", "blk", "tov"}
     )
     if (
-        (club_leader or league_leader and not conditions)
-        and not (slots.modes or scope.team or view.dimensions or view.historical)
+        (leader or scope.roster_rank and not context.players)
+        and not (game_extreme or sequence or quantity or role_team or slots.modes or scope.team)
+        and not view.dimensions
+        and not re.search(r"\b(?:career|all time)\b", calendar_input)
+        and not {"most", "fewest"}.intersection(slots.directions)
+        and not {"double_double", "triple_double"}.intersection(slots.metrics)
         and slots.metrics
         and slots.metrics[0] not in RATES
     ):
@@ -1194,7 +1263,7 @@ def _measurement(text, resolver):
             group = "game"
             mode = "high" if rank == "desc" else "low"
         elif named or record_games or ranked_games or one_outcome:
-            if one_outcome and not named and not scope.team:
+            if (one_outcome or ranked_games) and not named and not scope.team:
                 slots.notes.append(
                     "Ranking individual player games. Ask for a team to compare team scores."
                 )

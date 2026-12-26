@@ -96,9 +96,8 @@ _CONDITION = re.compile(
 _MINIMUM = r"(?:min(?:imum)?(?: of)?|at least)"
 _GAMES = r"(?:(?:such|qualifying|matching) )?(?:games?|appearances?|gp|meetings?)\b"
 _ATTEMPTS = r"(?:attempts|fga|fg3a|fta)\b"
-_COORDINATED = re.compile(
-    rf"\b{_MINIMUM} (\d+ {_GAMES} and \d+ {_ATTEMPTS}|\d+ {_ATTEMPTS} and \d+ {_GAMES})"
-)
+_VOLUME = rf"\d+ (?:{_GAMES}|{_ATTEMPTS}|(?:total )?{STAT}(?: per game)?\b)(?: played)?"
+_COORDINATED = re.compile(rf"\b{_MINIMUM} ({_VOLUME}(?: (?:and|&) {_VOLUME})+)")
 _GAME_FLOOR = re.compile(
     rf"\b{_MINIMUM} (\d+) {_GAMES}|"
     rf"\b(\d+)(?:\+| or more) {_GAMES}|"
@@ -212,6 +211,11 @@ def canonicalize(text: str) -> str:
         r"(?:\+| or more| or fewer)?) "
         r"(bench|starter|reserve) (points|pts|assists|ast|rebounds|reb)\b",
         r"\2 \1 \3",
+        text,
+    )
+    text = re.sub(
+        rf"\b(when|where) playing (?=(?:(?:{COMPARISON}) )?{NUMBER}\+? min(?:ute)?s?\b)",
+        r"\1 played ",
         text,
     )
     # Keep the shooter next to the predicate for subject/owner binding.
@@ -358,10 +362,21 @@ def threshold(stat, number, before=None, after=None):
     return condition
 
 
+def expand_minimums(text: str):
+    """Expand a shared minimum before separating the different sample requirements."""
+
+    def shared(m):
+        # A pair of box conditions such as "at least 5 FTA and 9 FGA"
+        # has no sample-size cue.
+        if not re.search(_GAMES, m[1]) and not m[0].startswith("min"):
+            return m[0]
+        return "minimum " + re.sub(" (?:and|&) ", " minimum ", m[1])
+
+    return _COORDINATED.sub(shared, text)
+
+
 def extract_game_floor(text: str):
-    # A shared qualifier binds games and attempts in either order. Leave
-    # ordinary box-score conjunctions for game selection.
-    text = _COORDINATED.sub(lambda m: "minimum " + m[1].replace(" and ", " and minimum "), text)
+    text = expand_minimums(text)
     minimum = unique(
         (int(next(g for g in m.groups() if g)) for m in _GAME_FLOOR.finditer(text)),
         "Choose one minimum number of games.",

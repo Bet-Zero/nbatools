@@ -67,7 +67,7 @@ LABEL_FIELDS = {
 }
 
 
-def _project(rows, request, conditions, extra_fields=()):
+def _project(rows, request, conditions, extra_fields=(), *, needs_minutes=False):
     """Do not carry a league's paired boxes into a career query for a single stat."""
     fields = {
         "team_id",
@@ -93,7 +93,9 @@ def _project(rows, request, conditions, extra_fields=()):
                     prefix + k for k in ("pts", "fga", "fgm", "fta", "ftm", "fg3m", "fg3a")
                 )
     unused = {"is_home", "is_away", "reported_minutes", "opponent_team_name"}
-    if not any(isinstance(s, Threshold) and s.stat == "minutes" for s in conditions):
+    if not needs_minutes and not any(
+        isinstance(s, Threshold) and s.stat == "minutes" for s in conditions
+    ):
         unused.add("minutes_resolution")
         if (
             "minutes" not in fields
@@ -241,6 +243,9 @@ def _execute(
 
             fields.update(request.sample_keys)
             fields.update(k for col in request.analysis.measures for k in MEASURES[col].inputs)
+        # The qualification clock must not depend on which column is first.
+        # Capture the sample inputs before adding other owners' conditions.
+        needs_minutes = "minutes" in fields
         if request.subject == "team":
             subject_fields = fields.union(
                 s.field if isinstance(s, Context) else s.stat
@@ -260,7 +265,7 @@ def _execute(
         player_clock = request.basis == "game" and (
             request.subject == "player"
             and (
-                "minutes" in (source_fields or ())
+                needs_minutes
                 or request.calculation not in INDEPENDENT
                 and request.metric in clock_fields
                 or any(
@@ -500,7 +505,9 @@ def _execute(
             elif request.player_ids and request.basis == "game":
                 parts.append(rows[rows.player_id.isin(people.union(request.player_ids))])
             else:
-                projection = _project(rows, request, conditions, source_fields or ())
+                projection = _project(
+                    rows, request, conditions, source_fields or (), needs_minutes=needs_minutes
+                )
                 parts.append(
                     _compact(projection) if request.period or end - start >= 2 else projection
                 )

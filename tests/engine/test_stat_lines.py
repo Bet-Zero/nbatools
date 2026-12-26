@@ -201,6 +201,36 @@ def test_optional_input_does_not_remove_scores_and_required_unknown_withholds_ra
         run(query(minimums=[dict(stat="fga", minimum=1, by=["player"])]), rows.assign(fga=None))
 
 
+@pytest.mark.parametrize("column,scale", [("total_minutes", 1), ("avg_minutes", 2)])
+def test_minute_eligibility_uses_clock_bounds_without_inventing_a_time(column, scale):
+    rows = fixture(
+        [8, 12, 7, 9],
+        player_id=[1, 1, 2, 2],
+        minutes=[31, 0, 32, 0],
+        minutes_resolution=1,
+        exact_minutes=[31, None, 32, 0],
+    )
+
+    def board(op, amount):
+        test = dict(column=column, op=op, value=amount / scale)
+        return run(query(["avg_pts", column], rank="desc", rank_by="avg_pts", having=[test]), rows)
+
+    settled = board("ge", 31)
+    first, second = settled.rows
+    assert settled.complete and first.value == 10 and second.value == 8
+    assert first.values[column] is None and column in first.missing
+    assert second.values[column] == 32 / scale and not second.missing
+    assert board("lt", 31).complete and not board("lt", 31).rows
+    assert board("gt", 32).complete and not board("gt", 32).rows
+    for op in ("gt", "ge", "eq", "ne", "lt", "le"):
+        uncertain = board(op, 31.5)
+        assert not uncertain.complete and not uncertain.membership_complete
+        assert all(row.player_id != 1 for row in uncertain.rows)
+    assert not board("gt", 31).complete
+    assert not board("ge", 32).complete
+    assert board("le", 32).complete
+
+
 def test_undefined_inverse_and_unrounded_rate_boundary():
     rows = fixture([1, 2, 3, 4], player_id=[1, 2, 3, 4], fgm=[0, 1, 1, 2], fga=[0, 22, 21, 42])
     for op, want in [("ge", [3, 4]), ("lt", [2]), ("ne", [3, 4, 2])]:

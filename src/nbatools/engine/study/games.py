@@ -11,7 +11,7 @@ from nbatools.deadlines import remaining_query_work
 from nbatools.engine.groups import Batch
 from nbatools.engine.player_games import LABEL_FIELDS, _dimensions, start_selection
 from nbatools.engine.qualification import GROUP_FIELDS, eligible_rows
-from nbatools.engine.selection import measure, missing_clock
+from nbatools.engine.selection import measure, missing_clock, qualification_clocks
 from nbatools.engine.stat_lines import calculate, totals_for
 from nbatools.engine.study.intervals import Upper, bound_credits
 from nbatools.engine.study.table import Table, guard, team_labels
@@ -63,7 +63,13 @@ def _annotate(stage, rows):
                 if field in rows:
                     rows[field] = rows[stat].fillna(rows[field])
     if "minutes" in fields and stage.subject == "player":
-        rows = rows.assign(minutes=rows.minutes.mask(missing_clock(rows)))
+        # Bound direct qualifications. Derived rates still need a verified clock.
+        if not stage.compute and any(
+            t.column in ("total_minutes", "avg_minutes") for t in stage.having
+        ):
+            rows = qualification_clocks(rows)
+        else:
+            rows = rows.assign(minutes=rows.minutes.mask(missing_clock(rows)))
     for k in stage.subtotals:
         if k in stage.groups:
             rows[_key(stage, k)] = rows[GROUP_FIELDS.get(k, k)].astype(object)
@@ -286,7 +292,8 @@ def summarize_games(stage, shape, request, selection, matched, inspect, cases=No
     specs = [GAME_MEASURES[k] for k in dict.fromkeys(("games", *stage.measures))]
     additive = [spec for spec in specs if spec.calculation not in DISTRIBUTIONS]
     inputs = {k for spec in additive for k in spec.inputs}
-    if stage.period:
+    bounded = stage.period or credit_limits("minutes")[0] in rows
+    if bounded:
         inputs.update({k for field in inputs for k in credit_limits(field) if k in rows})
     totals = totals_for(batch, rows, sorted(inputs - {"wl"}))
     if "wl" in inputs:
@@ -380,7 +387,7 @@ def summarize_games(stage, shape, request, selection, matched, inspect, cases=No
             if table.keys.team.nunique() > 1:
                 table.note("Missed-game bounds allow one roster team per date.")
     table.ratios = game_ratios(additive, samples.totals, samples.games, table.values)
-    if stage.period:
+    if bounded:
         bound_credits(table, additive)
     if "intervals" in values:
         intervals = values["intervals"]
