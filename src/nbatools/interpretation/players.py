@@ -422,7 +422,7 @@ def _measurement(text, resolver):
     )
     # On-court player possessions cannot be inferred from team pace.
     text = re.sub(
-        r"\bper (36|48)(?=$| (?:leaders?|in|with|at least|min(?:imum)?|(?:19|20)\d\d|"
+        r"\bper (36|48)(?=$| (?:did|does|for|leaders?|in|with|at least|min(?:imum)?|(?:19|20)\d\d|"
         r"this|last|playoffs?|at|on|home|away|road|wins|losses|against|vs|versus|stats?)\b)",
         r"per \1 minutes",
         text,

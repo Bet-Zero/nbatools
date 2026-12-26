@@ -275,6 +275,18 @@ def test_minutes_shorthand_preserves_club_venue_and_single_measure():
         ask("Per 36 leaders 2012-13")
 
 
+@pytest.mark.parametrize(
+    ("short", "explicit"),
+    [
+        ("How many assists per 36 did Lee average", "Lee assists per 36 minutes"),
+        ("How many rebounds per 48 does Miles average", "Miles rebounds per 48 minutes"),
+        ("Points per 36 for Harper", "Harper points per 36 minutes"),
+    ],
+)
+def test_scaled_measure_before_a_named_player(short, explicit):
+    assert ask(short + " in 2024-25") == ask(explicit + " in 2024-25")
+
+
 def test_absence_comparison_preserves_participant_side_and_reference():
     from nbatools.interpretation.plans import verify_meaning
 
