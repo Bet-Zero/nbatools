@@ -218,7 +218,9 @@ the participating players change.
 
 “When did the Bulls play the Knicks?” uses the meeting log. “Most points in a loss”
 ranks individual games, including ties. “Most points in losses” adds the
-points across losses. Bench scoring leaders are players unless the question
+points across losses. “Highest scoring games” keeps each player-game, so one
+player can appear repeatedly. “Each player’s highest scoring game” ranks each
+player once. Bench scoring leaders are players unless the question
 asks for teams. Lower defensive ratings rank better. “Highest” still means
 the largest numerical rating.
 
@@ -229,7 +231,9 @@ Asking how many players averaged a statistic tests each player's average before
 counting distinct players. Career team counts use distinct franchise IDs from
 covered appearances, including repeat stints once.
 
-League and club scoring and assist leaders default to per-game averages.
+Player scoring, rebounding, assist, steal, block and turnover leaders default
+to per-game averages. Filtering by result, role or rookie status keeps that
+unit. Career leaders use totals unless an average is requested.
 A club leaderboard ranks players using only their appearances for that club,
 including any opponent and participation filters. Explicit totals and “most”
 use cumulative production. Shooting percentages pool makes and attempts per
@@ -239,6 +243,15 @@ league rank, qualify and rank every peer before showing the requested row
 (`rank.focus_id` on a final study source). A ranked month with a minimum
 must meet it in that month. PRA adds points, rebounds and assists on one
 basis, either per appearance, as totals or in one game.
+
+On a leaderboard, “minimum 1,000 minutes” tests total minutes over the
+selected games. “Minimum 30 MPG” tests the average. “In games with 30+
+minutes” filters individual appearances first. Games and minutes minimums
+must both hold. A verified short appearance with a rounded zero can settle
+a minute cutoff when both time bounds agree. Its exact duration remains
+unavailable. Season milestones such as 100 steals or 500 rebounds and
+300 assists use totals over the same sample. “How many players” counts
+distinct qualifiers after all tests. Specify “in a game” for a box score.
 
 A season shooting cutoff tests pooled makes divided by pooled attempts. A game cutoff
 tests each box. Bare positive box thresholds and paired box differences

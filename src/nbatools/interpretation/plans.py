@@ -4,8 +4,9 @@ import re
 
 from nbatools.data.player_games import BOX
 from nbatools.data.ratings import RATINGS
+from nbatools.engine.analysis import AnalysisRequest
 from nbatools.engine.models import PlayerGameRequest, Presence, walk_conditions
-from nbatools.engine.study.models import Games, Match, StudyRequest
+from nbatools.engine.study.models import Games, Match, StudyRequest, Summary
 from nbatools.interpretation.language import Clarification, Unsupported
 from nbatools.statistics.studies import GAME_MEASURES
 
@@ -159,6 +160,86 @@ def _minimums(request, by, initial=()):
     return minimums
 
 
+def count_matching_teams(request):
+    """A team meeting a box condition multiple times still counts once."""
+    if request.groups != ("team",) or request.limit:
+        raise Clarification("Count qualifying teams overall or within each group?")
+    stage = dict(
+        **_source(request),
+        name="qualifying",
+        kind="games",
+        by=request.groups,
+        steps=request.steps,
+        measures=["games"],
+        minimums=_minimums(request, request.groups),
+    )
+    return StudyRequest(version="2", stages=[stage, distinct_count("qualifying", "team")])
+
+
+def qualify_boxes(request, tests, count):
+    """Apply all cutoffs on one selected sample, before ranking or counting."""
+
+    def qualify(line):
+        line["measures"] = list(dict.fromkeys([*line["measures"], *(t["column"] for t in tests)]))
+        line["having"] = [*line.get("having", ()), *tests]
+
+    if isinstance(request, StudyRequest):
+        source, *tail = request.stages
+        # First-N windows and counts of qualified subjects use the same
+        # grouped source. Never qualify the distinct count itself.
+        distinct = (
+            not count
+            and len(tail) == 1
+            and isinstance(tail[0], Summary)
+            and not tail[0].by
+            and len(tail[0].metrics) == 1
+            and tail[0].metrics[0].op == "distinct"
+        )
+        if (
+            not isinstance(source, Games)
+            or source.period
+            or source.basis != "game"
+            or source.groups != (source.subject,)
+            or not (
+                distinct
+                and tail[0].metrics[0].column == source.subject
+                or not tail
+                and source.window
+                and source.window.mode == "first"
+            )
+        ):
+            raise Unsupported("This calculation cannot take another sample qualification.")
+        data = request.model_dump()
+        stage = data["stages"][0]
+        qualify(stage)
+        if count:
+            stage["rank"] = None
+            data["stages"] = [stage, distinct_count(source.name, source.subject)]
+        return StudyRequest.model_validate(data)
+    if (
+        request.period
+        or request.basis != "game"
+        or request.sequence
+        or request.matchup
+        or request.subject not in request.groups
+        or "game" in request.groups
+    ):
+        raise Clarification("Should the threshold apply to each game or the whole sample?")
+    data = request.model_dump(exclude={"minimum", "min_attempts", "limit", "include_ties"})
+    if not isinstance(request, AnalysisRequest):
+        measure = _box_measure(request)
+        data["analysis"] = dict(
+            version="1",
+            measures=[measure],
+            minimums=_minimums(request, request.groups),
+            rank_by=measure if request.rank else None,
+            top=request.limit,
+        )
+    qualify(data["analysis"])
+    result = AnalysisRequest.model_validate(data)
+    return count_stat_lines(result) if count else result
+
+
 def league_position(request):
     """A named rank needs all peers through qualification and ranking."""
     if not isinstance(request, PlayerGameRequest):
@@ -197,10 +278,7 @@ def league_position(request):
     return ranked_boxes(request, focus=ids[0])
 
 
-def ranked_boxes(request, *, focus=None):
-    """Apply each floor to the grouping being ranked before any display restriction."""
-    if not isinstance(request, PlayerGameRequest):
-        raise Unsupported("Use a single box measure for these ranked groups.")
+def _box_measure(request):
     measure = next(
         (
             key
@@ -211,6 +289,14 @@ def ranked_boxes(request, *, focus=None):
     )
     if not measure:
         raise Unsupported("Choose a box average, total or rate to rank these groups.")
+    return measure
+
+
+def ranked_boxes(request, *, focus=None):
+    """Apply each floor to the grouping being ranked before any display restriction."""
+    if not isinstance(request, PlayerGameRequest):
+        raise Unsupported("Use a single box measure for these ranked groups.")
+    measure = _box_measure(request)
     source = _source(request)
     if focus:
         source.pop(request.subject + "_ids")

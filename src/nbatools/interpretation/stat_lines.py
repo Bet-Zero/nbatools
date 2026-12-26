@@ -90,7 +90,10 @@ def named_columns(text: str, metrics: list[str]) -> list[str]:
 
 def aggregate_cutoff(match, mode, inherited=None):
     """Use the same columns, units and bounds in flat and grouped conditions."""
-    prefix, n, suffix, metric = match.groups()
+    return column_cutoff(*match.groups(), mode, inherited)
+
+
+def column_cutoff(prefix, n, suffix, metric, mode, inherited=None):
     if (prefix and suffix) or (not mode and metric not in PER_GAME and metric not in MEASURES):
         raise Clarification("Specify an average, a total, or an individual game condition.")
     col = _column(metric, mode)
@@ -230,18 +233,7 @@ def _aggregate_words(text):
         r"\1 averaged ",
         text,
     )
-    # A season-sized credit count can resemble a calendar year. Infer a
-    # total only with a clear sample, never for an explicit game condition.
     head = r"^(who|(?:(?:which|how many) )?(?:players|teams))"
-    if re.search(r"\b(?:\d{4}-\d{2}|career|this season|last season)\b", text) and not re.search(
-        r"\b(?:game|when|where|streak|per)\b", text
-    ):
-        text = re.sub(
-            rf"{head} (?:had|recorded|with|scored(?= (?:(?:{COMPARISON}) )?\d+\+? pts\b)) "
-            rf"(?=(?:(?:{COMPARISON}) )?\d{{4,}}\+? {STAT}\b)",
-            r"\1 total ",
-            text,
-        )
     text = re.sub(
         rf"{head} (?:had |recorded )?((?:(?:{COMPARISON}) )?{NUMBER}\+?) total ({STAT})\b",
         r"\1 total \2 \3",

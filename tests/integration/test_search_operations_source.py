@@ -199,14 +199,18 @@ def test_player_and_team_bench_leaders(restored_data, players):
         for r in read(restored_data / "raw/player_game_starter_roles" / REGULAR)
         if r["role_source_trusted"] == "1" and r["starter_flag"] == "0"
     }
-    people, teams = Counter(), Counter()
+    people, games, teams = Counter(), Counter(), Counter()
     for pid, rows in players.items():
         for r in rows:
             if (int(r["game_id"]), pid) in bench:
                 people[pid] += int(r["pts"])
+                games[pid] += 1
                 teams[int(r["team_id"])] += int(r["pts"])
+    means = {pid: total / games[pid] for pid, total in people.items()}
     player = result("bench scoring leaders 2025-26")["rows"][0]
-    assert player["value"] == people[player["player_id"]] == max(people.values())
+    assert player["value"] == means[player["player_id"]] == max(means.values())
+    total = result("bench leaders in total points 2025-26")["rows"][0]
+    assert total["value"] == people[total["player_id"]] == max(people.values())
     club = result("Which team scored the most points off the bench 2025-26?")["rows"][0]
     assert club["values"]["total_pts"] == teams[club["keys"]["team"]] == max(teams.values())
 

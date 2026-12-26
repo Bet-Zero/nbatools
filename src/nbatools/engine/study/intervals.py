@@ -11,8 +11,8 @@ from itertools import product
 import numpy as np
 
 from nbatools.data.period_samples import credit_limits
-from nbatools.engine.stat_lines import COMPARE
 from nbatools.engine.stat_lines import calculate as measures
+from nbatools.engine.stat_lines import compare_limits
 from nbatools.engine.uncertainty import Samples
 from nbatools.statistics.arithmetic import arithmetic, game_ratios
 from nbatools.statistics.studies import point_difference
@@ -97,14 +97,7 @@ def compare(table, test, lo, other):
     """Return true for the whole interval, or mark possible changes inside it."""
     top = _end(table, test.column, lo)
     high = _end(table, test.value, other)
-    if test.op in ("eq", "ne"):
-        overlap = (top >= other) & (lo <= high)
-        equal = (top == lo) & (high == other) & (top == high)
-        return (equal if test.op == "eq" else ~overlap), overlap & ~equal
-    op = COMPARE[test.op]
-    a = op(lo, high)
-    b = op(top, other)
-    return a & b, a ^ b
+    return compare_limits(test.op, lo, top, other, high)
 
 
 def _ends(table, key, lower):

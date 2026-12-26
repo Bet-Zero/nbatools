@@ -2,7 +2,7 @@
 
 import re
 
-from nbatools.engine.models import ATTEMPTS, Last, Outcome, Presence
+from nbatools.engine.models import ATTEMPTS, Presence
 from nbatools.interpretation.language import Clarification, Unsupported
 from nbatools.interpretation.measures import METRICS, PER_GAME, RATES, STAT, canonicalize
 from nbatools.statistics.stat_lines import MEASURES
@@ -89,21 +89,6 @@ def edit_split(previous, words, conditions, resolve):
         return data
     if direction:
         raise Clarification("Specify one direction for the existing teammate split.")
-
-    if outcome := re.fullmatch(r"(?:in )?(?:only )?(wins|losses|w|l)(?: only)?", words):
-        existing = [s for s in conditions if isinstance(s, Outcome)]
-        steps = list(data["steps"])
-        change = {"wl": outcome[1][0].upper()}
-        if existing:
-            if len(existing) != 1 or existing[0] not in previous.steps:
-                raise Clarification("Which win or loss condition should change?")
-            steps[previous.steps.index(existing[0])] = change
-        elif any(isinstance(s, Last) for s in conditions):
-            raise Clarification("Apply the outcome before or after selecting recent games?")
-        else:
-            steps.append(change)
-        data["steps"] = steps
-        return data
 
     text = canonicalize(words)
     if edit := re.fullmatch(rf"(?:(average|avg|total) )?({STAT})( per game)?", text):

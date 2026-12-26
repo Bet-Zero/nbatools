@@ -31,7 +31,8 @@ def ask(question):
         ("Denver's leading rebounder in 2025-26", DEN, "reb", "average", 1),
         ("Which Warrior made the most threes in 2015-16?", GSW, "fg3m", "total", None),
         ("Top 3 Bulls in total steals 2001-02", CHI, "stl", "total", 3),
-        ("Celtics bench scoring leaders 2025-26", BOS, "pts", "total", None),
+        ("Celtics bench scoring leaders 2025-26", BOS, "pts", "average", None),
+        ("Celtics bench leaders in total points 2025-26", BOS, "pts", "total", None),
     ],
 )
 def test_club_bounds_the_player_sample(question, club, metric, mode, limit):
