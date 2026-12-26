@@ -47,6 +47,7 @@ class Table:
     omitted: dict[str, dict[int, str]] = field(default_factory=dict)
     open_ranks: bool = False
     rating_date: date | None = None
+    roster_dates: pd.Series | None = None
     order: np.ndarray | None = None
     rank: np.ndarray | None = None
     ties: np.ndarray | None = None

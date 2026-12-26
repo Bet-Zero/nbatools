@@ -45,6 +45,16 @@ def _compact(metric, table, children, fixed, choices, budget):
             return len(ids) if op == "count" else table.keys[metric.column].iloc[ids].nunique()
 
         low, high = size(confirmed), size(selected)
+        if op == "count" and table.roster_dates is not None and high > low:
+            # One player can belong to only one club on a given roster
+            # date. Preserve multiple games for that club (doubleheaders).
+            days = table.roster_dates.iloc[selected]
+            if days.notna().all() and days.duplicated().any():
+                schedule = table.keys.iloc[selected].assign(day=days)
+                sizes = schedule.groupby(["day", "team"], observed=True).size()
+                ceiling = int(sizes.groupby(level=0).max().sum())
+                if ceiling >= low:
+                    high = ceiling
         if high - low > MAX_RESOLUTIONS or high - low > budget:
             return None, 0
         return [(k, k or np.nan) for k in range(low, high + 1)], high - low + 1

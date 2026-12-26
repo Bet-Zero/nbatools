@@ -370,6 +370,15 @@ def summarize_games(stage, shape, request, selection, matched, inspect, cases=No
     _grid(stage, table)
     if optional is not None and not stage.subtotals:
         _bound_dates(table, dims, matched, optional)
+        if selection.single_roster and set(table.keys) == {"team", "game"}:
+            # Membership is one team on a date. Keep competing sides in
+            # the evidence, but don't add them together in a count.
+            schedule = pd.concat(
+                [frame[["game_id", "game_date"]] for frame in (matched, optional)]
+            ).drop_duplicates("game_id")
+            table.roster_dates = table.keys.game.map(schedule.set_index("game_id").game_date)
+            if table.keys.team.nunique() > 1:
+                table.note("Missed-game bounds allow one roster team per date.")
     table.ratios = game_ratios(additive, samples.totals, samples.games, table.values)
     if stage.period:
         bound_credits(table, additive)

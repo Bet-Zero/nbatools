@@ -245,7 +245,13 @@ tests each box. Bare positive box thresholds and paired box differences
 are minimums. Use “exactly” for equality and “over” for a strict threshold.
 “How often do teams win” pools qualifying team games. “Records by team”
 keeps one denominator per team. A missed-game rate uses appearances plus
-verified rostered absences on the specified side. A verified empty count
+verified rostered absences on the specified side. Without a named team,
+the ordinary rate uses the teams represented each season, just like a
+missed-game count. If a season has no appearances, keep the full schedule
+and check the surrounding competitions. A player has one roster side on
+a date. Competing clubs' games on the same unresolved date are alternatives.
+Keep all candidates in the evidence and allow multiple games for one side.
+Do not assume a transaction date or an 82-game cap. A verified empty count
 can contribute zero (`count_empty` on a scalar count summary). Missing
 evidence still carries uncertainty. For missed count M and played count P,
 use M / (M + P) in every resolution. With positive denominators and independent

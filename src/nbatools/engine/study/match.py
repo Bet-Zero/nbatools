@@ -194,6 +194,7 @@ def derive(stage, shape, source):
         ratios=source.ratios.copy(),
         upper=source.upper.copy(),
         sums=source.sums.copy(),
+        roster_dates=source.roster_dates,
         parents={stage.source: np.arange(len(source.keys))},
         open_keys=source.open_keys,
     )
