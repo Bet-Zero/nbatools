@@ -728,6 +728,15 @@ def subjects(
             role = "opponent"
         elif as_role and as_role != "while rostered":
             role = "opponent" if as_role.endswith("opponent") else "teammate"
+        elif (
+            not role
+            and scope.roster_rank
+            and action in {"miss", "missed"}
+            and re.match(r" for\b", text[m.end() :])
+        ):
+            # "Games X missed for [club]" names the roster to check. A later
+            # appearance against that club cannot change the requested side.
+            role = "teammate"
         if re.match(r" or @\d+", text[m.end() :]) and not predicate:
             raise Clarification("Give a separate condition for each player.")
         if (

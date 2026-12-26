@@ -257,6 +257,30 @@ def test_leaderboard_changes_sample_only(restored_data, boxes):
     assert first["value"] == totals[first["player_id"]] == totals.max()
 
 
+def test_club_absence_uses_the_named_roster_even_after_a_move(restored_data):
+    question = "Who scored the most in games Giannis missed for the Bucks"
+    current = search(question + "?")
+    past = search(question + " in 2025-26?")
+    for season, result in [("2026-27", current), ("2025-26", past)]:
+        q = result["request"]
+        assert q["season"] == season and q["subject"] == "player"
+        assert q["team_ids"] == [1610612749] and not q.get("opponent_ids")
+        assert q["metric"] == "pts" and q["calculation"] == "total"
+        (step,) = q["steps"]
+        assert step["player_id"] == 203507 and step["state"] == "missed"
+        assert step.get("side", "team") == "team"
+        assert not any("opposing roster" in note for note in result["notes"])
+    # The same player now appears for another club. A season's team
+    # record alone cannot establish that he missed games for Milwaukee.
+    stats = restored_data / "qualified_slices/2026-27_regular_season/raw/player_game_stats"
+    players = pd.read_csv(stats / "2026-27_regular_season.csv")
+    clubs = set(players[players.player_id.eq(203507)].team_abbr)
+    assert clubs == {"MIA"}
+    assert current["context_only"] and not current["rows"]
+    assert past["rows"][0]["player_name"] == "Ryan Rollins"
+    assert not past["complete"]
+
+
 def test_directional_team_shooting(restored_data):
     folder = restored_data / "qualified_slices/2026-27_regular_season/raw/team_game_stats"
     sides = pd.read_csv(folder / "2026-27_regular_season.csv")

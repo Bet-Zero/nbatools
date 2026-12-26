@@ -73,7 +73,9 @@ the team that season, state that and give the full record. “Missed” and “o
 also require membership on that date. Use the nearest earlier and later appearances
 across seasons and competitions. If either is missing or the teams differ, require
 official transaction evidence or leave membership unknown. Evaluate each player
-on the correct side of the matchup. A named player's thresholds, role, position
+on the correct side of the matchup. In a player ranking, “games X missed for
+a club” requires verified absences for that club, even if X now plays
+elsewhere. A named player's thresholds, role, position
 and rookie status must all match that appearance. Whole-game presence cannot establish shared
 court time, rest, injury or suspension. A reported-reason total needs complete
 reason evidence for the relevant absences.
