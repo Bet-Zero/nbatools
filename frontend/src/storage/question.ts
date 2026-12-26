@@ -42,7 +42,8 @@ export function withScope(
           (s.kind === "ratings" && s.player_ids) ||
           (s.kind === "summary" && s.count_empty),
       )
-    : q.matchup?.kind === "frequency" && q.group_by === "team";
+    : !!q.split_difference ||
+      (q.matchup?.kind === "frequency" && q.group_by === "team");
   const fixed =
     !question.request &&
     keepPlan &&

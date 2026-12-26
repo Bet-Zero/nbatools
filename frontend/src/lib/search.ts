@@ -345,10 +345,19 @@ export function opposingPair(request: GameRequest, step: Step) {
   );
 }
 
+export function splitPhrase(q: GameRequest) {
+  return q.split_difference === "with_minus_without"
+    ? "With minus without"
+    : q.split_difference === "without_minus_with"
+      ? "Without minus with"
+      : "With and without";
+}
 export function describeScope(
   request: GameRequest,
   names?: Names,
   identified = false,
+  includeMeasures = !identified,
+  featured?: "streak" | "calendar" | "game" | "split",
 ): string {
   const team = request.subject === "team";
   const by = groups(request);
@@ -396,13 +405,15 @@ export function describeScope(
           : describeStep(step, names, request.period),
       )
       .join(" → "),
-    request.sequence && sequences[request.sequence],
+    featured !== "streak" && request.sequence && sequences[request.sequence],
     request.width &&
       request.width +
         " games · " +
         (request.overlap === false ? "No overlap" : "Overlap allowed"),
-    request.split_by_player &&
-      "With and without " +
+    featured !== "split" &&
+      request.split_by_player &&
+      splitPhrase(request) +
+        " " +
         namesFor([request.split_by_player], "players", names),
     request.matchup?.kind === "matrix"
       ? request.matchup.pair
@@ -427,7 +438,7 @@ export function describeScope(
             .filter(Boolean)
             .join(" · ")
         : null,
-    request.analysis && describeLine(request.analysis, !identified),
+    request.analysis && describeLine(request.analysis, includeMeasures),
     request.minimum > 1
       ? "Min. " +
         request.minimum +
@@ -453,17 +464,19 @@ export function describeScope(
           : request.sequence
             ? " per streak"
             : ""),
-    !request.matchup && request.group_by !== (request.subject ?? "player")
+    !featured &&
+    !request.matchup &&
+    request.group_by !== (request.subject ?? "player")
       ? by.length
         ? "By " + by.map((dim) => dimensions[dim].toLowerCase()).join(" and ")
         : "All matches"
       : "",
-    request.rank
+    featured !== "game" && request.rank
       ? request.rank === "asc"
         ? "Lowest first"
         : "Highest first"
       : "",
-    request.limit
+    featured !== "game" && request.limit
       ? request.include_ties
         ? "Through rank " + request.limit + " including ties"
         : "Display limit " + request.limit

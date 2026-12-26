@@ -1,3 +1,4 @@
+import { contributingStages } from "../../lib/studies";
 import { attendanceFor } from "../../lib/missedGames";
 import type { StudyResult, StudyRow } from "../../api/study";
 import { name, columnLabel, format } from "../../lib/studyDisplay";
@@ -45,15 +46,8 @@ export function featured(r: StudyResult) {
 /** Only sources of this step belong on the card. In particular a link to
  * the earlier sample must not take its dates from the comparison step. */
 export function studyPeriod(r: StudyResult) {
-  const keep = new Set([r.view]);
   const periods = new Set<string>();
-  for (const stage of r.request.stages.slice().reverse()) {
-    if (!keep.has(stage.name)) continue;
-    if ("source" in stage) keep.add(stage.source);
-    if (stage.kind === "match") {
-      keep.add(stage.left);
-      keep.add(stage.right);
-    }
+  for (const stage of contributingStages(r)) {
     if ("season" in stage && stage.season) {
       const season = [stage.season, stage.end_season]
         .filter(Boolean)
@@ -61,7 +55,7 @@ export function studyPeriod(r: StudyResult) {
       periods.add([season, stage.season_type].filter(Boolean).join(" "));
     }
   }
-  return [...periods].reverse().join(" · ");
+  return [...periods].join(" · ");
 }
 
 export function studyColumns(r: StudyResult) {

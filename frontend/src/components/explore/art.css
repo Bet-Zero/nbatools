@@ -7,25 +7,35 @@
   user-select: none;
   top: 3%;
   right: 1%;
-  width: 44%;
+  width: 37%;
   height: 94%;
   object-fit: contain;
   z-index: -2;
-  opacity: 0.28;
+  opacity: 0.13;
 }
 .hero .portrait {
-  right: -3%;
-  max-width: 40%;
+  right: -1%;
+  width: 39%;
+  height: 100%;
+  max-width: 39%;
   max-height: 96%;
   object-position: center bottom;
 }
-.splitCard.Comparison .portrait {
-  right: 0;
-  max-width: 36%;
+.hero:has(> .portrait) > .teamWatermark {
+  /* The cutout masks most of the crest. Keep its exposed edge legible. */
+  opacity: 0.23;
 }
-.splitCard.Minimal .portrait {
-  right: 0;
-  max-width: 36%;
+@container (max-width: 330px) {
+  .answerCard
+    .hero:has(.measureList, .singleStats)
+    > :is(.uniform, .portrait, .teamWatermark) {
+    width: 30%;
+    right: 0;
+  }
+  .answerCard
+    .hero:has(.measureList, .singleStats):has(> .portrait, > .uniform) {
+    padding-right: 32%;
+  }
 }
 .explore .faceThumb {
   object-fit: cover;
@@ -111,13 +121,17 @@
     var(--font-sans);
   letter-spacing: -0.03em;
 }
+.stacked .matchArt:has(.crest) {
+  container-type: inline-size;
+}
 .stacked .matchArt .crest {
   min-width: 0;
   width: 100%;
-  font-size: 0.8125rem;
+  /* The decorative monogram stays inside its badge at 200% text zoom. */
+  font-size: min(0.8125rem, 29cqi);
 }
 .boardHero .matchArt .teamWatermark {
-  opacity: 0.25;
+  opacity: 0.13;
 }
 .hero .matchArt.singleClub {
   --ink: inherit;

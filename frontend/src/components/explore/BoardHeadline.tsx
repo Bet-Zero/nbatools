@@ -1,3 +1,4 @@
+import { featured, planBoard } from "./presentation";
 import { shootingRank } from "../../lib/shooting";
 import { rowArt } from "./artwork";
 import { useContext, type CSSProperties } from "react";
@@ -19,7 +20,7 @@ import "./boardHeadline.css";
 
 export function BoardHeadline({
   result: data,
-  columns,
+  columns: requested,
   style,
   heading,
   total,
@@ -35,42 +36,27 @@ export function BoardHeadline({
   const ranked = !!q.rank;
   const shooting = shootingRank(data);
   const lead = data.rows[0];
-  const primary = columns[0];
-  const teammate =
-    lead.team_abbrs?.length === 1 &&
-    data.rows.every(
-      (r) =>
-        r.team_abbrs?.length === 1 && r.team_abbrs[0] === lead.team_abbrs?.[0],
-    );
-  const listed = q.subject === "team" ? q.team_ids : q.player_ids;
-  const identities =
-    q.subject === "team" ? data.identities?.teams : data.identities?.players;
-  const id = (r: ResultRow) => (q.subject === "team" ? r.team_id : r.player_id);
-  const absent =
-    !data.has_more && !q.limit && !ranked
-      ? listed?.filter((x) => !data.rows.some((r) => id(r) === x))
-      : [];
-  const missing = absent?.map(
-    (x) => identities?.find((v) => v.id === x)?.name || "#" + x,
-  );
-  const pair = !ranked && total === 2;
-  const stacked = !ranked && total > 2;
-  // Sorting the evidence or reversing a displayed page never reverses
-  // the server's signed comparison. Use the operands' identities.
-  const pairRows =
-    pair && data.comparison
-      ? [data.comparison.first, data.comparison.second].flatMap((key) =>
-          data.rows.filter((r) => id(r) === key),
-        )
-      : undefined;
-  const rows = (
-    ranked ? data.rows.filter((r) => r.rank === 1) : (pairRows ?? data.rows)
-  ).slice(0, stacked ? 6 : 5);
-  const shown = rows.length ? rows : [lead];
-  const duel = pair && shown.length === 2;
-  const multiple = shown.length > 1;
+  const primary = requested[0];
+  const {
+    id,
+    teammate,
+    listed,
+    missing,
+    pair,
+    stacked,
+    shown,
+    duel,
+    multiple,
+    canCompare,
+    verified,
+  } = planBoard(data, total);
+  const columns = featured(requested, multiple, style === "Minimal");
   const ranking = ranked && !multiple && rankAnswer(data, primary.title);
-  const solo = !ranked && !multiple && lineStory(data, columns);
+  const solo =
+    !ranked &&
+    !multiple &&
+    requested.length === 1 &&
+    lineStory(data, requested);
   const tell = style === "Classic" && solo;
   const sampleNote =
     "Separate player appearances. Add head to head for opposing games.";
@@ -91,7 +77,14 @@ export function BoardHeadline({
   const low = Math.min(0, ...values),
     high = Math.max(0, ...values);
   const scaled =
-    style === "Comparison" && high > low && values.length === shown.length;
+    style === "Comparison" &&
+    verified &&
+    !ranked &&
+    multiple &&
+    !data.has_more &&
+    shown.length === total &&
+    high > low &&
+    values.length === shown.length;
   const scaleLabel = (x: number) =>
     primary.fraction ? (100 * x).toFixed(1) + "%" : x.toFixed(1);
   const title = ranked
@@ -150,9 +143,7 @@ export function BoardHeadline({
         {shown.length === 1 && (
           <HeroArt {...rowArt(lead, q)} name={name(lead)} />
         )}
-        {(!multiple || ranked || !!missing?.length) && !solo && (
-          <h4>{title}</h4>
-        )}
+        {(ranked || !!missing?.length) && !solo && <h4>{title}</h4>}
         {duel && (
           <span className="versus" aria-hidden="true">
             VS
@@ -224,7 +215,8 @@ export function BoardHeadline({
                       ? (multiple ? "" : " · ") +
                         (100 * r.value).toFixed(1) +
                         "% wins"
-                      : q.calculation === "average" &&
+                      : style === "Context" &&
+                          q.calculation === "average" &&
                           !q.analysis &&
                           r.sample.total != null
                         ? (multiple ? "" : " · ") +
@@ -259,11 +251,13 @@ export function BoardHeadline({
                 </span>
               )}
               {basis && <small>{basis}</small>}
-              {style === "Context" && (
-                <small>
-                  {r.sample.start_date} – {r.sample.end_date}
-                </small>
-              )}
+              {style === "Context" &&
+                r.sample.start_date &&
+                r.sample.end_date && (
+                  <small>
+                    {r.sample.start_date} – {r.sample.end_date}
+                  </small>
+                )}
             </div>
           );
         })}
@@ -293,10 +287,9 @@ export function BoardHeadline({
           {pair || total === 1 ? "No difference calculated." : ""}
         </p>
       ) : null}
-      {!missing?.length &&
-        (pairRows?.length === 2 || (stacked && shown.length === total)) && (
-          <BoardDifference result={data} rows={shown} columns={columns} />
-        )}
+      {canCompare && style !== "Minimal" && (
+        <BoardDifference result={data} rows={shown} columns={columns} />
+      )}
       {ranking && <p className="matchSummary">{ranking.summary}</p>}
       {tell ? (
         <p className="matchSummary">
@@ -337,7 +330,7 @@ export function BoardHeadline({
             n !== "Regular season by default." &&
             n !== sampleNote &&
             (!n.startsWith("Team minutes use") ||
-              columns.some((c) => c.metric === "minutes")),
+              requested.some((c) => c.metric === "minutes")),
         )
         .map((n) => (
           <p className="note" key={n}>

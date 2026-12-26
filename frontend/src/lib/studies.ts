@@ -172,12 +172,13 @@ export function describeStage(
   stage: Stage,
   shape?: Shape,
   overview?: Identity[],
+  scopeOnly = false,
 ) {
   const labels =
     shape?.labels ?? (stage.kind === "games" ? scopedMeasures(stage) : {});
   const showTest = (test: Test) => testLabel(test, labels);
   const parts: string[] = [];
-  if ("season" in stage)
+  if (!scopeOnly && "season" in stage)
     parts.push(
       [stage.season, stage.end_season].filter(Boolean).join(" through ") +
         " " +
@@ -186,11 +187,12 @@ export function describeStage(
   if (stage.kind === "games") {
     const s = stage;
     if (s.period || isAction(s)) parts.push(sourceLabel(s));
-    parts.push(
-      (s.by?.length ? s.by : [s.subject ?? "player"])
-        .map((k) => k.replaceAll("_", " "))
-        .join(" × "),
-    );
+    if (!scopeOnly)
+      parts.push(
+        (s.by?.length ? s.by : [s.subject ?? "player"])
+          .map((k) => k.replaceAll("_", " "))
+          .join(" × "),
+      );
     for (const [text, key, items] of [
       ["Players", "player", s.player_ids],
       ["Teams", "team", s.team_ids],
@@ -224,9 +226,7 @@ export function describeStage(
     if (s.opposed) parts.push("Opposing appearances only");
     if (s.member)
       parts.push(
-        "Members of " +
-          s.member.stage +
-          " by " +
+        (scopeOnly ? "Matched by " : "Members of " + s.member.stage + " by ") +
           Object.entries(s.member.on)
             .map(([key, other]) => (key === other ? key : key + " → " + other))
             .join(", "),
@@ -236,9 +236,9 @@ export function describeStage(
         "Game date " +
           comparisons[s.boundary.op] +
           " " +
-          s.boundary.stage +
-          "." +
-          s.boundary.column,
+          (scopeOnly
+            ? readable(s.boundary.column)
+            : s.boundary.stage + "." + s.boundary.column),
       );
     if (s.window) {
       const w = s.window;
@@ -290,7 +290,7 @@ export function describeStage(
     );
   if (stage.kind === "summary" && stage.count_empty)
     parts.push("Count a verified empty sample as zero");
-  if ("measures" in stage) {
+  if (!scopeOnly && "measures" in stage) {
     const shown = stage.measures.filter(
       (key) =>
         !(stage.rank?.focus_id && stage.rank.column === key) &&
@@ -300,16 +300,22 @@ export function describeStage(
     if (shown.length)
       parts.push(shown.map((key) => labels[key] ?? readable(key)).join(", "));
   }
-  if (stage.kind === "match")
+  if (stage.kind === "match" && stage.on)
     parts.push(
-      stage.left +
-        " + " +
-        stage.right +
-        " by " +
+      (scopeOnly ? "Compared by " : stage.left + " + " + stage.right + " by ") +
         (stage.on.join(" × ") || "global benchmark"),
     );
-  if ("source" in stage) parts.push("From " + stage.source);
-  if (stage.kind === "summary" && overview) {
+  if (scopeOnly && stage.kind === "summary")
+    for (const metric of stage.metrics) {
+      if (metric.weight)
+        parts.push(
+          readable(metric.column ?? metric.id) +
+            " weighted by " +
+            readable(metric.weight),
+        );
+    }
+  if (!scopeOnly && "source" in stage) parts.push("From " + stage.source);
+  if (!scopeOnly && stage.kind === "summary" && overview) {
     parts.push(
       stage.metrics
         .map(
@@ -321,7 +327,7 @@ export function describeStage(
         )
         .join(", "),
     );
-  } else if (stage.kind === "summary")
+  } else if (!scopeOnly && stage.kind === "summary")
     for (const m of stage.metrics)
       parts.push(
         [m.id, "=", m.op, m.column, m.weight && "weighted by " + m.weight]
@@ -329,10 +335,23 @@ export function describeStage(
           .join(" "),
       );
   for (const f of stage.compute ?? []) {
+    if (scopeOnly && f.op !== "count_if") continue;
     if (overview) {
       if (f.op === "count_if" && f.tests?.length) {
+        const [test] = f.tests;
+        // A single game is the observation, not an additional threshold.
+        if (
+          scopeOnly &&
+          stage.kind === "games" &&
+          stage.by?.includes("game") &&
+          f.tests.length === 1 &&
+          test.column === "games" &&
+          test.op === "eq" &&
+          test.value === 1
+        )
+          continue;
         parts.push(
-          (f.tests.length > 1 ? "Count met · " : "") +
+          (scopeOnly ? "" : f.tests.length > 1 ? "Count met · " : "") +
             f.tests.map(showTest).join(", "),
         );
       } else {
@@ -383,6 +402,7 @@ export function describeStage(
               ? "Top " + r.top + " ranks with ties ·"
               : "All ranks ·",
         labels[r.column] ?? readable(r.column),
+        r.weight && "weighted by " + readable(r.weight),
         r.order === "asc" ? "lowest first" : "highest first",
         r.within?.length ? "within " + r.within.join(" × ") : null,
       ]
@@ -392,6 +412,37 @@ export function describeStage(
   }
   return parts.join(" · ");
 }
+/** Only include conditions feeding this view. Formula definitions, column lists
+ * and internal stage names remain in the inspectable definition. */
+export function contributingStages(r: StudyResult) {
+  const used = new Set([r.view]);
+  const stages = r.request.stages.slice(
+    0,
+    r.request.stages.findIndex((s) => s.name === r.view) + 1,
+  );
+  for (const s of [...stages].reverse()) {
+    if (!used.has(s.name)) continue;
+    if ("source" in s) used.add(s.source);
+    if (s.kind === "match") {
+      used.add(s.left);
+      used.add(s.right);
+    }
+    if (s.kind === "games") {
+      if (s.member) used.add(s.member.stage);
+      if (s.boundary) used.add(s.boundary.stage);
+    }
+  }
+  return stages.filter((s) => used.has(s.name));
+}
+export function studyScope(r: StudyResult, overview: Identity[] = r.rows) {
+  const stages = contributingStages(r);
+  const map = shapes(stages);
+  return stages
+    .map((s) => describeStage(s, map.get(s.name), overview, true))
+    .filter(Boolean)
+    .join(" → ");
+}
+
 export function sampleScope(stage: Stage, shape?: Shape) {
   if (
     stage.kind !== "games" ||

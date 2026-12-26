@@ -406,11 +406,9 @@ function milestone(r: StudyResult, s: GameStage): StudyStory | undefined {
   };
 }
 
-function periodLeader(r: StudyResult, s: GameStage): StudyStory | undefined {
+export function linkedPeriod(r: StudyResult, s: GameStage) {
   const rank = s.rank;
   if (
-    !r.complete ||
-    !r.rank_complete ||
     !rank ||
     rank.within?.length ||
     rank.percentile ||
@@ -427,15 +425,6 @@ function periodLeader(r: StudyResult, s: GameStage): StudyStory | undefined {
     s.member.on.team !== "team" ||
     s.member.on.game !== "game" ||
     Object.keys(s.member.on).length !== 2
-  )
-    return;
-  const row = (r.leaders ?? r.rows).find((x) => x.rank === 1);
-  if (
-    !row ||
-    !row.evidence.position_complete ||
-    row.tied !== 1 ||
-    !row.evidence.ties_complete ||
-    row.evidence.uncertain_measures.length
   )
     return;
   const before = r.request.stages.find((x) => x.name === s.member?.stage);
@@ -471,31 +460,42 @@ function periodLeader(r: StudyResult, s: GameStage): StudyStory | undefined {
       : test.min_value === 0 && test.strict_min && test.max_value == null
         ? "won"
         : null;
-  const key = rank.column,
-    col = r.columns[key],
-    min = minimums(s);
-  const v = row.values[key],
-    games = row.values.games;
-  if (
-    !result ||
-    typeof games !== "number" ||
-    typeof v !== "number" ||
-    min == null ||
-    !col
-  )
-    return;
-  const unit = studyLabel(r, key);
+  const min = minimums(s);
+  if (!result || min == null) return;
   const scope = final ? (final.wl === "W" ? "wins" : "losses") : "games";
-  const inputs = row.rate_inputs[key];
-  const line =
-    shootingRank(r)?.inputs(row).basis ??
-    (inputs?.every((x) => x != null) ? inputs.join(" / ") : null);
   const relation =
     /^Q[1-4]$/.test(s.period) &&
     /^Q[1-4]$/.test(before.period) &&
     s.period > before.period
       ? " after " + (result === "lost" ? "losing " : "winning ") + before.period
       : " when the team " + result + " " + before.period;
+  return { scope, relation, min, period: s.period };
+}
+
+function periodLeader(r: StudyResult, s: GameStage): StudyStory | undefined {
+  const link = linkedPeriod(r, s);
+  const rank = s.rank;
+  if (!link || !rank || !r.complete || !r.rank_complete) return;
+  const { scope, relation, min } = link;
+  const row = (r.leaders ?? r.rows).find((x) => x.rank === 1);
+  if (
+    !row ||
+    !row.evidence.position_complete ||
+    row.tied !== 1 ||
+    !row.evidence.ties_complete ||
+    row.evidence.uncertain_measures.length
+  )
+    return;
+  const key = rank.column,
+    col = r.columns[key];
+  const v = row.values[key],
+    games = row.values.games;
+  if (typeof games !== "number" || typeof v !== "number" || !col) return;
+  const unit = studyLabel(r, key);
+  const inputs = row.rate_inputs[key];
+  const line =
+    shootingRank(r)?.inputs(row).basis ??
+    (inputs?.every((x) => x != null) ? inputs.join(" / ") : null);
   const group =
     r.group_count +
     (r.stages.find((x) => x.name === s.name)?.excluded?.below_cutoff ?? 0);

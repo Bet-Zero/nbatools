@@ -47,6 +47,11 @@ export default function QuickBoard({ result, apply, cancel, edit }: Props) {
     set({ steps: q.steps.map((s, j) => (i === j ? next : s)) });
   }
   const simple =
+    !(
+      q.split_difference &&
+      q.steps.some((s) => "last" in s) &&
+      !resultFilter(q)
+    ) &&
     q.steps.every((s) => !("op" in s)) &&
     q.steps.filter((s) => "wl" in s).length <= 1;
   return (

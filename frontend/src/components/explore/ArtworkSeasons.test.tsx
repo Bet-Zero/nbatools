@@ -5,8 +5,7 @@ import { exportArt, readyArt } from "../../lib/artwork";
 import { prepareArtwork } from "../../lib/exportArtwork";
 import { newRequest } from "../../lib/search";
 import Art from "./Art";
-import { splitColumns } from "./boardColumns";
-import { splitInfo } from "./split";
+import { planSplit } from "./presentation";
 import SplitHeadline from "./SplitHeadline";
 
 vi.hoisted(() => {
@@ -55,6 +54,7 @@ it.each(["Classic", "Context", "Comparison", "Minimal"])(
     const result = {
       request,
       rows: [row],
+      notes: [],
       identities: { players: [{ id: 2, name: "Jay Blue" }] },
       counterpart: {
         request: {
@@ -62,15 +62,11 @@ it.each(["Classic", "Context", "Comparison", "Minimal"])(
           steps: [{ player_id: 2, state: "with" }, { wl: "W" }],
         },
         rows: [row],
+        notes: [],
       },
     } as unknown as GameResult;
-    const { requested } = splitColumns(result, "Compact", []);
     const { container } = render(
-      <SplitHeadline
-        info={splitInfo(result)}
-        columns={requested}
-        card={card}
-      />,
+      <SplitHeadline plan={planSplit(result)} card={card} />,
     );
     const image = container.querySelector(".portrait");
     expect(image).toHaveAttribute("data-local-art", "1/PHI/2026-27/card");

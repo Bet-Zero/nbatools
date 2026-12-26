@@ -36,19 +36,22 @@
 /* Keep a short box line together next to either a portrait or a jersey.
    Wider values and descriptive units keep the flexible multi-row layout. */
 .splitCard .hero .measureList[data-compact] {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.15rem), 1fr));
   gap: 6px;
 }
 .splitCard .hero .measureList[data-compact][data-count="2"] {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(4.1rem, 45%)), 1fr)
+  );
 }
 .splitCard .hero .measureList[data-compact] strong {
-  font-size: min(1.75rem, 12cqi);
+  font-size: clamp(1.125rem, 11cqi, 1.75rem);
   letter-spacing: -0.06em;
   margin-bottom: 2px;
 }
 .splitCard.Minimal .hero .measureList[data-compact] strong {
-  font-size: min(1.375rem, 12cqi);
+  font-size: clamp(1.125rem, 10cqi, 1.375rem);
 }
 .splitCard .hero > div > small {
   display: block;
@@ -57,7 +60,6 @@
 }
 .splitCard .contextCondition,
 .splitCard .contextCount,
-.contextOther small,
 .compareMetricName {
   font-family: var(--font-sans);
   font-weight: 500;
@@ -82,8 +84,6 @@
   font-size: 0.75rem;
   margin-top: 3px;
 }
-.contextOther,
-.differenceBand,
 .comparisonSample > div {
   display: flex;
   align-items: center;
@@ -93,51 +93,36 @@
   letter-spacing: -0.025em;
   font-weight: 600;
 }
-.splitCard .contextOther,
-.splitCard .differenceBand {
-  padding: 11px var(--inset);
-  border-bottom: 1px solid var(--line);
-  font-size: 0.875rem;
-}
-.splitCard .contextOther .heroValue {
-  font-size: 0.75rem;
-  color: var(--text-primary);
-  margin-left: auto;
-  text-align: right;
-}
-.splitCard .contextOther .heroValue strong {
-  font-size: 1.4375rem;
-  letter-spacing: -0.045em;
-  margin-right: 2px;
-}
-.splitCard .contextOther:has(.measureList) {
-  align-items: flex-start;
-}
-.contextOther .measureList {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
-  justify-content: flex-end;
-}
-.splitCard .contextOther .measureList strong {
-  font-size: 1.0625rem;
-}
-.splitCard .differenceBand {
-  background: color-mix(in srgb, var(--ink) 7%, var(--bg-card));
-  font-size: 0.75rem;
-}
-.differenceBand div {
-  margin-left: auto;
-  text-align: right;
-}
-.differenceBand b,
 .splitCard .compareExplanation b {
-  font: 700 0.875rem/1.4 var(--display);
-  letter-spacing: -0.03em;
   color: var(--ink);
 }
-.differenceBand b {
+.splitCard .splitSupport {
+  padding: 0 var(--inset) 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+.splitCard .splitSupport > div {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 7rem;
+}
+.splitCard .splitSupport .contextCondition {
+  flex: 1;
+  font-size: 0.75rem;
+}
+.answerCard.splitCard .splitSupport .heroValue > strong {
+  font-size: 1.375rem;
+}
+.splitTable .sampleContext {
   display: block;
+  font-size: 0.6875rem;
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+.splitTable tr[data-context] > td.featured {
+  font-weight: 500;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
 }
 .splitCard.Comparison .hero {
   min-height: 89px;
@@ -206,10 +191,6 @@
   padding: 13px var(--inset) 11px;
   border-bottom: 1px solid var(--line);
 }
-.comparisonBars + .differenceBand {
-  margin-top: 14px;
-  border-top: 1px solid var(--line);
-}
 .splitCard.Minimal .hero {
   padding: 12px 14px;
 }
@@ -243,14 +224,7 @@
   padding-right: 38%;
 }
 @container (min-width: 390px) {
-  .splitCard
-    > :is(
-      .hero,
-      .contextOther,
-      .comparisonBars,
-      .compareExplanation,
-      .differenceBand
-    ) {
+  .splitCard > :is(.hero, .splitSupport, .comparisonBars, .compareExplanation) {
     --inset: 20px;
   }
   .splitCard .hero h2 {
@@ -329,4 +303,44 @@
   .splitCard.Classic .hero:has(> .portrait, > .uniform) {
     padding-right: 38%;
   }
+}
+
+.splitCard .contextCondition {
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.splitCard .hero:has(.headlineSample + .headlineSample) .heroValue > strong {
+  font-size: clamp(1.75rem, 17cqi, 2.375rem);
+}
+.splitCard .hero .measureList span {
+  min-width: 0;
+}
+.splitCard .hero .measureList strong {
+  letter-spacing: -0.045em;
+}
+.splitCard .hero .measureList[data-compact] strong {
+  white-space: nowrap;
+}
+.splitCard .contextCount:empty {
+  display: none;
+}
+.splitCard.Comparison .hero:has(.heroValue) {
+  min-height: 129px;
+}
+.splitCard .comparisonBars:last-of-type {
+  padding-bottom: 9px;
+}
+.splitCard .contextCondition {
+  text-wrap: pretty;
+}
+.splitCard .sampleSize {
+  display: inline-block;
+  max-width: 100%;
+  text-wrap: balance;
+}
+.splitCard .splitSupport .heroValue {
+  font-size: 0.8125rem;
+}
+.splitCard .splitSupport .contextCount {
+  overflow-wrap: anywhere;
 }

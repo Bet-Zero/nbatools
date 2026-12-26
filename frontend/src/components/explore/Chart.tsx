@@ -1,3 +1,4 @@
+import type { SplitPlan } from "./presentation";
 import LogProgress from "./LogProgress";
 import type { GameLogs } from "./useGameLogs";
 import { useState } from "react";
@@ -20,11 +21,13 @@ import { GameLog } from "./Games";
 
 export default function Chart({
   rows,
+  plan,
   source,
   refresh,
   reveal,
 }: {
   rows: SampleRow[];
+  plan?: SplitPlan;
   source: GameLogs;
   refresh: () => void;
   reveal: (row: SampleRow) => void;
@@ -33,11 +36,9 @@ export default function Chart({
   const first = logMetric(rows[0].result);
   // A total and a per-game value can refer to the very same box field.
   // Compare the requested columns. Trends still use individual games.
-  const requested = splitColumns(
-    rows[0].result,
-    "Compact",
-    [],
-  ).requested.filter((c) => rows.some((s) => c.get(s.row) != null));
+  const requested = (
+    plan?.requested ?? splitColumns(rows[0].result, "Compact", []).requested
+  ).filter((c) => rows.some((s) => c.get(s.row) != null));
   const keyOf = (c: (typeof requested)[number]) =>
     c.title.startsWith("Total ") ? "total_" + c.metric : c.metric;
   const keys = [
@@ -99,11 +100,16 @@ export default function Chart({
     Number((fraction ? v * 100 : v).toFixed(2)) + (fraction ? "%" : "");
   const title =
     column?.title === "W–L" ? "Win %" : (column?.title ?? labels[metric]);
-  // The response may include a companion sample outside this view.
-  const delta =
-    rows.length === 2
+  // The chart can reorder the operands and can display extra measures.
+  // Only the requested, verified pair carries a directional difference.
+  const focused = plan && column === plan.requested[0] ? plan.gap : undefined;
+  const directed = plan?.purpose === "difference" && focused;
+  const delta = plan
+    ? focused?.delta
+    : rows.length === 2
       ? rows[0].result.differences?.[column?.key ?? metric]
       : undefined;
+  const sampleLabel = (s: SampleRow) => plan?.label(s) ?? s.label;
   function switchView(next: string) {
     set(next);
     pick(undefined);
@@ -193,14 +199,22 @@ export default function Chart({
           {delta != null && (
             <div className="chartDelta">
               <strong>
-                {!delta ? "Tie" : difference + (fraction ? "" : " " + title)}
+                {directed
+                  ? directed.signed +
+                    " " +
+                    (directed.delta === 0 ? title : directed.unit)
+                  : !delta
+                    ? "Tie"
+                    : difference + (fraction ? "" : " " + title)}
               </strong>
               <span>
-                {!delta
-                  ? "Equal " + title
-                  : direction?.startsWith("With")
-                    ? "Higher " + direction.replace(/^W/, "w")
-                    : direction + " higher"}
+                {directed
+                  ? rows[0].label + " minus " + rows[1].label
+                  : !delta
+                    ? "Equal " + title
+                    : direction?.startsWith("With")
+                      ? "Higher " + direction.replace(/^W/, "w")
+                      : direction + " higher"}
               </span>
             </div>
           )}
@@ -210,7 +224,7 @@ export default function Chart({
               return (
                 <button type="button" key={x.label} onClick={() => reveal(x)}>
                   <div className="spread">
-                    {x.label}
+                    {sampleLabel(x)}
                     <small>
                       {sampleCount(x.row.sample.performances, outcome)}
                     </small>
@@ -268,7 +282,7 @@ export default function Chart({
               >
                 {rows.map((x, i) => (
                   <option key={x.label} value={i}>
-                    {x.label}
+                    {sampleLabel(x)}
                   </option>
                 ))}
               </select>

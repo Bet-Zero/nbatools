@@ -10,10 +10,10 @@ import {
   possibilities,
   histories,
 } from "../../lib/studyDisplay";
-import { featured, studyScale, studyPeriod, studyLabel } from "./studyCard";
-import { poolLabel, sideLabel, subjectLabel, timing } from "./studyContext";
-import { readable } from "../../lib/studies";
-import { studyStory, type StudyStory } from "./studyStory";
+import { featured, planStudy } from "./presentation";
+import { studyScale, studyPeriod, studyLabel } from "./studyCard";
+import { sideLabel, subjectLabel, timing } from "./studyContext";
+import { type StudyStory } from "./studyStory";
 import { HeroArt } from "./Art";
 import "./research.css";
 
@@ -22,8 +22,8 @@ import "./research.css";
 // on the visible card, including the DOM captured for sharing.
 function warnings(notes: string[]) {
   return notes.filter((note) =>
-    /affected period is unknown|unresolved appearances|unavailable|alternative histor|remaining coverage|partial sample|only one possible/i.test(
-      note,
+    /affected period is unknown|unavailable|alternative histor|remaining coverage|partial sample|missing|incomplete|stale|unresolved|only one possible/i.test(
+      note.replace(/\b0 unresolved\b/g, ""),
     ),
   );
 }
@@ -151,13 +151,15 @@ export default function StudyHeadline({
   wording,
   playerName,
   style = "Classic",
+  plan = planStudy(r),
 }: {
   result: StudyResult;
   wording: string;
   playerName?: string;
   style?: string;
+  plan?: ReturnType<typeof planStudy>;
 }) {
-  const story = studyStory(r);
+  const { story } = plan;
   if (story)
     return (
       <Story
@@ -167,54 +169,23 @@ export default function StudyHeadline({
         question={wording}
       />
     );
-  const at = r.stages.findIndex((s) => s.name === r.view);
-  const stage = r.request.stages[at];
-  const rank = stage.rank;
+  const {
+    stage,
+    rank,
+    share,
+    peers,
+    displayed,
+    keys,
+    unsafe,
+    label,
+    sample,
+    step,
+    scope,
+    timeframe,
+    ranges,
+  } = plan;
   const shooting = shootingRank(r);
-  const share = stage.compute?.find(
-    (c) =>
-      c.op === "share" &&
-      c.args?.every(
-        (arg) => typeof arg === "string" && r.columns[arg]?.unit === "tests",
-      ),
-  );
-  const leaders = (r.leaders ?? r.rows).filter(
-    (x) => x.rank === 1 && x.evidence.position_complete !== false,
-  );
-  const peers =
-    !rank?.focus_id &&
-    rank?.within?.length &&
-    r.group_count > 1 &&
-    !(stage.kind === "games" && stage.window) &&
-    r.complete &&
-    r.drill == null &&
-    (r.leaders || !(r.offset || r.has_more)) &&
-    leaders.length > 0 &&
-    leaders.length <= 6
-      ? leaders
-      : [];
-  const displayed =
-    r.drill != null || r.group_count === 1
-      ? r.rows
-      : !rank?.within?.length && rank
-        ? leaders.slice(0, 2)
-        : r.group_count <= 3 && (!rank || rank.focus_id)
-          ? r.rows
-          : [];
-  const keys = featured(r).filter(
-    (k) => !/\.(first_date|last_date|slots)$/.test(k),
-  );
   const scale = style === "Comparison" ? studyScale(r) : undefined;
-  const timeframe = studyPeriod(r);
-  const step = rank?.focus_id
-    ? "Ranking"
-    : stage.kind === "match" && stage.mode === "benchmark"
-      ? "Benchmark comparison"
-      : stage.kind === "games" && ["players", "teams"].includes(r.view)
-        ? rank
-          ? "Ranking"
-          : "Game sample"
-        : readable(r.view);
   const nested = r.view !== r.request.stages.at(-1)?.name || r.drill != null;
   const seasonRank =
     stage.kind === "ratings" &&
@@ -226,15 +197,6 @@ export default function StudyHeadline({
     (rank.column === "def_rating" || rank.column === "off_rating") &&
     !r.support &&
     r.complete;
-  const unsafe = !r.complete;
-  const label = !r.membership_complete
-    ? "Qualifying groups may change"
-    : r.rank_complete === false
-      ? "Ranks or ties may change"
-      : r.rank_complete
-        ? "Ranks confirmed · Check marked values"
-        : "Membership confirmed · Check marked values";
-  const sample = poolLabel(r, stage);
   const attendance = attendanceFor(r);
   if (
     attendance &&
@@ -267,11 +229,40 @@ export default function StudyHeadline({
       </>
     );
   }
+  const featuredRow =
+    displayed.length === 1 && !peers.length ? displayed[0] : undefined;
+  const club = featuredRow?.context?.team_abbr ?? featuredRow?.labels?.team;
+  const person = featuredRow?.keys?.player;
+  const teamId = featuredRow?.keys?.team;
+  const first = r.request.stages[0];
   return (
     <>
       <div className="hero researchHero">
+        {featuredRow && (person || teamId) && (
+          <HeroArt
+            name={subjectLabel(featuredRow)}
+            season={
+              first &&
+              "season" in first &&
+              !first.end_season &&
+              r.request.stages.every(
+                (s) =>
+                  !("season" in s) ||
+                  (s.season === first.season && !s.end_season),
+              )
+                ? artSeason(first)
+                : undefined
+            }
+            person={typeof person === "number" ? person : null}
+            team={typeof club === "string" ? club : undefined}
+            teamId={typeof teamId === "number" ? teamId : undefined}
+          />
+        )}
         <h4>
-          {step} · {sample}
+          {step}
+          {ranges
+            ? " · " + ranges.rows.length + " ranges"
+            : (!share || r.group_count !== 1) && " · " + sample}
         </h4>
         {timeframe && <small>{timeframe}</small>}
         {unsafe && <p className="caution">Partial coverage · {label}</p>}
@@ -281,8 +272,25 @@ export default function StudyHeadline({
               ? "No confirmed groups"
               : rank?.focus_id
                 ? "No qualifying rank for this selection"
-                : "No qualifying groups"}
+                : r.stages.find((s) => s.name === r.view)?.keys?.join() ===
+                    "player"
+                  ? "No qualifying players"
+                  : "No qualifying groups"}
           </h2>
+        ) : ranges ? (
+          <div className="peerLeaders">
+            <h2>
+              {ranges.band.stat.replaceAll("_", " ").toUpperCase()} ·{" "}
+              {keys.length ? headlineLabel(r, keys[0]) : "Games"}
+            </h2>
+            {ranges.rows.map((row) => (
+              <div key={row.keys[ranges.band.id]}>
+                <span>{row.labels[ranges.band.id]}</span>
+                {keys.length > 0 && <b>{cell(r, row, keys[0])}</b>}
+                <small>{row.values.games} GP</small>
+              </div>
+            ))}
+          </div>
         ) : peers.length && rank ? (
           <div className="peerLeaders">
             <h2>{headlineLabel(r, rank.column)} leaders</h2>
@@ -329,37 +337,75 @@ export default function StudyHeadline({
           displayed.map((row, i) => {
             const outcomes = histories(r, row);
             const e = row.evidence;
-            const values = keys.length
-              ? keys
-              : ["games", "first_date", "last_date"].filter(
-                  (k) => r.columns[k],
-                );
+            const values = featured(
+              keys.filter((k) => k !== "slots" || !row.context.window_size),
+              displayed.length > 1,
+              style === "Minimal",
+            );
+            const [hit, eligible] = share?.args?.map(String) ?? [];
+            const base = row.values[eligible];
+            const certain =
+              share &&
+              !unsafe &&
+              !outcomes.length &&
+              e.eligibility_complete &&
+              e.membership_complete &&
+              !e.uncertain_measures.length &&
+              ![hit, eligible].some((k) => row.missing.includes(k)) &&
+              typeof base === "number";
             const count = row.values.games;
+            const gamesLabel = r.columns.games
+              ? columnLabel(r, "games")
+              : "Games";
             return (
               <div key={i} className="cardSubject">
+                {(row.rank != null ||
+                  e.rank_range ||
+                  e.position_complete === false) && (
+                  <div className={rank?.focus_id ? "rankFocus" : undefined}>
+                    {e.position_complete === false || row.rank == null
+                      ? e.rank_range
+                        ? "Provisional rank " + e.rank_range.join("–")
+                        : "Rank unresolved"
+                      : "Rank " + row.rank}
+                    {e.ties_complete === false
+                      ? " · Tie uncertain"
+                      : (row.tied ?? 0) > 1
+                        ? " · " + row.tied + " tied"
+                        : ""}
+                  </div>
+                )}
                 <h2>{subjectLabel(row)}</h2>
                 {timing(r, row).map((detail, i) => (
                   <small key={i}>{detail}</small>
                 ))}
-                {count != null && (
+                {count != null && keys.length === 0 && (
+                  <div className="heroValue">
+                    <strong>
+                      {r.columns.games ? cell(r, row, "games") : count}
+                    </strong>{" "}
+                    {gamesLabel}
+                  </div>
+                )}
+                {count != null && keys.length > 0 && (
                   <small>
-                    {columnLabel(r, "games")} · {count}
+                    {gamesLabel} ·{" "}
+                    {r.columns.games ? cell(r, row, "games") : count}
                   </small>
                 )}
-                {share &&
-                !outcomes.length &&
-                !e.uncertain_measures.length &&
-                share.args &&
-                share.args.every((key) => row.values[key] != null) &&
-                row.values[share.id] != null ? (
-                  <div className="heroValue">
+                {certain && base === 0 ? (
+                  <strong>No eligible observations · Rate undefined</strong>
+                ) : certain &&
+                  base > 0 &&
+                  row.values[hit] != null &&
+                  row.values[share.id] != null &&
+                  !row.missing.includes(share.id) ? (
+                  <div className="heroValue frequencyValue">
                     <strong>{cell(r, row, share.id)}</strong>{" "}
                     {columnLabel(r, share.id)}
                     <small>
-                      {cell(r, row, String(share.args[0]))}{" "}
-                      {columnLabel(r, String(share.args[0]))} of{" "}
-                      {cell(r, row, String(share.args[1]))}{" "}
-                      {columnLabel(r, String(share.args[1]))}
+                      {cell(r, row, hit)} {columnLabel(r, hit)} of{" "}
+                      {cell(r, row, eligible)} {columnLabel(r, eligible)}
                     </small>
                   </div>
                 ) : outcomes.length ? (
@@ -372,8 +418,6 @@ export default function StudyHeadline({
                 ) : (
                   <div className="researchMetrics">
                     {values
-                      .filter((k) => k !== "slots" || !row.context.window_size)
-                      .slice(0, 6)
                       .filter((k) => !scale?.covered.includes(k))
                       .map((k) => (
                         <div key={k}>
@@ -406,7 +450,7 @@ export default function StudyHeadline({
                 {stage.compute?.some(
                   (m) =>
                     m.op === "difference" &&
-                    values.slice(0, 6).includes(m.id) &&
+                    values.includes(m.id) &&
                     r.columns[m.id]?.unit === "percentage points",
                 ) && <small>pp = percentage points</small>}
                 {row.values.first_date && row.values.last_date && (
@@ -415,22 +459,6 @@ export default function StudyHeadline({
                     {row.values.first_date !== row.values.last_date &&
                       " to " + row.values.last_date}
                   </small>
-                )}
-                {(row.rank != null ||
-                  e.rank_range ||
-                  e.position_complete === false) && (
-                  <div>
-                    {e.position_complete === false
-                      ? e.rank_range
-                        ? "Provisional rank " + e.rank_range.join("–")
-                        : "Rank unresolved"
-                      : "Rank " + row.rank}
-                    {e.ties_complete === false
-                      ? " · Tie uncertain"
-                      : (row.tied ?? 0) > 1
-                        ? " · " + row.tied + " tied"
-                        : ""}
-                  </div>
                 )}
                 {e.membership_complete === false && (
                   <div>Membership uncertain</div>
@@ -465,6 +493,8 @@ export default function StudyHeadline({
           {rank.column === "def_rating" ? "defensive" : "offensive"} ratings
           qualify, including ties.
         </p>
+      ) : scope ? (
+        <p>{scope}</p>
       ) : (
         !nested && <p>{wording}</p>
       )}

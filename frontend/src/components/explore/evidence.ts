@@ -1,3 +1,8 @@
+import type { planStudy } from "./presentation";
+import {
+  groupIdentity as identity,
+  teammateSplit,
+} from "../../lib/groupDisplay";
 import { attendanceFor } from "../../lib/missedGames";
 import { studyEvidenceTitle } from "./studyStory";
 import { shootingRank } from "../../lib/shooting";
@@ -51,8 +56,6 @@ function position(r: StudyRow | ResultRow, game?: GameResult) {
 }
 const membership = (row: StudyRow | ResultRow) =>
   row.evidence?.membership_complete === false ? " · Membership uncertain" : "";
-const identity = (r: ResultRow) =>
-  r.label || r.player_name || r.team_name || "All";
 
 function studyGrid(data: StudyResult): Grid {
   const sorted = studyColumns(data);
@@ -143,7 +146,9 @@ function studyGrid(data: StudyResult): Grid {
       ...(playerRating ? [{ name: "GP", fixed: true }] : []),
       ...sorted.map((k) => ({
         name:
-          attendance || (shooting && k === shooting.key)
+          attendance ||
+          ["fraction", "tests"].includes(data.columns[k].unit) ||
+          (shooting && k === shooting.key)
             ? studyLabel(data, k)
             : (shooting || stage?.rank?.focus_id) &&
                 k === "games" &&
@@ -266,21 +271,30 @@ function gameGrid(data: GameResult): Grid {
   const team = (id: number) =>
     data.identities?.teams.find((t) => t.id === id)?.abbr || String(id);
   const q = data.request,
-    measures = q.analysis?.measures;
-  const sample = q.period
-    ? "Periods"
-    : q.basis === "lineup"
-      ? "Lineups"
-      : "Sample";
+    measures = q.analysis && [
+      ...new Set([
+        q.analysis.rank_by ?? q.analysis.measures[0],
+        ...q.analysis.measures,
+      ]),
+    ];
+  const split = teammateSplit(q);
+  const group = split ? "Split" : "Group";
+  const sample = split
+    ? "GP"
+    : q.period
+      ? "Periods"
+      : q.basis === "lineup"
+        ? "Lineups"
+        : "Sample";
   return {
     art: data.rows.map((r) => ({
       ...rowArt(r, q),
-      column: "Group",
+      column: group,
       kind: "mark",
     })),
     columns: [
       ...(q.rank ? [{ name: "#", fixed: true }] : []),
-      { name: "Group", fixed: true },
+      { name: group, fixed: true },
       { name: sample, fixed: true },
       ...(measures
         ? measures.map((k) => ({
@@ -294,7 +308,8 @@ function gameGrid(data: GameResult): Grid {
     ],
     rows: data.rows.map((r) => [
       ...(q.rank ? [position(r, data)] : []),
-      (r.team_id && ids.length ? team(r.team_id) : identity(r)) + membership(r),
+      (r.team_id && ids.length ? team(r.team_id) : identity(r, data)) +
+        membership(r),
       String(r.sample.performances) +
         (r.evidence?.sample_complete === false ? " verified" : ""),
       ...(measures
@@ -364,7 +379,11 @@ function gameGrid(data: GameResult): Grid {
     ]),
   };
 }
-export function evidence(data: SearchResult, playerName?: string) {
+export function evidence(
+  data: SearchResult,
+  playerName?: string,
+  plan?: ReturnType<typeof planStudy>,
+) {
   if ("view" in data) {
     const shooting = shootingRank(data);
     const stage = data.request.stages.find((s) => s.name === data.view);
@@ -375,15 +394,20 @@ export function evidence(data: SearchResult, playerName?: string) {
       (stage?.kind === "ratings" && stage.player_ids);
     return {
       grid: studyGrid(data),
-      wording: studyTitle(data.request, data.rows, playerName),
+      wording:
+        plan?.standalone ?? studyTitle(data.request, data.rows, playerName),
       label:
-        (titled ? studyEvidenceTitle(data) : data.view) +
+        (plan?.step ?? (titled ? studyEvidenceTitle(data) : data.view)) +
         (data.order_by
           ? " · Sorted by " +
             columnLabel(data, data.order_by.replace(/^-/, "")) +
             (data.order_by.startsWith("-") ? " ↓" : " ↑")
           : "") +
-        (data.support ? " · Supporting records" : titled ? "" : " · Groups") +
+        (data.support
+          ? " · Supporting records"
+          : titled || plan
+            ? ""
+            : " · Groups") +
         (data.support && data.rows[0]?.evidence.outcomes?.length
           ? " · Possible histories · " +
             histories(data, data.rows[0]).join(" OR ")

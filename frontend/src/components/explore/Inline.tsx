@@ -21,17 +21,10 @@ import Share from "./Share";
 import { GameLog } from "./Games";
 import useGameLogs from "./useGameLogs";
 import { logMetric } from "./logs";
-import { splitColumns } from "./boardColumns";
+import { planSplit } from "./presentation";
 import { SplitBasis } from "./SplitMeasures";
 import FormatMenu from "./FormatMenu";
-import {
-  splitConstraints,
-  splitDimension,
-  competition,
-  sampleCount,
-  splitInfo,
-  splitExport,
-} from "./split";
+import { sampleCount, splitExport } from "./split";
 import "./inline.css";
 
 type Props = {
@@ -64,29 +57,35 @@ export default function Inline({
   bookmarked,
 }: Props) {
   const { prefs, update, accent } = useContext(Settings);
-  const q = result.request,
-    info = splitInfo(result);
-  const { rows, title, last, outcome, name } = info;
+  const q = result.request;
   const [extra, toggle] = usePresentation(result, "extra", ""),
     [family, setFamily] = usePresentation(result, "family", "Compact"),
-    [chosen, style] = usePresentation(result, "card", prefs.card);
-  const card = chosen === "Comparison" && rows.length < 2 ? "Classic" : chosen;
-  const constraints = splitConstraints(result);
+    [card, style] = usePresentation(result, "card", prefs.card);
+  const plan = planSplit(result, family, prefs.mine);
+  const {
+    rows,
+    title,
+    last,
+    outcome,
+    name,
+    constraints,
+    requested,
+    columns: cols,
+    dimension,
+  } = plan;
   const structured = q.analysis || constraints;
   const [panel, setPanel] = useState("");
-  const { requested, columns: cols } = splitColumns(result, family, prefs.mine);
   const gameSource = useGameLogs(
     result,
     family === "Compact" ? undefined : cols.map((c) => c.metric),
   );
   const { logs, expand, view: setView } = gameSource;
   const sample = rows.reduce((n, item) => n + item.row.sample.performances, 0);
-  const team = sampleTeam(rows);
-  const dimension = splitDimension(q);
+  const team = sampleTeam(plan.primary);
   const teamName = result.identities?.teams.find(
     (t) => team && t.abbr === team,
   )?.name;
-  const subject = info.player || "the selected player";
+  const subject = plan.player || "the selected player";
   const count = (n: number) => sampleCount(n, outcome);
   function menu(value: string) {
     setPanel(panel === value ? "" : value);
@@ -114,23 +113,17 @@ export default function Inline({
       )}
       <div className="layout">
         <article className={"answerCard splitCard " + card} data-team={team}>
-          <SplitHeadline info={info} columns={requested} card={card} />
-          {!dimension && rows.length === 1 && (
-            <p className="note">
-              No qualifying {outcome}{" "}
-              {rows[0].label.startsWith("With ") ? "without" : "with"} {name}.
-            </p>
-          )}
+          <SplitHeadline plan={plan} card={card} />
+          {!dimension &&
+            rows.length === 1 &&
+            (q.split_by_player || result.counterpart) && (
+              <p className="note">
+                No qualifying {outcome}{" "}
+                {rows[0].label.startsWith("With ") ? "without" : "with"} {name}.
+              </p>
+            )}
           {constraints && <p className="note">{constraints}</p>}
-          {Array.from(
-            new Set(
-              rows.flatMap((x) =>
-                x.result.notes.filter(
-                  (note) => note !== "Regular season by default.",
-                ),
-              ),
-            ),
-          ).map((note) => (
+          {plan.notes.map((note) => (
             <p className="note" key={note}>
               {note}
             </p>
@@ -143,8 +136,8 @@ export default function Inline({
           <CoverageNote result={result} />
           <footer>
             <small>
-              {card !== "Classic" && (
-                <span className="cardScope">{competition(q)}</span>
+              {(card !== "Classic" || plan.purpose !== "single") && (
+                <span className="cardScope">{plan.competition}</span>
               )}
               {q.start_date || q.end_date ? "Data through" : "Through"}{" "}
               {result.cutoff}
@@ -169,8 +162,10 @@ export default function Inline({
               wording={wording}
               english={english ?? (structured ? undefined : wording)}
               label="Split summary"
+              split={plan}
+              selfContainedCard
               close={() => menu("share")}
-              data={splitExport(result, rows)}
+              data={splitExport(result, rows, plan.label)}
               grid={{
                 columns: [
                   { name: "Split", fixed: true },
@@ -181,10 +176,10 @@ export default function Inline({
                     featured: !i,
                   })),
                 ],
-                rows: rows.map(({ row, label }) => [
-                  label,
-                  String(row.sample.performances),
-                  ...cols.map((c) => c.show(row)),
+                rows: rows.map((item) => [
+                  plan.label(item),
+                  String(item.row.sample.performances),
+                  ...cols.map((c) => c.show(item.row)),
                 ]),
               }}
               logs={{
@@ -204,8 +199,7 @@ export default function Inline({
               manage={manage}
               style={style}
               summary={title}
-              card={chosen}
-              canCompare={rows.length >= 2}
+              card={card}
               table={{ family, select: setFamily, mine: () => menu("mine") }}
             />
           )}
@@ -226,7 +220,11 @@ export default function Inline({
         <div className="evidence">
           <div className="spread">
             <h3>
-              {dimension ? "By " + dimension : "With and without " + last}
+              {dimension
+                ? "By " + dimension
+                : rows.length > 1
+                  ? "With and without " + last
+                  : rows[0].label}
             </h3>
             <small>{count(sample)}</small>
           </div>
@@ -265,7 +263,10 @@ export default function Inline({
                     log = logs[label];
                   return (
                     <Fragment key={label}>
-                      <tr onClick={() => expand(item, !log?.open)}>
+                      <tr
+                        data-context={plan.context.includes(item) || undefined}
+                        onClick={() => expand(item, !log?.open)}
+                      >
                         <th>
                           <button
                             aria-expanded={!!log?.open}
@@ -281,6 +282,9 @@ export default function Inline({
                                 name={log?.open ? "up" : "down"}
                               />
                             </span>
+                            {plan.context.includes(item) && (
+                              <small className="sampleContext">Context</small>
+                            )}
                           </button>
                         </th>
                         <td>{row.sample.performances}</td>
@@ -333,6 +337,11 @@ export default function Inline({
               </tbody>
             </table>
           </WideTable>
+          {plan.contextNotes.map((note) => (
+            <p className="note" key={note}>
+              {note}
+            </p>
+          ))}
           <nav className="spread">
             {["Show chart", "What counted?", "Follow up"].map((v, i) => (
               <button
@@ -391,6 +400,7 @@ export default function Inline({
           {extra === "Show chart" && (
             <Chart
               rows={rows}
+              plan={plan}
               source={gameSource}
               refresh={refresh}
               reveal={(item) => expand(item)}

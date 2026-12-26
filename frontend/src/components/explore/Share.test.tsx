@@ -12,6 +12,7 @@ import { ApiRequestError } from "../../api/requestError";
 import type { GameResult } from "../../api/search";
 import { newRequest } from "../../lib/search";
 import Share from "./Share";
+import Inline from "./Inline";
 import { useCollection } from "./collection";
 import { snapshot } from "./snapshot";
 
@@ -199,4 +200,97 @@ it("pauses before the next bulk read, then resumes once at the first missing row
     gate.mockRestore();
     vi.useRealTimers();
   }
+});
+
+it("shares the split plan, keeping optional context selectable without another statistical read", async () => {
+  const row = {
+    ...page().rows[0],
+    rank: null,
+    line: { pts: 8, ast: 3, reb: 4 },
+    value: 8,
+  };
+  const request = {
+    ...newRequest(),
+    rank: null,
+    player_ids: [1],
+    steps: [{ player_id: 2, state: "without" as const }, { wl: "W" as const }],
+  };
+  const r = {
+    ...page(0, false),
+    request,
+    group_count: 1,
+    rows: [row],
+    unit: "PPG",
+    notes: ["Shared caveat.", "Only the requested sample."],
+    identities: { players: [{ id: 2, name: "Sky Blue" }], teams: [] },
+  };
+  const result = {
+    ...r,
+    counterpart: {
+      ...r,
+      request: {
+        ...request,
+        steps: [{ player_id: 2, state: "with" as const }, { wl: "W" as const }],
+      },
+      rows: [{ ...row, value: 15 }],
+      notes: ["Shared caveat.", "No free throw attempts in this sample."],
+    },
+  };
+  run.mockClear();
+  const { container } = render(
+    <Inline
+      result={result}
+      refresh={vi.fn()}
+      wording="Scoring"
+      apply={vi.fn()}
+      edit={vi.fn()}
+      save={vi.fn()}
+      ask={vi.fn()}
+      bookmarked={false}
+      steps={[]}
+    />,
+  );
+  expect(container.querySelector(".answerCard")).not.toHaveTextContent("15.0");
+  expect(
+    container.querySelectorAll(".splitTable button[aria-expanded=false]"),
+  ).toHaveLength(2);
+  expect(
+    container.querySelector(".splitTable [data-context]"),
+  ).toHaveTextContent("With Blue Context");
+  press("Share");
+  await screen.findByAltText("Both preview 1");
+  const last = () => vi.mocked(snapshot).mock.calls.at(-1)!;
+  expect(last()[1].rows.map((r) => r[0])).toEqual([
+    "Without Blue",
+    "With Blue (context)",
+  ]);
+  expect(last()[3]).toContain(
+    "With Blue (context) · No free throw attempts in this sample.",
+  );
+  fireEvent.click(screen.getByRole("checkbox", { name: /as context/ }));
+  await waitFor(() => expect(last()[1].rows).toHaveLength(1));
+  expect(last()[1].rows[0][0]).toBe("Without Blue");
+  expect(last()[3].join(" ")).not.toContain("No free throw attempts");
+  expect(screen.getByText("Selected CSV")).toBeInTheDocument();
+  press("Table");
+  await screen.findByAltText("Table preview 1");
+  expect(last()[3].join(" ")).toContain("without Sky Blue");
+  expect(last()[1].rows).toHaveLength(1);
+  press("Card");
+  await screen.findByAltText("Card preview 1");
+  expect(last()[3].join(" ")).not.toContain("No free throw attempts");
+  press("Both");
+  await screen.findByAltText("Both preview 1");
+  expect(last()[1].rows).toHaveLength(1);
+  fireEvent.click(screen.getByRole("checkbox", { name: /as context/ }));
+  await waitFor(() => expect(last()[1].rows).toHaveLength(2));
+  press("Table");
+  fireEvent.change(screen.getByLabelText("From"), { target: { value: "2" } });
+  await waitFor(() => expect(last()[1].rows).toHaveLength(1));
+  expect(last()[1].rows[0][0]).toBe("With Blue (context)");
+  expect(last()[3].join(" ")).toContain("Context for ");
+  expect(last()[3]).toContain("Shared caveat.");
+  expect(last()[3]).not.toContain("Only the requested sample.");
+  expect(screen.getByRole("checkbox", { name: /as context/ })).toBeChecked();
+  expect(run).not.toHaveBeenCalled();
 });

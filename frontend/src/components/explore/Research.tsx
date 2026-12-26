@@ -8,11 +8,18 @@ import { Sheet } from "./Controls";
 import usePresentation from "../../hooks/usePresentation";
 import useGroupTable from "./useGroupTable";
 import { Settings } from "../../hooks/preferences";
-import { studyScale } from "./studyCard";
-import { studyEvidenceTitle, studyStory } from "./studyStory";
+import { planGame, planStudy, scopedSplit } from "./presentation";
+import SplitHeadline from "./SplitHeadline";
+import { studyEvidenceTitle } from "./studyStory";
 import { rankAnswer } from "./rankAnswer";
 import FormatMenu from "./FormatMenu";
-import { useContext, useState, type ReactNode } from "react";
+import { sampleTeam } from "./artwork";
+import {
+  useContext,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import type { Identity, SearchResult, ResolvedRequest } from "../../api/study";
 import type { SearchPage } from "../../api/search";
 import { countData } from "../../lib/collection";
@@ -99,8 +106,14 @@ export default function Research({
       ? { keys: { player: emptyRank.player }, labels: { player: playerName } }
       : focusIdentity;
   const overview = study ? studyIdentities(r, label) : undefined;
+  const plan = "view" in answer ? planStudy(answer, overview) : undefined;
+  const split = "view" in answer ? undefined : scopedSplit(answer);
   const summary =
-    study && !english ? studyTitle(r.request, overview, playerName) : wording;
+    study && !english
+      ? plan?.standalone && !lookup
+        ? plan.standalone
+        : studyTitle(r.request, overview, playerName)
+      : wording;
   const show = (k: string) => open(panel === k ? "" : k);
   const close = () => open("");
   const pairEditor = !study && r.request.matchup && (
@@ -120,10 +133,17 @@ export default function Research({
   );
   const nested =
     r.drill != null || (study && r.request.stages.at(-1)?.name !== r.view);
-  const { prefs } = useContext(Settings);
+  const { prefs, accent } = useContext(Settings);
+  const team =
+    "view" in answer
+      ? answer.group_count === 1
+        ? (answer.rows[0]?.context?.team_abbr ?? answer.rows[0]?.labels?.team)
+        : undefined
+      : sampleTeam(answer.rows.map((row) => ({ row })));
+  const colors = {
+    "--ink": accent(typeof team === "string" ? team : undefined),
+  } as CSSProperties;
   const [card, choose] = usePresentation(presentation, "card", prefs.card);
-  const canCompare = "view" in answer && !!studyScale(answer);
-  const shown = card === "Comparison" && !canCompare ? "Classic" : card;
   function tools(definition?: ReactNode) {
     return (
       <div className="researchTools">
@@ -249,16 +269,36 @@ export default function Research({
               <QuickBoard result={r} apply={apply} edit={edit} cancel={close} />
             )))}
       </div>
-      <div className="layout">
+      <div className="layout" style={colors}>
         <div className="explore">
-          <article className={"answerCard researchCard " + shown}>
+          <article
+            className={
+              "answerCard researchCard " + (split ? "splitCard " : "") + card
+            }
+          >
             {"view" in answer ? (
               <StudyHeadline
                 result={answer}
+                plan={plan}
                 wording={summary}
                 playerName={playerName}
-                style={shown}
+                style={card}
               />
+            ) : split ? (
+              <>
+                <SplitHeadline plan={split.plan} card={card} />
+                <p className="note">{split.scope}</p>
+                {split.plan.notes.map((n) => (
+                  <p className="note" key={n}>
+                    {n}
+                  </p>
+                ))}
+                {!!answer.excluded && (
+                  <p className="note">
+                    {answer.excluded} excluded. Verified games shown.
+                  </p>
+                )}
+              </>
             ) : answer.matchup && answer.drill == null ? (
               <MatchupHeadline result={answer} />
             ) : empty ? (
@@ -273,43 +313,24 @@ export default function Research({
             ) : (
               <GameHeadline result={answer} />
             )}
-            {shown === "Context" && (
-              <div className="differences">
-                {study ? (
-                  r.stages.map((s, i) => (
-                    <div key={s.name}>
-                      <span>{i + 1}</span>
-                      <b>{readable(s.name)}</b>
-                      <small>
-                        {groupName(s.keys, s.groups)}
-                        {s.complete ? "" : " · Partial"}
-                      </small>
-                      <Icon
-                        name={
-                          s.name === r.view && r.drill == null
-                            ? "tick"
-                            : "forward"
-                        }
-                        size={15}
-                      />{" "}
-                      {s.groups === 1 ? "group" : "groups"}
-                      {s.complete ? "" : " · Partial"}
-                    </div>
-                  ))
-                ) : r.matchup ? (
-                  <>
-                    {r.matchup.eligible} counted · {r.matchup.finals} finals ·{" "}
-                    {r.matchup.unresolved} unresolved
-                  </>
-                ) : (
-                  <>
-                    {r.qualified.performances} qualifying of{" "}
-                    {r.matched.performances} matched · {r.group_count}{" "}
-                    {r.group_count === 1 ? "group" : "groups"}
-                  </>
-                )}
-              </div>
-            )}
+            {card === "Context" &&
+              !study &&
+              (r.matchup ||
+                r.qualified.performances !== r.matched.performances) && (
+                <div className="differences">
+                  {r.matchup ? (
+                    <>
+                      {r.matchup.eligible} counted · {r.matchup.finals} finals ·{" "}
+                      {r.matchup.unresolved} unresolved
+                    </>
+                  ) : (
+                    <>
+                      {r.qualified.performances} qualifying of{" "}
+                      {r.matched.performances} matched
+                    </>
+                  )}
+                </div>
+              )}
             {shooting?.absence && <p className="note">{shooting.absence}</p>}
             <CoverageNote result={r} />
             <footer>
@@ -344,11 +365,14 @@ export default function Research({
                   result={table.selection}
                   originalPage={r}
                   playerName={playerName}
+                  studyPlan={!lookup ? plan : undefined}
                   selfContainedCard={
                     "view" in answer
-                      ? !!studyStory(answer)
+                      ? !!plan?.story || !!plan?.scope
                       : answer.drill == null &&
-                        (!!answer.matchup ||
+                        (!!split ||
+                          !!planGame(answer) ||
+                          !!answer.matchup ||
                           !!rankAnswer(answer, answer.unit) ||
                           (!!answer.request.period &&
                             answer.request.calculation === "total" &&
@@ -377,7 +401,6 @@ export default function Research({
                 manage={manage}
                 card={card}
                 style={choose}
-                canCompare={canCompare}
               >
                 <div className="optionRows">
                   <button type="button" onClick={() => show("question")}>

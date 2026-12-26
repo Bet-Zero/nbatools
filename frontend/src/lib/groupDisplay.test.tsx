@@ -205,3 +205,115 @@ it("retains the headline and original drill after changing order and locating a 
   expect(screen.queryByLabelText("Find in results")).toBeNull();
   expect(page).not.toHaveBeenCalled();
 });
+
+const controlled: GameResult = {
+  ...fixture,
+  complete: true,
+  request: { ...fixture.request, rank: null, player_ids: [10] },
+  rows: [{ ...fixture.rows[0], rank: null, tied: null }],
+  group_count: 1,
+};
+it("orders reported months without inventing missing periods or changing drill identities", () => {
+  const calendar: GameResult = {
+    ...controlled,
+    group_count: 2,
+    request: { ...controlled.request, group_by: ["player", "month"] },
+    rows: ["2026-01", "2025-11"].map((month, i) => ({
+      ...controlled.rows[0],
+      label: "First · " + month,
+      group: { player: 10, month },
+      value: i ? 24 : 16,
+    })),
+  };
+  const display = orderedGroups(calendar) as GameResult;
+  expect(display.rows.map((r) => r.drill_index)).toEqual([1, 0]);
+  expect(groupNames(display)[0]).toContain("Nov 2025");
+  expect(orderedGroups({ ...calendar, has_more: true }).rows[0]).toBe(
+    calendar.rows[0],
+  );
+  const { container, rerender } = render(<GameHeadline result={calendar} />);
+  expect(container).toHaveTextContent(
+    /PPG by month.*Nov 2025 24.0.*Jan 2026 16.0.*Gaps between reported months/,
+  );
+  expect(container).not.toHaveTextContent(/Dec 2025|2 groups/);
+  rerender(<GameHeadline result={{ ...calendar, complete: false }} />);
+  expect(container).toHaveTextContent("Partial coverage");
+  expect(container).not.toHaveTextContent("Gaps between");
+});
+
+it("keeps the count unit, streak length and actual dates separate from activity claims", () => {
+  const count: GameResult = {
+    ...controlled,
+    unit: "games",
+    request: {
+      ...controlled.request,
+      calculation: "count",
+      steps: [{ stat: "ast", min_value: 7 }],
+    },
+    rows: [{ ...controlled.rows[0], value: 3 }],
+  };
+  const { container, rerender } = render(<GameHeadline result={count} />);
+  expect(container).toHaveTextContent("3 games");
+  expect(container).not.toHaveTextContent(/streak/i);
+  const streak: GameResult = {
+    ...count,
+    request: { ...count.request, sequence: "longest" },
+  };
+  rerender(<GameHeadline result={streak} />);
+  expect(container).toHaveTextContent(
+    /Longest streak.*3 games.*2025-11-01 to 2025-12-30.*Assists ≥ 7/,
+  );
+  expect(container).not.toHaveTextContent(/current|active/i);
+  rerender(
+    <GameHeadline
+      result={{
+        ...streak,
+        request: { ...streak.request, sequence: "current" },
+      }}
+    />,
+  );
+  expect(container).toHaveTextContent("Current streak");
+});
+
+it("keeps the best game's opponent and date with the performance and all ties tied", () => {
+  const result: GameResult = {
+    ...controlled,
+    unit: "PTS",
+    group_count: 2,
+    request: {
+      ...controlled.request,
+      calculation: "total",
+      group_by: ["player", "game"],
+      rank: "desc",
+      limit: 1,
+      include_ties: true,
+    },
+    identities: {
+      players: [],
+      teams: [{ id: 2, name: "Atlanta Hawks", abbr: "ATL" }],
+    },
+    rows: ["2025-11-01", "2025-11-05"].map((date, i) => ({
+      ...controlled.rows[0],
+      rank: 1,
+      tied: 2,
+      value: 42,
+      sample: { ...sample, start_date: date, end_date: date, performances: 1 },
+      group: {
+        game: "002250000" + i,
+        player: 10,
+        ...(i ? {} : { opponent: 2 }),
+      },
+    })),
+  };
+  const { container, rerender } = render(<GameHeadline result={result} />);
+  expect(container).toHaveTextContent(
+    /Highest single game · 2 tied.*42 PTS.*2025-11-01 vs ATL.*2025-11-05/,
+  );
+  expect(container.textContent?.match(/vs ATL/g)).toHaveLength(1);
+  rerender(
+    <GameHeadline
+      result={{ ...result, complete: false, rank_complete: false }}
+    />,
+  );
+  expect(container).not.toHaveTextContent(/Highest single game|tied for first/);
+});

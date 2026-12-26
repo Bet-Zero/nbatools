@@ -237,6 +237,7 @@ export interface GameRequest {
   period?: keyof typeof periods | null;
   sequence?: keyof typeof sequences | null;
   split_by_player?: number | null;
+  split_difference?: "with_minus_without" | "without_minus_with";
   width?: number | null;
   overlap?: boolean;
   player_ids?: number[] | null;

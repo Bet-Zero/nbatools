@@ -261,3 +261,8 @@
   line-height: 1.18;
   white-space: normal;
 }
+
+.explore .wideTable :is(.board, .splitTable) :is(td, th).requested {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink);
+}

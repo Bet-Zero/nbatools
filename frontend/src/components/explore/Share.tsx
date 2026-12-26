@@ -1,6 +1,6 @@
 import { attendanceRange } from "../../lib/studyDisplay";
 import { shootingRank } from "../../lib/shooting";
-import { competition, splitInfo, splitConstraints, splitTitle } from "./split";
+import type { SplitPlan } from "./presentation";
 import { Sheet, Segments } from "./Controls";
 import Icon from "./Icon";
 import "./share.css";
@@ -37,6 +37,16 @@ type Source = {
   label: string;
   /** Card already has the scope and notes. Tables and logs stand alone. */
   selfContainedCard?: boolean;
+  split?: Pick<
+    SplitPlan,
+    | "rows"
+    | "standalone"
+    | "context"
+    | "competition"
+    | "label"
+    | "notes"
+    | "contextNotes"
+  >;
 };
 type Logs = { samples: SampleRow[] } & (
   | { logOnly?: false; source: GameLogs; refresh: () => void }
@@ -305,12 +315,16 @@ function TableProgress({
   );
 }
 
+type SelectionState = { start?: number; end?: number; hidden?: number[] };
 function Selection({
+  selection,
+  update,
   data,
   grid,
   label,
   wording,
   selfContainedCard,
+  split,
   include,
   collection,
   links,
@@ -318,6 +332,8 @@ function Selection({
   scope,
   choose,
 }: {
+  selection: SelectionState;
+  update: (patch: SelectionState) => void;
   wording: string;
   collection?: Collection;
   include: React.ReactNode;
@@ -328,10 +344,10 @@ function Selection({
 } & Source) {
   const n = grid.rows.length;
 
-  const [start, first] = useState(1),
-    [selectedEnd, last] = useState<number>();
-  const end = selectedEnd ?? n;
-  const [hidden, hide] = useState<number[]>([]);
+  const { start = 1, end = n, hidden = [] } = selection;
+  const first = (start: number) => update({ start });
+  const last = (end?: number) => update({ end });
+  const hide = (hidden: number[]) => update({ hidden });
   const columns = grid.columns.filter((_, i) => !hidden.includes(i));
   const rows = grid.rows
     .slice(start - 1, end)
@@ -345,31 +361,34 @@ function Selection({
   const range =
     start === 1 && end === n
       ? "All " + n + (n === 1 ? " row" : " rows")
-      : "Selected rows " + start + "–" + end + " of " + n;
+      : start === end
+        ? "Selected row " + start + " of " + n
+        : "Selected rows " + start + "–" + end + " of " + n;
   const description = label + " · " + range;
   const warning = useCoverage(data);
+  const includedContext =
+    split && end > n - split.context.length ? split.contextNotes : [];
+  // Keep original notes in data files. A selected subset owns only its
+  // samples' notes, including a caveat shared by both sides.
+  const fileNotes =
+    split && (start !== 1 || end !== n)
+      ? [
+          ...new Set(
+            split.rows.slice(start - 1, end).flatMap((x) => x.result.notes),
+          ),
+        ]
+      : data.notes;
+  const contextOnly = split?.context.length && start > n - split.context.length;
+  const visibleNotes =
+    split && !contextOnly ? [...split.notes, ...includedContext] : fileNotes;
   const selected = exportSelection(
-    warning ? { ...data, notes: [...data.notes, warning] } : data,
+    { ...data, notes: warning ? [...fileNotes, warning] : fileNotes },
     start - 1,
     end,
   );
-  const split =
-    !("view" in data) && data.rows.some((row) => row.sample_definition)
-      ? splitInfo(data)
-      : undefined;
   const splitCard = split && scope !== "Table";
   const tableTitle =
-    split && !("view" in data)
-      ? [
-          split.player,
-          splitTitle(data.request),
-          competition(data.request),
-          split.outcome !== "games" && split.outcome,
-          splitConstraints(data),
-        ]
-          .filter(Boolean)
-          .join(" · ")
-      : wording;
+    (contextOnly ? "Context for " : "") + (split?.standalone ?? wording);
   const hasScope = scope !== "Table" && selfContainedCard;
   const shooting = scope === "Table" && shootingRank(data);
   const qualification = shooting && (shooting.absence || shooting.minimum);
@@ -378,7 +397,7 @@ function Selection({
   // Keep the reason and range on a standalone table. A partial attendance
   // card already shows them, including its player and filter wording.
   const interval = "view" in data && attendanceRange(data);
-  const notes = data.notes.filter(
+  const notes = visibleNotes.filter(
     (note) =>
       note !== "Regular season by default." &&
       !(
@@ -402,7 +421,7 @@ function Selection({
       interval &&
         scope === "Table" &&
         `Missed-game rate ${interval}. Roster dates or appearances remain unresolved.`,
-      ...(hasScope ? [] : notes),
+      ...(hasScope ? (scope === "Both" ? includedContext : []) : notes),
       data.complete === false ? "Partial coverage" : "",
       "view" in data
         ? data.support?.scope
@@ -436,6 +455,8 @@ function Selection({
       .map((node) =>
         (node as HTMLElement).innerText.replace(/\s+/g, " ").trim(),
       );
+    if (split && !text.some((s) => s.includes(split.competition)))
+      text.push(split.competition);
     return [
       ...new Set([...text, ...context.filter((line) => !text.includes(line))]),
     ]
@@ -464,6 +485,19 @@ function Selection({
         onPick={choose}
       />
       {include}
+      {split && split.context.length > 0 && scope !== "Card" && (
+        <label className="limitScope">
+          <input
+            type="checkbox"
+            checked={end === n}
+            onChange={(e) => {
+              first(1);
+              last(e.target.checked ? undefined : n - split.context.length);
+            }}
+          />
+          Include {split.context[0].label.toLowerCase()} as context
+        </label>
+      )}
       {collection && scope !== "Card" ? (
         <TableProgress collection={collection} back={() => choose("Card")} />
       ) : valid ? (
@@ -567,7 +601,7 @@ function Selection({
                 <button
                   onClick={() => {
                     first(1);
-                    last(n);
+                    last();
                     hide([]);
                   }}
                 >
@@ -666,6 +700,11 @@ export default function Share({
   collection,
   ...source
 }: Props) {
+  // Returning from a log must restore a deliberate subset, including after
+  // a progressive load. An absent end follows the complete collection.
+  const [selections, setSelections] = useState<Record<string, SelectionState>>(
+    {},
+  );
   const [index, choose] = useState(logs?.logOnly ? 0 : -1);
   const [filtered, filter] = useState(false);
   const sample = logs?.samples[index],
@@ -676,7 +715,9 @@ export default function Share({
   const chosen =
     sample && loaded?.games
       ? logSource(
-          sample,
+          source.split
+            ? { ...sample, label: source.split.label(sample) }
+            : sample,
           loaded.games,
           loaded.view,
           filtered,
@@ -685,6 +726,7 @@ export default function Share({
       : source;
   // A card needs only the current answer. Start paging when the user
   // explicitly requests the underlying table or a full data file.
+  const slot = JSON.stringify([result.generation, index, chosen.label]);
   const [scope, setScope] = useState<ImageScope>(collection ? "Card" : "Both");
   const startedHere = useRef(false);
   function pause() {
@@ -714,13 +756,15 @@ export default function Share({
             }}
           >
             <option value={-1}>
-              {source.label === "Split summary" && logs.samples.length === 2
+              {!source.split?.context.length &&
+              source.label === "Split summary" &&
+              logs.samples.length === 2
                 ? "Both splits"
                 : source.label}
             </option>
             {logs.samples.map((x, i) => (
               <option key={i} value={i}>
-                {x.label} · Game log
+                {source.split?.label(x) ?? x.label} · Game log
               </option>
             ))}
           </select>
@@ -796,9 +840,17 @@ export default function Share({
           </>
         ) : (
           <Selection
-            key={String(index) + chosen.label}
+            key={slot}
             {...chosen}
-            wording={wording}
+            selection={selections[slot] ?? {}}
+            update={(patch) =>
+              setSelections((all) => ({
+                ...all,
+                [slot]: { ...all[slot], ...patch },
+              }))
+            }
+            selfContainedCard={source.selfContainedCard}
+            wording={source.split?.standalone ?? wording}
             include={include}
             links={links}
             files={files}

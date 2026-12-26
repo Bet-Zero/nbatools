@@ -1,5 +1,5 @@
 /** Validate optional evidence before it can enter history, a card or a download. */
-import type { GameResult, ResultRow } from "./search";
+import type { GameRequest, GameResult, ResultRow } from "./search";
 import type { StudyResult, StudyRow } from "./study";
 import { record } from "../lib/answerLink";
 import { keysFor } from "../lib/studies";
@@ -155,12 +155,68 @@ function validMatrix(result: GameResult) {
     })
   );
 }
+// The service elides optional defaults when returning the resolved definition.
+// A structured edit may never acquire, reverse or lose a requested difference.
+export function sameDirection(q: GameRequest, sent?: GameRequest) {
+  if (!sent || (!q.split_difference && !sent.split_difference)) return true;
+  function canonical(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(canonical);
+    if (!record(value)) return value;
+    return Object.entries(value)
+      .filter(
+        ([k, v]) =>
+          v != null &&
+          v !== false &&
+          !(k === "owner" && v === "subject") &&
+          !(k === "state" && v === "with") &&
+          !(k === "conditions" && Array.isArray(v) && !v.length) &&
+          !(k === "side" && v === "team" && !("ids" in value)),
+      )
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, v]) => [key, canonical(v)]);
+  }
+  const scope = (r: GameRequest) =>
+    JSON.stringify([
+      r.split_difference,
+      r.player_ids,
+      r.split_by_player,
+      r.metric,
+      r.calculation,
+      r.analysis?.measures,
+      r.analysis?.minimums.map((m) => [m.stat, m.minimum, m.by]),
+      r.analysis?.having.map((h) => [h.column, h.op, h.value]),
+      r.minimum,
+      r.min_attempts,
+      r.game_ids,
+      r.season,
+      r.end_season,
+      r.season_type,
+      r.start_date,
+      r.end_date,
+      r.team_ids,
+      r.opponent_ids,
+      canonical(r.steps),
+    ]);
+  return scope(sent) === scope(q);
+}
+
 export function validGameEvidence(result: GameResult) {
   const comparison = result.comparison;
   const team = result.request.subject === "team";
   const pair = team ? result.request.team_ids : result.request.player_ids;
   return (
     validMatrix(result) &&
+    (!result.request.split_difference ||
+      (!result.counterpart &&
+        result.rows.length <= 2 &&
+        new Set(result.rows.map((r) => r?.group?.presence)).size ===
+          result.rows.length &&
+        result.rows.every(
+          (r) =>
+            r?.player_id === pair?.[0] &&
+            (r.group?.player == null || r.group.player === r.player_id) &&
+            (r.group?.presence === "with" || r.group?.presence === "without"),
+        ))) &&
     (!result.differences || numbers(result.differences)) &&
     (!comparison ||
       (pair?.length === 2 &&

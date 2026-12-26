@@ -267,7 +267,6 @@ export default function Board({
         r.sample.performances > 0 &&
         (r.line?.pts != null || r.line?.ast != null || r.line?.reb != null),
     );
-  const shownStyle = card === "Comparison" && !canCompare ? "Classic" : card;
   const heading = ranked
     ? q.rank === "asc"
       ? "Lowest " + primary.title
@@ -281,7 +280,20 @@ export default function Board({
   return (
     <div className="explore" style={{ "--ink": accent(team) } as CSSProperties}>
       <AnswerQuestion
-        title={wording}
+        title={
+          !english && requested.length > 3
+            ? [
+                requested
+                  .slice(0, 3)
+                  .map((c) => c.title)
+                  .join(" · ") +
+                  " + " +
+                  (requested.length - 3) +
+                  " more",
+                describeScope(q, data.identities, false, false),
+              ].join(" · ")
+            : wording
+        }
         english={english}
         request={q}
         editing={panel === "question"}
@@ -300,11 +312,11 @@ export default function Board({
         />
       )}
       <div className="layout">
-        <article className={"answerCard " + shownStyle}>
+        <article className={"answerCard " + card}>
           <BoardHeadline
             result={data}
             columns={requested}
-            style={shownStyle}
+            style={card}
             heading={heading}
             total={total}
           />
@@ -349,7 +361,6 @@ export default function Board({
               style={style}
               summary={wording}
               card={card}
-              canCompare={canCompare}
               table={{ family, select: changeTable, mine: () => open("mine") }}
             />
           )}
@@ -421,7 +432,10 @@ export default function Board({
         </article>
         <section className="evidence">
           <div className="spread">
-            <h3>{heading}</h3>
+            <h3>
+              {heading}
+              {requested.length > 3 && " · " + requested.length + " measures"}
+            </h3>
             {total > 10 ? (
               <button
                 type="button"
