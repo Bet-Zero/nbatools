@@ -24,6 +24,7 @@ import { plural } from "../../lib/resultDisplay";
 import { describeScope, matchupStat } from "../../lib/search";
 import { Settings } from "../../hooks/preferences";
 import BoardTools from "./BoardTools";
+import { boardOpponent } from "./presentation";
 import { findRow } from "./leader";
 import type { SampleRow } from "./logs";
 import Person from "./Person";
@@ -267,6 +268,7 @@ export default function Board({
         r.sample.performances > 0 &&
         (r.line?.pts != null || r.line?.ast != null || r.line?.reb != null),
     );
+  const opponent = boardOpponent(data, total);
   const heading = ranked
     ? q.rank === "asc"
       ? "Lowest " + primary.title
@@ -275,7 +277,9 @@ export default function Board({
         : primary.title + " leaders"
     : total === 1 &&
         (q.subject === "team" ? q.team_ids : q.player_ids)?.length !== 2
-      ? "Stat line"
+      ? opponent
+        ? name(leader) + " vs " + opponent
+        : "Stat line"
       : "Comparison";
   return (
     <div className="explore" style={{ "--ink": accent(team) } as CSSProperties}>
@@ -660,6 +664,10 @@ export default function Board({
               <p>Choose a row to see the games behind it.</p>
               <details>
                 <summary>Calculation details</summary>
+                {ranked &&
+                  data.notes
+                    .filter((n) => n !== "Regular season by default.")
+                    .map((note) => <p key={note}>{note}</p>)}
                 {canCompare && !q.analysis && q.calculation === "average" && (
                   <ul>
                     {pool.map(

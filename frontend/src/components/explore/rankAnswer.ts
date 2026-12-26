@@ -1,7 +1,11 @@
 import type { GameResult } from "../../api/search";
 import { metricLabels } from "../../api/search";
-import { seasonSpan } from "../../lib/search";
-import { floorLabels } from "../../lib/statLines";
+import { describeScope, seasonSpan } from "../../lib/search";
+import {
+  aggregateThreshold,
+  floorLabels,
+  qualificationNote,
+} from "../../lib/statLines";
 import { amount } from "../../lib/resultDisplay";
 import { surname } from "./split";
 
@@ -187,4 +191,134 @@ export function rankAnswer(result: GameResult, unit: string) {
     (q.steps.length ? " in " + filter : " among qualifying " + who + "s") +
     ".";
   return { summary, scope };
+}
+
+// These are explanations of the method. Keep them in What counted and in
+// the data export. Never suppress an unfamiliar note or an evidence warning.
+const defaultUnit =
+  "Ranking per game. Ask for totals to rank cumulative production. No official leaderboard eligibility rule is applied.";
+const roleNotes = new Set([
+  "Ranking individual players per appearance in the selected role.",
+  "Roles use trusted starters on each game date.",
+]);
+const rookieNotes = new Set([
+  "Player attributes use each season’s roster, including players who changed teams.",
+  "Rookie status also uses NBA first-season records and verified games.",
+  "Prior NBA regular-season appearances also establish veteran status.",
+]);
+
+export function rankedSample(result: GameResult, verified: boolean) {
+  const q = result.request,
+    line = q.analysis,
+    who = q.subject ?? "player";
+  if (
+    !verified ||
+    !q.rank ||
+    q.group_by !== who ||
+    result.drill != null ||
+    result.context_only ||
+    q.sequence ||
+    q.period ||
+    q.split_by_player ||
+    q.matchup ||
+    q.court_minutes ||
+    (q.basis && q.basis !== "game") ||
+    line?.within.length ||
+    line?.minimums.some((m) => m.by.join() !== who)
+  )
+    return;
+  const tests = line?.having ?? [];
+  const thresholds = tests.map(aggregateThreshold);
+  if (thresholds.some((t) => !t)) return;
+  const qualified = !!line?.rank_by && tests.length > 0;
+  const step = q.steps.length === 1 && q.steps[0];
+  const field =
+    who === "player" && step && "field" in step && step.side !== "opponent"
+      ? step
+      : undefined;
+  const role = field?.field === "role" ? field.value : undefined;
+  const rookie = field?.field === "rookie" && field.value === "yes";
+  const sample =
+    role === "bench"
+      ? "Bench appearances"
+      : role === "starter"
+        ? "Starts"
+        : rookie
+          ? "Rookies"
+          : undefined;
+  const average = !line && q.calculation === "average" && who === "player";
+  if (!qualified && !average) return;
+  const scope =
+    qualified || sample
+      ? [
+          describeScope(
+            {
+              ...q,
+              analysis: undefined,
+              rank: null,
+              steps: sample ? [] : q.steps,
+            },
+            result.identities,
+            !q.team_ids?.length && !q.player_ids?.length,
+          ),
+          sample,
+          ...(line?.minimums.map(
+            (m) => amount(m.minimum) + "+ " + floorLabels[m.stat],
+          ) ?? []),
+          ...thresholds,
+          line?.top && "Through rank " + line.top + " including ties",
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : undefined;
+  const checked = new Set<string>(tests.map((t) => t.column));
+  // If the ordering measure is itself a milestone, keep the other milestones
+  // together. Otherwise the columns used just to qualify belong in the table.
+  const support =
+    qualified && !checked.has(line.rank_by!) ? checked : new Set<string>();
+  const time = tests.some(
+    (t) => t.column === "total_minutes" || t.column === "avg_minutes",
+  );
+  const notes = result.notes.flatMap((n) => {
+    if (average && n === defaultUnit) return [];
+    if (
+      sample &&
+      ((role && roleNotes.has(n)) || (rookie && rookieNotes.has(n)))
+    )
+      return [];
+    if (qualified && qualificationNote(n)) return [];
+    if (
+      time &&
+      n ===
+        "Historical player minutes use reported box precision unless a more precise clock is verified. Unverified rounded zeros cannot supply playing time."
+    )
+      return [];
+    const unknown =
+      time &&
+      /^Minutes played (?:· total|per game) unavailable for (\d+) groups?\.$/.exec(
+        n,
+      );
+    if (unknown)
+      return [
+        "Exact minutes unavailable for " +
+          unknown[1] +
+          " " +
+          who +
+          (unknown[1] === "1" ? "" : "s") +
+          ".",
+      ];
+    return [n];
+  });
+  return {
+    support,
+    scope,
+    notes,
+    noMinimum: average && q.minimum === 1 && !q.min_attempts,
+    noun:
+      role === "bench"
+        ? "bench appearance"
+        : role === "starter"
+          ? "start"
+          : "game",
+  };
 }

@@ -166,6 +166,13 @@ in 2024–25 road games, minimum 20 games. Include wins and losses.”
 Try “Top 5 by true shooting in 2023–24, minimum 500 FGA” or “Top 10 FG%
 in 2002–03, minimum 20 games.” These requests include ties at the cutoff.
 A minimum number of games does not require a minimum number of shots.
+The card and shared graphic distinguish a season total from a per-game
+condition. For example, “minimum 1,000 minutes” checks accumulated minutes
+across the selected games. A player can clear that cutoff even if the
+exact total is unavailable. Bench and starter averages use appearances in
+that role. Check the sample size before comparing players. Search applies
+no automatic minimum number of appearances.
+
 Shooting leaders and their shared graphics show attempts and flag rankings
 with no attempt minimum. True shooting separates FGA and FTA when available.
 Its weighted denominator is not a count of attempts.

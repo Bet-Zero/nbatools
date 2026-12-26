@@ -176,6 +176,19 @@ export function scopedSplit(r: GameResult) {
   };
 }
 
+export function boardOpponent(data: GameResult, total: number) {
+  const q = data.request;
+  if (
+    q.subject === "team" &&
+    !q.rank &&
+    q.team_ids?.length === 1 &&
+    q.team_ids[0] === data.rows[0]?.team_id &&
+    total === 1 &&
+    q.opponent_ids?.length === 1
+  )
+    return namesFor(q.opponent_ids, "teams", data.identities);
+}
+
 // The ranking and the drill order are properties of the returned evidence.
 // Changing a card preference or sorting the table never changes either.
 export function planBoard(data: GameResult, total: number) {
@@ -231,15 +244,7 @@ export function planBoard(data: GameResult, total: number) {
           row.evidence.membership_complete &&
           !row.evidence.uncertain_measures.length),
     );
-  const opponent =
-    q.subject === "team" &&
-    !ranked &&
-    listed?.length === 1 &&
-    listed[0] === lead.team_id &&
-    total === 1 &&
-    q.opponent_ids?.length === 1
-      ? namesFor(q.opponent_ids, "teams", data.identities)
-      : undefined;
+  const opponent = boardOpponent(data, total);
   const canCompare =
     verified &&
     !ranked &&

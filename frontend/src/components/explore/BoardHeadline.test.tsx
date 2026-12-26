@@ -574,3 +574,106 @@ it.each(["Classic", "Context", "Comparison", "Minimal"])(
     }
   },
 );
+
+it.each(["Classic", "Context", "Comparison", "Minimal"])(
+  "keeps the qualifying minutes and selected rate distinct in %s and standalone graphics",
+  (style) => {
+    const ranked: GameResult = {
+      ...data,
+      request: {
+        ...newRequest(),
+        rank: "desc",
+        group_by: "player",
+        metric: "ts_pct",
+        calculation: "rate",
+        steps: [{ last: 50 }, { wl: "W" }],
+        analysis: {
+          version: "1",
+          measures: ["total_minutes", "ts_pct"],
+          rank_by: "ts_pct",
+          within: [],
+          minimums: [{ stat: "games", minimum: 25, by: ["player"] }],
+          having: [{ column: "total_minutes", op: "ge", value: 1000 }],
+        },
+      },
+      unit: "TS%",
+      complete: true,
+      rows: [
+        {
+          ...data.rows[0],
+          rank: 1,
+          tied: 1,
+          sample: { ...data.rows[0].sample, performances: 44 },
+          values: { total_minutes: null, ts_pct: 0.625 },
+          missing: ["total_minutes"],
+          evidence: {
+            eligibility_complete: true,
+            membership_complete: true,
+            sample_complete: true,
+            uncertain_measures: [],
+            value_ranges: {},
+            position_complete: true,
+            ties_complete: true,
+            verified_rank: 1,
+            verified_tied: 1,
+            rank_range: null,
+          },
+          rate_inputs: { ts_pct: [1000, 1600] },
+        },
+      ],
+      notes: [
+        "Minutes played · total unavailable for 2 groups.",
+        "Another material warning.",
+      ],
+    };
+    const cols = requestedColumns(ranked);
+    expect(cols.map((c) => c.key)).toEqual(["ts_pct", "total_minutes"]);
+    const { container } = render(
+      <BoardHeadline
+        result={ranked}
+        columns={cols}
+        heading="TS% leaders"
+        total={2}
+        style={style}
+      />,
+    );
+    for (const v of [container, copyCard(container)]) {
+      expect(v).toHaveTextContent(/62.50%.*44 games/);
+      expect(v).toHaveTextContent(
+        /Last 50 games → Wins.*25\+ games.*1,000\+ total minutes/,
+      );
+      expect(v).toHaveTextContent("No minimum attempts for TS%");
+      expect(v).toHaveTextContent(
+        "Minutes cutoff met · Exact time unavailable",
+      );
+      expect(v).toHaveTextContent("Exact minutes unavailable for 2 players");
+      expect(v).toHaveTextContent("Another material warning.");
+      expect(v).not.toHaveTextContent(/After grouping|Missing MINUTES/);
+    }
+  },
+);
+
+it("keeps the appearance count with a role leaderboard and makes small samples visible", () => {
+  const ranked: GameResult = {
+    ...data,
+    complete: true,
+    request: {
+      ...newRequest(),
+      rank: "desc",
+      group_by: "player",
+      calculation: "average",
+      minimum: 1,
+      metric: "pts",
+      steps: [{ field: "role", value: "bench" }],
+    },
+    rows: [{ ...data.rows[0], rank: 1, tied: 1, value: 23 }],
+    notes: ["Roles use trusted starters on each game date."],
+  };
+  const { container } = headline(ranked);
+  for (const v of [container, copyCard(container)]) {
+    expect(v).toHaveTextContent(/23.0 PPG.*2 bench appearances/);
+    expect(v).toHaveTextContent("Small sample");
+    expect(v).toHaveTextContent("No minimum games");
+    expect(v).not.toHaveTextContent(/Role bench|Roles use trusted/);
+  }
+});

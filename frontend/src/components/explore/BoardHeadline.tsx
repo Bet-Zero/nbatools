@@ -14,7 +14,7 @@ import { Settings } from "../../hooks/preferences";
 import { name, cardValue, type Column } from "./boardColumns";
 import { BoardDifference } from "./BoardDifference";
 import { lineStory } from "./lineStory";
-import { rankAnswer } from "./rankAnswer";
+import { rankAnswer, rankedSample } from "./rankAnswer";
 import Art, { HeroArt } from "./Art";
 import "./boardHeadline.css";
 
@@ -51,7 +51,12 @@ export function BoardHeadline({
     canCompare,
     verified,
   } = planBoard(data, total);
-  const columns = featured(requested, multiple, style === "Minimal");
+  const sample = rankedSample(data, verified);
+  const columns = featured(
+    requested.filter((c) => c === primary || !sample?.support.has(c.key)),
+    multiple,
+    style === "Minimal",
+  );
   const ranking = ranked && !multiple && rankAnswer(data, primary.title);
   const solo =
     !ranked &&
@@ -214,7 +219,8 @@ export function BoardHeadline({
                   q.calculation === "record" ||
                   style === "Context") && (
                   <small className="sampleBasis">
-                    {!multiple && plural(r.sample.performances, "game")}
+                    {!multiple &&
+                      plural(r.sample.performances, sample?.noun ?? "game")}
                     {q.calculation === "record" && typeof r.value === "number"
                       ? (multiple ? "" : " · ") +
                         (100 * r.value).toFixed(1) +
@@ -231,6 +237,12 @@ export function BoardHeadline({
                         : ""}
                   </small>
                 )}
+              {r.evidence?.eligibility_complete &&
+                r.missing?.some(
+                  (k) =>
+                    (k === "total_minutes" || k === "avg_minutes") &&
+                    sample?.support.has(k),
+                ) && <small>Minutes cutoff met · Exact time unavailable</small>}
               {q.analysis && columns.length > 1 && (
                 <div className="multi singleStats" data-size={columns.length}>
                   {columns.slice(ranked ? 1 : 0).map((c) => (
@@ -307,32 +319,43 @@ export function BoardHeadline({
             ranking || multiple || style === "Minimal" ? "note matchScope" : ""
           }
         >
-          {ranking ? ranking.scope : support}
+          {ranking ? ranking.scope : (sample?.scope ?? support)}
+          {sample?.noMinimum && " · No minimum games set"}
           {shooting?.absence && " · " + shooting.absence}
           {separate && " · Separate appearances"}
         </p>
       )}
-      {q.analysis && shown.some((r) => r.sample.performances < 5) && (
-        <p className="note">
-          Small sample · Fewer than five games for{" "}
-          {shown
-            .filter((r) => r.sample.performances < 5)
-            .map(name)
-            .join(" and ")}
-          .
-        </p>
-      )}
-      {q.analysis?.top != null && (!ranking || !!data.extra_ties) && (
-        <p className="note">
-          Top {q.analysis.top} ranks including ties
-          {data.extra_ties ? " · " + plural(data.extra_ties, "extra row") : ""}
-        </p>
-      )}
-      {data.notes
+      {(q.analysis || (ranked && q.calculation === "average")) &&
+        shown.some((r) => r.sample.performances < 5) && (
+          <p className="note">
+            Small sample · Fewer than five games for{" "}
+            {shown
+              .filter((r) => r.sample.performances < 5)
+              .map(name)
+              .join(" and ")}
+            .
+          </p>
+        )}
+      {q.analysis?.top != null &&
+        ((!ranking && !sample?.scope) || !!data.extra_ties) && (
+          <p className="note">
+            Top {q.analysis.top} ranks including ties
+            {data.extra_ties
+              ? " · " + plural(data.extra_ties, "extra row")
+              : ""}
+          </p>
+        )}
+      {(sample?.notes ?? data.notes)
         .filter(
           (n) =>
             n !== "Regular season by default." &&
             n !== sampleNote &&
+            !(
+              sample &&
+              shooting?.absence &&
+              n ===
+                "No attempt minimum was requested. Small samples can lead the ranking."
+            ) &&
             (!n.startsWith("Team minutes use") ||
               requested.some((c) => c.metric === "minutes")),
         )
