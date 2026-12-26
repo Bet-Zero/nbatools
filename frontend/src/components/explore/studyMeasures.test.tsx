@@ -5,6 +5,7 @@ import { planStudy } from "./presentation";
 import { studyColumns } from "./studyCard";
 import StudyHeadline from "./StudyHeadline";
 import { copyCard } from "./snapshot";
+import { rateLabels } from "../../lib/studyDisplay";
 import { evidence } from "./evidence";
 
 function rate() {
@@ -366,4 +367,35 @@ it("can confirm first place independently of the scoring interval and the rest o
   }
   row.evidence.ties_complete = false;
   expect(planStudy(r).displayed).toEqual([]);
+});
+
+it("keeps the full rate and formats the weighted denominator identically in a card, table and graphic", () => {
+  const { r, stage, row } = sample();
+  stage.measures = ["ts_pct"];
+  r.columns.ts_pct = {
+    label: "TS%",
+    unit: "fraction",
+    dimension: "ts_pct",
+    precision: 2,
+  };
+  const denominator = 725.6800000000001;
+  row.values.ts_pct = 479 / denominator;
+  row.rate_inputs.ts_pct = [479, denominator];
+  // Incomplete population coverage keeps the detailed card.
+  r.complete = false;
+  const { container } = render(
+    <StudyHeadline result={r} wording="True shooting" />,
+  );
+  expect(rateLabels(row, "ts_pct")).toEqual(["479", "725.68"]);
+  for (const card of [container, copyCard(container)]) {
+    expect(card).toHaveTextContent(/66\.01%.*479 \/ 725\.68/);
+    expect(card).not.toHaveTextContent("725.6800");
+  }
+  expect(evidence(r).grid.rows[0]).toContain("66.01% · 479/725.68");
+  expect(row.rate_inputs.ts_pct).toEqual([479, denominator]);
+  row.rate_inputs.ts_pct = [0, null];
+  row.evidence.rate_ranges = { ts_pct: [null, [10.00001, 10.00002]] };
+  expect(rateLabels(row, "ts_pct")).toEqual(["0", "10.00001–10.00002"]);
+  delete row.evidence.rate_ranges;
+  expect(rateLabels(row, "ts_pct")).toEqual(["0", null]);
 });

@@ -5,6 +5,7 @@ import type { StudyResult } from "../../api/study";
 import {
   name,
   columnLabel,
+  rateLabels,
   attendanceRange,
   histories,
 } from "../../lib/studyDisplay";
@@ -434,15 +435,8 @@ export default function StudyHeadline({
                               <small>
                                 {" "}
                                 ·{" "}
-                                {row.rate_inputs[k]
-                                  .map(
-                                    (v, i) =>
-                                      row.evidence.rate_ranges?.[k]?.[i]?.join(
-                                        "–",
-                                      ) ??
-                                      v ??
-                                      "?",
-                                  )
+                                {rateLabels(row, k)
+                                  ?.map((v) => v ?? "?")
                                   .join(" / ")}
                               </small>
                             )

@@ -16,6 +16,7 @@ import type { SearchPage } from "../../api/search";
 import {
   name,
   columnLabel,
+  rateLabels,
   format,
   bounds,
   possibilities,
@@ -48,9 +49,7 @@ function Value({ r, k, row }: { r: StudyResult; k: string; row: StudyRow }) {
   const c = r.columns[k];
   const display = (v: string | number | null) => format(v, c.unit, c.precision);
   const unsure = row.evidence.uncertain_measures.includes(k);
-  const inputs = row.rate_inputs[k];
-  const ranges = row.evidence.rate_ranges?.[k];
-  const parts = inputs?.map((value, i) => ranges?.[i]?.join("–") ?? value);
+  const parts = rateLabels(row, k);
   const missing = row.missing.includes(k);
   return (
     <>

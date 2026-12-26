@@ -23,6 +23,7 @@ import { describeRequest, shownLog } from "../../lib/search";
 import { readable, studyTitle } from "../../lib/studies";
 import {
   columnLabel,
+  rateLabels,
   name,
   format,
   histories,
@@ -170,10 +171,8 @@ function studyGrid(data: StudyResult): Grid {
         const c = data.columns[k];
         const show = (v: number | string | null) =>
           format(v, c.unit, c.precision);
-        const basis = r.rate_inputs[k]
-          ?.map(
-            (v, i) => r.evidence.rate_ranges?.[k]?.[i]?.join("–") ?? v ?? "?",
-          )
+        const basis = rateLabels(r, k)
+          ?.map((v) => v ?? "?")
           .join("/");
         const label = r.evidence.uncertain_measures.includes(k)
           ? (possibilities(data, r, k) ?? "No exact value")

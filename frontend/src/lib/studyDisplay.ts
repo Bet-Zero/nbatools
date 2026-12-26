@@ -1,5 +1,6 @@
 import type { Identity, StudyResult, StudyRow } from "../api/study";
 import { attendanceFor, looseRateBound } from "./missedGames";
+import { amount } from "./resultDisplay";
 import { clocks, readable } from "./studies";
 export function name(row: Identity) {
   return (
@@ -79,6 +80,17 @@ export function bounds(
     );
   }
   return values.join("–");
+}
+
+// The engine supplies counts or weighted shooting totals. Format each
+// input for display only, without dividing the labels to obtain the rate.
+export function rateLabels(row: StudyRow, key: string) {
+  const ranges = row.evidence.rate_ranges?.[key];
+  return row.rate_inputs[key]?.map((value, i) => {
+    const range = ranges?.[i];
+    if (range) return bounds(range, "number", 3);
+    return value == null ? null : amount(value);
+  });
 }
 
 /** Use only the engine's coupled bounds. The displayed counts alone cannot

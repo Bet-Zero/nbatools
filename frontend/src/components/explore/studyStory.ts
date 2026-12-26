@@ -11,7 +11,7 @@ import type {
   SummaryStage,
   Test,
 } from "../../api/study";
-import { name, format } from "../../lib/studyDisplay";
+import { name, format, rateLabels } from "../../lib/studyDisplay";
 import { amount, plural } from "../../lib/resultDisplay";
 import { floorLabels } from "../../lib/statLines";
 import { labels } from "./split";
@@ -472,7 +472,7 @@ function periodLeader(r: StudyResult, s: GameStage): StudyStory | undefined {
     games = row.values.games;
   if (typeof games !== "number" || typeof v !== "number" || !col) return;
   const unit = studyLabel(r, key);
-  const inputs = row.rate_inputs[key];
+  const inputs = rateLabels(row, key);
   const line =
     shootingRank(r)?.inputs(row).basis ??
     (inputs?.every((x) => x != null) ? inputs.join(" / ") : null);
