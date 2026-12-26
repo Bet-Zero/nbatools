@@ -22,6 +22,7 @@ import {
   validGameEvidence,
   validStudyRow,
   sameSplit,
+  sameDirection,
   validDisplayOrder,
 } from "./searchEvidence";
 import type {
@@ -441,6 +442,10 @@ function matchesPage(result: SearchResult, page: SearchInput): boolean {
   if (settings && isStudy(settings.request)) return false;
   return (
     validRequest(result.request) &&
+    sameDirection(
+      result.request,
+      settings?.request as GameRequest | undefined,
+    ) &&
     typeof result.unit === "string" &&
     typeof result.cutoff === "string" &&
     result.offset === (settings?.offset ?? 0) &&
@@ -491,6 +496,15 @@ export async function runSearch(
   page: SearchInput,
   signal: AbortSignal,
 ): Promise<SearchResult> {
+  if (
+    "request" in page &&
+    "split_difference" in page.request &&
+    !validRequest(page.request)
+  )
+    throw new ApiRequestError(
+      "Check the split and choose one comparable measure.",
+      "validation_error",
+    );
   const issue = budgetError(page);
   if (issue) throw new ApiRequestError(issue, "validation_error");
   const revision = directoryRevision();
@@ -826,6 +840,11 @@ async function interpret(
   previous?: ResolvedRequest,
   generation?: string,
 ) {
+  if (previous && !validRequest(previous))
+    throw new ApiRequestError(
+      "Check the previous question before editing.",
+      "validation_error",
+    );
   const body = { interpret: query, previous };
   const problem =
     budgetError({ query }) ||

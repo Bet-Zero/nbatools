@@ -32,6 +32,7 @@ const fields: Record<string, string> = {
   strict_min: "Exclude lower bound",
   strict_max: "Exclude upper bound",
   split_by_player: "With and without player",
+  split_difference: "Split difference",
   court_minutes: "Teammate clock",
   player_id: "Player",
   state: "Participation",

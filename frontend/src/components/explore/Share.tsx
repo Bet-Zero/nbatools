@@ -1,6 +1,6 @@
 import { attendanceRange } from "../../lib/studyDisplay";
 import { shootingRank } from "../../lib/shooting";
-import { competition, splitInfo, splitConstraints, splitTitle } from "./split";
+import type { SplitPlan } from "./presentation";
 import { Sheet, Segments } from "./Controls";
 import Icon from "./Icon";
 import "./share.css";
@@ -37,6 +37,7 @@ type Source = {
   label: string;
   /** Card already has the scope and notes. Tables and logs stand alone. */
   selfContainedCard?: boolean;
+  split?: Pick<SplitPlan, "standalone" | "context" | "competition" | "label">;
 };
 type Logs = { samples: SampleRow[] } & (
   | { logOnly?: false; source: GameLogs; refresh: () => void }
@@ -311,6 +312,7 @@ function Selection({
   label,
   wording,
   selfContainedCard,
+  split,
   include,
   collection,
   links,
@@ -353,23 +355,8 @@ function Selection({
     start - 1,
     end,
   );
-  const split =
-    !("view" in data) && data.rows.some((row) => row.sample_definition)
-      ? splitInfo(data)
-      : undefined;
   const splitCard = split && scope !== "Table";
-  const tableTitle =
-    split && !("view" in data)
-      ? [
-          split.player,
-          splitTitle(data.request),
-          competition(data.request),
-          split.outcome !== "games" && split.outcome,
-          splitConstraints(data),
-        ]
-          .filter(Boolean)
-          .join(" · ")
-      : wording;
+  const tableTitle = split?.standalone ?? wording;
   const hasScope = scope !== "Table" && selfContainedCard;
   const shooting = scope === "Table" && shootingRank(data);
   const qualification = shooting && (shooting.absence || shooting.minimum);
@@ -436,6 +423,8 @@ function Selection({
       .map((node) =>
         (node as HTMLElement).innerText.replace(/\s+/g, " ").trim(),
       );
+    if (split && !text.some((s) => s.includes(split.competition)))
+      text.push(split.competition);
     return [
       ...new Set([...text, ...context.filter((line) => !text.includes(line))]),
     ]
@@ -464,6 +453,19 @@ function Selection({
         onPick={choose}
       />
       {include}
+      {split && split.context.length > 0 && scope !== "Card" && (
+        <label className="limitScope">
+          <input
+            type="checkbox"
+            checked={start === 1 && end === n}
+            onChange={(e) => {
+              first(1);
+              last(e.target.checked ? undefined : n - split.context.length);
+            }}
+          />
+          Include {split.context[0].label.toLowerCase()} as context
+        </label>
+      )}
       {collection && scope !== "Card" ? (
         <TableProgress collection={collection} back={() => choose("Card")} />
       ) : valid ? (
@@ -714,13 +716,15 @@ export default function Share({
             }}
           >
             <option value={-1}>
-              {source.label === "Split summary" && logs.samples.length === 2
+              {!source.split?.context.length &&
+              source.label === "Split summary" &&
+              logs.samples.length === 2
                 ? "Both splits"
                 : source.label}
             </option>
             {logs.samples.map((x, i) => (
               <option key={i} value={i}>
-                {x.label} · Game log
+                {source.split?.label(x) ?? x.label} · Game log
               </option>
             ))}
           </select>

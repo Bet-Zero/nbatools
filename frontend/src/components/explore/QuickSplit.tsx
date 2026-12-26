@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { splitPhrase } from "../../lib/search";
+import { validDirection } from "../../lib/answerLink";
 import type { GameRequest, GameResult, Identity } from "../../api/search";
 import { useIdentities } from "../builder/inputs";
 import { Segments, SeasonChoice } from "./Controls";
@@ -7,6 +9,7 @@ import EntityPicker from "./EntityPicker";
 import QuickForm from "./QuickForm";
 import { QuickMeasures } from "./SplitMeasures";
 import {
+  ordinarySplit,
   participant,
   resultFilter,
   splitConstraints,
@@ -91,7 +94,9 @@ export default function QuickSplit({
       error={
         !dimension && !club && a.id === b.id
           ? "Choose two different players."
-          : undefined
+          : !validDirection(next)
+            ? "A difference needs one comparable measure. Choose Both to compare a full line."
+            : undefined
       }
     >
       <div className="questionPreview" aria-live="polite">
@@ -99,7 +104,9 @@ export default function QuickSplit({
         {a.name}’s {splitTitle(q)}{" "}
         {dimension
           ? "by " + dimension
-          : (state === "both" ? "with and without" : state) + " " + b.name}
+          : (state === "both" ? splitPhrase(q).toLowerCase() : state) +
+            " " +
+            b.name}
         {condition && " in " + condition} during the{" "}
         {q.season.replace("-", "–")} {q.season_type.toLowerCase()}.
         {context && <div>{context}</div>}
@@ -128,13 +135,13 @@ export default function QuickSplit({
       ) : (
         <Segments
           label={b.name}
-          value={state}
+          value={q.split_difference ? undefined : state}
           choices={[
             ["without", "Without"],
             ["with", "With"],
             ["both", "Both"],
           ]}
-          onPick={(next) => change(participation(next))}
+          onPick={(next) => change(ordinarySplit(participation(next)))}
         />
       )}
       <Segments

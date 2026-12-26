@@ -11,6 +11,7 @@ import {
 } from "./studies";
 import catalog from "../api/statLines.json";
 import {
+  keyFor,
   floorLabels,
   comparisons,
   cutoffLimits,
@@ -232,6 +233,7 @@ export function validRequest(value: unknown): value is ResolvedRequest {
       "sequence",
       "width",
       "split_by_player",
+      "split_difference",
       "court_minutes",
       "overlap",
       "player_ids",
@@ -466,7 +468,45 @@ export function validRequest(value: unknown): value is ResolvedRequest {
         !value.matchup)) &&
     (value.rank === null ||
       (value.calculation !== "games" &&
-        (value.rank === "desc" || value.rank === "asc")))
+        (value.rank === "desc" || value.rank === "asc"))) &&
+    validDirection(value as unknown as GameRequest)
+  );
+}
+
+/** Direction belongs to a resolved, comparable teammate split only. */
+export function validDirection(q: GameRequest) {
+  if (q.split_difference === undefined) return true;
+  const key = keyFor(q.metric, q.calculation);
+  return (
+    (q.split_difference === "with_minus_without" ||
+      q.split_difference === "without_minus_with") &&
+    !!q.split_by_player &&
+    q.subject !== "team" &&
+    q.player_ids?.length === 1 &&
+    q.player_ids[0] !== q.split_by_player &&
+    q.group_by === "player" &&
+    (!q.basis || q.basis === "game") &&
+    !q.period &&
+    !q.sequence &&
+    !q.matchup &&
+    !q.court_minutes &&
+    !q.width &&
+    !q.rank &&
+    !q.limit &&
+    !q.min_attempts &&
+    q.minimum === 1 &&
+    !q.game_ids &&
+    !q.end_season &&
+    !!key &&
+    (!q.analysis ||
+      (q.analysis.measures.length === 1 &&
+        q.analysis.measures[0] === key &&
+        !q.analysis.minimums.length &&
+        !q.analysis.having.length &&
+        !q.analysis.within.length &&
+        !q.analysis.rank_by &&
+        !q.analysis.top)) &&
+    q.steps.every((s) => !("player_id" in s || "last" in s || "op" in s))
   );
 }
 

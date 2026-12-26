@@ -57,7 +57,6 @@
 }
 .splitCard .contextCondition,
 .splitCard .contextCount,
-.contextOther small,
 .compareMetricName {
   font-family: var(--font-sans);
   font-weight: 500;
@@ -82,8 +81,6 @@
   font-size: 0.75rem;
   margin-top: 3px;
 }
-.contextOther,
-.differenceBand,
 .comparisonSample > div {
   display: flex;
   align-items: center;
@@ -93,51 +90,30 @@
   letter-spacing: -0.025em;
   font-weight: 600;
 }
-.splitCard .contextOther,
-.splitCard .differenceBand {
-  padding: 11px var(--inset);
-  border-bottom: 1px solid var(--line);
-  font-size: 0.875rem;
-}
-.splitCard .contextOther .heroValue {
-  font-size: 0.75rem;
-  color: var(--text-primary);
-  margin-left: auto;
-  text-align: right;
-}
-.splitCard .contextOther .heroValue strong {
-  font-size: 1.4375rem;
-  letter-spacing: -0.045em;
-  margin-right: 2px;
-}
-.splitCard .contextOther:has(.measureList) {
-  align-items: flex-start;
-}
-.contextOther .measureList {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
-  justify-content: flex-end;
-}
-.splitCard .contextOther .measureList strong {
-  font-size: 1.0625rem;
-}
-.splitCard .differenceBand {
-  background: color-mix(in srgb, var(--ink) 7%, var(--bg-card));
-  font-size: 0.75rem;
-}
-.differenceBand div {
-  margin-left: auto;
-  text-align: right;
-}
-.differenceBand b,
 .splitCard .compareExplanation b {
-  font: 700 0.875rem/1.4 var(--display);
-  letter-spacing: -0.03em;
   color: var(--ink);
 }
-.differenceBand b {
+.splitCard .splitSupport {
+  padding: 0 var(--inset) 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+.splitCard .splitSupport > div {
+  flex: 1 1 9rem;
+}
+.splitCard .splitSupport .heroValue > strong {
+  font-size: 1.375rem;
+}
+.splitTable .sampleContext {
   display: block;
+  font-size: 0.6875rem;
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+.splitTable tr[data-context] > td.featured {
+  font-weight: 500;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
 }
 .splitCard.Comparison .hero {
   min-height: 89px;
@@ -206,10 +182,6 @@
   padding: 13px var(--inset) 11px;
   border-bottom: 1px solid var(--line);
 }
-.comparisonBars + .differenceBand {
-  margin-top: 14px;
-  border-top: 1px solid var(--line);
-}
 .splitCard.Minimal .hero {
   padding: 12px 14px;
 }
@@ -243,14 +215,7 @@
   padding-right: 38%;
 }
 @container (min-width: 390px) {
-  .splitCard
-    > :is(
-      .hero,
-      .contextOther,
-      .comparisonBars,
-      .compareExplanation,
-      .differenceBand
-    ) {
+  .splitCard > :is(.hero, .splitSupport, .comparisonBars, .compareExplanation) {
     --inset: 20px;
   }
   .splitCard .hero h2 {

@@ -193,7 +193,7 @@ export function splitColumns(
     columns: tableColumns(
       result,
       requested,
-      "Mine",
+      q.calculation === "record" ? family : "Mine",
       family === "Mine" ? mine : families[family],
     ),
   };

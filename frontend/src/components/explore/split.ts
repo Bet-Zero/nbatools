@@ -2,6 +2,7 @@ import catalog from "../../api/statLines.json";
 import { measureKeys } from "../../lib/statLines";
 import { measureChanges } from "./measureChanges";
 import {
+  splitPhrase,
   describeRequest,
   describeStep,
   seasonName,
@@ -177,7 +178,9 @@ export function splitInfo(result: GameResult) {
     result.identities?.players.find((x) => x.id === id)?.name ||
     "Player #" + id;
   const last = surname(name);
-  const selected = q.split_by_player ? "with and without" : p?.state || "with";
+  const selected = q.split_by_player
+    ? splitPhrase(q).toLowerCase()
+    : p?.state || "with";
   const outcome = splitOutcome(q);
   const player =
     q.subject === "team"
@@ -226,7 +229,9 @@ export function splitInfo(result: GameResult) {
       ? "w/o"
       : selected === "with"
         ? "with"
-        : "with & without") +
+        : q.split_difference
+          ? selected
+          : "with & without") +
     " " +
     last +
     (outcome === "games" ? "" : " in " + outcome) +
@@ -268,6 +273,18 @@ export function inline(r: GameResult) {
   )
     return false;
   if (
+    q.split_by_player &&
+    (r.counterpart ||
+      r.rows.length > 2 ||
+      new Set(r.rows.map((row) => row.group?.presence)).size !==
+        r.rows.length ||
+      r.rows.some(
+        (row) =>
+          row.group?.presence !== "with" && row.group?.presence !== "without",
+      ))
+  )
+    return false;
+  if (
     q.minimum > 1 ||
     q.min_attempts ||
     q.rank ||
@@ -302,7 +319,7 @@ export function inline(r: GameResult) {
     !q.end_season &&
     !q.game_ids &&
     (labels[q.metric] || q.metric === "win_pct") &&
-    (dimension || q.split_by_player || r.counterpart) &&
+    (dimension || q.split_by_player || p) &&
     q.steps.every((s) => !("last" in s || "op" in s)) &&
     r.rows.length &&
     r.rows.every((x) => x.line && typeof x.value === "number") &&
@@ -311,20 +328,37 @@ export function inline(r: GameResult) {
 }
 /** A one-sided question also displays the complementary sample. Keep each
  * source definition with its values, without cloning the nested result. */
-export function splitExport(result: GameResult, rows: SampleRow[]): GameResult {
+export function splitExport(
+  result: GameResult,
+  rows: SampleRow[],
+  labelFor = (item: SampleRow) => item.label,
+): GameResult {
   return {
     ...result,
     counterpart: undefined,
-    rows: rows.map(({ row, label, result: source }) => ({
-      ...row,
-      label,
-      sample_definition: source.request,
-      group: { ...row.group, split: label },
+    rows: rows.map((item) => ({
+      ...item.row,
+      label: labelFor(item),
+      drill_index: item.drill,
+      sample_definition: item.result.request,
+      group: { ...item.row.group, split: labelFor(item) },
     })),
+    // Keep the first-minus-second contract even when the exported order changes.
+    differences:
+      result.differences && rows.length === 2 && rows[0].drill === 1
+        ? Object.fromEntries(
+            Object.entries(result.differences).map(([k, v]) => [k, -v]),
+          )
+        : result.differences,
     group_count: rows.length,
     ...(result.definition_version && { qualified_group_count: rows.length }),
     notes: [...new Set(rows.flatMap((x) => x.result.notes))],
   };
+}
+export function ordinarySplit(q: GameRequest) {
+  const next = { ...q };
+  delete next.split_difference;
+  return next;
 }
 export function withOutcome(q: GameRequest, wl: string): GameRequest {
   if (wl !== "W" && wl !== "L")
@@ -427,6 +461,11 @@ export function followFilter(q: GameRequest, raw: string): GameRequest | null {
   }
   const p = participant(q);
   if (
+    q.split_difference &&
+    /^(both|with and without(?: him| them)?)$/.test(text)
+  )
+    return ordinarySplit(q);
+  if (
     /^(with|without) (him|them)$/.test(text) &&
     (p || q.split_by_player) &&
     (!p || (p.state !== "missed" && !p.conditions?.length && !p.reason)) &&
@@ -435,7 +474,7 @@ export function followFilter(q: GameRequest, raw: string): GameRequest | null {
     const state = text.startsWith("with ") ? "with" : "without";
     if (q.split_by_player)
       return {
-        ...q,
+        ...ordinarySplit(q),
         split_by_player: null,
         steps: [...q.steps, { player_id: q.split_by_player, state }],
       };

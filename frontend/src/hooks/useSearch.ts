@@ -16,8 +16,8 @@ import { questionKey } from "../storage/question";
 import { describeRequest } from "../lib/search";
 import { previousFocus, studyIdentities, studyTitle } from "../lib/studies";
 import { isDefinition, readDefinition } from "../lib/definitionText";
-import { inline, splitInfo } from "../components/explore/split";
-import { splitColumns } from "../components/explore/boardColumns";
+import { inline } from "../components/explore/split";
+import { planSplit } from "../components/explore/presentation";
 import { sharedPage } from "../lib/answerLink";
 
 export type SearchStep = {
@@ -168,12 +168,9 @@ export default function useSearch({
             const r = item.result;
             const split =
               !("view" in r) && r.complete && inline(r)
-                ? splitInfo(r)
+                ? planSplit(r)
                 : undefined;
-            const col =
-              !("view" in r) && split
-                ? splitColumns(r, "Compact", []).requested[0]
-                : undefined;
+            const col = split?.requested[0];
             const row = split?.rows[0]?.row;
             const title =
               split?.title ??
@@ -193,9 +190,16 @@ export default function useSearch({
                 entry.parent !== undefined &&
                 trail.current.get(entry.parent)?.index === item.index,
               value:
-                col && row && col.get(row) != null
-                  ? col.show(row) + " " + col.title
-                  : undefined,
+                split?.purpose === "difference"
+                  ? split.gap
+                    ? split.gap.signed + " " + split.gap.unit
+                    : "Difference unavailable"
+                  : split?.purpose === "single" &&
+                      col &&
+                      row &&
+                      col.get(row) != null
+                    ? col.show(row) + " " + col.title
+                    : undefined,
               go() {
                 if (current) return;
                 const position = path.lastIndexOf(item.key);

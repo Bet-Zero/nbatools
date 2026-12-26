@@ -1082,6 +1082,15 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
   const q = r.request,
     first = r.rows[0];
   const partial = (r.display_complete ?? r.complete) === false;
+  if (q.split_difference && r.drill == null)
+    return (
+      <>
+        <strong>Difference unavailable</strong>
+        <span className={styles.detail}>
+          {describeScope(q, r.identities)} · Two verified samples are required.
+        </span>
+      </>
+    );
   const cutoff = partial && cutoffNote(r);
   const peers = q.analysis?.within ?? [];
   const within = peers.length && r.drill == null && !!q.rank;

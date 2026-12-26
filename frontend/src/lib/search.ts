@@ -345,6 +345,13 @@ export function opposingPair(request: GameRequest, step: Step) {
   );
 }
 
+export function splitPhrase(q: GameRequest) {
+  return q.split_difference === "with_minus_without"
+    ? "With minus without"
+    : q.split_difference === "without_minus_with"
+      ? "Without minus with"
+      : "With and without";
+}
 export function describeScope(
   request: GameRequest,
   names?: Names,
@@ -402,7 +409,8 @@ export function describeScope(
         " games · " +
         (request.overlap === false ? "No overlap" : "Overlap allowed"),
     request.split_by_player &&
-      "With and without " +
+      splitPhrase(request) +
+        " " +
         namesFor([request.split_by_player], "players", names),
     request.matchup?.kind === "matrix"
       ? request.matchup.pair
