@@ -330,10 +330,13 @@ export default function StudyHeadline({
             ))}
           </div>
         ) : !displayed.length ? (
-          <h2>
-            {r.group_count.toLocaleString()}{" "}
-            {r.membership_complete ? "qualifying" : "verified"} groups
-          </h2>
+          <>
+            <h2>{keys[0] ? headlineLabel(r, keys[0]) : step}</h2>
+            <small>
+              {unsafe && rank ? "Positions are provisional. " : ""}See the table
+              for {rank ? "ranked results" : "the full breakdown"}.
+            </small>
+          </>
         ) : (
           displayed.map((row, i) => {
             const outcomes = histories(r, row);

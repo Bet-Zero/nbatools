@@ -1,0 +1,281 @@
+import type { GameResult, ResultRow, RowEvidence } from "../../api/search";
+import catalog from "../../api/statLines.json";
+import { isComplete } from "../../lib/collection";
+import { bounds } from "../../lib/studyDisplay";
+import { requestedColumns } from "./boardColumns";
+import { groupIdentity } from "../../lib/groupDisplay";
+import { displayUnit, placement, plural } from "../../lib/resultDisplay";
+import {
+  calculationLabel,
+  describeScope,
+  groupLabels,
+  groups,
+} from "../../lib/search";
+import { studyTeam } from "../../lib/studyTeams";
+
+// Keep full identities in the accessible drill name and source data.
+export function dimensionLabel(r: GameResult, row: ResultRow) {
+  const label = groupIdentity(row, r);
+  const names =
+    r.request.subject === "team"
+      ? [row.team_name, ...(row.team_abbrs ?? [])]
+      : [row.player_name];
+  const prefix = names.find((n) => n && label.startsWith(n + " · "));
+  return prefix ? label.slice(prefix.length + 3) : label;
+}
+
+export function opponentTable(r: GameResult) {
+  const q = r.request,
+    team = q.subject === "team";
+  const ids = team ? q.team_ids : q.player_ids;
+  return (
+    r.drill == null &&
+    ids?.length === 1 &&
+    !q.sequence &&
+    !q.rank &&
+    groups(q).join() === (team ? "team,opponent" : "player,opponent") &&
+    r.rows.every((row) => (team ? row.team_id : row.player_id) === ids[0])
+  );
+}
+
+export function gameDetails(r: GameResult, row: ResultRow) {
+  const q = r.request;
+  const game =
+    Array.isArray(row.value) && row.value.length === 1
+      ? row.value[0]
+      : undefined;
+  const id =
+    game?.opponent_team_id ??
+    row.group?.opponent ??
+    (q.opponent_ids?.length === 1 ? q.opponent_ids[0] : undefined);
+  const club = r.identities?.teams.find((t) => t.id === id);
+  const opponent =
+    game?.opponent_team_abbr ??
+    club?.abbr ??
+    club?.name ??
+    (typeof id === "number" ? studyTeam(id, q) : undefined);
+  const { wins, losses } = row.sample;
+  const result =
+    game?.wl ??
+    (wins === 1 && losses === 0
+      ? "W"
+      : losses === 1 && wins === 0
+        ? "L"
+        : undefined);
+  return { row, opponent, result };
+}
+
+// Labels describe the dimensions actually returned, including the case
+// where there are several players or no valid first-place finding.
+export function groupHeading(r: GameResult, identified = false) {
+  const q = r.request;
+  const by = groups(q).filter(
+    (k) => !identified || k !== (q.subject ?? "player"),
+  );
+  const dims = by.map((k) => groupLabels[k].toLowerCase()).join(" and ");
+  const metric = q.analysis?.rank_by ?? q.analysis?.measures[0];
+  const label = metric
+    ? catalog[metric].label
+    : q.calculation === "record"
+      ? "Record"
+      : q.calculation === "games"
+        ? "Game logs"
+        : q.sequence === "runs"
+          ? "Streaks"
+          : q.sequence === "rolling"
+            ? "Rolling " + displayUnit(r)
+            : q.calculation === "high" || q.calculation === "low"
+              ? calculationLabel(q.calculation, q.period) +
+                " · " +
+                displayUnit(r)
+              : displayUnit(r);
+  return label + (dims ? " by " + dims : "");
+}
+
+// Confidence in a particular rank, tie and membership is independent
+// of the completeness of the rest of the field and of the measured value.
+export function confirmedFirst(
+  e?: Pick<
+    RowEvidence,
+    | "verified_rank"
+    | "verified_tied"
+    | "eligibility_complete"
+    | "membership_complete"
+    | "position_complete"
+    | "ties_complete"
+  >,
+) {
+  return (
+    e?.verified_rank === 1 &&
+    e.verified_tied != null &&
+    e.verified_tied >= 1 &&
+    e.eligibility_complete &&
+    e.membership_complete &&
+    e.position_complete === true &&
+    e.ties_complete === true
+  );
+}
+
+export function incompleteRanking(r: GameResult) {
+  const q = r.request;
+  if (
+    !q.rank ||
+    r.offset ||
+    r.drill != null ||
+    q.analysis?.within?.length ||
+    q.period ||
+    q.sequence ||
+    !r.rows.length ||
+    !["total", "average", "rate", "count"].includes(q.calculation) ||
+    groups(q).join() !== (q.subject ?? "player")
+  )
+    return;
+  const scope = describeScope(q, r.identities);
+  const unconfirmed = {
+    kind: "provisional" as const,
+    scope,
+    heading: groupHeading(r),
+  };
+  const first = r.rows.filter((row) => confirmedFirst(row.evidence));
+  const e = first[0]?.evidence;
+  if (
+    !e ||
+    first.length > e.verified_tied! ||
+    first.some((x) => x.evidence!.verified_tied !== e.verified_tied)
+  )
+    return unconfirmed;
+  // A row can be certain first yet have only a lower and upper bound.
+  // Do not promote the verified-only value to an exact answer.
+  const [column] = requestedColumns(r);
+  if (!column || (q.analysis && q.analysis.rank_by !== column.key))
+    return unconfirmed;
+  const entries = first.slice(0, 3).map((row) => {
+    const proof = row.evidence!;
+    const key = q.analysis?.rank_by ?? proof.uncertain_measures[0];
+    const uncertain = key && proof.uncertain_measures.includes(key);
+    const range = uncertain ? proof.value_ranges[key] : undefined;
+    const valid = !(key && proof.missing?.includes(key));
+    const possible =
+      valid && range && range.every(Number.isFinite) && range[0] <= range[1];
+    const precision = q.analysis?.rank_by
+      ? catalog[q.analysis.rank_by].precision
+      : 3;
+    const value = possible
+      ? bounds(range, column.fraction ? "fraction" : "number", precision)
+      : valid &&
+          !uncertain &&
+          (proof.sample_complete || q.analysis) &&
+          column.get(row) != null
+        ? column.show(row)
+        : undefined;
+    return { row, value, possible };
+  });
+  const tied = e.verified_tied!;
+  return {
+    kind: "leader" as const,
+    scope,
+    heading:
+      tied > 1 ? tied + " tied for first · Confirmed" : "First place confirmed",
+    entries,
+    more: tied > Math.min(3, first.length),
+    unit: column.title,
+  };
+}
+
+export function groupedFinding(r: GameResult, identified: boolean) {
+  const q = r.request;
+  const first = r.rows[0];
+  const subject = q.subject ?? "player";
+  const who = identified
+    ? subject === "team"
+      ? first.team_name
+      : first.player_name
+    : null;
+  const by = groups(q);
+  if (r.drill != null || q.period || !r.group_count) return;
+  if (
+    q.sequence === "runs" &&
+    !q.rank &&
+    !q.limit &&
+    q.calculation === "count"
+  ) {
+    const latest =
+      identified &&
+      isComplete(r) &&
+      r.rows.every((x) => x.sample.end_date && x.sample.start_date)
+        ? r.rows.reduce((a, b) =>
+            a.sample.end_date! > b.sample.end_date! ? a : b,
+          )
+        : undefined;
+    return {
+      kind: "streaks" as const,
+      who,
+      scope: describeScope(q, r.identities, identified, false, "streak"),
+      count: r.group_count,
+      latest,
+    };
+  }
+  const rank = placement(r, first);
+  if (
+    q.rank &&
+    !r.offset &&
+    rank.position === 1 &&
+    rank.certain &&
+    rank.tiesCertain &&
+    rank.tied === 1 &&
+    Number.isFinite(first.value) &&
+    by.join() === subject &&
+    ((q.sequence === "rolling" && q.width) ||
+      (!q.sequence && ["high", "low"].includes(q.calculation)))
+  ) {
+    return {
+      kind: "performance" as const,
+      who: subject === "team" ? first.team_name : first.player_name,
+      heading:
+        q.sequence === "rolling"
+          ? (q.rank === "asc" ? "Lowest" : "Highest") +
+            " " +
+            q.width +
+            "-game " +
+            calculationLabel(q.calculation).toLowerCase()
+          : "Game " + q.calculation + "s by " + subject,
+      scope: describeScope(q, r.identities, identified, false, "streak"),
+      span: q.sequence === "rolling",
+    };
+  }
+  const dims = by.filter((k) => !identified || k !== subject);
+  if (
+    q.rank ||
+    q.limit ||
+    q.sequence ||
+    !dims.length ||
+    r.group_count < 2 ||
+    by.some((k) => k === "game") ||
+    !["average", "total", "record", "rate", "count", "wins", "losses"].includes(
+      q.calculation,
+    ) ||
+    (!identified && dims.length === 1 && dims[0] === subject)
+  )
+    return;
+  const points = r.rows.slice(0, 3).map((row) => ({
+    row,
+    label: who ? dimensionLabel(r, row) : groupIdentity(row, r),
+  }));
+  const opponents = identified && dims.join() === "opponent";
+  const remaining = r.group_count > points.length;
+  return {
+    kind: "breakdown" as const,
+    who,
+    points,
+    heading: groupHeading(r, identified),
+    scope: describeScope(q, r.identities, identified, false, "breakdown"),
+    detail: remaining
+      ? opponents
+        ? "Showing " +
+          points.length +
+          " of " +
+          plural(r.group_count, "opponent")
+        : "Sample of results"
+      : "",
+  };
+}

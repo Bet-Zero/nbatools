@@ -67,7 +67,15 @@ export function bounds(
   if (range[0] !== range[1] && values[0] === values[1]) {
     const isRate = unit === "fraction" || unit === "relative change";
     values = range.map((v) =>
-      typeof v !== "number" ? v : isRate ? String(100 * v) + "%" : String(v),
+      typeof v !== "number"
+        ? v
+        : isRate
+          ? v.toLocaleString("en-US", {
+              style: "percent",
+              maximumSignificantDigits: 21,
+              useGrouping: false,
+            })
+          : String(v),
     );
   }
   return values.join("–");

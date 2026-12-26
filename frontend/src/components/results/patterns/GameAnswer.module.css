@@ -255,6 +255,7 @@
 }
 
 .uncertain {
+  overflow-wrap: normal;
   display: block;
   color: var(--accent-hover);
   font-size: var(--font-small);
@@ -365,6 +366,10 @@
   }
 }
 
+.table table td .uncertain {
+  white-space: normal;
+  max-width: 6em;
+}
 .feature {
   color: var(--ink);
   background: color-mix(in srgb, var(--ink) 12%, transparent);

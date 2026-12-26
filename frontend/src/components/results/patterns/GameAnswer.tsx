@@ -9,6 +9,11 @@ import { cutoffNote, rankAnswer } from "../../explore/rankAnswer";
 import { rowArt, sampleTeam } from "../../explore/artwork";
 import { shootingRank } from "../../../lib/shooting";
 import { HeroArt } from "../../explore/Art";
+import {
+  groupHeading,
+  dimensionLabel,
+  opponentTable,
+} from "../../explore/groupFinding";
 import { planGame, featured } from "../../explore/presentation";
 import { requestedColumns } from "../../explore/boardColumns";
 import catalog from "../../../api/statLines.json";
@@ -435,7 +440,7 @@ function title(result: GameResult, card = false) {
       return complete === false
         ? "No confirmed qualifiers"
         : "No qualifying stat lines";
-    return plural(group_count, "stat line");
+    return groupHeading(result);
   }
   const named =
     drill != null || group_count === 1
@@ -487,13 +492,7 @@ function title(result: GameResult, card = false) {
       </>
     );
   }
-  if (!named)
-    return (
-      <>
-        {plural(group_count, request.basis === "lineup" ? "lineup" : "group")} ·{" "}
-        {unit}
-      </>
-    );
+  if (!named) return groupHeading(result);
   return (
     <>
       <span className={styles.name}>
@@ -581,15 +580,18 @@ export default function GameAnswer({
   const rating = ratings.has(metric) && !independent.has(calculation);
   const count = games ? games.length : rows.length;
   const by = groups(request);
-  const group = teammateSplit(request)
-    ? "Split"
-    : by.length === 1
-      ? groupLabels[by[0]]
-      : by.length === 2 &&
-          by[0] === (subject ?? "player") &&
-          (by[1] === "month" || by[1] === "season" || by[1] === "game")
-        ? groupLabels[by[1]]
-        : "Group";
+  const opponents = tools && opponentTable(result);
+  const group = opponents
+    ? "Opponent"
+    : teammateSplit(request)
+      ? "Split"
+      : by.length === 1
+        ? groupLabels[by[0]]
+        : by.length === 2 &&
+            by[0] === (subject ?? "player") &&
+            (by[1] === "month" || by[1] === "season" || by[1] === "game")
+          ? groupLabels[by[1]]
+          : "Group";
   const ranked =
     request.rank && (complete !== false || rows.some((r) => r.evidence));
   const columns: ResultTableColumn<ResultRow>[] = [];
@@ -628,8 +630,9 @@ export default function GameAnswer({
             (request.sequence ? " " + dateRange(row.sample) : "")
           }
         >
-          {identity(row, result)}
-          {playerTeams(row)}
+          {opponents ? dimensionLabel(result, row) : identity(row, result)}
+          {(!opponents || (row.team_abbrs?.length ?? 0) > 1) &&
+            playerTeams(row)}
           {membershipNote(result, row)}
           {request.sequence && (
             <small className={styles.detail}>{dateRange(row.sample)}</small>
@@ -982,7 +985,11 @@ export default function GameAnswer({
                           : rating
                             ? metricLabels[metric]
                             : unit.replaceAll("_", " ")) + " rankings"
-                      : group + " results"}
+                      : opponents
+                        ? "Opponents"
+                        : request.sequence === "runs"
+                          ? "Streaks"
+                          : group + " results"}
               </h2>
               {headerTools}
               {(!tools || countData(result).total > 1) && (
@@ -1102,14 +1109,65 @@ function GameFinding({
   plan: NonNullable<ReturnType<typeof planGame>>;
 }) {
   const row = r.rows[0];
-  if (plan.kind === "calendar")
+  if (plan.kind === "provisional")
+    return (
+      <>
+        <h2>{plan.heading}</h2>
+        <small>First place or ties remain unresolved.</small>
+      </>
+    );
+  if (plan.kind === "leader") {
+    return (
+      <>
+        <h4>{plan.heading}</h4>
+        {plan.entries.map(({ row, value, possible }, i) => (
+          <div key={i}>
+            <h2>{identity(row)}</h2>
+            {value ? (
+              <div className="heroValue">
+                <strong>{value}</strong> {plan.unit}
+              </div>
+            ) : (
+              <div>{plan.unit} unresolved</div>
+            )}
+            <small>
+              {possible && "Possible range · "}
+              {plural(
+                row.sample.performances,
+                row.evidence?.sample_complete ? "game" : "verified game",
+              )}
+            </small>
+          </div>
+        ))}
+        {plan.more && <small>Only some tied results are shown.</small>}
+        <small>Partial coverage · Other results may change</small>
+      </>
+    );
+  }
+  if (plan.kind === "streaks")
+    return (
+      <>
+        {plan.who && <h2>{plan.who}</h2>}
+        <div className="heroValue">
+          <strong>{amount(plan.count)}</strong>{" "}
+          {plan.count === 1 ? "streak" : "streaks"}
+        </div>
+        {plan.latest && (
+          <small>
+            Latest · {plural(plan.latest.sample.performances, "game")} ·{" "}
+            {dateRange(plan.latest.sample)}
+          </small>
+        )}
+      </>
+    );
+  if (plan.kind === "calendar" || plan.kind === "breakdown")
     return (
       <>
         <h4>{plan.heading}</h4>
         {plan.who && <h2>{plan.who}</h2>}
-        <div className="periodValues">
-          {plan.points.map(({ row, label }) => (
-            <div key={label}>
+        <div className={"periodValues " + plan.kind}>
+          {plan.points.map(({ row, label }, i) => (
+            <div key={i}>
               <span>{label}</span>{" "}
               <b>
                 {r.request.metric === "pts" &&
@@ -1119,7 +1177,9 @@ function GameFinding({
                   : valueText(r, row)}
               </b>
               <small>
-                {plural(row.sample.performances, rowNoun(r, row.sample))}
+                {plan.kind === "breakdown" && rowNoun(r, row.sample) === "game"
+                  ? amount(row.sample.performances) + " GP"
+                  : plural(row.sample.performances, rowNoun(r, row.sample))}
               </small>
             </div>
           ))}
@@ -1132,11 +1192,12 @@ function GameFinding({
       <>
         <h4>{plan.heading}</h4>
         <div className="researchValue">{headlineValue(r, row, true)}</div>
-        {plan.games.map(({ row, opponent }, i) => (
+        {plan.games.map(({ row, opponent, result }, i) => (
           <div className="gameIdentity" key={i}>
             <b>{row.player_name || row.team_name}</b>{" "}
             <time>{dateRange(row.sample)}</time>
             {opponent && " vs " + opponent}
+            {result && " · " + (result === "W" ? "Win" : "Loss")}
           </div>
         ))}
         {plan.detail && <small>{plan.detail}</small>}
@@ -1144,10 +1205,14 @@ function GameFinding({
     );
   return (
     <>
-      {plan.kind === "streak" && <h4>{plan.heading}</h4>}
+      {(plan.kind === "streak" || plan.kind === "performance") && (
+        <h4>{plan.heading}</h4>
+      )}
       {plan.who && <h2>{plan.who}</h2>}
       <div className="researchValue">{headlineValue(r, row, true)}</div>
-      {plan.kind === "measure" ? (
+      {plan.kind === "performance" && !plan.span ? (
+        <small>Rank 1 · {plural(row.sample.performances, "game")}</small>
+      ) : plan.kind === "measure" ? (
         <small>{sampleText(r, row.sample, row)}</small>
       ) : (
         <small>{dateRange(row.sample)}</small>
@@ -1209,11 +1274,18 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
     single ||
     ((period && r.group_count === 1) ||
     (finding &&
-      (finding.kind !== "calendar" ||
+      finding.kind !== "leader" &&
+      finding.kind !== "provisional" &&
+      (finding.kind !== "streaks" || !!finding.who) &&
+      (!(finding.kind === "calendar" || finding.kind === "breakdown") ||
         (finding.who && sampleTeam(finding.points) && !q.end_season)) &&
       (finding.kind !== "game" || finding.games.length === 1))
       ? first
-      : undefined);
+      : finding?.kind === "leader" &&
+          finding.entries.length === 1 &&
+          !finding.more
+        ? finding.entries[0].row
+        : undefined);
   const primary =
     lead && q.analysis?.measures.length === 1 && requestedColumns(r)[0];
   const ranking =
@@ -1236,7 +1308,7 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
             {...rowArt(highlighted, q)}
           />
         )}
-        {partial && (
+        {partial && finding?.kind !== "leader" && (
           <h4>
             Partial coverage ·{" "}
             {period && r.membership_complete
@@ -1273,9 +1345,7 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
           </>
         ) : within && peerMetric && r.group_count && !partial ? (
           <div className="peerLeaders">
-            <h4>
-              {plural(r.group_count, "qualifying group")} · Separate rankings
-            </h4>
+            <h4>Separate rankings</h4>
             <h2>
               {q.rank === "asc" ? "Lowest" : "Highest"}{" "}
               {catalog[peerMetric].label.toLowerCase()} by{" "}

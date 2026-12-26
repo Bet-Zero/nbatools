@@ -357,7 +357,7 @@ export function describeScope(
   names?: Names,
   identified = false,
   includeMeasures = !identified,
-  featured?: "streak" | "calendar" | "game" | "split",
+  featured?: "streak" | "calendar" | "game" | "split" | "breakdown",
 ): string {
   const team = request.subject === "team";
   const by = groups(request);
@@ -476,7 +476,7 @@ export function describeScope(
         ? "Lowest first"
         : "Highest first"
       : "",
-    featured !== "game" && request.limit
+    (featured !== "game" || (request.limit ?? 0) > 1) && request.limit
       ? request.include_ties
         ? "Through rank " + request.limit + " including ties"
         : "Display limit " + request.limit

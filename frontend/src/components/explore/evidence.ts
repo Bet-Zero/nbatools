@@ -1,3 +1,4 @@
+import { dimensionLabel, opponentTable } from "./groupFinding";
 import type { planStudy } from "./presentation";
 import {
   groupIdentity as identity,
@@ -279,7 +280,16 @@ function gameGrid(data: GameResult): Grid {
       ]),
     ];
   const split = teammateSplit(q);
-  const group = split ? "Split" : "Group";
+  const opponents = opponentTable(data);
+  const group = split
+    ? "Split"
+    : opponents
+      ? "Opponent"
+      : q.sequence === "runs"
+        ? "Streak"
+        : q.sequence === "rolling"
+          ? "Window"
+          : "Group";
   const sample = split
     ? "GP"
     : q.period
@@ -309,7 +319,14 @@ function gameGrid(data: GameResult): Grid {
     ],
     rows: data.rows.map((r) => [
       ...(q.rank ? [position(r, data)] : []),
-      (r.team_id && ids.length ? team(r.team_id) : identity(r, data)) +
+      (r.team_id && ids.length
+        ? team(r.team_id)
+        : opponents
+          ? dimensionLabel(data, r)
+          : identity(r, data)) +
+        (q.sequence && r.sample.start_date && r.sample.end_date
+          ? "\n" + r.sample.start_date + " to " + r.sample.end_date
+          : "") +
         membership(r),
       String(r.sample.performances) +
         (r.evidence?.sample_complete === false ? " verified" : ""),
@@ -344,7 +361,9 @@ function gameGrid(data: GameResult): Grid {
               ? Object.entries(r.evidence.value_ranges)
                   .map(
                     ([k, v]) =>
-                      k +
+                      (Object.keys(r.evidence!.value_ranges).length === 1
+                        ? "Possible"
+                        : readable(k)) +
                       " " +
                       (v
                         ? bounds(

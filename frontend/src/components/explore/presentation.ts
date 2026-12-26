@@ -7,6 +7,12 @@ import type { GameResult, ResultRow } from "../../api/search";
 import { chronology, teammateSplit } from "../../lib/groupDisplay";
 import { groups, describeScope } from "../../lib/search";
 import { displayUnit, placement } from "../../lib/resultDisplay";
+import {
+  gameDetails,
+  groupedFinding,
+  incompleteRanking,
+  confirmedFirst,
+} from "./groupFinding";
 import { isComplete } from "../../lib/collection";
 import { firstOperand, splitDifference } from "../../lib/splitDifference";
 import { splitColumns, type Column } from "./boardColumns";
@@ -254,19 +260,25 @@ export function planGame(r: GameResult) {
     by = groups(q);
   if (
     !row ||
-    !r.complete ||
-    r.display_complete === false ||
-    r.membership_complete === false ||
-    r.rank_complete === false ||
-    r.possible_entrants?.length ||
-    r.additional_possible_groups ||
     r.context_only ||
     (q.basis && q.basis !== "game") ||
     q.matchup ||
     q.court_minutes ||
     q.split_by_player ||
+    q.calculation === "games"
+  )
+    return;
+  if (
+    !r.complete ||
+    r.display_complete === false ||
+    r.membership_complete === false ||
+    r.rank_complete === false ||
+    r.possible_entrants?.length ||
+    r.additional_possible_groups
+  )
+    return incompleteRanking(r);
+  if (
     q.analysis ||
-    q.calculation === "games" ||
     r.rows.some(
       (x) =>
         x.evidence &&
@@ -315,7 +327,7 @@ export function planGame(r: GameResult) {
     !q.sequence &&
     !q.period &&
     !r.offset &&
-    (q.limit === 1 || r.group_count === 1) &&
+    (r.drill == null || q.limit === 1 || r.group_count === 1) &&
     row.sample.performances === 1 &&
     row.sample.start_date &&
     row.sample.start_date === row.sample.end_date &&
@@ -327,14 +339,6 @@ export function planGame(r: GameResult) {
   ) {
     const ties = placement(r, row).tied;
     const leaders = r.rows.filter((x) => placement(r, x).position === 1);
-    const opponent = (x: ResultRow) => {
-      if (Array.isArray(x.value)) return x.value[0]?.opponent_team_abbr;
-      const id =
-        x.group?.opponent ??
-        (q.opponent_ids?.length === 1 ? q.opponent_ids[0] : undefined);
-      const club = r.identities?.teams.find((t) => t.id === id);
-      return club?.abbr ?? club?.name;
-    };
     return {
       kind: "game" as const,
       who,
@@ -343,9 +347,7 @@ export function planGame(r: GameResult) {
         (q.rank === "asc" ? "Lowest" : "Highest") +
         " single game" +
         (ties > 1 ? " · " + ties + " tied" : ""),
-      games: leaders
-        .slice(0, 3)
-        .map((x) => ({ row: x, opponent: opponent(x) })),
+      games: leaders.slice(0, 3).map((x) => gameDetails(r, x)),
       detail:
         ties > leaders.length && !q.include_ties
           ? "Only the selected game is shown."
@@ -354,6 +356,8 @@ export function planGame(r: GameResult) {
             : "",
     };
   }
+  const grouped = groupedFinding(r, identified);
+  if (grouped) return grouped;
   if (
     q.rank ||
     r.drill != null ||
@@ -414,9 +418,22 @@ export function planStudy(r: StudyResult, overview?: Identity[]) {
     !!r.possible_entrants?.length ||
     !!r.additional_possible_groups ||
     !!r.withheld?.length;
+  const candidates = r.leaders ?? r.rows;
   const leaders = unsafe
-    ? []
-    : (r.leaders ?? r.rows).filter(
+    ? !rank?.within?.length &&
+      !rank?.focus_id &&
+      rank &&
+      !r.offset &&
+      !r.support &&
+      r.drill == null
+      ? candidates.filter(
+          (x) =>
+            confirmedFirst(x.evidence) &&
+            x.rank === 1 &&
+            x.tied === x.evidence.verified_tied,
+        )
+      : []
+    : candidates.filter(
         (x) =>
           x.rank === 1 &&
           x.evidence.position_complete === true &&
@@ -445,13 +462,16 @@ export function planStudy(r: StudyResult, overview?: Identity[]) {
   const keys = measures.keys.filter(
     (k) => !/\.(first_date|last_date|slots)$/.test(k),
   );
-  const label = !r.membership_complete
-    ? "Qualifying groups may change"
-    : r.rank_complete === false
-      ? "Ranks or ties may change"
-      : r.rank_complete
-        ? "Ranks confirmed · Check marked values"
-        : "Membership confirmed · Check marked values";
+  const label =
+    unsafe && leaders.length
+      ? "First place confirmed · Other results may change"
+      : !r.membership_complete
+        ? "Qualifying groups may change"
+        : r.rank_complete === false
+          ? "Ranks or ties may change"
+          : r.rank_complete
+            ? "Ranks confirmed · Check marked values"
+            : "Membership confirmed · Check marked values";
   const sample = poolLabel(r, stage);
   const band =
     stage.kind === "games" && stage.bands?.length === 1

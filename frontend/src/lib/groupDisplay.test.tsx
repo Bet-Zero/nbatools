@@ -1,6 +1,8 @@
 import { render, fireEvent, screen } from "@testing-library/react";
 import { it, expect, vi } from "vitest";
 import type { Game, GameResult } from "../api/search";
+import { evidence as exportEvidence } from "../components/explore/evidence";
+import { copyCard } from "../components/explore/snapshot";
 import Research from "../components/explore/Research";
 import { GameHeadline } from "../components/results/patterns/GameAnswer";
 import { newRequest, shownLog } from "./search";
@@ -316,4 +318,203 @@ it("keeps the best game's opponent and date with the performance and all ties ti
     />,
   );
   expect(container).not.toHaveTextContent(/Highest single game|tied for first/);
+});
+
+it("previews the supplied opponent order without promoting the largest sample or losing the full identity", () => {
+  const result: GameResult = {
+    ...controlled,
+    request: { ...controlled.request, group_by: ["player", "opponent"] },
+    group_count: 27,
+    has_more: true,
+    rows: ["ATL", "BOS", "CLE", "CHI"].map((label, i) => ({
+      ...controlled.rows[0],
+      label: "First · " + label,
+      group: { player: 10, opponent: i + 1 },
+      value: [19, 37, 28.2, 44][i],
+    })),
+  };
+  const { container, rerender } = render(<GameHeadline result={result} />);
+  for (const card of [container, copyCard(container)]) {
+    expect(card).toHaveTextContent(
+      /PPG by opponent.*First.*ATL.*19.0.*BOS.*37.0.*CLE.*28.2.*27 opponents/,
+    );
+    expect(card).not.toHaveTextContent(/groups|highest|leader|CHI|ranked/);
+  }
+  const grid = exportEvidence(result).grid;
+  expect(grid.columns[0].name).toBe("Opponent");
+  expect(grid.rows.map((row) => row[0])).toEqual(["ATL", "BOS", "CLE", "CHI"]);
+  expect(groupNames(result)[0]).toContain("First · ATL");
+  rerender(
+    <GameHeadline
+      result={{
+        ...result,
+        unit: "APG",
+        request: {
+          ...result.request,
+          metric: "ast",
+          group_by: ["player", "venue"],
+        },
+        rows: result.rows.slice(0, 2).map((r, i) => ({
+          ...r,
+          group: { player: 10, venue: i ? "home" : "away" },
+          label: i ? "First · home" : "First · away",
+        })),
+      }}
+    />,
+  );
+  expect(container).toHaveTextContent(/APG by venue.*away.*home/);
+  expect(container).not.toHaveTextContent("opponents");
+});
+
+it("counts every streak and names only the latest verifiable dates, including in Share", () => {
+  const r: GameResult = {
+    ...controlled,
+    unit: "games",
+    request: {
+      ...controlled.request,
+      calculation: "count",
+      sequence: "runs",
+      minimum: 2,
+      steps: [{ stat: "reb", min_value: 10 }],
+    },
+    group_count: 2,
+    rows: ["11", "12"].map((month, i) => ({
+      ...controlled.rows[0],
+      value: 4 - i,
+      sample: {
+        ...sample,
+        performances: 4 - i,
+        start_date: "2025-" + month + "-01",
+        end_date: "2025-" + month + "-09",
+      },
+    })),
+  };
+  const { container, rerender } = render(<GameHeadline result={r} />);
+  expect(container).toHaveTextContent(
+    /2 streaks.*Latest · 3 games.*2025-12-01 to 2025-12-09.*Rebounds ≥ 10.*Min. 2 games/,
+  );
+  expect(container).not.toHaveTextContent(/active|current|longest|groups/i);
+  expect(exportEvidence(r).grid.rows[0][0]).toMatch(/2025-11-01 to 2025-11-09/);
+  rerender(<GameHeadline result={{ ...r, has_more: true, group_count: 12 }} />);
+  expect(container).toHaveTextContent("12 streaks");
+  expect(container).not.toHaveTextContent("Latest");
+});
+
+function partialBoard(): GameResult {
+  const proof = {
+    ...fixture.rows[3].evidence!,
+    verified_rank: 1,
+    verified_tied: 1,
+    position_complete: true,
+    ties_complete: true,
+    rank_range: null,
+    uncertain_measures: ["total_pts"],
+    value_ranges: { total_pts: [565, 757] as [number, number] },
+  };
+  return {
+    ...fixture,
+    request: { ...fixture.request, calculation: "total" },
+    unit: "PTS",
+    display_complete: false,
+    rank_complete: false,
+    membership_complete: false,
+    possible_entrants: ["Other player"],
+    additional_possible_groups: 1,
+    rows: [
+      {
+        ...fixture.rows[0],
+        player_name: "Sample leader",
+        value: 565,
+        evidence: proof,
+      },
+      ...fixture.rows.slice(1),
+    ],
+  };
+}
+it("separates a certain first place from a possible total, the remaining ranks and missing entrants", () => {
+  const r = partialBoard();
+  const { container, rerender } = render(<GameHeadline result={r} />);
+  for (const card of [container, copyCard(container)]) {
+    expect(card).toHaveTextContent(
+      /First place confirmed.*Sample leader.*565–757 PTS.*verified games.*Partial coverage.*Other player/,
+    );
+    expect(card).not.toHaveTextContent(/565 PTS|4 groups/);
+  }
+  expect(exportEvidence(r).grid.rows[0]).toContain("Possible 565–757");
+  r.rows[0].evidence!.value_ranges = {};
+  rerender(<GameHeadline result={r} />);
+  expect(container).toHaveTextContent(/First place confirmed.*PTS unresolved/);
+  expect(container).not.toHaveTextContent("565");
+});
+it.each([
+  "position_complete",
+  "eligibility_complete",
+  "membership_complete",
+  "ties_complete",
+] as const)("withholds first place without %s", (key) => {
+  const r = partialBoard();
+  r.rows[0].evidence![key] = false;
+  const { container } = render(<GameHeadline result={r} />);
+  expect(container).toHaveTextContent(
+    /Partial coverage.*PTS by player.*unresolved.*Other player/,
+  );
+  expect(container).not.toHaveTextContent(
+    /First place confirmed|Sample leader|565/,
+  );
+});
+it("keeps a confirmed tie and percentage ranges even when alternative values round alike", () => {
+  const r = partialBoard();
+  r.request = { ...r.request, metric: "fg_pct", calculation: "rate" };
+  r.unit = "FG%";
+  r.rows.slice(0, 2).forEach((row) => {
+    row.evidence = {
+      ...r.rows[0].evidence!,
+      verified_tied: 2,
+      uncertain_measures: ["fg_pct"],
+      value_ranges: { fg_pct: [0.51, 0.5100001] },
+    };
+  });
+  const { container } = render(<GameHeadline result={r} />);
+  expect(container).toHaveTextContent(
+    /2 tied for first.*Sample leader.*51%–51\.00001.*%.*Émile/,
+  );
+});
+it("shows the best or worst returned performance and game outcome, keeping cutoff ties separate", () => {
+  const r: GameResult = {
+    ...controlled,
+    request: {
+      ...controlled.request,
+      rank: "asc",
+      limit: 3,
+      include_ties: true,
+      metric: "ast",
+      calculation: "total",
+      group_by: ["player", "game"],
+    },
+    unit: "AST",
+    group_count: 4,
+    extra_ties: 1,
+    rows: fixture.rows.map((row, i) => ({
+      ...row,
+      player_id: 10,
+      player_name: "First",
+      value: i + 1,
+      rank: i < 3 ? i + 1 : 3,
+      evidence: undefined,
+      group: { game: 123 + i, opponent: 1610612738 },
+      sample: {
+        ...sample,
+        start_date: "2025-11-01",
+        end_date: "2025-11-01",
+        performances: 1,
+        wins: 0,
+        losses: 1,
+      },
+    })),
+  };
+  const { container } = render(<GameHeadline result={r} />);
+  expect(container).toHaveTextContent(
+    /Lowest single game.*1 AST.*First.*2025-11-01 vs BOS · Loss.*Through rank 3 including ties/,
+  );
+  expect(container).not.toHaveTextContent(/tied for first|2 tied/);
 });
