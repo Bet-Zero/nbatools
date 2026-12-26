@@ -1,8 +1,9 @@
 import type { GameStage, StudyResult, StudyRow } from "../../api/study";
 import { amount, plural } from "../../lib/resultDisplay";
 import { describeStep } from "../../lib/search";
-import { floorLabels } from "../../lib/statLines";
+import { aggregateThreshold, floorLabels } from "../../lib/statLines";
 import { modes } from "../../lib/studies";
+import { confirmedFirst } from "./groupFinding";
 import { labels } from "./split";
 import { studyLabel, studyMeasures, studyValue } from "./studyCard";
 import type { StudyStory } from "./studyStory";
@@ -127,6 +128,98 @@ function restricted(s: GameStage) {
     s.grid ||
     (s.basis && s.basis !== "game")
   );
+}
+
+// Ranking players or teams changes the question, not the order of the
+// clock and its filters. Keep the qualifying measures in the table.
+export function windowLeader(
+  r: StudyResult,
+  s: GameStage,
+): StudyStory | undefined {
+  const { rank, window: w, having = [], minimums = [] } = s;
+  const subject = s.subject ?? "player";
+  if (
+    !rank ||
+    !w ||
+    rank.focus_id ||
+    rank.within?.length ||
+    rank.percentile ||
+    rank.weight ||
+    r.request.stages.length !== 1 ||
+    r.offset ||
+    !r.membership_complete ||
+    !r.rank_complete ||
+    r.additional_possible_groups ||
+    s.member ||
+    s.compute?.length ||
+    s.player_ids?.length ||
+    s.team_ids?.length ||
+    s.by?.join() !== subject ||
+    restricted({ ...s, rank: undefined, having: [] }) ||
+    minimums.some((m) => m.by.join() !== subject || !floorLabels[m.stat])
+  )
+    return;
+  const order = selection(s);
+  const key = rank.column;
+  const column = r.columns[key];
+  const tests = having.map(aggregateThreshold);
+  if (
+    !order ||
+    !column ||
+    !/^(avg|total)_/.test(key) ||
+    tests.some((t) => !t) ||
+    s.measures.some((m) => m !== key && !having.some((t) => t.column === m))
+  )
+    return;
+  const first = (r.leaders ?? r.rows).filter((x) => x.rank === 1);
+  const [row] = first;
+  if (
+    first.length !== 1 ||
+    row.tied !== 1 ||
+    !confirmedFirst(row.evidence) ||
+    row.evidence.verified_tied !== 1 ||
+    row.evidence.uncertain_measures.length ||
+    row.missing.length ||
+    !row.labels[subject] ||
+    !Number.isFinite(row.values[key])
+  )
+    return;
+  const { games, slots } = row.values;
+  const period = dates(row.values);
+  if (
+    !period ||
+    typeof games !== "number" ||
+    games <= 0 ||
+    typeof slots !== "number"
+  )
+    return;
+  const unit = key.startsWith("avg_")
+    ? (labels[key.slice(4)] ?? column.unit)
+    : column.unit;
+  return {
+    identity: row,
+    heading:
+      (rank.order === "asc" ? "Lowest " : "Highest ") + unit + " · " + order,
+    value: studyValue(r, row, key),
+    unit,
+    sample: [plural(games, "game"), period].join(" · "),
+    conditions: [
+      ...minimums.map((m) => amount(m.minimum) + "+ " + floorLabels[m.stat]),
+      ...tests,
+      rank.top
+        ? "Through rank " + rank.top + " including ties"
+        : plural(r.group_count, "qualifying " + subject),
+      slots !== w.size && amount(slots) + " of " + w.size + " available",
+      r.notes.some((n) => n.startsWith("Windows shorter than ")) &&
+        "Shorter samples included",
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    sentence: r.complete
+      ? ""
+      : "Partial coverage · First place confirmed · Other results may change",
+    tableTitle: unit + " rankings",
+  };
 }
 
 // A team share uses the entire club sample. Do not imply that the

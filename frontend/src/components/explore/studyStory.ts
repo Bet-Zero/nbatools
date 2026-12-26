@@ -1,4 +1,4 @@
-import { ratingOpponents } from "./studySample";
+import { ratingOpponents, windowLeader } from "./studySample";
 import { individualStory } from "./individualStory";
 import { missedGames } from "../../lib/missedGames";
 import { playerCount } from "../../lib/playerCount";
@@ -602,7 +602,9 @@ export function studyStory(r: StudyResult): StudyStory | undefined {
   const individual = individualStory(r);
   if (individual) return individual;
   if (stage.kind === "games")
-    return milestone(r, stage) ?? periodLeader(r, stage);
+    return (
+      windowLeader(r, stage) ?? milestone(r, stage) ?? periodLeader(r, stage)
+    );
 }
 
 export function studyEvidenceTitle(r: StudyResult) {

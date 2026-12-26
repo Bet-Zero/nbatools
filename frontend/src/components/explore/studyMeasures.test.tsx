@@ -399,3 +399,54 @@ it("keeps the full rate and formats the weighted denominator identically in a ca
   delete row.evidence.rate_ranges;
   expect(rateLabels(row, "ts_pct")).toEqual(["0", null]);
 });
+
+it("ranks a scoped average without treating cumulative cutoffs as co-headlines", () => {
+  const { r, stage, row } = sample();
+  delete stage.player_ids;
+  stage.rank = { column: "avg_pts", order: "desc" };
+  stage.measures.push("total_minutes");
+  stage.having = [{ column: "total_minutes", op: "ge", value: 150 }];
+  stage.window!.after = [{ wl: "W" }];
+  row.values.games = 7;
+  row.values.total_minutes = 206;
+  r.columns.total_minutes = rate().r.columns.total_minutes;
+  r.group_count = 84;
+  r.rank_complete = true;
+  r.notes = [
+    "Windows shorter than 10 positions are included with the observed size.",
+  ];
+  row.rank = row.tied = 1;
+  Object.assign(row.evidence, {
+    verified_rank: 1,
+    verified_tied: 1,
+    position_complete: true,
+    ties_complete: true,
+  });
+  const { container } = render(
+    <StudyHeadline result={r} wording="Highest scoring average" />,
+  );
+  for (const card of [container, copyCard(container)]) {
+    expect(card).toHaveTextContent("Highest PPG · First 10 games → Wins");
+    expect(card).toHaveTextContent(/Rae Hill.*27\.7.*7 games.*Oct.*Nov/);
+    expect(card).toHaveTextContent(
+      "150+ total minutes · 84 qualifying players · Shorter samples included",
+    );
+    expect(card).not.toHaveTextContent(/206|Clock positions/);
+  }
+  stage.steps = [{ venue: "away" }];
+  delete stage.window!.after;
+  stage.rank.order = "asc";
+  r.complete = false;
+  expect(planStudy(r).story).toMatchObject({
+    heading: "Lowest PPG · First 10 road games",
+    sentence: expect.stringContaining("First place confirmed"),
+  });
+  row.evidence.ties_complete = false;
+  expect(planStudy(r).story).toBeUndefined();
+  row.evidence.ties_complete = true;
+  row.evidence.uncertain_measures = ["avg_pts"];
+  expect(planStudy(r).story).toBeUndefined();
+  row.evidence.uncertain_measures = [];
+  stage.opponent_ids = [7];
+  expect(planStudy(r).story).toBeUndefined();
+});
