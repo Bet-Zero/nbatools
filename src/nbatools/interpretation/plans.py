@@ -313,12 +313,13 @@ def ranked_boxes(request, *, focus=None):
     return StudyRequest(version="2", stages=[stage])
 
 
-def first_games(request, steps, cut, *, career=False, measures=None):
+def first_games(request, steps, cut, *, career=False, measures=None, distinct=False):
     """Keep the qualifying games on one side of the cut and later tests on the other."""
     metric = request.metric
     columns = measures or {
         "record": ["wins", "losses", "win_pct"],
         "count": ["games"],
+        "distinct_players": ["games"],
         "total": [f"total_{metric}"],
         "average": [f"avg_{metric}"],
         "rate": [metric],
@@ -330,7 +331,11 @@ def first_games(request, steps, cut, *, career=False, measures=None):
             columns.append(value)
     if not columns or not set(columns) <= GAME_MEASURES.keys():
         raise Unsupported("Choose a box measure, game count or record for the first games.")
-    by = list(request.groups)
+    # A first-N sample belongs to each subject, even when the final
+    # answer is a single count across the league.
+    if distinct and (request.limit or request.groups not in ((), (request.subject,))):
+        raise Clarification("Count qualifying subjects overall or within each group?")
+    by = [request.subject] if distinct else list(request.groups)
     if request.calculation == "games" and "game" not in by:
         by.append("game")
     floor_by = [request.subject] + (["season"] if "season" in by else [])
@@ -345,8 +350,10 @@ def first_games(request, steps, cut, *, career=False, measures=None):
         steps=steps[:cut],
         window=dict(mode="first", size=steps[cut]["first"], reset=reset, after=steps[cut + 1 :]),
         minimums=minimums,
-        rank=_rank(request, columns[-1]),
+        rank=None if distinct else _rank(request, columns[-1]),
     )
+    if distinct:
+        return StudyRequest(version="2", stages=[stage, distinct_count("opening", request.subject)])
     return StudyRequest(version="2", stages=[stage])
 
 

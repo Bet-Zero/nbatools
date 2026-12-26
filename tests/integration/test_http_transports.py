@@ -551,6 +551,30 @@ def test_box_scope_and_batch_limits_across_transports(restored_data, monkeypatch
 
 
 @pytest.mark.needs_data
+def test_qualified_rate_round_trip_and_sample_edits(restored_data, monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    path = "/structured-query"
+    words = "Best 3P% 2025-26 in wins minimum 12 games and 4 attempts per game"
+    preview = both(path, {"interpret": words})
+    request = preview["request"]
+    assert request["steps"] == [{"wl": "W"}] and not request.get("min_attempts")
+    assert request["analysis"]["having"] == [{"column": "avg_fg3a", "op": "ge", "value": 4}]
+    assert request["analysis"]["minimums"] == [{"stat": "games", "by": ["player"], "minimum": 12}]
+    assert preview["generation"] == restored_data.name
+    edit = both(path, {"previous": request, "interpret": "In losses instead"})
+    assert edit["request"] == request | {"steps": [{"wl": "L"}]}
+    page = dict(request=edit["request"], generation=edit["generation"], page_size=4)
+    result = both(path, page)["result"]
+    direct = both("/query", {"query": words.replace("wins", "losses"), "page_size": 4})["result"]
+    for key in ("rows", "request", "generation", "complete", "group_count"):
+        assert direct[key] == result[key]
+    assert len(result["rows"]) == 4
+    assert both(path, page | {"generation": "old"}, 409)["error"] == "generation_changed"
+
+
+@pytest.mark.needs_data
 def test_paired_drill_is_one_bounded_page_across_adapters(restored_data, monkeypatch):
     from nbatools.http.admission_control import AdmissionController
 

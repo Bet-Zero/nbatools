@@ -519,8 +519,11 @@ def _read_line(text, *, game_ids=None, attributes=None, game_filters=None, quali
             unit = "total" if word.startswith("total") else "average"
             if pending and pending != unit:
                 raise Clarification("Choose a total or a per-game average for each measure.")
+            # Repeating the same unit ("averaged 15 points and 8 rebounds
+            # per game") does not reset the shared comparison.
+            if mode != unit:
+                inherited = None
             mode = pending = unit
-            inherited = None
         elif word in METRICS:
             _check_unit(word, pending)
             if word in PER_GAME:

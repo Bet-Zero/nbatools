@@ -251,9 +251,24 @@ selected games. “Minimum 30 MPG” tests the average. “In games with 30+
 minutes” filters individual appearances first. Games and minutes minimums
 must both hold. A verified short appearance with a rounded zero can settle
 a minute cutoff when both time bounds agree. Its exact duration remains
-unavailable. Season milestones such as 100 steals or 500 rebounds and
-300 assists use totals over the same sample. “How many players” counts
-distinct qualifiers after all tests. Specify “in a game” for a box score.
+unavailable. A named player's minutes condition without a leaderboard
+can select individual appearances, as in “PPG with 35+ minutes.”
+
+“In a game,” “total” and “per game” take precedence. With no stated unit,
+ordinary box lines such as 5 steals and 5 blocks must occur together in one
+game. Season milestones such as 500 rebounds and 300 assists test totals
+over the same sample. “How many players” counts distinct qualifiers after
+all tests. “How many performances” counts every matching appearance.
+For unmarked milestones, Search compares amounts to typical large games
+for the subject and statistic, using a fixed reference from 2015–16 through
+2024–25. This supplies context only. Search asks about borderline amounts
+and accepts explicit cutoffs even when no game qualifies.
+
+For 3P%, “minimum 5 attempts” tests total three-point attempts. “Minimum
+5 attempts per game” divides attempts by all selected appearances, including
+games with no attempts. “In games with 5+ attempts” filters games before
+pooling makes and attempts. In “minimum 50 games, 20 points and 5 assists
+per game,” the last two requirements are averages over the same games.
 
 A season shooting cutoff tests pooled makes divided by pooled attempts. A game cutoff
 tests each box. Bare positive box thresholds and paired box differences

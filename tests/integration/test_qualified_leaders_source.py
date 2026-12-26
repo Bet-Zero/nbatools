@@ -10,6 +10,7 @@ import pytest
 
 from nbatools.data.seasons import request_calendar
 from nbatools.http.search import run_search
+from nbatools.interpretation.qualification import _GAME_SCALE
 from tests.integration.source_appearances import KEY, appearances
 
 pytestmark = pytest.mark.needs_data
@@ -62,11 +63,29 @@ def boxes(restored_data):
 @pytest.fixture(scope="module")
 def totals(boxes):
     player = boxes.groupby("player_id")
-    summary = player[["pts", "stl", "blk", "ast", "reb", "fga", "fta", "clock", "upper"]].sum()
+    fields = ["pts", "stl", "blk", "ast", "reb", "fga", "fta", "fg3a", "fgm", "ftm", "fg3m"]
+    summary = player[[*fields, "clock", "upper"]].sum()
     optional = summary.index.map(lambda pid: boxes.attrs["optional"][pid])
     return summary.assign(
         games=player.size(), possible=player.size() + optional, upper=summary.upper + optional
     )
+
+
+def test_unmarked_achievement_reference_is_reproducible(restored_data):
+    # Fixed language reference, independent of the target season or current leaders.
+    for index, subject in enumerate(("player", "team")):
+        folder = restored_data / "raw" / f"{subject}_game_stats"
+        logs = pd.concat(
+            pd.read_csv(
+                folder / f"{year}-{(year + 1) % 100:02d}_regular_season.csv",
+                usecols=list(_GAME_SCALE),
+            )
+            for year in range(2015, 2025)
+        )
+        if subject == "player":
+            logs = logs[logs.minutes > 0]
+        reference = logs.where(logs > 0).quantile(0.995).round()
+        assert reference.to_dict() == {stat: pair[index] for stat, pair in _GAME_SCALE.items()}
 
 
 @pytest.mark.parametrize(
@@ -147,6 +166,103 @@ def test_cumulative_milestones_and_population(totals):
     }
 
 
+def test_subjects_performances_and_season_totals(boxes, totals):
+    for label, stat, floor in (("rebounds", "reb", 20), ("blocks", "blk", 5)):
+        games = boxes[boxes[stat] >= floor]
+        subjects = search(f"How many players had {floor} {label} in 2025-26?")
+        (row,) = subjects["rows"]
+        assert row["value"] == games.player_id.nunique() < len(games)
+        assert row["sample"]["performances"] == len(games)
+        assert set(map(int, row["game_ids"])) == set(games.game_id)
+        listing = search(f"Players with {floor}+ {label} in 2025-26")
+        assert {r["player_id"]: r["value"] for r in pages(listing)} == (
+            games.player_id.value_counts().to_dict()
+        )
+    both = boxes[(boxes.stl >= 5) & (boxes.blk >= 5)]
+    paired = search("Players with 5+ steals and 5+ blocks in 2025-26")
+    assert {(r["player_id"], int(g)) for r in pages(paired) for g in r["game_ids"]} == set(
+        zip(both.player_id, both.game_id, strict=True)
+    )
+    cumulative = search("Who had 50 steals in 2025-26?")
+    assert {r["player_id"]: r["value"] for r in pages(cumulative)} == (
+        totals.stl[totals.stl >= 50].to_dict()
+    )
+    empty = search("How many players had 50 steals in a game in 2025–26?")
+    assert empty["complete"] and not empty["rows"] and not boxes.stl.ge(50).any()
+
+
+def test_minutes_as_a_game_filter_keep_uncertain_clocks(boxes):
+    sample = boxes[boxes.player_name == "Nikola Jokić"]
+    exact = sample.source_minutes.gt(0) & (sample.minutes - sample.source_minutes).abs().lt(1)
+    definite = sample.clock - (~exact).astype(int) >= 35
+    possible = sample.clock + (~exact).astype(int) >= 35
+    result = search("Jokic PPG 2025-26 minimum 35 minutes")
+    assert result["excluded"] == (possible & ~definite).sum()
+    assert result["complete"] == definite.equals(possible)
+    (row,) = result["rows"]
+    assert row["value"] == sample.pts[definite].mean()
+    assert set(map(int, row["game_ids"])) == set(sample.game_id[definite])
+
+
+@pytest.mark.parametrize(
+    "rate,shot,games,minutes,attempts",
+    [
+        ("3P%", "fg3", 1, 0, 5),
+        ("3P%", "fg3", 50, 0, 5),
+        ("3P%", "fg3", 1, 1500, 5),
+        ("FG%", "fg", 50, 0, 10),
+        ("FT%", "ft", 40, 0, 5),
+    ],
+)
+def test_volume_checks_all_appearances_before_ranking(totals, rate, shot, games, minutes, attempts):
+    made, taken = shot + "m", shot + "a"
+    prefix = f"{games} games and " if games > 1 else f"{minutes} minutes and " if minutes else ""
+    unit = "attempts" if shot == "fg3" else taken.upper()
+    board = search(f"Best {rate} in 2025–26 minimum {prefix}{attempts} {unit} per game")
+    eligible = totals[
+        (totals.games >= games)
+        & (totals.clock >= minutes)
+        & (totals[taken] >= attempts * totals.games)
+    ]
+    assert board["complete"] and board["group_count"] == len(eligible)
+    rows = list(pages(board))
+    assert {r["player_id"] for r in rows} == set(eligible.index)
+    fractions = []
+    for row in rows:
+        line = eligible.loc[row["player_id"]]
+        score = Fraction(int(line[made]), int(line[taken]))
+        assert row["value"] == float(score)
+        assert row["rate_inputs"][shot + "_pct"] == [line[made], line[taken]]
+        assert row["sample"]["games"] == line.games
+        assert row["values"]["avg_" + taken] == line[taken] / line.games
+        fractions.append(score)
+    assert fractions == sorted(fractions, reverse=True)
+
+
+def test_shared_average_qualifies_both_columns(totals):
+    result = search("Highest TS% 2025-26 minimum 20 points and five assists per game")
+    eligible = totals[(totals.pts >= 20 * totals.games) & (totals.ast >= 5 * totals.games)]
+    assert result["complete"] and result["group_count"] == len(eligible)
+    rows = list(pages(result))
+    assert {r["player_id"] for r in rows} == set(eligible.index)
+    for row in rows:
+        line = eligible.loc[row["player_id"]]
+        assert row["values"]["avg_pts"] == line.pts / line.games
+        assert row["values"]["avg_ast"] == line.ast / line.games
+        assert row["value"] == pytest.approx(25 * line.pts / (50 * line.fga + 22 * line.fta))
+
+
+def test_filtering_attempts_rebuilds_the_shooting_sample(boxes):
+    shots = boxes[(boxes.fg3a >= 5) & ~boxes.won]
+    expected = shots.groupby("player_id").filter(lambda g: len(g) >= 12).groupby("player_id")
+    board = search("Best 3P% in losses with 5+ attempts in at least 12 games in 2025-26")
+    assert board["group_count"] == expected.ngroups
+    for row in board["rows"]:
+        group = expected.get_group(row["player_id"])
+        assert row["value"] == group.fg3m.sum() / group.fg3a.sum()
+        assert set(map(int, row["game_ids"])) == set(group.game_id)
+
+
 def test_qualifying_averages_are_not_box_conditions(boxes, totals):
     leaderboard = search("Who led the league in average rebounds with 5+ APG in 2025-26?")
     selected = totals[totals.ast >= 5 * totals.games]
@@ -167,11 +283,25 @@ def test_team_games_and_team_milestones(restored_data):
     once = search("How many teams had 40 assists in a single game in 2025-26?")
     matches = teams[teams.ast >= 40]
     assert once["rows"][0]["values"]["teams"] == matches.team_id.nunique() < len(matches)
+    scored = search("How many teams scored 150 points in 2025-26?")
+    assert scored["rows"][0]["values"]["teams"] == teams[teams.pts >= 150].team_id.nunique()
+    scores = teams.set_index(["game_id", "team_id"]).pts
+    against = teams.set_index(["game_id", "opponent_team_id"]).index.map(scores)
+    wins = teams[(teams.pts >= 120) & (teams.pts > against)]
+    ranked = search("Most team wins with at least 120 points 2025-26")
+    assert {
+        r["team_id"]: r["value"] for r in pages(ranked)
+    } == wins.team_id.value_counts().to_dict()
+    first = teams.sort_values(["game_date", "game_id"]).groupby("team_id").head(10)
+    count = search("How many teams scored 130 points in their first 10 games in 2025-26?")
+    assert count["rows"][0]["values"]["teams"] == first[first.pts >= 130].team_id.nunique()
 
 
 def test_qualify_the_window_after_applying_its_outcome_filter(boxes):
     ordered = boxes.sort_values(["game_date", "game_id"])
     opening = ordered.groupby("player_id").head(10)
+    count = search("How many players had 4 blocks in their first 10 games in 2025-26?")
+    assert count["rows"][0]["values"]["players"] == opening[opening.blk >= 4].player_id.nunique()
     first_wins = ordered[ordered.won].groupby("player_id").head(10)
     sizes = []
     for words, sample in (

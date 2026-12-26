@@ -96,8 +96,8 @@ _CONDITION = re.compile(
 _MINIMUM = r"(?:min(?:imum)?(?: of)?|at least)"
 _GAMES = r"(?:(?:such|qualifying|matching) )?(?:games?|appearances?|gp|meetings?)\b"
 _ATTEMPTS = r"(?:attempts|fga|fg3a|fta)\b"
-_VOLUME = rf"\d+ (?:{_GAMES}|{_ATTEMPTS}|(?:total )?{STAT}(?: per game)?\b)(?: played)?"
-_COORDINATED = re.compile(rf"\b{_MINIMUM} ({_VOLUME}(?: (?:and|&) {_VOLUME})+)")
+_VOLUME = rf"\d+(?:\.\d+)? (?:{_GAMES}|(?:total )?(?:attempts|{STAT})\b(?: per game)?)(?: played)?"
+_COORDINATED = re.compile(rf"\b{_MINIMUM} ({_VOLUME}(?: (?:(?:and|&) )?{_VOLUME})+)")
 _GAME_FLOOR = re.compile(
     rf"\b{_MINIMUM} (\d+) {_GAMES}|"
     rf"\b(\d+)(?:\+| or more) {_GAMES}|"
@@ -108,6 +108,7 @@ _ATTEMPT_FLOOR = re.compile(
     rf"\b{_MINIMUM} (\d+) ({_ATTEMPTS})|"
     rf"\b(\d+)\+ ({_ATTEMPTS})"
 )
+WINDOW_WITH = re.compile(r"\b(?:last|first|past) \d+ games with(?: a)?$")
 
 
 def allowed_measure(text: str):
@@ -294,7 +295,7 @@ def canonicalize(text: str) -> str:
     )
     text = re.sub(r"\bfta\s*/\s*fga\b", "fta/fga", text)
     # Fold the shot type before matching shorter phrases like 'field goal'.
-    text = re.sub(r"\b3 ?pt (?=field goals?\b|fg%|shooting\b)", "3 point ", text)
+    text = re.sub(r"\b3 ?pt (?=field goals?\b|attempts\b|fg%|shooting\b)", "3 point ", text)
     text = _ALIASES.sub(lambda m: ALIASES[m[0]], text)
     text = re.sub(
         r"\b(?:shoots?|shot) (?:the )?(?=(?:best|worst|highest|lowest) (?:fg|fg3|ft|efg|ts)_pct\b)",
@@ -302,14 +303,17 @@ def canonicalize(text: str) -> str:
         text,
     )
     text = re.sub(
-        rf"\b({STAT}) (?:in )?totals?(?= (?:and|without|with|in|on|for|during|against)\b|$)",
+        rf"\b({STAT}|attempts) (?:in )?totals?"
+        r"(?= (?:and|without|with|in|on|for|during|against)\b|$)",
         r"total \1",
         text,
     )
     # Expand slash units only on a recognized field. In particular FTA/FGA
     # and assist-to-turnover ratios must stay intact.
     return re.sub(
-        rf"\b({STAT})\s*(?:/\s*(?:g|game)| per (?:appearance|contest))\b", r"\1 per game", text
+        rf"\b({STAT}|attempts)\s*(?:/\s*(?:g|game)| per (?:appearance|contest))\b",
+        r"\1 per game",
+        text,
     )
 
 
@@ -368,9 +372,14 @@ def expand_minimums(text: str):
     def shared(m):
         # A pair of box conditions such as "at least 5 FTA and 9 FGA"
         # has no sample-size cue.
-        if not re.search(_GAMES, m[1]) and not m[0].startswith("min"):
+        if not (re.search(_GAMES, m[1]) or m[0].startswith("min") or " per game" in m[1]):
             return m[0]
-        return "minimum " + re.sub(" (?:and|&) ", " minimum ", m[1])
+        if re.search(
+            r"\b(?:games with|record with|when|where)(?: a)?$",
+            text[: m.start()].rstrip(),
+        ) and not re.search(_GAMES, m[1]):
+            return m[0]
+        return " ".join(f"minimum {v[0]}" for v in re.finditer(_VOLUME, m[1]))
 
     return _COORDINATED.sub(shared, text)
 
@@ -393,8 +402,18 @@ def extract_attempt_floor(text: str):
     def floor(m):
         first, unit, second, other = m.groups()
         basis = unit or other
+        before, after = text[: m.start()].rstrip(), text[m.end() :]
+        # This path can express only total attempts. Never strip the
+        # number and leave a rate unit to modify the ranked statistic.
+        if re.match(r" (?:per|a) (?:game|appearance|contest)\b", after):
+            raise Clarification("Which shooting rate should use the per-game attempt minimum?")
+        game = re.search(r"\b(?:when|where|games? with)(?: a)?$", before)
+        if (game and not (m[0].startswith("min") and WINDOW_WITH.search(before))) or re.match(
+            r" in (?:a |1 )?(?:single )?game\b", after
+        ):
+            return m[0]
         if not (m[0].startswith("min") or basis == "attempts"):
-            if not has_rate or re.search(r"\b(?:games?|appearances?)\b", text[: m.start()]):
+            if not has_rate or re.search(r"\b(?:games?|appearances?)\b", before):
                 return m[0]
         floors.append((int(first or second), basis))
         return " "

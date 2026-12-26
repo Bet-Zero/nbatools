@@ -303,9 +303,10 @@ def question_words(text: str) -> str:
     text = re.sub(r"\bbench units?\b", "team bench", text)
     text = re.sub(r"\bin a losing (?:effort|game)\b", "in a loss", text)
     text = re.sub(r"\bin a winning (?:effort|game)\b", "in a win", text)
-    text = re.sub(r"\bin any (?:single )?game\b", "in a game", text)
+    text = re.sub(r"\bin (?:any (?:single )?|(?:the )?same )game\b", "in a game", text)
     text = re.sub(
-        r"^how many (\d+)\+? (point|assist|rebound) performances (?:were there|did players have)\b",
+        r"^how many (\d+)\+? (point|assist|rebound|steal|block|turnover) performances "
+        r"(?:were there|did players have)\b",
         r"how many performances \1+ \2s",
         text,
     )

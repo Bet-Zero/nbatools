@@ -9,7 +9,7 @@ from nbatools.data.identity.entity_resolution import player_identity_context, re
 from nbatools.data.player_games import BOX
 from nbatools.data.ratings import RATINGS
 from nbatools.engine import AnalysisRequest, PlayerGameRequest
-from nbatools.engine.models import Presence, walk_conditions
+from nbatools.engine.models import ATTEMPTS, Presence, walk_conditions
 from nbatools.engine.study.models import StudyRequest
 from nbatools.interpretation.calendar import extract_calendar
 from nbatools.interpretation.context import (
@@ -59,7 +59,7 @@ from nbatools.interpretation.plans import (
     role_production,
     verify_meaning,
 )
-from nbatools.interpretation.qualification import sample_requirements
+from nbatools.interpretation.qualification import sample_requirements, team_outcome_threshold
 from nbatools.interpretation.rotations import rotation_question
 from nbatools.interpretation.sequences import extract_sequence, extract_window
 from nbatools.interpretation.splits import split_words
@@ -371,16 +371,9 @@ def _performance_words(text):
 
 def _measurement(text, resolver):
     selection, tests, count = sample_requirements(text)
-    request, notes = _measure(selection, resolver)
+    request, notes = _measure(selection, resolver, tests)
     try:
         if not tests:
-            if (
-                isinstance(request, PlayerGameRequest)
-                and request.subject == "team"
-                and request.calculation == "count"
-                and re.match(r"^how many teams\b", text)
-            ):
-                return count_matching_teams(request), notes
             return request, notes
         request = qualify_boxes(request, tests, count)
     except ValidationError as exc:
@@ -396,11 +389,12 @@ def _measurement(text, resolver):
     return request, (*notes, note)
 
 
-def _measure(text, resolver):
+def _measure(text, resolver, qualifications):
     from nbatools.interpretation.stat_lines import named_columns, stat_line
     from nbatools.interpretation.studies import TOTAL_RATIO, ratio_stage, study_line
 
     slots = _Slots()
+    count_teams = bool(re.match(r"^how many teams\b", text))
     biography = re.fullmatch(r"who (?:is|was) (.+)", text)
     if biography and resolver(biography[1]):
         raise Clarification("Do you want this player's teams, career statistics or game log?")
@@ -705,6 +699,17 @@ def _measure(text, resolver):
         or allowed is not None
         or bool((RATINGS | {"opp_pts", "combined_pts"}).intersection(remaining.split())),
     )
+    if not (
+        scope.team or scope.players or scope.teams or individual or context.players
+    ) and team_outcome_threshold(calendar_input):
+        scope.team = True
+        slots.notes.append("Counting team results. Specify players for individual game thresholds.")
+    if (
+        scope.team
+        and not scope.teams
+        and re.match(r"^how many (?:(?:team|home|road|away) )*(?:wins|losses)\b", calendar_input)
+    ):
+        scope.overall = True
     ranked_games = RANKED_GAMES.search(text)
     game_extreme = game_extreme or bool(ranked_games)
     if scope.roster_rank and window:
@@ -1164,7 +1169,15 @@ def _measure(text, resolver):
         mode = "average"
         slots.notes.append("Allowed per team game. Ask for a total to sum games.")
     if rank and metric in {"fg_pct", "ft_pct", "fg3_pct", "ts_pct", "efg_pct"} and not attempts:
-        slots.notes.append("No attempt minimum was requested. Small samples can lead the ranking.")
+        fields = ("fga", "fta") if metric == "ts_pct" else (ATTEMPTS[metric],)
+        if not any(
+            t["column"] in (f"avg_{k}", f"total_{k}") for t in qualifications for k in fields
+        ) and not any(
+            s.get("stat") in fields and s.get("owner", "subject") == "subject" for s in steps
+        ):
+            slots.notes.append(
+                "No attempt minimum was requested. Small samples can lead the ranking."
+            )
     if mode == "average" and not metric and len(scope.players) == 1 and not rank:
         metric = "pts"
         slots.notes.append("Average interpreted as points per game.")
@@ -1324,7 +1337,16 @@ def _measure(text, resolver):
                 raise Unsupported("Separate the team game window and the role threshold.")
             request = role_production(request, slots.notes, steps)
         elif first_cut is not None:
-            request = first_games(request, steps, first_cut, career=career_window)
+            request = first_games(
+                request,
+                steps,
+                first_cut,
+                career=career_window,
+                distinct=mode == "distinct_players"
+                or (count_teams and scope.team and mode == "count"),
+            )
+        elif count_teams and scope.team and mode == "count":
+            request = count_matching_teams(request)
         elif role_tests:
             request = role_condition(request, role_tests)
         elif (
