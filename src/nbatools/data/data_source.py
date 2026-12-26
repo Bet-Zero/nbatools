@@ -20,9 +20,7 @@ from io import BytesIO
 from pathlib import Path
 from threading import RLock
 from types import MappingProxyType
-from typing import Any
-
-import pandas as pd
+from typing import TYPE_CHECKING, Any
 
 from nbatools.data.development_data import MANIFEST, selected_snapshot
 from nbatools.data.generation_manifest import (
@@ -34,6 +32,9 @@ from nbatools.data.generation_manifest import (
 )
 from nbatools.data.r2_errors import format_client_error, is_not_found
 from nbatools.deadlines import QueryReadTimeout, QueryWorkExpired, remaining_query_work
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 DATA_SOURCE_ENV = "DATA_SOURCE"
 DATA_GENERATION_MANIFEST_ENV = "NBATOOLS_DATA_GENERATION_MANIFEST_SHA256"
@@ -269,6 +270,8 @@ def data_prefetch(paths: Iterable[str | Path]) -> None:
 
 def data_read_csv(path: str | Path, *args: Any, **kwargs: Any) -> pd.DataFrame:
     """Read a CSV from the configured data source."""
+    import pandas as pd
+
     return pd.read_csv(data_path(path), *args, **kwargs)
 
 

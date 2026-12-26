@@ -2,7 +2,6 @@ import time
 from pathlib import Path
 
 import pandas as pd
-from nba_api.stats.endpoints import BoxScoreTraditionalV3
 
 REQUEST_TIMEOUT = 30
 MAX_RETRIES = 5
@@ -181,6 +180,8 @@ def _restrict_to_required_player_keys(
 
 
 def fetch_starter_role_rows_for_game(game_id: int | str) -> pd.DataFrame:
+    from nba_api.stats.endpoints import BoxScoreTraditionalV3
+
     last_err = None
 
     for attempt in range(1, MAX_RETRIES + 1):

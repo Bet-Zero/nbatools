@@ -8,6 +8,7 @@ from pathlib import Path
 from threading import Event
 from time import monotonic
 
+import pandas as pd
 import pytest
 
 from nbatools.data import data_source
@@ -574,7 +575,7 @@ def test_freshness_keeps_one_cache_and_refresh_log_during_rollover(tmp_path, mon
 
     started = Event()
     resume = Event()
-    read_csv = data_source.pd.read_csv
+    read_csv = pd.read_csv
 
     def pause_before_open(path, *args, **kwargs):
         if path == old_path and not started.is_set():
@@ -582,7 +583,7 @@ def test_freshness_keeps_one_cache_and_refresh_log_during_rollover(tmp_path, mon
             assert resume.wait(5)
         return read_csv(path, *args, **kwargs)
 
-    monkeypatch.setattr(data_source.pd, "read_csv", pause_before_open)
+    monkeypatch.setattr(pd, "read_csv", pause_before_open)
     with ThreadPoolExecutor(max_workers=1) as pool:
         pending = pool.submit(freshness_response)
         try:

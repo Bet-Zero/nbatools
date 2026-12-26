@@ -8,10 +8,12 @@ from collections.abc import Callable, Hashable
 from concurrent.futures import Future
 from dataclasses import dataclass
 from threading import RLock
-
-import pandas as pd
+from typing import TYPE_CHECKING
 
 from nbatools.deadlines import QueryWorkExpired, remaining_query_work
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 FRAME_CACHE_MAX_ENTRIES_ENV = "NBATOOLS_FRAME_CACHE_MAX_ENTRIES"
 FRAME_CACHE_MAX_BYTES_ENV = "NBATOOLS_FRAME_CACHE_MAX_BYTES"
@@ -108,6 +110,8 @@ class BoundedDataFrameCache:
                 return self._get_or_load(key, loader, retry_expired_leader=False, retain=retain)
 
         try:
+            import pandas as pd
+
             frame = loader()
             if not isinstance(frame, pd.DataFrame):
                 raise TypeError("DataFrame cache loaders must return pandas DataFrame values")
@@ -185,6 +189,8 @@ def _frame_bytes(frame: pd.DataFrame) -> int:
     An exact deep count visits every string, about 45 ms for one season of
     player games, paid on every load of a frame the cache keeps cycling.
     """
+    import pandas as pd
+
     rows = len(frame)
     step = rows // _SIZE_SAMPLE_ROWS
     if step < 2:
