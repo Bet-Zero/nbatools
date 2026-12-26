@@ -3,9 +3,10 @@ import { groupIdentity as identity } from "../../../lib/groupDisplay";
 import { sortableColumns, type Sorting } from "./sortableColumns";
 import { countData } from "../../../lib/collection";
 import { cutoffNote, rankAnswer } from "../../explore/rankAnswer";
-import { rowArt } from "../../explore/artwork";
+import { rowArt, sampleTeam } from "../../explore/artwork";
 import { shootingRank } from "../../../lib/shooting";
 import { HeroArt } from "../../explore/Art";
+import { planGame, featured } from "../../explore/presentation";
 import { requestedColumns } from "../../explore/boardColumns";
 import catalog from "../../../api/statLines.json";
 import type { ColumnId } from "../../../api/search";
@@ -577,7 +578,14 @@ export default function GameAnswer({
   const rating = ratings.has(metric) && !independent.has(calculation);
   const count = games ? games.length : rows.length;
   const by = groups(request);
-  const group = by.length === 1 ? groupLabels[by[0]] : "Group";
+  const group =
+    by.length === 1
+      ? groupLabels[by[0]]
+      : by.length === 2 &&
+          by[0] === (subject ?? "player") &&
+          (by[1] === "month" || by[1] === "season" || by[1] === "game")
+        ? groupLabels[by[1]]
+        : "Group";
   const ranked =
     request.rank && (complete !== false || rows.some((r) => r.evidence));
   const columns: ResultTableColumn<ResultRow>[] = [];
@@ -717,11 +725,17 @@ export default function GameAnswer({
   }
   const displayColumns = sortableColumns(columns, sorting);
   if (tools) {
+    const focus =
+      request.analysis?.rank_by ?? request.analysis?.measures[0] ?? "value";
+    for (const col of displayColumns) {
+      if (col.key === focus)
+        col.headerClassName = col.cellClassName = styles.feature;
+    }
     const priority = (key: string) => {
       if (key === "rank") return 0;
       if (key === "name") return 1;
       if (key === "performances" || key === "games") return 2;
-      return key === "value" ? 3 : 4;
+      return key === focus ? 3 : 4;
     };
     displayColumns.sort((a, b) => priority(a.key) - priority(b.key));
   }
@@ -1076,21 +1090,75 @@ function rotationTime(result: GameResult, row: ResultRow) {
   );
 }
 
+function GameFinding({
+  result: r,
+  plan,
+}: {
+  result: GameResult;
+  plan: NonNullable<ReturnType<typeof planGame>>;
+}) {
+  const row = r.rows[0];
+  if (plan.kind === "calendar")
+    return (
+      <>
+        <h4>{plan.heading}</h4>
+        {plan.who && <h2>{plan.who}</h2>}
+        <div className="periodValues">
+          {plan.points.map(({ row, label }) => (
+            <div key={label}>
+              <span>{label}</span>{" "}
+              <b>
+                {r.request.metric === "pts" &&
+                r.request.calculation === "average" &&
+                typeof row.value === "number"
+                  ? row.value.toFixed(1)
+                  : valueText(r, row)}
+              </b>
+              <small>
+                {plural(row.sample.performances, rowNoun(r, row.sample))}
+              </small>
+            </div>
+          ))}
+        </div>
+        {plan.detail && <small>{plan.detail}</small>}
+      </>
+    );
+  if (plan.kind === "game")
+    return (
+      <>
+        <h4>{plan.heading}</h4>
+        <div className="researchValue">{headlineValue(r, row, true)}</div>
+        {plan.games.map(({ row, opponent }, i) => (
+          <div className="gameIdentity" key={i}>
+            <b>{row.player_name || row.team_name}</b>{" "}
+            <time>{dateRange(row.sample)}</time>
+            {opponent && " vs " + opponent}
+          </div>
+        ))}
+        {plan.detail && <small>{plan.detail}</small>}
+      </>
+    );
+  return (
+    <>
+      {plan.kind === "streak" && <h4>{plan.heading}</h4>}
+      {plan.who && <h2>{plan.who}</h2>}
+      <div className="researchValue">{headlineValue(r, row, true)}</div>
+      {plan.kind === "measure" ? (
+        <small>{sampleText(r, row.sample, row)}</small>
+      ) : (
+        <small>{dateRange(row.sample)}</small>
+      )}
+    </>
+  );
+}
+
 /** The short form keeps the exact result, relevant scope and the consequence
  * of any uncertainty in the card. Definitions and source notes stay nearby. */
 export function GameHeadline({ result: r }: { result: GameResult }) {
   const q = r.request,
     first = r.rows[0];
   const partial = (r.display_complete ?? r.complete) === false;
-  if (q.split_difference && r.drill == null)
-    return (
-      <>
-        <strong>Difference unavailable</strong>
-        <span className={styles.detail}>
-          {describeScope(q, r.identities)} · Two verified samples are required.
-        </span>
-      </>
-    );
+  const finding = planGame(r);
   const cutoff = partial && cutoffNote(r);
   const peers = q.analysis?.within ?? [];
   const within = peers.length && r.drill == null && !!q.rank;
@@ -1100,6 +1168,7 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
       ? r.rows.filter((x) => x.rank === 1 && placement(r, x).certain)
       : [];
   const lead =
+    !partial &&
     !within &&
     q.analysis &&
     r.rows.find((x) => x.rank === 1 && placement(r, x).certain);
@@ -1133,7 +1202,14 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
       ? first
       : lead;
   const highlighted =
-    single || (period && r.group_count === 1 ? first : undefined);
+    single ||
+    ((period && r.group_count === 1) ||
+    (finding &&
+      (finding.kind !== "calendar" ||
+        (finding.who && sampleTeam(finding.points) && !q.end_season)) &&
+      (finding.kind !== "game" || finding.games.length === 1))
+      ? first
+      : undefined);
   const primary =
     lead && q.analysis?.measures.length === 1 && requestedColumns(r)[0];
   const ranking =
@@ -1164,9 +1240,18 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
               : coverageText(r)}
           </h4>
         )}
-        {q.court_minutes &&
-        first &&
-        (r.group_count === 1 || r.drill != null) ? (
+        {q.split_difference && r.drill == null ? (
+          <>
+            <h2>Difference unavailable</h2>
+            <small>
+              Two verified samples and a measured difference are required.
+            </small>
+          </>
+        ) : finding ? (
+          <GameFinding result={r} plan={finding} />
+        ) : q.court_minutes &&
+          first &&
+          (r.group_count === 1 || r.drill != null) ? (
           <>
             <h4>
               Verified rotations ·{" "}
@@ -1249,11 +1334,13 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
           <>
             <h2>{identity(single)}</h2>
             <div className="multi">
-              {q.analysis.measures.map((k) => (
-                <b key={k}>
-                  {catalog[k].label} {lineValue(single, k)}
-                </b>
-              ))}
+              {featured(requestedColumns(r), false)
+                .map((c) => c.key as ColumnId)
+                .map((k) => (
+                  <b key={k}>
+                    {catalog[k].label} {lineValue(single, k)}
+                  </b>
+                ))}
             </div>
             <small>
               {single.evidence?.sample_complete === false &&
@@ -1287,7 +1374,7 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
           <p className="note">{ranking.scope}</p>
         </>
       ) : (
-        <p>{scope}</p>
+        <p>{finding?.scope ?? scope}</p>
       )}
       {cutoff && <p>{cutoff}</p>}
       {r.possible_entrants?.length ? (

@@ -8,10 +8,17 @@ import { Sheet } from "./Controls";
 import usePresentation from "../../hooks/usePresentation";
 import useGroupTable from "./useGroupTable";
 import { Settings } from "../../hooks/preferences";
-import { studyEvidenceTitle, studyStory } from "./studyStory";
+import { planGame, planStudy } from "./presentation";
+import { studyEvidenceTitle } from "./studyStory";
 import { rankAnswer } from "./rankAnswer";
 import FormatMenu from "./FormatMenu";
-import { useContext, useState, type ReactNode } from "react";
+import { sampleTeam } from "./artwork";
+import {
+  useContext,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import type { Identity, SearchResult, ResolvedRequest } from "../../api/study";
 import type { SearchPage } from "../../api/search";
 import { countData } from "../../lib/collection";
@@ -98,8 +105,13 @@ export default function Research({
       ? { keys: { player: emptyRank.player }, labels: { player: playerName } }
       : focusIdentity;
   const overview = study ? studyIdentities(r, label) : undefined;
+  const plan = "view" in answer ? planStudy(answer, overview) : undefined;
   const summary =
-    study && !english ? studyTitle(r.request, overview, playerName) : wording;
+    study && !english
+      ? plan?.scope && !lookup
+        ? [plan.step, plan.timeframe, plan.scope].filter(Boolean).join(" · ")
+        : studyTitle(r.request, overview, playerName)
+      : wording;
   const show = (k: string) => open(panel === k ? "" : k);
   const close = () => open("");
   const pairEditor = !study && r.request.matchup && (
@@ -119,7 +131,16 @@ export default function Research({
   );
   const nested =
     r.drill != null || (study && r.request.stages.at(-1)?.name !== r.view);
-  const { prefs } = useContext(Settings);
+  const { prefs, accent } = useContext(Settings);
+  const team =
+    "view" in answer
+      ? answer.group_count === 1
+        ? (answer.rows[0]?.context?.team_abbr ?? answer.rows[0]?.labels?.team)
+        : undefined
+      : sampleTeam(answer.rows.map((row) => ({ row })));
+  const colors = {
+    "--ink": accent(typeof team === "string" ? team : undefined),
+  } as CSSProperties;
   const [card, choose] = usePresentation(presentation, "card", prefs.card);
   function tools(definition?: ReactNode) {
     return (
@@ -246,12 +267,13 @@ export default function Research({
               <QuickBoard result={r} apply={apply} edit={edit} cancel={close} />
             )))}
       </div>
-      <div className="layout">
+      <div className="layout" style={colors}>
         <div className="explore">
           <article className={"answerCard researchCard " + card}>
             {"view" in answer ? (
               <StudyHeadline
                 result={answer}
+                plan={plan}
                 wording={summary}
                 playerName={playerName}
                 style={card}
@@ -324,9 +346,10 @@ export default function Research({
                   playerName={playerName}
                   selfContainedCard={
                     "view" in answer
-                      ? !!studyStory(answer)
+                      ? !!plan?.story || !!plan?.scope
                       : answer.drill == null &&
-                        (!!answer.matchup ||
+                        (!!planGame(answer) ||
+                          !!answer.matchup ||
                           !!rankAnswer(answer, answer.unit) ||
                           (!!answer.request.period &&
                             answer.request.calculation === "total" &&

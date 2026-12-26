@@ -377,3 +377,154 @@ it("compares the same metric with a weighted benchmark only when both bases are 
   );
   expect(screen.queryByLabelText("Common scale")).toBeNull();
 });
+
+function frequency(hits: number | null, total: number | null): StudyResult {
+  const stage = {
+    kind: "summary",
+    name: "observations",
+    source: "details",
+    by: ["team"],
+    metrics: [
+      { id: "met", op: "sum", column: "success" },
+      { id: "eligible", op: "sum", column: "included" },
+    ],
+    compute: [{ op: "share", id: "share", args: ["met", "eligible"] }],
+  };
+  const column = { precision: 0, unit: "tests" };
+  return {
+    request: {
+      version: "2",
+      stages: [
+        {
+          name: "details",
+          kind: "games",
+          season: "2025-26",
+          season_type: "Regular Season",
+          by: ["team", "game"],
+          subject: "team",
+          measures: ["total_reb"],
+          steps: [{ venue: "road" }],
+          compute: [
+            {
+              id: "success",
+              op: "count_if",
+              tests: [{ column: "total_reb", op: "ge", value: 45 }],
+            },
+            {
+              id: "included",
+              op: "count_if",
+              tests: [{ column: "games", op: "eq", value: 1 }],
+            },
+          ],
+        },
+        stage,
+      ],
+    },
+    stages: [
+      { name: "details", keys: ["team", "game"] },
+      { name: stage.name, keys: ["team"] },
+    ],
+    view: stage.name,
+    group_count: 1,
+    complete: true,
+    membership_complete: true,
+    columns: {
+      met: { ...column, label: "Matching games" },
+      eligible: { ...column, label: "Eligible games" },
+      share: { label: "Hit rate", unit: "fraction", precision: 2 },
+    },
+    rows: [
+      {
+        keys: { team: 6 },
+        labels: { team: "BOS" },
+        context: {},
+        rate_inputs: {},
+        values: {
+          met: hits,
+          eligible: total,
+          share: hits != null && total ? hits / total : null,
+        },
+        missing: hits == null ? ["met", "share"] : [],
+        evidence: {
+          uncertain_measures: [],
+          value_ranges: {},
+          membership_complete: true,
+          eligibility_complete: true,
+        },
+      },
+    ],
+    notes: [],
+  } as unknown as StudyResult;
+}
+
+it("keeps both frequency counts and the threshold, distinguishing misses, undefined and missing", () => {
+  const { container, rerender } = render(
+    <StudyHeadline result={frequency(0, 7)} wording="Question" />,
+  );
+  expect(container).toHaveTextContent(
+    /0.00% Hit rate.*0 Matching games of 7 Eligible games/,
+  );
+  expect(container).toHaveTextContent("Total rebounds ≥ 45");
+  expect(container).not.toHaveTextContent(
+    /Games = 1|observations|included|success/,
+  );
+  rerender(<StudyHeadline result={frequency(0, 0)} wording="Question" />);
+  expect(container).toHaveTextContent(
+    "No eligible observations · Rate undefined",
+  );
+  expect(container).not.toHaveTextContent("0.00%");
+  rerender(<StudyHeadline result={frequency(null, 7)} wording="Question" />);
+  expect(container).toHaveTextContent("Missing");
+  expect(container).not.toHaveTextContent(/No eligible|0.00%/);
+  const result = frequency(1, 4);
+  result.rows = [];
+  result.group_count = 0;
+  rerender(<StudyHeadline result={result} wording="Question" />);
+  expect(container).toHaveTextContent("No qualifying groups");
+});
+
+it("keeps the live range, possible entrants and qualification next to a provisional focused rank", () => {
+  const r = frequency(1, 4);
+  r.request.stages[1].rank = { column: "share", order: "desc", focus_id: 6 };
+  r.complete = r.rank_complete = false;
+  r.rows[0].evidence.position_complete = false;
+  r.rows[0].evidence.rank_range = [2, 4];
+  r.possible_entrants = [{ ...r.rows[0], labels: { team: "ATL" } }];
+  const { container } = render(<StudyHeadline result={r} wording="Ranking" />);
+  expect(container).toHaveTextContent("Provisional rank 2–4");
+  expect(container).toHaveTextContent("Possible additions include ATL");
+  expect(container).not.toHaveTextContent(/Rank 1|1 team ranked/);
+});
+
+it("retains range edges and denominators and never adds details to their subtotals", () => {
+  const result = frequency(1, 2);
+  const stage = result.request.stages[0];
+  if (stage.kind !== "games") throw new Error("Game source required");
+  stage.measures = ["wins"];
+  stage.compute = [];
+  stage.by = ["team", "outcome"];
+  stage.bands = [{ id: "score", stat: "pts", cuts: [100] }];
+  stage.subtotals = ["outcome"];
+  result.request.stages = [stage];
+  result.view = stage.name;
+  result.columns = {
+    games: { ...result.columns.met, label: "Games", unit: "games" },
+    wins: { ...result.columns.met, label: "Wins", unit: "wins" },
+  };
+  result.rows = [true, false].flatMap((subtotal) =>
+    ["< 100", "≥ 100"].map((score, i) => ({
+      ...result.rows[0],
+      context: { subtotal },
+      keys: { team: 1, score, outcome: subtotal ? "All" : "W" },
+      labels: { team: "BOS", score, outcome: subtotal ? "All" : "W" },
+      values: { wins: 1, games: subtotal ? 5 + i : 1 },
+    })),
+  );
+  result.group_count = result.rows.length;
+  const { container } = render(
+    <StudyHeadline result={result} wording="Details" />,
+  );
+  expect(container).toHaveTextContent(/2 ranges.*< 100.*5 GP.*≥ 100.*6 GP/);
+  expect(container).not.toHaveTextContent("1 GP");
+  expect(evidence(result).grid.rows).toHaveLength(4);
+});

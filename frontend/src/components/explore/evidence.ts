@@ -1,3 +1,4 @@
+import { groupIdentity as identity } from "../../lib/groupDisplay";
 import { attendanceFor } from "../../lib/missedGames";
 import { studyEvidenceTitle } from "./studyStory";
 import { shootingRank } from "../../lib/shooting";
@@ -51,8 +52,6 @@ function position(r: StudyRow | ResultRow, game?: GameResult) {
 }
 const membership = (row: StudyRow | ResultRow) =>
   row.evidence?.membership_complete === false ? " · Membership uncertain" : "";
-const identity = (r: ResultRow) =>
-  r.label || r.player_name || r.team_name || "All";
 
 function studyGrid(data: StudyResult): Grid {
   const sorted = studyColumns(data);
@@ -143,7 +142,9 @@ function studyGrid(data: StudyResult): Grid {
       ...(playerRating ? [{ name: "GP", fixed: true }] : []),
       ...sorted.map((k) => ({
         name:
-          attendance || (shooting && k === shooting.key)
+          attendance ||
+          ["fraction", "tests"].includes(data.columns[k].unit) ||
+          (shooting && k === shooting.key)
             ? studyLabel(data, k)
             : (shooting || stage?.rank?.focus_id) &&
                 k === "games" &&
@@ -266,7 +267,12 @@ function gameGrid(data: GameResult): Grid {
   const team = (id: number) =>
     data.identities?.teams.find((t) => t.id === id)?.abbr || String(id);
   const q = data.request,
-    measures = q.analysis?.measures;
+    measures = q.analysis && [
+      ...new Set([
+        q.analysis.rank_by ?? q.analysis.measures[0],
+        ...q.analysis.measures,
+      ]),
+    ];
   const sample = q.period
     ? "Periods"
     : q.basis === "lineup"

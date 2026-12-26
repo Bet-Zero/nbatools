@@ -63,7 +63,8 @@ function tableHeader(r: StudyResult, k: string, compact: boolean) {
     return { label: abbreviations[label] };
   const redundant =
     unit.toLowerCase() === label.toLowerCase() ||
-    (unit === "fraction" && label.includes("%")) ||
+    unit === "fraction" ||
+    unit === "tests" ||
     (unit.endsWith("/G") && label.endsWith("per game")) ||
     (unit === "date" && label.toLowerCase().includes("date"));
   return {

@@ -235,6 +235,20 @@ it("separates the final outcome, earlier quarter margin, metric and minimum", ()
   }
   r.rows[0].tied = 2;
   expect(studyStory(r)).toBeUndefined();
+  for (const value of [
+    r,
+    { ...r, rows: [], group_count: 0 },
+    { ...r, complete: false, rank_complete: false },
+  ]) {
+    const view = render(
+      <StudyHeadline result={value} wording="Internal stage chain" />,
+    ).container;
+    expect(view).toHaveTextContent("Q2 FG% in losses after losing Q1");
+    expect(view).toHaveTextContent("Minimum 12 field goal attempts in Q2");
+    expect(view).not.toHaveTextContent(/Internal stage chain|had the highest/);
+    if (!value.rows.length)
+      expect(view).toHaveTextContent("No qualifying players");
+  }
 });
 
 it("tells the selected player's story without counting the drill as the whole field", () => {

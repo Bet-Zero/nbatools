@@ -1,4 +1,17 @@
+import type { Identity, StudyResult } from "../../api/study";
+import { studyScope } from "../../lib/studies";
+import {
+  featured as studyMeasures,
+  studyLabel,
+  studyPeriod,
+} from "./studyCard";
+import { linkedPeriod, studyEvidenceTitle, studyStory } from "./studyStory";
+import { poolLabel } from "./studyContext";
 import type { ColumnId, GameResult, ResultRow } from "../../api/search";
+import { chronology } from "../../lib/groupDisplay";
+import { groups, describeScope } from "../../lib/search";
+import { displayUnit, placement } from "../../lib/resultDisplay";
+import { isComplete } from "../../lib/collection";
 import { validDirection } from "../../lib/answerLink";
 import { splitColumns, type Column } from "./boardColumns";
 import {
@@ -252,5 +265,289 @@ export function planBoard(data: GameResult, total: number) {
     multiple,
     canCompare,
     verified,
+  };
+}
+
+/** Keep ordinary questions recognizable when their evidence needs Research.
+ * Specialized incomplete/uncertain cases retain the detailed evidence view. */
+export function planGame(r: GameResult) {
+  const q = r.request,
+    row = r.rows[0],
+    by = groups(q);
+  if (
+    !row ||
+    !r.complete ||
+    r.display_complete === false ||
+    r.membership_complete === false ||
+    r.rank_complete === false ||
+    r.possible_entrants?.length ||
+    r.additional_possible_groups ||
+    r.context_only ||
+    (q.basis && q.basis !== "game") ||
+    q.matchup ||
+    q.court_minutes ||
+    q.split_by_player ||
+    q.analysis ||
+    q.calculation === "games" ||
+    r.rows.some(
+      (x) =>
+        x.evidence &&
+        (!x.evidence.sample_complete ||
+          !x.evidence.membership_complete ||
+          !x.evidence.eligibility_complete ||
+          x.evidence.uncertain_measures.length ||
+          x.evidence.missing?.length),
+    )
+  )
+    return;
+  const who = q.subject === "team" ? row.team_name : row.player_name;
+  const subject = q.subject ?? "player";
+  const identified =
+    !!who &&
+    (q.subject === "team"
+      ? q.team_ids?.length === 1 && q.team_ids[0] === row.team_id
+      : q.player_ids?.length === 1 && q.player_ids[0] === row.player_id);
+  const scope = (kind?: "calendar" | "game" | "streak") =>
+    describeScope(q, r.identities, identified, !identified, kind);
+  const time = chronology(r);
+  if (time && r.rows.length > 1) {
+    const points =
+      time.points.length > 4
+        ? [time.points[0], time.points.at(-1)!]
+        : time.points;
+    return {
+      kind: "calendar" as const,
+      who,
+      scope: scope("calendar"),
+      heading: displayUnit(r) + " by " + time.key,
+      points,
+      detail: [
+        time.points.length > points.length &&
+          "First and last of " + time.points.length + " " + time.key + "s",
+        time.gaps && "Gaps between reported " + time.key + "s",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    };
+  }
+  if (
+    by.some((k) => k === "game") &&
+    by.every((k) => k === subject || k === "game" || k === "opponent") &&
+    q.rank &&
+    !q.sequence &&
+    !q.period &&
+    !r.offset &&
+    (q.limit === 1 || r.group_count === 1) &&
+    row.sample.performances === 1 &&
+    row.sample.start_date &&
+    row.sample.start_date === row.sample.end_date &&
+    placement(r, row).position === 1 &&
+    placement(r, row).certain &&
+    placement(r, row).tiesCertain &&
+    (typeof row.value === "number" ||
+      (r.drill != null && Array.isArray(row.value) && row.value.length === 1))
+  ) {
+    const ties = placement(r, row).tied;
+    const leaders = r.rows.filter((x) => placement(r, x).position === 1);
+    const opponent = (x: ResultRow) => {
+      if (Array.isArray(x.value)) return x.value[0]?.opponent_team_abbr;
+      const id =
+        x.group?.opponent ??
+        (q.opponent_ids?.length === 1 ? q.opponent_ids[0] : undefined);
+      const club = r.identities?.teams.find((t) => t.id === id);
+      return club?.abbr ?? club?.name;
+    };
+    return {
+      kind: "game" as const,
+      who,
+      scope: scope("game"),
+      heading:
+        (q.rank === "asc" ? "Lowest" : "Highest") +
+        " single game" +
+        (ties > 1 ? " · " + ties + " tied" : ""),
+      games: leaders
+        .slice(0, 3)
+        .map((x) => ({ row: x, opponent: opponent(x) })),
+      detail:
+        ties > leaders.length && !q.include_ties
+          ? "Only the selected game is shown."
+          : ties > 3
+            ? "See the table for the full tie."
+            : "",
+    };
+  }
+  if (
+    q.rank ||
+    r.drill != null ||
+    !isComplete(r) ||
+    r.rows.length !== 1 ||
+    by.some((k) => k !== subject) ||
+    !Number.isFinite(row.value)
+  )
+    return;
+  if (q.sequence && !["longest", "current"].includes(q.sequence)) return;
+  if (q.sequence && q.calculation === "count")
+    return {
+      kind: "streak" as const,
+      who,
+      scope: scope("streak"),
+      heading: q.sequence === "longest" ? "Longest streak" : "Current streak",
+    };
+  if (
+    !q.sequence &&
+    [
+      "count",
+      "distinct_players",
+      "distinct_games",
+      "team_games",
+      "wins",
+      "losses",
+    ].includes(q.calculation)
+  )
+    return { kind: "count" as const, who, scope: scope() };
+  if (
+    !q.sequence &&
+    identified &&
+    ["average", "rate", "total", "record"].includes(q.calculation)
+  )
+    return { kind: "measure" as const, who, scope: scope() };
+}
+
+/** Study stories are optional. Conditions describe the sample even if
+ * missing coverage, a tie or a cutoff precludes the richer narrative. */
+export function planStudy(r: StudyResult, overview?: Identity[]) {
+  const stage = r.request.stages.find((s) => s.name === r.view)!;
+  const rank = stage.rank;
+  const share = stage.compute?.find(
+    (c) =>
+      c.op === "share" &&
+      c.args?.length === 2 &&
+      (!rank || rank.column === c.id) &&
+      c.args?.every(
+        (arg) => typeof arg === "string" && r.columns[arg]?.unit === "tests",
+      ),
+  );
+  const unsafe =
+    !r.complete ||
+    !r.membership_complete ||
+    r.rank_complete === false ||
+    !!r.possible_entrants?.length ||
+    !!r.additional_possible_groups ||
+    !!r.withheld?.length;
+  const leaders = unsafe
+    ? []
+    : (r.leaders ?? r.rows).filter(
+        (x) =>
+          x.rank === 1 &&
+          x.evidence.position_complete === true &&
+          x.evidence.ties_complete !== false,
+      );
+  const peers =
+    !rank?.focus_id &&
+    rank?.within?.length &&
+    r.group_count > 1 &&
+    !(stage.kind === "games" && stage.window) &&
+    r.complete &&
+    r.drill == null &&
+    (r.leaders || !(r.offset || r.has_more)) &&
+    leaders.length > 0 &&
+    leaders.length <= 6
+      ? leaders
+      : [];
+  const displayed =
+    r.drill != null || r.group_count === 1 || rank?.focus_id
+      ? r.rows
+      : !rank?.within?.length && rank
+        ? leaders.slice(0, 3)
+        : r.group_count <= 3 && !rank
+          ? r.rows
+          : [];
+  const keys = studyMeasures(r).filter(
+    (k) => !/\.(first_date|last_date|slots)$/.test(k),
+  );
+  const label = !r.membership_complete
+    ? "Qualifying groups may change"
+    : r.rank_complete === false
+      ? "Ranks or ties may change"
+      : r.rank_complete
+        ? "Ranks confirmed · Check marked values"
+        : "Membership confirmed · Check marked values";
+  const sample = poolLabel(r, stage);
+  const band =
+    stage.kind === "games" && stage.bands?.length === 1
+      ? stage.bands[0]
+      : undefined;
+  // A subtotal already represents its detail. Never add it back into a count.
+  const buckets =
+    band && !rank && !unsafe && !r.support && r.drill == null && isComplete(r)
+      ? r.rows.filter(
+          (row) =>
+            stage.kind === "games" &&
+            (!stage.subtotals?.length || row.context.subtotal),
+        )
+      : [];
+  const ranges =
+    band &&
+    buckets.length &&
+    buckets.length <= 5 &&
+    new Set(buckets.map((row) => row.keys[band.id])).size === buckets.length &&
+    buckets.every(
+      (row) =>
+        row.labels[band.id] != null &&
+        row.values.games != null &&
+        !row.evidence.uncertain_measures.length &&
+        !row.missing.includes("games") &&
+        Object.keys(row.keys).every(
+          (k) => k === band.id || row.keys[k] === buckets[0].keys[k],
+        ),
+    )
+      ? { band, rows: buckets }
+      : undefined;
+
+  const link =
+    stage.kind === "games" &&
+    r.columns[rank?.column ?? ""] &&
+    linkedPeriod(r, stage);
+  const step = share
+    ? "Frequency"
+    : rank?.focus_id
+      ? "Ranking"
+      : stage.kind === "match" && stage.mode === "benchmark"
+        ? "Benchmark comparison"
+        : stage.kind === "games" && stage.bands?.length
+          ? "Distribution"
+          : studyEvidenceTitle(r);
+  const scope =
+    link && rank
+      ? [
+          link.period +
+            " " +
+            studyLabel(r, rank.column) +
+            " in " +
+            link.scope +
+            link.relation,
+          link.min && "Minimum " + link.min + " in " + link.period,
+          rank.order === "desc" ? "Highest first" : "Lowest first",
+          rank.top && "Top " + rank.top + " ranks with ties",
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : studyScope(r, overview);
+  const timeframe = studyPeriod(r);
+  return {
+    story: studyStory(r),
+    stage,
+    rank,
+    share,
+    peers,
+    displayed,
+    keys,
+    unsafe,
+    label,
+    sample,
+    step,
+    scope,
+    ranges,
+    timeframe,
   };
 }

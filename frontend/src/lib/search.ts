@@ -357,6 +357,7 @@ export function describeScope(
   names?: Names,
   identified = false,
   includeMeasures = !identified,
+  featured?: "streak" | "calendar" | "game",
 ): string {
   const team = request.subject === "team";
   const by = groups(request);
@@ -404,7 +405,7 @@ export function describeScope(
           : describeStep(step, names, request.period),
       )
       .join(" → "),
-    request.sequence && sequences[request.sequence],
+    featured !== "streak" && request.sequence && sequences[request.sequence],
     request.width &&
       request.width +
         " games · " +
@@ -462,17 +463,19 @@ export function describeScope(
           : request.sequence
             ? " per streak"
             : ""),
-    !request.matchup && request.group_by !== (request.subject ?? "player")
+    !featured &&
+    !request.matchup &&
+    request.group_by !== (request.subject ?? "player")
       ? by.length
         ? "By " + by.map((dim) => dimensions[dim].toLowerCase()).join(" and ")
         : "All matches"
       : "",
-    request.rank
+    featured !== "game" && request.rank
       ? request.rank === "asc"
         ? "Lowest first"
         : "Highest first"
       : "",
-    request.limit
+    featured !== "game" && request.limit
       ? request.include_ties
         ? "Through rank " + request.limit + " including ties"
         : "Display limit " + request.limit

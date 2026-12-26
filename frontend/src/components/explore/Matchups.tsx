@@ -66,36 +66,41 @@ export function MatchupHeadline({ result }: { result: GameResult }) {
                     ? "Combined win rate"
                     : "Win rate"}
             </h2>
+            {!result.complete && (
+              <small>Partial coverage · Verified games only</small>
+            )}
             <div className="heroValue">
               {info.eligible ? (
                 <strong>{pct(result.matched.average)}</strong>
+              ) : result.complete ? (
+                "No eligible games"
               ) : (
-                "No qualifying games"
+                "No verified eligible games"
               )}
             </div>
+            <p className="frequencySample">
+              {!info.eligible ? (
+                <>
+                  No verified games where {club || "one team"} {clause}.
+                </>
+              ) : club ? (
+                <>
+                  {club} won <b>{sample}</b> in which it {clause}.
+                </>
+              ) : (
+                <>
+                  {all ? "The winner " : "The team that "}
+                  {clause}
+                  {all ? " in " : " won "}
+                  <b>{sample}</b>.
+                </>
+              )}
+            </p>
           </>
         )}
       </div>
       {m.kind === "frequency" ? (
         <>
-          <p>
-            {!info.eligible ? (
-              <>
-                No verified games where {club || "one team"} {clause}.
-              </>
-            ) : club ? (
-              <>
-                {club} won <b>{sample}</b> in which it {clause}.
-              </>
-            ) : (
-              <>
-                {all ? "The winner " : "The team that "}
-                {clause}
-                {all ? " in " : " won "}
-                <b>{sample}</b>.
-              </>
-            )}
-          </p>
           <p className="note">
             {amount(info.ties)} tied on {measure(m.stat)}.{" "}
             {all ? "Ties count as misses." : "Ties are excluded."}{" "}

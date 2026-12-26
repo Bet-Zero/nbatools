@@ -56,6 +56,19 @@
   font-size: clamp(22px, 3vw, 36px);
   letter-spacing: var(--tracking-tight);
 }
+:global(.researchValue) .measure {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  font-size: min(2.25rem, 15cqi);
+  color: var(--ink);
+  max-width: 100%;
+}
+:global(.researchValue) .measure .unit {
+  font-size: 0.9375rem;
+  letter-spacing: -0.02em;
+}
 .unit {
   display: inline-block;
   max-width: 100%;
@@ -350,4 +363,10 @@
   :global(.researchEvidence) .answer .head h2 {
     font-size: 1.25rem;
   }
+}
+
+.feature {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+  font-weight: 700;
 }
