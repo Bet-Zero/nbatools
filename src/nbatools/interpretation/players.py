@@ -9,6 +9,7 @@ from nbatools.data.identity.entity_resolution import player_identity_context, re
 from nbatools.data.player_games import BOX
 from nbatools.data.ratings import RATINGS
 from nbatools.engine import AnalysisRequest, PlayerGameRequest
+from nbatools.engine.models import Presence, walk_conditions
 from nbatools.engine.study.models import StudyRequest
 from nbatools.interpretation.calendar import extract_calendar
 from nbatools.interpretation.context import (
@@ -58,6 +59,7 @@ from nbatools.interpretation.plans import (
 )
 from nbatools.interpretation.rotations import rotation_question
 from nbatools.interpretation.sequences import extract_sequence, extract_window
+from nbatools.interpretation.splits import split_words
 from nbatools.interpretation.subjects import (
     RANKED_GAMES,
     direct_ids,
@@ -171,7 +173,26 @@ def interpret(
     """Translate the complete question and report applied defaults without querying statistics."""
     with player_identity_context():
         text = question_words(normalize(query))
+        if len(text.split()) > 128:
+            raise Clarification("Ask a single basketball question.")
+        text, direction = split_words(text)
         request, notes = _translate(text, resolver)
+        if direction:
+            if not isinstance(request, PlayerGameRequest) or not request.split_by_player:
+                raise Clarification("Which player and teammate should I compare?")
+            if re.search(r"\b(?:vs|versus)\b", text) and any(
+                isinstance(step, Presence) and step.side == "opponent"
+                for step in walk_conditions(request.steps)
+            ):
+                raise Clarification("Compare players or filter the split by an opposing player?")
+            try:
+                request = type(request).model_validate(
+                    request.model_dump() | {"split_difference": direction}
+                )
+            except ValidationError as exc:
+                raise Clarification(
+                    "Choose one player and one whole-game average, total or rate for the split."
+                ) from exc
         verify_meaning(text, request)
         return request, notes
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Annotated, ClassVar, Literal, Self
+from typing import Annotated, ClassVar, Literal, Self, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -30,6 +30,13 @@ BoxMetric = Literal[
     "fta",
 ]
 Shooting = Literal["fta_rate", "fg_pct", "fg3_pct", "ft_pct", "efg_pct", "ts_pct"]
+ATTEMPTS = {
+    "fta_rate": "fga",
+    "fg_pct": "fga",
+    "efg_pct": "fga",
+    "ft_pct": "fta",
+    "fg3_pct": "fg3a",
+}
 Advanced = Literal["usg_pct", "ast_pct", "reb_pct", "tov_pct"]
 Metric = (
     BoxMetric
@@ -321,6 +328,9 @@ class PlayerGameRequest(_Input):
     steps: tuple[Condition | Last, ...] = ()
     metric: Metric
     split_by_player: Positive | None = None
+    split_difference: Literal["with_minus_without", "without_minus_with"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     sequence: Literal["longest", "current", "runs", "run_count", "rolling"] | None = None
     width: Positive | None = Field(default=None, le=100)
     overlap: bool = Field(default=True, strict=True)
@@ -370,6 +380,45 @@ class PlayerGameRequest(_Input):
         if self.group_by == "player_venue":
             return ("player", "venue")
         return () if self.group_by == "all" else (self.group_by,)
+
+    @model_validator(mode="after")
+    def check_split_difference(self) -> Self:
+        if "split_difference" not in self.model_fields_set:
+            return self
+        plan = getattr(self, "analysis", None)
+        if (
+            not self.split_difference
+            or not self.split_by_player
+            or self.subject != "player"
+            or len(self.player_ids or ()) != 1
+            or self.split_by_player in self.player_ids
+            or self.groups != ("player",)
+            or self.basis != "game"
+            or self.period
+            or self.sequence
+            or self.rank
+            or self.limit
+            or self.named_sample
+            or (plan and len(plan.measures) != 1)
+            or any(
+                isinstance(step, Presence)
+                and step.player_id in (self.split_by_player, *self.player_ids)
+                for step in walk_conditions(self.steps)
+            )
+        ):
+            raise ValueError("Choose one player and one teammate split over whole games")
+        if self.metric in (*get_args(Shooting), *get_args(Advanced)):
+            supported = self.calculation in ("rate", "average")
+        else:
+            supported = self.metric in (
+                *get_args(BoxMetric),
+                "game_score",
+                "double_double",
+                "triple_double",
+            ) and self.calculation in ("average", "total")
+        if not supported or (self.min_attempts and self.metric not in ATTEMPTS):
+            raise ValueError("Choose one comparable player average, total or rate")
+        return self
 
     @model_validator(mode="after")
     def check_scope(self) -> Self:

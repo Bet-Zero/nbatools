@@ -115,6 +115,14 @@ Both transports share safe errors, deadlines, input limits and rate controls.
   difference all support that exact column. It never calculates averages
   from rounded labels or raw logs. New definitions, qualifications, missing
   columns and uncertain cases still go to the server.
+- A signed teammate split adds `split_difference` (`with_minus_without` or
+  `without_minus_with`) to a whole-game request for one player and one
+  measure. Omit it for ordinary splits and one-sided questions. Keep the
+  teammate in `split_by_player`. In a complete two-row result, read
+  `differences.primary` or `differences[request.analysis.measures[0]]`.
+  This is always source row 0 minus row 1. Orient it by both rows'
+  `group.presence` (`with`, `without`) before sorting. A missing key,
+  partial page or uncertain sample cannot establish a signed answer.
 - Game logs open from one page in newest-first order. An additional page
   is requested when moving past the loaded games. Sorting, filtering and
   full-sample exports require every page. The browser reuses up to six

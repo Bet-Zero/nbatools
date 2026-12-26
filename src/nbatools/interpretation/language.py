@@ -104,6 +104,10 @@ def normalize(query: str) -> str:
     text = re.sub(r"(?<![\w.,])\d{1,3}(?:,\d{3})+(?!\d|,\d)", lambda m: m[0].replace(",", ""), text)
     text = re.sub(r"'s\b|(?<=s)'(?!\w)|[!?,:;]|\.(?!\d)", " ", text)
     text = text.replace("(", " ( ").replace(")", " ) ")
+    # Preserve the subtraction sign before normalizing compound words.
+    text = re.sub(
+        r"\b(with|without)((?: [a-z']+){1,5} +)? *- *(?=with(?:out)?\b)", r"\1\2 minus ", text
+    )
     text = re.sub(r"(?<=\w)\s*-\s*(?=[a-z])", " ", text)
     text = re.sub(r"\b((?:19|20)\d\d) *[-/] *(\d{2}|\d{4})\b", r"\1-\2", text)
     # Hyphenated and written compound numerals are one value.

@@ -1246,3 +1246,64 @@ def test_rolling_rates_use_credits_from_every_game_even_after_paging():
     assert fifth.stats["rolling5_ft_pct"] is None
     assert fourth.stats["fg_pct"] is None and fourth.stats["rolling5_pts"] is None
     assert fifth.stats["rolling5_minutes"] == 30
+
+
+def split_page(monkeypatch, points, states, **stats):
+    """Use the normal page, selection and evidence paths over two fixture players."""
+    from nbatools.engine import page
+
+    other = fixture(
+        [0] * len(states),
+        player_id=2,
+        player_name="B",
+        participation=[{"Y": "played", "N": "did_not_play", "?": "unknown"}[s] for s in states],
+    )
+    rows = pd.concat([fixture(points, **stats), other], ignore_index=True)
+    monkeypatch.setenv("NBATOOLS_DATA_GENERATION", "fixture")
+    monkeypatch.setattr(page, "execute", lambda request, **kw: run(request, rows, **kw))
+
+    def answer(**changes):
+        source = dict(
+            **SCOPE,
+            player_ids=[1],
+            split_by_player=2,
+            split_difference="with_minus_without",
+            metric="pts",
+            calculation="average",
+        )
+        return page.answer(page.Page(request=source | changes))
+
+    return answer
+
+
+def test_split_uses_source_operands_for_one_column_and_keeps_signed_precision(monkeypatch):
+    # 10 + 1/21 and 10 + 1/22 both display as 10.0.
+    answer = split_page(monkeypatch, [11] + [10] * 20 + [11] + [10] * 21, "Y" * 21 + "N" * 22)
+    for direction in ("with_minus_without", "without_minus_with"):
+        basic = answer(split_difference=direction)
+        assert [r["group"]["presence"] for r in basic["rows"]] == ["with", "without"]
+        assert [round(r["value"], 1) for r in basic["rows"]] == [10, 10]
+        assert basic["differences"]["primary"] == pytest.approx(1 / 462)
+        assert basic["request"]["split_difference"] == direction
+        line = answer(analysis=dict(version="1", measures=["avg_pts"]), split_difference=direction)
+        assert [r["group"]["presence"] for r in line["rows"]] == ["with", "without"]
+        assert line["differences"]["avg_pts"] == pytest.approx(1 / 462)
+        assert "primary" not in line["differences"]
+    assert answer(calculation="total")["differences"]["primary"] == -10
+    assert answer(metric="ast")["differences"]["primary"] == 0
+
+
+@pytest.mark.parametrize("line", [False, True])
+def test_no_directional_gap_from_incomplete_or_undefined_operands(monkeypatch, line):
+    def options(key):
+        return {"analysis": dict(version="1", measures=[key])} if line else {}
+
+    single = split_page(monkeypatch, [20, 12], "YY")(**options("avg_pts"))
+    assert len(single["rows"]) == 1 and "differences" not in single
+    missing = split_page(monkeypatch, [20, 12], "YN", fgm=[5, 0], fga=[8, 0])(
+        metric="fg_pct", calculation="rate", **options("fg_pct")
+    )
+    assert len(missing["rows"]) == 2 and "differences" not in missing
+    disputed = split_page(monkeypatch, [20, 12, 31], "YN?")(**options("avg_pts"))
+    assert not disputed["complete"] and disputed["excluded"] == 1
+    assert "differences" not in disputed
