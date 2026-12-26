@@ -274,8 +274,8 @@
     padding: 14px 12px;
     min-height: 133px;
   }
-  .splitCard.Classic .hero:has(> .uniform) {
-    padding-right: 35%;
+  .splitCard.Classic .hero:has(> .portrait, > .uniform) {
+    padding-right: 38%;
   }
   .splitCard .hero h2 {
     font-size: 1.125rem;

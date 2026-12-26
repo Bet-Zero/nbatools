@@ -1040,7 +1040,8 @@
   letter-spacing: 0;
 }
 .answerCard .hero .wideValue strong {
-  font-size: clamp(1.9375rem, 8vw, 2.875rem);
+  /* Keep the percent sign with its value beside the portrait at large text sizes. */
+  font-size: min(clamp(1.9375rem, 8vw, 2.875rem), 24cqi);
   letter-spacing: -1.5px;
 }
 
