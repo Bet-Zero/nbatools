@@ -360,7 +360,9 @@ function Selection({
     end <= n;
   const range =
     start === 1 && end === n
-      ? "All " + n + (n === 1 ? " row" : " rows")
+      ? n === 1
+        ? "1 row"
+        : "All " + n + " rows"
       : start === end
         ? "Selected row " + start + " of " + n
         : "Selected rows " + start + "–" + end + " of " + n;

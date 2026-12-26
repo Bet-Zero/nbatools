@@ -119,6 +119,14 @@ team’s games, record and win percentage with the combined win rate.
 
 ### Follow a player through a season
 
+- For a rate such as “Jalen Brunson points per 36 minutes 2025-26”, the card and
+  shared graphic feature the requested rate. The table keeps the inputs.
+  First and last games follow the order of the filters. A win filter before
+  the first ten games selects ten wins. Applied afterward, it keeps only
+  wins among those ten games.
+- A breakdown by opponent shows examples in the returned order. Ask for a
+  ranking to identify a leader. First place can be certain even when a
+  player's total still has a range or other players might qualify.
 - Ask “Jokic net rating 2025-26”. The rating is his team’s point differential
   per 100 possessions with him on the floor. **Quick edit** can switch to
   offensive or defensive rating. The season must be complete.

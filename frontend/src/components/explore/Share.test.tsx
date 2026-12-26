@@ -294,3 +294,13 @@ it("shares the split plan, keeping optional context selectable without another s
   expect(screen.getByRole("checkbox", { name: /as context/ })).toBeChecked();
   expect(run).not.toHaveBeenCalled();
 });
+
+it("labels a complete single row without implying a range or a subset", async () => {
+  const result = page(0, false);
+  result.group_count = 1;
+  result.rows = [{ ...result.rows[0], tied: 1 }];
+  render(<Sharing result={result} />);
+  press("Table");
+  expect(await screen.findByAltText("Table preview 1")).toBeVisible();
+  expect(screen.getByText("Ranking · 1 row")).toBeInTheDocument();
+});

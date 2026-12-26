@@ -8,7 +8,7 @@ import { attendanceFor } from "../../lib/missedGames";
 import { studyEvidenceTitle } from "./studyStory";
 import { shootingRank } from "../../lib/shooting";
 import { rowArt } from "./artwork";
-import { featured, studyColumns, studyLabel } from "./studyCard";
+import { featured, studyColumns, studyLabel, studyHeader } from "./studyCard";
 import { timing } from "./studyContext";
 import type { GameResult, ResultRow, Game } from "../../api/search";
 import type {
@@ -66,6 +66,11 @@ function studyGrid(data: StudyResult): Grid {
   const stage = data.request.stages.find((x) => x.name === data.view);
   const ranked = !!stage?.rank;
   const attendance = attendanceFor(data);
+  const heading = (key: string) => {
+    if (shooting && key === shooting.key) return studyLabel(data, key);
+    const { label, unit } = studyHeader(data, key);
+    return [label, unit].filter(Boolean).join(" · ");
+  };
   const playerRating =
     stage?.kind === "ratings" &&
     stage.player_ids &&
@@ -146,20 +151,7 @@ function studyGrid(data: StudyResult): Grid {
       },
       ...(playerRating ? [{ name: "GP", fixed: true }] : []),
       ...sorted.map((k) => ({
-        name:
-          attendance ||
-          studyLabel(data, k) === data.columns[k].unit ||
-          ["fraction", "tests"].includes(data.columns[k].unit) ||
-          (shooting && k === shooting.key)
-            ? studyLabel(data, k)
-            : (shooting || stage?.rank?.focus_id) &&
-                k === "games" &&
-                data.columns[k].unit === "games"
-              ? "GP"
-              : (shooting || stage?.rank?.focus_id) &&
-                  ["first_date", "last_date"].includes(k)
-                ? studyLabel(data, k)
-                : studyLabel(data, k) + " · " + data.columns[k].unit,
+        name: heading(k),
         date: data.columns[k].unit === "date",
         featured: k === primary,
         fixed: k === "games",

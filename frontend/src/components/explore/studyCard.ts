@@ -83,7 +83,7 @@ export function studyMeasures(r: StudyResult) {
         attendance.played,
         attendance.eligible,
       ]
-    : paired && operands.length === 2
+    : paired && outputs.length === 1 && operands.length === 2
       ? [main.id, ...operands, ...outputs]
       : outputs;
   const ordered = [
@@ -166,6 +166,37 @@ export function studyLabel(r: StudyResult, key: string) {
   const unit =
     metric?.op === "sum" && metric.column === "games" ? "appearances" : stat;
   return "Benchmark · " + unit;
+}
+
+export function studyHeader(r: StudyResult, k: string, compact = true) {
+  const label = compact ? studyLabel(r, k) : columnLabel(r, k);
+  const unit = r.columns[k].unit;
+  if (!compact) return { label, unit };
+  if (attendanceFor(r) || k === "slots") return { label };
+  if (k.includes(".") && (unit === "date" || unit === "games"))
+    return { label };
+  if (k === "games" && (label === "Games" || label === "Participating games"))
+    return { label: "GP" };
+  const abbreviations: Record<string, string> = {
+    "Points per game": "PPG",
+    "Assists per game": "APG",
+    "Rebounds per game": "RPG",
+    "Steals per game": "SPG",
+    "Blocks per game": "BPG",
+    "Minutes per game": "MPG",
+  };
+  if (unit.endsWith("/G") && abbreviations[label])
+    return { label: abbreviations[label] };
+  const redundant =
+    unit.toLowerCase() === label.toLowerCase() ||
+    unit === "fraction" ||
+    unit === "tests" ||
+    (unit.endsWith("/G") && label.endsWith("per game")) ||
+    (unit === "date" && label.toLowerCase().includes("date"));
+  return {
+    label: label.replace(/^./, (c) => c.toUpperCase()),
+    unit: redundant ? undefined : unit,
+  };
 }
 
 function bar(r: StudyResult, row: StudyRow, key: string, label: string) {

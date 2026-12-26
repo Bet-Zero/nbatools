@@ -434,9 +434,16 @@ export function contributingStages(r: StudyResult) {
   }
   return stages.filter((s) => used.has(s.name));
 }
-export function studyScope(r: StudyResult, overview: Identity[] = r.rows) {
+export function studyScope(
+  r: StudyResult,
+  overview: Identity[] = r.rows,
+  rankLabel?: string,
+) {
   const stages = contributingStages(r);
   const map = shapes(stages);
+  const view = map.get(r.view),
+    rank = stages.at(-1)?.rank;
+  if (view && rank && rankLabel) view.labels[rank.column] = rankLabel;
   return stages
     .map((s) => describeStage(s, map.get(s.name), overview, true))
     .filter(Boolean)

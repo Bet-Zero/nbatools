@@ -592,6 +592,25 @@ export default function GameAnswer({
             (by[1] === "month" || by[1] === "season" || by[1] === "game")
           ? groupLabels[by[1]]
           : "Group";
+  function rowLabel(row: ResultRow) {
+    if (opponents) return dimensionLabel(result, row);
+    const label = identity(row, result),
+      date = row.sample.start_date;
+    if (
+      tools &&
+      row.group?.game &&
+      date &&
+      date === row.sample.end_date &&
+      label.endsWith(" · " + date)
+    ) {
+      return (
+        <>
+          {label.slice(0, -date.length - 3)} <time>{date}</time>
+        </>
+      );
+    }
+    return label;
+  }
   const ranked =
     request.rank && (complete !== false || rows.some((r) => r.evidence));
   const columns: ResultTableColumn<ResultRow>[] = [];
@@ -600,6 +619,7 @@ export default function GameAnswer({
       key: "rank",
       header: ranked ? "Rank" : "Verified order",
       minWidth: "0",
+      cellClassName: tools ? styles.placement : undefined,
       render: (row) => positionText(result, row),
     });
   columns.push({
@@ -608,7 +628,11 @@ export default function GameAnswer({
     headerClassName: tools ? styles.identity : undefined,
     cellClassName: tools ? styles.identity : undefined,
     header: group,
-    minWidth: tools ? "min(7rem, 35vw)" : "7rem",
+    minWidth: tools
+      ? request.rank && complete === false
+        ? "min(6rem,30vw)"
+        : "min(7rem, 35vw)"
+      : "7rem",
     nowrap: false,
     render: (row, i) =>
       lineup || !row.sample.performances ? (
@@ -630,7 +654,7 @@ export default function GameAnswer({
             (request.sequence ? " " + dateRange(row.sample) : "")
           }
         >
-          {opponents ? dimensionLabel(result, row) : identity(row, result)}
+          {rowLabel(row)}
           {(!opponents || (row.team_abbrs?.length ?? 0) > 1) &&
             playerTeams(row)}
           {membershipNote(result, row)}

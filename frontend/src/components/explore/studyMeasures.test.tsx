@@ -95,6 +95,11 @@ it.each(["Classic", "Context", "Comparison", "Minimal"])(
     const grid = evidence(r, undefined, plan).grid;
     expect(grid.columns.find((c) => c.featured)?.name).toBe("PTS/36 min");
     expect(grid.rows[0]).toContain("26.733");
+    expect(grid.columns.slice(0, 3).map((c) => c.name)).toEqual([
+      "Player",
+      "GP",
+      "PTS/36 min",
+    ]);
   },
 );
 
@@ -204,7 +209,7 @@ it.each(["Classic", "Comparison", "Context", "Minimal"])(
     const data = evidence(r, undefined, plan);
     expect(data.wording).toMatch(/Rae Hill.*First 10 games.*PPG.*2025-26/);
     expect(data.grid.columns.map((c) => c.name).join(" ")).not.toMatch(
-      /clock positions/i,
+      /clock positions|games · games|appearances · positions/i,
     );
   },
 );
@@ -297,4 +302,68 @@ it("prioritizes both requested measures over the clock, and preserves the qualif
   });
   row.values.avg_reb = null;
   expect(planStudy(r).story).toBeUndefined();
+});
+
+function field() {
+  const { r, stage } = rate();
+  delete stage.player_ids;
+  stage.rank = { column: "normalized", order: "desc" };
+  stage.minimums = [{ stat: "games", minimum: 30, by: ["player"] }];
+  r.group_count = 5;
+  r.has_more = true;
+  r.complete = r.rank_complete = r.membership_complete = false;
+  r.additional_possible_groups = 2;
+  const row = r.rows[0];
+  Object.assign(row.evidence, {
+    verified_rank: 1,
+    verified_tied: 1,
+    position_complete: false,
+    ties_complete: false,
+    rank_range: [1, 3],
+  });
+  return { r, row };
+}
+
+it("shows a provisional position, the actual ranked output and its minimum without claiming a winner", () => {
+  const { r, row } = field();
+  const plan = planStudy(r);
+  const { container } = render(
+    <StudyHeadline result={r} plan={plan} wording="Scoring per 36 minutes" />,
+  );
+  for (const card of [container, copyCard(container)]) {
+    expect(card).toHaveTextContent("No confirmed leader");
+    expect(card).toHaveTextContent("Provisional rank 1–3");
+    expect(card).toHaveTextContent("PTS/36 min");
+    expect(card).toHaveTextContent("26.733");
+    expect(card).toHaveTextContent(/30 games/);
+    expect(card).not.toHaveTextContent(/normalized|First place confirmed/);
+  }
+  row.evidence.eligibility_complete = false;
+  expect(planStudy(r).displayed).toEqual([]);
+  row.evidence.eligibility_complete = true;
+  r.offset = 3;
+  expect(planStudy(r).displayed).toEqual([]);
+});
+
+it("can confirm first place independently of the scoring interval and the rest of the field", () => {
+  const { r, row } = field();
+  row.rank = row.tied = 1;
+  Object.assign(row.evidence, {
+    position_complete: true,
+    ties_complete: true,
+    rank_range: [1, 1],
+    uncertain_measures: ["normalized"],
+    value_ranges: { normalized: [24, 28] },
+  });
+  const { container } = render(
+    <StudyHeadline result={r} wording="Scoring per 36 minutes" />,
+  );
+  for (const card of [container, copyCard(container)]) {
+    expect(card).toHaveTextContent("First place confirmed");
+    expect(card).toHaveTextContent("Other results may change");
+    expect(card).toHaveTextContent(/24.*28/);
+    expect(card).not.toHaveTextContent(/26\.733|0\.7426/);
+  }
+  row.evidence.ties_complete = false;
+  expect(planStudy(r).displayed).toEqual([]);
 });

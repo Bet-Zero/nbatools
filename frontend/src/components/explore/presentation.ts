@@ -429,26 +429,36 @@ export function planStudy(r: StudyResult, overview?: Identity[]) {
     !!r.additional_possible_groups ||
     !!r.withheld?.length;
   const candidates = r.leaders ?? r.rows;
-  const leaders = unsafe
-    ? !rank?.within?.length &&
-      !rank?.focus_id &&
-      rank &&
-      !r.offset &&
-      !r.support &&
-      r.drill == null
-      ? candidates.filter(
-          (x) =>
-            confirmedFirst(x.evidence) &&
-            x.rank === 1 &&
-            x.tied === x.evidence.verified_tied,
+  const globalRank =
+    rank &&
+    !rank.within?.length &&
+    !rank.focus_id &&
+    !r.offset &&
+    !r.support &&
+    r.drill == null;
+  const leaders = candidates.filter(
+    (x) =>
+      x.rank === 1 &&
+      (unsafe
+        ? globalRank &&
+          confirmedFirst(x.evidence) &&
+          x.tied === x.evidence.verified_tied
+        : x.evidence.position_complete === true &&
+          x.evidence.ties_complete !== false),
+  );
+  // A provisional rank is useful without a winner when the named row and
+  // its eligibility are settled. Never infer it from the first displayed row.
+  const provisional =
+    unsafe && globalRank && !leaders.length
+      ? r.rows.find(
+          ({ evidence: e }) =>
+            e.verified_rank === 1 &&
+            e.position_complete === false &&
+            e.rank_range?.[0] === 1 &&
+            e.eligibility_complete &&
+            e.membership_complete,
         )
-      : []
-    : candidates.filter(
-        (x) =>
-          x.rank === 1 &&
-          x.evidence.position_complete === true &&
-          x.evidence.ties_complete !== false,
-      );
+      : undefined;
   const peers =
     !rank?.focus_id &&
     rank?.within?.length &&
@@ -465,15 +475,18 @@ export function planStudy(r: StudyResult, overview?: Identity[]) {
     r.drill != null || r.group_count === 1 || rank?.focus_id
       ? r.rows
       : !rank?.within?.length && rank
-        ? leaders.slice(0, 3)
+        ? provisional
+          ? [provisional]
+          : leaders.slice(0, 3)
         : r.group_count <= 3 && !rank
           ? r.rows
           : [];
   const keys = measures.keys.filter(
     (k) => !/\.(first_date|last_date|slots)$/.test(k),
   );
-  const label =
-    unsafe && leaders.length
+  const label = provisional
+    ? "No confirmed leader"
+    : unsafe && leaders.length
       ? "First place confirmed · Other results may change"
       : !r.membership_complete
         ? "Qualifying groups may change"
@@ -545,7 +558,13 @@ export function planStudy(r: StudyResult, overview?: Identity[]) {
         ]
           .filter(Boolean)
           .join(" · ")
-      : studyScope(r, overview);
+      : studyScope(
+          r,
+          overview,
+          measures.main && rank?.column === measures.main.id
+            ? studyLabel(r, rank.column)
+            : undefined,
+        );
   const timeframe = studyPeriod(r);
   return {
     story,

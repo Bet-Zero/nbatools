@@ -9,7 +9,7 @@ import {
 } from "react";
 import { evidenceGames } from "../../lib/studyGames";
 import WideTable from "../explore/WideTable";
-import { featured, studyColumns } from "../explore/studyCard";
+import { featured, studyColumns, studyHeader } from "../explore/studyCard";
 import { BoxLink } from "../explore/Games";
 import SourceRecord from "./SourceRecord";
 import type { SearchPage } from "../../api/search";
@@ -44,35 +44,6 @@ type Props = {
   onPage: (page: SearchPage) => void;
   onBack?(): void;
 };
-function tableHeader(r: StudyResult, k: string, compact: boolean) {
-  const label = columnLabel(r, k);
-  const unit = r.columns[k].unit;
-  if (!compact) return { label, unit };
-  if (attendanceFor(r) || k === "slots") return { label };
-  if (k === "games" && (label === "Games" || label === "Participating games"))
-    return { label: "GP" };
-  const abbreviations: Record<string, string> = {
-    "Points per game": "PPG",
-    "Assists per game": "APG",
-    "Rebounds per game": "RPG",
-    "Steals per game": "SPG",
-    "Blocks per game": "BPG",
-    "Minutes per game": "MPG",
-  };
-  if (unit.endsWith("/G") && abbreviations[label])
-    return { label: abbreviations[label] };
-  const redundant =
-    unit.toLowerCase() === label.toLowerCase() ||
-    unit === "fraction" ||
-    unit === "tests" ||
-    (unit.endsWith("/G") && label.endsWith("per game")) ||
-    (unit === "date" && label.toLowerCase().includes("date"));
-  return {
-    label: label.replace(/^./, (c) => c.toUpperCase()),
-    unit: redundant ? undefined : unit,
-  };
-}
-
 function Value({ r, k, row }: { r: StudyResult; k: string; row: StudyRow }) {
   const c = r.columns[k];
   const display = (v: string | number | null) => format(v, c.unit, c.precision);
@@ -398,7 +369,8 @@ export default function StudyAnswer({
           {Object.entries(r.columns).map(([k, c]) => (
             <p key={k}>
               <strong>
-                {columnLabel(r, k)} · {c.unit}
+                {columnLabel(r, k)}
+                {columnLabel(r, k) !== c.unit && " · " + c.unit}
               </strong>{" "}
               {c.definition}
               {c.denominator ? " · Basis " + c.denominator : ""}
@@ -492,7 +464,7 @@ export default function StudyAnswer({
                       .join(" · ") || (attendance ? "Sample" : "Group")}
                   </th>
                   {columns.map((k) => {
-                    const header = tableHeader(r, k, compact);
+                    const header = studyHeader(r, k, compact);
                     return (
                       <th
                         scope="col"
