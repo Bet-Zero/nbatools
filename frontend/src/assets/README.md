@@ -53,6 +53,33 @@ Inventory only lists metadata and checks sizes. Repeat `--player` or `--team`
 for selected updates. `--days 0` forces a check. Exit 1 includes failures
 or changed candidates. A valid subset can succeed independently.
 
+## Season resolution
+
+Keep one entry for each verified source. The browser indexes actual source
+seasons and resolves the requested sample at read time. Never duplicate a
+file or fabricate a season entry to fill inventory gaps. The importer's
+inventory measures source coverage. For display coverage, use
+`resolveArt` on the teams in the requested season's verified game rows.
+
+- Pass the player's NBA ID, one observed club (or its NBA team ID) and the
+  season of the result. All supplied identifiers must agree. Evaluate
+  comparisons and team stints independently. Do not infer a uniform from
+  a player's name, opponent, current roster or only available photo.
+- Prefer an exact-season portrait for that club, then an exact neutral
+  portrait. Otherwise use the nearest eligible same-team season, preferring
+  the earlier season on a tie. Explicit timeless and UI fallbacks come last.
+  Only thumbnails may substitute a team mark for a missing player photo.
+- `lib/artworkEras.ts` limits reuse by NBA ID, club code and season. Review
+  its inclusive windows with the actual source art before extending them.
+  A minor uniform or sponsor difference can be acceptable. Check primary
+  logos separately from uniforms. A shared franchise ID never authorizes
+  reuse across a relocation or rebrand. Unreviewed seasons stay exact-only.
+- `data-art-season` identifies the source collection. `data-art-match` is
+  `exact`, `representative` or `timeless`. Even an exact collection match
+  makes no claim about the game or the day the photograph was taken.
+  Reuse is display-only within the original authorized audience. Share
+  requires a separate export grant and excludes representative artwork.
+
 ## After separate live authorization
 
 Use a new private Standard bucket `nbatools-artwork`. Keep public URLs off.
@@ -89,7 +116,7 @@ These application caps cannot prevent account-wide overages.
 
 Keep `Art` and `HeroArt`, existing classes and adaptive styling. Pass
 `rowArt(row, request)` for results or a verified single club and season.
-Ambiguous samples use only matching neutral or timeless assets. Use the
+Mixed-club samples never select a team uniform or mark. Use the
 same ordered identities in `Grid.art` when preparing Share. Test with
 `.venv/bin/python -m pytest tests/artwork` and `npm --prefix frontend test`.
 With Playwright and Chromium available, run

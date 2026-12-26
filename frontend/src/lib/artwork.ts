@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { normalizeIdentityId, normalizeTeamAbbreviation } from "./identity";
+import { inLatestEra, sameEra, seasonStart } from "./artworkEras";
 
 export type ArtKind = "portrait" | "thumbnail" | "mark" | "watermark";
 export type Subject = {
@@ -8,8 +9,30 @@ export type Subject = {
   person?: number | null;
   season?: string;
 };
-export type Picture = { url: string; share: boolean; club: string };
-export type Index = Map<string, Picture>;
+export type Picture = {
+  url: string;
+  share: boolean;
+  club: string;
+  team: number;
+  season: string;
+};
+
+// Keep only actual source keys. A failed URL can disappear from the map
+// without changing the list of seasons to try for that identity.
+export class Index extends Map<string, Picture> {
+  readonly seasons: Map<string, string[]>;
+
+  constructor(previous?: Index) {
+    super(previous);
+    this.seasons = previous?.seasons ?? new Map();
+  }
+}
+
+export function artMatch(image: Picture, target?: string) {
+  if (image.season === "*") return "timeless";
+  return image.season === target ? "exact" : "representative";
+}
+
 type Sample = { season: string; end_season?: string | null };
 
 export function artSeason(q: Sample, gameSeason?: string | number | null) {
@@ -41,7 +64,7 @@ function safeURL(value: unknown, devOrigin: string) {
 }
 
 export function parseIndex(data: unknown, devOrigin = ""): Index {
-  const index: Index = new Map();
+  const index = new Index();
   const { version, assets } = data as {
     version: number;
     assets: Record<string, unknown>[];
@@ -57,6 +80,7 @@ export function parseIndex(data: unknown, devOrigin = ""): Index {
     card,
     thumb,
     export: share,
+    display,
   } of assets) {
     if (
       typeof player !== "number" ||
@@ -67,7 +91,8 @@ export function parseIndex(data: unknown, devOrigin = ""): Index {
       typeof club !== "string" ||
       (team ? normalizeTeamAbbreviation(club) !== club : club !== "") ||
       typeof season !== "string" ||
-      !/^(?:\*|(?:19|20)\d{2}-\d{2})$/.test(season) ||
+      (season !== "*" && seasonStart(season) === undefined) ||
+      (display !== undefined && display !== true) ||
       typeof share !== "boolean" ||
       !safeURL(card, devOrigin) ||
       !safeURL(thumb, devOrigin)
@@ -78,17 +103,50 @@ export function parseIndex(data: unknown, devOrigin = ""): Index {
       throw Error("Ambiguous artwork club");
     clubs.set(alias, team);
     for (const code of new Set([club, String(team)])) {
+      if (team && season !== "*") {
+        const id = player + "/" + code;
+        const list = index.seasons.get(id) ?? [];
+        list.push(season);
+        index.seasons.set(id, list);
+      }
       for (const [size, url] of [
         ["card", card],
         ["thumb", thumb],
       ] as const) {
         const key = [player, code, season, size].join("/");
         if (index.has(key)) throw Error("Ambiguous artwork");
-        index.set(key, { url: url as string, share, club });
+        index.set(key, { url: url as string, share, club, team, season });
       }
     }
   }
   return index;
+}
+
+// Order only existing source keys for this player and observed team. A
+// player's sole photo (or their current roster) is never team evidence.
+function representativeKeys(
+  index: Index,
+  identity: string,
+  size: string,
+  year: number,
+  kind: "portrait" | "mark",
+) {
+  const candidates: { key: string; start: number }[] = [];
+  for (const season of index.seasons.get(identity) ?? []) {
+    const start = seasonStart(season);
+    if (!start || start === year) continue;
+    const key = [identity, season, size].join("/");
+    const image = index.get(key);
+    if (image && sameEra(image.team, image.club, start, year, kind))
+      candidates.push({ key, start });
+  }
+  return candidates
+    .sort(
+      (a, b) =>
+        Math.abs(a.start - year) - Math.abs(b.start - year) ||
+        a.start - b.start,
+    )
+    .map(({ key }) => key);
 }
 
 export function resolveArt(
@@ -98,37 +156,53 @@ export function resolveArt(
 ) {
   if (!index) return [];
   const player = normalizeIdentityId(subject.person);
-  const team =
-    normalizeIdentityId(subject.teamId) ||
-    normalizeTeamAbbreviation(subject.team);
-  const keys: string[] = [];
-  function add(id: string, club: string, size: string) {
-    if (subject.season) keys.push([id, club, subject.season, size].join("/"));
-    keys.push([id, club, "*", size].join("/"));
-  }
-  if (player && (kind === "portrait" || kind === "thumbnail")) {
-    const size = kind === "thumbnail" ? "thumb" : "card";
-    if (team) add(player, team, size);
-    add(player, "", size);
-  }
-  if (team && kind !== "portrait")
-    add("0", team, kind === "watermark" ? "card" : "thumb");
-  // A franchise ID can span more than one city. If both were supplied,
-  // the code from the actual sample must agree with the manifest.
   const code = normalizeTeamAbbreviation(subject.team);
+  const teamId = normalizeIdentityId(subject.teamId);
+  const team =
+    (subject.team != null && !code) || (subject.teamId != null && !teamId)
+      ? null
+      : teamId || code;
+  const season = subject.season;
+  const year = season && seasonStart(season);
+  const keys: string[] = [];
+  const add = (id: string, size: "card" | "thumb") => {
+    const identity = id + "/" + team;
+    const role = id === "0" ? "mark" : "portrait";
+    if (year) {
+      if (team) keys.push([identity, season, size].join("/"));
+      if (role === "portrait") keys.push([id, "", season, size].join("/"));
+      if (team)
+        keys.push(...representativeKeys(index, identity, size, year, role));
+    }
+    if (team) {
+      // Even explicitly timeless art cannot change a franchise's identity.
+      const timeless = identity + "/*/" + size;
+      const image = index.get(timeless);
+      if (
+        image &&
+        (year ? inLatestEra(image.club, year, role) : !season && code)
+      )
+        keys.push(timeless);
+    }
+    if (role === "portrait") keys.push(id + "//*/" + size);
+  };
+  if (player && (kind === "portrait" || kind === "thumbnail"))
+    add(player, kind === "thumbnail" ? "thumb" : "card");
+  if (team && kind !== "portrait")
+    add("0", kind === "watermark" ? "card" : "thumb");
   return keys.filter((k) => {
     const file = index.get(k);
-    return file && (!file.club || !subject.team || code === file.club);
+    return file && (!file.club || !code || code === file.club);
   });
 }
 
-let index: Index | undefined = hosted ? undefined : new Map();
+let index: Index | undefined = hosted ? undefined : new Index();
 let loading: Promise<void> | undefined;
 let refresh: number | undefined;
 const listeners = new Set<() => void>();
 
 async function fetchIndex() {
-  if (!hosted) return new Map<string, Picture>();
+  if (!hosted) return new Index();
   const result = await fetch(simulator + "/api/artwork", {
     signal: AbortSignal.timeout(4500),
     redirect: "error",
@@ -156,7 +230,7 @@ function load() {
     })
     .catch(() => {
       // Do not keep revoked permissions after a failed refresh.
-      index = new Map();
+      index = new Index();
       expires = Date.now() + retryMinutes * 60000;
       retryMinutes = Math.min(15, retryMinutes * 2);
     })
@@ -185,7 +259,7 @@ function subscribe(update: () => void) {
 // manifest (including a renewed signature) makes failed objects eligible again.
 export function rejectArt(url: string) {
   if (!index) return;
-  const next = new Map(index);
+  const next = new Index(index);
   for (const [key, picture] of next) if (picture.url === url) next.delete(key);
   if (next.size === index.size) return;
   index = next;
@@ -208,6 +282,8 @@ export function exportArt(original: HTMLImageElement) {
   if (
     !picture ||
     !picture.share ||
+    (original.dataset.artMatch !== "exact" &&
+      original.dataset.artMatch !== "timeless") ||
     original.getAttribute("src") !== picture.url ||
     (original.currentSrc && original.currentSrc !== original.src) ||
     (new URL(original.src).origin !== location.origin &&

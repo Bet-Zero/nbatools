@@ -1,5 +1,6 @@
 import { type ReactNode } from "react";
 import {
+  artMatch,
   resolveArt,
   rejectArt,
   useArtwork,
@@ -68,6 +69,13 @@ export default function Art({
         referrerPolicy="no-referrer"
         src={image.url}
         data-local-art={path}
+        data-art-season={image.season}
+        data-art-match={artMatch(image, subject.season)}
+        title={
+          artMatch(image, subject.season) === "representative"
+            ? `Representative ${image.club} artwork · ${image.season} collection`
+            : undefined
+        }
         loading={kind === "thumbnail" || kind === "mark" ? "lazy" : "eager"}
         decoding="async"
         onError={() => rejectArt(image.url)}
