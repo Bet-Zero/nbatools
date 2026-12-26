@@ -15,6 +15,7 @@ from nbatools.interpretation.language import (
     question_words,
 )
 from nbatools.interpretation.measures import canonicalize, extract_conditions
+from nbatools.interpretation.splits import edit_split
 from nbatools.interpretation.subjects import _RESERVED, opponent_id
 
 
@@ -207,6 +208,10 @@ def refine(previous, query, *, resolver=player_id):
             raise Clarification("Apply this condition before or after selecting recent games?")
         else:
             data["steps"] = [*data["steps"], predicate]
+    elif updated := edit_split(
+        previous, words, conditions, lambda name: _replacement(name, previous, resolver)
+    ):
+        data = updated
     elif replace:
         if previous.subject != "player" or len(previous.player_ids or ()) != 1:
             raise Clarification("Which player should be replaced?")

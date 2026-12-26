@@ -202,9 +202,20 @@ def answer(page: Page, *, include_related=True) -> dict:
                 and content.get("counterpart", {}).get("complete", True)
             ):
                 a, b = pair
-                content["differences"] = differences(
-                    a.get("line", {}), b.get("line", {})
-                ) | differences(measured(a), measured(b))
+                measured_gap = differences(measured(a), measured(b))
+                # A related per-game line cannot stand in for a missing requested
+                # measure. Keep the original engine order for either direction.
+                key = (
+                    page.request.analysis.measures[0]
+                    if isinstance(page.request, AnalysisRequest)
+                    else "primary"
+                )
+                if not page.request.split_difference or (
+                    {row["group"].get("presence") for row in pair} == {"with", "without"}
+                    and a["player_id"] == page.request.player_ids[0]
+                    and key in measured_gap
+                ):
+                    content["differences"] = differences(a["line"], b["line"]) | measured_gap
     return dict(
         content,
         offset=start,

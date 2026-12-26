@@ -12,7 +12,7 @@ from nbatools.data.period_samples import credit_limits
 from nbatools.data.player_games import BOX, CoverageGap
 from nbatools.data.ratings import RATINGS, rating_value
 from nbatools.data.seasons import int_to_season
-from nbatools.engine.models import Advanced, Game, PlayerGameRequest, Sample, Shooting
+from nbatools.engine.models import ATTEMPTS, Advanced, Game, PlayerGameRequest, Sample, Shooting
 from nbatools.engine.selection import UnsupportedOperation, measure
 from nbatools.statistics.aggregate_metrics import METRIC_DESCRIPTORS, shooting_basis
 from nbatools.statistics.player_advanced_metrics import (
@@ -44,13 +44,6 @@ INDEPENDENT = {
     "distinct_games",
     "distinct_players",
     "team_games",
-}
-ATTEMPTS = {
-    "fta_rate": "fga",
-    "fg_pct": "fga",
-    "efg_pct": "fga",
-    "ft_pct": "fta",
-    "fg3_pct": "fg3a",
 }
 LABELS = {
     "pts": "PPG",

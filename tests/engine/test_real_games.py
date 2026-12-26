@@ -690,6 +690,10 @@ def test_full_line_and_team_splits_from_independent_games(boxes, restored_data):
     shots = ask("Maxey FG%, TS% and 3P% without Embiid")
     two = ask("Maxey PPG and APG with and without Joel Embiid in wins")
     assert "counterpart" not in two
+    gap = ask("Maxey PPG w/o minus w/ Embiid in wins")
+    assert gap["request"]["split_difference"] == "without_minus_with"
+    assert gap["rows"][0]["group"]["presence"] == "with"
+    averages = {}
     for present in (False, True):
         games = {gid for gid in philly if (gid in embiid) == present}
         played = games.intersection(maxey)
@@ -724,10 +728,15 @@ def test_full_line_and_team_splits_from_independent_games(boxes, restored_data):
         }
         win = next(r for r in two["rows"] if (r["group"]["presence"] == "with") == present)
         assert set(win["game_ids"]) == won & played
+        games_won = won & played
+        averages[present] = sum(int(maxey[g]["pts"]) for g in games_won) / len(games_won)
+        source = gap["rows"][0 if present else 1]
+        assert set(source["game_ids"]) == games_won and source["value"] == averages[present]
         assert win["values"] == {
             "avg_" + k: sum(int(maxey[g][k]) for g in won & played) / len(won & played)
             for k in ("pts", "ast")
         }
+    assert gap["differences"]["primary"] == averages[True] - averages[False]
     assert totals["differences"]["primary"] == 982 - 998
     assert stats["differences"]["avg_pts"] == 982 / 35 - 998 / 35
 
@@ -764,6 +773,38 @@ def test_league_pool_and_named_team_clock(boxes, restored_data):
     result = search("Maxey PPG in the team's last 15 games")
     (row,) = result["rows"]
     assert row["values"]["avg_pts"] == sum(int(p["pts"]) for p in played) / len(played)
+
+
+def test_single_analysis_difference_uses_the_requested_key_and_game_sides(boxes):
+    from nbatools.http.search import run_search
+
+    players, _ = boxes
+    teammate = 1627750
+    appearances = {(r["game_id"], r["team_id"]) for r in players if int(r["player_id"]) == teammate}
+    assert all(float(r["minutes"]) > 0 for r in players if int(r["player_id"]) in (JOKIC, teammate))
+    assists = defaultdict(list)
+    for r in players:
+        if int(r["player_id"]) == JOKIC:
+            present = (r["game_id"], r["team_id"]) in appearances
+            assists["with" if present else "without"].append(int(r["ast"]))
+    request = dict(
+        season="2025-26",
+        season_type="Regular Season",
+        player_ids=[JOKIC],
+        split_by_player=teammate,
+        split_difference="without_minus_with",
+        analysis={"version": "1", "measures": ["avg_ast"]},
+    )
+    code, body = run_search("/structured-query", request)
+    assert code == 200 and body["result"]["complete"]
+    result = body["result"]
+    expected = {side: sum(values) / len(values) for side, values in assists.items()}
+    assert [r["group"]["presence"] for r in result["rows"]] == ["with", "without"]
+    for r in result["rows"]:
+        assert r["values"]["avg_ast"] == expected[r["group"]["presence"]]
+    assert result["differences"]["avg_ast"] == expected["with"] - expected["without"]
+    assert "primary" not in result["differences"]
+    assert run_search("/structured-query", result["request"]) == (code, body)
 
 
 def test_named_splits_use_exact_game_sides_and_label_differences_in_row_order(boxes, restored_data):

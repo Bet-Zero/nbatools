@@ -1333,3 +1333,79 @@ def test_contextual_preview_uses_validated_previous_request_on_both_transports(m
         422,
     )
     assert ambiguous["error"] == "clarification" and ambiguous["problem"]["kind"] == "choice"
+
+
+@pytest.mark.needs_data
+@pytest.mark.parametrize(("side", "other"), [("with", "without"), ("without", "with")])
+def test_signed_split_round_trip_on_both_transports(restored_data, monkeypatch, side, other):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    path = "/structured-query"
+    ordinary = both(path, {"interpret": "Maxey PPG with and without Embiid in 2025-26 wins"})
+    original = ordinary["request"]
+    assert "split_difference" not in original
+    assert (
+        both(path, {"previous": original, "interpret": "How much more?"}, 422)["error"]
+        == "clarification"
+    )
+    question = (
+        f"How many more points per game did Tyrese Maxey average {side} Joel Embiid "
+        f"than {other} him in 2025–26 regular-season wins?"
+    )
+    request = original | {"split_difference": f"{side}_minus_{other}"}
+    preview = both(path, {"interpret": question})
+    assert preview["generation"] == restored_data.name
+    assert preview["request"] == request and "result" not in preview
+    edit = both(path, {"previous": original, "interpret": f"How much more {side} him?"})
+    assert edit["request"] == request
+    result = both("/query", {"query": question})["result"]
+    assert result["request"] == request and result["complete"]
+    assert [r["group"]["presence"] for r in result["rows"]] == ["with", "without"]
+    assert result["differences"]["primary"] == 671 / 22 - 479 / 16
+    assert both(path, request)["result"] == result
+    short = both(
+        path, {"interpret": "How much more did Maxey average with Embiid in 2025–26 wins?"}
+    )
+    assert "Average interpreted as points per game." in short["notes"]
+    assert short["request"] == original | {"split_difference": "with_minus_without"}
+
+
+@pytest.mark.needs_data
+def test_signed_split_drills_and_validation_on_both_transports(restored_data, monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    path = "/structured-query"
+    original = dict(
+        season="2025-26",
+        season_type="Regular Season",
+        subject="player",
+        player_ids=[1630178],
+        split_by_player=203954,
+        metric="pts",
+        calculation="average",
+        group_by="player",
+        minimum=1,
+        rank=None,
+        steps=[{"wl": "W"}],
+    )
+    request = original | {"split_difference": "without_minus_with"}
+    page = dict(request=request, generation=restored_data.name)
+    for source in (original, request):
+        detail = both(path, dict(page, request=source, drill=1))["result"]
+        assert detail["request"] == source and "differences" not in detail
+        assert detail["rows"][0]["group"]["presence"] == "without"
+        assert len(detail["rows"][0]["value"]) == 16
+    first = both(path, dict(page, page_size=1))["result"]
+    assert first["has_more"] and "differences" not in first
+    assert both(path, dict(page, generation="stale"), 409)["error"] == "generation_changed"
+    for invalid in (
+        dict(page, page_size=51),
+        dict(page, pair_logs=True, drill=0),
+        dict(request=request, drill=1),
+        dict(request=request, offset=1),
+        request | {"split_difference": "reverse"},
+        {"previous": request | {"split_by_player": None}, "interpret": "in losses"},
+    ):
+        assert both(path, invalid, 422)["error"] == "validation_error"
