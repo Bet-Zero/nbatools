@@ -4,10 +4,12 @@ import csv
 from collections import Counter, defaultdict
 from datetime import date
 
+import pandas as pd
 import pytest
 
 from nbatools.data.seasons import request_calendar
 from nbatools.http.search import run_search
+from tests.integration.source_appearances import appearances
 
 pytestmark = pytest.mark.needs_data
 REGULAR = "2025-26_regular_season.csv"
@@ -62,17 +64,27 @@ def test_category_means_and_achievement_counts(players):
     (count,) = result("How many players averaged a double-double in 2025-26?")["rows"]
     assert count["values"]["players"] == len(qualifying)
 
-    total = result("How many triple doubles in 2025-26")
-    (row,) = total["rows"]
-    assert row["group"] == {} and row["value"] == sum(events.values())
-    assert total["excluded"] > 0 and not total["complete"]
-    assert any("unresolved" in note for note in total["notes"])
     leader = result("Who recorded the most triple doubles in 2025-26?")["rows"][0]
     assert leader["value"] == events[leader["player_id"]] == max(events.values())
     (people,) = result("How many players had a triple double in 2025-26?")["rows"]
     assert people["value"] == len(events)
     (rate,) = result("How often did Jokic record a triple-double in 2025-26?")["rows"]
     assert rate["value"] == events[203999] / len(players[203999])
+
+
+@pytest.mark.parametrize("season", ["2025-26", "2002-03"])
+def test_triple_doubles_follow_the_appearance_evidence(restored_data, season):
+    boxes = pd.read_csv(restored_data / f"raw/player_game_stats/{season}_regular_season.csv")
+    played, unresolved = appearances(restored_data, season, boxes)
+    assert boxes.minutes.eq(0).any()
+    expected = played[list(CATEGORIES)].ge(10).sum(axis=1).ge(3).sum()
+    total = result(f"How many triple doubles in {season}")
+    (row,) = total["rows"]
+    assert row["group"] == {} and row["value"] == expected > 0
+    assert row["sample"]["performances"] == total["matched"]["performances"] == len(played)
+    assert total["excluded"] == len(unresolved)
+    assert total["complete"] is (not unresolved)
+    assert any("unresolved" in note for note in total["notes"]) == bool(unresolved)
 
 
 def test_actual_meeting_dates(games):

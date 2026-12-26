@@ -1,6 +1,5 @@
 """Check relationships and units against independent arithmetic on another season."""
 
-import json
 from datetime import date
 
 import pandas as pd
@@ -9,6 +8,7 @@ import pytest
 from nbatools.data.seasons import request_calendar
 from nbatools.http.search import run_search
 from nbatools.interpretation import translate
+from tests.integration.source_appearances import appearances
 
 pytestmark = pytest.mark.needs_data
 SEASON = "2024-25"
@@ -171,39 +171,7 @@ def test_meetings_are_distinct_from_opposing_appearances(players):
 
 @pytest.fixture(scope="module")
 def confirmed(players, restored_data):
-    # Whole-minute boxes can round a short appearance to zero. Check final
-    # and period clocks, plus substitutions in generations that supply them.
-    keys = ["game_id", "team_id", "player_id"]
-    final = pd.read_csv(
-        restored_data / "raw/player_game_availability" / f"{SEASON}_regular_season.csv",
-        usecols=[*keys, "source", "source_minutes"],
-    )
-    clock = final.source.str.startswith("nba_official_finalbox:", na=False)
-    periods = pd.read_csv(
-        restored_data / "raw/player_game_period_stats" / f"{SEASON}_regular_season.csv",
-        usecols=[*keys, "period_family", "minutes"],
-    )
-    positive = final[clock & final.source_minutes.gt(0)].set_index(keys).index
-    partial = periods[periods.period_family.ne("half") & periods.minutes.gt(0)]
-    evidence = set(positive) | set(partial.set_index(keys).index)
-    folder = restored_data / "raw/rotation_evidence" / f"{SEASON}_regular_season"
-    for path in folder.glob("*-gamerotation.json"):
-        game = path.name.split("-")[0]
-        shifts = json.loads(path.read_text())["resultSets"]
-        play = json.loads((folder / f"{game}-playbyplayv3.json").read_text())["game"]
-        assert play["gameId"] == game
-        for side in shifts:
-            for entry in side["rowSet"]:
-                shift = dict(zip(side["headers"], entry, strict=True))
-                key = int(game), shift["TEAM_ID"], shift["PERSON_ID"]
-                if shift["OUT_TIME_REAL"] - shift["IN_TIME_REAL"] < 10 and any(
-                    event["teamId"] == shift["TEAM_ID"]
-                    and event["actionType"] == "Substitution"
-                    and event["description"].startswith("SUB: " + shift["PLAYER_LAST"] + " FOR ")
-                    for event in play["actions"]
-                ):
-                    evidence.add(key)
-    return players[players.minutes.gt(0) | players.set_index(keys).index.isin(evidence)]
+    return appearances(restored_data, SEASON, players)[0]
 
 
 def test_named_ranks_against_all_qualified_peers(teams, confirmed):
