@@ -946,6 +946,43 @@ def test_recurrent_lag_needs_new_positive_evidence_for_each_regression(tmp_path)
         run(prior, review=review)
 
 
+def test_retained_proof_cannot_lose_review_scope_time_or_acquisition_lineage(tmp_path):
+    from copy import deepcopy
+    from datetime import timedelta
+
+    from nbatools.operations.daily_evidence import _recovery
+
+    run, docs, *_ = specimen(tmp_path / "proof")
+    docs["identity"]["runs"] = dict.fromkeys(docs.keys() - {"identity"}, "a" * 32)
+    first = run()
+    prior = {"recovery": first.binding}
+    docs["identity"]["runs"] = {}
+    next_day = run(prior)
+    pins = {f"boxscoretraditionalv3/2027/{GAME}.json": first.binding["games"][GAME]["traditional"]}
+
+    def verify(proof, *, checked=STAMP, games=(GAME,)):
+        report = dict(
+            recovery=proof,
+            player_rows=len(next_day.players),
+            source_revision=REV,
+            sources=dict(schedule=dict(checked_at=checked.isoformat())),
+            player_check=dict(checked=games),
+        )
+        new = dict(recovery=dict(digest=recovery.fingerprint(proof), games=proof["games"]))
+        _recovery(report, prior, new, pins, [])
+
+    verify(next_day.ledger)
+    with pytest.raises(ValueError, match="player verification"):
+        verify(next_day.ledger, games=())
+    with pytest.raises(ValueError, match="alternate revision"):
+        verify(next_day.ledger, checked=STAMP - timedelta(seconds=1))
+    changed = deepcopy(next_day.ledger)
+    changed["policy"] = 2
+    del changed["games"][GAME]["investigation_runs"]
+    with pytest.raises(ValueError, match="investigation"):
+        verify(changed)
+
+
 def test_ephemeral_outage_does_not_charge_two_finished_investigations(tmp_path, monkeypatch):
     from nbatools.operations.daily_evidence import validate_investigations
     from tools.daily_handoff import _cache_files

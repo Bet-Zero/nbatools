@@ -527,15 +527,27 @@ def _recovery(report, old, new, inputs, added):
     else:
         prior = set(previous)
         if proof.get("policy") == 3:
+            _require(
+                cases.keys() <= set(report.get("player_check", {}).get("checked", ())),
+                "missing player verification for recovery",
+            )
             validate_investigations(
                 cases,
                 previous,
                 report["source_revision"],
                 old.get("current_inputs", {}).get("revision"),
             )
+            for case in cases.values():
+                if "espn" in case["sources"]:
+                    _require(
+                        _time(case["espn_source"]["committed"])
+                        <= _time(report["sources"]["schedule"]["checked_at"]),
+                        "alternate revision postdates observation",
+                    )
         else:
             _require(
                 proof.get("policy") == 2
+                and all("investigation_runs" not in c for c in previous.values())
                 and all("investigation_runs" not in c for c in cases.values())
                 and sum(c["investigated"] is True for c in cases.values()) <= MAX_INVESTIGATIONS,
                 "recovery investigation budget",
