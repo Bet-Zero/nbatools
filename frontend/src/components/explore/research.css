@@ -420,7 +420,15 @@
 }
 @container research (max-width: 14rem) {
   .researchCard .researchHero:has(> .uniform, > .portrait) {
-    padding-right: 26%;
+    --art-space: 26cqi;
+    padding-right: var(--art-space);
+  }
+  /* A name can use the area above the bottom-aligned artwork. */
+  .researchHero.story:has(> .studyLine, > .storySample) > h2 {
+    margin-right: min(0px, 16px - var(--art-space, 0px));
+  }
+  .researchCard .researchHero > :is(.uniform, .portrait) {
+    height: auto;
   }
   .researchHero > :is(.portrait, .uniform, .teamWatermark) {
     width: 25%;
