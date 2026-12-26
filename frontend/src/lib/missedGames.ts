@@ -130,12 +130,16 @@ export function attendanceFor(r: StudyResult) {
     : undefined;
 }
 
-// The raw ratio interval can use independent bounds for the two counts.
-// Keep those bounds as evidence, never as an attainable missed-game rate.
+// Older responses could vary a part and its total independently. Preserve
+// their raw evidence without presenting impossible rates as attainable.
 export function looseRateBound(range?: [number | string, number | string]) {
   if (!range) return false;
   const [lo, hi] = range;
-  return typeof lo !== "number" || typeof hi !== "number" || lo < 0 || hi > 1;
+  return (
+    typeof lo !== "number" ||
+    typeof hi !== "number" ||
+    !(0 <= lo && lo <= hi && hi <= 1)
+  );
 }
 
 export function updateAttendance(

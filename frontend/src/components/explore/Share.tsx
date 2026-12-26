@@ -1,3 +1,4 @@
+import { attendanceRange } from "../../lib/studyDisplay";
 import { shootingRank } from "../../lib/shooting";
 import { competition, splitInfo, splitConstraints, splitTitle } from "./split";
 import { Sheet, Segments } from "./Controls";
@@ -374,6 +375,19 @@ function Selection({
   const qualification = shooting && (shooting.absence || shooting.minimum);
   const normalized = (s: string) =>
     s.replace(/\bmin(?:imum)?\.?\s/gi, "min ").toLowerCase();
+  // Keep the reason and range on a standalone table. A partial attendance
+  // card already shows them, including its player and filter wording.
+  const interval = "view" in data && attendanceRange(data);
+  const notes = data.notes.filter(
+    (note) =>
+      note !== "Regular season by default." &&
+      !(
+        interval &&
+        /^Check [a-zA-Z_0-9]+ for unresolved inputs and exclusions\.$/.test(
+          note,
+        )
+      ),
+  );
   const context = Array.from(
     new Set([
       splitCard || hasScope ? "" : tableTitle,
@@ -385,9 +399,10 @@ function Selection({
         : description,
       "Through " + data.cutoff,
       warning,
-      ...(hasScope
-        ? []
-        : data.notes.filter((n) => n !== "Regular season by default.")),
+      interval &&
+        scope === "Table" &&
+        `Missed-game rate ${interval}. Roster dates or appearances remain unresolved.`,
+      ...(hasScope ? [] : notes),
       data.complete === false ? "Partial coverage" : "",
       "view" in data
         ? data.support?.scope

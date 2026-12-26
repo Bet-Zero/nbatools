@@ -2,6 +2,7 @@ import { fileRow, primaryMeasure, type FileRow } from "./exportEvidence";
 import { sourceLabel } from "./records";
 import type { SearchResult, StudyResult, Support } from "../api/study";
 import { attendanceFor, looseRateBound } from "./missedGames";
+import { attendanceRange } from "./studyDisplay";
 import { studyTitle } from "./studies";
 import type { GameResult, Participant, ResultRow } from "../api/search";
 import { displayUnit, placement, valueText } from "./resultDisplay";
@@ -435,11 +436,13 @@ function studyReport(
   export_scope: string,
 ) {
   const attendance = attendanceFor(result);
-  const coverage_note =
-    attendance &&
-    result.rows.some((row) =>
-      looseRateBound(row.evidence.value_ranges[attendance.rate]),
-    )
+  const range = attendanceRange(result);
+  const coverage_note = range
+    ? `Possible missed-game rate ${range}. No missed-game rate is confirmed while roster dates or appearances remain unresolved.`
+    : attendance &&
+        result.rows.some((row) =>
+          looseRateBound(row.evidence.value_ranges[attendance.rate]),
+        )
       ? "Roster dates remain unresolved. The raw bounds for " +
         attendance.rate +
         " use independent game counts and may exceed 100%. No missed-game rate is confirmed."

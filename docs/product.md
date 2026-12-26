@@ -119,7 +119,9 @@ team’s games, record and win percentage with the combined win rate.
 - Ask “How often does Luka miss games 2025-26”. The denominator includes
   appearances and verified rostered absences. A season or venue change
   applies to both counts. A verified zero counts, while unresolved dates
-  can prevent a confirmed rate. **Research steps** opens the two samples.
+  can prevent a confirmed rate. When the evidence supports a range, the
+  answer and exports show it with the partial coverage warning. **Research
+  steps** opens the two samples.
 - Ask “Where did Luka rank in total assists in 2025-26 min 35 games?”
   Search ranks all qualifying players before showing his position. Change
   the minimum to see whether he still qualifies, or try “By venue” to see

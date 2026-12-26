@@ -59,6 +59,23 @@ export function bounds(
   return values.join("–");
 }
 
+/** Use only the engine's coupled bounds. The displayed counts alone cannot
+ * establish which combinations of participation and team are possible. */
+export function attendanceRange(result: StudyResult) {
+  const a = attendanceFor(result);
+  const row = result.rows[0];
+  if (
+    !a ||
+    result.complete ||
+    !row?.evidence.uncertain_measures.includes(a.rate)
+  )
+    return;
+  const interval = row.evidence.value_ranges[a.rate];
+  if (!interval || looseRateBound(interval) || interval[0] === interval[1])
+    return;
+  return bounds(interval, "fraction", 2);
+}
+
 /** Only engine-enumerated histories distinguish discrete alternatives
  * from a bound. Keep their original order for the associated dates. */
 export function possibilities(r: StudyResult, row: StudyRow, key: string) {

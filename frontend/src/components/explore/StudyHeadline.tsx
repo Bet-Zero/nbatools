@@ -6,6 +6,7 @@ import {
   name,
   columnLabel,
   format,
+  attendanceRange,
   possibilities,
   histories,
 } from "../../lib/studyDisplay";
@@ -245,20 +246,24 @@ export default function StudyHeadline({
       (!r.complete &&
         r.rows[0]?.evidence.uncertain_measures.includes(attendance.rate)))
   ) {
+    const range = attendanceRange(r);
     return (
       <>
         <div className="hero researchHero">
           <h4>Games missed{!r.complete && " · Partial coverage"}</h4>
           {playerName && <h2>{playerName}</h2>}
           <h2>{r.complete ? "No eligible games" : "No confirmed rate"}</h2>
+          {range && <p>Possible range {range}</p>}
         </div>
         <p>
           {r.complete
             ? "No appearances or verified rostered absences matched this sample."
-            : "Some roster dates are unresolved. The number of games missed and the total eligible games may change."}
+            : "Unresolved roster dates or appearances can change both the number missed and the total games counted."}
         </p>
         <p className="note">{wording}</p>
-        <p className="note storyPeriod">{timeframe}</p>
+        {timeframe && !wording.includes(timeframe) && (
+          <p className="note storyPeriod">{timeframe}</p>
+        )}
       </>
     );
   }

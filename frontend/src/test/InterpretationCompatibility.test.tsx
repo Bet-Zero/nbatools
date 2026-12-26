@@ -593,6 +593,43 @@ it.each([
   },
 );
 
+it("shows coupled missed-game bounds as a range on the card and exports without supplying a point estimate", () => {
+  const r = resultFor(attendance, {
+    "in.n": 22,
+    "out.n": null,
+    sample: null,
+    rate: null,
+  });
+  r.complete = false;
+  const row = r.rows[0];
+  row.evidence.uncertain_measures = ["out.n", "sample", "rate"];
+  row.evidence.value_ranges = {
+    "out.n": [8, 29],
+    sample: [30, 51],
+    rate: [8 / 30, 29 / 51],
+  };
+  const { container } = render(
+    <StudyHeadline result={r} wording="Road games" />,
+  );
+  const interval = "26.67%–56.86%";
+  expect(container).toHaveTextContent("No confirmed rate");
+  expect(container).toHaveTextContent("Possible range " + interval);
+  expect(evidence(r).grid.rows[0]).toEqual([
+    "Games",
+    "Possible " + interval,
+    "At least 8",
+    "22",
+    "At least 30",
+  ]);
+  for (const format of ["csv", "txt", "json"] as const) {
+    const output = report(r, format);
+    expect(output).toContain(interval);
+    expect(output).toContain("No missed-game rate is confirmed");
+    expect(output).not.toContain("exceed 100%");
+  }
+  expect(JSON.parse(report(r, "json")).result.rows[0]).toEqual(row);
+});
+
 it("keeps loose roster bounds inspectable without presenting an impossible missed-game percentage", () => {
   const result = resultFor(attendance, {
     "in.n": 4,
