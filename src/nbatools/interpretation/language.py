@@ -110,6 +110,9 @@ def normalize(query: str) -> str:
     )
     text = re.sub(r"(?<=\w)\s*-\s*(?=[a-z])", " ", text)
     text = re.sub(r"\b((?:19|20)\d\d) *[-/] *(\d{2}|\d{4})\b", r"\1-\2", text)
+    # A hyphen inside a rating cutoff joins the adjective to its count.
+    # Keep spaced negatives, date ranges and arithmetic signs intact.
+    text = re.sub(r"\b(top|bottom)-(?=\d+\s+(?:defenses|offenses)\b)", r"\1 ", text)
     # Hyphenated and written compound numerals are one value.
     text = re.sub(
         r"\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety) "

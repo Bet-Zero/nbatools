@@ -116,6 +116,16 @@ def test_stretches_and_moves():
     assert c.on == ("player", "move") and c.compute[0].args == ("after.avg_ast", "before.avg_ast")
 
 
+def test_hyphenated_rating_cutoff_keeps_the_same_opponent_pool():
+    question = "Lou Lee PPG against top 10 defenses 2025-26"
+    lookup = {"lou lee": 72}.get
+    expected = interpret(question, resolver=lookup)
+    for cutoff in ("top-10", "top‑10", "top-ten"):
+        assert interpret(question.replace("top 10", cutoff), resolver=lookup) == expected
+    with pytest.raises((Clarification, Unsupported)):
+        interpret(question.replace("top 10", "top -10"), resolver=lookup)
+
+
 @pytest.mark.parametrize(
     "direction,type_,score,order",
     [
@@ -125,9 +135,12 @@ def test_stretches_and_moves():
     ],
 )
 def test_same_season_conditions(direction, type_, score, order):
-    a, b, c = ask(
-        f"Which players averaged 25+ points and 7+ assists against {direction} 6 {type_} in at least 3 seasons from 2017-18 through 2023-24 minimum 8 games per season?"
+    question = (
+        f"Which players averaged 25+ points and 7+ assists against {direction} 6 {type_} "
+        "in at least 3 seasons from 2017-18 through 2023-24 minimum 8 games per season?"
     )
+    a, b, c = ask(question)
+    assert ask(question.replace(f"{direction} 6", f"{direction}-6")) == (a, b, c)
     assert a.rank.within == ("season",) and a.rank.column == score and a.rank.order == order
     assert a.rank.top == 6 and b.member.on == dict(season="season", opponent="team")
     assert b.minimums[0].by == ("player", "season") and b.minimums[0].minimum == 8
