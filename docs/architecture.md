@@ -22,6 +22,27 @@ Paths in the table are relative to `src/nbatools/` unless marked otherwise.
 Request deadlines are shared across storage and transport. Data acquisition
 and validation must run with neither a search engine nor a language service.
 
+## Hosted functions
+
+Vercel builds one Python function per handler. Each uses the nearest uv
+workspace member and the root lockfile. The [serving wheel](../src/pyproject.toml)
+supplies the same application code and UI bundle to all three groups. The root
+project retains the CLI, acquisition and maintenance dependencies for local
+work and the updater.
+
+| Entrypoints | Additional dependencies | Seconds |
+| --- | --- | --- |
+| `api/web/` shell, assets, fallback and health | None | 10 |
+| `api/storage/` artwork and feedback | boto3 | 10 |
+| `api/` routes, both searches, freshness and readiness | pandas, NumPy, Pydantic and boto3 | 10 for routes, 20 for searches, 60 for diagnostics |
+
+Directories select dependencies only. The searches still have separate
+process-local limits, executors and generation caches. Artwork keeps its own
+reader and cache. Feedback storage stays disabled. Never give the project
+writer or recovery credentials. Vercel checks the static Vite output first.
+[Rewrites](../vercel.json) retain the shell, missing-bundle fallback, direct API
+paths and asset error handling. See [local measurement](development.md#measure-vercel-functions).
+
 ## Updating the served generation
 
 The [daily worker](../tools/daily_worker.py) restores its verified predecessor

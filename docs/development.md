@@ -169,6 +169,46 @@ and a subsequent request succeeded. Peak RSS was 377 MiB. A delayed storage
 read returned 504 and a retry recovered. These checks cannot establish hosted
 build size, placement, cache reuse, cost or speed.
 
+### Measure Vercel functions
+
+Use a clean, credential-free Linux build tree per revision. The Python builder
+adds installed distributions after project file exclusions. Each function
+therefore includes just its handler from the checkout and imports the installed
+[serving wheel](../src/pyproject.toml). Keep its version aligned with the root
+project. Run `uv lock` at the root after changing workspace dependencies.
+Keep Vite output limited to `src/nbatools/ui/dist`.
+
+Repeat with Node 24, Python 3.12 and uv 0.13.9 from the candidate checkout.
+Set `revision` to the Git SHA to measure. Use a fresh shell without secrets.
+The temporary project and empty environment below are local fixtures. Do not
+link, pull project secrets or upload this tree.
+
+```sh
+set -eu
+scratch=$(mktemp -d)
+mkdir -p "$scratch/app/.vercel"
+git archive "$revision" | tar -x -C "$scratch/app" --exclude='.env*' \
+  --exclude=data/reference-inputs.tsv --exclude='data/raw/*' --exclude=docs --exclude=tests \
+  --exclude=.gitignore
+npm install --prefix "$scratch" --no-audit --no-fund vercel@69.8.0 @vercel/build-utils@15.17.0
+cat > "$scratch/app/.vercel/project.json" <<'JSON'
+{"orgId":"team_offline","projectId":"prj_offline","projectName":"offline",
+ "settings":{"framework":null,"nodeVersion":"24.x"}}
+JSON
+touch "$scratch/app/.vercel/.env.preview.local"
+(cd "$scratch/app" && time env CI=1 VERCEL_TELEMETRY_DISABLED=1 ../node_modules/.bin/vercel build)
+NODE_PATH="$scratch/node_modules" node tools/measure_vercel.cjs "$scratch/app"
+```
+
+Check the resolved builder version and every route in `.vercel/output/config.json`.
+Keep the tree intact until measurement finishes. The [helper](../tools/measure_vercel.cjs)
+resolves the CLI file maps, counts shared files once per function and uses
+Vercel’s Lambda ZIP writer. With `@vercel/python` 45.0.0 the eleven functions
+went from 942.4 to 417.3 MB zipped and 2,474.9 to 1,049.4 MB unpacked against
+`a7004805`. Static output stayed at 1,216,723 bytes. These are local payload
+sizes. Confirm hosted sizes, settings, cold starts and retained storage separately.
+Recheck the protected preview and daily handoff before any production change.
+
 ## Release decision
 
 [Production](https://nbatools.vercel.app) serves the approved rebuild.
