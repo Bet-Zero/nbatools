@@ -147,6 +147,7 @@ function studyGrid(data: StudyResult): Grid {
       ...sorted.map((k) => ({
         name:
           attendance ||
+          studyLabel(data, k) === data.columns[k].unit ||
           ["fraction", "tests"].includes(data.columns[k].unit) ||
           (shooting && k === shooting.key)
             ? studyLabel(data, k)

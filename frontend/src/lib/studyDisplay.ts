@@ -24,10 +24,19 @@ export function columnLabel(result: StudyResult, key: string) {
   }
   const names = key.split(".");
   const id = names.pop()!;
-  const label = result.columns[key].label;
+  const { label, unit } = result.columns[key];
+  // Auto-named arithmetic steps can have the same label at several scales.
+  // The unit supplied by the result specifies the actual numerator and basis.
+  const calculated =
+    label === id &&
+    (/\/(?:\d+ )?min$/.test(unit) || (id === "ratio" && unit.includes("/")));
   return [
     ...names,
-    label === id ? readable(id) : label.replace(/per Q$/, "per quarter"),
+    calculated
+      ? unit
+      : label === id
+        ? readable(id)
+        : label.replace(/per Q$/, "per quarter"),
   ].join(" · ");
 }
 export function format(

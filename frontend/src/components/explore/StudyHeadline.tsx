@@ -125,10 +125,7 @@ function headlineLabel(r: StudyResult, key: string) {
   const formula = r.request.stages
     .find((stage) => stage.name === r.view)
     ?.compute?.find((m) => m.id === key);
-  if (!formula) return label;
-  if (formula.op === "ratio" && formula.id === "ratio") return unit;
-  if (["scaled", "per_minute"].includes(key) && /\/(\d+ )?min$/.test(unit))
-    return unit;
+  if (!formula || label === unit) return label;
   const [a, b] = formula.args ?? [];
   const difference =
     formula.op === "difference" &&
@@ -316,15 +313,16 @@ export default function StudyHeadline({
           stage.measures.length &&
           r.rows.length ? (
           <div className="peerLeaders">
-            <h2>{headlineLabel(r, stage.measures[0])}</h2>
+            <h2>{headlineLabel(r, keys[0] ?? stage.measures[0])}</h2>
             <small>Sample of results · Unranked</small>
             {r.rows.slice(0, 4).map((row, i) => (
               <div key={i}>
                 <span>{name(row)}</span>
-                <b>{cell(r, row, stage.measures[0])}</b>
-                {row.values.games != null && stage.measures[0] !== "games" && (
-                  <small>{row.values.games} GP</small>
-                )}
+                <b>{cell(r, row, keys[0] ?? stage.measures[0])}</b>
+                {row.values.games != null &&
+                  (keys[0] ?? stage.measures[0]) !== "games" && (
+                    <small>{row.values.games} GP</small>
+                  )}
               </div>
             ))}
           </div>

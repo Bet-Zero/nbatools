@@ -1,10 +1,6 @@
 import type { Identity, StudyResult } from "../../api/study";
 import { studyScope } from "../../lib/studies";
-import {
-  featured as studyMeasures,
-  studyLabel,
-  studyPeriod,
-} from "./studyCard";
+import { studyMeasures, studyLabel, studyPeriod } from "./studyCard";
 import { linkedPeriod, studyEvidenceTitle, studyStory } from "./studyStory";
 import { poolLabel } from "./studyContext";
 import type { GameResult, ResultRow } from "../../api/search";
@@ -400,8 +396,10 @@ export function planGame(r: GameResult) {
 export function planStudy(r: StudyResult, overview?: Identity[]) {
   const stage = r.request.stages.find((s) => s.name === r.view)!;
   const rank = stage.rank;
+  const measures = studyMeasures(r);
   const share = stage.compute?.find(
     (c) =>
+      c.id === measures.keys[0] &&
       c.op === "share" &&
       c.args?.length === 2 &&
       (!rank || rank.column === c.id) &&
@@ -444,7 +442,7 @@ export function planStudy(r: StudyResult, overview?: Identity[]) {
         : r.group_count <= 3 && !rank
           ? r.rows
           : [];
-  const keys = studyMeasures(r).filter(
+  const keys = measures.keys.filter(
     (k) => !/\.(first_date|last_date|slots)$/.test(k),
   );
   const label = !r.membership_complete

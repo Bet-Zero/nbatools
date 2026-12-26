@@ -4,23 +4,62 @@ import type { StudyResult, StudyRow } from "../../api/study";
 import { name, columnLabel, format } from "../../lib/studyDisplay";
 import { sideLabel } from "./studyContext";
 
-export function featured(r: StudyResult) {
+// A derive step keeps its input columns. A match prefixes each side.
+// Follow only the current view's dependencies, never a later step or a sort.
+function outputKeys(r: StudyResult) {
+  const byStage = new Map<string, string[]>();
+  for (const s of contributingStages(r)) {
+    const formulas = s.compute ?? [];
+    const inputs = new Set(
+      formulas.flatMap((f) => [
+        ...(f.args ?? []),
+        ...(f.tests ?? []).map((t) => t.column),
+      ]),
+    );
+    const source = (id: string) => byStage.get(id) ?? [];
+    const base =
+      s.kind === "derive"
+        ? source(s.source)
+        : s.kind === "match"
+          ? [s.left, s.right].flatMap((k) =>
+              source(k).map((id) => k + "." + id),
+            )
+          : s.kind === "summary"
+            ? s.metrics.map((m) => m.id)
+            : (s.measures ?? []);
+    byStage.set(
+      s.name,
+      [...formulas.map((f) => f.id), ...base].filter((id) => !inputs.has(id)),
+    );
+  }
+  return byStage.get(r.view) ?? [];
+}
+
+/** An explicit rank comes first. Otherwise feature the final outputs before
+ * the measures used to compute them, independent of formula evaluation order. */
+export function studyMeasures(r: StudyResult) {
   const stage = r.request.stages.find((s) => s.name === r.view)!;
-  const columns = Object.keys(r.columns);
   const formulas = stage.compute ?? [];
-  // A winning margin needs the two sides of the comparison, even if a
-  // matched stage has dozens of intervening source columns.
-  const main = formulas.find((m) => m.id === stage.rank?.column) ?? formulas[0];
+  const attendance = attendanceFor(r);
+  const valid = (k?: string): k is string => !!k && !!r.columns[k];
+  const outputs = [
+    ...new Set(
+      [
+        attendance?.rate,
+        stage.rank?.column,
+        ...(stage.rank?.percentile ? ["percentile"] : []),
+        ...outputKeys(r),
+      ].filter(valid),
+    ),
+  ];
+  const main = formulas.find((m) => m.id === outputs[0]);
   const operands =
     main?.args?.filter((x): x is string => typeof x === "string") ?? [];
-  const a = attendanceFor(r);
-  const preferred = [
-    ...(a ? [a.rate, a.missed, a.played, a.eligible] : []),
-    stage.rank?.column,
-    ...(stage.rank?.percentile ? ["percentile"] : []),
-    main?.id,
+  const support = [
+    ...(attendance
+      ? [attendance.missed, attendance.played, attendance.eligible]
+      : []),
     ...operands,
-    ...formulas.map((m) => m.id),
     ...operands.flatMap((k) => {
       const [scope, id] = k.split(".");
       const source = r.request.stages.find((s) => s.name === scope);
@@ -28,19 +67,31 @@ export function featured(r: StudyResult) {
       const weight = source.metrics.find((m) => m.id === id)?.weight;
       return weight ? [scope + "." + weight] : [];
     }),
-    ...columns.filter((k) => k.endsWith(".games")),
-    ...(stage.kind === "games" || stage.kind === "ratings"
-      ? stage.measures
-      : stage.kind === "summary"
-        ? stage.metrics.map((m) => m.id)
-        : []),
+    ...Object.keys(r.columns).filter((k) => k.endsWith(".games")),
+    ...formulas.map((m) => m.id),
   ];
-  return [...new Set([...preferred, ...columns])].filter(
-    (k): k is string =>
-      !!k &&
-      !!r.columns[k] &&
-      !["first_date", "last_date", "games"].includes(k),
+  const paired = main && ["difference", "change", "share"].includes(main.op);
+  const preferred =
+    paired && operands.length === 2
+      ? [main.id, ...operands, ...outputs]
+      : outputs;
+  const ordered = [
+    ...new Set([...preferred, ...support, ...Object.keys(r.columns)]),
+  ].filter(
+    (k) =>
+      valid(k) && !["first_date", "last_date", "games", "slots"].includes(k),
   );
+  // Keep both sides of a comparison together. Mere arithmetic inputs have
+  // their own columns and must not compete with the answer for card space.
+  const keys =
+    outputs.length && !attendance
+      ? ordered.filter((k) => preferred.includes(k))
+      : ordered;
+  return { keys, ordered, main };
+}
+
+export function featured(r: StudyResult) {
+  return studyMeasures(r).ordered;
 }
 
 /** Only sources of this step belong on the card. In particular a link to
@@ -60,7 +111,12 @@ export function studyPeriod(r: StudyResult) {
 
 export function studyColumns(r: StudyResult) {
   return [
-    ...new Set(["games", ...featured(r), ...Object.keys(r.columns)]),
+    ...new Set([
+      "games",
+      ...featured(r),
+      ...Object.keys(r.columns).filter((k) => k !== "slots"),
+      "slots",
+    ]),
   ].filter((k) => k in r.columns);
 }
 
@@ -135,11 +191,15 @@ export function studyScale(r: StudyResult) {
   if (!r.complete || !r.membership_complete || !r.rows.length) return;
   const stage = r.request.stages.find((s) => s.name === r.view)!;
   const row = r.rows[0];
-  const primary = featured(r)[0];
+  const {
+    ordered: [primary],
+    main,
+  } = studyMeasures(r);
   if (!primary) return;
-  const formula = stage.compute?.find(
-    (f) => f.op === "difference" || f.op === "change",
-  );
+  const formula =
+    main && (main.op === "difference" || main.op === "change")
+      ? main
+      : undefined;
   const [left, right] = formula?.args ?? [];
   const single = r.drill != null || r.group_count === 1;
   const pair =
