@@ -356,6 +356,7 @@ export function describeScope(
   request: GameRequest,
   names?: Names,
   identified = false,
+  includeMeasures = !identified,
 ): string {
   const team = request.subject === "team";
   const by = groups(request);
@@ -435,7 +436,7 @@ export function describeScope(
             .filter(Boolean)
             .join(" · ")
         : null,
-    request.analysis && describeLine(request.analysis, !identified),
+    request.analysis && describeLine(request.analysis, includeMeasures),
     request.minimum > 1
       ? "Min. " +
         request.minimum +

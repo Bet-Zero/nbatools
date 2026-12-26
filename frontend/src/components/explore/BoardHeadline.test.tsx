@@ -1,3 +1,4 @@
+import { Settings, usePreferences } from "../../hooks/preferences";
 import { copyCard } from "./snapshot";
 import { render, screen } from "@testing-library/react";
 import { it, expect } from "vitest";
@@ -370,4 +371,150 @@ it("displays defensive ratings at the available precision without changing the s
       sample: { ...sample, numerator: 1062, denominator: 1000 },
     }),
   ).toBe("106.20");
+});
+
+it.each(["Classic", "Context", "Minimal", "Comparison"])(
+  "caps nine requested measures in %s without removing any table columns",
+  (style) => {
+    const dense: GameResult = {
+      ...data,
+      request: {
+        ...data.request,
+        analysis: {
+          ...data.request.analysis!,
+          measures: [
+            "avg_pts",
+            "avg_reb",
+            "avg_ast",
+            "avg_tov",
+            "avg_minutes",
+            "avg_blk",
+            "fg_pct",
+            "fg3_pct",
+            "ft_pct",
+          ],
+        },
+      },
+      rows: data.rows.map((row, i) => ({
+        ...row,
+        player_name: i
+          ? "Alessandro Alexander-Williams Jr."
+          : "Alexander Alexander-Williams III",
+        team_abbrs: ["PHI"],
+        values: { ...row.values, avg_reb: 5, avg_ast: 2 },
+      })),
+    };
+    const columns = requestedColumns(dense);
+    const table = tableColumns(dense, columns, "Compact", []);
+    expect(table).toHaveLength(9);
+    const { container, rerender } = render(
+      <BoardHeadline
+        result={dense}
+        heading="Comparison"
+        total={2}
+        columns={columns}
+        style={style}
+      />,
+      {
+        wrapper: function Preferences({ children }) {
+          return (
+            <Settings.Provider value={usePreferences()}>
+              {children}
+            </Settings.Provider>
+          );
+        },
+      },
+    );
+    const subjects = container.querySelectorAll(".paired .cardSubject");
+    expect(subjects).toHaveLength(2);
+    for (const subject of subjects) {
+      expect(subject.querySelectorAll(".singleStats b")).toHaveLength(2);
+      expect(subject).toHaveTextContent(/PPG.*RPG/);
+      expect(subject).not.toHaveTextContent("APG");
+    }
+    expect(subjects[0].getAttribute("style")).not.toBe(
+      subjects[1].getAttribute("style"),
+    );
+    expect(
+      container.querySelectorAll(".byStat > div").length,
+    ).toBeLessThanOrEqual(2);
+    const third = { ...dense.rows[0], player_id: 3, player_name: "Third" };
+    const stacked = {
+      ...dense,
+      rows: [...dense.rows, third],
+      comparison: undefined,
+    };
+    rerender(
+      <BoardHeadline
+        result={stacked}
+        heading="Comparison"
+        total={3}
+        columns={columns}
+        style={style}
+      />,
+    );
+    expect(container.querySelectorAll(".stacked .cardSubject")).toHaveLength(3);
+    expect(container.querySelectorAll(".singleStats b")).toHaveLength(6);
+    const single = {
+      ...dense,
+      rows: dense.rows.slice(0, 1),
+      request: { ...dense.request, player_ids: [2] },
+      comparison: undefined,
+    };
+    rerender(
+      <BoardHeadline
+        result={single}
+        heading="Stat line"
+        total={1}
+        columns={columns}
+        style={style}
+      />,
+    );
+    expect(container.querySelectorAll(".singleStats b")).toHaveLength(
+      style === "Minimal" ? 2 : 3,
+    );
+    expect(container.querySelector(".barTrack")).toBeNull();
+    expect(container.querySelector("p")?.textContent).not.toMatch(
+      /17.0|17 PPG/,
+    );
+  },
+);
+it("keeps two distinct ordered windows on a single-measure card", () => {
+  const current = scoring([15, 20], -5);
+  const row = current.rows[0];
+  const id = row.player_id!;
+  const withOrder = (before: boolean): GameResult => ({
+    ...current,
+    rows: [row],
+    group_count: 1,
+    comparison: undefined,
+    request: {
+      ...current.request,
+      player_ids: [id],
+      steps: [
+        { wl: "W" },
+        ...(before ? [{ last: 5 }] : []),
+        { player_id: 32, state: "without" },
+        ...(before ? [] : [{ last: 5 }]),
+      ],
+    },
+  });
+  const build = (before: boolean) => {
+    const r = withOrder(before);
+    return (
+      <BoardHeadline
+        result={r}
+        columns={requestedColumns(r)}
+        heading="Stat line"
+        style="Classic"
+        total={1}
+      />
+    );
+  };
+  const { container, rerender } = render(build(true));
+  expect(container).toHaveTextContent(/Wins → Last 5 games → Team without/);
+  expect(container.querySelector(".hero")).toHaveTextContent("PPG");
+  expect(container.querySelector(".hero")).not.toHaveTextContent("Stat line");
+  rerender(build(false));
+  expect(container).toHaveTextContent(/Wins → Team without .* → Last 5 games/);
 });

@@ -8,7 +8,6 @@ import { Sheet } from "./Controls";
 import usePresentation from "../../hooks/usePresentation";
 import useGroupTable from "./useGroupTable";
 import { Settings } from "../../hooks/preferences";
-import { studyScale } from "./studyCard";
 import { studyEvidenceTitle, studyStory } from "./studyStory";
 import { rankAnswer } from "./rankAnswer";
 import FormatMenu from "./FormatMenu";
@@ -122,8 +121,6 @@ export default function Research({
     r.drill != null || (study && r.request.stages.at(-1)?.name !== r.view);
   const { prefs } = useContext(Settings);
   const [card, choose] = usePresentation(presentation, "card", prefs.card);
-  const canCompare = "view" in answer && !!studyScale(answer);
-  const shown = card === "Comparison" && !canCompare ? "Classic" : card;
   function tools(definition?: ReactNode) {
     return (
       <div className="researchTools">
@@ -251,13 +248,13 @@ export default function Research({
       </div>
       <div className="layout">
         <div className="explore">
-          <article className={"answerCard researchCard " + shown}>
+          <article className={"answerCard researchCard " + card}>
             {"view" in answer ? (
               <StudyHeadline
                 result={answer}
                 wording={summary}
                 playerName={playerName}
-                style={shown}
+                style={card}
               />
             ) : answer.matchup && answer.drill == null ? (
               <MatchupHeadline result={answer} />
@@ -273,43 +270,24 @@ export default function Research({
             ) : (
               <GameHeadline result={answer} />
             )}
-            {shown === "Context" && (
-              <div className="differences">
-                {study ? (
-                  r.stages.map((s, i) => (
-                    <div key={s.name}>
-                      <span>{i + 1}</span>
-                      <b>{readable(s.name)}</b>
-                      <small>
-                        {groupName(s.keys, s.groups)}
-                        {s.complete ? "" : " · Partial"}
-                      </small>
-                      <Icon
-                        name={
-                          s.name === r.view && r.drill == null
-                            ? "tick"
-                            : "forward"
-                        }
-                        size={15}
-                      />{" "}
-                      {s.groups === 1 ? "group" : "groups"}
-                      {s.complete ? "" : " · Partial"}
-                    </div>
-                  ))
-                ) : r.matchup ? (
-                  <>
-                    {r.matchup.eligible} counted · {r.matchup.finals} finals ·{" "}
-                    {r.matchup.unresolved} unresolved
-                  </>
-                ) : (
-                  <>
-                    {r.qualified.performances} qualifying of{" "}
-                    {r.matched.performances} matched · {r.group_count}{" "}
-                    {r.group_count === 1 ? "group" : "groups"}
-                  </>
-                )}
-              </div>
-            )}
+            {card === "Context" &&
+              !study &&
+              (r.matchup ||
+                r.qualified.performances !== r.matched.performances) && (
+                <div className="differences">
+                  {r.matchup ? (
+                    <>
+                      {r.matchup.eligible} counted · {r.matchup.finals} finals ·{" "}
+                      {r.matchup.unresolved} unresolved
+                    </>
+                  ) : (
+                    <>
+                      {r.qualified.performances} qualifying of{" "}
+                      {r.matched.performances} matched
+                    </>
+                  )}
+                </div>
+              )}
             {shooting?.absence && <p className="note">{shooting.absence}</p>}
             <CoverageNote result={r} />
             <footer>
@@ -377,7 +355,6 @@ export default function Research({
                 manage={manage}
                 card={card}
                 style={choose}
-                canCompare={canCompare}
               >
                 <div className="optionRows">
                   <button type="button" onClick={() => show("question")}>

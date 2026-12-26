@@ -98,8 +98,18 @@ export function titleFor(k: ColumnId) {
       ? "Total " + matchupStat(spec.metric)
       : labels[spec.metric] || spec.unit;
 }
-export function splitTitle(q: GameRequest) {
-  if (q.analysis) return q.analysis.measures.map(titleFor).join(" · ");
+export function splitTitle(q: GameRequest, compact = false) {
+  if (q.analysis) {
+    const measures = q.analysis.measures;
+    if (compact && measures.length > 3)
+      return (
+        measures.slice(0, 3).map(titleFor).join(" · ") +
+        " + " +
+        (measures.length - 3) +
+        " more"
+      );
+    return measures.map(titleFor).join(" · ");
+  }
   if (q.calculation === "record") return "W–L";
   if (q.calculation === "total") return "Total " + matchupStat(q.metric);
   if (q.metric === "win_pct") return "Win %";
@@ -198,7 +208,7 @@ export function splitInfo(result: GameResult) {
     const title =
       (q.subject === "team" ? player : surname(player)) +
       " " +
-      splitTitle(q) +
+      splitTitle(q, true) +
       " by " +
       by +
       (outcome === "games" ? "" : " in " + outcome) +
@@ -223,7 +233,7 @@ export function splitInfo(result: GameResult) {
   const title =
     (q.subject === "team" ? player : surname(player)) +
     " " +
-    splitTitle(q) +
+    splitTitle(q, true) +
     " " +
     (selected === "without"
       ? "w/o"

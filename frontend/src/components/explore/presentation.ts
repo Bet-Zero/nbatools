@@ -178,3 +178,79 @@ export function planSplit(
   };
 }
 export type SplitPlan = ReturnType<typeof planSplit>;
+
+// The ranking and the drill order are properties of the returned evidence.
+// Changing a card preference or sorting the table never changes either.
+export function planBoard(data: GameResult, total: number) {
+  const q = data.request;
+  const ranked = !!q.rank;
+  const lead = data.rows[0];
+  const teammate =
+    lead.team_abbrs?.length === 1 &&
+    data.rows.every(
+      (r) =>
+        r.team_abbrs?.length === 1 && r.team_abbrs[0] === lead.team_abbrs?.[0],
+    );
+  const listed = q.subject === "team" ? q.team_ids : q.player_ids;
+  const identities =
+    q.subject === "team" ? data.identities?.teams : data.identities?.players;
+  const id = (r: ResultRow) => (q.subject === "team" ? r.team_id : r.player_id);
+  const absent =
+    !data.has_more && !q.limit && !ranked
+      ? listed?.filter((x) => !data.rows.some((r) => id(r) === x))
+      : [];
+  const missing = absent?.map(
+    (x) => identities?.find((v) => v.id === x)?.name || "#" + x,
+  );
+  const pair = !ranked && total === 2;
+  const stacked = !ranked && total > 2;
+  // Sorting the evidence or reversing a displayed page never reverses
+  // the server's signed comparison. Use the operands' identities.
+  const pairRows =
+    pair && data.comparison
+      ? [data.comparison.first, data.comparison.second].flatMap((key) =>
+          data.rows.filter((r) => id(r) === key),
+        )
+      : undefined;
+  const rows = (
+    ranked ? data.rows.filter((r) => r.rank === 1) : (pairRows ?? data.rows)
+  ).slice(0, stacked ? 6 : 5);
+  const shown = rows.length ? rows : [lead];
+  const duel = pair && shown.length === 2;
+  const multiple = shown.length > 1;
+
+  const verified =
+    data.complete !== false &&
+    data.membership_complete !== false &&
+    data.display_complete !== false &&
+    data.rank_complete !== false &&
+    !data.additional_possible_groups &&
+    !data.possible_entrants?.length &&
+    shown.every(
+      (row) =>
+        !row.evidence ||
+        (row.evidence.sample_complete &&
+          row.evidence.eligibility_complete &&
+          row.evidence.membership_complete &&
+          !row.evidence.uncertain_measures.length),
+    );
+  const canCompare =
+    verified &&
+    !ranked &&
+    !missing?.length &&
+    !data.has_more &&
+    (pairRows?.length === 2 || (stacked && shown.length === total));
+  return {
+    id,
+    teammate,
+    listed,
+    missing,
+    pair,
+    stacked,
+    shown,
+    duel,
+    multiple,
+    canCompare,
+    verified,
+  };
+}

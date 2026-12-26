@@ -60,8 +60,7 @@ export default function Inline({
   const q = result.request;
   const [extra, toggle] = usePresentation(result, "extra", ""),
     [family, setFamily] = usePresentation(result, "family", "Compact"),
-    [chosen, style] = usePresentation(result, "card", prefs.card);
-  const card = chosen;
+    [card, style] = usePresentation(result, "card", prefs.card);
   const plan = planSplit(result, family, prefs.mine);
   const {
     rows,
@@ -200,8 +199,7 @@ export default function Inline({
               manage={manage}
               style={style}
               summary={title}
-              card={chosen}
-              canCompare
+              card={card}
               table={{ family, select: setFamily, mine: () => menu("mine") }}
             />
           )}
@@ -278,15 +276,15 @@ export default function Inline({
                             }}
                           >
                             {label}{" "}
-                            {plan.context.includes(item) && (
-                              <small className="sampleContext">Context</small>
-                            )}
                             <span>
                               <Icon
                                 size={15}
                                 name={log?.open ? "up" : "down"}
                               />
                             </span>
+                            {plan.context.includes(item) && (
+                              <small className="sampleContext">Context</small>
+                            )}
                           </button>
                         </th>
                         <td>{row.sample.performances}</td>

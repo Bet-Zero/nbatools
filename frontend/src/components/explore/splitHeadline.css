@@ -36,19 +36,22 @@
 /* Keep a short box line together next to either a portrait or a jersey.
    Wider values and descriptive units keep the flexible multi-row layout. */
 .splitCard .hero .measureList[data-compact] {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.15rem), 1fr));
   gap: 6px;
 }
 .splitCard .hero .measureList[data-compact][data-count="2"] {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(4.1rem, 45%)), 1fr)
+  );
 }
 .splitCard .hero .measureList[data-compact] strong {
-  font-size: min(1.75rem, 12cqi);
+  font-size: clamp(1.125rem, 11cqi, 1.75rem);
   letter-spacing: -0.06em;
   margin-bottom: 2px;
 }
 .splitCard.Minimal .hero .measureList[data-compact] strong {
-  font-size: min(1.375rem, 12cqi);
+  font-size: clamp(1.125rem, 10cqi, 1.375rem);
 }
 .splitCard .hero > div > small {
   display: block;
@@ -100,9 +103,9 @@
   gap: 0 1rem;
 }
 .splitCard .splitSupport > div {
-  flex: 1 1 9rem;
+  flex: 1 1 7rem;
 }
-.splitCard .splitSupport .heroValue > strong {
+.answerCard.splitCard .splitSupport .heroValue > strong {
   font-size: 1.375rem;
 }
 .splitTable .sampleContext {
@@ -294,4 +297,45 @@
   .splitCard.Classic .hero:has(> .portrait, > .uniform) {
     padding-right: 38%;
   }
+}
+
+.splitCard .contextCondition {
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.splitCard .hero:has(.headlineSample + .headlineSample) .heroValue > strong {
+  font-size: clamp(1.75rem, 17cqi, 2.375rem);
+}
+.splitCard .hero .measureList span {
+  min-width: 0;
+}
+.splitCard .hero .measureList strong {
+  letter-spacing: -0.045em;
+}
+.splitCard .hero .measureList[data-compact] strong {
+  white-space: nowrap;
+}
+.splitCard .contextCount:empty {
+  display: none;
+}
+.splitCard.Comparison .hero:has(.heroValue) {
+  min-height: 129px;
+}
+.splitCard .comparisonBars:last-of-type {
+  padding-bottom: 9px;
+}
+.splitCard .contextCondition {
+  text-wrap: pretty;
+}
+.splitCard .sampleSize {
+  white-space: nowrap;
+}
+.splitCard .splitSupport .contextCondition {
+  font-size: 0.75rem;
+}
+.splitCard .splitSupport .heroValue {
+  font-size: 0.8125rem;
+}
+.splitCard .splitSupport .contextCount {
+  overflow-wrap: anywhere;
 }

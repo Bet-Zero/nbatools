@@ -252,3 +252,42 @@ it("keeps a coordinated line in card and copy without repeating it in prose", ()
     }
   }
 });
+
+it("keeps the dense line and its original order in the table, and never adds scoring to a compact record", () => {
+  const q9 = withMeasures(both, [
+    "avg_pts",
+    "avg_reb",
+    "avg_ast",
+    "avg_tov",
+    "avg_minutes",
+    "avg_blk",
+    "fg_pct",
+    "fg3_pct",
+    "ft_pct",
+  ]);
+  const dense = fixture(q9);
+  expect(planSplit(dense).columns.map((c) => c.key)).toEqual(
+    q9.analysis?.measures,
+  );
+  for (const card of cards) {
+    const view = show(card, dense);
+    expect(
+      view.querySelectorAll(".measureList strong, .comparisonSample b"),
+    ).toHaveLength(4);
+    expect(view).not.toHaveTextContent("FT%");
+  }
+  const record = fixture({
+    ...q,
+    subject: "team",
+    team_ids: [4],
+    calculation: "record",
+    player_ids: undefined,
+  });
+  expect(planSplit(record).columns.map((c) => c.title)).toEqual([
+    "W–L",
+    "Win %",
+  ]);
+  expect(
+    planSplit(record, "Mine", ["pts"]).columns.map((c) => c.title),
+  ).toEqual(["W–L", "PPG"]);
+});

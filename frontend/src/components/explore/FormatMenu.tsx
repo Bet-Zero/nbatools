@@ -9,13 +9,11 @@ import "./options.css";
 type StyleProps = {
   card: string;
   style: (s: string) => void;
-  canCompare: boolean;
 };
 
-function StyleChoices({ card, style, canCompare }: StyleProps) {
+function StyleChoices({ card, style }: StyleProps) {
   const { prefs, update } = useContext(Settings);
   const [prior, undo] = useState("");
-  const unavailable = card === "Comparison" && !canCompare;
   return (
     <div className="styleChoices">
       <h3>Answer card</h3>
@@ -24,8 +22,7 @@ function StyleChoices({ card, style, canCompare }: StyleProps) {
           <button
             type="button"
             key={k}
-            aria-pressed={(unavailable ? "Classic" : card) === k}
-            disabled={k === "Comparison" && !canCompare}
+            aria-pressed={card === k}
             onClick={() => {
               if (k !== card) {
                 undo(card);
@@ -38,11 +35,7 @@ function StyleChoices({ card, style, canCompare }: StyleProps) {
         ))}
       </div>
       <div className="choiceFoot">
-        {unavailable ? (
-          <small>
-            Comparison needs two comparable samples. Your default is unchanged.
-          </small>
-        ) : prefs.card === card ? (
+        {prefs.card === card ? (
           <small>{card} is your default.</small>
         ) : (
           <button

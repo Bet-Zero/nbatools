@@ -260,8 +260,13 @@ export default function SplitHeadline({
     return (
       <div key={label} className={minimal ? "minimalSample" : "headlineSample"}>
         <div className="contextCondition">
-          {minimal ? label : condition(label, plan)}
-          {(!one || card !== "Classic") && " · " + count}
+          {minimal || !one ? label : condition(label, plan)}
+          {(!one || card !== "Classic") && (
+            <>
+              {" "}
+              · <span className="sampleSize">{count}</span>
+            </>
+          )}
         </div>
         <Values row={row} columns={columns} />
         {card === "Context" && (
