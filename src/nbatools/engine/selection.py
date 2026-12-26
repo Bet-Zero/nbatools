@@ -207,6 +207,7 @@ class Selection:
     no_roster: set[int] = field(default_factory=set)
     missing_reports: set[int] = field(default_factory=set)
     omitted: dict[int, str] = field(default_factory=dict)
+    single_roster: bool = False
 
     def note(self, message: str):
         if message not in self.notes:
@@ -352,14 +353,29 @@ class Selection:
         self, request: PlayerGameRequest, rows: pd.DataFrame, *, track_windows=False
     ) -> pd.DataFrame:
         key = "team_id" if request.subject == "team" else "player_id"
-        if request.subject == "team" and not request.team_ids and request.group_by == "all":
+        # An attendance study retains team/game keys for inspection before
+        # counting. Use the same candidate clubs as a scalar missed-game query.
+        game_rows = (
+            request.named_sample
+            and request.basis == "game"
+            and not request.period
+            and set(request.groups) == {"team", "game"}
+        )
+        if request.subject == "team" and (request.group_by == "all" or game_rows):
+            conditions = list(self.conjunctions(request.steps))
             missed = [
                 s
-                for s in self.conjunctions(request.steps)
+                for s in conditions
                 if isinstance(s, Presence) and s.state == "missed" and s.side == "team"
             ]
-            if len(missed) == 1:
+            self.single_roster = len(missed) == 1
+            simple = not game_rows or all(
+                isinstance(s, (Presence, Location, Outcome)) for s in conditions
+            )
+            if self.single_roster and not request.team_ids and simple:
                 appearances = self.players[self.players.player_id.eq(missed[0].player_id)]
+                # Never discard a whole season with no appearances. Adjacent
+                # competitions can still bracket every game on a player's team.
                 if not appearances.empty and set(rows.season) <= set(appearances.season):
                     candidates = appearances[["season", "team_id"]].drop_duplicates()
                     rows = rows.merge(candidates, on=["season", "team_id"], validate="many_to_one")

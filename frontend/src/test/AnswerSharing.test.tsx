@@ -457,7 +457,13 @@ it("leads with the answer for complete data and the warning for partial samples"
     const data = report(partial, kind);
     expect(data).toContain("Partial");
     expect(data).toContain("42");
-    expect(data).not.toMatch(/\brank\b|\btied\b/i);
+    // The requested ordering is part of the definition. An unconfirmed
+    // position or tie must still be absent from every exported result.
+    const definition = JSON.stringify(partial.request);
+    const serialized =
+      kind === "csv" ? definition.replaceAll('"', '""') : definition;
+    expect(data).toContain(serialized);
+    expect(data.replaceAll(serialized, "")).not.toMatch(/\brank\b|\btied\b/i);
   }
   expect(JSON.parse(report(partial, "json")).result).toEqual(partial);
 });
@@ -807,4 +813,48 @@ it("exports a guaranteed position without inventing a tie size for a bounded sco
   });
   render(<GameAnswer result={fixture} onOpen={vi.fn()} onPage={vi.fn()} />);
   expect(screen.getByText("Possible rank 1–2")).toBeVisible();
+});
+
+it("separates verified-only figures from unknown exact columns, even with a settled rank", () => {
+  const rate = 61 / 103;
+  const row: GameResult["rows"][number] = {
+    ...result.rows[0],
+    sample: { ...sample, average: rate, numerator: 61, denominator: 103 },
+    rank: 9,
+    value: rate,
+    values: { fg_pct: rate, avg_pts: 4, total_pts: 152 },
+    rate_inputs: { fg_pct: [61, 103] },
+    evidence: {
+      eligibility_complete: true, membership_complete: true,
+      position_complete: true, ties_complete: true, sample_complete: false,
+      verified_rank: 9, verified_tied: 1, rank_range: null,
+      uncertain_measures: ["fg_pct", "avg_pts"],
+      value_ranges: { fg_pct: [61 / 104, rate], avg_pts: [152 / 39, 4] },
+      rate_ranges: { fg_pct: [null, [103, 104]] },
+    },
+  };
+  const fixture: GameResult = {
+    ...result, drill: null, complete: false, rank_complete: true, has_more: false, unit: "FG%",
+    request: {
+      ...result.request, rank: "desc", calculation: "rate", metric: "fg_pct",
+      analysis: { version: "1", measures: ["fg_pct", "avg_pts", "total_pts"], rank_by: "fg_pct", minimums: [], having: [], within: [] },
+    },
+    rows: [row],
+  };
+  const saved = JSON.parse(report(fixture, "json")).result.rows[0];
+  expect(saved).toMatchObject({
+    rank: 9, value: null, sample: { average: null, numerator: 61, denominator: null },
+    sample_basis: "Verified records only",
+    values: { fg_pct: null, avg_pts: null, total_pts: 152 },
+    rate_inputs: { fg_pct: [61, null] },
+    verified_only: { fg_pct: rate, avg_pts: 4, fg_pct_denominator: 103 },
+    evidence: row.evidence,
+  });
+  const [headers, record] = report(fixture, "csv").split("\r\n");
+  expect(headers).toContain('"fg_pct_denominator_max"');
+  expect(headers).toContain('"verified_avg_pts"');
+  expect(record).toMatch(/^,,152,/);
+  expect(report(fixture, "txt")).toContain("No exact value");
+  expect(row.values).toEqual({ fg_pct: rate, avg_pts: 4, total_pts: 152 });
+  expect(row.sample.denominator).toBe(103);
 });

@@ -1,133 +1,111 @@
 .shell {
   --font-micro: 12px;
-  --text-secondary: #b5b5b5;
-  --text-tertiary: #a1a1a1;
+  --text-secondary: var(--subtle, #c0c0c0);
+  --text-tertiary: var(--subtle, #aaa);
   width: 100%;
-  min-height: 100vh;
+  min-height: 100svh;
   overflow-x: clip;
-  background:
-    radial-gradient(
-      ellipse 120% 80% at 50% -10%,
-      color-mix(in srgb, var(--accent) 7%, transparent),
-      transparent 60%
-    ),
-    radial-gradient(circle at top left, var(--bg-elevated), transparent 32rem),
-    var(--bg-page);
-  background-attachment: fixed;
+  background: var(--bg-page);
+  color: var(--text-primary);
 }
-
-.shell :is(button, [role="button"], summary, select, input, textarea):focus-visible {
+.shell
+  :is(button, [role="button"], summary, select, input, textarea):focus-visible {
   outline: 2px solid var(--accent-hover);
   outline-offset: 2px;
 }
-
 .container {
-  width: min(100%, calc(var(--space-16) * 18));
-  max-width: 100%;
-  min-width: 0;
-  margin: 0 auto;
-  padding: var(--space-8) var(--space-4) var(--space-12);
-  display: grid;
-  gap: var(--space-5);
+  width: min(100%, 1360px);
+  margin: auto;
+  --gutter: clamp(14px, 2.75vw, 35px);
+  padding: env(safe-area-inset-top, 0px)
+    max(var(--gutter), env(safe-area-inset-right))
+    calc(48px + env(safe-area-inset-bottom, 0px))
+    max(var(--gutter), env(safe-area-inset-left));
 }
-
 .header {
-  min-width: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: var(--space-5);
-  background:
-    linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--bg-card) 60%, var(--bg-elevated)),
-      var(--bg-elevated)
-    );
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-md), var(--highlight-top);
+  min-height: 57px;
 }
-
-.statusRegion {
-  min-width: 0;
-  margin-top: calc(var(--space-2) * -1);
-}
-
 .workspace {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, calc(var(--space-16) * 5));
-  align-items: start;
-  gap: var(--space-6);
+  display: flex;
+  flex-direction: column;
 }
-
-.primary {
-  min-width: 0;
-  display: grid;
-  gap: var(--space-5);
-}
-
-.queryRegion {
-  min-width: 0;
-  padding: var(--space-6);
-  background:
-    linear-gradient(135deg, var(--accent-muted), transparent 42%),
-    var(--bg-elevated);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-md), var(--highlight-top);
-}
-
+.primary,
+.secondary,
 .mainRegion {
-  min-width: 0;
   display: grid;
-  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
 }
-
+.primary:has(:global(.explore)) {
+  gap: 0;
+}
 .secondary {
-  min-width: 0;
-  display: grid;
-  gap: var(--space-4);
+  order: -1;
+  gap: 0;
 }
-
-@media (max-width: 900px) {
-  .container {
-    padding-top: var(--space-6);
-  }
-
-  .workspace {
-    grid-template-columns: 1fr;
-  }
+.secondary > div:not([hidden]) {
+  margin: 0 auto 15px;
+  width: min(100%, 760px);
 }
-
-@media (max-width: 640px) {
-  .container {
-    padding-top: var(--space-4);
-    padding-right: var(--space-3);
-    padding-left: var(--space-3);
-    padding-bottom: var(--space-8);
-    gap: var(--space-4);
-  }
-
+.primary:not(:has(:global(.explore))) .queryRegion {
+  margin-inline: auto;
+  width: min(100%, 840px);
+}
+.primary:has([id="nba-query-input"]) .queryRegion,
+.primary .mainRegion:has([aria-labelledby="example-questions"]) {
+  margin-inline: auto;
+  width: min(100%, 660px);
+}
+@media (min-width: 860px) {
   .header {
-    padding: var(--space-4);
-    border-radius: var(--radius-lg);
+    min-height: 76px;
+    border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent);
   }
-
-  .queryRegion {
-    padding: var(--space-4);
-    border-radius: var(--radius-lg);
+  .primary:has([id="nba-query-input"]) .queryRegion {
+    margin-top: 28px;
   }
 }
+.secondary:has([data-home-recent="true"]) {
+  order: 1;
+}
+.shell[data-landing="true"]:not(:has([id="suggested"])) :global(.brand) {
+  display: none;
+}
+.shell[data-landing="true"]:not(:has([id="suggested"])) .queryRegion {
+  margin-top: clamp(20px, calc(32svh - 68px), 300px);
+}
+.primary:has([id="suggested"]) h1,
+.primary:has([id="suggested"])
+  :is([aria-labelledby="example-questions"], [data-home="true"]),
+.workspace:has([id="suggested"]) [data-home-recent="true"] {
+  display: none;
+}
 
-@media (max-width: 380px) {
-  .container {
-    padding-right: var(--space-2);
-    padding-left: var(--space-2);
+.shell[data-landing="false"] .queryRegion h1 {
+  display: none;
+}
+@media (min-width: 860px) and (min-height: 650px) {
+  .shell:has(.queryRegion h1):has([id="suggested"]) :global(.brand) {
+    display: none;
   }
+  .shell:has([id="suggested"]) .queryRegion h1 {
+    display: flex;
+    font-size: 2.125rem;
+    margin: 8px 0 24px;
+  }
+}
+.shell:has([data-guided]) :global(.brand) {
+  display: none;
+}
+.shell:has([data-guided]) .header {
+  border: 0;
+  min-height: 57px;
+}
 
-  .header,
-  .queryRegion {
-    padding: var(--space-3);
-  }
+/* The picker itself explains ambiguous names. Keep the service's
+   explanation available if it's dismissed or the directory can't load. */
+.primary:has([data-clarification]) [data-resolution] {
+  display: none;
 }

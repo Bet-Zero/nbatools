@@ -4,6 +4,7 @@ import pandas as pd
 import pytest
 
 from nbatools.data.participation.clocks import _period_witnesses, attach_clocks, report_clocks
+from nbatools.data.participation.observations import box_nonparticipants
 
 
 def listed(minutes=0, pts=0):
@@ -37,6 +38,38 @@ def report(**overrides):
             | overrides
         ]
     )
+
+
+def test_listed_nonparticipants_only_extend_a_matching_box():
+    players = listed(20).assign(team_abbr="AAA", participation="played")
+    missing = report(
+        participation_state="did_not_play", player_id=10, source_minutes=None, player_name="X"
+    )
+    assert box_nonparticipants(players, missing) == {1: {10: ("X", "did_not_play")}}
+    for comment, state in [
+        ("INACTIVE - BoxScoreSummaryV2 explicit listed row", "inactive"),
+        ("DND - report", "did_not_dress"),
+        ("NWT", "not_with_team"),
+        ("Unverified inactive", "did_not_play"),
+    ]:
+        rows = missing.assign(source_comment=comment)
+        assert box_nonparticipants(players, rows) == {1: {10: ("X", state)}}
+    assert not box_nonparticipants(players, missing.assign(game_id=22500000))
+    assert not box_nonparticipants(players, missing.assign(participation_state="unknown"))
+    assert not box_nonparticipants(
+        players.assign(participation="did_not_play"), missing.assign(player_id=9)
+    )
+    for invalid in [
+        missing.assign(player_id=9),
+        missing.assign(team_id=2),
+        missing.assign(team_abbr="BBB"),
+        missing.assign(game_date="2025-11-02"),
+        missing.assign(source_minutes=1),
+        missing.assign(player_name=None),
+        pd.concat([missing, missing]),
+    ]:
+        with pytest.raises(ValueError):
+            box_nonparticipants(players, invalid)
 
 
 @pytest.mark.parametrize(

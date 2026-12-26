@@ -69,6 +69,32 @@ def _boundary(ref, binding, groups, dates):
     return known & a & b, ~known | a | b
 
 
+def boundary_context(table, binding, ref):
+    """Disclose a single date only when these group keys imply one settled marker."""
+    if (
+        not len(table.keys)
+        or ref.open_keys
+        or not set(binding.on).issubset(table.keys)
+        or not len(ref.keys)
+    ):
+        return
+    idx = lookup(table.keys, ref.keys, binding.on)
+    key = binding.column
+    dates = ref.values[key][idx]
+    confirmed = (
+        (idx >= 0)
+        & ref.assured[idx]
+        & ref.detail[idx]
+        & ~ref.missing[key][idx]
+        & ~ref.changes[key][idx]
+        & np.isfinite(dates)
+    )
+    if confirmed.any():
+        markers = np.full(len(idx), np.datetime64("NaT", "D"))
+        markers[confirmed] = dates[confirmed].astype("datetime64[D]")
+        table.meta["boundary_date"] = markers
+
+
 def _constraints(ref, binding, groups, positions, dates, rules):
     """Project each reference's membership and date onto the same facts.
 

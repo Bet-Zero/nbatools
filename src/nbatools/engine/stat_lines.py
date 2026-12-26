@@ -12,13 +12,17 @@ from nbatools.engine.models import MissingGroup, PlayerGameResult, PlayerRow
 from nbatools.engine.qualification import eligible_rows
 from nbatools.engine.ranking import RankBounds, possible_ranks, rank_scope, verified_order
 from nbatools.engine.selection import UnsupportedOperation
-from nbatools.engine.summary import RATES, games, measurement, number, sample
+from nbatools.engine.summary import RATES, drill_games, measurement, number, sample
 from nbatools.engine.support import explain
 from nbatools.engine.uncertainty import possible_samples
 from nbatools.statistics.aggregate_metrics import shooting_basis
 from nbatools.statistics.stat_lines import MEASURES, VERSION
 
 COMPARE = {op: getattr(operator, op) for op in ("gt", "ge", "lt", "le", "eq", "ne")}
+
+
+InputRange = tuple[float, float] | None
+GroupRanges = tuple[np.ndarray, np.ndarray]
 
 
 @dataclass(frozen=True)
@@ -33,6 +37,7 @@ class RowEvidence:
     verified_tied: int | None
     rank_range: tuple[int, int] | None
     value_ranges: dict[str, tuple[float, float]]
+    rate_ranges: dict[str, tuple[InputRange, InputRange]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -92,7 +97,12 @@ def legacy_ranking(request):
     columns = legacy_columns(request, MEASURES)
     if not columns:
         return None
-    return StatLine(version=VERSION, measures=columns, rank_by=columns[0])
+    return StatLine(
+        version=VERSION,
+        measures=columns,
+        rank_by=columns[0],
+        top=request.limit if request.include_ties else None,
+    )
 
 
 def legacy_columns(request, measures):
@@ -210,7 +220,8 @@ class Assessment:
     rank_complete: bool | None
     complete: bool
     bounds: RankBounds | None
-    ranges: dict[str, tuple[np.ndarray, np.ndarray]]
+    ranges: dict[str, GroupRanges]
+    rate_ranges: dict[str, tuple[GroupRanges, GroupRanges]]
     candidates: np.ndarray
 
     def evidence(self, idx, rank, tied):
@@ -218,7 +229,17 @@ class Assessment:
         interval = None
         if bounds and bounds.guaranteed[idx] and not bounds.position_complete[idx]:
             interval = int(bounds.first[idx]), int(bounds.last[idx])
+        rates = {}
+        for key, pair in self.rate_ranges.items():
+            if all(np.isfinite(lo[idx]) for lo, _ in pair):
+                limits = tuple(
+                    (float(lo[idx]), float(hi[idx])) if lo[idx] != hi[idx] else None
+                    for lo, hi in pair
+                )
+                if any(limits):
+                    rates[key] = limits
         return RowEvidence(
+            rate_ranges=rates,
             sample_complete=bool(self.sample_fixed[idx]),
             uncertain_measures=tuple(k for k, v in self.changed.items() if v[idx]),
             eligibility_complete=bool(self.eligibility_fixed[idx]),
@@ -236,6 +257,19 @@ class Assessment:
                 if self.changed[k][idx] and np.isfinite(lo[idx]) and np.isfinite(hi[idx])
             },
         )
+
+
+def _limits(samples, values):
+    """Bound one column across the same alternatives used to prove membership."""
+    remaining_query_work()
+    lo = np.full(len(samples.keys), np.inf)
+    hi = np.full(len(samples.keys), -np.inf)
+    finite = np.isfinite(values)
+    np.minimum.at(lo, samples.group[finite], values[finite])
+    np.maximum.at(hi, samples.group[finite], values[finite])
+    # Unknown facts and undefined rates cannot support a finite interval.
+    lo[samples.any(~finite)] = np.nan
+    return lo, hi
 
 
 def assess(request, plan, samples, values, missing, may, must, within, order, unbounded):
@@ -281,19 +315,22 @@ def assess(request, plan, samples, values, missing, may, must, within, order, un
     outside[order] = False
     candidates = np.flatnonzero(outside) if not unbounded else np.array([], dtype=int)
     additions = None if unbounded else len(candidates)
-    ranges = {}
-    for k, flags in changed.items():
-        if unbounded or not flags[order].any():
-            continue
-        lo = np.full(len(eligible), np.inf)
-        hi = np.full(len(eligible), -np.inf)
-        finite = np.isfinite(values[k])
-        np.minimum.at(lo, samples.group[finite], values[k][finite])
-        np.maximum.at(hi, samples.group[finite], values[k][finite])
-        # An unknown input, an undefined rate or a skipped resolution
-        # cannot support a finite numerical range.
-        lo[samples.any(~finite)] = np.nan
-        ranges[k] = (lo, hi)
+    ranges, rate_ranges = {}, {}
+    if not unbounded and len(samples.group) > len(eligible):
+        for k, flags in changed.items():
+            if flags[order].any():
+                ranges[k] = _limits(samples, values[k])
+            # A rate can be identical across histories even when the counts
+            # differ. Keep the proof for each input independent of the ratio.
+            spec = MEASURES[k]
+            if spec.calculation == "rate":
+                pair = (
+                    (samples.totals["wl"], samples.games)
+                    if spec.metric == "win_pct"
+                    else shooting_basis(samples.totals, spec.metric)
+                )
+                if any(samples.changed(part)[order].any() for part in pair):
+                    rate_ranges[k] = tuple(_limits(samples, part) for part in pair)
 
     membership_complete = not unbounded and bool(members.all())
     rank_complete = (
@@ -319,6 +356,7 @@ def assess(request, plan, samples, values, missing, may, must, within, order, un
         complete=complete,
         bounds=bounds,
         ranges=ranges,
+        rate_ranges=rate_ranges,
         candidates=candidates,
     )
 
@@ -440,9 +478,10 @@ def summarize(request, plan, season, selection, matched, dims, *, drill, group_s
     )
     # Legacy limits are display caps. Preserve the full result's evidence,
     # but assess the *whole* requested prefix once, before paging or inspection.
-    prefix = order[: request.limit]
+    cap = None if request.include_ties else request.limit
+    prefix = order[:cap]
     display_complete = proof.complete
-    if request.limit and len(prefix) == request.limit and plan.rank_by and not within:
+    if cap and len(prefix) == cap and plan.rank_by and not within:
         display_complete = bool(
             proof.membership_fixed[prefix].all()
             and proof.position_fixed[prefix].all()
@@ -465,7 +504,7 @@ def summarize(request, plan, season, selection, matched, dims, *, drill, group_s
         entrants = possible_entrants(request, proof, samples.keys, matched, selection.unresolved)
         explain_certainty(request, plan, selection, proof, order, extra, entrants)
     group_count = len(order)
-    order = order[: request.limit]
+    order = prefix
     if drill is not None:
         order = order[drill : drill + 1]
     elif group_slice:
@@ -491,9 +530,7 @@ def summarize(request, plan, season, selection, matched, dims, *, drill, group_s
         details = vars(
             replace(
                 base,
-                value=games(group.iloc[game_slice or slice(None)])
-                if drill is not None
-                else base.value,
+                value=drill_games(request, group, game_slice) if drill is not None else base.value,
                 rank=evidence.verified_rank if final else None,
                 tied=tied if plan.rank_by and not legacy else tied or 1,
             )
@@ -559,6 +596,8 @@ def summarize(request, plan, season, selection, matched, dims, *, drill, group_s
             stages=tuple(stages),
         )
     )
+    if request.include_ties:
+        details["qualified_group_count"] = len(eligible)
     result_type = RankedResult if legacy else StatResult
     return result_type(
         request,

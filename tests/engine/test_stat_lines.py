@@ -1110,3 +1110,200 @@ def test_attempt_rate_uses_pooled_volume_filters_and_never_assumes_a_100_percent
         query(["fta_rate"], having=[dict(column="fta_rate", op="ne", value=0)]), rows.iloc[2:]
     )
     assert not none.rows and none.complete
+
+
+def test_exact_and_minimum_fifty_games_on_unrounded_averages():
+    groups = []
+    for pid, n in enumerate((49, 50, 51), 1):
+        rows = fixture(
+            [24, 26] + [25] * (n - 2),
+            player_id=pid,
+            player_name=str(pid),
+            ast=[8, 6] + [7] * (n - 2),
+            reb=7,
+        )
+        groups.append(rows)
+    all_rows = pd.concat(groups, ignore_index=True)
+    floor = dict(stat="games", minimum=50, by=["player"])
+    rule = dict(column="games", op="eq", value=50)
+    minimum = run(query(minimums=[floor], having=TESTS), all_rows)
+    exact = run(query(having=[*TESTS, rule]), all_rows)
+    assert {r.player_id: r.sample.performances for r in minimum.rows} == {2: 50, 3: 51}
+    assert [(r.player_id, r.sample.performances) for r in exact.rows] == [(2, 50)]
+    individual = run(
+        query(
+            minimums=[floor], steps=[dict(stat="pts", min_value=25), dict(stat="ast", min_value=7)]
+        ),
+        all_rows,
+    )
+    assert not individual.rows
+
+
+def test_requested_comparison_order_minutes_and_divisors():
+    from pydantic_core import to_jsonable_python
+
+    from nbatools.engine.exploration import compare_subjects, related_line
+
+    rows = fixture(
+        [2, 18, 30],
+        player_id=[2, 2, 1],
+        player_name=["B", "B", "A"],
+        minutes=[8, 12, 30],
+        fgm=[1, 9, 5],
+        fga=[2, 10, 10],
+        ast=[0, 0, 4],
+        reb=[2, 2, 2],
+    )
+    q = query(["fg_pct", "avg_minutes", "avg_pts", "avg_ast", "avg_reb"], player_ids=[1, 2])
+    result = run(q, rows)
+    assert [r.player_id for r in result.rows] == [1, 2]
+    assert result.rows[1].values["fg_pct"] == 10 / 12
+    sides = to_jsonable_python(result.rows)
+    for r in sides:
+        r["line"] = related_line(r["sample"])
+    checked = compare_subjects(q, sides[::-1])
+    assert checked["differences"] == {
+        "fg_pct": 0.5 - 10 / 12,
+        "avg_minutes": 20,
+        "avg_pts": 20,
+        "avg_ast": 4,
+        "avg_reb": 0,
+    }
+    assert checked["relative"]["avg_ast"] is None
+    assert checked["relative"]["avg_reb"] == 0
+    assert checked["relative"]["avg_pts"] == 2
+    assert compare_subjects(q, sides[:1]) is None
+    sides[1]["values"]["fg_pct"] = None
+    assert "fg_pct" not in compare_subjects(q, sides)["differences"]
+    sides[1]["values"]["fg_pct"] = 0.4
+    fraction = compare_subjects(q, sides)
+    assert fraction["relative"]["fg_pct"] == pytest.approx(0.25)
+    assert fraction["differences"]["fg_pct"] == pytest.approx(0.1)
+
+
+def test_trend_uses_the_complete_qualifying_line_before_paging():
+    rows = fixture([5, 4, 3, 2, 1, 20, 10], game_date=pd.date_range("2024-12-19", periods=7))
+    request = query(["avg_pts", "avg_reb"])
+    matching = run(request, rows, drill=0, game_slice=slice(1, 3)).rows[0].value
+    assert [game.pts for game in matching] == [20, 1]
+    assert [game.stats["rolling5_pts"] for game in matching] == [6, 3]
+
+
+def test_multiple_measures_share_exact_presence_and_keep_disputed_games_out():
+    other = fixture(
+        [2, 0, 2, 0],
+        player_id=2,
+        player_name="B",
+        participation=["played", "did_not_play", "played", "did_not_play"],
+    )
+    rows = fixture([15, 20, 25, 30], ast=[4, 5, 3, 10], fgm=[1, 0, 9, 0], fga=[2, 0, 10, 5])
+    line = query(["avg_pts", "avg_ast", "fg_pct", "total_pts"], player_ids=[1], split_by_player=2)
+    result = run(line, pd.concat([rows, other], ignore_index=True))
+    assert result.complete
+    actual = {r.group["presence"]: r for r in result.rows}
+    assert set(actual) == {"with", "without"}
+    assert actual["with"].values == {
+        "avg_pts": 20,
+        "avg_ast": 3.5,
+        "fg_pct": 10 / 12,
+        "total_pts": 40,
+    }
+    assert actual["without"].values == {"avg_pts": 25, "avg_ast": 7.5, "fg_pct": 0, "total_pts": 50}
+    assert actual["without"].rate_inputs["fg_pct"] == (0, 5)
+    other.loc[3, "participation"] = "unknown"
+    partial = run(line, pd.concat([rows, other], ignore_index=True))
+    assert not partial.complete and partial.excluded == 1
+    assert all("0000000004" not in r.game_ids for r in partial.rows)
+    assert all(r.evidence and not r.evidence.sample_complete for r in partial.rows)
+
+
+def test_rate_inputs_can_change_even_when_the_fraction_does_not():
+    rows = fixture(
+        [2, 2], player_id=[9, 9], participation=["played", "unknown"], fgm=[1, 1], fga=[2, 2]
+    )
+    (row,) = run(query(["fg_pct"]), rows).rows
+    assert row.values["fg_pct"] == 0.5
+    assert row.evidence.uncertain_measures == ()
+    assert row.evidence.rate_ranges["fg_pct"] == ((1, 2), (2, 4))
+    assert row.rate_inputs["fg_pct"] == (1, 2)
+
+
+def test_rolling_rates_use_credits_from_every_game_even_after_paging():
+    rows = fixture(
+        [0, 2, 0, 0, 19, 2],
+        game_date=pd.date_range("2024-12-19", periods=6),
+        fgm=[0, 1, 0, 0, 9, 1],
+        fga=[0, 2, 0, 0, 10, 5],
+        fg3m=[0, 0, 0, 0, 1, 0],
+        fg3a=[0, 1, 0, 0, 1, 2],
+    )
+    # A points-first drill must also supply the supported secondary measures.
+    result = run(query(["avg_pts"]), rows, drill=0, game_slice=slice(1, 3))
+    fifth, fourth = result.rows[0].value
+    assert fifth.stats["fg_pct"] == 9 / 10
+    assert fifth.stats["rolling5_fg_pct"] == 10 / 12
+    assert fifth.stats["rolling5_efg_pct"] == 10.5 / 12
+    assert fifth.stats["rolling5_ft_pct"] is None
+    assert fourth.stats["fg_pct"] is None and fourth.stats["rolling5_pts"] is None
+    assert fifth.stats["rolling5_minutes"] == 30
+
+
+def split_page(monkeypatch, points, states, **stats):
+    """Use the normal page, selection and evidence paths over two fixture players."""
+    from nbatools.engine import page
+
+    other = fixture(
+        [0] * len(states),
+        player_id=2,
+        player_name="B",
+        participation=[{"Y": "played", "N": "did_not_play", "?": "unknown"}[s] for s in states],
+    )
+    rows = pd.concat([fixture(points, **stats), other], ignore_index=True)
+    monkeypatch.setenv("NBATOOLS_DATA_GENERATION", "fixture")
+    monkeypatch.setattr(page, "execute", lambda request, **kw: run(request, rows, **kw))
+
+    def answer(**changes):
+        source = dict(
+            **SCOPE,
+            player_ids=[1],
+            split_by_player=2,
+            split_difference="with_minus_without",
+            metric="pts",
+            calculation="average",
+        )
+        return page.answer(page.Page(request=source | changes))
+
+    return answer
+
+
+def test_split_uses_source_operands_for_one_column_and_keeps_signed_precision(monkeypatch):
+    # 10 + 1/21 and 10 + 1/22 both display as 10.0.
+    answer = split_page(monkeypatch, [11] + [10] * 20 + [11] + [10] * 21, "Y" * 21 + "N" * 22)
+    for direction in ("with_minus_without", "without_minus_with"):
+        basic = answer(split_difference=direction)
+        assert [r["group"]["presence"] for r in basic["rows"]] == ["with", "without"]
+        assert [round(r["value"], 1) for r in basic["rows"]] == [10, 10]
+        assert basic["differences"]["primary"] == pytest.approx(1 / 462)
+        assert basic["request"]["split_difference"] == direction
+        line = answer(analysis=dict(version="1", measures=["avg_pts"]), split_difference=direction)
+        assert [r["group"]["presence"] for r in line["rows"]] == ["with", "without"]
+        assert line["differences"]["avg_pts"] == pytest.approx(1 / 462)
+        assert "primary" not in line["differences"]
+    assert answer(calculation="total")["differences"]["primary"] == -10
+    assert answer(metric="ast")["differences"]["primary"] == 0
+
+
+@pytest.mark.parametrize("line", [False, True])
+def test_no_directional_gap_from_incomplete_or_undefined_operands(monkeypatch, line):
+    def options(key):
+        return {"analysis": dict(version="1", measures=[key])} if line else {}
+
+    single = split_page(monkeypatch, [20, 12], "YY")(**options("avg_pts"))
+    assert len(single["rows"]) == 1 and "differences" not in single
+    missing = split_page(monkeypatch, [20, 12], "YN", fgm=[5, 0], fga=[8, 0])(
+        metric="fg_pct", calculation="rate", **options("fg_pct")
+    )
+    assert len(missing["rows"]) == 2 and "differences" not in missing
+    disputed = split_page(monkeypatch, [20, 12, 31], "YN?")(**options("avg_pts"))
+    assert not disputed["complete"] and disputed["excluded"] == 1
+    assert "differences" not in disputed

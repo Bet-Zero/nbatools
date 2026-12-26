@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { directoryRevision, onDirectoryReset } from "../../api/dataRevision";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { seasonIdentities } from "../../api/client";
 import type {
   GameRequest,
@@ -9,21 +10,35 @@ import type {
   PlayerCondition,
 } from "../../api/search";
 
-export function useIdentities({
-  season,
-  season_type,
-}: Pick<GameRequest, "season" | "season_type">) {
+export function useIdentities(
+  scope: Pick<GameRequest, "season" | "season_type"> | undefined,
+  enabled = true,
+  generation?: string,
+) {
+  const { season, season_type } = scope ?? {};
   const [loaded, setLoaded] = useState<{
     key: string;
     data: Identities | null;
   }>();
   const [attempt, setAttempt] = useState(0);
-  const key = season + season_type + attempt;
+  const revision = useSyncExternalStore(onDirectoryReset, directoryRevision);
+  const key = JSON.stringify([
+    season,
+    season_type,
+    generation,
+    attempt,
+    revision,
+  ]);
   useEffect(() => {
+    if (!enabled || !season || !season_type) return;
     let active = true;
     seasonIdentities(season, season_type).then(
       (data) => {
-        if (active) setLoaded({ key, data });
+        if (active)
+          setLoaded({
+            key,
+            data: generation && generation !== data.generation ? null : data,
+          });
       },
       () => {
         if (active) setLoaded({ key, data: null });
@@ -32,7 +47,7 @@ export function useIdentities({
     return () => {
       active = false;
     };
-  }, [key, season, season_type]);
+  }, [key, season, season_type, enabled, generation]);
   return {
     names: loaded?.key === key ? loaded.data : undefined,
     retry: () => setAttempt((number) => number + 1),

@@ -1,6 +1,6 @@
 import ErrorBox from "./ErrorBox";
-import { Card } from "../design-system";
-import styles from "./SearchForm.module.css";
+import type { ReactNode } from "react";
+import styles from "./QueryBar.module.css";
 
 const titles = {
   clarification: "Which did you mean?",
@@ -11,11 +11,25 @@ const titles = {
 };
 
 interface Props {
-  issue: { code: string; message: string };
+  issue: {
+    retryAt?: number;
+    code: string;
+    message: string;
+    problem?: import("../api/types").SearchProblem;
+  };
   onRetry: () => void;
+  children?: ReactNode;
+  onReturn?: () => void;
+  attemptedStat?: string;
 }
 
-export default function SearchFailure({ issue, onRetry }: Props) {
+export default function SearchFailure({
+  issue,
+  onRetry,
+  onReturn,
+  attemptedStat,
+  children,
+}: Props) {
   if (
     !Object.hasOwn(titles, issue.code) ||
     issue.code === "generation_changed"
@@ -23,19 +37,59 @@ export default function SearchFailure({ issue, onRetry }: Props) {
     return (
       <ErrorBox
         message={issue.message}
+        title={
+          attemptedStat &&
+          (issue.code === "network_error" || issue.code === "execution_timeout")
+            ? "Couldn’t load " + attemptedStat
+            : issue.code === "network_error"
+              ? "Connection interrupted"
+              : issue.code === "rate_limited"
+                ? "Request limit reached"
+                : issue.code === "execution_timeout"
+                  ? "Search timed out"
+                  : issue.code === "generation_changed"
+                    ? "The data has been updated"
+                    : undefined
+        }
+        retryAt={issue.retryAt}
         onRetry={onRetry}
+        onReturn={onReturn}
         retryLabel={
           issue.code === "generation_changed"
             ? "Run again with latest data"
-            : "Retry"
+            : issue.code === "network_error" ||
+                issue.code === "execution_timeout"
+              ? "Try again"
+              : "Retry"
         }
       />
     );
   }
   return (
-    <Card role="alert" depth="card" padding="md" className={styles.message}>
-      <h2>{titles[issue.code as keyof typeof titles]}</h2>
+    <section
+      role="alert"
+      className={styles.response}
+      data-resolution={issue.problem?.resolve_as}
+    >
+      <small>
+        {issue.problem?.kind === "wording"
+          ? "One detail"
+          : issue.code === "missing_evidence"
+            ? "Missing data"
+            : "Search"}
+      </small>
+      <h2>
+        {issue.problem?.kind === "wording"
+          ? "Check this wording"
+          : titles[issue.code as keyof typeof titles]}
+      </h2>
       <p>{issue.message}</p>
-    </Card>
+      {children}
+      {onReturn && (
+        <button className="notice" onClick={onReturn}>
+          Return to previous answer
+        </button>
+      )}
+    </section>
   );
 }

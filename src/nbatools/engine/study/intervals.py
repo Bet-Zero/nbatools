@@ -114,6 +114,25 @@ def _ends(table, key, lower):
         yield end.values, end.ratios
 
 
+def _corners(table, formula, a, b):
+    """Evaluate x/(x+y) with the same x on both sides of the division.
+
+    With a fixed denominator sign, extrema lie at corners of the two
+    addends, not at unrelated extremes of x and the precomputed sum.
+    Retain the exact fractions for later formulas and comparisons.
+    """
+    first, second = formula.args
+    terms = table.sums.get(second, ())
+    if formula.op in {"share", "ratio", "change", "per_minute"} and first in terms:
+        other = terms[1] if terms[0] == first else terms[0]
+        c = table.values[other] if isinstance(other, str) else np.full(len(a), other)
+        for x in _ends(table, first, a):
+            for y in (x,) if other == first else _ends(table, other, c):
+                yield x, arithmetic("sum", x[0], y[0], x[1], y[1])
+        return
+    yield from product(_ends(table, first, a), _ends(table, second, b))
+
+
 def calculate(table, formula, a, b):
     """Every supported binary operation is monotone along each axis per sign region."""
     op = formula.op
@@ -125,7 +144,7 @@ def calculate(table, formula, a, b):
     divide = op in {"change", "share", "per_minute", "ratio"}
     zero = (b == 0) & (top == 0) if divide else False
     crosses = (b <= 0) & (top >= 0) & ~zero if divide else False
-    corners = product(_ends(table, first, a), _ends(table, second, b))
+    corners = _corners(table, formula, a, b)
 
     def evaluate(x, y):
         return arithmetic(op, x[0], y[0], x[1], y[1], pp)

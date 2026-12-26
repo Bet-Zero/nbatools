@@ -1,0 +1,293 @@
+import { render } from "@testing-library/react";
+import { it, expect } from "vitest";
+import type { GameResult, GameRequest } from "../../api/search";
+import { newRequest } from "../../lib/search";
+import { withMeasures, competition, inline, splitExport } from "./split";
+import { planSplit } from "./presentation";
+import SplitHeadline from "./SplitHeadline";
+import { copyCard } from "./snapshot";
+
+const q: GameRequest = {
+  ...newRequest(),
+  season: "2025-26",
+  rank: null,
+  player_ids: [1],
+  steps: [{ player_id: 2, state: "without" }, { wl: "W" }],
+};
+const both: GameRequest = { ...q, split_by_player: 2, steps: [{ wl: "W" }] };
+const directed: GameRequest = {
+  ...both,
+  split_difference: "with_minus_without",
+};
+
+function fixture(
+  request = q,
+  values = [18, 15],
+  delta: number | null = values[0] - values[1],
+) {
+  const rows = values.map((value, i) => ({
+    value,
+    player_id: 1,
+    player_name: "Lee Chase",
+    line: { pts: value },
+    game_ids: [],
+    group: request.split_by_player
+      ? { player: 1, presence: i ? "without" : "with" }
+      : { player: 1 },
+    values: {
+      avg_pts: value,
+      avg_reb: i ? 3.4 : 6,
+      avg_ast: i ? 5 : 4,
+      total_ast: i ? 25 : 4,
+    },
+    sample: { performances: i ? 5 : 1, numerator: 3, denominator: 7 },
+  }));
+  const base = {
+    request,
+    notes: [],
+    generation: "fixture",
+    complete: true,
+    offset: 0,
+    drill: null,
+    has_more: false,
+    identities: { players: [{ id: 2, name: "Jay Blue" }], teams: [] },
+  };
+  return {
+    ...base,
+    rows: request.split_by_player ? rows : rows.slice(0, 1),
+    group_count: request.split_by_player ? rows.length : 1,
+    counterpart: request.split_by_player
+      ? undefined
+      : {
+          ...base,
+          request: {
+            ...request,
+            steps: [{ player_id: 2, state: "with" }, { wl: "W" }],
+          },
+          rows: rows.slice(1),
+        },
+    differences:
+      delta == null ? {} : { primary: delta, avg_pts: delta, total_ast: -21 },
+  } as unknown as GameResult;
+}
+function show(card: string, r = fixture()) {
+  const { container } = render(
+    <article>
+      <SplitHeadline plan={planSplit(r)} card={card} />
+      <footer>
+        {competition(r.request)}
+        <button>private</button>
+      </footer>
+    </article>,
+  );
+  return container.querySelector("article")!;
+}
+const cards = ["Classic", "Context", "Comparison", "Minimal"];
+it.each(cards)(
+  "keeps one requested side in %s and both drills in the table",
+  (card) => {
+    const result = fixture();
+    const plan = planSplit(result);
+    for (const view of [show(card, result), copyCard(show(card, result))]) {
+      expect(view).toHaveTextContent("18.0 PPG");
+      expect(view).toHaveTextContent("1 win");
+      expect(view).toHaveTextContent("2025–26 regular season");
+      expect(view).not.toHaveTextContent(/15\.0|difference/i);
+      if (card === "Classic")
+        expect(view).toHaveTextContent(
+          "Lee Chase averaged 18.0 points in 1 win without Jay Blue during the 2025–26 regular season.",
+        );
+      else expect(view.querySelector("p")).toBeNull();
+    }
+    expect(plan.primary[0].result).toBe(result);
+    expect(plan.context[0].result).toBe(result.counterpart);
+    expect(plan.label(plan.context[0])).toBe("With Blue (context)");
+    expect(copyCard(show(card))).not.toHaveTextContent("private");
+    delete result.counterpart;
+    expect(inline(result)).toBe(true);
+    expect(planSplit(result).context).toHaveLength(0);
+  },
+);
+it.each(cards)(
+  "labels both equal samples in %s without a second gap band",
+  (card) => {
+    const result = fixture(both, [18, 17.4]);
+    for (const view of [show(card, result), copyCard(show(card, result))]) {
+      expect(view.textContent).toMatch(
+        /With (Jay )?Blue · 1 win.*18\.0.*Without (Jay )?Blue · 5 wins.*17\.4/,
+      );
+      expect(view.querySelector(".differenceBand")).toBeNull();
+      if (card !== "Minimal")
+        expect(view).toHaveTextContent(
+          "Chase averaged 0.6 more points per game with Jay Blue.",
+        );
+    }
+  },
+);
+it.each(cards)("retains the requested sign and support in %s", (card) => {
+  const source = fixture(directed, [15, 18]);
+  const cardCopy = copyCard(show(card, source));
+  expect(cardCopy.querySelector(".hero")).toHaveTextContent("−3.0 PPG");
+  expect(cardCopy).toHaveTextContent("Fewer points per game with Blue");
+  expect(cardCopy).toHaveTextContent(/15\.0.*18\.0/);
+  source.request = { ...directed, split_difference: "without_minus_with" };
+  expect(show(card, source).querySelector(".hero")).toHaveTextContent(
+    "+3.0 PPG",
+  );
+  source.rows.reverse();
+  source.differences = { primary: 3 };
+  expect(show(card, source).querySelector(".hero")).toHaveTextContent(
+    "+3.0 PPG",
+  );
+  const plan = planSplit({ ...source, request: directed });
+  expect(plan.primary.map((s) => s.drill)).toEqual([1, 0]);
+  const file = splitExport(source, plan.rows);
+  expect(file.differences?.primary).toBe(-3);
+  expect(file.rows[0].drill_index).toBe(1);
+});
+it("exports common scales across zero and scales each measure independently", () => {
+  const card = copyCard(
+    show("Comparison", fixture({ ...both, metric: "plus_minus" }, [-3, 9])),
+  );
+  const bars = card.querySelectorAll<HTMLElement>(".barTrack span");
+  expect(
+    [...bars].map((bar) => [bar.style.marginLeft, bar.style.width]),
+  ).toEqual([
+    ["0%", "25%"],
+    ["25%", "75%"],
+  ]);
+  expect(card.querySelectorAll(".barTrack i")).toHaveLength(2);
+  const two = show(
+    "Comparison",
+    fixture(withMeasures(both, ["avg_pts", "total_ast"]), [18, 9]),
+  );
+  expect(
+    [...two.querySelectorAll<HTMLElement>(".barTrack span")].map(
+      (bar) => bar.style.width,
+    ),
+  ).toEqual(["100%", "50%", "16%", "100%"]);
+  expect(two.querySelector(".compareExplanation")).toBeNull();
+});
+it("distinguishes ties, sub-display differences, percentage points and unknowns", () => {
+  expect(show("Classic", fixture(directed, [0, 0]))).toHaveTextContent(
+    "Tie PPG",
+  );
+  expect(show("Comparison", fixture(both, [0, 0]))).toHaveTextContent(
+    "same points per game",
+  );
+  expect(show("Comparison", fixture(both, [18.01, 18]))).toHaveTextContent(
+    "less than 0.1 more points per game with Jay Blue",
+  );
+  expect(
+    show("Context", fixture(directed, [18, 18], -0.003)),
+  ).toHaveTextContent("−<0.1 PPG");
+  const rate = fixture(
+    { ...directed, metric: "fg_pct", calculation: "rate" },
+    [0.41, 0.45],
+  );
+  expect(show("Context", rate)).toHaveTextContent("−4.00 percentage points");
+  rate.rows[0].sample.denominator = 0;
+  expect(show("Classic", rate)).toHaveTextContent("Difference unavailable");
+  expect(
+    show("Comparison", fixture(both, [4, 3], null)).querySelector(
+      ".compareExplanation",
+    ),
+  ).toBeNull();
+});
+it("requires the exact key, original operands, complete samples and known identity", () => {
+  const line = fixture(withMeasures(directed, ["avg_pts"]));
+  line.differences = { primary: 90, avg_pts: 0.58 };
+  expect(planSplit(line).gap?.signed).toBe("+0.6");
+  delete line.differences.avg_pts;
+  expect(planSplit(line).gap).toBeUndefined();
+  const r = fixture(directed);
+  expect(planSplit(fixture(directed, [1])).gap).toBeUndefined();
+  for (const patch of [
+    { complete: false },
+    { membership_complete: false },
+    { has_more: true },
+    { offset: 1 },
+    { generation: "" },
+    { group_count: 3 },
+    { drill: 0 },
+    { rows: [r.rows[0], r.rows[0]] },
+  ])
+    expect(planSplit({ ...r, ...patch }).gap).toBeUndefined();
+  for (const patch of [
+    { player_id: 3 },
+    { group: { presence: "other" } },
+    { sample: { performances: 0 } },
+    { evidence: { sample_complete: false } },
+  ])
+    expect(
+      planSplit({
+        ...r,
+        rows: [r.rows[0], { ...r.rows[1], ...patch }],
+      } as GameResult).gap,
+    ).toBeUndefined();
+});
+it("keeps a coordinated line in card and copy without repeating it in prose", () => {
+  for (const key of ["avg_reb", "total_ast", "avg_stl"] as const) {
+    const card = show(
+      "Classic",
+      fixture(withMeasures(q, ["avg_pts", key, "avg_ast"])),
+    );
+    for (const view of [card, copyCard(card)]) {
+      expect(view.querySelectorAll(".measureList strong")).toHaveLength(3);
+      expect(view.querySelector("p")).toHaveTextContent(
+        "1 win without Jay Blue during the 2025–26 regular season.",
+      );
+      expect(view.querySelector("p")).not.toHaveTextContent(/18\.0|averaged/);
+      expect(view).toHaveTextContent(
+        key === "avg_stl"
+          ? "Undefined"
+          : key === "total_ast"
+            ? "4 Total AST"
+            : "6.00 RPG",
+      );
+      if (key === "avg_reb")
+        expect(view.querySelector(".measureList")).toHaveAttribute(
+          "data-compact",
+        );
+    }
+  }
+});
+
+it("keeps the dense line and its original order in the table, and never adds scoring to a compact record", () => {
+  const q9 = withMeasures(both, [
+    "avg_pts",
+    "avg_reb",
+    "avg_ast",
+    "avg_tov",
+    "avg_minutes",
+    "avg_blk",
+    "fg_pct",
+    "fg3_pct",
+    "ft_pct",
+  ]);
+  const dense = fixture(q9);
+  expect(planSplit(dense).columns.map((c) => c.key)).toEqual(
+    q9.analysis?.measures,
+  );
+  for (const card of cards) {
+    const view = show(card, dense);
+    expect(
+      view.querySelectorAll(".measureList strong, .comparisonSample b"),
+    ).toHaveLength(4);
+    expect(view).not.toHaveTextContent("FT%");
+  }
+  const record = fixture({
+    ...q,
+    subject: "team",
+    team_ids: [4],
+    calculation: "record",
+    player_ids: undefined,
+  });
+  expect(planSplit(record).columns.map((c) => c.title)).toEqual([
+    "W–L",
+    "Win %",
+  ]);
+  expect(
+    planSplit(record, "Mine", ["pts"]).columns.map((c) => c.title),
+  ).toEqual(["W–L", "PPG"]);
+});

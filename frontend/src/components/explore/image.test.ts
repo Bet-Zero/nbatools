@@ -1,0 +1,169 @@
+import { it, expect } from "vitest";
+import { copyCard } from "./snapshot";
+import { panelSize, panels } from "./image";
+import { tabular } from "../../lib/resultExport";
+
+it("paginates both dimensions while preserving original rank, sample and every selected cell exactly once", () => {
+  const grid = {
+    columns: [
+      "Rank",
+      "Person",
+      "GP",
+      "PPG",
+      "RPG",
+      "APG",
+      "STL",
+      "TOV",
+      "BLK",
+    ].map((name, i) => ({ name, fixed: i < 3 })),
+    rows: Array.from({ length: 93 }, (_, i) =>
+      Array.from({ length: 9 }, (_, j) => i + "." + j),
+    ),
+  };
+  const group = panels(grid, "Both");
+  expect(group).toHaveLength(12);
+  expect(group.at(-1)!.rows.at(-1)).toEqual([
+    "92.0",
+    "92.1",
+    "92.2",
+    "92.7",
+    "92.8",
+  ]);
+  expect(
+    group.flatMap((g) => g.rows.flatMap((r) => r.slice(3))).sort(),
+  ).toEqual(grid.rows.flatMap((r) => r.slice(3)).sort());
+  expect(panels(grid, "Card")).toHaveLength(1);
+});
+it("keeps malicious multiline spreadsheet strings in one quoted cell", () => {
+  const tsv = tabular(["Name"], [['   =cmd\t"\n+value']]);
+  expect(tsv.split("\r\n")).toHaveLength(2);
+  expect(tsv).toContain('"\'   =cmd "" +value"');
+});
+
+it("keeps signed numeric data usable while neutralizing spreadsheet formulas", () => {
+  expect(
+    tabular(["Value"], [["-0.566"], ["-2%"], ["-2+8"]])
+      .split("\r\n")
+      .slice(1),
+  ).toEqual(["-0.566", "-2%", '"\'-2+8"']);
+});
+
+it("exports both series and their difference without including private controls", () => {
+  const card = document.createElement("article");
+  card.innerHTML = `
+    <div class="hero"><div class="barTrack"><span>33.5</span></div>
+      <div class="barTrack"><span>23.3</span></div>
+      <details>Private label</details><button>Private choice</button></div>
+    <div class="differences">First minus second +10.2 PPG</div>
+    <form>Private draft</form><footer>Season and coverage</footer>`;
+  const exported = copyCard(card);
+  expect(exported.querySelectorAll(".barTrack > span")).toHaveLength(2);
+  expect(exported.textContent).toContain("First minus second +10.2 PPG");
+  expect(exported.textContent).toContain("Season and coverage");
+  expect(exported.textContent).not.toContain("Private");
+  expect(card.querySelector("details")).not.toBeNull();
+});
+
+it("carries rank evidence across column panels and allows for long status labels", () => {
+  const grid = {
+    columns: [
+      { name: "#", fixed: true },
+      { name: "Group", fixed: true },
+      { name: "Sample", fixed: true },
+      { name: "FG%", rankBy: true },
+      { name: "PPG" },
+      { name: "RPG" },
+      { name: "APG" },
+      { name: "+/−" },
+    ],
+    rows: [
+      [
+        "Possible 10–18",
+        "Player",
+        "25 verified",
+        "53.06–54%",
+        "3.1",
+        "1.2",
+        "0.2",
+        "-0.6",
+      ],
+    ],
+  };
+  const [first, second] = panels(grid, "Table");
+  expect(first.columns).toHaveLength(7);
+  expect(second.rows[0]).toEqual([...grid.rows[0].slice(0, 4), "-0.6"]);
+  const size = panelSize(first);
+  expect(size.cells[0]).toBeGreaterThanOrEqual(80);
+  expect(size.width).toBeGreaterThan(600);
+  expect(panelSize({ ...first, rows: [["12="]] }).cells[0]).toBeLessThan(60);
+});
+
+it("reserves room for full game dates even on the last partial panel", () => {
+  const grid = {
+    columns: [{ name: "Date", fixed: true }, { name: "PTS" }],
+    rows: Array.from({ length: 17 }, () => ["2025-11-30", "38"]),
+  };
+  const pages = panels(grid, "Both");
+  expect(pages.map((page) => page.rows.length)).toEqual([16, 1]);
+  for (const page of pages)
+    expect(panelSize(page).cells[0]).toBeGreaterThanOrEqual(110);
+});
+
+it("keeps supporting dates and shot volume readable on a shared period leaderboard", () => {
+  const layout = panelSize({
+    columns: [
+      { name: "GP", fixed: true },
+      { name: "eFG%", rankBy: true },
+      { name: "Last Date", date: true },
+    ],
+    rows: [["9", "74.42%\n32 weighted makes · 43 FGA", "2025-11-04"]],
+  });
+  expect(layout.cells[1]).toBeGreaterThanOrEqual(110);
+  expect(layout.cells[2]).toBeGreaterThanOrEqual(110);
+});
+
+it("starts a new panel for a shooting family that would otherwise be split", () => {
+  const metrics = [
+    "pts",
+    "reb",
+    "ast",
+    "fgm",
+    "fga",
+    "fg_pct",
+    "fg3m",
+    "fg3a",
+    "fg3_pct",
+  ];
+  const grid = {
+    columns: metrics.map((metric) => ({ name: metric, metric })),
+    rows: [metrics],
+  };
+  expect(panels(grid, "Both").map((p) => p.rows[0])).toEqual([
+    ["pts", "reb", "ast"],
+    ["fgm", "fga", "fg_pct"],
+    ["fg3m", "fg3a", "fg3_pct"],
+  ]);
+});
+
+it("keeps thumbnail identity with its row across horizontal and vertical panels", () => {
+  const art = Array.from({ length: 17 }, (_, i) => ({
+    kind: "thumbnail" as const,
+    column: "Player",
+    person: i + 1,
+  }));
+  const grid = {
+    columns: [
+      { name: "Player", fixed: true },
+      ...["a", "b", "c", "d", "e"].map((name) => ({ name })),
+    ],
+    rows: art.map((x) => [String(x.person), "1", "2", "3", "4", "5"]),
+    art,
+  };
+  const pages = panels(grid, "Both");
+  expect(pages).toHaveLength(4);
+  for (const page of pages) {
+    expect(
+      ("art" in page ? page.art : [])?.map((x) => String(x.person)),
+    ).toEqual(page.rows.map((row) => row[0]));
+  }
+});

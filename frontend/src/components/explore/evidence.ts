@@ -1,0 +1,429 @@
+import type { planStudy } from "./presentation";
+import {
+  groupIdentity as identity,
+  teammateSplit,
+} from "../../lib/groupDisplay";
+import { attendanceFor } from "../../lib/missedGames";
+import { studyEvidenceTitle } from "./studyStory";
+import { shootingRank } from "../../lib/shooting";
+import { rowArt } from "./artwork";
+import { featured, studyColumns, studyLabel } from "./studyCard";
+import { timing } from "./studyContext";
+import type { GameResult, ResultRow, Game } from "../../api/search";
+import type {
+  SearchResult,
+  StudyResult,
+  StudyRow,
+  Support,
+} from "../../api/study";
+import catalog from "../../api/statLines.json";
+import { supportingKeys } from "../../lib/gameOrder";
+import { describeRequest, shownLog } from "../../lib/search";
+import { readable, studyTitle } from "../../lib/studies";
+import {
+  columnLabel,
+  name,
+  format,
+  histories,
+  bounds,
+  possibilities,
+} from "../../lib/studyDisplay";
+import {
+  displayUnit,
+  gameStat,
+  placement,
+  valueText,
+} from "../../lib/resultDisplay";
+import type { Grid } from "./image";
+
+function position(r: StudyRow | ResultRow, game?: GameResult) {
+  const e = r.evidence;
+  if (
+    ("sample" in r && game && !placement(game, r).certain) ||
+    e?.position_complete === false
+  )
+    return e?.rank_range ? "Possible " + e.rank_range.join("–") : "Unresolved";
+  const n = e?.verified_rank ?? r.rank;
+  if (n == null) return "—";
+  return (
+    String(n) +
+    (e?.ties_complete === false
+      ? " · Tie uncertain"
+      : (r.tied ?? 0) > 1
+        ? "="
+        : "")
+  );
+}
+const membership = (row: StudyRow | ResultRow) =>
+  row.evidence?.membership_complete === false ? " · Membership uncertain" : "";
+
+function studyGrid(data: StudyResult): Grid {
+  const sorted = studyColumns(data);
+  const shooting = shootingRank(data);
+  const primary = featured(data)[0];
+  const alternatives = data.rows.some((r) => r.evidence.outcomes?.length);
+  const stage = data.request.stages.find((x) => x.name === data.view);
+  const ranked = !!stage?.rank;
+  const attendance = attendanceFor(data);
+  const playerRating =
+    stage?.kind === "ratings" &&
+    stage.player_ids &&
+    data.rows.some((r) => typeof r.context.games_played === "number");
+  if (data.support) {
+    const extra = Array.from(
+      new Set(
+        data.support.records.flatMap((s) => Object.keys(s.game?.stats || {})),
+      ),
+    ).filter((k) => !k.endsWith("_min") && !k.endsWith("_max"));
+    const ratings = Array.from(
+      new Set(
+        data.support.records.flatMap((s) =>
+          Object.keys(s.rating?.values ?? {}),
+        ),
+      ),
+    );
+    const tests = Array.from(
+      new Set(
+        data.support.records.flatMap((s) =>
+          Object.keys(s.context ?? {}).filter((key) => key.startsWith("test_")),
+        ),
+      ),
+    );
+    const action = data.support.records.some((s) => s.action);
+    const fields = (s: Support) => {
+      const g = s.game,
+        a = s.action;
+      return [
+        s.stage,
+        g?.game_date || String(s.rating?.context?.as_of_date ?? "—"),
+        s.rating
+          ? name(s.rating)
+          : (g?.player_name || g?.team_abbr || "") +
+            " vs " +
+            g?.opponent_team_abbr,
+        ...(action
+          ? [
+              a
+                ? "Q" + a.period + " · " + a.clock_seconds_remaining + "s"
+                : "—",
+              a?.action_type || "—",
+              a?.passer_name || "—",
+            ]
+          : []),
+        ...tests.map((k) => String(s.context?.[k] ?? "—")),
+        ...extra.map((k) => gameStat(k, g?.stats?.[k], g?.stats)),
+        ...ratings.map((k) => String(s.rating?.values[k] ?? "—")),
+      ];
+    };
+    return {
+      columns: [
+        { name: "Step", fixed: true },
+        { name: "Date", fixed: true },
+        { name: "Record", fixed: true },
+        ...(action ? ["Clock", "Action", "Passer"] : []).map((name) => ({
+          name,
+        })),
+        ...tests.map((k) => ({ name: readable(k.slice(5)) })),
+        ...extra.map((name) => ({ name })),
+        ...ratings.map((name) => ({ name })),
+      ],
+      rows: data.support.records.map(fields),
+    };
+  }
+  return {
+    columns: [
+      ...(ranked ? [{ name: "#", fixed: true }] : []),
+      {
+        name: attendance
+          ? "Sample"
+          : playerRating
+            ? "Season · Player"
+            : stage?.kind === "games" && stage.by?.join() === "player"
+              ? "Player"
+              : "Group",
+        fixed: true,
+      },
+      ...(playerRating ? [{ name: "GP", fixed: true }] : []),
+      ...sorted.map((k) => ({
+        name:
+          attendance ||
+          ["fraction", "tests"].includes(data.columns[k].unit) ||
+          (shooting && k === shooting.key)
+            ? studyLabel(data, k)
+            : (shooting || stage?.rank?.focus_id) &&
+                k === "games" &&
+                data.columns[k].unit === "games"
+              ? "GP"
+              : (shooting || stage?.rank?.focus_id) &&
+                  ["first_date", "last_date"].includes(k)
+                ? studyLabel(data, k)
+                : studyLabel(data, k) + " · " + data.columns[k].unit,
+        date: data.columns[k].unit === "date",
+        featured: k === primary,
+        fixed: k === "games",
+        rankBy: stage?.rank?.column === k,
+      })),
+    ],
+    rows: data.rows.map((r) => [
+      ...(ranked ? [position(r)] : []),
+      [attendance ? "Games" : name(r), ...timing(data, r)].join(" · ") +
+        membership(r) +
+        (alternatives && r.evidence.outcomes?.length
+          ? " · Possible histories · " + histories(data, r).join(" OR ")
+          : ""),
+      ...(playerRating ? [String(r.context.games_played ?? "—")] : []),
+      ...sorted.map((k) => {
+        const c = data.columns[k];
+        const show = (v: number | string | null) =>
+          format(v, c.unit, c.precision);
+        const basis = r.rate_inputs[k]
+          ?.map(
+            (v, i) => r.evidence.rate_ranges?.[k]?.[i]?.join("–") ?? v ?? "?",
+          )
+          .join("/");
+        const label = r.evidence.uncertain_measures.includes(k)
+          ? (possibilities(data, r, k) ?? "No exact value")
+          : r.missing.includes(k)
+            ? "Missing"
+            : r.values[k] == null
+              ? "Undefined"
+              : show(r.values[k]);
+        if (shooting && k === shooting.key)
+          return label + "\n" + shooting.inputs(r).basis;
+        return label + (basis ? " · " + basis : "");
+      }),
+    ]),
+  };
+}
+function gameGrid(data: GameResult): Grid {
+  const log = shownLog(data);
+  const shooting = shootingRank(data);
+  if (log) {
+    const fields = Array.from(
+      new Set([
+        ...supportingKeys(data, log.games),
+        ...log.games.flatMap((g) =>
+          Object.keys(g.stats || {}).filter(
+            (k) =>
+              k.startsWith("diff_") ||
+              k.includes("prior_") ||
+              k === "matched_test",
+          ),
+        ),
+      ]),
+    );
+    return {
+      columns: [
+        { name: "Date", fixed: true },
+        { name: "Game", fixed: true },
+        { name: "Result", fixed: true },
+        ...fields.map((k) => ({
+          name: k.toUpperCase(),
+          featured: k === data.request.metric,
+        })),
+      ],
+      rows: log.games.map((g: Game) => [
+        g.game_date,
+        (g.player_name || g.team_abbr) + " vs " + g.opponent_team_abbr,
+        g.wl,
+        ...fields.map((k) =>
+          gameStat(
+            k,
+            g.stats?.[k] ??
+              (k === "pts" || k === "ast" || k === "reb" ? g[k] : null),
+            g.stats,
+          ),
+        ),
+      ]),
+    };
+  }
+  if (
+    data.request.matchup?.kind === "frequency" &&
+    data.request.group_by === "team"
+  ) {
+    return {
+      columns: [
+        { name: "Team", fixed: true },
+        { name: "GP" },
+        { name: "W–L" },
+        { name: "Win %", featured: true },
+      ],
+      art: data.rows.map((row) => ({
+        ...rowArt(row, data.request),
+        team: row.label ?? undefined,
+        column: "Team",
+        kind: "mark",
+      })),
+      rows: data.rows.map((row) => [
+        identity(row),
+        String(row.sample.performances),
+        row.sample.wins == null || row.sample.losses == null
+          ? "—"
+          : row.sample.wins + "–" + row.sample.losses,
+        typeof row.value === "number" ? format(row.value, "fraction", 1) : "—",
+      ]),
+    };
+  }
+  const ids =
+    data.request.matchup?.kind === "matrix"
+      ? (data.request.team_ids ?? data.matchup?.members?.map((t) => t.id) ?? [])
+      : [];
+  const team = (id: number) =>
+    data.identities?.teams.find((t) => t.id === id)?.abbr || String(id);
+  const q = data.request,
+    measures = q.analysis && [
+      ...new Set([
+        q.analysis.rank_by ?? q.analysis.measures[0],
+        ...q.analysis.measures,
+      ]),
+    ];
+  const split = teammateSplit(q);
+  const group = split ? "Split" : "Group";
+  const sample = split
+    ? "GP"
+    : q.period
+      ? "Periods"
+      : q.basis === "lineup"
+        ? "Lineups"
+        : "Sample";
+  return {
+    art: data.rows.map((r) => ({
+      ...rowArt(r, q),
+      column: group,
+      kind: "mark",
+    })),
+    columns: [
+      ...(q.rank ? [{ name: "#", fixed: true }] : []),
+      { name: group, fixed: true },
+      { name: sample, fixed: true },
+      ...(measures
+        ? measures.map((k) => ({
+            name: catalog[k].label,
+            metric: catalog[k].metric,
+            featured: (q.analysis?.rank_by ?? measures[0]) === k,
+            rankBy: q.analysis?.rank_by === k,
+          }))
+        : [{ name: displayUnit(data), featured: true, rankBy: !!q.rank }]),
+      ...ids.map((id) => ({ name: team(id) })),
+    ],
+    rows: data.rows.map((r) => [
+      ...(q.rank ? [position(r, data)] : []),
+      (r.team_id && ids.length ? team(r.team_id) : identity(r, data)) +
+        membership(r),
+      String(r.sample.performances) +
+        (r.evidence?.sample_complete === false ? " verified" : ""),
+      ...(measures
+        ? measures.map((k) => {
+            const spec = catalog[k],
+              v = r.values?.[k];
+            const precision = k === "avg_pts" ? 1 : spec.precision;
+            const show = (n: number) => format(n, spec.unit, precision);
+            const range = r.evidence?.value_ranges[k];
+            const value = r.evidence?.uncertain_measures.includes(k)
+              ? range
+                ? "Possible " + bounds(range, spec.unit, precision)
+                : "No exact value"
+              : v == null
+                ? r.missing?.includes(k)
+                  ? "Missing"
+                  : "Undefined"
+                : show(v);
+            const basis = r.rate_inputs?.[k]
+              ?.map(
+                (n, i) =>
+                  r.evidence?.rate_ranges?.[k]?.[i]?.join("–") ?? n ?? "?",
+              )
+              .join("/");
+            if (shooting && k === shooting.key)
+              return value + "\n" + shooting.inputs(r).basis;
+            return value + (basis ? " · " + basis : "");
+          })
+        : [
+            r.evidence?.uncertain_measures.length
+              ? Object.entries(r.evidence.value_ranges)
+                  .map(
+                    ([k, v]) =>
+                      k +
+                      " " +
+                      (v
+                        ? bounds(
+                            v,
+                            k.endsWith("_pct") ? "fraction" : "number",
+                            3,
+                          )
+                        : "No exact value"),
+                  )
+                  .join(" · ") || "No exact value"
+              : valueText(data, r) +
+                (shooting
+                  ? "\n" + shooting.inputs(r).basis
+                  : r.sample.denominator != null
+                    ? " · " +
+                      (r.sample.numerator ?? "?") +
+                      "/" +
+                      r.sample.denominator
+                    : ""),
+          ]),
+      ...ids.map((id) => {
+        const c = data.matchup?.cells?.find(
+          (c) => c.team === r.team_id && c.opponent === id,
+        );
+        return id === r.team_id
+          ? "—"
+          : !c || c.unknown
+            ? "Unknown"
+            : !c.wins && !c.losses
+              ? "Unplayed"
+              : c.wins + "–" + c.losses;
+      }),
+    ]),
+  };
+}
+export function evidence(
+  data: SearchResult,
+  playerName?: string,
+  plan?: ReturnType<typeof planStudy>,
+) {
+  if ("view" in data) {
+    const shooting = shootingRank(data);
+    const stage = data.request.stages.find((s) => s.name === data.view);
+    const titled =
+      shooting ||
+      attendanceFor(data) ||
+      stage?.rank?.focus_id ||
+      (stage?.kind === "ratings" && stage.player_ids);
+    return {
+      grid: studyGrid(data),
+      wording:
+        plan?.standalone ?? studyTitle(data.request, data.rows, playerName),
+      label:
+        (plan?.step ?? (titled ? studyEvidenceTitle(data) : data.view)) +
+        (data.order_by
+          ? " · Sorted by " +
+            columnLabel(data, data.order_by.replace(/^-/, "")) +
+            (data.order_by.startsWith("-") ? " ↓" : " ↑")
+          : "") +
+        (data.support
+          ? " · Supporting records"
+          : titled || plan
+            ? ""
+            : " · Groups") +
+        (data.support && data.rows[0]?.evidence.outcomes?.length
+          ? " · Possible histories · " +
+            histories(data, data.rows[0]).join(" OR ")
+          : ""),
+    };
+  }
+  return {
+    grid: gameGrid(data),
+    wording: describeRequest(data.request, data.identities),
+    label: shownLog(data)
+      ? "Supporting records" +
+        (data.display_order ? " · Sorted by " + data.display_order : "")
+      : data.request.matchup
+        ? "Team matchups"
+        : data.display_order
+          ? "Result · Sorted by " + data.display_order
+          : "Result",
+  };
+}

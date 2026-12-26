@@ -1,0 +1,254 @@
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { it, expect, vi } from "vitest";
+import { runSearch } from "../../api/client";
+import type { GameResult } from "../../api/search";
+import { ApiRequestError } from "../../api/requestError";
+import { newRequest } from "../../lib/search";
+import { loadGames } from "./logs";
+import useGameLogs from "./useGameLogs";
+import { follow, splitGap } from "./split";
+vi.mock("../../api/client", () => ({ runSearch: vi.fn() }));
+const row = {
+  player_id: 2,
+  team_id: 4,
+  game_ids: ["001", "002"],
+  sample: { performances: 2 },
+};
+const data = {
+  rows: [row],
+  request: {
+    ...newRequest(),
+    rank: null,
+    steps: [{ venue: "home" }, { player_id: 4, state: "without" }],
+  },
+  cutoff: "2026-02-01",
+  generation: "base",
+} as unknown as GameResult;
+const sample = { result: data, label: "Subject", row: data.rows[0], drill: 12 };
+const page = {
+  ...data,
+  offset: 0,
+  drill: 12,
+  rows: [{ ...row, value: [{ game_id: "001" }, { game_id: "002" }] }],
+  has_more: false,
+} as unknown as GameResult;
+const next = vi.mocked(runSearch);
+it("reuses the same verified records in panels, charts and share on a return", async () => {
+  next.mockResolvedValueOnce(page);
+  const useSample = () => useGameLogs(data);
+  const v = renderHook(useSample);
+  act(() => {
+    v.result.current.expand(sample);
+    v.result.current.expand(sample, false, true);
+  });
+  await waitFor(() =>
+    expect(v.result.current.logs.Subject.games).toHaveLength(2),
+  );
+  act(() => v.result.current.expand(sample, false));
+  v.unmount();
+  const restored = renderHook(useSample);
+  act(() => restored.result.current.expand(sample));
+  expect(next).toHaveBeenCalledTimes(1);
+  expect(restored.result.current.logs.Subject.open).toBe(true);
+});
+it.each([
+  { offset: 50 },
+  { drill: 4 },
+  { generation: "new" },
+  { rows: [{ ...row, value: [{ game_id: "001" }, { game_id: "001" }] }] },
+])("does not attach a mismatched log %o", async (patch) => {
+  next.mockResolvedValueOnce({ ...page, ...patch } as GameResult);
+  await expect(
+    loadGames(sample, new AbortController().signal),
+  ).rejects.toThrow();
+});
+it("stops retrying a withdrawn version", async () => {
+  next.mockRejectedValueOnce(
+    new ApiRequestError("Data changed", "generation_changed"),
+  );
+  const v = renderHook(() => useGameLogs({ ...data }));
+  act(() => v.result.current.expand(sample));
+  await waitFor(() => expect(v.result.current.stale).toBe(true));
+  expect(v.result.current.logs.Subject.games).toBeUndefined();
+});
+it("switches pooled rates and counts without reordering venue or player conditions", () => {
+  const rate = follow(data.request, "FG% instead")!;
+  expect(rate).toEqual({
+    ...data.request,
+    metric: "fg_pct",
+    calculation: "rate",
+  });
+  expect(follow(rate, "assists instead")).toEqual({
+    ...data.request,
+    metric: "ast",
+  });
+  expect(
+    splitGap(-0.1, "fg_pct", [sample, { ...sample, label: "Other" }]),
+  ).toBe("10.0 percentage points higher · Other");
+});
+
+it("resumes only at a verified page boundary and never exposes an interrupted log as complete", async () => {
+  const first = {
+    ...page,
+    has_more: true,
+    rows: [{ ...row, value: [{ game_id: "001" }] }],
+  } as unknown as GameResult;
+  const last = {
+    ...page,
+    offset: 1,
+    rows: [{ ...row, value: [{ game_id: "002" }] }],
+  } as unknown as GameResult;
+  next
+    .mockClear()
+    .mockResolvedValueOnce(first)
+    .mockRejectedValueOnce(
+      new ApiRequestError("Take a break", "rate_limited", 429),
+    )
+    .mockResolvedValueOnce(last);
+  const v = renderHook(() => useGameLogs({ ...data }));
+  act(() => v.result.current.expand(sample));
+  await waitFor(() =>
+    expect(v.result.current.logs.Subject.error).toBe("Take a break"),
+  );
+  expect(v.result.current.logs.Subject.games).toBeUndefined();
+  expect(v.result.current.logs.Subject.partial).toHaveLength(1);
+  act(() => v.result.current.expand(sample));
+  await waitFor(() =>
+    expect(v.result.current.logs.Subject.games).toEqual(page.rows[0].value),
+  );
+  expect(v.result.current.logs.Subject.partial).toBeUndefined();
+  expect(
+    next.mock.calls.map(([request]) => "offset" in request && request.offset),
+  ).toEqual([0, 1, 1]);
+});
+
+it("drops a saved prefix on a generation change and disables further drills", async () => {
+  const first = {
+    ...page,
+    has_more: true,
+    rows: [{ ...row, value: [{ game_id: "001" }] }],
+  } as unknown as GameResult;
+  next
+    .mockClear()
+    .mockResolvedValueOnce(first)
+    .mockRejectedValueOnce(
+      new ApiRequestError("Data changed", "generation_changed"),
+    );
+  const v = renderHook(() => useGameLogs({ ...data }));
+  act(() => v.result.current.expand(sample));
+  await waitFor(() => expect(v.result.current.stale).toBe(true));
+  expect(v.result.current.logs.Subject.partial).toBeUndefined();
+  expect(v.result.current.logs.Subject.games).toBeUndefined();
+  act(() => v.result.current.expand(sample));
+  expect(next).toHaveBeenCalledTimes(2);
+});
+
+it("keeps two identically named rows separate even if their labels are updated later", async () => {
+  next
+    .mockClear()
+    .mockResolvedValueOnce(page)
+    .mockResolvedValueOnce({ ...page, drill: 13 });
+  const v = renderHook(() => useGameLogs({ ...data }));
+  act(() => {
+    v.result.current.expand({ ...sample, key: "group 12" });
+    v.result.current.expand({ ...sample, key: "group 13", drill: 13 });
+  });
+  await waitFor(() =>
+    expect(v.result.current.logs["group 13"].games).toHaveLength(2),
+  );
+  act(() =>
+    v.result.current.expand({
+      ...sample,
+      key: "group 12",
+      label: "Subject #2",
+    }),
+  );
+  expect(next).toHaveBeenCalledTimes(2);
+  expect(v.result.current.logs["group 12"].games).toHaveLength(2);
+});
+
+function historyOf(count: number) {
+  const ids = Array.from({ length: count }, (_, i) =>
+    String(i + 1).padStart(3, "0"),
+  );
+  const total = {
+    ...row,
+    game_ids: ids.slice(0, 100),
+    sample: { performances: count },
+  };
+  const item = { ...sample, row: total as typeof sample.row };
+  function batch(offset: number) {
+    const game_ids = ids.slice(offset, offset + 50);
+    return {
+      ...page,
+      offset,
+      has_more: offset + 50 < count,
+      rows: [
+        { ...total, game_ids, value: game_ids.map((game_id) => ({ game_id })) },
+      ],
+    } as unknown as GameResult;
+  }
+  return { item, batch };
+}
+
+it("exposes only one page of a long log until the reader requests older games or a complete export", async () => {
+  const { item, batch } = historyOf(192);
+  next.mockClear();
+  for (const offset of [0, 50, 100, 150])
+    next.mockResolvedValueOnce(batch(offset));
+  const owner = { ...data };
+  const { result } = renderHook(() => useGameLogs(owner));
+  act(() => result.current.expand(item));
+  await waitFor(() =>
+    expect(result.current.logs.Subject.partial).toHaveLength(50),
+  );
+  expect(result.current.logs.Subject.games).toBeUndefined();
+  expect(result.current.pending).toEqual([]);
+  act(() => result.current.expand(item, false));
+  act(() => result.current.expand(item));
+  expect(next).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    expect(await result.current.continuation(item)?.load()).toBe(true);
+  });
+  expect(result.current.logs.Subject.partial).toHaveLength(100);
+  expect(result.current.logs.Subject.games).toBeUndefined();
+  expect(next).toHaveBeenCalledTimes(2);
+  act(() => result.current.expand(item, false, true));
+  await waitFor(() =>
+    expect(result.current.logs.Subject.games).toHaveLength(192),
+  );
+  expect(result.current.continuation(item)).toBeUndefined();
+  expect(next.mock.calls.map(([p]) => "offset" in p && p.offset)).toEqual([
+    0, 50, 100, 150,
+  ]);
+});
+it("upgrades an in-flight preview without restarting the same drill", async () => {
+  const { item, batch } = historyOf(70);
+  next
+    .mockClear()
+    .mockResolvedValueOnce(batch(0))
+    .mockResolvedValueOnce(batch(50));
+  const { result } = renderHook(() => useGameLogs({ ...data }));
+  act(() => {
+    result.current.preview(item);
+    result.current.expand(item, false, true);
+  });
+  await waitFor(() =>
+    expect(result.current.logs.Subject.games).toHaveLength(70),
+  );
+  expect(next.mock.calls.map(([p]) => "offset" in p && p.offset)).toEqual([
+    0, 50,
+  ]);
+});
+it("does not expose even a preview when it disagrees with the original game IDs", async () => {
+  const { item, batch } = historyOf(70);
+  const first = batch(0);
+  (first.rows[0].value as { game_id: string }[])[15].game_id = "unrelated";
+  next.mockClear().mockResolvedValueOnce(first);
+  const { result } = renderHook(() => useGameLogs({ ...data }));
+  act(() => result.current.expand(item));
+  await waitFor(() => expect(result.current.stale).toBe(true));
+  expect(result.current.logs.Subject.partial).toBeUndefined();
+  expect(result.current.logs.Subject.games).toBeUndefined();
+  expect(next).toHaveBeenCalledTimes(1);
+});

@@ -1,5 +1,16 @@
+import { missedGames } from "./missedGames";
+import { studyTeam } from "./studyTeams";
+import { playerCount } from "./playerCount";
 import { describeStep } from "./search";
-import type { StudyRequest, Stage, Formula, Test } from "../api/study";
+import type {
+  Identity,
+  SearchResult,
+  StudyResult,
+  StudyRequest,
+  Stage,
+  Formula,
+  Test,
+} from "../api/study";
 import { measures, sourceLabel, scopedMeasures, isAction } from "./records";
 import { comparisons } from "./statLines";
 
@@ -10,6 +21,22 @@ export const ratings: Record<string, string> = {
   net_rating: "Net rating",
   pace: "Pace",
 };
+export const playerRatings = Object.entries(ratings).filter(
+  ([key]) => key !== "pace",
+);
+export function singleRating(q: StudyRequest) {
+  const [s] = q.stages;
+  if (
+    q.stages.length === 1 &&
+    s.kind === "ratings" &&
+    s.player_ids?.length &&
+    s.measures.length === 1 &&
+    !s.having?.length &&
+    !s.compute?.length &&
+    !s.rank
+  )
+    return s;
+}
 export const operations: Record<Formula["op"], string> = {
   difference: "Difference",
   ratio: "Ratio",
@@ -48,7 +75,7 @@ export const keysFor = (s: Stage, prev: Map<string, Shape>) => {
           : []),
       ];
     case "ratings":
-      return ["season", "team"];
+      return ["season", s.player_ids ? "player" : "team"];
     case "summary":
       return s.by;
     case "match":
@@ -73,6 +100,14 @@ export function shapes(stages: Stage[]) {
           ? [
               "games",
               ...s.measures,
+              ...(s.rank?.column === "age_days" &&
+              s.measures.includes("avg_age") &&
+              keys.includes("player") &&
+              keys.includes("game") &&
+              !s.subtotals?.length &&
+              !s.compute?.some((f) => f.id === "age_days")
+                ? ["age_days"]
+                : []),
               ...(s.measures.includes("avg_gap") ? ["intervals"] : []),
               "first_date",
               "last_date",
@@ -133,12 +168,17 @@ function testLabel(test: Test, labels: Record<string, string> = {}) {
       : test.value,
   ].join(" ");
 }
-export function describeStage(stage: Stage, shape?: Shape) {
+export function describeStage(
+  stage: Stage,
+  shape?: Shape,
+  overview?: Identity[],
+  scopeOnly = false,
+) {
   const labels =
     shape?.labels ?? (stage.kind === "games" ? scopedMeasures(stage) : {});
   const showTest = (test: Test) => testLabel(test, labels);
   const parts: string[] = [];
-  if ("season" in stage)
+  if (!scopeOnly && "season" in stage)
     parts.push(
       [stage.season, stage.end_season].filter(Boolean).join(" through ") +
         " " +
@@ -147,18 +187,34 @@ export function describeStage(stage: Stage, shape?: Shape) {
   if (stage.kind === "games") {
     const s = stage;
     if (s.period || isAction(s)) parts.push(sourceLabel(s));
-    parts.push(
-      (s.by?.length ? s.by : [s.subject ?? "player"])
-        .map((k) => k.replaceAll("_", " "))
-        .join(" × "),
-    );
-    for (const [text, items] of [
-      ["Players", s.player_ids],
-      ["Teams", s.team_ids],
-      ["Opponents", s.opponent_ids],
-      ["Games", s.game_ids],
-    ] as const)
-      if (items?.length) parts.push(text + " " + items.join(", "));
+    if (!scopeOnly)
+      parts.push(
+        (s.by?.length ? s.by : [s.subject ?? "player"])
+          .map((k) => k.replaceAll("_", " "))
+          .join(" × "),
+      );
+    for (const [text, key, items] of [
+      ["Players", "player", s.player_ids],
+      ["Teams", "team", s.team_ids],
+      ["Opponents", "opponent", s.opponent_ids],
+      ["Games", "game", s.game_ids],
+    ] as const) {
+      if (!items?.length) continue;
+      const labels = items.map((id) => {
+        const identity = overview?.find((r) => r.keys[key] === id);
+        return (
+          identity?.labels[key] ??
+          ((key === "team" || key === "opponent") && typeof id === "number"
+            ? studyTeam(id, s)
+            : null)
+        );
+      });
+      parts.push(
+        labels.every((v) => v != null)
+          ? (key === "opponent" ? "Against " : "") + labels.join(", ")
+          : text + " " + items.join(", "),
+      );
+    }
     if (s.start_date) parts.push("From " + s.start_date);
     if (s.end_date) parts.push("Through " + s.end_date);
     if (s.steps?.length)
@@ -170,9 +226,7 @@ export function describeStage(stage: Stage, shape?: Shape) {
     if (s.opposed) parts.push("Opposing appearances only");
     if (s.member)
       parts.push(
-        "Members of " +
-          s.member.stage +
-          " by " +
+        (scopeOnly ? "Matched by " : "Members of " + s.member.stage + " by ") +
           Object.entries(s.member.on)
             .map(([key, other]) => (key === other ? key : key + " → " + other))
             .join(", "),
@@ -182,9 +236,9 @@ export function describeStage(stage: Stage, shape?: Shape) {
         "Game date " +
           comparisons[s.boundary.op] +
           " " +
-          s.boundary.stage +
-          "." +
-          s.boundary.column,
+          (scopeOnly
+            ? readable(s.boundary.column)
+            : s.boundary.stage + "." + s.boundary.column),
       );
     if (s.window) {
       const w = s.window;
@@ -224,28 +278,96 @@ export function describeStage(stage: Stage, shape?: Shape) {
     if (s.subtotals?.length)
       parts.push("Subtotals across " + s.subtotals.join(", "));
   }
-  if ("measures" in stage) {
+  if (stage.kind === "ratings" && stage.player_ids)
     parts.push(
-      stage.measures.map((key) => labels[key] ?? readable(key)).join(", "),
+      stage.player_ids
+        .map(
+          (id) =>
+            overview?.find((row) => row.keys.player === id)?.labels.player ??
+            "Player " + id,
+        )
+        .join(", "),
     );
+  if (stage.kind === "summary" && stage.count_empty)
+    parts.push("Count a verified empty sample as zero");
+  if (!scopeOnly && "measures" in stage) {
+    const shown = stage.measures.filter(
+      (key) =>
+        !(stage.rank?.focus_id && stage.rank.column === key) &&
+        (!overview ||
+          !stage.compute?.some((f) => f.tests?.some((t) => t.column === key))),
+    );
+    if (shown.length)
+      parts.push(shown.map((key) => labels[key] ?? readable(key)).join(", "));
   }
-  if (stage.kind === "match")
+  if (stage.kind === "match" && stage.on)
     parts.push(
-      stage.left +
-        " + " +
-        stage.right +
-        " by " +
+      (scopeOnly ? "Compared by " : stage.left + " + " + stage.right + " by ") +
         (stage.on.join(" × ") || "global benchmark"),
     );
-  if ("source" in stage) parts.push("From " + stage.source);
-  if (stage.kind === "summary")
+  if (scopeOnly && stage.kind === "summary")
+    for (const metric of stage.metrics) {
+      if (metric.weight)
+        parts.push(
+          readable(metric.column ?? metric.id) +
+            " weighted by " +
+            readable(metric.weight),
+        );
+    }
+  if (!scopeOnly && "source" in stage) parts.push("From " + stage.source);
+  if (!scopeOnly && stage.kind === "summary" && overview) {
+    parts.push(
+      stage.metrics
+        .map(
+          (m) =>
+            m.op +
+            " of " +
+            (m.column ? readable(m.column) : "rows") +
+            (m.weight ? " weighted by " + readable(m.weight) : ""),
+        )
+        .join(", "),
+    );
+  } else if (!scopeOnly && stage.kind === "summary")
     for (const m of stage.metrics)
       parts.push(
         [m.id, "=", m.op, m.column, m.weight && "weighted by " + m.weight]
           .filter(Boolean)
           .join(" "),
       );
-  for (const f of stage.compute ?? [])
+  for (const f of stage.compute ?? []) {
+    if (scopeOnly && f.op !== "count_if") continue;
+    if (overview) {
+      if (f.op === "count_if" && f.tests?.length) {
+        const [test] = f.tests;
+        // A single game is the observation, not an additional threshold.
+        if (
+          scopeOnly &&
+          stage.kind === "games" &&
+          stage.by?.includes("game") &&
+          f.tests.length === 1 &&
+          test.column === "games" &&
+          test.op === "eq" &&
+          test.value === 1
+        )
+          continue;
+        parts.push(
+          (scopeOnly ? "" : f.tests.length > 1 ? "Count met · " : "") +
+            f.tests.map(showTest).join(", "),
+        );
+      } else {
+        const [first, second] = (f.args ?? []).map((k) =>
+          typeof k === "string" ? readable(k) : k,
+        );
+        parts.push(
+          f.op === "share"
+            ? first + " / " + second
+            : f.op === "difference"
+              ? first + " minus " + second
+              : operations[f.op] + " (" + first + ", " + second + ")",
+        );
+      }
+      continue;
+    }
     parts.push(
       f.id +
         " = " +
@@ -254,17 +376,33 @@ export function describeStage(stage: Stage, shape?: Shape) {
         (f.tests?.map(showTest).join(", ") ?? f.args?.join(", ")) +
         ")",
     );
+  }
   parts.push(...(stage.having ?? []).map(showTest));
   if (stage.rank) {
     const r = stage.rank;
+    const focusKey =
+      shape?.keys.find((k) => !r.within?.includes(k)) ??
+      (stage.kind === "games" ? (stage.subject ?? "player") : "team");
+    const focus =
+      r.focus_id &&
+      (overview?.find((row) => row.keys[focusKey] === r.focus_id)?.labels[
+        focusKey
+      ] ??
+        ((focusKey === "team" &&
+          "season" in stage &&
+          studyTeam(r.focus_id, stage)) ||
+          focusKey + " " + r.focus_id));
     parts.push(
       [
-        r.top === 1
-          ? "Top rank with ties ·"
-          : r.top
-            ? "Top " + r.top + " ranks with ties ·"
-            : "All ranks ·",
+        focus
+          ? focus + " · Rank among all qualifiers by"
+          : r.top === 1
+            ? "Top rank with ties ·"
+            : r.top
+              ? "Top " + r.top + " ranks with ties ·"
+              : "All ranks ·",
         labels[r.column] ?? readable(r.column),
+        r.weight && "weighted by " + readable(r.weight),
         r.order === "asc" ? "lowest first" : "highest first",
         r.within?.length ? "within " + r.within.join(" × ") : null,
       ]
@@ -274,6 +412,37 @@ export function describeStage(stage: Stage, shape?: Shape) {
   }
   return parts.join(" · ");
 }
+/** Only include conditions feeding this view. Formula definitions, column lists
+ * and internal stage names remain in the inspectable definition. */
+export function contributingStages(r: StudyResult) {
+  const used = new Set([r.view]);
+  const stages = r.request.stages.slice(
+    0,
+    r.request.stages.findIndex((s) => s.name === r.view) + 1,
+  );
+  for (const s of [...stages].reverse()) {
+    if (!used.has(s.name)) continue;
+    if ("source" in s) used.add(s.source);
+    if (s.kind === "match") {
+      used.add(s.left);
+      used.add(s.right);
+    }
+    if (s.kind === "games") {
+      if (s.member) used.add(s.member.stage);
+      if (s.boundary) used.add(s.boundary.stage);
+    }
+  }
+  return stages.filter((s) => used.has(s.name));
+}
+export function studyScope(r: StudyResult, overview: Identity[] = r.rows) {
+  const stages = contributingStages(r);
+  const map = shapes(stages);
+  return stages
+    .map((s) => describeStage(s, map.get(s.name), overview, true))
+    .filter(Boolean)
+    .join(" → ");
+}
+
 export function sampleScope(stage: Stage, shape?: Shape) {
   if (
     stage.kind !== "games" ||
@@ -314,10 +483,84 @@ export function sampleScope(stage: Stage, shape?: Shape) {
   if (stage.rank) return describeStage(stage, shape);
   return parts.join(" · ");
 }
-export function studyTitle(q: StudyRequest) {
+export function emptyPlayerRank(r: StudyResult) {
+  const [stage] = r.request.stages;
+  if (
+    !r.rows.length &&
+    r.request.stages.length === 1 &&
+    stage.kind === "games" &&
+    (stage.subject ?? "player") === "player" &&
+    stage.rank?.focus_id
+  )
+    return { source: stage, player: stage.rank.focus_id };
+}
+
+// An edited floor can leave no row to label. Carry only the matching
+// player's name across that edit, never a value, rank or sample.
+export function previousFocus(
+  next: SearchResult,
+  previous: SearchResult,
+  label?: Identity,
+): Identity | undefined {
+  if (
+    !("view" in next && "view" in previous) ||
+    !next.generation ||
+    next.generation !== previous.generation
+  )
+    return;
+  const player = emptyPlayerRank(next)?.player;
+  if (!player) return;
+  const source =
+    previous.rows.find((row) => row.keys.player === player) ?? label;
+  if (
+    source?.keys.player !== player ||
+    typeof source.labels.player !== "string"
+  )
+    return;
+  return { keys: { player }, labels: { player: source.labels.player } };
+}
+
+export function studyIdentities(r: StudyResult, label?: Identity): Identity[] {
+  return label && !r.rows.length ? [label] : r.rows;
+}
+
+export function studyTitle(
+  q: StudyRequest,
+  overview?: Identity[],
+  playerName?: string,
+) {
+  const attendance = missedGames(q);
+  if (
+    attendance &&
+    !attendance.source.start_date &&
+    !attendance.source.end_date &&
+    !attendance.source.team_ids &&
+    !attendance.source.opponent_ids &&
+    !attendance.source.game_ids
+  ) {
+    const { source, player } = attendance;
+    return [
+      "Games missed by " + (playerName ?? "player " + player),
+      [source.season, source.end_season].filter(Boolean).join(" through ") +
+        " " +
+        source.season_type,
+      ...attendance.filters.map((f) => describeStep(f)),
+    ].join(" · ");
+  }
+  // Retain the active sample and ordering without the internal step name.
+  const [first] = q.stages;
+  if (q.stages.length === 1 && (first.rank?.focus_id || singleRating(q)))
+    return describeStage(first, shapes(q.stages).get(first.name), overview);
+  const count = playerCount(q);
+  if (count) return count.title;
   const map = shapes(q.stages);
   return q.stages
-    .map((s) => s.name + " · " + describeStage(s, map.get(s.name)))
+    .map(
+      (s) =>
+        (overview ? readable(s.name) : s.name) +
+        " · " +
+        describeStage(s, map.get(s.name), overview),
+    )
     .join(" → ");
 }
 

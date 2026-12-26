@@ -1,44 +1,66 @@
-import { Button } from "../design-system";
+import { useState } from "react";
 import styles from "./SampleQueries.module.css";
-
-const EXAMPLES = [
-  "Who averaged the most points in wins with at least five assists in 2025–26, minimum 10 such games?",
-  "Which players averaged at least 25 points, 7 rebounds and 7 assists over 50 or more regular-season games in 2024–25? Include shooting percentages and turnovers.",
-  "2025–26 Lakers games where LeBron James and Luka Dončić each scored at least 30",
-  "Lakers record with and without Maxi Kleber in 2025-26",
-  "2012–13 Miami longest winning streak",
-  "Luka FG% in wins with 5+ assists in 2025–26",
-  "How many times did Nikola Jokić score 30+ points in his last ten games in 2024?",
-];
+import Icon from "./explore/Icon";
+import { EXAMPLES } from "./explore/examples";
 
 export default function SampleQueries({
   onSelect,
+  onFill,
 }: {
   onSelect: (query: string) => void;
+  onFill: (query: string) => void;
 }) {
+  const [more, expand] = useState(false);
   return (
     <section
       className={styles.sampleQueries}
       aria-labelledby="example-questions"
     >
-      <h2 id="example-questions" className={styles.panelTitle}>
-        Try a question
-      </h2>
-      <div className={styles.samples}>
-        {EXAMPLES.map((query) => (
-          <Button
-            key={query}
-            type="button"
-            className={styles.sampleButton}
-            onClick={() => onSelect(query)}
-            size="sm"
-            variant="secondary"
-            fullWidth
-          >
-            <span className={styles.sampleQuery}>{query}</span>
-          </Button>
-        ))}
+      <div className={styles.shortcuts}>
+        <button
+          type="button"
+          title={EXAMPLES[0]}
+          onClick={() => onSelect(EXAMPLES[0])}
+        >
+          <Icon name="ball" size={15} />
+          Maxey w/o Embiid
+        </button>
+        <button
+          type="button"
+          title={EXAMPLES[3]}
+          onClick={() => onSelect(EXAMPLES[3])}
+        >
+          <Icon name="bars" size={15} />
+          Scoring leaders
+        </button>
       </div>
+      <h2 id="example-questions">
+        <button
+          type="button"
+          aria-expanded={more}
+          onClick={() => expand(!more)}
+        >
+          {more ? "Hide sample questions" : "Explore sample questions"}
+          <Icon name={more ? "up" : "down"} size={15} />
+        </button>
+      </h2>
+      {more &&
+        EXAMPLES.map((query) => (
+          <div className={styles.sample} key={query}>
+            <button type="button" onClick={() => onSelect(query)}>
+              <Icon name="search" size={16} />
+              {query}
+            </button>
+            <button
+              type="button"
+              title="Fill to edit"
+              aria-label={"Edit example " + query}
+              onClick={() => onFill(query)}
+            >
+              <Icon name="fill" size={18} />
+            </button>
+          </div>
+        ))}
     </section>
   );
 }

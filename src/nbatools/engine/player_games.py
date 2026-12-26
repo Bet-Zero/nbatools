@@ -9,7 +9,8 @@ import pandas as pd
 
 from nbatools.data.basketball import POPULATION, SERIES, attach, franchise_population
 from nbatools.data.box_index import prefetch_seasons
-from nbatools.data.data_source import data_generation_context
+from nbatools.data.data_source import data_generation_context, data_source_cache_key
+from nbatools.data.dataframe_cache import FRAME_CACHE
 from nbatools.data.participation.membership import MembershipEvidence
 from nbatools.data.period_samples import PeriodCache, PeriodLimit, period_rows
 from nbatools.data.player_games import (
@@ -47,8 +48,8 @@ from nbatools.engine.sequences import nonoverlapping, sequence_batch
 from nbatools.engine.summary import (
     INDEPENDENT,
     WIN_CONTEXT,
+    drill_games,
     drought,
-    games,
     number,
     prepare,
     result_value,
@@ -155,6 +156,42 @@ def read_games(
     request: AnalysisRequest, fields: set[str], *, period_cache=None, action_detail=False
 ) -> GameSource:
     """Read the same verified game evidence for a named sample."""
+    if (
+        request.subject == "player"
+        and request.player_ids
+        and request.end_season
+        and int(request.end_season[:4]) - int(request.season[:4]) >= 8
+        and request.basis == "game"
+        and not (request.period or request.steps or request.split_by_player or action_detail)
+    ):
+        # A long scan evicts earlier seasons from the bounded frame cache
+        # before a drill or second page can reuse them. Keep only the named
+        # rows from the same verified read, never a result or a rank. Presence
+        # tests need separate full-season membership evidence and stay outside.
+        def history():
+            source = _execute(request, source_fields=fields, retain_seasons=False)
+            part = source.season
+            rows = part.rows
+            rows.attrs["history"] = (
+                part.generation,
+                part.cutoff,
+                part.ongoing,
+                part.clock_note,
+                source.notes,
+            )
+            return rows
+
+        with data_generation_context():
+            key = (
+                "player-history",
+                data_source_cache_key(),
+                request.model_dump_json(),
+                tuple(sorted(fields)),
+            )
+            rows = FRAME_CACHE.get_or_load(key, history).copy()
+            generation, cutoff, ongoing, note, notes = rows.attrs.pop("history")
+            part = PlayerSeason(generation, cutoff, rows, ongoing, note)
+            return GameSource(part, rows, MembershipEvidence(set()), notes)
     return _execute(
         request, source_fields=fields, period_cache=period_cache, action_detail=action_detail
     )
@@ -179,6 +216,7 @@ def _execute(
     source_fields=None,
     period_cache=None,
     action_detail=False,
+    retain_seasons=True,
 ):
     """Read only the pinned generation across the entire calculation."""
     with data_generation_context():
@@ -331,9 +369,10 @@ def _execute(
 
         missing_games = set(request.game_ids or ())
         prefetch_seasons(start, end, request.season_type)
+        scan = {} if retain_seasons else {"retain": False}
         for year in range(start, end + 1):
             remaining_query_work()
-            part = load_player_season(int_to_season(year), request.season_type)
+            part = load_player_season(int_to_season(year), request.season_type, **scan)
             history.add(part)
             if part.clock_note and (
                 team_clock
@@ -413,10 +452,11 @@ def _execute(
                     .itertuples()
                 ):
                     player_labels[r.player_id] = dict(id=r.player_id, name=r.player_name)
-            if requested_teams:
-                for r in (
-                    rows[rows.team_id.isin(requested_teams)].drop_duplicates("team_id").itertuples()
-                ):
+            if requested_teams or getattr(request.matchup, "ranking", None):
+                identity_rows = (
+                    rows if not requested_teams else rows[rows.team_id.isin(requested_teams)]
+                )
+                for r in identity_rows.drop_duplicates("team_id").itertuples():
                     team_labels[r.team_id] = dict(id=r.team_id, name=r.team_name, abbr=r.team_abbr)
             if missing_teams:
                 missing_teams.difference_update(rows.team_id.unique())
@@ -478,6 +518,9 @@ def _execute(
             units, summary, credit = lineup_rows(request, part)
             if request.rank:
                 units = _rank(units, request.rank == "desc")
+            pool = len(units)
+            if request.include_ties:
+                units = [u for u in units if u.rank is not None and u.rank <= request.limit]
             return PlayerGameResult(
                 request,
                 part.generation,
@@ -485,9 +528,14 @@ def _execute(
                 summary,
                 summary,
                 len(units),
-                tuple(units[: request.limit][group_slice or slice(None)]),
+                tuple(
+                    (units if request.include_ties else units[: request.limit])[
+                        group_slice or slice(None)
+                    ]
+                ),
                 (credit,),
                 identities=identities,
+                qualified_group_count=pool if request.include_ties else None,
             )
         combined = _combine(parts)
         if request.basis != "game":
@@ -683,6 +731,10 @@ def _evaluate(
     history: MembershipEvidence | None = None,
     population: dict | None = None,
 ) -> PlayerGameResult:
+    if request.matchup:
+        from nbatools.engine.matchups import paired_result
+
+        return paired_result(request, season, drill, game_slice, group_slice)
     selection = start_selection(request, season, players, history)
 
     from nbatools.engine.stat_lines import legacy_ranking, summarize
@@ -728,7 +780,7 @@ def _evaluate(
     matched = _measurable(request, matched, selection)
     prepare(request, matched)
     qualified = eligible_rows(request, matched, selection)
-    rows, group_count, qualified = _materialize(
+    rows, group_count, qualified, pool_size = _materialize(
         request, qualified, population, drill, game_slice, group_slice
     )
     if drill is not None or request.calculation == "games":
@@ -757,6 +809,7 @@ def _evaluate(
         selection.excluded,
         not selection.uncertain,
         context_only=bool(selection.no_roster and matched.empty),
+        qualified_group_count=pool_size if request.include_ties else None,
     )
 
 
@@ -769,7 +822,7 @@ def _materialize(request, qualified, population, drill, game_slice, group_slice)
             else Batch.grouped(qualified, list(dims.values()))
         )
         result = []
-        count, entries, coverage = groups.select(request, qualified, group_slice, drill)
+        count, entries, coverage, pool_size = groups.select(request, qualified, group_slice, drill)
         for idx, rank, tied in entries:
             remaining_query_work()
             group = qualified.iloc[groups.positions(idx)]
@@ -778,9 +831,9 @@ def _materialize(request, qualified, population, drill, game_slice, group_slice)
                 labels["runs"] = int(groups.run_counts[idx])
             row = _row(request, labels, group, game_slice)
             if drill is not None:
-                row = replace(row, value=games(group.iloc[game_slice or slice(None)]))
+                row = replace(row, value=drill_games(request, group, game_slice))
             result.append(replace(row, rank=rank, tied=tied))
-        return result, count, coverage
+        return result, count, coverage, pool_size
     rows = []
     indices = {}
     for dimensions, group in _groups(request, qualified):
@@ -835,15 +888,18 @@ def _materialize(request, qualified, population, drill, game_slice, group_slice)
         coverage = qualified[qualified.index.isin(used)]
     elif request.sequence:
         coverage = qualified.iloc[:0]
-    group_count = len(rows)
-    if request.calculation != "games":
+    pool_size = group_count = len(rows)
+    if request.include_ties:
+        rows = [r for r in rows if r.rank is not None and r.rank <= request.limit]
+        group_count = len(rows)
+    elif request.calculation != "games":
         rows = rows[: request.limit]
     if drill is not None:
         if not 0 <= drill < len(rows):
             raise MissingGroup("No such group")
         row = rows[drill]
         part = qualified.loc[indices[tuple(row.group.values())]]
-        rows = [replace(row, value=games(part.iloc[game_slice or slice(None)]))]
+        rows = [replace(row, value=drill_games(request, part, game_slice))]
     elif group_slice is not None:
         rows = rows[group_slice]
-    return rows, group_count, coverage
+    return rows, group_count, coverage, pool_size

@@ -41,7 +41,7 @@ class PlayerSeason:
     clock_note: str | None = None
 
 
-def load_player_season(season: str, season_type: str) -> PlayerSeason:
+def load_player_season(season: str, season_type: str, *, retain: bool = True) -> PlayerSeason:
     try:
         with data_generation_context() as generation:
             if generation == LEGACY_GENERATION:
@@ -49,6 +49,7 @@ def load_player_season(season: str, season_type: str) -> PlayerSeason:
             rows = FRAME_CACHE.get_or_load(
                 ("player-season", data_source_cache_key(), season, season_type),
                 lambda: _read_season(season, season_type),
+                retain=retain,
             )
             # Keep the original and indexed paths equivalent. A separately
             # qualified correction overlays either one in this request only.
@@ -84,17 +85,37 @@ def original_rows(season: str, season_type: str) -> pd.DataFrame:
 
     def read(dataset: str) -> pd.DataFrame:
         path = f"raw/{dataset}/{suffix}.csv"
-        rows = read_csv(path, dtype={"game_id": str})
+        # Venue, opponent labels and outcomes come exclusively from the paired
+        # team boxes. Avoid materializing their repeated text in every player
+        # row, especially when reading decades without a verified index.
+        usecols = None
+        if dataset == "player_game_stats":
+            needed = {
+                "game_id",
+                "season",
+                "season_type",
+                "game_date",
+                "team_id",
+                "opponent_team_id",
+                "player_id",
+                "player_name",
+                *BOX,
+            }
+            usecols = needed.__contains__
+        rows = read_csv(path, dtype={"game_id": str}, usecols=usecols)
         rows["game_date"] = pd.to_datetime(rows["game_date"])
+        # The same game ID occurs on both teams and every player box.
+        # Validate each distinct spelling, including nulls, before padding.
+        ids = rows["game_id"].drop_duplicates()
         if (
             rows.empty
             or not rows["season"].eq(season).all()
             or not rows["season_type"].eq(season_type).all()
-            or not rows["game_id"].str.fullmatch(r"[0-9]{1,10}", na=False).all()
+            or not ids.str.fullmatch(r"[0-9]{1,10}", na=False).all()
             or rows.game_date.isna().any()
         ):
             raise EvidenceUnavailable(f"Invalid scope or game identity in {dataset}")
-        rows["game_id"] = rows.game_id.str.zfill(10)
+        rows["game_id"] = rows.game_id.map(dict(zip(ids, ids.str.zfill(10), strict=True)))
         return rows
 
     if entry["validation_state"] == "legacy_unverified":

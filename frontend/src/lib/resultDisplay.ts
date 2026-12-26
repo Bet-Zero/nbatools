@@ -18,7 +18,7 @@ export function displayUnit(result: GameResult) {
     return result.unit.replace(" / OT", " / OT game");
   }
   if (result.unit === "series_count") return "series";
-  return result.unit;
+  return result.unit.replace("FG3M", "3PM").replace("FG3A", "3PA");
 }
 
 const standard = new Intl.NumberFormat("en-US");
@@ -63,6 +63,10 @@ export function gameStat(
 export function valueText(result: GameResult, row: ResultRow) {
   const { calculation, metric } = result.request;
   if (calculation === "games") return amount(row.sample.performances);
+  if (result.request.matchup?.kind === "frequency")
+    return row.sample.average == null
+      ? "Undefined"
+      : percentage("win_pct", row.sample.average);
   if (calculation === "record")
     return amount(row.sample.wins) + "–" + amount(row.sample.losses);
   const value =
@@ -82,6 +86,8 @@ export function valueText(result: GameResult, row: ResultRow) {
       ? "Missing"
       : "Undefined";
   }
+  if (value == null && calculation === "rate")
+    return row.sample.denominator === 0 ? "Undefined" : "Missing";
   if (value == null) return "—";
   if (
     result.request.basis === "on_off" &&
@@ -89,6 +95,17 @@ export function valueText(result: GameResult, row: ResultRow) {
     calculation === "total"
   )
     return (value > 0 ? "+" : "") + amount(value);
+  // Game-based offensive and defensive ratings include their possessions.
+  // Without that pair we only have the NBA's one-decimal season rating.
+  // Net rating has no single denominator, even with game-level data.
+  if (
+    calculation === "rate" &&
+    (metric === "def_rating" || metric === "off_rating") &&
+    row.sample.denominator == null &&
+    row.sample.numerator == null &&
+    Number.isInteger(value * 10)
+  )
+    return value.toFixed(1);
   if (percentages.has(metric) && !independent.has(calculation))
     return percentage(metric, value);
   return displayNumber(

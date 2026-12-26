@@ -132,12 +132,16 @@ class Batch:
         if not len(self.starts):
             if drill is not None:
                 raise MissingGroup("No such group")
-            return 0, [], rows.iloc[:0]
+            return 0, [], rows.iloc[:0], 0
         order, ranked, counts = self.order(request, rows)
         group_count = len(order)
         coverage = self.covered(rows, order) if request.sequence else rows
         remaining_query_work()
-        if request.calculation != "games":
+        population = group_count
+        if request.include_ties:
+            order = order[ranked[order] <= request.limit]
+            group_count = len(order)
+        elif request.calculation != "games":
             order = order[: request.limit]
         if drill is not None:
             if not 0 <= drill < len(order):
@@ -155,13 +159,23 @@ class Batch:
                 rank = int(ranked[idx])
                 tied = int(counts[rank])
             entries.append((idx, rank, tied))
-        return group_count, entries, coverage
+        return group_count, entries, coverage, population
 
 
 def can_batch(request, rows):
     """Permit additive, numeric and rate measures over unique subject games."""
     return (
-        request.subject in request.groups
+        (
+            request.subject in request.groups
+            # Repeating the same score on both sides cannot change an
+            # extreme. Rank game IDs before materializing the visible page.
+            or (
+                request.subject == "team"
+                and request.groups == ("game",)
+                and request.metric == "combined_pts"
+                and request.calculation in {"high", "low"}
+            )
+        )
         and request.basis == "game"
         and (
             request.metric not in RATINGS

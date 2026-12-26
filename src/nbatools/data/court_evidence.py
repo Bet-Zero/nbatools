@@ -18,7 +18,9 @@ EVENT_STATS = ["pts", "fgm", "fga", "fg3m", "fg3a", "ftm", "fta", "tov"]
 GAME_KEY = ["game_id", "team_id"]
 
 
-def matched_stints(rotation: dict, teams: pd.DataFrame, players: pd.DataFrame) -> pd.DataFrame:
+def matched_stints(
+    rotation: dict, teams: pd.DataFrame, players: pd.DataFrame, *, include_spans=False
+) -> pd.DataFrame:
     """Use GameRotation stint differentials. No estimated possessions or on/off ratings."""
     game = rotation["parameters"]["GameID"]
     if (
@@ -77,6 +79,14 @@ def matched_stints(rotation: dict, teams: pd.DataFrame, players: pd.DataFrame) -
             frame["presence_state"] = presence
             frame["minutes"] = duration / 600
             frame["plus_minus"] = differential.astype(int)
+            if include_spans and presence == "on":
+                # Keep the original decisecond clock until after intersection.
+                frame["_spans"] = pd.Series(
+                    {
+                        pid: tuple((int(r.start), int(r.end)) for r in stints.itertuples())
+                        for pid, stints in turns.groupby("PERSON_ID")
+                    }
+                )
             states.append(frame.reset_index())
     return pd.concat(states, ignore_index=True)
 

@@ -1,105 +1,284 @@
 .queryBar {
   min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--space-3);
-  align-items: end;
-  margin-bottom: var(--space-4);
+  --divider: color-mix(in srgb, currentColor 14%, transparent);
+  --muted: var(--text-secondary);
 }
-
 .queryIntro {
-  grid-column: 1 / -1;
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
 }
-
-.eyebrow {
-  margin-bottom: var(--space-1);
-  color: var(--text-tertiary);
-  font-size: var(--font-micro);
-  font-weight: var(--weight-semibold);
-  letter-spacing: 0;
-  text-transform: uppercase;
+.inputWrapper {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  padding: 5px 6px 5px 16px;
+  gap: 3px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-default);
+  border-radius: 30px;
 }
-
-.label {
-  display: block;
+.queryBar .inputWrapper textarea:focus-visible {
+  outline: none;
+}
+.inputWrapper:focus-within {
+  border-color: var(--text-secondary);
+}
+.inputWrapper:has(textarea[aria-expanded="true"]) {
+  padding-block: 1px;
+}
+.inputWrapper > svg {
+  color: var(--muted);
+  margin-right: 6px;
+  flex-shrink: 0;
+}
+.queryBar textarea {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  max-height: min(42dvh, 17em);
+  resize: vertical;
+  padding: 10px 0;
+  font: inherit;
+  font-size: max(16px, 1rem);
+  line-height: 1.48;
   color: var(--text-primary);
-  font-size: var(--font-h3);
-  font-weight: var(--weight-semibold);
-  line-height: 1.2;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  outline: none;
+}
+@supports (field-sizing: content) {
+  .queryBar textarea {
+    resize: none;
+    field-sizing: content;
+  }
+}
+.queryBar textarea::placeholder {
+  color: var(--muted);
+}
+.queryBar button {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 3px;
+  border: none;
+  border-radius: 12px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.queryBar button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.queryBar .submitButton {
+  background: var(--text-primary);
+  color: var(--bg-page);
+  border: 3px solid var(--bg-card);
+  border-radius: 50%;
+}
+.submitButton:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.definition {
+  margin: 8px 16px;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+.suggestions {
+  margin: 0;
+  /* The compact header, question and list heading take about 10rem. */
+  max-height: clamp(9rem, 100dvh - 10.5rem, 31rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.listHeader,
+.suggestions [role="option"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.listHeader,
+.group {
+  color: var(--text-secondary);
+  margin: 8px 6px 0;
+  font-size: 0.8125rem;
+  line-height: 44px;
+  font-weight: 500;
+}
+.suggestions [role="option"] {
+  border-bottom: 1px solid var(--divider);
+}
+.queryBar .choice {
+  flex: 1;
+  justify-content: flex-start;
+  gap: 12px;
+  min-height: 49px;
+  line-height: 1.39;
+  letter-spacing: -0.022em;
+  padding: 7px 6px;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  text-align: left;
   overflow-wrap: anywhere;
 }
-
-.queryBar textarea {
-  resize: vertical;
-  field-sizing: content;
-  max-height: 12em;
-  line-height: 1.45;
-  flex: 1;
-  min-height: var(--space-12);
-  padding: var(--space-4) var(--space-5);
-  background: var(--bg-input);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-lg);
+.choice > svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.choice small {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+.initials {
+  flex: 0 0 34px;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: linear-gradient(145deg, var(--accent-muted), var(--bg-elevated));
+  color: var(--accent);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.suggestions [aria-selected="true"] {
+  background: var(--bg-card);
+  box-shadow: inset 2px 0 var(--accent);
+}
+@media (hover: hover) {
+  .suggestions [role="option"]:hover {
+    background: var(--bg-card);
+  }
+  .queryBar button:not(.submitButton):hover {
+    color: var(--accent);
+  }
+}
+.choice strong,
+.choice:has(small) {
   color: var(--text-primary);
-  font-size: var(--font-body);
-  font-family: var(--font-sans);
-  outline: none;
-  box-shadow: inset 0 0 0 1px transparent;
-  transition:
-    border-color var(--transition-fast),
-    box-shadow var(--transition-fast);
+  font-weight: 600;
 }
-
-.queryBar textarea:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 var(--space-1) var(--accent-glow);
+.initials img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  border-radius: 50%;
 }
-
-.queryBar textarea::placeholder {
+.insert {
+  display: grid;
+  place-items: center;
+  width: 44px;
   color: var(--text-secondary);
+  pointer-events: none;
 }
 
-.inputWrapper {
-  position: relative;
-  min-width: 0;
-  flex: 1;
-  display: flex;
+.queryBar .listHeader button {
+  line-height: normal;
+  font-weight: 400;
 }
-
-.inputWrapper textarea {
-  width: 100%;
-  padding-right: var(--space-12);
+.choice strong {
+  font-weight: 650;
 }
-
-.clearButton {
-  position: absolute;
-  right: var(--space-2);
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--text-secondary);
-}
-
-.submitButton {
-  justify-self: end;
-  min-width: calc(var(--space-16) * 1.25);
-}
-
-@media (max-width: 640px) {
-  .queryBar {
-    grid-template-columns: 1fr;
+@media (min-width: 860px) {
+  .inputWrapper:has(textarea[aria-expanded="true"]) {
+    padding: 8px 7px 8px 20px;
+    border-radius: 38px;
   }
-
   .queryBar textarea {
-    font-size: 16px;
-    min-height: var(--space-12);
+    font-size: 1.125rem;
   }
+  .queryBar .choice {
+    font-size: 0.9375rem;
+    min-height: 56px;
+  }
+}
 
-  .label {
-    font-size: var(--font-body);
-  }
-
-  .submitButton {
-    width: 100%;
-    justify-self: stretch;
-  }
+.clarify,
+.response {
+  border-radius: 22px;
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  background: var(--bg-card);
+  padding: clamp(16px, 4vw, 23px);
+  overflow-wrap: anywhere;
+}
+.clarify {
+  margin-top: 22px;
+  padding-top: 8px;
+}
+.response {
+  width: min(100%, 660px);
+  margin: 0 auto;
+}
+.response small,
+.clarify .listHeader {
+  display: flex;
+  color: var(--accent);
+  font: 700 0.7rem var(--font-sans);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  margin: 0;
+}
+.clarify .listHeader button {
+  text-transform: none;
+  font: 500 0.8125rem var(--font-sans);
+  margin-right: -4px;
+}
+.clarify h2,
+.response h2 {
+  font:
+    720 1.5rem/1.18 "DM Sans",
+    var(--font-sans);
+  letter-spacing: -0.045em;
+}
+.response small {
+  margin: 1px 0 10px;
+}
+.clarify p,
+.response p {
+  margin: 8px 0 0;
+  font-size: 0.95rem;
+  color: var(--text-secondary);
+  line-height: 1.47;
+}
+.clarify .suggestions {
+  margin: 16px 0 0;
+  border-top: 1px solid var(--divider);
+}
+.clarify .choice {
+  min-height: 68px;
+  font-weight: 610;
+  font-size: 1rem;
+}
+.clarify small {
+  font-weight: 450;
+}
+.clarify .insert {
+  color: var(--accent);
+}
+.response :global(.notice) {
+  display: flex;
+  background: var(--accent);
+  color: var(--text-on-accent);
+  border-radius: 30px;
+  padding: 11px 16px;
+  margin: 18px 0 0;
+  min-height: 44px;
+  width: 100%;
+  font: 650 0.875rem/1.42 var(--font-sans);
+  letter-spacing: -0.01em;
+  align-items: center;
+  justify-content: center;
+  overflow-wrap: anywhere;
 }

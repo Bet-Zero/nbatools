@@ -249,7 +249,7 @@ it("sends exact inclusive bounds and preserves ordered steps through editing", a
     "equal",
   );
   await user.click(screen.getByRole("button", { name: "Move step 3 earlier" }));
-  await user.type(screen.getByLabelText("Player IDs (optional)"), "9, 12");
+  await user.type(screen.getByLabelText("Players (optional)"), "9, 12");
   await user.click(screen.getByRole("button", { name: "Search" }));
   expect(submit).toHaveBeenCalledWith({
     ...request,
@@ -280,44 +280,61 @@ function mockApi(search: (page: SearchPage) => Promise<Response>) {
   );
 }
 
-it("resumes all three unfinished drafts when switching between search modes", async () => {
+it("resumes each unfinished draft when switching between search modes", async () => {
   const api = vi.fn();
   mockApi(api);
   const user = userEvent.setup();
   render(<App />);
   await user.type(screen.getByLabelText("Ask an NBA question"), "Luka in");
-  await user.click(screen.getByRole("button", { name: "Builder" }));
+  await user.click(screen.getByRole("button", { name: "Guided search" }));
+  await user.click(screen.getByText("Advanced research"));
+  await user.click(screen.getByRole("button", { name: "Game builder" }));
   await user.selectOptions(
-    screen.getByRole("combobox", { name: "Season" }),
+    await screen.findByRole("combobox", { name: "Season" }),
     "2024-25",
   );
-  await user.type(screen.getByLabelText("Player IDs (optional)"), "Luka Don");
+  await user.type(screen.getByLabelText("Players (optional)"), "Luka Don");
   await user.click(screen.getByRole("button", { name: "+ Last games" }));
   fireEvent.change(screen.getByLabelText("Last games per player"), {
     target: { value: "12" },
   });
   const compare = () =>
     user.click(screen.getByRole("button", { name: "Compare & calculate" }));
+  await user.click(screen.getByRole("button", { name: "Team matchups" }));
+  // Matchups and Compare are both loaded on first use. Wait for the
+  // actual labelled control in each editor before changing its draft.
+  const firstSeason = () =>
+    screen.findByRole("combobox", { name: "First season" }, { timeout: 4000 });
+  await user.selectOptions(await firstSeason(), "2021-22");
   await compare();
-  const example = () =>
-    screen.getByRole("combobox", { name: "Starting example" });
-  await user.selectOptions(example(), "Repeat seasons against top defenses");
+  const example = await screen.findByRole(
+    "combobox",
+    { name: "Starting example" },
+    { timeout: 4000 },
+  );
+  await user.selectOptions(example, "Repeat seasons against top defenses");
   await user.click(screen.getByRole("button", { name: "Load example" }));
-  const step = () => screen.getAllByRole("textbox", { name: "Step name" })[0];
-  fireEvent.change(step(), { target: { value: "my_defenses" } });
+  await user.click(screen.getByText("defenses", { selector: "summary span" }));
+  const step = await screen.findByDisplayValue("defenses");
+  fireEvent.change(step, { target: { value: "my_defenses" } });
   await user.click(screen.getByRole("button", { name: "Ask a question" }));
   expect(screen.getByLabelText("Ask an NBA question")).toHaveValue("Luka in");
   expect(screen.queryByRole("form", { name: "Build a search" })).toBeNull();
-  await user.click(screen.getByRole("button", { name: "Builder" }));
+  await user.click(screen.getByRole("button", { name: "Guided search" }));
+  const advanced = screen.getByText("Advanced research").closest("details")!;
+  expect(advanced).toHaveAttribute("open");
+  await user.click(within(advanced).getByRole("button", { name: "Game builder" }));
   expect(screen.getByRole("combobox", { name: "Season" })).toHaveValue(
     "2024-25",
   );
-  expect(screen.getByLabelText("Player IDs (optional)")).toHaveValue(
+  expect(screen.getByLabelText("Players (optional)")).toHaveValue(
     "Luka Don",
   );
   expect(screen.getByLabelText("Last games per player")).toHaveValue(12);
   await compare();
-  expect(step()).toHaveValue("my_defenses");
+  expect(screen.getByDisplayValue("my_defenses")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Team matchups" }));
+  expect(await firstSeason()).toHaveValue("2021-22");
   await user.click(screen.getByRole("button", { name: "Game builder" }));
   expect(screen.getByLabelText("Last games per player")).toHaveValue(12);
   expect(api).not.toHaveBeenCalled();
@@ -342,6 +359,7 @@ it("ignores late replies after editing and keeps known zero visible", async () =
       Response.json({
         ok: true,
         result: answer({
+            page_size:25,
           rows: [],
           group_count: 0,
           has_more: false,
@@ -353,8 +371,10 @@ it("ignores late replies after editing and keeps known zero visible", async () =
   mockApi(api);
   const user = userEvent.setup();
   render(<App />);
-  await user.click(screen.getByRole("button", { name: "Builder" }));
-  const form = within(screen.getByRole("form", { name: "Build a search" }));
+  await user.click(screen.getByRole("button", { name: "Guided search" }));
+  await user.click(screen.getByText("Advanced research"));
+  await user.click(screen.getByRole("button", { name: "Game builder" }));
+  const form = within(await screen.findByRole("form", { name: "Build a search" }));
   await user.click(form.getByRole("button", { name: "Search" }));
   await user.selectOptions(
     form.getByRole("combobox", { name: "Calculation" }),
@@ -362,7 +382,7 @@ it("ignores late replies after editing and keeps known zero visible", async () =
   );
   await user.click(form.getByRole("button", { name: "Search" }));
   expect(await screen.findByText("0 matching performances")).toBeVisible();
-  await act(async () => resolve(Response.json({ ok: true, result: answer() })));
+  await act(async () => resolve(Response.json({ ok: true, result: answer({page_size:25}) })));
   expect(screen.queryByText("6.95 APG")).toBeNull();
   expect(screen.getByText("0 matching performances")).toBeVisible();
 });
@@ -370,21 +390,23 @@ it("ignores late replies after editing and keeps known zero visible", async () =
 it("refuses a changed version on page two and offers a fresh search", async () => {
   const api = vi
     .fn()
-    .mockResolvedValueOnce(Response.json({ ok: true, result: answer() }))
+    .mockResolvedValueOnce(Response.json({ ok: true, result: answer({page_size:25}) }))
     .mockResolvedValueOnce(
       Response.json({
         ok: true,
-        result: answer({ offset: 20, generation: "other" }),
+        result: answer({ page_size:25,offset: 25, generation: "other" }),
       }),
     )
     .mockResolvedValueOnce(
-      Response.json({ ok: true, result: answer({ generation: "other" }) }),
+      Response.json({ ok: true, result: answer({page_size:25, generation: "other" }) }),
     );
   mockApi(api);
   const user = userEvent.setup();
   render(<App />);
-  await user.click(screen.getByRole("button", { name: "Builder" }));
-  await user.click(screen.getByRole("button", { name: "Search" }));
+  await user.click(screen.getByRole("button", { name: "Guided search" }));
+  await user.click(screen.getByText("Advanced research"));
+  await user.click(screen.getByRole("button", { name: "Game builder" }));
+  await user.click(await screen.findByRole("button", { name: "Search" }));
   await user.click(await screen.findByRole("button", { name: "Next" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "The data changed",
@@ -393,8 +415,11 @@ it("refuses a changed version on page two and offers a fresh search", async () =
   await user.click(
     screen.getByRole("button", { name: "Run again with latest data" }),
   );
-  expect(await screen.findByText("Data version other")).toBeVisible();
-  expect(api).toHaveBeenLastCalledWith({ request });
+  const source = await screen.findByText("Data version other");
+  expect(source).not.toBeVisible();
+  await user.click(screen.getByText("Calculation details"));
+  expect(source).toBeVisible();
+  expect(api).toHaveBeenLastCalledWith({ request,page_size:25 });
 });
 
 it("translates only on natural submit and reuses its resolved request when editing", async () => {
@@ -410,7 +435,7 @@ it("translates only on natural submit and reuses its resolved request when editi
       if (JSON.parse(init.body).identities)
         return Response.json({ ok: true, players: [], teams: [] });
       posts.push([url, JSON.parse(init.body)]);
-      return Response.json({ ok: true, result: answer() });
+      return Response.json({ ok: true, result: answer({page_size:25}) });
     }),
   );
   const user = userEvent.setup();
@@ -420,7 +445,7 @@ it("translates only on natural submit and reuses its resolved request when editi
     question + "{Enter}",
   );
   expect(await screen.findByText("6.95 APG")).toBeVisible();
-  expect(posts).toEqual([["/query", { query: question }]]);
+  expect(posts).toEqual([["/query", { query: question,page_size:25 }]]);
   await user.click(screen.getByRole("button", { name: "Edit search" }));
   expect(screen.queryByText("6.95 APG")).toBeNull();
   expect(screen.getByRole("combobox", { name: "Measure" })).toHaveValue("ast");
@@ -434,6 +459,7 @@ it("translates only on natural submit and reuses its resolved request when editi
   expect(posts[1]).toEqual([
     "/structured-query",
     {
+      generation: "local-one", page_size:25,
       request: {
         ...request,
         player_ids: null,
@@ -768,7 +794,7 @@ it("retries a failed name lookup without losing the typed name", async () => {
       busy={false}
     />,
   );
-  const field = screen.getByLabelText("Player IDs (optional)");
+  const field = screen.getByLabelText("Players (optional)");
   await user.type(field, "Test Player");
   await user.click(await screen.findByRole("button", { name: "Retry names" }));
   expect(await screen.findByText(/Enter names or IDs/)).toBeVisible();
@@ -915,18 +941,21 @@ it("restores keyboard focus and scroll position after opening supporting games",
   mockApi(async (page) => {
     const result =
       page.drill == null
-        ? answer()
+        ? answer({page_size:25})
         : answer({
+            page_size:25,
             drill: page.drill,
             has_more: false,
-            rows: [{ ...answer().rows[1], value: [] }],
+            rows: [{ ...answer({page_size:25}).rows[1], value: [] }],
           });
     return Response.json({ ok: true, result });
   });
   const user = userEvent.setup();
   render(<App />);
-  await user.click(screen.getByRole("button", { name: "Builder" }));
-  await user.click(screen.getByRole("button", { name: "Search" }));
+  await user.click(screen.getByRole("button", { name: "Guided search" }));
+  await user.click(screen.getByText("Advanced research"));
+  await user.click(screen.getByRole("button", { name: "Game builder" }));
+  await user.click(await screen.findByRole("button", { name: "Search" }));
   const choice = { name: "View games for First Player" };
   const first = await screen.findByRole("button", choice);
   first.focus();
@@ -1049,17 +1078,19 @@ it("keeps malformed and mismatched pages out of results and local history", asyn
   const api = vi
     .fn()
     .mockResolvedValueOnce(
-      Response.json({ ok: true, result: { ...answer(), rows: [null] } }),
+      Response.json({ ok: true, result: { ...answer({page_size:25}), rows: [null] } }),
     )
     .mockResolvedValueOnce(
-      Response.json({ ok: true, result: answer({ offset: 20 }) }),
+      Response.json({ ok: true, result: answer({page_size:25,offset: 20 }) }),
     )
-    .mockResolvedValueOnce(Response.json({ ok: true, result: answer() }));
+    .mockResolvedValueOnce(Response.json({ ok: true, result: answer({page_size:25}) }));
   mockApi(api);
   const user = userEvent.setup();
   render(<App />);
-  await user.click(screen.getByRole("button", { name: "Builder" }));
-  await user.click(screen.getByRole("button", { name: "Search" }));
+  await user.click(screen.getByRole("button", { name: "Guided search" }));
+  await user.click(screen.getByText("Advanced research"));
+  await user.click(screen.getByRole("button", { name: "Game builder" }));
+  await user.click(await screen.findByRole("button", { name: "Search" }));
   for (let i = 0; i < 2; i++) {
     expect(await screen.findByRole("alert")).toHaveTextContent("valid answer");
     expect(screen.queryByLabelText("Query result")).toBeNull();
@@ -1092,11 +1123,11 @@ it("keeps selected players, secondary splits and attempt floors visible across m
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
   change("Subject", "team");
   expect(screen.getByLabelText("Then by")).toHaveValue("venue");
-  expect(screen.getByLabelText("Player IDs (optional)")).toHaveValue("9");
+  expect(screen.getByLabelText("Players (optional)")).toHaveValue("9");
   search();
   expect(submit).not.toHaveBeenCalled();
   expect(screen.getByRole("alert")).toHaveTextContent("Clear the player list");
-  change("Player IDs (optional)", "");
+  change("Players (optional)", "");
   change("Measure", "pts");
   expect(screen.getByLabelText("Minimum attempts")).toHaveValue(20);
   search();
@@ -1808,7 +1839,10 @@ it("labels a possible tie and never exports a provisional legacy position as def
   expect(text).toContain("verified position 3");
   expect(text).toContain("tie status Uncertain");
   expect(text).not.toContain("rank 3");
-  expect(report(result, "csv")).not.toContain('"rank"');
+  const csv = report(result, "csv");
+  // Preserve the requested direction without a definitive rank column.
+  expect(csv).toContain(JSON.stringify(result.request).replaceAll('"', '""'));
+  expect(csv.split("\r\n", 1)[0]).not.toMatch(/"(rank|tied)"/);
 });
 
 it("scopes a legacy display to confirmed rows and separates the wider qualification note", async () => {

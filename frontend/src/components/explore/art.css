@@ -1,0 +1,172 @@
+.hero:has(.teamWatermark, .portrait)::after {
+  display: none;
+}
+.teamWatermark {
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+  top: 3%;
+  right: 1%;
+  width: 37%;
+  height: 94%;
+  object-fit: contain;
+  z-index: -2;
+  opacity: 0.13;
+}
+.hero .portrait {
+  right: -1%;
+  width: 39%;
+  height: 100%;
+  max-width: 39%;
+  max-height: 96%;
+  object-position: center bottom;
+}
+.hero:has(> .portrait) > .teamWatermark {
+  /* The cutout masks most of the crest. Keep its exposed edge legible. */
+  opacity: 0.23;
+}
+@container (max-width: 330px) {
+  .answerCard
+    .hero:has(.measureList, .singleStats)
+    > :is(.uniform, .portrait, .teamWatermark) {
+    width: 30%;
+    right: 0;
+  }
+  .answerCard
+    .hero:has(.measureList, .singleStats):has(> .portrait, > .uniform) {
+    padding-right: 32%;
+  }
+}
+.explore .faceThumb {
+  object-fit: cover;
+  object-position: center top;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 15%, var(--bg-card));
+}
+.explore img.clubMark {
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+.explore .hero h2 .clubMark {
+  width: 22px;
+  height: 22px;
+}
+.board img.clubMark {
+  width: 19px;
+  height: 19px;
+}
+.board img.faceThumb {
+  width: 24px;
+  height: 24px;
+}
+/* Reserve a right-hand illustration lane. It also fits a licensed cutout. */
+.hero {
+  overflow: hidden;
+}
+.hero .uniform {
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+  height: 97%;
+  width: 36%;
+  object-fit: contain;
+  object-position: bottom;
+  bottom: -2%;
+  right: 2%;
+}
+.hero:has(> .uniform) {
+  padding-right: 38%;
+}
+.hero :is(h2, h4) {
+  text-wrap: balance;
+}
+.hero h2 .crest {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  height: 23px;
+  min-width: 23px;
+  padding-inline: 3px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 12%, var(--bg-card));
+  border: 1px solid color-mix(in srgb, var(--ink) 50%, transparent);
+  font:
+    750 0.5625rem/1 "DM Sans",
+    var(--font-sans);
+  letter-spacing: -0.025em;
+}
+.hero .matchArt .uniform {
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+}
+.matchArt:has(.crest) {
+  display: grid;
+  place-items: center;
+}
+.matchArt .crest {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  min-width: 64px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--person) 14%, var(--bg-card));
+  font:
+    750 1.25rem/1 "DM Sans",
+    var(--font-sans);
+  letter-spacing: -0.03em;
+}
+.stacked .matchArt:has(.crest) {
+  container-type: inline-size;
+}
+.stacked .matchArt .crest {
+  min-width: 0;
+  width: 100%;
+  /* The decorative monogram stays inside its badge at 200% text zoom. */
+  font-size: min(0.8125rem, 29cqi);
+}
+.boardHero .matchArt .teamWatermark {
+  opacity: 0.13;
+}
+.hero .matchArt.singleClub {
+  --ink: inherit;
+  --person: var(--ink);
+  position: absolute;
+  right: 2%;
+  top: 0;
+  width: 32%;
+  height: 100%;
+  z-index: -1;
+}
+.boardHero:has(> .singleClub) {
+  padding-right: 34%;
+}
+:is(.paired, .singleClub) .crest {
+  border: 2px solid color-mix(in srgb, var(--person) 65%, var(--bg-card));
+  background:
+    linear-gradient(
+      120deg,
+      transparent 20%,
+      color-mix(in srgb, var(--person) 11%, transparent) 20% 27%,
+      transparent 27% 73%,
+      color-mix(in srgb, var(--person) 11%, transparent) 73% 80%,
+      transparent 80%
+    ),
+    linear-gradient(
+      160deg,
+      color-mix(in srgb, var(--person) 32%, var(--bg-card)),
+      var(--bg-card)
+    );
+  color: var(--text-primary);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--person) 17%, transparent),
+    inset 0 0 0 3px var(--bg-card);
+  min-width: min(74px, 23cqi);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+}

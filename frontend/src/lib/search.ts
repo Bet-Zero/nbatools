@@ -9,6 +9,8 @@ import {
   metricLabels,
   type GameRequest,
   type GameResult,
+  type Matchup,
+  type WinRank,
   type Metric,
   type Step,
 } from "../api/search";
@@ -162,7 +164,62 @@ export function shownLog(result: GameResult) {
 }
 
 type Names = GameResult["identities"];
-function namesFor(ids: number[], kind: "players" | "teams", names?: Names) {
+export function teamName(names: Names, id: number) {
+  return names?.teams.find((t) => t.id === id)?.abbr || String(id);
+}
+export function rankedScope(rule: WinRank, date?: string | null) {
+  const clock =
+    rule.clock === "final"
+      ? "using the final standings"
+      : rule.clock === "entering"
+        ? "entering each game"
+        : "as of " + date;
+  return (
+    (rule.order === "desc" ? "Top " : "Bottom ") +
+    rule.size +
+    " by league win percentage " +
+    clock +
+    " · Cutoff ties included"
+  );
+}
+export const matchupStat = (key: string) =>
+  key === "double_double" || key === "triple_double" || key === "game_score"
+    ? metricLabels[key]
+    : key === "plus_minus"
+      ? "±"
+      : key.replace("fg3m", "3PM").replace("fg3a", "3PA").toUpperCase();
+export function matchupSide(m: Extract<Matchup, { kind: "frequency" }>) {
+  const stat = (key: string) =>
+    key === "fg3m"
+      ? "made threes"
+      : key === "reb"
+        ? "rebounds"
+        : matchupStat(key);
+  const difference = (amount = 1, exact = false) =>
+    exact
+      ? "exactly " + amount + " "
+      : amount > 1
+        ? "at least " + amount + " "
+        : "";
+  const second = m.lose || m.also_more;
+  return (
+    difference(m.margin, m.exact_margin) +
+    m.direction +
+    " " +
+    stat(m.stat) +
+    (second
+      ? " and " +
+        difference(m.secondary_margin, m.exact_secondary) +
+        (m.lose ? "fewer " : "more ") +
+        stat(second)
+      : "")
+  );
+}
+export function namesFor(
+  ids: number[],
+  kind: "players" | "teams",
+  names?: Names,
+) {
   return ids
     .map(
       (id) => names?.[kind]?.find((item) => item.id === id)?.name || "#" + id,
@@ -255,43 +312,133 @@ export function describeStep(
   return owner + metricLabel(step.stat, period) + " " + bounds;
 }
 
-export function describeScope(request: GameRequest, names?: Names): string {
+export function seasonSpan({
+  season,
+  end_season,
+}: Pick<GameRequest, "season" | "end_season">) {
+  return end_season && end_season !== season
+    ? season + " through " + end_season
+    : season;
+}
+
+/** The opponent OR is a reciprocal appearance check only for exactly
+ * these two players. A performance condition or roster state changes it. */
+export function opposingPair(request: GameRequest, step: Step) {
+  const ids = request.player_ids;
+  return (
+    (request.subject ?? "player") === "player" &&
+    ids?.length === 2 &&
+    "op" in step &&
+    step.op === "or" &&
+    step.conditions.length === ids.length &&
+    ids.every((id) =>
+      step.conditions.some(
+        (s) =>
+          "player_id" in s &&
+          s.player_id === id &&
+          s.side === "opponent" &&
+          (s.state ?? "with") === "with" &&
+          !s.conditions?.length &&
+          !s.reason,
+      ),
+    )
+  );
+}
+
+export function splitPhrase(q: GameRequest) {
+  return q.split_difference === "with_minus_without"
+    ? "With minus without"
+    : q.split_difference === "without_minus_with"
+      ? "Without minus with"
+      : "With and without";
+}
+export function describeScope(
+  request: GameRequest,
+  names?: Names,
+  identified = false,
+  includeMeasures = !identified,
+  featured?: "streak" | "calendar" | "game" | "split",
+): string {
   const team = request.subject === "team";
   const by = groups(request);
   return [
-    [request.season, request.end_season].filter(Boolean).join(" through ") +
-      " " +
-      request.season_type.toLowerCase(),
+    seasonSpan(request) + " " + request.season_type.toLowerCase(),
     request.period === "OT"
       ? "All overtime periods per game"
       : request.period && periods[request.period],
-    request.basis && request.basis !== "game" && sources[request.basis],
+    request.court_minutes
+      ? "Matched rotations"
+      : request.basis && request.basis !== "game" && sources[request.basis],
     request.start_date && "From " + request.start_date,
     request.end_date && "Through " + request.end_date,
-    request.player_ids?.length
-      ? (request.basis === "lineup" ? "Includes " : "") +
-        namesFor(request.player_ids, "players", names)
-      : !team && !request.team_ids
-        ? "All players"
-        : "",
-    request.team_ids?.length
-      ? namesFor(request.team_ids, "teams", names)
-      : team && "All teams",
+    request.court_minutes && request.player_ids?.length === 2
+      ? namesFor([request.player_ids[0]], "players", names) +
+        (request.court_minutes === "together"
+          ? " on court with "
+          : " on court without ") +
+        namesFor([request.player_ids[1]], "players", names)
+      : identified && !team
+        ? ""
+        : request.player_ids?.length
+          ? (request.basis === "lineup" ? "Includes " : "") +
+            namesFor(request.player_ids, "players", names)
+          : !team && !request.team_ids
+            ? "All players"
+            : "",
+    identified && team
+      ? ""
+      : request.team_ids?.length
+        ? request.matchup && names
+          ? request.team_ids.map((id) => teamName(names, id)).join(", ")
+          : namesFor(request.team_ids, "teams", names)
+        : team &&
+          (request.matchup?.kind === "matrix" && request.matchup.ranking
+            ? rankedScope(request.matchup.ranking, request.end_date)
+            : "All teams"),
     request.opponent_ids?.length &&
       "vs " + namesFor(request.opponent_ids, "teams", names),
     request.game_ids?.length && "Games " + request.game_ids.join(", "),
     request.steps
-      .map((step) => describeStep(step, names, request.period))
+      .map((step) =>
+        opposingPair(request, step)
+          ? "Head to head · Both appeared for opposing teams"
+          : describeStep(step, names, request.period),
+      )
       .join(" → "),
-    request.sequence && sequences[request.sequence],
+    featured !== "streak" && request.sequence && sequences[request.sequence],
     request.width &&
       request.width +
         " games · " +
         (request.overlap === false ? "No overlap" : "Overlap allowed"),
-    request.split_by_player &&
-      "With and without " +
+    featured !== "split" &&
+      request.split_by_player &&
+      splitPhrase(request) +
+        " " +
         namesFor([request.split_by_player], "players", names),
-    request.analysis && describeLine(request.analysis),
+    request.matchup?.kind === "matrix"
+      ? request.matchup.pair
+        ? "Meetings between " +
+          request.matchup.pair.map((id) => teamName(names, id)).join(" and ")
+        : "Records against one another"
+      : request.matchup?.kind === "frequency"
+        ? [
+            (request.matchup.denominator === "all"
+              ? "Share of finals won by the side with "
+              : request.group_by === "team"
+                ? "Team records with "
+                : "Win rate for the side with ") + matchupSide(request.matchup),
+            request.matchup.band &&
+              request.matchup.band.toUpperCase() +
+                " difference at " +
+                request.matchup.cuts.join(", "),
+            request.matchup.denominator === "all"
+              ? "All finals"
+              : "Qualifying finals",
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : null,
+    request.analysis && describeLine(request.analysis, includeMeasures),
     request.minimum > 1
       ? "Min. " +
         request.minimum +
@@ -304,7 +451,9 @@ export function describeScope(request: GameRequest, names?: Names): string {
           ? "streak"
           : (team ? "team" : "player") +
             (by.some((k) => k === "season") ? " per season" : "") +
-            (request.basis === "on_off" ? " on and off" : ""))
+            (request.basis === "on_off" && !request.court_minutes
+              ? " on and off"
+              : ""))
       : "",
     request.min_attempts &&
       "Min. " +
@@ -315,28 +464,35 @@ export function describeScope(request: GameRequest, names?: Names): string {
           : request.sequence
             ? " per streak"
             : ""),
+    !featured &&
+    !request.matchup &&
     request.group_by !== (request.subject ?? "player")
       ? by.length
         ? "By " + by.map((dim) => dimensions[dim].toLowerCase()).join(" and ")
         : "All matches"
       : "",
-    request.rank
+    featured !== "game" && request.rank
       ? request.rank === "asc"
         ? "Lowest first"
         : "Highest first"
       : "",
-    request.limit ? "Display limit " + request.limit : "",
+    featured !== "game" && request.limit
+      ? request.include_ties
+        ? "Through rank " + request.limit + " including ties"
+        : "Display limit " + request.limit
+      : "",
   ]
     .filter(Boolean)
     .join(" · ");
 }
 
-export function describeRequest(request: GameRequest) {
-  if (request.analysis) return "Stat lines · " + describeScope(request);
+export function describeRequest(request: GameRequest, names?: Names) {
+  if (request.matchup) return describeScope(request, names);
+  if (request.analysis) return "Stat lines · " + describeScope(request, names);
   return [
     metricLabel(request.metric, request.period),
     calculationLabel(request.calculation, request.period, request.metric),
-    describeScope(request),
+    describeScope(request, names),
   ].join(" · ");
 }
 

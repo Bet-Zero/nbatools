@@ -127,6 +127,13 @@ possessions. Neither a comparison nor its negation matches an undefined rate.
 An unknown input stays unknown until another condition settles the result.
 
 Offensive and defensive ratings are points scored and allowed per 100 possessions.
+For team game samples with verified possessions, divide total opponent points
+by total opponent possessions and multiply by 100 for defensive rating. Rank
+and test cutoffs before rounding. The game-based leaderboard shows two decimal
+places in the table. Teams can display the same rounded rating and rank
+differently. When game possessions are unavailable, a complete season can
+use its verified NBA rating. Preserve the reported precision and any ties.
+Explicit season rating studies always use the verified snapshot (see below).
 Net rating is their difference before rounding. Pace measures possessions per 48
 minutes. Use the qualified source basis and time span for each. Points allowed per
 game cannot substitute for defensive rating.
@@ -144,8 +151,10 @@ and any rate that needs them are unavailable for the current slice.
 ## Situations and sources
 
 - Regular-season standings use the selected season's latest qualified snapshot.
-  The response gives its date. “Winning teams” includes .500. “Over .500”
-  excludes it. Pregame percentages use earlier games in that competition.
+  The response gives its date. Winning teams are strictly above .500 and
+  losing teams strictly below it. “.500 teams” have even records. “.500 or better”
+  and “.500 or worse” include those teams. Records entering a game use only
+  earlier games in that competition.
   A first game has no prior percentage. A descriptive mean of standing or
   pregame percentages weights each selected team game once. The win percentage
   of the matching games themselves is wins divided by decisions. Rest requires
@@ -172,6 +181,11 @@ and any rate that needs them are unavailable for the current slice.
   qualifying events. The second game has no such events. Matched on/off
   intervals are available in the first two games. The double-overtime game's
   stint differentials disagree with the player boxes, so withhold on/off there.
+  For shared minutes, match both teammates in **every** requested game.
+  Intersect their verified elapsed intervals before converting deciseconds to
+  minutes. “On the floor without” counts only the first player's time outside
+  the second player's shifts. Include a matched game with zero qualifying
+  time. Whole-shift points and differentials cannot be assigned to the overlap.
   Season lineup comparisons use actual five-player units, unit minutes and
   published rates. A unit's game log cannot be derived from its season totals.
 
@@ -189,7 +203,81 @@ wins and losses. Unless specified, the minimum is one appearance or team game
 with no attempt floor. Apply explicit game minimums per subject before ordinary
 splits and per subject-season on season boards. A rolling attempt minimum belongs
 to each window. Ranks use full precision, share a tie position and skip the
-corresponding following positions. Limits change only the displayed rows.
+corresponding following positions. A requested top or bottom rank includes
+cutoff ties. Older game definitions with a plain limit retain their display
+cap. A page size never changes the population.
+
+“Lakers record in Denver” selects Lakers road games against Denver. “Last
+night” uses yesterday’s Detroit calendar date. A career or season high needs
+a statistic and ranks single games including ties. A combined score counts
+both teams’ points once per game. Points allowed and a named team's bench or
+starter production default to per-game averages. Ask for a total to sum the
+games. For role production, sum qualifying appearances within each team game
+before averaging. A team’s first or last games use the team schedule even when
+the participating players change.
+
+“When did the Bulls play the Knicks?” uses the meeting log. “Most points in a loss”
+ranks individual games, including ties. “Most points in losses” adds the
+points across losses. Bench scoring leaders are players unless the question
+asks for teams. Lower defensive ratings rank better. “Highest” still means
+the largest numerical rating.
+
+Averaging a double-double requires at least 10 per game in two of points,
+rebounds, assists, steals and blocks over the selected sample. A triple-double
+requires three. Counting achievements counts each qualifying player appearance.
+Asking how many players averaged a statistic tests each player's average before
+counting distinct players. Career team counts use distinct franchise IDs from
+covered appearances, including repeat stints once.
+
+League and club scoring and assist leaders default to per-game averages.
+A club leaderboard ranks players using only their appearances for that club,
+including any opponent and participation filters. Explicit totals and “most”
+use cumulative production. Shooting percentages pool makes and attempts per
+player before applying the attempt minimum. A singular leader includes ties.
+No official award eligibility minimum is assumed. For a named
+league rank, qualify and rank every peer before showing the requested row
+(`rank.focus_id` on a final study source). A ranked month with a minimum
+must meet it in that month. PRA adds points, rebounds and assists on one
+basis, either per appearance, as totals or in one game.
+
+A season shooting cutoff tests pooled makes divided by pooled attempts. A game cutoff
+tests each box. Bare positive box thresholds and paired box differences
+are minimums. Use “exactly” for equality and “over” for a strict threshold.
+“How often do teams win” pools qualifying team games. “Records by team”
+keeps one denominator per team. A missed-game rate uses appearances plus
+verified rostered absences on the specified side. Without a named team,
+the ordinary rate uses the teams represented each season, just like a
+missed-game count. If a season has no appearances, keep the full schedule
+and check the surrounding competitions. A player has one roster side on
+a date. Competing clubs' games on the same unresolved date are alternatives.
+Keep all candidates in the evidence and allow multiple games for one side.
+Do not assume a transaction date or an 82-game cap. A verified empty count
+can contribute zero (`count_empty` on a scalar count summary). Missing
+evidence still carries uncertainty. For missed count M and played count P,
+use M / (M + P) in every resolution. With positive denominators and independent
+nonnegative count ranges, the lower bound uses the fewest misses and most
+appearances. The upper uses the most misses and fewest appearances. Never
+vary M independently in the numerator and denominator. A zero denominator
+has no rate. A comparison with an absent opponent
+needs a baseline of all meetings or games that opponent played.
+
+## Paired finals and groups
+
+Match reciprocal team records by game ID. Count each final once. In “how
+often does the team making more threes win?”, orient by made threes and use
+only unequal, verified pairs as the denominator. Asking for the fraction of
+**all finals** includes ties in the denominator. Report missing evidence
+separately. Test a second condition and compute differential bands from the
+original team's perspective, even when it lost the game. Each difference
+can have its own minimum or exact margin. Taking more shots compares
+attempts. Making more compares baskets.
+
+For a fixed group, exclude outsiders. Each meeting contributes one win and
+one loss across reciprocal cells. The diagonal is inapplicable and an unplayed
+pair has no decided games. For a ranked group, compare exact win fractions
+across the regular season and include cutoff ties. A dated ranking uses games
+through that date. Final-season membership requires a completed season.
+Entering ranks use only earlier dates. Teams at 0–0 are unranked.
 
 ## Independent examples
 
@@ -419,15 +507,20 @@ on selected game dates. Overlapping windows can share appearances.
 A best stretch includes all tied endpoints.
 
 Require verified regular-season career starts to count from debut. Age uses
-completed years from consistent roster birth dates on each game date. Missing
-dates cannot establish an age test. A change of team links adjacent observed
-spells by the first game on the new side. A return produces its own change.
+completed years on each game date for age groups and elapsed days for
+oldest or youngest single-game rankings. A single season without a roster
+can use birth dates from the preceding roster. Missing or conflicting dates
+cannot establish an age test. Unverified candidates can leave a rank open.
+A change of team links adjacent observed spells by the first game on the
+new side. A return produces its own change.
 Compare available appearances on each side, including short windows with
 their observed sizes. This measures a change in performance and cannot
 identify a trade or its cause.
 
 **Earlier results.** Season ratings use the NBA's reported precision at the
-last final, reconciled to complete team game records. A current abbreviation
+last final, reconciled to complete team game records. A named player’s season
+rating uses the published on-court rate only when the final date, competition
+and appearance count agree with the verified full season. A current abbreviation
 in a snapshot must resolve to the same franchise ID as the season's games.
 Use the historical game labels for that period. Defensive rating is
 points allowed per 100 possessions, lowest first. In 2021–22 Cleveland and

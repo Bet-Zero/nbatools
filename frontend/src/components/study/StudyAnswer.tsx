@@ -1,6 +1,26 @@
+import { attendanceFor } from "../../lib/missedGames";
+import { focusGame } from "../../lib/gameFocus";
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { evidenceGames } from "../../lib/studyGames";
+import WideTable from "../explore/WideTable";
+import { featured, studyColumns } from "../explore/studyCard";
+import { BoxLink } from "../explore/Games";
 import SourceRecord from "./SourceRecord";
 import type { SearchPage } from "../../api/search";
-import type { Identity, StudyResult, StudyRow, Support } from "../../api/study";
+import {
+  name,
+  columnLabel,
+  format,
+  bounds,
+  possibilities,
+} from "../../lib/studyDisplay";
+import type { StudyResult, StudyRow, Support } from "../../api/study";
 import { Button } from "../../design-system";
 import {
   describeStage,
@@ -14,41 +34,45 @@ import ResultShell from "../results/primitives/ResultShell";
 import styles from "./Study.module.css";
 
 type Props = {
+  allRecords?: Support[];
+  scrollOwner?: object;
+  tableTools?: ReactNode;
+  highlight?: number;
+  tools?: (definition: ReactNode) => ReactNode;
   result: StudyResult;
   onOpen: (page: SearchPage) => void;
   onPage: (page: SearchPage) => void;
   onBack?(): void;
 };
-function name(row: Identity) {
-  return (
-    Object.entries(row.labels)
-      .map(([key, value]) => {
-        if (key === "period_result") return "Period " + value;
-        if (key === "outcome" && "period_result" in row.labels)
-          return "Final " + value;
-        if (key === "passer") return "Passer " + value;
-        return value;
-      })
-      .join(" · ") || "All groups"
-  );
+function tableHeader(r: StudyResult, k: string, compact: boolean) {
+  const label = columnLabel(r, k);
+  const unit = r.columns[k].unit;
+  if (!compact) return { label, unit };
+  if (attendanceFor(r)) return { label };
+  if (k === "games" && (label === "Games" || label === "Participating games"))
+    return { label: "GP" };
+  const abbreviations: Record<string, string> = {
+    "Points per game": "PPG",
+    "Assists per game": "APG",
+    "Rebounds per game": "RPG",
+    "Steals per game": "SPG",
+    "Blocks per game": "BPG",
+    "Minutes per game": "MPG",
+  };
+  if (unit.endsWith("/G") && abbreviations[label])
+    return { label: abbreviations[label] };
+  const redundant =
+    unit.toLowerCase() === label.toLowerCase() ||
+    unit === "fraction" ||
+    unit === "tests" ||
+    (unit.endsWith("/G") && label.endsWith("per game")) ||
+    (unit === "date" && label.toLowerCase().includes("date"));
+  return {
+    label: label.replace(/^./, (c) => c.toUpperCase()),
+    unit: redundant ? undefined : unit,
+  };
 }
-function columnLabel(result: StudyResult, key: string) {
-  const names = key.split(".");
-  const id = names.pop()!;
-  const label = result.columns[key].label;
-  return [
-    ...names,
-    label === id ? readable(id) : label.replace(/per Q$/, "per quarter"),
-  ].join(" · ");
-}
-function format(v: number | string | null, unit: string, precision: number) {
-  if (v === null) return "—";
-  if (typeof v === "string") return v;
-  if (unit === "fraction" || unit === "relative change")
-    return (v * 100).toFixed(2) + "%";
-  if (unit === "percentage points") return v.toFixed(2) + " pp";
-  return v.toLocaleString("en-US", { maximumFractionDigits: precision });
-}
+
 function Value({ r, k, row }: { r: StudyResult; k: string; row: StudyRow }) {
   const c = r.columns[k];
   const display = (v: string | number | null) => format(v, c.unit, c.precision);
@@ -56,7 +80,6 @@ function Value({ r, k, row }: { r: StudyResult; k: string; row: StudyRow }) {
   const inputs = row.rate_inputs[k];
   const ranges = row.evidence.rate_ranges?.[k];
   const parts = inputs?.map((value, i) => ranges?.[i]?.join("–") ?? value);
-  const interval = row.evidence.value_ranges[k];
   const missing = row.missing.includes(k);
   return (
     <>
@@ -64,19 +87,17 @@ function Value({ r, k, row }: { r: StudyResult; k: string; row: StudyRow }) {
         ? "No exact value"
         : missing
           ? "Missing"
-        : row.values[k] === null
-          ? row.context.empty
-            ? "—"
-            : "Undefined"
-          : display(row.values[k])}
+          : row.values[k] === null
+            ? row.context.empty
+              ? "—"
+              : "Undefined"
+            : display(row.values[k])}
       {parts?.some((v) => v != null) && (
         <small>{parts.map((v) => v ?? "unknown").join(" / ")}</small>
       )}
       {unsure && (
         <small className={styles.warn}>
-          {interval
-            ? (missing ? "Within " : "Possible ") + interval.map(display).join("–")
-            : "May change"}
+          {possibilities(r, row, k) ?? "May change"}
         </small>
       )}
     </>
@@ -100,7 +121,7 @@ function Abbreviated({ row, shape }: { row: StudyRow; shape?: Shape }) {
             const display = (x: number | string | null) =>
               typeof x === "number" ? Number(x.toFixed(5)) : (x ?? "—");
             const value = interval
-              ? "within " + interval.map(display).join("–")
+              ? "within " + bounds(interval, "number", 5)
               : row.evidence.uncertain_measures.includes(k)
                 ? "no exact value"
                 : display(v);
@@ -122,37 +143,84 @@ function Abbreviated({ row, shape }: { row: StudyRow; shape?: Shape }) {
 }
 
 function Evidence({
+  result,
   record,
   sources,
+  position,
+  current,
+  navigation,
+  records,
+  pageOnly,
+  returnTo,
 }: {
+  result: StudyResult;
   record: Support;
   sources: Map<string, Shape>;
+  position: number;
+  current: boolean;
+  navigation: ReturnType<ReturnType<typeof evidenceGames>>;
+  records: Support[];
+  pageOnly: boolean;
+  returnTo: (position: number) => void;
 }) {
   const g = record.game;
+  const stage = result.request.stages.find((s) => s.name === record.stage);
   return (
-    <article className={styles.box}>
+    <article
+      className={styles.box}
+      aria-current={current || undefined}
+      data-record={position}
+    >
       <strong>
-        {record.stage}
-        {g && " · " + g.game_date + " · " + (g.player_name ?? g.team_abbr)}
+        {g
+          ? g.game_date + " · " + (g.player_name ?? g.team_abbr)
+          : readable(record.stage)}
+        {g && <small>{readable(record.stage)}</small>}
       </strong>
       {g && <SourceRecord record={record} game={g} />}
+      {g && navigation && stage?.kind === "games" && (
+        <BoxLink
+          game={g}
+          games={navigation.games}
+          onReturn={(index) => returnTo(navigation.positions[index])}
+          pageOnly={pageOnly}
+          result={{
+            generation: result.generation,
+            request: stage,
+            records,
+            caption:
+              record.stage +
+              " · " +
+              describeStage(stage, sources.get(record.stage)) +
+              (result.support?.scope ? " · " + result.support.scope : ""),
+          }}
+        />
+      )}
       {record.rating && <Abbreviated row={record.rating} />}
       {record.links?.map((l) => (
-        <div key={l.stage}>
-          <small>Matched through {l.stage}</small>
+        <details key={l.stage}>
+          <summary>
+            {readable(l.stage)} · {name(l.row)}
+          </summary>
           <Abbreviated row={l.row} shape={sources.get(l.stage)} />
-        </div>
+        </details>
       ))}
     </article>
   );
 }
 
 export default function StudyAnswer({
+  allRecords,
   result: r,
+  scrollOwner,
+  tableTools,
+  highlight,
+  tools,
   onBack,
   onOpen,
   onPage,
 }: Props) {
+  const compact = !!tools;
   const page = {
     request: r.request,
     generation: r.generation,
@@ -163,6 +231,20 @@ export default function StudyAnswer({
   const current = r.request.stages.find((s) => s.name === r.view)!;
   const note = r.stages.find((s) => s.name === r.view)!;
   const total = r.support?.count ?? r.group_count;
+  const records = allRecords ?? r.support?.records;
+  const navigation = useMemo(() => evidenceGames(records ?? []), [records]);
+  const list = useRef<HTMLDivElement>(null);
+  const [returned, select] = useState<{ position: number }>();
+  const pending = useRef(false);
+  useLayoutEffect(() => {
+    if (!pending.current || !returned) return;
+    const trigger = list.current?.querySelector<HTMLButtonElement>(
+      '[data-record="' + returned.position + '"] .boxLink',
+    );
+    if (!trigger) return;
+    pending.current = false;
+    focusGame(trigger);
+  }, [returned, r]);
   const ranking = current.rank;
   const nouns: Record<string, string> = {
     player: "player",
@@ -178,23 +260,189 @@ export default function StudyAnswer({
       : note.keys.length === 1
         ? (nouns[note.keys[0]] ?? "group")
         : "group";
+  const attendance = attendanceFor(r);
+  const rowName = (row: StudyRow) => (attendance ? "Games" : name(row));
+  const primary = compact ? featured(r)[0] : undefined;
   const preferred = [
     ranking?.column,
     ...(ranking?.percentile ? ["percentile"] : []),
     ...(current.compute ?? []).map((f) => f.id),
   ];
-  const columns = [
-    ...new Set([
-      ...preferred.filter((v): v is string => !!v),
-      ...Object.keys(r.columns),
-    ]),
-  ];
+  const columns = compact
+    ? studyColumns(r)
+    : [
+        ...new Set([
+          ...preferred.filter((v): v is string => !!v),
+          ...Object.keys(r.columns),
+        ]),
+      ];
+  const sortKey = r.order_by?.replace(/^-/, "");
+  const sortable = compact && r.drill == null && total > 1;
+  const direction = r.order_by?.startsWith("-") ? "descending" : "ascending";
+  function orderBy(key?: string) {
+    onPage({
+      ...page,
+      offset: 0,
+      order_by: key ? (r.order_by === "-" + key ? key : "-" + key) : undefined,
+    });
+  }
   const inspect = (i: number) => onOpen({ ...page, drill: i });
   const move = (offset: number) =>
-    onPage({ ...page, offset, drill: r.drill ?? undefined });
+    onPage({
+      ...page,
+      order_by: r.order_by,
+      offset,
+      drill: r.drill ?? undefined,
+    });
+  function returnTo(position: number) {
+    const row = position + (allRecords ? 0 : r.offset);
+    pending.current = true;
+    select({ position: row });
+    if (allRecords) move(Math.floor(row / r.page_size) * r.page_size);
+  }
+  const definitions = (
+    <>
+      <div className={styles.header}>
+        <div className={styles.row}>
+          <h2>
+            {r.drill != null
+              ? name(r.rows[0])
+              : r.group_count === 0
+                ? r.complete
+                  ? "No qualifying groups"
+                  : "No confirmed groups"
+                : r.group_count.toLocaleString() +
+                  " " +
+                  (r.group_count === 1 ? noun : noun + "s")}
+          </h2>
+          <span>Definitions v{r.definition_version}</span>
+        </div>
+        {r.request.stages.slice(0, r.stages.indexOf(note)).map((s) => (
+          <p key={s.name}>
+            <b>{s.name}</b> · {sampleScope(s, sources.get(s.name))}
+          </p>
+        ))}
+        <p>{describeStage(current, sources.get(current.name))}</p>
+        <nav aria-label="Analysis steps" className={styles.row}>
+          {r.stages.map((s, i) => (
+            <Button
+              size="sm"
+              key={s.name}
+              aria-current={s.name === r.view ? "step" : undefined}
+              variant={s.name === r.view ? "primary" : "secondary"}
+              onClick={() => {
+                if (s.name !== r.view || r.drill != null)
+                  onOpen({ ...page, view: s.name });
+              }}
+              aria-disabled={s.name === r.view && r.drill == null}
+            >
+              {i + 1}. {s.name} · {s.groups}
+            </Button>
+          ))}
+        </nav>
+      </div>
+      {(!r.complete || !!r.notes.length) && (
+        <div role="note" className={r.complete ? styles.hint : styles.notice}>
+          {!r.complete && (
+            <strong>
+              Partial coverage ·{" "}
+              {!r.membership_complete
+                ? "The qualifying groups may change."
+                : r.rank_complete === false
+                  ? "Membership confirmed. Ranks or ties may change."
+                  : r.rank_complete
+                    ? "Ranks confirmed. Check the marked values."
+                    : "Membership confirmed. Check the marked values."}
+            </strong>
+          )}
+          {r.notes.map((n, i) => (
+            <p key={i}>{n}</p>
+          ))}
+          {!!r.withheld?.length && (
+            <p>
+              Withheld from this calculation · {r.withheld.map(name).join(", ")}
+              .
+            </p>
+          )}
+          {!!r.possible_entrants.length && (
+            <p>
+              Possible additions include{" "}
+              {r.possible_entrants.map(name).join(", ")}.
+            </p>
+          )}
+        </div>
+      )}
+      <details className={styles.section}>
+        <summary>Samples, exclusions and definitions</summary>
+        <div className={styles.stack}>
+          {r.stages.map((s, i) => (
+            <div key={s.name} className={styles.box}>
+              <strong>
+                {s.name} · {s.groups} groups ·{" "}
+                {s.complete ? "Confirmed" : "Partial"}
+                {s.cutoff && " · through " + s.cutoff}
+              </strong>
+              <p>{describeStage(r.request.stages[i], sources.get(s.name))}</p>
+              {Object.entries(s.excluded).map(([key, n]) =>
+                n > 0 ? (
+                  <p key={key}>
+                    {readable(key)} · {n}
+                  </p>
+                ) : null,
+              )}
+              {s.notes.map((text, j) => (
+                <p key={j}>{text}</p>
+              ))}
+            </div>
+          ))}
+          {Object.entries(r.columns).map(([k, c]) => (
+            <p key={k}>
+              <strong>
+                {columnLabel(r, k)} · {c.unit}
+              </strong>{" "}
+              {c.definition}
+              {c.denominator ? " · Basis " + c.denominator : ""}
+            </p>
+          ))}
+          <p>
+            Source through {r.cutoff} · {r.generation}. A link reopens this
+            version if it is still current. Saved searches use the latest
+            available data.
+          </p>
+        </div>
+      </details>
+      {Object.entries(r.unmatched).map(([key, items]) =>
+        items.length ? (
+          <details className={styles.section} key={key}>
+            <summary>
+              {note.excluded[key + "_unmatched"]} unmatched in {key}
+            </summary>
+            <p>
+              {items.map(name).join(", ")}
+              {items.length < note.excluded[key + "_unmatched"] ? " …" : ""}.
+              Open {key} to inspect that sample.
+            </p>
+          </details>
+        ) : null,
+      )}
+      {!compact && (
+        <ResultActions
+          result={r}
+          graphic={
+            r.drill != null
+              ? name(r.rows[0])
+              : r.group_count + " " + (r.group_count === 1 ? noun : noun + "s")
+          }
+        />
+      )}
+    </>
+  );
   return (
     <ResultShell>
-      <section aria-label="Analysis result" className={styles.answer}>
+      <section
+        aria-label="Analysis result"
+        className={styles.answer + (compact ? " " + styles.compact : "")}
+      >
         {onBack && (
           <div>
             <Button size="sm" onClick={onBack}>
@@ -202,157 +450,113 @@ export default function StudyAnswer({
             </Button>
           </div>
         )}
-        <div className={styles.header}>
+        {!compact && definitions}
+        {!r.support && tableTools}
+        {sortKey && (
           <div className={styles.row}>
-            <h2>
-              {r.drill != null
-                ? name(r.rows[0])
-                : r.group_count === 0
-                  ? r.complete
-                    ? "No qualifying groups"
-                    : "No confirmed groups"
-                  : r.group_count.toLocaleString() +
-                    " " +
-                    (r.group_count === 1 ? noun : noun + "s")}
-            </h2>
-            <span>Definitions v{r.definition_version}</span>
-          </div>
-          {r.request.stages.slice(0, r.stages.indexOf(note)).map((s) => (
-            <p key={s.name}>
-              <b>{s.name}</b> · {sampleScope(s, sources.get(s.name))}
-            </p>
-          ))}
-          <p>{describeStage(current, sources.get(current.name))}</p>
-          <nav aria-label="Analysis steps" className={styles.row}>
-            {r.stages.map((s, i) => (
-              <Button
-                size="sm"
-                key={s.name}
-                aria-current={s.name === r.view ? "step" : undefined}
-                variant={s.name === r.view ? "primary" : "secondary"}
-                onClick={() => {
-                  if (s.name !== r.view || r.drill != null)
-                    onOpen({ ...page, view: s.name });
-                }}
-                aria-disabled={s.name === r.view && r.drill == null}
-              >
-                {i + 1}. {s.name} · {s.groups}
-              </Button>
-            ))}
-          </nav>
-        </div>
-        {(!r.complete || !!r.notes.length) && (
-          <div role="note" className={r.complete ? styles.hint : styles.notice}>
-            {!r.complete && (
-              <strong>
-                Partial coverage ·{" "}
-                {!r.membership_complete
-                  ? "The qualifying groups may change."
-                  : r.rank_complete === false
-                    ? "Membership confirmed. Ranks or ties may change."
-                    : r.rank_complete
-                      ? "Ranks confirmed. Check the marked values."
-                      : "Membership confirmed. Check the marked values."}
-              </strong>
-            )}
-            {r.notes.map((n, i) => (
-              <p key={i}>{n}</p>
-            ))}
-            {!!r.withheld?.length && (
-              <p>Withheld from this calculation · {r.withheld.map(name).join(", ")}.</p>
-            )}
-            {!!r.possible_entrants.length && (
-              <p>
-                Possible additions include{" "}
-                {r.possible_entrants.map(name).join(", ")}.
-              </p>
-            )}
+            <span>
+              Sorted by {columnLabel(r, sortKey)} · {direction}.{" "}
+              {ranking && "Original ranks retained."}{" "}
+              {(!r.complete ||
+                r.rows.some((row) => row.values[sortKey] == null)) &&
+                "Unknown values last."}
+            </span>
+            <Button size="sm" onClick={() => orderBy()}>
+              Restore order
+            </Button>
           </div>
         )}
-        <details className={styles.section}>
-          <summary>Samples, exclusions and definitions</summary>
-          <div className={styles.stack}>
-            {r.stages.map((s, i) => (
-              <div key={s.name} className={styles.box}>
-                <strong>
-                  {s.name} · {s.groups} groups ·{" "}
-                  {s.complete ? "Confirmed" : "Partial"}
-                  {s.cutoff && " · through " + s.cutoff}
-                </strong>
-                <p>{describeStage(r.request.stages[i], sources.get(s.name))}</p>
-                {Object.entries(s.excluded).map(([key, n]) =>
-                  n > 0 ? (
-                    <p key={key}>
-                      {readable(key)} · {n}
-                    </p>
-                  ) : null,
-                )}
-                {s.notes.map((text, j) => (
-                  <p key={j}>{text}</p>
-                ))}
-              </div>
-            ))}
-            {Object.entries(r.columns).map(([k, c]) => (
-              <p key={k}>
-                <strong>
-                  {columnLabel(r, k)} · {c.unit}
-                </strong>{" "}
-                {c.definition}
-                {c.denominator ? " · Basis " + c.denominator : ""}
-              </p>
-            ))}
-            <p>
-              Source through {r.cutoff} · {r.generation}. A link reopens this
-              version if it is still current. Saved searches use the latest
-              available data.
-            </p>
-          </div>
-        </details>
-        {Object.entries(r.unmatched).map(([key, items]) =>
-          items.length ? (
-            <details className={styles.section} key={key}>
-              <summary>
-                {note.excluded[key + "_unmatched"]} unmatched in {key}
-              </summary>
-              <p>
-                {items.map(name).join(", ")}
-                {items.length < note.excluded[key + "_unmatched"] ? " …" : ""}.
-                Open {key} to inspect that sample.
-              </p>
-            </details>
-          ) : null,
-        )}
-        <ResultActions result={r} />
         {!!r.rows.length && (
-          <div
+          <WideTable
+            owner={scrollOwner ?? r}
+            focusable
             className={styles.scroll}
-            role="region"
-            aria-label="Grouped values"
-            tabIndex={0}
+            label="Grouped values"
           >
             <table>
               <thead>
                 <tr>
                   <th scope="col">
-                    {ranking ? "Rank · " : ""}
-                    {note.keys.map(readable).join(" · ") || "Group"}
+                    {ranking &&
+                      (compact ? (
+                        <span className={styles.rank}>Rank</span>
+                      ) : (
+                        "Rank · "
+                      ))}
+                    {note.keys
+                      .map((k) =>
+                        compact
+                          ? readable(k).replace(/^./, (c) => c.toUpperCase())
+                          : readable(k),
+                      )
+                      .join(" · ") || (attendance ? "Sample" : "Group")}
                   </th>
-                  {columns.map((k) => (
-                    <th scope="col" key={k}>
-                      {columnLabel(r, k)}
-                      <small>{r.columns[k].unit}</small>
-                    </th>
-                  ))}
+                  {columns.map((k) => {
+                    const header = tableHeader(r, k, compact);
+                    return (
+                      <th
+                        scope="col"
+                        key={k}
+                        aria-sort={
+                          sortable
+                            ? k === sortKey
+                              ? direction
+                              : "none"
+                            : undefined
+                        }
+                        className={k === primary ? styles.feature : undefined}
+                      >
+                        {sortable ? (
+                          <button
+                            type="button"
+                            className={styles.sort}
+                            data-column={k}
+                            aria-description={r.columns[k].definition}
+                            title={r.columns[k].definition}
+                            onClick={() => orderBy(k)}
+                            aria-label={"Sort by " + columnLabel(r, k)}
+                          >
+                            {header.label}{" "}
+                            <span aria-hidden>
+                              {k === sortKey
+                                ? direction === "ascending"
+                                  ? "↑"
+                                  : "↓"
+                                : "↕"}
+                            </span>
+                            {header.unit && <small>{header.unit}</small>}
+                          </button>
+                        ) : (
+                          <>
+                            {header.label}
+                            {header.unit && <small>{header.unit}</small>}
+                          </>
+                        )}
+                      </th>
+                    );
+                  })}
                 </tr>
               </thead>
               <tbody>
                 {r.rows.map((row, i) => {
                   const e = row.evidence;
                   return (
-                    <tr key={i}>
+                    <tr
+                      key={i}
+                      aria-current={
+                        (!r.support && i === highlight) || undefined
+                      }
+                    >
                       <th scope="row">
                         {(e.verified_rank != null || e.rank_range) && (
-                          <div>
+                          <div
+                            data-tied={(row.tied ?? 0) > 1 || undefined}
+                            className={
+                              e.position_complete && e.ties_complete
+                                ? styles.rank
+                                : undefined
+                            }
+                          >
                             {e.verified_rank}
                             {!e.position_complete && (
                               <small className={styles.warn}>
@@ -372,14 +576,16 @@ export default function StudyAnswer({
                           </div>
                         )}
                         {r.drill != null || row.context.empty ? (
-                          name(row)
+                          rowName(row)
                         ) : (
                           <button
                             type="button"
                             className={styles.link}
-                            onClick={() => inspect(r.offset + i)}
+                            onClick={() =>
+                              inspect(row.drill_index ?? r.offset + i)
+                            }
                           >
-                            {name(row)}
+                            {rowName(row)}
                           </button>
                         )}
                         {!!row.context.empty && (
@@ -413,12 +619,24 @@ export default function StudyAnswer({
                           )
                           .map(([k, v]) => (
                             <small key={k}>
-                              {readable(k)} {v}
+                              {k === "boundary_date" &&
+                              current.kind === "games" &&
+                              current.boundary
+                                ? "Cutoff"
+                                : k === "games_played"
+                                  ? "GP"
+                                  : k === "as_of_date"
+                                    ? "Through"
+                                    : readable(k)}{" "}
+                              {v}
                             </small>
                           ))}
                       </th>
                       {columns.map((k) => (
-                        <td key={k}>
+                        <td
+                          key={k}
+                          className={k === primary ? styles.feature : undefined}
+                        >
                           <Value r={r} row={row} k={k} />
                         </td>
                       ))}
@@ -427,9 +645,9 @@ export default function StudyAnswer({
                 })}
               </tbody>
             </table>
-          </div>
+          </WideTable>
         )}
-        {r.rows.length === 1 && r.rows[0].evidence.outcomes && (
+        {!compact && r.rows.length === 1 && r.rows[0].evidence.outcomes && (
           <details className={styles.section}>
             <summary>Possible combinations</summary>
             <ul>
@@ -438,7 +656,10 @@ export default function StudyAnswer({
                   {Object.entries(values)
                     .map(([k, v]) => {
                       const c = r.columns[k];
-                      const value = v === null ? "undefined" : format(v, c.unit, c.precision);
+                      const value =
+                        v === null
+                          ? "undefined"
+                          : format(v, c.unit, c.precision);
                       return columnLabel(r, k) + " " + value;
                     })
                     .join(" · ")}
@@ -449,7 +670,7 @@ export default function StudyAnswer({
         )}
         {r.support && (
           <>
-            {r.support.scope && <p>{r.support.scope}</p>}
+            {!compact && r.support.scope && <p>{r.support.scope}</p>}
             {r.support.links.length > 0 && (
               <details className={styles.section}>
                 <summary>
@@ -470,14 +691,30 @@ export default function StudyAnswer({
               </details>
             )}
             <h3>Supporting records · {r.support.count}</h3>
-            <div className={styles.records}>
+            {tableTools}
+            <div className={styles.records} ref={list}>
               {r.support.records.map((record, i) => (
-                <Evidence key={i} record={record} sources={sources} />
+                <Evidence
+                  key={i}
+                  result={r}
+                  record={record}
+                  sources={sources}
+                  position={r.offset + i}
+                  current={
+                    highlight != null
+                      ? highlight === i
+                      : returned?.position === r.offset + i
+                  }
+                  navigation={navigation(record)}
+                  records={records ?? []}
+                  pageOnly={(records?.length ?? 0) !== total}
+                  returnTo={returnTo}
+                />
               ))}
             </div>
           </>
         )}
-        {!!total && (
+        {!!total && (!compact || total > 5 || r.has_more || r.offset > 0) && (
           <nav aria-label="Analysis pages" className={styles.row}>
             <Button
               size="sm"
@@ -504,13 +741,24 @@ export default function StudyAnswer({
                 onChange={(e) =>
                   onPage({
                     ...page,
+                    order_by: r.order_by,
                     drill: r.drill ?? undefined,
                     offset: 0,
                     page_size: Number(e.target.value),
                   })
                 }
               >
-                {[...new Set([5, 10, 20, 50, r.page_size])]
+                {[
+                  ...new Set([
+                    5,
+                    10,
+                    20,
+                    25,
+                    50,
+                    ...(compact ? [100] : []),
+                    r.page_size,
+                  ]),
+                ]
                   .sort((a, b) => a - b)
                   .map((n) => (
                     <option key={n}>{n}</option>
@@ -519,9 +767,13 @@ export default function StudyAnswer({
             </label>
           </nav>
         )}
-        <small>
-          Through {r.cutoff} · {r.generation}
-        </small>
+        {tools ? (
+          tools(<div className={styles.stack}>{definitions}</div>)
+        ) : (
+          <small>
+            Through {r.cutoff} · {r.generation}
+          </small>
+        )}
       </section>
     </ResultShell>
   );

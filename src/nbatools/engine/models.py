@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Annotated, ClassVar, Literal, Self
+from typing import Annotated, ClassVar, Literal, Self, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -30,6 +30,13 @@ BoxMetric = Literal[
     "fta",
 ]
 Shooting = Literal["fta_rate", "fg_pct", "fg3_pct", "ft_pct", "efg_pct", "ts_pct"]
+ATTEMPTS = {
+    "fta_rate": "fga",
+    "fg_pct": "fga",
+    "efg_pct": "fga",
+    "ft_pct": "fta",
+    "fg3_pct": "fg3a",
+}
 Advanced = Literal["usg_pct", "ast_pct", "reb_pct", "tov_pct"]
 Metric = (
     BoxMetric
@@ -241,7 +248,69 @@ class Last(_Input):
     last: Positive = Field(le=100000)
 
 
+class WinRank(_Input):
+    clock: Literal["as_of", "final", "entering"]
+    size: Positive = Field(le=30)
+    order: Literal["desc", "asc"] = "desc"
+
+
+class Matrix(_Input):
+    kind: Literal["matrix"]
+    ranking: WinRank | None = None
+    # An inspected pair restricts the output *after* deriving league membership.
+    pair: tuple[Positive, Positive] | None = None
+
+
+BattleMetric = Literal[
+    "fg3m",
+    "fgm",
+    "fga",
+    "fg3a",
+    "ftm",
+    "fta",
+    "reb",
+    "oreb",
+    "dreb",
+    "ast",
+    "stl",
+    "blk",
+    "tov",
+    "pf",
+    "pts",
+]
+
+
+class Battle(_Input):
+    kind: Literal["frequency"]
+    stat: BattleMetric
+    margin: Positive = Field(default=1, le=1000)
+    exact_margin: bool = Field(default=False, strict=True)
+    direction: Literal["more", "fewer"] = "more"
+    lose: BattleMetric | None = None
+    also_more: BattleMetric | None = None
+    secondary_margin: Positive = Field(default=1, le=1000)
+    exact_secondary: bool = Field(default=False, strict=True)
+    denominator: Literal["eligible", "all"] = "eligible"
+    band: BattleMetric | None = None
+    cuts: tuple[Bound, ...] = Field(default=(), max_length=12)
+
+    @model_validator(mode="after")
+    def valid_bands(self) -> Self:
+        if self.lose and self.also_more:
+            raise ValueError("Choose one secondary signed comparison")
+        if not (self.lose or self.also_more) and (
+            self.secondary_margin != 1 or self.exact_secondary
+        ):
+            raise ValueError("A secondary difference requires a secondary measure")
+        if bool(self.band) != bool(self.cuts) or sorted(set(self.cuts)) != list(self.cuts):
+            raise ValueError("Bands need one measure and increasing edges")
+        if self.denominator == "all" and self.band:
+            raise ValueError("Bands require an oriented sample")
+        return self
+
+
 class PlayerGameRequest(_Input):
+    matchup: Matrix | Battle | None = None
     named_sample: ClassVar[bool] = False
     season: Season
     season_type: Literal["Regular Season", "Playoffs"]
@@ -250,6 +319,7 @@ class PlayerGameRequest(_Input):
     end_date: date | None = None
     subject: Literal["player", "team"] = "player"
     basis: Literal["game", "clutch", "on_off", "lineup"] = "game"
+    court_minutes: Literal["together", "without"] | None = None
     period: Period | None = None
     player_ids: tuple[Positive, ...] | None = None
     team_ids: tuple[Positive, ...] | None = None
@@ -258,6 +328,9 @@ class PlayerGameRequest(_Input):
     steps: tuple[Condition | Last, ...] = ()
     metric: Metric
     split_by_player: Positive | None = None
+    split_difference: Literal["with_minus_without", "without_minus_with"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     sequence: Literal["longest", "current", "runs", "run_count", "rolling"] | None = None
     width: Positive | None = Field(default=None, le=100)
     overlap: bool = Field(default=True, strict=True)
@@ -287,6 +360,9 @@ class PlayerGameRequest(_Input):
     min_attempts: Positive | None = None
     rank: Literal["asc", "desc"] | None = None
     limit: Positive | None = Field(default=None, le=100000)
+    # Old saved limits are fixed display caps. Only an explicit rank cutoff
+    # changes the result population and keeps every tie across that cutoff.
+    include_ties: bool | None = Field(default=None, strict=True)
 
     @field_validator("start_date", "end_date", mode="before")
     @classmethod
@@ -306,7 +382,65 @@ class PlayerGameRequest(_Input):
         return () if self.group_by == "all" else (self.group_by,)
 
     @model_validator(mode="after")
+    def check_split_difference(self) -> Self:
+        if "split_difference" not in self.model_fields_set:
+            return self
+        plan = getattr(self, "analysis", None)
+        if (
+            not self.split_difference
+            or not self.split_by_player
+            or self.subject != "player"
+            or len(self.player_ids or ()) != 1
+            or self.split_by_player in self.player_ids
+            or self.groups != ("player",)
+            or self.basis != "game"
+            or self.period
+            or self.sequence
+            or self.rank
+            or self.limit
+            or self.named_sample
+            or (plan and len(plan.measures) != 1)
+            or any(
+                isinstance(step, Presence)
+                and step.player_id in (self.split_by_player, *self.player_ids)
+                for step in walk_conditions(self.steps)
+            )
+        ):
+            raise ValueError("Choose one player and one teammate split over whole games")
+        if self.metric in (*get_args(Shooting), *get_args(Advanced)):
+            supported = self.calculation in ("rate", "average")
+        else:
+            supported = self.metric in (
+                *get_args(BoxMetric),
+                "game_score",
+                "double_double",
+                "triple_double",
+            ) and self.calculation in ("average", "total")
+        if not supported or (self.min_attempts and self.metric not in ATTEMPTS):
+            raise ValueError("Choose one comparable player average, total or rate")
+        return self
+
+    @model_validator(mode="after")
     def check_scope(self) -> Self:
+        if self.court_minutes and (
+            self.basis != "on_off"
+            or self.subject != "player"
+            or len(self.player_ids or ()) != 2
+            or not self.game_ids
+            or self.metric != "minutes"
+            or self.calculation not in {"total", "average"}
+            or self.split_by_player
+            or hasattr(self, "analysis")
+        ):
+            raise ValueError("Choose two teammates and rotation minutes for explicit game IDs")
+        if self.include_ties and (
+            not self.limit
+            or not self.rank
+            or self.calculation == "games"
+            or self.matchup
+            or hasattr(self, "analysis")
+        ):
+            raise ValueError("Choose a ranked game result and a cutoff, or use stat line top ranks")
         for season in (self.season, self.end_season):
             if season and season != int_to_season(int(season[:4])):
                 raise ValueError("Expected consecutive season years")
@@ -317,6 +451,53 @@ class PlayerGameRequest(_Input):
         for ids in (self.player_ids, self.team_ids, self.opponent_ids, self.game_ids):
             if ids is not None and (not 1 <= len(ids) <= 64 or len(set(ids)) != len(ids)):
                 raise ValueError("Specify distinct IDs or omit for the league")
+        if self.matchup:
+            matrix = isinstance(self.matchup, Matrix)
+            ranked = matrix and self.matchup.ranking
+            if ranked and (
+                self.season_type != "Regular Season"
+                or (self.end_season and self.end_season != self.season)
+                or (ranked.clock == "as_of" and not self.end_date)
+            ):
+                raise ValueError("Rank one regular season and give a date for a dated ranking")
+            if matrix and self.matchup.pair and (not ranked or len(set(self.matchup.pair)) != 2):
+                raise ValueError("Inspect two distinct teams from a ranked group")
+            if (
+                self.subject != "team"
+                or self.basis != "game"
+                or self.period
+                or self.sequence
+                or self.steps
+                or self.player_ids
+                or self.split_by_player
+                or self.opponent_ids
+                or self.rank
+                or self.min_attempts
+                or self.minimum != 1
+                or self.limit
+                or self.named_sample
+                or hasattr(self, "analysis")
+                or self.metric != "win_pct"
+                or self.calculation != "record"
+                or not (
+                    self.group_by == ("team" if matrix else "all")
+                    or not matrix
+                    and self.group_by == "team"
+                    and self.matchup.denominator == "eligible"
+                    and not self.matchup.band
+                )
+                or (
+                    (
+                        self.team_ids is not None
+                        if ranked
+                        else not 2 <= len(self.team_ids or ()) <= 16
+                    )
+                    if matrix
+                    else self.team_ids is not None
+                    and (len(self.team_ids) != 1 or self.matchup.denominator != "eligible")
+                )
+            ):
+                raise ValueError("Use a team record with one paired population")
         if self.basis == "lineup":
             if "subject" not in self.model_fields_set:
                 object.__setattr__(self, "subject", "team")
@@ -413,8 +594,9 @@ class Sample:
     end_date: date | None
     games: int = 0
     team_games: int = 0
-    wins: int = 0
-    losses: int = 0
+    # A fraction of all finals is a hit test on winners, not a W–L record.
+    wins: int | None = 0
+    losses: int | None = 0
     numerator: float | None = None
     denominator: float | None = None
     totals: dict = field(default_factory=dict)
@@ -453,3 +635,4 @@ class PlayerGameResult:
     complete: bool = True
     identities: dict = field(default_factory=dict)
     context_only: bool = False
+    qualified_group_count: int | None = None

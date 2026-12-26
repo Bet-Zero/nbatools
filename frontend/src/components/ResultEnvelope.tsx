@@ -1,3 +1,4 @@
+import { useIdentityArtwork } from "../lib/identityArtwork";
 import { statLabel, thresholdFilterValue } from "./thresholdFormatting";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import type { QueryResponse } from "../api/types";
@@ -101,6 +102,7 @@ type ContextChip = {
   variant?: BadgeVariant;
   identity?: "player" | "team";
   imageUrl?: string | null;
+  art?: import("../lib/artwork").Subject;
   identityName?: string | null;
   abbreviation?: string | null;
   styleVars?: CSSProperties;
@@ -487,6 +489,7 @@ function DetailList({ label, values }: { label: string; values: string[] }) {
 }
 
 function ContextChipBadge({ chip }: { chip: ContextChip }) {
+  const art = useIdentityArtwork();
   return (
     <Badge
       className={styles.contextChip}
@@ -496,7 +499,7 @@ function ContextChipBadge({ chip }: { chip: ContextChip }) {
       {chip.identity === "player" && (
         <Avatar
           name={chip.identityName ?? chip.value}
-          imageUrl={chip.imageUrl}
+          imageUrl={art(chip.art ?? {}, chip.imageUrl)}
           size="sm"
         />
       )}
@@ -507,7 +510,7 @@ function ContextChipBadge({ chip }: { chip: ContextChip }) {
             (isTeamAbbreviation(chip.value) ? chip.value : undefined)
           }
           name={chip.identityName ?? chip.value}
-          logoUrl={chip.imageUrl}
+          logoUrl={art(chip.art ?? {}, chip.imageUrl)}
           size="sm"
           showName={false}
           style={chip.styleVars}
@@ -563,6 +566,7 @@ function buildContextChips(
         value: metadata.player,
         identity: "player",
         imageUrl: playerIdentity.headshotUrl,
+        art: { person: Number(playerIdentity.playerId), season: metadata.season ?? undefined },
         identityName: playerIdentity.playerName,
       });
     }
@@ -585,6 +589,7 @@ function buildContextChips(
         value: metadata.team,
         identity: "team",
         imageUrl: teamIdentity.logoUrl,
+        art: { teamId: Number(teamIdentity.teamId), season: metadata.season ?? undefined },
         identityName: teamIdentity.teamName,
         abbreviation: teamIdentity.teamAbbr,
         styleVars: (teamIdentity.styleVars ?? undefined) as
@@ -616,6 +621,7 @@ function buildContextChips(
         value: metadata.opponent,
         identity: "team",
         imageUrl: opponentIdentity.logoUrl,
+        art: { teamId: Number(opponentIdentity.teamId), season: metadata.season ?? undefined },
         identityName: opponentIdentity.teamName,
         abbreviation: opponentIdentity.teamAbbr,
         styleVars: (opponentIdentity.styleVars ?? undefined) as

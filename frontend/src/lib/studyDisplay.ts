@@ -1,0 +1,125 @@
+import type { Identity, StudyResult, StudyRow } from "../api/study";
+import { attendanceFor, looseRateBound } from "./missedGames";
+import { readable } from "./studies";
+export function name(row: Identity) {
+  return (
+    Object.entries(row.labels)
+      .map(([key, value]) => {
+        if (key === "period_result") return "Period " + value;
+        if (key === "outcome" && "period_result" in row.labels)
+          return "Final " + value;
+        if (key === "passer") return "Passer " + value;
+        return value;
+      })
+      .join(" · ") || "All groups"
+  );
+}
+export function columnLabel(result: StudyResult, key: string) {
+  const a = attendanceFor(result);
+  if (a) {
+    if (key === a.missed) return "Missed";
+    if (key === a.played) return "Played";
+    if (key === a.rate) return "Missed %";
+    if (key === a.eligible) return "Eligible";
+  }
+  const names = key.split(".");
+  const id = names.pop()!;
+  const label = result.columns[key].label;
+  return [
+    ...names,
+    label === id ? readable(id) : label.replace(/per Q$/, "per quarter"),
+  ].join(" · ");
+}
+export function format(
+  v: number | string | null,
+  unit: string,
+  precision: number,
+) {
+  if (v === null) return "—";
+  if (typeof v === "string") return v;
+  if (unit === "fraction" || unit === "relative change")
+    return (v * 100).toFixed(2) + "%";
+  if (unit === "percentage points") return v.toFixed(2) + " pp";
+  return v.toLocaleString("en-US", { maximumFractionDigits: precision });
+}
+
+/** Rounding cannot turn a non-zero uncertainty interval into an exact value. */
+export function bounds(
+  range: [string | number, string | number],
+  unit: string,
+  precision: number,
+) {
+  let values = range.map((v) => format(v, unit, precision));
+  if (range[0] !== range[1] && values[0] === values[1]) {
+    const isRate = unit === "fraction" || unit === "relative change";
+    values = range.map((v) =>
+      typeof v !== "number" ? v : isRate ? String(100 * v) + "%" : String(v),
+    );
+  }
+  return values.join("–");
+}
+
+/** Use only the engine's coupled bounds. The displayed counts alone cannot
+ * establish which combinations of participation and team are possible. */
+export function attendanceRange(result: StudyResult) {
+  const a = attendanceFor(result);
+  const row = result.rows[0];
+  if (
+    !a ||
+    result.complete ||
+    !row?.evidence.uncertain_measures.includes(a.rate)
+  )
+    return;
+  const interval = row.evidence.value_ranges[a.rate];
+  if (!interval || looseRateBound(interval) || interval[0] === interval[1])
+    return;
+  return bounds(interval, "fraction", 2);
+}
+
+/** Only engine-enumerated histories distinguish discrete alternatives
+ * from a bound. Keep their original order for the associated dates. */
+export function possibilities(r: StudyResult, row: StudyRow, key: string) {
+  const { unit, precision } = r.columns[key];
+  const outcomes = row.evidence.outcomes;
+  if (outcomes?.length && outcomes.every((o) => o[key] != null)) {
+    const options = [...new Set(outcomes.map((o) => o[key]))];
+    if (options.length > 1) {
+      const values = options.map((v) => format(v, unit, precision));
+      if (new Set(values).size === values.length)
+        return (
+          "Possible " +
+          new Intl.ListFormat("en", { type: "disjunction" }).format(values)
+        );
+    }
+  }
+  const interval = row.evidence.value_ranges[key];
+  const a = attendanceFor(r);
+  if (a && key === a.rate && looseRateBound(interval))
+    return "Unresolved roster dates";
+  if (a && interval && !row.missing.includes(key)) {
+    const [lo, hi] = interval;
+    if (
+      (key === a.eligible || key === a.missed || key === a.played) &&
+      typeof lo === "number" &&
+      lo !== hi
+    )
+      return "At least " + format(lo, unit, precision);
+  }
+  if (interval)
+    return (
+      (row.missing.includes(key) ? "Within " : "Possible ") +
+      bounds(interval, unit, precision)
+    );
+}
+
+export function histories(r: StudyResult, row: StudyRow) {
+  return (row.evidence.outcomes ?? []).map((outcome) =>
+    Object.entries(outcome)
+      .map(([k, v]) => {
+        const c = r.columns[k];
+        if (!c) return readable(k) + " " + (v ?? "—");
+        return columnLabel(r, k) + " " + format(v, c.unit, c.precision);
+      })
+      .join(" · "),
+  );
+}

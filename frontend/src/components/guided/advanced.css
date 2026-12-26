@@ -1,0 +1,290 @@
+/* These editors are requested explicitly. Keep the long-form fields
+   scannable without changing the shared question definition. */
+[data-advanced] {
+  --edge: color-mix(in srgb, currentColor 15%, transparent);
+  --ink: var(--accent);
+  overflow-wrap: anywhere;
+}
+.advancedNav {
+  margin: 5px 0 20px;
+}
+.advancedNav > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 5px;
+}
+.advancedNav > div:first-child button:last-child {
+  color: var(--text-secondary);
+}
+.advancedNav .segments button {
+  border-radius: 10px;
+  font-size: 0.8125rem;
+  min-width: 0;
+  flex: 1;
+  padding: 4px 3px;
+  line-height: 1.22;
+  text-wrap: balance;
+  color: var(--text-secondary);
+}
+.advancedNav .segments button[aria-pressed="true"] {
+  background: var(--text-primary);
+  color: var(--bg-page);
+  font-weight: 640;
+}
+.advancedNav .segments button[aria-pressed="false"]:hover {
+  background: var(--accent-muted);
+}
+.advancedNav button:focus-visible {
+  outline-offset: 0;
+}
+@media (max-width: 420px) {
+  .advancedNav .segments button {
+    font-size: 0.76rem;
+  }
+  .advancedNav .segments button:last-child {
+    flex: 1.22;
+  }
+}
+[data-advanced] .guidedPreview {
+  display: grid;
+  gap: 6px;
+  color: var(--text-primary);
+  background: var(--bg-card);
+  border: 1px solid var(--edge);
+  border-radius: 19px;
+  padding: 16px;
+}
+[data-advanced] .guidedPreview small {
+  color: var(--accent);
+  font-size: 0.69rem;
+  font-weight: 660;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+[data-advanced] .guidedPreview b {
+  font:
+    680 1.1875rem/1.25 "DM Sans",
+    var(--font-sans);
+  letter-spacing: -0.035em;
+}
+[data-advanced] .guidedPreview p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+[data-advanced] form label {
+  min-width: 0;
+  line-height: 1.35;
+  font-size: 0.8125rem;
+}
+[data-advanced] form :is(select, input:not([type="checkbox"])),
+.explore form.pairEditor :is(select, input:not([type="checkbox"])) {
+  min-height: 44px;
+  border-radius: 12px;
+  padding: 8px 11px;
+  border: 1px solid var(--edge, var(--line));
+  background-color: var(--bg-card);
+  font: 500 0.915rem/1.3 var(--font-sans);
+  letter-spacing: -0.016em;
+  color: var(--text-primary);
+  color-scheme: inherit;
+  width: 100%;
+  min-width: 0;
+}
+[data-advanced] form select:not([multiple]),
+.explore form.pairEditor select:not([multiple]) {
+  padding-right: 28px;
+  appearance: none;
+  background-image:
+    linear-gradient(
+      45deg,
+      transparent 47%,
+      currentColor 52% 69%,
+      transparent 74%
+    ),
+    linear-gradient(
+      135deg,
+      transparent 27%,
+      currentColor 32% 49%,
+      transparent 54%
+    );
+  background-position:
+    right 15px center,
+    right 10px center;
+  background-size: 5px 7px;
+  background-repeat: no-repeat;
+}
+[data-advanced] form :is(select, input):focus-visible {
+  outline-color: var(--accent);
+}
+[data-advanced] form :is(select, input):disabled {
+  opacity: 0.58;
+}
+[data-advanced] form label:has(> input[type="checkbox"]),
+.explore .pairEditor label:has(> input[type="checkbox"]) {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 42px;
+  cursor: pointer;
+  font-size: 0.87rem;
+  color: var(--text-primary);
+  padding-inline: 2px;
+  justify-content: start;
+}
+[data-advanced] form input[type="checkbox"],
+.explore .pairEditor input[type="checkbox"] {
+  width: 21px;
+  height: 21px;
+  min-height: 21px;
+  margin: 0;
+  flex: none;
+  appearance: none;
+  background: var(--bg-card);
+  border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+  border-radius: 7px;
+  display: grid;
+  place-content: center;
+  padding: 0;
+  cursor: pointer;
+}
+[data-advanced] form input[type="checkbox"]:checked,
+.explore .pairEditor input[type="checkbox"]:checked {
+  background: var(--accent);
+  border-color: transparent;
+}
+[data-advanced] form input[type="checkbox"]:checked::after,
+.explore .pairEditor input[type="checkbox"]:checked::after {
+  content: "";
+  width: 6px;
+  height: 11px;
+  border: solid var(--text-on-accent);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+[data-advanced] form button {
+  border-radius: 13px;
+  min-height: 42px;
+}
+[data-advanced] form > button[type="submit"]:not([value="text"]),
+.explore form.pairEditor .primaryAction {
+  background: var(--text-primary);
+  color: var(--bg-page);
+  border-radius: 30px;
+  font: 650 0.94rem var(--font-sans);
+  min-height: 48px;
+}
+[data-advanced] form > button[value="text"] {
+  justify-self: center;
+  color: var(--accent);
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 4px 16px;
+}
+.explore .pairEditor {
+  background: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: none;
+  border-radius: 0;
+  gap: 12px;
+  padding: 0;
+}
+.explore .pairEditor > * {
+  grid-column: 1/-1;
+}
+.explore .pairEditor > label:nth-of-type(2),
+.explore .pairEditor > label:nth-of-type(3) {
+  grid-column: auto;
+}
+.explore .pairEditor label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--text-secondary);
+  margin: 0;
+  font-weight: 520;
+}
+.explore .pairEditor h3 {
+  font-size: 1.35rem;
+  letter-spacing: -0.04em;
+}
+.explore .pairEditor details summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  color: var(--accent);
+}
+.explore .pairEditor details[open] {
+  display: grid;
+  gap: 10px;
+}
+.explore .pairEditor details summary::after {
+  content: "+";
+  margin-left: auto;
+}
+.explore .pairEditor details[open] summary::after {
+  content: "−";
+}
+@media (min-width: 720px) {
+  [data-advanced] .pairEditor > label:nth-of-type(n + 4) {
+    grid-column: auto;
+  }
+  [data-advanced] .pairEditor > label:nth-of-type(4) {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 780px) {
+  [data-advanced] form :is(select, input:not([type="checkbox"])),
+  .explore form.pairEditor :is(select, input:not([type="checkbox"])) {
+    font-size: 1rem;
+  }
+}
+.handoff.transfer {
+  font-size: 0.875rem;
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  padding: 12px 15px;
+  border-radius: 17px;
+  line-height: 1.43;
+}
+.handoff.transfer p {
+  color: var(--text-primary);
+}
+.handoff.transfer button {
+  font: 580 0.8125rem var(--font-sans);
+  margin-right: 10px;
+  padding-inline: 0;
+}
+.handoff.transfer button:hover {
+  text-decoration: underline;
+}
+.handoff.transfer span[role="status"] {
+  font-size: 0.8125rem;
+}
+.handoff.transfer pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 30vh;
+  overflow: auto;
+  font-size: 0.8125rem;
+}
+@media (forced-colors: active) {
+  [data-advanced] form :is(input[type="checkbox"], select),
+  .explore form.pairEditor :is(input[type="checkbox"], select) {
+    appearance: auto;
+  }
+}
+@media (max-width: 365px) {
+  [data-advanced] form select:not([multiple]) {
+    font-size: 0.865rem;
+    padding-left: 7px;
+    padding-right: 23px;
+    background-position:
+      right 13px center,
+      right 8px center;
+  }
+}

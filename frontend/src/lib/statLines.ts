@@ -4,6 +4,7 @@ import {
   type ColumnId,
   type GameRequest,
   type Dimension,
+  type Floor,
   type StatLine,
 } from "../api/search";
 
@@ -27,6 +28,74 @@ export function primary(key: ColumnId) {
   return { metric, calculation } as Pick<GameRequest, "metric" | "calculation">;
 }
 
+export const measureKeys = (Object.keys(catalog) as ColumnId[]).filter((key) =>
+  ["average", "total", "rate"].includes(catalog[key].calculation),
+);
+export function keyFor(metric: string, calculation: string) {
+  return measureKeys.find(
+    (k) =>
+      catalog[k].metric === metric && catalog[k].calculation === calculation,
+  );
+}
+
+export function attemptField(
+  metric: string,
+): Exclude<Floor["stat"], "games"> | undefined {
+  if (metric === "fg3_pct") return "fg3a";
+  if (metric === "ft_pct") return "fta";
+  if (["fg_pct", "efg_pct", "fta_rate"].includes(metric)) return "fga";
+}
+
+/** Carry the same qualifying population and cutoff when a single answer becomes a line. */
+export function withMeasures(
+  q: GameRequest,
+  measures: ColumnId[],
+  showGameFloor = false,
+): GameRequest {
+  if (q.analysis) {
+    const rank = q.analysis.rank_by;
+    const index = rank ? q.analysis.measures.indexOf(rank) : -1;
+    return {
+      ...q,
+      ...primary(measures[0]),
+      analysis: {
+        ...q.analysis,
+        measures,
+        ...(rank && !measures.includes(rank) && { rank_by: measures[index] }),
+      },
+    };
+  }
+  const group = q.group_by;
+  // The engine qualifies the subject before ordinary splits, per season
+  // only when season is a group. Venue, outcome, etc. must not narrow it.
+  const by: Dimension[] = [q.subject ?? "player"];
+  if (group === "season" || (Array.isArray(group) && group.includes("season")))
+    by.push("season");
+  const minimums: Floor[] = [];
+  if (showGameFloor || q.minimum > 1)
+    minimums.push({ stat: "games", minimum: q.minimum, by });
+  const stat = attemptField(q.metric);
+  if (q.min_attempts && stat)
+    minimums.push({ stat, minimum: q.min_attempts, by });
+  const throughRank = q.include_ties && q.limit;
+  return {
+    ...q,
+    ...primary(measures[0]),
+    minimum: 1,
+    ...(q.min_attempts && { min_attempts: null }),
+    ...(throughRank && { limit: null, include_ties: null }),
+    analysis: {
+      version: "1",
+      within: [],
+      minimums,
+      having: [],
+      measures,
+      ...(q.rank && { rank_by: measures[0] }),
+      ...(throughRank && { top: throughRank }),
+    },
+  };
+}
+
 export function sampleKeyAllowed(
   key: Dimension,
   team: boolean,
@@ -48,9 +117,9 @@ export function cutoffLimits(key: ColumnId) {
   };
 }
 
-export function describeLine(line: StatLine) {
+export function describeLine(line: StatLine, includeMeasures = true) {
   return [
-    line.measures.map((k) => catalog[k].label).join(", "),
+    includeMeasures && line.measures.map((k) => catalog[k].label).join(", "),
     ...line.minimums.map(
       (m) =>
         "Minimum " +

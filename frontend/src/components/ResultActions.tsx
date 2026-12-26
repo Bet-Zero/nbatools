@@ -1,58 +1,107 @@
+import { useState, type ReactNode } from "react";
 import type { SearchResult } from "../api/study";
+import { countData, isComplete } from "../lib/collection";
+import { useCollection } from "./explore/collection";
 import { Button } from "../design-system";
-import { shownLog } from "../lib/search";
-import { shareUrl } from "../lib/answerLink";
-import { download, exportScope, report } from "../lib/resultExport";
-import CopyButton from "./CopyButton";
-import styles from "./ResultActions.module.css";
+import Share from "./explore/Share";
+import type { planStudy } from "./explore/presentation";
+import { evidence } from "./explore/evidence";
+import PageActions from "./PageActions";
 
-const formats = {
-  csv: { label: "CSV", type: "text/csv" },
-  txt: { label: "Text", type: "text/plain" },
-  json: { label: "JSON", type: "application/json" },
-};
+type Props = { result: SearchResult; graphic?: ReactNode; english?: string };
 
-export default function ResultActions({ result }: { result: SearchResult }) {
-  const link = shareUrl(result);
-  return (
-    <div className={styles.actions}>
-      {link && (
-        <CopyButton key={link} text={link} label="Copy link" variant="share" />
-      )}
-      <details>
-        <summary>Export</summary>
-        <div className={styles.export}>
-          <p>{exportScope(result)}. Full sample figures are retained.</p>
-          {!("view" in result) &&
-            result.request.basis !== "lineup" &&
-            !shownLog(result) &&
-            result.rows.some((row) => row.sample.performances > 0) && (
-              <p>
-                Open a group to export individual{" "}
-                {result.request.period && result.request.period !== "OT"
-                  ? "periods"
-                  : "games"}
-                .
-              </p>
-            )}
-          {Object.entries(formats).map(([ext, { label, type }]) => (
-            <Button
-              key={ext}
-              size="sm"
-              aria-label={"Export " + label}
-              onClick={() =>
-                download(
-                  report(result, ext as keyof typeof formats),
-                  "nbatools-" + result.cutoff + "." + ext,
-                  type,
-                )
-              }
-            >
-              {label}
-            </Button>
-          ))}
+export function FullSelection({
+  result: data,
+  collection,
+  originalPage,
+  graphic,
+  english,
+  close,
+  selfContainedCard,
+  playerName,
+  studyPlan,
+}: Props & {
+  close: () => void;
+  collection: ReturnType<typeof useCollection>;
+  originalPage: SearchResult;
+  selfContainedCard?: boolean;
+  playerName?: string;
+  studyPlan?: ReturnType<typeof planStudy>;
+}) {
+  const selection = evidence(data, playerName, studyPlan);
+  const share = (
+    <Share
+      {...selection}
+      selfContainedCard={selfContainedCard}
+      english={english}
+      collection={isComplete(data) ? undefined : collection}
+      result={originalPage}
+      data={data}
+      close={close}
+    />
+  );
+  return graphic ? (
+    <div className="explore">
+      <article className="answerCard research">
+        <div className="hero">
+          <h4>{selection.label}</h4>
+          <h2>{graphic}</h2>
         </div>
-      </details>
+        {data.complete === false && (
+          <p>Partial coverage. Check the ranges and exclusions.</p>
+        )}
+        {share}
+      </article>
     </div>
+  ) : (
+    share
+  );
+}
+
+function PageSelection({
+  result,
+  ...props
+}: Props & {
+  originalPage: SearchResult;
+  close: () => void;
+}) {
+  const collection = useCollection(result, 0);
+  return (
+    <FullSelection
+      {...props}
+      collection={collection}
+      result={collection.data}
+    />
+  );
+}
+
+export default function ResultActions({
+  result,
+  graphic,
+  collected,
+}: Props & { collected?: SearchResult }) {
+  const [opened, open] = useState<SearchResult>();
+  return (
+    <>
+      {countData(result).total > 0 && (
+        <Button
+          size="sm"
+          onClick={() => open(result === opened ? undefined : result)}
+          aria-expanded={opened === result}
+        >
+          Share answer
+        </Button>
+      )}
+      {opened === result ? (
+        <PageSelection
+          result={collected ?? result}
+          originalPage={result}
+          graphic={graphic}
+          close={() => open(undefined)}
+        />
+      ) : (
+        <PageActions result={result} />
+      )}
+    </>
   );
 }

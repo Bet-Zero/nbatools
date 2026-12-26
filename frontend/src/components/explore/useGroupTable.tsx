@@ -1,0 +1,294 @@
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { SearchPage } from "../../api/search";
+import type { SearchResult } from "../../api/study";
+import { countData, isComplete } from "../../lib/collection";
+import { shownLog } from "../../lib/search";
+import {
+  canBrowseGroups,
+  groupNames,
+  groupPage,
+  orderedGroups,
+  type GroupSort,
+} from "../../lib/groupDisplay";
+import { pageSizes } from "../../hooks/preferences";
+import usePresentation from "../../hooks/usePresentation";
+import { normalize } from "../builder/inputs";
+import Icon from "./Icon";
+import RetryButton from "../RetryButton";
+import { useCollection } from "./collection";
+
+/** Study sorts already run before server pagination. Other grouped
+ * views use the same checked, serial collection as full exports. */
+export default function useGroupTable(
+  result: SearchResult,
+  onPage: (page: SearchPage) => void,
+  refresh: () => void,
+) {
+  const enabled = canBrowseGroups(result);
+  const source = useCollection(result, 0);
+  const { data, error, retryAt, more, cancel, changed } = source;
+  const [sort, order] = usePresentation<GroupSort | undefined>(
+    result,
+    "columnOrder",
+    undefined,
+  );
+  const [start, go] = usePresentation(result, "groupOffset", result.offset);
+  const [size, resize] = usePresentation(result, "groupSize", result.page_size);
+  const [find, locate] = usePresentation(result, "locate", "");
+  const [input, edit] = useState(find);
+  const [showSearch, toggle] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  function closeFind() {
+    edit("");
+    locate("");
+    toggle(false);
+    choose(0);
+    requestAnimationFrame(() => trigger.current?.focus());
+  }
+  const tools = useRef<HTMLDivElement>(null);
+  const reveal = useRef(false);
+  const [occurrence, choose] = usePresentation(result, "matchNumber", 0);
+  const [browse, expand] = useState(false);
+  const full = enabled && isComplete(data);
+  const pending = enabled && !full && !!(sort || find || browse);
+  const evidence = "view" in result && !!result.support;
+  const sorted = useMemo(() => orderedGroups(data, sort), [data, sort]);
+  const matches = useMemo(() => {
+    if (!find || !full) return [];
+    return groupNames(sorted).flatMap((label, i) =>
+      normalize(label).includes(find) ? [i] : [],
+    );
+  }, [sorted, find, full]);
+  const at = matches[occurrence];
+  // Locate the actual row, including on a 100-row page. Returning from
+  // its evidence already has its own focus and scroll restoration.
+  useLayoutEffect(() => {
+    if (!reveal.current || pending) return;
+    reveal.current = false;
+    if (at == null) return;
+    const row = tools.current
+      ?.closest(".researchEvidence")
+      ?.querySelector<HTMLElement>(
+        evidence ? 'article[aria-current="true"]' : 'tr[aria-current="true"]',
+      );
+    const focus = row?.querySelector<HTMLButtonElement>(
+      evidence ? ".boxLink" : "th button",
+    );
+    focus?.focus({ preventScroll: true });
+    (focus ?? row)?.scrollIntoView?.({ block: "center", inline: "nearest" });
+  });
+  const offset = at != null ? Math.floor(at / size) * size : start;
+  const current = useMemo(
+    () => (full ? groupPage(sorted, offset, size) : result),
+    [sorted, full, offset, size, result],
+  );
+  const total = countData(data).total;
+  const study = "view" in result;
+  const log = !study && !!shownLog(result);
+  function move(page: SearchPage) {
+    // Keep server sorting and link semantics for studies and ordinary paging.
+    if (!full || (study && result.order_by !== page.order_by)) {
+      onPage(page);
+      return;
+    }
+    locate("");
+    choose(0);
+    go(page.offset ?? 0);
+    resize(page.page_size ?? size);
+  }
+  function sortBy(column?: string, label = "") {
+    order(
+      column
+        ? {
+            column,
+            label,
+            ascending:
+              sort?.column === column ? !sort.ascending : column === "name",
+          }
+        : undefined,
+    );
+    go(0);
+    choose(0);
+    if (column && !full) more();
+  }
+  function stop() {
+    reveal.current = false;
+    cancel();
+    order(undefined);
+    expand(false);
+    locate("");
+    go(result.offset);
+  }
+  // A short answer needs no toolbar until someone sorts or searches.
+  // Keep the field and the match live when restoring the original order.
+  const searching = showSearch || !!(sort || input || find);
+  const findButton = enabled &&
+    !sort &&
+    (total > 10 || evidence || current.has_more || !!current.offset) && (
+      <button
+        type="button"
+        ref={trigger}
+        className="findGroup"
+        aria-label="Find in results"
+        aria-expanded={searching}
+        onClick={() => (searching ? closeFind() : toggle(true))}
+        disabled={pending}
+      >
+        <Icon name="search" size={15} /> <span>Find</span>
+      </button>
+    );
+  const showTools = searching || pending || (evidence && !full);
+  const pageSelector = enabled && !study && total > 10 && (
+    <label className="researchRows">
+      {size} rows <Icon name="down" size={13} />
+      <select
+        aria-label="Rows per page"
+        disabled={pending}
+        value={size}
+        onChange={(e) =>
+          move({
+            request: result.request,
+            generation: result.generation,
+            offset: 0,
+            page_size: Number(e.target.value),
+          })
+        }
+      >
+        {[...new Set([size, ...pageSizes])]
+          .sort((a, b) => a - b)
+          .map((n) => (
+            <option value={n} key={n}>
+              {n}
+            </option>
+          ))}
+      </select>
+    </label>
+  );
+  const controls = enabled && !!showTools && (
+    <div className="explore groupTools" ref={tools}>
+      <div className="spread">
+        {searching && (
+          <form
+            className="leaderFind"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const query = normalize(input);
+              reveal.current = !!query;
+              choose(
+                find === query && matches.length
+                  ? (occurrence + 1) % matches.length
+                  : 0,
+              );
+              locate(query);
+              if (!full && query) more();
+            }}
+          >
+            <input
+              type="search"
+              autoFocus={showSearch}
+              onKeyDown={(e) => {
+                if (!pending && e.key === "Escape") {
+                  e.preventDefault();
+                  closeFind();
+                }
+              }}
+              disabled={pending}
+              aria-label="Find in results"
+              placeholder="Find in results"
+              value={input}
+              onChange={(e) => {
+                edit(e.target.value);
+                if (!e.target.value.trim()) locate("");
+              }}
+            />
+            <button type="submit" disabled={!input.trim() || pending}>
+              {matches.length > 1 && find === normalize(input)
+                ? "Next match"
+                : "Find"}
+            </button>
+            {!pending && !sort && (
+              <button type="button" onClick={closeFind} aria-label="Close find">
+                <Icon name="clear" size={17} />
+              </button>
+            )}
+          </form>
+        )}
+        {evidence && !full && !pending && (
+          <button
+            type="button"
+            onClick={() => {
+              expand(true);
+              more();
+            }}
+          >
+            Load all {total} records
+          </button>
+        )}
+      </div>
+      {pending ? (
+        <div role={error ? "alert" : "status"}>
+          {error ||
+            "Checking the full result · " +
+              (data.offset ? 0 : countData(data).count) +
+              " of " +
+              total}
+          {changed ? (
+            <button onClick={refresh}>Run on latest data</button>
+          ) : error || !source.requested ? (
+            <RetryButton
+              until={retryAt}
+              onClick={() => more()}
+              label="Resume"
+            />
+          ) : null}
+          <button onClick={stop}>Cancel</button>
+        </div>
+      ) : (
+        <>
+          {find && (
+            <p role="status">
+              {matches.length
+                ? "Match " +
+                  (occurrence + 1) +
+                  " of " +
+                  matches.length +
+                  " · Row " +
+                  (at + 1) +
+                  " of " +
+                  total
+                : "No matches within these results."}
+            </p>
+          )}
+          {sort && (
+            <p role="status">
+              Sorted by {sort.label} ·{" "}
+              {sort.ascending ? "ascending" : "descending"}.{" "}
+              {!log && "Original ranks retained. "}Unknown values last.{" "}
+              <button onClick={() => sortBy()}>Restore order</button>
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+  return {
+    headerTools:
+      pageSelector || findButton ? (
+        <span className="researchActions">
+          {pageSelector}
+          {findButton}
+        </span>
+      ) : null,
+    controls,
+    full,
+    pending,
+    current,
+    collection: source,
+    selection: full ? sorted : data,
+    canonical: full ? data : result,
+    move,
+    highlight: at == null ? undefined : at - offset,
+    sorting:
+      enabled && !study ? { sort: full ? sort : undefined, sortBy } : undefined,
+  };
+}

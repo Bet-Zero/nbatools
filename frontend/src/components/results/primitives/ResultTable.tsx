@@ -1,3 +1,4 @@
+import WideTable from "../../explore/WideTable";
 import {
   Fragment,
   useState,
@@ -10,6 +11,8 @@ import styles from "./ResultTable.module.css";
 export type ResultTableAlignment = "left" | "right" | "center";
 
 export interface ResultTableColumn<Row> {
+  rowHeader?: boolean;
+  sort?: "ascending" | "descending" | "none";
   /** Stable key used to identify the column for highlight + react keys. */
   key: string;
   /** Source row keys represented by this visible column. Used by detail dedupe. */
@@ -42,6 +45,8 @@ export interface ResultTableFooterRow<Row> {
 }
 
 export interface ResultTableProps<Row> {
+  scrollOwner?: object;
+  highlightRow?: number;
   columns: ResultTableColumn<Row>[];
   rows: Row[];
   /** Row key extractor. Falls back to row index. */
@@ -119,6 +124,8 @@ function defaultMinWidth<Row>(
  * visual shape, use a different primitive.
  */
 export default function ResultTable<Row>({
+  scrollOwner,
+  highlightRow,
   columns,
   rows,
   getRowKey,
@@ -150,18 +157,19 @@ export default function ResultTable<Row>({
     isHeader: boolean,
   ) => {
     const isHighlighted = highlightKeys.has(column.key);
-    const Tag = isHeader ? "th" : "td";
+    const Tag = isHeader || column.rowHeader ? "th" : "td";
     return (
       <Tag
         key={column.key}
-        scope={isHeader ? "col" : undefined}
+        data-featured={isHighlighted || undefined}
+        scope={isHeader ? "col" : column.rowHeader ? "row" : undefined}
+        aria-sort={isHeader ? column.sort : undefined}
         className={joinClassNames(
           ALIGN_CLASS[column.align ?? (column.numeric ? "right" : "left")],
           column.numeric && styles.numeric,
           isHighlighted && styles.highlightCell,
           column.nowrap === false && styles.allowWrap,
-          column.mobilePriority === "secondary" &&
-            styles.mobileSecondaryColumn,
+          column.mobilePriority === "secondary" && styles.mobileSecondaryColumn,
           isHeader ? column.headerClassName : column.cellClassName,
           column.className,
         )}
@@ -175,12 +183,12 @@ export default function ResultTable<Row>({
 
   return (
     <div className={joinClassNames(styles.tableFrame, className)}>
-      <div
-        role="region"
-        aria-label={
+      <WideTable
+        owner={scrollOwner ?? rows}
+        focusable
+        label={
           ariaLabel ? `${ariaLabel} scroll area` : "Scrollable results table"
         }
-        tabIndex={0}
         className={styles.tableScroll}
       >
         <table className={styles.table} aria-label={ariaLabel}>
@@ -194,7 +202,7 @@ export default function ResultTable<Row>({
           <tbody>
             {visibleRows.map((row, rowIndex) => (
               <Fragment key={keyFor(row, rowIndex)}>
-                <tr>
+                <tr aria-current={rowIndex === highlightRow || undefined}>
                   {columns.map((column) =>
                     renderColumnCell(
                       column,
@@ -218,10 +226,7 @@ export default function ResultTable<Row>({
               {footerRows.map((footer) => (
                 <tr
                   key={footer.key}
-                  className={joinClassNames(
-                    styles.footerRow,
-                    footer.className,
-                  )}
+                  className={joinClassNames(styles.footerRow, footer.className)}
                 >
                   {columns.map((column, columnIndex) => {
                     const value =
@@ -235,7 +240,7 @@ export default function ResultTable<Row>({
             </tfoot>
           )}
         </table>
-      </div>
+      </WideTable>
       {capped && rowLimit && (
         <button
           type="button"

@@ -116,6 +116,7 @@ def test_math_uses_same_games_including_unequal_denominators(monkeypatch):
             dict(id="share", op="share", args=["total_pts", "total_team_pts"]),
             dict(id="ppm", op="per_minute", args=["total_pts", "total_minutes"]),
             dict(id="per36", op="product", args=["ppm", 36]),
+            dict(id="per48", op="product", args=[48, "ppm"]),
         ],
         having=[dict(column="categories", op="ge", value=3)],
         rank=dict(column="share", order="desc"),
@@ -128,11 +129,16 @@ def test_math_uses_same_games_including_unequal_denominators(monkeypatch):
         share=56 / 200,
         ppm=56 / 40,
         per36=50.4,
+        per48=67.2,
         fta_rate=9 / 30,
         median_pts=median([24, 32]),
         sd_pts=pstdev([24, 32]),
     ).items():
         assert t.values[k][0] == pytest.approx(v)
+    assert t.shape.columns["ppm"].unit == "PTS/min"
+    for minutes in (36, 48):
+        column = t.shape.columns[f"per{minutes}"]
+        assert column.unit == f"PTS/{minutes} min" and column.denominator == "total_minutes"
     assert set(t.records[0].game_id) == {"0000000001", "0000000002"}
 
 
@@ -970,6 +976,7 @@ def test_guaranteed_ranked_group_survives_summary_and_date_binding(monkeypatch):
     (row,) = result["rows"]
     assert row["evidence"]["value_ranges"]["avg_pts"] == [10, 12.5]
     assert row["evidence"]["value_ranges"]["games"] == [2, 3]
+    assert "boundary_date" not in row["context"]
     assert [r["game"]["pts"] for r in result["support"]["records"]] == [15, 10]
 
 
@@ -1302,3 +1309,452 @@ def test_one_expensive_reference_preserves_other_resolved_dates(monkeypatch):
     assert first["evidence"]["value_ranges"]["avg_pts"] == [25 / 3, 15]
     assert other["values"]["avg_pts"] == 20
     assert all(x["evidence"]["membership_complete"] for x in data["rows"])
+
+
+def test_combined_league_shot_accuracy_excludes_zero_attempts_only_from_denominator(monkeypatch):
+    from nbatools.interpretation import translate
+
+    frame = pd.concat(
+        [
+            boxes(1, [2, 18], fgm=[1, 9], fga=[2, 10]),
+            boxes(2, [0], fgm=[0], fga=[5]),
+            boxes(3, [0], fgm=[0], fga=[0]),
+        ]
+    )
+    request = translate("FG% vs league average in 2023-24")
+    table = run(monkeypatch, frame, *request.stages).tables["relative"]
+    assert list(table.values["baseline.average"]) == pytest.approx([10 / 17] * 3)
+    assert list(table.values["baseline.total_fga"]) == [17] * 3
+    assert table.values["sample.fg_pct"][0] == pytest.approx(10 / 12)
+    assert table.values["sample.fg_pct"][1] == 0
+    assert pd.isna(table.values["sample.fg_pct"][2])
+    assert table.values["delta"][0] == pytest.approx(100 * (10 / 12 - 10 / 17))
+    assert table.values["delta"][1] == pytest.approx(-100 * 10 / 17)
+    assert pd.isna(table.values["delta"][2])
+    assert table.shape.columns["delta"].unit == "percentage points"
+
+
+def test_study_display_sort_keeps_analytical_ties_and_canonical_drill_indices(monkeypatch):
+    from nbatools.engine.page import Page
+    from nbatools.engine.study.result import render
+
+    frame = pd.concat(
+        [
+            boxes(11, [22], fgm=0, fga=0),
+            boxes(13, [20], fgm=2, fga=5),
+            boxes(12, [20], fgm=3, fga=6),
+            boxes(14, [20], fgm=4, fga=8),
+            boxes(15, [19], fgm=6, fga=6),
+        ]
+    )
+    q = sample(
+        measures=["avg_pts", "fg_pct"],
+        by=["player"],
+        rank={"column": "avg_pts", "order": "desc", "top": 2},
+    )
+    data = run(monkeypatch, frame, q)
+    canonical = render(data, generation="current")
+    assert [x["keys"]["player"] for x in canonical["rows"]] == [11, 12, 13, 14]
+    for order, expected in [("-fg_pct", [12, 14, 13, 11]), ("fg_pct", [13, 12, 14, 11])]:
+        for idx, who in enumerate(expected):
+            page = Page(
+                request=data.request, generation="current", order_by=order, offset=idx, page_size=1
+            )
+            result = render(
+                data, generation="current", order_by=page.order_by, offset=idx, page_size=1
+            )
+            (row,) = result["rows"]
+            assert row["rank"] == (1 if who == 11 else 2)
+            assert row["keys"]["player"] == who
+            assert result["order_by"] == order and result["group_count"] == 4
+            assert result["leaders"] == canonical["rows"][:1]
+            assert result["has_more"] == (idx < 3)
+            log = render(data, generation="current", drill=row["drill_index"])
+            assert log["support"]["records"][0]["game"]["player_id"] == who
+    assert render(data, generation="current") == canonical
+    for options in (
+        {"order_by": "avg_pts"},
+        {"order_by": "fg_pct", "generation": "current", "drill": 0},
+        {"order_by": "--fg_pct", "generation": "current"},
+        {"order_by": "not_a_measure", "generation": "current"},
+    ):
+        with pytest.raises(ValidationError):
+            Page(request=data.request, **options)
+
+
+def test_study_sort_does_not_order_by_one_possible_history(monkeypatch):
+    from nbatools.engine.study.result import render
+
+    disputed = boxes(1, [20, 35, 10, 1, 0, 30, 8, 12])
+    disputed.loc[1, "participation"] = "unknown"
+    study = run(monkeypatch, pd.concat([disputed, boxes(2, [61, 5, 5])]), *_crossing(60))
+    for order in ("avg_pts", "-avg_pts"):
+        known, unknown = render(study, generation="test", order_by=order)["rows"]
+        assert known["values"]["avg_pts"] == 5
+        assert unknown["values"]["avg_pts"] is None
+        assert unknown["evidence"]["value_ranges"]["avg_pts"] == [10, 10.2]
+
+
+def test_player_history_cache_is_scoped_and_copied(monkeypatch):
+    from contextlib import nullcontext
+
+    from nbatools.data.dataframe_cache import BoundedDataFrameCache
+
+    cache = BoundedDataFrameCache(max_entries=3, max_bytes=100_000)
+    monkeypatch.setattr(player_games, "FRAME_CACHE", cache)
+    monkeypatch.setattr(player_games, "data_generation_context", nullcontext)
+    generation = "first"
+    monkeypatch.setattr(player_games, "data_source_cache_key", lambda: generation)
+    loads = []
+
+    def load(request, *, source_fields, retain_seasons=True, **kwargs):
+        loads.append((generation, source_fields, retain_seasons))
+        data = boxes(3, [14, 13])
+        data.loc[1, "participation"] = "unknown"
+        part = PlayerSeason(generation, date(2024, 3, 5), data, True, "partial clocks")
+        return player_games.GameSource(part, data, None, ("keep evidence",))
+
+    monkeypatch.setattr(player_games, "_execute", load)
+    stage = StudyRequest(
+        version="2", stages=[sample(season="2003-04", end_season=SEASON, player_ids=[3])]
+    ).stages[0]
+    q = stage.read_request()
+    first = player_games.read_games(q, {"pts"})
+    first.season.rows.loc[0, "pts"] = 19
+    second = player_games.read_games(q, {"pts"})
+    assert second.players.pts.tolist() == [14, 13]
+    assert second.season.rows.participation.tolist() == ["played", "unknown"]
+    assert second.season.cutoff == date(2024, 3, 5) and second.season.ongoing
+    assert second.season.clock_note == "partial clocks" and second.notes == ("keep evidence",)
+    assert loads == [("first", {"pts"}, False)]
+    player_games.read_games(q, {"age"})
+    generation = "second"
+    assert player_games.read_games(q, {"pts"}).season.generation == "second"
+    player_games.read_games(q.model_copy(update={"player_ids": (4,)}), {"pts"})
+    assert len(loads) == 4 and cache.info().evictions == 1
+    filtered = stage.model_dump() | {"steps": [dict(player_id=4, state="missed")]}
+    request = StudyRequest(version="2", stages=[filtered]).stages[0].read_request()
+    for _ in range(2):
+        player_games.read_games(request, {"pts"})
+    assert len(loads) == 6 and loads[-1][2]
+
+
+def test_game_level_or_counts_both_hits_once(monkeypatch):
+    from nbatools.interpretation import translate
+
+    games = boxes(8, [15, 23, 28, 19], ast=[10, 3, 8, 4])
+    for connector, expected in (("or", 3), ("and", 1)):
+        q = translate(
+            f"How often did Lee score 20+ points {connector} have 7+ assists in {SEASON}",
+            resolver={"lee": 8}.get,
+        )
+        v = run(monkeypatch, games, *q.stages).tables["frequency"].values
+        assert v["matching_games"].tolist() == [expected]
+        assert v["eligible_games"].tolist() == [4] and v["hit_rate"].tolist() == [expected / 4]
+
+
+def test_age_cut_on_birthday_and_missing_evidence(monkeypatch):
+    from nbatools.data.player_games import CoverageGap
+    from nbatools.engine.study import history
+    from nbatools.interpretation import translate
+
+    frame = boxes(3, [21, 24, 0])
+    stage = translate("Players under 22 averaging 18 points 2023-24").stages[0]
+    roster = pd.DataFrame(dict(season=SEASON, player_id=[3], birth_date=["2002-01-03"]))
+    monkeypatch.setattr(history, "read_csv", lambda _: roster)
+    result = run(monkeypatch, frame, stage).tables[stage.name]
+    assert result.values["avg_pts"][result.order].tolist() == [22.5]
+    monkeypatch.setattr(history, "read_csv", lambda _: pd.DataFrame())
+    with pytest.raises(CoverageGap, match="birth"):
+        run(monkeypatch, frame, stage)
+
+
+def test_box_counts_add_only_with_the_same_basis(monkeypatch):
+    from nbatools.engine.study.schema import compile_stages
+
+    frame = boxes(4, [12, 19], ast=[10, 2], reb=[3, 5])
+    for prefix, unit, expected in (
+        ("avg_", "(PTS+REB+AST)/G", 25.5),
+        ("total_", "PTS+REB+AST", 51),
+    ):
+        a, b, c = [prefix + stat for stat in ("pts", "reb", "ast")]
+        stage = sample(
+            measures=[a, b, c],
+            compute=[
+                dict(id="pair", op="sum", args=[a, b]),
+                dict(id="pra", op="sum", args=["pair", c]),
+            ],
+        )
+        definition = StudyRequest(version="2", stages=[stage])
+        assert compile_stages(definition)["base"].columns["pra"].unit == unit
+        t = run(monkeypatch, frame, stage).tables["base"]
+        assert t.values["pra"].tolist() == [expected]
+    for terms in (["avg_pts", "total_reb"], ["avg_pts", "avg_minutes"], ["ft_pct", "fg_pct"]):
+        with pytest.raises(ValidationError, match="like units"):
+            StudyRequest(
+                version="2",
+                stages=[sample(measures=terms, compute=[dict(id="mix", op="sum", args=terms)])],
+            )
+
+
+def test_named_ratings_validate_full_player_sample_before_using_snapshot(monkeypatch):
+    from nbatools.data import player_games as data_games
+    from nbatools.data import ratings
+    from nbatools.data.player_games import CoverageGap
+    from nbatools.engine.study.result import render_row
+
+    day = date(2024, 1, 2)
+    rows = boxes(7, [20, 30], team_id=[10, 30])
+    snapshot = pd.DataFrame(
+        [
+            dict(
+                season=SEASON,
+                season_type=REG,
+                as_of_date=day.isoformat(),
+                player_id=7,
+                games_played=2,
+                net_rating=-1.2,
+                off_rating=113.4,
+                def_rating=114.6,
+            )
+        ]
+    )
+    part = PlayerSeason("closed", day, rows, False)
+    monkeypatch.setattr(data_games, "load_player_season", lambda *args: part)
+    monkeypatch.setattr(ratings, "read_csv", lambda *args: snapshot)
+    stage = dict(
+        kind="ratings",
+        name="full",
+        season=SEASON,
+        season_type=REG,
+        player_ids=[7],
+        measures=["net_rating"],
+    )
+    query = StudyRequest(version="2", stages=[stage])
+    result = render_row(evaluate(query, inspect=True), "full", 0)
+    assert result["keys"] == {"player": 7, "season": SEASON}
+    assert result["values"] == {"net_rating": -1.2}
+    assert result["context"]["games_played"] == 2
+    for changes in [dict(measures=["pace"]), dict(player_ids=[7, 7]), dict(steps=[dict(wl="W")])]:
+        with pytest.raises(ValidationError):
+            StudyRequest(version="2", stages=[stage | changes])
+    valid = snapshot
+    for snapshot in [
+        valid.assign(season_type=POST),
+        valid.assign(games_played=1),
+        valid.assign(player_id=4),
+        valid.assign(as_of_date="2024-01-01"),
+        pd.concat([valid, valid]),
+    ]:
+        with pytest.raises(CoverageGap):
+            evaluate(query, inspect=False)
+    snapshot = valid
+    part = PlayerSeason("open", day, rows, True)
+    with pytest.raises(CoverageGap, match="completed"):
+        evaluate(query, inspect=False)
+    part = PlayerSeason("closed", day, rows.assign(participation=["played", "unknown"]), False)
+    with pytest.raises(CoverageGap, match="appearances"):
+        evaluate(query, inspect=False)
+
+
+def test_empty_scalar_counts_are_opt_in_and_preserve_uncertain_eligibility(monkeypatch):
+    from nbatools.engine.study.result import render
+
+    summary = dict(
+        kind="summary",
+        name="counted",
+        source="base",
+        by=[],
+        metrics=[dict(id="players", op="distinct", column="player")],
+    )
+    players = sample(having=[dict(column="avg_pts", op="ge", value=25)])
+    frame = boxes(2, [10, 60])
+
+    def output(stage):
+        return render(run(monkeypatch, frame, players, stage), generation="test")["rows"]
+
+    empty = summary | dict(count_empty=True)
+    assert output(empty)[0]["values"] == {"players": 1}
+    frame.loc[1, "pts"] = 15
+    assert output(summary) == []
+    assert output(empty)[0]["values"] == {"players": 0}
+    frame.loc[1, ["pts", "participation"]] = [60, "unknown"]
+    (row,) = output(empty)
+    assert row["values"]["players"] is None
+    assert row["evidence"]["value_ranges"]["players"] == [0, 1]
+    for change in [
+        dict(by=["player"]),
+        dict(metrics=[dict(id="points", op="mean", column="avg_pts")]),
+    ]:
+        with pytest.raises(ValidationError, match="ungrouped count"):
+            StudyRequest(version="2", stages=[players, empty | change])
+
+
+def test_prior_birth_date_does_not_imply_roster_or_complete_field(monkeypatch):
+    from nbatools.data.player_games import CoverageGap
+    from nbatools.engine.study import history
+    from nbatools.engine.study.result import render
+    from nbatools.interpretation import translate
+
+    frame = pd.concat([boxes(3, [22, 25]), boxes(4, [30, 28])])
+    stage = translate("Players under 23 averaging 22 points 2023-24").stages[0]
+    old = "raw/rosters/2022-23.csv"
+
+    def source(path):
+        if path != old:
+            raise ValueError("Not verified")
+        return pd.DataFrame(dict(season="2022-23", player_id=[3], birth_date=["2002-01-03"]))
+
+    monkeypatch.setattr(history, "read_csv", source)
+    monkeypatch.setattr(history, "inventory", lambda: {old: None})
+    result = render(run(monkeypatch, frame, stage), generation="test")
+    (row,) = result["rows"]
+    assert row["keys"]["player"] == 3 and row["values"]["avg_pts"] == 23.5
+    assert row["rank"] is None and not result["complete"]
+    assert result["withheld"][0]["keys"]["player"] == 4
+    # A failed integrity check on a file that should be present must not
+    # trigger the fallback for missing records.
+    monkeypatch.setattr(history, "inventory", lambda: {old: None, "raw/rosters/2023-24.csv": None})
+    with pytest.raises(CoverageGap, match="birth"):
+        run(monkeypatch, frame, stage)
+
+
+def test_game_age_extremes_rank_days_not_integer_years(monkeypatch):
+    from nbatools.engine.study import history
+    from nbatools.engine.study.result import render
+    from nbatools.interpretation import translate
+
+    frame = pd.concat([boxes(3, [28]), boxes(8, [32])])
+    births = pd.Series({3: pd.Timestamp("1999-01-02"), 8: pd.Timestamp("1999-01-03")})
+    monkeypatch.setattr(history, "_births", lambda *args: births)
+    for direction, player in [("youngest", 8), ("oldest", 3)]:
+        request = translate(f"{direction} player to score 25 in 2023-24")
+        data = render(run(monkeypatch, frame, *request.stages), generation="test")
+        (row,) = data["rows"]
+        assert row["keys"]["player"] == player
+        assert row["values"]["avg_age"] == 24
+        assert row["values"]["age_days"] == (pd.Timestamp("2024-01-01") - births[player]).days
+        assert row["rank"] == 1
+
+
+def test_debut_floor_only_needs_start_evidence_and_possible_window(monkeypatch):
+    from nbatools.data import basketball
+    from nbatools.engine.study.result import render
+
+    request = sample(
+        measures=["total_pts"],
+        window=dict(mode="first", size=3, reset="career"),
+        having=[dict(column="games", op="eq", value=3)],
+    )
+    first = boxes(2, [3, 4, 7] + [100] * 12)
+    first.loc[3:, "participation"] = "unknown"
+    first.loc[1:, "season"] = "2024-25"
+    first.loc[1:, "game_date"] = pd.date_range("2024-10-22", periods=len(first) - 1)
+    short = boxes(9, [40, 40], season="2024-25")
+    called = []
+
+    def load(frame, season, kind, fields):
+        called.append((season, frame.player_id.tolist()))
+        return frame.assign(rookie="yes"), []
+
+    monkeypatch.setattr(basketball, "attach", load)
+    result = render(run(monkeypatch, pd.concat([first, short]), request), generation="test")
+    assert called == [(SEASON, [2])]
+    (row,) = result["rows"]
+    assert row["values"]["total_pts"] == 14 and result["complete"]
+    assert render(run(monkeypatch, short, request), generation="test")["rows"] == []
+    # Count even a disputed slot toward the upper bound on eligibility.
+    disputed = boxes(1, [3, 4, 5, 6], rookie="yes")
+    disputed.loc[1, "participation"] = "unknown"
+    (row,) = render(run(monkeypatch, disputed, request), generation="test")["rows"]
+    assert row["values"]["total_pts"] is None
+    assert row["evidence"]["value_ranges"]["total_pts"] == [12, 14]
+
+
+def test_focus_after_rank_keeps_all_tied_peers_and_drills(monkeypatch):
+    from nbatools.engine.study.result import render
+
+    frame = pd.concat([boxes(i, [n, n]) for i, n in enumerate((18, 22, 18, 13), 1)])
+    stage = sample(rank=dict(column="avg_pts", order="desc", focus_id=3))
+    study = run(monkeypatch, frame, stage)
+    page = render(study, generation="controlled", page_size=1)
+    assert page["group_count"] == 1 and page["stages"][0]["inputs"] == 4
+    (row,) = page["rows"]
+    assert row["rank"] == row["tied"] == 2 and row["keys"]["player"] == 3
+    assert not page.get("leaders") and not page["has_more"]
+    drill = render(study, generation="controlled", drill=0)
+    assert {r["game"]["player_id"] for r in drill["support"]["records"]} == {3}
+    for conflict in (dict(player_ids=[3]), dict(by=["player", "team"])):
+        with pytest.raises(ValidationError, match="Focus one"):
+            run(monkeypatch, frame, stage | conflict)
+    with pytest.raises(ValidationError, match="Focus one"):
+        run(monkeypatch, frame, stage, dict(kind="derive", name="more", source="base"))
+
+
+@pytest.mark.parametrize("disputed", [2, 35])
+def test_component_shares_reuse_the_same_count_in_the_denominator(monkeypatch, disputed):
+    """Both enumerated samples and compressed bounds must fit the same arithmetic."""
+    from nbatools.engine.study.result import render
+
+    def counting(name, kind, confirmed):
+        frame = boxes(
+            2,
+            [10] * (confirmed + disputed),
+            participation=["played"] * confirmed + ["unknown"] * disputed,
+        )
+        games = sample(name + "_games", kind, measures=["games"], by=["player", "game"])
+        count = dict(
+            kind="summary",
+            name=name,
+            source=games["name"],
+            by=[],
+            metrics=[dict(id="n", op="count")],
+            count_empty=True,
+            compute=[dict(id="plus", op="sum", args=[3, "n"])],
+        )
+        return frame, games, count
+
+    a, regular, first = counting("reg", REG, 8)
+    b, playoffs, second = counting("post", POST, 22)
+    pair = dict(
+        kind="match",
+        name="pair",
+        left="reg",
+        right="post",
+        on=[],
+        compute=[
+            dict(id="total", op="sum", args=["reg.n", "post.n"]),
+            dict(id="same", op="sum", args=["reg.n", "reg.n"]),
+            dict(id="part", op="share", args=["reg.n", "total"]),
+            dict(id="half", op="share", args=["reg.n", "same"]),
+            dict(id="independent", op="share", args=["reg.n", "post.n"]),
+            dict(id="prior", op="ratio", args=["reg.n", "reg.plus"]),
+        ],
+    )
+    following = dict(
+        kind="derive",
+        name="fractions",
+        source="pair",
+        compute=[
+            dict(id="rest", op="share", args=["post.n", "total"]),
+            dict(id="scaled", op="product", args=["part", 3]),
+        ],
+    )
+    study = run(monkeypatch, {REG: a, POST: b}, regular, first, playoffs, second, pair, following)
+    result = render(study, generation="test")
+    (row,) = result["rows"]
+    assert row["values"]["half"] == 0.5
+    assert not result["complete"]
+    counts = [(8 + i, 22 + j) for i in range(disputed + 1) for j in range(disputed + 1)]
+    for key, reference in {
+        "part": [Fraction(x, x + y) for x, y in counts],
+        "rest": [Fraction(y, x + y) for x, y in counts],
+        "independent": [Fraction(x, y) for x, y in counts],
+        "prior": [Fraction(x, x + 3) for x, _ in counts],
+        "scaled": [Fraction(3 * x, x + y) for x, y in counts],
+    }.items():
+        assert row["values"][key] is None
+        assert row["evidence"]["value_ranges"][key] == [
+            float(min(reference)),
+            float(max(reference)),
+        ]

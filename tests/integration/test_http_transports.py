@@ -376,6 +376,8 @@ def test_operational_endpoints_remain_available(path):
         assert structured["method"] == operations["query"]["method"] == "POST"
         assert set(structured["identities"]) == {"season", "season_type"}
         assert structured["page"]["page_size"]["maximum"] == 50
+        assert structured["page"]["pair_logs"]["default"] is False
+        assert operations["query"]["optional"]["page_size"] == structured["page"]["page_size"]
         assert structured["limits"] == dict(
             bytes=8192, depth=12, object_members=192, array_items=128
         )
@@ -496,6 +498,14 @@ def test_ui_assets_in_local_server(tmp_path, monkeypatch, filename):
     assert response.text == "<svg/>"
 
 
+def test_bundled_type_and_license_content_types(tmp_path):
+    from nbatools.http.api_ui import ui_asset_response
+
+    for file, mime in [("face.woff2", "font/woff2"), ("OFL.txt", "text/plain; charset=utf-8")]:
+        (tmp_path / file).write_bytes(b"example")
+        assert ui_asset_response(file, tmp_path) == (200, b"example", mime)
+
+
 def both(path, body, status=200):
     response = CLIENT.post(path, json=body)
     handler = _new_vercel_handler(path, method="POST")
@@ -511,6 +521,89 @@ def both(path, body, status=200):
         payload.pop("request_id", None)
     assert hosted == local
     return local
+
+
+@pytest.mark.needs_data
+def test_box_scope_and_batch_limits_across_transports(restored_data, monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    scope = dict(
+        game_id="0022500003",
+        season="2025-26",
+        season_type="Regular Season",
+        generation=restored_data.name,
+    )
+    path = "/structured-query"
+    nearby = ["0022500622", "0022500726"]
+    response = both(path, {"box": scope | {"nearby": nearby}})
+    assert response["box"]["game_id"] == scope["game_id"]
+    assert [b["game_id"] for b in response["nearby"]] == nearby
+    for changes in (
+        dict(nearby=nearby * 2),
+        dict(nearby=["0022500622", "0022500003"]),
+        dict(nearby=nearby, include_inactive=True),
+        dict(nearby=["../../file"]),
+        dict(nearby=[22500622]),
+    ):
+        assert both(path, {"box": scope | changes}, 422)["error"] == "validation_error"
+    assert both(path, {"box": scope | {"generation": "old"}}, 409)["error"] == "generation_changed"
+
+
+@pytest.mark.needs_data
+def test_paired_drill_is_one_bounded_page_across_adapters(restored_data, monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    path = "/structured-query"
+    query = "Maxey PPG w/o Embiid in wins in 2025-26"
+    summary = both("/query", {"query": query})["result"]
+    sides = [summary, summary["counterpart"]]
+    base = dict(generation=restored_data.name, drill=0, page_size=38, pair_logs=True)
+    for first, other in [sides, sides[::-1]]:
+        page = base | dict(request=first["request"])
+        pair = both(path, page)["result"]
+        assert pair["counterpart"]["page_size"] == 38 - len(pair["rows"][0]["value"])
+        assert "counterpart" not in pair["counterpart"]
+        for log, expected in [(pair, first), (pair["counterpart"], other)]:
+            assert log["generation"] == restored_data.name
+            assert log["cutoff"] == summary["cutoff"]
+            assert log["request"] == expected["request"] and not log["has_more"]
+            games = log["rows"][0]["value"]
+            assert [g["game_id"] for g in games] == expected["rows"][0]["game_ids"]
+            # Independent sums from the season's player and team CSVs.
+            assert (len(games), sum(g["pts"] for g in games), sum(g["ast"] for g in games)) == (
+                (16, 479, 101) if expected is summary else (22, 671, 161)
+            )
+        assert "counterpart" not in both(path, page | dict(page_size=37))["result"]
+    assert "counterpart" not in both(path, page | dict(pair_logs=False))["result"]
+    assert both(path, page | dict(generation="old"), 409)["error"] == "generation_changed"
+
+
+def test_paired_log_validation(monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    request = dict(
+        season="2025-26",
+        season_type="Regular Season",
+        player_ids=[3],
+        metric="pts",
+        calculation="average",
+        steps=[dict(player_id=12, state="without")],
+    )
+    page = dict(generation="pinned", drill=0, request=request, pair_logs=True)
+    for change in (
+        dict(offset=1),
+        dict(drill=1),
+        dict(drill=None),
+        dict(generation=None),
+        dict(pair_logs="yes"),
+        dict(pair_logs=1),
+        dict(request=request | dict(steps=[])),
+        dict(request=request | dict(player_ids=[3, 4])),
+    ):
+        assert both("/structured-query", page | change, 422)["error"] == "validation_error"
 
 
 def test_search_budgets_and_strict_ids():
@@ -699,6 +792,10 @@ def test_builder_identity_directory(monkeypatch):
         "/structured-query", {"identities": {"season": "2025-26", "season_type": "Regular Season"}}
     )
     assert len(result["teams"]) == 30 and len(result["players"]) == 582
+    assert "PHI" in result["split_options"]
+    for team, choices in result["split_options"].items():
+        assert 1 <= len(choices) <= 3
+        assert all(team in result["clubs"][str(pid)] for pid in choices)
     assert {"id": 1629029, "name": "Luka Dončić"} in result["players"]
     assert {"id": 1610612747, "name": "Los Angeles Lakers", "abbr": "LAL"} in result["teams"]
 
@@ -1108,3 +1205,207 @@ def test_unsupported_passer_denominator_has_a_safe_explanation(monkeypatch):
         result = both("/structured-query", dict(version="2", stages=[scope]), 422)
         assert result["error"] == "unsupported"
         assert "Misses have no credited passer" in result["detail"] and "points" in result["detail"]
+
+
+def test_safe_wording_failure_distinct_from_clarification_and_calculation(monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    question = "Who scored the most points in 2025-26 with dunk touchdowns?"
+    for endpoint, message in [
+        ("/query", {"query": question}),
+        ("/structured-query", {"interpret": question}),
+    ]:
+        issue = both(endpoint, message, 422)
+        assert issue["error"] == "unsupported"
+        assert issue["problem"] == {"kind": "wording", "clause": "dunk touchdowns"}
+        assert "result" not in issue
+    choice = both("/query", {"query": "Best shooter in 2024-25"}, 422)
+    assert choice["problem"] == {"kind": "choice"}
+
+
+def test_presentation_size_cannot_bypass_engine_limits(monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    for size in (None, 0, True, -1, 51, 100, "25", 25.5):
+        payload = both("/query", {"query": "Maxey stats", "page_size": size}, 422)
+        assert payload["error"] == "validation_error"
+
+
+@pytest.mark.needs_data
+def test_english_presentation_sizes_preserve_legacy_ordinals_and_ties(monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    question = {
+        "query": "Who averaged the most points in wins with at least five assists "
+        "in 2025-26, minimum ten such games?"
+    }
+    legacy = both("/query", question)["result"]
+    assert legacy["page_size"] == len(legacy["rows"]) == 20
+    for n in (10, 25, 50):
+        result = both("/query", {**question, "page_size": n})["result"]
+        direct = both("/structured-query", {"request": legacy["request"], "page_size": n})["result"]
+        assert result["group_count"] == direct["group_count"] == legacy["group_count"]
+        assert result["page_size"] == len(result["rows"]) == n
+        assert result["rows"] == direct["rows"]
+        assert result["rows"][:20] == legacy["rows"][:n]
+
+
+@pytest.mark.needs_data
+def test_study_display_order_is_a_checked_continuation_across_adapters(monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    base = both("/query", {"query": "Top 6 in median points in 2025-26", "page_size": 10})["result"]
+    page = dict(
+        request=base["request"], generation=base["generation"], order_by="-games", page_size=2
+    )
+    data = both("/structured-query", page)["result"]
+    expected = sorted(range(len(base["rows"])), key=lambda i: -base["rows"][i]["values"]["games"])
+    assert [x["drill_index"] for x in data["rows"]] == expected[:2]
+    assert data["rows"][0]["keys"] == base["rows"][expected[0]]["keys"]
+    assert data["leaders"][0] == base["rows"][0]
+    for invalid in ({"order_by": "avg_ast"}, {"drill": 0}, {"generation": None}):
+        assert both("/structured-query", page | invalid, 422)["error"] == "validation_error"
+
+
+def test_ambiguity_names_the_affected_phrase_without_making_it_a_removable_clause(monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+    from nbatools.interpretation.language import PlayerChoice
+
+    def ambiguous(query):
+        raise PlayerChoice("lee", "Choose a player.", needs_id=True)
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    monkeypatch.setattr("nbatools.interpretation.interpret", ambiguous)
+    for path, key in (("/query", "query"), ("/structured-query", "interpret")):
+        issue = both(path, {key: "Baker vs Lee PPG in wins"}, 422)
+        assert issue["problem"] == {"kind": "choice", "clause": "lee", "resolve_as": "player_id"}
+
+
+@pytest.mark.needs_data
+def test_choose_between_same_named_players_in_english(monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    question = "Marcus Williams PPG in 2007–08"
+    issue = both("/query", dict(query=question), 422)
+    assert issue["problem"] == {
+        "kind": "choice",
+        "clause": "marcus williams",
+        "resolve_as": "player_id",
+    }
+    games = []
+    for pid, teams in ((200766, ["NJN"]), (201173, ["LAC", "SAS"])):
+        query = question.replace("Marcus Williams", f"player #{pid}")
+        result = both("/query", dict(query=query))["result"]
+        assert result["request"]["player_ids"] == [pid]
+        (row,) = result["rows"]
+        assert sorted(row["team_abbrs"]) == teams
+        assert row["sample"]["average"] == row["sample"]["total"] / row["sample"]["games"]
+        games.append(set(row["game_ids"]))
+    assert all(games) and games[0] != games[1]
+
+
+def test_contextual_preview_uses_validated_previous_request_on_both_transports(monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    path = "/structured-query"
+    original = both(path, {"interpret": "Player ID 2544 APG in home wins 2025-26"})["request"]
+    preview = both(path, {"interpret": "Against the Celtics", "previous": original})
+    assert preview["request"] == original | {"opponent_ids": [1610612738]}
+    assert "result" not in preview
+    changed = both(path, {"interpret": "When he scored 30+", "previous": preview["request"]})
+    assert changed["request"]["steps"] == [*original["steps"], {"stat": "pts", "min_value": 30}]
+    assert changed["request"]["opponent_ids"] == [1610612738]
+    assert (
+        both(path, {"interpret": "By month", "previous": {"query": "invalid"}}, 422)["error"]
+        == "validation_error"
+    )
+    unknown = both(path, {"interpret": "When he was 100% healthy", "previous": original}, 422)
+    assert unknown["error"] == "unsupported" and unknown["problem"]["kind"] == "operation"
+    ambiguous = both(
+        path,
+        {"interpret": "Against the Lakers", "previous": original | {"team_ids": [1610612747]}},
+        422,
+    )
+    assert ambiguous["error"] == "clarification" and ambiguous["problem"]["kind"] == "choice"
+
+
+@pytest.mark.needs_data
+@pytest.mark.parametrize(("side", "other"), [("with", "without"), ("without", "with")])
+def test_signed_split_round_trip_on_both_transports(restored_data, monkeypatch, side, other):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    path = "/structured-query"
+    ordinary = both(path, {"interpret": "Maxey PPG with and without Embiid in 2025-26 wins"})
+    original = ordinary["request"]
+    assert "split_difference" not in original
+    assert (
+        both(path, {"previous": original, "interpret": "How much more?"}, 422)["error"]
+        == "clarification"
+    )
+    question = (
+        f"How many more points per game did Tyrese Maxey average {side} Joel Embiid "
+        f"than {other} him in 2025–26 regular-season wins?"
+    )
+    request = original | {"split_difference": f"{side}_minus_{other}"}
+    preview = both(path, {"interpret": question})
+    assert preview["generation"] == restored_data.name
+    assert preview["request"] == request and "result" not in preview
+    edit = both(path, {"previous": original, "interpret": f"How much more {side} him?"})
+    assert edit["request"] == request
+    result = both("/query", {"query": question})["result"]
+    assert result["request"] == request and result["complete"]
+    assert [r["group"]["presence"] for r in result["rows"]] == ["with", "without"]
+    assert result["differences"]["primary"] == 671 / 22 - 479 / 16
+    assert both(path, request)["result"] == result
+    short = both(
+        path, {"interpret": "How much more did Maxey average with Embiid in 2025–26 wins?"}
+    )
+    assert "Average interpreted as points per game." in short["notes"]
+    assert short["request"] == original | {"split_difference": "with_minus_without"}
+
+
+@pytest.mark.needs_data
+def test_signed_split_drills_and_validation_on_both_transports(restored_data, monkeypatch):
+    from nbatools.http.admission_control import AdmissionController
+
+    monkeypatch.setattr("nbatools.http.api_handlers.ADMISSION_CONTROLLER", AdmissionController())
+    path = "/structured-query"
+    original = dict(
+        season="2025-26",
+        season_type="Regular Season",
+        subject="player",
+        player_ids=[1630178],
+        split_by_player=203954,
+        metric="pts",
+        calculation="average",
+        group_by="player",
+        minimum=1,
+        rank=None,
+        steps=[{"wl": "W"}],
+    )
+    request = original | {"split_difference": "without_minus_with"}
+    page = dict(request=request, generation=restored_data.name)
+    for source in (original, request):
+        detail = both(path, dict(page, request=source, drill=1))["result"]
+        assert detail["request"] == source and "differences" not in detail
+        assert detail["rows"][0]["group"]["presence"] == "without"
+        assert len(detail["rows"][0]["value"]) == 16
+    first = both(path, dict(page, page_size=1))["result"]
+    assert first["has_more"] and "differences" not in first
+    assert both(path, dict(page, generation="stale"), 409)["error"] == "generation_changed"
+    for invalid in (
+        dict(page, page_size=51),
+        dict(page, pair_logs=True, drill=0),
+        dict(request=request, drill=1),
+        dict(request=request, offset=1),
+        request | {"split_difference": "reverse"},
+        {"previous": request | {"split_by_player": None}, "interpret": "in losses"},
+    ):
+        assert both(path, invalid, 422)["error"] == "validation_error"

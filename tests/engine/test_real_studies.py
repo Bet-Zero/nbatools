@@ -4,6 +4,7 @@ import csv
 from collections import defaultdict
 from fractions import Fraction
 from pathlib import Path
+from statistics import median, pstdev
 
 import pytest
 
@@ -22,6 +23,45 @@ def raw(root, table, season="2023-24", kind="regular_season"):
 
 def total(rows, key):
     return sum(int(r[key]) for r in rows)
+
+
+def test_parenthesized_player_averages_and_explicit_game_floor(restored_data):
+    games = defaultdict(list)
+    for r in raw(restored_data, "player_game_stats", "2025-26"):
+        games[int(r["player_id"])].append(r)
+    left, right, either = set(), set(), set()
+    for pid, rows in games.items():
+        if len(rows) < 50:
+            continue
+        short = max(50, sum(float(r["minutes"]) > 0 for r in rows))
+        pts, reb = total(rows, "pts"), total(rows, "reb")
+        if pts < 25 * short and reb < 10 * short:
+            continue
+        assert len(rows) == short and total(rows, "fga") > 0
+        scores, boards = pts >= 25 * len(rows), reb >= 10 * len(rows)
+        shooting = total(rows, "fgm") * 2 >= total(rows, "fga")
+        if scores or (boards and shooting):
+            left.add(pid)
+        if (scores or boards) and shooting:
+            right.add(pid)
+        if scores or boards:
+            either.add(pid)
+    assert len(right) == 9 and len(left) == 17 and len(either) == 19
+    assert right < left < either
+    for clause, expected in (
+        ("25+ points or 10+ rebounds and 50%+ FG%", left),
+        ("(25+ points or 10+ rebounds) and at least 50% FG%", right),
+        ("at least 25 PPG or at least 10 RPG", either),
+    ):
+        request, _ = interpret(f"Who averaged {clause} in at least 50 games in 2025-26?")
+        result = answer(Page(request=request, page_size=25))
+        assert result["complete"]
+        assert {r["keys"]["player"] for r in result["rows"]} == expected
+        for row in result["rows"]:
+            rows = games[row["keys"]["player"]]
+            assert row["values"]["games"] == len(rows)
+            assert row["values"]["avg_pts"] == total(rows, "pts") / len(rows)
+            assert row["values"]["avg_reb"] == total(rows, "reb") / len(rows)
 
 
 def ids(rows):
@@ -146,6 +186,94 @@ def test_unfamiliar_independent_opponent_comparison_on_team_boxes(restored_data)
         )
 
 
+@pytest.mark.parametrize("gp,ppg,expected", [(50, 20, 43), (40, 24, 19)])
+def test_consistency_percentiles_use_the_whole_qualified_population(
+    restored_data, gp, ppg, expected
+):
+    games = defaultdict(list)
+    for row in raw(restored_data, "player_game_stats"):
+        games[int(row["player_id"])].append(row)
+    scores = {}
+    for player, rows in games.items():
+        assured = sum(float(r["minutes"]) > 0 for r in rows)
+        if len(rows) < gp or total(rows, "pts") < ppg * assured:
+            continue
+        assert assured == len(rows)
+        scores[player] = [int(r["pts"]) for r in rows]
+    spreads = {key: pstdev(points) for key, points in scores.items()}
+    query, _ = interpret(
+        f"Which {ppg} PPG scorers were most consistent in 2023–24? "
+        f"Show standard deviation, median points and percentiles with at least {gp} games."
+    )
+    page = dict(request=query, generation=restored_data.name)
+    shown = []
+    for offset in range(0, expected, 17):
+        result = answer(Page(**page, page_size=17, offset=offset))
+        assert result["complete"] and result["group_count"] == len(scores) == expected
+        shown.extend(result["rows"])
+    assert {r["keys"]["player"] for r in shown} == set(scores)
+    for row in shown:
+        player = row["keys"]["player"]
+        values, points, spread = row["values"], scores[player], spreads[player]
+        assert values["games"] == len(points)
+        assert values["avg_pts"] == sum(points) / len(points)
+        assert values["median_pts"] == median(points)
+        assert values["sd_pts"] == pytest.approx(spread)
+        assert row["rank"] == 1 + sum(v < spread for v in spreads.values())
+        assert values["percentile"] == pytest.approx(
+            sum((v > spread) + 0.5 * (v == spread) for v in spreads.values()) / len(scores)
+        )
+    leader = games[shown[0]["keys"]["player"]]
+    records = []
+    for offset in range(0, len(leader), 50):
+        records += answer(Page(**page, page_size=50, drill=0, offset=offset))["support"]["records"]
+    assert [item["game"]["game_id"] for item in records] == ids(leader)
+
+
+def test_grid_floor_precedes_rest_bands_and_outcome_subtotals(restored_data):
+    # Compare each side's last game date before tipoff. An opener on
+    # either side has no comparable rest and needs a separate cell.
+    dates, previous, outcome = {}, {}, {}
+    for row in _chronological(raw(restored_data, "team_game_stats")):
+        key = row["game_id"], row["team_id"]
+        previous[key] = dates.get(row["team_id"])
+        dates[row["team_id"]] = row["game_date"]
+        outcome[key] = row["wl"]
+    games = defaultdict(list)
+    for row in raw(restored_data, "player_game_stats"):
+        games[int(row["player_id"])].append(row)
+    player, below = 1629628, 203954
+    assert len(games[player]) == 58 and len(games[below]) < 50
+    assert all(float(row["minutes"]) > 0 for row in games[player])
+    cells = defaultdict(list)
+    for row in games[player]:
+        key = row["game_id"], row["team_id"]
+        a, b = previous[key], previous[row["game_id"], row["opponent_team_id"]]
+        band = "Unknown" if not a or not b else "≥ 1" if a < b else "< 0" if a > b else "0 to < 1"
+        for label in [band, "All"]:
+            cells[outcome[key], label].append(row)
+    assert (len(cells["W", "All"]), len(cells["L", "All"])) == (26, 32)
+    q, _ = interpret(
+        "Break down PPG and FG% by rest advantage and wins or losses, including subtotals, "
+        "minimum 50 games in 2023–24"
+    )
+    body = q.model_dump(mode="json", exclude_defaults=True)
+    body["stages"][0]["player_ids"] = [player, below]
+    page = dict(request=body, generation=restored_data.name, page_size=50)
+    result = answer(Page(**page))
+    assert result["complete"] and len(result["rows"]) == len(cells) == 9
+    for i, row in enumerate(result["rows"]):
+        keys = row["keys"]
+        assert keys["player"] == player
+        sample = cells.pop((keys["outcome"], keys["rest_band"]))
+        assert row["values"]["games"] == len(sample)
+        assert row["values"]["avg_pts"] == total(sample, "pts") / len(sample)
+        assert row["values"]["fg_pct"] == total(sample, "fgm") / total(sample, "fga")
+        support = answer(Page(**page, drill=i))["support"]["records"]
+        assert [item["game"]["game_id"] for item in support] == ids(sample)
+    assert not cells
+
+
 def _chronological(rows):
     return sorted(rows, key=lambda r: (r["game_date"], r["game_id"]))
 
@@ -210,6 +338,7 @@ def test_milestone_and_after_date_from_raw_running_total(restored_data):
     )
     q, _ = interpret("Assists per game for LeBron James after reaching 1000 points in 2022-23")
     result = answer(Page(request=q, generation=restored_data.name, page_size=50, drill=0))
+    assert result["rows"][0]["context"]["boundary_date"] == games[index - 1]["game_date"]
     assert result["complete"] and result["rows"][0]["values"]["avg_ast"] == total(
         games[index:], "ast"
     ) / len(games[index:])
@@ -218,7 +347,7 @@ def test_milestone_and_after_date_from_raw_running_total(restored_data):
     assert all(x["links"][0]["row"]["values"]["reached"] == "2023-01-16" for x in records)
 
 
-def top_teams(root, season, metric):
+def top_teams(root, season, metric, cutoff=5):
     ratings = list(raw(root, "team_season_advanced", season))
     scores = {x["team_id"]: Fraction(x[metric]) for x in ratings}
     descending = metric == "off_rating"
@@ -226,7 +355,7 @@ def top_teams(root, season, metric):
     def rank(score):
         return 1 + sum((v > score if descending else v < score) for v in scores.values())
 
-    return {k: v for k, v in scores.items() if rank(v) <= 5}
+    return {k: v for k, v in scores.items() if rank(v) <= cutoff}
 
 
 def test_tied_fifth_defenses_and_paging_from_original_opponents(restored_data):
@@ -273,22 +402,25 @@ def test_tied_fifth_defenses_and_paging_from_original_opponents(restored_data):
 
 
 @pytest.mark.parametrize(
-    "metric,stat,start,end,threshold,assists,floor,n",
+    "metric,stat,start,end,threshold,assists,cutoff,floor,n",
     [
-        ("def_rating", "pts", 2018, 2023, 25, 0, 5, 15),
-        ("def_rating", "pts", 2018, 2023, 25, 7, 5, 3),
-        ("off_rating", "reb", 2019, 2022, 9, 0, 6, 13),
+        ("def_rating", "pts", 2018, 2023, 25, 0, 5, 5, 15),
+        ("def_rating", "pts", 2018, 2023, 25, 7, 5, 5, 3),
+        ("def_rating", "pts", 2018, 2023, 25, 7, 5, 10, 3),
+        ("def_rating", "pts", 2018, 2023, 25, 7, 4, 10, 1),
+        ("def_rating", "pts", 2018, 2023, 25, 7, 6, 10, 3),
+        ("off_rating", "reb", 2019, 2022, 9, 0, 5, 6, 13),
     ],
 )
 def test_second_summary_against_independent_player_seasons(
-    restored_data, metric, stat, start, end, threshold, assists, floor, n
+    restored_data, metric, stat, start, end, threshold, assists, cutoff, floor, n
 ):
     # Bound every rounded-zero appearance both ways without relying on the
     # engine's classification. The thresholds below are settled either way.
     qualified = defaultdict(dict)
     for year in range(start, end + 1):
         season = f"{year}-{(year + 1) % 100:02d}"
-        opponents = top_teams(restored_data, season, metric)
+        opponents = top_teams(restored_data, season, metric, cutoff)
         by_player = defaultdict(list)
         for row in raw(restored_data, "player_game_stats", season):
             if row["opponent_team_id"] in opponents:
@@ -312,7 +444,8 @@ def test_second_summary_against_independent_player_seasons(
     q, _ = interpret(
         f"Which players averaged {threshold}+ {stat}"
         + (" and 7+ assists" if assists else "")
-        + (" against top 5 defenses" if metric == "def_rating" else " against top 5 offenses")
+        + f" against top {cutoff} "
+        + ("defenses" if metric == "def_rating" else "offenses")
         + f" in at least 3 seasons from {start}-{(start + 1) % 100:02d} through {end}-{(end + 1) % 100:02d} minimum {floor} games per season?"
     )
     result = answer(Page(request=q, page_size=50))
@@ -325,6 +458,33 @@ def test_second_summary_against_independent_player_seasons(
     assert small["rows"] == result["rows"][:1] and small["has_more"]
     assert {x["row"]["keys"]["season"] for x in small["support"]["links"]} == set(qualified[pid])
     assert small["support"]["count"] == sum(map(len, qualified[pid].values()))
+    if floor == 10 and cutoff == 5:
+        # Check the actual game membership as well as the intermediate sets.
+        for size in (1, 7, 50):
+            for stage in q.stages:
+                view = answer(
+                    Page(request=q, generation=restored_data.name, view=stage.name, page_size=size)
+                )
+                assert view["stages"] == result["stages"]
+                if stage == q.stages[-1]:
+                    assert view["rows"] == result["rows"][:size]
+        for i, row in enumerate(result["rows"]):
+            expected_games = qualified[row["keys"]["player"]]
+            wanted = {g["game_id"] for games in expected_games.values() for g in games}
+            actual = []
+            while len(actual) < len(wanted):
+                drill = answer(
+                    Page(
+                        request=q,
+                        generation=restored_data.name,
+                        drill=i,
+                        page_size=50,
+                        offset=len(actual),
+                    )
+                )
+                assert drill["support"]["records"]
+                actual.extend(r["game"]["game_id"] for r in drill["support"]["records"])
+            assert len(actual) == len(wanted) and set(actual) == wanted
 
 
 def test_individual_best_stretches_and_both_sides_of_a_move(restored_data):

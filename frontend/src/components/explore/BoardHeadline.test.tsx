@@ -1,0 +1,520 @@
+import { Settings, usePreferences } from "../../hooks/preferences";
+import { copyCard } from "./snapshot";
+import { render, screen } from "@testing-library/react";
+import { it, expect } from "vitest";
+import { newRequest, describeScope } from "../../lib/search";
+import type { GameResult } from "../../api/search";
+import { requestedColumns, tableColumns, gap } from "./boardColumns";
+import { BoardHeadline } from "./BoardHeadline";
+import { valueText } from "../../lib/resultDisplay";
+
+const data = {
+  request: {
+    ...newRequest(),
+    rank: null,
+    player_ids: [2, 1],
+    analysis: {
+      measures: ["avg_pts", "avg_minutes", "fg_pct"],
+      minimums: [],
+      having: [],
+      within: [],
+    },
+  },
+  group_count: 2,
+  comparison: {
+    first: 2,
+    second: 1,
+    differences: { avg_pts: 0, avg_minutes: 0.001, fg_pct: -0.1 },
+  },
+  rows: [2, 1].map((id, i) => ({
+    player_id: id,
+    player_name: i ? "West" : "Near",
+    values: {
+      avg_pts: 17,
+      fg_pct: i ? 0.5 : 0.4,
+      avg_minutes: i ? 22 : 22.001,
+    },
+    sample: { performances: i ? 3 : 2 },
+    line: {
+      pts: 17,
+      minutes: 22,
+      fg_pct: i ? 0.5 : 0.4,
+      fgm: 4,
+      fga: i ? 8 : 10,
+    },
+  })),
+  notes: [],
+} as unknown as GameResult;
+it("labels direction and units, preserves the requested order, and distinguishes tiny gaps from ties", () => {
+  const cols = requestedColumns(data);
+  render(
+    <BoardHeadline
+      columns={cols}
+      result={data}
+      heading="Comparison"
+      total={2}
+      style="Classic"
+    />,
+  );
+  expect(screen.getByText("West by 10.00 percentage points")).toBeVisible();
+  expect(screen.getByText("Near by less than 0.01")).toBeVisible();
+  expect(screen.getAllByText("Tie")).toHaveLength(1);
+  expect(gap(cols[0], 4.02)).toBe("+4.0");
+  expect(gap(cols[0], -0.003)).toBe("−<0.1");
+  expect(gap(cols[1], null)).toBe("Unavailable");
+  expect(gap(cols[1], 0)).toBe("Tie");
+  expect(screen.getByText("3 games")).toBeVisible();
+  expect(screen.getByText("2 games")).toBeVisible();
+  expect(tableColumns(data, cols, "Shooting", []).map((c) => c.title)).toEqual([
+    "PPG",
+    "MPG",
+    "FG%",
+    "FGM/G",
+    "FGA/G",
+  ]);
+});
+it("does not assign a value or a win to an unavailable comparison", () => {
+  const one = { ...data, comparison: undefined, rows: data.rows.slice(0, 1) };
+  render(
+    <BoardHeadline
+      columns={requestedColumns(one)}
+      result={one}
+      heading="Comparison"
+      total={1}
+      style="Classic"
+    />,
+  );
+  expect(screen.getByText(/No qualifying sample/)).toHaveTextContent(
+    "No difference calculated.",
+  );
+  expect(screen.queryByText(/minus/)).toBeNull();
+});
+
+it("labels only reciprocal opposing appearances as meetings, keeping samples in operand order", () => {
+  const sides = [1, 2].map((player_id) => ({
+    player_id,
+    side: "opponent" as const,
+  }));
+  const request = {
+    ...data.request,
+    season: "2020-21",
+    end_season: "2023-24",
+    steps: [{ op: "or" as const, conditions: sides }],
+  };
+  render(
+    <BoardHeadline
+      result={{ ...data, request, rows: data.rows.slice().reverse() }}
+      columns={requestedColumns(data)}
+      heading="Comparison"
+      total={2}
+      style="Classic"
+    />,
+  );
+  expect(screen.getByText("West by 10.00 percentage points")).toBeVisible();
+  expect(screen.getByText(/Both appeared/)).toHaveTextContent(
+    "2020-21 through 2023-24",
+  );
+  expect(screen.getByText(/Small sample/)).toHaveTextContent("Near and West");
+  expect(
+    describeScope({
+      ...request,
+      steps: [
+        { op: "or", conditions: [sides[0], { ...sides[1], state: "without" }] },
+      ],
+    }),
+  ).not.toContain("Head to head");
+  expect(describeScope({ ...request, player_ids: [1, 3] })).not.toContain(
+    "Head to head",
+  );
+});
+
+it("keeps a measured zero, no attempts, and missing evidence distinct", () => {
+  const shots = {
+    ...data,
+    unit: "FG%",
+    request: {
+      ...data.request,
+      metric: "fg_pct",
+      calculation: "rate",
+      analysis: undefined,
+    },
+    comparison: undefined,
+    rows: data.rows.map((r, i) => ({
+      ...r,
+      value: i ? null : 0,
+      sample: { ...r.sample, numerator: 0, denominator: i ? 0 : 5 },
+    })),
+  } as GameResult;
+  render(
+    <BoardHeadline
+      result={shots}
+      columns={requestedColumns(shots)}
+      heading="Comparison"
+      total={2}
+      style="Classic"
+    />,
+  );
+  for (const label of ["0/5", "0.00%", "Undefined", "0/0 · No attempts"])
+    expect(screen.getByText(label)).toBeVisible();
+  const empty = shots.rows[1];
+  expect(
+    valueText(shots, {
+      ...empty,
+      sample: { ...empty.sample, denominator: null },
+    }),
+  ).toBe("Missing");
+});
+
+function scoring(
+  points: number[],
+  delta?: number,
+  names = ["Tyrese Maxey", "Jayson Tatum", "Luka Dončić"],
+): GameResult {
+  const rows = points.map((value, i) => ({
+    player_id: i + 1,
+    player_name: names[i],
+    value,
+    sample: { performances: [70, 16, 64][i] },
+  }));
+  return {
+    request: {
+      ...newRequest(),
+      rank: null,
+      player_ids: rows.map((r) => r.player_id),
+      metric: "pts",
+      calculation: "average",
+    },
+    group_count: rows.length,
+    rows,
+    notes: [],
+    comparison:
+      delta == null
+        ? undefined
+        : { first: 1, second: 2, differences: { primary: delta } },
+  } as unknown as GameResult;
+}
+function headline(result: GameResult) {
+  return render(
+    <BoardHeadline
+      result={result}
+      columns={requestedColumns(result)}
+      heading="Comparison"
+      total={result.group_count}
+      style="Classic"
+    />,
+  );
+}
+
+it("explains a difference from the signed unrounded answer even when table order changes", () => {
+  const result = scoring([1980 / 70, 348 / 16], 1980 / 70 - 348 / 16);
+  result.rows.reverse();
+  const { container } = headline(result);
+  expect(
+    [...container.querySelectorAll("h2")].map((h) => h.textContent),
+  ).toEqual(["Tyrese Maxey", "Jayson Tatum"]);
+  expect(container).toHaveTextContent("70 GP");
+  expect(container).toHaveTextContent("16 GP");
+  expect(container).toHaveTextContent(
+    "Maxey averaged 6.5 more points per game than Tatum.",
+  );
+  expect(container).toHaveTextContent("Separate appearances");
+});
+it("does not turn rounding into a tie or collapse identical surnames", () => {
+  const { container } = headline(
+    scoring([12.301, 12.304], -0.003, ["Jalen Williams", "Jaylin Williams"]),
+  );
+  expect(container).toHaveTextContent(
+    "Jaylin Williams averaged less than 0.1 more points per game than Jalen Williams.",
+  );
+});
+it("keeps a three-player list in order and identifies joint leaders dynamically", () => {
+  const { container } = headline(scoring([24, 25.25, 25.25]));
+  expect(
+    [...container.querySelectorAll("h2")].map((h) => h.textContent),
+  ).toEqual(["Tyrese Maxey", "Jayson Tatum", "Luka Dončić"]);
+  expect(container).toHaveTextContent(
+    "Tatum and Dončić tied for the lead in this group with 25.3 PPG.",
+  );
+});
+it("uses percentage points and reports a true tie without declaring a winner", () => {
+  const result = scoring([0.495, 0.5], -0.005);
+  result.request.metric = "fg_pct";
+  result.request.calculation = "rate";
+  result.unit = "FG%";
+  const pair = headline(result);
+  expect(pair.container).toHaveTextContent(
+    "Tatum led Maxey in FG% by 0.50 percentage points.",
+  );
+  pair.unmount();
+  expect(headline(scoring([23, 23], 0)).container).toHaveTextContent(
+    "Maxey and Tatum tied in PPG.",
+  );
+});
+
+it("shows the complete single-line Classic answer, including the sample and season", () => {
+  const result = scoring([2207 / 71], undefined, ["Allen Iverson"]);
+  result.request.season = "2000-01";
+  result.rows[0].sample.performances = 71;
+  expect(headline(result).container).toHaveTextContent(
+    "Allen Iverson averaged 31.1 PPG in 71 games during the 2000–01 regular season.",
+  );
+});
+
+it("compares team records in games only when the sample sizes match", () => {
+  function teams(games: number, wins: number) {
+    const data = scoring([53 / 82, wins / games], 53 / 82 - wins / games);
+    data.request = {
+      ...data.request,
+      player_ids: null,
+      subject: "team",
+      group_by: "team",
+      team_ids: [1, 2],
+      calculation: "record",
+    };
+    data.rows = data.rows.map((row, i) => ({
+      ...row,
+      player_id: null,
+      player_name: null,
+      team_id: i + 1,
+      team_name: i ? "Boston Celtics" : "Los Angeles Lakers",
+      sample: {
+        ...row.sample,
+        performances: i ? games : 82,
+        wins: i ? wins : 53,
+        losses: i ? games - wins : 29,
+      },
+    }));
+    return data;
+  }
+  const same = headline(teams(82, 56));
+  expect(same.container).toHaveTextContent(
+    "The Boston Celtics won 3 more games than the Los Angeles Lakers.",
+  );
+  same.unmount();
+  // A smaller number of wins can still mean the higher percentage.
+  const shorter = headline(teams(40, 29));
+  expect(shorter.container).toHaveTextContent(
+    "The Boston Celtics led the Los Angeles Lakers in win percentage by 7.87 percentage points.",
+  );
+  expect(shorter.container).not.toHaveTextContent("more games");
+});
+
+it("keeps shot volume and the absence of a shot minimum on every exported card, including ties", () => {
+  const ranked: GameResult = {
+    ...data,
+    request: {
+      ...newRequest(),
+      rank: "desc",
+      metric: "fg3_pct",
+      minimum: 10,
+      calculation: "rate",
+    },
+    unit: "3P%",
+    comparison: undefined,
+    rows: data.rows.map((r, i) => ({
+      ...r,
+      rank: 1,
+      tied: 2,
+      value: 1,
+      sample: {
+        ...r.sample,
+        performances: 20 + i,
+        numerator: i ? 1 : 3,
+        denominator: i ? 1 : 3,
+      },
+    })),
+  };
+  for (const style of ["Classic", "Minimal", "Comparison", "Context"]) {
+    const { container, unmount } = render(
+      <article>
+        <BoardHeadline
+          result={ranked}
+          columns={requestedColumns(ranked)}
+          heading="3P% leaders"
+          total={2}
+          style={style}
+        />
+      </article>,
+    );
+    const card = container.querySelector("article")!;
+    for (const view of [card, copyCard(card)]) {
+      expect(view).toHaveTextContent("3 of 3 attempts");
+      expect(view).toHaveTextContent("1 of 1 attempt");
+      expect(view).toHaveTextContent("No minimum attempts for 3P%");
+      expect(view).toHaveTextContent("10 games per player");
+    }
+    unmount();
+  }
+});
+
+it("displays defensive ratings at the available precision without changing the score used for ordering", () => {
+  const result: GameResult = {
+    ...data,
+    request: {
+      ...newRequest(),
+      subject: "team",
+      metric: "def_rating",
+      calculation: "rate",
+      group_by: "team",
+    },
+  };
+  const [column] = requestedColumns(result);
+  const row = { ...data.rows[0], value: 106.2 };
+  expect(column.show(row)).toBe("106.2");
+  const sample = { ...row.sample, numerator: 8846, denominator: 8306 };
+  const raw = { ...row, sample, value: 884600 / 8306 };
+  expect(column.show(raw)).toBe("106.50");
+  expect(column.get(raw)).toBe(884600 / 8306);
+  expect(
+    column.show({
+      ...row,
+      sample: { ...sample, numerator: 1062, denominator: 1000 },
+    }),
+  ).toBe("106.20");
+});
+
+it.each(["Classic", "Context", "Minimal", "Comparison"])(
+  "caps nine requested measures in %s without removing any table columns",
+  (style) => {
+    const dense: GameResult = {
+      ...data,
+      request: {
+        ...data.request,
+        analysis: {
+          ...data.request.analysis!,
+          measures: [
+            "avg_pts",
+            "avg_reb",
+            "avg_ast",
+            "avg_tov",
+            "avg_minutes",
+            "avg_blk",
+            "fg_pct",
+            "fg3_pct",
+            "ft_pct",
+          ],
+        },
+      },
+      rows: data.rows.map((row, i) => ({
+        ...row,
+        player_name: i
+          ? "Alessandro Alexander-Williams Jr."
+          : "Alexander Alexander-Williams III",
+        team_abbrs: ["PHI"],
+        values: { ...row.values, avg_reb: 5, avg_ast: 2 },
+      })),
+    };
+    const columns = requestedColumns(dense);
+    const table = tableColumns(dense, columns, "Compact", []);
+    expect(table).toHaveLength(9);
+    const { container, rerender } = render(
+      <BoardHeadline
+        result={dense}
+        heading="Comparison"
+        total={2}
+        columns={columns}
+        style={style}
+      />,
+      {
+        wrapper: function Preferences({ children }) {
+          return (
+            <Settings.Provider value={usePreferences()}>
+              {children}
+            </Settings.Provider>
+          );
+        },
+      },
+    );
+    const subjects = container.querySelectorAll(".paired .cardSubject");
+    expect(subjects).toHaveLength(2);
+    for (const subject of subjects) {
+      expect(subject.querySelectorAll(".singleStats b")).toHaveLength(2);
+      expect(subject).toHaveTextContent(/PPG.*RPG/);
+      expect(subject).not.toHaveTextContent("APG");
+    }
+    expect(subjects[0].getAttribute("style")).not.toBe(
+      subjects[1].getAttribute("style"),
+    );
+    expect(
+      container.querySelectorAll(".byStat > div").length,
+    ).toBeLessThanOrEqual(2);
+    const third = { ...dense.rows[0], player_id: 3, player_name: "Third" };
+    const stacked = {
+      ...dense,
+      rows: [...dense.rows, third],
+      comparison: undefined,
+    };
+    rerender(
+      <BoardHeadline
+        result={stacked}
+        heading="Comparison"
+        total={3}
+        columns={columns}
+        style={style}
+      />,
+    );
+    expect(container.querySelectorAll(".stacked .cardSubject")).toHaveLength(3);
+    expect(container.querySelectorAll(".singleStats b")).toHaveLength(6);
+    const single = {
+      ...dense,
+      rows: dense.rows.slice(0, 1),
+      request: { ...dense.request, player_ids: [2] },
+      comparison: undefined,
+    };
+    rerender(
+      <BoardHeadline
+        result={single}
+        heading="Stat line"
+        total={1}
+        columns={columns}
+        style={style}
+      />,
+    );
+    expect(container.querySelectorAll(".singleStats b")).toHaveLength(
+      style === "Minimal" ? 2 : 3,
+    );
+    expect(container.querySelector(".barTrack")).toBeNull();
+    expect(container.querySelector("p")?.textContent).not.toMatch(
+      /17.0|17 PPG/,
+    );
+  },
+);
+it("keeps two distinct ordered windows on a single-measure card", () => {
+  const current = scoring([15, 20], -5);
+  const row = current.rows[0];
+  const id = row.player_id!;
+  const withOrder = (before: boolean): GameResult => ({
+    ...current,
+    rows: [row],
+    group_count: 1,
+    comparison: undefined,
+    request: {
+      ...current.request,
+      player_ids: [id],
+      steps: [
+        { wl: "W" },
+        ...(before ? [{ last: 5 }] : []),
+        { player_id: 32, state: "without" },
+        ...(before ? [] : [{ last: 5 }]),
+      ],
+    },
+  });
+  const build = (before: boolean) => {
+    const r = withOrder(before);
+    return (
+      <BoardHeadline
+        result={r}
+        columns={requestedColumns(r)}
+        heading="Stat line"
+        style="Classic"
+        total={1}
+      />
+    );
+  };
+  const { container, rerender } = render(build(true));
+  expect(container).toHaveTextContent(/Wins → Last 5 games → Team without/);
+  expect(container.querySelector(".hero")).toHaveTextContent("PPG");
+  expect(container.querySelector(".hero")).not.toHaveTextContent("Stat line");
+  rerender(build(false));
+  expect(container).toHaveTextContent(/Wins → Team without .* → Last 5 games/);
+});

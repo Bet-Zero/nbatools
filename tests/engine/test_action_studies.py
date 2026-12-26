@@ -387,3 +387,60 @@ def test_clutch_empty_missing_and_flow_of_final_outcome_to_shots(restored_data):
     assert [
         (x["action"]["before_score_home"], x["action"]["before_score_away"]) for x in records
     ] == [(x["before_home"], x["before_away"]) for x in observed]
+
+
+def test_pre_action_boundary_is_inclusive_even_when_the_basket_crosses_it():
+    from nbatools.data.action_state import select_clutch
+
+    shots = pd.DataFrame(
+        [
+            (4, 300, 105, 100, 108, 100),  # five to eight
+            (4, 300, 106, 100, 106, 103),  # six to three
+            (4, 301, 100, 105, 103, 105),
+            (3, 298, 100, 105, 100, 108),
+            (5, 300, 123, 128, 123, 131),
+            (6, 0, 124, 130, 127, 130),
+        ],
+        columns=[
+            "period",
+            "clock_seconds_remaining",
+            "before_score_home",
+            "before_score_away",
+            "score_home",
+            "score_away",
+        ],
+    )
+    assert list(select_clutch(shots)) == [True, False, False, False, True, False]
+    shots.loc[0, "before_score_home"] = None
+    with pytest.raises(ValueError, match="immediately before"):
+        select_clutch(shots)
+
+
+@pytest.mark.needs_data
+def test_corner_pair_cutoff_ranks_include_ties_from_raw_makes(restored_data):
+    raw = originals(restored_data)
+    if not raw:
+        with pytest.raises(CoverageGap):
+            query(sample())
+        return
+    pairs = Counter(
+        (int(r["personId"]), int(r["assistPersonId"]))
+        for _, r in raw
+        if r["area"] in {"Left Corner 3", "Right Corner 3"}
+        and r["shotResult"] == "Made"
+        and r["assistPersonId"]
+    )
+    threshold = sorted(pairs.values(), reverse=True)[4]
+    expected = {k: v for k, v in pairs.items() if v >= threshold}
+    assert len(expected) == 6
+    result = query(
+        sample(
+            by=["player", "passer"],
+            measures=["total_fg3m"],
+            rank=dict(column="total_fg3m", order="desc", top=5),
+        )
+    )
+    assert {
+        (r["keys"]["player"], r["keys"]["passer"]): r["values"]["total_fg3m"]
+        for r in result["rows"]
+    } == expected

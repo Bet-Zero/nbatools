@@ -107,13 +107,20 @@ function fields(
     <dl className={styles.facts}>
       {Object.entries(values).map(([key, v]) => {
         const raw = key.replace(/^sample_/, "");
-        const label = key.startsWith("sample_")
-          ? "Game sample · " + readable(raw)
-          : readable(key);
+        const label = key.startsWith("test_")
+          ? readable(key.slice(5))
+          : key.startsWith("sample_")
+            ? "Game sample · " + readable(raw)
+            : readable(key);
         let value: string | number =
           v == null ? "—" : typeof v === "boolean" ? Number(v) : v;
         if (typeof v === "number") {
-          if (raw === "minutes") value = clock(v * 60);
+          if (
+            (raw === "test_matched" || raw === "test_eligible") &&
+            [0, 1].includes(v)
+          )
+            value = v ? "Yes" : "No";
+          else if (raw === "minutes") value = clock(v * 60);
           else if (raw === "clock_seconds_remaining") value = clock(v);
           else if (
             [
@@ -144,33 +151,40 @@ function fields(
 export default function SourceRecord({
   record,
   game: g,
+  compact = false,
 }: {
   record: Support;
   game: Game;
+  compact?: boolean;
 }) {
   const { action, context } = record;
   return (
     <>
-      <div>
-        {g.team_abbr} vs {g.opponent_team_abbr} · {g.venue}
-        {!g.stats?.period && " · Final " + g.wl} · #{g.game_id}
-      </div>
+      {!compact && (
+        <div>
+          {g.team_abbr} vs {g.opponent_team_abbr} · {g.venue}
+          {!g.stats?.period && " · Final " + g.wl}
+        </div>
+      )}
       {action ? <EventLine action={action} game={g} /> : <BoxLine game={g} />}
       {context && Object.keys(context).length > 0 && (
         <div>{fields(context)}</div>
       )}
-      <details>
-        <summary>
-          {action ? "Action credits and IDs" : "Box score and IDs"}
-        </summary>
-        {fields({
-          ...g.stats,
-          team_id: g.team_id,
-          opponent_id: g.opponent_team_id,
-          player_id: g.player_id,
-          ...action,
-        })}
-      </details>
+      {!compact && (
+        <details>
+          <summary>
+            {action ? "Action credits and IDs" : "More game details"}
+          </summary>
+          {fields({
+            ...g.stats,
+            game_id: g.game_id,
+            team_id: g.team_id,
+            opponent_id: g.opponent_team_id,
+            player_id: g.player_id,
+            ...action,
+          })}
+        </details>
+      )}
     </>
   );
 }
