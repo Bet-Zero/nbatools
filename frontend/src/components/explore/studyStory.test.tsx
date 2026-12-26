@@ -343,3 +343,32 @@ it("uses the detailed view for counts with extra restrictions and preserves hist
   source.opponent_ids = [1234];
   expect(studyStory(r)).toBeUndefined();
 });
+
+it("leads with the number of players meeting aggregate thresholds, preserving all conditions in graphics", () => {
+  const r = countsByMonth(false);
+  const s = r.request.stages[0];
+  if (s.kind !== "games") throw Error("game source");
+  s.measures = ["total_blk", "total_stl"];
+  s.having = [
+    { column: "total_blk", op: "ge", value: 100 },
+    { column: "total_stl", op: "gt", value: 75 },
+  ];
+  r.notes = [
+    "Testing totals over the selected games before ranking or counting. Counting each qualifying player once. A positive threshold without a comparison means at least that amount.",
+  ];
+  expect(studyTitle(r.request)).toContain(
+    "Players with 100+ total blocks and > 75 total steals in wins against BOS",
+  );
+  const { container } = render(<StudyHeadline result={r} wording="Leaders" />);
+  for (const el of [container, copyCard(container)]) {
+    expect(el).toHaveTextContent("9 players");
+    expect(el).toHaveTextContent(
+      "100+ total blocks and > 75 total steals in wins against BOS",
+    );
+    expect(el).not.toHaveTextContent(/All groups|averaged/);
+  }
+  r.rows[0].values.total = 0;
+  expect(studyStory(r)).toMatchObject({ value: "0", unit: "players" });
+  r.rows[0].evidence.uncertain_measures.push("total");
+  expect(studyStory(r)).toBeUndefined();
+});

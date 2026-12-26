@@ -1,5 +1,6 @@
 import type { StudyRequest } from "../api/study";
 import catalog from "../api/statLines.json";
+import { aggregateThreshold } from "./statLines";
 import { studyTeam } from "./studyTeams";
 
 // Describe only a distinct player count at the exact granularity where
@@ -37,27 +38,25 @@ export function playerCount(q: StudyRequest) {
     games.team_ids?.length ||
     games.start_date ||
     games.end_date ||
-    games.measures.length !== 1 ||
-    games.having?.length !== 1
+    !games.having?.length
   )
     return;
-  const test = games.having[0];
   const monthly = count.by.join() === "month";
   if (
     (count.by.length && !monthly) ||
     games.by?.join() !== (monthly ? "player,month" : "player") ||
-    test.column !== games.measures[0] ||
-    test.op !== "ge" ||
-    typeof test.value !== "number" ||
-    !Number.isFinite(test.value)
+    !games.having.every((t) => games.measures.includes(t.column)) ||
+    games.measures.some(
+      (key) => !games.having?.some((test) => test.column === key),
+    )
   )
     return;
-  const measure = catalog[test.column as keyof typeof catalog];
-  if (
-    measure?.calculation !== "average" ||
-    !measure.label.endsWith(" per game")
-  )
-    return;
+  const terms = games.having.map(aggregateThreshold);
+  if (terms.some((t) => !t)) return;
+  const averaged = games.having.every(
+    (test) =>
+      catalog[test.column as keyof typeof catalog].calculation === "average",
+  );
   const teams = (games.opponent_ids ?? []).map((id) => studyTeam(id, games));
   if (teams.some((t) => !t)) return;
   const against = teams.length
@@ -79,7 +78,7 @@ export function playerCount(q: StudyRequest) {
       ? " in " + [venue, outcome || "games"].filter(Boolean).join(" ")
       : "";
   const threshold =
-    test.value + "+ " + measure.label.toLowerCase() + where + against;
+    new Intl.ListFormat("en").format(terms as string[]) + where + against;
   const period =
     [games.season, games.end_season].filter(Boolean).join(" through ") +
     " " +
@@ -87,9 +86,10 @@ export function playerCount(q: StudyRequest) {
   return {
     key: count.metrics[0].id,
     monthly,
+    averaged,
     threshold,
     title:
-      "Players averaging " +
+      (averaged ? "Players averaging " : "Players with ") +
       threshold +
       (monthly ? " by month" : "") +
       " · " +

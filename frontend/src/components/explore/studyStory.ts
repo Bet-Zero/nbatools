@@ -13,7 +13,7 @@ import type {
 } from "../../api/study";
 import { name, format, rateLabels } from "../../lib/studyDisplay";
 import { amount, plural } from "../../lib/resultDisplay";
-import { floorLabels } from "../../lib/statLines";
+import { floorLabels, qualificationNote } from "../../lib/statLines";
 import { labels } from "./split";
 import { studyLabel } from "./studyCard";
 
@@ -527,7 +527,9 @@ function distinctPlayers(r: StudyResult): StudyStory | undefined {
     r.offset ||
     r.group_count !== r.rows.length ||
     !r.rows.length ||
-    r.notes.some((n) => n !== "Regular season by default.")
+    r.notes.some(
+      (n) => n !== "Regular season by default." && !qualificationNote(n),
+    )
   )
     return;
   const totals: { value: number; month: string }[] = [];
@@ -547,6 +549,16 @@ function distinctPlayers(r: StudyResult): StudyStory | undefined {
     totals.push({ value, month });
   }
   if (!count.monthly && totals.length !== 1) return;
+  if (!count.monthly && !count.averaged) {
+    const [{ value }] = totals;
+    return {
+      heading: count.threshold,
+      value: amount(value),
+      unit: value === 1 ? "player" : "players",
+      sentence: "",
+      tableTitle: "Players who qualified",
+    };
+  }
   const best = Math.max(...totals.map((t) => t.value));
   const months = totals
     .filter((t) => t.value === best)
@@ -567,7 +579,7 @@ function distinctPlayers(r: StudyResult): StudyStory | undefined {
     sample: when,
     sentence:
       plural(best, "player") +
-      " averaged " +
+      (count.averaged ? " averaged " : " had ") +
       count.threshold +
       (count.monthly
         ? months.length > 1

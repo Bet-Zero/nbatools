@@ -154,3 +154,38 @@ export function describeLine(line: StatLine, includeMeasures = true) {
     .filter(Boolean)
     .join(" · ");
 }
+
+// Only shorten numeric cutoffs with a known basis. A test on a grouped
+// total or average is never a requirement on each game.
+export function aggregateThreshold(test: {
+  column: string;
+  value: number | string;
+  op: keyof typeof comparisons;
+}) {
+  const stat = catalog[test.column as ColumnId];
+  if (!stat || typeof test.value !== "number" || !Number.isFinite(test.value))
+    return;
+  const total = stat.calculation === "total";
+  if (
+    !total &&
+    !(stat.calculation === "average" && stat.label.endsWith(" per game"))
+  )
+    return;
+  const label =
+    test.column === "total_minutes"
+      ? "total minutes"
+      : test.column === "avg_minutes"
+        ? "minutes per game"
+        : stat.label.toLowerCase();
+  const n = Number.isSafeInteger(test.value)
+    ? test.value.toLocaleString("en-US")
+    : String(test.value);
+  const limit = test.op === "ge" ? n + "+" : comparisons[test.op] + " " + n;
+  return limit + " " + label;
+}
+
+export function qualificationNote(note: string) {
+  return /^Testing (?:totals over the selected games before ranking or counting|per-game averages and any totals over the selected games)\.(?: Counting each qualifying (?:player|team) once\.)?(?: A positive threshold without a comparison means at least that amount\.)?$/.test(
+    note,
+  );
+}
