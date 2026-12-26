@@ -394,6 +394,12 @@ it("counts every streak and names only the latest verifiable dates, including in
     /2 streaks.*Latest · 3 games.*2025-12-01 to 2025-12-09.*Rebounds ≥ 10.*Min. 2 games/,
   );
   expect(container).not.toHaveTextContent(/active|current|longest|groups/i);
+  expect(
+    Array.from(
+      copyCard(container).querySelectorAll("time"),
+      (t) => t.textContent,
+    ),
+  ).toEqual(["2025-12-01", "2025-12-09"]);
   expect(exportEvidence(r).grid.rows[0][0]).toMatch(/2025-11-01 to 2025-11-09/);
   rerender(<GameHeadline result={{ ...r, has_more: true, group_count: 12 }} />);
   expect(container).toHaveTextContent("12 streaks");
@@ -440,6 +446,7 @@ it("separates a certain first place from a possible total, the remaining ranks a
     );
     expect(card).not.toHaveTextContent(/565 PTS|4 groups/);
   }
+  expect(exportEvidence(r).grid.columns[1].name).toBe("Player");
   expect(exportEvidence(r).grid.rows[0]).toContain("Possible 565–757");
   r.rows[0].evidence!.value_ranges = {};
   rerender(<GameHeadline result={r} />);
@@ -517,4 +524,5 @@ it("shows the best or worst returned performance and game outcome, keeping cutof
     /Lowest single game.*1 AST.*First.*2025-11-01 vs BOS · Loss.*Through rank 3 including ties/,
   );
   expect(container).not.toHaveTextContent(/tied for first|2 tied/);
+  expect(exportEvidence(r).grid.columns[1].name).toBe("Game");
 });

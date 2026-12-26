@@ -1,4 +1,4 @@
-import { dimensionLabel, opponentTable } from "./groupFinding";
+import { dimensionLabel, opponentTable, groupColumn } from "./groupFinding";
 import type { planStudy } from "./presentation";
 import {
   groupIdentity as identity,
@@ -273,22 +273,29 @@ function gameGrid(data: GameResult): Grid {
     ];
   const split = teammateSplit(q);
   const opponents = opponentTable(data);
-  const group = split
-    ? "Split"
-    : opponents
-      ? "Opponent"
-      : q.sequence === "runs"
-        ? "Streak"
-        : q.sequence === "rolling"
-          ? "Window"
-          : "Group";
-  const sample = split
-    ? "GP"
-    : q.period
-      ? "Periods"
-      : q.basis === "lineup"
-        ? "Lineups"
-        : "Sample";
+  const group =
+    q.sequence === "runs"
+      ? "Streak"
+      : q.sequence === "rolling"
+        ? "Window"
+        : groupColumn(q, !!opponents);
+  const games =
+    !q.period &&
+    (!q.basis || q.basis === "game") &&
+    data.rows.length > 0 &&
+    data.rows.every(
+      (r) =>
+        r.sample.games === r.sample.performances &&
+        r.evidence?.sample_complete !== false,
+    );
+  const sample =
+    split || games
+      ? "GP"
+      : q.period
+        ? "Periods"
+        : q.basis === "lineup"
+          ? "Lineups"
+          : "Sample";
   return {
     art: data.rows.map((r) => ({
       ...rowArt(r, q),

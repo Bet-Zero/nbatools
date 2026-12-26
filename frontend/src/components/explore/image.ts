@@ -87,7 +87,12 @@ export function panelSize(grid: Grid) {
   const cells = grid.columns.map((c, i) => {
     if (c.date) return widths.Date;
     if (c.rankBy && grid.rows.some((r) => r[i]?.includes("\n"))) return 114;
-    if (!c.fixed) return 0;
+    if (!c.fixed) {
+      // Allow whole header words at the graphic's 14px type size. Keep a
+      // bound for long custom names, which can still wrap inside a panel.
+      const longest = Math.max(...c.name.split(/\s+/).map((w) => w.length));
+      return longest >= 10 ? Math.min(144, 20 + 8 * longest) : 0;
+    }
     if (c.name === "#")
       return grid.rows.some((r) => /[a-z]/i.test(r[i])) ? 86 : 46;
     return widths[c.name] || 76;

@@ -167,3 +167,17 @@ it("keeps thumbnail identity with its row across horizontal and vertical panels"
     ).toEqual(page.rows.map((row) => row[0]));
   }
 });
+
+it("allows whole words in long measure headers while bounding custom names", () => {
+  const grid = {
+    columns: ["PPG", "Appearances", "Total possessions", "Long".repeat(90)].map(
+      (name) => ({ name }),
+    ),
+    rows: [],
+  };
+  const { cells } = panelSize(grid);
+  expect(cells[0]).toBe(0);
+  expect(cells[1]).toBeGreaterThanOrEqual(106);
+  expect(cells[2]).toEqual(cells[1]);
+  expect(cells[3]).toBeLessThanOrEqual(144);
+});

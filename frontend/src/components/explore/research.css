@@ -405,7 +405,7 @@
 .researchHero .gameIdentity b {
   display: block;
 }
-.researchHero .gameIdentity time {
+.researchHero time {
   display: inline-block;
 }
 .researchHero .gameIdentity {

@@ -1,8 +1,5 @@
 import type { ReactNode } from "react";
-import {
-  groupIdentity as identity,
-  teammateSplit,
-} from "../../../lib/groupDisplay";
+import { groupIdentity as identity } from "../../../lib/groupDisplay";
 import { sortableColumns, type Sorting } from "./sortableColumns";
 import { countData } from "../../../lib/collection";
 import { cutoffNote, rankAnswer } from "../../explore/rankAnswer";
@@ -11,6 +8,7 @@ import { shootingRank } from "../../../lib/shooting";
 import { HeroArt } from "../../explore/Art";
 import {
   groupHeading,
+  groupColumn,
   dimensionLabel,
   opponentTable,
 } from "../../explore/groupFinding";
@@ -67,6 +65,20 @@ function dateRange(sample: Sample) {
   return sample.start_date === sample.end_date
     ? sample.start_date
     : sample.start_date + " to " + sample.end_date;
+}
+function datedSpan({ start_date: a, end_date: b }: Sample) {
+  if (!a || !b) return null;
+  return (
+    <>
+      <time>{a}</time>
+      {a !== b && (
+        <>
+          {" "}
+          to <time>{b}</time>
+        </>
+      )}
+    </>
+  );
 }
 function rowNoun(result: GameResult, sample: Sample) {
   if (result.request.period === "OT") return "overtime game";
@@ -581,17 +593,7 @@ export default function GameAnswer({
   const count = games ? games.length : rows.length;
   const by = groups(request);
   const opponents = tools && opponentTable(result);
-  const group = opponents
-    ? "Opponent"
-    : teammateSplit(request)
-      ? "Split"
-      : by.length === 1
-        ? groupLabels[by[0]]
-        : by.length === 2 &&
-            by[0] === (subject ?? "player") &&
-            (by[1] === "month" || by[1] === "season" || by[1] === "game")
-          ? groupLabels[by[1]]
-          : "Group";
+  const group = groupColumn(request, !!opponents);
   function rowLabel(row: ResultRow) {
     if (opponents) return dimensionLabel(result, row);
     const label = identity(row, result),
@@ -1179,7 +1181,7 @@ function GameFinding({
         {plan.latest && (
           <small>
             Latest · {plural(plan.latest.sample.performances, "game")} ·{" "}
-            {dateRange(plan.latest.sample)}
+            {datedSpan(plan.latest.sample)}
           </small>
         )}
       </>
@@ -1239,7 +1241,7 @@ function GameFinding({
       ) : plan.kind === "measure" ? (
         <small>{sampleText(r, row.sample, row)}</small>
       ) : (
-        <small>{dateRange(row.sample)}</small>
+        <small>{datedSpan(row.sample)}</small>
       )}
     </>
   );

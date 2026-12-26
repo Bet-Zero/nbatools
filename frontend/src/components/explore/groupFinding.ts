@@ -3,7 +3,7 @@ import catalog from "../../api/statLines.json";
 import { isComplete } from "../../lib/collection";
 import { bounds } from "../../lib/studyDisplay";
 import { requestedColumns } from "./boardColumns";
-import { groupIdentity } from "../../lib/groupDisplay";
+import { groupIdentity, teammateSplit } from "../../lib/groupDisplay";
 import { displayUnit, placement, plural } from "../../lib/resultDisplay";
 import {
   calculationLabel,
@@ -36,6 +36,21 @@ export function opponentTable(r: GameResult) {
     groups(q).join() === (team ? "team,opponent" : "player,opponent") &&
     r.rows.every((row) => (team ? row.team_id : row.player_id) === ids[0])
   );
+}
+
+// Use the same identity column in the interactive table and its graphic.
+export function groupColumn(q: GameResult["request"], opponents: boolean) {
+  if (opponents) return "Opponent";
+  if (teammateSplit(q)) return "Split";
+  const by = groups(q);
+  if (by.length === 1) return groupLabels[by[0]];
+  if (
+    by.length === 2 &&
+    by[0] === (q.subject ?? "player") &&
+    (by[1] === "month" || by[1] === "season" || by[1] === "game")
+  )
+    return groupLabels[by[1]];
+  return "Group";
 }
 
 export function gameDetails(r: GameResult, row: ResultRow) {
