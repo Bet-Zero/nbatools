@@ -6,6 +6,7 @@ import { amount, plural } from "../../lib/resultDisplay";
 import { format } from "../../lib/studyDisplay";
 import { floorLabels } from "../../lib/statLines";
 import { focusPool } from "./studyContext";
+import { sampleStory } from "./studySample";
 import type { StudyStory } from "./studyStory";
 
 // Keep the detailed presentation for restricted samples or a value which
@@ -108,6 +109,8 @@ export function individualStory(r: StudyResult): StudyStory | undefined {
       conditions: a.filters.map((f) => describeStep(f)).join(" · "),
     };
   }
+  const sample = sampleStory(r, row);
+  if (sample) return sample;
   const [s] = r.request.stages;
   if (
     r.request.stages.length !== 1 ||

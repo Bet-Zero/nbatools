@@ -1,17 +1,20 @@
 import { attendanceFor } from "../../lib/missedGames";
 import { shootingRank } from "../../lib/shooting";
 import { artSeason } from "../../lib/artwork";
-import type { StudyResult, StudyRow } from "../../api/study";
+import type { StudyResult } from "../../api/study";
 import {
   name,
   columnLabel,
-  format,
   attendanceRange,
-  possibilities,
   histories,
 } from "../../lib/studyDisplay";
 import { featured, planStudy } from "./presentation";
-import { studyScale, studyPeriod, studyLabel } from "./studyCard";
+import {
+  studyValue as cell,
+  studyScale,
+  studyPeriod,
+  studyLabel,
+} from "./studyCard";
 import { sideLabel, subjectLabel, timing } from "./studyContext";
 import { type StudyStory } from "./studyStory";
 import { HeroArt } from "./Art";
@@ -30,11 +33,13 @@ function warnings(notes: string[]) {
 
 function Story({
   story,
+  style,
   playerName,
   question,
   result: r,
 }: {
   story: StudyStory;
+  style: string;
   playerName?: string;
   question: string;
   result: StudyResult;
@@ -63,9 +68,19 @@ function Story({
             team={typeof team === "string" ? team : undefined}
           />
         )}
-        <h4>{heading}</h4>
+        {heading && <h4>{heading}</h4>}
         {who && <h2>{who}</h2>}
-        {alternatives ? (
+        {story.line ? (
+          <div className="studyLine">
+            {featured(story.line, false, style === "Minimal").map(
+              ({ value, unit }, i) => (
+                <div key={i}>
+                  <strong>{value}</strong> {unit}
+                </div>
+              ),
+            )}
+          </div>
+        ) : alternatives ? (
           <div className="histories">
             <small>Partial coverage · Possible averages</small>
             {alternatives.map(({ value, end }, i) => (
@@ -79,7 +94,7 @@ function Story({
           </div>
         ) : (
           <div className={"heroValue" + (!who ? " count" : "")}>
-            <strong>{value}</strong> {unit}
+            <strong>{value}</strong> <span>{unit}</span>
           </div>
         )}
         {sample && (
@@ -90,7 +105,10 @@ function Story({
           </small>
         )}
       </div>
-      <p className="storyAnswer">{story.sentence}</p>
+      {story.sentence && <p className="storyAnswer">{story.sentence}</p>}
+      {style === "Context" && story.detail && (
+        <p className="note">{story.detail}</p>
+      )}
       {story.player && !who && <p className="note">{question}</p>}
       {story.conditions && <p className="note">{story.conditions}</p>}
       {warnings(r.notes).map((n) => (
@@ -103,22 +121,6 @@ function Story({
   );
 }
 
-function cell(r: StudyResult, row: StudyRow, k: string) {
-  const c = r.columns[k],
-    e = row.evidence;
-  if (e.uncertain_measures.includes(k))
-    return possibilities(r, row, k) ?? "No exact value";
-  if (row.missing.includes(k)) return "Missing";
-  if (row.values[k] == null) return row.context.empty ? "—" : "Undefined";
-  const value = row.values[k];
-  // Keep the study table and uncertain histories at inspection precision.
-  if (c.unit === "PTS/G" && typeof value === "number") {
-    if (value !== 0 && Math.abs(value) < 0.05)
-      return value > 0 ? "<0.1" : "−<0.1";
-    return value.toFixed(1);
-  }
-  return format(value, c.unit, c.precision);
-}
 function headlineLabel(r: StudyResult, key: string) {
   const label = studyLabel(r, key);
   const unit = r.columns[key].unit;
@@ -161,6 +163,7 @@ export default function StudyHeadline({
     return (
       <Story
         story={story}
+        style={style}
         result={r}
         playerName={playerName}
         question={wording}

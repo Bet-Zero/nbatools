@@ -488,15 +488,18 @@ export function planStudy(r: StudyResult, overview?: Identity[]) {
     stage.kind === "games" &&
     r.columns[rank?.column ?? ""] &&
     linkedPeriod(r, stage);
-  const step = share
-    ? "Frequency"
-    : rank?.focus_id
-      ? "Ranking"
-      : stage.kind === "match" && stage.mode === "benchmark"
-        ? "Benchmark comparison"
-        : stage.kind === "games" && stage.bands?.length
-          ? "Distribution"
-          : studyEvidenceTitle(r);
+  const story = studyStory(r);
+  const step =
+    story?.tableTitle ??
+    (share
+      ? "Frequency"
+      : rank?.focus_id
+        ? "Ranking"
+        : stage.kind === "match" && stage.mode === "benchmark"
+          ? "Benchmark comparison"
+          : stage.kind === "games" && stage.bands?.length
+            ? "Distribution"
+            : studyEvidenceTitle(r));
   const scope =
     link && rank
       ? [
@@ -515,7 +518,7 @@ export function planStudy(r: StudyResult, overview?: Identity[]) {
       : studyScope(r, overview);
   const timeframe = studyPeriod(r);
   return {
-    story: studyStory(r),
+    story,
     stage,
     rank,
     share,
@@ -527,9 +530,21 @@ export function planStudy(r: StudyResult, overview?: Identity[]) {
     sample,
     step,
     scope,
-    standalone: scope
-      ? [step, timeframe, scope].filter(Boolean).join(" · ")
-      : undefined,
+    standalone: story?.tableTitle
+      ? [
+          story.displayName ??
+            Object.values(story.identity?.labels ?? {}).join(" · "),
+          story.heading,
+          story.unit || story.tableTitle,
+          timeframe,
+          story.sentence,
+          story.conditions,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : scope
+        ? [step, timeframe, scope].filter(Boolean).join(" · ")
+        : undefined,
     ranges,
     timeframe,
   };

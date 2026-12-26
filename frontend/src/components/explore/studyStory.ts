@@ -1,3 +1,4 @@
+import { ratingOpponents } from "./studySample";
 import { individualStory } from "./individualStory";
 import { missedGames } from "../../lib/missedGames";
 import { playerCount } from "../../lib/playerCount";
@@ -24,6 +25,9 @@ export type StudyStory = {
   value?: string;
   unit: string;
   sample?: string;
+  line?: { value: string; unit: string }[];
+  detail?: string;
+  tableTitle?: string;
   sentence: string;
   conditions?: string;
   alternatives?: { value: string; end: string }[];
@@ -152,33 +156,9 @@ function seasons(r: StudyResult, s: SummaryStage): StudyStory | undefined {
     return;
   let opponent = "";
   if (source.member) {
-    const binding = source.member;
-    const team = r.request.stages.find((x) => x.name === binding.stage);
-    const rule = team?.rank;
-    if (
-      binding.on.opponent !== "team" ||
-      binding.on.season !== "season" ||
-      Object.keys(binding.on).length !== 2 ||
-      team?.kind !== "ratings" ||
-      !sameSeason(source, team) ||
-      team.having?.length ||
-      !rule?.top ||
-      rule.within?.join() !== "season"
-    )
-      return;
-    const side =
-      rule.column === "def_rating" && rule.order === "asc"
-        ? "defenses"
-        : rule.column === "off_rating" && rule.order === "desc"
-          ? "offenses"
-          : undefined;
-    if (!side) return;
-    opponent =
-      " against each season’s top " +
-      rule.top +
-      " " +
-      side +
-      " (including ties)";
+    const pool = ratingOpponents(r, source);
+    if (!pool) return;
+    opponent = " against each season’s " + pool.label + " (including ties)";
   }
   const tests = source.having?.map(threshold);
   const min = minimums(source);

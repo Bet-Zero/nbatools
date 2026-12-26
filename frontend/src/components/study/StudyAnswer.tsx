@@ -48,7 +48,7 @@ function tableHeader(r: StudyResult, k: string, compact: boolean) {
   const label = columnLabel(r, k);
   const unit = r.columns[k].unit;
   if (!compact) return { label, unit };
-  if (attendanceFor(r)) return { label };
+  if (attendanceFor(r) || k === "slots") return { label };
   if (k === "games" && (label === "Games" || label === "Participating games"))
     return { label: "GP" };
   const abbreviations: Record<string, string> = {
@@ -608,6 +608,12 @@ export default function StudyAnswer({
                         {Object.entries(row.context)
                           .filter(
                             ([k]) =>
+                              !(
+                                compact &&
+                                k === "window_size" &&
+                                current.kind === "games" &&
+                                current.window?.size === row.values.slots
+                              ) &&
                               ![
                                 "empty",
                                 "subtotal",

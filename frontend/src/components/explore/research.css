@@ -28,10 +28,26 @@
   font-size: 1rem;
   letter-spacing: -0.035em;
 }
+.researchCard .story .heroValue span {
+  display: inline-block;
+  max-width: 100%;
+}
 .researchCard .story .heroValue strong {
   font-size: min(3.125rem, 22cqi);
   letter-spacing: -0.063em;
   margin-right: 2px;
+}
+.researchCard .story .studyLine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  font-size: 0.875rem;
+}
+.researchCard .story .studyLine strong {
+  display: block;
+  color: var(--ink);
+  letter-spacing: -0.045em;
+  font-size: min(2rem, 12cqi);
 }
 .researchCard .story .heroValue.count {
   display: flex;

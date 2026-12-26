@@ -155,3 +155,146 @@ it("keeps an uncertain output and its range instead of substituting a certain in
   expect(container).toHaveTextContent(/24.*28/);
   expect(container).not.toHaveTextContent("0.7426");
 });
+
+function sample() {
+  const { r, stage } = rate();
+  const row = r.rows[0];
+  delete stage.compute;
+  stage.measures = ["avg_pts"];
+  stage.window = { mode: "first", size: 10 };
+  r.columns = {
+    games: r.columns.games,
+    avg_pts: {
+      label: "Points per game",
+      unit: "PTS/G",
+      precision: 2,
+      dimension: "PTS/G",
+    },
+    slots: {
+      label: "Clock positions",
+      unit: "positions",
+      dimension: "positions",
+      precision: 0,
+    },
+  };
+  row.values = {
+    games: 10,
+    slots: 10,
+    avg_pts: 27.7,
+    first_date: "2025-10-22",
+    last_date: "2025-11-11",
+  };
+  return { r, stage, row };
+}
+
+it.each(["Classic", "Comparison", "Context", "Minimal"])(
+  "keeps a player's first games on a %s scoring card and in Share",
+  (style) => {
+    const { r } = sample();
+    const plan = planStudy(r);
+    const { container } = render(
+      <StudyHeadline result={r} plan={plan} style={style} wording="PPG" />,
+    );
+    for (const card of [container, copyCard(container)]) {
+      expect(card).toHaveTextContent(
+        /First 10 games.*Rae Hill.*27\.7 PPG.*Oct 22.*Nov 11.*2025-26/,
+      );
+      expect(card).not.toHaveTextContent(/positions|stretches|1 player/i);
+    }
+    const data = evidence(r, undefined, plan);
+    expect(data.wording).toMatch(/Rae Hill.*First 10 games.*PPG.*2025-26/);
+    expect(data.grid.columns.map((c) => c.name).join(" ")).not.toMatch(
+      /clock positions/i,
+    );
+  },
+);
+
+it("distinguishes an ordered filter before and after a window, and names a short sample", () => {
+  const { r, stage, row } = sample();
+  stage.steps = [{ wl: "W" }];
+  expect(planStudy(r).story?.heading).toBe("First 10 wins");
+  delete stage.steps;
+  stage.window!.after = [{ wl: "W" }];
+  row.values.games = 4;
+  expect(planStudy(r).story).toMatchObject({
+    heading: "First 10 games → Wins",
+    sample: expect.stringContaining("4 games"),
+  });
+  stage.window = { mode: "last", size: 12, clock: "team" };
+  expect(planStudy(r).story).toMatchObject({
+    heading: "Last 12 team games",
+    conditions: "10 of 12 available",
+  });
+  stage.minimums = [{ stat: "games", minimum: 4, by: ["player"] }];
+  expect(planStudy(r).story?.conditions).toContain("Minimum 4 games");
+  row.evidence.membership_complete = false;
+  expect(planStudy(r).story).toBeUndefined();
+});
+
+it("explains opponent strength, attempts, cutoff ties and the sequence of selection without dropping the rate", () => {
+  const { r, stage, row } = sample();
+  stage.member = {
+    stage: "opponents",
+    on: { opponent: "team", season: "season" },
+  };
+  stage.steps = [{ last: 30 }];
+  r.request.stages.unshift({
+    name: "opponents",
+    kind: "ratings",
+    season: stage.season,
+    season_type: stage.season_type,
+    measures: ["off_rating"],
+    rank: { column: "off_rating", order: "desc", within: ["season"], top: 6 },
+  });
+  r.stages.unshift({
+    ...r.stages[0],
+    kind: "ratings",
+    name: "opponents",
+    keys: ["team", "season"],
+  });
+  stage.measures = ["fg_pct"];
+  r.columns.fg_pct = {
+    unit: "fraction",
+    label: "FG%",
+    dimension: "fraction",
+    precision: 2,
+  };
+  row.values.fg_pct = 2 / 5;
+  row.rate_inputs.fg_pct = [16, 40];
+  const plan = planStudy(r);
+  expect(plan.story).toMatchObject({
+    heading: "Last 30 games → Against top 6 offenses → First 10 games",
+    value: "40.00%",
+    unit: "FG%",
+    sample: expect.stringContaining("16 of 40 attempts"),
+  });
+  expect(plan.standalone).toContain(
+    "points scored per 100 possessions, highest first. Cutoff ties included.",
+  );
+  r.stages[0].rank_complete = false;
+  expect(planStudy(r).story).toBeUndefined();
+  r.stages[0].rank_complete = true;
+  stage.member.on.opponent = "player";
+  expect(planStudy(r).story).toBeUndefined();
+});
+
+it("prioritizes both requested measures over the clock, and preserves the qualifier", () => {
+  const { r, stage, row } = sample();
+  stage.measures.push("avg_reb");
+  r.columns.avg_reb = {
+    ...r.columns.avg_pts,
+    label: "Rebounds per game",
+    unit: "REB/G",
+  };
+  row.values.avg_reb = 7.62;
+  stage.steps = [{ venue: "away" }];
+  expect(planStudy(r).story).toMatchObject({
+    heading: "First 10 road games",
+    line: [
+      { unit: "PPG", value: "27.7" },
+      { unit: "RPG", value: "7.62" },
+    ],
+  });
+  row.values.avg_reb = null;
+  expect(planStudy(r).story).toBeUndefined();
+});

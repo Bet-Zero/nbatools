@@ -416,7 +416,7 @@ export default function Research({
         <div className="researchEvidence">
           {study && (
             <div className="explore studyHeading">
-              <h3>{studyEvidenceTitle(r)}</h3>
+              <h3>{plan?.story?.tableTitle ?? studyEvidenceTitle(r)}</h3>
               {table.headerTools}
               {r.stages.length > 1 && (
                 <button

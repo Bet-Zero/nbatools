@@ -1,6 +1,6 @@
 import type { Identity, StudyResult, StudyRow } from "../api/study";
 import { attendanceFor, looseRateBound } from "./missedGames";
-import { readable } from "./studies";
+import { clocks, readable } from "./studies";
 export function name(row: Identity) {
   return (
     Object.entries(row.labels)
@@ -21,6 +21,11 @@ export function columnLabel(result: StudyResult, key: string) {
     if (key === a.played) return "Played";
     if (key === a.rate) return "Missed %";
     if (key === a.eligible) return "Eligible";
+  }
+  if (key === "slots") {
+    const s = result.request.stages.find((x) => x.name === result.view);
+    if (s?.kind === "games" && s.window)
+      return clocks[s.window.clock ?? "appearance"];
   }
   const names = key.split(".");
   const id = names.pop()!;

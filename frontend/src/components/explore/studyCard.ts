@@ -1,7 +1,12 @@
 import { contributingStages } from "../../lib/studies";
 import { attendanceFor } from "../../lib/missedGames";
 import type { StudyResult, StudyRow } from "../../api/study";
-import { name, columnLabel, format } from "../../lib/studyDisplay";
+import {
+  name,
+  columnLabel,
+  format,
+  possibilities,
+} from "../../lib/studyDisplay";
 import { sideLabel } from "./studyContext";
 
 // A derive step keeps its input columns. A match prefixes each side.
@@ -107,6 +112,23 @@ export function studyPeriod(r: StudyResult) {
     }
   }
   return [...periods].join(" · ");
+}
+
+export function studyValue(r: StudyResult, row: StudyRow, k: string) {
+  const c = r.columns[k],
+    e = row.evidence;
+  if (e.uncertain_measures.includes(k))
+    return possibilities(r, row, k) ?? "No exact value";
+  if (row.missing.includes(k)) return "Missing";
+  if (row.values[k] == null) return row.context.empty ? "—" : "Undefined";
+  const value = row.values[k];
+  // Keep the study table and uncertain histories at inspection precision.
+  if (c.unit === "PTS/G" && typeof value === "number") {
+    if (value !== 0 && Math.abs(value) < 0.05)
+      return value > 0 ? "<0.1" : "−<0.1";
+    return value.toFixed(1);
+  }
+  return format(value, c.unit, c.precision);
 }
 
 export function studyColumns(r: StudyResult) {
