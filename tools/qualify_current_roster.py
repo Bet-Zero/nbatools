@@ -170,7 +170,7 @@ def service_years(snapshots, players, current, *, previous=None):
     for revision, frame in snapshots:
         _require(
             set(frame.team_id) == teams
-            and frame.player_id.is_unique
+            and not frame.duplicated(["team_id", "player_id"]).any()
             and frame.player_id.gt(0).all()
             and frame.player_id.mod(1).eq(0).all(),
             "Missing team or duplicate roster identity",
@@ -248,16 +248,31 @@ def _alternative():
 
 
 def _traditional(doc, rows):
+    return _verified_roles(doc, rows, None)
+
+
+def _verified_roles(doc, rows, review):
     box = doc["boxScoreTraditional"]
     gid = rows.game_id.iat[0]
     _require(box["gameId"] == gid, "Wrong Traditional game")
+    neutral = review.neutral.get(gid) if review else None
+    if neutral:
+        _require(
+            neutral == [box["homeTeamId"], box["awayTeamId"]]
+            and rows.is_home.eq(0).all()
+            and rows.is_away.eq(0).all(),
+            "Wrong neutral designation",
+        )
     same_game = rows.set_index("player_id")
     roles = {}
     for side, is_home in (("homeTeam", 1), ("awayTeam", 0)):
         team = box[side]
-        expected = rows.loc[rows.is_home.eq(is_home)]
+        expected = rows.loc[
+            rows.team_id.eq(team["teamId"]) if neutral else rows.is_home.eq(is_home)
+        ]
         _require(
-            team["teamId"] == box[side + "Id"]
+            not expected.empty
+            and team["teamId"] == box[side + "Id"]
             and expected.team_id.eq(team["teamId"]).all()
             and expected.team_abbr.eq(team["teamTricode"]).all()
             and team["statistics"]["points"] == expected.pts.sum(),
@@ -268,11 +283,19 @@ def _traditional(doc, rows):
             if not stats["minutes"]:
                 _require(not position and pid not in same_game.index, "Missing played clock")
                 continue
+            revised = review.revisions.get((gid, team["teamId"], pid, "PTS")) if review else None
             _require(
                 pid not in roles
                 and pid in same_game.index
                 and same_game.at[pid, "team_id"] == team["teamId"]
-                and same_game.at[pid, "pts"] == stats["points"]
+                and (
+                    same_game.at[pid, "pts"] == stats["points"]
+                    or (
+                        revised
+                        and revised["box"] == stats["points"]
+                        and revised["log"] == same_game.at[pid, "pts"]
+                    )
+                )
                 and position in ("", "C", "F", "G"),
                 "Contradictory Traditional player or position",
             )
@@ -366,7 +389,7 @@ def _validate_roles(players, roles):
     return validated.sort_values(KEYS)
 
 
-def _renew_roles(parent, players, read, revision, *, changed_boxes=frozenset()):
+def _renew_roles(parent, players, read, revision, *, changed_boxes=frozenset(), review=None):
     """Reconcile complete appearances and fetch only new or corrected game boxes."""
     from tools.daily_data_trial import ADDITIVE
 
@@ -405,16 +428,31 @@ def _renew_roles(parent, players, read, revision, *, changed_boxes=frozenset()):
         game = players[players.game_id.eq(gid)]
         raw = read(f"boxscoretraditionalv3/2027/{gid}.json")
         _require(0 < len(raw) <= 100_000, "Invalid daily Traditional source size")
-        confirmed = _traditional(json.loads(raw), game)
+        try:
+            confirmed = _verified_roles(json.loads(raw), game, review)
+        except ValueError:
+            if review is None:
+                raise
+            from tools.daily_data_trial import GameRecoveryError
+
+            raise GameRecoveryError(gid, "identity") from None
         for key in game[KEYS].itertuples(index=False, name=None):
             role = confirmed[key[2]]
             _require(roles.setdefault(key, role)[0] == role[0], "Conflicting starting positions")
-        sources[gid] = dict(revision=revision, sha256=_sha(raw))
+        origin = review.historical_boxes.get(gid, revision) if review else revision
+        sources[gid] = dict(revision=origin, sha256=_sha(raw))
     return _validate_roles(players, roles), sources
 
 
 def renew_daily(
-    stage: Path, parent: Path, read, revision: str, *, changed_boxes=frozenset()
+    stage: Path,
+    parent: Path,
+    read,
+    revision: str,
+    *,
+    changed_boxes=frozenset(),
+    review=None,
+    previous_service=None,
 ) -> dict:
     """Rebind the existing proof only after renewing the full staged season context.
 
@@ -452,9 +490,14 @@ def renew_daily(
     current = pd.read_csv(stage / ROSTER)
     listed = current.loc[current.evidence.eq("season_roster")]
     service = service_years(
-        [(revision, listed)], players, current, previous=pd.read_csv(parent / SERVICE)
+        [(revision, listed)],
+        players,
+        current,
+        previous=pd.read_csv(parent / SERVICE) if previous_service is None else previous_service,
     )
-    roles, sources = _renew_roles(parent, players, read, revision, changed_boxes=changed_boxes)
+    roles, sources = _renew_roles(
+        parent, players, read, revision, changed_boxes=changed_boxes, review=review
+    )
     counts = dict(
         players=len(service),
         roles=len(roles),

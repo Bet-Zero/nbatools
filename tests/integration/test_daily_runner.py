@@ -300,3 +300,52 @@ def test_clock_notice_only_exposes_valid_game_id_for_qualification(tmp_path, mon
     text = summary.read_text()
     assert text.count("Player minutes in game 0022600432") == 2
     assert "private detail" not in text
+
+
+def test_recovery_notice_accepts_only_public_game_and_controlled_reason(tmp_path, monkeypatch):
+    summary = tmp_path / "summary"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setenv("GITHUB_RUN_ID", "45")
+    monkeypatch.setattr(
+        runner.live_service, "status", lambda: dict(status="stale", current_through="2026-12-22")
+    )
+    result = dict(
+        state="failed",
+        failure_stage="acquisition",
+        notification_required=True,
+        result=dict(
+            recovery_game_id="0022600154",
+            recovery_reason="aggregate",
+            recovery_games=["0022600154", "0022600432"],
+            error="private body",
+        ),
+    )
+    assert runner.report("update", result) == 1
+    assert runner.report("update", dict(result, failure_stage="publication")) == 1
+    result["result"]["recovery_games"][1] = "private body"
+    assert runner.report("update", result) == 1
+    result["result"]["recovery_reason"] = "private body"
+    assert runner.report("update", result) == 1
+    text = summary.read_text()
+    assert text.count("0022600154") == 2 and text.count("0022600432") == 1
+    assert "season totals" in text and "private" not in text
+
+
+def test_only_exact_scheduler_definition_can_approve_lineage(main, monkeypatch):
+    pin = "7" * 64
+    monkeypatch.setenv("APPROVED_LINEAGE_SHA256", pin)
+    with pytest.raises(ValueError, match="exact scheduler"):
+        install.authorize("update")
+    migrated = replace(BIND, lineage_sha256=pin)
+    expected = migrated.render().encode()
+    assert (
+        expected.replace(f'      APPROVED_LINEAGE_SHA256: "{pin}"\n'.encode(), b"")
+        == BIND.render().encode()
+    )
+    monkeypatch.setattr(install.subprocess, "check_output", lambda *args, **kwargs: expected)
+    assert install.authorize("update") == migrated
+    monkeypatch.setenv("APPROVED_LINEAGE_SHA256", "8" * 64)
+    with pytest.raises(ValueError, match="exact scheduler"):
+        install.authorize("update")
+    with pytest.raises(ValueError, match="lineage approval"):
+        replace(BIND, lineage_sha256="unknown").render()

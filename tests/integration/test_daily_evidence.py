@@ -63,7 +63,69 @@ def transition(restored_data):
             files[name] = evidence.sha((restored_data / path).read_bytes())
         assert files.keys() == evidence.CURRENT_INPUTS
         after["current_inputs"] = dict(revision="b" * 40, files=files)
-        observed = dict(supplements=files, added_game_ids=[], capture_mode="live")
+        observed = dict(supplements=dict(files), added_game_ids=[], capture_mode="live")
+        if "recovery" in after:
+            # Reopen the bound proof, including closed cases under the new policy.
+            binding = after.pop("recovery")
+            proof = json.loads((restored_data / evidence.TURNOVER_PROOF).read_bytes())["recovery"]
+            assert evidence.sha(json.dumps(proof, sort_keys=True).encode()) == binding["digest"]
+            retained = proof["policy"] in {2, 3}
+            cases = {
+                g: r for g, r in binding["games"].items() if retained or r["state"] != "confirmed"
+            }
+            if cases:
+                for game, record in cases.items():
+                    if retained:
+                        record["investigated"] = False
+                        if proof["policy"] == 3:
+                            # This simulated follow-up uses only already verified bodies.
+                            record["investigation_runs"] = {}
+                            record.pop("attempt_proofs", None)
+                            record["provenance"].pop("reverified_fields", None)
+                        record["state"] = (
+                            "confirmed"
+                            if record["state"] in {"confirmed", "superseded"}
+                            else "settled"
+                        )
+                    else:
+                        record["state"] = "reverified"
+                    path = f"boxscoretraditionalv3/2027/{game}.json"
+                    observed["supplements"][path] = record["traditional"]
+                if retained and (
+                    splits := sum(c["field"] == "split_credit" for c in proof["changes"])
+                ):
+                    observed["raw_player_rows"] = records["player_game_stats"]["row_count"] + splits
+                proof.update(games=cases, revision=after["current_inputs"]["revision"])
+                observed["recovery"] = proof
+                after["recovery"] = dict(
+                    games=cases, digest=evidence.sha(json.dumps(proof, sort_keys=True).encode())
+                )
+        if "player_check" in after:
+            # Model the mandatory repeat check even with no added games. The
+            # previous digest covers the prior slate and cannot simply be copied.
+            games = after.get("recovery", {}).get("games", {})
+            revised_fields = [
+                row
+                for case in games.values()
+                for row in case["provenance"].get("superseded_fields", [])
+            ]
+            verification = dict(
+                policy=1,
+                checked=sorted(games),
+                prior_changes=[],
+                neutral={},
+                totals_sha256=None,
+                revisions=revised_fields,
+                disputes=[],
+            )
+            if any(r["basis"] != "paired_team_logs" for r in revised_fields):
+                observed["supplements"][evidence.PLAYER_TOTALS] = "6" * 64
+                verification["totals_sha256"] = "6" * 64
+            if any(r["basis"] == "player_game_and_season_totals" for r in revised_fields):
+                observed["supplements"][evidence.PLAYER_GAMES] = "7" * 64
+                verification["games_sha256"] = "7" * 64
+            observed["player_check"] = verification
+            after["player_check"] = evidence.sha(json.dumps(verification, sort_keys=True).encode())
     revised = json.dumps(after, sort_keys=True)
     inputs = {
         row["path"]: row["file_sha256"]
@@ -94,14 +156,22 @@ def transition(restored_data):
         dict(schema_version=1, generation_id=generation, files=items), base
     )
     digest = evidence.sha(manifest_bytes(manifest))
-    checked = after["source_as_of"]
+    # Observe the hypothetical revision no earlier than its latest evidence.
+    checked = max(
+        [datetime.fromisoformat(after["source_as_of"])]
+        + [
+            datetime.fromisoformat(case["espn_source"]["committed"])
+            for case in after.get("recovery", {}).get("games", {}).values()
+            if "espn_source" in case
+        ]
+    ).isoformat()
     sources = {
         key: dict(path=path, revision="b" * 40, blob="c" * 40, sha256="f" * 64)
         for key, path in evidence.SOURCES.items()
     }
     sources["schedule"].update(
         checked_at=checked,
-        source_as_of=checked,
+        source_as_of=after["source_as_of"],
         sha256=after["source_schedule_sha256"],
         scheduled_rows=records["schedule"]["row_count"],
         reported_finals=records["games"]["row_count"],
@@ -193,6 +263,15 @@ def test_receipt_and_tampering(transition):
     )
     with pytest.raises(ValueError, match="target"):
         evidence.verify_daily_receipt(receipt, approval, rehearsal=False)
+    if "player_check" in receipt["observation"]:
+        missing = deepcopy(receipt)
+        del missing["observation"]["player_check"]
+        with pytest.raises(ValueError, match="missing player verification"):
+            evidence.verify_transition(missing, approval)
+        altered = deepcopy(receipt)
+        altered["observation"]["player_check"]["checked"].append("0022600999")
+        with pytest.raises(ValueError, match="unbound player verification"):
+            evidence.verify_transition(altered, approval)
     for path, wrong in (
         ("base_generation", "competing"),
         ("base_receipt_sha256", "a" * 64),

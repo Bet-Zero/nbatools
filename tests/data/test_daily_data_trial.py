@@ -353,8 +353,9 @@ def test_matching_short_clocks_identify_only_the_incomplete_game():
     validate_reconciled_lines(team, player, team.iloc[:0])
 
 
+@pytest.mark.parametrize("counts_revised", [False, True])
 @pytest.mark.parametrize("percentage", [0.615, 0.5, None, True])
-def test_reconciled_shooting_needs_matching_exact_percentage(tmp_path, percentage):
+def test_reconciled_shooting_needs_matching_exact_percentage(tmp_path, percentage, counts_revised):
     import json
 
     team, player, prior_team, prior_player = protected_boxes()
@@ -365,6 +366,13 @@ def test_reconciled_shooting_needs_matching_exact_percentage(tmp_path, percentag
     ]
     sides[0].update(PTS=19, FGM=8, FGA=13, FG3M=1, FG3A=4, FTM=2, FTA=2)
     lines[0].update(PTS=10, FGM=5, FGA=10, FG3A=3, FG_PCT=0.5, FG3_PCT=0.0, FT_PCT=None)
+
+    if counts_revised:
+        # The provider revised every count but left all three old percentages.
+        lines[0].update({field: sides[0][field] for field in ADDITIVE})
+        for row in lines[1:]:
+            row.update(FG_PCT=0.0, FG3_PCT=0.0, FT_PCT=0.0)
+        player = player.assign(FG_PCT=0.0, FG3_PCT=0.0, FT_PCT=0.0)
 
     def capture(path, destination, revision, **options):
         stats = [{name: 0 for name in ADDITIVE.values()} for _ in range(5)]
@@ -393,9 +401,9 @@ def test_reconciled_shooting_needs_matching_exact_percentage(tmp_path, percentag
     )
     if percentage != 0.615:
         with pytest.raises(ValueError, match="FG_PCT"):
-            reconcile_boxes(*args, capture=capture)
+            reconcile_boxes(*args, capture=capture, check_rates=counts_revised)
         return
-    _, result = reconcile_boxes(*args, capture=capture)
+    _, result = reconcile_boxes(*args, capture=capture, check_rates=counts_revised)
     fields = ["FG_PCT", "FG3_PCT", "FT_PCT"]
     assert result.loc[result.PLAYER_ID.eq(10), fields].values.tolist() == [[0.615, 0.25, 1.0]]
     changes = {r["field"]: r for r in report["source_reconciliations"] if r.get("source")}

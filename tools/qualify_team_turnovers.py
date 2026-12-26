@@ -250,7 +250,11 @@ def _compare_base(base, teams, exact, players, evidence):
     )
 
 
-def checked_counts(raw, teams, players, advanced, season, *, rebounds=()):
+def checked_counts(raw, teams, players, advanced, season, *, rebounds=(), recovery=None):
+    def table(key, name):
+        frame = _table(raw[key], name)
+        return recovery.normalized(key, frame) if recovery is not None else frame
+
     validate_team_game_pair_invariants(teams)
     logs = {}
     for name in ("base", "advanced"):
@@ -264,7 +268,7 @@ def checked_counts(raw, teams, players, advanced, season, *, rebounds=()):
                 MeasureType=name.title(),
             ),
         )
-        frame = _table(raw[name], "TeamGameLogs")
+        frame = table(name, "TeamGameLogs")
         _require(frame.SEASON_YEAR.eq(SEASON).all(), "Wrong game-log season")
         logs[name] = _keys(frame.rename(columns=str.lower), SIDE)
     _scoped(
@@ -273,10 +277,8 @@ def checked_counts(raw, teams, players, advanced, season, *, rebounds=()):
             LeagueID="00", Season=SEASON, SeasonType=KIND, PerMode="PerGame", MeasureType="Advanced"
         ),
     )
-    summary = _keys(
-        _table(raw["season"], "LeagueDashTeamStats").rename(columns=str.lower), ["team_id"]
-    )
-    original = normalize_advanced(_table(raw["advanced"], "TeamGameLogs"), SEASON, KIND)
+    summary = _keys(table("season", "LeagueDashTeamStats").rename(columns=str.lower), ["team_id"])
+    original = normalize_advanced(table("advanced", "TeamGameLogs"), SEASON, KIND)
     _require(
         _keys(original, SIDE).equals(_keys(advanced, SIDE)), "Different qualified possession source"
     )
@@ -335,7 +337,7 @@ def checked_counts(raw, teams, players, advanced, season, *, rebounds=()):
     ], books
 
 
-def _derive(stage, captures, revision, *, rebounds=()):
+def _derive(stage, captures, revision, *, rebounds=(), recovery=None):
     """Build all six outputs in memory. Keep the credited boxes and their restriction intact."""
     receipt = json.loads((stage / RECEIPT).read_bytes())
     active = _validate_receipt(receipt, SEASON, KIND)
@@ -373,6 +375,7 @@ def _derive(stage, captures, revision, *, rebounds=()):
         table("team_game_advanced"),
         table("team_season_advanced"),
         rebounds=rebounds,
+        recovery=recovery,
     )
     _require(rows.game_date.max() == receipt["through"], "Turnover cutoff differs")
     if revision == REVISION:
@@ -410,6 +413,11 @@ def _derive(stage, captures, revision, *, rebounds=()):
             else "CHI 0022600299 retains Traditional DREB/REB 34/42 even if Base shows 33/41."
         ),
     )
+    if recovery is not None:
+        _require(receipt.get("recovery") == recovery.binding, "Unbound recovery inputs")
+        # The archive needs the exact transformation to replay the turnover
+        # cross-check from the untouched source tables on a clean restore.
+        proof["recovery"] = recovery.ledger
     if rebounds:
         proof["rebound_reconciliations"] = rebounds
     outputs[PROOF] = json.dumps(proof, sort_keys=True, indent=2).encode()
@@ -443,7 +451,7 @@ def _schema(name, raw):
     )
 
 
-def renew_daily(stage, parent, read, revision, *, report=None):
+def renew_daily(stage, parent, read, revision, *, report=None, recovery=None):
     """Requalify on a disposable copy of the verified parent, using one fresh mirror revision."""
     _require(re.fullmatch("[a-f0-9]{40}", revision), "Invalid turnover revision")
     targets = [TABLE, PROOF, *(f"{SOURCE}/{name}.json" for name in CAPTURES)]
@@ -466,7 +474,7 @@ def renew_daily(stage, parent, read, revision, *, report=None):
         _require(_schema(name, raw) == _schema(name, prior), f"Turnover schema changed for {name}")
         files[name] = raw
     rebounds = _rebound_evidence(report or {}, read, revision)
-    outputs, proof = _derive(stage, files, revision, rebounds=rebounds)
+    outputs, proof = _derive(stage, files, revision, rebounds=rebounds, recovery=recovery)
     for path, data in outputs.items():
         (stage / path).write_bytes(data)
     return {key: proof[key] for key in ("rows", "total_tov", "player_tov", "team_only_tov")}

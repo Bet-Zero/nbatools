@@ -62,10 +62,37 @@ CURRENT_INPUTS = frozenset(
         *(f"commonteamroster/2027/{team}.json" for team in range(1610612737, 1610612767)),
     }
 )
+PLAYER_TOTALS = "leaguedashplayerstats/2027/regular-season_base_totals.json"
+PLAYER_GAMES = "leaguegamelog/2027/regular-season_p.json"
+PLAYER_EVIDENCE = frozenset({PLAYER_TOTALS, PLAYER_GAMES})
 TRADITIONAL = re.compile(r"boxscoretraditionalv3/2027/(00226[0-9]{5})\.json")
+RECOVERY_COUNTS = ("boxscoresummaryv3", "playbyplayv3")
+RECOVERY_NBA = (*RECOVERY_COUNTS, "gamerotation", "boxscoreadvancedv3")
+RECOVERY_INPUTS = {
+    "counts": RECOVERY_COUNTS,
+    "event_lineup": RECOVERY_COUNTS,
+    "credit": (*RECOVERY_COUNTS, "espn"),
+    "substitution": (*RECOVERY_COUNTS, "espn"),
+    "lineup": (*RECOVERY_COUNTS, "gamerotation"),
+    "official": RECOVERY_NBA,
+    "clock": (*RECOVERY_NBA, "espn"),
+}
+RECOVERY_CLOCKS = {
+    "counts": "unchanged",
+    "event_lineup": "complete_event_exposure_check",
+    "credit": "unchanged",
+    "substitution": "unique_lineup_solution",
+    "official": "official_rotation",
+    "lineup": "official_rotation",
+    "clock": "stoppage_reconstruction",
+}
+MAX_INVESTIGATIONS = 2
 # A cached response is evidence, not another request. Keep an independent bound
 # on how many changed boxes may join a single renewal.
 MAX_CURRENT_FILES = len(CURRENT_INPUTS) + 64
+# Only separately verified originals from earlier bounded attempts can add
+# to the working set. Never more than one box per regular-season final.
+MAX_SEASON_BOXES = 30 * 82 // 2
 # Only a first live advance from the registered seed can also revalidate the
 # 59 previously captured games between that seed and the December 19 cutoff.
 INITIAL_SLICE_SHA256 = "57af3cbea681a3dc77fe3c1f10dfc4d83a4d4d9cea658e76de964b7e99fe5d8a"
@@ -217,23 +244,393 @@ def source_fingerprint(observed):
     }
     if "rescheduled_games" in observed:
         body["rescheduled_games"] = observed["rescheduled_games"]
+    if "recovery" in observed:
+        body["recovery"] = observed["recovery"]
+    for field in ("player_check", "historical_rosters"):
+        if field in observed:
+            body[field] = observed[field]
     if "supplements" in observed:
         for key in ("supplements", "added_game_ids", "capture_mode"):
             body[key] = observed.get(key)
     return sha(json.dumps(body, sort_keys=True, allow_nan=False).encode())
 
 
+def changed_evidence(case, before):
+    """Classify a newly observed summary independently of raw blob/format churn."""
+    previous = before or {}
+    changed = {
+        key
+        for key, value in case["sources"].items()
+        if key != "identity" and value != previous.get("sources", {}).get(key)
+    }
+    if case.get("summary_facts") and previous.get("summary_facts") == case["summary_facts"]:
+        changed.discard("boxscoresummaryv3")
+    return changed
+
+
+def _case(case, before):
+    """The verifier chooses the policy. A proof cannot designate itself independent or settled."""
+    kind, sources, provenance = case["kind"], case["sources"], case["provenance"]
+    alternate = "espn" in sources
+    inferred = kind in {"clock", "substitution"}
+    pending_rotation = provenance.get("rotation_pending", False)
+    if pending_rotation:
+        _require(
+            pending_rotation is True
+            and before
+            and kind in {"lineup", "official"}
+            and before["period"] == case["period"]
+            and case["period"]
+            and before["sources"]["gamerotation"] == sources["gamerotation"]
+            and before["solution"] == case["solution"]
+            and before["possessions"] == case["possessions"]
+            and before["state"] not in {"confirmed", "superseded"}
+            and case["state"] in {"settled", "reopened"},
+            "unsupported pending rotation",
+        )
+    denominators = case["possessions"]
+    _require(
+        kind in RECOVERY_INPUTS
+        and sources.keys() == {"identity", *RECOVERY_INPUTS[kind]}
+        and all(SHA.fullmatch(v) for v in (case["inputs"], case["solution"], *sources.values()))
+        and (
+            bool(re.fullmatch("[0-9]{8,12}", case["event"] or ""))
+            and bool(GIT.fullmatch(case["espn_revision"] or ""))
+            if alternate
+            else case["event"] is case["espn_revision"] is None
+        )
+        and provenance["independent_event_feeds"] is False
+        and provenance["event_lineage"] == ("shared_identifiers" if alternate else "official")
+        and provenance["counts"] == "official_event_credits_and_box"
+        and provenance["clock_basis"]
+        == ("repaired_events_and_retained_stints" if pending_rotation else RECOVERY_CLOCKS[kind])
+        and provenance["clock_unit"] == "decisecond"
+        and provenance["pace_basis"]
+        == ("paired_possessions_per_48_minutes" if denominators else "unchanged")
+        and type(provenance["official_game_logs_aligned"]) is bool
+        and set(provenance["season_adjustments"])
+        <= {"bio.PTS", "bio.AST", "bio.REB", "season.PACE"}
+        and provenance["exact_official_clock"]
+        is (
+            None
+            if kind in {"counts", "credit"}
+            else not (inferred or pending_rotation or kind == "event_lineup")
+        )
+        and bool(provenance["substitutions"]) == inferred
+        and provenance["possession_basis"]
+        == ("event_changes_of_control" if denominators else "unchanged")
+        and (
+            len(denominators) == 2 and all(type(n) is int and n > 0 for n in denominators.values())
+            if kind in {"clock", "official"}
+            else denominators == {}
+        ),
+        "recovery evidence scope",
+    )
+    research = bool(changed_evidence(case, before))
+    same = (
+        before and before["solution"] == case["solution"] and before["possessions"] == denominators
+    )
+    state = case["state"]
+    closed = state in {"confirmed", "superseded"}
+    revised = provenance.get("superseded_fields")
+    reverified = provenance.get("reverified_fields")
+    if reverified:
+        _require(
+            same
+            and kind == before["kind"] == "counts"
+            and state == "reopened"
+            and before["state"] in {"confirmed", "superseded"}
+            and before["traditional"] == case["traditional"]
+            and set(provenance["affected_fields"]) == {r["key"][-1] for r in reverified}
+            and all(
+                r["box"] != r["log"] and r["basis"] == "player_season_totals" for r in reverified
+            ),
+            "unconfirmed new count dispute",
+        )
+    event_changes = provenance.get("revised_event_credits")
+    if event_changes:
+        _require(
+            before
+            and alternate
+            and before["sources"].get("espn") == sources["espn"]
+            and case["alternate_solution"]
+            == before.get("alternate_solution", before.get("event_solution", before["solution"]))
+            and denominators == before["possessions"]
+            and all(
+                row["field"] in {"AST", "STL", "BLK"}
+                and row["prior"] != row["official"]
+                and type(row["action"]) is int
+                for row in event_changes
+            ),
+            "unconfirmed event credit change",
+        )
+    if revised:
+        _require(
+            before
+            and case["event_solution"] == before.get("event_solution", before["solution"])
+            and denominators == before["possessions"]
+            and all(
+                (
+                    r["log"] != r["box"]
+                    or r["key"][-1] == "MIN"
+                    and r["log"] != r.get("original", r["log"])
+                )
+                and r["basis"]
+                in {"player_season_totals", "player_game_and_season_totals", "paired_team_logs"}
+                for r in revised
+            ),
+            "unconfirmed log revision",
+        )
+    _require(
+        case["investigated"] is research
+        and (
+            provenance["traditional_clock_pending"] is False
+            or (
+                provenance["traditional_clock_pending"] is True
+                and kind in {"official", "lineup"}
+                and same
+                and not closed
+                and before["traditional"] == case["traditional"]
+            )
+        )
+        and (
+            not closed
+            or (
+                not inferred
+                and not provenance["affected_fields"]
+                and provenance["official_game_logs_aligned"]
+                and not provenance["season_adjustments"]
+            )
+        )
+        and (
+            not before or before["state"] not in {"confirmed", "superseded"} or closed or reverified
+        )
+        and (
+            (not before and state == "recovered")
+            or (before and not same and state == "superseded")
+            or (before and not same and (revised or event_changes) and state == "reopened")
+            or (same and state in {"confirmed", "reopened"})
+            or (
+                same
+                and state == "settled"
+                and not research
+                and before.get("inputs") == case["inputs"]
+                and before["traditional"] == case["traditional"]
+            )
+        ),
+        "recovery transition",
+    )
+
+
+def attempt_proof(gid, case, source, revision):
+    """Bind a private, completed investigation to one exact set of observations."""
+    payload = dict(
+        game=gid,
+        source=source,
+        revision=revision,
+        inputs=case["inputs"],
+        kind=case["kind"],
+        solution=case["solution"],
+        possessions=case["possessions"],
+        traditional=case["traditional"],
+        alternate=case.get("espn_source"),
+        runs=case["investigation_runs"],
+        sources={name: value for name, value in case["sources"].items() if name != "identity"},
+    )
+    return sha(json.dumps(payload, sort_keys=True, allow_nan=False).encode())
+
+
+def validate_investigations(cases, previous, revision, prior_revision, *, runs=None):
+    """Re-derive the per-attempt bound from pinned original acquisition identities."""
+    if runs is None:
+        runs = {}
+    for gid, case in cases.items():
+        before = previous.get(gid, {})
+        sources = case["sources"]
+        changed = changed_evidence(case, before)
+        attempts = case["investigation_runs"]
+        _require(
+            SHA.fullmatch(case["summary_facts"]) and changed == attempts.keys(),
+            "unbound recovery investigation",
+        )
+        for run in set(attempts.values()):
+            runs.setdefault(run, set()).add(gid)
+            _require(
+                re.fullmatch("[a-f0-9]{32}", run) and len(runs[run]) <= MAX_INVESTIGATIONS,
+                "recovery investigation budget",
+            )
+        interim = case.get("attempt_proofs", {})
+        originals = case.get("original_revisions", {})
+        _require(
+            interim.keys() <= originals.keys() and (not interim or not before),
+            "unbound earlier investigation",
+        )
+        for name, pin in originals.items():
+            if name in interim:
+                _require(
+                    name in RECOVERY_NBA
+                    and name in attempts
+                    and GIT.fullmatch(pin)
+                    and pin != revision
+                    and interim[name] == attempt_proof(gid, case, name, pin),
+                    "changed earlier investigation",
+                )
+                continue
+            _require(
+                name in RECOVERY_NBA
+                and name in sources
+                and before.get("sources", {}).get(name) == sources[name]
+                and GIT.fullmatch(pin)
+                and pin == before.get("original_revisions", {}).get(name, prior_revision),
+                "unverified original revision",
+            )
+        if "traditional_revision" in case:
+            _require(
+                GIT.fullmatch(case["traditional_revision"])
+                and case["traditional_revision"]
+                == before.get("traditional_revision", prior_revision)
+                and case["traditional"] == before.get("traditional"),
+                "unverified original Traditional revision",
+            )
+        if "espn" in sources:
+            receipt = case["espn_source"]
+            _require(
+                receipt["repository"] == "sportsdataverse/hoopR-nba-raw"
+                and receipt["revision"] == case["espn_revision"] != revision
+                and GIT.fullmatch(receipt["tree"])
+                and GIT.fullmatch(receipt["blob"])
+                and receipt["path"] == f"nba/json/raw/{case['event']}.json"
+                and receipt["sha256"] == sources["espn"]
+                and 0 < receipt["bytes"] <= 990_000
+                and before.get("espn_source", receipt) == receipt,
+                "unverified alternate revision",
+            )
+
+
+def _recovery(report, old, new, inputs, added):
+    proof = report.get("recovery", {})
+    cases = proof.get("games", {})
+    previous = old.get("recovery", {}).get("games", {})
+    if proof.get("policy") == 1:
+        # Original receipts remain verifiable under their own exact policy.
+        prior = {g for g, case in previous.items() if case["state"] != "confirmed"}
+        _require(
+            not any("investigated" in c for c in previous.values())
+            and not any("investigated" in c for c in cases.values())
+            and len(cases) <= 2
+            and all(
+                case["state"] in {"recovered", "reverified", "confirmed", "superseded"}
+                for case in cases.values()
+            ),
+            "unbound original recovery evidence",
+        )
+    else:
+        prior = set(previous)
+        if proof.get("policy") == 3:
+            _require(
+                cases.keys() <= set(report.get("player_check", {}).get("checked", ())),
+                "missing player verification for recovery",
+            )
+            validate_investigations(
+                cases,
+                previous,
+                report["source_revision"],
+                old.get("current_inputs", {}).get("revision"),
+            )
+            for case in cases.values():
+                if "espn" in case["sources"]:
+                    _require(
+                        _time(case["espn_source"]["committed"])
+                        <= _time(report["sources"]["schedule"]["checked_at"]),
+                        "alternate revision postdates observation",
+                    )
+        else:
+            _require(
+                proof.get("policy") == 2
+                and all("investigation_runs" not in c for c in previous.values())
+                and all("investigation_runs" not in c for c in cases.values())
+                and sum(c["investigated"] is True for c in cases.values()) <= MAX_INVESTIGATIONS,
+                "recovery investigation budget",
+            )
+        for gid, case in cases.items():
+            _case(case, previous.get(gid))
+            for stint in case["provenance"].get("stint_evidence", []):
+                players = {stint["player_id"], stint["overcredited"]}
+                keys = {
+                    (gid, stint["team_id"], pid, field)
+                    for pid in players
+                    for field in (("MIN", "PLUS_MINUS") if stint["plus_minus"] else ("MIN",))
+                }
+                _require(
+                    case["kind"] in {"official", "lineup"}
+                    and len(players) == 2
+                    and 0 <= stint["start_tick"] < stint["end_tick"] <= 58_800
+                    and keys <= {tuple(d["key"]) for d in report["player_check"]["disputes"]}
+                    and keys
+                    <= {
+                        (*c["key"], c["field"])
+                        for c in proof["changes"]
+                        if c["source"] == "players"
+                    },
+                    "unbound transferred stint",
+                )
+            for dispute in case["provenance"].get("reverified_fields", []):
+                _require(
+                    dispute["key"][0] == gid and dispute in report["player_check"]["disputes"],
+                    "unbound new count dispute",
+                )
+            for revised in case["provenance"].get("superseded_fields", []):
+                _require(
+                    revised["key"][0] == gid and revised in report["player_check"]["revisions"],
+                    "unbound later credit",
+                )
+        splits = sum(c["field"] == "split_credit" for c in proof["changes"])
+        _require(
+            report.get("raw_player_rows", report["player_rows"]) == report["player_rows"] + splits,
+            "unbound split-credit population",
+        )
+    _require(
+        cases
+        and proof.get("revision") == report["source_revision"]
+        and prior
+        <= cases.keys()
+        <= prior | set(added) | set(report.get("player_check", {}).get("checked", []))
+        and all(
+            inputs.get(f"boxscoretraditionalv3/2027/{game}.json") == case["traditional"]
+            for game, case in cases.items()
+        )
+        and new.get("recovery")
+        == dict(
+            games=cases, digest=sha(json.dumps(proof, sort_keys=True, allow_nan=False).encode())
+        ),
+        "unbound recovery evidence",
+    )
+
+
 def _renewal(report, old, new, before, after):
     """Only a complete renewal may replace context on the rolling product."""
     inputs = report["supplements"]
     sources = new["current_inputs"]
+    carried = report.get("player_check", {}).get("carried", {})
+    if carried:
+        _require(
+            report["capture_mode"] == "live"
+            and len(carried) <= MAX_SEASON_BOXES
+            and set(carried) <= set(report["player_check"]["checked"])
+            and all(re.fullmatch("[a-f0-9]{32}", run) for run in carried.values())
+            and all(list(carried.values()).count(run) <= 64 for run in set(carried.values())),
+            "invalid prior acquisition progress",
+        )
     _require(
         isinstance(inputs, dict)
         and CURRENT_INPUTS <= inputs.keys()
         and len(inputs)
-        <= MAX_CURRENT_FILES + initial_cached_boxes(old, live=report.get("capture_mode") == "live")
+        <= MAX_CURRENT_FILES
+        + len(carried)
+        + initial_cached_boxes(old, live=report.get("capture_mode") == "live")
         and all(
-            (key in CURRENT_INPUTS or TRADITIONAL.fullmatch(key)) and SHA.fullmatch(value)
+            (key in CURRENT_INPUTS | PLAYER_EVIDENCE or TRADITIONAL.fullmatch(key))
+            and SHA.fullmatch(value)
             for key, value in inputs.items()
         )
         and sources
@@ -251,6 +648,44 @@ def _renewal(report, old, new, before, after):
     records = {d["name"]: d["row_count"] for d in new["validation"]["datasets"]}
     prior = {d["name"]: d["row_count"] for d in old["validation"]["datasets"]}
     added = report["added_game_ids"]
+    if "player_check" in report:
+        review = report["player_check"]
+        checked = set(review["checked"])
+        _require(
+            review["policy"] == 1
+            and sorted(checked) == review["checked"]
+            and set(added) | set(review["prior_changes"]) <= checked
+            and review["totals_sha256"] == inputs.get(PLAYER_TOTALS)
+            and review.get("games_sha256") == inputs.get(PLAYER_GAMES)
+            and all(f"boxscoretraditionalv3/2027/{gid}.json" in inputs for gid in checked)
+            and all(
+                item["key"][0] in checked
+                and (
+                    item["basis"] == "paired_team_logs"
+                    or item["basis"] == "player_season_totals"
+                    and PLAYER_TOTALS in inputs
+                    or item["basis"] == "player_game_and_season_totals"
+                    and PLAYER_EVIDENCE <= inputs.keys()
+                    or item["basis"] == "event_lineup_and_season_totals"
+                    and PLAYER_EVIDENCE <= inputs.keys()
+                    and item["key"][-1] in {"MIN", "PLUS_MINUS"}
+                    and report["recovery"]["games"][item["key"][0]]["kind"] == "event_lineup"
+                )
+                for item in [*review["revisions"], *review["disputes"]]
+            )
+            and new["player_check"]
+            == sha(json.dumps(review, sort_keys=True, allow_nan=False).encode()),
+            "unbound player verification",
+        )
+    else:
+        _require(
+            "player_check" not in new
+            and "player_check" not in old
+            and PLAYER_EVIDENCE.isdisjoint(inputs),
+            "missing player verification",
+        )
+    if "recovery" in report or "recovery" in new or "recovery" in old:
+        _recovery(report, old, new, inputs, added)
     _require(
         set(records) == set(prior) == DAILY_DATASETS | CONTEXT_TABLES
         and not new.get("withheld_files")

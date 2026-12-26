@@ -1,5 +1,6 @@
 """Read separately qualified whole-team turnovers without changing player credits."""
 
+import hashlib
 import json
 
 import pandas as pd
@@ -63,6 +64,10 @@ def approved_turnovers(season, kind, receipt, teams, players):
         if not data_exists(path):
             return None
         proof = json.loads(verify(path).read_bytes())
+        if "recovery" in receipt or "recovery" in proof:
+            ledger = json.dumps(proof["recovery"], sort_keys=True, allow_nan=False).encode()
+            if hashlib.sha256(ledger).hexdigest() != receipt["recovery"]["digest"]:
+                return None
         dependencies = proof["dependencies"]
         if (
             proof["schema_version"] != 1

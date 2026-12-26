@@ -145,14 +145,18 @@ def season_roster(
     roster = rosters.copy()
     directory = _keys(directory, ["PERSON_ID"])
     roster["experience_years"] = pd.to_numeric(roster.experience_years.replace("R", "0"))
+    # Normalize the two official spellings of rookie service first. A listing
+    # with a different club can establish EXP, never a particular game's side.
+    roster = roster.drop_duplicates().copy()
     if (
-        roster.duplicated("player_id").any()
+        roster.duplicated(["team_id", "player_id"]).any()
+        or roster.groupby("player_id").experience_years.nunique().ne(1).any()
         or not roster.experience_years.ge(0).all()
         or not roster.experience_years.mod(1).eq(0).all()
         or not players.player_id.isin(directory.index).all()
     ):
         raise ValueError("Missing, invalid or duplicate season player evidence")
-    listed = roster.set_index("player_id")
+    listed = roster.drop_duplicates("player_id").set_index("player_id")
     ids = pd.Index(players.player_id.unique())
     appeared = ids.isin(prior_participants)
     explicit = listed.experience_years.reindex(ids)

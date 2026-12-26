@@ -380,6 +380,43 @@ def _alias(value):
     return re.sub(r"[^a-z0-9]", "", text.lower())
 
 
+def player_aliases(team, *, exact_suffix=False):
+    """Keep all possible literal, same-team identities, including collisions."""
+    index = defaultdict(set)
+    surnames = {_alias(person["familyName"]) for person in team["players"]}
+    for person in team["players"]:
+        families = {
+            person["familyName"],
+            re.sub(r"\s+(?:Jr\.?|Sr\.?|II|III|IV)$", "", person["familyName"]),
+        }
+        # A source-provided abbreviated display name can use another
+        # family order (e.g. firstName=Hansen/familyName=Yang, Y. Hansen).
+        # This is a literal same-player field, never a first-name guess.
+        # Keep all identity collisions in the alias set so ambiguity fails.
+        display_name = person.get("nameI")
+        display = (
+            re.fullmatch(r"[^\W\d_]\.\s+(.+)", display_name)
+            if isinstance(display_name, str)
+            else None
+        )
+        if display is not None:
+            index[_alias(display[1].strip())].add(person["personId"])
+            index[_alias(display_name)].add(person["personId"])
+        for family in families:
+            # When both exact surnames occur, stripping a suffix would turn a
+            # distinct teammate's literal surname into a false alias. Recovery
+            # also checks the resulting stints and every whole-game credit.
+            if exact_suffix and family != person["familyName"] and _alias(family) in surnames:
+                continue
+            index[_alias(family)].add(person["personId"])
+            # NBA descriptions disambiguate e.g. Jal./Jay. Williams.
+            # Every literal prefix is tied to a known same-team identity;
+            # collisions stay ambiguous rather than selecting a player.
+            for size in range(1, len(person["firstName"]) + 1):
+                index[_alias(person["firstName"][:size] + " " + family)].add(person["personId"])
+    return index
+
+
 def clock_facts(raw, whole_raw, *, period_report, only_periods=None, trace=None):
     """Infer only uniquely forced five-player lineups; preserve exact source time."""
     game_id = period_report["game_id"]
@@ -394,44 +431,43 @@ def clock_facts(raw, whole_raw, *, period_report, only_periods=None, trace=None)
         score_snapshots=period_report.get("score_snapshot_evidence"),
     )
     require(checked == period_report, "Clock evidence does not bind the validated event original")
+    return replay_lineups(
+        whole,
+        json.loads(raw)["game"]["actions"],
+        period_report["periods"],
+        only_periods=only_periods,
+        trace=trace,
+    )
+
+
+def replay_lineups(
+    whole,
+    rows,
+    periods,
+    *,
+    only_periods=None,
+    trace=None,
+    replacements=None,
+    exact_suffix=False,
+    openings=None,
+    spans=None,
+):
+    """Replay literal lineups or test an explicit outgoing-player hypothesis.
+
+    Scoring, source identity, and qualification of a hypothesis are separate.
+    clock_facts always replays the unmodified official sequence.
+    """
     teams, aliases, starters = {}, {}, {}
     for side in ["homeTeam", "awayTeam"]:
         team = whole[side]
         tid = team["teamId"]
         teams[tid] = {p["personId"]: p for p in team["players"]}
         require(len(teams[tid]) == len(team["players"]), "Duplicate same-team identity")
-        index = defaultdict(set)
-        for person in team["players"]:
-            families = {
-                person["familyName"],
-                re.sub(r"\s+(?:Jr\.?|Sr\.?|II|III|IV)$", "", person["familyName"]),
-            }
-            # A source-provided abbreviated display name can use another
-            # family order (e.g. firstName=Hansen/familyName=Yang, Y. Hansen).
-            # This is a literal same-player field, never a first-name guess.
-            # Keep all identity collisions in the alias set so ambiguity fails.
-            display_name = person.get("nameI")
-            display = (
-                re.fullmatch(r"[^\W\d_]\.\s+(.+)", display_name)
-                if isinstance(display_name, str)
-                else None
-            )
-            if display is not None:
-                index[_alias(display[1].strip())].add(person["personId"])
-                index[_alias(display_name)].add(person["personId"])
-            for family in families:
-                index[_alias(family)].add(person["personId"])
-                # NBA descriptions disambiguate e.g. Jal./Jay. Williams.
-                # Every literal prefix is tied to a known same-team identity;
-                # collisions stay ambiguous rather than selecting a player.
-                for size in range(1, len(person["firstName"]) + 1):
-                    index[_alias(person["firstName"][:size] + " " + family)].add(person["personId"])
-        aliases[tid] = index
+        aliases[tid] = player_aliases(team, exact_suffix=exact_suffix)
         starters[tid] = {p["personId"] for p in team["players"] if p.get("position", "").strip()}
         require(len(starters[tid]) == 5, "Literal starting positions must supply five players")
-    rows = json.loads(raw)["game"]["actions"]
     output = {}
-    for period in period_report["periods"]:
+    for period in periods:
         if only_periods is not None and period not in only_periods:
             continue
         subset = [r for r in rows if r["period"] == period]
@@ -439,6 +475,8 @@ def clock_facts(raw, whole_raw, *, period_report, only_periods=None, trace=None)
         for row in subset:
             tid, pid = row["teamId"], row["personId"]
             if row["actionType"] == "Substitution":
+                if replacements:
+                    pid = replacements.get(row["actionId"], pid)
                 require(tid in teams and pid in teams[tid], "Unknown substitution actor")
                 match = re.fullmatch(r"SUB: (.+) FOR (.+)", row["description"])
                 require(match is not None, "Unsupported substitution evidence")
@@ -457,6 +495,9 @@ def clock_facts(raw, whole_raw, *, period_report, only_periods=None, trace=None)
             inferred = {p for p, role in first[tid].items() if role == "out"} | (
                 actors[tid] - set(first[tid])
             )
+            if period > 1 and openings is not None:
+                require(inferred <= openings[period, tid], "Starting lineup contradicts rotation")
+                inferred = openings[period, tid].copy()
             active[tid] = starters[tid].copy() if period == 1 else inferred
             require(len(active[tid]) == 5, "Starting lineup is not uniquely established")
         seconds = {tid: defaultdict(Fraction) for tid in teams}
@@ -465,6 +506,8 @@ def clock_facts(raw, whole_raw, *, period_report, only_periods=None, trace=None)
             clock = event_clock(row["clock"])
             delta = previous - clock
             require(delta >= 0, "Nonmonotone clock")
+            if delta and spans is not None:
+                spans.append((period, previous, clock, {t: s.copy() for t, s in active.items()}))
             for tid in teams:
                 for pid in active[tid]:
                     seconds[tid][pid] += delta

@@ -260,3 +260,23 @@ def test_minutes_conflict_survives_both_claims_without_changing_retry(rehearsal,
         assert outcome["state"] == "failed"
         assert outcome["notification_required"] is notify
         assert outcome["result"]["minutes_game_id"] == "0022600432"
+
+
+def test_recovery_scope_and_reason_survive_both_claims_without_raw_provider_details(
+    rehearsal, monkeypatch
+):
+    from tools.daily_data_trial import GameRecoveryError
+
+    def attempt(*args, **kwargs):
+        try:
+            raise ValueError("secret header and private body")
+        except ValueError as exc:
+            raise GameRecoveryError(["0022600432", "0022600154"], "aggregate") from exc
+
+    monkeypatch.setattr(jobs.update, "advance", attempt)
+    for time, notify in [("14:20", False), ("18:20", True)]:
+        outcome = jobs.run(rehearsal, "update", at=at("2026-12-12T" + time), replay=rehearsal)
+        assert outcome["state"] == "failed" and outcome["notification_required"] is notify
+        assert outcome["result"]["recovery_games"] == ["0022600154", "0022600432"]
+        assert outcome["result"]["recovery_reason"] == "aggregate"
+        assert "private" not in str(outcome) and "secret" not in str(outcome)

@@ -24,6 +24,8 @@ def latest(reader):
 
 def inspect(reader, work):
     """Read the signed-in, content-addressed head and only the small evidence files."""
+    from tools import daily_migration
+
     index = json.loads(reader.fetch(latest(reader)))
     files = index["files"]
     if len(files) > recovery.MAX_FILES or any(
@@ -31,6 +33,7 @@ def inspect(reader, work):
     ):
         raise ValueError("Unexpected private recovery index")
     head = json.loads(reader.fetch(files[worker.HEAD]))
+    daily_migration.check_head(head, files.get(daily_migration.FILE))
     folder = head["directory"]
     if (
         not re.fullmatch("initial|[a-f0-9]{32}", folder)
@@ -46,6 +49,8 @@ def inspect(reader, work):
 
 def _expected(reader, work, head, index, binding):
     """Bind the live tests to the archive verified before the previous switch."""
+    from tools.daily_migration import receipt_code
+
     if "transaction" in head:
         raise ValueError("Unresolved publication")
     archive = head["worker_sha256"]
@@ -70,9 +75,9 @@ def _expected(reader, work, head, index, binding):
         authority = load_daily_authority(path, head["authority_sha256"])
         receipt = json.loads(reader.fetch(files[folder + "/publication/receipt.json"]))
         verify_daily_receipt(receipt, authority, rehearsal=False)
-        if authority.code_sha != binding.revision:
-            raise ValueError("Unexpected publication code")
         expected = store.publication_pointer(receipt)
+        if authority.code_sha != receipt_code(binding.revision, expected["receipt_sha256"]):
+            raise ValueError("Unexpected publication code")
         answers = authority.answers_sha256
     if head["hosted"] != (folder != "initial") or {key: head[key] for key in expected} != expected:
         raise ValueError("Protected worker differs from the finalized release")
