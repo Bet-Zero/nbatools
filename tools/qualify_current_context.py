@@ -81,7 +81,14 @@ def _context_paths(root):
 
 
 def qualify_context(
-    stage, read, *, renew=False, previous_service=None, current_inputs=None, recovery=None
+    stage,
+    read,
+    *,
+    renew=False,
+    previous_service=None,
+    current_inputs=None,
+    recovery=None,
+    player_check=None,
 ):
     root = stage / directory(SEASON, KIND)
     receipt = json.loads((root / RECEIPT).read_bytes())
@@ -191,6 +198,10 @@ def qualify_context(
     )
     if current_inputs is not None:
         updated["current_inputs"] = current_inputs
+    if player_check is not None:
+        updated["player_check"] = sha256(
+            json.dumps(player_check, sort_keys=True, allow_nan=False).encode()
+        ).hexdigest()
     if recovery is not None:
         updated["recovery"] = recovery.binding
     (root / RECEIPT).write_text(json.dumps(updated, sort_keys=True) + "\n")

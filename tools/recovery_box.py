@@ -342,7 +342,7 @@ def score_credit(box, rows, facts, players, *, alternate=None, previous=None, sp
     )
 
 
-def official(game, day, box, evidence, *, retained=None):
+def official(game, day, box, evidence, *, retained=None, retained_rotation=None):
     """An official revision can be proved in full without a matching secondary revision."""
     facts = scorer_counts(game, day, box, evidence)
     rows = evidence["playbyplayv3"]["game"]["actions"]
@@ -363,13 +363,36 @@ def official(game, day, box, evidence, *, retained=None):
             start = ends.get(q - 1, 0)
             openings[q, tid] = {i for i, a, b in intervals[tid] if a <= start < b}
     scorer_lineups(box, rows, facts, openings=openings, spans=spans)
+    pending_period = None
+    if (
+        retained_rotation
+        and retained_rotation["state"] not in {"confirmed", "superseded"}
+        and retained_rotation["solution"] == fingerprint(facts["lines"])
+    ):
+        pending_period = retained_rotation.get("period")
     # Compare each positive clock interval, including stretches with no scoring.
     # Matching minutes alone cannot establish who was on court at each stoppage.
     for q, before, after, active in spans:
         start, end = ends[q] - 10 * before, ends[q] - 10 * after
         for tid, ids in active.items():
             actual = {i for i, a, b in intervals[tid] if a < end and b > start}
-            require(actual == ids, "Rotation and substitution stints differ")
+            if actual != ids:
+                # A byte-identical stale rotation may still show the five opening
+                # players for the entire previously proved gap. Require the repaired
+                # full event replay to agree with every earlier player field.
+                require(
+                    q == pending_period
+                    and actual == openings[q, tid]
+                    and all(
+                        any(
+                            i == player and a <= ends.get(q - 1, 0) and b >= ends[q]
+                            for i, a, b in intervals[tid]
+                        )
+                        for player in actual
+                    ),
+                    "Rotation and substitution stints differ",
+                )
+                facts["rotation_pending"] = True
     unchanged = (
         retained
         and retained["state"] not in {"confirmed", "superseded"}

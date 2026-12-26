@@ -287,9 +287,11 @@ Reuse the 37 verified supplemental inputs from the rebuild by content hash.
 Read Traditional boxes for new games, corrections and revised starter evidence.
 The first live advance from the pinned 355-game slice may reuse up to 59
 additional cached boxes from the December 19 archive. Check their contents
-against both revisions at acquisition and restore. A changed box counts against
-the normal 64-box limit. The network, byte and time ceilings are unchanged.
-No replay or subsequent daily update receives that allowance.
+against both revisions at acquisition and restore. No replay or subsequent daily
+update receives that initial allowance. A delayed live update can carry completed
+downloads across private retries. Recheck each prior run, path, size and blob
+against the current directory before using it. Changed bodies consume the
+normal allowance. Never publish a partial slate.
 A roster or role change can matter on a day with no new finals. Validate
 identities, paired scores, five starters per side, rookie eligibility,
 possessions, rankings and turnover credits against the same game population.
@@ -300,7 +302,16 @@ box, the team total and the corrected player sum. Retain the original box and
 bind its digest and both credits to the turnover proof.
 
 Use paired final scores for margins. [Reconciliation](../tools/daily_reconciliation.py)
-can investigate two new or revised games per acquisition. Counts require exact
+checks individual credits, minutes and margins against Traditional boxes even
+when team totals balance. For later revisions, require a unique change across
+both team products or a verified player season residual. Ambiguous offsets need
+game-level evidence. Rounded clocks cannot settle a disputed substitution.
+At neutral sites use the verified schedule and box designation for identity
+only. Neither club gets physical home credit. For departed players, recheck
+same-season roster originals and search pinned history on a bounded cursor.
+
+Investigate at most two new or materially revised games per attempt. Carry
+verified progress in the private retry. Counts require exact
 scorer, box and period credits. Check affected lineups against rotation stints.
 An incomplete clock needs a unique solution tied to recorded stoppages. NBA
 and ESPN plays can share identifiers. Never count them as independent votes.
@@ -308,15 +319,20 @@ Check possession changes from events before correcting pace. Missing or
 contradictory evidence holds the entire update.
 
 Check retained originals against pinned directory entries. Reuse intact
-proofs outside the new-case limit and revalidate season dependencies.
+proofs outside the new-case limit and revalidate season dependencies. A missing
+member can be restored only at its pinned revision and digest. Changed bytes
+fail verification. Keep earlier evidence and record an explicit supersession
+when a later official correction qualifies.
 Record settled, reopened, confirmed or superseded cases in the slice.
 Full corrections remain in the turnover proof. API consumers should disclose
 the game, state, affected fields and inferred clock basis from
 `recovery.games[game_id].provenance`. Keep provider captures private.
 An [offline code migration](../tools/daily_migration.py) requires separate
 approval of both commits, the predecessor inventory and the resulting lineage.
-Keep the original checkout, vault and rollback generation. A new checkout
-cannot adopt history from its own checkpoint alone.
+For each release preserve the earlier lineage, original checkout, vault and
+rollback generation. A migrated worker requires a separately reviewed scheduler
+pinning both `REVIEWED_CODE` and `APPROVED_LINEAGE_SHA256`. Verify that the
+private copy of `lineage.json` matches this independent approval before use.
 Unchanged inputs produce no publication.
 
 In the daily update report, `renewal.context.unknown_service_years`

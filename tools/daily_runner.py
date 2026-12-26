@@ -9,11 +9,11 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 from tools import daily_jobs as jobs
+from tools import daily_migration, live_service, release_bundle, schedule_release, worker_recovery
 from tools import daily_publication as publication
 from tools import daily_store as store
 from tools import daily_watch as watch
 from tools import daily_worker as worker
-from tools import live_service, release_bundle, schedule_release, worker_recovery
 from tools import operations_storage as storage
 
 
@@ -94,16 +94,17 @@ def update(work, binding, usage):
         scheduled = worker.Scheduled(public, storage.PUBLIC, event, usage.check, event["sha"])
         scheduled.authorize(store.code_revision())
         recovery = worker_recovery.Recovery(private, lambda _: usage.check())
-        if _already_complete(recovery, work, datetime.now(UTC)):
-            return dict(state="retry_unnecessary")
-        vault = work / "vault"
-        with recovery.session(vault):
-            result = worker.run(work / "worker", vault, "update", scheduled=scheduled)
-        # Confirm the durable head even after an unchanged or failed source request.
-        saved = store.read(vault / worker.HEAD)
-        after, _ = watch.inspect(recovery, work / "readback")
-        if saved != after or "transaction" in after:
-            raise ValueError("Private handoff incomplete")
+        with daily_migration.approved(binding, recovery):
+            if _already_complete(recovery, work, datetime.now(UTC)):
+                return dict(state="retry_unnecessary")
+            vault = work / "vault"
+            with recovery.session(vault):
+                result = worker.run(work / "worker", vault, "update", scheduled=scheduled)
+            # Confirm the durable head even after an unchanged or failed source request.
+            saved = store.read(vault / worker.HEAD)
+            after, _ = watch.inspect(recovery, work / "readback")
+            if saved != after or "transaction" in after:
+                raise ValueError("Private handoff incomplete")
         print(
             "Published bytes attempted",
             public.guard.transferred,
@@ -208,6 +209,10 @@ def report(mode, outcome, *, warning=False):
             else:
                 message += f" Game {game}."
             message += " " + jobs.GameRecoveryError.REASONS[reason]
+        elif mode == "update" and outcome.get("failure_stage") == "acquisition":
+            code = recovery.get("evidence_reason")
+            if isinstance(code, str) and code in jobs.DailyEvidenceError.REASONS:
+                message += " " + jobs.DailyEvidenceError.REASONS[code]
         if failed:
             message += " Checks will continue. Ask the maintainer to investigate this run."
         try:
@@ -252,7 +257,9 @@ def main():
         else:
             with closing(storage.connect("BACKUP", usage)) as client:
                 check = {"restore": watch.restore, "monitor": watch.monitor}[mode]
-                result = check(worker_recovery.Recovery(client), work, binding)
+                reader = worker_recovery.Recovery(client)
+                with daily_migration.approved(binding, reader):
+                    result = check(reader, work, binding)
     except Exception:
         result = dict(state="failed", failure_stage=stage)
     return report(mode, result, warning=warning)

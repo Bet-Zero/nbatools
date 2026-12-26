@@ -169,6 +169,11 @@ def check_slate(schedule, prior_schedule, observed, day, *, prior=None, report=N
         )
         shifted = set()
     if lost or missing or shifted or finals.empty:
+        if prior is not None and report is not None:
+            games = {str(g).zfill(10) for g in (*lost, *missing, *shifted)}
+            if games and all(re.fullmatch("00226[0-9]{5}", g) for g in games):
+                raise GameRecoveryError(games, "schedule")
+            raise DailyEvidenceError("schedule")
         raise ValueError(
             f"Incomplete slate: missing or unfinished {missing}, lost {sorted(lost)}, "
             f"moved out of the due window {sorted(shifted)}"
@@ -189,9 +194,19 @@ def box_disagreements(team, player):
     return team[list(ADDITIVE)].compare(sums.reindex(team.index), result_names=("team", "players"))
 
 
-class GameRecoveryError(ValueError):
+class DailyEvidenceError(ValueError):
+    """Only known reason codes may leave the private acquisition process."""
+
     REASONS = {
+        "balance": "Player credits or minutes conflict with the paired box and season totals.",
+        "identity": "A played identity or a designated side differs from the verified game.",
+        "totals": "Player season evidence is incomplete or ambiguous.",
+        "service": "Official roster or player service evidence is missing or inconsistent.",
+        "schedule": "Official schedule, final status or source time is incomplete.",
         "source": "Required game evidence is missing or could not be verified.",
+        "transport": "Archive access was interrupted. Retry with the retained verified downloads.",
+        "schema": "The archived response format or source identity needs verification.",
+        "qualification": "The rebuilt datasets or their retained proofs failed verification.",
         "clock": "The substitution or game clock evidence is inconsistent.",
         "counts": "Scoring credits or player counts disagree.",
         "advanced": "Possession or pace evidence is inconsistent.",
@@ -200,6 +215,12 @@ class GameRecoveryError(ValueError):
         "budget": "The investigation budget was exhausted. Check the next scheduled retry.",
     }
 
+    def __init__(self, reason):
+        self.reason = reason
+        super().__init__(self.REASONS[reason])
+
+
+class GameRecoveryError(DailyEvidenceError):
     def __init__(self, game_id, reason):
         games = (game_id,) if isinstance(game_id, str) else tuple(game_id)
         if (
@@ -210,7 +231,34 @@ class GameRecoveryError(ValueError):
             raise ValueError("Invalid recovery diagnostic")
         self.games = tuple(sorted(set(games)))
         self.game_id, self.reason = self.games[0], reason
-        super().__init__(f"Game {', '.join(self.games)}. {self.REASONS[reason]}")
+        ValueError.__init__(self, f"Game {', '.join(self.games)}. {self.REASONS[reason]}")
+
+
+def diagnostic(exc, fallback):
+    if isinstance(exc, DailyEvidenceError):
+        return exc.reason
+    if isinstance(exc, (requests.RequestException, TimeoutError)):
+        if getattr(getattr(exc, "response", None), "status_code", None) == 404:
+            return "source"
+        return "transport"
+    # Never emit provider text, even when a local validator included it.
+    message = str(exc).lower()
+    for code, words in {
+        "budget": ("budget", "limit"),
+        "schedule": ("schedule", "predates", "source capture clocks"),
+        "service": ("roster", "service year", "rookie"),
+        "schema": ("schema", "column", "source filter"),
+        "identity": ("identity", "population", "side differs", "disappeared"),
+        "source": ("missing or oversized", "no such file"),
+        "revision": ("revision", "retained", "previous"),
+        "advanced": ("possession", "pace", "advanced"),
+        "aggregate": ("season", "aggregate"),
+        "clock": ("clock", "minute", "period", "rotation", "substitution", "lineup"),
+        "counts": ("turnover", "box", "score", "rebound", "credit", "rate", "count"),
+    }.items():
+        if any(word in message for word in words):
+            return code
+    return fallback
 
 
 class GameMinutesMismatch(ValueError):
@@ -294,6 +342,7 @@ def reconcile_boxes(
     *,
     capture=fetch_capture,
     check_rates=False,
+    review=None,
 ):
     # Reject a duplicate player across opposing sides before the pipeline can deduplicate it.
     if players.duplicated(["GAME_ID", "PLAYER_ID"]).any():
@@ -336,6 +385,8 @@ def reconcile_boxes(
                 rates.setdefault((gid, tid), {}).setdefault(pid, set()).add(prefix + "M")
     affected = sorted(set(gaps.index.get_level_values("GAME_ID")) | {gid for gid, _ in rates})
     if len(affected) > 10:
+        if review is not None:
+            raise GameRecoveryError(affected, "budget")
         raise ValueError(f"Too many mismatched boxes for bounded reconciliation: {list(affected)}")
     for game_id in affected:
         path = f"nba_stats/json/boxscoretraditionalv3/{SEASON[:2]}{SEASON[-2:]}/{game_id}.json"
@@ -407,6 +458,8 @@ def reconcile_boxes(
                 f"{added.tolist()[:20]}"
             )
         fields = list(ADDITIVE)
+        if label == "player" and review is not None:
+            fields.append("PLUS_MINUS")
         before = prior[[field.lower() for field in fields]].set_axis(fields, axis=1)
         after = current.loc[before.index, fields]
         changeset = before.compare(after, result_names=("published", "candidate"))
@@ -419,6 +472,27 @@ def reconcile_boxes(
         minutes = current.loc[prior.index, "MIN"]
         tolerance = 3 if label == "team" else 1 / 60
         consistent = minutes.sub(prior.minutes).abs().le(tolerance + 1e-9)
+        if label == "player" and review is not None:
+            # Reassess the whole game, including the other four players' minutes
+            # and both sides' margins, before adopting any revised playing time.
+            changed = minutes.sub(prior.minutes).abs().gt(1e-7)
+            changed_margins = current.loc[prior.index, "PLUS_MINUS"].ne(prior.plus_minus)
+            revised = set(minutes[changed | changed_margins].index.get_level_values(0))
+            if revised:
+                if not revised.issubset(review.checked):
+                    raise GameRecoveryError(revised, "clock")
+                check = player.loc[player.index.get_level_values(0).isin(revised)]
+                paired = team.loc[team.index.get_level_values(0).isin(revised)]
+                validate_reconciled_lines(paired, check, prior_team.iloc[:0])
+                scored = paired.groupby(level=0).PTS.transform("sum")
+                margins = check.PLUS_MINUS.groupby(level=SIDE).sum().reindex(paired.index)
+                if not margins.eq((2 * paired.PTS - scored) * 5).all():
+                    raise GameRecoveryError(revised, "clock")
+                report["changed_prior_player_minutes"] = [
+                    dict(key=k, published=float(prior.at[k, "minutes"]), archive=float(minutes[k]))
+                    for k in minutes[changed].index
+                ]
+            continue
         if not consistent.all():
             report[f"changed_prior_{label}_minutes"] = [
                 {
@@ -567,6 +641,8 @@ def prepare_candidate(
     finals = official_final_rows(schedule)
     final_games = set(finals.game_id.astype(str).str.zfill(10))
     if lost := old_games - final_games:
+        if renewal is not None:
+            raise GameRecoveryError(lost, "schedule")
         raise ValueError(f"Published games disappeared: {sorted(lost)}")
     yesterday = str(day - timedelta(days=1))
     yesterday_games = int(finals.game_date.eq(yesterday).sum())
@@ -584,6 +660,10 @@ def prepare_candidate(
     if observed["schedule_age_seconds"] > 72 * 3600 or (
         yesterday_games and not observed["schedule_within_freshness_target"]
     ):
+        if renewal is not None:
+            if report["added_game_ids"]:
+                raise GameRecoveryError(report["added_game_ids"], "schedule")
+            raise DailyEvidenceError("schedule")
         raise ValueError("Archive schedule source clock is stale for the observed slate")
     prior_teams = read_table(slice_root, "team_game_stats")
     prior_team = prior_teams.set_index([field.lower() for field in SIDE])
@@ -593,7 +673,17 @@ def prepare_candidate(
     if renewal is not None:
         from tools.daily_reconciliation import investigate
 
-        players = investigate(renewal, teams, players, prior, report, checked_at)
+        renewal.compare_boxes(prior)
+        players = investigate(
+            renewal,
+            teams,
+            players,
+            prior,
+            report,
+            checked_at,
+            prior_player=prior_player,
+            schedule=schedule,
+        )
     teams, players = reconcile_boxes(
         teams,
         players,
@@ -604,6 +694,7 @@ def prepare_candidate(
         report,
         capture=capture,
         check_rates=renewal is not None,
+        review=renewal.review if renewal else None,
     )
     proof = observed["sources"]["schedule"]
     schedule_raw, _ = _read_retained_original(cache, revision, proof["blob"], proof["path"])

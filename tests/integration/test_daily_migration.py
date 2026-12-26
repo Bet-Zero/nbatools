@@ -56,7 +56,7 @@ def vault(tmp_path, monkeypatch):
 
     # Stub the large tree, not zip integrity, head/retry identity or slot handling.
     def verify(root, code, **options):
-        assert code in (OLD, NEW)
+        assert code in (OLD, NEW, store.code_revision())
         return options.get("pointer") or store.read(root / store.POINTER), None, None
 
     monkeypatch.setattr(store, "verified_state", verify)
@@ -248,3 +248,110 @@ def test_history_crosses_once_at_pinned_hosted_receipt(tmp_path, monkeypatch):
             validate(link(4, OLD, lineage.receipt, False))
         with pytest.raises(ValueError, match="Missing approved predecessor"):
             validate(link(5, NEW, store.SEED_RECEIPT, False))
+
+    published = link(6, NEW, lineage.receipt, True)
+    third = "f" * 40
+    monkeypatch.setattr(store, "code_revision", lambda: third)
+    second = migration.Lineage(NEW, third, published["receipt_sha256"], "f" * 64, (), lineage)
+    with migration.registered(second, second.digest):
+        verified.clear()
+        latest = link(7, third, second.receipt, False)
+        assert (
+            store.verified_state(tmp_path, third, pointer=latest, verify_tree=False)[2].code_sha
+            == third
+        )
+        assert verified == [(third, True), (NEW, False), (OLD, False), (OLD, False)]
+        with pytest.raises(ValueError, match="checkout|predecessor"):
+            store.verified_state(tmp_path, third, pointer=head, verify_tree=False)
+
+
+def test_second_release_requires_original_chain_and_preserves_old_claim(
+    vault, tmp_path, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from tools import daily_worker, worker_recovery
+
+    name = "update-20261224T1417.json"
+    raw = store.encode(dict(code=OLD))
+    store._write_once(vault / "runs" / name, raw)
+    first, second = tmp_path / "first", tmp_path / "second"
+    one, inventory = migration.prepare(
+        vault, first, original_sha256=pin(vault), previous=OLD, current=NEW
+    )
+    third = "d" * 40
+    monkeypatch.setattr(store, "code_revision", lambda: third)
+    options = dict(original_sha256=inventory, previous=NEW, current=third)
+    for wrong in (None, "0" * 64):
+        with pytest.raises(ValueError, match="predecessor approval"):
+            migration.prepare(first, second, previous_lineage_sha256=wrong, **options)
+        assert not second.exists()
+    two, _ = migration.prepare(first, second, previous_lineage_sha256=one.digest, **options)
+    assert pin(first) == inventory and two.parent == one
+    head = store.read(second / daily_worker.HEAD)
+    assert head["lineage_sha256"] == two.digest
+    paths = worker_recovery._snapshot(second)
+    assert migration.FILE in paths
+    with pytest.raises(ValueError, match="independent"):
+        migration.check_vault(second, head)
+    binding = SimpleNamespace(revision=third, lineage_sha256=two.digest)
+    reader = SimpleNamespace(fetch=lambda digest: paths[migration.FILE].read_bytes())
+    with migration.approved(binding, reader):
+        migration.check_vault(second, head)
+        assert migration.claim_code(third, name, raw) == OLD
+        assert migration.claim_code(third, name, raw + b" ") == third
+        assert migration.receipt_code(third, BOUNDARY) == OLD
+        with pytest.raises(ValueError, match="differ"):
+            migration.check_vault(second, dict(head, lineage_sha256=one.digest))
+        with pytest.raises(ValueError, match="differ"):
+            migration.check_head(head, None)
+        replacement = {k: v for k, v in head.items() if k != "lineage_sha256"}
+        daily_worker._commit(second, head, replacement)
+        migration.check_vault(second, store.read(second / daily_worker.HEAD))
+    assert migration.receipt_code(third, BOUNDARY) == third
+    binding.lineage_sha256 = one.digest
+    with pytest.raises(ValueError, match="digest"), migration.approved(binding, reader):
+        pytest.fail()
+    binding.lineage_sha256 = two.digest
+    paths[migration.FILE].write_bytes(store.encode(dict(current=third)))
+    with pytest.raises(ValueError, match="digest"), migration.approved(binding, reader):
+        pytest.fail()
+
+
+def test_interrupted_migration_keeps_the_predecessor(vault, tmp_path, monkeypatch):
+    digest = pin(vault)
+    calls = []
+    original = handoff.checkpoint
+
+    def interrupted(*args):
+        calls.append(args)
+        if len(calls) == 2:
+            raise OSError("interrupted retry checkpoint")
+        return original(*args)
+
+    monkeypatch.setattr(handoff, "checkpoint", interrupted)
+    with pytest.raises(OSError, match="interrupted"):
+        migration.prepare(
+            vault, tmp_path / "new", original_sha256=digest, previous=OLD, current=NEW
+        )
+    assert len(calls) == 2 and not (tmp_path / "new").exists() and pin(vault) == digest
+
+
+def test_only_contiguous_noncyclic_releases_are_admissible(monkeypatch):
+    child = "4" * 40
+    monkeypatch.setattr(store, "code_revision", lambda: child)
+    old = migration.Lineage(OLD, NEW, "1" * 64, "2" * 64, ())
+    latest = migration.Lineage(NEW, child, BOUNDARY, "3" * 64, (), old)
+    with migration.registered(latest, latest.digest):
+        assert migration.receipt_code(child, old.receipt) == child
+        assert migration.receipt_code(child, latest.receipt) == NEW
+        assert migration.receipt_code(NEW, old.receipt) == OLD
+        with pytest.raises(ValueError, match="Missing approved predecessor"):
+            migration.require_boundary(child, {BOUNDARY}, "9" * 64)
+    for forged in (
+        replace(latest, previous="7" * 40),
+        replace(latest, parent=replace(old, previous=child)),
+        replace(latest, parent=replace(old, current=OLD)),
+    ):
+        with pytest.raises(ValueError), migration.registered(forged, forged.digest):
+            pytest.fail()

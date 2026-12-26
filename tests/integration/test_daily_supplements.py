@@ -14,9 +14,64 @@ from tools.daily_supplements import (
     _cached_boxes,
     _check,
     _index,
+    missing_boxes,
     retained_inputs,
 )
 from tools.readiness_refresh import SourceCache, git_blob
+
+
+def test_missing_traditional_uses_only_the_predecessors_intact_pinned_copy(tmp_path, monkeypatch):
+    from tools import recovery_sources
+
+    game = "0022600988"
+    name = f"boxscoretraditionalv3/2027/{game}.json"
+    original = b'{"retained":true}'
+    prior = dict(
+        current_inputs=dict(revision="a" * 40),
+        recovery=dict(games={game: dict(traditional=daily.sha(original))}),
+    )
+    expected = ("a" * 40, daily.sha(original))
+    assert missing_boxes({}, prior) == {name: expected}
+    prior["current_inputs"]["revision"] = "b" * 40
+    prior["recovery"]["games"][game]["traditional_revision"] = expected[0]
+    assert missing_boxes({}, prior) == {name: expected}
+    assert missing_boxes({name: dict(sha="c" * 40)}, prior) == {}
+    assert missing_boxes({}, {}) == {}
+    previous = tmp_path / "before" / "supplements" / name
+    previous.parent.mkdir(parents=True)
+    previous.write_bytes(original)
+    calls = []
+
+    def restore(repo, revision, path, limit, daily):
+        calls.append((revision, path))
+        return original
+
+    monkeypatch.setattr(recovery_sources, "_blob", restore)
+
+    def attempt(dest):
+        stage = Renewal(
+            tmp_path,
+            tmp_path / dest,
+            dict(revision="c" * 40),
+            SourceCache(tmp_path / "cache"),
+            replay=False,
+            exact=None,
+            previous_folder=tmp_path / "before" / "recovery",
+        )
+        stage.missing = missing_boxes({}, prior)
+        return stage.read(name)
+
+    assert attempt("intact") == original and not calls
+    previous.write_bytes(b"{}")
+    with pytest.raises(ValueError, match="Changed historical"):
+        attempt("changed")
+    assert not calls
+    previous.unlink()
+    assert attempt("absent") == original
+    assert calls == [("a" * 40, "nba_stats/json/" + name)]
+    monkeypatch.setattr(recovery_sources, "_blob", lambda *a: b"{}")
+    with pytest.raises(ValueError, match="differs"):
+        attempt("wrong")
 
 
 def test_only_verified_cached_boxes_extend_the_first_live_input_set(tmp_path, monkeypatch):
@@ -122,11 +177,18 @@ def test_source_only_updates_are_visible_and_unchanged_inputs_are_a_noop(tmp_pat
     game = "0022600999"
     box = f"boxscoretraditionalv3/2027/{game}.json"
     (exact / box.replace("/", "-")).write_bytes(b"{}")
-    case = dict(traditional=daily.sha(b"{}"), inputs="c" * 64, solution="d" * 64)
+    case = dict(
+        traditional=daily.sha(b"{}"),
+        inputs="c" * 64,
+        solution="d" * 64,
+        sources=dict(boxscoresummaryv3="1" * 64, playbyplayv3="2" * 64, identity="3" * 64),
+    )
     earlier = dict(prior, recovery=dict(games={game: case}))
     for label, changes in [
         ("quiet", {}),
         ("revised", dict(investigated=True)),
+        ("presentation", dict(sources=dict(case["sources"], boxscoresummaryv3="9" * 64))),
+        ("retained", dict(original_revisions=dict(playbyplayv3="a" * 40))),
         ("partial", dict(inputs="f" * 64)),
     ]:
         stage = renewal(label)

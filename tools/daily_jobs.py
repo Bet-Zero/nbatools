@@ -20,7 +20,13 @@ from nbatools.pipeline.generation_refresh import plan_retention
 from tools import daily_store as store
 from tools import daily_update as update
 from tools import worker_recovery
-from tools.daily_data_trial import EASTERN, GameMinutesMismatch, GameRecoveryError
+from tools.daily_data_trial import (
+    EASTERN,
+    DailyEvidenceError,
+    GameMinutesMismatch,
+    GameRecoveryError,
+    diagnostic,
+)
 from tools.readiness_refresh import _write
 
 LIMIT_HOURS = 24
@@ -293,6 +299,10 @@ def _run(root, task, *, at, replay, exact, advance, monitor, claims, scheduled):
                 recovery_games=list(error.games),
                 recovery_reason=error.reason,
             )
+        elif isinstance(error, DailyEvidenceError):
+            result["evidence_reason"] = error.reason
+        elif task == "update" and scheduled:
+            result["evidence_reason"] = diagnostic(error, "source")
     elapsed = round(monotonic() - started, 3)
     if task == "restore" and elapsed > RECOVERY_HOURS * 3600:
         result.update(state="failed", error="Eight-hour recovery target missed")

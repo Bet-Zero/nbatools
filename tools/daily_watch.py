@@ -24,6 +24,8 @@ def latest(reader):
 
 def inspect(reader, work):
     """Read the signed-in, content-addressed head and only the small evidence files."""
+    from tools import daily_migration
+
     index = json.loads(reader.fetch(latest(reader)))
     files = index["files"]
     if len(files) > recovery.MAX_FILES or any(
@@ -31,6 +33,7 @@ def inspect(reader, work):
     ):
         raise ValueError("Unexpected private recovery index")
     head = json.loads(reader.fetch(files[worker.HEAD]))
+    daily_migration.check_head(head, files.get(daily_migration.FILE))
     folder = head["directory"]
     if (
         not re.fullmatch("initial|[a-f0-9]{32}", folder)

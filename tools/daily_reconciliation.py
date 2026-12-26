@@ -10,36 +10,30 @@ from collections import Counter
 
 import pandas as pd
 
-from nbatools.data.validation.source_invariants import canonicalize_team_game_pairs
 from nbatools.operations.daily_evidence import (
     CONTEXT_SOURCES,
     RECOVERY_CLOCKS,
     TURNOVER_SOURCES,
+    changed_evidence,
     sha,
 )
 from tools import recovery_sources as sources
-from tools.daily_data_trial import ADDITIVE, PLAYER, SIDE, GameRecoveryError
+from tools.daily_data_trial import ADDITIVE, PLAYER, SIDE, GameRecoveryError, diagnostic
+from tools.daily_lines import _final_sides, _keyed, review_lines
 from tools.period_event_evidence import require
-from tools.recovery_box import fingerprint, forced_exit, score_credit, scorer_counts, seconds
+from tools.recovery_box import (
+    fingerprint,
+    forced_exit,
+    score_credit,
+    scorer_counts,
+    scorer_lineups,
+    seconds,
+)
 from tools.recovery_events import SIDES, _participants, reconstruct
 from tools.recovery_possessions import possession_counts
 
 INPUTS = {**CONTEXT_SOURCES, **TURNOVER_SOURCES}
 RATES = {"FG": "fieldGoals", "FG3": "threePointers", "FT": "freeThrows"}
-
-
-def _keyed(frame, keys):
-    view = frame.set_index(keys)
-    require(view.index.is_unique, "Duplicate statistical identity")
-    return view
-
-
-def _final_sides(teams):
-    """Use the same paired final scores and win/loss check as team ingestion."""
-    pair = teams[[*SIDE, "PTS", "PLUS_MINUS", "WL"]].rename(columns=str.lower)
-    pair["opponent_team_id"] = pair.groupby("game_id").team_id.transform("sum") - pair.team_id
-    canonical = canonicalize_team_game_pairs(pair)
-    return _keyed(teams.assign(PLUS_MINUS=canonical.plus_minus.to_numpy()), SIDE).sort_index()
 
 
 def classify(teams, players, added, prior, read=None):
@@ -70,9 +64,6 @@ def classify(teams, players, added, prior, read=None):
             bad |= base[fields].ne(sides[fields].reindex(sums.index)).any(axis=1)
             bad |= advanced.MIN.mul(5).ne(expected)
         cases.update(sums[bad].index.get_level_values("GAME_ID"))
-    fresh = sorted(cases - prior.get("recovery", {}).get("games", {}).keys())
-    if len(fresh) > sources.MAX_CASES:
-        raise GameRecoveryError(fresh, "budget")
     return sorted(cases)
 
 
@@ -163,7 +154,7 @@ def _input_digest(gid, tf, pf, base, advanced):
     return fingerprint(cells)
 
 
-def _kind(gid, teams, players, base, advanced, box, previous):
+def _kind(gid, teams, players, base, advanced, box, previous, review=None):
     time = players.groupby(level="TEAM_ID").MIN.sum()
     margins = players.groupby(level="TEAM_ID").PLUS_MINUS.sum()
     if (
@@ -178,7 +169,14 @@ def _kind(gid, teams, players, base, advanced, box, previous):
         or margins.ne(5 * teams.PLUS_MINUS).any()
     ):
         return "lineup"
+    if (previous and previous.get("kind") == "event_lineup") or (
+        review and gid in review.event_lineups
+    ):
+        return "event_lineup"
     credit = previous and previous.get("provenance", {}).get("score_credit")
+    # A later, balanced reassignment in an otherwise valid count-only game
+    # must reprove the previous line *and* the change, not invent a substitution.
+    verified = review.revisions if review and previous and previous["kind"] == "counts" else {}
     if players.index.get_level_values("PLAYER_ID").has_duplicates:
         return "credit"
     for k in SIDES:
@@ -190,9 +188,13 @@ def _kind(gid, teams, players, base, advanced, box, previous):
                     or (
                         not credit
                         and players.at[key, "PLUS_MINUS"] != p["statistics"]["plusMinusPoints"]
+                        and (gid, *key, "PLUS_MINUS") not in verified
                     )
-                    or abs(players.at[key, "MIN"] * 60 - seconds(p["statistics"]["minutes"]))
-                    > 0.500001
+                    or (
+                        abs(players.at[key, "MIN"] * 60 - seconds(p["statistics"]["minutes"]))
+                        > 0.500001
+                        and "original" not in verified.get((gid, *key, "MIN"), {})
+                    )
                 ):
                     return "substitution"
     if credit and credit["cause"] == "interrupted_trip" and previous.get("kind") == "credit":
@@ -253,7 +255,7 @@ def _split_credit(gid, pf, facts, evidence, changes):
     return {tid: (pid, int(n))}
 
 
-def _count_lines(gid, pf, box, evidence, facts, day, previous, changes):
+def _count_lines(gid, pf, box, evidence, facts, day, previous, changes, review):
     split = _split_credit(gid, pf, facts, evidence, changes)
     earlier = previous and previous.get("provenance", {}).get("score_credit")
     rows = evidence["playbyplayv3"]["game"]["actions"]
@@ -288,16 +290,21 @@ def _count_lines(gid, pf, box, evidence, facts, day, previous, changes):
                 continue
             key = gid, box[k]["teamId"], p["personId"]
             line = facts["lines"][p["personId"]]
-            line.update(MIN=float(pf.at[key, "MIN"]), PLUS_MINUS=p["statistics"]["plusMinusPoints"])
+            verified = review.revisions if previous and review else {}
+            clock = verified.get((*key, "MIN"), {}).get("original", pf.at[key, "MIN"])
+            line.update(MIN=float(clock), PLUS_MINUS=p["statistics"]["plusMinusPoints"])
             require(
                 abs(line["MIN"] * 60 - seconds(p["statistics"]["minutes"])) <= 0.500001
-                and line["PLUS_MINUS"] == pf.at[key, "PLUS_MINUS"],
+                and (
+                    line["PLUS_MINUS"] == pf.at[key, "PLUS_MINUS"]
+                    or (*key, "PLUS_MINUS") in verified
+                ),
                 "Count correction requires a separate clock proof",
             )
     return split
 
 
-def _baseline(gid, pf, facts, kind, previous):
+def _baseline(gid, pf, facts, kind, previous, disputed):
     """Explain only credited fields. No vote is taken among copies of NBA tables."""
     if "stale" in facts and kind not in {"official", "lineup"}:
         return
@@ -308,7 +315,12 @@ def _baseline(gid, pf, facts, kind, previous):
             for col, value in facts["lines"][i].items():
                 raw = _value(row[col])
                 if col in ADDITIVE:
-                    require(0 <= raw <= value and raw == int(raw), "Unsupported count revision")
+                    require(
+                        0 <= raw
+                        and raw == int(raw)
+                        and (raw <= value or (gid, t, i, col) in disputed),
+                        "Unsupported count revision",
+                    )
                 elif col == "MIN":
                     require(0 <= raw <= facts["minutes"], "Unsupported minute revision")
                 old[i][col] = raw
@@ -316,10 +328,16 @@ def _baseline(gid, pf, facts, kind, previous):
     if kind in {"lineup", "official"} and not same:
         # Do not overwrite a balanced scoring-credit redistribution with
         # an older whole box just because another clock needs correction.
-        for roster in facts["roster"].values():
+        for tid, roster in facts["roster"].items():
             differences = [old[i]["PLUS_MINUS"] - facts["lines"][i]["PLUS_MINUS"] for i in roster]
             require(
-                not any(differences) or sum(differences) != 0,
+                not any(differences)
+                or sum(differences) != 0
+                or all(
+                    (gid, tid, i, "PLUS_MINUS") in disputed
+                    for i in roster
+                    if old[i]["PLUS_MINUS"] != facts["lines"][i]["PLUS_MINUS"]
+                ),
                 "Conflicting balanced scoring credit revision",
             )
     if same and "lag" in previous:
@@ -329,16 +347,106 @@ def _baseline(gid, pf, facts, kind, previous):
         old = {i: line.copy() for i, line in facts["lines"].items()}
         for i, fields in previous.get("lag", {}).items():
             old[int(i)].update(fields)
+        for (game, tid, pid, col), row in disputed.items():
+            if game == gid and kind == "counts" and col in ADDITIVE:
+                require(
+                    pid in facts["roster"][tid]
+                    and row["box"] == facts["lines"][pid][col]
+                    and pf.at[(gid, tid, pid), col] == row["log"],
+                    "Unverified new count dispute",
+                )
+                old[pid][col] = row["log"]
     facts["stale"] = old
 
 
-def _game(gid, tf, pf, base, advanced, read, evidence, previous, hashes, changes):
+def _supersede(gid, facts, previous, review):
+    """A later verified credit never supplies missing playing time or possession evidence."""
+    if not previous or not review:
+        return []
+    revisions = [
+        (key, row)
+        for key, row in review.revisions.items()
+        if key[0] == gid and facts["lines"][key[2]][key[3]] != row["log"]
+    ]
+    if not revisions:
+        return []
+    event_solution = fingerprint(facts["lines"])
+    require(
+        event_solution == previous.get("event_solution", previous["solution"]),
+        "Competing event and log revisions",
+    )
+    for (_game, tid, pid, col), row in revisions:
+        value = row["log"]
+        valid = (
+            col in ADDITIVE
+            and value >= 0
+            and value == int(value)
+            or previous["kind"] in {"counts", "event_lineup"}
+            and (
+                col == "MIN"
+                and "original" in row
+                and 0 <= value <= facts["minutes"]
+                or col == "PLUS_MINUS"
+                and value == int(value)
+            )
+        )
+        require(
+            valid
+            and pid in facts["roster"][tid]
+            and facts["lines"][pid][col] == row.get("original", row["box"]),
+            "Unverified subsequent credit",
+        )
+        facts["lines"][pid][col] = float(value) if col == "MIN" else int(value)
+        if "stale" in facts:
+            facts["stale"][pid][col] = facts["lines"][pid][col]
+    facts["event_solution"] = event_solution
+    return [dict(key=list(key), **row) for key, row in sorted(revisions)]
+
+
+def _verified_rates(frame, key, stats, revisions):
+    if not revisions:
+        return stats
+    updated = stats.copy()
+    for prefix, stat in RATES.items():
+        for suffix, metric in [("M", "Made"), ("A", "Attempted")]:
+            if any(r["key"] == [*key, prefix + suffix] for r in revisions):
+                updated[stat + metric] = int(frame.at[key, prefix + suffix])
+                updated[stat + "Percentage"] = float(frame.at[key, prefix + "_PCT"])
+    return updated
+
+
+def _verify_secondary_changes(gid, facts, hashes, pf, previous):
+    """Admit only official event reassignments corroborated by box and current player logs."""
+    if not facts.get("revised_credits"):
+        return
+    require(
+        previous
+        and previous["sources"].get("espn") == hashes.get("espn")
+        and facts["alternate_solution"]
+        == previous.get("alternate_solution", previous.get("event_solution", previous["solution"])),
+        "Different retained credit witness",
+    )
+    for change in facts["revised_credits"]:
+        field = change["field"]
+        for pid in (change["prior"], change["official"]):
+            if pid is None:
+                continue
+            (tid,) = [t for t, roster in facts["roster"].items() if pid in roster]
+            require(
+                pf.at[(gid, tid, pid), field] == facts["lines"][pid][field],
+                "Latest player log does not confirm revised event credit",
+            )
+
+
+def _game(gid, tf, pf, base, advanced, read, evidence, previous, hashes, changes, review):
     day = str(tf.loc[gid].GAME_DATE.iloc[0])[:10]
     raw = read(f"boxscoretraditionalv3/2027/{gid}.json")
     box = json.loads(raw)["boxScoreTraditional"]
     stamp = evidence["identity"]
     kind = stamp.get("kind", "clock")
-    needed = _kind(gid, tf.loc[gid], pf.loc[gid], base.loc[gid], advanced.loc[gid], box, previous)
+    needed = _kind(
+        gid, tf.loc[gid], pf.loc[gid], base.loc[gid], advanced.loc[gid], box, previous, review
+    )
     require(
         kind in {"official", "clock"}
         or (needed != "clock" and (kind in {"lineup", "substitution"} or kind == needed)),
@@ -348,15 +456,27 @@ def _game(gid, tf, pf, base, advanced, read, evidence, previous, hashes, changes
     start = len(changes)
     observed_totals = pf.loc[gid].groupby(level="PLAYER_ID")[["PTS", "AST", "REB"]].sum()
     split = {}
-    if kind in {"counts", "credit", "substitution"}:
+    if kind in {"counts", "credit", "substitution", "event_lineup"}:
         facts = scorer_counts(gid, day, box, evidence)
         if kind in {"counts", "credit"}:
-            split = _count_lines(gid, pf, box, evidence, facts, day, previous, changes)
+            split = _count_lines(gid, pf, box, evidence, facts, day, previous, changes, review)
+        elif kind == "event_lineup":
+            # A disputed log is never repaired by this route. Every possession
+            # of playing time and each point of margin must already match.
+            scorer_lineups(box, evidence["playbyplayv3"]["game"]["actions"], facts)
         else:
             alternate = _participants(box, evidence["espn"], day)[4]
             facts = forced_exit(box, evidence, facts, alternate)
     else:
-        facts = reconstruct(gid, day, box, evidence, previous=previous, traditional_sha256=sha(raw))
+        facts = reconstruct(
+            gid,
+            day,
+            box,
+            evidence,
+            previous=previous,
+            traditional_sha256=sha(raw),
+            rotation_sha256=hashes.get("gamerotation"),
+        )
         require(kind != "clock" or facts["gap"], "Missing clock gap for alternate reconstruction")
     require(
         set(tf.loc[gid].index) == set(facts["roster"])
@@ -364,10 +484,37 @@ def _game(gid, tf, pf, base, advanced, read, evidence, previous, hashes, changes
         == {(t, i) for t, roster in facts["roster"].items() for i in roster},
         "Game or player scope differs",
     )
-    _baseline(gid, pf, facts, kind, previous)
+    _verify_secondary_changes(gid, facts, hashes, pf, previous)
+    revisions = _supersede(gid, facts, previous, review)
+    if kind == "event_lineup":
+        require(
+            all(
+                abs(pf.at[(gid, tid, pid), field] - facts["lines"][pid][field])
+                <= (1e-7 if field == "MIN" else 0)
+                for tid, roster in facts["roster"].items()
+                for pid in roster
+                for field in ("MIN", "PLUS_MINUS")
+            ),
+            "Conflicting player clocks or margins after event replay",
+        )
+    _baseline(gid, pf, facts, kind, previous, review.disputed if review else {})
     lines, old = facts["lines"], facts["stale"]
     proof = fingerprint(lines)
     same = previous and previous["solution"] == proof
+    rounded = []
+    if same and kind in {"official", "lineup"} and not facts["gap"]:
+        for tid, roster in facts["roster"].items():
+            for pid in sorted(roster):
+                observed = float(pf.at[(gid, tid, pid), "MIN"])
+                precise = lines[pid]["MIN"]
+                if (
+                    1e-7 < abs(observed - precise) < 0.5 / 60 - 1e-9
+                    and abs(observed * 60 - round(precise * 60)) < 1e-7
+                ):
+                    # Only a uniquely rounded whole second matching the previously
+                    # proved and now official rotation can be renormalized.
+                    old[pid]["MIN"] = observed
+                    rounded.append(pid)
     if same and previous.get("split"):
         split = {int(t): value for t, value in previous["split"].items()}
     facts["split"] = split
@@ -402,7 +549,10 @@ def _game(gid, tf, pf, base, advanced, read, evidence, previous, hashes, changes
         require(
             tf.at[key, "TEAM_ABBREVIATION"] == side["teamTricode"]
             and tf.at[key, "GAME_DATE"] == day
-            and (" vs. " in tf.at[key, "MATCHUP"]) == (k == "homeTeam"),
+            and (
+                (" vs. " in tf.at[key, "MATCHUP"]) == (k == "homeTeam")
+                or (review and gid in review.neutral)
+            ),
             "Finder date or home side differs",
         )
         for person in side["players"]:
@@ -421,9 +571,17 @@ def _game(gid, tf, pf, base, advanced, read, evidence, previous, hashes, changes
                     "players",
                     1e-7 if field == "MIN" else 0,
                 )
-            _rates(pf, index, person["statistics"], changes, "players")
+            _rates(
+                pf,
+                index,
+                _verified_rates(pf, index, person["statistics"], revisions),
+                changes,
+                "players",
+            )
         for col, stat in ADDITIVE.items():
             value = side["statistics"][stat]
+            if revisions:
+                value = sum(lines[i][col] for i in roster)
             require(tf.at[key, col] == value, "Contradictory Finder count: " + col)
             if col == "TOV":
                 require(
@@ -435,16 +593,22 @@ def _game(gid, tf, pf, base, advanced, read, evidence, previous, hashes, changes
             if tid in split and col in {"FTM", "FTA", "PTS"}:
                 observed += split[tid][1]
             _replace(base, key, col, observed, value, changes, "base")
+        team_stats = _verified_rates(
+            tf,
+            key,
+            side["statistics"],
+            [dict(key=[gid, tid, r["key"][-1]]) for r in revisions if r["key"][1] == tid],
+        )
         for prefix, stat in RATES.items():
             require(
-                tf.at[key, prefix + "_PCT"] == side["statistics"][stat + "Percentage"],
+                tf.at[key, prefix + "_PCT"] == team_stats[stat + "Percentage"],
                 "Finder shooting rate differs",
             )
         require(
             sum(lines[i]["PLUS_MINUS"] for i in roster) == 5 * tf.at[key, "PLUS_MINUS"],
             "Player margins disagree with final scores",
         )
-        _rates(base, key, side["statistics"], changes, "base")
+        _rates(base, key, team_stats, changes, "base")
         _replace(base, key, "MIN", short, true_length, changes, "base", 0.00000051)
         require(advanced.at[key, "MIN"] == true_length, "Advanced game length differs")
         if not game:
@@ -472,22 +636,62 @@ def _game(gid, tf, pf, base, advanced, read, evidence, previous, hashes, changes
             "advanced",
             0.00500001,
         )
-    research = not previous or any(
-        previous["sources"].get(key) != value for key, value in hashes.items() if key != "identity"
-    )
+    details = {}
+    if "runs" in stamp:
+        details["summary_facts"] = sources.summary_facts(evidence["boxscoresummaryv3"])
+    research = bool(changed_evidence(dict(sources=hashes, **details), previous))
     pending = facts.get("traditional_pending", False)
-    fixed = len(changes) == start and not pending and not facts["gap"] and kind != "substitution"
+    rotation_pending = facts.get("rotation_pending", False)
+    fixed = (
+        len(changes) == start
+        and not pending
+        and not rotation_pending
+        and not facts["gap"]
+        and kind != "substitution"
+    )
     state = "recovered"
+    reverified = []
     if previous:
         if previous.get("event") and stamp.get("event"):
             require(previous["event"] == stamp["event"], "Alternate game changed")
         if not same or previous.get("possessions", {}) != {str(t): n for t, n in totals.items()}:
-            require(fixed, "Conflicting official statistical revision")
-            state = "superseded"
+            require(
+                fixed
+                or (
+                    (revisions or facts.get("revised_credits"))
+                    and previous["state"] not in {"confirmed", "superseded"}
+                    and previous["possessions"] == {str(t): n for t, n in totals.items()}
+                ),
+                "Conflicting official statistical revision",
+            )
+            state = "superseded" if fixed else "reopened"
         elif fixed:
             state = "confirmed"
         elif previous["state"] in {"confirmed", "superseded"}:
-            raise ValueError("Conflicting official statistical revision")
+            # Never recycle an old lag as permission for a later regression.
+            # Reopen only the exact fields confirmed anew by event accounting,
+            # the unchanged Traditional box and field-specific season totals.
+            keys = {
+                (gid, *c["key"][1:], c["field"])
+                for c in changes[start:]
+                if c["source"] == "players"
+            }
+            require(
+                kind == previous["kind"] == "counts"
+                and review
+                and keys
+                and previous["traditional"] == sha(raw)
+                and keys <= review.disputed.keys()
+                and all(
+                    c["source"] in {"players", "base"}
+                    and c["field"] in ADDITIVE
+                    and any(k[1] == c["key"][1] and k[3] == c["field"] for k in keys)
+                    for c in changes[start:]
+                ),
+                "Conflicting official statistical revision",
+            )
+            reverified = [dict(key=list(k), **review.disputed[k]) for k in sorted(keys)]
+            state = "reopened"
         elif (
             previous.get("inputs") == inputs
             and previous["traditional"] == sha(raw)
@@ -501,7 +705,7 @@ def _game(gid, tf, pf, base, advanced, read, evidence, previous, hashes, changes
         diff = {c: v for c, v in old[i].items() if v != line[c]}
         if diff:
             lag[str(i)] = diff
-    if previous and previous["state"] in {"confirmed", "superseded"}:
+    if previous and previous["state"] in {"confirmed", "superseded"} and not reverified:
         # A finished episode does not authorize season corrections in perpetuity.
         facts["stale"] = lines
         facts["split"] = {}
@@ -518,6 +722,7 @@ def _game(gid, tf, pf, base, advanced, read, evidence, previous, hashes, changes
         period=facts["model_period"],
         lost_ticks=facts["lost"],
         sources=hashes,
+        **details,
         traditional=sha(raw),
         espn_revision=stamp.get("espn_revision"),
         lag=lag,
@@ -542,6 +747,30 @@ def _game(gid, tf, pf, base, advanced, read, evidence, previous, hashes, changes
             display_score_conflicts=facts["snapshots"],
         ),
     )
+    if rotation_pending:
+        record["provenance"].update(
+            rotation_pending=True,
+            clock_basis="repaired_events_and_retained_stints",
+            exact_official_clock=False,
+        )
+    if rounded:
+        record["provenance"]["rounded_player_seconds"] = sorted(rounded)
+    if facts.get("revised_credits"):
+        record["alternate_solution"] = facts["alternate_solution"]
+        record["provenance"]["revised_event_credits"] = facts["revised_credits"]
+    if revisions:
+        record["event_solution"] = facts["event_solution"]
+        record["provenance"]["superseded_fields"] = revisions
+    if reverified:
+        record["provenance"]["reverified_fields"] = reverified
+    if "espn_source" in stamp:
+        record["espn_source"] = stamp["espn_source"]
+    if "original_revisions" in stamp:
+        record["original_revisions"] = stamp["original_revisions"]
+    if review and gid in review.historical_boxes:
+        record["traditional_revision"] = review.historical_boxes[gid]
+    if "runs" in stamp:
+        record["investigation_runs"] = stamp["runs"]
     return facts, record
 
 
@@ -625,7 +854,18 @@ class Recovery:
     """A deterministic calculation, repeated from retained originals during restore."""
 
     def __init__(
-        self, teams, players, read, prior, folder, revision, checked, games, *, diagnostics=False
+        self,
+        teams,
+        players,
+        read,
+        prior,
+        folder,
+        revision,
+        checked,
+        games,
+        *,
+        diagnostics=False,
+        review=None,
     ):
         tf = _final_sides(teams)
         pf = _keyed(players, PLAYER).sort_index()
@@ -666,14 +906,22 @@ class Recovery:
                     previous.get(gid),
                     hashes,
                     changes,
+                    review,
                 )
             except Exception as exc:
                 if not diagnostics:
                     raise
-                raise GameRecoveryError(gid, _diagnostic(exc, "counts")) from None
+                raise GameRecoveryError(gid, diagnostic(exc, "counts")) from None
             results.append(facts)
         fresh = [gid for gid in cases if cases[gid]["investigated"]]
-        if len(fresh) > sources.MAX_CASES:
+        durable = all("investigation_runs" in case for case in cases.values())
+        if durable:
+            from nbatools.operations.daily_evidence import validate_investigations
+
+            validate_investigations(
+                cases, previous, revision, prior.get("current_inputs", {}).get("revision")
+            )
+        elif len(fresh) > sources.MAX_CASES:
             raise GameRecoveryError(fresh, "budget")
         try:
             _aggregates(
@@ -685,12 +933,27 @@ class Recovery:
                 changes,
                 cases,
             )
-        except Exception:
+        except Exception as exc:
             if not diagnostics:
                 raise
-            raise GameRecoveryError(games, "aggregate") from None
+            # A season mismatch can concern a newly arriving game that is
+            # unrelated to any older reconstruction. Identify the real scope.
+            affected = set(games)
+            if "possessions" in str(exc).lower():
+                summed = self.tables["advanced"].POSS.groupby(level="TEAM_ID").sum()
+                inconsistent = summed.ne(self.tables["season"].POSS.reindex(summed.index))
+                if inconsistent.any():
+                    team_ids = set(summed.index[inconsistent])
+                    affected = set(teams.loc[teams.TEAM_ID.isin(team_ids), "GAME_ID"])
+                    if review and affected.intersection(review.checked):
+                        affected.intersection_update(review.checked)
+            raise GameRecoveryError(affected, "aggregate") from None
         self.players = pf.reset_index()
-        self.ledger = dict(policy=2, revision=revision, games=cases, changes=changes)
+        if review is not None:
+            review.require_repairs(self.players)
+        self.ledger = dict(
+            policy=3 if durable else 2, revision=revision, games=cases, changes=changes
+        )
         self.binding = dict(digest=fingerprint(self.ledger), games=cases)
 
     def normalized(self, key, frame):
@@ -709,28 +972,74 @@ class Recovery:
         return copy.reset_index().loc[:, frame.columns]
 
 
-def _diagnostic(exc, fallback):
-    # Only a controlled code crosses the protected worker's logging boundary.
-    message = str(exc).lower()
-    for code, words in {
-        "budget": ("budget", "limit"),
-        "revision": ("revision", "retained", "previous"),
-        "advanced": ("possession", "pace", "advanced"),
-        "clock": ("clock", "minute", "period", "rotation", "substitution", "lineup"),
-    }.items():
-        if any(word in message for word in words):
-            return code
-    return fallback
+def plan(teams, players, prior, read, added, *, prior_player=None, schedule=None, changed=()):
+    try:
+        games = set(classify(teams, players, added, prior, read))
+        review = review_lines(
+            teams,
+            players,
+            added,
+            prior,
+            read,
+            games,
+            prior_player=prior_player,
+            schedule=schedule,
+            changed=changed,
+        )
+    except GameRecoveryError:
+        raise
+    except Exception as exc:
+        if not added:
+            raise
+        raise GameRecoveryError(added, diagnostic(exc, "counts")) from None
+    return sorted(games), review
 
 
-def investigate(renewal, teams, players, prior, report, checked):
-    games = classify(teams, players, report["added_game_ids"], prior, renewal.read)
+def investigate(
+    renewal, teams, players, prior, report, checked, *, prior_player=None, schedule=None
+):
+    games, review = plan(
+        teams,
+        players,
+        prior,
+        renewal.read,
+        report["added_game_ids"],
+        prior_player=prior_player,
+        schedule=schedule,
+        changed=getattr(renewal, "changed_boxes", ()),
+    )
+    renewal.review = review
+    review.historical_boxes = {
+        name.split("/")[-1][:-5]: revision
+        for name, (revision, _) in getattr(renewal, "missing", {}).items()
+    }
+    if len(review.checked) + bool(review.digest) + bool(review.games_digest) > 64:
+        earlier = getattr(renewal, "carried", {})
+        for gid in review.checked:
+            name = f"boxscoretraditionalv3/2027/{gid}.json"
+            if name in earlier:
+                review.carried[gid] = earlier[name][0]
+    report["player_check"] = review.record()
+    (renewal.folder.parent / "player-check.json").write_text(
+        json.dumps(report["player_check"], sort_keys=True, allow_nan=False)
+    )
     if not games:
         return players
     folder = renewal.folder.parent / "recovery"
     if not renewal.replay:
+        cache = renewal.cache if hasattr(renewal.cache, "data") else None
+        if cache:
+            pending = cache.data.get("investigations", {})
+            for gid in list(pending):
+                if gid not in games:
+                    del pending[gid]
+            cache.save()
         acquisition = sources.Acquisition(
-            renewal.revision, renewal.cache.daily, renewal.previous_folder
+            renewal.revision,
+            renewal.cache.daily,
+            renewal.previous_folder,
+            cache=cache,
+            prior_revision=prior.get("current_inputs", {}).get("revision"),
         )
         tf, pf = _final_sides(teams), _keyed(players, PLAYER).sort_index()
         base, advanced = (
@@ -750,11 +1059,18 @@ def investigate(renewal, teams, players, prior, report, checked):
                 day = str(tf.loc[gid].GAME_DATE.iloc[0])[:10]
                 previous = prior.get("recovery", {}).get("games", {}).get(gid)
                 kind = _kind(
-                    gid, tf.loc[gid], pf.loc[gid], base.loc[gid], advanced.loc[gid], box, previous
+                    gid,
+                    tf.loc[gid],
+                    pf.loc[gid],
+                    base.loc[gid],
+                    advanced.loc[gid],
+                    box,
+                    previous,
+                    review,
                 )
                 acquisition.acquire(folder / gid, gid, day, box, previous, kind)
         except Exception as exc:
-            raise GameRecoveryError(gid, _diagnostic(exc, "source")) from None
+            raise GameRecoveryError(gid, diagnostic(exc, "source")) from None
     recovery = Recovery(
         teams,
         players,
@@ -765,6 +1081,7 @@ def investigate(renewal, teams, players, prior, report, checked):
         checked,
         games,
         diagnostics=True,
+        review=review,
     )
     report["recovery"] = recovery.ledger
     if len(recovery.players) != len(players):

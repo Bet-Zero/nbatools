@@ -28,6 +28,7 @@ class Binding:
     generation: str
     manifest: str
     published_at: str
+    lineage_sha256: str | None = None
 
     @property
     def approved(self):
@@ -48,8 +49,18 @@ class Binding:
         ):
             raise ValueError("Invalid release registration")
         template = TEMPLATE.read_text()
+        if self.lineage_sha256 is not None:
+            if not re.fullmatch("[a-f0-9]{64}", self.lineage_sha256):
+                raise ValueError("Invalid lineage approval")
+            marker = '      REVIEWED_CODE: "__REVISION__"\n'
+            if template.count(marker) != 1:
+                raise ValueError("Unexpected release template")
+            template = template.replace(
+                marker, marker + '      APPROVED_LINEAGE_SHA256: "__LINEAGE_SHA256__"\n'
+            )
         for name, value in asdict(self).items():
-            template = template.replace(f"__{name.upper()}__", value)
+            if value is not None:
+                template = template.replace(f"__{name.upper()}__", value)
         return template.replace("      false &&\n", "")
 
     def register(self):
@@ -103,6 +114,7 @@ def authorize(mode):
         generation=env["FIRST_GENERATION"],
         manifest=env["FIRST_MANIFEST"],
         published_at=env["FIRST_PUBLISHED_AT"],
+        lineage_sha256=env.get("APPROVED_LINEAGE_SHA256"),
     )
     event = env["GITHUB_SHA"]
     actual = subprocess.check_output(["git", "show", f"{event}:{WORKFLOW_PATH}"], cwd=store.ROOT)
@@ -124,6 +136,7 @@ def authorize(mode):
             env["OPERATION"] == "verify"
             and mode == "restore"
             or env["OPERATION"] == "initialize"
+            and chosen.lineage_sha256 is None
             and mode in {"initialize", "restore"}
         )
     ):

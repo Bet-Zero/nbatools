@@ -22,6 +22,7 @@ from time import monotonic
 
 from nbatools.operations.daily_evidence import (
     CURRENT_INPUTS,
+    PLAYER_EVIDENCE,
     SHA,
     SOURCES,
     TRADITIONAL,
@@ -45,7 +46,7 @@ MEMBER = re.compile(
     r"|backups/[a-z0-9-]+/(backup-receipt\.json|generation\.zip)"
     r"|captures/[0-9a-f]{64}/(core-observation\.json|inventory\.json|box-00226[0-9]{5}\.json"
     r"|recovery/00226[0-9]{5}/(?:identity|boxscoresummaryv3|playbyplayv3|gamerotation|boxscoreadvancedv3|espn)\.json"
-    r"|raw/schedule/2026-27_regular_season\.csv|supplements/[a-z0-9_/-]+\.json)"
+    r"|player-check\.json|service-history\.json|raw/(?:schedule|player_game_stats)/2026-27_regular_season\.csv|supplements/[a-z0-9_/-]+\.json)"
     r"|(runs|replays)/" + CLAIM.pattern
 )
 
@@ -55,7 +56,7 @@ def _check_member(name):
         raise ValueError("Unexpected private handoff member")
     if "/supplements/" in name:
         source = name.split("/supplements/")[1]
-        if source not in CURRENT_INPUTS and not TRADITIONAL.fullmatch(source):
+        if source not in CURRENT_INPUTS | PLAYER_EVIDENCE and not TRADITIONAL.fullmatch(source):
             raise ValueError("Unexpected supplemental input in private handoff")
 
 
@@ -70,6 +71,9 @@ def _cache_files(root, active):
     if any(data.get(key) for key in ("direct", "direct_attempts", "imports", "runs")):
         raise ValueError("Use a dedicated daily mirror cache")
     revision = active["observation"]["source_revision"] if active else None
+    from tools.daily_service import history_keys
+
+    historical = history_keys(data)
     attempts = data["attempts"]
     selected = {}
     for key, record in data["mirror"].items():
@@ -77,7 +81,7 @@ def _cache_files(root, active):
         name = path.removeprefix("nba_stats/json/")
         if (
             path not in SOURCES.values()
-            and name not in CURRENT_INPUTS
+            and name not in CURRENT_INPUTS | PLAYER_EVIDENCE
             and not TRADITIONAL.fullmatch(name)
         ):
             raise ValueError("Unexpected source in daily cache")
@@ -85,6 +89,7 @@ def _cache_files(root, active):
         attempt = attempts.get(key)
         if (
             revision
+            and key not in historical
             and revision != record["revision"]
             and revision not in record.get("revision_provenance", {})
             and attempt
@@ -95,10 +100,18 @@ def _cache_files(root, active):
             continue
         selected[key] = record
     attempts = {k: v for k, v in attempts.items() if k in selected or k not in data["mirror"]}
-    yield "cache/ledger.json", store.encode(dict(data, mirror=selected, attempts=attempts))
     bodies = {
         part["sha256"] for record in selected.values() for part in record.get("parts", [record])
     }
+    from tools.recovery_sources import progress_objects
+
+    cases = active["observation"].get("recovery", {}).get("games", {}) if active else {}
+    bodies.update(progress_objects(cache, cases))
+    if "investigations" in data:
+        data["investigations"] = {
+            gid: parts for gid, parts in data["investigations"].items() if parts
+        }
+    yield "cache/ledger.json", store.encode(dict(data, mirror=selected, attempts=attempts))
     for body in sorted(bodies):
         yield f"cache/objects/{body}", cache.objects / body
 
@@ -140,6 +153,10 @@ def _members(root, code, pointer, active, authority):
         if "recovery" in observed:
             for game, proof in observed["recovery"]["games"].items():
                 names.extend(f"recovery/{game}/{key}.json" for key in proof["sources"])
+        if "historical_rosters" in observed:
+            names.append("service-history.json")
+        if "player_check" in observed:
+            names.extend(["player-check.json", f"raw/player_game_stats/{store.SUFFIX}.csv"])
         if "supplements" in observed or "rescheduled_games" in observed:
             names.append(f"raw/schedule/{store.SUFFIX}.csv")
         for name in names:

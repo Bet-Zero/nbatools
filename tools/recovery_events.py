@@ -11,7 +11,7 @@ from tools.daily_data_trial import ADDITIVE
 from tools.period_event_evidence import _alias, event_clock, player_aliases, require
 from tools.qualify_period_counts import literal_credits
 from tools.readiness_refresh import period_count
-from tools.recovery_box import SIDES, official
+from tools.recovery_box import SIDES, fingerprint, official
 from tools.recovery_box import seconds as box_seconds
 from tools.recovery_rules import (
     ADMIN,
@@ -312,7 +312,32 @@ def _periods(rows, periods, subs):
     return gap, first[gap] - _end(gap - 1) if gap else 0
 
 
-def _cross_check(rows, teams, players, sides, alternate, at, by_number, gap):
+def _secondary_change(kind, number, team, primary, actors, expected, sides, active):
+    """An assisting player, blocker or stealer can change without changing the play."""
+    fields = {"Made Shot": "AST", "Missed Shot": "BLK", "Turnover": "STL"}
+    require(
+        kind in fields
+        and primary in active
+        and sides[primary] == team
+        and all(1 <= len(group) <= 2 and group[0] == primary for group in (actors, expected)),
+        "Different primary event actors",
+    )
+    for other in (*actors[1:], *expected[1:]):
+        require(
+            other != primary
+            and other in active
+            and (sides[other] == team) == (kind == "Made Shot"),
+            "Invalid secondary event credit",
+        )
+    return dict(
+        action=number,
+        field=fields[kind],
+        prior=actors[1] if len(actors) == 2 else None,
+        official=expected[1] if len(expected) == 2 else None,
+    )
+
+
+def _cross_check(rows, teams, players, sides, alternate, at, by_number, gap, *, revisions=None):
     """Match statistical events by event number, actor, team, period and time."""
     counts, credits = literal_credits(rows, teams, exact_suffix=True)
     aliases = {tid: player_aliases(team, exact_suffix=True) for tid, team in teams.items()}
@@ -425,7 +450,9 @@ def _cross_check(rows, teams, players, sides, alternate, at, by_number, gap):
                 )
                 counts[q, sides[second], second, "pf"] += 1
             expected.append(actors[1])
-        require(coach or actors == expected, "Different event actors")
+        if not coach and actors != expected:
+            require(revisions is not None, "Different event actors")
+            revisions.append(_secondary_change(kind, n, tid, pid, actors, expected, sides, at[n]))
         pts = 0
         anchor = n
         if kind == "Rebound":
@@ -525,11 +552,20 @@ def _cross_check(rows, teams, players, sides, alternate, at, by_number, gap):
     return counts, margins, team_only
 
 
-def reconstruct(game, day, box, evidence, *, previous=None, traditional_sha256=None):
+def reconstruct(
+    game, day, box, evidence, *, previous=None, traditional_sha256=None, rotation_sha256=None
+):
     """Certify true and stale vectors separately. Never repair a malformed source in place."""
     if "espn" not in evidence:
         retained = previous if previous and previous["traditional"] == traditional_sha256 else None
-        return official(game, day, box, evidence, retained=retained)
+        rotation = (
+            previous
+            if previous
+            and rotation_sha256
+            and previous["sources"].get("gamerotation") == rotation_sha256
+            else None
+        )
+        return official(game, day, box, evidence, retained=retained, retained_rotation=rotation)
     doc = evidence["boxscoresummaryv3"]
     periods = period_count(doc, game)
     summary = doc["boxScoreSummary"]
@@ -560,9 +596,19 @@ def reconstruct(game, day, box, evidence, *, previous=None, traditional_sha256=N
         if tick > _end(q - 1):
             opening.setdefault(q, at[n])
     _rotation(game, evidence["gamerotation"], periods, gap, roster, ticks, opening, players)
+    revisions = [] if previous and previous.get("event") == espn["header"]["id"] else None
     counts, margins, team_only = _cross_check(
-        rows, teams, players, sides, alternate, at, events, gap
+        rows, teams, players, sides, alternate, at, events, gap, revisions=revisions
     )
+    # The immutable alternate must still explain the *entire* earlier solution.
+    # Its stale secondary credits are never used to choose the new official values.
+    prior_lines = {i: line.copy() for i, line in lines.items()}
+    for change in revisions or []:
+        col = change["field"]
+        if change["prior"]:
+            lines[change["prior"]][col] -= 1
+        if change["official"]:
+            lines[change["official"]][col] += 1
     actual_gap = gap
     # A subsequent complete play feed can precede repaired logs. Only reuse
     # the authenticated earlier gap as a hypothesis for stale observations.
@@ -623,7 +669,16 @@ def reconstruct(game, day, box, evidence, *, previous=None, traditional_sha256=N
                 sum(true[i][col] for i in roster[tid]) == teams[tid]["statistics"][key],
                 "Traditional team total differs",
             )
+    if revisions:
+        for pid, current in true.items():
+            prior_lines[pid]["MIN"] = current["MIN"]
+        original = previous.get(
+            "alternate_solution", previous.get("event_solution", previous["solution"])
+        )
+        require(fingerprint(prior_lines) == original, "Previous alternate credits or clocks differ")
     return dict(
+        revised_credits=revisions or [],
+        alternate_solution=fingerprint(prior_lines) if revisions else None,
         anchors=anchors,
         snapshots=snapshots,
         lines=true,

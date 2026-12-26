@@ -42,6 +42,7 @@ WINDOWS = {
 }
 PATH = re.compile(
     r"nba_stats/json/(?:scheduleleaguev2/2027\.json|"
+    r"leaguegamelog/2027/regular-season_p\.json|"
     r"playerindex/2027\.json|teamgamelogs/2027/regular-season_(?:base|advanced)_totals\.json|"
     r"leaguedashplayerbiostats/2027/regular-season_totals\.json|"
     r"(?:playergamelogs|leaguegamefinder|leaguedashplayerstats|leaguedashteamstats|"
@@ -1044,7 +1045,12 @@ def _metadata_auth(request):
 
 
 def _directory(endpoint):
-    if endpoint not in (*CURRENT_FILES, *PERIOD_EVIDENCE_ENDPOINTS, "boxscoreadvancedv3"):
+    if endpoint not in (
+        *CURRENT_FILES,
+        *PERIOD_EVIDENCE_ENDPOINTS,
+        "boxscoreadvancedv3",
+        "leaguegamelog",
+    ):
         raise ValueError("Unapproved daily mirror directory")
     suffix = "" if endpoint in {"scheduleleaguev2", "playerindex"} else "/" + MIRROR_SEASON
     return f"nba_stats/json/{endpoint}{suffix}"

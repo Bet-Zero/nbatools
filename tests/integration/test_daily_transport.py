@@ -147,6 +147,25 @@ def test_daily_budget_includes_metadata_core_and_shared_exact_box(tmp_path, monk
     assert daily.requests == 3 and daily.bytes == 4 + 2 * len(BODY)
 
 
+@pytest.mark.parametrize(
+    "error_type, hint, reason",
+    [
+        ("ReadTimeout", "connection", "transport"),
+        ("ValueError", "byte budget", "budget"),
+        ("ValueError", "schedule", "schedule"),
+        ("ValueError", "unrecognized", "source"),
+    ],
+)
+def test_failed_core_observation_never_relays_provider_text(
+    tmp_path, monkeypatch, error_type, hint, reason
+):
+    failed = dict(state="failed", error_type=error_type, error=hint + " Private provider text")
+    monkeypatch.setattr(daily_update, "acquire_mirror_core", lambda *a, **kw: failed)
+    with pytest.raises(daily_update.DailyEvidenceError) as caught:
+        daily_update._inputs(tmp_path, tmp_path, None, None, daily=DailyTransport())
+    assert caught.value.reason == reason and "Private" not in str(caught.value)
+
+
 def test_next_revision_can_advance_while_old_timeout_remains_auditable(tmp_path, monkeypatch):
     store = tmp_path / "isolated"
     old = {"generation_id": "seed", "published_at": "2026-12-12T09:00:00+00:00"}
@@ -180,17 +199,23 @@ def test_next_revision_can_advance_while_old_timeout_remains_auditable(tmp_path,
             games_due=dict(checked_at="2026-12-12T10:00:00+00:00"),
         )
 
+    completed = []
+
     def prepare(work, stage, previous, checked, cache, inventory, report, *, capture, renewal):
         assert not renewal.replay
         capture(SOURCE + BOX, work / "exact", REVISION, direct_200=True, max_body_bytes=100_000)
         assert renewal.read(BOX) == BODY and cache.daily.requests == 4
         assert cache.data["attempts"].items() >= earlier.data["attempts"].items()
-        raise ValueError("Stop after transport")
+        completed.append(True)
+        report["added_game_ids"] = ["0022600001"]
+        raise ValueError("Stop after transport. Private provider text")
 
     monkeypatch.setattr(daily_update, "acquire_mirror_core", acquire)
     monkeypatch.setattr(daily_update, "prepare_candidate", prepare)
-    with pytest.raises(ValueError, match="Stop after transport"):
+    with pytest.raises(daily_update.GameRecoveryError, match="0022600001") as caught:
         daily_update._advance(store, "c" * 40, tmp_path / "work", old, None, None)
+    assert completed == [True]
+    assert caught.value.reason == "qualification" and "Private" not in str(caught.value)
 
 
 @pytest.mark.parametrize("limit", ["requests", "bytes", "seconds"])

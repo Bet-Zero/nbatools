@@ -23,7 +23,7 @@ MAX_METADATA = 5_000_000
 MAX_FILES = 1024
 MAX_RESTORE = 1_300_000_000
 MEMBER = re.compile(
-    r"verified\.json|runs/(?:update|monitor|restore)-\d{8}T\d{4}\.json"
+    r"verified\.json|lineage\.json|runs/(?:update|monitor|restore)-\d{8}T\d{4}\.json"
     r"|(?:initial|[a-f0-9]{32})/(?:worker\.zip|authority\.json|proposal\.json"
     r"|publication/(?:intent|receipt|result)\.json)"
 )
@@ -220,7 +220,7 @@ def _snapshot(vault):
         rel = path.relative_to(vault)
         if not MEMBER.fullmatch(rel.as_posix()):
             raise ValueError("Unexpected private worker file")
-        if rel.parts[0] in folders | {"verified.json"} or path in claims:
+        if rel.parts[0] in folders | {"verified.json", "lineage.json"} or path in claims:
             paths[rel.as_posix()] = path
     for record in (head, head.get("transaction"), head.get("retry")):
         if record:

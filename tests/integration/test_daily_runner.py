@@ -329,3 +329,23 @@ def test_recovery_notice_accepts_only_public_game_and_controlled_reason(tmp_path
     text = summary.read_text()
     assert text.count("0022600154") == 2 and text.count("0022600432") == 1
     assert "season totals" in text and "private" not in text
+
+
+def test_only_exact_scheduler_definition_can_approve_lineage(main, monkeypatch):
+    pin = "7" * 64
+    monkeypatch.setenv("APPROVED_LINEAGE_SHA256", pin)
+    with pytest.raises(ValueError, match="exact scheduler"):
+        install.authorize("update")
+    migrated = replace(BIND, lineage_sha256=pin)
+    expected = migrated.render().encode()
+    assert (
+        expected.replace(f'      APPROVED_LINEAGE_SHA256: "{pin}"\n'.encode(), b"")
+        == BIND.render().encode()
+    )
+    monkeypatch.setattr(install.subprocess, "check_output", lambda *args, **kwargs: expected)
+    assert install.authorize("update") == migrated
+    monkeypatch.setenv("APPROVED_LINEAGE_SHA256", "8" * 64)
+    with pytest.raises(ValueError, match="exact scheduler"):
+        install.authorize("update")
+    with pytest.raises(ValueError, match="lineage approval"):
+        replace(BIND, lineage_sha256="unknown").render()
