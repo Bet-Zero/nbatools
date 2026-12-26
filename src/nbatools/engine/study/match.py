@@ -114,13 +114,17 @@ def compare(stage, shape, previous):
     i, j = i[retained], j[retained]
     keys = left.keys.iloc[i].reset_index(drop=True)
     guard(len(group) * len(shape.columns), 3_000_000, "comparison values")
-    values, missing, ratios, upper = {}, {}, {}, {}
+    values, missing, ratios, upper, sums = {}, {}, {}, {}, {}
     for name, t, idx in ((stage.left, left, a), (stage.right, right, b)):
         for k, arr in t.values.items():
             values[name + "." + k] = arr[idx]
             missing[name + "." + k] = t.missing[k][idx]
             if k in t.upper:
                 upper[name + "." + k] = t.upper[k].take(idx)
+            if k in t.sums:
+                sums[name + "." + k] = tuple(
+                    name + "." + arg if isinstance(arg, str) else arg for arg in t.sums[k]
+                )
             if k in t.ratios:
                 ratios[name + "." + k] = tuple(x[idx] for x in t.ratios[k])
     samples = Samples(keys, group, np.ones(len(group), dtype=int), {}, [], decisions=decisions)
@@ -162,6 +166,7 @@ def compare(stage, shape, previous):
         omitted=omitted,
         ratios=ratios,
         upper=upper,
+        sums=sums,
         shared={stage.right + "." + k: stage.on for k in right.values},
         labels=left.labels,
         excluded=excluded,
@@ -188,6 +193,7 @@ def derive(stage, shape, source):
         labels=source.labels,
         ratios=source.ratios.copy(),
         upper=source.upper.copy(),
+        sums=source.sums.copy(),
         parents={stage.source: np.arange(len(source.keys))},
         open_keys=source.open_keys,
     )

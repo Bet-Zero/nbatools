@@ -247,7 +247,12 @@ are minimums. Use “exactly” for equality and “over” for a strict thresho
 keeps one denominator per team. A missed-game rate uses appearances plus
 verified rostered absences on the specified side. A verified empty count
 can contribute zero (`count_empty` on a scalar count summary). Missing
-evidence still carries uncertainty. A comparison with an absent opponent
+evidence still carries uncertainty. For missed count M and played count P,
+use M / (M + P) in every resolution. With positive denominators and independent
+nonnegative count ranges, the lower bound uses the fewest misses and most
+appearances. The upper uses the most misses and fewest appearances. Never
+vary M independently in the numerator and denominator. A zero denominator
+has no rate. A comparison with an absent opponent
 needs a baseline of all meetings or games that opponent played.
 
 ## Paired finals and groups

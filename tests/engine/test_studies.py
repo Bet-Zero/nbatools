@@ -1689,3 +1689,72 @@ def test_focus_after_rank_keeps_all_tied_peers_and_drills(monkeypatch):
             run(monkeypatch, frame, stage | conflict)
     with pytest.raises(ValidationError, match="Focus one"):
         run(monkeypatch, frame, stage, dict(kind="derive", name="more", source="base"))
+
+
+@pytest.mark.parametrize("disputed", [2, 35])
+def test_component_shares_reuse_the_same_count_in_the_denominator(monkeypatch, disputed):
+    """Both enumerated samples and compressed bounds must fit the same arithmetic."""
+    from nbatools.engine.study.result import render
+
+    def counting(name, kind, confirmed):
+        frame = boxes(
+            2,
+            [10] * (confirmed + disputed),
+            participation=["played"] * confirmed + ["unknown"] * disputed,
+        )
+        games = sample(name + "_games", kind, measures=["games"], by=["player", "game"])
+        count = dict(
+            kind="summary",
+            name=name,
+            source=games["name"],
+            by=[],
+            metrics=[dict(id="n", op="count")],
+            count_empty=True,
+            compute=[dict(id="plus", op="sum", args=[3, "n"])],
+        )
+        return frame, games, count
+
+    a, regular, first = counting("reg", REG, 8)
+    b, playoffs, second = counting("post", POST, 22)
+    pair = dict(
+        kind="match",
+        name="pair",
+        left="reg",
+        right="post",
+        on=[],
+        compute=[
+            dict(id="total", op="sum", args=["reg.n", "post.n"]),
+            dict(id="same", op="sum", args=["reg.n", "reg.n"]),
+            dict(id="part", op="share", args=["reg.n", "total"]),
+            dict(id="half", op="share", args=["reg.n", "same"]),
+            dict(id="independent", op="share", args=["reg.n", "post.n"]),
+            dict(id="prior", op="ratio", args=["reg.n", "reg.plus"]),
+        ],
+    )
+    following = dict(
+        kind="derive",
+        name="fractions",
+        source="pair",
+        compute=[
+            dict(id="rest", op="share", args=["post.n", "total"]),
+            dict(id="scaled", op="product", args=["part", 3]),
+        ],
+    )
+    study = run(monkeypatch, {REG: a, POST: b}, regular, first, playoffs, second, pair, following)
+    result = render(study, generation="test")
+    (row,) = result["rows"]
+    assert row["values"]["half"] == 0.5
+    assert not result["complete"]
+    counts = [(8 + i, 22 + j) for i in range(disputed + 1) for j in range(disputed + 1)]
+    for key, reference in {
+        "part": [Fraction(x, x + y) for x, y in counts],
+        "rest": [Fraction(y, x + y) for x, y in counts],
+        "independent": [Fraction(x, y) for x, y in counts],
+        "prior": [Fraction(x, x + 3) for x, _ in counts],
+        "scaled": [Fraction(3 * x, x + y) for x, y in counts],
+    }.items():
+        assert row["values"][key] is None
+        assert row["evidence"]["value_ranges"][key] == [
+            float(min(reference)),
+            float(max(reference)),
+        ]
