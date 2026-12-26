@@ -8,7 +8,7 @@ import {
 import { linkedPeriod, studyEvidenceTitle, studyStory } from "./studyStory";
 import { poolLabel } from "./studyContext";
 import type { GameResult, ResultRow } from "../../api/search";
-import { chronology } from "../../lib/groupDisplay";
+import { chronology, teammateSplit } from "../../lib/groupDisplay";
 import { groups, describeScope } from "../../lib/search";
 import { displayUnit, placement } from "../../lib/resultDisplay";
 import { isComplete } from "../../lib/collection";
@@ -45,10 +45,11 @@ function sourceGap(r: GameResult, c: Column) {
     : r.request.calculation === "total" && Number.isInteger(amount)
       ? String(amount)
       : amount.toFixed(digits);
-  const unit = c.fraction ? "percentage points" : c.title;
+  const unit = source.rate ? "percentage points" : c.title;
   const sign = delta < 0 ? "−" : "+";
   return {
     delta,
+    rate: source.rate,
     small,
     value,
     unit,
@@ -131,6 +132,47 @@ export function planSplit(
   };
 }
 export type SplitPlan = ReturnType<typeof planSplit>;
+
+/** Complex filters keep the original Research table, qualification and drills.
+ * Only the headline is shared. Never build a pair out of a page or a drill. */
+export function scopedSplit(r: GameResult) {
+  const q = r.request;
+  if (
+    !teammateSplit(q) ||
+    !isComplete(r) ||
+    !r.complete ||
+    r.display_complete === false ||
+    r.membership_complete === false ||
+    r.context_only ||
+    r.drill != null ||
+    q.rank ||
+    q.limit ||
+    q.sequence ||
+    q.period ||
+    q.matchup ||
+    (q.basis && q.basis !== "game") ||
+    r.counterpart ||
+    !["average", "total", "rate", "record"].includes(q.calculation) ||
+    !r.rows.length ||
+    r.rows.length > 2 ||
+    new Set(r.rows.map((x) => x.group?.presence)).size !== r.rows.length ||
+    r.rows.some(
+      (x) =>
+        (q.subject === "team"
+          ? x.team_id !== q.team_ids?.[0]
+          : x.player_id !== q.player_ids?.[0]) ||
+        !x.line ||
+        x.evidence?.sample_complete === false ||
+        !!x.evidence?.uncertain_measures.length ||
+        (x.group?.presence !== "with" && x.group?.presence !== "without"),
+    )
+  )
+    return;
+  return {
+    plan: planSplit(r),
+    scope: describeScope(q, r.identities, true, false, "split"),
+  };
+}
 
 // The ranking and the drill order are properties of the returned evidence.
 // Changing a card preference or sorting the table never changes either.

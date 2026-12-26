@@ -96,7 +96,8 @@ export function requestedColumns(result: GameResult): Column[] {
       };
     });
   }
-  const rate = q.calculation === "rate" && percentages.has(q.metric);
+  const rate =
+    ["average", "rate"].includes(q.calculation) && percentages.has(q.metric);
   return [
     {
       key: "primary",
@@ -185,7 +186,9 @@ export function splitColumns(
   const requested = requestedColumns(result).map(
     (c): Column => ({
       ...c,
-      title: q.analysis ? titleFor(c.key as ColumnId) : splitTitle(q),
+      title: q.analysis
+        ? titleFor(c.key as ColumnId)
+        : splitTitle(q) || c.title,
     }),
   );
   return {

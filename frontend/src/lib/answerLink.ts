@@ -33,6 +33,9 @@ import {
 } from "../api/search";
 import {
   calculationLabels,
+  rates,
+  groups,
+  canSetAttempts,
   groupLabels,
   seasonName,
   negative,
@@ -476,7 +479,22 @@ export function validRequest(value: unknown): value is ResolvedRequest {
 /** Direction belongs to a resolved, comparable teammate split only. */
 export function validDirection(q: GameRequest) {
   if (q.split_difference === undefined) return true;
-  const key = keyFor(q.metric, q.calculation);
+  const subject = q.player_ids?.[0];
+  const comparable = rates.has(q.metric)
+    ? q.metric !== "win_pct" &&
+      (q.calculation === "rate" || q.calculation === "average")
+    : (q.calculation === "average" || q.calculation === "total") &&
+      (!!keyFor(q.metric, q.calculation) ||
+        ["game_score", "double_double", "triple_double"].includes(q.metric));
+  // Other players can constrain the sample, but neither operand may
+  // also be tested for presence (including inside a Boolean expression).
+  function independent(step: Step): boolean {
+    if ("op" in step) return step.conditions.every(independent);
+    return (
+      !("player_id" in step) ||
+      (step.player_id !== subject && step.player_id !== q.split_by_player)
+    );
+  }
   return (
     (q.split_difference === "with_minus_without" ||
       q.split_difference === "without_minus_with") &&
@@ -484,7 +502,7 @@ export function validDirection(q: GameRequest) {
     q.subject !== "team" &&
     q.player_ids?.length === 1 &&
     q.player_ids[0] !== q.split_by_player &&
-    q.group_by === "player" &&
+    groups(q).join() === "player" &&
     (!q.basis || q.basis === "game") &&
     !q.period &&
     !q.sequence &&
@@ -493,20 +511,12 @@ export function validDirection(q: GameRequest) {
     !q.width &&
     !q.rank &&
     !q.limit &&
-    !q.min_attempts &&
-    q.minimum === 1 &&
-    !q.game_ids &&
-    !q.end_season &&
-    !!key &&
+    comparable &&
+    (!q.min_attempts || canSetAttempts.has(q.metric)) &&
     (!q.analysis ||
       (q.analysis.measures.length === 1 &&
-        q.analysis.measures[0] === key &&
-        !q.analysis.minimums.length &&
-        !q.analysis.having.length &&
-        !q.analysis.within.length &&
-        !q.analysis.rank_by &&
-        !q.analysis.top)) &&
-    q.steps.every((s) => !("player_id" in s || "last" in s || "op" in s))
+        q.analysis.measures[0] === keyFor(q.metric, q.calculation))) &&
+    q.steps.every(independent)
   );
 }
 

@@ -50,12 +50,23 @@ function Values({ row, columns }: { row: ResultRow; columns: Column[] }) {
   );
 }
 
+function isScore(c: Column) {
+  return c.metric === "game_score" || c.metric === "plus_minus";
+}
 function metricName(c: Column) {
   if (c.title === "W–L" || c.metric === "win_pct") return "Win percentage";
   if (c.metric === "fta_rate") return "Free throw attempt rate";
+  if (isScore(c))
+    return (
+      (c.title.startsWith("Total ") ? "Total " : "Average ") +
+      metricLabel(c.metric as Metric)
+    );
   if (c.title.startsWith("Total "))
     return "Total " + metricLabel(c.metric as Metric).toLowerCase();
-  return metricLabel(c.metric as Metric) + (c.fraction ? "" : " per game");
+  return (
+    metricLabel(c.metric as Metric) +
+    (c.percent || c.fraction ? "" : " per game")
+  );
 }
 
 function Explanation({ plan, column }: { plan: SplitPlan; column: Column }) {
@@ -73,10 +84,14 @@ function Explanation({ plan, column }: { plan: SplitPlan; column: Column }) {
         <>
           {who} had <b>the same {metric}</b> in both samples.
         </>
-      ) : column.fraction ? (
+      ) : gap.rate || isScore(column) ? (
         <>
-          {who}’s {metric} was <b>{amount} percentage points higher</b> {side}{" "}
-          {name}.
+          {who}’s {metric} was{" "}
+          <b>
+            {amount}
+            {gap.rate ? " percentage points" : ""} higher
+          </b>{" "}
+          {side} {name}.
         </>
       ) : (
         <>
@@ -202,7 +217,7 @@ function Difference({ plan }: { plan: SplitPlan }) {
       <div className="heroValue">
         {gap ? (
           <>
-            <strong>{gap.signed}</strong> {gap.unit}
+            <strong>{gap.signed}</strong> {gap.delta === 0 ? c.title : gap.unit}
           </>
         ) : (
           <b>Difference unavailable</b>
@@ -213,8 +228,8 @@ function Difference({ plan }: { plan: SplitPlan }) {
           ? "Two verified samples and a measured difference are required."
           : !gap.delta
             ? "Equal " + metricName(c).toLowerCase()
-            : c.fraction
-              ? c.title +
+            : gap.rate || isScore(c)
+              ? (isScore(c) ? metricName(c) : c.title) +
                 (fewer ? " lower" : " higher") +
                 " " +
                 first +

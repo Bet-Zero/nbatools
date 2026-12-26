@@ -8,7 +8,8 @@ import { Sheet } from "./Controls";
 import usePresentation from "../../hooks/usePresentation";
 import useGroupTable from "./useGroupTable";
 import { Settings } from "../../hooks/preferences";
-import { planGame, planStudy } from "./presentation";
+import { planGame, planStudy, scopedSplit } from "./presentation";
+import SplitHeadline from "./SplitHeadline";
 import { studyEvidenceTitle } from "./studyStory";
 import { rankAnswer } from "./rankAnswer";
 import FormatMenu from "./FormatMenu";
@@ -106,6 +107,7 @@ export default function Research({
       : focusIdentity;
   const overview = study ? studyIdentities(r, label) : undefined;
   const plan = "view" in answer ? planStudy(answer, overview) : undefined;
+  const split = "view" in answer ? undefined : scopedSplit(answer);
   const summary =
     study && !english
       ? plan?.standalone && !lookup
@@ -269,7 +271,11 @@ export default function Research({
       </div>
       <div className="layout" style={colors}>
         <div className="explore">
-          <article className={"answerCard researchCard " + card}>
+          <article
+            className={
+              "answerCard researchCard " + (split ? "splitCard " : "") + card
+            }
+          >
             {"view" in answer ? (
               <StudyHeadline
                 result={answer}
@@ -278,6 +284,21 @@ export default function Research({
                 playerName={playerName}
                 style={card}
               />
+            ) : split ? (
+              <>
+                <SplitHeadline plan={split.plan} card={card} />
+                <p className="note">{split.scope}</p>
+                {split.plan.notes.map((n) => (
+                  <p className="note" key={n}>
+                    {n}
+                  </p>
+                ))}
+                {!!answer.excluded && (
+                  <p className="note">
+                    {answer.excluded} excluded. Verified games shown.
+                  </p>
+                )}
+              </>
             ) : answer.matchup && answer.drill == null ? (
               <MatchupHeadline result={answer} />
             ) : empty ? (
@@ -349,7 +370,8 @@ export default function Research({
                     "view" in answer
                       ? !!plan?.story || !!plan?.scope
                       : answer.drill == null &&
-                        (!!planGame(answer) ||
+                        (!!split ||
+                          !!planGame(answer) ||
                           !!answer.matchup ||
                           !!rankAnswer(answer, answer.unit) ||
                           (!!answer.request.period &&

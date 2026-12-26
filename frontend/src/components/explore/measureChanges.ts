@@ -96,6 +96,7 @@ export function singleMeasure(
 ) {
   if (!q.min_attempts || attemptField(next.metric) === attemptField(q.metric))
     return { ...q, ...next };
+  if (q.split_difference) return;
   // A change to APG can keep a three-point attempts floor. A switch to
   // another shot type instead needs an explicit choice of denominator.
   const key = keyFor(next.metric, next.calculation);

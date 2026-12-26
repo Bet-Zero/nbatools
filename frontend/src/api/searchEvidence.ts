@@ -159,6 +159,22 @@ function validMatrix(result: GameResult) {
 // A structured edit may never acquire, reverse or lose a requested difference.
 export function sameDirection(q: GameRequest, sent?: GameRequest) {
   if (!sent || (!q.split_difference && !sent.split_difference)) return true;
+  function canonical(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(canonical);
+    if (!record(value)) return value;
+    return Object.entries(value)
+      .filter(
+        ([k, v]) =>
+          v != null &&
+          v !== false &&
+          !(k === "owner" && v === "subject") &&
+          !(k === "state" && v === "with") &&
+          !(k === "conditions" && Array.isArray(v) && !v.length) &&
+          !(k === "side" && v === "team" && !("ids" in value)),
+      )
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, v]) => [key, canonical(v)]);
+  }
   const scope = (r: GameRequest) =>
     JSON.stringify([
       r.split_difference,
@@ -167,23 +183,19 @@ export function sameDirection(q: GameRequest, sent?: GameRequest) {
       r.metric,
       r.calculation,
       r.analysis?.measures,
+      r.analysis?.minimums.map((m) => [m.stat, m.minimum, m.by]),
+      r.analysis?.having.map((h) => [h.column, h.op, h.value]),
+      r.minimum,
+      r.min_attempts,
+      r.game_ids,
       r.season,
+      r.end_season,
       r.season_type,
       r.start_date,
       r.end_date,
       r.team_ids,
       r.opponent_ids,
-      r.steps.map((step) =>
-        Object.entries(step)
-          .filter(
-            ([k, v]) =>
-              v != null &&
-              v !== false &&
-              !(k === "owner" && v === "subject") &&
-              !(k === "side" && v === "team" && !("ids" in step)),
-          )
-          .sort(([a], [b]) => a.localeCompare(b)),
-      ),
+      canonical(r.steps),
     ]);
   return scope(sent) === scope(q);
 }

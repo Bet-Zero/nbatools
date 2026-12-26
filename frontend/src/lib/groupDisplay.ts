@@ -3,7 +3,8 @@ import type { SearchResult } from "../api/study";
 import { name } from "./studyDisplay";
 import { fileRow } from "./exportEvidence";
 import { countData, isComplete } from "./collection";
-import { groups, shownLog } from "./search";
+import { groups, shownLog, namesFor, splitPhrase } from "./search";
+import { differencesInOrder, firstOperand } from "./splitDifference";
 import { orderedGames } from "./gameOrder";
 
 export type GroupSort = { column: string; label: string; ascending: boolean };
@@ -68,7 +69,29 @@ export function chronology(r: GameResult) {
   };
 }
 
-export function groupIdentity(row: ResultRow) {
+export function teammateSplit(q: GameResult["request"]) {
+  const ids = q.subject === "team" ? q.team_ids : q.player_ids;
+  return (
+    !!q.split_by_player &&
+    ids?.length === 1 &&
+    groups(q).join() === (q.subject ?? "player")
+  );
+}
+
+export function groupIdentity(row: ResultRow, result?: GameResult) {
+  const side = row.group?.presence;
+  if (
+    result &&
+    teammateSplit(result.request) &&
+    (side === "with" || side === "without")
+  ) {
+    const teammate = namesFor(
+      [result.request.split_by_player!],
+      "players",
+      result.identities,
+    );
+    return (side === "with" ? "With " : "Without ") + teammate;
+  }
   const label = row.label;
   const month = row.group?.month;
   if (typeof month === "string" && label?.endsWith(month))
@@ -133,7 +156,7 @@ export function groupNames(r: SearchResult) {
     ? r.rows.map((row) => name(row))
     : r.rows.map((row) =>
         [
-          groupIdentity(row),
+          groupIdentity(row, r),
           row.player_name,
           row.team_name,
           ...(row.team_abbrs || []),
@@ -146,7 +169,7 @@ export function groupNames(r: SearchResult) {
 }
 
 function value(result: GameResult, item: ResultRow, column: string) {
-  if (column === "name") return groupIdentity(item);
+  if (column === "name") return groupIdentity(item, result);
   // A possible value or a verified-only count isn't an exact sort key.
   // Keep these rows, in their original order, after known values.
   const row = fileRow(result, item);
@@ -180,6 +203,26 @@ export function orderedGroups(
     return data;
   const time = chronology(data);
   if (!sort) {
+    if (
+      data.request.split_difference &&
+      data.complete &&
+      data.drill == null &&
+      data.rows.length === 2 &&
+      data.rows[1].group?.presence === firstOperand(data.request) &&
+      data.rows[0].group?.presence ===
+        (firstOperand(data.request) === "with" ? "without" : "with")
+    ) {
+      const [a, b] = data.rows;
+      return {
+        ...data,
+        display_order: splitPhrase(data.request),
+        differences: differencesInOrder(data, b),
+        rows: [
+          { ...b, drill_index: b.drill_index ?? 1 },
+          { ...a, drill_index: a.drill_index ?? 0 },
+        ],
+      };
+    }
     if (!time || time.points.every((p, i) => p.row === data.rows[i]))
       return data;
     const positions = new Map(
@@ -237,6 +280,9 @@ export function orderedGroups(
   return {
     ...data,
     rows: rows.map(({ row }) => row),
+    ...(data.differences && {
+      differences: differencesInOrder(data, rows[0]?.row),
+    }),
     display_order,
   };
 }

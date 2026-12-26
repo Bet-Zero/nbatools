@@ -200,7 +200,9 @@ export default function Chart({
             <div className="chartDelta">
               <strong>
                 {directed
-                  ? directed.signed + " " + directed.unit
+                  ? directed.signed +
+                    " " +
+                    (directed.delta === 0 ? title : directed.unit)
                   : !delta
                     ? "Tie"
                     : difference + (fraction ? "" : " " + title)}

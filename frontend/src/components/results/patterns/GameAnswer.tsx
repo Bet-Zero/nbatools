@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
-import { groupIdentity as identity } from "../../../lib/groupDisplay";
+import {
+  groupIdentity as identity,
+  teammateSplit,
+} from "../../../lib/groupDisplay";
 import { sortableColumns, type Sorting } from "./sortableColumns";
 import { countData } from "../../../lib/collection";
 import { cutoffNote, rankAnswer } from "../../explore/rankAnswer";
@@ -578,8 +581,9 @@ export default function GameAnswer({
   const rating = ratings.has(metric) && !independent.has(calculation);
   const count = games ? games.length : rows.length;
   const by = groups(request);
-  const group =
-    by.length === 1
+  const group = teammateSplit(request)
+    ? "Split"
+    : by.length === 1
       ? groupLabels[by[0]]
       : by.length === 2 &&
           by[0] === (subject ?? "player") &&
@@ -606,7 +610,7 @@ export default function GameAnswer({
     nowrap: false,
     render: (row, i) =>
       lineup || !row.sample.performances ? (
-        identity(row)
+        identity(row, result)
       ) : (
         <button
           type="button"
@@ -620,11 +624,11 @@ export default function GameAnswer({
           }
           aria-label={
             "View games for " +
-            identity(row) +
+            identity(row, result) +
             (request.sequence ? " " + dateRange(row.sample) : "")
           }
         >
-          {identity(row)}
+          {identity(row, result)}
           {playerTeams(row)}
           {membershipNote(result, row)}
           {request.sequence && (

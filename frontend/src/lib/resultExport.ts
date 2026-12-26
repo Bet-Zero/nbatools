@@ -267,7 +267,7 @@ export function report(
         difference_direction: direction,
         difference_measure: result.request.analysis?.measures[0] ?? "primary",
         difference_value: delta?.amount ?? null,
-        difference_unit: delta?.fraction
+        difference_unit: delta?.rate
           ? "percentage points"
           : delta
             ? displayUnit(result)

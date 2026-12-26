@@ -10,7 +10,11 @@ import { validRequest, shareUrl, sharedPage } from "../../lib/answerLink";
 import { definitionText, readDefinition } from "../../lib/definitionText";
 import Chart from "./Chart";
 import type { GameLogs } from "./useGameLogs";
-import { planSplit } from "./presentation";
+import { planSplit, scopedSplit } from "./presentation";
+import { sameDirection } from "../../api/searchEvidence";
+import { orderedGroups, groupIdentity } from "../../lib/groupDisplay";
+import { evidence } from "./evidence";
+import SplitHeadline from "./SplitHeadline";
 import { exportSelection } from "../../lib/collection";
 import { splitExport } from "./split";
 import { report } from "../../lib/resultExport";
@@ -107,13 +111,16 @@ it("rejects invalid combinations on import, links, search and previous requests 
     { player_ids: [9] },
     { subject: "team" },
     { split_by_player: null },
-    { steps: [{ player_id: 5 }] },
-    { steps: [{ op: "or", conditions: [{ wl: "W" }, { wl: "L" }] }] },
+    { steps: [{ player_id: 8 }] },
+    { steps: [{ op: "not", conditions: [{ player_id: 9 }] }] },
     { group_by: "team" },
     { sequence: "rolling" },
     { period: "Q4" },
     { basis: "on_off" },
-    { minimum: 3 },
+    { min_attempts: 3 },
+    { metric: "win_pct", calculation: "rate" },
+    { metric: "margin" },
+    { metric: "fg_pct", calculation: "total" },
     { limit: 1 },
     { rank: "desc" },
     { calculation: "record" },
@@ -278,4 +285,148 @@ it("preserves missing deltas and reports points only on verified fractions", () 
     expect(JSON.parse(report(data, "json")).difference_value).toBeNull();
     expect(plan.gap).toBeUndefined();
   }
+});
+
+it("accepts supported scopes and protects every ordered condition on response and restore", () => {
+  const window: GameRequest = { ...q, steps: [{ wl: "W" }, { last: 8 }] };
+  const shots: GameRequest = {
+    ...window,
+    metric: "fg_pct",
+    calculation: "rate",
+    min_attempts: 100,
+  };
+  const line = withMeasures({ ...q, minimum: 8 }, ["avg_pts"]);
+  const presence: GameRequest = {
+    ...q,
+    steps: [
+      {
+        op: "not",
+        conditions: [
+          { player_id: 5, side: "team", state: "with", conditions: [] },
+        ],
+      },
+    ],
+  };
+  const valid: GameRequest[] = [
+    window,
+    shots,
+    line,
+    presence,
+    { ...q, minimum: 5 },
+    { ...q, metric: "game_score" },
+    { ...q, metric: "triple_double", calculation: "total" },
+    { ...q, metric: "double_double" },
+    { ...q, metric: "usg_pct", calculation: "rate" },
+    { ...q, metric: "fg_pct", calculation: "average" },
+  ];
+  for (const request of valid) {
+    expect(validRequest(request)).toBe(true);
+    expect(readDefinition(definitionText(request))).toEqual(request);
+    expect(
+      sharedPage(new URL(shareUrl({ ...result, request })).hash)?.request,
+    ).toEqual(request);
+  }
+  expect(
+    sameDirection(
+      { ...presence, steps: [{ op: "not", conditions: [{ player_id: 5 }] }] },
+      presence,
+    ),
+  ).toBe(true);
+  expect(
+    sameDirection(
+      {
+        ...presence,
+        steps: [
+          { op: "not", conditions: [{ player_id: 5, state: "without" }] },
+        ],
+      },
+      presence,
+    ),
+  ).toBe(false);
+  expect(
+    sameDirection({ ...shots, steps: [...shots.steps].reverse() }, shots),
+  ).toBe(false);
+  expect(sameDirection({ ...shots, min_attempts: 99 }, shots)).toBe(false);
+  expect(sameDirection(withMeasures(q, ["avg_pts"]), line)).toBe(false);
+  expect(gameChanges(shots, "eFG%")[0].request).toMatchObject({
+    split_difference: q.split_difference,
+    min_attempts: 100,
+  });
+  expect(gameChanges(shots, "FT%")).toEqual([]);
+  expect(gameChanges(shots, "APG")).toEqual([]);
+  expect(gameChanges(window, "losses")[0].request.steps).toEqual([
+    { wl: "L" },
+    { last: 8 },
+  ]);
+  expect(gameChanges({ ...q, steps: [{ last: 5 }] }, "wins")).toHaveLength(2);
+});
+
+it("uses original operand identities for qualified splits, table sorts, exports and drills", () => {
+  const stored: GameResult = {
+    ...result,
+    request: { ...q, minimum: 2, steps: [{ wl: "W" }, { last: 8 }] },
+  };
+  const split = scopedSplit(stored)!;
+  expect(split.scope).toContain("Wins → Last 8 games");
+  expect(split.scope).toContain("Min. 2 games per player");
+  expect(split.plan.gap?.signed).toBe("+1.0");
+  const reversed = orderedGroups(stored) as GameResult;
+  expect(groupIdentity(reversed.rows[0], reversed)).toBe("Without Lee Blue");
+  expect(reversed.rows.map((r) => r.drill_index)).toEqual([1, 0]);
+  expect(evidence(reversed).grid.rows[0][0]).toBe("Without Lee Blue");
+  const ascending = orderedGroups(reversed, {
+    column: "value",
+    label: "PPG",
+    ascending: true,
+  }) as GameResult;
+  expect(ascending.rows.map((r) => r.drill_index)).toEqual([0, 1]);
+  for (const item of [stored, reversed, ascending]) {
+    expect(JSON.parse(report(item, "json")).difference_value).toBe(1);
+    expect(scopedSplit(item)?.plan.gap?.signed).toBe("+1.0");
+  }
+  expect(stored.differences).toEqual({ primary: -1 });
+  for (const change of [
+    { has_more: true },
+    { drill: 1 },
+    { membership_complete: false },
+    { complete: false },
+    { offset: 1 },
+  ])
+    expect(scopedSplit({ ...stored, ...change })).toBeUndefined();
+});
+
+it("labels advanced percentage-point changes exactly once and uses lower for scores", () => {
+  const usage: GameResult = {
+    ...result,
+    request: { ...q, metric: "usg_pct", calculation: "rate" },
+    unit: "USG%",
+    rows: result.rows.map((r, i) => ({
+      ...r,
+      value: i ? 21 : 24,
+      sample: { ...sample, numerator: i ? 21 : 24, denominator: 100 },
+    })),
+    differences: { primary: 3 },
+  };
+  const plan = scopedSplit(usage)!.plan;
+  expect(plan.gap).toMatchObject({
+    signed: "−3.00",
+    unit: "percentage points",
+  });
+  expect(JSON.parse(report(usage, "json"))).toMatchObject({
+    difference_value: -3,
+    difference_unit: "percentage points",
+  });
+  const score: GameResult = {
+    ...result,
+    request: { ...q, metric: "game_score" },
+    unit: "GAME SCORE/G",
+  };
+  const view = render(
+    <SplitHeadline plan={scopedSplit(score)!.plan} card="Classic" />,
+  );
+  expect(view.container).toHaveTextContent(
+    "Average Game Score higher without Blue",
+  );
+  usage.rows[0].sample.denominator = 0;
+  expect(scopedSplit(usage)?.plan.gap).toBeUndefined();
 });

@@ -1,5 +1,8 @@
 import type { planStudy } from "./presentation";
-import { groupIdentity as identity } from "../../lib/groupDisplay";
+import {
+  groupIdentity as identity,
+  teammateSplit,
+} from "../../lib/groupDisplay";
 import { attendanceFor } from "../../lib/missedGames";
 import { studyEvidenceTitle } from "./studyStory";
 import { shootingRank } from "../../lib/shooting";
@@ -274,20 +277,24 @@ function gameGrid(data: GameResult): Grid {
         ...q.analysis.measures,
       ]),
     ];
-  const sample = q.period
-    ? "Periods"
-    : q.basis === "lineup"
-      ? "Lineups"
-      : "Sample";
+  const split = teammateSplit(q);
+  const group = split ? "Split" : "Group";
+  const sample = split
+    ? "GP"
+    : q.period
+      ? "Periods"
+      : q.basis === "lineup"
+        ? "Lineups"
+        : "Sample";
   return {
     art: data.rows.map((r) => ({
       ...rowArt(r, q),
-      column: "Group",
+      column: group,
       kind: "mark",
     })),
     columns: [
       ...(q.rank ? [{ name: "#", fixed: true }] : []),
-      { name: "Group", fixed: true },
+      { name: group, fixed: true },
       { name: sample, fixed: true },
       ...(measures
         ? measures.map((k) => ({
@@ -301,7 +308,8 @@ function gameGrid(data: GameResult): Grid {
     ],
     rows: data.rows.map((r) => [
       ...(q.rank ? [position(r, data)] : []),
-      (r.team_id && ids.length ? team(r.team_id) : identity(r)) + membership(r),
+      (r.team_id && ids.length ? team(r.team_id) : identity(r, data)) +
+        membership(r),
       String(r.sample.performances) +
         (r.evidence?.sample_complete === false ? " verified" : ""),
       ...(measures

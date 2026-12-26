@@ -1,4 +1,5 @@
 import catalog from "../../api/statLines.json";
+import { differencesInOrder } from "../../lib/splitDifference";
 import { measureKeys } from "../../lib/statLines";
 import { measureChanges } from "./measureChanges";
 import {
@@ -353,16 +354,7 @@ export function splitExport(
       sample_definition: item.result.request,
       group: { ...item.row.group, split: labelFor(item) },
     })),
-    // Keep the first-minus-second contract even when the exported order changes.
-    differences:
-      result.differences && rows.length === 2 && rows[0].drill === 1
-        ? Object.fromEntries(
-            Object.entries(result.differences).map(([k, v]) => [
-              k,
-              v == null || v === 0 ? v : -v,
-            ]),
-          )
-        : result.differences,
+    differences: differencesInOrder(result, rows[0]?.row),
     group_count: rows.length,
     ...(result.definition_version && { qualified_group_count: rows.length }),
     notes: [...new Set(rows.flatMap((x) => x.result.notes))],

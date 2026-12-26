@@ -357,7 +357,7 @@ export function describeScope(
   names?: Names,
   identified = false,
   includeMeasures = !identified,
-  featured?: "streak" | "calendar" | "game",
+  featured?: "streak" | "calendar" | "game" | "split",
 ): string {
   const team = request.subject === "team";
   const by = groups(request);
@@ -410,7 +410,8 @@ export function describeScope(
       request.width +
         " games · " +
         (request.overlap === false ? "No overlap" : "Overlap allowed"),
-    request.split_by_player &&
+    featured !== "split" &&
+      request.split_by_player &&
       splitPhrase(request) +
         " " +
         namesFor([request.split_by_player], "players", names),

@@ -6,7 +6,31 @@ import { percentages, advanced } from "./search";
 export function firstOperand(q: GameRequest) {
   return q.split_difference === "without_minus_with" ? "without" : "with";
 }
-function verified(row: ResultRow, q: GameRequest, fraction: boolean) {
+/** A display sort must carry the wire delta into the same row order.
+ * The canonical result is left untouched for the card and its drill indices. */
+export function differencesInOrder(
+  r: GameResult,
+  first: ResultRow | undefined,
+) {
+  const original = r.differences;
+  if (
+    !original ||
+    !r.request.split_by_player ||
+    r.rows.length !== 2 ||
+    !first?.group?.presence ||
+    first.group.presence !== r.rows[1].group?.presence ||
+    first.group.presence === r.rows[0].group?.presence
+  )
+    return original;
+  return Object.fromEntries(
+    Object.entries(original).map(([k, v]) => [
+      k,
+      v == null || v === 0 ? v : -v,
+    ]),
+  );
+}
+
+function verified(row: ResultRow, q: GameRequest, rate: boolean) {
   const { sample, evidence: e } = row;
   const key = q.analysis?.measures[0];
   const field = key ?? q.metric;
@@ -26,7 +50,7 @@ function verified(row: ResultRow, q: GameRequest, fraction: boolean) {
         e.rate_ranges?.[field]?.some(Boolean)))
   )
     return false;
-  if (!fraction) return true;
+  if (!rate) return true;
   const [made, attempts] = !key
     ? [sample.numerator, sample.denominator]
     : (row.rate_inputs?.[key] ?? []);
@@ -45,13 +69,14 @@ export function splitDifference(r: GameResult) {
   const [a, b] = r.rows;
   const first = firstOperand(q);
   const key = q.analysis?.measures[0] ?? "primary";
-  const fraction =
+  const rate =
     key === "primary"
       ? q.calculation === "record" ||
-        (q.calculation === "rate" &&
-          percentages.has(q.metric) &&
-          !advanced.has(q.metric))
+        (["average", "rate"].includes(q.calculation) &&
+          percentages.has(q.metric))
       : catalog[key]?.unit === "fraction";
+  // Advanced percentages are already on a 0–100 scale.
+  const fraction = rate && !advanced.has(q.metric);
   if (
     !q.split_by_player ||
     !validDirection(q) ||
@@ -80,7 +105,7 @@ export function splitDifference(r: GameResult) {
         (row.group?.[q.subject ?? "player"] == null ||
           row.group[q.subject ?? "player"] === subject) &&
         (row.group?.presence === "with" || row.group?.presence === "without") &&
-        verified(row, q, fraction)
+        verified(row, q, rate)
       );
     }) ||
     a.group?.presence === b.group?.presence
@@ -91,5 +116,5 @@ export function splitDifference(r: GameResult) {
   const delta = raw === 0 ? 0 : a.group?.presence === first ? raw : -raw;
   const amount = fraction ? delta * 100 : delta;
   if (!Number.isFinite(amount)) return;
-  return { key, first, delta, amount, fraction };
+  return { key, first, delta, amount, fraction, rate };
 }
