@@ -75,7 +75,21 @@ function Explanation({ plan, column }: { plan: SplitPlan; column: Column }) {
   const who = q.subject === "team" ? player : surname(player);
   const metric = metricName(column).toLowerCase();
   const amount = (gap.small ? "less than " : "") + gap.value;
-  const side = gap.delta < 0 ? "without" : "with";
+  const higher = plan.primary[gap.delta < 0 ? 1 : 0];
+  const dimension = plan.dimension;
+  const ending = dimension
+    ? (
+        {
+          W: "in wins",
+          L: "in losses",
+          home: "at home",
+          away: "on the road",
+          neutral: "at neutral sites",
+          starter: "as a starter",
+          bench: "off the bench",
+        } as Record<string, string>
+      )[String(higher.row.group?.[dimension])]
+    : (gap.delta < 0 ? "without " : "with ") + name;
   const scope = outcome === "games" ? "" : "In " + outcome + ", ";
   return (
     <p className="compareExplanation">
@@ -91,7 +105,7 @@ function Explanation({ plan, column }: { plan: SplitPlan; column: Column }) {
             {amount}
             {gap.rate ? " percentage points" : ""} higher
           </b>{" "}
-          {side} {name}.
+          {ending}.
         </>
       ) : (
         <>
@@ -99,7 +113,7 @@ function Explanation({ plan, column }: { plan: SplitPlan; column: Column }) {
           <b>
             {amount} more {metric.replace(/^total /, "")}
           </b>{" "}
-          {side} {name}.
+          {ending}.
         </>
       )}
     </p>
@@ -217,7 +231,7 @@ function Difference({ plan }: { plan: SplitPlan }) {
       <div className="heroValue">
         {gap ? (
           <>
-            <strong>{gap.signed}</strong> {gap.delta === 0 ? c.title : gap.unit}
+            <strong>{gap.signed}</strong> {gap.delta !== 0 && gap.unit}
           </>
         ) : (
           <b>Difference unavailable</b>

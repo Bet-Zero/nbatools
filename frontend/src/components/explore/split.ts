@@ -1,5 +1,5 @@
 import catalog from "../../api/statLines.json";
-import { differencesInOrder } from "../../lib/splitDifference";
+import { differencesInOrder, splitDimension } from "../../lib/splitDifference";
 import { measureKeys } from "../../lib/statLines";
 import { measureChanges } from "./measureChanges";
 import {
@@ -8,7 +8,6 @@ import {
   describeStep,
   seasonName,
   matchupStat,
-  groups,
   namesFor,
 } from "../../lib/search";
 import type {
@@ -144,14 +143,7 @@ export function surname(name?: string) {
     .split(" ")
     .at(-1);
 }
-export function splitDimension(q: GameRequest) {
-  const [primary, by, ...rest] = groups(q);
-  return primary === (q.subject ?? "player") &&
-    !rest.length &&
-    (by === "venue" || by === "outcome" || by === "role")
-    ? by
-    : null;
-}
+export { splitDimension };
 function groupLabel(value: string | number | undefined) {
   if (value === "W") return "Wins";
   if (value === "L") return "Losses";

@@ -1,11 +1,30 @@
 import type { GameRequest, GameResult, ResultRow } from "../api/search";
 import catalog from "../api/statLines.json";
 import { validDirection } from "./answerLink";
-import { percentages, advanced } from "./search";
+import { percentages, advanced, groups } from "./search";
 
 export function firstOperand(q: GameRequest) {
   return q.split_difference === "without_minus_with" ? "without" : "with";
 }
+const sides = {
+  outcome: ["W", "L"],
+  venue: ["home", "away", "neutral"],
+  role: ["starter", "bench"],
+};
+export function splitDimension(q: GameRequest) {
+  const [subject, by, ...rest] = groups(q);
+  if (
+    subject === (q.subject ?? "player") &&
+    !rest.length &&
+    (by === "outcome" || by === "venue" || by === "role")
+  )
+    return by;
+  return null;
+}
+function splitField(q: GameRequest) {
+  return q.split_by_player ? "presence" : splitDimension(q);
+}
+
 /** A display sort must carry the wire delta into the same row order.
  * The canonical result is left untouched for the card and its drill indices. */
 export function differencesInOrder(
@@ -13,13 +32,14 @@ export function differencesInOrder(
   first: ResultRow | undefined,
 ) {
   const original = r.differences;
+  const field = splitField(r.request);
   if (
     !original ||
-    !r.request.split_by_player ||
+    !field ||
     r.rows.length !== 2 ||
-    !first?.group?.presence ||
-    first.group.presence !== r.rows[1].group?.presence ||
-    first.group.presence === r.rows[0].group?.presence
+    first?.group?.[field] == null ||
+    first.group[field] !== r.rows[1].group?.[field] ||
+    first.group[field] === r.rows[0].group?.[field]
   )
     return original;
   return Object.fromEntries(
@@ -67,7 +87,10 @@ function verified(row: ResultRow, q: GameRequest, rate: boolean) {
 export function splitDifference(r: GameResult) {
   const q = r.request;
   const [a, b] = r.rows;
-  const first = firstOperand(q);
+  const field = splitField(q);
+  // Only a teammate request can have directional intent. Ordinary dimensions
+  // keep the original operand order, including when losses precede wins.
+  const first = field === "presence" ? firstOperand(q) : undefined;
   const key = q.analysis?.measures[0] ?? "primary";
   const rate =
     key === "primary"
@@ -78,8 +101,18 @@ export function splitDifference(r: GameResult) {
   // Advanced percentages are already on a 0–100 scale.
   const fraction = rate && !advanced.has(q.metric);
   if (
-    !q.split_by_player ||
+    !field ||
     !validDirection(q) ||
+    (field !== "presence" &&
+      (q.split_difference ||
+        q.period ||
+        q.rank ||
+        q.limit ||
+        q.sequence ||
+        q.matchup ||
+        q.court_minutes ||
+        (q.basis && q.basis !== "game") ||
+        !["average", "total", "rate", "record"].includes(q.calculation))) ||
     !r.generation ||
     !r.complete ||
     r.membership_complete === false ||
@@ -104,16 +137,19 @@ export function splitDifference(r: GameResult) {
         subject === ids[0] &&
         (row.group?.[q.subject ?? "player"] == null ||
           row.group[q.subject ?? "player"] === subject) &&
-        (row.group?.presence === "with" || row.group?.presence === "without") &&
+        (field === "presence"
+          ? row.group?.presence === "with" || row.group?.presence === "without"
+          : sides[field].includes(String(row.group?.[field]))) &&
         verified(row, q, rate)
       );
     }) ||
-    a.group?.presence === b.group?.presence
+    a.group?.[field] === b.group?.[field]
   )
     return;
   const raw = r.differences?.[key];
   if (typeof raw !== "number" || !Number.isFinite(raw)) return;
-  const delta = raw === 0 ? 0 : a.group?.presence === first ? raw : -raw;
+  const delta =
+    raw === 0 ? 0 : !first || a.group?.presence === first ? raw : -raw;
   const amount = fraction ? delta * 100 : delta;
   if (!Number.isFinite(amount)) return;
   return { key, first, delta, amount, fraction, rate };

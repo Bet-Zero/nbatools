@@ -5,7 +5,7 @@ import { linkedPeriod, studyEvidenceTitle, studyStory } from "./studyStory";
 import { poolLabel } from "./studyContext";
 import type { GameResult, ResultRow } from "../../api/search";
 import { chronology, teammateSplit } from "../../lib/groupDisplay";
-import { groups, describeScope } from "../../lib/search";
+import { groups, describeScope, namesFor } from "../../lib/search";
 import { displayUnit, placement } from "../../lib/resultDisplay";
 import {
   gameDetails,
@@ -231,6 +231,15 @@ export function planBoard(data: GameResult, total: number) {
           row.evidence.membership_complete &&
           !row.evidence.uncertain_measures.length),
     );
+  const opponent =
+    q.subject === "team" &&
+    !ranked &&
+    listed?.length === 1 &&
+    listed[0] === lead.team_id &&
+    total === 1 &&
+    q.opponent_ids?.length === 1
+      ? namesFor(q.opponent_ids, "teams", data.identities)
+      : undefined;
   const canCompare =
     verified &&
     !ranked &&
@@ -239,6 +248,7 @@ export function planBoard(data: GameResult, total: number) {
     (pairRows?.length === 2 || (stacked && shown.length === total));
   return {
     id,
+    opponent,
     teammate,
     listed,
     missing,

@@ -169,9 +169,9 @@ it("exports common scales across zero and scales each measure independently", ()
   expect(two.querySelector(".compareExplanation")).toBeNull();
 });
 it("distinguishes ties, sub-display differences, percentage points and unknowns", () => {
-  expect(show("Classic", fixture(directed, [0, 0]))).toHaveTextContent(
-    "Tie PPG",
-  );
+  const tie = show("Classic", fixture(directed, [0, 0]));
+  expect(tie.querySelector(".heroValue")).toHaveTextContent(/^Tie$/);
+  expect(tie).toHaveTextContent("Equal points per game");
   expect(show("Comparison", fixture(both, [0, 0]))).toHaveTextContent(
     "same points per game",
   );
@@ -290,4 +290,77 @@ it("keeps the dense line and its original order in the table, and never adds sco
   expect(
     planSplit(record, "Mine", ["pts"]).columns.map((c) => c.title),
   ).toEqual(["W–L", "PPG"]);
+});
+
+function outcome() {
+  const r = fixture(both, [608 / 24, 1319 / 50], 608 / 24 - 1319 / 50);
+  r.request = { ...q, steps: [], group_by: ["player", "outcome"] };
+  for (const [i, x] of r.rows.entries()) {
+    x.group = { player: 1, outcome: i ? "W" : "L" };
+    x.sample.performances = i ? 50 : 24;
+  }
+  return r;
+}
+it.each(cards)(
+  "orients an explicit outcome comparison by identity without inventing a directional request in %s",
+  (style) => {
+    const r = outcome();
+    const plan = planSplit(r);
+    expect(plan.gap?.signed).toBe("−1.0");
+    expect(plan.purpose).toBe("compare");
+    expect(plan.primary.map((x) => x.drill)).toEqual([0, 1]);
+    expect(plan.request.split_difference).toBeUndefined();
+    const card = show(style, r);
+    for (const snapshot of [card, copyCard(card)]) {
+      expect(snapshot).toHaveTextContent(/Losses.*25.3.*Wins.*26.4/);
+      if (style !== "Minimal")
+        expect(snapshot).toHaveTextContent("1.0 more points per game in wins");
+      expect(snapshot).not.toHaveTextContent(
+        /1\.1 more|without outcome|with outcome/,
+      );
+    }
+    const reordered = splitExport(r, [...plan.rows].reverse());
+    expect(planSplit(reordered).gap?.signed).toBe("+1.0");
+    expect(reordered.rows.map((x) => x.drill_index)).toEqual([1, 0]);
+    expect(show("Classic", reordered)).toHaveTextContent(
+      "1.0 more points per game in wins",
+    );
+  },
+);
+it("uses the verified percentage point gap for comparable venues and declines an undefined rate", () => {
+  const r = outcome();
+  r.request = {
+    ...r.request,
+    metric: "fg3_pct",
+    calculation: "rate",
+    group_by: ["player", "venue"],
+  };
+  r.rows.forEach((x, i) => {
+    x.value = i ? 0.35 : 0.38;
+    x.group = { player: 1, venue: i ? "home" : "away" };
+    x.sample.numerator = i ? 35 : 38;
+    x.sample.denominator = 100;
+  });
+  r.differences = { primary: 0.03 };
+  expect(show("Classic", r)).toHaveTextContent(
+    "3.00 percentage points higher on the road",
+  );
+  r.rows[0].sample.denominator = 0;
+  expect(planSplit(r).gap).toBeUndefined();
+});
+it("requires two different verified sides and a measured delta", () => {
+  const r = outcome();
+  r.rows[0].group = { player: 1, outcome: "W" };
+  expect(planSplit(r).gap).toBeUndefined();
+  r.rows[0].group = { player: 1, outcome: "L" };
+  r.display_complete = false;
+  expect(planSplit(r).gap).toBeUndefined();
+  r.display_complete = true;
+  delete r.differences;
+  expect(planSplit(r).gap).toBeUndefined();
+});
+it("keeps a tie distinct from a signed difference for rebounds", () => {
+  const tie = show("Classic", fixture({ ...directed, metric: "reb" }, [7, 7]));
+  expect(tie).toHaveTextContent("Equal rebounds per game");
+  expect(tie).not.toHaveTextContent("Tie RPG");
 });

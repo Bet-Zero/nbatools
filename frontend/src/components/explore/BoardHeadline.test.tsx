@@ -518,3 +518,59 @@ it("keeps two distinct ordered windows on a single-measure card", () => {
   rerender(build(false));
   expect(container).toHaveTextContent(/Wins → Team without .* → Last 5 games/);
 });
+
+it.each(["Classic", "Context", "Comparison", "Minimal"])(
+  "distinguishes the single team shooting from its opponent in %s and Share",
+  (style) => {
+    const result: GameResult = {
+      ...data,
+      comparison: undefined,
+      group_count: 1,
+      request: {
+        ...newRequest(),
+        subject: "team",
+        team_ids: [2],
+        opponent_ids: [3],
+        group_by: "team",
+        metric: "fg3_pct",
+        calculation: "rate",
+        rank: null,
+      },
+      unit: "3P%",
+      identities: {
+        players: [],
+        teams: [
+          { id: 2, name: "Team Two" },
+          { id: 3, name: "Team Three" },
+        ],
+      },
+      rows: [
+        {
+          ...data.rows[0],
+          team_id: 2,
+          team_name: "Team Two",
+          player_id: null,
+          player_name: null,
+          value: 0.4,
+          sample: { ...data.rows[0].sample, numerator: 8, denominator: 20 },
+        },
+      ],
+    };
+    const { container } = render(
+      <BoardHeadline
+        result={result}
+        heading="3P%"
+        columns={requestedColumns(result)}
+        total={1}
+        style={style}
+      />,
+    );
+    for (const card of [container, copyCard(container)]) {
+      expect(card).toHaveTextContent(
+        /Team Two.*Against Team Three.*40.00%.*3P%/,
+      );
+      expect(card.textContent?.match(/Team Three/g)).toHaveLength(1);
+      expect(card).not.toHaveTextContent(/led|tied|higher/i);
+    }
+  },
+);

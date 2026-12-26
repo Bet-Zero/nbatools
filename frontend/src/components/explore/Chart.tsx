@@ -201,8 +201,7 @@ export default function Chart({
               <strong>
                 {directed
                   ? directed.signed +
-                    " " +
-                    (directed.delta === 0 ? title : directed.unit)
+                    (directed.delta === 0 ? "" : " " + directed.unit)
                   : !delta
                     ? "Tie"
                     : difference + (fraction ? "" : " " + title)}

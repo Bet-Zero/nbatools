@@ -357,7 +357,13 @@ export function describeScope(
   names?: Names,
   identified = false,
   includeMeasures = !identified,
-  featured?: "streak" | "calendar" | "game" | "split" | "breakdown",
+  featured?:
+    | "streak"
+    | "calendar"
+    | "game"
+    | "split"
+    | "breakdown"
+    | "opponent",
 ): string {
   const team = request.subject === "team";
   const by = groups(request);
@@ -395,7 +401,8 @@ export function describeScope(
           (request.matchup?.kind === "matrix" && request.matchup.ranking
             ? rankedScope(request.matchup.ranking, request.end_date)
             : "All teams"),
-    request.opponent_ids?.length &&
+    featured !== "opponent" &&
+      request.opponent_ids?.length &&
       "vs " + namesFor(request.opponent_ids, "teams", names),
     request.game_ids?.length && "Games " + request.game_ids.join(", "),
     request.steps

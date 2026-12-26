@@ -39,6 +39,7 @@ export function BoardHeadline({
   const primary = requested[0];
   const {
     id,
+    opponent,
     teammate,
     listed,
     missing,
@@ -70,6 +71,8 @@ export function BoardHeadline({
     q,
     data.identities,
     !ranked && !!listed && total === listed.length && total <= 6,
+    undefined,
+    opponent ? "opponent" : undefined,
   );
   const values = shown
     .map((r) => primary.get(r))
@@ -196,6 +199,7 @@ export function BoardHeadline({
                   </small>
                 )}
               </div>
+              {opponent && <h4>Against {opponent}</h4>}
               {solo && solo.condition && <h4>{solo.condition}</h4>}
               {showMeasure && (
                 <div className="heroValue">
