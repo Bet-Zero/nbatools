@@ -70,3 +70,9 @@ select = ["E", "F", "I", "W", "UP"]
 
 [tool.ruff.format]
 quote-style = "double"
+
+[tool.uv.workspace]
+members = ["api", "api/storage", "api/web", "src"]
+
+[tool.uv.sources]
+nbatools-serving = { workspace = true }

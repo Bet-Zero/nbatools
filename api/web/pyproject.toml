@@ -1,0 +1,5 @@
+[project]
+name = "nbatools-web"
+version = "0"
+requires-python = ">=3.11"
+dependencies = ["nbatools-serving"]

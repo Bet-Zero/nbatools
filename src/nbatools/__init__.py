@@ -7,4 +7,7 @@ __all__ = ["__version__"]
 try:
     __version__ = version("nbatools")
 except PackageNotFoundError:
-    __version__ = "uninstalled"
+    try:
+        __version__ = version("nbatools-serving")
+    except PackageNotFoundError:
+        __version__ = "uninstalled"

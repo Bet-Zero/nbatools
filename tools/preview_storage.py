@@ -217,7 +217,8 @@ class _Preview(_DrillBucket):
 
 def _request(method, path, *, json):
     """Run the native serverless handler with in-memory HTTP streams."""
-    from api import freshness, health, readiness, structured_query
+    from api import freshness, readiness, structured_query
+    from api.web import health
 
     routes = {
         "/health": health,

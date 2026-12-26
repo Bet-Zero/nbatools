@@ -264,7 +264,7 @@ def test_denied_source_is_not_requested_and_revocation_is_immediate(tmp_path, mo
 
 
 def test_manifest_endpoint_never_uses_query_inputs_or_echoes_failure(monkeypatch):
-    from api import artwork as route
+    from api.storage import artwork as route
 
     def request():
         handler = object.__new__(route.handler)

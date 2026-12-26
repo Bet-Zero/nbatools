@@ -10,81 +10,97 @@
     "R2_BUCKET_NAME": "nbatools-data"
   },
   "functions": {
-    "api/index.py": {
+    "api/web/shell.py": {
       "memory": 1024,
       "maxDuration": 10,
-      "excludeFiles": "{data/**,frontend/**,tests/**,docs/**,plans/**,.git/**,.pytest_cache/**,.ruff_cache/**,.testmondata*,**/__pycache__/**}"
+      "excludeFiles": "**",
+      "includeFiles": "api/web/shell.py"
     },
-    "api/ui_fallback_asset.py": {
+    "api/web/ui_fallback_asset.py": {
       "memory": 1024,
       "maxDuration": 10,
-      "excludeFiles": "{data/**,frontend/**,tests/**,docs/**,plans/**,.git/**,.pytest_cache/**,.ruff_cache/**,.testmondata*,**/__pycache__/**}"
+      "excludeFiles": "**",
+      "includeFiles": "api/web/ui_fallback_asset.py"
     },
-    "api/assets.py": {
+    "api/web/assets.py": {
       "memory": 1024,
       "maxDuration": 10,
-      "excludeFiles": "{data/**,frontend/**,tests/**,docs/**,plans/**,.git/**,.pytest_cache/**,.ruff_cache/**,.testmondata*,**/__pycache__/**}"
+      "excludeFiles": "**",
+      "includeFiles": "api/web/assets.py"
     },
-    "api/health.py": {
+    "api/web/health.py": {
       "memory": 1024,
       "maxDuration": 10,
-      "excludeFiles": "{data/**,frontend/**,tests/**,docs/**,plans/**,.git/**,.pytest_cache/**,.ruff_cache/**,.testmondata*,**/__pycache__/**}"
+      "excludeFiles": "**",
+      "includeFiles": "api/web/health.py"
     },
     "api/routes.py": {
       "memory": 1024,
       "maxDuration": 10,
-      "excludeFiles": "{data/**,frontend/**,tests/**,docs/**,plans/**,.git/**,.pytest_cache/**,.ruff_cache/**,.testmondata*,**/__pycache__/**}"
+      "excludeFiles": "**",
+      "includeFiles": "api/routes.py"
     },
     "api/freshness.py": {
       "memory": 1024,
       "maxDuration": 60,
-      "excludeFiles": "{data/**,frontend/**,tests/**,docs/**,plans/**,.git/**,.pytest_cache/**,.ruff_cache/**,.testmondata*,**/__pycache__/**}"
+      "excludeFiles": "**",
+      "includeFiles": "api/freshness.py"
     },
     "api/readiness.py": {
       "memory": 1024,
       "maxDuration": 60,
-      "excludeFiles": "{data/**,frontend/**,tests/**,docs/**,plans/**,.git/**,.pytest_cache/**,.ruff_cache/**,.testmondata*,**/__pycache__/**}"
+      "excludeFiles": "**",
+      "includeFiles": "api/readiness.py"
     },
     "api/query.py": {
       "memory": 1024,
       "maxDuration": 20,
-      "excludeFiles": "{data/**,frontend/**,tests/**,docs/**,plans/**,.git/**,.pytest_cache/**,.ruff_cache/**,.testmondata*,**/__pycache__/**}"
+      "excludeFiles": "**",
+      "includeFiles": "api/query.py"
     },
-    "api/query_feedback.py": {
+    "api/storage/query_feedback.py": {
       "memory": 1024,
       "maxDuration": 10,
-      "excludeFiles": "{data/**,frontend/**,tests/**,docs/**,plans/**,.git/**,.pytest_cache/**,.ruff_cache/**,.testmondata*,**/__pycache__/**}"
+      "excludeFiles": "**",
+      "includeFiles": "api/storage/query_feedback.py"
     },
     "api/structured_query.py": {
       "memory": 1024,
       "maxDuration": 20,
-      "excludeFiles": "{data/**,frontend/**,tests/**,docs/**,plans/**,.git/**,.pytest_cache/**,.ruff_cache/**,.testmondata*,**/__pycache__/**}"
+      "excludeFiles": "**",
+      "includeFiles": "api/structured_query.py"
+    },
+    "api/storage/artwork.py": {
+      "memory": 1024,
+      "maxDuration": 10,
+      "excludeFiles": "**",
+      "includeFiles": "api/storage/artwork.py"
     }
   },
   "rewrites": [
     {
       "source": "/",
-      "destination": "/api"
+      "destination": "/api/web/shell"
     },
     {
       "source": "/assets/index-fallback.js",
-      "destination": "/api/ui_fallback_asset"
+      "destination": "/api/web/ui_fallback_asset"
     },
     {
       "source": "/assets/:path*",
-      "destination": "/api/assets?path=assets/:path*"
+      "destination": "/api/web/assets?path=assets/:path*"
     },
     {
       "source": "/favicon.svg",
-      "destination": "/api/assets?path=favicon.svg"
+      "destination": "/api/web/assets?path=favicon.svg"
     },
     {
       "source": "/icons.svg",
-      "destination": "/api/assets?path=icons.svg"
+      "destination": "/api/web/assets?path=icons.svg"
     },
     {
       "source": "/health",
-      "destination": "/api/health"
+      "destination": "/api/web/health"
     },
     {
       "source": "/freshness",
@@ -104,11 +120,39 @@
     },
     {
       "source": "/query-feedback",
-      "destination": "/api/query_feedback"
+      "destination": "/api/storage/query_feedback"
     },
     {
       "source": "/structured-query",
       "destination": "/api/structured_query"
+    },
+    {
+      "source": "/api",
+      "destination": "/api/web/shell"
+    },
+    {
+      "source": "/api/assets{.py}?",
+      "destination": "/api/web/assets"
+    },
+    {
+      "source": "/api/ui_fallback_asset{.py}?",
+      "destination": "/api/web/ui_fallback_asset"
+    },
+    {
+      "source": "/api/health{.py}?",
+      "destination": "/api/web/health"
+    },
+    {
+      "source": "/api/artwork{.py}?",
+      "destination": "/api/storage/artwork"
+    },
+    {
+      "source": "/api/query_feedback{.py}?",
+      "destination": "/api/storage/query_feedback"
+    },
+    {
+      "source": "/api/index{.py}?",
+      "destination": "/api/web/shell"
     }
   ]
 }

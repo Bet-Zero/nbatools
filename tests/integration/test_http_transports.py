@@ -25,7 +25,8 @@ CLIENT = TestClient(app, raise_server_exceptions=False)
 
 
 def _module_name(path: str) -> str:
-    return "api." + path.removeprefix("/").replace("-", "_")
+    group = {"/health": "web.", "/query-feedback": "storage."}.get(path, "")
+    return "api." + group + path.removeprefix("/").replace("-", "_")
 
 
 def _new_vercel_handler(path: str, *, method: str):
@@ -75,7 +76,11 @@ def test_contract_routes_match_fastapi_vercel_and_vercel_rewrites() -> None:
     config = json.loads(Path("vercel.json").read_text())
     rewrites = {item["source"]: item["destination"] for item in config["rewrites"]}
     for path, method in expected.items():
-        assert rewrites[path] == f"/api/{path.removeprefix('/').replace('-', '_')}"
+        destination = "/" + _module_name(path).replace(".", "/")
+        assert rewrites[path] == destination
+        original = "/api/" + path.removeprefix("/").replace("-", "_")
+        if original != destination:
+            assert rewrites[original + "{.py}?"] == destination
         handler_type = importlib.import_module(_module_name(path)).handler
         assert handler_type.allowed_method == method
         assert hasattr(handler_type, f"do_{method}")

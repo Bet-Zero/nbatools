@@ -1,0 +1,5 @@
+[project]
+name = "nbatools-storage"
+version = "0"
+requires-python = ">=3.11"
+dependencies = ["nbatools-serving", "boto3>=1.34"]

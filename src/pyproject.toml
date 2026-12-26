@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nbatools-serving"
+version = "0.8.0"
+requires-python = ">=3.11"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["nbatools*"]
+exclude = ["nbatools.cli*"]
+
+[tool.setuptools.package-data]
+nbatools = ["ui/dist/**"]
