@@ -436,6 +436,8 @@ def test_outdated_active_competition_is_only_omitted_with_explicit_opt_in(
 ):
     from nbatools.data import research
 
+    # Simulate a pre-enrollment generation, even when the test restore is newer.
+    monkeypatch.setattr(research, "selected", lambda *_: None)
     data = research.reference()
     games = data["games"]
     block = games["2026-27"]["Regular Season"]
@@ -450,6 +452,55 @@ def test_outdated_active_competition_is_only_omitted_with_explicit_opt_in(
     board = search("verified " + question)
     assert not board["complete"] and any("2026-27 omitted" in n for n in board["notes"])
     assert board["rows"] and all(r["game_ids"][0].startswith("00225") for r in board["rows"])
+
+
+def test_enrolled_missing_observations_cannot_fall_back_to_application_pack(
+    restored_data, monkeypatch
+):
+    from nbatools.data import research
+    from nbatools.pipeline.game_renewal import reconcile, slice_target
+
+    live = restored_data / "qualified_slices/2026-27_regular_season"
+    if not live.exists():
+        pytest.skip("Needs the 2026-27 qualified schedule")
+    target = slice_target(restored_data, "2026-27")
+    absent = reconcile(target, schedule=None)
+    monkeypatch.setattr(
+        research, "selected", lambda year, kind: absent if (year, kind) == target.scope else None
+    )
+    question = "biggest comebacks from 2025-26 through 2026-27"
+    with request_calendar(date(2026, 12, 25)):
+        for query in (
+            question,
+            "Biggest halftime comebacks in 2026-27",
+            "Knicks record by NBA Cup stage 2026-27",
+        ):
+            status, error = run_search("/query", {"query": query})
+            assert status == 422 and error["error"] == "missing_evidence"
+            assert "candidate games" in error["detail"]
+    board = search("verified " + question)
+    assert not board["complete"] and any("2026-27" in note for note in board["notes"])
+    assert board["rows"] and all(r["game_ids"][0].startswith("00225") for r in board["rows"])
+    # Neither a mandatory team record nor schedule venues depend on V3.
+    teams = list(records(live, "team_game_stats", season="2026-27"))
+    expected = {g["game_id"].zfill(10) for g in teams if g["team_abbr"] == "NYK"}
+    assert set(only("Knicks record 2026-27")["game_ids"]) == expected
+    games = expected & {
+        g["game_id"].zfill(10)
+        for g in records(live, "schedule", season="2026-27")
+        if g["arena"] == "Madison Square Garden"
+    }
+    assert games and set(only("Knicks record at MSG 2026-27")["game_ids"]) == games
+
+    # A lost venue affects both the positive predicate and its complement.
+    game = min(games)
+    unknown = absent.games[game].model_copy(update={"arena": None})
+    absent = absent.model_copy(update={"games": {**absent.games, game: unknown}})
+    for clause in ("at", "away from"):
+        answer = search(f"Knicks record {clause} Madison Square Garden 2026-27")
+        assert not answer["complete"] and any("physical locations" in n for n in answer["notes"])
+    status, error = run_search("/query", {"query": "Knicks record by arena 2026-27"})
+    assert status == 422 and error["error"] == "missing_evidence"
 
 
 def test_score_frequencies_use_full_and_conditional_denominators(restored_data):

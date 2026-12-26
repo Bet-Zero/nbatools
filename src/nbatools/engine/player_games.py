@@ -26,7 +26,7 @@ from nbatools.data.ratings import (
     precise_player_clocks,
     ratings,
 )
-from nbatools.data.research import CANCELLED_BREAKS, score_cutoff, uncovered
+from nbatools.data.research import CANCELLED_BREAKS, score_cutoff, state_columns, uncovered
 from nbatools.data.seasons import int_to_season
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.analysis import AnalysisRequest
@@ -459,6 +459,7 @@ def _execute(
                 request.season_type,
                 fields,
                 through=request.end_date,
+                eligible=_research_games(part.rows, request, fields),
             )
             notes.extend(scope_notes)
             if player_clock and not part.ongoing and not request.period:
@@ -639,6 +640,23 @@ def _execute(
             complete=result.complete and not skipped,
             identities=identities,
         )
+
+
+def _research_games(rows, request, fields):
+    """Bound required coverage only by hard sample constraints, never by a statistic."""
+    if "cup_stage" not in fields and not state_columns(fields):
+        return None
+    if request.start_date:
+        rows = rows[rows.game_date.ge(pd.Timestamp(request.start_date))]
+    if request.game_ids:
+        rows = rows[rows.game_id.isin(request.game_ids)]
+    if request.player_ids:
+        rows = rows[rows.player_id.isin(request.player_ids)]
+    # Include both orientations, including possible side disputes.
+    for teams in (request.team_ids, request.opponent_ids):
+        if teams:
+            rows = rows[rows.team_id.isin(teams) | rows.opponent_team_id.isin(teams)]
+    return set(rows.game_id)
 
 
 def _rank(rows: list[PlayerRow], descending: bool) -> list[PlayerRow]:

@@ -98,7 +98,8 @@ substitution before the basket require explicit possession and lineup rules.
 ### Search game reference
 
 Search ships a [small derived index](../src/nbatools/data/game_reference.json)
-with the application. It reads no external service. A SHA-256 check binds each
+with the application. Search never calls a provider to resolve a game.
+The following coverage describes the packaged fallback. A SHA-256 check binds each
 encoded column to the sorted NBA IDs, official dates, both team IDs and final
 scores in one competition, or one day of an ongoing season. A different final
 invalidates the match. The published boxes remain authoritative.
@@ -144,6 +145,84 @@ available for local Parquet reads, run
 `python -m tools.compile_game_reference CAPTURES NEW_OUTPUT`. The compiler
 checks the input manifest digest before creating the file. Compare it with
 the packaged index. No acquisition, scheduled update or publication is involved.
+
+### Renewing Search evidence with Data
+
+The [adapter](../tools/renew_game_evidence.py) is disconnected from the live
+updater. It prepares one optional, derived file per enrolled competition at
+`metadata/game_reference/<season>_<type>.json`. The request's generation
+manifest selects its bytes and reuse origin. Search checks the cutoff, schedule
+original, normalized schedule and team table. A declared file supersedes the
+pack even for missing values. Older generations retain their existing behavior.
+
+- Keep the compact historical pack and its reviewed exceptions. Bootstrap the
+  2026–27 regular season only on identical day fingerprints, checking the
+  [Dec 22 V3 inventory](https://github.com/sportsdataverse/hoopR-nba-stats-raw/tree/e4eb6da6494a28341a2b549e4359ede2962553c9/nba_stats/json/boxscoresummaryv3/2027).
+  A changed or withdrawn summary loses its old authority. Retain the previous
+  observations during a directory outage but withhold unchecked score states.
+- Each run checks the complete season directory at the approved NBA archive
+  revision. Read only new, changed or pending summaries for eligible finals.
+  Score lines must reconcile through overtime. Implausible highs cannot qualify
+  from period margins alone. The schedule establishes neutral designations and
+  actual buildings. Review new names and IDs against both feeds before extending
+  [the site map](../src/nbatools/pipeline/game_observations.py) and the
+  [alias list](../src/nbatools/data/arenas.py). The current map uses the above
+  schedules and [these V3 observations](https://github.com/sportsdataverse/hoopR-nba-stats-raw/tree/11754125fa82102919a75187ee1b6cf9d7bd5be4/nba_stats/json/boxscoresummaryv3/2027).
+- Recheck Cup labels and counts on the full official schedule, admitting only
+  matched finals. Require a final All-Star event and completed league dates on
+  both sides. Unknown formats need review. A new qualified season supplies its
+  own ending year. Weekdays, previous games and calendar groups still use the
+  regular tables. None of these observations qualifies event or lineup records.
+
+#### Data connection after worker reconciliation
+
+1. In `daily_data_trial.prepare_candidate`, finish mandatory checks and apply any
+   required renewal first. Before the no-op decision or candidate naming, use
+   the qualified scratch stage and authenticated predecessor inventory. Pass
+   the core report even on quiet dates. Share its existing request budget.
+
+   ```python
+   from tools.readiness_refresh import SourceCache
+   from tools.renew_game_evidence import prepare
+
+   research = SourceCache(store / "research-cache", daily=cache.daily)
+   observation = report | {"supplements": renewal.files}
+   change, proof = prepare(stage, before, season, research, kind=kind,
+                           schedule=schedule_raw, observation=observation)
+   report["research"] = proof
+   ```
+
+   If present, pass `dict(revision=commit["sha"], boxscoresummaryv3=source["boxscoresummaryv3"])`
+   from `discover_mirror`'s approved JSON directory as `endpoint` to save four
+   metadata reads. A missing directory or exhausted budget leaves explicit
+   gaps. Never grant a second budget or relax a mandatory gate.
+2. A no-op requires both mandatory inputs and `change` unchanged. Otherwise
+   call `change.install(stage)`, include `change.hashes` alongside all existing
+   current hashes in `candidate_name`, and use normal validation, reuse, backup
+   and release. Allow only `change.name` as a first addition. Keep the active
+   path in the changing frame in `worker_parts._spans` so historical compressed
+   bytes stay shared.
+3. Include `research` in `daily_evidence.source_fingerprint` and
+   `daily_store.retain_proof` and `capture_proof` only for enrolled observations. In `daily_handoff`
+   allow only `PRIVATE_MEMBER.fullmatch` for the added members. Yield from
+   `checkpoint_members(research, active_proof, pending_revision=inflight_pin)`
+   using the last authenticated proof and any unfinished revision. Keep these
+   originals, directory proofs, parent index and retry ledger private.
+4. In `daily_update` before activation and `daily_store` on active restoration,
+   independently repeat `prepare` with the candidate tables, authenticated
+   base inventory, retained schedule, offline cache and `replay=proof`. Check
+   the reuse manifest with the replayed `change.verify(before, after, base=base_id)`.
+   After interruption rebuild scratch from its verified parent and reuse
+   the private cache. Roll back using the existing generation.
+5. In `daily_evidence.verify_transition` check the same pins against the
+   externally authenticated receipt using
+   `game_evidence_stage.verify_recorded(before, after, base=base_id, receipt=new_slice, observation=report)`.
+   This lets the read-only monitor and prior receipt links work without older
+   ZIPs. Keep all gates on the returned core changes. For evidence alone require
+   identical mandatory files and receipt, a successful fresh core check and
+   exactly the replayed research change. Preserve input pins and capture mode
+   without manufacturing changed turnover or roster proofs. Check the complete
+   changed-file list and candidate ID in both cases.
 
 ## Storage and source evidence
 

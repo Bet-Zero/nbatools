@@ -7,6 +7,7 @@ from nbatools.data.player_games import CoverageGap, EvidenceUnavailable, team_ro
 from nbatools.data.research import GAME_CONTEXT, attach_research
 from nbatools.data.schemas import normalize_season_type
 from nbatools.data.verified import read_csv
+from nbatools.deadlines import QueryWorkExpired
 from nbatools.statistics.postseason import postseason_context
 from nbatools.statistics.studies import SCORE_STATES
 
@@ -80,7 +81,7 @@ def _paired(rows, context):
     )
 
 
-def attach(rows, season, kind, fields, *, through=None):
+def attach(rows, season, kind, fields, *, through=None, eligible=None):
     """Load only requested evidence. Missing context never turns a filter off."""
     notes = []
     if not fields & (
@@ -97,7 +98,7 @@ def attach(rows, season, kind, fields, *, through=None):
     try:
         if fields & (GAME_CONTEXT | SCORE_STATES.keys()):
             source = "schedule or score-state"
-            attach_research(rows, season, kind, fields, notes, through=through)
+            attach_research(rows, season, kind, fields, notes, through=through, eligible=eligible)
         if "role" in fields:
             source = "starting lineup"
             rows = _roles(rows, season, kind)
@@ -162,6 +163,8 @@ def attach(rows, season, kind, fields, *, through=None):
             # The national schedule describes the same game for both sides.
             rows["opp_national_tv"] = rows.national_tv
             rows["network"] = networks
+    except QueryWorkExpired:
+        raise
     except (ValueError, KeyError, OSError, TypeError) as exc:
         raise CoverageGap(f"No complete {source} evidence for {season} {kind}.") from exc
     return rows, notes

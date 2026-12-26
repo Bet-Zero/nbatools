@@ -1,20 +1,19 @@
 """Verified calendar, physical site and score states for complete game partitions."""
 
 import base64
-import hashlib
-import json
 from calendar import month_name, monthrange
 from datetime import date
-from functools import lru_cache
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 from nbatools.data.arenas import BUILDINGS, BY_SOURCE_NAME
+from nbatools.data.data_source import DataSourceError
+from nbatools.data.game_evidence import REGULAR, fingerprint, reference, selected
 from nbatools.data.player_games import CoverageGap
 from nbatools.data.schemas import normalize_season_type
 from nbatools.data.verified import read_csv
+from nbatools.deadlines import QueryWorkExpired
 from nbatools.statistics.studies import CHECKPOINTS, SCORE_STATES
 
 CANCELLED_BREAKS = {"1998-99"}
@@ -39,21 +38,6 @@ GAME_CONTEXT = {
     "arena",
     "cup_stage",
 }
-
-
-@lru_cache(maxsize=1)
-def reference():
-    return json.loads(Path(__file__).with_name("game_reference.json").read_bytes())
-
-
-def fingerprint(games, encoded):
-    """Bind every position to an NBA final and both team IDs, independent of home status."""
-    digest = hashlib.sha256()
-    for game in games:
-        digest.update((",".join(map(str, game)) + "\n").encode("ascii"))
-    for key in sorted(encoded):
-        digest.update(f"{key}:{encoded[key]}\n".encode("ascii"))
-    return digest.hexdigest()
 
 
 def _games(rows):
@@ -106,6 +90,27 @@ def state_columns(fields):
     return columns
 
 
+def _renewed(season, kind):
+    try:
+        return selected(season, kind)
+    except QueryWorkExpired:
+        raise
+    except (DataSourceError, KeyError, TypeError, ValueError, OSError) as exc:
+        raise CoverageGap(f"Cannot verify game evidence for {season} {kind}.") from exc
+
+
+def break_calendar(*seasons):
+    """Only inspect relevant seasons. An enrolled season replaces any older boundary."""
+    result = reference()["breaks"].copy()
+    for season in seasons:
+        index = _renewed(season, REGULAR)
+        if index is not None:
+            result.pop(season, None)
+            if index.boundary:
+                result[season] = [d.isoformat() for d in index.boundary]
+    return result
+
+
 def uncovered(seasons, kind, fields):
     """Only explicitly opted-in historical searches may skip unavailable seasons."""
     required = state_columns(fields)
@@ -113,6 +118,11 @@ def uncovered(seasons, kind, fields):
         raise CoverageGap("Choose a lead, deficit or score checkpoint for verified seasons.")
     missing = []
     for season in seasons:
+        index = _renewed(season, kind)
+        if index:
+            if any(index.missing(column) for column in required):
+                missing.append(season)
+            continue
         section = reference()["games"].get(season, {}).get(kind, {})
         if "days" not in section and not required <= section.get("columns", {}).keys():
             missing.append(season)
@@ -120,6 +130,9 @@ def uncovered(seasons, kind, fields):
 
 
 def score_cutoff(season, kind):
+    index = _renewed(season, kind)
+    if index:
+        return index.through
     days = reference()["games"].get(season, {}).get(kind, {}).get("days")
     return date.fromisoformat(max(days)) if days else None
 
@@ -203,7 +216,51 @@ def _lookup(games, season, kind, need):
                         raise ValueError("Unrecognized Cup stage")
                     values[gid] = CUP_STAGES[data[i]]
                 else:
-                    values[gid] = data[width * i : width * (i + 1)]
+                    part = data[width * i : width * (i + 1)]
+                    values[gid] = tuple(m - 128 for m in part) if key == "quarters" else part
+    return result
+
+
+def _from_index(index, games, need, eligible, notes):
+    if len(games) != len(index.games) or any(
+        gid not in index.games or index.games[gid].final.key(gid) != game
+        for game in games
+        for gid in (game[0],)
+    ):
+        raise CoverageGap("Game evidence and the selected competition disagree.")
+    result = {}
+    labels = {
+        "leads": "maximum leads",
+        "quarters": "quarter-end scores",
+        "cup_stage": "NBA Cup stages",
+        "arena": "physical venues",
+    }
+    for field in sorted(need):
+        missing = index.missing(field)
+        gaps = eligible.intersection(missing)
+        # Arena predicates already propagate unknown venues as provisional or missing.
+        if gaps and field != "arena":
+            first = min(index.games[gid].final.day for gid in gaps)
+            raise CoverageGap(
+                f"Missing verified {labels[field]} for {len(gaps)} of {len(eligible)} candidate "
+                f"games in {index.season} {index.season_type}, starting {first}. "
+                "Choose a narrower sample."
+            )
+        if missing:
+            total = len(games)
+            notes.append(
+                f"Verified {labels[field]} for {total - len(missing)} of {total} finals "
+                f"in {index.season} {index.season_type}."
+            )
+        if field in {"arena", "cup_stage"}:
+            result[field] = {gid: getattr(g, field) for gid, g in index.games.items()}
+        else:
+            result[field] = {
+                gid: values
+                for gid, g in index.games.items()
+                if index.summary_tree and (values := getattr(g.observation, field)) is not None
+            }
+    notes.append(f"Research evidence matched to {index.season} finals through {index.through}.")
     return result
 
 
@@ -224,7 +281,7 @@ def _states(rows, evidence, requested, notes):
         for i, point in enumerate(CHECKPOINTS):
             if not {f"{point}_deficit", f"{point}_lead", f"{point}_margin"} & requested:
                 continue
-            margins = rows.game_id.map({k: x[i] - 128 for k, x in evidence["quarters"].items()})
+            margins = rows.game_id.map({k: x[i] for k, x in evidence["quarters"].items()})
             margins = margins.where(lower, -margins)
             if f"{point}_margin" in requested:
                 rows[f"{point}_margin"] = margins
@@ -238,7 +295,7 @@ def _states(rows, evidence, requested, notes):
     notes.append("Score states use matched hoopR game summaries and NBA scoring records.")
 
 
-def attach_research(rows, season, kind, fields, notes, *, through=None):
+def attach_research(rows, season, kind, fields, notes, *, through=None, eligible=None):
     if "calendar_month" in fields:
         rows["calendar_month"] = rows.game_date.dt.month.map(dict(enumerate(MONTHS, 1)))
     if "calendar_day" in fields:
@@ -259,7 +316,7 @@ def attach_research(rows, season, kind, fields, notes, *, through=None):
             raise CoverageGap("All-Star break splits require regular-season games.")
         if season in CANCELLED_BREAKS:
             raise CoverageGap("The 1998–99 All-Star Game was cancelled. There is no break split.")
-        boundary = reference()["breaks"].get(season)
+        boundary = break_calendar(season).get(season)
         if not boundary:
             raise CoverageGap(f"No verified, completed NBA All-Star break for {season}.")
         last, event, first = (date.fromisoformat(x) for x in boundary)
@@ -280,9 +337,16 @@ def attach_research(rows, season, kind, fields, notes, *, through=None):
     if not need:
         return
     games = _games(rows)
-    if through and "days" in reference()["games"].get(season, {}).get(kind, {}):
-        games = [g for g in games if g[1] <= through.isoformat()]
-    evidence = _lookup(games, season, kind, need)
+    index = _renewed(season, kind)
+    if index is not None:
+        candidates = {g[0] for g in games if not through or g[1] <= through.isoformat()}
+        if eligible is not None:
+            candidates.intersection_update(eligible)
+        evidence = _from_index(index, games, need, candidates, notes)
+    else:
+        if through and "days" in reference()["games"].get(season, {}).get(kind, {}):
+            games = [g for g in games if g[1] <= through.isoformat()]
+        evidence = _lookup(games, season, kind, need)
     if "cup_stage" in evidence:
         rows["cup_stage"] = rows.game_id.map(evidence["cup_stage"]).astype("string")
         notes.append(

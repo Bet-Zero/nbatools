@@ -114,6 +114,8 @@ def run_search(endpoint: str, body: dict) -> tuple[int, dict]:
                     request, notes = interpret(body["query"])
                 else:
                     request, notes = refine(previous, body["query"])
+            except CoverageGap as exc:
+                return failure(422, "missing_evidence", str(exc))
             except Clarification as exc:
                 return failure(
                     422,

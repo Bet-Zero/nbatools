@@ -5,7 +5,7 @@ from datetime import date, timedelta
 
 from pydantic import ValidationError
 
-from nbatools.data.research import DAYS, reference
+from nbatools.data.research import DAYS, break_calendar
 from nbatools.data.seasons import int_to_season, season_for_date, today
 from nbatools.engine.analysis import AnalysisRequest
 from nbatools.engine.models import (
@@ -171,7 +171,9 @@ def _last_weekday(m):
 def _break_scope(text, side, steps, notes):
     if _SPAN.search(text) or _HISTORY.search(text) or _DATE.search(text):
         return text
-    completed = [(k, v) for k, v in reference()["breaks"].items() if v[2] <= today().isoformat()]
+    current = season_for_date(today())
+    breaks = break_calendar(current, int_to_season(int(current[:4]) - 1))
+    completed = [(k, v) for k, v in breaks.items() if v[2] <= today().isoformat()]
     if not completed:
         raise Clarification("Which season's All-Star break should be used?")
     season, (_, event, first) = max(completed)
@@ -330,7 +332,7 @@ def _completed_history(request, notes):
     """Pin an open-ended history to completed breaks in the saved request."""
     current = season_for_date(today())
     last = int_to_season(int(current[:4]) - 1)
-    breaks = reference()["breaks"]
+    breaks = break_calendar(current, last)
     if last not in breaks or current in breaks or breaks[last][2] > today().isoformat():
         return request, notes
     data = request.model_dump()
@@ -374,7 +376,8 @@ def research_question(text, translate):
     # within an explicitly named season, or a change across one break.
     anchor = re.search(r"\bsince (?:the )?((?:19|20)\d\d) all ?star (?:game|break|weekend)\b", text)
     if anchor and not _CHANGE.search(text):
-        boundary = reference()["breaks"].get(int_to_season(int(anchor[1]) - 1))
+        season = int_to_season(int(anchor[1]) - 1)
+        boundary = break_calendar(season).get(season)
         if boundary and boundary[2] <= today().isoformat():
             _matching_step(text, *anchor.span())
             text = text[: anchor.start()] + "since " + boundary[2] + text[anchor.end() :]
