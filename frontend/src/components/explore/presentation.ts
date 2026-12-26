@@ -7,12 +7,12 @@ import {
 } from "./studyCard";
 import { linkedPeriod, studyEvidenceTitle, studyStory } from "./studyStory";
 import { poolLabel } from "./studyContext";
-import type { ColumnId, GameResult, ResultRow } from "../../api/search";
+import type { GameResult, ResultRow } from "../../api/search";
 import { chronology } from "../../lib/groupDisplay";
 import { groups, describeScope } from "../../lib/search";
 import { displayUnit, placement } from "../../lib/resultDisplay";
 import { isComplete } from "../../lib/collection";
-import { validDirection } from "../../lib/answerLink";
+import { firstOperand, splitDifference } from "../../lib/splitDifference";
 import { splitColumns, type Column } from "./boardColumns";
 import {
   competition,
@@ -32,82 +32,17 @@ export function featured<T>(
   return measures.slice(0, limit);
 }
 
-function verified(row: ResultRow, column: Column) {
-  const { sample, evidence: e } = row;
-  const key = column.key as ColumnId;
-  if (
-    !Number.isFinite(column.get(row)) ||
-    !Number.isSafeInteger(sample.performances) ||
-    sample.performances <= 0 ||
-    row.missing?.includes(key) ||
-    (e &&
-      (!e.sample_complete ||
-        !e.eligibility_complete ||
-        !e.membership_complete ||
-        e.uncertain_measures.length ||
-        e.missing?.includes(key) ||
-        e.value_ranges[key] ||
-        e.rate_ranges?.[key]))
-  )
-    return false;
-  if (!column.fraction) return true;
-  const [made, attempts] =
-    column.key === "primary"
-      ? [sample.numerator, sample.denominator]
-      : (row.rate_inputs?.[key] ?? []);
-  return (
-    Number.isFinite(made) &&
-    typeof attempts === "number" &&
-    Number.isFinite(attempts) &&
-    attempts > 0
-  );
-}
-
-/** The wire delta always means source row 0 minus source row 1.
- * Establish both identities before any visual ordering or drill selection. */
-function sourceGap(r: GameResult, c: Column, first: "with" | "without") {
-  const q = r.request;
-  const [a, b] = r.rows;
-  if (
-    !q.split_by_player ||
-    !validDirection(q) ||
-    !r.generation ||
-    !r.complete ||
-    r.membership_complete === false ||
-    r.display_complete === false ||
-    r.context_only ||
-    r.drill != null ||
-    r.counterpart ||
-    r.offset ||
-    r.has_more ||
-    r.rows.length !== 2 ||
-    r.group_count !== 2 ||
-    (q.analysis && q.analysis.measures.length !== 1) ||
-    c.key !== (q.analysis?.measures[0] ?? "primary") ||
-    ![a, b].every((row) => {
-      const subject = q.subject === "team" ? row.team_id : row.player_id;
-      const ids = q.subject === "team" ? q.team_ids : q.player_ids;
-      return (
-        ids?.length === 1 &&
-        subject === ids[0] &&
-        (row.group?.[q.subject ?? "player"] == null ||
-          row.group[q.subject ?? "player"] === subject) &&
-        (row.group?.presence === "with" || row.group?.presence === "without") &&
-        verified(row, c)
-      );
-    }) ||
-    a.group?.presence === b.group?.presence
-  )
+function sourceGap(r: GameResult, c: Column) {
+  const source = splitDifference(r);
+  if (!source || source.key !== c.key || source.fraction !== !!c.fraction)
     return;
-  const raw = r.differences?.[c.key];
-  if (typeof raw !== "number" || !Number.isFinite(raw)) return;
-  const delta = a.group?.presence === first ? raw : -raw;
+  const { delta } = source;
   const digits = c.title === "PPG" ? 1 : 2;
-  const amount = Math.abs(delta) * (c.fraction ? 100 : 1);
+  const amount = Math.abs(source.amount);
   const small = amount > 0 && Number(amount.toFixed(digits)) === 0;
   const value = small
     ? (10 ** -digits).toFixed(digits)
-    : q.calculation === "total" && Number.isInteger(amount)
+    : r.request.calculation === "total" && Number.isInteger(amount)
       ? String(amount)
       : amount.toFixed(digits);
   const unit = c.fraction ? "percentage points" : c.title;
@@ -135,11 +70,10 @@ export function planSplit(
       ? "compare"
       : "single";
   const { requested, columns } = splitColumns(result, family, mine);
-  const first =
-    q.split_difference === "without_minus_with" ? "without" : "with";
+  const first = firstOperand(q);
   const gap =
     purpose !== "single" && requested.length === 1
-      ? sourceGap(result, requested[0], first)
+      ? sourceGap(result, requested[0])
       : undefined;
   // These are references to the original evidence and its canonical drill.
   const rows = q.split_by_player
@@ -155,11 +89,16 @@ export function planSplit(
     context.includes(item) ? item.label + " (context)" : item.label;
   const notes = [
     ...new Set(
-      rows
+      primary
         .flatMap((x) => x.result.notes)
         .filter((n) => n !== "Regular season by default."),
     ),
   ];
+  const contextNotes = context.flatMap((item) =>
+    item.result.notes
+      .filter((n) => !notes.includes(n) && n !== "Regular season by default.")
+      .map((n) => label(item) + " · " + n),
+  );
   const constraints = splitConstraints(result);
   const standalone = [
     info.player,
@@ -184,6 +123,7 @@ export function planSplit(
     requested,
     columns,
     notes,
+    contextNotes,
     constraints,
     standalone,
     competition: competition(q),
@@ -547,6 +487,9 @@ export function planStudy(r: StudyResult, overview?: Identity[]) {
     sample,
     step,
     scope,
+    standalone: scope
+      ? [step, timeframe, scope].filter(Boolean).join(" · ")
+      : undefined,
     ranges,
     timeframe,
   };

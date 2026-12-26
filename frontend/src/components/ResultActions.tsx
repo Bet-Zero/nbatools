@@ -4,6 +4,7 @@ import { countData, isComplete } from "../lib/collection";
 import { useCollection } from "./explore/collection";
 import { Button } from "../design-system";
 import Share from "./explore/Share";
+import type { planStudy } from "./explore/presentation";
 import { evidence } from "./explore/evidence";
 import PageActions from "./PageActions";
 
@@ -18,14 +19,16 @@ export function FullSelection({
   close,
   selfContainedCard,
   playerName,
+  studyPlan,
 }: Props & {
   close: () => void;
   collection: ReturnType<typeof useCollection>;
   originalPage: SearchResult;
   selfContainedCard?: boolean;
   playerName?: string;
+  studyPlan?: ReturnType<typeof planStudy>;
 }) {
-  const selection = evidence(data, playerName);
+  const selection = evidence(data, playerName, studyPlan);
   const share = (
     <Share
       {...selection}

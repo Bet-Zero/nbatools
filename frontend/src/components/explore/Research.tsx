@@ -108,8 +108,8 @@ export default function Research({
   const plan = "view" in answer ? planStudy(answer, overview) : undefined;
   const summary =
     study && !english
-      ? plan?.scope && !lookup
-        ? [plan.step, plan.timeframe, plan.scope].filter(Boolean).join(" · ")
+      ? plan?.standalone && !lookup
+        ? plan.standalone
         : studyTitle(r.request, overview, playerName)
       : wording;
   const show = (k: string) => open(panel === k ? "" : k);
@@ -344,6 +344,7 @@ export default function Research({
                   result={table.selection}
                   originalPage={r}
                   playerName={playerName}
+                  studyPlan={!lookup ? plan : undefined}
                   selfContainedCard={
                     "view" in answer
                       ? !!plan?.story || !!plan?.scope

@@ -357,7 +357,10 @@ export function splitExport(
     differences:
       result.differences && rows.length === 2 && rows[0].drill === 1
         ? Object.fromEntries(
-            Object.entries(result.differences).map(([k, v]) => [k, -v]),
+            Object.entries(result.differences).map(([k, v]) => [
+              k,
+              v == null || v === 0 ? v : -v,
+            ]),
           )
         : result.differences,
     group_count: rows.length,

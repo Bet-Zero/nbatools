@@ -8,6 +8,11 @@ import {
 } from "../../api/client";
 import { validRequest, shareUrl, sharedPage } from "../../lib/answerLink";
 import { definitionText, readDefinition } from "../../lib/definitionText";
+import Chart from "./Chart";
+import type { GameLogs } from "./useGameLogs";
+import { planSplit } from "./presentation";
+import { exportSelection } from "../../lib/collection";
+import { splitExport } from "./split";
 import { report } from "../../lib/resultExport";
 import { parseQuestion, withScope, questionKey } from "../../storage/question";
 import { newRequest } from "../../lib/search";
@@ -200,4 +205,77 @@ it("pins directional responses to subject, teammate, metric, both identities and
   await expect(interpretQuestion("difference", signal)).rejects.toMatchObject({
     code: "invalid_response",
   });
+});
+
+it.each([true, false])(
+  "aligns the chart, raw and reordered data files to the requested direction, reversed source %s",
+  (flipped) => {
+    const raw = flipped
+      ? {
+          ...result,
+          rows: [...result.rows].reverse(),
+          differences: { primary: 1 },
+        }
+      : result;
+    const plan = planSplit(raw);
+    const source = { logs: {}, expand: vi.fn() } as unknown as GameLogs;
+    const { container } = render(
+      <Chart
+        rows={plan.rows}
+        plan={plan}
+        source={source}
+        refresh={vi.fn()}
+        reveal={vi.fn()}
+      />,
+    );
+    expect(container.querySelector(".chartDelta")).toHaveTextContent(
+      "+1.0 PPGWithout Blue minus With Blue",
+    );
+    expect(container).not.toHaveTextContent("higher");
+    const file = splitExport(raw, plan.rows, plan.label);
+    for (const data of [raw, file]) {
+      expect(JSON.parse(report(data, "json"))).toMatchObject({
+        difference_direction: "without_minus_with",
+        difference_measure: "primary",
+        difference_value: 1,
+        difference_unit: "PPG",
+        result: { request: q, generation: "gen1" },
+      });
+      expect(report(data, "csv").split("\n")[0]).toContain(
+        "difference_direction",
+      );
+      expect(report(data, "txt")).toContain("Requested difference 1 PPG");
+    }
+    const part = JSON.parse(report(exportSelection(file, 0, 1), "json"));
+    expect(part.difference_value).toBeNull();
+    expect(part.result).not.toHaveProperty("differences");
+    expect(part.result.rows).toHaveLength(1);
+    expect(part.result.rows[0].sample_definition).toEqual(q);
+    expect(source.expand).not.toHaveBeenCalled();
+  },
+);
+
+it("preserves missing deltas and reports points only on verified fractions", () => {
+  const r: GameResult = {
+    ...result,
+    request: { ...q, metric: "fg_pct", calculation: "rate" },
+    unit: "FG%",
+    rows: result.rows.map((row, i) => ({
+      ...row,
+      value: i ? 0.25 : 0.5,
+      sample: { ...row.sample, denominator: 4, numerator: i ? 1 : 2 },
+    })),
+    differences: { primary: 0.25 },
+  };
+  expect(JSON.parse(report(r, "json"))).toMatchObject({
+    difference_value: -25,
+    difference_unit: "percentage points",
+  });
+  for (const bad of [null, NaN, Infinity, undefined]) {
+    const input = { ...r, differences: { primary: bad as number } };
+    const plan = planSplit(input);
+    const data = splitExport(input, plan.rows, plan.label);
+    expect(JSON.parse(report(data, "json")).difference_value).toBeNull();
+    expect(plan.gap).toBeUndefined();
+  }
 });

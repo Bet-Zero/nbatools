@@ -39,11 +39,15 @@ Escape to dismiss suggestions. You can always type the entire question.
    goal percentage” uses 49 makes on 137 attempts in those 16 wins.
    Changing a 3P% leaderboard with a 50-attempt minimum to APG keeps the
    50 three-point attempts as a separate qualification.
-   Open **More options** to try a card style. Classic answers the question
-   in a sentence. Context pairs each value with its sample and names the
-   side with the higher value. Comparison puts both bars on the same scale
-   for each measure. Minimal keeps the result, sample and dates together.
-   The style carries over to **Share**. Changing it leaves open logs intact.
+   A one-sided answer features the requested sample. A verified second
+   sample stays in the table as **Context**. Ask for “with and without”
+   to give both equal space. When Search resolves a signed difference,
+   the card shows the first displayed side minus the second.
+   A tie is distinct from a difference smaller than the display precision.
+   **More options** changes the card style without changing that meaning.
+   Classic is the default. Context adds sample detail, Comparison aligns
+   comparable values, and Minimal shortens dense lines. The table keeps the
+   full line. Changing styles leaves open logs intact and carries over to **Share**.
    Under **Table columns**, choose **Mine** and pick extra stats in order.
    **Reorder** moves them. GP and the requested measures stay first.
 2. Try “Who averaged the most points in wins with at least five assists in
@@ -82,6 +86,8 @@ Escape to dismiss suggestions. You can always type the entire question.
    link for someone with access to the same data version, files in JSON,
    text or CSV, and row and column choices. Check the row count. Full tables
    include all eligible rows across pages. Choose a range or game log for a subset.
+   On a one-sided split, uncheck the context row in **Table** or **Both**
+   to export just the requested sample. **Card** keeps the original emphasis.
    Column choices apply to images and the clipboard. Data files retain all
    fields for those rows. The overflow menu also offers current-page exports.
 

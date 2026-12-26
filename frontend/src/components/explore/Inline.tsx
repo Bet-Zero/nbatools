@@ -337,6 +337,11 @@ export default function Inline({
               </tbody>
             </table>
           </WideTable>
+          {plan.contextNotes.map((note) => (
+            <p className="note" key={note}>
+              {note}
+            </p>
+          ))}
           <nav className="spread">
             {["Show chart", "What counted?", "Follow up"].map((v, i) => (
               <button
@@ -395,6 +400,7 @@ export default function Inline({
           {extra === "Show chart" && (
             <Chart
               rows={rows}
+              plan={plan}
               source={gameSource}
               refresh={refresh}
               reveal={(item) => expand(item)}

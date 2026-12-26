@@ -1,4 +1,5 @@
 import { fileRow, primaryMeasure, type FileRow } from "./exportEvidence";
+import { splitDifference } from "./splitDifference";
 import { sourceLabel } from "./records";
 import type { SearchResult, StudyResult, Support } from "../api/study";
 import { attendanceFor, looseRateBound } from "./missedGames";
@@ -259,13 +260,32 @@ export function report(
   export_scope = exportScope(result),
 ): string {
   if ("view" in result) return studyReport(result, format, export_scope);
+  const direction = result.request.split_difference;
+  const delta = direction && splitDifference(result);
+  const requested = direction
+    ? {
+        difference_direction: direction,
+        difference_measure: result.request.analysis?.measures[0] ?? "primary",
+        difference_value: delta?.amount ?? null,
+        difference_unit: delta?.fraction
+          ? "percentage points"
+          : delta
+            ? displayUnit(result)
+            : null,
+      }
+    : undefined;
   const file = {
     ...result,
     rows: result.rows.map((row) => fileRow(result, row)),
   };
   if (format === "json")
     return JSON.stringify(
-      { export_scope, display_unit: displayUnit(result), result: file },
+      {
+        export_scope,
+        display_unit: displayUnit(result),
+        ...requested,
+        result: file,
+      },
       null,
       2,
     );
@@ -276,6 +296,7 @@ export function report(
       qualified_groups: result.qualified_group_count ?? result.group_count,
     }),
     resolved_request: JSON.stringify(result.request),
+    ...requested,
     ...(result.comparison && {
       difference_first_id: result.comparison.first,
       difference_second_id: result.comparison.second,
@@ -329,6 +350,13 @@ export function report(
   if (format === "txt")
     return [
       context.query,
+      requested &&
+        (requested.difference_value == null
+          ? "Difference unavailable in this selection"
+          : "Requested difference " +
+            requested.difference_value +
+            " " +
+            requested.difference_unit),
       ...(context.definition_version
         ? [
             "Definitions v" +

@@ -1,3 +1,4 @@
+import type { planStudy } from "./presentation";
 import { groupIdentity as identity } from "../../lib/groupDisplay";
 import { attendanceFor } from "../../lib/missedGames";
 import { studyEvidenceTitle } from "./studyStory";
@@ -370,7 +371,11 @@ function gameGrid(data: GameResult): Grid {
     ]),
   };
 }
-export function evidence(data: SearchResult, playerName?: string) {
+export function evidence(
+  data: SearchResult,
+  playerName?: string,
+  plan?: ReturnType<typeof planStudy>,
+) {
   if ("view" in data) {
     const shooting = shootingRank(data);
     const stage = data.request.stages.find((s) => s.name === data.view);
@@ -381,15 +386,20 @@ export function evidence(data: SearchResult, playerName?: string) {
       (stage?.kind === "ratings" && stage.player_ids);
     return {
       grid: studyGrid(data),
-      wording: studyTitle(data.request, data.rows, playerName),
+      wording:
+        plan?.standalone ?? studyTitle(data.request, data.rows, playerName),
       label:
-        (titled ? studyEvidenceTitle(data) : data.view) +
+        (plan?.step ?? (titled ? studyEvidenceTitle(data) : data.view)) +
         (data.order_by
           ? " · Sorted by " +
             columnLabel(data, data.order_by.replace(/^-/, "")) +
             (data.order_by.startsWith("-") ? " ↓" : " ↑")
           : "") +
-        (data.support ? " · Supporting records" : titled ? "" : " · Groups") +
+        (data.support
+          ? " · Supporting records"
+          : titled || plan
+            ? ""
+            : " · Groups") +
         (data.support && data.rows[0]?.evidence.outcomes?.length
           ? " · Possible histories · " +
             histories(data, data.rows[0]).join(" OR ")
