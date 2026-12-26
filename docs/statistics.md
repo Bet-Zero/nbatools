@@ -144,8 +144,10 @@ and any rate that needs them are unavailable for the current slice.
 ## Situations and sources
 
 - Regular-season standings use the selected season's latest qualified snapshot.
-  The response gives its date. “Winning teams” includes .500. “Over .500”
-  excludes it. Pregame percentages use earlier games in that competition.
+  The response gives its date. Winning teams are strictly above .500 and
+  losing teams strictly below it. “.500 teams” have even records. “.500 or better”
+  and “.500 or worse” include those teams. Records entering a game use only
+  earlier games in that competition.
   A first game has no prior percentage. A descriptive mean of standing or
   pregame percentages weights each selected team game once. The win percentage
   of the matching games themselves is wins divided by decisions. Rest requires
@@ -220,8 +222,12 @@ Asking how many players averaged a statistic tests each player's average before
 counting distinct players. Career team counts use distinct franchise IDs from
 covered appearances, including repeat stints once.
 
-League scoring and assist leaders use per-game averages unless totals are
-requested. No official award eligibility minimum is assumed. For a named
+League and club scoring and assist leaders default to per-game averages.
+A club leaderboard ranks players using only their appearances for that club,
+including any opponent and participation filters. Explicit totals and “most”
+use cumulative production. Shooting percentages pool makes and attempts per
+player before applying the attempt minimum. A singular leader includes ties.
+No official award eligibility minimum is assumed. For a named
 league rank, qualify and rank every peer before showing the requested row
 (`rank.focus_id` on a final study source). A ranked month with a minimum
 must meet it in that month. PRA adds points, rebounds and assists on one

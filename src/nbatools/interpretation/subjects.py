@@ -65,6 +65,7 @@ _RESERVED = set(
         "at in to on by of his their he the an a and or not without for with both each where "
         "when alongside against while vs versus opponent opposing teammate which what who please "
         "show tell me rank ranked sort by find list leader leaders leaderboard record total sum "
+        "led leads ratio "
         "average averaged averages averaging count had did have does has how many get was is are "
         "do they game games play played playing plays out dnp missing missed miss sits sitting sat "
         "highest lowest most fewest best worst ascending descending top bottom win wins won loss "
@@ -80,6 +81,7 @@ _RESERVED = set(
 @dataclass
 class Subjects:
     team: bool = False
+    roster_rank: bool = False
     players: list[int] = field(default_factory=list)
     teams: list[str] = field(default_factory=list)
     opponents: list[str] = field(default_factory=list)
@@ -158,6 +160,7 @@ def _club_mentions(text: str):
             continue
         if name == "was" and not (
             match["vs"]
+            or re.search(r"\b(?:top|bottom)(?: \d+)? $", before)
             or re.search(
                 r"\b(?:did|do|does|have|has|compare|for|from|at|in|on|and|or|to|"
                 r"play(?:s|ed)?|face(?:s|d)?|meet|met|beat|over|head to head|what was) (?:the )?$",
@@ -166,7 +169,8 @@ def _club_mentions(text: str):
             or not before
             and re.match(
                 r" (?:record|stats|games?|teams?|home|away|road|at|vs|versus|against|"
-                r"pts|points|ppg|apg|rpg|ast|reb|head to head|and|play(?:ed)?|scored?)\b",
+                rf"{STAT}|players?|leaders?|leading|top|bottom|points|"
+                r"head to head|and|play(?:ed)?|scored?)\b",
                 after,
             )
             or re.search(r"\b(?:against|vs|versus|facing) (?:the )?\w+ $", before)
@@ -222,6 +226,20 @@ def team_meetings(text: str) -> str:
     return " ".join(re.sub(r"\bmeetings?\b", "games", text).split())
 
 
+def _singular_club(m):
+    """Recognize a singular nickname only in a player slot, after protecting full names."""
+    word = m[2]
+    candidates = [word + "s"]
+    if word.endswith("y"):
+        candidates.append(word[:-1] + "ies")
+    if word.endswith("f"):
+        candidates.append(word[:-1] + "ves")
+    for club in candidates:
+        if len(club) > 3 and club in TEAM_ALIASES:
+            return f"{m[1]} {club} player"
+    return m[0]
+
+
 def _clubs(text: str, scope: Subjects, season: str, notes: list[str], end_season: str | None):
     """Resolve current franchise aliases and retain unions of opponent teams."""
     year, last = int(season[:4]), int((end_season or season)[:4])
@@ -262,6 +280,7 @@ def _clubs(text: str, scope: Subjects, season: str, notes: list[str], end_season
             r"(?:loss(?:es)?|lose|lost|opp_pts) to|beat|defeated) (?:the )?$",
             before,
         )
+        member = re.search(r"\b(on|for|among) (?:the )?$", before)
         location = re.search(r"\b(at|in) (?:the )?$", before)
         opening_venue = (
             previous is None
@@ -324,6 +343,15 @@ def _clubs(text: str, scope: Subjects, season: str, notes: list[str], end_season
             before = " "
         else:
             target = scope.opponents if match["vs"] else scope.teams
+        # Keep an explicit membership link before removing the club. In
+        # "highest FG% on [club]" the club bounds the ranked players.
+        if (
+            target is scope.teams
+            and member
+            and re.search(r"\b(?:best|worst|highest|lowest|most|fewest)\b", before)
+            and not re.search(r"\b(?:in|for) (?:a |1 )?game\b", before)
+        ):
+            scope.roster_rank = True
         pieces.append(before)
         previous = match.end()
         action = _CLUB_ACTION.match(text, previous)
@@ -462,6 +490,33 @@ def _mentions(text: str, resolve: Resolver, scope: Subjects, season: str, compet
     return " ".join(output), names
 
 
+# Test this after resolving names. "Top [club] games by rebounds" ranks
+# games. "Top [club] by rebounds in road games" ranks the club's players.
+RANKED_GAMES = re.compile(
+    rf"\b(?:top|bottom|best|worst) (?:(?:[!@]\w+|home|away|road|neutral) )*(?:{STAT} )?games?\b"
+)
+
+
+def _roster_rank(text: str, scope: Subjects, team_scope: bool) -> bool:
+    """A single club can supply the pool for an individual leaderboard."""
+    if len(scope.teams) != 1 or team_scope:
+        return False
+    if re.search(rf"\bteam (?:{STAT} )?leaders?\b", text):
+        return True
+    if re.search(r"\b(?:teams?|record|win_pct|(?:final_)?(?:abs_)?margin)\b", text):
+        return False
+    if re.search(r"\b(?:players?|leaders?|leaderboard|leading|leads|led)\b", text):
+        return True
+    if RANKED_GAMES.search(text) or re.search(r"\b(?:league|rank(?:ed|ing)?)\b", text):
+        return False
+    # A membership link recognized during club resolution remains sufficient
+    # once explicit team measures, league positions and game lists are ruled out.
+    return scope.roster_rank or bool(
+        re.search(r"\b(?:top|bottom)\b", text)
+        or re.search(r"\b(?:who|which)\b.*\b(?:best|worst|highest|lowest|most|fewest)\b", text)
+    )
+
+
 def subjects(
     text,
     conditions,
@@ -477,6 +532,7 @@ def subjects(
 ):
     """Keep references and predicate markers in place until their owners are established."""
     scope = Subjects()
+    text = re.sub(r"\b(which|what|by a) (\w+)\b", _singular_club, text)
     text = _clubs(text, scope, season, notes, end_season)
     text = bind_owners(text, conditions)
     # The first year of a range cannot disambiguate a shared surname for the range.
@@ -599,8 +655,10 @@ def subjects(
         context.players = True
     # A club can delimit a pool of players without becoming the ranked subject.
     asks_who = "who" in text.split() or ("which" in text.split() and len(scope.teams) == 1)
+    scope.roster_rank = _roster_rank(text, scope, team_scope)
     explicit_players = (
-        context.players
+        scope.roster_rank
+        or context.players
         or bool(re.search(r"\bplayers?\b", text))
         or (asks_who and not team_scope and not re.search(r"\b(?:teams?|record|win_pct)\b", text))
     )
@@ -675,6 +733,7 @@ def subjects(
             connector in {"with", "when", "where", "while"}
             and not role
             and asks_who
+            and not scope.roster_rank
             and (not scope.players and not scope.team)
         ):
             raise Clarification("Is the named player a teammate or opponent?")
@@ -690,7 +749,8 @@ def subjects(
             "sat",
             "sitting",
         }
-        if (action in {"miss", "missed"} or reported_rest) and not scope.players:
+        player_sample = scope.players or scope.roster_rank
+        if (action in {"miss", "missed"} or reported_rest) and not player_sample:
             scope.team = True
             scope.overall = not scope.teams
         witness = (
@@ -705,11 +765,10 @@ def subjects(
                     or (not connector and text[: m.start()].endswith(("and ", "or ")))
                 )
             )
-            or ((scope.players or scope.team) and connector in {"against", "vs", "versus"})
+            or ((player_sample or scope.team) and connector in {"against", "vs", "versus"})
         )
         if not witness or (
-            not scope.players
-            and not scope.team
+            not (player_sample or scope.team)
             and not role
             and connector in {"with", "in", "when", "where"}
         ):
@@ -718,6 +777,7 @@ def subjects(
             if scope.players or ("record" in text.split() and scope.teams):
                 raise Clarification("State the player’s role in the matchup.")
             scope.team = False
+            scope.roster_rank = False
             scope.players.extend(pid for pid, _ in references)
             return " " + (predicate or "") + " "
         if not predicate and text[m.end() :].startswith(" ( "):
@@ -743,6 +803,16 @@ def subjects(
             side = "team"
             if role in {"opponent", "opposing"} or connector in {"against", "vs", "versus"}:
                 side = "opponent"
+            elif (
+                scope.roster_rank
+                and not scope.opponents
+                and not role
+                and connector == "with"
+                and state == "with"
+            ):
+                # "With X playing" has the same membership link as "with X",
+                # even if a trade also put X on the opposing side that season.
+                notes.append("Using appearances for this club. The named player is also eligible.")
             elif not role and (scope.opponents or state != "with" or predicate or action):
                 sides = possible_sides(pid)
                 if not sides and scope.opponents and resolver is player_id:
