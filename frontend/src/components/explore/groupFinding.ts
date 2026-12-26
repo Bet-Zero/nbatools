@@ -2,8 +2,13 @@ import type { GameResult, ResultRow, RowEvidence } from "../../api/search";
 import catalog from "../../api/statLines.json";
 import { isComplete } from "../../lib/collection";
 import { bounds } from "../../lib/studyDisplay";
+import { rankedSample } from "./rankAnswer";
 import { requestedColumns } from "./boardColumns";
-import { groupIdentity, teammateSplit } from "../../lib/groupDisplay";
+import {
+  combinedClubs,
+  groupIdentity,
+  teammateSplit,
+} from "../../lib/groupDisplay";
 import { displayUnit, placement, plural } from "../../lib/resultDisplay";
 import {
   calculationLabel,
@@ -77,7 +82,13 @@ export function gameDetails(r: GameResult, row: ResultRow) {
       : losses === 1 && wins === 0
         ? "L"
         : undefined);
-  return { row, opponent, result };
+  const clubs = combinedClubs(row, r);
+  return {
+    row,
+    subject: clubs ?? row.player_name ?? row.team_name,
+    opponent: clubs ? undefined : opponent,
+    result: clubs ? undefined : result,
+  };
 }
 
 // Labels describe the dimensions actually returned, including the case
@@ -145,13 +156,50 @@ export function incompleteRanking(r: GameResult) {
     groups(q).join() !== (q.subject ?? "player")
   )
     return;
-  const scope = describeScope(q, r.identities);
+  const sample = q.analysis ? undefined : rankedSample(r);
+  const scope =
+    (sample?.scope ?? describeScope(q, r.identities)) +
+    (sample?.noMinimum ? " · No minimum games set" : "");
   const unconfirmed = {
     kind: "provisional" as const,
+    example: undefined,
     scope,
     heading: groupHeading(r),
   };
   const first = r.rows.filter((row) => confirmedFirst(row.evidence));
+  // A verified sample can have an unsettled position. Keep the rank
+  // interval with the value and never label this row a winner.
+  const candidate = r.rows[0],
+    proof = candidate.evidence;
+  const range = proof?.rank_range;
+  const [column] = requestedColumns(r);
+  if (
+    sample &&
+    column &&
+    !first.length &&
+    proof?.verified_rank === 1 &&
+    proof.position_complete === false &&
+    range?.[0] === 1 &&
+    range[1] > 1 &&
+    proof.verified_tied === 1 &&
+    proof.sample_complete &&
+    proof.eligibility_complete &&
+    proof.membership_complete &&
+    !proof.missing?.length &&
+    !proof.uncertain_measures.length &&
+    candidate.sample.performances > 0 &&
+    Number.isFinite(column.get(candidate))
+  )
+    return {
+      ...unconfirmed,
+      example: {
+        row: candidate,
+        value: column.show(candidate),
+        unit: column.title,
+        range,
+        noun: sample.noun,
+      },
+    };
   const e = first[0]?.evidence;
   if (
     !e ||
@@ -161,7 +209,6 @@ export function incompleteRanking(r: GameResult) {
     return unconfirmed;
   // A row can be certain first yet have only a lower and upper bound.
   // Do not promote the verified-only value to an exact answer.
-  const [column] = requestedColumns(r);
   if (!column || (q.analysis && q.analysis.rank_by !== column.key))
     return unconfirmed;
   const entries = first.slice(0, 3).map((row) => {
@@ -192,6 +239,7 @@ export function incompleteRanking(r: GameResult) {
     heading:
       tied > 1 ? tied + " tied for first · Confirmed" : "First place confirmed",
     entries,
+    noun: sample?.noun ?? "game",
     more: tied > Math.min(3, first.length),
     unit: column.title,
   };

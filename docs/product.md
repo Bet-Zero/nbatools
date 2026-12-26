@@ -127,6 +127,10 @@ team’s games, record and win percentage with the combined win rate.
 - A breakdown by opponent shows examples in the returned order. Ask for a
   ranking to identify a leader. First place can be certain even when a
   player's total still has a range or other players might qualify.
+- “Highest scoring games” ranks each player performance separately, so a
+  player can appear several times. Ask for combined scores to see both clubs
+  in each game. An unsettled ranking can still show a verified average with
+  its possible positions.
 - Ask “Jokic net rating 2025-26”. The rating is his team’s point differential
   per 100 possessions with him on the floor. **Quick edit** can switch to
   offensive or defensive rating. The season must be complete.

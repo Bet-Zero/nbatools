@@ -433,7 +433,7 @@ function partialBoard(): GameResult {
         value: 565,
         evidence: proof,
       },
-      ...fixture.rows.slice(1),
+      ...fixture.rows.slice(1).map((row) => ({ ...row })),
     ],
   };
 }
@@ -525,4 +525,128 @@ it("shows the best or worst returned performance and game outcome, keeping cutof
   );
   expect(container).not.toHaveTextContent(/tied for first|2 tied/);
   expect(exportEvidence(r).grid.columns[1].name).toBe("Game");
+});
+
+it("can show a certain game before the rest of the leaderboard is complete", () => {
+  const r = partialBoard();
+  r.request.group_by = ["player", "game"];
+  const row = r.rows[0],
+    proof = row.evidence!;
+  Object.assign(row, {
+    group: { player: 10, game: "0022500001" },
+    label: "Sample leader · 0022500001",
+    value: 49,
+    sample: {
+      ...sample,
+      performances: 1,
+      games: 1,
+      end_date: sample.start_date,
+      wins: 1,
+      losses: 0,
+    },
+  });
+  Object.assign(proof, {
+    uncertain_measures: [],
+    value_ranges: {},
+    sample_complete: true,
+  });
+  const { container, rerender } = render(<GameHeadline result={r} />);
+  for (const card of [container, copyCard(container)]) {
+    expect(card).toHaveTextContent(
+      /Partial coverage.*First place confirmed.*Highest single game.*49 PTS.*Sample leader.*2025-11-01.*Win.*Other player/,
+    );
+  }
+  proof.ties_complete = false;
+  rerender(<GameHeadline result={r} />);
+  expect(container).not.toHaveTextContent(
+    /First place confirmed|Highest single game/,
+  );
+  proof.ties_complete = true;
+  proof.sample_complete = false;
+  rerender(<GameHeadline result={r} />);
+  expect(container).not.toHaveTextContent(
+    /First place confirmed|Highest single game/,
+  );
+});
+it("identifies both clubs for one combined score, with no implied winner", () => {
+  const r: GameResult = {
+    ...controlled,
+    unit: "COMBINED PTS",
+    request: {
+      ...fixture.request,
+      subject: "team",
+      group_by: "game",
+      metric: "combined_pts",
+      calculation: "high",
+    },
+    rows: [
+      {
+        ...controlled.rows[0],
+        player_name: null,
+        player_id: null,
+        team_abbrs: ["DET", "UTA"],
+        rank: 1,
+        tied: 1,
+        value: 287,
+        label: "0022500001",
+        group: { game: "0022500001" },
+        sample: {
+          ...sample,
+          games: 1,
+          performances: 2,
+          end_date: sample.start_date,
+          wins: 1,
+          losses: 1,
+        },
+      },
+    ],
+  };
+  const { container } = render(<GameHeadline result={r} />);
+  for (const card of [container, copyCard(container)]) {
+    expect(card).toHaveTextContent(
+      /Highest single game.*287 COMBINED PTS.*DET vs UTA.*2025-11-01/,
+    );
+    expect(card).not.toHaveTextContent(/Win|Loss|0022500001/);
+  }
+  expect(exportEvidence(r).grid.rows[0].join(" ")).toContain(
+    "DET vs UTA · 2025-11-01",
+  );
+});
+it("keeps the role, sample and possible position with a known per-game value", () => {
+  const r = partialBoard();
+  r.request = {
+    ...fixture.request,
+    steps: [{ field: "role", value: "bench" }],
+  };
+  r.unit = "PPG";
+  const row = r.rows[0],
+    proof = row.evidence!;
+  row.value = 23;
+  row.sample = { ...sample, performances: 2, total: 46, average: 23 };
+  Object.assign(proof, {
+    sample_complete: true,
+    uncertain_measures: [],
+    value_ranges: {},
+  });
+  const { container, rerender } = render(<GameHeadline result={r} />);
+  for (const card of [container, copyCard(container)]) {
+    expect(card).toHaveTextContent(
+      /First place confirmed.*23.0 PPG.*2 bench appearances.*Small sample.*Partial coverage.*No minimum games set.*Other player/,
+    );
+  }
+  Object.assign(proof, {
+    position_complete: false,
+    ties_complete: false,
+    rank_range: [1, 3],
+  });
+  rerender(<GameHeadline result={r} />);
+  for (const card of [container, copyCard(container)]) {
+    expect(card).toHaveTextContent(
+      /No confirmed leader.*Provisional rank 1–3.*23.0 PPG.*2 bench appearances.*Other player/,
+    );
+    expect(card).not.toHaveTextContent("First place confirmed");
+  }
+  proof.eligibility_complete = false;
+  rerender(<GameHeadline result={r} />);
+  expect(container).not.toHaveTextContent(/Sample leader|23.0 PPG/);
 });

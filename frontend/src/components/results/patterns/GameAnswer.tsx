@@ -1135,6 +1135,23 @@ function GameFinding({
   plan: NonNullable<ReturnType<typeof planGame>>;
 }) {
   const row = r.rows[0];
+  if (plan.kind === "provisional" && plan.example) {
+    const { row, value, unit, range, noun } = plan.example;
+    return (
+      <>
+        <h4>Partial coverage · No confirmed leader</h4>
+        <small>Provisional rank {range.join("–")}</small>
+        <h2>{identity(row)}</h2>
+        <div className="heroValue">
+          <strong>{value}</strong> {unit}
+        </div>
+        <small>
+          {plural(row.sample.performances, noun)}
+          {row.sample.performances < 5 && " · Small sample"}
+        </small>
+      </>
+    );
+  }
   if (plan.kind === "provisional")
     return (
       <>
@@ -1160,8 +1177,13 @@ function GameFinding({
               {possible && "Possible range · "}
               {plural(
                 row.sample.performances,
-                row.evidence?.sample_complete ? "game" : "verified game",
+                row.evidence?.sample_complete
+                  ? plan.noun
+                  : "verified " + plan.noun,
               )}
+              {r.request.calculation === "average" &&
+                row.sample.performances < 5 &&
+                " · Small sample"}
             </small>
           </div>
         ))}
@@ -1218,10 +1240,9 @@ function GameFinding({
       <>
         <h4>{plan.heading}</h4>
         <div className="researchValue">{headlineValue(r, row, true)}</div>
-        {plan.games.map(({ row, opponent, result }, i) => (
+        {plan.games.map(({ row, subject, opponent, result }, i) => (
           <div className="gameIdentity" key={i}>
-            <b>{row.player_name || row.team_name}</b>{" "}
-            <time>{dateRange(row.sample)}</time>
+            <b>{subject}</b> <time>{dateRange(row.sample)}</time>
             {opponent && " vs " + opponent}
             {result && " · " + (result === "W" ? "Win" : "Loss")}
           </div>
@@ -1334,14 +1355,18 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
             {...rowArt(highlighted, q)}
           />
         )}
-        {partial && finding?.kind !== "leader" && (
-          <h4>
-            Partial coverage ·{" "}
-            {period && r.membership_complete
-              ? "Total uncertain"
-              : coverageText(r)}
-          </h4>
-        )}
+        {partial &&
+          finding?.kind !== "leader" &&
+          !(finding?.kind === "provisional" && finding.example) && (
+            <h4>
+              Partial coverage ·{" "}
+              {finding?.kind === "game"
+                ? "First place confirmed · Other results may change"
+                : period && r.membership_complete
+                  ? "Total uncertain"
+                  : coverageText(r)}
+            </h4>
+          )}
         {q.split_difference && r.drill == null ? (
           <>
             <h2>Difference unavailable</h2>

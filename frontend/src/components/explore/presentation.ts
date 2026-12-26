@@ -4,7 +4,11 @@ import { studyMeasures, studyLabel, studyPeriod } from "./studyCard";
 import { linkedPeriod, studyEvidenceTitle, studyStory } from "./studyStory";
 import { poolLabel } from "./studyContext";
 import type { GameResult, ResultRow } from "../../api/search";
-import { chronology, teammateSplit } from "../../lib/groupDisplay";
+import {
+  chronology,
+  combinedClubs,
+  teammateSplit,
+} from "../../lib/groupDisplay";
 import { groups, describeScope, namesFor } from "../../lib/search";
 import { displayUnit, placement } from "../../lib/resultDisplay";
 import {
@@ -283,18 +287,34 @@ export function planGame(r: GameResult) {
     q.calculation === "games"
   )
     return;
-  if (
+  const partial =
     !r.complete ||
     r.display_complete === false ||
     r.membership_complete === false ||
     r.rank_complete === false ||
-    r.possible_entrants?.length ||
-    r.additional_possible_groups
+    !!r.possible_entrants?.length ||
+    !!r.additional_possible_groups;
+  const gameRank = by.some((k) => k === "game") && !!q.rank;
+  if (partial && !gameRank) return incompleteRanking(r);
+  // Possible additions farther down a game leaderboard need not affect
+  // the winning performance. Require proof for every first-place row.
+  const leaders = gameRank
+    ? r.rows.filter((x) => placement(r, x).position === 1)
+    : [];
+  if (
+    partial &&
+    (leaders[0] !== row ||
+      leaders.length !== row.evidence?.verified_tied ||
+      leaders.some(
+        (x) =>
+          !confirmedFirst(x.evidence) ||
+          x.evidence?.verified_tied !== leaders.length,
+      ))
   )
-    return incompleteRanking(r);
+    return;
   if (
     q.analysis ||
-    r.rows.some(
+    (partial ? leaders : r.rows).some(
       (x) =>
         x.evidence &&
         (!x.evidence.sample_complete ||
@@ -336,24 +356,29 @@ export function planGame(r: GameResult) {
     };
   }
   if (
-    by.some((k) => k === "game") &&
+    gameRank &&
     by.every((k) => k === subject || k === "game" || k === "opponent") &&
-    q.rank &&
     !q.sequence &&
     !q.period &&
     !r.offset &&
     (r.drill == null || q.limit === 1 || r.group_count === 1) &&
-    row.sample.performances === 1 &&
-    row.sample.start_date &&
-    row.sample.start_date === row.sample.end_date &&
-    placement(r, row).position === 1 &&
+    leaders[0] === row &&
+    leaders.every(
+      (x) =>
+        (x.sample.performances === 1 || combinedClubs(x, r)) &&
+        x.sample.start_date &&
+        x.sample.start_date === x.sample.end_date &&
+        (!partial ||
+          (!!x.group?.game &&
+            x.value === row.value &&
+            Number.isFinite(x.value))),
+    ) &&
     placement(r, row).certain &&
     placement(r, row).tiesCertain &&
     (typeof row.value === "number" ||
       (r.drill != null && Array.isArray(row.value) && row.value.length === 1))
   ) {
     const ties = placement(r, row).tied;
-    const leaders = r.rows.filter((x) => placement(r, x).position === 1);
     return {
       kind: "game" as const,
       who,
@@ -371,6 +396,7 @@ export function planGame(r: GameResult) {
             : "",
     };
   }
+  if (partial) return;
   const grouped = groupedFinding(r, identified);
   if (grouped) return grouped;
   if (

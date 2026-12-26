@@ -207,12 +207,11 @@ const rookieNotes = new Set([
   "Prior NBA regular-season appearances also establish veteran status.",
 ]);
 
-export function rankedSample(result: GameResult, verified: boolean) {
+export function rankedSample(result: GameResult) {
   const q = result.request,
     line = q.analysis,
     who = q.subject ?? "player";
   if (
-    !verified ||
     !q.rank ||
     q.group_by !== who ||
     result.drill != null ||

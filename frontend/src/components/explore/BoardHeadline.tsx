@@ -51,7 +51,7 @@ export function BoardHeadline({
     canCompare,
     verified,
   } = planBoard(data, total);
-  const sample = rankedSample(data, verified);
+  const sample = verified ? rankedSample(data) : undefined;
   const columns = featured(
     requested.filter((c) => c === primary || !sample?.support.has(c.key)),
     multiple,
