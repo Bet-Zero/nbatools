@@ -127,6 +127,13 @@ possessions. Neither a comparison nor its negation matches an undefined rate.
 An unknown input stays unknown until another condition settles the result.
 
 Offensive and defensive ratings are points scored and allowed per 100 possessions.
+For team game samples with verified possessions, divide total opponent points
+by total opponent possessions and multiply by 100 for defensive rating. Rank
+and test cutoffs before rounding. The game-based leaderboard shows two decimal
+places in the table. Teams can display the same rounded rating and rank
+differently. When game possessions are unavailable, a complete season can
+use its verified NBA rating. Preserve the reported precision and any ties.
+Explicit season rating studies always use the verified snapshot (see below).
 Net rating is their difference before rounding. Pace measures possessions per 48
 minutes. Use the qualified source basis and time span for each. Points allowed per
 game cannot substitute for defensive rating.

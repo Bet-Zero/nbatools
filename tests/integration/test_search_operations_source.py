@@ -3,6 +3,7 @@
 import csv
 from collections import Counter, defaultdict
 from datetime import date
+from fractions import Fraction
 
 import pandas as pd
 import pytest
@@ -265,14 +266,49 @@ def test_milestone_by_club_and_opponent(players):
         assert {r["keys"]["player"] for r in sample["rows"]} == expected
 
 
-def test_defensive_rating_rank_uses_the_reported_season_stat(restored_data):
-    ratings = {
-        r["team_abbr"]: float(r["def_rating"])
-        for r in read(restored_data / "raw/team_season_advanced" / REGULAR)
+@pytest.mark.parametrize("season", ["2025-26", "2021-22"])
+def test_defensive_rating_uses_the_precision_of_the_available_basis(restored_data, season):
+    raw = restored_data / "raw"
+    filename = f"{season}_regular_season.csv"
+    published = {
+        r["team_abbr"]: Fraction(r["def_rating"])
+        for r in read(raw / "team_season_advanced" / filename)
     }
-    for order, direction in [("best", min), ("highest", max), ("worst", max)]:
-        row = result(f"{order} defensive rating 2025-26")["rows"][0]
-        assert row["value"] == ratings[row["label"]] == direction(ratings.values())
+    advanced = raw / "team_game_advanced" / filename
+    points, possessions = Counter(), Counter()
+    if advanced.is_file():
+        # Follow the scoring side's possessions to the defense. Pool the
+        # inputs first, without averaging or rounding the game ratings.
+        by_game = {(r["game_id"], r["team_id"]): int(r["possessions"]) for r in read(advanced)}
+        for r in read(raw / "team_game_stats" / filename):
+            defense = r["opponent_team_abbr"]
+            points[defense] += int(r["pts"])
+            possessions[defense] += by_game.pop((r["game_id"], r["team_id"]))
+        assert not by_game
+        rates = {club: Fraction(100 * n, possessions[club]) for club, n in points.items()}
+        assert {club: round(rate, 1) for club, rate in rates.items()} == published
+        if season == "2025-26":
+            assert rates["TOR"] < rates["HOU"] and published["TOR"] == published["HOU"]
+    else:
+        rates = published
+        if season == "2021-22":
+            assert rates["CLE"] == rates["MEM"] == Fraction("108.9")
+
+    for order in ("best", "highest", "worst"):
+        answer = result(f"{order} defensive rating {season}")
+        rows = answer["rows"]
+        assert answer["complete"] and not answer["has_more"]
+        assert {r["label"] for r in rows} == set(rates)
+        scores = sorted(rates.values(), reverse=order != "best")
+        assert [r["value"] for r in rows] == list(map(float, scores))
+        for row in rows:
+            club = row["label"]
+            rate = rates[club]
+            assert row["value"] == float(rate)
+            assert (row["rank"], row["tied"]) == (1 + scores.index(rate), scores.count(rate))
+            sample = row["sample"]
+            expected = (points[club], possessions[club]) if advanced.is_file() else (None, None)
+            assert (sample.get("numerator"), sample.get("denominator")) == expected
 
 
 def test_qualification_before_population_count(players, games):

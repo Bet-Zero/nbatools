@@ -95,6 +95,17 @@ export function valueText(result: GameResult, row: ResultRow) {
     calculation === "total"
   )
     return (value > 0 ? "+" : "") + amount(value);
+  // Game-based offensive and defensive ratings include their possessions.
+  // Without that pair we only have the NBA's one-decimal season rating.
+  // Net rating has no single denominator, even with game-level data.
+  if (
+    calculation === "rate" &&
+    (metric === "def_rating" || metric === "off_rating") &&
+    row.sample.denominator == null &&
+    row.sample.numerator == null &&
+    Number.isInteger(value * 10)
+  )
+    return value.toFixed(1);
   if (percentages.has(metric) && !independent.has(calculation))
     return percentage(metric, value);
   return displayNumber(

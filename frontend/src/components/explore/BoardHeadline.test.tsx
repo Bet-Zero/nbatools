@@ -345,3 +345,29 @@ it("keeps shot volume and the absence of a shot minimum on every exported card, 
     unmount();
   }
 });
+
+it("displays defensive ratings at the available precision without changing the score used for ordering", () => {
+  const result: GameResult = {
+    ...data,
+    request: {
+      ...newRequest(),
+      subject: "team",
+      metric: "def_rating",
+      calculation: "rate",
+      group_by: "team",
+    },
+  };
+  const [column] = requestedColumns(result);
+  const row = { ...data.rows[0], value: 106.2 };
+  expect(column.show(row)).toBe("106.2");
+  const sample = { ...row.sample, numerator: 8846, denominator: 8306 };
+  const raw = { ...row, sample, value: 884600 / 8306 };
+  expect(column.show(raw)).toBe("106.50");
+  expect(column.get(raw)).toBe(884600 / 8306);
+  expect(
+    column.show({
+      ...row,
+      sample: { ...sample, numerator: 1062, denominator: 1000 },
+    }),
+  ).toBe("106.20");
+});
