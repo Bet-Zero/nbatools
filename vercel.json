@@ -131,6 +131,10 @@
       "destination": "/api/web/shell"
     },
     {
+      "source": "/api/",
+      "destination": "/api/web/shell"
+    },
+    {
       "source": "/api/assets{.py}?",
       "destination": "/api/web/assets"
     },

@@ -44,7 +44,9 @@ def test_each_handler_has_an_isolated_bundle_and_bounded_runtime():
     routes = {item["source"]: item["destination"] for item in config["rewrites"]}
     assert len(routes) == len(config["rewrites"])
     assert all(dest.split("?")[0].lstrip("/") + ".py" in handlers for dest in routes.values())
-    assert routes["/"] == routes["/api"] == routes["/api/index{.py}?"] == "/api/web/shell"
+    # The original api/index.py also served the directory with a trailing slash.
+    for alias in ("/", "/api", "/api/", "/api/index{.py}?"):
+        assert routes[alias] == "/api/web/shell"
     assert routes["/api/artwork{.py}?"] == "/api/storage/artwork"
     assert routes["/assets/index-fallback.js"] == routes["/api/ui_fallback_asset{.py}?"]
     assert routes["/assets/:path*"] == routes["/api/assets{.py}?"] + "?path=assets/:path*"
